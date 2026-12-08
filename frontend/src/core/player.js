@@ -109,6 +109,19 @@ export async function negotiateWebRTC(stream, offer) {
 /** How long each transport gets to produce a frame before we move on. */
 const ATTEMPT_TIMEOUT_MS = 6000;
 
+/**
+ * How long WebRTC runs alone before MSE is started beside it (#135).
+ *
+ * WebRTC is the preferred transport and, on a healthy LAN, has a picture in
+ * about a second, so a camera that is merely a little slow should not pay for
+ * a second connection. But a camera whose WebRTC stalls (ICE that never
+ * completes, a track that never carries a frame) used to wait out the whole
+ * six-second attempt before MSE even began. After this head start MSE joins,
+ * and whichever shows a frame first wins; the other is torn down. A WebRTC
+ * that fails outright before then starts MSE at once.
+ */
+export const RACE_HEAD_START_MS = 1500;
+
 export class CameraPlayer {
   /**
    * @param {object} options
@@ -154,6 +167,8 @@ export class CameraPlayer {
     // never fires. Each one pins a MediaSource for the life of the document,
     // which on a 24/7 kiosk is a leak with no ceiling.
     this._mediaSourceUrl = null;
+    // The scratch <video> a raced WebRTC attempt decodes into (see _race).
+    this._probe = null;
   }
 
   /** Whether the <img> is the stream's: from the moment an MJPEG attempt writes
@@ -178,11 +193,29 @@ export class CameraPlayer {
     this._mark('start');
     const token = ++this._attemptToken;
 
-    const ladder = [
-      ['webrtc', () => this._startWebRTC()],
-      ['mse', () => this._startMSE()],
-      ['mjpeg', () => this._startMJPEG()],
-    ];
+    if (this._canRace()) {
+      try {
+        await this._race(token);
+        return;
+      } catch (error) {
+        this._teardownTransports();
+        if (this._stopped || token !== this._attemptToken) return;
+        this._lastError = error;
+        // Both raced transports failed: only MJPEG is left.
+        await this._ladder(token, ['mjpeg']);
+        return;
+      }
+    }
+    await this._ladder(token, ['webrtc', 'mse', 'mjpeg']);
+  }
+
+  async _ladder(token, names) {
+    const attempts = {
+      webrtc: () => this._startWebRTC(),
+      mse: () => this._startMSE(),
+      mjpeg: () => this._startMJPEG(),
+    };
+    const ladder = names.map((name) => [name, attempts[name]]);
     for (const [name, attempt] of ladder) {
       if (this.transports && !this.transports.includes(name)) continue;
       if (this._stopped || token !== this._attemptToken) return;
@@ -200,6 +233,72 @@ export class CameraPlayer {
 
     this.transport = null;
     this.onTransport?.(null, this._lastError);
+  }
+
+  /** Both hardware transports are allowed and this browser has both. */
+  _canRace() {
+    const allowed = (name) => !this.transports || this.transports.includes(name);
+    return allowed('webrtc') && allowed('mse')
+      && typeof RTCPeerConnection !== 'undefined'
+      && typeof MediaSource !== 'undefined' && !!this.api.mseUrl;
+  }
+
+  /**
+   * WebRTC first, MSE beside it after RACE_HEAD_START_MS, the first picture
+   * wins (#135).
+   *
+   * The two cannot both paint into the tile's <video>, so WebRTC decodes into a
+   * private muted scratch <video> and only hands its stream to the tile's
+   * element if it wins; MSE uses the tile's element directly. Neither commits
+   * (reports a transport) until it has a decoded frame, and the loser is torn
+   * down before the winner reports, so there is one connection and one audio
+   * path afterwards. Rejects only when both have failed.
+   */
+  async _race(token) {
+    let timer = null;
+    const name = await new Promise((resolve, reject) => {
+      let mseStarted = false;
+      let open = 1; // attempts still running
+      const failed = (error) => {
+        this._lastError = error;
+        open -= 1;
+        if (open === 0) reject(error);
+      };
+      const startMSE = () => {
+        if (mseStarted || this._stopped || token !== this._attemptToken) return;
+        mseStarted = true;
+        open += 1;
+        this._startMSE({ race: true }).then(() => resolve('mse'), failed);
+      };
+      timer = setTimeout(startMSE, RACE_HEAD_START_MS);
+      this._startWebRTC({ race: true }).then(() => resolve('webrtc'), (error) => {
+        // Failing outright before the head start is up: MSE goes now.
+        startMSE();
+        failed(error);
+      });
+    }).finally(() => clearTimeout(timer));
+
+    if (this._stopped || token !== this._attemptToken) {
+      this._teardownTransports();
+      return;
+    }
+    if (name === 'webrtc') {
+      this._teardownMSE();
+      // The tile's element may already hold the loser's MediaSource.
+      this._resetVideo();
+      const stream = this._probe?.srcObject ?? null;
+      this._releaseProbe();
+      this.video.srcObject = stream;
+      await this._play();
+      this.transport = Transport.WEBRTC;
+      this._markFrame();
+      this.onTransport?.(Transport.WEBRTC);
+    } else {
+      this._teardownWebRTC();
+      this.transport = Transport.MSE;
+      this._markFrame();
+      this.onTransport?.(Transport.MSE);
+    }
   }
 
   stop() {
@@ -230,6 +329,13 @@ export class CameraPlayer {
   }
 
   _teardownTransports() {
+    this._teardownMSE();
+    this._teardownWebRTC();
+    this._resetVideo();
+    this._clearImage();
+  }
+
+  _teardownMSE() {
     if (this._mediaSourceUrl) {
       // Backstop only: the 'sourceopen' handler revokes the moment the
       // element holds the MediaSource itself. This catches an attempt torn
@@ -241,6 +347,23 @@ export class CameraPlayer {
       }
       this._mediaSourceUrl = null;
     }
+    if (this._socket) {
+      // Silence it first: a closing socket's onclose must not fail whichever
+      // transport has since taken hold (the race's winner).
+      this._socket.onmessage = null;
+      this._socket.onerror = null;
+      this._socket.onclose = null;
+      try {
+        this._socket.close();
+      } catch {
+        /* already closed */
+      }
+      this._socket = null;
+    }
+  }
+
+  _teardownWebRTC() {
+    this._releaseProbe();
     if (this._peer) {
       // Explicitly stop receivers: closing the connection alone can leave the
       // decoder attached until GC, which on a Pi means the CPU never comes back.
@@ -252,14 +375,20 @@ export class CameraPlayer {
       }
       this._peer = null;
     }
-    if (this._socket) {
-      try {
-        this._socket.close();
-      } catch {
-        /* already closed */
-      }
-      this._socket = null;
+  }
+
+  _releaseProbe() {
+    if (!this._probe) return;
+    try {
+      this._probe.pause();
+      this._probe.srcObject = null;
+    } catch {
+      /* jsdom / detached */
     }
+    this._probe = null;
+  }
+
+  _resetVideo() {
     if (this.video) {
       try {
         this.video.pause();
@@ -270,6 +399,9 @@ export class CameraPlayer {
         /* jsdom / detached */
       }
     }
+  }
+
+  _clearImage() {
     if (this.image && this._imageOwned) {
       // An <img> on an MJPEG URL keeps the connection open until src is
       // cleared — but only an MJPEG attempt ever wrote that src. WebRTC and
@@ -286,7 +418,7 @@ export class CameraPlayer {
 
   // --- transports --------------------------------------------------------
 
-  async _startWebRTC() {
+  async _startWebRTC({ race = false } = {}) {
     if (typeof RTCPeerConnection === 'undefined') {
       throw new Error('WebRTC unavailable');
     }
@@ -296,9 +428,18 @@ export class CameraPlayer {
     peer.addTransceiver('video', { direction: 'recvonly' });
     peer.addTransceiver('audio', { direction: 'recvonly' });
 
+    // Raced: decode into a private muted element, so the tile's own <video>
+    // stays free for MSE until this attempt has actually won.
+    let target = this.video;
+    if (race) {
+      target = document.createElement('video');
+      target.muted = true;
+      target.playsInline = true;
+      this._probe = target;
+    }
     const streamReady = new Promise((resolve) => {
       peer.ontrack = (event) => {
-        if (this.video && event.streams?.[0]) this.video.srcObject = event.streams[0];
+        if (target && event.streams?.[0]) target.srcObject = event.streams[0];
         resolve();
       };
     });
@@ -324,6 +465,15 @@ export class CameraPlayer {
     await withTimeout(streamReady, ATTEMPT_TIMEOUT_MS, 'WebRTC produced no track');
     this._mark('track');
     if (this._stopped) throw new Error('Stopped before playback');
+    if (race) {
+      await this._play(target);
+      await withTimeout(
+        new Promise((resolve) => whenFirstFrame(target, resolve)),
+        ATTEMPT_TIMEOUT_MS,
+        'WebRTC produced no frame',
+      );
+      return; // _race commits
+    }
     await this._play();
 
     this.transport = Transport.WEBRTC;
@@ -331,7 +481,7 @@ export class CameraPlayer {
     this.onTransport?.(Transport.WEBRTC);
   }
 
-  async _startMSE() {
+  async _startMSE({ race = false } = {}) {
     if (typeof MediaSource === 'undefined' || !this.api.mseUrl) {
       throw new Error('MSE unavailable');
     }
@@ -420,6 +570,14 @@ export class CameraPlayer {
     );
 
     await this._play();
+    if (race) {
+      await withTimeout(
+        new Promise((resolve) => whenFirstFrame(this.video, resolve)),
+        ATTEMPT_TIMEOUT_MS,
+        'MSE produced no frame',
+      );
+      return; // _race commits
+    }
     this.transport = Transport.MSE;
     this._markFrame();
     this.onTransport?.(Transport.MSE);
@@ -443,9 +601,9 @@ export class CameraPlayer {
     this.onTransport?.(Transport.MJPEG);
   }
 
-  async _play() {
+  async _play(video = this.video) {
     try {
-      await this.video.play();
+      await video.play();
     } catch (error) {
       // Autoplay policies reject un-muted playback. The element is muted at
       // construction, so this is usually a detached/jsdom case rather than a

@@ -9,25 +9,60 @@
   Homeframe's `homeframe_tv_activity` event the moment the TV reports a change
   (fast enough for "lights down when a film starts"); the 30-second poll keeps
   it right after a restart.
+- **Battery**, **Battery temperature** and **Illuminance**, a tablet running
+  the Homeframe app, each only once the tablet has reported it (a tablet with
+  no light sensor has no Illuminance), and only where MQTT discovery does not
+  already publish the same entities. They follow the 30-second poll.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.const import LIGHT_LUX, PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import EVENT_TV_ACTIVITY, TV_ACTIVITY_STATES
 from .coordinator import HomeframeConfigEntry, HomeframeCoordinator
-from .entity import HomeframeScreenEntity
+from .entity import HomeframeScreenEntity, new_readings
 
 # What the Activity sensor carries besides its state.
 ACTIVITY_ATTRIBUTES = ("app", "app_name", "title", "subtitle", "media_state", "display",
                        "home_visible", "awake")
 
 PARALLEL_UPDATES = 0
+
+
+# key = the reading's name in `sensors`, and the end of the unique id.
+TABLET_SENSORS: tuple[SensorEntityDescription, ...] = (
+    SensorEntityDescription(
+        key="battery",
+        device_class=SensorDeviceClass.BATTERY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+    ),
+    SensorEntityDescription(
+        key="battery_temperature",
+        translation_key="battery_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
+        key="illuminance",
+        device_class=SensorDeviceClass.ILLUMINANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=LIGHT_LUX,
+    ),
+)
 
 
 async def async_setup_entry(
@@ -37,9 +72,20 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data.coordinator
     known: set[str] = set()
+    # (screen, reading) pairs already added: a reading can first appear in a
+    # later poll (the light level, once the tablet's kiosk is in front).
+    known_readings: set[tuple[str, str]] = set()
 
     @callback
     def add_new() -> None:
+        readings = [
+            TabletSensor(coordinator, screen_id, description)
+            for screen_id, description in new_readings(
+                coordinator.data.screens, TABLET_SENSORS, known_readings
+            )
+        ]
+        if readings:
+            async_add_entities(readings)
         new = [
             screen_id
             for screen_id, screen in coordinator.data.screens.items()
@@ -62,6 +108,24 @@ async def async_setup_entry(
 
     add_new()
     entry.async_on_unload(coordinator.async_add_listener(add_new))
+
+
+class TabletSensor(HomeframeScreenEntity, SensorEntity):
+    """One reading a tablet running the Homeframe app reports about itself."""
+
+    def __init__(
+        self,
+        coordinator: HomeframeCoordinator,
+        screen_id: str,
+        description: SensorEntityDescription,
+    ) -> None:
+        super().__init__(coordinator, screen_id, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> float | int | None:
+        value = (self.screen.get("sensors") or {}).get(self.entity_description.key)
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
 class HomeframeScreenState(HomeframeScreenEntity, SensorEntity):

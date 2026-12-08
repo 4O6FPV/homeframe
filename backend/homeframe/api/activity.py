@@ -285,7 +285,12 @@ async def restore(
 ) -> dict[str, Any]:
     trash = trash_of(ctx)
     try:
-        entry = await asyncio.to_thread(trash.restore, entry_id)
+        kept = trash.get(entry_id)
+        if kept is not None and kept.get("kind") == "list":
+            entry = await asyncio.to_thread(trash.put_back_list, ctx, entry_id)
+            await ctx.local.sources_changed()
+        else:
+            entry = await asyncio.to_thread(trash.restore, entry_id)
     except RecordNotFound as error:
         raise HTTPException(
             status.HTTP_404_NOT_FOUND, "That is no longer kept, so it cannot be put back."

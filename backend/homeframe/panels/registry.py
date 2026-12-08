@@ -401,6 +401,14 @@ def update(
     # nothing until the next server restart.
     if "screen" in patch:
         ctx.screens.refresh_watched_soon()
+        # Brightness now follows an entity, or stopped: the tablet app reads
+        # its config again, where its own light-sensor dimming is served off
+        # or back on (api/agent.py `_display`).
+        if (
+            updated.platform == "android"
+            and updated.screen.brightness_follows != panel.screen.brightness_follows
+        ):
+            ctx.directives.send(panel_id, {"type": "agent_config"})
     # Larger text changes the type every tile was fitted at: the screen
     # reloads and fits again at the new size, rather than shedding live.
     if "text_size" in patch and patch["text_size"] != panel.text_size:

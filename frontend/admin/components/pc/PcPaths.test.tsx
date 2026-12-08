@@ -16,7 +16,7 @@ vi.mock('../PiSetup', () => ({ PiSetup: () => <p>the SSH guide</p> }));
 
 import { PcPaths } from './PcPaths';
 
-const LINE = { command: 'curl … | sudo bash', first_boot: '', bootstrap_sha256: 'a', bundle_sha256: 'b', version: '0.5.1' };
+const LINE = { command: 'curl … | sudo bash', first_boot: '', bootstrap_sha256: 'a', bundle_sha256: 'b', version: '0.9.9', release: '0.5.1' };
 const OTHER = 'Other ways: install Debian yourself';
 
 beforeEach(() => mocks.piOneLine.mockResolvedValue(LINE));

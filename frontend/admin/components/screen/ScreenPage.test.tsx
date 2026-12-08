@@ -264,6 +264,29 @@ describe('a screen’s page', () => {
     const [, patch] = mocks.updatePanel.mock.calls[0] as [string, Partial<PanelInfo>];
     expect(patch.screen).toMatchObject({ night_mode: 'dim' });
   });
+
+  it('keeps the entity its brightness follows, and saves the limits (#85)', async () => {
+    mocks.getPanel.mockResolvedValue({
+      ...KITCHEN,
+      screen: { ...KITCHEN.screen, brightness_follows: 'sensor.hall_lux', brightness_min: 10, brightness_max: 100 },
+    });
+    mocks.updatePanel.mockResolvedValue(KITCHEN);
+    page();
+    const editor = await screen.findByTestId('screen-policy-editor');
+    fireEvent.change(within(editor).getByLabelText('Brightest %'), { target: { value: '80' } });
+    fireEvent.change(within(editor).getByLabelText('Dimmest %'), { target: { value: '15' } });
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalled());
+    const [, patch] = mocks.updatePanel.mock.calls[0] as [string, Partial<PanelInfo>];
+    expect(patch.screen).toMatchObject({ brightness_follows: 'sensor.hall_lux', brightness_min: 15, brightness_max: 80 });
+  });
+
+  it('offers no limits until an entity is followed', async () => {
+    page();
+    const editor = await screen.findByTestId('screen-policy-editor');
+    expect(within(editor).getByText('Brightness follows')).toBeTruthy();
+    expect(within(editor).queryByLabelText('Brightest %')).toBeNull();
+  });
 });
 
 describe('its device', () => {

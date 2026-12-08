@@ -2016,3 +2016,238 @@ def test_a_manual_off_by_day_holds_until_the_next_scheduled_on(panels) -> None:
     sched.note_activity("bedroom", source="agent_touched")
     sched.tick()
     assert sched.applied("bedroom") == AWAKE
+
+
+# --- brightness from a Home Assistant entity (#85) ----------------------------------------
+
+
+class RoomStates:
+    """A light level sensor and whatever else the scheduler reads."""
+
+    def __init__(self, **states) -> None:
+        self.states: dict[str, dict] = dict(states)
+
+    def lux(self, value: float) -> None:
+        self.states["sensor.hall_lux"] = {
+            "state": str(value), "attributes": {"device_class": "illuminance"},
+        }
+
+    def get(self, entity_id):
+        return self.states.get(entity_id)
+
+    def get_many(self, entity_ids):
+        return {e: self.states[e] for e in entity_ids if e in self.states}
+
+
+def _levels(bus, panel_id):
+    return [d["percent"] for d in bus.for_panel(panel_id) if d["type"] == "brightness"]
+
+
+def _follower(panels, *, android: bool, at="2026-07-26 12:00:00", **policy):
+    panels.save(
+        Panel(
+            id="hall",
+            name="Hall",
+            kind="agent",
+            android={"platform": "android"} if android else None,
+            screen=ScreenPolicy(
+                idle_seconds=600, idle_mode="ambient",
+                brightness_follows="sensor.hall_lux", brightness_min=10, brightness_max=90,
+                **policy,
+            ),
+        )
+    )
+    states = RoomStates()
+    clock = Clock(datetime.fromisoformat(at))
+    bus = RecordingBus()
+    sched = ScreenScheduler(panels, states, bus, clock=clock)
+    return sched, bus, states, clock
+
+
+def test_the_brightness_entity_is_watched(panels) -> None:
+    sched, *_ = _follower(panels, android=True)
+    assert "sensor.hall_lux" in sched.watched_entities()
+
+
+def test_a_tablet_wears_the_level_its_entity_asks_for(panels) -> None:
+    sched, bus, states, clock = _follower(panels, android=True)
+    states.lux(300)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 90
+
+    # The room goes dark: the new level, once, at the next tick it is allowed.
+    states.lux(0)
+    clock.advance(20)
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 10
+    sent = len(_levels(bus, "hall"))
+    clock.advance(20)
+    sched.tick()
+    assert len(_levels(bus, "hall")) == sent
+
+
+def test_a_jittering_sensor_does_not_chatter(panels) -> None:
+    sched, bus, states, clock = _follower(panels, android=True)
+    states.lux(100)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    sent = len(_levels(bus, "hall"))
+    # A point or two either way is not a new level...
+    for value in (104, 97, 102, 99):
+        states.lux(value)
+        clock.advance(20)
+        sched.note_activity("hall", source="test")
+        sched.tick()
+    assert len(_levels(bus, "hall")) == sent
+    # A real change is sent...
+    states.lux(1)
+    clock.advance(5)
+    sched.tick()
+    assert len(_levels(bus, "hall")) == sent + 1
+    # ...and the next one waits out the quiet spell after it.
+    states.lux(300)
+    clock.advance(5)
+    sched.tick()
+    assert len(_levels(bus, "hall")) == sent + 1
+    clock.advance(15)
+    sched.tick()
+    assert _levels(bus, "hall")[sent:] == [20, 90]
+
+
+def test_an_unchanged_level_is_said_again_now_and_then(panels) -> None:
+    """A Pi that woke on a tap put its own full level back; the next resend
+    puts the followed one back without waiting for the room to change."""
+    sched, bus, states, clock = _follower(panels, android=False)
+    states.lux(300)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall") == [90]
+    for _ in range(4):
+        clock.advance(100)
+        sched.note_activity("hall", source="test")
+        sched.tick()
+    assert _levels(bus, "hall") == [90, 90]
+
+
+def test_night_wins_over_the_entity(panels) -> None:
+    sched, bus, states, clock = _follower(
+        panels, android=True, at="2026-07-26 21:59:30",
+        night_start="22:00", night_end="07:00", night_mode="night", night_brightness=5,
+    )
+    states.lux(300)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 90
+    clock.advance(180)
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 5
+    # However bright the room reads, night's level stands all night.
+    sent = len(_levels(bus, "hall"))
+    states.lux(5)
+    clock.advance(600)
+    sched.tick()
+    states.lux(300)
+    clock.advance(600)
+    sched.tick()
+    assert _levels(bus, "hall")[sent:] == []
+
+    # Morning: the entity's level again.
+    clock.advance(9 * 3600)
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 90
+
+
+def test_an_unreadable_entity_keeps_the_last_level_then_the_day_level(panels) -> None:
+    sched, bus, states, clock = _follower(panels, android=True, day_brightness=70)
+    # Never read: the screen's own day level.
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 70
+    states.lux(0)
+    clock.advance(20)
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 10
+    # Gone unavailable: nothing new is sent, and a fresh wake keeps the last level.
+    states.states["sensor.hall_lux"] = {"state": "unavailable", "attributes": {}}
+    clock.advance(700)
+    sched.tick()
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 10
+
+
+def test_a_pi_follows_by_day_and_keeps_its_own_night(panels) -> None:
+    sched, bus, states, clock = _follower(
+        panels, android=False, at="2026-07-26 21:59:30",
+        night_start="22:00", night_end="07:00", night_mode="night",
+    )
+    states.lux(300)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall") == [90]
+    clock.advance(180)
+    sched.tick()
+    clock.advance(600)
+    sched.tick()
+    # Its agent dims it at night; the server sends it no level then.
+    assert _levels(bus, "hall") == [90]
+    # A screen that follows nothing is never sent one.
+    assert not _levels(bus, "kitchen")
+
+
+def test_clearing_the_setting_puts_the_day_level_back(panels) -> None:
+    sched, bus, states, clock = _follower(panels, android=True, day_brightness=70)
+    states.lux(0)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 10
+    panel = panels.get("hall")
+    panel.screen.brightness_follows = None
+    panels.save(panel)
+    clock.advance(10)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 70
+    sent = len(_levels(bus, "hall"))
+    clock.advance(400)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    assert len(_levels(bus, "hall")) == sent
+
+
+def test_a_tablet_following_an_entity_is_served_its_own_dimming_off(admin_client) -> None:
+    from tests.conftest import without_session
+
+    admin = admin_client
+    assert admin.post("/api/panels", json={"id": "hall", "name": "Hall tablet"}).status_code == 201
+    token = admin.post("/api/panels/hall/token").json()["token"]
+    headers = {"X-Panel-Token": token}
+    with without_session(admin) as anon:
+        anon.post("/api/agent/report", headers=headers,
+                  json={"platform": "android", "screen_state": "on", "agent_version": "0.3.0"})
+        assert anon.get("/api/agent/config", headers=headers).json()["display"]["auto_brightness"]
+
+    sent = []
+    admin.raw.app.state.ctx.directives.subscribe("hall", sent.append, kind="agent")
+    panel = admin.get("/api/panels/hall").json()
+    saved = admin.patch("/api/panels/hall", json={
+        "screen": {**panel["screen"], "brightness_follows": "sensor.hall_lux",
+                   "brightness_min": 15, "brightness_max": 85},
+    })
+    assert saved.status_code == 200, saved.text
+    kept = admin.get("/api/panels/hall").json()
+    assert kept["screen"]["brightness_follows"] == "sensor.hall_lux"
+    assert (kept["screen"]["brightness_min"], kept["screen"]["brightness_max"]) == (15, 85)
+    # The saved display care is as it was; what the tablet is served says off,
+    # and it was asked to read its config again.
+    assert kept["tablet_display"]["auto_brightness"] is True
+    assert {"type": "agent_config"} in sent
+    with without_session(admin) as anon:
+        display = anon.get("/api/agent/config", headers=headers).json()["display"]
+    assert display["auto_brightness"] is False
+
+    bad = admin.patch("/api/panels/hall", json={
+        "screen": {**panel["screen"], "brightness_min": 90, "brightness_max": 20},
+    })
+    assert bad.status_code == 422

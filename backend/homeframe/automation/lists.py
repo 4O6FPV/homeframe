@@ -316,3 +316,45 @@ async def remove_countdown(ctx: Any, body: CountdownRef, caller: Caller) -> dict
 
     ctx.local.store.update(drop)
     return {"ok": True, "id": body.id}
+
+
+# --- deleting a list: always to the trash ----------------------------------------
+
+
+class DeleteListBody(BaseModel):
+    list: str = Field(min_length=1, max_length=255,
+                      description="The list: its id (todo.shopping) or its name (Shopping).")
+
+
+@action(
+    "delete_list", scope=DELETE, model=DeleteListBody, title="Delete a list",
+    description="""Delete one of Homeframe's own shopping or to-do lists, with its items. It is
+    kept in Settings → Activity for 30 days, where a person can put it back; say so. Lists
+    that live in Home Assistant or a task manager cannot be deleted from here. Only when
+    the household asked for exactly this list to go.""",
+    destructive=True, said="deleted a list", target=lambda b: b.list,
+)
+async def delete_list(ctx: Any, body: DeleteListBody, caller: Caller) -> dict[str, Any]:
+    from homeframe.storage.trash import trash_of
+
+    found = find_list(ctx, body.list)
+    local = next((c for c in ctx.local.config().lists if c.entity_id == found["id"]), None)
+    if local is None:
+        raise ActionError(
+            f"{found['name']!r} lives in Home Assistant, not in Homeframe, so it cannot "
+            "be deleted from here.", status=409)
+    if local.source:
+        raise ActionError(
+            f"{found['name']!r} is kept in a task manager as well; delete it in the "
+            "Homeframe admin so you do not lose the other copy by surprise.", status=409)
+    # Kept before it goes, exactly as the admin's delete does (storage/trash.py).
+    kept = trash_of(ctx).keep_list(local, by=caller.actor)
+
+    def drop(config: Any) -> None:
+        config.lists = [c for c in config.lists if c.id != local.id]
+
+    ctx.local.store.update(drop)
+    ctx.local.forget_list_sync(local.id)
+    await ctx.local.sources_changed()
+    return {"ok": True, "list": found["id"], "name": local.name, "undo": kept["id"],
+            "kept_days": 30}

@@ -42,7 +42,7 @@ tokens and the screens' device tokens. It is sent as
 | `tv` | TV commands and music mode | No |
 | `media` | Ask Seerr (Overseerr, Jellyseerr) for movies and shows; this starts downloads | No |
 | `boards` | Read the tile catalog and propose changes to a board's tiles; a person publishes them | No |
-| `delete` | Delete boards (kept in Activity for 30 days and restorable) and countdowns | No |
+| `delete` | Delete boards and lists (kept in Activity for 30 days and restorable) and countdowns | No |
 
 A key can be renamed, have its scopes changed, and be revoked; the admin
 shows when each key was last used. Making, changing and revoking a key are
@@ -121,7 +121,7 @@ own arrangement of the same board is left as it is.
   `apikey:<id>`), and refusals too. Settings → Activity says each one in a
   sentence for API keys and assistants.
 - **Deleting needs `delete`**, which no new key holds unless somebody ticks it.
-  A deleted board goes to the trash and is restored from Activity.
+  A deleted board or list goes to the trash and is restored from Activity.
 - Keys are rate limited per key (the screens' service-call limiter), and a
   flood of wrong keys from one address is slowed to 429 without filling the
   trail.
@@ -149,10 +149,6 @@ Sensible defaults the build follows; each can be revisited.
   a board's tiles (above). The board's other settings (its theme, its idle
   screen, "only show when" rules, a phone's or TV's own arrangement, its
   scenes) stay in the admin.
-- **Deleting lists.** A list lives inside the standalone record, which the
-  trash cannot keep yet; removing a list stays in the admin.
-- **Advancing a wall's photo frame.** `next_photo` reaches the TVs' photo
-  frame; the walls have no "next picture" directive yet.
 - **OAuth for MCP.** Assistants sign in with an API key in a header, which the
   common desktop and command-line clients support. The MCP authorization
   flow (OAuth) is a follow-up.
@@ -214,7 +210,7 @@ screen id is `tv:<id>` (see `screens`).
 | `clear_screens` | screens | `rooms`, `screens` |
 | `display` | screens | `what` (`camera`, `message`, `page`, `clear`) and the fields above: Home Assistant's `homeframe.display` |
 | `show_board` | screens | `board` (id or name), `page`, `screens` or `rooms` (`["all"]`: every wall and tablet), `seconds` (0: stay) |
-| `next_photo` | screens | `rooms`, `screens` (TVs' photo frame) |
+| `next_photo` | screens | `rooms`, `screens` (Frames, resting walls and tablets in photo mode, the TVs' photo frame; the answer names any screen that is offline or not showing photos) |
 | `alert` | screens | `key`, `title`, `message`, `severity` (`info`, `warn`, `alert`, `critical`), `kind`, `rooms`, `camera`, `seconds` (0: until cleared), `clear` |
 | `clear_alert` | screens | `key` |
 | `announce` | screens | `message`, `title`, `seconds` (10–600), `rooms`, `chime` |
@@ -229,6 +225,7 @@ screen id is `tv:<id>` (see `screens`).
 | `cancel_timer` | lists | `id` |
 | `add_countdown` | lists | `title`, `date` (YYYY-MM-DD), `yearly`, `show_days`, `emoji` |
 | `remove_countdown` | delete | `id` |
+| `delete_list` | delete | `list` (Homeframe's own lists only; restorable from Activity for 30 days) |
 | `delete_board` | delete | `board` (refused while anything uses it; restorable from Activity) |
 | `get_tile_catalog` | boards | `board`, `room` (empty: the board's own): the kinds of tile, the sizes, the limit, and the tiles the room offers, each with its key. A read |
 | `propose_tile_add` | boards | `board`, `tile` (a key from the catalog), `room`, `label`, `position` (1 first), `size` (`s`, `m`, `l`), `reason` |

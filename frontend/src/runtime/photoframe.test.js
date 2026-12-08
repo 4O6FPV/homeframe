@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClockFormat } from '../core/format.js';
 import { DWELL_MS, PhotoFrame } from './photoframe.js';
+import { sendToFrame } from '../core/frame-bus.js';
 import { resetAlerts, setAlerts, setSelfPanel } from '../core/alerts.js';
 
 /** A manifest the frame can rotate through. */
@@ -217,6 +218,23 @@ describe('PhotoFrame', () => {
 
     expect(root.querySelector('.is-shown').getAttribute('src'))
       .toBe('/api/photos/ph_a/file?v=1');
+  });
+
+  it('moves on at once when the server sends a next-photo directive, and not after it is gone', async () => {
+    frame = new PhotoFrame({ api: makeApi(album('ph_a', 'ph_b')) });
+    const root = frame.render();
+    await settle();
+    const before = root.querySelector('.is-shown').getAttribute('src');
+
+    sendToFrame({ type: 'frame', action: 'next' });
+    await settle();
+    const after = root.querySelector('.is-shown').getAttribute('src');
+    expect(after).not.toBe(before);
+
+    frame.destroy();
+    sendToFrame({ type: 'frame', action: 'next' });
+    await settle();
+    expect(root.isConnected).toBe(false);
   });
 
   it('a single photo is held, not re-faded into itself', async () => {

@@ -82,6 +82,25 @@ class HomeframeScreenEntity(CoordinatorEntity[HomeframeCoordinator]):
         return super().available and self.screen_id in self.coordinator.data.screens
 
 
+def new_readings(
+    screens: dict[str, dict[str, Any]], descriptions: tuple[Any, ...], known: set[tuple[str, str]]
+) -> list[tuple[str, Any]]:
+    """The (screen, description) pairs whose reading a tablet now reports and
+    that have no entity yet; `known` is updated. Never for a screen whose
+    entities MQTT discovery already publishes."""
+    found = []
+    for screen_id, screen in screens.items():
+        sensors = screen.get("sensors")
+        if screen.get("mqtt") or not isinstance(sensors, dict):
+            continue
+        for description in descriptions:
+            pair = (screen_id, description.key)
+            if pair not in known and sensors.get(description.key) is not None:
+                known.add(pair)
+                found.append((screen_id, description))
+    return found
+
+
 class HomeframeFrameEntity(HomeframeScreenEntity):
     """A control on a Frame (a display-only photo frame): next, previous,
     pause, album. Each one is a POST to /frame."""

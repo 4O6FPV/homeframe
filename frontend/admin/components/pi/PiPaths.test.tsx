@@ -31,7 +31,8 @@ const LINE = {
   first_boot: "runcmd:\n- [sh, -c, 'until curl …']\n- [sh, -c, 'f=… --pair']\n",
   bootstrap_sha256: 'a'.repeat(64),
   bundle_sha256: 'b'.repeat(64),
-  version: '0.4.0',
+  version: '0.9.9',
+  release: '0.4.0',
 };
 
 beforeEach(() => {
@@ -95,7 +96,7 @@ describe('the ways to add a Pi', () => {
     fireEvent.click(screen.getByRole('button', { name: 'It already has Raspberry Pi OS' }));
     const line = await screen.findByRole('textbox', { name: 'The line to paste on the Pi' });
     expect((line as HTMLTextAreaElement).value).toBe(LINE.command);
-    expect(screen.getByText('Installs version 0.4.0.')).toBeTruthy();
+    expect(screen.getByText('Installs version 0.9.9.')).toBeTruthy();
   });
 
   it('keeps the SSH guide, and a Pi found on the network starts there', async () => {

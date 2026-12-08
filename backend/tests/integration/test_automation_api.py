@@ -311,6 +311,98 @@ def test_a_board_in_use_is_not_deleted(admin_client, app) -> None:
     assert out.status_code == 409 and "Kitchen" in out.json()["detail"]
 
 
+def _online(monkeypatch) -> None:
+    from homeframe.models.panel import Panel
+
+    monkeypatch.setattr(Panel, "is_online", property(lambda self: True))
+
+
+def test_next_photo_reaches_a_resting_wall_a_frame_and_says_what_it_did_not(
+    admin_client, app, tv_sent, monkeypatch
+) -> None:
+    _online(monkeypatch)
+    resting = wall(admin_client, app, "resting", "kitchen")
+    plain = wall(admin_client, app, "plain", "kitchen")
+    framed = wall(admin_client, app, "framed", "kitchen")
+    ctx = app.state.ctx
+    panel = ctx.panels.get("resting")
+    ctx.panels.update("resting", {"screen": {**panel.screen.model_dump(mode="json"),
+                                             "idle_mode": "photos"}})
+    from homeframe.core import frames
+
+    frames.make(ctx, "framed")
+    framed.clear()
+    key = make_key(admin_client)
+    out = act(admin_client, key, "next_photo", {})
+    assert out.status_code == 200, out.text
+    got = {s["id"]: s["result"] for s in out.json()["screens"]}
+    assert got == {"resting": "advanced", "plain": "not_photos", "framed": "advanced"}
+    assert "is not set to show photos" in next(
+        s["said"] for s in out.json()["screens"] if s["id"] == "plain")
+    assert {"type": "frame", "action": "next"} in resting
+    assert {"type": "frame", "action": "next"} in framed
+    assert not [d for d in plain if d.get("type") == "frame"]
+    assert [m["action"] for m, _ in tv_sent] == ["next_wallpaper"]
+
+    # One room, one named screen: nothing else is touched.
+    resting.clear()
+    named = act(admin_client, key, "next_photo", {"screens": ["resting"]}).json()
+    assert [s["id"] for s in named["screens"]] == ["resting"]
+    assert len(tv_sent) == 1
+    assert resting == [{"type": "frame", "action": "next"}]
+
+
+def test_next_photo_says_when_a_screen_is_offline_and_needs_the_screens_scope(
+    admin_client, app, tv_sent
+) -> None:
+    wall(admin_client, app, "resting", "kitchen")
+    ctx = app.state.ctx
+    panel = ctx.panels.get("resting")
+    ctx.panels.update("resting", {"screen": {**panel.screen.model_dump(mode="json"),
+                                             "idle_mode": "photos"}})
+    key = make_key(admin_client)
+    out = act(admin_client, key, "next_photo", {"screens": ["resting"]}).json()
+    assert out["screens"][0]["result"] == "offline" and "offline" in out["screens"][0]["said"]
+    assert out["moved_on"] == []
+    lists_only = make_key(admin_client, "Lists", scopes=["read", "lists"])
+    assert act(admin_client, lists_only, "next_photo", {}).status_code == 403
+
+
+def test_deleting_a_list_goes_to_the_trash_and_a_person_can_put_it_back(
+    admin_client, app
+) -> None:
+    ctx = app.state.ctx
+    plain = make_key(admin_client, "Plain")
+    trusted = make_key(admin_client, "Trusted", scopes=["read", "lists", "delete"])
+    assert act(admin_client, plain, "add_list_item", {"list": "Shopping", "item": "Milk"}
+               ).status_code == 200
+    assert act(admin_client, plain, "delete_list", {"list": "Shopping"}).status_code == 403
+    assert act(admin_client, trusted, "delete_list", {"list": "No such"}).status_code == 404
+    out = act(admin_client, trusted, "delete_list", {"list": "Shopping"})
+    assert out.status_code == 200, out.text
+    assert out.json()["undo"] and ctx.local.config().list_("shopping") is None
+    items = admin_client.get("/api/activity").json()["items"]
+    undo = next(i for i in items if i.get("undo"))
+    assert undo["sentence"] == "The API key “Trusted” deleted the list “Shopping”."
+    back = admin_client.post(f"/api/activity/restore/{undo['undo']['restore']}")
+    assert back.status_code == 200, back.text
+    restored = ctx.local.config().list_("shopping")
+    assert restored is not None and [i.summary for i in restored.items] == ["Milk"]
+    assert admin_client.post(f"/api/activity/restore/{undo['undo']['restore']}").status_code == 404
+
+
+def test_a_list_made_since_blocks_the_restore_and_the_admin_delete_is_kept_too(
+    admin_client, app
+) -> None:
+    ctx = app.state.ctx
+    assert admin_client.delete("/api/standalone/lists/shopping").status_code == 200
+    assert ctx.local.config().list_("shopping") is None
+    entry = next(i for i in admin_client.get("/api/activity").json()["items"] if i.get("undo"))
+    assert admin_client.post("/api/standalone/lists", json={"name": "Shopping"}).status_code == 200
+    again = admin_client.post(f"/api/activity/restore/{entry['undo']['restore']}")
+    assert again.status_code == 409
+
+
 # --- webhooks --------------------------------------------------------------------------------
 
 

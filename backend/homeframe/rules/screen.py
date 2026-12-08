@@ -23,6 +23,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.models.panel import Panel
+from homeframe.rules import brightness
 
 log = get_logger(__name__)
 
@@ -175,6 +176,11 @@ class ScreenScheduler:
         # when this is not already "on" — awake→ambient is one directive,
         # off→ambient is power-then-page.
         self._backlight: dict[str, str] = {}
+        # panel_id -> (the level last sent from its `brightness_follows`
+        # entity, when): a new one goes out only once it has moved
+        # (rules/brightness.py), and the day level comes back when the
+        # setting is cleared.
+        self._followed: dict[str, tuple[int, datetime]] = {}
         # The loop `start()` ran on, so the synchronous panel CRUD handlers —
         # which run in the threadpool, where there is no running loop — can
         # still schedule a subscription refresh onto it.
@@ -276,6 +282,8 @@ class ScreenScheduler:
             watched.update(panel.screen.wake_on)
             if panel.screen.night_follows:
                 watched.add(panel.screen.night_follows)
+            if panel.screen.brightness_follows:
+                watched.add(panel.screen.brightness_follows)
         return watched
 
     async def refresh_watched(self) -> None:
@@ -722,9 +730,89 @@ class ScreenScheduler:
         for panel in self._panels.list():
             try:
                 changed += self._apply(panel, self.desired_state(panel))
+                self._follow_brightness(panel)
             except Exception:  # noqa: BLE001 - one bad panel must not stop the rest
                 log.exception("screen_panel_failed", panel=panel.id)
         return changed
+
+    # --- brightness from a Home Assistant entity (#85) ----------------------
+
+    @staticmethod
+    def _follows(panel: Panel) -> bool:
+        """Whether this screen's day brightness comes from an entity: only a
+        screen an agent drives (a Pi, the tablet app) takes the level."""
+        return panel.kind == "agent" and bool(panel.screen.brightness_follows)
+
+    def followed_level(self, panel: Panel) -> int | None:
+        """The level this screen's `brightness_follows` entity asks for now,
+        `None` when it follows nothing or the entity has nothing to say."""
+        policy = panel.screen
+        if not self._follows(panel) or self._states is None:
+            return None
+        return brightness.level(
+            policy.brightness_follows,
+            self._states.get(policy.brightness_follows),
+            policy.brightness_min,
+            policy.brightness_max,
+        )
+
+    def _day_level(self, panel: Panel) -> int:
+        """The level a lit screen wears outside its night: its entity's, the
+        last one that entity gave while it cannot be read, else the day level."""
+        level = self.followed_level(panel)
+        if level is not None:
+            self._followed[panel.id] = (level, self._clock())
+            return level
+        if self._follows(panel) and panel.id in self._followed:
+            return self._followed[panel.id][0]
+        return panel.screen.day_brightness or 100
+
+    def _follow_brightness(self, panel: Panel) -> None:
+        """Between targets: send the entity's level when it has moved.
+
+        Every tick, so it is the tick that limits how chatty a jittery lux
+        sensor can make a screen: a level goes out when it moved `STEP` points
+        and `MIN_SECONDS` passed, or unchanged every `RESEND_SECONDS`. Nothing
+        is sent to a screen that is off, dimmed or inside its night: night's
+        own level stands until the night ends.
+        """
+        sent = self._followed.get(panel.id)
+        if not self._follows(panel):
+            if sent is not None:
+                # The setting was cleared: back to the day level, once.
+                del self._followed[panel.id]
+                if self._lit(panel) and not self.is_night(panel):
+                    self._directives.brightness(panel.id, panel.screen.day_brightness or 100)
+            return
+        if not self._lit(panel):
+            return
+        if self.is_night(panel):
+            # Night began on a lit screen: a tablet gets its night level now
+            # rather than at its next change of face (a Pi's night is its
+            # agent's). Forgotten, so the first tick after night sends the
+            # entity's level again.
+            if sent is not None:
+                del self._followed[panel.id]
+                if panel.platform == "android":
+                    self._directives.brightness(panel.id, panel.screen.night_brightness)
+            return
+        level = self.followed_level(panel)
+        if level is None:
+            return
+        now = self._clock()
+        if sent is not None:
+            age = (now - sent[1]).total_seconds()
+            moved = abs(level - sent[0]) >= brightness.STEP
+            if not (moved and age >= brightness.MIN_SECONDS) and age < brightness.RESEND_SECONDS:
+                return
+        if self._directives.brightness(panel.id, level):
+            self._followed[panel.id] = (level, now)
+
+    def _lit(self, panel: Panel) -> bool:
+        """Whether the last target sent leaves the backlight at a day level."""
+        if panel.id in self._guessed:
+            return False
+        return self._applied.get(panel.id) not in (None, "off", "dim")
 
     # --- output -----------------------------------------------------------
 
@@ -959,12 +1047,23 @@ class ScreenScheduler:
         # its `night_brightness` (owner, 2026-11-04). Every lit target carries
         # the level for the hour; a tap at 3 AM gets the night level back with
         # it, and the first one after night puts the day level back.
-        if panel.platform == "android" and target not in ("off", "dim"):
-            self._directives.brightness(
-                panel.id,
-                panel.screen.night_brightness if self.is_night(panel)
-                else panel.screen.day_brightness or 100,
-            )
+        #
+        # A screen whose brightness follows an entity (#85) is sent that level
+        # the same way, a Pi included: its agent puts its own full day level
+        # back on waking. A Pi's night is still its agent's.
+        if target not in ("off", "dim"):
+            if panel.platform == "android":
+                night = self.is_night(panel)
+                if night:
+                    # Night's level stands until morning, when the entity's
+                    # is sent afresh (`_follow_brightness`).
+                    self._followed.pop(panel.id, None)
+                self._directives.brightness(
+                    panel.id,
+                    panel.screen.night_brightness if night else self._day_level(panel),
+                )
+            elif self._follows(panel) and not self.is_night(panel):
+                self._directives.brightness(panel.id, self._day_level(panel))
 
         # Delivery is what makes a target *applied*. The desk went dark for a
         # day because `send()` returned 0 all afternoon and nothing looked:

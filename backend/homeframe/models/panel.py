@@ -691,6 +691,16 @@ class ScreenPolicy(BaseModel):
     # level, with no memory of what it wore before. `None` keeps the old
     # behavior (restore to full).
     day_brightness: int | None = Field(default=None, ge=1, le=100)
+    # The day's brightness from a Home Assistant entity instead (#85): a lux
+    # sensor, a 0-100 number, or a light (rules/brightness.py says how each is
+    # read), kept between `brightness_min` and `brightness_max`. Inside its
+    # night the screen wears `night_brightness` whatever the entity says. A
+    # tablet running the app stops dimming by its own light sensor while this
+    # is set (api/agent.py `_display`); a screen that is not driven by an
+    # agent (Fully, an adopted kiosk app) does not follow it.
+    brightness_follows: str | None = Field(default=None, max_length=255)
+    brightness_min: int = Field(default=10, ge=1, le=100)
+    brightness_max: int = Field(default=100, ge=1, le=100)
     # How long the panel waits inside the night window before it sleeps.
     #
     # Night used to outrank idle outright — "a bedroom panel at 2am is dark
@@ -765,7 +775,7 @@ class ScreenPolicy(BaseModel):
         # the guard (the state store filters what still reaches it).
         return validate_entity_ids(wake_on)
 
-    @field_validator("night_follows")
+    @field_validator("night_follows", "brightness_follows")
     @classmethod
     def _night_entity_is_a_real_id(cls, entity_id: str | None) -> str | None:
         if not entity_id:
@@ -776,6 +786,8 @@ class ScreenPolicy(BaseModel):
     def _night_window_is_complete(self) -> ScreenPolicy:
         if bool(self.night_start) != bool(self.night_end):
             raise ValueError("night_start and night_end must be set together")
+        if self.brightness_min > self.brightness_max:
+            raise ValueError("brightness_min cannot be above brightness_max")
         return self
 
     @property

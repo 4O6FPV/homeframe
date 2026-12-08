@@ -298,7 +298,7 @@ async def announce(ctx: Any, body: AnnounceBody, caller: Caller) -> dict[str, An
     return {"ok": True, "walls": out["walls"], "tvs": out["sent"]}
 
 
-# --- the TVs' photo frame -------------------------------------------------------
+# --- the photo frame: TVs, Frames and resting walls ------------------------------
 
 
 class PhotoBody(BaseModel):
@@ -306,16 +306,60 @@ class PhotoBody(BaseModel):
     screens: list[str] = screens_field()
 
 
+def _photo_state(ctx: Any, panel: Any) -> str:
+    """What "next photo" did on one wall, tablet or Frame: `advanced`,
+    `offline`, or `not_photos` (it is not set to show photos)."""
+    from homeframe.core import frames
+
+    shows_photos = frames.is_frame(panel) or panel.screen.idle_mode == "photos"
+    if not shows_photos:
+        return "not_photos"
+    if not panel.is_online:
+        return "offline"
+    if frames.is_frame(panel):
+        delivered = frames.command(ctx, panel.id, "next")["delivered"]
+    else:
+        # A resting wall's photos (its screensaver): the page moves on when
+        # it is resting (runtime/photoframe.js), and ignores this otherwise.
+        delivered = ctx.directives.send(panel.id, {"type": "frame", "action": "next"})
+    return "advanced" if delivered else "offline"
+
+
+_PHOTO_WORDS = {
+    "advanced": "moved on to the next photo",
+    "offline": "is offline, so it did not move on",
+    "not_photos": "is not set to show photos (a Frame, or a screensaver in photo mode)",
+}
+
+
 @action(
     "next_photo", scope=SCREENS, model=PhotoBody, title="Next photo",
-    description="""Move the TVs' photo frame on to its next picture (TVs only: a wall's
-    pictures move on by themselves).""",
+    description="""Move on to the next picture on the photo screens: Frames, walls and
+    tablets whose resting face is photos (it moves on while they are resting), and the TVs'
+    photo frame. Say which screens it reached; a screen that is offline or not showing
+    photos is named in the answer and left alone.""",
     said="moved the photo frame on",
 )
 async def next_photo(ctx: Any, body: PhotoBody, caller: Caller) -> dict[str, Any]:
     rooms = clean_rooms(body.rooms)
-    _walls, tv_named = split_screens(ctx, [s.strip() for s in body.screens if s.strip()])
-    if body.screens and not tv_named and not rooms:
-        return {"ok": True, "tvs": []}
-    targets = (rooms + tv_named) or None
-    return {"ok": True, "tvs": await to_tvs(ctx, "next_wallpaper", {}, targets)}
+    named = [s.strip() for s in body.screens if s.strip()]
+    walls_named, tv_named = split_screens(ctx, named)
+    panels = [
+        p for p in ctx.panels.list()
+        if (not named and not rooms)
+        or p.id in walls_named
+        or (p.room_id or "").lower() in rooms
+    ]
+    screens = []
+    for panel in panels:
+        state = _photo_state(ctx, panel)
+        screens.append({
+            "id": panel.id, "name": panel.name, "result": state,
+            "said": f"{panel.name} {_PHOTO_WORDS[state]}.",
+        })
+    tvs: list[str] = []
+    if not (named and not tv_named and not rooms):
+        targets = (rooms + tv_named) or None
+        tvs = await to_tvs(ctx, "next_wallpaper", {}, targets)
+    return {"ok": True, "tvs": tvs, "screens": screens,
+            "moved_on": [s["id"] for s in screens if s["result"] == "advanced"] + list(tvs)}

@@ -40,6 +40,7 @@ import { everyMinute } from '../core/minute.js';
 import { onAlerts, sinceText, visibleAlerts } from '../core/alerts.js';
 import { canPlayClips, playable, playClip } from '../core/clips.js';
 import { el, setText } from '../core/dom.js';
+import { onFrameDirective } from '../core/frame-bus.js';
 import { decodeWithin } from '../core/picture-bg.js';
 import { formatTime } from '../core/format.js';
 import { motionProfile, settleRepaint } from '../core/motion.js';
@@ -138,6 +139,11 @@ export class PhotoFrame {
     // Repainted when the server's alert set changes rather than on the tick: a
     // door unlocking at 3am belongs on the glass now, not in fifty seconds.
     this._offAlerts = onAlerts(() => this._paintAlerts());
+    // "Next photo" from the server (an assistant, Home Assistant): the same
+    // `frame` directive a Frame gets (core/frame-bus.js), heard while resting.
+    this._offDirectives = onFrameDirective((directive) => {
+      if (directive?.type === 'frame' && directive.action === 'next') this._advance();
+    });
     this._place();
     // On the minute boundary (core/minute.js), as every other clock on the wall:
     // a 20 s interval from mount turned the minute up to 20 s late.
@@ -163,6 +169,8 @@ export class PhotoFrame {
     // A subscription that outlives its face repaints a detached node forever.
     this._offAlerts?.();
     this._offAlerts = null;
+    this._offDirectives?.();
+    this._offDirectives = null;
     for (const timer of this._timers) {
       if (typeof timer?.stop === 'function') timer.stop();
       else clearInterval(timer);

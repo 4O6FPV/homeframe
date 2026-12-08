@@ -81,6 +81,15 @@ class MqttBridge:
         # each said (the app's `/api/agent/motion`, or its report).
         self._motion_announced: set[str] = set()
         self._motion: dict[str, bool] = {}
+        # Tablets whose charging and illuminance entities have been announced
+        # on this connection, the tablets that have ever reported a light
+        # level (a tablet reports none while its kiosk is behind something,
+        # and its entity must not go for that), and the level last published
+        # for each: a new one is published only when it moved (`light_moved`).
+        self._charging_announced: set[str] = set()
+        self._light_announced: set[str] = set()
+        self._light_seen: set[str] = set()
+        self._light: dict[str, float] = {}
         # The screen scheduler, attached after construction (it is built
         # later in the context). Without it screen commands go straight on
         # the bus — which is how an HA automation's screen-off left the
@@ -135,6 +144,10 @@ class MqttBridge:
             self._announced.clear()
             self._battery_announced.clear()
             self._motion_announced.clear()
+            self._charging_announced.clear()
+            self._light_announced.clear()
+        # A broker that lost its retained store gets every level again.
+        self._light.clear()
         for panel in self._panels.list():
             self.announce(panel)
         for tv_id, (name, on) in list(self._tv_screens.items()):
@@ -194,6 +207,8 @@ class MqttBridge:
             return
         topics = self.topics_for(panel.id)
         motion = _motion_capable(panel)
+        charging = _charging(panel) is not None
+        light = self._has_light(panel)
         for topic, payload in discovery_messages(
             topics,
             name=panel.name,
@@ -203,6 +218,8 @@ class MqttBridge:
             viewer=looking_of(panel).active,
             motion=motion,
             restart_screen=bool(panel.screen_usb_port) and panel.kind == "agent",
+            charging=charging,
+            light=light,
         ):
             self._transport.publish(topic, dumps(payload), retain=True)
         if looking_of(panel).active:
@@ -225,6 +242,13 @@ class MqttBridge:
                 self._motion_announced.add(panel.id)
             else:
                 self._motion_announced.discard(panel.id)
+            if charging:
+                self._charging_announced.add(panel.id)
+            if light:
+                self._light_announced.add(panel.id)
+        # The entities may be new to Home Assistant: the level again, not
+        # only once it has moved.
+        self._light.pop(panel.id, None)
         self.publish_state(panel)
         if self._screens is not None:
             # Retained, so a restart (which forgets every hold) must say so.
@@ -338,12 +362,16 @@ class MqttBridge:
         # so a new entity can never be left behind (screen_mode once was).
         for topic, _payload in discovery_messages(
             topics, name="", version="", battery=True, viewer=True, motion=True,
-            restart_screen=True,
+            restart_screen=True, charging=True, light=True,
         ):
             self._transport.publish(topic, "", retain=True)
         with self._lock:
             self._announced.discard(panel_id)
             self._motion_announced.discard(panel_id)
+            self._charging_announced.discard(panel_id)
+            self._light_announced.discard(panel_id)
+        self._light_seen.discard(panel_id)
+        self._light.pop(panel_id, None)
         self._viewers.pop(panel_id, None)
         self._motion.pop(panel_id, None)
 
@@ -367,6 +395,11 @@ class MqttBridge:
         gets None. The agent reports these values on every heartbeat, so there
         is no reason for them to be blank.
         """
+        # Remembered with or without a broker: the integration's screens
+        # listing reads it too (`motion`).
+        reported = _said(panel.android, "motion")
+        if reported is not None and _motion_capable(panel):
+            self._motion[panel.id] = reported
         if self._transport is None:
             return
         topics = self.topics_for(panel.id)
@@ -382,24 +415,41 @@ class MqttBridge:
             )
         charge = _battery(panel)
         motion = _motion_capable(panel)
+        charging = _charging(panel)
+        light = self._has_light(panel)
         with self._lock:
-            fresh = (charge is not None and panel.id not in self._battery_announced) or (
-                motion and panel.id not in self._motion_announced
+            fresh = (
+                (charge is not None and panel.id not in self._battery_announced)
+                or (motion and panel.id not in self._motion_announced)
+                or (charging is not None and panel.id not in self._charging_announced)
+                or (light and panel.id not in self._light_announced)
             )
             if charge is not None:
                 self._battery_announced.add(panel.id)
             if motion:
                 self._motion_announced.add(panel.id)
+            if charging is not None:
+                self._charging_announced.add(panel.id)
+            if light:
+                self._light_announced.add(panel.id)
         if fresh:
             # A panel that became a tablet after it was announced (a Fully
-            # tablet switched to the app), or a tablet whose camera started
-            # looking, gets its battery and motion entities now.
+            # tablet switched to the app), a tablet whose camera started
+            # looking, or one that said for the first time whether it is
+            # charging or how light the room is, gets those entities now.
             self.announce(panel)
             return
+        if charging is not None:
+            self._transport.publish(
+                topics.charging_state, "ON" if charging else "OFF", retain=True
+            )
+        lux = _lux(panel)
+        if lux is not None and light_moved(self._light.get(panel.id), lux):
+            # Not every heartbeat: a light sensor never reads the same twice,
+            # and each state Home Assistant hears is a row in its recorder.
+            self._light[panel.id] = lux
+            self._transport.publish(topics.light_state, light_text(lux), retain=True)
         if motion:
-            said = getattr(panel.android, "motion", None)
-            if said is not None:
-                self._motion[panel.id] = said
             if panel.id in self._motion:
                 self._transport.publish(
                     topics.motion_state, "ON" if self._motion[panel.id] else "OFF", retain=True
@@ -426,6 +476,20 @@ class MqttBridge:
             ),
             retain=True,
         )
+
+    def _has_light(self, panel: Panel) -> bool:
+        """Whether this tablet has ever reported a light level (this run)."""
+        if _lux(panel) is not None:
+            self._light_seen.add(panel.id)
+        return panel.id in self._light_seen
+
+    def motion(self, panel: Panel) -> bool | None:
+        """The tablet's motion as last heard: the app's own change
+        (`publish_motion`), else its last report; `None` when it never looks."""
+        if not _motion_capable(panel):
+            return None
+        said = self._motion.get(panel.id)
+        return said if said is not None else _said(panel.android, "motion")
 
     def publish_status(self, panel_id: str, status: str) -> None:
         """The panel's one-word health (models.panel.status_text), retained."""
@@ -640,6 +704,34 @@ def _battery(panel: Panel) -> tuple[int | None, bool | None, float | None] | Non
         # TouchKio on battery hardware); "plugged" is its "charging".
         return kiosk.battery_level, kiosk.charging, None
     return None
+
+
+def _charging(panel: Panel) -> bool | None:
+    """Whether a tablet running the app is charging right now, when it says."""
+    return _said(panel.android, "charging")
+
+
+def _lux(panel: Panel) -> float | None:
+    """The room's light off the tablet's own light sensor, when it reports one."""
+    return _said(panel.android, "light_lux")
+
+
+def _said(android: Any, key: str) -> Any:
+    # A record loaded via model_construct carries a plain dict here.
+    return android.get(key) if isinstance(android, dict) else getattr(android, key, None)
+
+
+def light_moved(previous: float | None, lux: float) -> bool:
+    """Whether a light level is worth telling Home Assistant: the first one,
+    or one that moved by 15% of the last told and by at least 2 lux."""
+    if previous is None:
+        return True
+    return abs(lux - previous) >= max(2.0, 0.15 * previous)
+
+
+def light_text(lux: float) -> str:
+    """A level as it is published: whole lux, a tenth under ten."""
+    return f"{lux:.1f}" if lux < 10 else str(round(lux))
 
 
 def _motion_capable(panel: Panel) -> bool:

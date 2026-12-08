@@ -4,9 +4,9 @@
  * ways" under the image path, and the support table "What each device can do".
  *
  * Images are release files on GitHub, tagged v<version>: the guide links the
- * one that matches this server's own version (the `version` the one-line
- * endpoint reports), so a screen starts on the same screen software as the
- * server. RELEASES carries the publish-time placeholder that
+ * one that matches this server's own release (the `release` the one-line
+ * endpoint reports; not its `version`, which is the screen software's and
+ * names no release), so a screen starts on what the server shipped with. RELEASES carries the publish-time placeholder that
  * scripts/set-owner.sh fills.
  */
 

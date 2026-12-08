@@ -19,6 +19,7 @@ import yaml
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.serialization import load_pem_public_key
 
+from homeframe import __version__
 from homeframe.api.agent import _restart_ok
 from homeframe.panels.pairing import PairingBook
 from homeframe.provision import bundle as bundle_mod
@@ -72,6 +73,9 @@ def shipping(monkeypatch):
 
 def test_the_one_line_pins_the_bootstrap_which_pins_the_bundle(admin_client: AdminClient) -> None:
     line = admin_client.get("/api/provision/one-line").json()
+    # The images are release files: the link needs the server's release, which the
+    # screen software's own version is not.
+    assert line["release"] == __version__
     with without_session(admin_client) as raw:
         script = raw.get("/agent/install.sh")
         tarball = raw.get("/agent/bundle.tar.gz")

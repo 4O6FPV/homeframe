@@ -64,6 +64,11 @@ class Topics:
         self.battery_state = f"{self.base}/battery/state"
         self.plugged_state = f"{self.base}/plugged_in/state"
         self.battery_temp_state = f"{self.base}/battery_temperature/state"
+        # Charging right now (the Homeframe app): plugged in and not charging
+        # is a tablet holding at its charge limit, or a charger failing.
+        self.charging_state = f"{self.base}/charging/state"
+        # The room's light off the tablet's own light sensor, in lux.
+        self.light_state = f"{self.base}/illuminance/state"
         # Who is looking at it (rules/looking.py): a person's name or "none".
         self.viewer_state = f"{self.base}/viewer/state"
         self.viewer_attributes = f"{self.base}/viewer/attributes"
@@ -144,6 +149,53 @@ def battery_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
                 "state_class": "measurement",
                 "unit_of_measurement": "°C",
                 "entity_category": "diagnostic",
+            },
+        ),
+    ]
+
+
+def charging_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
+    """binary_sensor.<panel>_charging: the battery is taking charge right now.
+
+    Only for a tablet whose app says so (the Homeframe app); "Plugged in" is
+    the cable, this is the battery.
+    """
+    return [
+        (
+            topics.discovery("binary_sensor", "charging"),
+            {
+                **common,
+                "name": "Charging",
+                "unique_id": f"hadash_{topics.panel}_charging",
+                "object_id": f"{topics.panel}_charging",
+                "state_topic": topics.charging_state,
+                "payload_on": "ON",
+                "payload_off": "OFF",
+                "device_class": "battery_charging",
+            },
+        ),
+    ]
+
+
+def light_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
+    """sensor.<panel>_illuminance: the room's light as the tablet's own light
+    sensor reads it (docs/TABLET-APP.md, "Sensors in Home Assistant").
+
+    Only for a tablet that has reported a light level, so a tablet with no
+    light sensor (and every Pi) does not grow an entity that never reads.
+    """
+    return [
+        (
+            topics.discovery("sensor", "illuminance"),
+            {
+                **common,
+                "name": "Illuminance",
+                "unique_id": f"hadash_{topics.panel}_illuminance",
+                "object_id": f"{topics.panel}_illuminance",
+                "state_topic": topics.light_state,
+                "device_class": "illuminance",
+                "state_class": "measurement",
+                "unit_of_measurement": "lx",
             },
         ),
     ]
@@ -252,6 +304,8 @@ def discovery_messages(
     viewer: bool = False,
     motion: bool = False,
     restart_screen: bool = False,
+    charging: bool = False,
+    light: bool = False,
 ) -> list[tuple[str, dict]]:
     """(topic, payload) pairs for every entity one panel publishes."""
     device = device_block(topics.panel, name=name, version=version, url=url)
@@ -271,6 +325,8 @@ def discovery_messages(
         (battery_messages(topics, common) if battery else [])
         + (viewer_messages(topics, common) if viewer else [])
         + (motion_messages(topics, common) if motion else [])
+        + (charging_messages(topics, common) if charging else [])
+        + (light_messages(topics, common) if light else [])
     )
     messages = optional + [
         (

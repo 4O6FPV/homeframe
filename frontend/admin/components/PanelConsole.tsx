@@ -163,6 +163,11 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
           <Input size="sm" type="number" min={1} max={12} value={px} disabled={!shift} onChange={(event) => setPx(event.target.value)} />
         </label>
       </div>
+      {panel.screen?.brightness_follows ? (
+        <p className="m-0 text-xs" data-testid="brightness-follows-note">
+          {t('admin.screen.policy.brightnessFollows.note', { entity: isolate(panel.screen.brightness_follows) })}
+        </p>
+      ) : null}
       <div className="hda-row flex-wrap items-center gap-sm">
         <Button
           size="tiny"

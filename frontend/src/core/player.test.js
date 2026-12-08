@@ -10,7 +10,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CameraPlayer, Transport } from './player.js';
+import { CameraPlayer, RACE_HEAD_START_MS, Transport } from './player.js';
 
 let peers;
 
@@ -463,5 +463,162 @@ describe('asking the server to warm a stream', () => {
     await expect(warmStream('door_sub')).resolves.toBe(false);
     globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
     await expect(warmStream('door_sub')).resolves.toBe(false);
+  });
+});
+
+describe('racing MSE against a slow WebRTC (#135)', () => {
+  let sockets;
+  let sources;
+  let realCreate;
+  let realRevoke;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sockets = [];
+    sources = [];
+    vi.stubGlobal('WebSocket', class {
+      constructor() {
+        this.closed = false;
+        sockets.push(this);
+      }
+      close() {
+        this.closed = true;
+        this.onclose?.();
+      }
+    });
+    global.MediaSource = class {
+      constructor() {
+        sources.push(this);
+        this.listeners = {};
+      }
+      addEventListener(name, fn) {
+        this.listeners[name] = fn;
+      }
+      addSourceBuffer() {
+        return { addEventListener() {}, appendBuffer() {}, updating: false };
+      }
+    };
+    realCreate = URL.createObjectURL;
+    realRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    URL.createObjectURL = realCreate;
+    URL.revokeObjectURL = realRevoke;
+    vi.unstubAllGlobals();
+  });
+
+  /** go2rtc announces the codec on the MSE socket, then a frame decodes. */
+  async function mseAnnounces() {
+    sources.at(-1).listeners.sourceopen();
+    sockets.at(-1).onmessage({ data: JSON.stringify({ type: 'mse', value: 'avc1.64001f' }) });
+    await vi.advanceTimersByTimeAsync(0);
+  }
+
+  it('does not open MSE while WebRTC is within its head start and gets a frame', async () => {
+    const { player, onTransport } = makePlayer();
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(10);
+    player._probe.dispatchEvent(new Event('loadeddata'));
+    await start;
+
+    expect(player.transport).toBe(Transport.WEBRTC);
+    expect(onTransport).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(0);
+    expect(player._probe).toBeNull();
+  });
+
+  it('starts MSE after the head start when WebRTC shows no frame, and MSE wins', async () => {
+    const { player, video, onTransport } = makePlayer();
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(RACE_HEAD_START_MS - 100);
+    expect(sockets).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(sockets).toHaveLength(1);
+
+    await mseAnnounces();
+    video.dispatchEvent(new Event('loadeddata'));
+    await start;
+
+    expect(player.transport).toBe(Transport.MSE);
+    expect(onTransport).toHaveBeenCalledTimes(1);
+    expect(onTransport).toHaveBeenCalledWith(Transport.MSE);
+    // The loser is gone: its peer closed, its tracks stopped.
+    expect(peers[0].closed).toBe(true);
+    expect(peers[0].receivers[0].track.stop).toHaveBeenCalled();
+    expect(sockets[0].closed).toBe(false);
+  });
+
+  it('WebRTC can still win after MSE started, and MSE is torn down', async () => {
+    const { player, video, onTransport } = makePlayer();
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(RACE_HEAD_START_MS + 10);
+    await mseAnnounces();
+    const stream = player._probe.srcObject;
+    expect(stream).toEqual({ id: 'mock-stream' });
+    player._probe.dispatchEvent(new Event('loadeddata'));
+    await start;
+
+    expect(player.transport).toBe(Transport.WEBRTC);
+    expect(onTransport).toHaveBeenCalledTimes(1);
+    expect(onTransport).toHaveBeenCalledWith(Transport.WEBRTC);
+    expect(sockets[0].closed).toBe(true);
+    expect(video.srcObject).toEqual(stream);
+    // Nothing left listening on the closed socket.
+    expect(sockets[0].onclose).toBeNull();
+  });
+
+  it('starts MSE at once when WebRTC fails outright', async () => {
+    installWebRTC({ works: false });
+    const { player, video, onTransport } = makePlayer();
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(sockets).toHaveLength(1);
+    await mseAnnounces();
+    video.dispatchEvent(new Event('loadeddata'));
+    await start;
+    expect(onTransport).toHaveBeenCalledWith(Transport.MSE);
+  });
+
+  it('falls to MJPEG only when both raced transports fail', async () => {
+    installWebRTC({ works: false });
+    const { player, image, onTransport } = makePlayer();
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(10);
+    sockets[0].onclose?.();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(image.getAttribute('src')).toBeTruthy();
+    image.onload();
+    await start;
+    expect(onTransport).toHaveBeenLastCalledWith(Transport.MJPEG);
+  });
+
+  it('a stop mid-race leaves no connection behind', async () => {
+    const { player } = makePlayer();
+    player.start();
+    await vi.advanceTimersByTimeAsync(RACE_HEAD_START_MS + 10);
+    player.stop();
+    expect(peers[0].closed).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+    expect(player._probe).toBeNull();
+  });
+
+  it('never races on the light tier: MJPEG only, no peer, no socket', async () => {
+    const video = makeVideo();
+    const image = document.createElement('img');
+    const player = new CameraPlayer({
+      video, image, stream: 's', camera: 'c', api: makeApi(), transports: ['mjpeg'], onTransport: vi.fn(),
+    });
+    const start = player.start();
+    await vi.advanceTimersByTimeAsync(10);
+    image.onload();
+    await start;
+    expect(peers).toHaveLength(0);
+    expect(sockets).toHaveLength(0);
+    expect(player.transport).toBe(Transport.MJPEG);
   });
 });

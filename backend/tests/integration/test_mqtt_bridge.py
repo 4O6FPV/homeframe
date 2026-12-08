@@ -125,9 +125,9 @@ def test_deleting_a_panel_removes_its_entities(bridge) -> None:
     # Every entity announce can publish — screen, brightness, screensaver,
     # touch, status, screen mode, reload, and a tablet's battery, plugged in
     # and battery temperature, who is looking (the viewer) and its motion
-    # sensor, and a Pi's Restart screen button: clearing one never announced
-    # costs nothing.
-    assert len(tombstones) == 13
+    # sensor, charging and illuminance, and a Pi's Restart screen button:
+    # clearing one never announced costs nothing.
+    assert len(tombstones) == 15
     assert ("homeassistant/sensor/bedroom/viewer/config", "") in tombstones
 
 
@@ -398,9 +398,10 @@ def test_deleting_a_panel_through_the_api_tombstones_it(admin_client) -> None:
     ]
     # Every entity announce can publish — screen, brightness, screensaver,
     # touch, status, screen mode, reload, and a tablet's battery, plugged in
-    # and battery temperature, who is looking (the viewer) and its motion
-    # sensor: clearing one never announced costs nothing.
-    assert len(tombstones) == 13
+    # and battery temperature, who is looking (the viewer), its motion
+    # sensor, charging and illuminance: clearing one never announced costs
+    # nothing.
+    assert len(tombstones) == 15
     assert "homeassistant/sensor/spare/viewer/config" in tombstones
 
 
@@ -484,6 +485,84 @@ def test_a_panel_that_becomes_a_tablet_is_announced_with_its_battery(bridge, pan
     br.publish_state(tablet)
     assert any(t == "homeassistant/sensor/kitchen/battery/config" for t, *_ in transport.published)
     assert transport.last("hadash/kitchen/plugged_in/state") == "OFF"
+
+
+# --- a tablet's charging and light level (#85) ------------------------------------------
+
+
+def test_a_tablet_that_says_so_gets_charging_and_illuminance(bridge, panels) -> None:
+    from homeframe.models.panel import AndroidHealth
+
+    panels.save(Panel(id="hall", name="Hall Tablet",
+                      android=AndroidHealth(battery=83, plugged=True, charging=False,
+                                            light_lux=42.4)))
+    # A tablet with no light sensor, from an app that does not say "charging".
+    panels.save(Panel(id="den", name="Den Tablet", android=AndroidHealth(battery=50)))
+    br, transport, _bus = bridge
+    br.on_connect()
+
+    charging = json.loads(transport.last("homeassistant/binary_sensor/hall/charging/config"))
+    assert charging["device_class"] == "battery_charging"
+    assert charging["object_id"] == "hall_charging"
+    assert charging["device"]["identifiers"] == ["hadash_hall"]
+    light = json.loads(transport.last("homeassistant/sensor/hall/illuminance/config"))
+    assert (light["device_class"], light["unit_of_measurement"]) == ("illuminance", "lx")
+    assert light["state_class"] == "measurement"
+    assert light["availability_topic"] == "hadash/hall/availability"
+    assert transport.last("hadash/hall/charging/state") == "OFF"
+    assert transport.last("hadash/hall/illuminance/state") == "42"
+    assert transport.retained("hadash/hall/illuminance/state") is True
+    for other in ("den", "kitchen"):
+        assert transport.last(f"homeassistant/binary_sensor/{other}/charging/config") is None
+        assert transport.last(f"homeassistant/sensor/{other}/illuminance/config") is None
+
+    # The den's first light level, on a later report, brings its entity.
+    den = panels.get("den").model_copy(
+        update={"android": AndroidHealth(battery=50, light_lux=3.26)}
+    )
+    br.publish_state(den)
+    assert transport.last("homeassistant/sensor/den/illuminance/config")
+    assert transport.last("hadash/den/illuminance/state") == "3.3"
+
+
+def test_the_light_level_is_published_when_it_moves_not_every_heartbeat(bridge, panels) -> None:
+    from homeframe.models.panel import AndroidHealth
+
+    def report(lux: float | None) -> Panel:
+        return Panel(
+            id="hall", name="Hall Tablet", android=AndroidHealth(battery=83, light_lux=lux)
+        )
+
+    panels.save(report(100.0))
+    br, transport, _bus = bridge
+    br.on_connect()
+
+    def said() -> list[str]:
+        return [p for t, p, _r in transport.published if t == "hadash/hall/illuminance/state"]
+
+    assert said() == ["100"]
+    # A light sensor never reads the same twice: a few lux either way is not news.
+    for lux in (104.0, 97.5, 110.0, 91.0):
+        br.publish_state(report(lux))
+    assert said() == ["100"]
+    br.publish_state(report(130.0))
+    assert said() == ["100", "130"]
+    # Behind something else the tablet reports no level: nothing is published,
+    # and the entity and its discovery stay.
+    configs = sum(1 for t, *_ in transport.published
+                  if t == "homeassistant/sensor/hall/illuminance/config")
+    br.publish_state(report(None))
+    assert said() == ["100", "130"]
+    br.announce(report(None))
+    assert (
+        sum(1 for t, p, _r in transport.published
+            if t == "homeassistant/sensor/hall/illuminance/config" and p) == configs + 1
+    )
+    # In a dark room two lux is the least that counts.
+    br.publish_state(report(1.0))
+    br.publish_state(report(2.5))
+    br.publish_state(report(3.2))
+    assert said() == ["100", "130", "1.0", "3.2"]
 
 
 # --- a tablet's motion sensor ----------------------------------------------------------

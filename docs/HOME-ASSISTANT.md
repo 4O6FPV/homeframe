@@ -111,13 +111,22 @@ networking): Settings → Devices & services → **Add integration** →
 - **Entities only where Homeframe does not already publish them.** With an MQTT
   broker set up in Homeframe (Settings → Connections → MQTT broker), every wall
   screen and tablet is already a device in Home Assistant over MQTT discovery,
-  with its screen, brightness, screensaver, status and battery entities. The
-  integration does not repeat them. It adds:
+  with its screen, brightness, screensaver, status and battery entities, and
+  for a tablet running the Homeframe app its charging, illuminance (the room's
+  light, from the tablet's light sensor) and motion. The integration does not
+  repeat them. It adds:
   - **Online** (connectivity) for every TV — whether its Homeframe app is
     connected; MQTT only says whether the TV set is on — and for wall screens
     and tablets when MQTT is not set up;
   - **Screen** (on / off / screensaver...) for wall screens and tablets when
     MQTT is not set up;
+  - **A tablet's own sensors** when MQTT is not set up, for a tablet running
+    the Homeframe app: **Battery** (%), **Plugged in**, **Charging**,
+    **Battery temperature** (diagnostic), **Illuminance** (lx, a tablet with a
+    light sensor) and **Motion** (a tablet whose camera ever looks). Each
+    appears once the tablet has reported it and follows the 30-second poll;
+    over MQTT, motion arrives at once ([TABLET-APP.md](TABLET-APP.md),
+    "Sensors in Home Assistant");
   - **Activity** for every TV (`sensor.<room>_tv_activity`): `home`,
     `screensaver`, `playing`, `paused` or `idle`, with the app, the title and
     whether the box is awake as attributes. It changes the moment the TV
@@ -510,7 +519,7 @@ For anyone writing their own client: the integration speaks
 | Method and path | Body / answer |
 | --- | --- |
 | `GET /info` | `name`, `version`, `api` (1), `unique_id` (a random id kept by the server), `mqtt_entities` |
-| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`, `frame`), `room`, `room_name`, `online`, `screen`, `mqtt`, for a TV `activity` (the event's fields), and `frame` (`paused`, `album`, `albums`, `transition`; null except on a Frame); `rooms`: `id`, `name`; `albums`: `id`, `name` (the picture library's, `bundled` first) |
+| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`, `frame`), `room`, `room_name`, `online`, `screen`, `mqtt`, for a TV `activity` (the event's fields), `sensors` (a tablet running the app: any of `battery`, `plugged`, `charging`, `battery_temperature`, `illuminance`, `motion`; null on every other screen), and `frame` (`paused`, `album`, `albums`, `transition`; null except on a Frame); `rooms`: `id`, `name`; `albums`: `id`, `name` (the picture library's, `bundled` first) |
 | `POST /alert` | `key`, `title`, `message`, `severity`, `kind`, `rooms`, `camera`, `seconds`, `actions` (≤ 4 of `label`, `service`, `data`), `clear` |
 | `POST /display` | `what` (`camera`, `message`, `page`, `clear`), `camera`, `title`, `message`, `page`, `seconds`, `rooms`, `screens` |
 | `POST /announce` | `message`, `title`, `seconds`, `rooms`, `chime` |

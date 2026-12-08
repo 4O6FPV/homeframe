@@ -31,6 +31,7 @@ from pathlib import Path
 
 import yaml
 
+from homeframe import __version__
 from homeframe.provision.payload import AGENT_DIR, build_tarball
 from homeframe.provision.updatekey import public_pem, sign
 from homeframe.storage.secrets import SecretStore
@@ -163,4 +164,7 @@ def one_line(server_url: str, secrets: SecretStore, source: Path = AGENT_DIR) ->
         "bootstrap_sha256": sha,
         "bundle_sha256": found.sha256,
         "version": found.version or "",
+        # The server's own release: the images are release files, tagged with it
+        # (the screen software above has its own version numbers).
+        "release": __version__,
     }

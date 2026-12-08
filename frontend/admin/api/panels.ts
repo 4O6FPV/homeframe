@@ -492,6 +492,11 @@ export interface ScreenPolicy {
   wake_states?: string[];
   /** Minutes an up state must hold, after a night state this night, to end the night (#105). */
   wake_hold_minutes?: number;
+  /** HA entity the day brightness follows (a lux sensor, a 0-100 number, a light), #85. */
+  brightness_follows?: string | null;
+  /** The lowest and highest brightness the followed entity can ask for, 1-100. */
+  brightness_min?: number;
+  brightness_max?: number;
 }
 
 export interface FullyTestResult {
@@ -966,7 +971,10 @@ export interface OneLine {
   first_boot: string;
   bootstrap_sha256: string;
   bundle_sha256: string;
+  /** The screen software's version (what the line installs). */
   version: string;
+  /** The server's release: the tag the image files are published under. */
+  release?: string;
 }
 
 export interface PiSupport {

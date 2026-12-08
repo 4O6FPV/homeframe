@@ -77,6 +77,42 @@ def panel_kind(panel: Any) -> str:
     return "wall"
 
 
+def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
+    """What a tablet running the Homeframe app senses, for Home Assistant's
+    entities where MQTT discovery does not already make them: only the
+    readings the app has given, so a tablet with no light sensor has no
+    `illuminance` and a Pi has no sensors at all.
+
+    `battery` (%), `plugged`, `charging`, `battery_temperature` (°C),
+    `illuminance` (lux; whole lux, a tenth under ten) and `motion` (only for a
+    tablet whose camera is ever open)."""
+    android = panel.android
+    if android is None or panel.platform != "android":
+        return None
+
+    def said(key: str) -> Any:
+        # A record loaded via model_construct carries a plain dict here.
+        return android.get(key) if isinstance(android, dict) else getattr(android, key, None)
+
+    out: dict[str, Any] = {}
+    for key, field in (
+        ("battery", "battery"),
+        ("plugged", "plugged"),
+        ("charging", "charging"),
+        ("battery_temperature", "battery_temp_c"),
+    ):
+        if said(field) is not None:
+            out[key] = said(field)
+    if said("light_lux") is not None:
+        lux = float(said("light_lux"))
+        out["illuminance"] = round(lux, 1) if lux < 10 else round(lux)
+    heard = getattr(ctx.mqtt, "motion", None)
+    motion = heard(panel) if callable(heard) else None
+    if motion is not None:
+        out["motion"] = bool(motion)
+    return out or None
+
+
 def screens_listing(ctx: Any) -> dict[str, Any]:
     """Every screen — walls, tablets and TVs — with its room and whether it is
     up, and the house's rooms."""
@@ -101,6 +137,9 @@ def screens_listing(ctx: Any) -> dict[str, Any]:
             # every other screen; Home Assistant adds the Frame's controls
             # (next, previous, pause, album) only where this is set.
             "frame": frames.status(ctx, panel),
+            # A tablet's own sensors (the Homeframe app's report): battery,
+            # charging, the room's light, motion. None where there are none.
+            "sensors": panel_sensors(ctx, panel),
         })
     from homeframe.tv import activity, screen_watch
     from homeframe.tv.pubsub import hub

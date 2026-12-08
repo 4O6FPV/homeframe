@@ -41,7 +41,7 @@ SCOPES: tuple[Scope, ...] = (
           "See the screens, rooms, boards, lists, notes, timers and countdowns.", True),
     Scope(SCREENS, "Screens",
           "Show messages, cameras, pages and boards; raise alerts; announce; "
-          "the TVs' photo frame.", True),
+          "the next photo.", True),
     Scope(LISTS, "Lists and notes",
           "Add, tick off and remove list items; notes, timers and countdowns.", True),
     Scope(TV, "TVs and music", "Send the TVs commands; music mode's volume and tracks.", False),
@@ -52,7 +52,7 @@ SCOPES: tuple[Scope, ...] = (
           "Read what a board's tiles could be, and propose adding, moving, resizing or "
           "removing tiles. Nothing changes on a screen until a person publishes it.", False),
     Scope(DELETE, "Delete",
-          "Delete boards (kept in Activity for 30 days) and countdowns. "
+          "Delete boards and lists (kept in Activity for 30 days) and countdowns. "
           "Only for a key you trust with that.", False),
 )
 

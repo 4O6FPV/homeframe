@@ -719,6 +719,13 @@ async def remove_list(
     ctx: AppContext = Depends(get_context),
     _admin: Any = Depends(require_admin),
 ) -> dict[str, Any]:
+    from homeframe.storage.trash import trash_of
+
+    found = ctx.local.config().list_(list_id)
+    if found is not None:
+        # Kept for 30 days; Settings → Activity puts it back (storage/trash.py).
+        trash_of(ctx).keep_list(found, by=getattr(_admin, "id", None))
+
     def apply(config: StandaloneConfig) -> None:
         config.lists = [item for item in config.lists if item.id != list_id]
 

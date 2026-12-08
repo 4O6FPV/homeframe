@@ -160,6 +160,44 @@ def test_screens_lists_walls_and_tvs_with_their_rooms(admin_client, app, tv_sent
     assert {"online", "screen", "name", "room_name"} <= set(by_id["kitchen"])
 
 
+def test_screens_carries_a_tablets_own_sensors(admin_client, app, tv_sent) -> None:
+    """Battery, charging, the room's light and motion, as the app reported
+    them (#85): only for a tablet running the app, only what it has said."""
+    _wall(admin_client, app, "kitchen", "kitchen")
+    assert admin_client.post("/api/panels", json={"id": "hall", "name": "Hall"}).status_code == 201
+    panel_token = admin_client.post("/api/panels/hall/token").json()["token"]
+    _, token = _token(admin_client)
+
+    def report(**body) -> None:
+        with without_session(admin_client) as anon:
+            sent = anon.post(
+                "/api/agent/report", headers={"X-Panel-Token": panel_token},
+                json={"platform": "android", "screen_state": "on",
+                      "agent_version": "0.3.0", **body},
+            )
+        assert sent.status_code == 200, sent.text
+
+    def sensors(screen_id: str):
+        body = admin_client.raw.get("/api/integration/v1/screens", headers=_bearer(token)).json()
+        return {s["id"]: s for s in body["screens"]}[screen_id]["sensors"]
+
+    report(battery=83, plugged=True)
+    assert sensors("hall") == {"battery": 83, "plugged": True}
+    assert sensors("kitchen") is None
+
+    report(battery=82, plugged=True, charging=False, battery_temp_c=31.5, light_lux=141.6,
+           motion=True, motion_source="face_wake")
+    assert sensors("hall") == {
+        "battery": 82, "plugged": True, "charging": False, "battery_temperature": 31.5,
+        "illuminance": 142, "motion": True,
+    }
+    # The app's own word on motion, between reports, is the newer one.
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/motion", headers={"X-Panel-Token": panel_token},
+                  json={"motion": False, "source": "face_wake"})
+    assert sensors("hall")["motion"] is False
+
+
 # --- alert --------------------------------------------------------------------------
 
 

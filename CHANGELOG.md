@@ -10,6 +10,26 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Next photo on the walls, and lists in the trash (#71):** an assistant or
+  Home Assistant can now move a Frame, or a wall or tablet resting on photos,
+  on to its next picture, and is told which screens were offline or not showing
+  photos. Deleting a list (from the admin or by an assistant with the Delete
+  key scope) now keeps it for 30 days in Settings → Activity, where it can be
+  put back with its items.
+- **Cameras go live sooner on a slow connection (#135):** if a camera's live video has not shown a picture a moment after opening, the backup stream starts alongside it and whichever shows a picture first is used. A camera that used to sit on its still for several seconds now goes live quickly.
+- **A tablet's own sensors in Home Assistant (#85):** a tablet running the
+  Homeframe app now has Charging and Illuminance (the room's light, from its
+  light sensor) beside Battery, Plugged in and Motion over MQTT. Without MQTT,
+  the Homeframe integration adds the same sensors to the tablet's device. The
+  light level is published only when it changes noticeably.
+- **Brightness from a Home Assistant entity (#85):** a screen's daytime
+  brightness can follow a light level sensor, a 0 to 100 number or a light
+  (Screens → the screen → Night and resting → Brightness follows), between a
+  dimmest and a brightest level. Night brightness still wins at night. Works
+  on tablets running the app and on Pi screens with a controllable backlight.
+- **Fixed: the Raspberry Pi and mini PC image downloads in Add a screen:** the
+  links pointed at a release named after the screen software's version, which
+  does not exist. They now use the server's release.
 - **A calmer doorbell (#135):** the doorbell's card and the light along the
   bottom of the screen are no longer red. Red stays for calls and alarms.
 - **TV and tablet apps in Arabic (#133):** both apps carry Arabic for every string in their `strings.xml` (with all six plural forms), so Arabic's coverage of the TV and tablet apps goes from 0% to 100%. The tablet's pairing code and server address stay left to right on a mirrored screen. Most of the TV's on-screen words are not in `strings.xml` yet and stay English.

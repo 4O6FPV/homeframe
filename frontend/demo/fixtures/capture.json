@@ -1,5 +1,5 @@
 {
- "captured_at": "2026-12-01T14:03:18.818613+00:00",
+ "captured_at": "2026-12-01T14:03:19.146599+00:00",
  "about": "The demo house (demo/house.py) as the real server answered it; made by tools/demo/capture.py. Made up: no real house, no secrets.",
  "panels": {
   "bedroom": "bedroom-window",
@@ -23,362 +23,362 @@
    "body": {
     "items": [
      {
-      "id": "audit-5-2026-12-01T14:00:06.391041+00:00",
-      "at": "2026-12-01T14:00:06.391041+00:00",
+      "id": "audit-5-2026-12-01T14:00:06.955267+00:00",
+      "at": "2026-12-01T14:00:06.955267+00:00",
       "sentence": "Demo changed the screen “Hall tablet”.",
       "undo": null
      },
      {
-      "id": "audit-7-2026-12-01T14:00:06.379006+00:00",
-      "at": "2026-12-01T14:00:06.379006+00:00",
+      "id": "audit-7-2026-12-01T14:00:06.939000+00:00",
+      "at": "2026-12-01T14:00:06.939000+00:00",
       "sentence": "Demo published a board.",
       "undo": null
      },
      {
-      "id": "audit-10-2026-12-01T14:00:06.296944+00:00",
-      "at": "2026-12-01T14:00:06.296944+00:00",
+      "id": "audit-10-2026-12-01T14:00:06.843831+00:00",
+      "at": "2026-12-01T14:00:06.843831+00:00",
       "sentence": "Demo changed the morning brief “Alex's mornings”.",
       "undo": null
      },
      {
-      "id": "audit-11-2026-12-01T14:00:06.290500+00:00",
-      "at": "2026-12-01T14:00:06.290500+00:00",
+      "id": "audit-11-2026-12-01T14:00:06.835976+00:00",
+      "at": "2026-12-01T14:00:06.835976+00:00",
       "sentence": "Demo started the morning brief “Alex's mornings”.",
       "undo": null
      },
      {
-      "id": "audit-21-2026-12-01T14:00:06.225791+00:00",
-      "at": "2026-12-01T14:00:06.225791+00:00",
+      "id": "audit-21-2026-12-01T14:00:06.736680+00:00",
+      "at": "2026-12-01T14:00:06.736680+00:00",
       "sentence": "Demo added an account.",
       "undo": null
      },
      {
-      "id": "audit-22-2026-12-01T14:00:06.111939+00:00",
-      "at": "2026-12-01T14:00:06.111939+00:00",
+      "id": "audit-22-2026-12-01T14:00:06.605207+00:00",
+      "at": "2026-12-01T14:00:06.605207+00:00",
       "sentence": "Demo added the screen “Bedside”.",
       "undo": null
      },
      {
-      "id": "audit-23-2026-12-01T14:00:06.104998+00:00",
-      "at": "2026-12-01T14:00:06.104998+00:00",
+      "id": "audit-23-2026-12-01T14:00:06.596157+00:00",
+      "at": "2026-12-01T14:00:06.596157+00:00",
       "sentence": "Demo added the screen “Office desk”.",
       "undo": null
      },
      {
-      "id": "audit-24-2026-12-01T14:00:06.098627+00:00",
-      "at": "2026-12-01T14:00:06.098627+00:00",
+      "id": "audit-24-2026-12-01T14:00:06.586178+00:00",
+      "at": "2026-12-01T14:00:06.586178+00:00",
       "sentence": "Demo added the screen “Living room wall”.",
       "undo": null
      },
      {
-      "id": "audit-25-2026-12-01T14:00:06.092038+00:00",
-      "at": "2026-12-01T14:00:06.092038+00:00",
+      "id": "audit-25-2026-12-01T14:00:06.577295+00:00",
+      "at": "2026-12-01T14:00:06.577295+00:00",
       "sentence": "Demo added the screen “Hall tablet”.",
       "undo": null
      },
      {
-      "id": "audit-26-2026-12-01T14:00:06.085599+00:00",
-      "at": "2026-12-01T14:00:06.085599+00:00",
+      "id": "audit-26-2026-12-01T14:00:06.570805+00:00",
+      "at": "2026-12-01T14:00:06.570805+00:00",
       "sentence": "Demo added the screen “Kitchen wall”.",
       "undo": null
      },
      {
-      "id": "audit-28-2026-12-01T14:00:06.072095+00:00",
-      "at": "2026-12-01T14:00:06.072095+00:00",
+      "id": "audit-28-2026-12-01T14:00:06.554653+00:00",
+      "at": "2026-12-01T14:00:06.554653+00:00",
       "sentence": "Demo switched Found on the network on.",
       "undo": null
      },
      {
-      "id": "audit-29-2026-12-01T14:00:06.069228+00:00",
-      "at": "2026-12-01T14:00:06.069228+00:00",
+      "id": "audit-29-2026-12-01T14:00:06.550920+00:00",
+      "at": "2026-12-01T14:00:06.550920+00:00",
       "sentence": "Demo switched Use Homeframe away from home on.",
       "undo": null
      },
      {
-      "id": "audit-30-2026-12-01T14:00:06.066541+00:00",
-      "at": "2026-12-01T14:00:06.066541+00:00",
+      "id": "audit-30-2026-12-01T14:00:06.547546+00:00",
+      "at": "2026-12-01T14:00:06.547546+00:00",
       "sentence": "Demo switched AI assistants on.",
       "undo": null
      },
      {
-      "id": "audit-31-2026-12-01T14:00:06.063557+00:00",
-      "at": "2026-12-01T14:00:06.063557+00:00",
+      "id": "audit-31-2026-12-01T14:00:06.543787+00:00",
+      "at": "2026-12-01T14:00:06.543787+00:00",
       "sentence": "Demo switched Your own scripts on.",
       "undo": null
      },
      {
-      "id": "audit-32-2026-12-01T14:00:06.060460+00:00",
-      "at": "2026-12-01T14:00:06.060460+00:00",
+      "id": "audit-32-2026-12-01T14:00:06.539956+00:00",
+      "at": "2026-12-01T14:00:06.539956+00:00",
       "sentence": "Demo switched Tablet as a voice assistant on.",
       "undo": null
      },
      {
-      "id": "audit-33-2026-12-01T14:00:06.057057+00:00",
-      "at": "2026-12-01T14:00:06.057057+00:00",
+      "id": "audit-33-2026-12-01T14:00:06.536042+00:00",
+      "at": "2026-12-01T14:00:06.536042+00:00",
       "sentence": "Demo switched Search by voice on.",
       "undo": null
      },
      {
-      "id": "audit-34-2026-12-01T14:00:06.053936+00:00",
-      "at": "2026-12-01T14:00:06.053936+00:00",
+      "id": "audit-34-2026-12-01T14:00:06.532264+00:00",
+      "at": "2026-12-01T14:00:06.532264+00:00",
       "sentence": "Demo switched Recipes and cook mode on.",
       "undo": null
      },
      {
-      "id": "audit-35-2026-12-01T14:00:06.050908+00:00",
-      "at": "2026-12-01T14:00:06.050908+00:00",
+      "id": "audit-35-2026-12-01T14:00:06.528515+00:00",
+      "at": "2026-12-01T14:00:06.528515+00:00",
       "sentence": "Demo switched Meal plan on.",
       "undo": null
      },
      {
-      "id": "audit-36-2026-12-01T14:00:06.047902+00:00",
-      "at": "2026-12-01T14:00:06.047902+00:00",
+      "id": "audit-36-2026-12-01T14:00:06.523698+00:00",
+      "at": "2026-12-01T14:00:06.523698+00:00",
       "sentence": "Demo switched Kids' profiles on.",
       "undo": null
      },
      {
-      "id": "audit-37-2026-12-01T14:00:06.045122+00:00",
-      "at": "2026-12-01T14:00:06.045122+00:00",
+      "id": "audit-37-2026-12-01T14:00:06.519025+00:00",
+      "at": "2026-12-01T14:00:06.519025+00:00",
       "sentence": "Demo switched Chores and rewards on.",
       "undo": null
      },
      {
-      "id": "audit-38-2026-12-01T14:00:06.042437+00:00",
-      "at": "2026-12-01T14:00:06.042437+00:00",
+      "id": "audit-38-2026-12-01T14:00:06.515168+00:00",
+      "at": "2026-12-01T14:00:06.515168+00:00",
       "sentence": "Demo switched Media center tile on.",
       "undo": null
      },
      {
-      "id": "audit-39-2026-12-01T14:00:06.039698+00:00",
-      "at": "2026-12-01T14:00:06.039698+00:00",
+      "id": "audit-39-2026-12-01T14:00:06.511059+00:00",
+      "at": "2026-12-01T14:00:06.511059+00:00",
       "sentence": "Demo switched Watch on TV on.",
       "undo": null
      },
      {
-      "id": "audit-40-2026-12-01T14:00:06.036876+00:00",
-      "at": "2026-12-01T14:00:06.036876+00:00",
+      "id": "audit-40-2026-12-01T14:00:06.507325+00:00",
+      "at": "2026-12-01T14:00:06.507325+00:00",
       "sentence": "Demo switched Requests and Coming soon on.",
       "undo": null
      },
      {
-      "id": "audit-41-2026-12-01T14:00:06.034077+00:00",
-      "at": "2026-12-01T14:00:06.034077+00:00",
+      "id": "audit-41-2026-12-01T14:00:06.503650+00:00",
+      "at": "2026-12-01T14:00:06.503650+00:00",
       "sentence": "Demo switched Plex rows on TVs on.",
       "undo": null
      },
      {
-      "id": "audit-42-2026-12-01T14:00:06.031193+00:00",
-      "at": "2026-12-01T14:00:06.031193+00:00",
+      "id": "audit-42-2026-12-01T14:00:06.500018+00:00",
+      "at": "2026-12-01T14:00:06.500018+00:00",
       "sentence": "Demo switched Seasonal rows on TVs on.",
       "undo": null
      },
      {
-      "id": "audit-43-2026-12-01T14:00:06.028534+00:00",
-      "at": "2026-12-01T14:00:06.028534+00:00",
+      "id": "audit-43-2026-12-01T14:00:06.496304+00:00",
+      "at": "2026-12-01T14:00:06.496304+00:00",
       "sentence": "Demo switched Music on the TV and \"move it here\" on.",
       "undo": null
      },
      {
-      "id": "audit-44-2026-12-01T14:00:06.025861+00:00",
-      "at": "2026-12-01T14:00:06.025861+00:00",
+      "id": "audit-44-2026-12-01T14:00:06.491952+00:00",
+      "at": "2026-12-01T14:00:06.491952+00:00",
       "sentence": "Demo switched Whole-home music on.",
       "undo": null
      },
      {
-      "id": "audit-45-2026-12-01T14:00:06.023122+00:00",
-      "at": "2026-12-01T14:00:06.023122+00:00",
+      "id": "audit-45-2026-12-01T14:00:06.488076+00:00",
+      "at": "2026-12-01T14:00:06.488076+00:00",
       "sentence": "Demo switched Music on screens on.",
       "undo": null
      },
      {
-      "id": "audit-46-2026-12-01T14:00:06.020311+00:00",
-      "at": "2026-12-01T14:00:06.020311+00:00",
+      "id": "audit-46-2026-12-01T14:00:06.484646+00:00",
+      "at": "2026-12-01T14:00:06.484646+00:00",
       "sentence": "Demo switched Announcements from automations on.",
       "undo": null
      },
      {
-      "id": "audit-47-2026-12-01T14:00:06.017572+00:00",
-      "at": "2026-12-01T14:00:06.017572+00:00",
+      "id": "audit-47-2026-12-01T14:00:06.481278+00:00",
+      "at": "2026-12-01T14:00:06.481278+00:00",
       "sentence": "Demo switched Wake-up alarms and sleep sounds on.",
       "undo": null
      },
      {
-      "id": "audit-48-2026-12-01T14:00:06.014712+00:00",
-      "at": "2026-12-01T14:00:06.014712+00:00",
+      "id": "audit-48-2026-12-01T14:00:06.478026+00:00",
+      "at": "2026-12-01T14:00:06.478026+00:00",
       "sentence": "Demo switched Intercom on.",
       "undo": null
      },
      {
-      "id": "audit-49-2026-12-01T14:00:06.011343+00:00",
-      "at": "2026-12-01T14:00:06.011343+00:00",
+      "id": "audit-49-2026-12-01T14:00:06.474523+00:00",
+      "at": "2026-12-01T14:00:06.474523+00:00",
       "sentence": "Demo switched Tablet as a security camera on.",
       "undo": null
      },
      {
-      "id": "audit-50-2026-12-01T14:00:06.008547+00:00",
-      "at": "2026-12-01T14:00:06.008547+00:00",
+      "id": "audit-50-2026-12-01T14:00:06.471079+00:00",
+      "at": "2026-12-01T14:00:06.471079+00:00",
       "sentence": "Demo switched Greeting by name on.",
       "undo": null
      },
      {
-      "id": "audit-51-2026-12-01T14:00:06.005795+00:00",
-      "at": "2026-12-01T14:00:06.005795+00:00",
+      "id": "audit-51-2026-12-01T14:00:06.466932+00:00",
+      "at": "2026-12-01T14:00:06.466932+00:00",
       "sentence": "Demo switched Show a camera from an automation on.",
       "undo": null
      },
      {
-      "id": "audit-52-2026-12-01T14:00:06.002867+00:00",
-      "at": "2026-12-01T14:00:06.002867+00:00",
+      "id": "audit-52-2026-12-01T14:00:06.462808+00:00",
+      "at": "2026-12-01T14:00:06.462808+00:00",
       "sentence": "Demo switched Camera popups on.",
       "undo": null
      },
      {
-      "id": "audit-53-2026-12-01T14:00:05.999932+00:00",
-      "at": "2026-12-01T14:00:05.999932+00:00",
+      "id": "audit-53-2026-12-01T14:00:06.459296+00:00",
+      "at": "2026-12-01T14:00:06.459296+00:00",
       "sentence": "Demo switched Cameras on screens on.",
       "undo": null
      },
      {
-      "id": "audit-54-2026-12-01T14:00:05.996907+00:00",
-      "at": "2026-12-01T14:00:05.996907+00:00",
+      "id": "audit-54-2026-12-01T14:00:06.455971+00:00",
+      "at": "2026-12-01T14:00:06.455971+00:00",
       "sentence": "Demo switched People and pets seen by a tablet on.",
       "undo": null
      },
      {
-      "id": "audit-55-2026-12-01T14:00:05.993853+00:00",
-      "at": "2026-12-01T14:00:05.993853+00:00",
+      "id": "audit-55-2026-12-01T14:00:06.452757+00:00",
+      "at": "2026-12-01T14:00:06.452757+00:00",
       "sentence": "Demo switched Sleep and occupancy on.",
       "undo": null
      },
      {
-      "id": "audit-56-2026-12-01T14:00:05.990463+00:00",
-      "at": "2026-12-01T14:00:05.990463+00:00",
+      "id": "audit-56-2026-12-01T14:00:06.449368+00:00",
+      "at": "2026-12-01T14:00:06.449368+00:00",
       "sentence": "Demo switched Where is everyone on.",
       "undo": null
      },
      {
-      "id": "audit-57-2026-12-01T14:00:05.987577+00:00",
-      "at": "2026-12-01T14:00:05.987577+00:00",
+      "id": "audit-57-2026-12-01T14:00:06.445977+00:00",
+      "at": "2026-12-01T14:00:06.445977+00:00",
       "sentence": "Demo switched Guest board on.",
       "undo": null
      },
      {
-      "id": "audit-58-2026-12-01T14:00:05.984849+00:00",
-      "at": "2026-12-01T14:00:05.984849+00:00",
+      "id": "audit-58-2026-12-01T14:00:06.442548+00:00",
+      "at": "2026-12-01T14:00:06.442548+00:00",
       "sentence": "Demo switched Rules on.",
       "undo": null
      },
      {
-      "id": "audit-59-2026-12-01T14:00:05.981996+00:00",
-      "at": "2026-12-01T14:00:05.981996+00:00",
+      "id": "audit-59-2026-12-01T14:00:06.439363+00:00",
+      "at": "2026-12-01T14:00:06.439363+00:00",
       "sentence": "Demo switched Energy use on.",
       "undo": null
      },
      {
-      "id": "audit-60-2026-12-01T14:00:05.978712+00:00",
-      "at": "2026-12-01T14:00:05.978712+00:00",
+      "id": "audit-60-2026-12-01T14:00:06.436065+00:00",
+      "at": "2026-12-01T14:00:06.436065+00:00",
       "sentence": "Demo switched Robot vacuum on.",
       "undo": null
      },
      {
-      "id": "audit-61-2026-12-01T14:00:05.975876+00:00",
-      "at": "2026-12-01T14:00:05.975876+00:00",
+      "id": "audit-61-2026-12-01T14:00:06.432872+00:00",
+      "at": "2026-12-01T14:00:06.432872+00:00",
       "sentence": "Demo switched Heating and cooling on.",
       "undo": null
      },
      {
-      "id": "audit-62-2026-12-01T14:00:05.973155+00:00",
-      "at": "2026-12-01T14:00:05.973155+00:00",
+      "id": "audit-62-2026-12-01T14:00:06.429429+00:00",
+      "at": "2026-12-01T14:00:06.429429+00:00",
       "sentence": "Demo switched Blinds and garage on.",
       "undo": null
      },
      {
-      "id": "audit-63-2026-12-01T14:00:05.970469+00:00",
-      "at": "2026-12-01T14:00:05.970469+00:00",
+      "id": "audit-63-2026-12-01T14:00:06.425614+00:00",
+      "at": "2026-12-01T14:00:06.425614+00:00",
       "sentence": "Demo switched Car on the screens on.",
       "undo": null
      },
      {
-      "id": "audit-64-2026-12-01T14:00:05.967602+00:00",
-      "at": "2026-12-01T14:00:05.967602+00:00",
+      "id": "audit-64-2026-12-01T14:00:06.422026+00:00",
+      "at": "2026-12-01T14:00:06.422026+00:00",
       "sentence": "Demo switched Commute and leave-by on.",
       "undo": null
      },
      {
-      "id": "audit-65-2026-12-01T14:00:05.964710+00:00",
-      "at": "2026-12-01T14:00:05.964710+00:00",
+      "id": "audit-65-2026-12-01T14:00:06.418623+00:00",
+      "at": "2026-12-01T14:00:06.418623+00:00",
       "sentence": "Demo switched Countdowns on.",
       "undo": null
      },
      {
-      "id": "audit-66-2026-12-01T14:00:05.961819+00:00",
-      "at": "2026-12-01T14:00:05.961819+00:00",
+      "id": "audit-66-2026-12-01T14:00:06.415014+00:00",
+      "at": "2026-12-01T14:00:06.415014+00:00",
       "sentence": "Demo switched Trip countdown on.",
       "undo": null
      },
      {
-      "id": "audit-67-2026-12-01T14:00:05.958706+00:00",
-      "at": "2026-12-01T14:00:05.958706+00:00",
+      "id": "audit-67-2026-12-01T14:00:06.411017+00:00",
+      "at": "2026-12-01T14:00:06.411017+00:00",
       "sentence": "Demo switched Morning brief on.",
       "undo": null
      },
      {
-      "id": "audit-68-2026-12-01T14:00:05.955341+00:00",
-      "at": "2026-12-01T14:00:05.955341+00:00",
+      "id": "audit-68-2026-12-01T14:00:06.407560+00:00",
+      "at": "2026-12-01T14:00:06.407560+00:00",
       "sentence": "Demo switched Shopping and to-do lists on.",
       "undo": null
      },
      {
-      "id": "audit-69-2026-12-01T14:00:05.951648+00:00",
-      "at": "2026-12-01T14:00:05.951648+00:00",
+      "id": "audit-69-2026-12-01T14:00:06.403682+00:00",
+      "at": "2026-12-01T14:00:06.403682+00:00",
       "sentence": "Demo switched Calendar on your phone on.",
       "undo": null
      },
      {
-      "id": "audit-70-2026-12-01T14:00:05.948733+00:00",
-      "at": "2026-12-01T14:00:05.948733+00:00",
+      "id": "audit-70-2026-12-01T14:00:06.399906+00:00",
+      "at": "2026-12-01T14:00:06.399906+00:00",
       "sentence": "Demo switched Add and edit events on a screen on.",
       "undo": null
      },
      {
-      "id": "audit-71-2026-12-01T14:00:05.945424+00:00",
-      "at": "2026-12-01T14:00:05.945424+00:00",
+      "id": "audit-71-2026-12-01T14:00:06.396167+00:00",
+      "at": "2026-12-01T14:00:06.396167+00:00",
       "sentence": "Demo switched Calendar on.",
       "undo": null
      },
      {
-      "id": "audit-72-2026-12-01T14:00:05.942613+00:00",
-      "at": "2026-12-01T14:00:05.942613+00:00",
+      "id": "audit-72-2026-12-01T14:00:06.392004+00:00",
+      "at": "2026-12-01T14:00:06.392004+00:00",
       "sentence": "Demo switched Weather on.",
       "undo": null
      },
      {
-      "id": "audit-73-2026-12-01T14:00:05.939455+00:00",
-      "at": "2026-12-01T14:00:05.939455+00:00",
+      "id": "audit-73-2026-12-01T14:00:06.387929+00:00",
+      "at": "2026-12-01T14:00:06.387929+00:00",
       "sentence": "Demo switched Screens in Home Assistant on.",
       "undo": null
      },
      {
-      "id": "audit-74-2026-12-01T14:00:05.936334+00:00",
-      "at": "2026-12-01T14:00:05.936334+00:00",
+      "id": "audit-74-2026-12-01T14:00:06.383934+00:00",
+      "at": "2026-12-01T14:00:06.383934+00:00",
       "sentence": "Demo switched Frames (photo-only screens) on.",
       "undo": null
      },
      {
-      "id": "audit-75-2026-12-01T14:00:05.933577+00:00",
-      "at": "2026-12-01T14:00:05.933577+00:00",
+      "id": "audit-75-2026-12-01T14:00:06.379643+00:00",
+      "at": "2026-12-01T14:00:06.379643+00:00",
       "sentence": "Demo switched E-ink displays on.",
       "undo": null
      },
      {
-      "id": "audit-76-2026-12-01T14:00:05.930614+00:00",
-      "at": "2026-12-01T14:00:05.930614+00:00",
+      "id": "audit-76-2026-12-01T14:00:06.374970+00:00",
+      "at": "2026-12-01T14:00:06.374970+00:00",
       "sentence": "Demo switched TV remote on tablets and phones on.",
       "undo": null
      },
      {
-      "id": "audit-77-2026-12-01T14:00:05.927530+00:00",
-      "at": "2026-12-01T14:00:05.927530+00:00",
+      "id": "audit-77-2026-12-01T14:00:06.370557+00:00",
+      "at": "2026-12-01T14:00:06.370557+00:00",
       "sentence": "Demo switched TV one-press buttons on.",
       "undo": null
      }
@@ -389,7 +389,7 @@
    "status": 200,
    "body": {
     "type": "alarms",
-    "now": 1796133609092,
+    "now": 1796133609553,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -992,7 +992,7 @@
      {
       "id": "screens",
       "label": "Screens",
-      "hint": "Show messages, cameras, pages and boards; raise alerts; announce; the TVs' photo frame.",
+      "hint": "Show messages, cameras, pages and boards; raise alerts; announce; the next photo.",
       "default": true
      },
      {
@@ -1022,7 +1022,7 @@
      {
       "id": "delete",
       "label": "Delete",
-      "hint": "Delete boards (kept in Activity for 30 days) and countdowns. Only for a key you trust with that.",
+      "hint": "Delete boards and lists (kept in Activity for 30 days) and countdowns. Only for a key you trust with that.",
       "default": false
      }
     ],
@@ -1038,7 +1038,7 @@
    "body": {
     "entries": [
      {
-      "at": "2026-12-01T14:01:00.328912+00:00",
+      "at": "2026-12-01T14:01:01.094319+00:00",
       "actor": "demo",
       "action": "panel.screenshot",
       "target": "kitchen",
@@ -1047,7 +1047,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:45.275828+00:00",
+      "at": "2026-12-01T14:00:46.024445+00:00",
       "actor": "demo",
       "action": "POST /api/pair/invite",
       "target": null,
@@ -1055,7 +1055,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.406845+00:00",
+      "at": "2026-12-01T14:00:06.975257+00:00",
       "actor": "demo",
       "action": "PUT /api/setup/progress",
       "target": null,
@@ -1063,7 +1063,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.403328+00:00",
+      "at": "2026-12-01T14:00:06.970031+00:00",
       "actor": "demo",
       "action": "POST /api/standalone/countdowns",
       "target": null,
@@ -1071,7 +1071,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.399499+00:00",
+      "at": "2026-12-01T14:00:06.965211+00:00",
       "actor": "demo",
       "action": "POST /api/standalone/countdowns",
       "target": null,
@@ -1079,7 +1079,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.391041+00:00",
+      "at": "2026-12-01T14:00:06.955267+00:00",
       "actor": "demo",
       "action": "panel.update",
       "target": "hall",
@@ -1090,7 +1090,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.387252+00:00",
+      "at": "2026-12-01T14:00:06.949969+00:00",
       "actor": "demo",
       "action": "PATCH /api/people/{person_id}",
       "target": "person_alex",
@@ -1098,7 +1098,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.379006+00:00",
+      "at": "2026-12-01T14:00:06.939000+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "bedroom-window",
@@ -1114,8 +1114,8 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.361542+00:00",
-      "actor": "apikey:9e72d35bd3f7",
+      "at": "2026-12-01T14:00:06.914279+00:00",
+      "actor": "apikey:a87f5a17db33",
       "action": "automation.add_note",
       "target": null,
       "outcome": "ok",
@@ -1130,10 +1130,10 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.317527+00:00",
+      "at": "2026-12-01T14:00:06.866455+00:00",
       "actor": "demo",
       "action": "api_token.create",
-      "target": "9e72d35bd3f7",
+      "target": "a87f5a17db33",
       "outcome": "ok",
       "detail": {
        "name": "Demo notes",
@@ -1142,7 +1142,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.296944+00:00",
+      "at": "2026-12-01T14:00:06.843831+00:00",
       "actor": "demo",
       "action": "brief.save",
       "target": "alex-s-mornings",
@@ -1153,7 +1153,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.290500+00:00",
+      "at": "2026-12-01T14:00:06.835976+00:00",
       "actor": "demo",
       "action": "brief.create",
       "target": "alex-s-mornings",
@@ -1164,7 +1164,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.284663+00:00",
+      "at": "2026-12-01T14:00:06.827455+00:00",
       "actor": "demo",
       "action": "chores.unlock.set",
       "target": "input_boolean.screen_time",
@@ -1176,7 +1176,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.279238+00:00",
+      "at": "2026-12-01T14:00:06.818314+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/rewards/{item_id}",
       "target": "movie-pick",
@@ -1184,7 +1184,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.273223+00:00",
+      "at": "2026-12-01T14:00:06.809613+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/routines/{item_id}",
       "target": "bedtime",
@@ -1192,7 +1192,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.267119+00:00",
+      "at": "2026-12-01T14:00:06.800181+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "tidy-room",
@@ -1200,7 +1200,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.260848+00:00",
+      "at": "2026-12-01T14:00:06.790813+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "homework",
@@ -1208,7 +1208,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.255242+00:00",
+      "at": "2026-12-01T14:00:06.781590+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "water-the-plants",
@@ -1216,7 +1216,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.249072+00:00",
+      "at": "2026-12-01T14:00:06.770971+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "empty-the-dishwasher",
@@ -1224,7 +1224,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.241296+00:00",
+      "at": "2026-12-01T14:00:06.759762+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "feed-the-cat",
@@ -1232,7 +1232,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.235504+00:00",
+      "at": "2026-12-01T14:00:06.749832+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/pets/{item_id}",
       "target": "mochi",
@@ -1240,7 +1240,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.225791+00:00",
+      "at": "2026-12-01T14:00:06.736680+00:00",
       "actor": "demo",
       "action": "user.create",
       "target": "sam",
@@ -1249,7 +1249,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.111939+00:00",
+      "at": "2026-12-01T14:00:06.605207+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "bedroom",
@@ -1258,7 +1258,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.104998+00:00",
+      "at": "2026-12-01T14:00:06.596157+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "office",
@@ -1267,7 +1267,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.098627+00:00",
+      "at": "2026-12-01T14:00:06.586178+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "living-room",
@@ -1276,7 +1276,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.092038+00:00",
+      "at": "2026-12-01T14:00:06.577295+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "hall",
@@ -1285,7 +1285,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.085599+00:00",
+      "at": "2026-12-01T14:00:06.570805+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "kitchen",
@@ -1294,7 +1294,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.080988+00:00",
+      "at": "2026-12-01T14:00:06.565266+00:00",
       "actor": "demo",
       "action": "PATCH /api/people/{person_id}",
       "target": "person_jamie",
@@ -1302,7 +1302,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.072095+00:00",
+      "at": "2026-12-01T14:00:06.554653+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "network_discovery",
@@ -1313,7 +1313,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.069228+00:00",
+      "at": "2026-12-01T14:00:06.550920+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "remote_access",
@@ -1324,7 +1324,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.066541+00:00",
+      "at": "2026-12-01T14:00:06.547546+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "ai_assistants",
@@ -1335,7 +1335,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.063557+00:00",
+      "at": "2026-12-01T14:00:06.543787+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "your_own_scripts",
@@ -1346,7 +1346,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.060460+00:00",
+      "at": "2026-12-01T14:00:06.539956+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_voice",
@@ -1357,7 +1357,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.057057+00:00",
+      "at": "2026-12-01T14:00:06.536042+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "voice_search",
@@ -1368,7 +1368,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.053936+00:00",
+      "at": "2026-12-01T14:00:06.532264+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "recipes",
@@ -1379,7 +1379,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.050908+00:00",
+      "at": "2026-12-01T14:00:06.528515+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "meal_plan",
@@ -1390,7 +1390,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.047902+00:00",
+      "at": "2026-12-01T14:00:06.523698+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "kids",
@@ -1401,7 +1401,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.045122+00:00",
+      "at": "2026-12-01T14:00:06.519025+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "chores",
@@ -1412,7 +1412,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.042437+00:00",
+      "at": "2026-12-01T14:00:06.515168+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "media_center",
@@ -1423,7 +1423,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.039698+00:00",
+      "at": "2026-12-01T14:00:06.511059+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "watch_on_tv",
@@ -1434,7 +1434,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.036876+00:00",
+      "at": "2026-12-01T14:00:06.507325+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "requests",
@@ -1445,7 +1445,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.034077+00:00",
+      "at": "2026-12-01T14:00:06.503650+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "plex_rows",
@@ -1456,7 +1456,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.031193+00:00",
+      "at": "2026-12-01T14:00:06.500018+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "seasons",
@@ -1467,7 +1467,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.028534+00:00",
+      "at": "2026-12-01T14:00:06.496304+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tv_music",
@@ -1478,7 +1478,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.025861+00:00",
+      "at": "2026-12-01T14:00:06.491952+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "music_mode",
@@ -1489,7 +1489,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.023122+00:00",
+      "at": "2026-12-01T14:00:06.488076+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "music",
@@ -1500,7 +1500,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.020311+00:00",
+      "at": "2026-12-01T14:00:06.484646+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "announcements",
@@ -1511,7 +1511,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.017572+00:00",
+      "at": "2026-12-01T14:00:06.481278+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "alarms",
@@ -1522,7 +1522,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.014712+00:00",
+      "at": "2026-12-01T14:00:06.478026+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "intercom",
@@ -1533,7 +1533,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.011343+00:00",
+      "at": "2026-12-01T14:00:06.474523+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_camera",
@@ -1544,7 +1544,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.008547+00:00",
+      "at": "2026-12-01T14:00:06.471079+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "greeting_by_name",
@@ -1555,7 +1555,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.005795+00:00",
+      "at": "2026-12-01T14:00:06.466932+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "doorbell_from_automations",
@@ -1566,7 +1566,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.002867+00:00",
+      "at": "2026-12-01T14:00:06.462808+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "camera_popups",
@@ -1577,7 +1577,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.999932+00:00",
+      "at": "2026-12-01T14:00:06.459296+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "cameras",
@@ -1588,7 +1588,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.996907+00:00",
+      "at": "2026-12-01T14:00:06.455971+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_presence",
@@ -1599,7 +1599,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.993853+00:00",
+      "at": "2026-12-01T14:00:06.452757+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "sleep_detection",
@@ -1610,7 +1610,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.990463+00:00",
+      "at": "2026-12-01T14:00:06.449368+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "room_presence",
@@ -1621,7 +1621,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.987577+00:00",
+      "at": "2026-12-01T14:00:06.445977+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "guest_board",
@@ -1632,7 +1632,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.984849+00:00",
+      "at": "2026-12-01T14:00:06.442548+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "rules",
@@ -1643,7 +1643,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.981996+00:00",
+      "at": "2026-12-01T14:00:06.439363+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "energy",
@@ -1654,7 +1654,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.978712+00:00",
+      "at": "2026-12-01T14:00:06.436065+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "vacuum",
@@ -1665,7 +1665,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.975876+00:00",
+      "at": "2026-12-01T14:00:06.432872+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "thermostat",
@@ -1676,7 +1676,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.973155+00:00",
+      "at": "2026-12-01T14:00:06.429429+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "blinds",
@@ -1687,7 +1687,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.970469+00:00",
+      "at": "2026-12-01T14:00:06.425614+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "car",
@@ -1698,7 +1698,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.967602+00:00",
+      "at": "2026-12-01T14:00:06.422026+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "commute",
@@ -1709,7 +1709,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.964710+00:00",
+      "at": "2026-12-01T14:00:06.418623+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "countdowns",
@@ -1720,7 +1720,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.961819+00:00",
+      "at": "2026-12-01T14:00:06.415014+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "trips",
@@ -1731,7 +1731,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.958706+00:00",
+      "at": "2026-12-01T14:00:06.411017+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "morning_brief",
@@ -1742,7 +1742,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.955341+00:00",
+      "at": "2026-12-01T14:00:06.407560+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "todo_lists",
@@ -1753,7 +1753,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.951648+00:00",
+      "at": "2026-12-01T14:00:06.403682+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "calendar_feed",
@@ -1764,7 +1764,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.948733+00:00",
+      "at": "2026-12-01T14:00:06.399906+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "calendar_editing",
@@ -1775,7 +1775,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.945424+00:00",
+      "at": "2026-12-01T14:00:06.396167+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "calendar",
@@ -1786,7 +1786,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.942613+00:00",
+      "at": "2026-12-01T14:00:06.392004+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "weather",
@@ -1797,7 +1797,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.939455+00:00",
+      "at": "2026-12-01T14:00:06.387929+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "screens_in_home_assistant",
@@ -1808,7 +1808,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.936334+00:00",
+      "at": "2026-12-01T14:00:06.383934+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "frames",
@@ -1819,7 +1819,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.933577+00:00",
+      "at": "2026-12-01T14:00:06.379643+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "eink_displays",
@@ -1830,7 +1830,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.930614+00:00",
+      "at": "2026-12-01T14:00:06.374970+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tv_remote",
@@ -1841,7 +1841,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.927530+00:00",
+      "at": "2026-12-01T14:00:06.370557+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tv_buttons",
@@ -1852,7 +1852,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.924540+00:00",
+      "at": "2026-12-01T14:00:06.365783+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tv_app",
@@ -1863,7 +1863,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.921565+00:00",
+      "at": "2026-12-01T14:00:06.361135+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "fully_kiosk_tablets",
@@ -1874,7 +1874,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.918580+00:00",
+      "at": "2026-12-01T14:00:06.356085+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "battery_care",
@@ -1885,7 +1885,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.915675+00:00",
+      "at": "2026-12-01T14:00:06.351916+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_app",
@@ -1896,7 +1896,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.912568+00:00",
+      "at": "2026-12-01T14:00:06.347318+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "wall_screens",
@@ -1907,7 +1907,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.909051+00:00",
+      "at": "2026-12-01T14:00:06.342806+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "community_gallery",
@@ -1918,7 +1918,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.824859+00:00",
+      "at": "2026-12-01T14:00:06.249358+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "office-window",
@@ -1932,7 +1932,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.816294+00:00",
+      "at": "2026-12-01T14:00:06.239915+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "livingroom-window",
@@ -1946,7 +1946,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.807666+00:00",
+      "at": "2026-12-01T14:00:06.231138+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "kitchen-window",
@@ -1960,7 +1960,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.799610+00:00",
+      "at": "2026-12-01T14:00:06.222783+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "hall-window",
@@ -1974,7 +1974,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.791456+00:00",
+      "at": "2026-12-01T14:00:06.214540+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "bedroom-window",
@@ -1988,7 +1988,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.778007+00:00",
+      "at": "2026-12-01T14:00:06.200383+00:00",
       "actor": "demo",
       "action": "setup.rooms",
       "target": null,
@@ -2000,7 +2000,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:05.769733+00:00",
+      "at": "2026-12-01T14:00:06.191809+00:00",
       "actor": "demo",
       "action": "POST /api/setup/ha",
       "target": null,
@@ -2015,7 +2015,7 @@
    "body": {
     "entries": [
      {
-      "at": "2026-12-01T14:01:00.328912+00:00",
+      "at": "2026-12-01T14:01:01.094319+00:00",
       "actor": "demo",
       "action": "panel.screenshot",
       "target": "kitchen",
@@ -2024,7 +2024,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:45.275828+00:00",
+      "at": "2026-12-01T14:00:46.024445+00:00",
       "actor": "demo",
       "action": "POST /api/pair/invite",
       "target": null,
@@ -2032,7 +2032,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.406845+00:00",
+      "at": "2026-12-01T14:00:06.975257+00:00",
       "actor": "demo",
       "action": "PUT /api/setup/progress",
       "target": null,
@@ -2040,7 +2040,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.403328+00:00",
+      "at": "2026-12-01T14:00:06.970031+00:00",
       "actor": "demo",
       "action": "POST /api/standalone/countdowns",
       "target": null,
@@ -2048,7 +2048,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.399499+00:00",
+      "at": "2026-12-01T14:00:06.965211+00:00",
       "actor": "demo",
       "action": "POST /api/standalone/countdowns",
       "target": null,
@@ -2056,7 +2056,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.391041+00:00",
+      "at": "2026-12-01T14:00:06.955267+00:00",
       "actor": "demo",
       "action": "panel.update",
       "target": "hall",
@@ -2067,7 +2067,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.387252+00:00",
+      "at": "2026-12-01T14:00:06.949969+00:00",
       "actor": "demo",
       "action": "PATCH /api/people/{person_id}",
       "target": "person_alex",
@@ -2075,7 +2075,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.379006+00:00",
+      "at": "2026-12-01T14:00:06.939000+00:00",
       "actor": "demo",
       "action": "window.publish",
       "target": "bedroom-window",
@@ -2091,8 +2091,8 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.361542+00:00",
-      "actor": "apikey:9e72d35bd3f7",
+      "at": "2026-12-01T14:00:06.914279+00:00",
+      "actor": "apikey:a87f5a17db33",
       "action": "automation.add_note",
       "target": null,
       "outcome": "ok",
@@ -2107,10 +2107,10 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.317527+00:00",
+      "at": "2026-12-01T14:00:06.866455+00:00",
       "actor": "demo",
       "action": "api_token.create",
-      "target": "9e72d35bd3f7",
+      "target": "a87f5a17db33",
       "outcome": "ok",
       "detail": {
        "name": "Demo notes",
@@ -2119,7 +2119,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.296944+00:00",
+      "at": "2026-12-01T14:00:06.843831+00:00",
       "actor": "demo",
       "action": "brief.save",
       "target": "alex-s-mornings",
@@ -2130,7 +2130,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.290500+00:00",
+      "at": "2026-12-01T14:00:06.835976+00:00",
       "actor": "demo",
       "action": "brief.create",
       "target": "alex-s-mornings",
@@ -2141,7 +2141,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.284663+00:00",
+      "at": "2026-12-01T14:00:06.827455+00:00",
       "actor": "demo",
       "action": "chores.unlock.set",
       "target": "input_boolean.screen_time",
@@ -2153,7 +2153,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.279238+00:00",
+      "at": "2026-12-01T14:00:06.818314+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/rewards/{item_id}",
       "target": "movie-pick",
@@ -2161,7 +2161,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.273223+00:00",
+      "at": "2026-12-01T14:00:06.809613+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/routines/{item_id}",
       "target": "bedtime",
@@ -2169,7 +2169,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.267119+00:00",
+      "at": "2026-12-01T14:00:06.800181+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "tidy-room",
@@ -2177,7 +2177,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.260848+00:00",
+      "at": "2026-12-01T14:00:06.790813+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "homework",
@@ -2185,7 +2185,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.255242+00:00",
+      "at": "2026-12-01T14:00:06.781590+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "water-the-plants",
@@ -2193,7 +2193,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.249072+00:00",
+      "at": "2026-12-01T14:00:06.770971+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "empty-the-dishwasher",
@@ -2201,7 +2201,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.241296+00:00",
+      "at": "2026-12-01T14:00:06.759762+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/chores/{item_id}",
       "target": "feed-the-cat",
@@ -2209,7 +2209,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.235504+00:00",
+      "at": "2026-12-01T14:00:06.749832+00:00",
       "actor": "demo",
       "action": "PUT /api/chores/setup/pets/{item_id}",
       "target": "mochi",
@@ -2217,7 +2217,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.225791+00:00",
+      "at": "2026-12-01T14:00:06.736680+00:00",
       "actor": "demo",
       "action": "user.create",
       "target": "sam",
@@ -2226,7 +2226,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.111939+00:00",
+      "at": "2026-12-01T14:00:06.605207+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "bedroom",
@@ -2235,7 +2235,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.104998+00:00",
+      "at": "2026-12-01T14:00:06.596157+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "office",
@@ -2244,7 +2244,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.098627+00:00",
+      "at": "2026-12-01T14:00:06.586178+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "living-room",
@@ -2253,7 +2253,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.092038+00:00",
+      "at": "2026-12-01T14:00:06.577295+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "hall",
@@ -2262,7 +2262,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.085599+00:00",
+      "at": "2026-12-01T14:00:06.570805+00:00",
       "actor": "demo",
       "action": "panel.create",
       "target": "kitchen",
@@ -2271,7 +2271,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.080988+00:00",
+      "at": "2026-12-01T14:00:06.565266+00:00",
       "actor": "demo",
       "action": "PATCH /api/people/{person_id}",
       "target": "person_jamie",
@@ -2279,7 +2279,7 @@
       "detail": {}
      },
      {
-      "at": "2026-12-01T14:00:06.072095+00:00",
+      "at": "2026-12-01T14:00:06.554653+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "network_discovery",
@@ -2290,7 +2290,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.069228+00:00",
+      "at": "2026-12-01T14:00:06.550920+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "remote_access",
@@ -2301,7 +2301,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.066541+00:00",
+      "at": "2026-12-01T14:00:06.547546+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "ai_assistants",
@@ -2312,7 +2312,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.063557+00:00",
+      "at": "2026-12-01T14:00:06.543787+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "your_own_scripts",
@@ -2323,7 +2323,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.060460+00:00",
+      "at": "2026-12-01T14:00:06.539956+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_voice",
@@ -2334,7 +2334,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.057057+00:00",
+      "at": "2026-12-01T14:00:06.536042+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "voice_search",
@@ -2345,7 +2345,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.053936+00:00",
+      "at": "2026-12-01T14:00:06.532264+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "recipes",
@@ -2356,7 +2356,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.050908+00:00",
+      "at": "2026-12-01T14:00:06.528515+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "meal_plan",
@@ -2367,7 +2367,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.047902+00:00",
+      "at": "2026-12-01T14:00:06.523698+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "kids",
@@ -2378,7 +2378,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.045122+00:00",
+      "at": "2026-12-01T14:00:06.519025+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "chores",
@@ -2389,7 +2389,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.042437+00:00",
+      "at": "2026-12-01T14:00:06.515168+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "media_center",
@@ -2400,7 +2400,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.039698+00:00",
+      "at": "2026-12-01T14:00:06.511059+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "watch_on_tv",
@@ -2411,7 +2411,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.036876+00:00",
+      "at": "2026-12-01T14:00:06.507325+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "requests",
@@ -2422,7 +2422,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.034077+00:00",
+      "at": "2026-12-01T14:00:06.503650+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "plex_rows",
@@ -2433,7 +2433,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.031193+00:00",
+      "at": "2026-12-01T14:00:06.500018+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "seasons",
@@ -2444,7 +2444,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.028534+00:00",
+      "at": "2026-12-01T14:00:06.496304+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tv_music",
@@ -2455,7 +2455,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.025861+00:00",
+      "at": "2026-12-01T14:00:06.491952+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "music_mode",
@@ -2466,7 +2466,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.023122+00:00",
+      "at": "2026-12-01T14:00:06.488076+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "music",
@@ -2477,7 +2477,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.020311+00:00",
+      "at": "2026-12-01T14:00:06.484646+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "announcements",
@@ -2488,7 +2488,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.017572+00:00",
+      "at": "2026-12-01T14:00:06.481278+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "alarms",
@@ -2499,7 +2499,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.014712+00:00",
+      "at": "2026-12-01T14:00:06.478026+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "intercom",
@@ -2510,7 +2510,7 @@
       "ip": "127.0.0.1"
      },
      {
-      "at": "2026-12-01T14:00:06.011343+00:00",
+      "at": "2026-12-01T14:00:06.474523+00:00",
       "actor": "demo",
       "action": "feature.switched",
       "target": "tablet_camera",
@@ -2668,7 +2668,7 @@
      ],
      "countdowns": [
       {
-       "id": "a3aefbd4de",
+       "id": "acc4d2c215",
        "title": "Jamie's birthday",
        "emoji": "🎂",
        "date": "2026-12-13",
@@ -2677,7 +2677,7 @@
        "person": ""
       },
       {
-       "id": "0d29b16af8",
+       "id": "a71516e8a6",
        "title": "Beach trip",
        "emoji": "🌊",
        "date": "2026-12-24",
@@ -2718,7 +2718,7 @@
      ],
      "countdowns": [
       {
-       "id": "a3aefbd4de",
+       "id": "acc4d2c215",
        "title": "Jamie's birthday",
        "emoji": "🎂",
        "date": "2026-12-13",
@@ -2727,7 +2727,7 @@
        "person": ""
       },
       {
-       "id": "0d29b16af8",
+       "id": "a71516e8a6",
        "title": "Beach trip",
        "emoji": "🌊",
        "date": "2026-12-24",
@@ -3347,7 +3347,7 @@
         "state": "open",
         "once": false,
         "sensor": true,
-        "due_at": "2026-12-01T11:00:07-05:00",
+        "due_at": "2026-12-01T11:00:08-05:00",
         "rotation": true
        },
        {
@@ -3487,7 +3487,7 @@
    "body": {
     "progress": {},
     "timers": [],
-    "now": 1796133641.0192635,
+    "now": 1796133641.669351,
     "stale_hours": 12.0
    }
   },
@@ -3513,7 +3513,7 @@
       "profile_id": "ipad",
       "type": "standard",
       "version": 3,
-      "updated_at": "2026-12-01T14:00:06.374843+00:00",
+      "updated_at": "2026-12-01T14:00:06.933956+00:00",
       "published": true,
       "published_version": 2,
       "has_unpublished_changes": false,
@@ -3534,7 +3534,7 @@
       "profile_id": "ipad",
       "type": "standard",
       "version": 2,
-      "updated_at": "2026-12-01T14:00:05.798367+00:00",
+      "updated_at": "2026-12-01T14:00:06.221517+00:00",
       "published": true,
       "published_version": 1,
       "has_unpublished_changes": false,
@@ -3555,7 +3555,7 @@
       "profile_id": "ipad",
       "type": "standard",
       "version": 2,
-      "updated_at": "2026-12-01T14:00:05.806240+00:00",
+      "updated_at": "2026-12-01T14:00:06.229678+00:00",
       "published": true,
       "published_version": 1,
       "has_unpublished_changes": false,
@@ -3576,7 +3576,7 @@
       "profile_id": "ipad",
       "type": "standard",
       "version": 2,
-      "updated_at": "2026-12-01T14:00:05.814534+00:00",
+      "updated_at": "2026-12-01T14:00:06.238075+00:00",
       "published": true,
       "published_version": 1,
       "has_unpublished_changes": false,
@@ -3597,7 +3597,7 @@
       "profile_id": "ipad",
       "type": "standard",
       "version": 2,
-      "updated_at": "2026-12-01T14:00:05.823080+00:00",
+      "updated_at": "2026-12-01T14:00:06.247492+00:00",
       "published": true,
       "published_version": 1,
       "has_unpublished_changes": false,
@@ -3767,7 +3767,7 @@
     ],
     "version": 3,
     "revision": 4,
-    "updated_at": "2026-12-01T14:00:06.374843+00:00",
+    "updated_at": "2026-12-01T14:00:06.933956+00:00",
     "schema_version": 1
    }
   },
@@ -3777,12 +3777,12 @@
     "versions": [
      {
       "version": 2,
-      "updated_at": "2026-12-01T14:00:06.373343+00:00",
+      "updated_at": "2026-12-01T14:00:06.933053+00:00",
       "name": "Bedroom (window)"
      },
      {
       "version": 1,
-      "updated_at": "2026-12-01T14:00:05.789501+00:00",
+      "updated_at": "2026-12-01T14:00:06.212544+00:00",
       "name": "Bedroom (window)"
      }
     ]
@@ -3927,7 +3927,7 @@
     ],
     "version": 2,
     "revision": 2,
-    "updated_at": "2026-12-01T14:00:05.798367+00:00",
+    "updated_at": "2026-12-01T14:00:06.221517+00:00",
     "schema_version": 1
    }
   },
@@ -3937,7 +3937,7 @@
     "versions": [
      {
       "version": 1,
-      "updated_at": "2026-12-01T14:00:05.797714+00:00",
+      "updated_at": "2026-12-01T14:00:06.220852+00:00",
       "name": "Hall (window)"
      }
     ]
@@ -4085,7 +4085,7 @@
     ],
     "version": 2,
     "revision": 2,
-    "updated_at": "2026-12-01T14:00:05.806240+00:00",
+    "updated_at": "2026-12-01T14:00:06.229678+00:00",
     "schema_version": 1
    }
   },
@@ -4095,7 +4095,7 @@
     "versions": [
      {
       "version": 1,
-      "updated_at": "2026-12-01T14:00:05.805561+00:00",
+      "updated_at": "2026-12-01T14:00:06.229007+00:00",
       "name": "Kitchen (window)"
      }
     ]
@@ -4260,7 +4260,7 @@
     ],
     "version": 2,
     "revision": 2,
-    "updated_at": "2026-12-01T14:00:05.814534+00:00",
+    "updated_at": "2026-12-01T14:00:06.238075+00:00",
     "schema_version": 1
    }
   },
@@ -4270,7 +4270,7 @@
     "versions": [
      {
       "version": 1,
-      "updated_at": "2026-12-01T14:00:05.813841+00:00",
+      "updated_at": "2026-12-01T14:00:06.237372+00:00",
       "name": "Living Room (window)"
      }
     ]
@@ -4401,7 +4401,7 @@
     ],
     "version": 2,
     "revision": 2,
-    "updated_at": "2026-12-01T14:00:05.823080+00:00",
+    "updated_at": "2026-12-01T14:00:06.247492+00:00",
     "schema_version": 1
    }
   },
@@ -4411,7 +4411,7 @@
     "versions": [
      {
       "version": 1,
-      "updated_at": "2026-12-01T14:00:05.822464+00:00",
+      "updated_at": "2026-12-01T14:00:06.246737+00:00",
       "name": "Office (window)"
      }
     ]
@@ -4433,12 +4433,12 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:30.419759+00:00",
+       "seen": "2026-12-01T14:00:31.025687+00:00",
        "seen_label": null
       },
       "trouble": 0,
-      "last_seen": "2026-12-01T14:00:30.419759+00:00",
-      "seen_ago_s": 26.89473,
+      "last_seen": "2026-12-01T14:00:31.025687+00:00",
+      "seen_ago_s": 27.049832,
       "board": {
        "id": "bedroom-window",
        "name": "Bedroom (window)"
@@ -4470,7 +4470,7 @@
       },
       "safe_mode": false,
       "last_error": {
-       "at": "2026-12-01T14:00:35+00:00",
+       "at": "2026-12-01T14:00:36+00:00",
        "kind": "page_disconnected",
        "text": ""
       },
@@ -4494,12 +4494,12 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:52.548149+00:00",
+       "seen": "2026-12-01T14:00:53.208792+00:00",
        "seen_label": null
       },
       "trouble": 0,
-      "last_seen": "2026-12-01T14:00:52.548149+00:00",
-      "seen_ago_s": 4.76634,
+      "last_seen": "2026-12-01T14:00:53.208792+00:00",
+      "seen_ago_s": 4.866727,
       "board": {
        "id": "hall-window",
        "name": "Hall (window)"
@@ -4531,7 +4531,7 @@
       },
       "safe_mode": false,
       "last_error": {
-       "at": "2026-12-01T14:00:19+00:00",
+       "at": "2026-12-01T14:00:20+00:00",
        "kind": "page_disconnected",
        "text": ""
       },
@@ -4555,12 +4555,12 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Showing its board.",
-       "seen": "2026-12-01T14:00:52.539753+00:00",
+       "seen": "2026-12-01T14:00:53.200990+00:00",
        "seen_label": null
       },
       "trouble": 0,
-      "last_seen": "2026-12-01T14:00:52.539753+00:00",
-      "seen_ago_s": 4.774736,
+      "last_seen": "2026-12-01T14:00:53.200990+00:00",
+      "seen_ago_s": 4.874529,
       "board": {
        "id": "kitchen-window",
        "name": "Kitchen (window)"
@@ -4616,12 +4616,12 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Showing its board.",
-       "seen": "2026-12-01T14:00:52.553094+00:00",
+       "seen": "2026-12-01T14:00:53.213176+00:00",
        "seen_label": null
       },
       "trouble": 0,
-      "last_seen": "2026-12-01T14:00:52.553094+00:00",
-      "seen_ago_s": 4.761395,
+      "last_seen": "2026-12-01T14:00:53.213176+00:00",
+      "seen_ago_s": 4.862343,
       "board": {
        "id": "livingroom-window",
        "name": "Living Room (window)"
@@ -4653,7 +4653,7 @@
       },
       "safe_mode": false,
       "last_error": {
-       "at": "2026-12-01T14:00:24+00:00",
+       "at": "2026-12-01T14:00:25+00:00",
        "kind": "page_disconnected",
        "text": ""
       },
@@ -4677,12 +4677,12 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:52.562023+00:00",
+       "seen": "2026-12-01T14:00:53.220887+00:00",
        "seen_label": null
       },
       "trouble": 0,
-      "last_seen": "2026-12-01T14:00:52.562023+00:00",
-      "seen_ago_s": 4.752466,
+      "last_seen": "2026-12-01T14:00:53.220887+00:00",
+      "seen_ago_s": 4.854632,
       "board": {
        "id": "office-window",
        "name": "Office (window)"
@@ -10578,7 +10578,7 @@
     ]
    }
   },
-  "/api/ha/calendar?end=2026-12-03T14%3A00%3A09.297Z&entity_ids=calendar.family&start=2026-12-01T14%3A00%3A09.297Z": {
+  "/api/ha/calendar?end=2026-12-03T14%3A00%3A09.777Z&entity_ids=calendar.family&start=2026-12-01T14%3A00%3A09.777Z": {
    "status": 200,
    "body": {
     "events": [
@@ -10637,8 +10637,8 @@
       "entity_id": "calendar.family"
      }
     ],
-    "start": "2026-12-01T14:00:09.297000+00:00",
-    "end": "2026-12-03T14:00:09.297000+00:00"
+    "start": "2026-12-01T14:00:09.777000+00:00",
+    "end": "2026-12-03T14:00:09.777000+00:00"
    }
   },
   "/api/ha/domains": {
@@ -13171,7 +13171,7 @@
    "body": {
     "name": "android-tablet",
     "title": "Android tablets",
-    "markdown": "# Android tablets\n\nThe Homeframe tablet app turns an Android tablet into a screen that really turns off, wakes when you walk up or look at it, keeps its battery healthy, and can be an intercom, a voice speaker, a music speaker or a camera.\n\n## What you need\n\n- An Android tablet with **Android 11 or later**, kept plugged in. Larger tablets (10 inches and up) suit walls. Samsung Galaxy Tab A and S series are tested.\n- **Wireless debugging** turned on, so Homeframe can install its app. See [Developer mode](android-debugging.md).\n\niPads and older Android tablets can open Homeframe in a browser, without screen-off, wake or the extras.\n\n## What to install, and where\n\nScreens → Add a screen → **Android tablet**, and follow the steps: turn on Wireless debugging, pair with the code the tablet shows, and Homeframe installs and starts its app. Updates are installed when nobody is using the tablet.\n\n## The extras, each off until you turn it on\n\n- **Wake on a face**: the front camera notices a face (on the tablet; nothing is sent or kept).\n- **Battery care**: see [A smart plug for the charger](smart-plug.md).\n- **Intercom**: live calls with other tablets and phones.\n- **Voice assistant**: see [ESPHome](esphome.md).\n- **Speaker**: music from Music Assistant in sync with your other speakers, and announcements from Home Assistant. See [A tablet as a speaker](tablet-speaker.md).\n- **Security camera**: the front camera into Frigate, see [go2rtc](go2rtc.md).\n- **People and pets count**: published to Home Assistant over [MQTT](mqtt.md).\n\n## Accessibility\n\n- **Animations off.** With **Remove animations** turned on in Android's accessibility settings, the board inside the app gets the browser's \"reduce motion\" signal from Android itself (the app changes nothing about it), and the app's own sheets (Quick add, Share, Send a message, the inbox) appear without sliding.\n- **Text size.** The app's own screens follow Android's font size: buttons that no longer fit side by side stack, the alarm screen scrolls, and the big clock and the pairing code stop growing at 1.3 times so they stay on one line. The board follows it too, on top of the screen's own Larger text setting.\n- **Screen reader.** With TalkBack on, titles are headings, the pairing code is read digit by digit when it arrives, and status lines such as \"Reconnecting\" and pairing errors are announced as they change.\n- **Arabic.** The app's own words are translated, and its screens mirror right to left.\n\n## Common problems\n\n- **The installer cannot reach the tablet**: Wireless debugging turns itself off after a restart on some tablets. Turn it on again.\n- **The tablet still shows its own lock screen**: full lockdown needs a tablet with no Google account signed in. Otherwise Homeframe runs as the home app.\n"
+    "markdown": "# Android tablets\n\nThe Homeframe tablet app turns an Android tablet into a screen that really turns off, wakes when you walk up or look at it, keeps its battery healthy, and can be an intercom, a voice speaker, a music speaker or a camera.\n\n## What you need\n\n- An Android tablet with **Android 11 or later**, kept plugged in. Larger tablets (10 inches and up) suit walls. Samsung Galaxy Tab A and S series are tested.\n- **Wireless debugging** turned on, so Homeframe can install its app. See [Developer mode](android-debugging.md).\n\niPads and older Android tablets can open Homeframe in a browser, without screen-off, wake or the extras.\n\n## What to install, and where\n\nScreens → Add a screen → **Android tablet**, and follow the steps: turn on Wireless debugging, pair with the code the tablet shows, and Homeframe installs and starts its app. Updates are installed when nobody is using the tablet.\n\n## The extras, each off until you turn it on\n\n- **Wake on a face**: the front camera notices a face (on the tablet; nothing is sent or kept).\n- **Battery care**: see [A smart plug for the charger](smart-plug.md).\n- **Intercom**: live calls with other tablets and phones.\n- **Voice assistant**: see [ESPHome](esphome.md).\n- **Speaker**: music from Music Assistant in sync with your other speakers, and announcements from Home Assistant. See [A tablet as a speaker](tablet-speaker.md).\n- **Security camera**: the front camera into Frigate, see [go2rtc](go2rtc.md).\n- **People and pets count**: published to Home Assistant over [MQTT](mqtt.md).\n\n## The tablet in Home Assistant\n\nThe tablet's battery, whether it is plugged in and charging, the room's light level (if the tablet has a light sensor) and motion in front of it (if its camera is in use for face wake, the security camera or the motion sensor setting) appear as sensors on the tablet's device in Home Assistant. They come over [MQTT](mqtt.md) when a broker is set up, otherwise through the Homeframe integration. Nothing needs turning on.\n\n## Brightness from a Home Assistant sensor\n\nBy default the tablet dims by its own light sensor. To use a better-placed one, open Screens → the tablet → **Night and resting** → **Brightness follows** and pick a light level sensor, a number from 0 to 100, or a light. Set the dimmest and brightest it may go. At night the tablet keeps its night brightness.\n\n## Accessibility\n\n- **Animations off.** With **Remove animations** turned on in Android's accessibility settings, the board inside the app gets the browser's \"reduce motion\" signal from Android itself (the app changes nothing about it), and the app's own sheets (Quick add, Share, Send a message, the inbox) appear without sliding.\n- **Text size.** The app's own screens follow Android's font size: buttons that no longer fit side by side stack, the alarm screen scrolls, and the big clock and the pairing code stop growing at 1.3 times so they stay on one line. The board follows it too, on top of the screen's own Larger text setting.\n- **Screen reader.** With TalkBack on, titles are headings, the pairing code is read digit by digit when it arrives, and status lines such as \"Reconnecting\" and pairing errors are announced as they change.\n- **Arabic.** The app's own words are translated, and its screens mirror right to left.\n\n## Common problems\n\n- **The installer cannot reach the tablet**: Wireless debugging turns itself off after a restart on some tablets. Turn it on again.\n- **The tablet still shows its own lock screen**: full lockdown needs a tablet with no Google account signed in. Otherwise Homeframe runs as the home app.\n"
    }
   },
   "/api/help/android-tv": {
@@ -13539,7 +13539,7 @@
    "body": {
     "name": "mqtt",
     "title": "MQTT broker",
-    "markdown": "# MQTT broker\n\nAn MQTT broker is a small message server that Home Assistant, Frigate and other systems use to talk to each other. Homeframe uses the same one.\n\n## What it adds\n\n- Each wall screen and tablet appears in Home Assistant with a screen switch, brightness, a screensaver switch, a touch sensor, battery and status.\n- **Camera popups and greetings by name**: Homeframe hears what Frigate sees over MQTT. Without it, those rules never fire.\n- Each person's room, each room's occupancy and sleep, alarms, chore points and a TV's on/off state as Home Assistant sensors.\n\n## Do you need it?\n\nRecommended. More features need it than anything else besides Home Assistant.\n\n## What to install, and where\n\n- **Home Assistant OS**: install the **Mosquitto broker** app (Settings → Apps; older versions call it an add-on), start it, and add the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) when Home Assistant offers it. Create a Home Assistant user for Homeframe to sign in with.\n- **Otherwise**: run [Mosquitto](https://mosquitto.org/) in Docker and add the MQTT integration in Home Assistant.\n\nThen in Homeframe: Settings → Connections → MQTT broker: host, port (1883), username and password. If Frigate uses the same broker, leave Frigate's topic as `frigate` unless you changed it in Frigate.\n\n## How Homeframe finds it\n\nHomeframe connects to the broker and shows whether it is connected. Home Assistant finds the screens through MQTT discovery.\n\n## Common problems\n\n- **\"Saved, but the broker did not answer\"** right after saving: wait a few seconds and reload; the first connection can take a moment.\n- **Camera popups never fire**: Frigate and Homeframe are on different brokers, or Frigate's MQTT is off.\n- **Screens do not appear in Home Assistant**: the MQTT integration is not added in Home Assistant, or discovery is turned off there.\n"
+    "markdown": "# MQTT broker\n\nAn MQTT broker is a small message server that Home Assistant, Frigate and other systems use to talk to each other. Homeframe uses the same one.\n\n## What it adds\n\n- Each wall screen and tablet appears in Home Assistant with a screen switch, brightness, a screensaver switch, a touch sensor, battery and status. A tablet running the Homeframe app also has charging, the room's light level (if it has a light sensor) and motion.\n- **Camera popups and greetings by name**: Homeframe hears what Frigate sees over MQTT. Without it, those rules never fire.\n- Each person's room, each room's occupancy and sleep, alarms, chore points and a TV's on/off state as Home Assistant sensors.\n\n## Do you need it?\n\nRecommended. More features need it than anything else besides Home Assistant.\n\n## What to install, and where\n\n- **Home Assistant OS**: install the **Mosquitto broker** app (Settings → Apps; older versions call it an add-on), start it, and add the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) when Home Assistant offers it. Create a Home Assistant user for Homeframe to sign in with.\n- **Otherwise**: run [Mosquitto](https://mosquitto.org/) in Docker and add the MQTT integration in Home Assistant.\n\nThen in Homeframe: Settings → Connections → MQTT broker: host, port (1883), username and password. If Frigate uses the same broker, leave Frigate's topic as `frigate` unless you changed it in Frigate.\n\n## How Homeframe finds it\n\nHomeframe connects to the broker and shows whether it is connected. Home Assistant finds the screens through MQTT discovery.\n\n## Common problems\n\n- **\"Saved, but the broker did not answer\"** right after saving: wait a few seconds and reload; the first connection can take a moment.\n- **Camera popups never fire**: Frigate and Homeframe are on different brokers, or Frigate's MQTT is off.\n- **Screens do not appear in Home Assistant**: the MQTT integration is not added in Home Assistant, or discovery is turned off there.\n"
    }
   },
   "/api/help/music-assistant": {
@@ -13995,12 +13995,12 @@
    "body": {
     "tokens": [
      {
-      "id": "9e72d35bd3f7",
+      "id": "a87f5a17db33",
       "name": "Demo notes",
       "scope": "integration",
-      "created_at": "2026-12-01T14:00:06.317318+00:00",
+      "created_at": "2026-12-01T14:00:06.866216+00:00",
       "created_by": "demo",
-      "last_used_at": "2026-12-01T14:00:06.343044+00:00",
+      "last_used_at": "2026-12-01T14:00:06.894691+00:00",
       "scopes": [],
       "webhook": false,
       "webhook_signed": false
@@ -14021,7 +14021,7 @@
       "live": true,
       "set_up": true,
       "state": "ok",
-      "since": 1796133605.7546465,
+      "since": 1796133606.176936,
       "checked_at": null,
       "problem": null,
       "host": "127.0.0.1:8123",
@@ -14650,8 +14650,8 @@
      "source": null,
      "checked_at": null
     },
-    "updated_at": 1796133609.163,
-    "now": 1796133609.163
+    "updated_at": 1796133609.634,
+    "now": 1796133609.634
    }
   },
   "/api/music/mode/discovered": {
@@ -14730,10 +14730,10 @@
    "body": {
     "notes": [
      {
-      "id": "be0493395a",
+      "id": "ca4d7ff696",
       "text": "Swimming bag is by the door",
-      "created": 1796133606.3603075,
-      "expires": 1798725606.3603091
+      "created": 1796133606.9126656,
+      "expires": 1798725606.9126675
      }
     ]
    }
@@ -15258,10 +15258,10 @@
       "photos_from": null,
       "performance_tier": "auto",
       "has_token": true,
-      "token_created_at": "2026-12-01T14:00:06.109871+00:00",
+      "token_created_at": "2026-12-01T14:00:06.602497+00:00",
       "last_seen": null,
       "agent_last_seen": null,
-      "browser_last_seen": "2026-12-01T14:00:30.419759+00:00",
+      "browser_last_seen": "2026-12-01T14:00:31.025687+00:00",
       "personal_last_seen": null,
       "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
       "browser_clock_skew_s": null,
@@ -15354,6 +15354,9 @@
        "night_mode": "off",
        "night_brightness": 12,
        "day_brightness": null,
+       "brightness_follows": null,
+       "brightness_min": 10,
+       "brightness_max": 100,
        "night_idle_seconds": 60,
        "night_follows": null,
        "night_states": [
@@ -15397,7 +15400,7 @@
         "h": 800.0,
         "dpr": 1.0
        },
-       "reported_at": "2026-12-01T14:00:30.412003+00:00"
+       "reported_at": "2026-12-01T14:00:31.018268+00:00"
       },
       "board": {
        "board_id": "bedroom-window",
@@ -15435,10 +15438,10 @@
       "photos_from": null,
       "performance_tier": "auto",
       "has_token": true,
-      "token_created_at": "2026-12-01T14:00:06.090504+00:00",
+      "token_created_at": "2026-12-01T14:00:06.575689+00:00",
       "last_seen": null,
       "agent_last_seen": null,
-      "browser_last_seen": "2026-12-01T14:00:37.510877+00:00",
+      "browser_last_seen": "2026-12-01T14:00:38.151832+00:00",
       "personal_last_seen": null,
       "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
       "browser_clock_skew_s": null,
@@ -15531,6 +15534,9 @@
        "night_mode": "off",
        "night_brightness": 12,
        "day_brightness": null,
+       "brightness_follows": null,
+       "brightness_min": 10,
+       "brightness_max": 100,
        "night_idle_seconds": 60,
        "night_follows": null,
        "night_states": [
@@ -15574,7 +15580,7 @@
         "h": 800.0,
         "dpr": 1.0
        },
-       "reported_at": "2026-12-01T14:00:14.455750+00:00"
+       "reported_at": "2026-12-01T14:00:14.974000+00:00"
       },
       "board": {
        "board_id": "hall-window",
@@ -15612,10 +15618,10 @@
       "photos_from": null,
       "performance_tier": "auto",
       "has_token": true,
-      "token_created_at": "2026-12-01T14:00:06.084119+00:00",
-      "last_seen": "2026-12-01T14:00:37.501638+00:00",
-      "agent_last_seen": "2026-12-01T14:00:37.501671+00:00",
-      "browser_last_seen": "2026-12-01T14:00:37.506675+00:00",
+      "token_created_at": "2026-12-01T14:00:06.568925+00:00",
+      "last_seen": "2026-12-01T14:00:38.144549+00:00",
+      "agent_last_seen": "2026-12-01T14:00:38.144562+00:00",
+      "browser_last_seen": "2026-12-01T14:00:38.148470+00:00",
       "personal_last_seen": null,
       "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
       "browser_clock_skew_s": null,
@@ -15623,7 +15629,7 @@
       "health": {
        "memory_mb": null,
        "fps": 59.0,
-       "reported_at": "2026-12-01T14:00:37.501675+00:00",
+       "reported_at": "2026-12-01T14:00:38.144567+00:00",
        "agent_version": "0.6.3",
        "cdp_ok": null,
        "power_ok": null,
@@ -15708,6 +15714,9 @@
        "night_mode": "off",
        "night_brightness": 12,
        "day_brightness": null,
+       "brightness_follows": null,
+       "brightness_min": 10,
+       "brightness_max": 100,
        "night_idle_seconds": 60,
        "night_follows": null,
        "night_states": [
@@ -15751,7 +15760,7 @@
         "h": 800.0,
         "dpr": 1.0
        },
-       "reported_at": "2026-12-01T14:00:09.087998+00:00"
+       "reported_at": "2026-12-01T14:00:09.550065+00:00"
       },
       "board": {
        "board_id": "kitchen-window",
@@ -15789,10 +15798,10 @@
       "photos_from": null,
       "performance_tier": "auto",
       "has_token": true,
-      "token_created_at": "2026-12-01T14:00:06.096502+00:00",
-      "last_seen": "2026-12-01T14:00:37.515959+00:00",
-      "agent_last_seen": "2026-12-01T14:00:37.515971+00:00",
-      "browser_last_seen": "2026-12-01T14:00:37.520817+00:00",
+      "token_created_at": "2026-12-01T14:00:06.584010+00:00",
+      "last_seen": "2026-12-01T14:00:38.156055+00:00",
+      "agent_last_seen": "2026-12-01T14:00:38.156065+00:00",
+      "browser_last_seen": "2026-12-01T14:00:38.159995+00:00",
       "personal_last_seen": null,
       "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
       "browser_clock_skew_s": null,
@@ -15800,7 +15809,7 @@
       "health": {
        "memory_mb": null,
        "fps": 59.0,
-       "reported_at": "2026-12-01T14:00:37.515975+00:00",
+       "reported_at": "2026-12-01T14:00:38.156070+00:00",
        "agent_version": "0.6.3",
        "cdp_ok": null,
        "power_ok": null,
@@ -15885,6 +15894,9 @@
        "night_mode": "off",
        "night_brightness": 12,
        "day_brightness": null,
+       "brightness_follows": null,
+       "brightness_min": 10,
+       "brightness_max": 100,
        "night_idle_seconds": 60,
        "night_follows": null,
        "night_states": [
@@ -15928,7 +15940,7 @@
         "h": 800.0,
         "dpr": 1.0
        },
-       "reported_at": "2026-12-01T14:00:19.829549+00:00"
+       "reported_at": "2026-12-01T14:00:20.333822+00:00"
       },
       "board": {
        "board_id": "livingroom-window",
@@ -15966,10 +15978,10 @@
       "photos_from": null,
       "performance_tier": "auto",
       "has_token": true,
-      "token_created_at": "2026-12-01T14:00:06.103087+00:00",
+      "token_created_at": "2026-12-01T14:00:06.594088+00:00",
       "last_seen": null,
       "agent_last_seen": null,
-      "browser_last_seen": "2026-12-01T14:00:37.525043+00:00",
+      "browser_last_seen": "2026-12-01T14:00:38.163246+00:00",
       "personal_last_seen": null,
       "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
       "browser_clock_skew_s": null,
@@ -16062,6 +16074,9 @@
        "night_mode": "off",
        "night_brightness": 12,
        "day_brightness": null,
+       "brightness_follows": null,
+       "brightness_min": 10,
+       "brightness_max": 100,
        "night_idle_seconds": 60,
        "night_follows": null,
        "night_states": [
@@ -16105,7 +16120,7 @@
         "h": 800.0,
         "dpr": 1.0
        },
-       "reported_at": "2026-12-01T14:00:25.132244+00:00"
+       "reported_at": "2026-12-01T14:00:25.671533+00:00"
       },
       "board": {
        "board_id": "office-window",
@@ -16156,10 +16171,10 @@
     "photos_from": null,
     "performance_tier": "auto",
     "has_token": true,
-    "token_created_at": "2026-12-01T14:00:06.109871+00:00",
+    "token_created_at": "2026-12-01T14:00:06.602497+00:00",
     "last_seen": null,
     "agent_last_seen": null,
-    "browser_last_seen": "2026-12-01T14:00:30.419759+00:00",
+    "browser_last_seen": "2026-12-01T14:00:31.025687+00:00",
     "personal_last_seen": null,
     "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
     "browser_clock_skew_s": null,
@@ -16252,6 +16267,9 @@
      "night_mode": "off",
      "night_brightness": 12,
      "day_brightness": null,
+     "brightness_follows": null,
+     "brightness_min": 10,
+     "brightness_max": 100,
      "night_idle_seconds": 60,
      "night_follows": null,
      "night_states": [
@@ -16292,12 +16310,12 @@
    "body": {
     "events": [
      {
-      "at": "2026-12-01T14:00:35+00:00",
+      "at": "2026-12-01T14:00:36+00:00",
       "kind": "page_disconnected",
       "dashboard_id": "bedroom-window"
      },
      {
-      "at": "2026-12-01T14:00:34+00:00",
+      "at": "2026-12-01T14:00:35+00:00",
       "kind": "directive",
       "type": "screensaver",
       "delivered": 1,
@@ -16305,14 +16323,14 @@
       "mode": "ambient"
      },
      {
-      "at": "2026-12-01T14:00:34+00:00",
+      "at": "2026-12-01T14:00:35+00:00",
       "kind": "directive",
       "type": "screen_power",
       "delivered": 1,
       "on": true
      },
      {
-      "at": "2026-12-01T14:00:30+00:00",
+      "at": "2026-12-01T14:00:31+00:00",
       "kind": "page_connected",
       "dashboard_id": "bedroom-window"
      },
@@ -16377,10 +16395,10 @@
     "photos_from": null,
     "performance_tier": "auto",
     "has_token": true,
-    "token_created_at": "2026-12-01T14:00:06.090504+00:00",
+    "token_created_at": "2026-12-01T14:00:06.575689+00:00",
     "last_seen": null,
     "agent_last_seen": null,
-    "browser_last_seen": "2026-12-01T14:00:52.548149+00:00",
+    "browser_last_seen": "2026-12-01T14:00:53.208792+00:00",
     "personal_last_seen": null,
     "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
     "browser_clock_skew_s": null,
@@ -16473,6 +16491,9 @@
      "night_mode": "off",
      "night_brightness": 12,
      "day_brightness": null,
+     "brightness_follows": null,
+     "brightness_min": 10,
+     "brightness_max": 100,
      "night_idle_seconds": 60,
      "night_follows": null,
      "night_states": [
@@ -16513,12 +16534,12 @@
    "body": {
     "events": [
      {
-      "at": "2026-12-01T14:00:19+00:00",
+      "at": "2026-12-01T14:00:20+00:00",
       "kind": "page_disconnected",
       "dashboard_id": "hall-window"
      },
      {
-      "at": "2026-12-01T14:00:14+00:00",
+      "at": "2026-12-01T14:00:15+00:00",
       "kind": "directive",
       "type": "screensaver",
       "delivered": 1,
@@ -16526,7 +16547,7 @@
       "mode": "ambient"
      },
      {
-      "at": "2026-12-01T14:00:14+00:00",
+      "at": "2026-12-01T14:00:15+00:00",
       "kind": "directive",
       "type": "screen_power",
       "delivered": 1,
@@ -16817,10 +16838,10 @@
     "photos_from": null,
     "performance_tier": "auto",
     "has_token": true,
-    "token_created_at": "2026-12-01T14:00:06.084119+00:00",
-    "last_seen": "2026-12-01T14:00:52.539736+00:00",
-    "agent_last_seen": "2026-12-01T14:00:52.539753+00:00",
-    "browser_last_seen": "2026-12-01T14:00:52.544218+00:00",
+    "token_created_at": "2026-12-01T14:00:06.568925+00:00",
+    "last_seen": "2026-12-01T14:00:53.200976+00:00",
+    "agent_last_seen": "2026-12-01T14:00:53.200990+00:00",
+    "browser_last_seen": "2026-12-01T14:00:53.205298+00:00",
     "personal_last_seen": null,
     "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
     "browser_clock_skew_s": null,
@@ -16828,7 +16849,7 @@
     "health": {
      "memory_mb": null,
      "fps": 59.0,
-     "reported_at": "2026-12-01T14:00:52.539759+00:00",
+     "reported_at": "2026-12-01T14:00:53.200994+00:00",
      "agent_version": "0.6.3",
      "cdp_ok": null,
      "power_ok": null,
@@ -16913,6 +16934,9 @@
      "night_mode": "off",
      "night_brightness": 12,
      "day_brightness": null,
+     "brightness_follows": null,
+     "brightness_min": 10,
+     "brightness_max": 100,
      "night_idle_seconds": 60,
      "night_follows": null,
      "night_states": [
@@ -16958,7 +16982,7 @@
       "dashboard_id": "kitchen-window"
      },
      {
-      "at": "2026-12-01T14:00:09+00:00",
+      "at": "2026-12-01T14:00:10+00:00",
       "kind": "directive",
       "type": "screensaver",
       "delivered": 2,
@@ -16966,7 +16990,7 @@
       "mode": "ambient"
      },
      {
-      "at": "2026-12-01T14:00:09+00:00",
+      "at": "2026-12-01T14:00:10+00:00",
       "kind": "directive",
       "type": "screen_power",
       "delivered": 2,
@@ -16978,7 +17002,7 @@
       "dashboard_id": "kitchen-window"
      },
      {
-      "at": "2026-12-01T14:00:07+00:00",
+      "at": "2026-12-01T14:00:08+00:00",
       "kind": "page_connected",
       "dashboard_id": "kitchen-window"
      },
@@ -17037,10 +17061,10 @@
     "photos_from": null,
     "performance_tier": "auto",
     "has_token": true,
-    "token_created_at": "2026-12-01T14:00:06.096502+00:00",
-    "last_seen": "2026-12-01T14:00:52.553077+00:00",
-    "agent_last_seen": "2026-12-01T14:00:52.553094+00:00",
-    "browser_last_seen": "2026-12-01T14:00:52.557752+00:00",
+    "token_created_at": "2026-12-01T14:00:06.584010+00:00",
+    "last_seen": "2026-12-01T14:00:53.213165+00:00",
+    "agent_last_seen": "2026-12-01T14:00:53.213176+00:00",
+    "browser_last_seen": "2026-12-01T14:00:53.217340+00:00",
     "personal_last_seen": null,
     "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
     "browser_clock_skew_s": null,
@@ -17048,7 +17072,7 @@
     "health": {
      "memory_mb": null,
      "fps": 59.0,
-     "reported_at": "2026-12-01T14:00:52.553102+00:00",
+     "reported_at": "2026-12-01T14:00:53.213180+00:00",
      "agent_version": "0.6.3",
      "cdp_ok": null,
      "power_ok": null,
@@ -17133,6 +17157,9 @@
      "night_mode": "off",
      "night_brightness": 12,
      "day_brightness": null,
+     "brightness_follows": null,
+     "brightness_min": 10,
+     "brightness_max": 100,
      "night_idle_seconds": 60,
      "night_follows": null,
      "night_states": [
@@ -17173,12 +17200,12 @@
    "body": {
     "events": [
      {
-      "at": "2026-12-01T14:00:24+00:00",
+      "at": "2026-12-01T14:00:25+00:00",
       "kind": "page_disconnected",
       "dashboard_id": "livingroom-window"
      },
      {
-      "at": "2026-12-01T14:00:19+00:00",
+      "at": "2026-12-01T14:00:25+00:00",
       "kind": "directive",
       "type": "screensaver",
       "delivered": 2,
@@ -17186,19 +17213,19 @@
       "mode": "ambient"
      },
      {
-      "at": "2026-12-01T14:00:19+00:00",
+      "at": "2026-12-01T14:00:25+00:00",
       "kind": "directive",
       "type": "screen_power",
       "delivered": 2,
       "on": true
      },
      {
-      "at": "2026-12-01T14:00:19+00:00",
+      "at": "2026-12-01T14:00:20+00:00",
       "kind": "page_connected",
       "dashboard_id": "livingroom-window"
      },
      {
-      "at": "2026-12-01T14:00:07+00:00",
+      "at": "2026-12-01T14:00:08+00:00",
       "kind": "page_connected",
       "dashboard_id": "livingroom-window"
      },
@@ -17257,10 +17284,10 @@
     "photos_from": null,
     "performance_tier": "auto",
     "has_token": true,
-    "token_created_at": "2026-12-01T14:00:06.103087+00:00",
+    "token_created_at": "2026-12-01T14:00:06.594088+00:00",
     "last_seen": null,
     "agent_last_seen": null,
-    "browser_last_seen": "2026-12-01T14:00:52.562023+00:00",
+    "browser_last_seen": "2026-12-01T14:00:53.220887+00:00",
     "personal_last_seen": null,
     "browser_ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.6778.33 Safari/537.36",
     "browser_clock_skew_s": null,
@@ -17353,6 +17380,9 @@
      "night_mode": "off",
      "night_brightness": 12,
      "day_brightness": null,
+     "brightness_follows": null,
+     "brightness_min": 10,
+     "brightness_max": 100,
      "night_idle_seconds": 60,
      "night_follows": null,
      "night_states": [
@@ -17398,7 +17428,7 @@
       "dashboard_id": "office-window"
      },
      {
-      "at": "2026-12-01T14:00:29+00:00",
+      "at": "2026-12-01T14:00:30+00:00",
       "kind": "directive",
       "type": "screensaver",
       "delivered": 1,
@@ -17406,7 +17436,7 @@
       "mode": "ambient"
      },
      {
-      "at": "2026-12-01T14:00:29+00:00",
+      "at": "2026-12-01T14:00:30+00:00",
       "kind": "directive",
       "type": "screen_power",
       "delivered": 1,
@@ -18673,7 +18703,8 @@
     "first_boot": "runcmd:\n- [sh, -c, 'until curl -fsS -4 -o /dev/null http://homeframe.local:8080/healthz; do sleep 5; done']\n- [sh, -c, 'f=\"$(mktemp)\" && curl -fsSL -4 http://homeframe.local:8080/agent/install.sh -o \"$f\" && echo ''demo  ''\"$f\" | sha256sum -c --quiet - && bash \"$f\" --pair']\n",
     "bootstrap_sha256": "demo",
     "bundle_sha256": "demo",
-    "version": "0.6.3"
+    "version": "0.6.3",
+    "release": "0.3.0"
    }
   },
   "/api/provision/server-key": {
@@ -18779,7 +18810,7 @@
       "channel": "stable",
       "message": null,
       "os_updates": 0,
-      "seen_at": "2026-12-01T14:00:52+00:00",
+      "seen_at": "2026-12-01T14:00:53+00:00",
       "hardware": {
        "model": "Raspberry Pi 5 Model B Rev 1.0",
        "memory_mb": 4048,
@@ -18805,7 +18836,7 @@
       "channel": "stable",
       "message": null,
       "os_updates": 0,
-      "seen_at": "2026-12-01T14:00:52+00:00",
+      "seen_at": "2026-12-01T14:00:53+00:00",
       "hardware": {
        "model": "Raspberry Pi 5 Model B Rev 1.0",
        "memory_mb": 4048,
@@ -19337,7 +19368,7 @@
     ],
     "countdowns": [
      {
-      "id": "a3aefbd4de",
+      "id": "acc4d2c215",
       "title": "Jamie's birthday",
       "date": "2026-12-13",
       "yearly": true,
@@ -19346,7 +19377,7 @@
       "person": ""
      },
      {
-      "id": "0d29b16af8",
+      "id": "a71516e8a6",
       "title": "Beach trip",
       "date": "2026-12-24",
       "yearly": false,
@@ -19366,7 +19397,7 @@
    "body": {
     "countdowns": [
      {
-      "id": "a3aefbd4de",
+      "id": "acc4d2c215",
       "title": "Jamie's birthday",
       "emoji": "🎂",
       "date": "2026-12-13",
@@ -19375,7 +19406,7 @@
       "person": ""
      },
      {
-      "id": "0d29b16af8",
+      "id": "a71516e8a6",
       "title": "Beach trip",
       "emoji": "🌊",
       "date": "2026-12-24",
@@ -19837,7 +19868,7 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:30.419759+00:00",
+       "seen": "2026-12-01T14:00:31.025687+00:00",
        "seen_label": null
       }
      },
@@ -19853,7 +19884,7 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:37.510877+00:00",
+       "seen": "2026-12-01T14:00:38.151832+00:00",
        "seen_label": null
       }
      },
@@ -19869,7 +19900,7 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Showing its board.",
-       "seen": "2026-12-01T14:00:37.501671+00:00",
+       "seen": "2026-12-01T14:00:38.144562+00:00",
        "seen_label": null
       }
      },
@@ -19885,7 +19916,7 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Showing its board.",
-       "seen": "2026-12-01T14:00:37.515971+00:00",
+       "seen": "2026-12-01T14:00:38.156065+00:00",
        "seen_label": null
       }
      },
@@ -19901,7 +19932,7 @@
        "word": "Working",
        "tone": "ok",
        "detail": "Its page is open and checking in.",
-       "seen": "2026-12-01T14:00:37.525043+00:00",
+       "seen": "2026-12-01T14:00:38.163246+00:00",
        "seen_label": null
       }
      }
@@ -31397,11 +31428,11 @@
    "status": 200,
    "body": [
     {
-     "id": "be0493395a",
+     "id": "ca4d7ff696",
      "text": "Swimming bag is by the door",
      "rooms": "[\"all\"]",
-     "created": 1796133606.3603075,
-     "expires": 1798725606.3603091
+     "created": 1796133606.9126656,
+     "expires": 1798725606.9126675
     }
    ]
   },
@@ -32227,8 +32258,8 @@
   "/api/where/timeline?hours=6": {
    "status": 200,
    "body": {
-    "start": 1796112073.8866758,
-    "end": 1796133673.8866758,
+    "start": 1796112074.6553323,
+    "end": 1796133674.6553323,
     "lanes": {}
    }
   },
@@ -35434,7 +35465,7 @@
         "word": "Working",
         "tone": "ok",
         "detail": "Its page is open and checking in.",
-        "seen": "2026-12-01T14:00:30.419759+00:00",
+        "seen": "2026-12-01T14:00:31.025687+00:00",
         "seen_label": null
        }
       },
@@ -35450,7 +35481,7 @@
         "word": "Working",
         "tone": "ok",
         "detail": "Its page is open and checking in.",
-        "seen": "2026-12-01T14:00:37.510877+00:00",
+        "seen": "2026-12-01T14:00:38.151832+00:00",
         "seen_label": null
        }
       },
@@ -35466,7 +35497,7 @@
         "word": "Working",
         "tone": "ok",
         "detail": "Showing its board.",
-        "seen": "2026-12-01T14:00:37.501671+00:00",
+        "seen": "2026-12-01T14:00:38.144562+00:00",
         "seen_label": null
        }
       },
@@ -35482,7 +35513,7 @@
         "word": "Working",
         "tone": "ok",
         "detail": "Showing its board.",
-        "seen": "2026-12-01T14:00:37.515971+00:00",
+        "seen": "2026-12-01T14:00:38.156065+00:00",
         "seen_label": null
        }
       },
@@ -35498,7 +35529,7 @@
         "word": "Working",
         "tone": "ok",
         "detail": "Its page is open and checking in.",
-        "seen": "2026-12-01T14:00:37.525043+00:00",
+        "seen": "2026-12-01T14:00:38.163246+00:00",
         "seen_label": null
        }
       }
@@ -35673,7 +35704,7 @@
      ],
      "version": 2,
      "revision": 3,
-     "updated_at": "2026-12-01T14:00:06.373343+00:00",
+     "updated_at": "2026-12-01T14:00:06.933053+00:00",
      "schema_version": 1
     },
     "profile": {
@@ -35703,7 +35734,7 @@
      "ppi": null,
      "touch_min_px": 44.0
     },
-    "build": "621d8a1d9c7fc6cb",
+    "build": "68d760e8f4444ce3",
     "room_id": "bedroom",
     "appearance": {
      "id": "appearance",
@@ -35964,35 +35995,11 @@
     "ha_connected": true,
     "mode": "full",
     "areas": {
-     "media_player.bedroom_speaker": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
-     },
-     "climate.living_room": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "cover.garage_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "light.bedroom_bedside": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
-     },
-     "light.bedroom_ceiling": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
-     },
-     "lock.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
      "fan.bedroom": {
       "area_id": "bedroom",
       "area_name": "Bedroom"
      },
-     "media_player.living_room_speaker": {
+     "media_player.living_room_tv": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
@@ -36000,40 +36007,95 @@
       "area_id": "bedroom",
       "area_name": "Bedroom"
      },
-     "binary_sensor.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "media_player.living_room_tv": {
+     "climate.living_room": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
      "media_player.kitchen_speaker": {
       "area_id": "kitchen",
       "area_name": "Kitchen"
+     },
+     "lock.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "light.bedroom_bedside": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "media_player.bedroom_speaker": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "binary_sensor.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.living_room_speaker": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
+     },
+     "cover.garage_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "light.bedroom_ceiling": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
      }
     }
    },
    {
     "type": "states",
     "states": {
+     "fan.bedroom": {
+      "entity_id": "fan.bedroom",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Fan",
+       "percentage": 0,
+       "supported_features": 1
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "calendar.family": {
+      "entity_id": "calendar.family",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Family"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_tv": {
+      "entity_id": "media_player.living_room_tv",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Living Room TV",
+       "supported_features": 21437,
+       "device_class": "tv"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "cover.bedroom_blinds": {
+      "entity_id": "cover.bedroom_blinds",
+      "state": "closed",
+      "attributes": {
+       "friendly_name": "Blinds",
+       "current_position": 0,
+       "supported_features": 15,
+       "device_class": "blind"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "person.sam": {
       "entity_id": "person.sam",
       "state": "not_home",
       "attributes": {
        "friendly_name": "Sam"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.bedroom_speaker": {
-      "entity_id": "media_player.bedroom_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Bedroom Speaker",
-       "volume_level": 0.2,
-       "supported_features": 152463,
-       "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
@@ -36058,14 +36120,33 @@
       "last_changed": null,
       "last_updated": null
      },
-     "cover.garage_door": {
-      "entity_id": "cover.garage_door",
-      "state": "closed",
+     "media_player.kitchen_speaker": {
+      "entity_id": "media_player.kitchen_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Garage Door",
-       "current_position": 0,
-       "supported_features": 3,
-       "device_class": "garage"
+       "friendly_name": "Kitchen Speaker",
+       "volume_level": 0.25,
+       "supported_features": 152463,
+       "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "sun.sun": {
+      "entity_id": "sun.sun",
+      "state": "above_horizon",
+      "attributes": {
+       "friendly_name": "Sun",
+       "elevation": 21.0
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "lock.front_door": {
+      "entity_id": "lock.front_door",
+      "state": "locked",
+      "attributes": {
+       "friendly_name": "Front Door"
       },
       "last_changed": null,
       "last_updated": null
@@ -36083,65 +36164,23 @@
       "last_changed": null,
       "last_updated": null
      },
-     "light.bedroom_ceiling": {
-      "entity_id": "light.bedroom_ceiling",
-      "state": "off",
+     "media_player.bedroom_speaker": {
+      "entity_id": "media_player.bedroom_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Ceiling",
-       "color_mode": null,
-       "supported_color_modes": [
-        "brightness"
-       ]
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "lock.front_door": {
-      "entity_id": "lock.front_door",
-      "state": "locked",
-      "attributes": {
-       "friendly_name": "Front Door"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "fan.bedroom": {
-      "entity_id": "fan.bedroom",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Fan",
-       "percentage": 0,
-       "supported_features": 1
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.living_room_speaker": {
-      "entity_id": "media_player.living_room_speaker",
-      "state": "playing",
-      "attributes": {
-       "friendly_name": "Living Room Speaker",
-       "volume_level": 0.32,
-       "media_title": "Morning Light",
-       "media_artist": "The Demo Band",
-       "media_album_name": "Quiet Hours",
-       "media_content_type": "music",
-       "media_duration": 214,
-       "media_position": 63,
+       "friendly_name": "Bedroom Speaker",
+       "volume_level": 0.2,
        "supported_features": 152463,
        "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
      },
-     "cover.bedroom_blinds": {
-      "entity_id": "cover.bedroom_blinds",
-      "state": "closed",
+     "person.jamie": {
+      "entity_id": "person.jamie",
+      "state": "home",
       "attributes": {
-       "friendly_name": "Blinds",
-       "current_position": 0,
-       "supported_features": 15,
-       "device_class": "blind"
+       "friendly_name": "Jamie"
       },
       "last_changed": null,
       "last_updated": null
@@ -36152,24 +36191,6 @@
       "attributes": {
        "friendly_name": "Front Door",
        "device_class": "door"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.alex": {
-      "entity_id": "person.alex",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Alex"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "calendar.family": {
-      "entity_id": "calendar.family",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Family"
       },
       "last_changed": null,
       "last_updated": null
@@ -36200,44 +36221,54 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_tv": {
-      "entity_id": "media_player.living_room_tv",
-      "state": "off",
+     "media_player.living_room_speaker": {
+      "entity_id": "media_player.living_room_speaker",
+      "state": "playing",
       "attributes": {
-       "friendly_name": "Living Room TV",
-       "supported_features": 21437,
-       "device_class": "tv"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.jamie": {
-      "entity_id": "person.jamie",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Jamie"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "sun.sun": {
-      "entity_id": "sun.sun",
-      "state": "above_horizon",
-      "attributes": {
-       "friendly_name": "Sun",
-       "elevation": 21.0
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.kitchen_speaker": {
-      "entity_id": "media_player.kitchen_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Kitchen Speaker",
-       "volume_level": 0.25,
+       "friendly_name": "Living Room Speaker",
+       "volume_level": 0.32,
+       "media_title": "Morning Light",
+       "media_artist": "The Demo Band",
+       "media_album_name": "Quiet Hours",
+       "media_content_type": "music",
+       "media_duration": 214,
+       "media_position": 63,
        "supported_features": 152463,
        "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "cover.garage_door": {
+      "entity_id": "cover.garage_door",
+      "state": "closed",
+      "attributes": {
+       "friendly_name": "Garage Door",
+       "current_position": 0,
+       "supported_features": 3,
+       "device_class": "garage"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.alex": {
+      "entity_id": "person.alex",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Alex"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "light.bedroom_ceiling": {
+      "entity_id": "light.bedroom_ceiling",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Ceiling",
+       "color_mode": null,
+       "supported_color_modes": [
+        "brightness"
+       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -36246,7 +36277,7 @@
    },
    {
     "type": "alarms",
-    "now": 1796133630405,
+    "now": 1796133631010,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -36406,7 +36437,7 @@
      ],
      "version": 1,
      "revision": 1,
-     "updated_at": "2026-12-01T14:00:05.797714+00:00",
+     "updated_at": "2026-12-01T14:00:06.220852+00:00",
      "schema_version": 1
     },
     "profile": {
@@ -36436,7 +36467,7 @@
      "ppi": null,
      "touch_min_px": 44.0
     },
-    "build": "621d8a1d9c7fc6cb",
+    "build": "68d760e8f4444ce3",
     "room_id": "hall",
     "appearance": {
      "id": "appearance",
@@ -36695,15 +36726,27 @@
     "ha_connected": true,
     "mode": "full",
     "areas": {
-     "media_player.bedroom_speaker": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
+     "media_player.living_room_tv": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
      },
      "climate.living_room": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
-     "cover.garage_door": {
+     "media_player.kitchen_speaker": {
+      "area_id": "kitchen",
+      "area_name": "Kitchen"
+     },
+     "lock.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.bedroom_speaker": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "binary_sensor.front_door": {
       "area_id": "hall",
       "area_name": "Hall"
      },
@@ -36711,48 +36754,44 @@
       "area_id": "living_room",
       "area_name": "Living Room"
      },
-     "lock.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "binary_sensor.front_door": {
+     "cover.garage_door": {
       "area_id": "hall",
       "area_name": "Hall"
      },
      "light.hall": {
       "area_id": "hall",
       "area_name": "Hall"
-     },
-     "media_player.living_room_tv": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "media_player.kitchen_speaker": {
-      "area_id": "kitchen",
-      "area_name": "Kitchen"
      }
     }
    },
    {
     "type": "states",
     "states": {
+     "calendar.family": {
+      "entity_id": "calendar.family",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Family"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_tv": {
+      "entity_id": "media_player.living_room_tv",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Living Room TV",
+       "supported_features": 21437,
+       "device_class": "tv"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "person.sam": {
       "entity_id": "person.sam",
       "state": "not_home",
       "attributes": {
        "friendly_name": "Sam"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.bedroom_speaker": {
-      "entity_id": "media_player.bedroom_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Bedroom Speaker",
-       "volume_level": 0.2,
-       "supported_features": 152463,
-       "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
@@ -36777,32 +36816,24 @@
       "last_changed": null,
       "last_updated": null
      },
-     "cover.garage_door": {
-      "entity_id": "cover.garage_door",
-      "state": "closed",
+     "media_player.kitchen_speaker": {
+      "entity_id": "media_player.kitchen_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Garage Door",
-       "current_position": 0,
-       "supported_features": 3,
-       "device_class": "garage"
+       "friendly_name": "Kitchen Speaker",
+       "volume_level": 0.25,
+       "supported_features": 152463,
+       "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_speaker": {
-      "entity_id": "media_player.living_room_speaker",
-      "state": "playing",
+     "sun.sun": {
+      "entity_id": "sun.sun",
+      "state": "above_horizon",
       "attributes": {
-       "friendly_name": "Living Room Speaker",
-       "volume_level": 0.32,
-       "media_title": "Morning Light",
-       "media_artist": "The Demo Band",
-       "media_album_name": "Quiet Hours",
-       "media_content_type": "music",
-       "media_duration": 214,
-       "media_position": 63,
-       "supported_features": 152463,
-       "device_class": "speaker"
+       "friendly_name": "Sun",
+       "elevation": 21.0
       },
       "last_changed": null,
       "last_updated": null
@@ -36816,43 +36847,33 @@
       "last_changed": null,
       "last_updated": null
      },
+     "media_player.bedroom_speaker": {
+      "entity_id": "media_player.bedroom_speaker",
+      "state": "idle",
+      "attributes": {
+       "friendly_name": "Bedroom Speaker",
+       "volume_level": 0.2,
+       "supported_features": 152463,
+       "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.jamie": {
+      "entity_id": "person.jamie",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Jamie"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "binary_sensor.front_door": {
       "entity_id": "binary_sensor.front_door",
       "state": "off",
       "attributes": {
        "friendly_name": "Front Door",
        "device_class": "door"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.alex": {
-      "entity_id": "person.alex",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Alex"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "calendar.family": {
-      "entity_id": "calendar.family",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Family"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "light.hall": {
-      "entity_id": "light.hall",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Hall Light",
-       "color_mode": null,
-       "supported_color_modes": [
-        "brightness"
-       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -36883,44 +36904,54 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_tv": {
-      "entity_id": "media_player.living_room_tv",
-      "state": "off",
+     "media_player.living_room_speaker": {
+      "entity_id": "media_player.living_room_speaker",
+      "state": "playing",
       "attributes": {
-       "friendly_name": "Living Room TV",
-       "supported_features": 21437,
-       "device_class": "tv"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.jamie": {
-      "entity_id": "person.jamie",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Jamie"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "sun.sun": {
-      "entity_id": "sun.sun",
-      "state": "above_horizon",
-      "attributes": {
-       "friendly_name": "Sun",
-       "elevation": 21.0
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.kitchen_speaker": {
-      "entity_id": "media_player.kitchen_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Kitchen Speaker",
-       "volume_level": 0.25,
+       "friendly_name": "Living Room Speaker",
+       "volume_level": 0.32,
+       "media_title": "Morning Light",
+       "media_artist": "The Demo Band",
+       "media_album_name": "Quiet Hours",
+       "media_content_type": "music",
+       "media_duration": 214,
+       "media_position": 63,
        "supported_features": 152463,
        "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "cover.garage_door": {
+      "entity_id": "cover.garage_door",
+      "state": "closed",
+      "attributes": {
+       "friendly_name": "Garage Door",
+       "current_position": 0,
+       "supported_features": 3,
+       "device_class": "garage"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.alex": {
+      "entity_id": "person.alex",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Alex"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "light.hall": {
+      "entity_id": "light.hall",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Hall Light",
+       "color_mode": null,
+       "supported_color_modes": [
+        "brightness"
+       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -36929,7 +36960,7 @@
    },
    {
     "type": "alarms",
-    "now": 1796133614448,
+    "now": 1796133614961,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -37092,7 +37123,7 @@
      ],
      "version": 1,
      "revision": 1,
-     "updated_at": "2026-12-01T14:00:05.805561+00:00",
+     "updated_at": "2026-12-01T14:00:06.229007+00:00",
      "schema_version": 1
     },
     "profile": {
@@ -37122,7 +37153,7 @@
      "ppi": null,
      "touch_min_px": 44.0
     },
-    "build": "621d8a1d9c7fc6cb",
+    "build": "68d760e8f4444ce3",
     "room_id": "kitchen",
     "appearance": {
      "id": "appearance",
@@ -37383,33 +37414,9 @@
     "ha_connected": true,
     "mode": "full",
     "areas": {
-     "light.kitchen_main": {
+     "light.kitchen_under_cabinet": {
       "area_id": "kitchen",
       "area_name": "Kitchen"
-     },
-     "climate.living_room": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "cover.garage_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "media_player.bedroom_speaker": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
-     },
-     "media_player.living_room_speaker": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "lock.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "binary_sensor.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
      },
      "timer.oven": {
       "area_id": "kitchen",
@@ -37419,38 +37426,91 @@
       "area_id": "living_room",
       "area_name": "Living Room"
      },
-     "light.kitchen_under_cabinet": {
-      "area_id": "kitchen",
-      "area_name": "Kitchen"
+     "climate.living_room": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
      },
      "media_player.kitchen_speaker": {
       "area_id": "kitchen",
       "area_name": "Kitchen"
+     },
+     "lock.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.bedroom_speaker": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "binary_sensor.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "light.kitchen_main": {
+      "area_id": "kitchen",
+      "area_name": "Kitchen"
+     },
+     "cover.garage_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.living_room_speaker": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
      }
     }
    },
    {
     "type": "states",
     "states": {
+     "light.kitchen_under_cabinet": {
+      "entity_id": "light.kitchen_under_cabinet",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Under Cabinet",
+       "color_mode": null,
+       "supported_color_modes": [
+        "onoff"
+       ]
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "calendar.family": {
+      "entity_id": "calendar.family",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Family"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "timer.oven": {
+      "entity_id": "timer.oven",
+      "state": "idle",
+      "attributes": {
+       "friendly_name": "Oven timer",
+       "duration": "0:20:00"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_tv": {
+      "entity_id": "media_player.living_room_tv",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Living Room TV",
+       "supported_features": 21437,
+       "device_class": "tv"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "person.sam": {
       "entity_id": "person.sam",
       "state": "not_home",
       "attributes": {
        "friendly_name": "Sam"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "light.kitchen_main": {
-      "entity_id": "light.kitchen_main",
-      "state": "on",
-      "attributes": {
-       "friendly_name": "Kitchen Main",
-       "brightness": 220,
-       "color_mode": "brightness",
-       "supported_color_modes": [
-        "brightness"
-       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -37475,14 +37535,33 @@
       "last_changed": null,
       "last_updated": null
      },
-     "cover.garage_door": {
-      "entity_id": "cover.garage_door",
-      "state": "closed",
+     "media_player.kitchen_speaker": {
+      "entity_id": "media_player.kitchen_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Garage Door",
-       "current_position": 0,
-       "supported_features": 3,
-       "device_class": "garage"
+       "friendly_name": "Kitchen Speaker",
+       "volume_level": 0.25,
+       "supported_features": 152463,
+       "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "sun.sun": {
+      "entity_id": "sun.sun",
+      "state": "above_horizon",
+      "attributes": {
+       "friendly_name": "Sun",
+       "elevation": 21.0
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "lock.front_door": {
+      "entity_id": "lock.front_door",
+      "state": "locked",
+      "attributes": {
+       "friendly_name": "Front Door"
       },
       "last_changed": null,
       "last_updated": null
@@ -37499,29 +37578,11 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_speaker": {
-      "entity_id": "media_player.living_room_speaker",
-      "state": "playing",
+     "person.jamie": {
+      "entity_id": "person.jamie",
+      "state": "home",
       "attributes": {
-       "friendly_name": "Living Room Speaker",
-       "volume_level": 0.32,
-       "media_title": "Morning Light",
-       "media_artist": "The Demo Band",
-       "media_album_name": "Quiet Hours",
-       "media_content_type": "music",
-       "media_duration": 214,
-       "media_position": 63,
-       "supported_features": 152463,
-       "device_class": "speaker"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "lock.front_door": {
-      "entity_id": "lock.front_door",
-      "state": "locked",
-      "attributes": {
-       "friendly_name": "Front Door"
+       "friendly_name": "Jamie"
       },
       "last_changed": null,
       "last_updated": null
@@ -37536,30 +37597,16 @@
       "last_changed": null,
       "last_updated": null
      },
-     "person.alex": {
-      "entity_id": "person.alex",
-      "state": "home",
+     "light.kitchen_main": {
+      "entity_id": "light.kitchen_main",
+      "state": "on",
       "attributes": {
-       "friendly_name": "Alex"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "timer.oven": {
-      "entity_id": "timer.oven",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Oven timer",
-       "duration": "0:20:00"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "calendar.family": {
-      "entity_id": "calendar.family",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Family"
+       "friendly_name": "Kitchen Main",
+       "brightness": 220,
+       "color_mode": "brightness",
+       "supported_color_modes": [
+        "brightness"
+       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -37590,55 +37637,39 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_tv": {
-      "entity_id": "media_player.living_room_tv",
-      "state": "off",
+     "cover.garage_door": {
+      "entity_id": "cover.garage_door",
+      "state": "closed",
       "attributes": {
-       "friendly_name": "Living Room TV",
-       "supported_features": 21437,
-       "device_class": "tv"
+       "friendly_name": "Garage Door",
+       "current_position": 0,
+       "supported_features": 3,
+       "device_class": "garage"
       },
       "last_changed": null,
       "last_updated": null
      },
-     "light.kitchen_under_cabinet": {
-      "entity_id": "light.kitchen_under_cabinet",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Under Cabinet",
-       "color_mode": null,
-       "supported_color_modes": [
-        "onoff"
-       ]
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.jamie": {
-      "entity_id": "person.jamie",
+     "person.alex": {
+      "entity_id": "person.alex",
       "state": "home",
       "attributes": {
-       "friendly_name": "Jamie"
+       "friendly_name": "Alex"
       },
       "last_changed": null,
       "last_updated": null
      },
-     "sun.sun": {
-      "entity_id": "sun.sun",
-      "state": "above_horizon",
+     "media_player.living_room_speaker": {
+      "entity_id": "media_player.living_room_speaker",
+      "state": "playing",
       "attributes": {
-       "friendly_name": "Sun",
-       "elevation": 21.0
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.kitchen_speaker": {
-      "entity_id": "media_player.kitchen_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Kitchen Speaker",
-       "volume_level": 0.25,
+       "friendly_name": "Living Room Speaker",
+       "volume_level": 0.32,
+       "media_title": "Morning Light",
+       "media_artist": "The Demo Band",
+       "media_album_name": "Quiet Hours",
+       "media_content_type": "music",
+       "media_duration": 214,
+       "media_position": 63,
        "supported_features": 152463,
        "device_class": "speaker"
       },
@@ -37649,7 +37680,7 @@
    },
    {
     "type": "alarms",
-    "now": 1796133609080,
+    "now": 1796133609540,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -37829,7 +37860,7 @@
      ],
      "version": 1,
      "revision": 1,
-     "updated_at": "2026-12-01T14:00:05.813841+00:00",
+     "updated_at": "2026-12-01T14:00:06.237372+00:00",
      "schema_version": 1
     },
     "profile": {
@@ -37859,7 +37890,7 @@
      "ppi": null,
      "touch_min_px": 44.0
     },
-    "build": "621d8a1d9c7fc6cb",
+    "build": "68d760e8f4444ce3",
     "room_id": "living_room",
     "appearance": {
      "id": "appearance",
@@ -38121,43 +38152,19 @@
     "ha_connected": true,
     "mode": "full",
     "areas": {
-     "media_player.bedroom_speaker": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
-     },
-     "climate.living_room": {
+     "media_player.living_room_tv": {
       "area_id": "living_room",
       "area_name": "Living Room"
-     },
-     "cover.garage_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "light.living_room_floor_lamp": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "media_player.living_room_speaker": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "lock.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
      },
      "light.living_room_ceiling": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
-     "binary_sensor.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "media_player.living_room_tv": {
+     "light.living_room_floor_lamp": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
-     "scene.movie_night": {
+     "climate.living_room": {
       "area_id": "living_room",
       "area_name": "Living Room"
      },
@@ -38165,7 +38172,31 @@
       "area_id": "kitchen",
       "area_name": "Kitchen"
      },
+     "lock.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.bedroom_speaker": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "binary_sensor.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
      "cover.living_room_blinds": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
+     },
+     "scene.movie_night": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
+     },
+     "cover.garage_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.living_room_speaker": {
       "area_id": "living_room",
       "area_name": "Living Room"
      }
@@ -38174,6 +38205,26 @@
    {
     "type": "states",
     "states": {
+     "calendar.family": {
+      "entity_id": "calendar.family",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Family"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_tv": {
+      "entity_id": "media_player.living_room_tv",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Living Room TV",
+       "supported_features": 21437,
+       "device_class": "tv"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "person.sam": {
       "entity_id": "person.sam",
       "state": "not_home",
@@ -38183,14 +38234,33 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.bedroom_speaker": {
-      "entity_id": "media_player.bedroom_speaker",
-      "state": "idle",
+     "light.living_room_ceiling": {
+      "entity_id": "light.living_room_ceiling",
+      "state": "on",
       "attributes": {
-       "friendly_name": "Bedroom Speaker",
-       "volume_level": 0.2,
-       "supported_features": 152463,
-       "device_class": "speaker"
+       "friendly_name": "Ceiling",
+       "brightness": 180,
+       "color_mode": "brightness",
+       "supported_color_modes": [
+        "brightness"
+       ]
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "light.living_room_floor_lamp": {
+      "entity_id": "light.living_room_floor_lamp",
+      "state": "on",
+      "attributes": {
+       "friendly_name": "Floor Lamp",
+       "brightness": 120,
+       "color_mode": "color_temp",
+       "color_temp_kelvin": 2700,
+       "supported_color_modes": [
+        "color_temp"
+       ],
+       "min_color_temp_kelvin": 2200,
+       "max_color_temp_kelvin": 6500
       },
       "last_changed": null,
       "last_updated": null
@@ -38215,49 +38285,24 @@
       "last_changed": null,
       "last_updated": null
      },
-     "cover.garage_door": {
-      "entity_id": "cover.garage_door",
-      "state": "closed",
+     "media_player.kitchen_speaker": {
+      "entity_id": "media_player.kitchen_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Garage Door",
-       "current_position": 0,
-       "supported_features": 3,
-       "device_class": "garage"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "light.living_room_floor_lamp": {
-      "entity_id": "light.living_room_floor_lamp",
-      "state": "on",
-      "attributes": {
-       "friendly_name": "Floor Lamp",
-       "brightness": 120,
-       "color_mode": "color_temp",
-       "color_temp_kelvin": 2700,
-       "supported_color_modes": [
-        "color_temp"
-       ],
-       "min_color_temp_kelvin": 2200,
-       "max_color_temp_kelvin": 6500
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.living_room_speaker": {
-      "entity_id": "media_player.living_room_speaker",
-      "state": "playing",
-      "attributes": {
-       "friendly_name": "Living Room Speaker",
-       "volume_level": 0.32,
-       "media_title": "Morning Light",
-       "media_artist": "The Demo Band",
-       "media_album_name": "Quiet Hours",
-       "media_content_type": "music",
-       "media_duration": 214,
-       "media_position": 63,
+       "friendly_name": "Kitchen Speaker",
+       "volume_level": 0.25,
        "supported_features": 152463,
        "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "sun.sun": {
+      "entity_id": "sun.sun",
+      "state": "above_horizon",
+      "attributes": {
+       "friendly_name": "Sun",
+       "elevation": 21.0
       },
       "last_changed": null,
       "last_updated": null
@@ -38271,16 +38316,23 @@
       "last_changed": null,
       "last_updated": null
      },
-     "light.living_room_ceiling": {
-      "entity_id": "light.living_room_ceiling",
-      "state": "on",
+     "media_player.bedroom_speaker": {
+      "entity_id": "media_player.bedroom_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Ceiling",
-       "brightness": 180,
-       "color_mode": "brightness",
-       "supported_color_modes": [
-        "brightness"
-       ]
+       "friendly_name": "Bedroom Speaker",
+       "volume_level": 0.2,
+       "supported_features": 152463,
+       "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.jamie": {
+      "entity_id": "person.jamie",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Jamie"
       },
       "last_changed": null,
       "last_updated": null
@@ -38295,20 +38347,14 @@
       "last_changed": null,
       "last_updated": null
      },
-     "person.alex": {
-      "entity_id": "person.alex",
-      "state": "home",
+     "cover.living_room_blinds": {
+      "entity_id": "cover.living_room_blinds",
+      "state": "open",
       "attributes": {
-       "friendly_name": "Alex"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "calendar.family": {
-      "entity_id": "calendar.family",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Family"
+       "friendly_name": "Blinds",
+       "current_position": 70,
+       "supported_features": 15,
+       "device_class": "blind"
       },
       "last_changed": null,
       "last_updated": null
@@ -38339,36 +38385,6 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_tv": {
-      "entity_id": "media_player.living_room_tv",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Living Room TV",
-       "supported_features": 21437,
-       "device_class": "tv"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.jamie": {
-      "entity_id": "person.jamie",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Jamie"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "sun.sun": {
-      "entity_id": "sun.sun",
-      "state": "above_horizon",
-      "attributes": {
-       "friendly_name": "Sun",
-       "elevation": 21.0
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
      "scene.movie_night": {
       "entity_id": "scene.movie_night",
       "state": "2026-01-01T19:00:00+00:00",
@@ -38378,26 +38394,41 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.kitchen_speaker": {
-      "entity_id": "media_player.kitchen_speaker",
-      "state": "idle",
+     "cover.garage_door": {
+      "entity_id": "cover.garage_door",
+      "state": "closed",
       "attributes": {
-       "friendly_name": "Kitchen Speaker",
-       "volume_level": 0.25,
-       "supported_features": 152463,
-       "device_class": "speaker"
+       "friendly_name": "Garage Door",
+       "current_position": 0,
+       "supported_features": 3,
+       "device_class": "garage"
       },
       "last_changed": null,
       "last_updated": null
      },
-     "cover.living_room_blinds": {
-      "entity_id": "cover.living_room_blinds",
-      "state": "open",
+     "person.alex": {
+      "entity_id": "person.alex",
+      "state": "home",
       "attributes": {
-       "friendly_name": "Blinds",
-       "current_position": 70,
-       "supported_features": 15,
-       "device_class": "blind"
+       "friendly_name": "Alex"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_speaker": {
+      "entity_id": "media_player.living_room_speaker",
+      "state": "playing",
+      "attributes": {
+       "friendly_name": "Living Room Speaker",
+       "volume_level": 0.32,
+       "media_title": "Morning Light",
+       "media_artist": "The Demo Band",
+       "media_album_name": "Quiet Hours",
+       "media_content_type": "music",
+       "media_duration": 214,
+       "media_position": 63,
+       "supported_features": 152463,
+       "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
@@ -38406,7 +38437,7 @@
    },
    {
     "type": "alarms",
-    "now": 1796133619817,
+    "now": 1796133620318,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -38552,7 +38583,7 @@
      ],
      "version": 1,
      "revision": 1,
-     "updated_at": "2026-12-01T14:00:05.822464+00:00",
+     "updated_at": "2026-12-01T14:00:06.246737+00:00",
      "schema_version": 1
     },
     "profile": {
@@ -38582,7 +38613,7 @@
      "ppi": null,
      "touch_min_px": 44.0
     },
-    "build": "621d8a1d9c7fc6cb",
+    "build": "68d760e8f4444ce3",
     "room_id": "office",
     "appearance": {
      "id": "appearance",
@@ -38841,13 +38872,37 @@
     "ha_connected": true,
     "mode": "full",
     "areas": {
-     "media_player.bedroom_speaker": {
-      "area_id": "bedroom",
-      "area_name": "Bedroom"
+     "media_player.living_room_tv": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
      },
      "climate.living_room": {
       "area_id": "living_room",
       "area_name": "Living Room"
+     },
+     "media_player.kitchen_speaker": {
+      "area_id": "kitchen",
+      "area_name": "Kitchen"
+     },
+     "lock.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.bedroom_speaker": {
+      "area_id": "bedroom",
+      "area_name": "Bedroom"
+     },
+     "binary_sensor.front_door": {
+      "area_id": "hall",
+      "area_name": "Hall"
+     },
+     "media_player.living_room_speaker": {
+      "area_id": "living_room",
+      "area_name": "Living Room"
+     },
+     "light.office_ceiling": {
+      "area_id": "office",
+      "area_name": "Office"
      },
      "cover.garage_door": {
       "area_id": "hall",
@@ -38856,53 +38911,37 @@
      "light.office_desk": {
       "area_id": "office",
       "area_name": "Office"
-     },
-     "media_player.living_room_speaker": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "lock.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "light.office_ceiling": {
-      "area_id": "office",
-      "area_name": "Office"
-     },
-     "binary_sensor.front_door": {
-      "area_id": "hall",
-      "area_name": "Hall"
-     },
-     "media_player.living_room_tv": {
-      "area_id": "living_room",
-      "area_name": "Living Room"
-     },
-     "media_player.kitchen_speaker": {
-      "area_id": "kitchen",
-      "area_name": "Kitchen"
      }
     }
    },
    {
     "type": "states",
     "states": {
+     "calendar.family": {
+      "entity_id": "calendar.family",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Family"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "media_player.living_room_tv": {
+      "entity_id": "media_player.living_room_tv",
+      "state": "off",
+      "attributes": {
+       "friendly_name": "Living Room TV",
+       "supported_features": 21437,
+       "device_class": "tv"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
      "person.sam": {
       "entity_id": "person.sam",
       "state": "not_home",
       "attributes": {
        "friendly_name": "Sam"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.bedroom_speaker": {
-      "entity_id": "media_player.bedroom_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Bedroom Speaker",
-       "volume_level": 0.2,
-       "supported_features": 152463,
-       "device_class": "speaker"
       },
       "last_changed": null,
       "last_updated": null
@@ -38927,46 +38966,24 @@
       "last_changed": null,
       "last_updated": null
      },
-     "cover.garage_door": {
-      "entity_id": "cover.garage_door",
-      "state": "closed",
+     "media_player.kitchen_speaker": {
+      "entity_id": "media_player.kitchen_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Garage Door",
-       "current_position": 0,
-       "supported_features": 3,
-       "device_class": "garage"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "light.office_desk": {
-      "entity_id": "light.office_desk",
-      "state": "on",
-      "attributes": {
-       "friendly_name": "Desk Light",
-       "brightness": 160,
-       "color_mode": "brightness",
-       "supported_color_modes": [
-        "brightness"
-       ]
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.living_room_speaker": {
-      "entity_id": "media_player.living_room_speaker",
-      "state": "playing",
-      "attributes": {
-       "friendly_name": "Living Room Speaker",
-       "volume_level": 0.32,
-       "media_title": "Morning Light",
-       "media_artist": "The Demo Band",
-       "media_album_name": "Quiet Hours",
-       "media_content_type": "music",
-       "media_duration": 214,
-       "media_position": 63,
+       "friendly_name": "Kitchen Speaker",
+       "volume_level": 0.25,
        "supported_features": 152463,
        "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "sun.sun": {
+      "entity_id": "sun.sun",
+      "state": "above_horizon",
+      "attributes": {
+       "friendly_name": "Sun",
+       "elevation": 21.0
       },
       "last_changed": null,
       "last_updated": null
@@ -38980,16 +38997,23 @@
       "last_changed": null,
       "last_updated": null
      },
-     "light.office_ceiling": {
-      "entity_id": "light.office_ceiling",
-      "state": "on",
+     "media_player.bedroom_speaker": {
+      "entity_id": "media_player.bedroom_speaker",
+      "state": "idle",
       "attributes": {
-       "friendly_name": "Ceiling",
-       "brightness": 200,
-       "color_mode": "brightness",
-       "supported_color_modes": [
-        "brightness"
-       ]
+       "friendly_name": "Bedroom Speaker",
+       "volume_level": 0.2,
+       "supported_features": 152463,
+       "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.jamie": {
+      "entity_id": "person.jamie",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Jamie"
       },
       "last_changed": null,
       "last_updated": null
@@ -39000,24 +39024,6 @@
       "attributes": {
        "friendly_name": "Front Door",
        "device_class": "door"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.alex": {
-      "entity_id": "person.alex",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Alex"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "calendar.family": {
-      "entity_id": "calendar.family",
-      "state": "off",
-      "attributes": {
-       "friendly_name": "Family"
       },
       "last_changed": null,
       "last_updated": null
@@ -39048,44 +39054,69 @@
       "last_changed": null,
       "last_updated": null
      },
-     "media_player.living_room_tv": {
-      "entity_id": "media_player.living_room_tv",
-      "state": "off",
+     "media_player.living_room_speaker": {
+      "entity_id": "media_player.living_room_speaker",
+      "state": "playing",
       "attributes": {
-       "friendly_name": "Living Room TV",
-       "supported_features": 21437,
-       "device_class": "tv"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "person.jamie": {
-      "entity_id": "person.jamie",
-      "state": "home",
-      "attributes": {
-       "friendly_name": "Jamie"
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "sun.sun": {
-      "entity_id": "sun.sun",
-      "state": "above_horizon",
-      "attributes": {
-       "friendly_name": "Sun",
-       "elevation": 21.0
-      },
-      "last_changed": null,
-      "last_updated": null
-     },
-     "media_player.kitchen_speaker": {
-      "entity_id": "media_player.kitchen_speaker",
-      "state": "idle",
-      "attributes": {
-       "friendly_name": "Kitchen Speaker",
-       "volume_level": 0.25,
+       "friendly_name": "Living Room Speaker",
+       "volume_level": 0.32,
+       "media_title": "Morning Light",
+       "media_artist": "The Demo Band",
+       "media_album_name": "Quiet Hours",
+       "media_content_type": "music",
+       "media_duration": 214,
+       "media_position": 63,
        "supported_features": 152463,
        "device_class": "speaker"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "light.office_ceiling": {
+      "entity_id": "light.office_ceiling",
+      "state": "on",
+      "attributes": {
+       "friendly_name": "Ceiling",
+       "brightness": 200,
+       "color_mode": "brightness",
+       "supported_color_modes": [
+        "brightness"
+       ]
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "cover.garage_door": {
+      "entity_id": "cover.garage_door",
+      "state": "closed",
+      "attributes": {
+       "friendly_name": "Garage Door",
+       "current_position": 0,
+       "supported_features": 3,
+       "device_class": "garage"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "person.alex": {
+      "entity_id": "person.alex",
+      "state": "home",
+      "attributes": {
+       "friendly_name": "Alex"
+      },
+      "last_changed": null,
+      "last_updated": null
+     },
+     "light.office_desk": {
+      "entity_id": "light.office_desk",
+      "state": "on",
+      "attributes": {
+       "friendly_name": "Desk Light",
+       "brightness": 160,
+       "color_mode": "brightness",
+       "supported_color_modes": [
+        "brightness"
+       ]
       },
       "last_changed": null,
       "last_updated": null
@@ -39094,7 +39125,7 @@
    },
    {
     "type": "alarms",
-    "now": 1796133625126,
+    "now": 1796133625663,
     "revision": 0,
     "zone": "America/New_York",
     "covered_ms": 172800000,
@@ -39124,19 +39155,18 @@
   "/api/tv-hub/img/b/06-winter-ridge.jpg?size=hd",
   "/api/tv-hub/img/b/07-desert-dunes.jpg?size=hd",
   "/api/tv-hub/img/b/08-aurora.jpg?size=hd",
+  "/api/wallpapers/img/b/01-dawn-ridges.jpg?size=hd",
+  "/api/wallpapers/img/b/01-dawn-ridges.jpg?size=sd",
   "/api/wallpapers/img/b/02-still-lake.jpg?size=hd",
   "/api/wallpapers/img/b/02-still-lake.jpg?size=sd",
   "/api/wallpapers/img/b/03-dusk-sea.jpg?size=hd",
-  "/api/wallpapers/img/b/03-dusk-sea.jpg?size=sd",
   "/api/wallpapers/img/b/04-night-hills.jpg?size=hd",
-  "/api/wallpapers/img/b/04-night-hills.jpg?size=sd",
-  "/api/wallpapers/img/b/05-autumn-valley.jpg?size=hd",
   "/api/wallpapers/img/b/05-autumn-valley.jpg?size=sd",
   "/api/wallpapers/img/b/06-winter-ridge.jpg?size=hd",
   "/api/wallpapers/img/b/06-winter-ridge.jpg?size=sd",
   "/api/wallpapers/img/b/07-desert-dunes.jpg?size=hd",
-  "/api/wallpapers/img/b/08-aurora.jpg?size=hd",
-  "/api/wallpapers/img/b/08-aurora.jpg?size=sd"
+  "/api/wallpapers/img/b/07-desert-dunes.jpg?size=sd",
+  "/api/wallpapers/img/b/08-aurora.jpg?size=hd"
  ],
  "eink": [
   {
@@ -39177,7 +39207,7 @@
    {
     "type": "intercom",
     "call": {
-     "id": "c8fb6cdd36b02eee",
+     "id": "fae2f8652d0bcc2a",
      "role": "callee",
      "peer": {
       "id": "doorbell:event.front_door_doorbell",
@@ -39191,7 +39221,7 @@
      "auto": false,
      "reason": null,
      "reply": null,
-     "started_ms": 1796133768082,
+     "started_ms": 1796133768482,
      "answered_ms": null,
      "max_seconds": 600,
      "ring_seconds": 60,
@@ -39218,7 +39248,7 @@
        "friendly_name": "Oven timer",
        "duration": "0:20:00",
        "remaining": "0:00:02",
-       "finishes_at": "2026-12-01T14:02:57.876005+00:00"
+       "finishes_at": "2026-12-01T14:02:58.227212+00:00"
       },
       "last_changed": null,
       "last_updated": null
@@ -39235,7 +39265,7 @@
        "friendly_name": "Oven timer",
        "duration": "0:20:00",
        "remaining": "0:20:00",
-       "finishes_at": "2026-12-01T14:02:57.876005+00:00"
+       "finishes_at": "2026-12-01T14:02:58.227212+00:00"
       },
       "last_changed": null,
       "last_updated": null
@@ -39286,16 +39316,16 @@
     "type": "notes",
     "notes": [
      {
-      "id": "fcaece1fda",
+      "id": "d0de4817e3",
       "text": "Oven is preheating for the pizza",
-      "created": 1796133793.4678464,
-      "expires": 1796137393.4678512
+      "created": 1796133793.862853,
+      "expires": 1796137393.8628561
      },
      {
-      "id": "be0493395a",
+      "id": "ca4d7ff696",
       "text": "Swimming bag is by the door",
-      "created": 1796133606.3603075,
-      "expires": 1798725606.3603091
+      "created": 1796133606.9126656,
+      "expires": 1798725606.9126675
      }
     ]
    }

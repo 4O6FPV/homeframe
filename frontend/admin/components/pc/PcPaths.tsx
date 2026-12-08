@@ -36,7 +36,7 @@ export function PcPaths() {
   const { line, error } = useOneLine();
   return (
     <div className="hda-stack min-w-0 max-w-(--measure)">
-      <PcImagePath version={line?.version} />
+      <PcImagePath version={line?.release} />
       <OtherWays title="Other ways: install Debian yourself">
         <OtherPcPaths line={line} error={error} />
       </OtherWays>

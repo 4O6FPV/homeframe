@@ -32,9 +32,9 @@ from homeframe.storage.json_store import JsonStore, RecordNotFound, StorageError
 log = get_logger(__name__)
 
 TRASH_COLLECTION = "trash"
-Kind = Literal["screen", "room", "rule", "board", "template", "theme"]
+Kind = Literal["screen", "room", "rule", "board", "template", "theme", "list"]
 KEEP_DAYS: dict[str, int] = {
-    "screen": 7, "room": 7, "rule": 7, "board": 30, "template": 30, "theme": 30,
+    "screen": 7, "room": 7, "rule": 7, "board": 30, "template": 30, "theme": 30, "list": 30,
 }
 NOUN: dict[str, str] = {
     "screen": "screen",
@@ -43,6 +43,7 @@ NOUN: dict[str, str] = {
     "board": "board",
     "template": "template",
     "theme": "theme",
+    "list": "list",
 }
 
 _COLLECTIONS: dict[str, tuple[str, ...]] = {
@@ -58,6 +59,8 @@ _COLLECTIONS: dict[str, tuple[str, ...]] = {
 # Collections a restore may open itself: after a restart nothing else may have
 # asked for them yet, and a template put back must not silently write nothing.
 _OPENED_HERE = ("board_packages",)
+#: A list's snapshot (`keep_list`): not a collection, so a plain restore skips it.
+LIST_RECORDS = "standalone_list"
 
 
 class AlreadyThere(StorageError):
@@ -114,6 +117,49 @@ class Trash:
         }
         self._col.put(entry["id"], entry)
         log.info("trash_kept", kind=kind, object_id=object_id, entry=entry["id"])
+        return entry
+
+    def keep_list(
+        self, local_list: Any, *, by: str | None = None
+    ) -> dict[str, Any]:
+        """Snapshot a Homeframe list (items and all) before it is removed. A list
+        is not a record of its own: it lives inside the calendars-and-lists
+        record, so its snapshot is its own JSON (`put_back_list` restores it)."""
+        now = _now()
+        entry = {
+            "id": f"list-{_secrets.token_hex(6)}",
+            "kind": "list",
+            "object_id": local_list.id,
+            "name": local_list.name or local_list.id,
+            "by": by,
+            "deleted_at": now.isoformat(timespec="seconds"),
+            "expires_at": (now + timedelta(days=KEEP_DAYS["list"])).isoformat(timespec="seconds"),
+            "records": {LIST_RECORDS: [[local_list.id, local_list.model_dump(mode="json")]]},
+        }
+        self._col.put(entry["id"], entry)
+        log.info("trash_kept", kind="list", object_id=local_list.id, entry=entry["id"])
+        return entry
+
+    def put_back_list(self, ctx: Any, entry_id: str) -> dict[str, Any]:
+        """Put a removed list back on the calendars-and-lists record. Raises
+        AlreadyThere when a list now has its id, RecordNotFound when it is no
+        longer kept."""
+        from homeframe.standalone.model import LocalList
+
+        entry = self.get(entry_id)
+        if entry is None or entry.get("kind") != "list":
+            raise RecordNotFound(f"trash/{entry_id} not found")
+        _rid, record = entry["records"][LIST_RECORDS][0]
+        restored = LocalList.model_validate(record)
+
+        def apply(config: Any) -> None:
+            if config.list_(restored.id) is not None:
+                raise AlreadyThere(f"list/{restored.id} exists")
+            config.lists.append(restored)
+
+        ctx.local.store.update(apply)
+        self._drop(entry_id)
+        log.info("trash_restored", kind="list", object_id=restored.id)
         return entry
 
     def list(self) -> list[dict[str, Any]]:

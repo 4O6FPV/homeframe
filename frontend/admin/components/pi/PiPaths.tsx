@@ -70,7 +70,7 @@ export function PiPaths({ found }: { found?: { name: string; round: number } }) 
   return (
     <div className="hda-stack min-w-0 max-w-(--measure)">
       {/* A Pi found on the network already runs an OS: it starts on the other ways, at SSH. */}
-      {found ? null : <PiImagePath version={line?.version} />}
+      {found ? null : <PiImagePath version={line?.release} />}
       <OtherWays title="Other ways: the official Raspberry Pi OS" open={Boolean(found)}>
         <OfficialPaths found={found} line={line} error={error} />
       </OtherWays>

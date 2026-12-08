@@ -94,7 +94,7 @@ describe('ApiAndAssistants', () => {
     render(<ApiAndAssistants />);
     await screen.findByText('No keys yet');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Delete' }));
-    expect(screen.getByText(/may delete boards and countdowns/)).toBeTruthy();
+    expect(screen.getByText(/may delete boards, lists and countdowns/)).toBeTruthy();
   });
 
   it('changes a key’s scopes in its row', async () => {

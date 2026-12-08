@@ -644,6 +644,47 @@ these are the shapes to expect:
 - **Face wake** opens the camera only while the screen rests and the kiosk is
   in front (see Display care); motion reads those frames at no extra cost.
 
+## Sensors in Home Assistant
+
+What the tablet knows about itself, as entities on its device in Home
+Assistant (#85). The app already sends every one of these in its report, for
+the console's facts and for battery care; nothing new runs on the tablet for
+them, and no camera is opened for them.
+
+| Entity | Device class, unit | From the report's | When it exists |
+| --- | --- | --- | --- |
+| **Battery** | `battery`, % | `battery` | always |
+| **Plugged in** | `plug` | `plugged` | always |
+| **Charging** | `battery_charging` | `charging` | an app that says so (plugged in and not charging is a tablet holding at its charge limit, or a failing charger) |
+| **Battery temperature** | `temperature`, °C (diagnostic) | `battery_temp_c` | once reported |
+| **Illuminance** | `illuminance`, lx | `light_lux` | a tablet with a light sensor, once it has reported a level |
+| **Motion** | `motion` | `motion` | a tablet whose camera ever looks (see *Motion sensor* above) |
+| **Screen** | switch (MQTT), or on / off / screensaver (the integration) | `screen_state` | always |
+
+- **Two ways in, never both.** With an MQTT broker set up they are published
+  over MQTT discovery (`mqtt/discovery.py`; `hadash/<panel>/charging/state`
+  and `.../illuminance/state` beside the battery and motion topics), each with
+  the panel's availability. Without one, the Homeframe integration makes the
+  same entities from `sensors` in `GET /api/integration/v1/screens`
+  (`custom_components/homeframe/sensor.py`, `binary_sensor.py`). A screen whose
+  entities MQTT publishes gets none from the integration.
+- **How often.** The report is every 30 seconds, and the integration polls
+  every 30 seconds, so a reading is at most about a minute old there. Over
+  MQTT, motion is published the moment the app says it changed. The light
+  level is smoothed on the tablet over about four seconds, and the server
+  publishes it over MQTT only when it has moved by 15% of the last published
+  level and by at least 2 lux (whole lux; a tenth under ten): a light sensor
+  never reads the same twice, and every state is a row in Home Assistant's
+  recorder.
+- **The light level has gaps.** The app reads the light sensor only while its
+  kiosk is in front; with another app in front the level is not reported, and
+  the entity keeps its last value over MQTT (it reads unknown through the
+  integration) until the kiosk is back. A tablet with no light sensor never
+  has the entity.
+- **Not published.** The proximity sensor and the accelerometer wake the
+  screen (see *Senses*) and are not reported to the server, so they are not
+  entities.
+
 ## Presence (people and dogs)
 
 Off until the admin turns it on (`presence: {enabled, fps}` in the agent config
@@ -753,6 +794,30 @@ The kiosk runs all three on a half-second tick while it is in front
   the server applies at once. Without a light sensor it is the server's level,
   as before. The report's `brightness` stays the server's level;
   `glass_brightness` is what is on the glass, and `light_lux` the room.
+- **Brightness from Home Assistant instead.** A screen can take its daytime
+  brightness from a Home Assistant entity rather than the tablet's own light
+  sensor (Screens → the screen → Night and resting → **Brightness follows**;
+  `screen.brightness_follows`, `brightness_min` default 10, `brightness_max`
+  default 100, off by default). The server watches the entity and sends the
+  level as the ordinary `brightness` directive (`rules/brightness.py`,
+  `rules/screen.py`):
+  - a light level sensor (device class `illuminance`, or a unit of lux): dark
+    is the dimmest, about 300 lux and up the brightest, on a log curve;
+  - a light: its own brightness as a percentage, kept inside the two limits
+    (off is the dimmest);
+  - anything else with a number for a state (`number`, `input_number`, a
+    template sensor): read as 0 to 100, kept inside the two limits.
+
+  While it is set, `display.auto_brightness` is served to the app as off (the
+  saved setting is untouched), so the level is the level and not a ceiling the
+  tablet dims under. Night wins: inside its night the screen wears its night
+  brightness whatever the entity says, and gets the entity's level again in
+  the morning. A level is sent when it has moved 3 points and at most every
+  15 seconds, and repeated every 5 minutes; an entity that is unavailable
+  keeps the last level it gave (the screen's day level if it never gave one).
+  The same setting works on a Pi wall screen with a backlight the agent can
+  set; a Pi's own night dimming is unchanged. Screens driven by Fully Kiosk
+  or an adopted kiosk app do not follow it.
 - **Burn-in care.** Every `burn_in_minutes` the WebView moves one pixel, as a
   transform (`translationX/Y`, no reflow), along a snake through every point
   of the square `burn_in_px` around where it belongs and back, so no edge

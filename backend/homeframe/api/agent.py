@@ -313,9 +313,17 @@ def _presence(ctx: AppContext, panel: Panel) -> dict | None:
 
 
 def _display(panel: Panel) -> dict:
+    """The tablet's display care as it is served. While the screen's
+    brightness follows a Home Assistant entity (`ScreenPolicy.
+    brightness_follows`, rules/brightness.py) the app's own light-sensor
+    dimming is served off: the level the server sends is the level, not a
+    ceiling the tablet dims under. The saved setting is not changed."""
     from homeframe.panels import android
 
-    return android.display_settings(panel)
+    settings = android.display_settings(panel)
+    if panel.screen.brightness_follows:
+        settings["auto_brightness"] = False
+    return settings
 
 
 def _voice(ctx: AppContext, panel: Panel) -> dict:

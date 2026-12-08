@@ -23,6 +23,14 @@ Screens → Add a screen → **Android tablet**, and follow the steps: turn on W
 - **Security camera**: the front camera into Frigate, see [go2rtc](go2rtc.md).
 - **People and pets count**: published to Home Assistant over [MQTT](mqtt.md).
 
+## The tablet in Home Assistant
+
+The tablet's battery, whether it is plugged in and charging, the room's light level (if the tablet has a light sensor) and motion in front of it (if its camera is in use for face wake, the security camera or the motion sensor setting) appear as sensors on the tablet's device in Home Assistant. They come over [MQTT](mqtt.md) when a broker is set up, otherwise through the Homeframe integration. Nothing needs turning on.
+
+## Brightness from a Home Assistant sensor
+
+By default the tablet dims by its own light sensor. To use a better-placed one, open Screens → the tablet → **Night and resting** → **Brightness follows** and pick a light level sensor, a number from 0 to 100, or a light. Set the dimmest and brightest it may go. At night the tablet keeps its night brightness.
+
 ## Accessibility
 
 - **Animations off.** With **Remove animations** turned on in Android's accessibility settings, the board inside the app gets the browser's "reduce motion" signal from Android itself (the app changes nothing about it), and the app's own sheets (Quick add, Share, Send a message, the inbox) appear without sliding.

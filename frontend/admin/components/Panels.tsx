@@ -50,6 +50,10 @@ const IDLE_APPEARANCES: { value: 'dark' | 'auto' | 'light'; label: string }[] = 
 const asList = (value: string): string[] =>
   value.split(',').map((part) => part.trim()).filter(Boolean);
 
+/** A typed brightness as a whole percent from 1 to 100; `fallback` for an empty field. */
+const percent = (typed: string, fallback: number): number =>
+  Math.min(100, Math.max(1, Math.round(Number(typed) || fallback)));
+
 const NIGHT_MODES: { value: string; label: string }[] = [
   { value: 'off', label: 'Screen off' },
   { value: 'night', label: 'Night screen' },
@@ -110,6 +114,9 @@ export function ScreenPolicyEditor({
     night_states: (panel.screen?.night_states ?? ['asleep']).join(', '),
     wake_states: (panel.screen?.wake_states ?? ['awake']).join(', '),
     wake_hold_minutes: panel.screen?.wake_hold_minutes ?? 5,
+    brightness_follows: panel.screen?.brightness_follows ?? '',
+    brightness_min: panel.screen?.brightness_min ?? 10,
+    brightness_max: panel.screen?.brightness_max ?? 100,
   }));
   const { status, run } = useAction();
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -137,6 +144,9 @@ export function ScreenPolicyEditor({
           night_follows: draft.night_follows.trim() || null,
           night_states: asList(draft.night_states),
           wake_states: asList(draft.wake_states),
+          brightness_follows: draft.brightness_follows.trim() || null,
+          brightness_min: Math.min(draft.brightness_min, draft.brightness_max),
+          brightness_max: Math.max(draft.brightness_min, draft.brightness_max),
         } as PanelInfo['screen'],
       }, panel.revision);
       setInitial(draft);
@@ -276,6 +286,46 @@ export function ScreenPolicyEditor({
           />
         </Field>
       </div>
+
+      {/* Only a screen an agent drives (a Pi, the tablet app) takes a level. */}
+      {(panel.kind ?? 'agent') === 'agent' && (
+        <div className={FIELD_FLOW}>
+          <Field
+            label={t('admin.screen.policy.brightnessFollows.label')}
+            hint={t('admin.screen.policy.brightnessFollows.hint')}
+            as="div"
+          >
+            <EntityPicker
+              label={t('admin.screen.policy.brightnessFollows.picker')}
+              domains={['sensor', 'number', 'input_number', 'light']}
+              value={draft.brightness_follows || null}
+              onChange={(id) => set({ brightness_follows: id ?? '' })}
+            />
+          </Field>
+          {draft.brightness_follows.trim() && (
+            <div className="hda-fields hda-fields--pair flex-[0_1_20rem]">
+              <Field label={t('admin.screen.policy.brightnessFollows.min')}>
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.brightness_min}
+                  onChange={(e) => set({ brightness_min: percent(e.target.value, 10) })}
+                />
+              </Field>
+              <Field label={t('admin.screen.policy.brightnessFollows.max')}>
+                <Input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={draft.brightness_max}
+                  onChange={(e) => set({ brightness_max: percent(e.target.value, 100) })}
+                />
+              </Field>
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="hda-row">
         <Button variant="primary" state={saving ? 'loading' : 'idle'} disabled={saving} onClick={save}>
