@@ -16,6 +16,7 @@ import { tvHub, type TvCheckin, type TvHealthInfo } from '../tvhub';
 import { Button, Chip, Empty, EmptyState, Status } from './ui/ad';
 import { Section } from './Shell';
 import { useAction } from './action';
+import { t } from '../../src/core/i18n.js';
 
 const time = (ts: number | null | undefined) =>
   ts ? new Date(ts * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—';
@@ -72,10 +73,10 @@ function TvDay({ tv }: { tv: TvHealthInfo }) {
         </dd>
       </dl>
       {tv.long_offline.map((span) => (
-        <p key={span.from} className="hda-small m-0 text-warn">Not connected {when(span.from)} – {time(span.to)}</p>
+        <p key={span.from} className="hda-small m-0 text-warn">{t('admin.tvHealth.notConnected', { from: when(span.from), to: time(span.to) })}</p>
       ))}
       <div>
-        <Button size="tiny" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'} recent events</Button>
+        <Button size="tiny" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t('admin.tvHealth.hideEvents') : t('admin.tvHealth.showEvents')}</Button>
       </div>
       {open && (
         <ol className="m-0 grid list-none gap-2xs p-0 text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums">

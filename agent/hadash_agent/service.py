@@ -524,6 +524,7 @@ class ScreenAgent:
             # saver; the server warns once per episode when it is not zero.
             animating_at_rest=self._animating_at_rest(),
             safe_mode=self.ledger.safe,
+            compositor_fallback=self.compositor.active() is not None,
             # A full card fails one write at a time (the kiosk's profile, the
             # journal, this agent's state) with nothing saying why; the server
             # says "disk full" for it (resilience drill 2026-11-30).
@@ -971,8 +972,9 @@ class ScreenAgent:
         screen to rest — a screensaver face or the backlight off — and `tick`
         does it then. The env file is already written, so a reboot in between
         applies it anyway."""
+        restart = getattr(self.kiosk, "restart_for_flags", self.kiosk.restart)
         if not self._synced_once or self._resting():
-            return self.kiosk.restart()
+            return restart()
         if not self._flags_restart_pending:
             log.info("kiosk_flags_restart_deferred", panel=self.panel_id,
                      hint="restarts when the screen next rests")
@@ -995,7 +997,7 @@ class ScreenAgent:
         if self._flags_restart_pending and self._resting():
             self._flags_restart_pending = False
             log.warning("kiosk_flags_restart", panel=self.panel_id, reason="screen resting")
-            self.kiosk.restart()
+            getattr(self.kiosk, "restart_for_flags", self.kiosk.restart)()
 
         # Decide and apply under the lock: a directive landing on the
         # listener thread between the two interleaved its own _apply with

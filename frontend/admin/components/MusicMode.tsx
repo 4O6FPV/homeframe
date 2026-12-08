@@ -30,6 +30,7 @@ import { Section } from './Shell';
 import { Button, Check, Chip, Empty, EmptyState, Field, FIELD_FLOW, FieldGroup, Input, Note, Segmented, Select, Status } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -291,7 +292,7 @@ function RoomCard({ room, index, count, players, tvs, errors, onChange, onMove, 
         <div className="flex items-center gap-2xs">
           <Button size="tiny" icon aria-label={`Move ${isolate(label)} up`} disabled={index === 0} onClick={() => onMove(index - 1)}>↑</Button>
           <Button size="tiny" icon aria-label={`Move ${isolate(label)} down`} disabled={index === count - 1} onClick={() => onMove(index + 1)}>↓</Button>
-          <Button size="tiny" variant="quiet" onClick={onRemove}>Remove <bdi>{label}</bdi></Button>
+          <Button size="tiny" variant="quiet" onClick={onRemove}>{t('admin.music.remove', { name: label })}</Button>
         </div>
       </div>
       <div className={FIELD_FLOW}>
@@ -311,7 +312,7 @@ function RoomCard({ room, index, count, players, tvs, errors, onChange, onMove, 
             }}
           >
             <option value="">Pick a player</option>
-            {room.player_id && !player ? <option value={room.player_id}>{room.player_id} (not found in Music Assistant)</option> : null}
+            {room.player_id && !player ? <option value={room.player_id}>{t('admin.music.playerMissing', { id: room.player_id })}</option> : null}
             {players.map((p) => <option key={p.id} value={p.id}>{playerLabel(p)}</option>)}
           </Select>
         </Field>
@@ -333,7 +334,7 @@ function RoomCard({ room, index, count, players, tvs, errors, onChange, onMove, 
         <Field label="TV" error={error('tv')}>
           <Select value={room.tv} onChange={(event) => onChange({ tv: event.target.value })}>
             <option value="">No TV</option>
-            {room.tv && !tvs.some((tv) => tv.id === room.tv) ? <option value={room.tv}>{room.tv} (not found)</option> : null}
+            {room.tv && !tvs.some((tv) => tv.id === room.tv) ? <option value={room.tv}>{t('admin.music.tvMissing', { id: room.tv })}</option> : null}
             {tvs.map((tv) => (
               <option key={tv.id} value={tv.id}>{tv.name}{tv.online ? '' : ' (offline)'}</option>
             ))}
@@ -590,7 +591,7 @@ export function MusicMode() {
             <div className="flex flex-wrap gap-xs">
               {suggestions.map((suggestion) => (
                 <Button key={suggestion.key} size="sm" onClick={() => addRoom(suggestion.room)}>
-                  Add <bdi>{suggestion.label}</bdi> as a room
+                  {t('admin.music.addRoom', { name: suggestion.label })}
                 </Button>
               ))}
             </div>

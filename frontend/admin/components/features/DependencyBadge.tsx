@@ -16,6 +16,7 @@ import type { DependencyState as DepState, FeatureNeed } from '../../api/feature
 import { HelpLink } from '../help/HelpSheet';
 import { Note } from '../ui/ad';
 import { featureById, useFeatures } from './useFeatures';
+import { t } from '../../../src/core/i18n.js';
 
 const WORDS: Record<DepState['state'], { word: string; tone: 'ok' | 'idle' | 'warn' | 'alert' }> = {
   working: { word: 'Working', tone: 'ok' },
@@ -70,7 +71,7 @@ export function NeedLine({ need }: { need: FeatureNeed }) {
         {need.satisfied ? (need.adds || dep.why) : (need.explanation || dep.what_it_is)}
         {dep.message && !need.satisfied ? ` ${dep.message}` : ''}
       </p>
-      {need.help ? <HelpLink article={need.help}>How to set up {inSentence(dep)}</HelpLink> : null}
+      {need.help ? <HelpLink article={need.help}>{t('admin.features.howToSetUp', { what: inSentence(dep) })}</HelpLink> : null}
     </li>
   );
 }

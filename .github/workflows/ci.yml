@@ -111,10 +111,10 @@ jobs:
         run: npm run lint
       - name: Build the screen runtime
         run: npm run build:runtime
-      - name: Bundle budget
-        run: node scripts/check-bundle-budget.mjs
       - name: Build the admin
         run: npm run build:admin
+      - name: Bundle budget
+        run: node scripts/check-bundle-budget.mjs
 
   agent:
     name: Agent tests

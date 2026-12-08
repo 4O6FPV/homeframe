@@ -440,6 +440,9 @@ class AgentReport(BaseModel):
     # The recovery ladder ran out and the agent has the browser on the
     # conservative (GPU-off) path, reboots spaced out (agent safemode.py).
     safe_mode: bool | None = None
+    # The Pi's kiosk switched itself from labwc to cage after labwc kept dying
+    # at start (agent compositor.py, #189/#204). False when it did not.
+    compositor_fallback: bool | None = None
     # Free space on the root filesystem, MB (newer agents; models/panel.py).
     disk_free_mb: float | None = Field(default=None, ge=0)
     # The device's vitals for the Device health page (#123; models/panel.py
@@ -709,6 +712,7 @@ async def agent_report(
             restarts=body.restarts,
             last_restart=body.last_restart,
             safe_mode=body.safe_mode,
+            compositor_fallback=body.compositor_fallback,
             disk_free_mb=body.disk_free_mb,
             vitals={
                 "wifi_rssi_dbm": body.wifi_rssi_dbm,

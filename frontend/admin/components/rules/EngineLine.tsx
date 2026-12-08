@@ -1,6 +1,7 @@
 import { Chip } from '../ui/ad';
 import type { RuleEngineStatus } from '../../api';
 import { DecisionLine } from './RuleHistory';
+import { t } from '../../../src/core/i18n.js';
 
 /** The engine line: a chip, a sentence, the numbers as chips. */
 const ENGINE_LINE = 'm-0 flex flex-wrap items-center gap-sm text-base text-ink tabular-nums';
@@ -40,11 +41,11 @@ export function EngineLine({
       <div className={ENGINE_LINE} data-testid="engine-status">
         <Chip tone="live">running</Chip>
         <span>
-          Running, with {rules}.
+          {t('admin.engine.running', { rules })}
         </span>
         <span className="hda-chips">
           <Chip tone="plain">{fired}</Chip>
-          {status.suppressed ? <Chip tone="plain">held back {status.suppressed}</Chip> : null}
+          {status.suppressed ? <Chip tone="plain">{t('admin.engine.heldBack', { count: status.suppressed })}</Chip> : null}
           <Chip tone={status.connected_panels.length ? 'ok' : 'idle'}>{screens}</Chip>
         </span>
       </div>

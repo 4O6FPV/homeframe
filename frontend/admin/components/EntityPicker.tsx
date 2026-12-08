@@ -33,6 +33,7 @@ import { api } from '../api';
 import type { AreaInfo, EntityInfo } from '../types';
 import { Chip, Input, Select } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 /** Rendering more than this is wasted work — nobody scans a thousand rows. */
 const MAX_RENDERED = 100;
@@ -329,7 +330,7 @@ export function EntityPicker({
           </div>
 
           <p className="hda-picker__meta" role="status">
-            {matches.length} match{matches.length === 1 ? '' : 'es'}
+            {t('admin.picker.matches', { count: matches.length })}
             {lastSearchMs !== null && ` · ${lastSearchMs.toFixed(1)} ms`}
             {matches.length > MAX_RENDERED && ` · showing first ${MAX_RENDERED}`}
           </p>

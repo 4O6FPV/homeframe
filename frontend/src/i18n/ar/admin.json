@@ -1408,5 +1408,6 @@
   "admin.health.wifi.fair": "مقبول ({dbm} dBm)",
   "admin.health.wifi.good": "جيد ({dbm} dBm)",
   "admin.health.wifi.weak": "ضعيف ({dbm} dBm)",
-  "admin.health.wifi.wired": "كابل شبكة"
+  "admin.health.wifi.wired": "كابل شبكة",
+  "admin.templates.alreadyHave": "لديك «{name}» بالفعل."
 }

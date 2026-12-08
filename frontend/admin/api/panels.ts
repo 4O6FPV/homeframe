@@ -878,6 +878,8 @@ export interface PanelInfo {
     /** The agent's recovery ladder ran out: GPU path off, reboots spaced 2 h,
      *  until an admin clears it. */
     safe_mode?: boolean | null;
+    /** The Pi switched from labwc to cage by itself after labwc kept dying at start. */
+    compositor_fallback?: boolean | null;
     /** MB free on the screen's root disk; `null` from an agent too old to say. */
     disk_free_mb?: number | null;
     /**

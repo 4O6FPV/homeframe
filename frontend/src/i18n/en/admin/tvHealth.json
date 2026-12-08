@@ -1,0 +1,5 @@
+{
+  "admin.tvHealth.notConnected": "Not connected {from} – {to}",
+  "admin.tvHealth.hideEvents": "Hide recent events",
+  "admin.tvHealth.showEvents": "Show recent events"
+}

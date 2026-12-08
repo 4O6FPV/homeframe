@@ -24,6 +24,7 @@ import { confirmDialog } from './ui/confirm';
 import { Button, Check, Chip, ChipButton, Empty, Field, Input, Note, RowForm, Select, Status, StatusWord } from './ui/ad';
 import { Section } from './Shell';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -95,7 +96,7 @@ function Sources({ view }: { view: SeasonsView }) {
       <ul className="m-0 grid list-none gap-xs p-0">
         <li className="flex flex-wrap items-center gap-sm">
           <StatusWord tone={!view.plex.configured ? 'idle' : lib.error ? 'warn' : 'ok'}>
-            Plex {!view.plex.configured ? 'not set up' : lib.error ? 'has a problem' : 'connected'}
+            {t('admin.seasons.plex', { state: !view.plex.configured ? 'off' : lib.error ? 'problem' : 'on' })}
           </StatusWord>
           <span className="text-sm text-ink-2">
             {view.plex.configured
@@ -106,7 +107,7 @@ function Sources({ view }: { view: SeasonsView }) {
         </li>
         <li className="flex flex-wrap items-center gap-sm">
           <StatusWord tone={!requests?.configured ? 'idle' : requests.error ? 'warn' : 'ok'}>
-            Overseerr {!requests?.configured ? 'not set up' : requests.error ? 'has a problem' : 'connected'}
+            {t('admin.seasons.overseerr', { state: !requests?.configured ? 'off' : requests.error ? 'problem' : 'on' })}
           </StatusWord>
           <span className="text-sm text-ink-2">
             {requests?.configured && requests.error ? `It didn't answer the last look-up: ${requests.error}` : 'Optional: request tiles and Coming soon.'}
@@ -129,7 +130,7 @@ function Today({ view, day, onDay }: { view: SeasonsView; day: string; onDay: (d
         <Input type="date" value={day || view.date} onChange={(event) => onDay(event.target.value)} />
       </Field>
       {shown.length === 0 ? (
-        <Empty nothingToDo>No seasonal row {day && day !== view.date ? `on ${shortDay(day)}` : 'today'}.</Empty>
+        <Empty nothingToDo>{day && day !== view.date ? t('admin.seasons.noRowOn', { day: shortDay(day) }) : t('admin.seasons.noRowToday')}</Empty>
       ) : shown.map((p) => (
         <div key={p.id} aria-label={p.title} role="group">
           <h3 className="hda-h3" dir="auto">{p.title}</h3>

@@ -13,5 +13,6 @@
   "admin.screensaver.caption.label": "Caption",
   "admin.screensaver.caption.hint": "Under the clock of a wall or tablet resting on these photos. Only Immich’s photos carry a date and a place.",
   "admin.screensaver.caption.date": "When the photo was taken",
-  "admin.screensaver.caption.place": "And where"
+  "admin.screensaver.caption.place": "And where",
+  "admin.screensaver.afterIdle": "{time} without a touch"
 }

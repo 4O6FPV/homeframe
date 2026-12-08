@@ -1,0 +1,3 @@
+{
+  "admin.home.screensWorking": "{working} of {total, plural, one {# screen} other {# screens}} working"
+}

@@ -383,11 +383,11 @@ export function Shell({
           )}
           {vitals.screens === undefined ? null : attention > 0 ? (
             <a className="hda-depstate hda-depstate--alert" href="#/screens" onClick={go('screens')}>
-              <span>{attention} of {vitals.screens} screen{vitals.screens === 1 ? '' : 's'} need{attention === 1 ? 's' : ''} attention</span>
+              <span>{t('admin.nav.screensAttention', { attention, total: vitals.screens })}</span>
             </a>
           ) : (
             <span className="hda-depstate hda-depstate--ok">
-              <span>{vitals.screens} screen{vitals.screens === 1 ? '' : 's'} working</span>
+              <span>{t('admin.nav.screensAllWorking', { total: vitals.screens })}</span>
             </span>
           )}
           {vitals.account ? (
@@ -550,7 +550,7 @@ export function JumpPalette({
         />
         <ul className="hda-palette__list" id="hda-palette-list" role="listbox">
           {rows.length === 0 ? (
-            <li className="hda-palette__empty" role="presentation">Nothing matches “{query}”.</li>
+            <li className="hda-palette__empty" role="presentation">{t('admin.nav.paletteNone', { query })}</li>
           ) : null}
           {rows.map((row) =>
             row.kind === 'group' ? (

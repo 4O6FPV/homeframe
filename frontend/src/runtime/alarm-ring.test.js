@@ -582,3 +582,31 @@ describe('an alarm with the server away (#134)', () => {
     expect(view()).toBeNull();
   });
 });
+
+describe('an alarm with the server away for days (#187)', () => {
+  const T = Date.UTC(2026, 10, 2, 5, 0);
+  const DAY = 86_400_000;
+  const DAILY = { ...ALARM, id: 'daily', days: [0, 1, 2, 3, 4, 5, 6], enabled: true };
+
+  it('rings each morning from its rule, and a Dismiss one day does not hush the next', async () => {
+    let now = T;
+    const api = { alarmAction: vi.fn(async () => { throw Object.assign(new Error("Can't reach Homeframe"), { status: 0 }); }) };
+    const { tick } = setup({ api, clock: () => now });
+    setAlarms({
+      type: 'alarms', revision: 1, now: T, zone: 'UTC', covered_ms: 2 * DAY, alarms: [DAILY], ringing: [],
+      upcoming: [{ alarm_id: 'daily', at: T + 90 * 60_000, panels: ['bedside'], sound: 'classic' }],
+    }, T);
+    now = T + 3 * DAY + 90 * 60_000 + 30_000;
+    tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('daily');
+    view().querySelector('[data-action="dismiss"]').click();
+    await flush();
+    await flush();
+    expect(view()).toBeNull();
+    now += DAY;
+    tick();
+    await flush();
+    expect(view()?.dataset.alarm).toBe('daily');
+  });
+});

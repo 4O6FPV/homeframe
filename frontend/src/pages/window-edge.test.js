@@ -29,6 +29,25 @@ describe('a board line says a state in words, or nothing', () => {
 });
 
 describe('the corner holds the faces it has room for', () => {
+  it('seven people on an 800 px glass: two faces and "+5", not six that run the row off the glass (#208)', async () => {
+    const { default: widget } = await import('./window.js');
+    const ids = Array.from({ length: 7 }, (_, i) => `person.p${i}`);
+    const states = Object.fromEntries(ids.map((id) => [id, { entity_id: id, state: 'home', attributes: { friendly_name: id } }]));
+    const was = window.innerWidth;
+    window.innerWidth = 800;
+    try {
+      const root = widget.render({ states, config: { glance: 'full', tiles: [], people: { entities: ids } }, api: {} });
+      document.body.append(root);
+      widget.update?.(root, { states, config: { glance: 'full', tiles: [], people: { entities: ids } }, api: {} });
+      const faces = [...root.querySelectorAll('.hd-win__quiet .hd-win__face')];
+      expect(faces).toHaveLength(3);
+      expect(faces.at(-1).textContent).toBe('+5');
+      root._destroy();
+    } finally {
+      window.innerWidth = was;
+    }
+  });
+
   it('eight people on a wall: six faces, home first, and "+2" that opens People', async () => {
     const { default: widget } = await import('./window.js');
     const ids = Array.from({ length: 8 }, (_, i) => `person.p${i}`);

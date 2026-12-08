@@ -42,6 +42,7 @@ import {
 import { Section } from '../Shell';
 import { Note, Segmented } from '../ui/ad';
 import { Copyable } from '../ui/Copyable';
+import { t } from '../../../src/core/i18n.js';
 
 export type PiPath = 'imager' | 'line' | 'ssh';
 
@@ -148,7 +149,7 @@ function OfficialPaths({ found, line, error }: { found?: { name: string; round: 
   const [path, setPath] = useState<PiPath>(found ? 'ssh' : 'imager');
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   const missing = error
-    ? <Note tone="alert">This server could not make the install line: {error}. Reload the page to try again.</Note>
+    ? <Note tone="alert">{t('admin.pi.lineFailed', { error })}</Note>
     : null;
   return (
     <>

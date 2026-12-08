@@ -33,7 +33,7 @@ import { EntityPicker } from './EntityPicker';
 import { Section } from './Shell';
 import { Button, Check, Chip, Empty, EmptyState, Field, Id, Input, Segmented, Select, Status, type ChipTone } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -81,13 +81,13 @@ function NowCard({ person, now, rooms }: { person: WhereNow['people'][number]; n
         <h3 className="m-0" dir="auto">{person.name}</h3>
         <strong className="text-lg" dir="auto">{person.room_name}</strong>
         <Chip tone={CONFIDENCE_TONE[person.confidence]}>{person.confidence}</Chip>
-        {person.since ? <span className="hda-dim hda-small">for {ago(now - person.since)}</span> : null}
+        {person.since ? <span className="hda-dim hda-small">{t('admin.where.for', { time: ago(now - person.since) })}</span> : null}
       </div>
       <p className="m-0">{person.reason}</p>
       <p className="m-0 hda-dim hda-small">
-        {watch ? <>Watch: <bdi>{device(watch.room)}</bdi>. </> : null}
-        {phone ? <>Phone: <bdi>{device(phone.room)}</bdi>. </> : null}
-        {person.face ? <>Face on {person.face.camera}, {ago(person.face.age)} ago. </> : null}
+        {watch ? <>{t('admin.where.watch', { room: device(watch.room) })}{' '}</> : null}
+        {phone ? <>{t('admin.where.phone', { room: device(phone.room) })}{' '}</> : null}
+        {person.face ? <>{t('admin.where.face', { camera: person.face.camera, age: ago(person.face.age) })}{' '}</> : null}
         Home Assistant: <Id>{person.sensor}</Id>
       </p>
     </article>
@@ -269,7 +269,7 @@ function PersonSetup({ person, rooms, onSaved }: {
         </Field>
       </div>
       <div className="flex items-center gap-sm">
-        <Button size="tiny" variant="primary" onClick={() => void save()}>Save <bdi>{person.name}</bdi></Button>
+        <Button size="tiny" variant="primary" onClick={() => void save()}>{t('admin.where.save', { name: person.name })}</Button>
         <Status status={status} />
       </div>
     </details>

@@ -8,5 +8,8 @@
   "admin.guide.people.none.why": "People let screens show who’s home. Add them in Home Assistant (Settings → People), or skip this for now.",
   "admin.guide.people.none.action": "How to add people",
   "admin.guide.connections.skipped": "Not asked: you didn’t tick it under What do you have?",
-  "admin.guide.step.sources": "Calendars & weather"
+  "admin.guide.step.sources": "Calendars & weather",
+  "admin.guide.loadFailed": "Could not load your saved place, so this starts from the top. {error}",
+  "admin.guide.position": "· {position} of {total}",
+  "admin.guide.stepOf": "Step {number} of {total}"
 }

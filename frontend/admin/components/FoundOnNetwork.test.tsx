@@ -48,8 +48,7 @@ describe('screens found on the network', () => {
     expect(onSetUp).toHaveBeenLastCalledWith({ flow: 'pi', address: '192.0.2.83', name: 'kitchen-screen' });
 
     expect(screen.getByText('No guide for this yet')).toBeTruthy();
-    // The name sits in a <bdi> inside the chip's sentence.
-    expect(screen.getAllByText('Den TV').some((name) => name.closest('.hda-chip')?.textContent === 'Set up: Den TV')).toBe(true);
+    expect(screen.getAllByText('Set up: Den TV').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: /^Set up as/ })).toHaveLength(3);
   });
 

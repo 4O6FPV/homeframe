@@ -15,6 +15,7 @@ import { isWindowBoard } from '../lib/boards';
 import type { DeviceProfile } from '../types';
 import { ViewAsPanel } from './ViewAs';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 /** What a screen shows under the one rule: its own board, else its room's. */
 const shownOn = (panel: PanelInfo) => panel.board?.board_id ?? panel.dashboard_id;
@@ -217,7 +218,7 @@ function PublishChip({ dashboard }: { dashboard: DashboardSummary }) {
       </Chip>
     );
   }
-  return <Chip tone="ok">Published{version}</Chip>;
+  return <Chip tone="ok">{typeof dashboard.published_version === 'number' ? t('admin.boards.publishedVersion', { version: dashboard.published_version }) : t('admin.boards.published')}</Chip>;
 }
 
 /** "Kitchen screen · Working", in the verdict's tone, from the house status. */
@@ -263,7 +264,7 @@ function WhoSees({ dashboards }: { dashboards: DashboardSummary[] }) {
     ...who.people.filter((person) => person.board_id).map((person) => ({
       // The name in its own <bdi> beside the English (an isolated string in a
       // dir=auto cell would take its direction from the name).
-      key: `p:${person.id}`, who: <><bdi>{person.name}</bdi>'s phone</>, ...person, showing: null, matches: null,
+      key: `p:${person.id}`, who: t('admin.boards.phoneOf', { name: person.name }), ...person, showing: null, matches: null,
     })),
   ] : [];
   return (
@@ -288,7 +289,7 @@ function WhoSees({ dashboards }: { dashboards: DashboardSummary[] }) {
                     {capitalise(row.reason)}
                     {row.matches === false && (
                       <Chip tone="warn" title="What it was last sent is not the board above: a rule moved it for a while, or it has not reloaded yet.">
-                        Showing <bdi>{name(row.showing)}</bdi> right now
+                        {t('admin.boards.showingNow', { name: name(row.showing) })}
                       </Chip>
                     )}
                   </td>

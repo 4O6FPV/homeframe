@@ -1,0 +1,4 @@
+{
+  "admin.tvs.homeScreen": "TV home screen · {layout}",
+  "admin.tvs.waitingToUpdate": "Waiting to update when idle: {rooms}."
+}

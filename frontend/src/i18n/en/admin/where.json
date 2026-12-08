@@ -1,0 +1,7 @@
+{
+  "admin.where.for": "for {time}",
+  "admin.where.save": "Save {name}",
+  "admin.where.watch": "Watch: {room}.",
+  "admin.where.phone": "Phone: {room}.",
+  "admin.where.face": "Face on {camera}, {age} ago."
+}

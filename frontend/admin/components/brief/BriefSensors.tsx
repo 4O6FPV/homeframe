@@ -17,6 +17,7 @@ import type { ApiError, PersonInfo, PersonBrief } from '../../api';
 import type { EntityInfo } from '../../types';
 import { Button, Note } from '../ui/ad';
 import { isolate } from '../../../src/core/format.js';
+import { t } from '../../../src/core/i18n.js';
 
 const TIME_UNITS = new Set(['min', 'h', 's', 'ms', 'd']);
 const NOT_TRAVEL = /leave_by|until_leave|arrival/;
@@ -136,7 +137,7 @@ export function BriefSensorNotes({ people, wants, onPersonSaved }: {
           <span className="hda-brief__sensor-options">
             {forPerson(list, person).slice(0, 4).map((sensor) => (
               <Button key={sensor.entity_id} size="sm" variant="quiet" onClick={() => void use(person, kind, sensor)}>
-                Use {sensor.name || sensor.entity_id}
+                {t('admin.brief.useSensor', { name: sensor.name || sensor.entity_id })}
               </Button>
             ))}
           </span>

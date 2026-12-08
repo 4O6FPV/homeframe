@@ -238,6 +238,7 @@ class PanelStore:
         restarts: dict[str, int] | None = None,
         last_restart: LastRestart | None = None,
         safe_mode: bool | None = None,
+        compositor_fallback: bool | None = None,
         disk_free_mb: float | None = None,
         vitals: dict | None = None,
         backlight: str | None = None,
@@ -307,6 +308,11 @@ class PanelStore:
                     # Carried forward: an older agent that does not know the
                     # field must not clear a safe mode the newer one set.
                     safe_mode=panel.health.safe_mode if safe_mode is None else safe_mode,
+                    compositor_fallback=(
+                        panel.health.compositor_fallback
+                        if compositor_fallback is None
+                        else compositor_fallback
+                    ),
                     # Carried forward like safe_mode: an older agent says nothing.
                     disk_free_mb=(
                         panel.health.disk_free_mb if disk_free_mb is None else disk_free_mb

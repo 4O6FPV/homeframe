@@ -273,7 +273,7 @@ export function PairByCode({ focus = false, onPaired, adopting, handed }: {
           </Button>
         </div>
         <Status status={waiting ? null : find.status} />
-        {paired && !waiting && <Note tone="ok">{paired} is paired.</Note>}
+        {paired && !waiting && <Note tone="ok">{t('admin.pair.isPaired', { name: paired })}</Note>}
 
         {waiting && (
           <>

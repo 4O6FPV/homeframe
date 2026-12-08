@@ -788,3 +788,12 @@ def test_a_bedside_starts_its_sleep_sound_once_when_its_person_gets_into_bed(tmp
         ctx.states.set("sensor.alex_sleep", state)
         service.tick()
     assert len(played) == 1
+
+
+def test_the_state_a_screen_gets_names_the_zone_and_how_far_upcoming_reaches(tmp_path) -> None:
+    """#187: a page that loses the server rings a repeating alarm from its rule
+    past `upcoming`, in the house's zone."""
+    service, _ctx, _clock, _fx, _col = make(tmp_path)
+    body = service.state()
+    assert body["zone"] == "America/Los_Angeles"
+    assert body["covered_ms"] == 48 * schedule.HOUR_MS

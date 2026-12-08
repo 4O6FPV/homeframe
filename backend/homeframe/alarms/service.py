@@ -250,7 +250,11 @@ class AlarmService:
 
     def state(self, body: dict[str, Any] | None = None) -> dict[str, Any]:
         """The whole-state message: the `alarms` directive and every API reply."""
+        # `zone` and `covered_ms` let a screen that loses the server ring a
+        # repeating alarm from its rule past `upcoming` (#187), as the tablet does.
         return {"type": "alarms", "now": self.now_ms(), "revision": self._revision,
+                "zone": agent_view.zone_name(self._zone()) or "",
+                "covered_ms": agent_view.HORIZON_MS,
                 **(body if body is not None else self._body())}
 
     def _fingerprint(self, body: dict[str, Any] | None = None) -> str:

@@ -108,6 +108,8 @@ export function installRooms(f) {
     paintVolume();
     f.paintOptionActs();
     f.paintSummary?.();
+    // Chips built just now are held too while Home Assistant is away (#209).
+    f.paintAway?.();
   };
 
   houseButton.addEventListener('click', () => {

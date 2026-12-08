@@ -1531,6 +1531,13 @@ describe('the group volume track', () => {
     ]);
   });
 
+  it('has one style for the gray reason line: the window\u2019s, with only a place here (#209)', () => {
+    const css = readRuntimeCss().replace(/\/\*[\s\S]*?\*\//g, '');
+    const body = (selector) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((r) => r[1].trim() === selector).map((r) => r[2]).join(';');
+    expect(body('.hd-musicface__away')).not.toMatch(/font-size|line-height|(^|[;\s])color:/);
+    expect(body('.hd-win__away')).toMatch(/--hd-away-ink/);
+  });
+
   it('goes gray with the reason while Home Assistant is away, and back with it (#193)', async () => {
     _resetHealth();
     setHaConnected(true);
@@ -1561,6 +1568,43 @@ describe('the group volume track', () => {
     expect(row.classList.contains('is-house-away')).toBe(false);
     expect(why.hidden).toBe(true);
     expect(slider.getAttribute('aria-disabled')).not.toBe('true');
+    face.destroy();
+    _resetHealth();
+  });
+
+  it('grays the room chips with the reason too, keeps More rooms live, and back (#209)', async () => {
+    _resetHealth();
+    setHaConnected(true);
+    const { face } = await mountVol();
+    const rooms = document.querySelector('.hd-musicface__rooms');
+    const extras = document.querySelector('.hd-musicface__extras');
+    const why = extras.nextElementSibling;
+    expect(why.classList.contains('hd-win__away')).toBe(true);
+    expect(why.hidden).toBe(true);
+
+    setHaConnected(false);
+    vi.advanceTimersByTime(HOUSE_AFTER_MS);
+    expect(rooms.classList.contains('is-house-away')).toBe(true);
+    expect(extras.classList.contains('is-house-away')).toBe(true);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe("Home Assistant isn't answering");
+    const kitchen = chip('ma-kitchen');
+    expect(kitchen.getAttribute('aria-disabled')).toBe('true');
+    expect(kitchen.getAttribute('aria-describedby')).toBe(why.id);
+    // A press says why and chooses nothing.
+    const living = chip('ma-living');
+    living.click();
+    expect(living.getAttribute('aria-pressed')).toBe('false');
+    // The disclosure only opens a list: it stays live.
+    const more = extras.querySelector('.hd-roomchip--more');
+    if (more) expect(more.getAttribute('aria-disabled')).toBeNull();
+    // The reason line is the window's one style, not a copy.
+    expect(why.classList.contains('hd-win__away')).toBe(true);
+
+    setHaConnected(true);
+    expect(rooms.classList.contains('is-house-away')).toBe(false);
+    expect(why.hidden).toBe(true);
+    expect(chip('ma-kitchen').getAttribute('aria-disabled')).toBeNull();
     face.destroy();
     _resetHealth();
   });

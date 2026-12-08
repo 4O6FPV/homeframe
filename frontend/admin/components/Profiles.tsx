@@ -35,6 +35,7 @@ import {
   type ProfileFormErrors,
   type ProfileFormValues,
 } from './profileForm';
+import { t } from '../../src/core/i18n.js';
 
 const DEVICE_CLASSES: [DeviceProfile['device_class'], string][] = [
   ['pi-hdmi', 'Pi with an HDMI screen'],
@@ -268,7 +269,7 @@ export function Profiles({ onChanged }: {
                     {profile.diagonal_inches ? ` · ${profile.diagonal_inches}″` : ' · —″'}
                   </td>
                   <td className="hda-num">
-                    {profile.grid.columns} × {profile.grid.row_height}px
+                    {t('admin.profiles.grid', { columns: profile.grid.columns, height: profile.grid.row_height })}
                   </td>
                   <td>{(profile.max_band ?? 3) === 1 ? '1' : `1–${profile.max_band ?? 3}`}</td>
                   <td>{profile.performance_tier ?? 'auto'}</td>

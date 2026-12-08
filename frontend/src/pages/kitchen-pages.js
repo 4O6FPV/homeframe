@@ -5,3 +5,4 @@
 
 export { recipesWidget } from './recipes.js';
 export { mealsWidget } from './meals.js';
+export { mealsWords } from './meals-words.js';

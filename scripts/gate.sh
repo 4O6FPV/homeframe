@@ -100,7 +100,7 @@ stage agent     run_in agent "${PY}" -m pytest -p no:cacheprovider
 # 2026-09-25 that read as 84 admin specs timing out at 10 s each on a branch
 # that had not touched the admin. The budget check stays on the runtime; the
 # admin is not shipped to a panel.
-stage build     run_in frontend sh -c 'npm run --silent build:runtime && node scripts/check-bundle-budget.mjs && npm run --silent build:admin'
+stage build     run_in frontend sh -c 'npm run --silent build:runtime && npm run --silent build:admin && node scripts/check-bundle-budget.mjs'
 
 if [ "${E2E}" -eq 1 ]; then
   # The night curfew is gone, and this is the run that retired it.

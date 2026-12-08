@@ -11,5 +11,6 @@
   "admin.brief.commutes.remove": "Remove the commute to {place}",
   "admin.brief.commutes.add": "Add a commute",
   "admin.brief.commutes.save": "Save commutes",
-  "admin.brief.commutes.wrong": "Each commute needs a place and an entity id, like sensor.name"
+  "admin.brief.commutes.wrong": "Each commute needs a place and an entity id, like sensor.name",
+  "admin.brief.useSensor": "Use {name}"
 }

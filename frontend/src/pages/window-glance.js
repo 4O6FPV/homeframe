@@ -197,7 +197,10 @@ export function installGlance(w) {
     // As many faces as the corner holds, whoever is home first, the rest a "+N"
     // that opens People: eight faces ran the row over the clock on the bedside
     // and squeezed the pill and ⋮ to slivers on a phone (UI sign-off, edge house).
-    const room = w.phone ? 2 : w.roomy() && config.face !== 'bedside' ? 6 : 3;
+    // And by the glass's width: faces are a finger wide (66 px on a 5-inch panel), and six
+    // of them with the pill and the menu ran the row off an 800 px glass (#208).
+    const narrow = (w.root?.clientWidth || globalThis.innerWidth || 1280) < 900;
+    const room = w.phone || narrow ? 2 : w.roomy() && config.face !== 'bedside' ? 6 : 3;
     const ordered = everyone.length > room
       ? [...everyone].sort((a, b) => (states?.[b]?.state === 'home') - (states?.[a]?.state === 'home'))
       : everyone;

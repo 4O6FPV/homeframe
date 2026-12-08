@@ -114,7 +114,7 @@ export function InviteDialog({
   return (
     <div className="hda-dialog__scrim" role="dialog" aria-modal="true" aria-label={`Invite ${isolate(account.name)}`}>
       <div className="hda-dialog w-full max-w-[32rem] focus-visible:outline-none" ref={cardRef} tabIndex={-1}>
-        <h3 className="hda-dialog__title">Invite <bdi>{account.name}</bdi> to their phone</h3>
+        <h3 className="hda-dialog__title">{t('admin.personal.inviteTitle', { name: account.name })}</h3>
         <p className="hda-dialog__body">
           Scan on the phone — they pick their own password and land on their board.
         </p>
@@ -230,7 +230,7 @@ function EditAccount({
   return (
     <div className="grid gap-md border-t border-rule pt-md">
       <h3 className="hda-h3">
-        <bdi>{account.name}</bdi> <span className="hda-dim text-sm font-normal">signs in as {account.id}</span>
+        <bdi>{account.name}</bdi> <span className="hda-dim text-sm font-normal">{t('admin.personal.signsInAs', { id: account.id })}</span>
       </h3>
       <Field label="Name" hint="How the admin and their phone greet them." error={name.trim() ? undefined : 'A name is needed.'}>
         <Input value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
@@ -625,7 +625,7 @@ export function Users({ dashboards }: { dashboards: DashboardSummary[] }) {
                 <tr key={account.id}>
                   <td>
                     <span className="hda-table__name" dir="auto">{account.name}</span>{' '}
-                    <span className="hda-table__meta">signs in as {account.id}</span>
+                    <span className="hda-table__meta">{t('admin.personal.signsInAs', { id: account.id })}</span>
                     {/* Owed, not merely flagged: this password was issued by
                         somebody else, and the invite button on this row is the
                         cure — the chip says which rows still need it. */}

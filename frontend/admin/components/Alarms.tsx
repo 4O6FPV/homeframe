@@ -27,7 +27,7 @@ import { Section } from './Shell';
 import { Button, Chip, Empty, EmptyState, Status, Table } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 
@@ -169,7 +169,7 @@ export function Alarms() {
                       {alarm.label ? <> <bdi>{alarm.label}</bdi></> : null}
                       {' '}
                       {ring && !snoozed ? <Chip tone="alert">ringing</Chip> : null}
-                      {snoozedUntil !== null ? <Chip tone="warn">snoozed until {new Date(snoozedUntil).toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' })}</Chip> : null}
+                      {snoozedUntil !== null ? <Chip tone="warn">{t('admin.alarms.snoozedUntil', { time: new Date(snoozedUntil).toLocaleTimeString(formatLocale(), { hour: 'numeric', minute: '2-digit' }) })}</Chip> : null}
                       {!alarm.enabled ? <Chip tone="idle">off</Chip> : null}
                       {alarm.enabled && alarm.skip_next ? <Chip tone="accent">skipping next</Chip> : null}
                     </td>

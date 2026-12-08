@@ -16,6 +16,7 @@ import { tvHub, type TvInfo } from '../tvhub';
 import { Button, Check, Input } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
+import { t } from '../../src/core/i18n.js';
 
 const LIVE_MS = 2500;
 const AFTER_PRESS_MS = 500;
@@ -151,7 +152,7 @@ export function TvRemote({ tv, onClose }: { tv: Pick<TvInfo, 'id' | 'name'>; onC
       onKeyDown={onKey}
     >
       <div className="hda-row">
-        <strong><bdi>{tv.name}</bdi> remote</strong>
+        <strong>{t('admin.tvRemote.title', { name: tv.name })}</strong>
         <span className="hda-grow" />
         <Check label="Live picture" checked={live} onChange={(event) => setLive(event.target.checked)} />
         <Button size="tiny" onClick={onClose}>Close</Button>

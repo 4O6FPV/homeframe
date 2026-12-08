@@ -1020,6 +1020,19 @@ def test_safe_mode_is_recorded_and_survives_an_agent_that_does_not_say(provision
     assert report({"safe_mode": False}) is False
 
 
+def test_a_compositor_fallback_is_recorded_and_carried_forward(provisioned) -> None:
+    client, token = provisioned
+
+    def report(payload):
+        with without_session(client) as anon:
+            anon.post("/api/agent/report", json=payload, headers={"X-Panel-Token": token})
+        return client.get("/api/panels/kitchen").json()["health"]["compositor_fallback"]
+
+    assert report({"compositor_fallback": True}) is True
+    assert report({"screen_state": "on"}) is True
+    assert report({"compositor_fallback": False}) is False
+
+
 def test_an_admin_clears_safe_mode_through_the_agent(provisioned) -> None:
     client, _token = provisioned
     body = client.post("/api/panels/kitchen/leave-safe-mode").json()

@@ -1,0 +1,3 @@
+{
+  "admin.picker.matches": "{count, plural, one {# match} other {# matches}}"
+}

@@ -1,0 +1,6 @@
+{
+  "admin.seasons.plex": "Plex {state, select, off {not set up} problem {has a problem} other {connected}}",
+  "admin.seasons.overseerr": "Overseerr {state, select, off {not set up} problem {has a problem} other {connected}}",
+  "admin.seasons.noRowOn": "No seasonal row on {day}.",
+  "admin.seasons.noRowToday": "No seasonal row today."
+}

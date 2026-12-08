@@ -123,8 +123,8 @@ function RoomRow({
             ))}
           </Select>
           <SavedTick show={boardSaved} />
-          {room.floor ? <Chip tone="plain">Floor {room.floor}</Chip> : null}
-          {ownTheme && library ? <Chip tone="plain">Wears {themeName(library.themes, ownTheme)}</Chip> : null}
+          {room.floor ? <Chip tone="plain">{t('admin.starter.floor', { floor: room.floor })}</Chip> : null}
+          {ownTheme && library ? <Chip tone="plain">{t('admin.starter.wears', { theme: themeName(library.themes, ownTheme) })}</Chip> : null}
           {count === 0 ? (
             <span className="hda-dim hda-small">No sensors yet, so it never counts as occupied</span>
           ) : (
@@ -322,7 +322,7 @@ function RoomTheme({ room, library, onLibrary, onStatus }: {
           <StageStrip value={stage} onChange={setStage} label={`Show ${room.name} at`} resting />
         </div>
       ) : (
-        <p className="hda-field__hint">Pick a board for {room.name} to see it here.</p>
+        <p className="hda-field__hint">{t('admin.starter.pickBoard', { name: room.name })}</p>
       )}
     </div>
   );

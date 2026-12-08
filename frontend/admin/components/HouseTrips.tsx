@@ -17,7 +17,7 @@ import type { Appearance, TripList } from '../types';
 import { EntityPicker } from './EntityPicker';
 import { Button, Field, Input, Note, Status } from './ui/ad';
 import { Section } from './Shell';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 export const HORIZON = { min: 7, max: 366, fallback: 120 } as const;
 
@@ -176,7 +176,7 @@ export function HouseTrips({
           {unsaved && <Note>Save to look for trips in the calendars and horizon you chose.</Note>}
           {failure && <Status status={{ tone: 'error', message: failure }} />}
           {list?.error && (
-            <Note tone="alert">The calendars could not be read just now ({list.error}); this is the last list that was.</Note>
+            <Note tone="alert">{t('admin.trips.calendarsFailed', { error: list.error })}</Note>
           )}
           {list && !unsaved && (
             list.trips.length ? (
@@ -206,7 +206,7 @@ export function HouseTrips({
                 ))}
               </div>
             ) : (
-              <p className="hda-empty" data-nothing-to-do="">No trips in the next {saved.trip_horizon_days ?? HORIZON.fallback} days.</p>
+              <p className="hda-empty" data-nothing-to-do="">{t('admin.trips.none', { days: saved.trip_horizon_days ?? HORIZON.fallback })}</p>
             )
           )}
           {list?.countdown && !unsaved && (

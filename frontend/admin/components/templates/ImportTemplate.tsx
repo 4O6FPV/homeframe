@@ -292,10 +292,10 @@ export function ImportTemplate({ go, initial, back: backTo }: {
           <h2 id="import-changes" className="m-0 text-md font-[650]">What this will change</h2>
           {conflict && (
             conflict.builtin ? (
-              <Note>You have a built-in template called “<bdi>{conflict.name}</bdi>”. This one is installed beside it.</Note>
+              <Note>{t('admin.templates.builtInConflict', { name: conflict.name })}</Note>
             ) : (
               <div className="grid gap-xs">
-                <p className="m-0 text-sm">You already have “<bdi>{conflict.name}</bdi>”.</p>
+                <p className="m-0 text-sm">{t('admin.templates.alreadyHave', { name: conflict.name })}</p>
                 <Segmented<Choice>
                   label="What to do with the one you have"
                   value={choice}

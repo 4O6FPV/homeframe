@@ -18,6 +18,7 @@ import type { Issued } from './TokenReveal';
 import { RowMenu } from './RowMenu';
 import { ScreenStatusCell } from './ScreenStatus';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 /** One TV as a row of the Screens list: the same columns as a wall, its own actions. */
 export function TvRow({ tv, rooms, roomName, columns, onChanged, onIssued }: {
@@ -86,7 +87,7 @@ export function TvRow({ tv, rooms, roomName, columns, onChanged, onIssued }: {
         <td data-label="Status" className={STATUS_CELL}>
           <ScreenStatusCell source="tv" id={tv.id} sentenceClassName={STATUS_SENTENCE} />
         </td>
-        <td data-label="Shows">TV home screen · {tv.config.layout}</td>
+        <td data-label="Shows">{t('admin.tvs.homeScreen', { layout: tv.config.layout })}</td>
         <td>
           <div className={ACTIONS}>
             <a className="hda-btn hda-btn--sm" href={`#/screens/tv/${tv.id}`} aria-label={`Open ${isolate(tv.name)}`}>Open</a>
@@ -229,7 +230,7 @@ export function Updates({ tvs, onChanged }: { tvs: TvInfo[]; onChanged: () => vo
       }
     >
       {queued.length > 0 && (
-        <p className="hda-dim hda-small">Waiting to update when idle: {queued.map((room) => isolate(roomLabel(room))).join(', ')}.</p>
+        <p className="hda-dim hda-small">{t('admin.tvs.waitingToUpdate', { rooms: queued.map((room) => isolate(roomLabel(room))).join(', ') })}</p>
       )}
       <Status status={status} />
     </Section>

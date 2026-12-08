@@ -2,5 +2,6 @@
   "admin.pi.desktop.legend": "This Pi already runs a desktop",
   "admin.pi.desktop.beside": "Run beside its desktop",
   "admin.pi.desktop.only": "Make it a Homeframe screen only (recommended for a Pi that is only a screen)",
-  "admin.pi.desktop.hint": "Its desktop is turned off at boot, kept, and can be turned back on with sudo hadash-restore-desktop. The Pi restarts once."
+  "admin.pi.desktop.hint": "Its desktop is turned off at boot, kept, and can be turned back on with sudo hadash-restore-desktop. The Pi restarts once.",
+  "admin.pi.lineFailed": "This server could not make the install line: {error}. Reload the page to try again."
 }

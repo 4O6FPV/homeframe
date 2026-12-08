@@ -24,5 +24,7 @@
   "admin.personal.screen.nowPersonal": "{name} is {owner}’s own app now: it shows their board.",
   "admin.personal.screen.nowRoom": "{name} is a screen for a room now.",
   "admin.personal.screen.personalHint": "Their own board, home or away, opened when they want it. Messages for them come here as notifications.",
-  "admin.personal.account.removeUser": "Their phone is signed out and cannot sign back in, and their Homeframe app is removed. Nothing else — boards and people photos are untouched."
+  "admin.personal.account.removeUser": "Their phone is signed out and cannot sign back in, and their Homeframe app is removed. Nothing else — boards and people photos are untouched.",
+  "admin.personal.inviteTitle": "Invite {name} to their phone",
+  "admin.personal.signsInAs": "signs in as {id}"
 }

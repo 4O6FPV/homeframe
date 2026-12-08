@@ -21,7 +21,7 @@
 
 const listeners = new Set();
 
-const EMPTY = Object.freeze({ alarms: [], upcoming: [], ringing: [], revision: -1, now: 0 });
+const EMPTY = Object.freeze({ alarms: [], upcoming: [], ringing: [], revision: -1, now: 0, zone: '', covered_ms: 0 });
 
 let state = EMPTY;
 /** Server clock minus this screen's, in milliseconds. */
@@ -41,6 +41,9 @@ export function setAlarms(body, nowMs = Date.now()) {
     ringing: Array.isArray(body.ringing) ? body.ringing : [],
     revision,
     now: stamp,
+    // The house's zone and how far `upcoming` is the server's word (#187).
+    zone: typeof body.zone === 'string' ? body.zone : '',
+    covered_ms: Number(body.covered_ms) || 0,
   };
   if (stamp) skew = stamp - nowMs;
   for (const listener of [...listeners]) {
@@ -115,6 +118,60 @@ export const LOCAL_RING_GRACE_MS = 20_000;
 /** A ring this screen started itself ends here, as the server's does (alarms/service.py RING_TIMEOUT_MS). */
 export const LOCAL_RING_WINDOW_MS = 30 * 60_000;
 
+/** The server's word on an alarm's rings reaches this far past its body when none is said (alarms/agent_view.py HORIZON_MS). */
+const COVERED_MS = 48 * 3_600_000;
+const DAY_MS = 86_400_000;
+
+/**
+ * Rings from the alarms' own rules (#187), for the ones `upcoming` cannot
+ * name: it holds only each alarm's next ring, so a server away for days left
+ * a daily alarm silent after the first. Past the next ring, or past
+ * `covered_ms` after the body when the server named none (away, skipped), an
+ * alarm that repeats rings by its `time` and `days` in the house's zone
+ * (`zone`; this screen's own when none is said). Only the dates a ring still
+ * due could be on are worked out. A one-off has no pattern: `upcoming` is all
+ * it has.
+ */
+function ruleRings(panelId, alarms, now) {
+  const zone = alarms.zone || undefined;
+  let parts;
+  try {
+    parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  } catch {
+    parts = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+  }
+  // The zone's wall clock at an instant, as if it were UTC.
+  const wall = (t) => {
+    const p = {};
+    for (const { type, value } of parts.formatToParts(t)) p[type] = Number(value);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  };
+  const stamp = Number(alarms.now) || 0;
+  const covered = stamp + (alarms.covered_ms || COVERED_MS);
+  // The zone's dates half an hour ago and now: all a ring still sounding can be on.
+  const dates = new Set([now - LOCAL_RING_WINDOW_MS, now].map((t) => Math.floor(wall(t) / DAY_MS)));
+  const out = [];
+  for (const alarm of alarms.alarms) {
+    const [hh, mm] = String(alarm.time).split(':').map(Number);
+    if (!alarm.enabled || !alarm.days?.length || !ringsOn(alarm, panelId) || !(hh >= 0 && mm >= 0)) continue;
+    const first = alarms.upcoming.find((entry) => entry.alarm_id === alarm.id);
+    const from = first ? Number(first.at) : covered;
+    for (const day of dates) {
+      if (!alarm.days.includes((new Date(day * DAY_MS).getUTCDay() + 6) % 7)) continue;
+      const local = day * DAY_MS + (hh * 60 + mm) * 60_000;
+      // The instant whose zone clock reads `local`; in a spring-forward gap, the one past the jump.
+      const off = (t) => wall(t) - (t - (t % 60_000));
+      const guess = local - off(local);
+      const again = local - off(guess);
+      const real = wall(again) === local ? again : guess;
+      if (real <= from) continue;
+      const sounds = alarm.sounds ?? [];
+      out.push({ alarm_id: alarm.id, at: real, panels: alarm.panels, sound: sounds.length ? sounds[Math.floor(real / DAY_MS) % sounds.length] : alarm.sound });
+    }
+  }
+  return out;
+}
+
 /**
  * Occurrences this screen rings on its own because the server has not said a
  * word since they came due (#134): it is away, or the network is. The server
@@ -128,6 +185,9 @@ export const LOCAL_RING_WINDOW_MS = 30 * 60_000;
  * with `local: true`; a press on one is sent like any other when the server
  * is back (runtime/alarm-ring.js), and the server's state replaces it.
  *
+ * An alarm that repeats rings past its next ring from its rule too, however
+ * long the server is away (`ruleRings`, #187).
+ *
  * `resumed` is `Map<alarm_id, ms>` of the snoozes this screen took that have
  * run out (on this screen's clock): the server counts a ring's 30 minutes from
  * when it rang again, so a snooze that ends more than 30 minutes after the
@@ -138,13 +198,14 @@ export function localRings(panelId, alarms = state, nowMs = Date.now(), resumed 
   const now = nowMs + skew;
   const stamp = Number(alarms.now) || 0;
   const held = new Set(alarms.ringing.map((ring) => ring.alarm_id));
-  return alarms.upcoming
-    .filter((entry) => ringsOn(entry, panelId) && !held.has(entry.alarm_id))
+  return [...alarms.upcoming.filter((entry) => ringsOn(entry, panelId)), ...ruleRings(panelId, alarms, now)]
+    .filter((entry) => !held.has(entry.alarm_id))
     .filter((entry) => {
       const at = Number(entry.at);
       if (!Number.isFinite(at) || at <= stamp || now - at < LOCAL_RING_GRACE_MS) return false;
+      // A snooze that ran out after this occurrence is what is ringing; one before it is a day gone.
       const again = resumed?.get(entry.alarm_id);
-      return again ? nowMs - again < LOCAL_RING_WINDOW_MS : now - at < LOCAL_RING_WINDOW_MS;
+      return again && again + skew >= at ? nowMs - again < LOCAL_RING_WINDOW_MS : now - at < LOCAL_RING_WINDOW_MS;
     })
     .map((entry) => ({
       alarm_id: entry.alarm_id,

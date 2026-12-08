@@ -8,5 +8,7 @@
   "admin.share.license.cc0": "CC0: no conditions",
   "admin.share.license.ccby": "CC BY: credit me",
   "admin.share.gallery.button": "Export for the gallery",
-  "admin.share.gallery.hint": "Export for the gallery downloads a folder for the community gallery: this file and a gallery.json to finish. The gallery’s guide on the Homeframe website says how to add a picture and send it in."
+  "admin.share.gallery.hint": "Export for the gallery downloads a folder for the community gallery: this file and a gallery.json to finish. The gallery’s guide on the Homeframe website says how to add a picture and send it in.",
+  "admin.share.title": "Share “{name}”",
+  "admin.share.download": "Download {file}"
 }

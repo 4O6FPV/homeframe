@@ -59,6 +59,10 @@ export function createReloader({
   log = console,
 } = {}) {
   let pending = null;
+  let pendingBy;
+  // Bumped when a person's reload takes over a waiting automatic one: the
+  // old one's timer and idle callback find a newer number and do nothing.
+  let generation = 0;
 
   const run = (reason, by) => {
     const t = now();
@@ -83,14 +87,21 @@ export function createReloader({
     /**
      * Ask for a reload. Idle-gated; `jitterMs` spreads a house-wide reload;
      * `maxWaitMs` bounds how long somebody using the panel can hold it off.
-     * A second request while one is pending keeps the first (same reload).
+     * A second request while one is pending keeps the first (same reload),
+     * except that a reload a person asked for replaces a waiting automatic
+     * one: it used to be dropped behind it, and the admin's Refresh did
+     * nothing for as long as a deploy's reload was waiting for quiet.
      */
     schedule(reason, { jitterMs = 0, quietMs = 30_000, maxWaitMs = 15 * 60 * 1000, by } = {}) {
-      if (pending) return false;
+      if (pending && !(by === 'person' && pendingBy !== 'person')) return false;
+      const mine = ++generation;
       pending = reason;
+      pendingBy = by;
       const delay = jitterMs > 0 ? Math.round(random() * jitterMs) : 0;
       const wait = (ms) => setTimer(() => {
+        if (mine !== generation) return;
         activity.whenIdle('reload', () => {
+          if (mine !== generation) return;
           if (run(reason, by)) {
             pending = null;
             return;
@@ -110,6 +121,7 @@ export function createReloader({
     /** Reload now, still subject to the storm guard (a person pressed a button). */
     now(reason, { by } = {}) {
       pending = null;
+      generation += 1;
       return run(reason, by);
     },
     get pending() {

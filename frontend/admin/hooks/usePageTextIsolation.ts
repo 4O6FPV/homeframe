@@ -105,6 +105,32 @@ function isolateTree(node: Node): void {
   for (let text = walker.nextNode(); text; text = walker.nextNode()) isolateText(text as Text);
 }
 
+/** A text or placeholder this hook (or t()) wrapped whole: one pair of marks around marks-free text. */
+const WRAPPED = /^\u2066([^\u2066-\u2069]*)\u2069$/;
+
+/**
+ * Take the marks off again when the page stops being right to left. The words
+ * were written into the tree by isolateTree, and React does not write a text
+ * whose words have not changed, so without this the marks stay in the text
+ * (and in the screen reader's and the clipboard's view of it) on a
+ * left-to-right page.
+ */
+function clearTree(root: Node): void {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const parent = text.parentElement;
+    if (!parent || notPageText(parent)) continue;
+    const match = WRAPPED.exec(text.nodeValue ?? '');
+    if (match) text.nodeValue = match[1] ?? '';
+  }
+  const fields = root instanceof Element ? root.querySelectorAll('[placeholder]') : [];
+  for (const field of fields) {
+    const input = field as HTMLInputElement;
+    const match = typeof input.placeholder === 'string' ? WRAPPED.exec(input.placeholder) : null;
+    if (match) input.placeholder = match[1] ?? '';
+  }
+}
+
 /**
  * Keep the admin's English isolated while `dir` is right to left. `root` is the
  * element to watch: the whole body by default, because a dialog, a menu and a
@@ -133,6 +159,9 @@ export function usePageTextIsolation(dir: 'ltr' | 'rtl', root?: HTMLElement | nu
       subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder'],
     });
     isolateTree(target);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      clearTree(target);
+    };
   }, [dir, root]);
 }

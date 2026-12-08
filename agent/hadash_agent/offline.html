@@ -101,14 +101,75 @@
     try { localStorage.setItem("hfOfflineDismissed", JSON.stringify(dismissed)); }
     catch (e) { /* private storage: dismissed for this page's life only */ }
   }
-  function upcoming() {
+  // The rules (#187): each alarm's time and days, and the house's zone. The
+  // server's list is its word up to `coveredMs` after `blockAt` (when the agent
+  // last took a different block, to within an hour); past that, and for an
+  // alarm that list did not name, the page works the rings out from the rules.
+  var DAY_MS = 86400000;
+  var zoneFormat = null, zoneKey = null;
+  function wallClock(t) {
     var block = data().alarms || {};
-    return (block.upcoming || []).filter(function (a) {
+    var zone = block.zone || undefined;
+    if (zoneKey !== String(zone)) {
+      zoneKey = String(zone);
+      var opts = { hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+        hour: "numeric", minute: "numeric" };
+      try { opts.timeZone = zone; zoneFormat = new Intl.DateTimeFormat("en-US", opts); }
+      catch (e) { delete opts.timeZone; zoneFormat = new Intl.DateTimeFormat("en-US", opts); }
+    }
+    var p = {}, parts = zoneFormat.formatToParts(t);
+    for (var i = 0; i < parts.length; i++) p[parts[i].type] = Number(parts[i].value);
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  }
+  function offsetAt(t) { return wallClock(t) - (t - (t % 60000)); }
+  // Rings the rules give in (lo, hi], past what the server's list covers.
+  function ruleRings(lo, hi) {
+    var block = data().alarms || {};
+    var rules = block.rules || [];
+    var out = [];
+    if (!rules.length || !block.covered_ms || !block.blockAt) return out;
+    var coveredEnd = block.blockAt + block.covered_ms;
+    var first = Math.floor(wallClock(lo) / DAY_MS), last = Math.floor(wallClock(hi) / DAY_MS);
+    for (var r = 0; r < rules.length; r++) {
+      var rule = rules[r];
+      if (!rule.enabled) continue;
+      var times = [];
+      if (rule.once_at) {
+        times.push(rule.once_at);
+      } else if (rule.days && rule.days.length && /^\d\d?:\d\d$/.test(rule.time || "")) {
+        var hm = rule.time.split(":");
+        for (var day = first; day <= last; day++) {
+          // 0 = Monday in the contract; the 1st of January 1970 was a Thursday.
+          if (rule.days.indexOf((day + 3) % 7) < 0) continue;
+          var local = day * DAY_MS + (Number(hm[0]) * 60 + Number(hm[1])) * 60000;
+          var guess = local - offsetAt(local);
+          var again = local - offsetAt(guess);
+          times.push(wallClock(again) === local ? again : guess);
+        }
+      }
+      for (var k = 0; k < times.length; k++) {
+        var at = times[k];
+        if (at <= lo || at > hi || at <= coveredEnd || at === rule.skip_at) continue;
+        var sounds = rule.sounds || [];
+        out.push({ id: rule.id, at: at, label: rule.label, rise_seconds: rule.rise_seconds,
+          volume: rule.volume, snooze_minutes: rule.snooze_minutes,
+          sound: sounds.length ? sounds[Math.floor(at / DAY_MS) % sounds.length] : rule.sound });
+      }
+    }
+    return out;
+  }
+  function upcoming(lo, hi) {
+    var block = data().alarms || {};
+    var list = (block.upcoming || []).filter(function (a) {
       return typeof a.at === "number";
-    }).sort(function (a, b) { return a.at - b.at; });
+    });
+    if (hi !== undefined) {
+      try { list = list.concat(ruleRings(lo, hi)); } catch (e) { /* the server's list alone */ }
+    }
+    return list.sort(function (a, b) { return a.at - b.at; });
   }
   function due(now) {
-    var list = upcoming();
+    var list = upcoming(now - RING_MAX_MS, now);
     for (var i = 0; i < list.length; i++) {
       var a = list[i];
       if (a.at <= now && now - a.at < RING_MAX_MS && !dismissed[keyOf(a)]) return a;
@@ -125,7 +186,7 @@
     return null;
   }
   function nextAlarm(now) {
-    var list = upcoming();
+    var list = upcoming(now, now + 8 * DAY_MS);
     for (var i = 0; i < list.length; i++) {
       if (list[i].at > now && !dismissed[keyOf(list[i])]) return list[i];
     }

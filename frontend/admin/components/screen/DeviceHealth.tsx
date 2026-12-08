@@ -12,6 +12,7 @@ import type { PanelInfo } from '../../api';
 import { capitalise } from '../../lib/utils';
 import { clockSkew, clockTone, clockWords, diskFree, diskLow, freeSpaceWords } from '../../lib/screenHealth';
 import { StatusWord } from '../ui/ad';
+import { t } from '../../../src/core/i18n.js';
 
 /** A Raspberry Pi with the Homeframe agent, as against a tablet or a plain browser. */
 function isPi(panel: PanelInfo): boolean {
@@ -32,7 +33,7 @@ export function DeviceHealth({ panel }: { panel: PanelInfo }) {
           <>
             <dt>Storage</dt>
             <dd data-health="disk">
-              {low ? <StatusWord tone="warn">Almost full: {freeSpaceWords(free)}</StatusWord> : capitalise(freeSpaceWords(free))}
+              {low ? <StatusWord tone="warn">{t('admin.deviceHealth.almostFull', { free: freeSpaceWords(free) })}</StatusWord> : capitalise(freeSpaceWords(free))}
             </dd>
           </>
         ) : null}

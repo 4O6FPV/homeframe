@@ -141,6 +141,8 @@ class PanelHealth(BaseModel):
     # The agent's recovery ladder ran out: browser on the GPU-off path,
     # reboots spaced two hours apart, until an admin clears it.
     safe_mode: bool | None = None
+    # The Pi switched from labwc to cage by itself (agent compositor.py, #204).
+    compositor_fallback: bool | None = None
     # How many times the agent has found the display powered down without
     # asking for it and put it back — a running total, so the server can
     # tell "the same fault, reported again" from "it happened again", and

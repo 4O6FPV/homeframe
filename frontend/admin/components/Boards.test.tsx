@@ -25,6 +25,10 @@ vi.mock('../api', () => ({
 }));
 
 import { DashboardList } from './Boards';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin';
+
+registerCatalog('en', adminWords);
 
 const board = (id: string, name: string) => ({ id, name, kind: 'window', published: true, profile_id: 'p', pages: [] });
 
@@ -41,7 +45,7 @@ describe('who sees what', () => {
       />,
     );
     expect(await screen.findByText("Its room's board (Office)")).toBeTruthy();
-    expect(screen.getByText('Alex', { selector: 'bdi' }).parentElement?.textContent).toBe("Alex's phone");
+    expect(screen.getByText("Alex's phone")).toBeTruthy();
     expect(screen.getByText("Alex's board")).toBeTruthy();
     expect([...document.querySelectorAll('.hda-chip')].some((chip) => chip.textContent === 'Showing Office right now')).toBe(true);
   });
@@ -59,11 +63,12 @@ describe('who sees what', () => {
     );
     await screen.findByText("Its room's board (Office)");
     const shown = screen.getAllByText('غرفة المعيشة 2');
-    // Every place the name is drawn holds its own direction: the list's button
-    // and the table cells in a <bdi>, never loose beside the English.
-    expect(shown.length).toBeGreaterThan(1);
+    // Every place the name is drawn on its own holds its own direction: the
+    // list's button and the table cells in a <bdi>, never loose beside the English.
+    expect(shown.length).toBeGreaterThan(0);
     for (const el of shown) expect(el.tagName === 'BDI' || el.getAttribute('dir') === 'auto').toBe(true);
+    // In a sentence (the warning chip) the message isolates it (core/format isolate()).
     const chip = [...document.querySelectorAll('.hda-chip')].find((el) => el.textContent?.startsWith('Showing'));
-    expect(chip?.querySelector('bdi')?.textContent).toBe('غرفة المعيشة 2');
+    expect(chip?.textContent).toBe('Showing \u2068غرفة المعيشة 2\u2069 right now');
   });
 });

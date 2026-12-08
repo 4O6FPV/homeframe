@@ -1,0 +1,4 @@
+{
+  "admin.trips.calendarsFailed": "The calendars could not be read just now ({error}); this is the last list that was.",
+  "admin.trips.none": "No trips in the next {days} days."
+}

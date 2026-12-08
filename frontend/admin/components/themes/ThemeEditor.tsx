@@ -35,6 +35,7 @@ import {
   AXES, AXIS_SWITCHES, changeWords, colourWords, DENSITY, FONTS, HUE_WORDS, MAIN_COLOURS, MOTION, pairWords,
   STAGE_WORDS, tokenWords, VALUE_TEXT, valueWords,
 } from './words';
+import { t } from '../../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Fix = { theme: ThemeFile; moves: ContrastMove[]; contrast: ContrastReport };
@@ -408,9 +409,9 @@ export function ThemeEditor({ id, compare = false, dashboards, go }: {
           <StageStrip value={stage} onChange={(next) => setStage(next as ThemeStage)} label="Stage" resting />
           {boards.length > 1 ? (
             <Select aria-label="Board shown in the preview" value={board?.id ?? ''} onChange={(event) => setBoardId(event.target.value)}>
-              {boards.map((entry) => <option key={entry.id} value={entry.id}>Showing {entry.name}, live</option>)}
+              {boards.map((entry) => <option key={entry.id} value={entry.id}>{t('admin.themes.showingLive', { name: entry.name })}</option>)}
             </Select>
-          ) : board ? <p className="hda-field__hint">Showing {board.name}, live.</p> : null}
+          ) : board ? <p className="hda-field__hint">{t('admin.themes.showingLiveHint', { name: board.name })}</p> : null}
         </aside>
       </div>
     </div>
@@ -559,7 +560,7 @@ function ContrastPanel({ contrast, readOnly, fix, onFix, onApplyFix, onDropFix }
                 <span aria-hidden="true">to</span>
                 <span className="hda-fix__swatch" style={{ background: move.after }} aria-hidden="true" />
                 <span className="hda-fix__l">{lightness(move.after)}</span>
-                <span className="hda-sr-only">lightness, from {lightness(move.before)} to {lightness(move.after)}</span>
+                <span className="hda-sr-only">{t('admin.themes.lightnessMove', { from: lightness(move.before), to: lightness(move.after) })}</span>
               </li>
             ))}
           </ul>
@@ -621,12 +622,12 @@ function Compare({ id, original, onClose }: { id: string; original: string; onCl
   return (
     <section className="hda-compare" aria-labelledby="hda-compare-title">
       <div className="hda-tedit__sechead">
-        <h2 className="hda-h2" id="hda-compare-title">Compared with {original}</h2>
+        <h2 className="hda-h2" id="hda-compare-title">{t('admin.themes.comparedWith', { name: original })}</h2>
         <Button size="sm" variant="quiet" onClick={onClose}>Close</Button>
       </div>
       {error ? <Status status={{ tone: 'error', message: error }} /> : null}
       {changes === null && !error ? <p className="hda-empty">Comparing…</p> : null}
-      {changes?.length === 0 ? <p className="hda-empty" data-nothing-to-do="">It matches {original}.</p> : null}
+      {changes?.length === 0 ? <p className="hda-empty" data-nothing-to-do="">{t('admin.themes.matches', { name: original })}</p> : null}
       {changes?.length ? (
         <table className="hda-compare__table">
           <thead><tr><th scope="col">What</th><th scope="col">{original}</th><th scope="col">Yours</th></tr></thead>

@@ -27,6 +27,17 @@ function Sample({ sentence, placeholder }: { sentence: string; placeholder?: str
   );
 }
 
+function Switch({ dir }: { dir: 'ltr' | 'rtl' }) {
+  usePageTextIsolation(dir);
+  return (
+    <div>
+      <h2>Saved 3 rooms.</h2>
+      <code>Saved 3 rooms.</code>
+      <input placeholder="4 to 12 digits" readOnly />
+    </div>
+  );
+}
+
 beforeEach(() => { document.documentElement.setAttribute('dir', 'rtl'); });
 afterEach(() => { document.documentElement.removeAttribute('dir'); });
 
@@ -55,6 +66,17 @@ describe('English on a right-to-left admin page', () => {
     const { container, rerender } = render(<Sample sentence="Done." />);
     rerender(<Sample sentence="Saved 3 rooms." />);
     await waitFor(() => expect(container.querySelector('h2')?.textContent).toBe(`${LRI}Saved 3 rooms.${PDI}`));
+  });
+
+  it('takes its marks off again when the page goes back to left to right', async () => {
+    const { container, rerender } = render(<Switch dir="rtl" />);
+    expect(container.querySelector('h2')?.textContent).toBe(`${LRI}Saved 3 rooms.${PDI}`);
+    expect(container.querySelector('input')?.placeholder).toBe(`${LRI}4 to 12 digits${PDI}`);
+    document.documentElement.setAttribute('dir', 'ltr');
+    rerender(<Switch dir="ltr" />);
+    await waitFor(() => expect(container.querySelector('h2')?.textContent).toBe('Saved 3 rooms.'));
+    expect(container.querySelector('input')?.placeholder).toBe('4 to 12 digits');
+    expect(container.querySelector('code')?.textContent).toBe('Saved 3 rooms.');
   });
 
   it('does nothing at all on a left-to-right page', () => {

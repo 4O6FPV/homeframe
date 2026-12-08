@@ -202,3 +202,55 @@ def test_navigate_still_refuses_local_files_and_show_local_is_one_page() -> None
     kiosk.local_page = OFFLINE
     assert kiosk.show_local() is True
     assert any("/json/new?file:///var/lib/hadash-agent/offline/index.html" in u for u in opened)
+
+
+RULED = {
+    **ALARMS,
+    "zone": "America/Chicago",
+    "covered_ms": 48 * 3_600_000,
+    "rules": [
+        {"id": "a", "label": "Wake up", "enabled": True, "time": "06:30", "days": [0, 1, 2, 3, 4, 9],
+         "once_at": None, "skip_at": None, "sound": "bells", "sounds": ["bells", "chime"],
+         "rise_seconds": 60, "volume": 80, "snooze_minutes": 9, "extra": "dropped"},
+        "junk",
+        {"id": 3},
+    ],
+}
+
+
+def test_the_rules_reach_the_page_so_it_rings_past_48_hours(tmp_path) -> None:
+    """#187: the page works later rings out from each alarm's rule."""
+    now = {"t": 1_800_000_000.0}
+    page = OfflinePage(tmp_path, clock=lambda: now["t"])
+    page.update(server_url="http://s", kiosk_path="/p", token="t", panel_id="p", alarms=RULED)
+    block = _data(page)["alarms"]
+    assert block["zone"] == "America/Chicago" and block["covered_ms"] == 48 * 3_600_000
+    assert [r["id"] for r in block["rules"]] == ["a"]
+    rule = block["rules"][0]
+    assert rule["days"] == [0, 1, 2, 3, 4] and "extra" not in rule and rule["sounds"] == ["bells", "chime"]
+    assert block["blockAt"] == 1_800_000_000_000
+
+
+def test_the_count_starts_where_the_block_changed_and_is_not_rewritten_every_report(tmp_path) -> None:
+    now = {"t": 1_800_000_000.0}
+    page = OfflinePage(tmp_path, clock=lambda: now["t"])
+    args = {"server_url": "http://s", "kiosk_path": "/p", "token": "t", "panel_id": "p"}
+    page.update(**args, alarms=RULED)
+    now["t"] += 600
+    assert page.update(**args, alarms=RULED) is False
+    assert _data(page)["alarms"]["blockAt"] == 1_800_000_000_000
+    # An hour on it is stamped again, so the page's idea of "covered" stays near the truth.
+    now["t"] += 3600
+    assert page.update(**args, alarms=RULED) is True
+    assert _data(page)["alarms"]["blockAt"] == 1_800_004_200_000
+    changed = {**RULED, "revision": 8}
+    now["t"] += 60
+    page.update(**args, alarms=changed)
+    assert _data(page)["alarms"]["blockAt"] == 1_800_004_260_000
+
+
+def test_a_block_without_rules_is_what_it_was(tmp_path) -> None:
+    page = OfflinePage(tmp_path)
+    page.update(server_url="http://s", kiosk_path="/p", token="t", panel_id="p", alarms=ALARMS)
+    block = _data(page)["alarms"]
+    assert set(block) == {"revision", "upcoming", "ringing"}

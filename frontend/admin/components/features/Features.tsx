@@ -149,8 +149,8 @@ function FeatureRow({ feature, onStatus, focused, standalone = false }: {
             </>
           ) : null}
           <p className="hda-feature__where">
-            {feature.where ? <>Set it up in {feature.where}. </> : null}
-            {feature.help ? <HelpLink article={feature.help}>About {feature.name}</HelpLink> : null}
+            {feature.where ? <>{t('admin.features.setUpIn', { where: feature.where })}{' '}</> : null}
+            {feature.help ? <HelpLink article={feature.help}>{t('admin.features.about', { name: feature.name })}</HelpLink> : null}
           </p>
         </div>
       ) : null}

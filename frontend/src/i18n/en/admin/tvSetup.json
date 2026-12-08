@@ -1,0 +1,6 @@
+{
+  "admin.tvSetup.copyOf": "A copy of {name}",
+  "admin.tvSetup.waitingFor": "Waiting for {name}…",
+  "admin.tvSetup.theTv": "the TV",
+  "admin.tvSetup.errorTrying": "{message} Still trying…"
+}

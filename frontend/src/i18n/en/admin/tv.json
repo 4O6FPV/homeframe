@@ -2,5 +2,6 @@
   "admin.tv.keyboard.note": "This TV's keyboard is set to typing on a phone, so text boxes on the TV show no keyboard of their own (Homeframe's search uses its own). Keep it if you like typing on your phone.",
   "admin.tv.keyboard.use": "Use the on-screen keyboard",
   "admin.tv.keyboard.working": "Working: setting the on-screen keyboard…",
-  "admin.tv.keyboard.done": "✓ The TV uses its on-screen keyboard again."
+  "admin.tv.keyboard.done": "✓ The TV uses its on-screen keyboard again.",
+  "admin.tv.entitiesFailed": "Home Assistant's entity list is not available ({error}); the pickers are empty until it is."
 }

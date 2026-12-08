@@ -60,9 +60,12 @@ load is recorded with every board.
         photo over the blurred fill (#83)
   CONTRAST (themes) the same contrast check on every shipped theme, by day
         and at night, over a shallow crawl of the set's boards (THEMES)
-  SEQ tiles-reach (the 5-inch 800 x 480 panel, music playing, #206) a tile not
-        whole on the glass, or a tap on a tile, the status, a person, the menu
-        or the Now Playing card's own controls that lands on something else
+  SEQ tiles-reach (the 5-inch panel: 800 x 480 with music playing and seven
+        people, the bedside face on it, and upright at 480 x 800 under a theme of
+        each layout; #206, #208) a tile not whole on the glass, a tile's value
+        cut to an ellipsis, a person, the status or the menu off the glass, or a
+        tap on a tile, the status, a person, the menu or the Now Playing card's
+        own controls that lands on something else
   MM-*  music mode on a phone (phone_music.py, with the phone board): now
   LEAK  playing fits one glass, one scroller, the head and the tabs on the
         glass, the queue's rows readable, End behind its menu and confirm; and
@@ -171,6 +174,11 @@ PROFILES = {
     # A 5-inch 800 x 480 DSI touch panel on a Pi (#206), the smallest wall glass:
     # 9 mm is 66 px there. Its board is judged for its tiles (PANEL5), not crawled.
     "panel5": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
+    # The same panel held upright (480 x 800), for the theme layouts' tile values (#208),
+    # and with the bedside face on it (#208).
+    "panel5-crowd": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
+    "panel5-tall": {"w": 480, "h": 800, "dpr": 1, "touch": 66},
+    "panel5-bedside": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -273,6 +281,19 @@ ARRANGED_RTL = {"name": "arranged-rtl", "query": "photo=1&arrange=1&locale=ar", 
 # the walls' own, and a glass this short is not yet judged for them.
 PANEL5 = [{"name": name, "query": f"photo=1&music=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
           for name, theme in (("music", ""), ("music-clear", "&theme=clear"), ("music-paper", "&theme=paper"))]
+# The same panel upright, one theme of each layout that cuts values (#208): a header
+# strip in 2 columns (Clear, roomy; Mono, dense; Linen, grid) and a hero column (Paper).
+# Every tile's value whole, not an ellipsis (tiles-reach).
+PANEL5_TALL = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
+               for name, theme in (("plain", ""), ("clear", "&theme=clear"), ("mono", "&theme=mono"),
+                                   ("linen", "&theme=linen"), ("paper", "&theme=paper"))]
+# The bedside face on the 5-inch panel (#208): the stylesheet's own look and a theme of each
+# strip layout, its alarm row and tiles judged like the wall's.
+PANEL5_BEDSIDE = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
+                  for name, theme in (("plain", ""), ("clear", "&theme=clear"), ("paper", "&theme=paper"))]
+# The small-glass boards and what each is judged on, in every set that names them.
+PANEL5_CROWD = [{"name": "music", "query": "photo=1&music=1", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}]
+PANELS = {"panel5": PANEL5, "panel5-crowd": PANEL5_CROWD, "panel5-tall": PANEL5_TALL, "panel5-bedside": PANEL5_BEDSIDE}
 A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month", "arranged")
 MATRIX = [
     BASE,
@@ -284,11 +305,11 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket", "panel5"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket", *PANELS], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC, CHORES_HOUSE, ARRANGED, ARRANGED_RTL],
                           "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, FAMILY_RTL, FAMILY_LARGE],
-                          "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED], "panel5": PANEL5},
+                          "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED], **PANELS},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
@@ -303,7 +324,7 @@ SETS = {
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],
                           "pocket-family": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, LARGE_TEXT, RTL],
-                          "panel5": PANEL5,
+                          **PANELS,
                           "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR, FAMILY_MONTH,
                                          FAMILY_RTL, FAMILY_LARGE]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
@@ -311,13 +332,13 @@ SETS = {
                            "phone": SEQ.PHONE_FAST}},
     # Just the edge house, every board (on demand: scripts/uiqa-crawl.sh edge).
     "edge": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-             "variants": {"*": [EDGE], "panel5": PANEL5}, "sequences": {}},
+             "variants": {"*": [EDGE], **PANELS}, "sequences": {}},
     # Just right to left, every board (on demand: scripts/uiqa-crawl.sh rtl).
     "rtl": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-            "variants": {"*": [RTL], "panel5": PANEL5}, "sequences": {}},
+            "variants": {"*": [RTL], **PANELS}, "sequences": {}},
     # Just Larger text, every board (on demand: scripts/uiqa-crawl.sh large).
     "large": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-              "variants": {"*": [LARGE_TEXT, LARGE_EDGE], "panel5": PANEL5}, "sequences": {}},
+              "variants": {"*": [LARGE_TEXT, LARGE_EDGE], **PANELS}, "sequences": {}},
 }
 
 # Every shipped theme (frontend/src/harness/themes.json, the catalog the server

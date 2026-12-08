@@ -1,4 +1,6 @@
 {
   "admin.templates.gallery": "Browse the gallery",
-  "admin.templates.fromGallery": "From the community gallery, installed {when}"
+  "admin.templates.fromGallery": "From the community gallery, installed {when}",
+  "admin.templates.builtInConflict": "You have a built-in template called “{name}”. This one is installed beside it.",
+  "admin.templates.alreadyHave": "You already have “{name}”."
 }

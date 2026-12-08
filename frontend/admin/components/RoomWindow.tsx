@@ -16,6 +16,7 @@ import { api, ApiError, type BoardTemplate, type RoomWindowPlan, type WindowCand
 import { Button, Check, ChipButton, Empty, EmptyState, Input, Note, Status, Table } from './ui/ad';
 import { useUnsaved } from '../hooks/useUnsavedGuard';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 type Pick = { key: string; label: string };
 type Feedback = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
@@ -165,7 +166,7 @@ export function RoomWindow({ roomId, onDirty }: {
         </Note>
       )}
 
-      <h4 className="mt-xs mb-0 font-semibold">Tiles ({picks.length}/{MAX_TILES})</h4>
+      <h4 className="mt-xs mb-0 font-semibold">{t('admin.roomWindow.tiles', { count: picks.length, max: MAX_TILES })}</h4>
       {picks.length === 0 ? (unpicked.length > 0 ? (
         <EmptyState
           title="No tiles yet"

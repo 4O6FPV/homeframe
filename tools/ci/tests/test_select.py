@@ -68,9 +68,14 @@ class BundleBudgetTests(unittest.TestCase):
                 self.assertEqual(data["bundle_budget"], "1")
                 self.assertTrue(any(w.startswith("bundle budget:") for w in data["why"]))
 
-    def test_tests_docs_and_the_admin_do_not(self) -> None:
-        for path in ("frontend/src/core/i18n.test.js", "frontend/src/README.md", "frontend/admin/App.tsx",
-                     "frontend/vite.admin.config.js", "backend/homeframe/app.py", "docs/CI.md"):
+    def test_the_admin_runs_it_for_its_own_budget(self) -> None:
+        for path in ("frontend/admin/App.tsx", "frontend/admin/components/Home.tsx", "frontend/vite.admin.config.js"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["bundle_budget"], "1")
+
+    def test_tests_and_docs_do_not(self) -> None:
+        for path in ("frontend/src/core/i18n.test.js", "frontend/src/README.md", "frontend/admin/App.test.tsx",
+                     "frontend/admin/README.md", "backend/homeframe/app.py", "docs/CI.md"):
             with self.subTest(path=path):
                 self.assertEqual(plan_for(path)["bundle_budget"], "")
 
@@ -81,6 +86,7 @@ class BundleBudgetTests(unittest.TestCase):
         script = (REPO / "scripts/ci.sh").read_text()
         self.assertIn('[ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget', script)
         self.assertIn("node_in node scripts/check-bundle-budget.mjs", script)
+        self.assertIn("node_in npm run --silent build:admin || return 1", script)
         self.assertIn("step owner-files owner_files", script)
         self.assertIn("step changelog changelog_check", script)
 

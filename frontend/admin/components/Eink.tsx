@@ -373,7 +373,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
       <div className="hda-grow">
         <strong dir="auto">{display.name}</strong>{' '}
         {display.status === 'pending'
-          ? <Chip tone="alert">Waiting — code {display.code}</Chip>
+          ? <Chip tone="alert">{t('admin.eink.waitingCode', { code: display.code })}</Chip>
           : <Chip tone="ok">{display.protocol === 'trmnl' ? 'TRMNL' : 'ESPHome'}</Chip>}
         {display.overdue ? <>{' '}<Chip tone="alert">{t('admin.eink.overdue.chip')}</Chip></> : null}
         <div>
@@ -381,7 +381,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
           {room ? ` · ${room}` : ''}
         </div>
         <div>
-          Last seen {ago(display.last_seen)}
+          {t('admin.eink.lastSeen', { time: ago(display.last_seen) })}
           {display.battery_percent !== null ? ` · battery ${display.battery_percent}%` : ''}
           {display.last_refresh_seconds !== null ? ` · next in ${interval(display.last_refresh_seconds)} (${display.last_refresh_reason})` : ''}
         </div>

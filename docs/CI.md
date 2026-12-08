@@ -42,7 +42,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
 | what decides how a screen behaves with its server or Home Assistant away (#134): the runtime's `boot-*` and `alarm-ring` modules, `core/connection.js`, `core/alarms.js`, `core/health.js`, `runtime/main.js`, the service worker, the alarms service, `demo/run.py`, the check and its script | step `outage`: `scripts/uiqa-outage.sh` starts the demo image with its outage control (`HOMEFRAME_DEMO_CONTROL_PORT`) and drives a bedside screen in Chromium while the real server process is stopped and started again, then the demo house's Home Assistant (`tools/uiqa/crawl/outage.py`, checks OUT-1 to OUT-3): a calm "Reconnecting…" within 8 s, no error page, blank glass or reload, the clock keeps time, an alarm rings at its time with the server down, its Dismiss reaches the server once it is back, and the Home Assistant notice comes and goes. About four minutes |
-| what goes into the screens' runtime bundle: `frontend/src`, `frontend/runtime` (not tests or docs), `vite.config.js` and what it loads (`scripts/legacy-css.mjs`, `tools/i18n-languages.js`), `package.json`, the lockfile, the budget script | step `bundle-budget`: `frontend/scripts/check-bundle-budget.mjs`, the check the deploy's Docker build runs (start-up bundle within 292 KB gzipped, under NFR-2's 300, no framework in it, the on-demand and old-browser caps). It reuses the runtime that this run's `admin-crawl` or `demo-drift` step built, else it builds the runtime first. Before this step a deploy failed on the budget (issue 76) |
+| what goes into the screens' runtime bundle or the admin's: `frontend/src`, `frontend/runtime`, `frontend/admin` (not tests or docs), `vite.config.js`, `vite.admin.config.js` and what they load (`scripts/legacy-css.mjs`, `tools/i18n-languages.js`), `package.json`, the lockfile, the budget script | step `bundle-budget`: `frontend/scripts/check-bundle-budget.mjs`, the check the deploy's Docker build runs (start-up bundle within 292 KB gzipped, under NFR-2's 300, no framework in it, the on-demand and old-browser caps; and the admin's whole JS and CSS within 600 KB gzipped, held a little above its size of 586 KB when its budget was added, issue 192: raise `ADMIN_BUDGET_BYTES` in the change that needs more). It reuses the runtime and admin that this run's `admin-crawl` or `demo-drift` step built, else it builds both first. Before this step a deploy failed on the budget (issue 76) |
 | anything | `scripts/check-private.sh`, on every run, `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)), and `scripts/set-owner.sh --check-listed` (step `owner-files`): every file with a publish-time placeholder (the owner and repository words `set-owner.sh` fills) is in its `FILES` or `EXCLUDE`, or the publish would stop on it (it did three times), and `scripts/changelog.py check` (step `changelog`): every changelog fragment in `changelog.d/` is well formed, so folding them into `CHANGELOG.md` never stops on one |
 
 **Escalation to the full suite.** A change to a shared file runs that area's
@@ -148,6 +148,16 @@ checks above (`tools` included) plus the targeted pytest files (not a full
 suite, not vitest, no crawl, no app), in a few minutes, before a full run. Its record is
 `runs/<sha>.preflight.json` with its logs in `logs/<sha>-preflight/`, never
 green for the deploy gate, and it never touches a real run's record or logs.
+
+**Fast.** `scripts/ci.sh --fast` is a branch's check while it is worked on:
+everything the plan names (lint, types, vitest, the pytest suites, budgets,
+the apps when they changed) except the browser steps: the crawls, the demo
+site and its drift check, the outage check and the Debian install. Those took
+8 to 36 minutes of each branch run on 2026-12-08 and ran again on the merged
+batch anyway, so they run once, there: several branches land as one batch, and
+that batch's default run is the deploy gate. Its record is
+`runs/<sha>.fast.json` with its logs in `logs/<sha>-fast/`, never green for
+the deploy gate. A batch whose browser step is red is looked at by branch.
 
 **Caches** were measured warm already: of the step logs kept on 12-05, the
 backend venv was reinstalled in 42 of 630 runs, `npm ci` ran in 39 of 675

@@ -675,7 +675,7 @@ function AlertChoice({
             </li>
           ))}
           {rulesError ? (
-            <li className="m-0 text-xs text-alert">Could not read the alert rules: {rulesError}</li>
+            <li className="m-0 text-xs text-alert">{t('admin.appearance.rulesFailed', { error: rulesError })}</li>
           ) : rules.length === 0 ? (
             <li className="m-0 text-xs text-ink-2">No alerts configured yet.</li>
           ) : null}

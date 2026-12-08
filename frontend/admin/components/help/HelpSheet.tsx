@@ -18,6 +18,7 @@ import { api, ApiError } from '../../api';
 import type { HelpArticle, HelpListing } from '../../api/features';
 import { Input } from '../ui/ad';
 import { Markdown } from './markdown';
+import { t } from '../../../src/core/i18n.js';
 
 let host: ((name: string | null) => void) | null = null;
 
@@ -115,7 +116,7 @@ export function HelpHost() {
           ) : (
             <ul className="hda-help__list" aria-label={results ? 'Search results' : 'Help articles'}>
               {results && results.length === 0 ? (
-                <li className="hda-help__none">Nothing matches “{query.trim()}”. Try another word.</li>
+                <li className="hda-help__none">{t('admin.help.noMatch', { query: query.trim() })}</li>
               ) : null}
               {rows.map((row) => (
                 <li key={row.name}>

@@ -127,6 +127,7 @@ class KioskController:
         # Re-touched once when the floor passes; a watchdog's own request is
         # dropped instead if the page proves alive first.
         self._deferred: str | None = None
+        self._flags_signal_spent = False
         self._deferred_by_watchdog = False
         self._deferral_logged = False
         #: What the last recovery request came to — "reboot-deferred" while
@@ -491,6 +492,31 @@ class KioskController:
     #: same floor with an ExecCondition, so the cap holds even against an
     #: agent that predates it.
     REBOOT_MIN_UPTIME_SECONDS = 600.0
+
+    def restart_for_flags(self) -> bool:
+        """The restart new browser flags need (#204).
+
+        On this fleet a kiosk restart asked of an unprivileged agent is a
+        *reboot*, and a reboot is held below ten minutes of uptime (here and,
+        as a floor of its own, in hadash-kiosk-restart.service), so a Pi that
+        was only just set up kept the browser on the old flags until the
+        ten-minute mark. A browser that young has nothing to lose: it is
+        signaled instead, and the unit's Restart=always starts the compositor
+        and browser again on the env file the agent has already written. That
+        is a restart of the browser alone, and once per boot: a server that
+        keeps changing its flags falls back to the reboot rung and its floor,
+        so it cannot loop the wall. Past the floor, or when the signal finds
+        no browser, nothing changes: the ordinary restart."""
+        if (
+            self._uptime() < self.REBOOT_MIN_UPTIME_SECONDS
+            and not self._flags_signal_spent
+            and not self._user_service
+            and self._restart_strategy != "signal"
+        ):
+            self._flags_signal_spent = True
+            if self._restart_by_signal():
+                return True
+        return self.restart()
 
     def restart(self) -> bool:
         if self._restart_strategy == "reboot":

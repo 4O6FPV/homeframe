@@ -179,13 +179,16 @@
   gap: calc(12px * var(--hd-scale));
 }
 .hd-musicface__vol[hidden] { display: none; }
-/* Home Assistant away (#193): the track goes gray and the reason takes a line
- * of its own under it; the dashed edge keeps it from being color alone. */
+/* Home Assistant away (#193, #209): the track and the room chips go gray and
+ * the reason takes a line of its own; the dashed edge keeps it from being
+ * color alone. The reason's look is the window's one (.hd-win__away in
+ * pages/window.css); here only its place and its ink on this page's surface. */
 .hd-musicface__vol.is-house-away { flex-wrap: wrap; filter: grayscale(1); }
 .hd-musicface__vol.is-house-away .hd-slider { border: 1px dashed currentColor; cursor: not-allowed; }
-.hd-musicface__away { flex: 1 0 100%; font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
-.hd-musicface__away[hidden] { display: none; }
-:root[data-tier='low'] .hd-musicface__vol.is-house-away { filter: none; }
+.hd-musicface__away { flex: 1 0 100%; --hd-away-ink: var(--hd-text-dim); }
+.hd-musicface__rooms.is-house-away, .hd-musicface__extras.is-house-away { filter: grayscale(1); }
+.hd-musicface__rooms.is-house-away .hd-roomchip, .hd-musicface__extras.is-house-away .hd-roomchip--house { border-style: dashed; cursor: not-allowed; }
+:root[data-tier='low'] :is(.hd-musicface__vol, .hd-musicface__rooms, .hd-musicface__extras).is-house-away { filter: none; }
 .hd-musicface__vollabel {
   font-size: var(--hd-font-sm);
   font-weight: 650;

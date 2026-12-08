@@ -79,5 +79,10 @@
   "admin.screen.stayOpen.makeHouse": "Make this the house’s choice",
   "admin.screen.stayOpen.saved": "{name} keeps its own list of what stays open now.",
   "admin.screen.stayOpen.followsHouse": "{name} follows the house’s choice of what stays open now.",
-  "admin.screen.stayOpen.houseSaved": "Every screen that follows the house keeps these open now. The screens reload to pick it up."
+  "admin.screen.stayOpen.houseSaved": "Every screen that follows the house keeps these open now. The screens reload to pick it up.",
+  "admin.screen.batteryLevel": "Battery {level}",
+  "admin.screen.batteryHealth": "Health {health}",
+  "admin.screen.appVersion": "App {version}",
+  "admin.screen.unknownValue": "unknown",
+  "admin.screen.historyFailed": "Could not read the history: {error}"
 }

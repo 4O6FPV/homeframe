@@ -117,7 +117,9 @@
 :where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__lines { display: flex; flex-flow: column wrap-reverse; align-content: flex-start; min-height: 0; clip-path: inset(-2em 0); }
 :where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__line { flex: none; width: 100%; }
 
-.hd-win__quiet { display: flex; align-items: center; gap: .6em; flex: none; }
+/* The row may give up a line, and shrinks before it pushes the clock or runs off the glass:
+   six faces, the status and the menu were 700 px on an 800 px glass (#208). */
+.hd-win__quiet { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .6em; flex: 0 1 auto; min-width: 0; }
 /* One line: on a phone "All secure" broke over two inside its pill. */
 .hd-win__pill { white-space: nowrap; }
 .hd-win__pill {
@@ -213,8 +215,11 @@
    value out. A small tile says it in two words (pages/window-away.js `short`). */
 .hd-win__away {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  font-size: .85em; line-height: 1.2; color: var(--hd-win-fg-a75); min-width: 0; max-width: 100%;
+  font-size: .85em; line-height: 1.2; color: var(--hd-away-ink, var(--hd-win-fg-a75)); min-width: 0; max-width: 100%;
 }
+/* The one style of the reason line, wherever it stands. A face that sits on a
+   page surface rather than on the window's glass names its own ink with
+   --hd-away-ink (the music face does) and adds only its place. */
 /* At the top of a sheet or the house menu: one line across it. */
 .hd-win__away--sheet, .hd-win__away--menu { grid-column: 1 / -1; font-size: 1em; }
 .hd-win__chip.is-house-away, .hd-win__sheet.is-house-away :is(.hd-win__section, .hd-win__house) { filter: grayscale(1); }

@@ -10,6 +10,23 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Offline alarms on Pi screens and browser screens (#187):** a Pi screen's offline page and a browser screen now ring a repeating alarm from its time and days after the server has been away for more than two days, as the tablet app already does. Each morning's ring needs its own Dismiss.
+- **Admin in Arabic and other right-to-left languages (#191):** the admin's own crawl now opens a few key pages in Arabic and checks they mirror, nothing is pushed off the page and no sentence reads in the wrong order. Going back to a left-to-right language clears the invisible direction marks the admin had put in its text. About 80 sentences the admin built in pieces around a name or a number (Home, the Screens, Rooms, Boards, TVs, themes, templates and more) are now single messages, so a translation can put the name where its language wants it. The English reads the same.
+- **Admin size budget (#192):** the build now checks the admin's size as well as the screens', so a heavy addition to the admin shows up before it is deployed. A language with words for the screens but none for the admin keeps the admin in English, left to right, and a test now holds that.
+- **Pi screens (#204):** a screen's page says "Runs under cage (fallback)" when its Pi switched away from the usual display program by itself. A reload asked for from the admin is no longer dropped when an automatic one is already waiting. A Pi that was only just set up now takes new browser flags right away, by restarting just the browser, instead of waiting for the ten-minute mark.
+- **Small screens, the rest (#208):** on an 800 px wide screen, six or more
+  people no longer run the top row off the glass: it shows as many faces as
+  fit, with a "+N" for the rest, and wraps instead of overflowing. Under the
+  themes with their own board layout, tile values are no longer cut off at
+  480 px wide. The checks for small screens now also cover seven people, a
+  480 px wide screen under each theme layout, and the bedside face.
+- **Find music, Home Assistant away (#209):** the room chips and "Whole house"
+  now go gray with the reason, like the room volume, while Home Assistant
+  isn't answering, and come back with it. The gray reason line is one shared
+  style now.
+- **Meals words in every language (#210):** the Meals page's buttons, notes and
+  errors now come from the translation catalog, so they follow the screen's
+  language instead of staying English.
 - **The doorbell is a call from the door (#135):** when it rings, every
   screen that is awake and every phone with Homeframe open shows the door's
   camera, live, with **I'll get it** and **Dismiss**. The first to take it has

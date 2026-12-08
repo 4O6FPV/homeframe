@@ -25,7 +25,7 @@ import { Section } from './Shell';
 import { Button, Field, Input, Status, StatusWord, Switch, Table } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 const BUSY_POLL_MS = 10_000;
 
@@ -280,7 +280,7 @@ export function ScreenSoftwareLine({ panelId }: { panelId: string }) {
               return `Updating to ${version}. The screen goes blank for about a minute.`;
             })}
           >
-            Update to {data.shipped}
+            {t('admin.updates.updateTo', { version: data.shipped })}
           </Button>
         </div>
       ) : null}

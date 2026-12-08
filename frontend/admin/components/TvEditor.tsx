@@ -577,7 +577,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
 
       {entitiesError && (
-        <Note tone="alert">Home Assistant's entity list is not available ({entitiesError}); the pickers are empty until it is.</Note>
+        <Note tone="alert">{t('admin.tv.entitiesFailed', { error: entitiesError })}</Note>
       )}
 
       {guide ? (

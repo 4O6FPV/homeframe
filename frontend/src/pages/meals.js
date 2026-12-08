@@ -33,7 +33,8 @@ import { MEALS_WIDGET } from './kitchen.js';
 import {
   createRecipesFace, fillRecipe, pictureAt, recipeDetailNode, recipeMeta, recipeSearchBox, revealWhenReady, SEARCH_DEBOUNCE_MS,
 } from './recipes.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, t } from '../core/i18n.js';
+import './meals-words.js';
 import { dinnerLine, isoDay } from './meals-day.js';
 
 // The glance's two (pages/window-meals.js) live in ./meals-day.js: this page is
@@ -57,15 +58,15 @@ export function addDays(iso, days) {
 
 /** "Today", "Tomorrow", else the weekday — what a person calls a day this week. */
 export function dayName(iso, today) {
-  if (iso === today) return 'Today';
-  if (iso === addDays(today, 1)) return 'Tomorrow';
-  if (iso === addDays(today, -1)) return 'Yesterday';
+  if (iso === today) return t('meals.day.today');
+  if (iso === addDays(today, 1)) return t('meals.day.tomorrow');
+  if (iso === addDays(today, -1)) return t('meals.day.yesterday');
   return fromIso(iso).toLocaleDateString(formatLocale(), { weekday: 'long' });
 }
 
 export function slotName(slot) {
   const word = String(slot || 'dinner');
-  return word.charAt(0).toUpperCase() + word.slice(1);
+  return MEAL_SLOTS.includes(word) ? t(`meals.slot.${word}`) : word.charAt(0).toUpperCase() + word.slice(1);
 }
 
 /** "Nov 2 – 8", or "Oct 30 – Nov 5" across a month. */
@@ -88,12 +89,11 @@ export function dinnerOn(week, iso) {
 export function shoppingSummary(result) {
   const added = result?.added?.length ?? 0;
   const already = result?.already?.length ?? 0;
-  if (!result?.recipes) return 'Nothing planned from today on to shop for';
-  if (!added && !already) return 'Those recipes list no ingredients';
-  if (!added) return 'Everything is already on the list';
-  const list = result.target === 'mealie' ? 'the Mealie list' : 'the shopping list';
-  const head = `Added ${added} item${added === 1 ? '' : 's'} to ${list}`;
-  return already ? `${head} · ${already} already there` : head;
+  if (!result?.recipes) return t('meals.shop.nothingPlanned');
+  if (!added && !already) return t('meals.shop.noIngredients');
+  if (!added) return t('meals.shop.allThere');
+  const head = t(result.target === 'mealie' ? 'meals.shop.addedMealie' : 'meals.shop.added', { count: added });
+  return already ? `${head} · ${t('meals.shop.already', { count: already })}` : head;
 }
 
 /** Every recipe slug planned in a week, for "suggest something else". */
@@ -131,7 +131,7 @@ export function createMealsFace(ctx) {
   const shopButton = el('button', {
     class: 'hd-btn hd-meals__shop',
     attrs: { type: 'button' },
-    children: [iconEl(ICONS.checkboxMarked, { size: 20 }), el('span', { text: 'Add to shopping list' })],
+    children: [iconEl(ICONS.checkboxMarked, { size: 20 }), el('span', { text: t('meals.shop.button') })],
     on: { click: () => shop() },
   });
   // The recipe book, searched and cooked from, without leaving the meal plan.
@@ -146,11 +146,11 @@ export function createMealsFace(ctx) {
     children: [
       el('div', {
         class: 'hd-meals__titles',
-        children: [el('span', { class: 'hd-meals__eyebrow', text: 'Meal plan' }), range],
+        children: [el('span', { class: 'hd-meals__eyebrow', text: t('meals.title') }), range],
       }),
       el('div', {
         class: 'hd-meals__tools',
-        children: [recipesButton, navButton('chevronLeft', 'Previous week', -7), navButton('chevronRight', 'Next week', 7), shopButton],
+        children: [recipesButton, navButton('chevronLeft', t('meals.week.previous'), -7), navButton('chevronRight', t('meals.week.next'), 7), shopButton],
       }),
     ],
   });
@@ -230,16 +230,16 @@ export function createMealsFace(ctx) {
         class: 'hd-meals__hero is-empty',
         children: [
           el('span', { class: 'hd-meals__eyebrow', text: 'Tonight' }),
-          el('b', { class: ['hd-meals__heroname', 'hd-figure'], text: 'Nothing planned for dinner' }),
+          el('b', { class: ['hd-meals__heroname', 'hd-figure'], text: t('meals.tonight.empty') }),
           el('div', {
             class: 'hd-meals__heroactions',
             children: [
               el('button', {
-                class: 'hd-btn hd-btn--primary', attrs: { type: 'button' }, text: 'Plan tonight',
+                class: 'hd-btn hd-btn--primary', attrs: { type: 'button' }, text: t('meals.tonight.plan'),
                 on: { click: () => openPlanner({ date: today, slot: 'dinner' }) },
               }),
               el('button', {
-                class: 'hd-btn', attrs: { type: 'button' }, text: 'Surprise me',
+                class: 'hd-btn', attrs: { type: 'button' }, text: t('meals.surprise'),
                 on: { click: () => openPlanner({ date: today, slot: 'dinner' }, { suggest: true }) },
               }),
             ],
@@ -299,7 +299,7 @@ export function createMealsFace(ctx) {
       }),
       el('button', {
         class: 'hd-iconbtn hd-meals__change',
-        attrs: { type: 'button', 'aria-label': `Change ${slotName(meal.slot).toLowerCase()}` },
+        attrs: { type: 'button', 'aria-label': t('meals.meal.change', { slot: slotName(meal.slot).toLowerCase() }) },
         children: [iconEl(ICONS.dotsVertical, { size: 20 })],
         on: { click: () => openPlanner({ date: meal.date, slot: meal.slot, meal }) },
       }),
@@ -309,10 +309,10 @@ export function createMealsFace(ctx) {
   /** A day's "Plan dinner" (or "Add"): named by its visible words first, then the day (WCAG 2.5.3, #153). */
   const addButton = (day, today) => {
     const planned = Boolean(day.meals?.some((m) => m.slot === 'dinner'));
-    const word = planned ? 'Add' : 'Plan dinner';
+    const word = planned ? t('meals.day.add') : t('meals.day.planDinner');
     return el('button', {
       class: 'hd-meals__add',
-      attrs: { type: 'button', 'aria-label': `${word}, ${dayName(day.date, today)}` },
+      attrs: { type: 'button', 'aria-label': t('meals.day.addLabel', { word, day: dayName(day.date, today) }) },
       children: [iconEl(ICONS.food, { size: 18 }), el('span', { text: word })],
       on: { click: () => openPlanner({ date: day.date, slot: planned ? 'side' : 'dinner' }) },
     });
@@ -344,7 +344,7 @@ export function createMealsFace(ctx) {
 
   async function load() {
     const run = (state.run += 1);
-    if (!state.week) say('Loading the meal plan…');
+    if (!state.week) say(t('meals.loading'));
     try {
       const body = await ctx.api.mealWeek(startDay(), 7);
       if (run !== state.run || state.destroyed) return;
@@ -352,7 +352,7 @@ export function createMealsFace(ctx) {
         state.week = null;
         days.replaceChildren();
         tonight.hidden = true;
-        say('Connect Mealie in the admin (Settings → Connections) to plan meals here');
+        say(t('meals.connect'));
         return;
       }
       say('');
@@ -364,14 +364,14 @@ export function createMealsFace(ctx) {
       paintWeek();
     } catch (error) {
       if (run !== state.run || state.destroyed) return;
-      say(error?.message ?? 'Could not reach the meal plan');
+      say(error?.message ?? t('meals.error.load'));
     }
   }
 
   async function shop() {
     if (!state.week) return;
     shopButton.disabled = true;
-    say('Adding the week’s ingredients…');
+    say(t('meals.shop.adding'));
     try {
       const result = await ctx.api.shopForMeals({
         start: state.week.start,
@@ -381,7 +381,7 @@ export function createMealsFace(ctx) {
       });
       if (!state.destroyed) say(shoppingSummary(result));
     } catch (error) {
-      if (!state.destroyed) say(error?.message ?? 'Could not add to the shopping list');
+      if (!state.destroyed) say(error?.message ?? t('meals.error.shop'));
     } finally {
       shopButton.disabled = false;
     }
@@ -392,7 +392,7 @@ export function createMealsFace(ctx) {
   // The Recipes page's own search row and keyboard, not a copy of them.
   const { row: searchRow, field, note: searchNote } = recipeSearchBox();
   const planTitle = el('b', { class: 'hd-meals__plantitle' });
-  const slotChips = el('div', { class: 'hd-meals__slots', attrs: { role: 'group', 'aria-label': 'Which meal' } });
+  const slotChips = el('div', { class: 'hd-meals__slots', attrs: { role: 'group', 'aria-label': t('meals.planner.which') } });
   const suggestion = el('div', { class: 'hd-meals__suggestion' });
   const results = el('div', { class: 'hd-meals__results' });
   const clearButton = el('button', {
@@ -400,7 +400,7 @@ export function createMealsFace(ctx) {
     on: { click: () => clearMeal() },
   });
   const surpriseButton = el('button', {
-    class: 'hd-btn', attrs: { type: 'button' }, text: 'Surprise me',
+    class: 'hd-btn', attrs: { type: 'button' }, text: t('meals.surprise'),
     on: { click: () => suggest() },
   });
   planner.append(
@@ -409,7 +409,7 @@ export function createMealsFace(ctx) {
       children: [
         el('button', {
           class: 'hd-meals__back',
-          attrs: { type: 'button', 'aria-label': 'Back to meals' },
+          attrs: { type: 'button', 'aria-label': t('meals.planner.back') },
           children: [iconEl(ICONS.chevronLeft, { size: 22 }), el('span', { text: 'Meals' })],
           on: { click: () => show('week') },
         }),
@@ -457,16 +457,16 @@ export function createMealsFace(ctx) {
   const searchRun = { run: 0 };
   async function search(query) {
     const run = (searchRun.run += 1);
-    setText(searchNote, query ? 'Searching…' : 'Loading your recipes…');
+    setText(searchNote, query ? t('meals.planner.searching') : t('meals.planner.loadingRecipes'));
     try {
       const body = await ctx.api.recipeSearch(query, { limit: 30 });
       if (run !== searchRun.run || state.destroyed) return;
       const items = body?.items ?? [];
-      setText(searchNote, items.length ? '' : query ? `Nothing matching “${isolate(query)}”` : 'No recipes yet');
+      setText(searchNote, items.length ? '' : query ? t('meals.planner.noMatch', { query: isolate(query) }) : t('meals.planner.noRecipes'));
       results.replaceChildren(...items.map(resultRow));
     } catch (error) {
       if (run !== searchRun.run || state.destroyed) return;
-      setText(searchNote, error?.message ?? 'Could not reach the recipe book');
+      setText(searchNote, error?.message ?? t('meals.error.recipes'));
     }
   }
   field.addEventListener('input', () => {
@@ -475,14 +475,14 @@ export function createMealsFace(ctx) {
   });
 
   async function suggest() {
-    suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: 'Picking something…' }));
+    suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: t('meals.planner.picking') }));
     try {
       const body = await ctx.api.suggestMeal(plannedSlugs(state.week));
       if (state.destroyed || !state.planning) return;
       const recipe = body?.recipe;
       state.suggestion = recipe ?? null;
       if (!recipe) {
-        suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: 'The recipe book is empty' }));
+        suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: t('meals.planner.empty') }));
         return;
       }
       suggestion.replaceChildren(el('div', {
@@ -493,16 +493,16 @@ export function createMealsFace(ctx) {
             class: 'hd-meals__planactions',
             children: [
               el('button', {
-                class: 'hd-btn hd-btn--primary', attrs: { type: 'button' }, text: 'Use this',
+                class: 'hd-btn hd-btn--primary', attrs: { type: 'button' }, text: t('meals.planner.use'),
                 on: { click: () => choose(recipe) },
               }),
-              el('button', { class: 'hd-btn', attrs: { type: 'button' }, text: 'Another', on: { click: () => suggest() } }),
+              el('button', { class: 'hd-btn', attrs: { type: 'button' }, text: t('meals.planner.another'), on: { click: () => suggest() } }),
             ],
           }),
         ],
       }));
     } catch (error) {
-      if (!state.destroyed) suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: error?.message ?? 'Could not pick one' }));
+      if (!state.destroyed) suggestion.replaceChildren(el('p', { class: 'hd-meals__note', text: error?.message ?? t('meals.error.pick') }));
     }
   }
 
@@ -520,7 +520,7 @@ export function createMealsFace(ctx) {
   async function choose(recipe) {
     const p = state.planning;
     if (!p) return;
-    say(`Planning ${isolate(recipe.name)}…`);
+    say(t('meals.planner.planning', { name: isolate(recipe.name) }));
     show('week');
     try {
       await ctx.api.planMeal({
@@ -533,7 +533,7 @@ export function createMealsFace(ctx) {
       });
       if (!state.destroyed) say('');
     } catch (error) {
-      if (!state.destroyed) say(error?.message ?? 'Could not save that to the meal plan');
+      if (!state.destroyed) say(error?.message ?? t('meals.error.save'));
       return;
     }
     await load();
@@ -546,7 +546,7 @@ export function createMealsFace(ctx) {
     try {
       await ctx.api.clearMeal(p.meal.id);
     } catch (error) {
-      if (!state.destroyed) say(error?.message ?? 'Could not clear that');
+      if (!state.destroyed) say(error?.message ?? t('meals.error.clear'));
       return;
     }
     await load();

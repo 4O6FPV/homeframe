@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  getAlarms, localTime, nextUpcoming, onAlarms, rawNextOccurrence, resetAlarms, ringingOn, serverNow, setAlarms,
+  getAlarms, localRings, localTime, nextUpcoming, onAlarms, rawNextOccurrence, resetAlarms, ringingOn, serverNow, setAlarms,
 } from './alarms.js';
 
 const body = (revision, now, extra = {}) => ({ type: 'alarms', revision, now, alarms: [], upcoming: [], ringing: [], ...extra });
@@ -82,5 +82,56 @@ describe('what rings here', () => {
     expect(rawNextOccurrence({ time: '07:30', days: [0] }, now)).toEqual(new Date(2026, 10, 2, 7, 30));
     expect(rawNextOccurrence({ time: '06:30', days: [5, 6] }, now)).toEqual(new Date(2026, 10, 7, 6, 30));
     expect(rawNextOccurrence({ time: 'soon' }, now)).toBeNull();
+  });
+});
+
+describe('ringing from the rules with the server away for days (#187)', () => {
+  const T = Date.UTC(2026, 10, 2, 5, 0); // Monday 2 November 2026, 05:00 UTC
+  const DAY = 86_400_000;
+  const work = { id: 'work', time: '06:30', days: [0, 1, 2, 3, 4], enabled: true, panels: ['bedside'], sound: 'classic', sounds: [] };
+  const daily = { ...work, id: 'daily', days: [0, 1, 2, 3, 4, 5, 6] };
+  const gym = { ...work, id: 'gym', days: [], enabled: true };
+  const stamped = (alarms, extra = {}) => setAlarms({
+    type: 'alarms', revision: 1, now: T, zone: 'UTC', covered_ms: 2 * DAY, alarms, ringing: [],
+    upcoming: alarms.map((a) => ({ alarm_id: a.id, at: T + 90 * 60_000, panels: a.panels, sound: a.sound })), ...extra,
+  }, T);
+  const at = (days, hh, mm, extra = 0) => Date.UTC(2026, 10, 2 + days, hh, mm) + extra;
+
+  it('rings a daily alarm on the fourth day, with its own 30 minutes', () => {
+    stamped([daily]);
+    expect(localRings('bedside', getAlarms(), at(4, 6, 30, 30_000)).map((r) => [r.alarm_id, r.occurrence_at, r.local]))
+      .toEqual([['daily', at(4, 6, 30), true]]);
+    expect(localRings('bedside', getAlarms(), at(4, 6, 30, 10_000))).toEqual([]);
+    expect(localRings('bedside', getAlarms(), at(4, 7, 0, 1000))).toEqual([]);
+  });
+
+  it('keeps to the alarm\'s days: nothing on a Saturday for a weekday alarm', () => {
+    stamped([work]);
+    expect(localRings('bedside', getAlarms(), at(5, 6, 30, 30_000))).toEqual([]);
+    expect(localRings('bedside', getAlarms(), at(7, 6, 30, 30_000))).toHaveLength(1);
+  });
+
+  it('leaves a one-off to `upcoming`, an alarm that is off, and another panel\'s', () => {
+    stamped([gym, { ...daily, id: 'off', enabled: false }, { ...daily, id: 'hall', panels: ['hall'] }]);
+    expect(localRings('bedside', getAlarms(), at(4, 6, 30, 30_000))).toEqual([]);
+  });
+
+  it('takes the server\'s word within its reach for an alarm it did not name (away, skipped)', () => {
+    stamped([daily], { upcoming: [] });
+    expect(localRings('bedside', getAlarms(), at(1, 6, 30, 30_000))).toEqual([]);
+    expect(localRings('bedside', getAlarms(), at(3, 6, 30, 30_000))).toHaveLength(1);
+  });
+
+  it('keeps the house\'s zone and its daylight saving', () => {
+    // 6:30 in Los Angeles is 14:30 UTC on Monday 9 November (PST).
+    stamped([work], { zone: 'America/Los_Angeles' });
+    expect(localRings('bedside', getAlarms(), at(7, 14, 30, 30_000)).map((r) => r.occurrence_at)).toEqual([at(7, 14, 30)]);
+    expect(localRings('bedside', getAlarms(), at(7, 13, 30, 30_000))).toEqual([]);
+  });
+
+  it('a ring started with a snooze that ended the day before is not held by it', () => {
+    stamped([daily]);
+    const resumed = new Map([['daily', at(3, 6, 40)]]);
+    expect(localRings('bedside', getAlarms(), at(4, 6, 30, 30_000), resumed)).toHaveLength(1);
   });
 });

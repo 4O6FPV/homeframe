@@ -17,6 +17,7 @@ import type { NetworkSettings, TvConnection } from '../api';
 import { StatusLine, useAction } from './action';
 import { Section } from './Shell';
 import { Button, Check, Field, Input, Note } from './ui/ad';
+import { t } from '../../src/core/i18n.js';
 
 type Editable = Omit<NetworkSettings, 'needs_restart'>;
 
@@ -158,7 +159,7 @@ export function TvLink() {
           <Input mono value={webhook} autoComplete="off" placeholder={current.has_activity_webhook ? '••••••••' : ''} onChange={(e) => setWebhook(e.target.value)} />
         </Field>
       </div>
-      <p className="hda-section__hint">Home Assistant: {current.ha_url || 'not connected yet (Connections)'}.</p>
+      <p className="hda-section__hint">{t('admin.network.haAddress', { url: current.ha_url || t('admin.network.haNotConnected') })}</p>
       <div className="hda-row gap-sm pt-2xs [&>.hda-btn--danger]:ms-auto">
         <Button variant="primary" disabled={!lanUrl} onClick={() => save()}>Save</Button>
         {current.has_ha_token ? <Button variant="danger" onClick={() => save({ ha_token: '' })}>Remove token</Button> : null}

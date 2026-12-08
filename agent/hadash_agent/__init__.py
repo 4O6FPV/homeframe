@@ -2,7 +2,7 @@
 
 # Bumped per release so agent_version in the report means something — the
 # fleet ran three different builds all claiming 0.1.0.
-__version__ = "0.6.1"
+__version__ = "0.6.2"
 
 import os as _os
 import sys as _sys

@@ -23,6 +23,7 @@ import { CodePicture, DeviceTiers, ImageDownload, IMAGE_FILES, OtherWays, StepPi
 import { Section } from '../Shell';
 import { Note, Segmented } from '../ui/ad';
 import { Copyable } from '../ui/Copyable';
+import { t } from '../../../src/core/i18n.js';
 
 type PcPath = 'debian' | 'ssh';
 
@@ -96,7 +97,7 @@ function OtherPcPaths({ line, error }: { line: OneLine | null; error: string | n
         </Note>
       ) : null}
       {path === 'debian' && (error
-        ? <Note tone="alert">This server could not make the install line: {error}. Reload the page to try again.</Note>
+        ? <Note tone="alert">{t('admin.pi.lineFailed', { error })}</Note>
         : (
           <div className="hda-stack" data-path="line">
             <p className="m-0">

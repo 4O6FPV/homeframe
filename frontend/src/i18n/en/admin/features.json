@@ -1,3 +1,6 @@
 {
-  "admin.features.off": "Off"
+  "admin.features.off": "Off",
+  "admin.features.howToSetUp": "How to set up {what}",
+  "admin.features.setUpIn": "Set it up in {where}.",
+  "admin.features.about": "About {name}"
 }

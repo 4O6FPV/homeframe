@@ -563,8 +563,7 @@ function ValidationBar({
         <p>
           <strong>{validation.ok ? 'No blocking problems' : 'Problems found'}</strong>
           <span className="text-ink-2 tabular-nums">
-            {validation.widget_count} widgets · {validation.entity_count} entities ·{' '}
-            {validation.stream_count} live streams
+            {t('admin.board.validationCounts', { widgets: validation.widget_count, entities: validation.entity_count, streams: validation.stream_count })}
           </span>
         </p>
         {validation.issues.length > 0 && (

@@ -9,6 +9,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { PanelInfo } from '../../api';
 import { DeviceHealth } from './DeviceHealth';
+import { registerCatalog } from '../../../src/core/i18n.js';
+import adminWords from '../../../src/i18n/en/admin';
+
+registerCatalog('en', adminWords);
 
 const pi = (disk: number | null, skew: number | null, extra: Partial<PanelInfo> = {}): PanelInfo => ({
   id: 'p', name: 'P', kind: 'agent', dashboard_id: null, has_token: true, last_seen: null,

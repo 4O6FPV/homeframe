@@ -13,6 +13,7 @@ import { Button } from '../ui/ad';
 import { CONNECTION_FOR } from './connectionFor';
 import { DependencyState, inSentence } from './DependencyBadge';
 import { featureById, refreshFeatures, useFeatures } from './useFeatures';
+import { t } from '../../../src/core/i18n.js';
 
 export function TurnOn({ feature, onClose }: { feature: FeatureInfo; onClose: () => void }) {
   const catalog = useFeatures();
@@ -44,7 +45,7 @@ export function TurnOn({ feature, onClose }: { feature: FeatureInfo; onClose: ()
                 {form ? <form.Form /> : (
                   <p className="m-0 text-sm">
                     This is set up in Home Assistant, not here.{' '}
-                    {need.help ? <HelpLink article={need.help}>How to set up {inSentence(dep)}</HelpLink> : null}
+                    {need.help ? <HelpLink article={need.help}>{t('admin.features.howToSetUp', { what: inSentence(dep) })}</HelpLink> : null}
                   </p>
                 )}
               </li>

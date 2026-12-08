@@ -61,6 +61,8 @@
   "admin.health.battery.plain": "{percent}%",
   "admin.health.temp.cpu": "{temp} (processor)",
   "admin.health.temp.battery": "{temp} (battery)",
+  "admin.health.compositor.fallback": "Runs under cage (fallback)",
+  "admin.health.compositor.fallback.hint": "The screen’s display program kept crashing as it started, so this Pi switched to a simpler one by itself. It tries the usual one again after the next update.",
   "admin.health.storage.free": "{amount} free",
   "admin.health.storage.mb": "{mb, number} MB",
   "admin.health.storage.gb": "{gb} GB",

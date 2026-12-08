@@ -21,9 +21,10 @@ COPY frontend/ ./
 # Both bundles. `build:runtime` alone produces a working panel and a 404 on
 # /admin — which is exactly the kind of thing that only shows up the first time
 # someone actually deploys, because every test here builds them separately.
+# The budget check reads both outputs (the screens' and the admin's), so it runs last.
 RUN npm run build:runtime \
-    && node scripts/check-bundle-budget.mjs \
-    && npm run build:admin
+    && npm run build:admin \
+    && node scripts/check-bundle-budget.mjs
 
 
 FROM python:3.13-slim AS builder

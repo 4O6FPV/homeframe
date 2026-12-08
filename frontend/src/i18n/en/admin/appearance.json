@@ -1,0 +1,3 @@
+{
+  "admin.appearance.rulesFailed": "Could not read the alert rules: {error}"
+}

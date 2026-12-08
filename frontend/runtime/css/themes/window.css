@@ -800,7 +800,8 @@
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__dial { width: 2.9em; height: 2.9em; }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='analog'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__date { font-size: 1.05em; }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy'])[data-th-clock='editorial'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__date { font-size: 1.4em; }
-:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__quiet { flex: none; }
+/* One line in the strip: the glance gives way (it clips), not the row (wrapped, it made the strip two lines tall and the tiles' rows overlap, #208). */
+:root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__quiet { flex: none; flex-wrap: nowrap; }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill { background: transparent; }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill.is-attention { background: var(--hd-alert); }
 :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']):is([data-th-status='dot'], [data-th-status='underline']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__pill.is-attention { background: transparent; }
@@ -836,6 +837,13 @@
   /* (:nth-child(n) only lifts these over the landscape spans' own specificity) */
   :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(even):nth-child(n) { grid-column: auto; }
   :root[data-th-window='theme']:is([data-th-layout='grid'], [data-th-layout='dense']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(odd):nth-child(n) { grid-column: span 2; }
+}
+/* A narrow glass (a 5-inch panel upright, 480 px): two columns of about 200 px, where the
+   bigger types of these layouts (2.6em roomy, 1.7em dense, the numeric 2.3em) cut a value to
+   an ellipsis. The same size for every layout here, from the tile's own width down (#208). */
+@media (max-width: 560px) {
+  :root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: calc(1.6em / var(--hd-text-scale, 1)); }
+  :root[data-th-window='theme'][data-th-viz='numeric']:is([data-th-layout='hero'], [data-th-layout='grid'], [data-th-layout='dense'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: calc(1.6em / var(--hd-text-scale, 1)); }
 }
 /* A short glass (the desk's 720, the bedside's 601): the strip and the tiles tighten. */
 @media (max-height: 760px) {

@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 
 import { Button } from '../ui/ad';
+import { t } from '../../../src/core/i18n.js';
 
 export function GuideStep({ number, total, labelId, title, lines, children, back, next, nextLabel = 'Next', nextDisabled }: {
   number: number;
@@ -25,7 +26,7 @@ export function GuideStep({ number, total, labelId, title, lines, children, back
   return (
     <div className="hda-stack" role="group" aria-labelledby={labelId}>
       <div className="grid gap-2xs">
-        <p className="hda-dim hda-small m-0">Step {number} of {total}</p>
+        <p className="hda-dim hda-small m-0">{t('admin.guide.stepOf', { number, total })}</p>
         <h3 className="hda-h3 m-0" id={labelId}>{title}</h3>
       </div>
       {lines && lines.length > 0 && (

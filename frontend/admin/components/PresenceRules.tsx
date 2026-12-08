@@ -26,6 +26,7 @@ import type { Dashboard, HouseholdShape, NetworkSide, PresenceRule } from '../ty
 import { Section } from './Shell';
 import { Button, Check, Select, Table } from './ui/ad';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 const HOUSEHOLDS: { value: HouseholdShape | ''; label: string }[] = [
   { value: '', label: 'Any household' },
@@ -200,7 +201,7 @@ function Row({
               <option value="">Anyone</option>
               {people.map((person) => (
                 <option key={person.entity_id} value={person.entity_id}>
-                  {person.name} (signed in)
+                  {t('admin.presence.signedIn', { name: person.name })}
                 </option>
               ))}
             </Select>

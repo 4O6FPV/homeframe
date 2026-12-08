@@ -1,0 +1,6 @@
+{
+  "admin.music.remove": "Remove {name}",
+  "admin.music.playerMissing": "{id} (not found in Music Assistant)",
+  "admin.music.tvMissing": "{id} (not found)",
+  "admin.music.addRoom": "Add {name} as a room"
+}

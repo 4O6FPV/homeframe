@@ -20,11 +20,19 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve, extname } from 'node:path';
 
 const OUT_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/runtime');
+const ADMIN_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/admin');
 // NFR-2's target is 300 KB. Held tighter, at what start-up needs plus the
 // headroom it had: music mode, the kitchen's pages, the camera player, the
 // generic detail screen, the calendar sheet and its event editor load on
 // demand (issue 75).
 const BUDGET_BYTES = 292 * 1024;
+
+// The admin's whole JS and CSS, gzipped: loaded at once by a browser on a
+// laptop, so there is no start-up split, but it is held anyway so a heavy
+// dependency or an unbounded catalog cannot arrive unseen (issue 192). Set a
+// little above its size when the budget was added (586 KB gzipped, December
+// 2026); raise it in the change that needs more, with the reason.
+const ADMIN_BUDGET_BYTES = 600 * 1024;
 
 // Substrings that must never appear in the runtime bundle. If one does, a
 // builder-only dependency has leaked across the §13.1 boundary.
@@ -132,10 +140,38 @@ if (total > BUDGET_BYTES) {
   failures.push(`Runtime bundle is ${kb(total)} gzipped, over the ${kb(BUDGET_BYTES)} budget`);
 }
 
+// The admin's bundle (issue 192). Built by `npm run build:admin`; the budget
+// needs it, so a missing build fails rather than skips (the deploy builds both).
+let adminTotal = 0;
+let adminFiles = [];
+try {
+  adminFiles = walk(ADMIN_DIR).filter((f) => ['.js', '.css'].includes(extname(f)));
+} catch {
+  adminFiles = [];
+}
+if (adminFiles.length === 0) {
+  failures.push(`No admin build at ${ADMIN_DIR}: run \`npm run build:admin\` before this check`);
+} else {
+  console.log('Admin bundle (issue 192)');
+  console.log('─'.repeat(58));
+  for (const file of adminFiles) {
+    const gz = gzipSync(readFileSync(file)).length;
+    adminTotal += gz;
+    console.log(`  ${file.replace(ADMIN_DIR + '/', '').padEnd(34)} ${''.padStart(9)}   ${kb(gz).padStart(9)} gz`);
+  }
+  console.log('─'.repeat(58));
+  console.log(`  ${'TOTAL (gzip)'.padEnd(34)} ${''.padStart(9)}   ${kb(adminTotal).padStart(9)}`);
+  console.log(`  ${'BUDGET'.padEnd(34)} ${''.padStart(9)}   ${kb(ADMIN_BUDGET_BYTES).padStart(9)}\n`);
+  if (adminTotal > ADMIN_BUDGET_BYTES) {
+    failures.push(`Admin bundle is ${kb(adminTotal)} gzipped, over the ${kb(ADMIN_BUDGET_BYTES)} budget`);
+  }
+}
+
 if (failures.length) {
   console.error('BUNDLE BUDGET FAILED');
   for (const failure of failures) console.error(`  ✗ ${failure}`);
   process.exit(1);
 }
 
-console.log(`✓ Runtime bundle within budget (${((total / BUDGET_BYTES) * 100).toFixed(1)}% used)\n`);
+console.log(`✓ Runtime bundle within budget (${((total / BUDGET_BYTES) * 100).toFixed(1)}% used)`);
+console.log(`✓ Admin bundle within budget (${((adminTotal / ADMIN_BUDGET_BYTES) * 100).toFixed(1)}% used)\n`);

@@ -71,14 +71,14 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
   const waiting = Boolean(android.camera_error?.startsWith('waiting:'));
   return (
     <ul className="m-0 flex list-none flex-wrap gap-xs p-0 text-xs" aria-label="Tablet">
-      <li className="hda-chip">Battery {typeof android.battery === 'number' ? `${android.battery}%` : 'unknown'}</li>
+      <li className="hda-chip">{t('admin.screen.batteryLevel', { level: typeof android.battery === 'number' ? `${android.battery}%` : t('admin.screen.unknownValue') })}</li>
       <li className="hda-chip">{android.plugged === true ? 'Plugged in' : android.plugged === false ? 'On battery' : 'Charger unknown'}</li>
       <li className={`hda-chip ${hot ? 'hda-chip--warn' : ''}`}>
         {typeof android.battery_temp_c === 'number' ? formatTemperature(android.battery_temp_c, { digits: 1 }) : 'Temperature unknown'}
       </li>
-      <li className={`hda-chip ${worn ? 'hda-chip--warn' : ''}`}>Health {android.battery_health ?? 'unknown'}</li>
+      <li className={`hda-chip ${worn ? 'hda-chip--warn' : ''}`}>{t('admin.screen.batteryHealth', { health: android.battery_health ?? t('admin.screen.unknownValue') })}</li>
       <li className="hda-chip">{android.lockdown ? LOCKDOWN[android.lockdown] ?? android.lockdown : 'Lockdown unknown'}</li>
-      <li className="hda-chip">App {panel.health?.agent_version ?? 'unknown'}</li>
+      <li className="hda-chip">{t('admin.screen.appVersion', { version: panel.health?.agent_version ?? t('admin.screen.unknownValue') })}</li>
       {(panel.camera_stream?.enabled || typeof android.camera_streaming === 'boolean') && (
         <li className={`hda-chip ${panel.camera_stream?.enabled && !android.camera_streaming && !waiting ? 'hda-chip--warn' : ''}`}>
           {android.camera_streaming
@@ -942,6 +942,11 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
             Safe mode
           </span>
         )}
+        {panel.health?.compositor_fallback && (
+          <span className="hda-chip hda-chip--warn" title={t('admin.health.compositor.fallback.hint')}>
+            {t('admin.health.compositor.fallback')}
+          </span>
+        )}
         <span className="flex-1" />
         {panel.health?.safe_mode && (
           <Button
@@ -1131,7 +1136,7 @@ export function PanelConsole({ panel, onClose }: { panel: PanelInfo; onClose: ()
         <section tabIndex={0} className="max-h-105 overflow-auto [&_ol]:m-0 [&_ol]:grid [&_ol]:list-none [&_ol]:gap-1 [&_ol]:p-0 [&_ol]:text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums" aria-label="History">
           <h4 className="mt-0 mb-xs">History</h4>
           {eventsError ? (
-            <p className="hda-empty text-alert" data-nothing-to-do="">Could not read the history: {eventsError}</p>
+            <p className="hda-empty text-alert" data-nothing-to-do="">{t('admin.screen.historyFailed', { error: eventsError })}</p>
           ) : events === null ? (
             <p className="hda-empty" data-nothing-to-do="">Loading…</p>
           ) : events.length === 0 ? (

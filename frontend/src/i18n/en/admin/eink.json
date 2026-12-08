@@ -4,5 +4,7 @@
   "admin.eink.language.label": "Language on this display",
   "admin.eink.language.hint": "Its words, dates and numbers, from its next wake.",
   "admin.eink.preview.language.label": "Language",
-  "admin.eink.preview.language.hint": "As a display given this language would draw it: its words, dates and weather units."
+  "admin.eink.preview.language.hint": "As a display given this language would draw it: its words, dates and weather units.",
+  "admin.eink.waitingCode": "Waiting — code {code}",
+  "admin.eink.lastSeen": "Last seen {time}"
 }

@@ -215,7 +215,7 @@ export function FoundOnNetwork({ onSetUp, waiting = [] }: {
                     <td>
                       <div className="hda-table__actions">
                         {device.known ? (
-                          <Chip tone="ok">Set up: <bdi>{device.known.name}</bdi></Chip>
+                          <Chip tone="ok">{t('admin.found.setUp', { name: device.known.name })}</Chip>
                         ) : prefill ? (
                           <Button size="sm" onClick={() => onSetUp(prefill)}>{prefill.flow === 'kiosk' ? t('admin.found.kioskSatellite.action') : ACTION_WORDS[prefill.flow]}</Button>
                         ) : (

@@ -609,14 +609,14 @@ export function SetupGuide() {
         </ol>
       </nav>
 
-      {loadError ? <Note tone="alert">Could not load your saved place, so this starts from the top. {loadError}</Note> : null}
+      {loadError ? <Note tone="alert">{t('admin.guide.loadFailed', { error: loadError })}</Note> : null}
 
       <div className="grid gap-md">
         <h3 className="hda-h3 focus-visible:outline-none" ref={heading} tabIndex={-1}>
           {current.label}
           {inGroup.length > 1 ? (
             <span className="hda-dim hda-small font-normal">
-              {' '}· {inGroup.indexOf(current) + 1} of {inGroup.length}
+              {' '}{t('admin.guide.position', { position: inGroup.indexOf(current) + 1, total: inGroup.length })}
             </span>
           ) : null}
         </h3>

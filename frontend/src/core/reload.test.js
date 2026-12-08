@@ -53,6 +53,27 @@ describe('the reloader', () => {
     expect(h.waits).toHaveLength(1);
   });
 
+  it('a reload a person asked for is not dropped behind a waiting automatic one', () => {
+    const h = harness({ idle: false });
+    h.reloader.schedule('bundle');
+    h.fire();
+    expect(h.reloader.schedule('refresh', { by: 'person' })).toBe(true);
+    h.fire();
+    expect(h.reloader.pending).toBe('refresh');
+    h.waits[1].fn({ overdue: false });
+    expect(h.reload).toHaveBeenCalledTimes(1);
+    // The automatic one's idle callback fires late: it must not reload again.
+    h.waits[0].fn({ overdue: false });
+    expect(h.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('an automatic reload does not replace a person-asked one, nor a second person one', () => {
+    const h = harness({ idle: false });
+    h.reloader.schedule('refresh', { by: 'person' });
+    expect(h.reloader.schedule('bundle')).toBe(false);
+    expect(h.reloader.schedule('again', { by: 'person' })).toBe(false);
+  });
+
   it('refuses a reload storm, and says so', () => {
     const h = harness();
     for (let i = 0; i < STORM_LIMIT; i += 1) {

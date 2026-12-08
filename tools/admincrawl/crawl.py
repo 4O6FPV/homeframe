@@ -5,9 +5,11 @@ widths, light and dark, checked against the plan's craft rules.
 
 `state` is the house the runner set up (tools/admincrawl/house.py): `fresh`
 (an account and nothing else), `seeded` (Home Assistant, a board, three
-screens), `seeded-rtl` (the seeded house speaking Arabic: the same routes and
-gates with the page right to left, every route checked for `dir="rtl"` on the
-document and for anything pushed off the page, and `rtl-*.png` screenshots) or `firstrun` (a newcomer: Home Assistant with a realistic house, no
+screens), `seeded-rtl` (the seeded house speaking Arabic, the admin's own Arabic
+words: a few key pages at the desk and the phone, each checked for `dir="rtl"`
+on the document, for anything pushed off the page, and for text that reads in
+the wrong order (a sentence the page says in pieces around a value, English
+whose number or full stop would move), and `rtl-*.png` screenshots) or `firstrun` (a newcomer: Home Assistant with a realistic house, no
 screens, the guide at "What do you have?"; its routes are the guide's steps,
 and its gates walk the first ten minutes: the checklist, a room's starter
 board, and a screen paired into a room). Run against http://127.0.0.1:8080 (scripts/admin-crawl.sh). The
@@ -108,6 +110,12 @@ SOLO_ROUTES = [
 RTL_SHOTS = {"/home": "home", "/design/look": "design-look", "/design": "boards", "/screens": "screens"}
 #: The states crawled right to left (house.py `rtl` sets the house's language to Arabic).
 RTL_STATES = {"seeded-rtl"}
+#: What the right-to-left crawl opens, in the admin's real Arabic: a few pages that
+#: between them hold the shell, a list, a form, a board editor's list and the
+#: language picker, and only at the desk and the phone (its run time stays small:
+#: the seeded crawl already covers every route and every view).
+RTL_ROUTES = ["/home", "/screens", "/design", "/design/look", "/people", "/household/brief", "/settings/sources"]
+RTL_VIEWS = [(1440, 900, "light"), (390, 844, "light")]
 SOLO_SHOTS = {"/settings/guide@ha", "/settings/guide@sources", "/home", "/features", "/settings/sources"}
 FIRSTRUN_SHOTS = {"/settings/guide@have", "/settings/guide@screen", "/settings/guide@done", "/home", "/rooms"}
 
@@ -235,6 +243,50 @@ RTL_JS = r"""
     const cls = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter((c) => c.startsWith('hda-')).slice(0, 2) : [];
     const side = r.left < -1 ? 'start' : 'end';
     out.push(['rtl-off-page', `${el.tagName.toLowerCase()}${cls.map((c) => '.' + c).join('')} past the ${side} edge`]);
+  }
+  return out;
+}
+"""
+
+# Runs in the page, right to left only. Text that reads in the wrong order:
+#
+# - `rtl-split-sentence`: an element whose sentence is said in pieces around a
+#   value (two or more text pieces with words in one element), so
+#   the translator cannot order them and the bidi algorithm puts the pieces
+#   where the language does not. A sentence is one translated message with a
+#   placeholder (`t('key', { name })`).
+# - `rtl-english-edge`: English with no Arabic in it that starts or ends with a
+#   number, a sign or a full stop and carries no direction marks: on a right to
+#   left line its number or its full stop lands at the wrong end. (An isolated
+#   one, a name a person typed, a token and code are fine.)
+RTL_TEXT_JS = r"""
+() => {
+  const out = [];
+  const SKIP = 'script,style,textarea,title,noscript,code,pre,kbd,samp,svg,bdi,[dir=auto],[dir=ltr],[contenteditable]:not([contenteditable="false"]),[data-advanced],[data-diagnostics],.dev';
+  const ARABIC = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
+  const LATIN = /[A-Za-z]/;
+  const MARKS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+  const shown = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const words = (text) => /[\p{L}]{2,}/u.test(text);
+  const clip = (text) => text.replace(/\s+/g, ' ').trim().slice(0, 40);
+  for (const el of document.body.querySelectorAll('*')) {
+    if (el.closest(SKIP) || !shown(el)) continue;
+    const kids = [...el.childNodes];
+    const pieces = kids.filter((n) => n.nodeType === 3 && n.nodeValue.trim());
+    // Words in two or more pieces of text: "Pick a board for ", "Kitchen", " to see it here."
+    const wordy = pieces.filter((n) => words(n.nodeValue));
+    const split = wordy.length >= 2;
+    if (split) {
+      const text = pieces.map((n) => n.nodeValue).join('|');
+      if (ARABIC.test(text) || LATIN.test(text)) out.push(['rtl-split-sentence', `${el.tagName.toLowerCase()} "${clip(text)}"`]);
+      continue;
+    }
+    if (pieces.length === 1 && kids.length === 1) {
+      const text = pieces[0].nodeValue.trim();
+      if (!LATIN.test(text) || ARABIC.test(text) || MARKS.test(text)) continue;
+      if (!/^[^A-Za-z]|[^A-Za-z]$/.test(text)) continue;
+      out.push(['rtl-english-edge', `${el.tagName.toLowerCase()} "${clip(text)}"`]);
+    }
   }
   return out;
 }
@@ -824,8 +876,9 @@ def main() -> int:
     routes = {"firstrun": FIRSTRUN_ROUTES, "firstrun-solo": SOLO_ROUTES}.get(state, ROUTES)
     shots = {"firstrun": FIRSTRUN_SHOTS, "firstrun-solo": SOLO_SHOTS}.get(state, SHOTS)
     rtl = state in RTL_STATES
+    views = VIEWS
     if rtl:
-        shots = set(RTL_SHOTS)
+        routes, shots, views = RTL_ROUTES, set(RTL_SHOTS), RTL_VIEWS
     seen: set[str] = set()
     page_errors: list[str] = []
     gate_failures: list[str] = []
@@ -834,7 +887,7 @@ def main() -> int:
         gate_failures.append("a11y: axe-core not found (UIQA_AXE, /axe/axe.min.js or frontend/node_modules)")
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for width, height, scheme in VIEWS:
+        for width, height, scheme in views:
             # axe-core goes in over DevTools (page.evaluate), which the page's CSP
             # does not govern: the admin is crawled under the CSP it ships with.
             ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
@@ -843,27 +896,28 @@ def main() -> int:
             login(page)
             page.on("pageerror", lambda e, w=width: page_errors.append(f"{w}: {e}"))
             for route in routes:
-                # Right to left: the house speaks Arabic (its screens mirror), and
-                # the admin, which has no Arabic words yet and so stays in English
-                # left to right for a person, is crawled mirrored through the
-                # right-to-left pseudo-locale (its English, laid out right to left).
-                open_route(page, route, "?locale=ar-XB" if rtl else "")
+                # Right to left: the house speaks Arabic, so the admin shows its own
+                # Arabic words (English where it has none yet) and mirrors.
+                open_route(page, route)
                 for rule, detail in page.evaluate(CHECKS_JS, width < 768):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
                 if rtl:
-                    # A gate: the pseudo-locale lays every page out right to left.
                     direction = page.evaluate("[document.documentElement.dir, document.documentElement.lang]")
-                    if direction[0] != "rtl":
-                        gate_failures.append(f"rtl: {route} at {width} is dir={direction[0]!r} lang={direction[1]!r}, not right to left")
-                    for rule, detail in page.evaluate(RTL_JS):
+                    if direction[0] != "rtl" or not direction[1].startswith("ar"):
+                        gate_failures.append(f"rtl: {route} at {width} is dir={direction[0]!r} lang={direction[1]!r}, not Arabic right to left")
+                    for rule, detail in page.evaluate(RTL_JS) + page.evaluate(RTL_TEXT_JS):
                         seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
+                    if route in shots and width in (1440, 390):
+                        shot = f"rtl-{RTL_SHOTS[route]}"
+                        page.screenshot(path=str(out / f"{shot}-{width}-{scheme}.png"), full_page=True)
+                    continue
                 # Every view runs axe (contrast differs light and dark); the desk
                 # walks the keyboard too (a keyboard is a desk's).
                 for rule, detail in a11y_findings(page, axe, keyboard=width == 1440):
                     seen.add(f"{state}|{rule}|{route}|{normalise(detail)}")
                 if route in shots and width in (1440, 390):
                     name = route.strip("/").replace("/", "-").replace("@", "-")
-                    shot = f"rtl-{RTL_SHOTS[route]}" if rtl else f"{state}-{name}"
+                    shot = f"{state}-{name}"
                     page.screenshot(path=str(out / f"{shot}-{width}-{scheme}.png"), full_page=True)
                 if route == "/features" and width == 1440:
                     # The help sheet, opened from a feature's "What it needs".
@@ -876,7 +930,7 @@ def main() -> int:
                             page.wait_for_timeout(600)
                             page.screenshot(path=str(out / f"{state}-help-sheet-{width}-{scheme}.png"))
                             page.keyboard.press("Escape")
-            if (width, scheme) == (1440, "light"):
+            if (width, scheme) == (1440, "light") and not rtl:
                 gate_failures += gates(page, state)
             ctx.close()
         gate_failures += screen_states(browser, state, out, seen)
@@ -891,7 +945,7 @@ def main() -> int:
         BASELINE.write_text(json.dumps(sorted((baseline - mine) | seen), indent=1) + "\n")
         print(f"admincrawl: baseline rewritten for {state}: {len(seen)} known")
         new = []
-    print(f"admincrawl {state}: {len(routes)} routes x {len(VIEWS)} views; "
+    print(f"admincrawl {state}: {len(routes)} routes x {len(views)} views; "
           f"{len(seen)} ratchet findings ({len(new)} new, {len(gone)} fixed)")
     for key in gone:
         print(f"  fixed (shrink the baseline): {key}")

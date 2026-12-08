@@ -22,6 +22,7 @@ import { HouseholdInbox } from './HouseholdInbox';
 import { Chip, EmptyState, Status, StatusWord } from './ui/ad';
 import { Section } from './Shell';
 import { IntegrationsBanner } from './IntegrationsBanner';
+import { t } from '../../src/core/i18n.js';
 
 type Tone = 'alert' | 'warn' | 'idle';
 
@@ -228,7 +229,7 @@ export function Home() {
         <p className="hda-home-status__facts">
           {counts.total > 0 ? (
             <StatusWord tone={counts.attention ? 'warn' : 'ok'}>
-              {counts.working} of {counts.total} screen{counts.total === 1 ? '' : 's'} working
+              {t('admin.home.screensWorking', { working: counts.working, total: counts.total })}
             </StatusWord>
           ) : null}
           {house.ha.configured ? (

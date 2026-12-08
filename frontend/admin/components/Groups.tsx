@@ -29,6 +29,7 @@ import { Section } from './Shell';
 import { EntityPicker } from './EntityPicker';
 import { confirmDialog } from './ui/confirm';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error'; message: string } | null;
 
@@ -86,7 +87,7 @@ function GroupRow({
             <Chip key={member} mono tone="plain"><bdi>{memberLabel(member)}</bdi></Chip>
           ))}
           {group.members.length > 4 && (
-            <span className="hda-dim hda-small">+{group.members.length - 4} more</span>
+            <span className="hda-dim hda-small">{t('admin.groups.more', { count: group.members.length - 4 })}</span>
           )}
       </>}
       actions={<>
@@ -154,7 +155,7 @@ function GroupRow({
           <div className="hda-fields hda-fields--pair">
             <Field label="Acts as" hint="What one card for this group controls. Automatic follows the members; pick one for a mixed group.">
               <Select value={group.domain ?? ''} onChange={(event) => void patch({ domain: event.target.value || null })}>
-                <option value="">Automatic{group.resolved_domain && !group.domain ? ` (${group.resolved_domain})` : ''}</option>
+                <option value="">{group.resolved_domain && !group.domain ? t('admin.groups.automaticAs', { domain: group.resolved_domain }) : t('admin.groups.automatic')}</option>
                 {ACTS_AS.map((domain) => <option key={domain} value={domain}>{domain.replace('_', ' ')}</option>)}
               </Select>
             </Field>

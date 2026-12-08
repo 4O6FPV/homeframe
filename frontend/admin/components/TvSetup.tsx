@@ -27,6 +27,7 @@ import { Section } from './Shell';
 import { GuideStep, On } from './guide/GuideStep';
 import { useAction } from './action';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
 
 export type Device = 'shield' | 'google';
 
@@ -177,7 +178,7 @@ export function CheckMessage({ check, device }: { check: CheckState; device: Dev
     case 'timeout':
       return <Note tone="alert">The TV did not answer for a few minutes. Check it is on and the steps before this one, then try again.</Note>;
     case 'error':
-      return <Note tone="alert">{plainError(check.message)} Still trying…</Note>;
+      return <Note tone="alert">{t('admin.tvSetup.errorTrying', { message: plainError(check.message) })}</Note>;
   }
 }
 
@@ -430,7 +431,7 @@ function RoomStep({ number, onCreated }: { number: number; onCreated: (made: { i
           <Field label="Start from" hint="Another TV’s layout, apps, cameras and calendars. The room’s own lights and speaker come from Home Assistant either way.">
             <Select value={copyFrom} onChange={(event) => setCopyFrom(event.target.value)}>
               <option value="">What Home Assistant and Frigate have</option>
-              {others.map((other) => <option key={other.id} value={other.id}>A copy of {other.name}</option>)}
+              {others.map((other) => <option key={other.id} value={other.id}>{t('admin.tvSetup.copyOf', { name: other.name })}</option>)}
             </Select>
           </Field>
         )}
@@ -718,7 +719,7 @@ function DoneStep({ number, id, name, onClose }: { number: number; id: string; n
           <Note tone="alert">The TV has not checked in yet. Make sure it is on and showing Homeframe, then check again.</Note>
           <div><Button onClick={() => setRound((value) => value + 1)}>Check again</Button></div>
         </>
-      ) : <Note>Waiting for {name || 'the TV'}…</Note>}
+      ) : <Note>{t('admin.tvSetup.waitingFor', { name: name || t('admin.tvSetup.theTv') })}</Note>}
     </Step>
   );
 }

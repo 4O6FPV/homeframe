@@ -295,6 +295,21 @@ class FailFastAndPreflightTests(unittest.TestCase):
         self.assertIn('LOGDIR="$STATE/logs/$SHA-preflight"', self.script)
         self.assertIn(".preflight", self.script)
 
+    def test_fast_leaves_the_browser_steps_to_the_batch(self) -> None:
+        start = self.script.index('if [ "$FAST" -eq 1 ]; then\n    echo "ci.sh: --fast')
+        block = self.script[start:self.script.index("\n  fi\n", start)]
+        for off in ("CI_UIQA_MODE=none", "CI_ADMIN_CRAWL=0", "CI_DEMO_SITE=0", "CI_DEB13=0",
+                    'CI_DEMO_DRIFT=""', 'CI_OUTAGE=""'):
+            self.assertIn(off, block)
+        # The unit suites and the budget stay: they are the branch's check.
+        for kept in ("CI_FE_MODE", "CI_BACKEND_MODE", "CI_BUNDLE_BUDGET", "CI_TOOLS_SUITES"):
+            self.assertNotIn(kept, block)
+
+    def test_fast_is_never_a_deploy_gate_record(self) -> None:
+        self.assertIn('os.environ["FAST"] != "1"', self.script)
+        self.assertIn('LOGDIR="$STATE/logs/$SHA-fast"', self.script)
+        self.assertIn("echo .fast", self.script)
+
     @unittest.skipUnless((REPO / ".git").exists(), "needs a git checkout (a runner lane is a copy of the tree)")
     def test_plan_previews_a_preflight(self) -> None:
         out = subprocess.run(["bash", str(REPO / "scripts/ci.sh"), "--preflight", "--plan", "--base", "HEAD"],

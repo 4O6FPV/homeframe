@@ -30,6 +30,10 @@ vi.mock('../../api', async (importOriginal) => {
 vi.mock('../ui/confirm', () => ({ confirmDialog: mocks.confirmDialog }));
 
 import { ThemeEditor } from './ThemeEditor';
+import { registerCatalog } from '../../../src/core/i18n.js';
+import adminWords from '../../../src/i18n/en/admin';
+
+registerCatalog('en', adminWords);
 
 const BOARDS = [
   { id: 'kitchen', name: 'Kitchen board', profile_id: 'pi', type: 'panel', version: 1, updated_at: '', published: true, widget_count: 3, kind: 'window' as const },

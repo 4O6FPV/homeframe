@@ -58,10 +58,11 @@ demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captur
   models, the panels and alerts the screens are sent, the demo house, the capture
   itself). Minutes, so not for every backend edit; `--full` always runs it.
 bundle budget (frontend/scripts/check-bundle-budget.mjs): the screens' start-up
-  bundle against its budget, and no framework in it, as the deploy's Docker build
-  checks it, when what goes into the runtime bundle changes (BUNDLE: frontend/src,
-  frontend/runtime, the vite config and what it loads, the lockfile). It reuses
-  the runtime build of this run's admin crawl or demo drift when one ran.
+  bundle against its budget, and no framework in it, and the admin's bundle against
+  its own, as the deploy's Docker build checks it, when what goes into either
+  bundle changes (BUNDLE: frontend/src, frontend/runtime, frontend/admin, the vite
+  configs and what they load, the lockfile). It reuses the builds of this run's
+  admin crawl or demo drift when one ran.
 check-private, us-spelling (changed files), set-owner's list of the files with a
   publish-time placeholder (`scripts/set-owner.sh --check-listed`): always.
 
@@ -188,11 +189,12 @@ DEMO_DRIFT = (
 )
 
 
-# What goes into the screens' runtime bundle (vite.config.js): a change runs the
+# What goes into the screens' runtime bundle (vite.config.js) or the admin's
+# (vite.admin.config.js, frontend/admin): a change runs the
 # deploy's bundle budget check (frontend/scripts/check-bundle-budget.mjs), which
 # failed a deploy when it ran only in the Docker build (issue 76).
 BUNDLE_FILES = (
-    "frontend/vite.config.js", "frontend/package.json", "frontend/package-lock.json",
+    "frontend/vite.config.js", "frontend/vite.admin.config.js", "frontend/package.json", "frontend/package-lock.json",
     "frontend/scripts/check-bundle-budget.mjs", "frontend/scripts/legacy-css.mjs",
     "frontend/tools/i18n-languages.js",
 )
@@ -201,7 +203,7 @@ BUNDLE_FILES = (
 def is_bundle_trigger(path: str) -> bool:
     if path in BUNDLE_FILES:
         return True
-    if not path.startswith(("frontend/src/", "frontend/runtime/")) or path.endswith(".md"):
+    if not path.startswith(("frontend/src/", "frontend/runtime/", "frontend/admin/")) or path.endswith(".md"):
         return False
     if ".test." in path or "/__snapshots__/" in path:
         return False

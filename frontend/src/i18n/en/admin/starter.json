@@ -42,5 +42,8 @@
   "admin.starter.pair.label": "What the screen will show",
   "admin.starter.pair.choice": "Board for {room}",
   "admin.starter.shared": "This board is in use already. Change it under Rooms → Tiles & scenes.",
-  "admin.starter.note.room_empty": "Home Assistant has nothing in this room yet. Put its lights and devices in this area in Home Assistant (Settings → Areas, labels & zones), then open Rooms → Starter board again."
+  "admin.starter.note.room_empty": "Home Assistant has nothing in this room yet. Put its lights and devices in this area in Home Assistant (Settings → Areas, labels & zones), then open Rooms → Starter board again.",
+  "admin.starter.floor": "Floor {floor}",
+  "admin.starter.wears": "Wears {theme}",
+  "admin.starter.pickBoard": "Pick a board for {name} to see it here."
 }

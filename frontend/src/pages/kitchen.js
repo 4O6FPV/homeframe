@@ -20,7 +20,9 @@ import { createTile } from '../widgets/base.js';
 import { lazyPart } from '../core/lazy.js';
 import { ownsPage } from './music/model.js';
 
-export const kitchen = lazyPart('kitchen', () => import('./kitchen-pages.js'));
+export const kitchen = lazyPart('kitchen', () => import('./kitchen-pages.js')
+  // The Meals page's words with it, in this screen's language.
+  .then(async (module) => { await module.mealsWords(); return module; }));
 
 export const RECIPES_WIDGET = {
   type: 'recipes',

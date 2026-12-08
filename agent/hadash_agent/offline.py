@@ -43,6 +43,12 @@ DATA_PREFIX = "window.__hfOffline = "
 #: The fields of an alarm entry the page reads; anything else the server adds
 #: later is left out rather than carried blind into a script.
 _ENTRY_KEYS = ("id", "at", "label", "rise_seconds", "volume", "snooze_minutes")
+#: The fields of an alarm's rule the page reads (#187).
+_RULE_KEYS = ("id", "enabled", "time", "days", "once_at", "skip_at", "sound", "sounds",
+              "rise_seconds", "volume", "snooze_minutes")
+#: How stale the time the page counts the server's list from may get while the
+#: block does not change: a write an hour, not one every report.
+BLOCK_STAMP_MAX_AGE_S = 3600
 #: The page is small and the block covers 48 hours; a runaway block is cut.
 MAX_UPCOMING = 50
 
@@ -77,11 +83,44 @@ def clean_alarms(block: Any) -> dict[str, Any]:
     upcoming.sort(key=lambda e: (e["at"], e["id"]))
     ringing = [str(r) for r in block.get("ringing") or [] if isinstance(r, (str, int))]
     revision = block.get("revision")
-    return {
+    cleaned: dict[str, Any] = {
         "revision": revision if isinstance(revision, int) else 0,
         "upcoming": upcoming[:MAX_UPCOMING],
         "ringing": ringing[:MAX_UPCOMING],
     }
+    rules = _clean_rules(block.get("rules"))
+    covered = block.get("covered_ms")
+    zone = block.get("zone")
+    if rules and isinstance(covered, int) and not isinstance(covered, bool) and covered > 0:
+        # Each alarm's rule, the house's zone and how far `upcoming` reaches:
+        # the page rings from the rules past that, however long the server is
+        # away (#187). An older server sends none and the page keeps to 48 hours.
+        cleaned["rules"] = rules
+        cleaned["covered_ms"] = covered
+        if isinstance(zone, str) and zone:
+            cleaned["zone"] = zone[:64]
+    return cleaned
+
+
+def _clean_rules(value: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for rule in value if isinstance(value, list) else []:
+        if not isinstance(rule, dict) or not isinstance(rule.get("id"), str):
+            continue
+        kept = {k: rule[k] for k in _RULE_KEYS if rule.get(k) is not None}
+        kept["enabled"] = rule.get("enabled") is True
+        if isinstance(rule.get("label"), str):
+            kept["label"] = rule["label"][:80]
+        if not isinstance(kept.get("days"), list):
+            kept.pop("days", None)
+        else:
+            kept["days"] = [d for d in kept["days"] if isinstance(d, int) and 0 <= d <= 6]
+        if not isinstance(kept.get("sounds"), list):
+            kept.pop("sounds", None)
+        else:
+            kept["sounds"] = [str(s)[:64] for s in kept["sounds"]][:16]
+        out.append(kept)
+    return out[:MAX_UPCOMING]
 
 
 class OfflinePage:
@@ -178,6 +217,15 @@ class OfflinePage:
                 # the page rings what was ringing for what is left of its
                 # half hour, and not a moment past it after a long outage.
                 state["ringingSince"] = int(self._clock() * 1000)
+            if cleaned.get("rules"):
+                # When the server's list was last taken, to within an hour: the
+                # page counts how far it reaches from here.
+                now_ms = int(self._clock() * 1000)
+                held = state.get("alarms") or {}
+                stamp = held.get("blockAt")
+                same = {k: v for k, v in held.items() if k != "blockAt"} == cleaned
+                fresh = isinstance(stamp, int) and now_ms - stamp < BLOCK_STAMP_MAX_AGE_S * 1000
+                cleaned["blockAt"] = stamp if same and fresh else now_ms
             state["alarms"] = cleaned
         state.setdefault("alarms", clean_alarms(None))
         # The page's 12/24-hour choice: not served yet, so the browser's

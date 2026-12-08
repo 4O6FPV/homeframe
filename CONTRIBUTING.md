@@ -70,8 +70,8 @@ npx vitest run                          # unit tests
 npx tsc --noEmit                        # types
 npm run lint                            # eslint
 npm run build:runtime                   # the screen runtime
-node scripts/check-bundle-budget.mjs    # the runtime must stay small
 npm run build:admin                     # the admin
+node scripts/check-bundle-budget.mjs    # the runtime and the admin must stay small
 ```
 
 The builds write into `backend/homeframe/web/`, where a local server picks them

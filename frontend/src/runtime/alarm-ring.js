@@ -253,7 +253,9 @@ export function createAlarmRing({
     const served = ringingOn(panelId, state, clock());
     const own = localRings(panelId, state, clock(), new Map([...resumed].map(([id, entry]) => [id, entry.since]))).filter((ring) => !served.some((r) => r.alarm_id === ring.alarm_id));
     return [...served, ...own]
-      .filter((ring) => !answered.has(ring.alarm_id) && !native.has(ring.alarm_id));
+      // An answer holds for the occurrence it was given to: a screen that rings
+      // from the rules for days (#187) must ring tomorrow's, not stay hushed.
+      .filter((ring) => (!answered.has(ring.alarm_id) || (ring.local && ring.occurrence_at > (answered.get(ring.alarm_id).occurrence || Infinity))) && !native.has(ring.alarm_id));
   }
 
   /**
@@ -324,7 +326,7 @@ export function createAlarmRing({
   async function answer(ring, action) {
     const state = getAlarms();
     const id = ring.alarm_id;
-    answered.set(id, { revision: state.revision, now: state.now, until: 0 });
+    answered.set(id, { revision: state.revision, now: state.now, until: 0, occurrence: ring.local ? Number(ring.occurrence_at) : 0 });
     resumed.delete(id);
     if (unsent.delete(id)) keep();
     // Silent and gone at once: the round trip is not something to lie awake through.
@@ -475,8 +477,8 @@ export function createAlarmRing({
   const unkeepLast = onAlarms((state) => {
     if (!storage || !lastKey) return;
     try {
-      const { alarms, upcoming, ringing, revision, now } = state;
-      storage.setItem(lastKey, JSON.stringify({ body: { alarms, upcoming, ringing, revision, now }, skew: alarmSkew(), saved: clock() }));
+      const { alarms, upcoming, ringing, revision, now, zone, covered_ms: coveredMs } = state;
+      storage.setItem(lastKey, JSON.stringify({ body: { alarms, upcoming, ringing, revision, now, zone, covered_ms: coveredMs }, skew: alarmSkew(), saved: clock() }));
     } catch {
       // Quota or a refusing store: the page still rings for as long as it lives.
     }

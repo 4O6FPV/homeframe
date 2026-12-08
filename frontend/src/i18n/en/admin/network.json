@@ -1,0 +1,4 @@
+{
+  "admin.network.haAddress": "Home Assistant: {url}.",
+  "admin.network.haNotConnected": "not connected yet (Connections)"
+}

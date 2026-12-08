@@ -113,7 +113,7 @@ function ProfileForm({ initial, albums, albumsError, onSave, saveLabel, onCancel
       <div className="hda-fields hda-fields--pair">
         <Field label="Start after">
           <Select value={String(draft.start_after_minutes)} onChange={(e) => set({ start_after_minutes: Number(e.target.value) })}>
-            {START_AFTER.map((n) => <option key={n} value={n}>{minutes(n)} without a touch</option>)}
+            {START_AFTER.map((n) => <option key={n} value={n}>{t('admin.screensaver.afterIdle', { time: minutes(n) })}</option>)}
           </Select>
         </Field>
         <Field label="Change the photo every">

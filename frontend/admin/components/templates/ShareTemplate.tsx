@@ -95,7 +95,7 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-lg">
       <div>{back}</div>
       <div className="grid gap-2xs">
-        <h2 className="m-0 text-lg font-[650]">Share “<bdi>{result.document.name}</bdi>”</h2>
+        <h2 className="m-0 text-lg font-[650]">{t('admin.share.title', { name: result.document.name })}</h2>
         {kind === 'theme' ? (
           <p className="m-0 max-w-[65ch] text-sm text-ink-2">{t('admin.share.theme.hint')}</p>
         ) : (
@@ -150,7 +150,7 @@ export function ShareTemplate({ kind, id, go }: { kind: ShareKind; id: string; g
 
       <div className="flex flex-wrap items-center gap-sm">
         <Button variant="primary" className="hda-btn--wrap" state={busy ? 'loading' : 'idle'} findable disabled={busy || !name.trim()} onClick={() => void download()}>
-          Download <bdi>{result.file_name}</bdi>
+          {t('admin.share.download', { file: result.file_name })}
         </Button>
         <Button disabled={busy || !name.trim() || !license} onClick={() => void forGallery()}>{t('admin.share.gallery.button')}</Button>
       </div>

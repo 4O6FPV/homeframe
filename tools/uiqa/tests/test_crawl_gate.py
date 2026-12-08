@@ -341,16 +341,24 @@ class Invariants(unittest.TestCase):
         # the tiles, the top row and the card are judged, in every set.
         self.assertEqual((gate.PROFILES["panel5"]["w"], gate.PROFILES["panel5"]["h"], gate.PROFILES["panel5"]["dpr"]), (800, 480, 1))
         for name in ("fast", "full", "edge", "rtl", "large"):
-            self.assertIn("panel5", gate.SETS[name]["boards"])
-            self.assertEqual(gate.SETS[name]["variants"]["panel5"], gate.PANEL5)
+            for board, variants in gate.PANELS.items():
+                self.assertIn(board, gate.SETS[name]["boards"])
+                self.assertEqual(gate.SETS[name]["variants"][board], variants)
         self.assertEqual([v["name"] for v in gate.PANEL5], ["music", "music-clear", "music-paper"])
         for variant in gate.PANEL5:
             self.assertIn("music=1", variant["query"])
-            self.assertIs(variant["crawl"], False)
-            self.assertEqual(gate.variant_sequences("panel5", gate.SETS["fast"], variant), ["tiles-reach"])
+        for variants in gate.PANELS.values():
+            for variant in variants:
+                self.assertIs(variant["crawl"], False)
+                self.assertEqual(gate.variant_sequences("panel5", gate.SETS["fast"], variant), ["tiles-reach"])
+        # #208: the same panel upright, under a theme of each layout, and with the bedside face.
+        self.assertEqual((gate.PROFILES["panel5-tall"]["w"], gate.PROFILES["panel5-tall"]["h"]), (480, 800))
+        self.assertEqual([v["name"] for v in gate.PANEL5_TALL], ["plain", "clear", "mono", "linen", "paper"])
+        self.assertEqual((gate.PROFILES["panel5-bedside"]["w"], gate.PROFILES["panel5-bedside"]["h"]), (800, 480))
+        self.assertEqual((gate.PROFILES["panel5-crowd"]["w"], gate.PROFILES["panel5-crowd"]["h"]), (800, 480))
         _, _, expect = sequences.SEQUENCES["tiles-reach"]
         self.assertEqual(expect["where"], "board")
-        for words in ("elementFromPoint", ".hd-win__tiles > .hd-win__tile", ".hd-win__now", "not whole on the glass"):
+        for words in ("elementFromPoint", ".hd-win__tiles > .hd-win__tile", ".hd-win__now", "not whole on the glass", "hd-win__tile-value", "is cut off"):
             self.assertIn(words, expect["probe"])
         # What the probe returns is a failure, worded as it was found.
         r = {"name": "tiles-reach", "where": "board", "expect": "board", "inv": [],

@@ -165,6 +165,9 @@ export const STANDALONE_PEOPLE = [
 const on = (attributes = {}) => ({ state: 'on', attributes });
 const off = (attributes = {}) => ({ state: 'off', attributes });
 
+const PANEL_PEOPLE = [['person.jo', 'Jo', 'home'], ['person.kit', 'Kit', 'home'], ['person.lee', 'Lee', 'not_home'],
+  ['person.max', 'Max', 'home'], ['person.noa', 'Noa', 'not_home']];
+
 /* A 5-inch 800 x 480 touch panel on a Pi (#206): the kitchen's tiles under a
  * day with more lines than that glass has room for (the weather, what plays,
  * and three of the board's own), on the tier such a Pi is served. The tiles
@@ -173,12 +176,27 @@ const off = (attributes = {}) => ({ state: 'off', attributes });
 BOARDS.panel5 = {
   config: {
     ...COMMON, tiles: WALL_TILES,
+    // Seven people (#208): the top row holds as many faces as the glass has room for, and a +N.
+    people: { entities: ['person.alex', 'person.sam', ...PANEL_PEOPLE.map(([id]) => id)] },
     lines: [
       { entity: 'sensor.living_temperature', label: 'Living room' },
       { entity: 'lock.front_door', label: 'Front door', icon: 'lock' },
       { entity: 'climate.main', label: 'Heating' },
     ],
   },
+  tier: 'standard',
+};
+
+// The same panel upright, for the theme layouts' tile values at 480 px wide, and with the
+// bedside face on it (#208): judged for their tiles by the same sequence.
+// Two tiles upright: one row of two on a 480 px glass. A second row ends below the glass's foot
+// under the default look, Clear and Linen (a separate leftover, filed apart from #208).
+BOARDS['panel5-tall'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, tiles: WALL_TILES.slice(0, 2) } };
+// A kitchen's wall on that glass (`glance: full`, so six faces and a +N where there is room): the
+// top row's own width judged at 800 px (#208).
+BOARDS['panel5-crowd'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, glance: 'full' } };
+BOARDS['panel5-bedside'] = {
+  config: { ...BOARDS.panel5.config, face: 'bedside', job: 'bedside', rest: 'photo', menu_hide: ['recipes', 'meals', 'shopping', 'chores'] },
   tier: 'standard',
 };
 
@@ -211,6 +229,7 @@ export function houseStates() {
     'binary_sensor.back_gate': off({ friendly_name: 'Back gate', device_class: 'door' }),
     'person.alex': { state: 'home', attributes: { friendly_name: 'Alex' } },
     'person.sam': { state: 'not_home', attributes: { friendly_name: 'Sam' } },
+    ...Object.fromEntries(PANEL_PEOPLE.map(([id, name, state]) => [id, { state, attributes: { friendly_name: name } }])),
     'timer.kitchen': { state: 'idle', attributes: { friendly_name: 'Kitchen timer', duration: '0:05:00' } },
     'weather.home': { state: 'partlycloudy', attributes: { friendly_name: 'Home', temperature: 54 } },
     'calendar.family': off({ friendly_name: 'Family' }),

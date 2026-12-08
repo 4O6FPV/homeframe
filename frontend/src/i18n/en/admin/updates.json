@@ -79,5 +79,6 @@
   "admin.updates.apps.unknown": "Not heard from",
   "admin.updates.apps.behind": "Older than the server",
   "admin.updates.apps.current": "Up to date",
-  "admin.updates.apps.hint": "The apps come from this server: update the TVs under The TV app below, and a tablet from its own page."
+  "admin.updates.apps.hint": "The apps come from this server: update the TVs under The TV app below, and a tablet from its own page.",
+  "admin.updates.updateTo": "Update to {version}"
 }

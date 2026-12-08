@@ -12,7 +12,7 @@ things come back. This page says what each kind of screen does.
 | **The page or picture** | The last board stays up, with its last values | The last board stays up. A Pi that starts while the server is away shows its own offline page instead of the browser's error page | The last board stays up. If the page itself cannot load, the app shows its offline face | The last home screen, from its own cache | The last picture stays on the glass (e-paper needs no power to hold it) |
 | **What it says** | A quiet "Reconnecting…" after 5 seconds, "Reconnecting… · as of 2:04 PM" after 15 seconds; after 2 minutes the board dims and says "Offline since 2:04 PM" | The same as the browser; the offline page says "Reconnecting to Homeframe…" | The same as the browser; the offline face says "Reconnecting to Homeframe…" | "TV hub offline · settings may be out of date" after 15 seconds | Every picture carries its "Updated 7:40 AM" time |
 | **The clock** | Keeps time | Keeps time, on the board or the offline page | Keeps time, on the board or the offline face | Keeps time | Shows the time it was drawn |
-| **Alarms** | Ring at their time on a screen they belong to, from the last alarms the page heard (kept across a reload) | Ring on the board; the offline page rings them too | Ring natively even with the page or the server gone, for as long as the server stays away: weeks if need be (see below) | Not an alarm screen | Not an alarm screen |
+| **Alarms** | Ring at their time on a screen they belong to, from the last alarms the page heard (kept across a reload), and past two days from each alarm's rule | Ring on the board; the offline page rings them too, past two days from each alarm's rule | Ring natively even with the page or the server gone, for as long as the server stays away: weeks if need be (see below) | Not an alarm screen | Not an alarm screen |
 | **Snooze and Dismiss** | Work at once; sent to the server, with the time they were pressed, when it is back | The same | The same | — | — |
 | **Photos** | The current photo stays; new ones wait for the server | The same | The same | Photos it has shown before come from its cache | — |
 | **When the server is back** | Reconnects by itself, takes the current board and state, sends the presses it kept, and loads the new code if the server was updated | The same; the offline page goes to the board as soon as the server answers | The same; it retries at once when the network comes back | Reconnects with backoff (2 to 15 seconds) | Takes a fresh picture at its next wake |
@@ -46,8 +46,14 @@ has. Only an answer that says there are none clears them.
 
 This needs the tablet app and a server from the same release or later. With an
 older server, or an older app, the tablet keeps the next two days of rings as
-before. A wall screen in a browser and a Pi kiosk ring from the last alarms
-they heard, which also cover about two days.
+before.
+
+A wall screen in a browser and a Pi kiosk's offline page work the same way
+(#187): they ring a repeating alarm from its time and days in the house's time
+zone after the two days run out, and each morning's ring needs its own Dismiss.
+They need a server and, on a Pi, an agent from the same release or later; with
+an older one they ring from the last alarms they heard, which cover about two
+days.
 
 ## When Home Assistant is away (the server is up)
 

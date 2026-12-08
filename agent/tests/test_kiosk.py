@@ -1098,3 +1098,38 @@ def test_a_kiosk_that_keeps_dying_is_called_a_crash_loop_with_its_signal() -> No
     # Growing, and it ended cleanly each time (somebody restarting it): no.
     state["restarts"], state["shown"] = 43, "Result=success\nExecMainStatus=0\n"
     assert kiosk.crash_loop() is None
+
+
+class _PkillOkRunner(FakeRunner):
+    """systemctl is refused (the fleet's unprivileged agent); pkill works."""
+
+    def __call__(self, command, **kwargs):
+        super().__call__(command, **kwargs)
+
+        class Result:
+            returncode = 0 if command[0] == "pkill" else 1
+
+        return Result()
+
+
+def test_new_flags_on_a_young_pi_restart_only_the_browser(tmp_path) -> None:
+    """#204: a restart is a reboot on this fleet, held below ten minutes of
+    uptime, so a just-set-up Pi kept old flags until the ten-minute mark. The
+    browser is signaled instead, once per boot; the unit starts it again."""
+    kiosk, runner, _clock, request = own_mode_controller(tmp_path, uptime=lambda: 45.0)
+    kiosk._runner = runner = _PkillOkRunner()
+    assert kiosk.restart_for_flags() is True
+    assert runner.calls == [["pkill", "--oldest", "--exact", "chromium-browser"]]
+    assert not request.exists()
+    # A second change in the same boot takes the ordinary rung, floor and all.
+    runner.calls.clear()
+    assert kiosk.restart_for_flags() is False
+    assert kiosk.last_outcome == "reboot-deferred"
+    assert not any(call[0] == "pkill" for call in runner.calls)
+
+
+def test_new_flags_past_the_floor_use_the_ordinary_restart(tmp_path) -> None:
+    kiosk, runner, _clock, request = own_mode_controller(tmp_path, uptime=lambda: 3600.0)
+    kiosk.restart_for_flags()
+    assert not any(call[0] == "pkill" for call in runner.calls)
+    assert request.exists()

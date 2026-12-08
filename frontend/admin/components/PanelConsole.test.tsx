@@ -35,7 +35,7 @@ import type { PanelInfo } from '../api';
 
 const PANEL = {
   id: 'kitchen', name: 'Kitchen', dashboard_id: 'kitchen', has_token: true, kind: 'agent',
-  health: { safe_mode: true },
+  health: { safe_mode: true, compositor_fallback: true },
   browser_report: {
     screensaver: 'off', face: 'off', dashboard_id: 'kitchen', page_id: 'home', active: true,
     idle_ms: 0, viewport: { w: 1920, h: 1080, dpr: 1 }, render_errors: 0, reported_at: '',
@@ -63,6 +63,7 @@ describe('the panel console', () => {
     expect(await screen.findByAltText('What Kitchen is showing')).toBeTruthy();
     await waitFor(() => expect(screen.getByText(/directive — type reload, delivered 1/)).toBeTruthy());
     expect(screen.getByText('Safe mode')).toBeTruthy();
+    expect(screen.getByText('Runs under cage (fallback)')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Leave safe mode' })).toBeTruthy();
     expect(mocks.requestScreenshot).toHaveBeenCalledWith('kitchen');
   });

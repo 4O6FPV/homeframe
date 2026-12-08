@@ -10,6 +10,10 @@
 #   scripts/ci.sh --preflight     the cheap checks only (lint, types, secrets, check-private,
 #                                 the tools' and the targeted unit tests), in minutes: before a
 #                                 full run; never a green record for the deploy gate
+#   scripts/ci.sh --fast          a branch's check while it is worked on: everything the plan
+#                                 names except the browser steps (the crawls, the demo site and
+#                                 drift, the outage check, the Debian install), which run once on
+#                                 the merged batch; never a green record for the deploy gate
 #   scripts/ci.sh --no-reuse      diff against the base as asked, and run every step the
 #                                 plan names, whatever earlier green runs passed (CI_REUSE=0)
 #   scripts/ci.sh --check-publish [REF]   exit 0 when a --full run was green on REF's
@@ -80,6 +84,7 @@ FULL=0
 PLAN_ONLY=0
 KEEP_GOING=0
 PREFLIGHT=0
+FAST=0
 EXEC_PLAN=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -89,6 +94,7 @@ while [ $# -gt 0 ]; do
     --plan) PLAN_ONLY=1 ;;
     --keep-going) KEEP_GOING=1 ;;
     --preflight) PREFLIGHT=1 ;;
+    --fast) FAST=1 ;;
     # Internal: the runner side of a remote run (the plan comes from the client).
     --exec) shift; EXEC_PLAN="${1:?--exec needs a plan file}" ;;
     --no-reuse) CI_REUSE=0 ;;
@@ -419,6 +425,12 @@ else
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
     CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
   fi
+  # --fast: the unit suites, lint, types and budgets as planned; the browser
+  # steps wait for the merged batch's own run (docs/CI.md, "Fast").
+  if [ "$FAST" -eq 1 ]; then
+    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check or Debian install (not a deploy gate: no green record)"
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+  fi
   # Nothing for the runner (docs and scripts only, or a tree that already
   # passed): no lane taken, no lock waited for; the always-run checks run here.
   NO_WORK=0
@@ -634,8 +646,9 @@ else
   LOGDIR="$STATE/logs/$SHA"
   # A preflight keeps its own logs and record: it never clears or replaces a real run's.
   [ "$PREFLIGHT" -eq 1 ] && LOGDIR="$STATE/logs/$SHA-preflight"
+  [ "$FAST" -eq 1 ] && [ "$PREFLIGHT" -ne 1 ] && LOGDIR="$STATE/logs/$SHA-fast"
   rm -rf "$LOGDIR" 2>/dev/null \
-    || docker run --rm -v "$STATE/logs:/p" alpine rm -rf "/p/$SHA"
+    || docker run --rm -v "$STATE/logs:/p" alpine rm -rf "/p/${LOGDIR##*/}"
   mkdir -p "$LOGDIR"
   STARTED="$(date +%s)"
   STARTED_ISO="$(date -Is)"
@@ -1041,11 +1054,11 @@ demo_drift() {
   python3 tools/demo/drift.py frontend/demo/fixtures/capture.json "$out/fresh/capture.json"
 }
 
-# The screens' start-up bundle against its budget (frontend/scripts/check-bundle-budget.mjs),
+# The screens' start-up bundle and the admin's bundle against their budgets (frontend/scripts/check-bundle-budget.mjs),
 # as the deploy's Docker build checks it: a deploy failed on it when nothing else
-# ran it (issue 76). The runtime build of this run's admin crawl or demo drift
-# (both `npm run build:runtime`, into backend/homeframe/web/runtime) is reused;
-# else the runtime is built here.
+# ran it (issue 76). The builds of this run's admin crawl or demo drift
+# (both `npm run build:runtime` and `build:admin`, into backend/homeframe/web) are
+# reused; else both are built here.
 RUNTIME_BUILT=""
 bundle_budget() {
   if [ -n "$RUNTIME_BUILT" ]; then
@@ -1053,6 +1066,7 @@ bundle_budget() {
   else
     fe_deps || return 1
     node_in npm run --silent build:runtime || return 1
+    node_in npm run --silent build:admin || return 1
   fi
   node_in node scripts/check-bundle-budget.mjs
 }
@@ -1336,9 +1350,9 @@ RAN_REMOTE=0; [ "${NO_WORK:-0}" -eq 0 ] && RAN_REMOTE=1
 # The prefix assignments are for python3 below; $SHA in OUT is the shell's own, the same value.
 # shellcheck disable=SC2097,SC2098
 SHA="$SHA" BASE="$COVERS" DIFF_BASE="$BASE" BASE_SOURCE="$BASE_SOURCE" FULL="$FULL" DIRTY="$DIRTY" RESULT="$RESULT" \
-REUSE_FROM="$REUSE_FROM" REUSE_SAME_TREE="$REUSE_SAME_TREE" RAN_REMOTE="$RAN_REMOTE" STATE="$STATE" PREFLIGHT="$PREFLIGHT" \
+REUSE_FROM="$REUSE_FROM" REUSE_SAME_TREE="$REUSE_SAME_TREE" RAN_REMOTE="$RAN_REMOTE" STATE="$STATE" PREFLIGHT="$PREFLIGHT" FAST="$FAST" \
 STARTED_ISO="$STARTED_ISO" ELAPSED="$ELAPSED" STEPS="[$STEPS_LIST]" PLAN_SH="$PLAN_SH" \
-OUT="$STATE/runs/$SHA$([ "$PREFLIGHT" -eq 1 ] && echo .preflight || true).json" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
+OUT="$STATE/runs/$SHA$( { [ "$PREFLIGHT" -eq 1 ] && echo .preflight; } || { [ "$FAST" -eq 1 ] && echo .fast; } || true).json" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
 RUNNER_JSON="$RUNNER_JSON" WORKERS="$WORKERS" \
 python3 - <<'PY'
 import json, os, shlex, socket, subprocess
@@ -1377,8 +1391,10 @@ record = {
     "result": os.environ["RESULT"],
     # What the deploy gate reads: green, on exactly this sha's tree.
     # A preflight ran the cheap checks only: never green for the deploy gate.
-    "green_for_sha": os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1" and os.environ["PREFLIGHT"] != "1",
+    "green_for_sha": os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1" and os.environ["PREFLIGHT"] != "1" and os.environ["FAST"] != "1",
     "preflight": os.environ["PREFLIGHT"] == "1",
+    # --fast left the browser steps to the merged batch: never green for the deploy gate.
+    "fast": os.environ["FAST"] == "1",
     "changed": [c for c in os.environ["CHANGED"].splitlines() if c],
     "sets": sets,
     "why": why,
@@ -1398,7 +1414,7 @@ record = {
     "logs": os.environ["LOGDIR"],
 }
 text = json.dumps(record, indent=2) + "\n"
-for path in (os.environ["OUT"],) + (() if os.environ["PREFLIGHT"] == "1" else (os.environ["LAST"],)):
+for path in (os.environ["OUT"],) + (() if "1" in (os.environ["PREFLIGHT"], os.environ["FAST"]) else (os.environ["LAST"],)):
     tmp = path + ".tmp"
     with open(tmp, "w") as fh:
         fh.write(text)
@@ -1417,6 +1433,10 @@ if [ -n "$FLAKY_STEPS" ]; then
 fi
 if [ "$RESULT" = green ] && [ "$PREFLIGHT" -eq 1 ]; then
   echo "PREFLIGHT-GREEN $SHORT in ${ELAPSED}s (the cheap checks; now run scripts/ci.sh for the deploy gate)"
+  exit 0
+fi
+if [ "$RESULT" = green ] && [ "$FAST" -eq 1 ]; then
+  echo "FAST-GREEN $SHORT in ${ELAPSED}s (no browser steps: the merged batch's run is the deploy gate)"
   exit 0
 fi
 if [ "$RESULT" = green ]; then

@@ -93,7 +93,7 @@ export function ThemeGallery({ dashboards, go }: { dashboards: DashboardSummary[
             value={board?.id ?? ''}
             onChange={(event) => setBoardId(event.target.value)}
           >
-            {boards.map((entry) => <option key={entry.id} value={entry.id}>Showing {entry.name}</option>)}
+            {boards.map((entry) => <option key={entry.id} value={entry.id}>{t('admin.themes.showing', { name: entry.name })}</option>)}
           </Select>
         ) : null}
       </div>
@@ -176,7 +176,7 @@ function WhoWears({ assignments, themes, rooms, screens, onChanged, onError }: {
               <span className="hda-wears__actions">
                 {undo ? (
                   <Button size="tiny" variant="quiet" onClick={() => void back(row.scope, row.target)}>
-                    Back to {previous}
+                    {t('admin.themes.backTo', { theme: previous })}
                   </Button>
                 ) : null}
                 {row.scope !== 'house' ? (

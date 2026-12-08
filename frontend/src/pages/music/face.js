@@ -130,8 +130,23 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
    * itself), but the room volume is Home Assistant's: with it away the track
    * goes gray and says why, like the board's other controls (#193). */
   const volGate = houseGate(volRow, { reason: volWhy, say: (text) => ctx.notify?.(text, 'info') });
-  volGate.paint();
-  const stopAway = onHaAway((away) => volGate.paint(away));
+  /* The room chips follow the same way: which rooms play is read from, and
+   * the volume above set through, Home Assistant. One reason under them; the
+   * "More rooms" disclosure stays live (it only opens the list). Rebuilt with
+   * the chips, so `paintAway` runs after every repaint of them (rooms.js). */
+  const roomsWhy = awayReason('hd-musicface__away');
+  const notifyAway = (text) => ctx.notify?.(text, 'info');
+  const roomGates = [
+    houseGate(scopedRow, { reason: roomsWhy, say: notifyAway }),
+    houseGate(restRow, { reason: roomsWhy, say: notifyAway }),
+    houseGate(extras, { reason: roomsWhy, say: notifyAway, skip: (target) => moreButton.contains(target) }),
+  ];
+  const paintAway = (away) => {
+    volGate.paint(away);
+    roomGates.forEach((gate) => gate.paint(away));
+  };
+  paintAway();
+  const stopAway = onHaAway(paintAway);
 
 
   /* Searching is one task (USER-REPORTED, the kitchen, 2026-11-26: "it
@@ -151,7 +166,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
 
   const where = el('div', {
     class: 'hd-musicface__where',
-    children: [summary, roomsLabel, scopedRow, extras, restRow, volRow, note, missing],
+    children: [summary, roomsLabel, scopedRow, extras, roomsWhy, restRow, volRow, note, missing],
   });
 
   const empty = el('div', {
@@ -322,7 +337,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
     statesNow: ctx.states,
     field, note, results, filters, empty, missing,
     scopedRow, restRow, roomsLabel, extras, houseButton, moreButton,
-    volRow, volSlider, volReadout,
+    volRow, volSlider, volReadout, paintAway: () => paintAway(),
     heroEyebrow, heroTitle, heroFavs,
     opts, optsWho, optsActs,
   };

@@ -8,6 +8,7 @@
 import { api, type ApiError, type ThemeAssignments, type ThemeSummary } from '../../api';
 import { Button, Select } from '../ui/ad';
 import { applyTheme, revertible, themeName } from './useThemes';
+import { t } from '../../../src/core/i18n.js';
 
 export function ThemePick({ scope, target, name, themes, assignments, roomId, onChanged, onError, id }: {
   scope: 'room' | 'screen';
@@ -67,7 +68,7 @@ export function ThemePick({ scope, target, name, themes, assignments, roomId, on
           <>
             {' '}
             <Button size="tiny" variant="quiet" onClick={() => void back()}>
-              Back to {undo.previous ? themeName(themes, undo.previous) : `${scope === 'room' ? 'the house' : inheritedFrom}’s theme`}
+              {t('admin.themes.backTo', { theme: undo.previous ? themeName(themes, undo.previous) : `${scope === 'room' ? 'the house' : inheritedFrom}’s theme` })}
             </Button>
           </>
         ) : null}
