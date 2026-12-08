@@ -136,6 +136,9 @@ object PairLogic {
 
     fun spaced(code: String): String = code.replace(" ", "").let { if (it.length == 6) it.take(3) + " " + it.drop(3) else it }
 
+    /** The code for a screen reader, a character at a time ("1 2 3 4 5 6"): never "one hundred twenty-three". */
+    fun spoken(code: String): String = code.filterNot { it.isWhitespace() }.toList().joinToString(" ")
+
     fun refusal(status: Int): String = when (status) {
         403 -> "The server only gives codes to screens on your home network."
         429 -> "Too many codes asked for. Trying again in a moment."

@@ -10,6 +10,10 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **TV and tablet apps in Arabic (#133):** both apps carry Arabic for every string in their `strings.xml` (with all six plural forms), so Arabic's coverage of the TV and tablet apps goes from 0% to 100%. The tablet's pairing code and server address stay left to right on a mirrored screen. Most of the TV's on-screen words are not in `strings.xml` yet and stay English.
+- **TV and tablet apps: "Remove animations" is respected (#133):** with Android's animations turned off, nothing in the TV app slides, lifts or grows (screens, alert chips, the film preview and announcements only appear), the weather icons hold still, the morning screen shows a still sky instead of its looping clip, the live dot stays lit and loading placeholders stop shimmering. The tablet app's sheets appear without sliding; its board already got the signal from Android.
+- **TV and tablet apps: TalkBack (#133):** on the TV, buttons drawn as symbols say what they do ("Previous track", "Play", "Volume up"), settings say their value, volume and brightness say their level, tabs say which is showing and camera tiles say the camera's name. On the tablet, titles are headings, the pairing code is read digit by digit, and "Reconnecting" and pairing errors are announced as they change.
+- **TV and tablet apps: Android's text size (#133):** a TV now multiplies its own Text size by the text size Android asks for (Text scaling on Google TV), up to 1.75 times. On the tablet and phone app, buttons stack when they no longer fit side by side, the alarm screen scrolls, and the big clock and the pairing code stay on one line.
 - **Doorbell "Try it" says why nothing rang (#212):** when a test ring does
   not ring a screen, the admin now says why (quiet hours, busy, no page open,
   access ended) and names the screen. When quiet hours were the reason, "Ring

@@ -16,7 +16,7 @@
         android:layout_height="wrap_content"
         android:background="@drawable/widget_row"
         android:gravity="center_vertical"
-        android:minHeight="40dp"
+        android:minHeight="48dp"
         android:orientation="horizontal"
         android:paddingHorizontal="4dp">
 

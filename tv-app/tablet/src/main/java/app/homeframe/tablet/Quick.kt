@@ -316,11 +316,23 @@ abstract class SheetActivity : Activity() {
     protected lateinit var sheet: LinearLayout
     protected val ink by lazy { getColor(R.color.hf_ink) }
     protected val dim by lazy { getColor(R.color.hf_dim) }
+    /** The device's "Remove animations", watched while the sheet is up ([still]). */
+    private var motionWatch: AutoCloseable? = null
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /**
+     * The sheet slides up and away (the theme's window animation, run by the system at its
+     * own window scales). With the animator scale at 0 it only appears and goes, also on a
+     * device where just that one scale was turned off (ReduceMotion).
+     */
+    private fun still(reduced: Boolean) =
+        window.setWindowAnimations(if (reduced) R.style.HomeframeStill else android.R.style.Animation_InputMethod)
+
     /** A sheet at the bottom, over a dimmed screen; a tap outside it closes it. */
     protected fun makeSheet() {
+        still(ReduceMotion.on(this))
+        if (motionWatch == null) motionWatch = ReduceMotion.observe(this) { still(it) }
         val root = FrameLayout(this).apply {
             setOnClickListener { finish() }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -330,6 +342,9 @@ abstract class SheetActivity : Activity() {
             background = getDrawable(R.drawable.hf_sheet)
             setPadding(dp(24), dp(20), dp(24), dp(16))
             isClickable = true // a tap on the sheet is not a tap outside
+            // Not a thing to press: left as one, TalkBack reads the whole sheet as a single
+            // button. Its title, lines and buttons are still each their own.
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         val scroll = ScrollView(this).apply { addView(sheet); isFillViewport = false }
         root.addView(scroll, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
@@ -358,7 +373,7 @@ abstract class SheetActivity : Activity() {
         buttonDrawable = null
         background = getDrawable(R.drawable.hf_chip)
         minHeight = dp(48); minimumHeight = dp(48)
-        setPadding(dp(14), 0, dp(16), 0)
+        setPaddingRelative(dp(14), 0, dp(16), 0)
         gravity = Gravity.CENTER_VERTICAL
         if (icon != null) { setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0); compoundDrawablePadding = dp(8) }
     }
@@ -393,9 +408,19 @@ abstract class SheetActivity : Activity() {
         setOnClickListener { go() }
     }
 
-    protected fun row(vararg views: View, gap: Int = 8) = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-        views.forEachIndexed { i, v -> addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (i > 0) marginStart = dp(gap) }) }
+    /**
+     * Views side by side. [stack]: one above the other instead, at a text size where a row
+     * of buttons no longer fits a phone's width ([LargeText]) and the last one would be
+     * squeezed to a letter a line.
+     */
+    protected fun row(vararg views: View, gap: Int = 8, stack: Boolean = LargeText.large(resources.configuration.fontScale)) = LinearLayout(this).apply {
+        orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        gravity = if (stack) Gravity.START else Gravity.CENTER_VERTICAL
+        views.forEachIndexed { i, v ->
+            addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                if (i > 0) { if (stack) topMargin = dp(gap) else marginStart = dp(gap) }
+            })
+        }
     }
 
     /** Chips side by side that scroll sideways when large text makes them too wide. */
@@ -450,7 +475,11 @@ abstract class SheetActivity : Activity() {
 
     protected fun say(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onDestroy() {
+        scope.cancel()
+        runCatching { motionWatch?.close() }; motionWatch = null
+        super.onDestroy()
+    }
 }
 
 /**
@@ -840,7 +869,7 @@ class ShareActivity : SheetActivity() {
             }
             file?.let { f -> scope.launch { setImageBitmap(kotlinx.coroutines.withContext(Dispatchers.IO) { thumb(f) }) } }
         } else row(android.widget.ImageView(this).apply { setImageResource(R.drawable.ic_doc); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO },
-            line(name.ifBlank { getString(R.string.share_pdf) }, 16f, ink))
+            line(name.ifBlank { getString(R.string.share_pdf) }, 16f, ink), stack = false)
         sheet.addView(preview, LinearLayout.LayoutParams(MATCH_PARENT, if (photo) dp(160) else WRAP_CONTENT))
 
         note = EditText(this).apply {
@@ -1087,6 +1116,7 @@ class PickPhotoActivity : SheetActivity() {
         setBackgroundColor(getColor(R.color.hf_rule))
         contentDescription = if (p.taken.isBlank()) getString(R.string.pick_photo) else getString(R.string.pick_photo_taken, p.taken)
         isClickable = true; isFocusable = true
+        spokenAsButton()
         setOnClickListener { photo = p; paintShow() }
         scope.launch(job) {
             val bitmap = gate.withPermit {
@@ -1299,6 +1329,8 @@ class HouseholdWidget : AppWidgetProvider() {
             })
             v.setTextColor(R.id.household_open, ctx.getColor(if ((house?.openCount ?: 0) > 0) R.color.hf_accent else R.color.hf_dim))
             v.setViewVisibility(R.id.household_next, if (personal && house != null) View.VISIBLE else View.GONE)
+            // A widget cannot scroll: at a large text size its caption gives way to the lines that say something.
+            v.setViewVisibility(R.id.household_title, if (LargeText.large(ctx.resources.configuration.fontScale)) View.GONE else View.VISIBLE)
             v.setTextViewText(R.id.household_next, if (event != null)
                 ctx.getString(R.string.household_next, listOf(event.title, event.line()).filter { it.isNotBlank() }.joinToString(" · "))
                 else ctx.getString(R.string.household_no_event))

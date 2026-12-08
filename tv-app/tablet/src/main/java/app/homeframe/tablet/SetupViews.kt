@@ -64,7 +64,7 @@ class UsePanel(private val activity: Activity, private val onChosen: (String) ->
         }
         addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val first = UsePolicy.suggested(activity.resources.configuration.smallestScreenWidthDp)
-        box.addView(activity.label("How will you use this device?", 28f, TEXT, bold = true))
+        box.addView(activity.label("How will you use this device?", 28f, TEXT, bold = true).asHeading())
         box.addView(activity.label("You can change this later in the app's settings or the Homeframe admin.", 17f))
         val choices = listOf(
             Triple(UsePolicy.PERSONAL, "As my personal app",
@@ -83,7 +83,8 @@ class UsePanel(private val activity: Activity, private val onChosen: (String) ->
                 }
             }
             box.addView(button, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = activity.dp(24) })
-            box.addView(activity.label(why, 16f))
+            // The button says it already (its contentDescription): not read a second time.
+            box.addView(activity.label(why, 16f).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
         }
         // The other way in, without a server: the demo house (Demo.kt), as on every setup step.
         if (Demo.available(activity)) {
@@ -126,7 +127,7 @@ class PairPanel(
 
     private fun screen(title: String, vararg views: View) {
         box.removeAllViews()
-        box.addView(activity.label(title, 30f, TEXT, bold = true))
+        box.addView(activity.label(title, 30f, TEXT, bold = true).asHeading())
         views.forEach { box.addView(it) }
         // The other way in, without a server: the demo house (Demo.kt), on every step.
         if (Demo.available(activity)) {
@@ -180,9 +181,12 @@ class PairPanel(
 
     private fun type(note: String) {
         job?.cancel()
-        val error = activity.label("", 18f, Color.rgb(0xF2, 0x8B, 0x82))
+        val error = activity.label("", 18f, Color.rgb(0xF2, 0x8B, 0x82)).spokenWhenChanged()
         val field = EditText(activity).apply {
+            id = View.generateViewId()
             hint = "192.168.0.20:8080"; textSize = 22f; setTextColor(TEXT); setHintTextColor(SUB); isSingleLine = true
+            // An address reads left to right in every language (digits alone would follow the layout).
+            textDirection = View.TEXT_DIRECTION_LTR
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
         }
@@ -199,9 +203,10 @@ class PairPanel(
         val scan = scanButton()
         val views = mutableListOf<View>()
         if (note.isNotEmpty()) views += activity.label(note, 20f)
+        // The field's name for a screen reader: its hint is only an example, and gone once typed in.
         views += activity.label(
             if (scan != null) "Type the address you open the Homeframe admin at, or scan the code on the admin's Add a screen page."
-            else "Type the address you open the Homeframe admin at.", 20f)
+            else "Type the address you open the Homeframe admin at.", 20f).apply { labelFor = field.id }
         views += field
         views += error
         views += activity.button("Connect") { go() }
@@ -213,8 +218,15 @@ class PairPanel(
     /** [invite]: from the admin's QR code, sent with the first code asked for only (#108). */
     private fun code(server: FoundServer, invite: String? = null) {
         job?.cancel()
-        val codeView = activity.label("··· ···", 72f, TEXT, bold = true).apply { gravity = Gravity.CENTER; letterSpacing = .08f }
-        val note = activity.label("", 18f)
+        val codeView = activity.label("··· ···", 72f, TEXT, bold = true).apply {
+            gravity = Gravity.CENTER; letterSpacing = .08f
+            // A display figure: it grows with the device's text size only so far (LargeText).
+            setDisplaySize(72f)
+            // Two groups of digits: left to right, or a right-to-left layout swaps the halves.
+            textDirection = View.TEXT_DIRECTION_LTR
+            contentDescription = activity.getString(R.string.pair_code_waiting)
+        }.spokenWhenChanged()
+        val note = activity.label("", 18f).spokenWhenChanged()
         screen("Set up Homeframe",
             activity.label(
                 if (invite != null) "This device is now listed in the Homeframe admin, on the Add a screen page you scanned. Choose Set it up there, and check it shows this code:"
@@ -239,6 +251,7 @@ class PairPanel(
                 // One time: a code asked for again (this one ran out) comes without it.
                 invited = null
                 backoff = 2_000L; codeView.text = PairLogic.spaced(started.code); note.text = ""
+                codeView.contentDescription = activity.getString(R.string.pair_code_spoken, PairLogic.spoken(started.code))
                 try {
                     while (true) {
                         when (val w = client.wait(started)) {
@@ -358,10 +371,10 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
     fun refresh() {
         val a = activity
         box.removeAllViews()
-        box.addView(a.label("What Homeframe may use", 30f, TEXT, bold = true))
+        box.addView(a.label("What Homeframe may use", 30f, TEXT, bold = true).asHeading())
         box.addView(a.label("All optional. You can change any of these later in Android's settings.", 18f))
         for (it in items()) {
-            box.addView(a.label(it.title, 22f, TEXT, bold = true).apply { setPadding(0, a.dp(20), 0, 0) })
+            box.addView(a.label(it.title, 22f, TEXT, bold = true).asHeading().apply { setPadding(0, a.dp(20), 0, 0) })
             box.addView(a.label(it.why, 17f))
             if (it.granted) box.addView(a.label("✓ Allowed", 17f, Color.rgb(0x81, 0xC9, 0x95)))
             else {

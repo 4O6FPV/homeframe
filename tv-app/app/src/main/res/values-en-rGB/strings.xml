@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from values/strings.xml by scripts/us_spelling.py android. Do not edit:
+     change the US English and run it again. -->
+<resources>
+    <string name="key_service_desc">Lets the remote volume buttons control the room music speaker while music is playing.</string>
+    <string name="home_up_next">Up next</string>
+    <string name="home_at_home">At home</string>
+    <string name="home_weather_loading">Weather loading</string>
+    <string name="home_ha_offline">Home Assistant offline</string>
+    <string name="a11y_previous">Previous track</string>
+    <string name="a11y_next">Next track</string>
+    <string name="a11y_play">Play</string>
+    <string name="a11y_pause">Pause</string>
+    <string name="a11y_volume_up">Volume up</string>
+    <string name="a11y_volume_down">Volume down</string>
+    <string name="a11y_shuffle">Shuffle</string>
+    <string name="a11y_delete">Delete</string>
+    <string name="a11y_settings">Settings</string>
+    <string name="a11y_brightness">%1$s brightness</string>
+    <string name="a11y_favorite_camera">%1$s, favourite</string>
+</resources>

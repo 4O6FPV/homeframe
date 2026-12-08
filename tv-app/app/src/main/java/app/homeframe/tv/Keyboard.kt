@@ -89,7 +89,7 @@ fun DpadKeyboard(text: String, look: Look, onText: (String) -> Unit, onSearch: (
 
 @Composable
 private fun Key(label: String, look: Look, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.height(56.dp),
+    Surface(onClick = onClick, modifier = modifier.height(56.dp).spokenButton(spoken(label)),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (primary) look.accent else look.ink.copy(alpha = .10f),

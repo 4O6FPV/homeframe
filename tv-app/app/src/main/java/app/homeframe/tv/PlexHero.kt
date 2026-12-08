@@ -153,7 +153,8 @@ fun PlexHero(look: Look, machine: String) {
     val d = key?.let { all[it] } ?: return
     val fromStart = if (isRtl()) 1 else -1   // a nudge in from the start side (the right, mirrored)
     AnimatedContent(d, transitionSpec = {
-        (fadeIn(tween(350)) + slideInHorizontally(tween(400)) { fromStart * it / 24 }) togetherWith fadeOut(tween(150))
+        // with the device's animations off (ReduceMotion) the preview only appears: no nudge
+        (if (ReduceMotion.on) fadeIn(tween(ReduceMotion.fade(350))) else fadeIn(tween(350)) + slideInHorizontally(tween(400)) { fromStart * it / 24 }) togetherWith fadeOut(tween(150))
     }, label = "hero") { dd ->
         Column(Modifier.widthIn(max = 980.dp)) {
             T(if (dd.type == "episode") "TV SERIES" + (dd.seasons?.let { "  ·  $it season" + if (it > 1) "s" else "" } ?: "") else "MOVIE",
@@ -188,7 +189,7 @@ fun PlexHero(look: Look, machine: String) {
 
 @Composable
 fun HeroButton(label: String, look: Look, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    Surface(onClick = onClick, modifier = modifier.spokenButton(spoken(label)), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         // Primary is stronger glass with an edge, never a white fill: a white Resume button on the
         // preview looked highlighted while the highlight was on a poster below it, two highlights
         // on screen (DPAD-2, bedroom 2026-11-27). White fill means focus, and only focus.

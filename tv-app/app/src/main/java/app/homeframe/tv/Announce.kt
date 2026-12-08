@@ -79,7 +79,8 @@ object Announce {
         val look = LocalLook.current          // the media look (overlayView)
         val now = rememberTick(250)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .35f * a)), contentAlignment = Alignment.Center) {
-            Column(Modifier.graphicsLayer { alpha = a; scaleX = .94f + .06f * a; scaleY = scaleX }
+            val grow = !ReduceMotion.on      // the device's animations off: the card only fades, it does not grow
+            Column(Modifier.graphicsLayer { alpha = a; scaleX = if (grow) .94f + .06f * a else 1f; scaleY = scaleX }
                 .widthIn(min = 640.dp, max = 1100.dp).clip(RoundedCornerShape(28.dp)).background(look.sheet(Color(0xF0121620)))
                 .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(28.dp)).padding(56.dp, 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {

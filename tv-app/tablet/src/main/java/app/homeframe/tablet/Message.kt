@@ -152,7 +152,7 @@ class MessageActivity : SheetActivity() {
             options.addView(line(getString(R.string.message_screens), 14f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
             options.addView(detail(words) { pickScreens(offered) }.apply {
                 contentDescription = getString(R.string.message_change_screens, words)
-                maxLines = 2
+                maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         }
         options.addView(CheckBox(this).apply {

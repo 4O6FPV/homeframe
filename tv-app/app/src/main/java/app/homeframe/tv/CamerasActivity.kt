@@ -137,6 +137,9 @@ class CamerasActivity : ComponentActivity() {
 
 @Composable
 private fun LiveDot() {
+    // The device's animations off (ReduceMotion): a steady dot. (An infinite transition at a duration
+    // scale of 0 jumps to its last keyframe and stays: the dot would sit there dimmed.)
+    if (ReduceMotion.on) { Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(Color(0xFFFF4D4D))); return }
     val inf = rememberInfiniteTransition(label = "live")
     val a by inf.animateFloat(1f, .35f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "a")
     Box(Modifier.size(9.dp).graphicsLayer { alpha = a }.clip(RoundedCornerShape(50)).background(Color(0xFFFF4D4D)))
@@ -266,7 +269,8 @@ private fun CameraTile(cam: String, favorite: Boolean, base: String, snaps: Stri
     var focused by remember { mutableStateOf(false) }
     // OK held: the menu opens while it is still down, and its key-up must not open the camera.
     var held by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (focused) 1.025f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "s")
+    // the device's animations off (ReduceMotion): the ring alone says which tile is highlighted
+    val scale by animateFloatAsState(if (focused && !ReduceMotion.on) 1.025f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "s")
     Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .clip(RoundedCornerShape(18.dp))
         .border(if (focused) 3.dp else 1.dp, if (focused) look.accent else Color.White.copy(alpha = .08f), RoundedCornerShape(18.dp))
@@ -283,6 +287,9 @@ private fun CameraTile(cam: String, favorite: Boolean, base: String, snaps: Stri
                 else -> false
             }
         }
+        // one thing to a screen reader: the camera's name, whether it is a favorite, OK and hold-OK
+        .spokenTarget(if (favorite) androidx.compose.ui.res.stringResource(R.string.a11y_favorite_camera, camName(cam)) else camName(cam),
+            button = true, press = open, hold = menu)
         .focusable()) {
         // Every tile: Frigate snapshots a few times a second (no decoder needed).
         // The highlighted tile upgrades to real live video after a moment.
@@ -319,7 +326,7 @@ private fun FullCamera(cam: String, cams: List<String>, base: String, snaps: Str
             Key.DirectionCenter, Key.Enter -> { setMuted(!muted); true }
             else -> false
         }
-    }.focusable()) {
+    }.spokenTarget(camName(cam)).focusable()) {
         // <cam>_tv is a TV-friendly copy of the main stream (AAC audio, see Frigate's go2rtc
         // config); cameras without one fall back to the main stream.
         var suffix by remember(cam) { mutableStateOf("_tv") }
@@ -500,7 +507,7 @@ private fun ActivityTile(snaps: String, cams: List<String>, look: Look, modifier
     }
     Column(modifier.clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = .05f))
         .border(if (focused) 3.dp else 1.dp, if (focused) look.accent else Color.White.copy(alpha = .08f), RoundedCornerShape(18.dp))
-        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }.focusable()
+        .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }.spokenTarget().focusable()
         .padding(24.dp, 20.dp)) {
         T("RECENT ACTIVITY", 14, look.sub, FontWeight.Medium)
         Spacer(Modifier.height(12.dp))

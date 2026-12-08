@@ -167,11 +167,14 @@ class ScanActivity : Activity() {
         Prefs.init(this)
         // Setup only: a device that is set up never opens the camera here.
         if (Prefs.provisioned) { finishWith(QrScan.Result.Canceled); return }
-        texture = TextureView(this)
+        // The camera's picture says nothing to a screen reader; the line under it does.
+        texture = TextureView(this).apply { importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         note = TextView(this).apply {
             text = "Point the camera at the code on the admin's Add a screen page."
             textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setShadowLayer(6f, 0f, 0f, Color.BLACK)
+            // "That code isn't from Homeframe" is said when it replaces the first line.
+            spokenWhenChanged()
         }
         val cancel = Button(this).apply {
             text = "Cancel"; isAllCaps = false; textSize = 18f

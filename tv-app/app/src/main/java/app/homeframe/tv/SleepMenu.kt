@@ -95,7 +95,7 @@ object SleepMenu {
 
 @Composable
 private fun SleepRow(label: String, look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).spokenButton(),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = look.ink.copy(alpha = .16f)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f * PRESSED)) {

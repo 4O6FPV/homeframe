@@ -9,6 +9,8 @@
     <string name="demo_opening">Opening the demo house…</string>
     <string name="demo_try">Try a demo house</string>
     <string name="demo_none_yet">No Homeframe server yet?</string>
+    <string name="pair_code_waiting">Asking your server for a code</string>
+    <string name="pair_code_spoken">Code %1$s</string>
     <string name="exit_title">Admin PIN</string>
     <string name="exit_wrong">Wrong PIN</string>
     <string name="exit_disabled">No exit PIN is set for this panel</string>
@@ -183,6 +185,7 @@
     <string name="inbox_close">Close</string>
     <string name="inbox_ask_adult">An adult approves calendar events. Ask one, or reject it.</string>
     <string name="inbox_edit_title">Change it, then approve</string>
+    <string name="inbox_edit_name">Title</string>
     <string name="inbox_pick_day">Pick a day</string>
     <string name="inbox_pick_time">Pick a time</string>
     <string name="inbox_failed">It could not be added. Try again.</string>

@@ -53,7 +53,9 @@ fun meteocon(condition: String, night: Boolean? = null): String {
 fun WeatherIcon(condition: String, size: Dp, color: Color, animate: Boolean = true, modifier: Modifier = Modifier, night: Boolean? = null) {
     val comp by com.airbnb.lottie.compose.rememberLottieComposition(
         com.airbnb.lottie.compose.LottieCompositionSpec.Asset("meteocons/${meteocon(condition, night)}.json"))
-    if (animate) {
+    // The frames are stepped by hand below, so the device's animator scale never reaches them:
+    // with its animations off (ReduceMotion) the icon rests on one frame, as the small ones do.
+    if (animate && !ReduceMotion.on) {
         // 20 fps, not 60: the Meteocons move slowly, and per-frame Lottie drawing was most
         // of the home screen's garbage (a GC every second on the Streamer, 2026-10-27)
         // It holds still while the remote is in use: each of its frames redraws the whole

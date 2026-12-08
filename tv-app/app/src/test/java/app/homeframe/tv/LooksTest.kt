@@ -238,3 +238,30 @@ class LooksTest {
         assertNull(b?.world)
     }
 }
+
+/** How big the TV draws its words (Looks.kt TextScale, #133). */
+class TextScaleTest {
+    @Test fun aDeviceLeftAloneChangesNothing() {
+        assertEquals(1f, TextScale.of(1f, 1f, 1f))
+        assertEquals(1.24f, TextScale.of(1.24f, 1f, 1f))
+        assertEquals(1.2f * 1.08f, TextScale.of(1.2f, 1.08f, 1f))
+    }
+
+    @Test fun theDevicesLargerTextMultiplies() {
+        assertEquals(1.3f, TextScale.of(1f, 1f, 1.3f))
+        assertEquals(1.12f * 1.3f, TextScale.of(1.12f, 1f, 1.3f))
+    }
+
+    @Test fun theDeviceNeverMakesItSmaller() {
+        assertEquals(1f, TextScale.of(1f, 1f, .85f))
+        assertEquals(1f, TextScale.of(1f, 1f, Float.NaN))
+    }
+
+    @Test fun cappedAtWhatTheGridIsLaidOutFor() {
+        assertEquals(TextScale.MAX, TextScale.of(1.4f, 1.25f, 2f))
+        assertEquals(TextScale.MAX, TextScale.of(1f, 1f, 2f))
+        // the TV's own setting keeps its old limits
+        assertEquals(1.4f, TextScale.of(3f, 1f, 1f))
+        assertEquals(.9f, TextScale.of(.1f, 1f, 1f))
+    }
+}

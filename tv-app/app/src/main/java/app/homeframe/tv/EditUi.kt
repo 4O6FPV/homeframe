@@ -233,7 +233,8 @@ private fun ChoiceRow(label: String, value: String, look: Look, modifier: Modifi
     var adjusting by remember { mutableStateOf(false) }
     val rtl = isRtl()
     Surface(onClick = { if (toggle) onNext() else adjusting = !adjusting },
-        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).onFocusChanged { if (!it.isFocused) adjusting = false }
+        // said as the setting and its value, not the arrows drawn around it
+        modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).spokenChoice(label, value).onFocusChanged { if (!it.isFocused) adjusting = false }
             .onPreviewKeyEvent { e ->
                 if (!adjusting) return@onPreviewKeyEvent false
                 val down = e.type == KeyEventType.KeyDown
@@ -263,7 +264,7 @@ private fun ChoiceRow(label: String, value: String, look: Look, modifier: Modifi
 
 @Composable
 private fun ActionRow(label: String, look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).spokenButton(),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = look.surface.copy(alpha = .35f)),
         border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent))),

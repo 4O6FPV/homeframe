@@ -340,7 +340,8 @@ fun SearchPane(look: Look, musicMode: Boolean = false, start: FocusRequester? = 
 @Composable
 private fun MicButton(listening: Boolean, look: Look, onClick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    Surface(onClick = onClick, modifier = Modifier.onFocusChanged { focused = it.hasFocus },
+    Surface(onClick = onClick, modifier = Modifier.onFocusChanged { focused = it.hasFocus }
+            .spokenButton(spoken(if (listening) "■  Stop" else "🎤  Ask")),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (listening) look.accent else look.ink.copy(alpha = .08f),

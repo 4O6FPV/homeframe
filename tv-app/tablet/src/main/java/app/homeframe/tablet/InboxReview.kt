@@ -138,6 +138,8 @@ class InboxActivity : SheetActivity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
         val field = EditText(this).apply {
             setText(p.title); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            // Its name for a screen reader, and for anyone who cleared it.
+            hint = getString(R.string.inbox_edit_name)
             setSelection(p.title.length)
         }
         box.addView(field, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

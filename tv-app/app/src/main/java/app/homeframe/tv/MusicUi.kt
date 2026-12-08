@@ -86,6 +86,7 @@ fun MusicScreen(look: Look, activity: HomeActivity) {
                 Surface(onClick = { if (id == "mode") { if (modeOn) activity.screen.value = "music_mode" else startMenu = true } else tab = id },
                     modifier = Modifier.fillMaxWidth().then(if (id == "now") Modifier.focusRequester(firstTab) else Modifier)
                         .focusRequester(tabReqs.getOrPut(id) { FocusRequester() })
+                        .then(if (id == "mode") Modifier.spokenButton(spoken(label)) else Modifier.spokenTab(tab == id))
                         .onFocusChanged { if (it.isFocused && id != "mode") focusTab = id },
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
                     colors = ClickableSurfaceDefaults.colors(containerColor = if (tab == id) look.text.copy(alpha = .16f) else if (id == "mode") look.text.copy(alpha = .08f) else Color.Transparent,
@@ -250,7 +251,7 @@ private fun SpeakerProgress(p: EntityState, look: Look) {
 
 @Composable
 private fun BigButton(label: String, look: Look, modifier: Modifier = Modifier, primary: Boolean = false, highlight: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier, shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    Surface(onClick = onClick, modifier = modifier.spokenButton(spoken(label), on = highlight.takeIf { it }), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(
             // primary is bigger, not white: a white Play button looked focused all the time
             containerColor = when { primary -> look.text.copy(alpha = .22f); highlight -> look.text.copy(alpha = .3f); else -> look.ink.copy(alpha = .1f) },

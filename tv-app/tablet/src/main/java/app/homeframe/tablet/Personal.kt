@@ -263,7 +263,8 @@ class PersonalActivity : Activity() {
         if (Demo.active(this)) Prefs.use = UsePolicy.ROOM
         if (Prefs.use == UsePolicy.ROOM) { toRoom(); return }
         root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        // The phone's bars stay; the page sits between them.
+        // The phone's bars stay; the page sits between them. Left and right as the device
+        // has them (a cutout, a side bar): physical edges, not the reading direction's.
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -275,6 +276,8 @@ class PersonalActivity : Activity() {
             addView(TextView(context).apply {
                 text = getString(R.string.personal_unreachable); setTextColor(SUB); textSize = 18f; gravity = Gravity.CENTER
                 setPadding(dp(32), 0, dp(32), dp(16))
+                // Said by a screen reader when it comes up over the board.
+                spokenWhenChanged()
             })
             addView(Button(context).apply { text = getString(R.string.personal_settings); isAllCaps = false; setOnClickListener { openSettings() } })
         }
@@ -329,7 +332,7 @@ class PersonalActivity : Activity() {
         fun line(t: String, sp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
             text = t; textSize = sp; setTextColor(color); setPadding(0, dp(6), 0, dp(6)); if (bold) typeface = Typeface.DEFAULT_BOLD
         }
-        box.addView(line(getString(R.string.personal_notify_title), 26f, TEXT, bold = true))
+        box.addView(line(getString(R.string.personal_notify_title), 26f, TEXT, bold = true).asHeading())
         box.addView(line(getString(R.string.personal_notify_why), 17f, SUB))
         box.addView(Button(this).apply {
             text = getString(R.string.personal_notify_allow); isAllCaps = false
@@ -389,7 +392,7 @@ class PersonalActivity : Activity() {
         root.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(waiting, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(quickButton(), FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
-            setMargins(0, 0, dp(16), dp(16))
+            marginEnd = dp(16); bottomMargin = dp(16)
         })
         web = w
         load()
@@ -530,15 +533,17 @@ class PersonalSettingsActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(box) }
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.BLACK)
-            addView(topBar(), LinearLayout.LayoutParams(MATCH_PARENT, dp(56)))
+            addView(topBar(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
+        // Physical edges, as the board's (PersonalActivity).
         page.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars() or android.view.WindowInsets.Type.displayCutout())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom); insets
         }
         setContentView(page)
-        note = text("", 16f, Color.rgb(0x81, 0xC9, 0x95))
+        // What a tap led to ("The tile runs Goodnight now", the server away): said as it changes.
+        note = text("", 16f, Color.rgb(0x81, 0xC9, 0x95)).spokenWhenChanged()
         render()
     }
 
@@ -557,10 +562,12 @@ class PersonalSettingsActivity : Activity() {
 
     /**
      * The bar that stays at the top: an arrow back to the board (a 48 dp target, named
-     * for a screen reader) and the screen's title, as any app's settings have.
+     * for a screen reader) and the screen's title, as any app's settings have. 56 dp tall
+     * at least: taller when the device's text size makes the title so.
      */
     private fun topBar() = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(56)
         setPaddingRelative(dp(4), 0, dp(16), 0)
         addView(ImageButton(context).apply {
             setImageResource(R.drawable.ic_arrow_back)
@@ -593,7 +600,7 @@ class PersonalSettingsActivity : Activity() {
     internal fun text(t: String, sp: Float, color: Int = PersonalActivity.SUB, bold: Boolean = false) = TextView(this).apply {
         text = t; textSize = sp; setTextColor(color); setPadding(0, dp(6), 0, dp(6)); if (bold) typeface = Typeface.DEFAULT_BOLD
     }
-    internal fun heading(t: String) = text(t, 20f, PersonalActivity.TEXT, bold = true).apply { setPadding(0, dp(24), 0, dp(4)) }
+    internal fun heading(t: String) = text(t, 20f, PersonalActivity.TEXT, bold = true).asHeading().apply { setPadding(0, dp(24), 0, dp(4)) }
     internal fun button(t: String, go: () -> Unit) = Button(this).apply { text = t; isAllCaps = false; setOnClickListener { go() } }
 
     private fun render() {
@@ -730,7 +737,7 @@ class PersonalSettingsActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8)) }
         for (r in rows) when (r.kind) {
             Licences.Kind.TITLE -> {}
-            Licences.Kind.HEADING -> list.addView(text(r.text, 18f, PersonalActivity.TEXT, bold = true))
+            Licences.Kind.HEADING -> list.addView(text(r.text, 18f, PersonalActivity.TEXT, bold = true).asHeading())
             Licences.Kind.ITEM -> { list.addView(text(r.text, 15f, PersonalActivity.TEXT)); list.addView(text(r.sub, 13f)) }
             Licences.Kind.BODY -> list.addView(text(r.text, 13f))
         }
@@ -842,6 +849,8 @@ class NextEventWidget : AppWidgetProvider() {
             })
             v.setTextViewText(R.id.widget_line, event?.line().orEmpty())
             v.setViewVisibility(R.id.widget_line, if (event == null) View.GONE else View.VISIBLE)
+            // A widget cannot scroll: at a large text size "Next" gives way to the event itself.
+            v.setViewVisibility(R.id.widget_caption, if (LargeText.large(ctx.resources.configuration.fontScale)) View.GONE else View.VISIBLE)
             v.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(ctx, 1,
                 Intent(ctx, if (personal) PersonalActivity::class.java else KioskActivity::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))

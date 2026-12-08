@@ -391,7 +391,7 @@ private fun MusicProgress(np: MusicNowPlaying, look: Look, still: Boolean = fals
 @Composable
 private fun StageButton(label: String, look: Look, modifier: Modifier = Modifier, round: Boolean = false, big: Boolean = false, on: Boolean = false,
                         enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Surface(onClick = onClick, onLongClick = onLongClick, enabled = enabled, modifier = modifier,
+    Surface(onClick = onClick, onLongClick = onLongClick, enabled = enabled, modifier = modifier.spokenButton(spoken(label), on = on.takeIf { it }),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(if (round) 50 else 16)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (on) look.text.copy(alpha = .26f) else Color.White.copy(alpha = .10f),
@@ -420,7 +420,8 @@ private fun VolumeControl(label: String, level: Int?, muted: Boolean, adjusting:
     // side and the arrow toward its far end turns it up (Left, when mirrored).
     val rtl = isRtl()
     val (startArrow, endArrow) = Rtl.arrows(rtl)
-    Surface(onClick = {}, modifier = modifier.onFocusChanged { if (!it.isFocused && adjusting) onAdjust(false) }.onPreviewKeyEvent { e ->
+    Surface(onClick = {}, modifier = modifier.spokenLevel(label, level, state = if (muted) "muted" else null)
+        .onFocusChanged { if (!it.isFocused && adjusting) onAdjust(false) }.onPreviewKeyEvent { e ->
         val k = e.nativeKeyEvent
         val key = when (k.keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "ok"
@@ -447,14 +448,16 @@ private fun VolumeControl(label: String, level: Int?, muted: Boolean, adjusting:
             focusedContainerColor = if (adjusting) ADJUSTING else Color.White, focusedContentColor = if (adjusting) Color.White else Color.Black),
         border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, if (adjusting) Color.White else look.accent))),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f * PRESSED)) {
-        Box(Modifier.height(66.dp).width(250.dp)) {
+        // two lines of words while adjusting: at the largest text sizes they need more than the 66 the buttons have
+        val tall = 66.dp * maxOf(1f, androidx.compose.ui.platform.LocalDensity.current.fontScale / 1.4f)
+        Box(Modifier.height(tall).width(250.dp)) {
             if (adjusting) {
                 val f = ((if (muted) 0 else level ?: 0) / 100f).coerceIn(0f, 1f)
                 Box(Modifier.fillMaxSize().graphicsLayer { scaleX = f; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(if (rtl) 1f else 0f, .5f) }
                     .background(Color(0xFF4F7BD9)))
                 Column(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.Center) {
                     Text("Adjusting  ·  OK to finish", style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 13.sp, fontWeight = FontWeight.Medium),
-                        maxLines = 1, color = Color.White.copy(alpha = .85f))
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = Color.White.copy(alpha = .85f))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(startArrow, style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 18.sp, fontWeight = FontWeight.Medium), maxLines = 1)
                         Spacer(Modifier.weight(1f))

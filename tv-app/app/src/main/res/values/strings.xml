@@ -6,4 +6,18 @@
     <string name="home_at_home">At home</string>
     <string name="home_weather_loading">Weather loading</string>
     <string name="home_ha_offline">Home Assistant offline</string>
+    <!-- What a screen reader (TalkBack) says for controls drawn as a glyph or a mark (Spoken.kt, #133) -->
+    <string name="a11y_previous">Previous track</string>
+    <string name="a11y_next">Next track</string>
+    <string name="a11y_play">Play</string>
+    <string name="a11y_pause">Pause</string>
+    <string name="a11y_volume_up">Volume up</string>
+    <string name="a11y_volume_down">Volume down</string>
+    <string name="a11y_shuffle">Shuffle</string>
+    <string name="a11y_delete">Delete</string>
+    <string name="a11y_settings">Settings</string>
+    <!-- %1$s: the light's name -->
+    <string name="a11y_brightness">%1$s brightness</string>
+    <!-- %1$s: the camera's name; it is one of this TV's favorite cameras -->
+    <string name="a11y_favorite_camera">%1$s, favorite</string>
 </resources>

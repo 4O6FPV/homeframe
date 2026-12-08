@@ -382,6 +382,8 @@ object Policy {
 /**
  * The hidden exit: [count] taps inside the top-left [cornerPx] square within [windowMs].
  * A tap anywhere else starts the count over, so ordinary use of the corner tile never trips it.
+ * The glass's own top left, whichever way the language reads: a place somebody was told
+ * about, not part of the layout, so it does not move for right-to-left.
  */
 class ExitTapDetector(private val count: Int = 5, private val windowMs: Long = 3_000) {
     private val taps = ArrayDeque<Long>()

@@ -138,7 +138,8 @@ fun ClipBackdrop(condition: String) {
     LaunchedEffect(Unit) { fade.animateTo(1f, tween(60_000, easing = LinearEasing)) }
     val early = java.time.LocalTime.now().hour < 7
     val maxLight = if (early) .38f else .5f
-    if (failed) WeatherBackdrop(condition) else {
+    // a looping clip is motion nobody asked for with the device's animations off (ReduceMotion): the drawn, still sky
+    if (failed || ReduceMotion.on) WeatherBackdrop(condition) else {
         val player = remember(name) {
             androidx.media3.exoplayer.ExoPlayer.Builder(ctx).build().apply {
                 setMediaItem(androidx.media3.common.MediaItem.fromUri("${Prefs.hubUrl}/clip/$name?t=${Prefs.tvToken}"))

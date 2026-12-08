@@ -24,9 +24,11 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 fun Skeleton(modifier: Modifier, radius: Int = 12) {
+    val ink = LocalLook.current.ink
+    // The device's animations off (ReduceMotion): the plain placeholder, no sweep
+    if (ReduceMotion.on) { Box(modifier.clip(RoundedCornerShape(radius.dp)).drawBehind { drawRect(ink.copy(alpha = .06f)) }); return }
     val inf = rememberInfiniteTransition(label = "skeleton")
     val x by inf.animateFloat(-1f, 2f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "x")
-    val ink = LocalLook.current.ink
     Box(modifier.clip(RoundedCornerShape(radius.dp)).drawBehind {
         drawRect(ink.copy(alpha = .06f))
         val w = size.width

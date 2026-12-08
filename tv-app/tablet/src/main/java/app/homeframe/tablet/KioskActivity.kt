@@ -208,11 +208,14 @@ class KioskActivity : Activity(), KioskHost {
         val face = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
             setBackgroundColor(Color.BLACK); visibility = View.GONE
+            // Lines that wrap at a large text size stop short of the glass's edge.
+            setPadding((24 * d).toInt(), 0, (24 * d).toInt(), 0)
         }
         val clock = TextClock(this).apply {
             // The system's choice of 12 or 24 hours; no seconds, no AM/PM beside a big clock.
             format12Hour = "h:mm"; format24Hour = "H:mm"
-            setTextColor(OFFLINE_CLOCK); textSize = 96f; gravity = Gravity.CENTER
+            // A display figure: it follows the device's text size only so far (LargeText).
+            setTextColor(OFFLINE_CLOCK); setDisplaySize(96f); gravity = Gravity.CENTER
             includeFontPadding = false
         }
         alarmLine = TextView(this).apply {
@@ -223,6 +226,8 @@ class KioskActivity : Activity(), KioskHost {
             text = getString(R.string.reconnecting)
             setTextColor(OFFLINE_SUB); textSize = 18f; gravity = Gravity.CENTER
             setPadding(0, (32 * d).toInt(), 0, 0)
+            // Said by a screen reader when the face comes up: the board under it has gone quiet.
+            spokenWhenChanged()
         }
         face.addView(clock, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         face.addView(alarmLine, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -404,6 +409,8 @@ class KioskActivity : Activity(), KioskHost {
         }
         val field = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            // The field's own name for a screen reader (the dialog's title is read once, then gone).
+            hint = getString(R.string.exit_title)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.exit_title)
@@ -500,8 +507,8 @@ class KioskActivity : Activity(), KioskHost {
                 this.text = text; textSize = sp; setTextColor(color); setPadding(0, (top * d).toInt(), 0, (4 * d).toInt())
             }
             when (r.kind) {
-                Licences.Kind.TITLE -> list.addView(line(r.text, 30f, TEXT))
-                Licences.Kind.HEADING -> list.addView(line(r.text, 22f, TEXT, top = 20))
+                Licences.Kind.TITLE -> list.addView(line(r.text, 30f, TEXT).asHeading())
+                Licences.Kind.HEADING -> list.addView(line(r.text, 22f, TEXT, top = 20).asHeading())
                 Licences.Kind.ITEM -> { list.addView(line(r.text, 17f, TEXT, top = 6)); list.addView(line(r.sub, 14f, SUB)) }
                 Licences.Kind.BODY -> list.addView(line(r.text, 15f, SUB, top = 4))
             }

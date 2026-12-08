@@ -281,7 +281,9 @@ fun AlertChipItems(look: Look, grabFocus: Boolean = false, fresh: Boolean = fals
         key(a.key) {
             var shown by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { shown = true }
-            AnimatedVisibility(shown, enter = slideInHorizontally(tween(350, easing = FastOutSlowInEasing)) { fromEnd * it / 2 } + fadeIn(tween(300))) {
+            // with the device's animations off (ReduceMotion) a chip only appears: no slide
+            AnimatedVisibility(shown, enter = if (ReduceMotion.on) fadeIn(tween(ReduceMotion.fade(300)))
+                else slideInHorizontally(tween(350, easing = FastOutSlowInEasing)) { fromEnd * it / 2 } + fadeIn(tween(300))) {
                 AlertChip(a, look, focusRequester = if (i == 0) first else null, overlay = fresh, glance = glance)
             }
         }
@@ -458,6 +460,7 @@ object CameraPip {
                     if (e.type == KeyEventType.KeyUp && e.key in listOf(Key.Back, Key.Escape, Key.DirectionCenter, Key.Enter)) { close(ctx); true }
                     else e.key in listOf(Key.Back, Key.Escape, Key.DirectionCenter, Key.Enter)
                 }
+                .spokenTarget(camName(camera))
                 .focusable()) {
                 key(camera) {
                     var suffix by remember { mutableStateOf("_tv") }

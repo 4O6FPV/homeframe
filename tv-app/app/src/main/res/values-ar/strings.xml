@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic (Modern Standard), with the words the screens' catalog uses (frontend/src/i18n/ar). docs/TRANSLATING.md -->
+<resources>
+    <string name="key_service_desc">يتيح لأزرار الصوت في جهاز التحكم ضبط مكبّر صوت الموسيقى في الغرفة أثناء تشغيل الموسيقى.</string>
+    <!-- Home (HomeUi.kt) -->
+    <string name="home_up_next">التالي</string>
+    <string name="home_at_home">في المنزل</string>
+    <string name="home_weather_loading">جارٍ تحميل الطقس</string>
+    <string name="home_ha_offline">Home Assistant غير متصل</string>
+    <!-- What a screen reader (TalkBack) says for controls drawn as a glyph or a mark (Spoken.kt, #133) -->
+    <string name="a11y_previous">المقطع السابق</string>
+    <string name="a11y_next">المقطع التالي</string>
+    <string name="a11y_play">تشغيل</string>
+    <string name="a11y_pause">إيقاف مؤقت</string>
+    <string name="a11y_volume_up">رفع الصوت</string>
+    <string name="a11y_volume_down">خفض الصوت</string>
+    <string name="a11y_shuffle">عشوائي</string>
+    <string name="a11y_delete">حذف</string>
+    <string name="a11y_settings">الإعدادات</string>
+    <string name="a11y_brightness">سطوع %1$s</string>
+    <string name="a11y_favorite_camera">%1$s، مفضّلة</string>
+</resources>

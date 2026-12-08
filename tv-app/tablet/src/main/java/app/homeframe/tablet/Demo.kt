@@ -104,7 +104,9 @@ object Demo {
         val reveal = Runnable {
             if (w.visibility == android.view.View.VISIBLE) return@Runnable
             w.visibility = android.view.View.VISIBLE
-            loading.animate().alpha(0f).setDuration(250).withEndAction { root.removeView(loading) }.start()
+            // A fade, nothing moves: short at most when the device asks for no animations (ReduceMotion).
+            loading.animate().alpha(0f).setDuration(ReduceMotion.fade(250, ReduceMotion.on(activity)))
+                .withEndAction { root.removeView(loading) }.start()
         }
         w.webChromeClient = WebChromeClient()
         w.webViewClient = object : WebViewClient() {
@@ -132,8 +134,9 @@ object Demo {
     private fun loadingView(activity: Activity): FrameLayout = FrameLayout(activity).apply {
         setBackgroundColor(Color.rgb(0x0B, 0x0E, 0x14))
         addView(TextView(activity).apply {
-            text = activity.getString(R.string.demo_opening); textSize = 20f
+            text = activity.getString(R.string.demo_opening); textSize = 20f; gravity = Gravity.CENTER
             setTextColor(Color.argb(200, 255, 255, 255))
+            val pad = (24 * activity.resources.displayMetrics.density).toInt(); setPadding(pad, pad, pad, pad)
         }, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
 
@@ -148,7 +151,7 @@ object Demo {
         return LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(Color.argb(170, 0, 0, 0)) }
-            setPadding(dp(18), dp(4), dp(6), dp(4))
+            setPaddingRelative(dp(18), dp(4), dp(6), dp(4))
             addView(TextView(activity).apply {
                 text = activity.getString(R.string.demo_label); textSize = 15f; setTextColor(Color.WHITE)
             })

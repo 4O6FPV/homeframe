@@ -281,7 +281,7 @@ fun isTvAudio(p: EntityState) = (p.attrs["media_title"] as? String)?.trim()?.low
 
 @Composable
 fun MiniButton(label: String, look: Look, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Surface(onClick = onClick, onLongClick = onLongClick, shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    Surface(onClick = onClick, onLongClick = onLongClick, modifier = Modifier.spokenButton(spoken(label)), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(containerColor = look.ink.copy(alpha = .10f), focusedContainerColor = look.text.copy(alpha = .9f),
             contentColor = look.text, focusedContentColor = look.onInk),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f, pressedScale = 1.1f * PRESSED)) {
@@ -371,7 +371,7 @@ fun LightsMenu(look: Look, states: Map<String, EntityState>, onDismiss: () -> Un
 
 @Composable
 private fun LightRow(label: String, value: String, look: Look, modifier: Modifier = Modifier, highlight: Boolean = false, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 3.dp),
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth().padding(vertical = 3.dp).spokenChoice(label, value),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = look.ink.copy(alpha = .14f)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.02f, pressedScale = 1.02f * PRESSED)) {
@@ -450,6 +450,7 @@ private fun BrightnessSlider(l: EntityState, actual: Int, look: Look) {
                 else -> false
             }
         }
+        .spokenLevel(androidx.compose.ui.res.stringResource(R.string.a11y_brightness, l.name), value) { v -> value = v.coerceIn(1, 100); pending = true }
         .focusable().padding(12.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
         T(if (adjusting) startArrow else "", 14, look.accentText, modifier = Modifier.width(18.dp))
         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(look.ink.copy(alpha = .15f))) {

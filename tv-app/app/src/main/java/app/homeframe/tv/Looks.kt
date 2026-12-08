@@ -154,6 +154,9 @@ data class Look(
     fun r(dp: Int): Dp = (dp * radius).dp
     /** A duration, at the theme's pace. */
     fun ms(millis: Int): Int = (millis * motion).toInt()
+    /** This look holding still (the device's "Remove animations", [ReduceMotion]): nothing slides,
+     *  lifts or grows, and its own durations are nothing. */
+    fun still(): Look = copy(lift = false, motion = 0f, mediaLook = mediaLook?.copy(lift = false, motion = 0f, mediaLook = null))
 }
 
 /** The app's original four looks, unchanged (frost, warm, mono, night). */
@@ -292,6 +295,24 @@ data class TvArrangement(
             "roomy" -> TvArrangement(people = 3, gap = 40, gapSmall = 22, rowGap = 24)
             else -> TvArrangement()
         }
+    }
+}
+
+/**
+ * How big this TV draws its words (#133): the TV's own "Text size" (its config's `text_scale`,
+ * from its Settings screen or the admin), times the theme's TV type scale, times the text
+ * size the device itself asks for (Android's font scale: Settings, Accessibility, Text
+ * scaling on Google TV), so somebody who made the TV's text bigger does not have to ask twice,
+ * as a phone's board does (frontend runtime/text-size.js). The device can only make it
+ * bigger: a TV's words never go under its own standard. Capped at [MAX], the most the app's
+ * own two settings could already reach, which the 1920x1080 grid is laid out for: past it
+ * one-line labels would mostly be ellipses.
+ */
+object TextScale {
+    const val MAX = 1.75f
+    fun of(own: Float, theme: Float, device: Float): Float {
+        val os = if (device.isNaN()) 1f else device.coerceIn(1f, 2f)
+        return (own.coerceIn(.9f, 1.4f) * theme * os).coerceAtMost(MAX)
     }
 }
 

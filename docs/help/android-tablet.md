@@ -23,6 +23,13 @@ Screens → Add a screen → **Android tablet**, and follow the steps: turn on W
 - **Security camera**: the front camera into Frigate, see [go2rtc](go2rtc.md).
 - **People and pets count**: published to Home Assistant over [MQTT](mqtt.md).
 
+## Accessibility
+
+- **Animations off.** With **Remove animations** turned on in Android's accessibility settings, the board inside the app gets the browser's "reduce motion" signal from Android itself (the app changes nothing about it), and the app's own sheets (Quick add, Share, Send a message, the inbox) appear without sliding.
+- **Text size.** The app's own screens follow Android's font size: buttons that no longer fit side by side stack, the alarm screen scrolls, and the big clock and the pairing code stop growing at 1.3 times so they stay on one line. The board follows it too, on top of the screen's own Larger text setting.
+- **Screen reader.** With TalkBack on, titles are headings, the pairing code is read digit by digit when it arrives, and status lines such as "Reconnecting" and pairing errors are announced as they change.
+- **Arabic.** The app's own words are translated, and its screens mirror right to left.
+
 ## Common problems
 
 - **The installer cannot reach the tablet**: Wireless debugging turns itself off after a restart on some tablets. Turn it on again.

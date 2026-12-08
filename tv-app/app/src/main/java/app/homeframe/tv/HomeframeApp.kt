@@ -14,6 +14,8 @@ class HomeframeApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         AppLanguage.track(this)
+        // the device's "Remove animations", read now and watched (#133)
+        ReduceMotion.watch(this)
         Watchdog.install(this)
         Prefs.init(this)
         Repo.init(this)

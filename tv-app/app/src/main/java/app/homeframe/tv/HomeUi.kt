@@ -84,7 +84,9 @@ fun rememberLook(cfg: TvConfig, world: World?): Look {
     LaunchedEffect(Unit) { while (true) { delay(30_000); clock.value = java.time.LocalTime.now() } }
     val night by remember(cfg) { derivedStateOf { inBedtime(cfg, clock.value, states.value[cfg.sleep_entity]?.state) } }
     val stage = if (night) "night" else if (evening) "evening" else "day"
-    return remember(cfg.theme, cfg.accent, world, stage) { lookFor(cfg, world, stage) }
+    // "Remove animations" on the device (ReduceMotion): the same look, holding still
+    val still = ReduceMotion.on
+    return remember(cfg.theme, cfg.accent, world, stage, still) { lookFor(cfg, world, stage).let { if (still) it.still() else it } }
 }
 
 /** On the theme's own ground, Home over a film's backdrop wears the media look (white on its scrims). */
@@ -114,7 +116,9 @@ fun ThemeGround(look: Look) {
 fun DesignCanvas(content: @Composable () -> Unit) {
     val metrics = LocalContext.current.resources.displayMetrics
     // fontScale = the TV's "Text size" (layout stays on the 1920x1080 grid; text lines ellipsize if they must)
-    val scale = Repo.bundle.collectAsState().value.config.text_scale.coerceIn(.9f, 1.4f) * LocalLook.current.typeScale
+    // times the text size the device asks for (TextScale, #133)
+    val scale = TextScale.of(Repo.bundle.collectAsState().value.config.text_scale, LocalLook.current.typeScale,
+        androidx.compose.ui.platform.LocalConfiguration.current.fontScale)
     val density = androidx.compose.ui.unit.Density(maxOf(metrics.widthPixels, metrics.heightPixels) / 1920f, scale)
     CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides density) { content() }
 }
@@ -127,7 +131,8 @@ fun HomeRoot(activity: HomeActivity) {
     val worn = rememberLook(cfg, bundle.world)
     val look = if (worn.themed) overArt(worn) else worn
     // The night board wears the theme's night stage whatever the hour it is called up.
-    val nightLook = remember(cfg.theme, cfg.accent, bundle.world) { lookFor(cfg, bundle.world, "night") }
+    val still = ReduceMotion.on
+    val nightLook = remember(cfg.theme, cfg.accent, bundle.world, still) { lookFor(cfg, bundle.world, "night").let { if (still) it.still() else it } }
     CompositionLocalProvider(LocalLook provides look) {
     DesignCanvas {
     MaterialTheme(colorScheme = darkColorScheme()) {
@@ -432,7 +437,9 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
         if (cfg.layout == "minimal" && !appsOpen) {
             Button(onClick = { appsOpen = true }, modifier = Modifier.padding(start = SAFE_X).focusRequester(firstApp)) { T("Apps", 20, Color.Black) }
         }
-        AnimatedVisibility(appsOpen, enter = fadeIn(tween(300)) + slideInVertically(tween(400)) { it / 4 }, exit = fadeOut(tween(150))) {
+        // the rows rise in; with the device's animations off they only appear (ReduceMotion)
+        AnimatedVisibility(appsOpen, enter = if (ReduceMotion.on) fadeIn(tween(ReduceMotion.fade(300))) else fadeIn(tween(300)) + slideInVertically(tween(400)) { it / 4 },
+            exit = fadeOut(tween(150))) {
             Column {
                 if (cfg.new_in_plex && !guest) Enter(4) { Box(Modifier.onFocusChanged { rowFocus = it.hasFocus }) { NewInPlex(look, states) } }
                 Enter(5) {
@@ -540,8 +547,8 @@ fun lastedOff(up: Boolean): Boolean {
 
 @Composable
 fun GearButton(look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    // beside the weather, on the same glass
-    Surface(onClick = onClick, modifier = modifier, shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    // beside the weather, on the same glass; a mark with no words: named for a screen reader
+    Surface(onClick = onClick, modifier = modifier.spokenButton(stringResource(R.string.a11y_settings)), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(containerColor = look.glassFill, focusedContainerColor = look.cardFocused),
         border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, look.glassEdge), shape = RoundedCornerShape(50)),
             focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent), shape = RoundedCornerShape(50))),
@@ -740,7 +747,7 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
     Row(Modifier.padding(start = SAFE_X - 8.dp, bottom = 2.dp).tabRow(HomeFocus.req("tab:$tab"), up = { HomeFocus.leftTarget(stay = false) }), verticalAlignment = Alignment.CenterVertically) {
         tabs.forEach { name ->
             val label = if (name == "New") "New in Plex" else name
-            Surface(onClick = { onTab(name) }, modifier = Modifier.homeFocus("tab:$name").onFocusChanged { if (it.isFocused) onTab(name) },
+            Surface(onClick = { onTab(name) }, modifier = Modifier.homeFocus("tab:$name").spokenTab(name == tab).onFocusChanged { if (it.isFocused) onTab(name) },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = look.text.copy(alpha = .9f),
                     contentColor = if (name == tab) look.text else look.sub, focusedContentColor = look.onInk),
@@ -779,7 +786,8 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
             var lit by remember { mutableStateOf(false) }
             // the art eases in a little while it's highlighted: depth without moving the card
             // (short: a 5 s ease kept the screen redrawing every frame while the next press waited)
-            val zoom by animateFloatAsState(if (lit) 1.05f else 1f, tween(if (lit) 400 else 250, easing = LinearOutSlowInEasing), label = "zoom")
+            // (the card's own ring and lift say which is highlighted; with the device's animations off the art stays put)
+            val zoom by animateFloatAsState(if (lit && !ReduceMotion.on) 1.05f else 1f, tween(if (lit) 400 else 250, easing = LinearOutSlowInEasing), label = "zoom")
             Card(onClick = {
                     if (playable) Apps.openPlex(ctx, machine, rk, expectTitle(it))
                     else if (ask == Requests.REQUESTABLE) askFor = it

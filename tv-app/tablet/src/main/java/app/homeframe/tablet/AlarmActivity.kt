@@ -13,6 +13,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 
@@ -80,24 +81,35 @@ class AlarmActivity : Activity() {
         // The time now, kept current: the ring's own time was stale on a snoozed or late
         // ring (#86), and an alarm screen is read as a clock.
         col.addView(TextClock(this).apply {
-            textSize = 96f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            // A display figure: it follows the device's text size only so far (LargeText).
+            setDisplaySize(96f); setTextColor(Color.WHITE); gravity = Gravity.CENTER
         })
-        col.addView(text(ring.label.ifBlank { getString(R.string.alarm_title) }, 36f, Color.LTGRAY))
+        col.addView(text(ring.label.ifBlank { getString(R.string.alarm_title) }, 36f, Color.LTGRAY).asHeading())
+        // Side by side, each 140 dp tall at least; one above the other at a large text size,
+        // where two words at twice the size no longer fit half a phone's width (LargeText).
+        val stacked = LargeText.large(resources.configuration.fontScale)
         val buttons = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(0, (48 * dp).toInt(), 0, 0)
         }
+        val gap = (24 * dp).toInt()
         buttons.addView(
             button(getString(R.string.alarm_snooze, ring.snoozeMinutes), 0xFF3A3F58.toInt()) { AlarmRinging.snooze(this) },
-            LinearLayout.LayoutParams(0, (140 * dp).toInt(), 1f).apply { marginEnd = (24 * dp).toInt() },
+            // Side by side they fill the row's height: the same size when only one of them wraps.
+            if (stacked) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = gap }
+            else LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { marginEnd = gap },
         )
         buttons.addView(
             button(getString(R.string.alarm_dismiss), 0xFF8A2E2E.toInt()) { AlarmRinging.dismiss(this) },
-            LinearLayout.LayoutParams(0, (140 * dp).toInt(), 1f),
+            if (stacked) LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT) else LinearLayout.LayoutParams(0, MATCH_PARENT, 1f),
         )
         col.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        return col
+        // Never cut off: on a small screen at a large text size the buttons are scrolled to.
+        return ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK); isFillViewport = true
+            addView(col, MATCH_PARENT, WRAP_CONTENT)
+        }
     }
 
     private fun text(s: String, size: Float, color: Int) = TextView(this).apply {
@@ -108,6 +120,8 @@ class AlarmActivity : Activity() {
         text = label
         textSize = 32f
         isAllCaps = false
+        // At least as tall as it always was; taller when its words wrap.
+        minHeight = (140 * resources.displayMetrics.density).toInt(); minimumHeight = minHeight
         setTextColor(Color.WHITE)
         background = GradientDrawable().apply { setColor(color); cornerRadius = 24 * resources.displayMetrics.density }
         setOnClickListener { onClick() }

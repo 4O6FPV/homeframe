@@ -22,6 +22,12 @@ The Homeframe TV app is a home screen for your TV: your apps, the weather, alert
 
 The TV app connects to Homeframe and reports its address. Homeframe uses the debugging connection to install updates, turn the TV off and run the TV remote on tablets.
 
+## Accessibility
+
+- **Animations off.** With **Remove animations** turned on in the TV's accessibility settings (Android's animator duration scale at 0), nothing slides, lifts or grows: screens and alerts just appear, the weather icons hold still, the morning screen shows a still sky instead of its looping clip, and loading placeholders stop shimmering.
+- **Text size.** The TV's own **Text size** (its Settings screen, or the TV's page in the admin) and the text size Android asks for (**Text scaling** in the accessibility settings of a Google TV) multiply, up to 1.75 times. The layout stays where it is; a line that no longer fits ends in an ellipsis.
+- **Screen reader.** With TalkBack on, each highlighted control says its name, what it is and its state: the transport buttons drawn as symbols say "Previous track", "Play" and so on, a setting says its value, a volume or brightness says its level, and a camera tile says the camera's name.
+
 ## Common problems
 
 - **"The TV did not answer"**: debugging is off, or the TV's address changed and the box has not reported yet.
