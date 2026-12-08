@@ -163,6 +163,23 @@ export const STANDALONE_PEOPLE = [
 const on = (attributes = {}) => ({ state: 'on', attributes });
 const off = (attributes = {}) => ({ state: 'off', attributes });
 
+/* A 5-inch 800 x 480 touch panel on a Pi (#206): the kitchen's tiles under a
+ * day with more lines than that glass has room for (the weather, what plays,
+ * and three of the board's own), on the tier such a Pi is served. The tiles
+ * stay on the glass and under a finger (tools/uiqa/crawl/sequences.py
+ * `tiles-reach`). */
+BOARDS.panel5 = {
+  config: {
+    ...COMMON, tiles: WALL_TILES,
+    lines: [
+      { entity: 'sensor.living_temperature', label: 'Living room' },
+      { entity: 'lock.front_door', label: 'Front door', icon: 'lock' },
+      { entity: 'climate.main', label: 'Heating' },
+    ],
+  },
+  tier: 'standard',
+};
+
 /** The house's states: something on, something off, something unavailable. */
 export function houseStates() {
   const states = {

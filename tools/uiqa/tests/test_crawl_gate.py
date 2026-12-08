@@ -335,6 +335,29 @@ class Invariants(unittest.TestCase):
                          ['FIT board: below the glass, out of reach [["hd-win__tile-label", "Fan", 30, 120, 470]]'])
         self.assertEqual(gate.judge("kitchen", result), [])
 
+    def test_the_smallest_wall_glass_keeps_its_tiles_under_a_finger(self):
+        # #206: a 5-inch 800 x 480 panel, music playing (the Now Playing card up),
+        # in the stylesheet's look, under a header-strip theme and a hero theme:
+        # the tiles, the top row and the card are judged, in every set.
+        self.assertEqual((gate.PROFILES["panel5"]["w"], gate.PROFILES["panel5"]["h"], gate.PROFILES["panel5"]["dpr"]), (800, 480, 1))
+        for name in ("fast", "full", "edge", "rtl", "large"):
+            self.assertIn("panel5", gate.SETS[name]["boards"])
+            self.assertEqual(gate.SETS[name]["variants"]["panel5"], gate.PANEL5)
+        self.assertEqual([v["name"] for v in gate.PANEL5], ["music", "music-clear", "music-paper"])
+        for variant in gate.PANEL5:
+            self.assertIn("music=1", variant["query"])
+            self.assertIs(variant["crawl"], False)
+            self.assertEqual(gate.variant_sequences("panel5", gate.SETS["fast"], variant), ["tiles-reach"])
+        _, _, expect = sequences.SEQUENCES["tiles-reach"]
+        self.assertEqual(expect["where"], "board")
+        for words in ("elementFromPoint", ".hd-win__tiles > .hd-win__tile", ".hd-win__now", "not whole on the glass"):
+            self.assertIn(words, expect["probe"])
+        # What the probe returns is a failure, worded as it was found.
+        r = {"name": "tiles-reach", "where": "board", "expect": "board", "inv": [],
+             "probe": ['a tap on tile "Kitchen speaker" at 435,366 lands on div.hd-win__now'], "frames": {"n": 30, "p50": 16.7, "p90": 17, "max": 20}}
+        self.assertEqual(len(sequences.judge([r])), 1)
+        self.assertTrue(sequences.judge([r])[0].startswith('SEQ tiles-reach: a tap on tile "Kitchen speaker" at 435,366 lands on div.hd-win__now'))
+
     def test_the_media_stage_is_crawled(self):
         # The living room tablet's evening face: crawled in the fast set, on every board in the full.
         self.assertIn(gate.STAGE, gate.SETS["fast"]["variants"]["livingtab"])

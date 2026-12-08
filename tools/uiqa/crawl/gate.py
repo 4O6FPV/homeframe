@@ -60,6 +60,9 @@ load is recorded with every board.
         photo over the blurred fill (#83)
   CONTRAST (themes) the same contrast check on every shipped theme, by day
         and at night, over a shallow crawl of the set's boards (THEMES)
+  SEQ tiles-reach (the 5-inch 800 x 480 panel, music playing, #206) a tile not
+        whole on the glass, or a tap on a tile, the status, a person, the menu
+        or the Now Playing card's own controls that lands on something else
   MM-*  music mode on a phone (phone_music.py, with the phone board): now
   LEAK  playing fits one glass, one scroller, the head and the tabs on the
         glass, the queue's rows readable, End behind its menu and confirm; and
@@ -165,6 +168,9 @@ PROFILES = {
     "pocket-land": {"w": 915, "h": 412, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
     "pocket-bedside": {"w": 412, "h": 915, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
     "pocket-family": {"w": 412, "h": 915, "dpr": 2.625, "touch": 48, "mobile": True, "cut": True},
+    # A 5-inch 800 x 480 DSI touch panel on a Pi (#206), the smallest wall glass:
+    # 9 mm is 66 px there. Its board is judged for its tiles (PANEL5), not crawled.
+    "panel5": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -258,6 +264,15 @@ FAMILY_LARGE = {"name": "family-larger", "query": "photo=1&calendar=side&text=la
 # presses, fit and audit, on a wall, a phone-sized glass and the tablet upright.
 ARRANGED = {"name": "arranged", "query": "photo=1&arrange=1"}
 ARRANGED_RTL = {"name": "arranged-rtl", "query": "photo=1&arrange=1&locale=ar", "dir": "rtl"}
+# The smallest wall glass (#206, the `panel5` board: 800 x 480, a day with more
+# lines than it has room for) with music playing, so the Now Playing card is
+# up: every tile whole on the glass and under a finger, the top row and the
+# card's own controls too (sequences.py `tiles-reach`). In the stylesheet's own
+# look and under a theme of each window layout that places the card itself:
+# a header strip (Clear) and a hero column (Paper). No crawl: its sheets are
+# the walls' own, and a glass this short is not yet judged for them.
+PANEL5 = [{"name": name, "query": f"photo=1&music=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
+          for name, theme in (("music", ""), ("music-clear", "&theme=clear"), ("music-paper", "&theme=paper"))]
 A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month", "arranged")
 MATRIX = [
     BASE,
@@ -269,11 +284,11 @@ MATRIX = [
     {"name": "after-cycles", "query": "photo=1", "prelude": "cycles:50"},
 ]
 SETS = {
-    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket"], "depth": 2, "steps": 45, "trace": False,
+    "fast": {"boards": ["kitchen", "phone", "livingtab", "standalone", "frame", "frame-fit", "pocket", "panel5"], "depth": 2, "steps": 45, "trace": False,
              "variants": {"*": [BASE], "kitchen": [BASE, COLD, LARGE_TEXT, PSEUDO, RTL, SCREEN_LANGUAGE, KID, GUEST_MUSIC, CHORES_HOUSE, ARRANGED, ARRANGED_RTL],
                           "phone": [BASE, LARGE_TEXT, RTL],
                           "livingtab": [STAGE, REDUCED, RTL], "standalone": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, FAMILY_RTL, FAMILY_LARGE],
-                          "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED]},
+                          "frame": [BASE, ROTATED], "pocket": [BASE, ARRANGED], "panel5": PANEL5},
              "sequences": {"kitchen": SEQ.FAST, "phone": SEQ.PHONE_FAST}},
     # Every board in the day with a photo, the kitchen in every state of the matrix.
     "full": {"boards": list(PROFILES), "depth": 5, "steps": 400, "trace": True,
@@ -288,6 +303,7 @@ SETS = {
                           "pocket-land": [BASE, EDGE, LARGE_TEXT, RTL],
                           "pocket-bedside": [BASE, LARGE_TEXT, RTL],
                           "pocket-family": [BASE, FAMILY_CALENDAR, FAMILY_MONTH, LARGE_TEXT, RTL],
+                          "panel5": PANEL5,
                           "standalone": [BASE, EDGE, STAGE, LARGE_TEXT, LARGE_EDGE, PSEUDO, REDUCED, RTL, FAMILY_CALENDAR, FAMILY_MONTH,
                                          FAMILY_RTL, FAMILY_LARGE]},
              "sequences": {"kitchen": [k for k in SEQ.SEQUENCES if k not in SEQ.PHONE_SEQUENCES and k not in SEQ.COLD_SEQUENCES
@@ -295,13 +311,13 @@ SETS = {
                            "phone": SEQ.PHONE_FAST}},
     # Just the edge house, every board (on demand: scripts/uiqa-crawl.sh edge).
     "edge": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-             "variants": {"*": [EDGE]}, "sequences": {}},
+             "variants": {"*": [EDGE], "panel5": PANEL5}, "sequences": {}},
     # Just right to left, every board (on demand: scripts/uiqa-crawl.sh rtl).
     "rtl": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-            "variants": {"*": [RTL]}, "sequences": {}},
+            "variants": {"*": [RTL], "panel5": PANEL5}, "sequences": {}},
     # Just Larger text, every board (on demand: scripts/uiqa-crawl.sh large).
     "large": {"boards": list(PROFILES), "depth": 3, "steps": 150, "trace": False,
-              "variants": {"*": [LARGE_TEXT, LARGE_EDGE]}, "sequences": {}},
+              "variants": {"*": [LARGE_TEXT, LARGE_EDGE], "panel5": PANEL5}, "sequences": {}},
 }
 
 # Every shipped theme (frontend/src/harness/themes.json, the catalog the server

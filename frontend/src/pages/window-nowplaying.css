@@ -3,19 +3,36 @@
    so the screens' start-up budget does not carry it (NFR-2). The colors and
    radii are the window's tokens (tokens/root.css, themes/window.css). */
 /* Now Playing on a wall or a tablet (#128, window-nowplaying.js): while music
-   plays in this room, a card over the photo just above the tiles. Its anchor
-   has no height and gives back the gap it would add, so the card coming and
-   going moves nothing on the face. */
-.hd-win__now-anchor { flex: none; height: 0; margin-top: auto; margin-bottom: calc(var(--hd-win-h) * -.03); z-index: 2; }
+   plays in this room, a card just above the tiles. Its anchor keeps the bar's
+   room in the face's column (the bar's height: its controls, its padding, its
+   edge), taken from the empty glass above the tiles, so on a wall the card
+   coming and going still moves nothing. On a glass with no empty room the
+   day's last lines give theirs up (window.css): with an anchor of no height
+   the card stood over them on a 5-inch 800 x 480 panel (#206). What is next
+   opens upward from the bar, over the face. */
+.hd-win__now-anchor { flex: none; height: calc(max(var(--hd-touch-min, 48px), 3.2em) + .7em + 2px); margin-top: auto; z-index: 2; }
+/* A theme's own window is a grid (themes/window.css), where the anchor had no
+   place: it took the tiles' row and left them an unsized one, and the card
+   stood over the header strip's status, people and menu (Clear at 800 x 480)
+   or ran out of the hero's first column onto the tiles (Paper, Playroom).
+   There it is a row of its own at the foot of the glass, the glass's width,
+   and the tiles' row gives it the room. */
+:root[data-th-window='theme'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__now-anchor { grid-column: 1 / -1; grid-row: 3; }
+@media (orientation: portrait) {
+  :root[data-th-window='theme'][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__now-anchor { grid-row: 4; }
+}
 .hd-win__now-anchor[hidden], .hd-win__now[hidden], .hd-win__now-next[hidden], .hd-win__now-line[hidden],
 .hd-win__now-transport[hidden], .hd-win__now-btn[hidden], .hd-win__now-volume[hidden] { display: none; }
 .hd-win__now {
-  position: absolute; inset-block-end: calc(var(--hd-win-h) * .03); inset-inline-start: 0;
+  position: absolute; inset-block-end: 0; inset-inline-start: 0;
   width: max-content; max-width: min(46em, 100%);
   display: flex; flex-direction: column;
   border-radius: var(--hd-win-r-card); border: 1px solid var(--hd-win-fg-a16); background: var(--hd-win-track-a82);
-  color: inherit; animation: hd-win-now-in .3s ease both;
+  color: inherit; animation: hd-win-now-in .3s ease;
 }
+/* No fill: the keyframes only say where it comes from, and a fill held the
+   finished animation (and its layer) on the card for as long as music played
+   (the crawl's ANIM-FILL-HELD, seen once the card was a big part of a small glass). */
 @keyframes hd-win-now-in { from { opacity: 0; transform: translateY(.8em); } }
 .hd-win__now-bar { display: flex; align-items: center; gap: .3em; padding-block: .35em; padding-inline: .45em .35em; min-width: 0; }
 .hd-win__now-open {

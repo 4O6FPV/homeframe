@@ -83,7 +83,11 @@
     rgba(0, 0, 0, max(.4, var(--hd-wall-shade, .45))) 0%,
     rgba(0, 0, 0, max(.28, calc(var(--hd-wall-shade, .45) * .7))) 60%, transparent 100%);
 }
-.hd-win__time { font-size: calc(8.4em / var(--hd-text-scale, 1)); font-weight: var(--hd-win-time-weight); letter-spacing: var(--hd-win-time-tracking); line-height: .9; white-space: nowrap; }
+/* Never more than a fifth of the glass's height: the type has a floor (18 px)
+   and the clock followed it, so under 720 px of glass it grew as the glass
+   shrank: a third of a 5-inch 800 x 480 panel, where the day's lines then had
+   no room (#206). From the desk's 720 px up this changes nothing. */
+.hd-win__time { font-size: min(calc(8.4em / var(--hd-text-scale, 1)), calc(var(--hd-win-h) * .21)); font-weight: var(--hd-win-time-weight); letter-spacing: var(--hd-win-time-tracking); line-height: .9; white-space: nowrap; }
 .hd-win__time small { font-size: .22em; font-weight: 300; letter-spacing: 0; margin-inline-start: .2em; color: var(--hd-win-fg-a72); }
 .hd-win__date { color: var(--hd-win-fg-a88); font-size: 1.1em; margin-top: .5em; }
 .hd-win__lines { margin-top: 1em; display: grid; gap: .4em; font-size: 1.2em; }
@@ -95,6 +99,23 @@
   overflow: hidden; overflow-wrap: anywhere; min-width: 0;
 }
 .hd-win__line svg { width: 1em; height: 1em; flex: none; opacity: .75; }
+/* The face is the glass and nothing past it. The day can have more lines than
+   a short glass has room for: they pushed the tiles 23 % off the foot of an
+   800 x 480 panel, where no finger reaches (#206). The top now gives way, not
+   the tiles: the lines run down a column that wraps, and a line with no room
+   left goes whole into a column of its own on the inline-start side, outside
+   the clip. Nothing changes while they fit. Not a theme's own window, which
+   lays its glance out itself (themes/window.css), nor the bedside's, whose
+   glance carries its alarm row (alarms.css). */
+.hd-win__top { min-height: 0; }
+:where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__glance { display: flex; flex-direction: column; min-height: 0; }
+/* Beside the status row the glance is as tall as the top; upright it is the
+   top's first part and shrinks with it. */
+@media (orientation: landscape) {
+  :where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__glance { align-self: stretch; }
+}
+:where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__lines { display: flex; flex-flow: column wrap-reverse; align-content: flex-start; min-height: 0; clip-path: inset(-2em 0); }
+:where(:root:not([data-th-window='theme']) .hd-win:not(.hd-win--bedside)) .hd-win__line { flex: none; width: 100%; }
 
 .hd-win__quiet { display: flex; align-items: center; gap: .6em; flex: none; }
 /* One line: on a phone "All secure" broke over two inside its pill. */

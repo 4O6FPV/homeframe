@@ -251,8 +251,10 @@ export function createNowPlayingCard(w) {
     attrs: { role: 'region', hidden: '' },
     children: [queue, bar],
   });
-  // An anchor of no height in the face's column, so the card arriving moves
-  // nothing: it stands over the photo, just above the tiles (window.css).
+  // An anchor in the face's column that keeps the bar's room just above the
+  // tiles (window-nowplaying.css): on a wall it comes out of the empty glass,
+  // so the card arriving moves nothing; on a short glass the day's last lines
+  // give way to it.
   const anchor = el('div', { class: 'hd-win__now-anchor', attrs: { hidden: '' }, children: [root] });
 
   const driver = createProgressDriver({ fill, smooth: motionProfile().transforms });

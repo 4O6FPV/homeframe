@@ -247,6 +247,45 @@ NATIVE_SEQUENCES = {
 SEQUENCES.update(NATIVE_SEQUENCES)
 PHONE_FAST = [*PHONE_SEQUENCES, "mm-press-open", "mm-press-scroll", "mm-scroll-then-tap"]
 
+# Every tile under a finger (#206): on a 5-inch 800 x 480 panel the day's lines
+# pushed the tile row 23 % off the foot of the glass, and the Now Playing card
+# stood over what was above it (the status, the people and the menu on a
+# theme's header strip; the first tiles beside a theme's hero column). Judged
+# on the board at rest, with the card up when the board's state plays music:
+# each tile whole on the glass, and its center and four points a quarter in
+# from its corners answered by the tile itself; the status, each person and
+# the menu answered at their centers; the card whole on the glass.
+TILES_REACH = r"""(() => {
+  const out = [], vw = innerWidth, vh = innerHeight;
+  const cls = (e) => (e ? `${e.tagName.toLowerCase()}.${String(e.className.baseVal ?? e.className).split(' ').slice(0, 2).join('.')}` : 'nothing');
+  const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
+  const name = (e) => (e.getAttribute('aria-label') || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 24) || cls(e);
+  const taps = (e, points, what) => {
+    const r = e.getBoundingClientRect();
+    if (r.left < -1 || r.top < -1 || r.right > vw + 1 || r.bottom > vh + 1) {
+      out.push(`${what} "${name(e)}" is not whole on the glass: ${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)} of ${vw} x ${vh}`);
+      return;
+    }
+    for (const [fx, fy] of points) {
+      const x = r.left + r.width * fx, y = r.top + r.height * fy;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && e.contains(hit)) continue;
+      out.push(`a tap on ${what} "${name(e)}" at ${Math.round(x)},${Math.round(y)} lands on ${cls(hit?.closest('.hd-win__now, .hd-win__track, .hd-win__tile, .hd-win__overlay') ?? hit)}`);
+      return;
+    }
+  };
+  const tiles = [...document.querySelectorAll('.hd-win > .hd-win__tiles > .hd-win__tile')].filter(shown);
+  if (!tiles.length) out.push('no tile on the board');
+  for (const t of tiles) taps(t, [[.5, .5], [.25, .25], [.75, .25], [.25, .75], [.75, .75]], 'tile');
+  for (const c of document.querySelectorAll('.hd-win__quiet .hd-win__pill, .hd-win__quiet .hd-win__face, .hd-win__quiet .hd-win__more')) if (shown(c)) taps(c, [[.5, .5]], 'the top row\'s');
+  const card = document.querySelector('.hd-win__now');
+  if (/[?&]music=1/.test(location.search) && !(card && shown(card))) out.push('music plays and no Now Playing card is on the glass: the tiles were not judged under it');
+  if (card && shown(card)) for (const c of card.querySelectorAll('button, [role=slider]')) if (shown(c)) taps(c, [[.5, .5]], 'the Now Playing card\'s');
+  return out;
+})()"""
+SMALL_SEQUENCES = {"tiles-reach": ([], [js("0", 200)], {"where": "board", "probe": TILES_REACH})}
+SEQUENCES.update(SMALL_SEQUENCES)
+
 
 def run_one(crawl, name: str) -> dict:
     pre, steps, expect = SEQUENCES[name]

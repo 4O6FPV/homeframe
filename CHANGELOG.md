@@ -10,6 +10,17 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Small screens keep their tiles on the glass (#206):** on a short screen,
+  such as a 5-inch 800 x 480 touch panel, a day with many lines pushed the
+  row of tiles partly off the bottom, where a finger could not reach them.
+  The last lines now give way and the tiles stay whole, and the clock is
+  never more than a fifth of the screen's height.
+  - The Now Playing card keeps its own room above the tiles and no longer
+    covers the day's lines on a short screen.
+  - Under a theme with its own board layout (Clear, Paper, Playroom and the
+    others), the card sits in a row of its own at the bottom of the screen.
+    On a small screen it used to cover the status, the people and the menu,
+    or the first tiles, and took their taps.
 - **Raspberry Pi screen software 0.6.1 (#189):** the fixes above for pairing,
   the backlight, a display program that keeps crashing and the screen that
   is not shown reach a screen as an update: Settings, System, Raspberry Pi

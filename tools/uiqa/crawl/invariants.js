@@ -138,7 +138,8 @@
     // Running for over 1.5 s after the glass settled: stuck or a loop nobody named. One just
     // started (a camera tile's still cross-fading on its own clock) is the board living.
     // A playing track's bar glides for the rest of the song (core/progress.js): it is the board living.
-    const glide = target?.closest?.('[class*="progress"]');
+    // The Now Playing card's line is the same bar (window-nowplaying.js, the dock's timeline).
+    const glide = target?.closest?.('[class*="progress"], .hd-win__now-line');
     if (!glide && a.playState === 'running' && t.iterations !== Infinity && Number(a.currentTime) > 1500) bad('ANIM-RUNNING', `${a.animationName || a.transitionProperty || 'anim'} on ${target ? cls(target) : '?'} for ${Math.round(a.currentTime)} ms`);
     // A finished animation that fills holds its last frame (and a transform) for ever (renderer.js disownEntrance).
     if (a.playState === 'finished' && /forwards|both/.test(t.fill || '') && target && big(target)) bad('ANIM-FILL-HELD', `${a.animationName || 'anim'} on ${cls(target)}`);
