@@ -138,6 +138,17 @@ class AlarmsTest {
         assertEquals(emptyList<AlarmRing>(), AlarmPlan.stillDue(listOf(ring("a", now + 3_600_000)), listOf("a"), emptySet(), now))
     }
 
+    @Test fun pruning_forgets_fired_keys_of_rings_still_ahead() {
+        // The clock ran three days ahead, tomorrow's ring was "delivered too late" and marked
+        // fired; the clock is right again, and the ring must be set again.
+        val now = t0
+        val early = "a@${now + AlarmTiming.WINDOW_MS}"  // rung from its window: stays
+        val ahead = "a@${now + 14 * 3_600_000L}"
+        assertEquals(setOf(early), AlarmPlan.pruneFired(setOf(early, ahead), now))
+        val tomorrow = ring("a", now + 14 * 3_600_000L)
+        assertEquals(listOf(tomorrow), AlarmPlan.wanted(listOf(tomorrow), emptyList(), AlarmPlan.pruneFired(setOf(ahead), now), now))
+    }
+
     @Test fun pruning_forgets_old_fired_keys_and_rung_snoozes() {
         val now = t0
         val keep = "a@${now - 1000}"

@@ -313,6 +313,8 @@ object AlarmPlan {
     const val SAME_RING_MS = 2 * 60_000L
     /** Fired keys are remembered this long: longer than any ring the server still lists. */
     const val FIRED_MEMORY_MS = 3 * 24 * 60 * 60_000L
+    /** Past the window, how far ahead a ring may be and still count as gone off (delivery and clock jitter). */
+    const val FIRED_AHEAD_SLACK_MS = 60_000L
 
     /**
      * What should be set: the server's rings, plus our own snoozes the server has not
@@ -361,8 +363,16 @@ object AlarmPlan {
         )
     }
 
+    /**
+     * Old keys go, and so do keys of rings still ahead: a ring goes off at most a window
+     * before its time ([AlarmTiming.WINDOW_MS]), so one further ahead was marked under a
+     * clock that has since been set back (a wrong date at boot, then the right one). Kept,
+     * it would never be set again and the alarm would stay silent.
+     */
     fun pruneFired(fired: Set<String>, now: Long): Set<String> =
-        fired.filter { k -> atOf(k)?.let { it > now - FIRED_MEMORY_MS } ?: false }.toSet()
+        fired.filter { k ->
+            atOf(k)?.let { it > now - FIRED_MEMORY_MS && it <= now + AlarmTiming.WINDOW_MS + FIRED_AHEAD_SLACK_MS } ?: false
+        }.toSet()
 
     /** Our snoozes, once rung or long past, are done with. */
     fun pruneSnoozes(snoozes: List<AlarmRing>, fired: Set<String>, now: Long): List<AlarmRing> =

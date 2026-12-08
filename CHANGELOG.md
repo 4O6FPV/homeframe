@@ -10,6 +10,11 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Fixed: a tablet alarm lost after the clock was set back (#151):** when a
+  tablet's clock ran ahead for a while (a wrong date after a restart, or set
+  by hand) and was then put right, the alarms it passed over meanwhile were
+  not set again and stayed silent. They are set again now as soon as the
+  clock is right. Needs the tablet app from this release.
 - **Small screens keep their tiles on the glass (#206):** on a short screen,
   such as a 5-inch 800 x 480 touch panel, a day with many lines pushed the
   row of tiles partly off the bottom, where a finger could not reach them.
