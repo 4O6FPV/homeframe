@@ -52,6 +52,8 @@ class DoorbellTestBody(BaseModel):
     screen: str | None = Field(default=None, max_length=64)
     #: The TVs show it too (they do not for a test, unless asked).
     tvs: bool = False
+    #: Ring the chosen screens even in quiet hours (a test only).
+    anyway: bool = False
 
 
 def _cameras(ctx: AppContext) -> list[str]:
@@ -126,13 +128,17 @@ def test_doorbell(
 ) -> dict[str, Any]:
     """"Try it": the doorbell's ring on the screens (and signed-in phones), as a
     press would, marked "Test ring". `rang` is how many were rung: 0 when every
-    screen is asleep, busy or has no page open. Never a missed call."""
+    screen is asleep, busy or has no page open; `skipped` says which and why
+    (quiet, busy, no_page, access). `anyway` rings through quiet hours. Never a
+    missed call."""
     body = body or DoorbellTestBody()
     if body.screen is not None and not any(p.id == body.screen for p in ctx.panels.list()):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such screen")
-    result = doorbell_of(ctx).test_ring(silent=body.silent, screen=body.screen, tvs=body.tvs)
+    result = doorbell_of(ctx).test_ring(silent=body.silent, screen=body.screen, tvs=body.tvs,
+                                          anyway=body.anyway)
     ctx.audit.record(actor=admin.id, action="moments.doorbell.test", target=body.screen,
-                     detail={"silent": body.silent, "rang": result["rang"]}, request=request)
+                     detail={"silent": body.silent, "anyway": body.anyway,
+                             "rang": result["rang"]}, request=request)
     return result
 
 

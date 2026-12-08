@@ -921,7 +921,7 @@ class ScreenScheduler:
             # `screensaver on mode=dim`; the runtime does not know that mode
             # and fell back to a black page. The panel went genuinely dark,
             # which is exactly what `dim` exists not to do.
-            delivered = self._directives.screensaver(panel.id, "off")
+            delivered = self._directives.screensaver(panel.id, "off", dimmed=True)
             self._screen_switch(panel, on=True)
             # The number itself, and after the power-on: this branch used to
             # promise "the agent drops the backlight" while no message ever

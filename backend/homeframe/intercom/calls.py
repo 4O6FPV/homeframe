@@ -794,6 +794,8 @@ class Intercom:
         test: bool = False,
         silent: bool = False,
         only: str | None = None,
+        anyway: bool = False,
+        skipped: list[dict[str, str]] | None = None,
     ) -> Call | None:
         """The doorbell rang: ring every end that may answer, at once. The
         rules are a call's own: an end whose access has ended is not rung, a
@@ -804,7 +806,10 @@ class Intercom:
         `test` (the admin's "Try it"): the same ring and the same rules, but
         marked as a test and never a missed call; `silent` shows the card
         without the chime; `only` is one screen's panel id to ring instead of
-        all (no phones)."""
+        all (no phones). `anyway` (a test only): rings the screens despite
+        quiet hours. `skipped`, when given, is filled with why each screen
+        did not ring: {"screen": panel id, "name", "why": quiet | busy |
+        no_page | access}."""
         ringing = next((c for c in self._calls.values()
                         if c.active and c.caller.key == door.key), None)
         if ringing is not None:
@@ -818,7 +823,10 @@ class Intercom:
         free = [e for e in self._answers(ends, None) if not self._busy(e.key)]
         call_id = secrets.token_hex(8)
         started_ms = int(self._wall() * 1000)
-        rung = [e for e in free if not self._door_quiet(e)]
+        anyway = anyway and test
+        rung = free if anyway else [e for e in free if not self._door_quiet(e)]
+        if skipped is not None:
+            skipped.extend(self._door_skips(only, {e.key for e in rung}))
         for end in free:
             if end not in rung and not test:
                 self._miss(end, door, "quiet", call_id, started_ms, False)
@@ -839,6 +847,26 @@ class Intercom:
         self._record(call, "placed")
         self._push(call)
         return call
+
+    def _door_skips(self, only: str | None, rung: set[str]) -> list[dict[str, str]]:
+        """Why each screen (the one chosen, or all) is not among those rung."""
+        out = []
+        for panel in self._ctx.panels.list():
+            if only and panel.id != only:
+                continue
+            end = self.screen_end(panel)
+            if end.key in rung:
+                continue
+            if not self._ctx.directives.has_browser(panel.id):
+                why = "no_page"
+            elif not self.rights(end)["answer"]:
+                why = "access"
+            elif self._busy(end.key):
+                why = "busy"
+            else:
+                why = "quiet"
+            out.append({"screen": panel.id, "name": end.name, "why": why})
+        return out
 
     def rechime(self, call_id: str) -> bool:
         """The button was pressed again while it rings: every screen that is

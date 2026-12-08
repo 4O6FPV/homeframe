@@ -274,8 +274,11 @@ class DirectiveBus:
         *,
         mode: str = "black",
         appearance: str = "dark",
+        dimmed: bool = False,
     ) -> int:
-        """Tell the *page* to enter or leave the screensaver.
+        """Tell the *page* to enter or leave the screensaver. `dimmed` (with
+        "off"): the backlight is only dimmed, so the page makes the first tap
+        brighten it and go no further.
 
         Separate from the MQTT switch the screen agent owns, and both are
         needed: the agent cuts the backlight, this stops the page rendering
@@ -294,7 +297,7 @@ class DirectiveBus:
         return self.send(
             panel_id,
             {"type": "screensaver", "state": state, "mode": mode,
-             "appearance": appearance},
+             "appearance": appearance, **({"dimmed": True} if dimmed else {})},
         )
 
     def ha_status(self, connected: bool) -> int:

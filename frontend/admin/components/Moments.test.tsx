@@ -59,6 +59,24 @@ describe('What Homeframe does on its own', () => {
     expect(mocked.testDoorbell).toHaveBeenLastCalledWith({ silent: true, tvs: false });
   });
 
+  it('says why nothing rang and offers to ring it anyway in quiet hours', async () => {
+    mocked.moments!.mockResolvedValue(overview());
+    mocked.testDoorbell!.mockResolvedValue({
+      rang: 0, screens: [], camera: null, place: 'the door',
+      skipped: [{ screen: 'kitchen-wall', name: 'Kitchen wall', why: 'quiet' }],
+    });
+    render(<Moments />);
+    await screen.findByText(/Front Door Doorbell/);
+    fireEvent.change(screen.getByLabelText(/^Try the doorbell/), { target: { value: 'kitchen-wall' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    expect(await screen.findByText('Nothing rang: Kitchen wall is in quiet hours.')).toBeTruthy();
+    mocked.testDoorbell!.mockResolvedValue({ rang: 1, screens: ['Kitchen wall'], camera: null, place: 'the door', skipped: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'Ring it anyway' }));
+    await waitFor(() => expect(mocked.testDoorbell).toHaveBeenLastCalledWith({ silent: false, tvs: false, screen: 'kitchen-wall', anyway: true }));
+    expect(await screen.findByText('Ringing 1 screen.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ring it anyway' })).toBeNull();
+  });
+
   it('shows each moment and saves what was changed', async () => {
     mocked.moments!.mockResolvedValue(overview());
     mocked.saveMoments!.mockImplementation(async (settings) => overview({ settings }));

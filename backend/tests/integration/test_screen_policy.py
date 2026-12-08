@@ -792,6 +792,8 @@ def test_dim_leaves_the_page_alone(panels) -> None:
     directive = saver(bus, "dimmed")
     # Off, not on-with-a-mode-nobody-implements.
     assert directive["state"] == "off"
+    # And told the glass is only dimmed: the page makes the first tap brighten it.
+    assert directive["dimmed"] is True
 
     powers = [d for d in bus.for_panel("dimmed") if d["type"] == "screen_power"]
     assert powers[-1]["on"] is True, "dim keeps the backlight on; the agent lowers it"

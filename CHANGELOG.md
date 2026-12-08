@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Doorbell "Try it" says why nothing rang (#212):** when a test ring does
+  not ring a screen, the admin now says why (quiet hours, busy, no page open,
+  access ended) and names the screen. When quiet hours were the reason, "Ring
+  it anyway" rings it as a test. A real press still follows quiet hours.
+- **First tap on a dimmed screen only brightens it (#217):** a screen whose
+  backlight is dimmed at night no longer passes that first tap to the tile
+  under your finger.
 - **Large text on e-ink displays (#133):** a display can be set to larger type for its lists, notes and footer, from its settings.
 - **High contrast (#133):** a screen whose device asks for more contrast now wears the high-contrast look when no theme was chosen for it; a chosen theme always wins, and the setting can be turned off under Appearance. The admin follows the device's contrast setting too (stronger borders, text and focus rings) and stays readable in Windows High Contrast.
 - **Reduced motion (#133):** with reduced motion on, the admin's dialogs, sheets and menus no longer slide or scale in (a short fade only), and the screens' cards, notes and now-playing pill no longer rise or drop.

@@ -266,7 +266,15 @@ export class ScreensaverHost {
     setResting(false);
   }
 
+  /** The backlight is only dimmed (the page is left alone): the first tap brightens it and goes no further, as a wake's does. */
+  setDimmed(on) {
+    for (const name of ['pointerdown', 'mousedown', 'touchstart']) {
+      this._doc[on ? 'addEventListener' : 'removeEventListener'](name, this._onWake, { capture: true });
+    }
+  }
+
   destroy() {
+    this.setDimmed(false);
     this.exit({ via: 'destroy' });
     // The tail suppressors outlive exit() on purpose — the waking gesture is
     // still in flight when exit runs — but they must not outlive the host.
@@ -348,6 +356,7 @@ export class ScreensaverHost {
     if (event.type === 'pointerdown' || event.type === 'mousedown' || event.type === 'touchstart') {
       this._suppressWakeTail();
     }
+    if (!this._active) this.setDimmed(false);
     this.exit({ via: event.type });
     this._onDismiss?.();
   }

@@ -811,6 +811,29 @@ def test_a_test_ring_is_marked_never_missed_and_can_be_one_screen_and_silent(hou
     assert s.missed(kitchenpi(h)) == []
 
 
+def test_a_test_ring_says_why_a_screen_did_not_ring_and_can_ring_anyway(house) -> None:
+    s, h = house.service, house
+    with_pages(h, "kitchenpi", "bedside")
+    h.asleep.add("kitchenpi")
+    why: list = []
+    assert ring(h, test=True, only="kitchenpi", skipped=why) is None
+    assert why == [{"screen": "kitchenpi", "name": kitchenpi(h).name, "why": "quiet"}]
+    # No page open is said as such, for the one chosen.
+    why = []
+    assert ring(h, test=True, only="lounge", skipped=why) is None
+    assert [(x["screen"], x["why"]) for x in why] == [("lounge", "no_page")]
+    # Anyway: the chosen screen rings through quiet hours, still a test, never missed.
+    why = []
+    call = ring(h, test=True, silent=True, only="kitchenpi", anyway=True, skipped=why)
+    assert set(call.ringing) == {"panel:kitchenpi"} and call.test and why == []
+    assert last(h.heard, "kitchenpi")["door"]["silent"] is True
+    s.cancel_door(call.id)
+    assert s.missed(kitchenpi(h)) == []
+    # A real press ignores `anyway`.
+    assert ring(h, anyway=True, only="kitchenpi") is None
+    assert [m["why"] for m in s.missed(kitchenpi(h))] == ["quiet"]
+
+
 def test_quiet_hours_keep_the_doorbell_off_a_sleeping_screen_and_phone(house, monkeypatch) -> None:
     s, h = house.service, house
     with_pages(h)

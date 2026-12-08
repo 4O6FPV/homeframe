@@ -60,6 +60,8 @@ export interface DoorbellTest {
   screens: string[];
   camera: string | null;
   place: string;
+  /** Each screen that did not ring, and why. */
+  skipped: { screen: string; name: string; why: 'quiet' | 'busy' | 'no_page' | 'access' }[];
 }
 
 export type WifiSecurity = 'WPA' | 'WEP' | 'nopass';
@@ -68,7 +70,7 @@ export const momentsApi = {
   moments: () => request<MomentsOverview>('GET', '/api/moments'),
   saveMoments: (settings: MomentSettings) => request<MomentsOverview>('PUT', '/api/moments/settings', settings),
   /** "Try it": the doorbell's ring, marked as a test (never a missed call). */
-  testDoorbell: (body: { silent: boolean; screen?: string; tvs: boolean }) =>
+  testDoorbell: (body: { silent: boolean; screen?: string; tvs: boolean; anyway?: boolean }) =>
     request<DoorbellTest>('POST', '/api/moments/doorbell/test', body),
   takeDoorbellBack: () => request<MomentsOverview>('POST', '/api/moments/doorbell/take-back'),
   takeLightsBack: (room: string) =>

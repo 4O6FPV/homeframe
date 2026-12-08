@@ -598,25 +598,29 @@ class DoorbellMoment:
         return intercom_of(self._ctx)
 
     def test_ring(self, *, silent: bool = False, screen: str | None = None,
-                  tvs: bool = False) -> dict[str, Any]:
+                  tvs: bool = False, anyway: bool = False) -> dict[str, Any]:
         """The admin's "Try it": ring as a press would (the same call, the same
         quiet hours and profiles), marked as a test. Never a missed call, no
         phone message, and the TVs only when asked. With no doorbell or camera
-        found it rings the words alone. `screen`: one panel id."""
+        found it rings the words alone. `screen`: one panel id. `anyway`: rings
+        despite quiet hours. `skipped`: why each screen did not ring."""
         found = list(self.bells.values()) or self.found()
         base = found[0] if found else None
         bell = Doorbell("event.test_ring", base.name if base else "Door",
                         base.area if base else None, base.camera if base else "")
-        self.ring(bell, test=True, silent=silent, only=screen, tvs=tvs)
+        skipped: list[dict[str, str]] = []
+        self.ring(bell, test=True, silent=silent, only=screen, tvs=tvs, anyway=anyway,
+                  skipped=skipped)
         call_id = self.calls.get(bell.entity_id)
         rung = self._intercom().ringing_names(call_id) if call_id else []
         if call_id:
             self._spawn(self._who(bell))
         return {"rang": len(rung), "screens": rung, "camera": bell.camera or None,
-                "place": bell.place}
+                "place": bell.place, "skipped": skipped}
 
     def ring(self, bell: Doorbell, *, test: bool = False, silent: bool = False,
-             only: str | None = None, tvs: bool = False) -> Plan:
+             only: str | None = None, tvs: bool = False, anyway: bool = False,
+             skipped: list[dict[str, str]] | None = None) -> Plan:
         settings = moment_settings.load(self._ctx)
         title = f"Someone is at {bell.place}"
         # The screens and the phones with Homeframe open: a call, so the first
@@ -627,7 +631,8 @@ class DoorbellMoment:
             call = intercom.ring_door(
                 intercom.door_end(bell.entity_id, bell.place), place=bell.place,
                 camera=bell.camera, on_end=lambda ended: self._call_ended(bell, ended),
-                **({"test": True, "silent": silent, "only": only} if test else {}),
+                **({"test": True, "silent": silent, "only": only, "anyway": anyway,
+                    "skipped": skipped} if test else {}),
             )
         except Exception:  # noqa: BLE001 - the TVs and the phones still hear of it
             log.exception("doorbell_call_failed", entity=bell.entity_id)

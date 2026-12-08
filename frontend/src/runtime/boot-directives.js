@@ -291,6 +291,7 @@ export function wireDirectives(rt) {
         // exists to replace.
         if (directive.state === 'off' || directive.state === false) {
           screensaver.exit({ via: 'directive' });
+          screensaver.setDimmed?.(Boolean(directive.dimmed));
         }
         else {
           /* Never between a finger's down and up, nor mid-slide: the rest

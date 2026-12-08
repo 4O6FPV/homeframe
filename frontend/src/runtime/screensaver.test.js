@@ -834,3 +834,35 @@ describe('a window board rests as itself', () => {
     }
   });
 });
+
+describe('a backlight that is only dimmed', () => {
+  it('the first tap only brightens it, tail and all; the next lands', () => {
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const tile = document.createElement('button');
+    const tapped = vi.fn();
+    const clicked = vi.fn();
+    const woke = vi.fn();
+    tile.addEventListener('pointerdown', tapped);
+    tile.addEventListener('click', clicked);
+    mount.append(tile);
+    const host = new ScreensaverHost(mount, { doc: document, onDismiss: woke });
+    host.setDimmed(true);
+    tile.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(tapped).not.toHaveBeenCalled();
+    expect(clicked).not.toHaveBeenCalled();
+    expect(woke).toHaveBeenCalledOnce();
+    tile.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    tile.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(tapped).toHaveBeenCalledOnce();
+    expect(clicked).toHaveBeenCalledOnce();
+    // Told it is bright again, a tap is a tap.
+    host.setDimmed(true);
+    host.setDimmed(false);
+    tile.dispatchEvent(new Event('pointerdown', { bubbles: true, cancelable: true }));
+    expect(tapped).toHaveBeenCalledTimes(2);
+    host.destroy();
+    mount.remove();
+  });
+});

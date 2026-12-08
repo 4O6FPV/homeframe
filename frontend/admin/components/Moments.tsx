@@ -30,6 +30,7 @@ export function Moments() {
   const [trialScreen, setTrialScreen] = useState('');
   const [trialSilent, setTrialSilent] = useState(false);
   const [trialTvs, setTrialTvs] = useState(false);
+  const [quietLeft, setQuietLeft] = useState(false);
 
   const took = useCallback((body: MomentsOverview) => {
     setOverview(body);
@@ -61,11 +62,19 @@ export function Moments() {
       return t('admin.moments.doorbell.takenBack');
     });
   };
-  const tryIt = () => {
+  const whyKey = { quiet: 'whyQuiet', busy: 'whyBusy', no_page: 'whyNoPage', access: 'whyAccess' } as const;
+  const tryIt = (anyway = false) => {
     void trial.run(t('admin.moments.doorbell.trying'), async () => {
-      const result = await api.testDoorbell({ silent: trialSilent, tvs: trialTvs, ...(trialScreen ? { screen: trialScreen } : {}) });
-      return result.rang
-        ? t('admin.moments.doorbell.tried', { count: result.rang })
+      const result = await api.testDoorbell({
+        silent: trialSilent, tvs: trialTvs, ...(trialScreen ? { screen: trialScreen } : {}), ...(anyway ? { anyway } : {}),
+      });
+      const skipped = result.skipped ?? [];
+      setQuietLeft(!result.rang && skipped.some((one) => one.why === 'quiet'));
+      if (result.rang) return t('admin.moments.doorbell.tried', { count: result.rang });
+      return skipped.length
+        ? t('admin.moments.doorbell.triedNone', {
+          reasons: skipped.map((one) => t(`admin.moments.doorbell.${whyKey[one.why]}`, { screen: one.name })).join(', '),
+        })
         : t('admin.moments.doorbell.triedNobody');
     });
   };
@@ -134,7 +143,8 @@ export function Moments() {
         <Check label={t('admin.moments.doorbell.tryTvs')} checked={trialTvs}
           onChange={(event) => setTrialTvs(event.target.checked)} />
         <div className="hda-row">
-          <Button onClick={tryIt} disabled={trial.busy}>{t('admin.moments.doorbell.try')}</Button>
+          <Button onClick={() => tryIt()} disabled={trial.busy}>{t('admin.moments.doorbell.try')}</Button>
+          {quietLeft ? <Button onClick={() => tryIt(true)} disabled={trial.busy}>{t('admin.moments.doorbell.anyway')}</Button> : null}
           {trial.status ? <Status status={trial.status} className="hda-grow" /> : null}
         </div>
 
