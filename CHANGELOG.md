@@ -10,6 +10,25 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Meals page: a dish name is no longer cut off (#153):** with dinners
+  planned, a day's dish name ("Pancakes") could be clipped in a narrow day
+  column. The day columns are wider now, and a long word breaks instead of
+  being cut.
+  - Tonight's dinner, each day's dishes and each "Plan dinner" button are
+    named by the words they show, so a screen reader says what is on the
+    screen.
+- **Calendar on your phone, in each person's language (#175):** a person's
+  calendar link now says its own words ("Chore:", "Dinner:") in the language
+  that person chose under Account → Your language. Without one it follows the
+  house's language, as before.
+- **Find music: room volume goes gray when Home Assistant is away (#193):**
+  Find music keeps working without Home Assistant, but its room volume needs
+  it. The volume track now goes gray and says "Home Assistant isn't
+  answering", like the other controls, and comes back with it.
+- **Counting people keeps going through a server error (#194):** when the
+  server hit an error working out whether a tablet should count people and
+  pets, it told the tablet to stop for one check-in. It now says nothing, and
+  the tablet keeps counting.
 - **Fixed: a tablet alarm lost after the clock was set back (#151):** when a
   tablet's clock ran ahead for a while (a wrong date after a restart, or set
   by hand) and was then put right, the alarms it passed over meanwhile were

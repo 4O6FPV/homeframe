@@ -77,6 +77,10 @@ renamed, and neither says whose it is.
 (eink/words.py), English where that list has no such language. A feed is kept
 for `CACHE_SECONDS` under whose it is and that language, so a change of
 language is on the next read.
+
+**A person's language (#175).** A person's link is said in that person's own
+language (their account's, Account → Your language) when they have set one,
+else in the house's.
 """
 
 from __future__ import annotations
@@ -104,6 +108,7 @@ from homeframe.features.gates import FeatureGates
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
 from homeframe.mealie.client import MealieError
 from homeframe.mealie.mealplan import entries_of
+from homeframe.models.person import person_id_for
 from homeframe.rules.looking import board_sources
 from homeframe.storage.json_store import RecordNotFound
 
@@ -477,7 +482,7 @@ class CalendarFeed:
         key = self.whose(token)
         if key is None:
             return None
-        locale = house_locale(self._ctx.appearance.get())
+        locale = house_locale(self._ctx.appearance.get(), self._own_language(key))
         name = phrase(locale, "feed_calendar")
         calendars = self.shared()
         if key != HOUSE:
@@ -532,6 +537,19 @@ class CalendarFeed:
         whole = whole[:FAR_EVENTS]
         self._far[key] = (time.monotonic() + FAR_CACHE_SECONDS, tuple(calendars), whole)
         return whole
+
+    def _own_language(self, key: str) -> str | None:
+        """The language the person whose link this is chose for themselves
+        (their account's), or None: the house's."""
+        if key == HOUSE:
+            return None
+        users = self._ctx.users
+        for user_id in users.list_ids():
+            account = users.get(user_id)
+            if (account is not None and account.locale and account.person_entity_id
+                    and person_id_for(account.person_entity_id) == key):
+                return account.locale
+        return None
 
     def _shifts(self, key: str, today: date, locale: str) -> list[dict[str, Any]]:
         """The shift rotations this feed's reader sees on the family calendar:

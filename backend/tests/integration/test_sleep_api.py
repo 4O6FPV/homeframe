@@ -93,6 +93,22 @@ def test_counting_is_off_until_the_admin_turns_it_on(admin_client: AdminClient) 
     assert admin_client.get("/api/panels/nightstand/android/presence").json()["enabled"] is True
 
 
+def test_an_error_working_out_the_setting_leaves_it_out(admin_client, monkeypatch) -> None:
+    """#194: the reply used to say "off" then, so a tablet stopped counting for a
+    heartbeat. A tablet keeps what it has for a key that is not there."""
+    token = _panel(admin_client)
+    admin_client.put("/api/panels/nightstand/android/presence", json={"enabled": True, "fps": 2})
+
+    def broken(_self, _panel):
+        raise RuntimeError("no counting today")
+
+    monkeypatch.setattr(type(sleep_of(admin_client.raw.app.state.ctx)), "agent_block", broken)
+    assert "presence" not in _config(admin_client, token)
+    assert "presence" not in _report(admin_client, token, **ANDROID)
+    monkeypatch.undo()
+    assert _report(admin_client, token, **ANDROID)["presence"] == {"enabled": True, "fps": 2.0}
+
+
 def test_counting_is_for_tablets_and_checked(admin_client: AdminClient) -> None:
     token = _panel(admin_client, "kitchen", android=False)
     assert "presence" not in _config(admin_client, token)

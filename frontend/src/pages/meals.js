@@ -250,7 +250,9 @@ export function createMealsFace(ctx) {
     }
     const hero = el('button', {
       class: ['hd-meals__hero', dinner.recipe?.image ? null : 'is-blank'],
-      attrs: { type: 'button', 'aria-label': `Tonight: ${isolate(dinner.title)}`, 'data-slug': dinner.recipe?.slug ?? '' },
+      // No aria-label: the button is named by what it shows ("Tonight", the
+      // dish, its time), so the name holds the visible label (WCAG 2.5.3, #153).
+      attrs: { type: 'button', 'data-slug': dinner.recipe?.slug ?? '' },
       children: [
         dinner.recipe?.image
           ? el('img', { class: 'hd-meals__heroimg', attrs: { src: pictureAt(dinner.recipe.image, 900), alt: '', decoding: 'async' } })
@@ -281,7 +283,8 @@ export function createMealsFace(ctx) {
     children: [
       el('button', {
         class: 'hd-meals__mealopen',
-        attrs: { type: 'button', 'aria-label': `${slotName(meal.slot)}: ${isolate(meal.title)}` },
+        // Named by what it shows (the slot, the dish): WCAG 2.5.3, #153.
+        attrs: { type: 'button' },
         children: [
           thumb(meal.recipe, 'hd-meals__thumb'),
           el('span', {
@@ -303,6 +306,18 @@ export function createMealsFace(ctx) {
     ],
   });
 
+  /** A day's "Plan dinner" (or "Add"): named by its visible words first, then the day (WCAG 2.5.3, #153). */
+  const addButton = (day, today) => {
+    const planned = Boolean(day.meals?.some((m) => m.slot === 'dinner'));
+    const word = planned ? 'Add' : 'Plan dinner';
+    return el('button', {
+      class: 'hd-meals__add',
+      attrs: { type: 'button', 'aria-label': `${word}, ${dayName(day.date, today)}` },
+      children: [iconEl(ICONS.food, { size: 18 }), el('span', { text: word })],
+      on: { click: () => openPlanner({ date: day.date, slot: planned ? 'side' : 'dinner' }) },
+    });
+  };
+
   const paintWeek = () => {
     const today = isoDay(now());
     const week = state.week;
@@ -320,12 +335,7 @@ export function createMealsFace(ctx) {
           ],
         }),
         ...(day.meals ?? []).map(mealRow),
-        el('button', {
-          class: 'hd-meals__add',
-          attrs: { type: 'button', 'aria-label': `Plan a meal for ${dayName(day.date, today)}` },
-          children: [iconEl(ICONS.food, { size: 18 }), el('span', { text: day.meals?.some((m) => m.slot === 'dinner') ? 'Add' : 'Plan dinner' })],
-          on: { click: () => openPlanner({ date: day.date, slot: day.meals?.some((m) => m.slot === 'dinner') ? 'side' : 'dinner' }) },
-        }),
+        addButton(day, today),
       ],
     })));
   };

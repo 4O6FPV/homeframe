@@ -226,7 +226,10 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # app has them again after a restart; to a tablet only.
         **({"volume": _volume(panel)} if panel.platform == "android" else {}),
         # On-device person/dog counting (sleep/service.py), to a tablet only.
-        **({"presence": _presence(ctx, panel)} if panel.platform == "android" else {}),
+        **(
+            _kept_when_unknown(presence=_presence(ctx, panel))
+            if panel.platform == "android" else {}
+        ),
         # This panel's alarms for the next 48 h (alarms/service.py), so the
         # tablet's native fallback can ring when the page cannot; and what it
         # plays through the night, if anything (alarms/sleep_sounds.py). Each
@@ -293,16 +296,19 @@ def _alarms(ctx: AppContext, panel: Panel) -> dict | None:
         return None
 
 
-def _presence(ctx: AppContext, panel: Panel) -> dict:
+def _presence(ctx: AppContext, panel: Panel) -> dict | None:
     """`{"enabled", "fps"}`: whether the tablet counts people and dogs, in the
-    config and every heartbeat reply (the presence contract)."""
+    config and every heartbeat reply (the presence contract).
+
+    None when it could not be worked out: the reply then carries no `presence`
+    and the tablet keeps what it had (`_kept_when_unknown`, #194)."""
     from homeframe.sleep.service import sleep_of
 
     try:
         return sleep_of(ctx).agent_block(panel)
     except Exception:  # noqa: BLE001 - presence must never fail a heartbeat
         log.exception("agent_presence_failed", panel=panel.id)
-        return {"enabled": False, "fps": 1.0}
+        return None
 
 
 def _display(panel: Panel) -> dict:
@@ -939,7 +945,10 @@ async def agent_report(
         # catches up within one, and the app's answer never goes stale
         # (panels/tablet_presence.py).
         **_camera_presence(ctx, updated),
-        **({"presence": _presence(ctx, updated)} if updated.platform == "android" else {}),
+        **(
+            _kept_when_unknown(presence=_presence(ctx, updated))
+            if updated.platform == "android" else {}
+        ),
         **_kept_when_unknown(alarms=_alarms(ctx, updated),
                              sleep_sound=_sleep_sound(ctx, updated)),
         **software,

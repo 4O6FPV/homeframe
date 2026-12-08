@@ -10,9 +10,11 @@ import { ICONS } from '../../core/icons.js';
 import { playerPhase } from '../../core/playing.js';
 import { searchBox } from '../../core/searchbox.js';
 import { createSlider } from '../../core/slider.js';
+import { onHaAway } from '../../core/health.js';
 import { createVoiceSearch } from '../../core/voice-search.js';
 import { getMusicMode, musicModeLabel, onMusicMode } from '../../core/music-mode.js';
 import { musicModePress, openMusicMode } from '../music-mode/index.js';
+import { awayReason, houseGate } from '../window-away.js';
 import { installFavourites } from './favourites.js';
 import { installLoaders } from './loaders.js';
 import { groupingNote } from './model.js';
@@ -107,6 +109,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
    * release only, because streamed per-member volume would burn the panel's
    * service budget (60 calls/min) in one slow drag. */
   const volReadout = el('span', { class: 'hd-musicface__volpct' });
+  const volWhy = awayReason('hd-musicface__away');
   const volSlider = createSlider({
     value: 0,
     label: 'Group volume',
@@ -119,9 +122,16 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
       el('span', { class: 'hd-musicface__vollabel', text: 'Volume' }),
       volSlider.root,
       volReadout,
+      volWhy,
     ],
   });
   volRow.hidden = true;
+  /* Find music works without Home Assistant (Homeframe asks the music server
+   * itself), but the room volume is Home Assistant's: with it away the track
+   * goes gray and says why, like the board's other controls (#193). */
+  const volGate = houseGate(volRow, { reason: volWhy, say: (text) => ctx.notify?.(text, 'info') });
+  volGate.paint();
+  const stopAway = onHaAway((away) => volGate.paint(away));
 
 
   /* Searching is one task (USER-REPORTED, the kitchen, 2026-11-26: "it
@@ -361,6 +371,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   };
 
   const destroy = () => {
+    stopAway();
     voice.destroy();
     clearTimeout(state.timer);
     f.stopRetry();

@@ -131,7 +131,9 @@ export const BOARDS = {
       todo: 'todo.homeframe_shopping',
       glance: 'full',
       rest: 'photo',
-      menu_hide: ['recipes', 'meals'],
+      // Meals stay: the calendar shows each day's dinner beside it (#129), and
+      // the Meals page with dinners planned is crawled too (#153).
+      menu_hide: ['recipes'],
       tiles: [],
     },
     tier: 'standard',

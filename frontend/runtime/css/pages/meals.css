@@ -143,7 +143,7 @@
    eighth track at the end of the kitchen's row), wrapping to two or one on a phone. */
 .hd-meals__days {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(190px * var(--hd-scale)), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(240px * var(--hd-scale)), 1fr));
   gap: var(--hd-gap);
   align-content: start;
 }
@@ -210,6 +210,8 @@
   -webkit-line-clamp: 2;
   line-clamp: 2;
   overflow: hidden;
+  /* A long single word ("Pancakes" in a narrow column) breaks instead of being cut off (#153). */
+  overflow-wrap: anywhere;
 }
 .hd-meals__change { flex: none; }
 

@@ -22,6 +22,7 @@ import {
   shoppingSummary,
 } from './meals.js';
 import { installMeals } from './window-meals.js';
+import { readRuntimeCss } from '../../tools/runtime-css.mjs';
 
 const recipe = (slug, name, over = {}) => ({
   id: `id-${slug}`, slug, name, image: `/api/mealie/image/id-${slug}`, time: '30 min', servings: '4', ...over,
@@ -152,6 +153,23 @@ describe('the week view', () => {
     expect(hero.textContent).toContain('Tonight');
     expect(hero.textContent).toContain('Chili');
     expect(hero.querySelector('img').getAttribute('src')).toBe('/api/mealie/image/id-chili?w=900');
+  });
+
+  it("names tonight's button by what it shows, and lets a dish name break (#153)", async () => {
+    const { face } = mount();
+    await face._loaded;
+    const hero = face.root.querySelector('.hd-meals__hero');
+    // No label of its own: the name is the visible words (WCAG 2.5.3).
+    expect(hero.hasAttribute('aria-label')).toBe(false);
+    expect(hero.textContent).toContain('Chili');
+    // Nor does a planned meal's row; a day's add button leads with its visible words.
+    for (const row of face.root.querySelectorAll('.hd-meals__mealopen')) expect(row.hasAttribute('aria-label')).toBe(false);
+    for (const add of face.root.querySelectorAll('.hd-meals__add')) {
+      expect(add.getAttribute('aria-label').startsWith(add.textContent.trim())).toBe(true);
+    }
+    const css = readRuntimeCss();
+    const rule = css.match(/\.hd-meals__mealname \{[^}]*\}/)[0];
+    expect(rule).toContain('overflow-wrap: anywhere');
   });
 
   it("opens tonight's dinner in the recipe view, with Back to the week", async () => {

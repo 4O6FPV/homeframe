@@ -27,6 +27,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { HOUSE_AFTER_MS, _resetHealth, setHaConnected } from '../core/health.js';
 import { setResting } from '../core/rest.js';
 import { readRuntimeCss } from '../../tools/runtime-css.mjs';
 import musicWidget, {
@@ -1528,6 +1529,40 @@ describe('the group volume track', () => {
         serviceData: { volume_level: 0.61 },
       }],
     ]);
+  });
+
+  it('goes gray with the reason while Home Assistant is away, and back with it (#193)', async () => {
+    _resetHealth();
+    setHaConnected(true);
+    const { ctx, face } = await mountVol();
+    const row = document.querySelector('.hd-musicface__vol');
+    const slider = row.querySelector('.hd-slider');
+    const why = row.querySelector('.hd-win__away');
+    expect(why.hidden).toBe(true);
+    expect(slider.getAttribute('aria-disabled')).not.toBe('true');
+
+    setHaConnected(false);
+    // A restart of a few seconds grays nothing.
+    vi.advanceTimersByTime(HOUSE_AFTER_MS - 1000);
+    expect(why.hidden).toBe(true);
+    vi.advanceTimersByTime(1000);
+    expect(row.classList.contains('is-house-away')).toBe(true);
+    expect(why.hidden).toBe(false);
+    expect(why.textContent).toBe("Home Assistant isn't answering");
+    expect(slider.getAttribute('aria-disabled')).toBe('true');
+    expect(slider.getAttribute('aria-describedby')).toBe(why.id);
+    // A press says why instead of calling Home Assistant.
+    slider.click();
+    expect(ctx.callService).not.toHaveBeenCalled();
+    // The rest of Find music is not held.
+    expect(face._field.getAttribute('aria-disabled')).not.toBe('true');
+
+    setHaConnected(true);
+    expect(row.classList.contains('is-house-away')).toBe(false);
+    expect(why.hidden).toBe(true);
+    expect(slider.getAttribute('aria-disabled')).not.toBe('true');
+    face.destroy();
+    _resetHealth();
   });
 
   it('hides itself when the face cannot command or nothing reports volume', async () => {

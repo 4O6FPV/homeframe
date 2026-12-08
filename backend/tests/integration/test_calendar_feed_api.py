@@ -450,6 +450,28 @@ def test_the_feed_follows_the_houses_language_at_once(feed: Feed) -> None:
     assert "Chore for Alex: Bins out" in feed.titles(house)
 
 
+def test_a_persons_link_follows_their_own_language_when_they_set_one(feed: Feed) -> None:
+    """#175: their account's language, else the house's."""
+    _chores(feed)
+    feed.client.put("/api/features/chores", json={"enabled": True})
+    feed.on()
+    house, alex, mia = feed.link(), feed.link("person_alex"), feed.link("person_mia")
+    users = feed.ctx.users
+    users.create("alex", "Alex", "a-long-enough-password", person_entity_id="person.alex")
+    assert "Chore: Bins out" in feed.titles(alex)
+    users.set_locale(users.get("alex"), "ar")
+    # At once, not after the kept file lapses; the house and others stay English.
+    assert "مهمة: Bins out" in feed.titles(alex)
+    assert "Chore for Alex: Bins out" in feed.titles(house)
+    assert str(_calendar(feed, mia)["x-wr-calname"]) == "Mia"
+    # Back to the house's.
+    users.set_locale(users.get("alex"), None)
+    assert "Chore: Bins out" in feed.titles(alex)
+    # The house's own language is the fallback for a person with none.
+    _language(feed, "ar")
+    assert "مهمة: Bins out" in feed.titles(alex)
+
+
 # --- a year ahead for all-day events (#172) --------------------------------------
 
 
