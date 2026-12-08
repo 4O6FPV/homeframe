@@ -108,6 +108,9 @@ class LastRestart(BaseModel):
         return value[:16] if isinstance(value, str) else value
 
 
+TouchFault = Literal["stream", "off_screen"]
+
+
 class PanelHealth(BaseModel):
     """What the panel reports about itself ("panel heartbeat can
     report memory/FPS health")."""
@@ -143,6 +146,15 @@ class PanelHealth(BaseModel):
     safe_mode: bool | None = None
     # The Pi switched from labwc to cage by itself (agent compositor.py, #204).
     compositor_fallback: bool | None = None
+    # What the touchscreen is doing wrong (agent touchhealth.py, #222):
+    # `stream` is touches nobody made, `off_screen` is positions outside the
+    # panel's own range. Empty: watched and fine. `None`: not measured (no
+    # touchscreen, an older agent). This report's reading, never carried
+    # forward. With it when something is wrong: the kernel's name for the
+    # device and how many touches a second it sent.
+    touch_faults: list[TouchFault] | None = None
+    touch_device: str | None = None
+    touch_downs_per_s: float | None = None
     # How many times the agent has found the display powered down without
     # asking for it and put it back — a running total, so the server can
     # tell "the same fault, reported again" from "it happened again", and
@@ -941,6 +953,11 @@ class Panel(BaseModel):
     # turned by the agent, the page, or (a tablet) not this setting at all.
     # None: not set, so what the screen was installed with stays.
     rotation: Transform | None = None
+    # Take no touch at all (#222): the page drops touches
+    # (runtime/ignore-touch.js) and the agent neither wakes on one nor counts
+    # it as somebody there, so a panel that sends touches nobody made can
+    # still be a display. A mouse and a keyboard still work.
+    ignore_touch: bool = False
     # Go back to the home board after a quiet spell (runtime/home-return.js):
     # this many seconds with no touch closes what is open and returns the
     # screen to its own board's first page. 0 is never. On by default at two
@@ -1142,6 +1159,7 @@ class Panel(BaseModel):
             "rotation_by": turned_by(self),
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
+            "ignore_touch": self.ignore_touch,
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
             "photos_from": self.photos_from,

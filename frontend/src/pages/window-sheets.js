@@ -29,6 +29,7 @@ import { createRemote } from './window-media.js';
 import { HVAC_WORDS, chip, chips, hasNumber, label, optimistic, roomReadingOf, row, rowLevel, rowName, rows, section, sheetNote, stateWords, switchButton } from './window-parts.js';
 import { refusalWords } from '../core/access.js';
 import { formatLocale } from '../core/i18n.js';
+import { getIntercom } from '../core/intercom.js';
 
 const call = (live, domain, service, entityId, serviceData = {}) =>
   live.callService?.(domain, service, { target: { entity_id: entityId }, serviceData });
@@ -665,8 +666,14 @@ const LIVE_SETTLE_MS = 500;
  * picture; built in the tap, the widget was a sixth of the long task the crawl
  * measured on a camera's first open on a phone (issue 114).
  */
-export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor = null, { liveAfterFrame = false } = {}) {
+export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor = null, { liveAfterFrame = false, talk = false } = {}) {
   const holder = el('div', { class: 'hd-win__camera' });
+  // Talk (issue 135), from its own code, fetched when the sheet may use it.
+  let talker = null;
+  const talkTo = (name) => {
+    talker ??= import('../runtime/camera-talk.js').then((m) => m.addTalk(holder, live));
+    talker.then((m) => m.show(name)).catch(() => {});
+  };
   const titleOf = (name) => cameras.find((c) => c.camera === name)?.label ?? name.replace(/_/g, ' ');
   let current = null;
   let waiting = 0;
@@ -700,10 +707,11 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
     const layer = () => {
       // Switched or closed before it was built: nothing to build.
       if (token !== waiting) return;
-      const next = renderCamera(name);
+      const next = renderCamera(name, snap);
       next.classList.add('hd-win__camera-layer');
       holder.insertBefore(next, holder.firstChild);
       current = next;
+      if (talk && getIntercom().canCall) talkTo(name);
       const started = performance.now();
       let seen = 0;
       const check = () => {
@@ -742,6 +750,7 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
     paint: (states) => current?._update?.(states),
     destroy: () => {
       waiting += 1;
+      talker?.then((m) => m.destroy()).catch(() => {});
       holder.querySelectorAll('.hd-win__camera-layer').forEach((n) => {
         clearTimeout(n._leaveTimer);
         n._destroy?.();

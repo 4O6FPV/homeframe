@@ -424,6 +424,10 @@ def update(
             "after_s": updated.home_after_s,
             "stay_open": stay_open_for(ctx, updated),
         })
+    # Taking no touch (#222): the page hears it now (runtime/ignore-touch.js),
+    # the agent with its next report's reply (api/agent.py `served_screen`).
+    if "ignore_touch" in patch and patch["ignore_touch"] != panel.ignore_touch:
+        ctx.directives.send(panel_id, {"type": "ignore_touch", "on": updated.ignore_touch})
     if "photos_from" in patch or "room_id" in patch:
         # Its photos are somebody else's now (#122): a Frame fetches them again.
         ctx.directives.send(panel_id, {"type": "frame", "action": "photos"})

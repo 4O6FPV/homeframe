@@ -10,7 +10,7 @@ import { lazyPart } from '../../core/lazy.js';
 import { Transport } from '../../core/transport.js';
 import { StreamState } from '../../core/streams.js';
 import { SNAPSHOT_INTERVAL_MS, STREAM_HEAL_MS } from './timing.js';
-import { streamFor, whenFirstFrame } from './video.js';
+import { streamFor } from './video.js';
 
 /* The player (core/player.js: the WebRTC, MSE and MJPEG ladder) is code of its
  * own, loaded on demand (issue 75): a board shows stills until a camera goes
@@ -104,6 +104,7 @@ export function installStream(t) {
       camera: state.cameraName,
       api: live().frigate,
       transports: live().streams?.transports ?? null,
+      openedAt: state.openedAt,
       onTransport: (transport, error) => {
         if (transport === null) {
           liveFailed(error);
@@ -139,7 +140,7 @@ export function installStream(t) {
           video.hidden = false;
           video.classList.add('is-pending');
           const attempt = state.player;
-          whenFirstFrame(video, () => {
+          cameraPlayer.loaded.whenFirstFrame(video, () => {
             if (state.destroyed || state.player !== attempt) return;
             video.classList.remove('is-pending');
             // The poster fades over the now-painting video rather than
@@ -164,34 +165,12 @@ export function installStream(t) {
    * shown with no fade, and counted as a fresh still so coming back within
    * the refresh interval does not re-download one.
    */
-  const captureFrame = () => {
-    if (state.destroyed) return null;
-    // WebRTC/MSE paint into the <video>; MJPEG streams through the <img>,
-    // which the player clears on stop — so either way the frame has to be
-    // read before stopping and written back after.
-    const source = !video.hidden && video.videoWidth && !video.classList.contains('is-pending')
-      ? video
-      : state.player?.transport === Transport.MJPEG && still.naturalWidth ? still : null;
-    if (!source) return null;
-    try {
-      const w = source.videoWidth || source.naturalWidth;
-      const h = source.videoHeight || source.naturalHeight;
-      const scale = Math.min(1, 960 / w);
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(w * scale);
-      canvas.height = Math.round(h * scale);
-      canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL('image/jpeg', 0.82);
-    } catch {
-      // No frame yet, or not readable here: the ordinary poster path runs.
-      return null;
-    }
-  };
-
   const stopLive = () => {
     // A start still waiting for the player's code is called off (startLive).
     state.liveGen = (state.liveGen ?? 0) + 1;
-    const frame = captureFrame();
+    // The player's own code reads the frame (core/player.js): with no player
+    // there is no live picture to keep.
+    const frame = state.player && !state.destroyed && cameraPlayer.loaded?.captureFrame(video, still, state.player);
     state.player?.stop();
     state.player = null;
     video.hidden = true;

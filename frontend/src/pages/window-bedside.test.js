@@ -153,6 +153,19 @@ describe('the bedside photo at night', () => {
   });
 });
 
+describe('the bedside clock has a scrim behind it', () => {
+  const css = readFileSync(runtimeCssFiles().find((file) => file.endsWith('/alarms.css')), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = css.match(/\.hd-win--bedside \.hd-win__glance::before \{([^}]*)\}/);
+
+  it('shades the glance with a floor that reads over a bright photo', () => {
+    expect(rule).not.toBeNull();
+    expect(rule[1]).toMatch(/radial-gradient/);
+    const floors = [...rule[1].matchAll(/max\(\.(\d+)/g)].map((m) => Number(`.${m[1]}`));
+    expect(floors.length).toBeGreaterThan(1);
+    for (const floor of floors) expect(floor).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
 describe('the alarm line beside the Alarms button', () => {
   const css = resolveWindowTokens(readFileSync(runtimeCssFiles().find((file) => file.endsWith('/alarms.css')), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
   const block = (selector) => {

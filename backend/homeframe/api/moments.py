@@ -4,6 +4,8 @@
                                            cameras, what is left to Home Assistant, the
                                            guests' Wi-Fi (never its password), the rooms
   PUT  /api/moments/settings               admin: change them
+  POST /api/moments/doorbell/test          admin: "Try it": ring as a press would, marked a test
+                                           (`silent`, one `screen`, `tvs`)
   POST /api/moments/doorbell/take-back     admin: Homeframe rings the doorbell again
   POST /api/moments/lights/{room}/take-back
                                            admin: the morning lights may light that room again
@@ -28,6 +30,7 @@ from homeframe.moments import settings as moment_settings
 from homeframe.moments.dinner import call_dinner
 from homeframe.moments.doorbell import doorbell_of
 from homeframe.moments.guest import wifi_for_screen
+from homeframe.moments.morning import morning_of
 from homeframe.moments.settings import MomentSettings
 
 router = APIRouter(prefix="/api/moments", tags=["moments"])
@@ -40,6 +43,15 @@ class WifiBody(BaseModel):
     #: None keeps the one kept; empty removes it (an open network).
     password: str | None = Field(default=None, max_length=63)
     security: Literal["WPA", "WEP", "nopass"] = "WPA"
+
+
+class DoorbellTestBody(BaseModel):
+    #: The card without the chime.
+    silent: bool = False
+    #: One screen (its panel id) instead of all of them.
+    screen: str | None = Field(default=None, max_length=64)
+    #: The TVs show it too (they do not for a test, unless asked).
+    tvs: bool = False
 
 
 def _cameras(ctx: AppContext) -> list[str]:
@@ -68,8 +80,13 @@ def _overview(ctx: AppContext) -> dict[str, Any]:
         "doorbell_left_to_house": moment_settings.house_rings_doorbell(ctx) is not None,
         "lights_left_to_house": [{"room": room, "name": rooms.get(room, room)}
                                  for room in sorted(left)],
+        # Rooms the morning lit and still tends (moments/morning.py `tending`).
+        "lights_tending": [{**v, "name": rooms.get(v["room"], v["room"])}
+                           for v in morning_of(ctx).tending()],
         "wifi": ({"ssid": wifi["ssid"], "security": wifi["security"],
                   "has_password": bool(wifi["password"])} if wifi else None),
+        "screens": [{"id": p.id, "name": p.name} for p in
+                    sorted(ctx.panels.list(), key=lambda p: (p.name or "").lower())],
         "rooms": [{"id": i, "name": n} for i, n in sorted(rooms.items(), key=lambda p: p[1])],
         "kitchen": house.kitchen(ctx, settings.kitchen_room),
         "cameras": _cameras(ctx),
@@ -98,6 +115,25 @@ async def save_settings(
                              "morning_lights": body.morning_lights},
                      request=request, outcome="ok")
     return _overview(ctx)
+
+
+@router.post("/doorbell/test")
+def test_doorbell(
+    request: Request,
+    body: DoorbellTestBody | None = None,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """"Try it": the doorbell's ring on the screens (and signed-in phones), as a
+    press would, marked "Test ring". `rang` is how many were rung: 0 when every
+    screen is asleep, busy or has no page open. Never a missed call."""
+    body = body or DoorbellTestBody()
+    if body.screen is not None and not any(p.id == body.screen for p in ctx.panels.list()):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such screen")
+    result = doorbell_of(ctx).test_ring(silent=body.silent, screen=body.screen, tvs=body.tvs)
+    ctx.audit.record(actor=admin.id, action="moments.doorbell.test", target=body.screen,
+                     detail={"silent": body.silent, "rang": result["rang"]}, request=request)
+    return result
 
 
 @router.post("/doorbell/take-back")

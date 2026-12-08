@@ -108,6 +108,11 @@ class Appearance(BaseModel):
     # admin wears it too, so the builder's canvas shows the face the wall has.
     face: Literal["artifact", "bloom"] = "artifact"
 
+    # A screen whose device asks for more contrast (`prefers-contrast: more`)
+    # wears the high-contrast look, unless somebody chose a theme for it. On
+    # unless the house turns it off.
+    auto_high_contrast: bool = True
+
     # What stays open through a screen's quiet spell (models/stay_open.py),
     # for every screen that has not picked its own: recipes and music mode,
     # unless the house says otherwise.

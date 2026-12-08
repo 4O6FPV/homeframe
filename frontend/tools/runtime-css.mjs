@@ -25,12 +25,24 @@ export const RUNTIME_CSS_PATH = resolve(
 );
 
 /**
- * One `@import './file.css';` on a line of its own. The newline is part of
+ * One `@import './file.css';` on a line of its own (group 2 is the file;
+ * group 1 is set for an on-demand part, below). The newline is part of
  * the match so the imported file takes the line's place exactly: the inlined
  * text is the parts concatenated byte for byte, with the entry's own comments
  * between them.
  */
-const IMPORT_LINE = /^@import\s+(?:url\()?['"]([^'"]+)['"]\)?\s*;[ \t]*(?:\r?\n|$)/gm;
+const IMPORT_LINE = /^(\/\* on demand: )?@import\s+(?:url\()?['"]([^'"]+)['"]\)?\s*;(?: \*\/)?[ \t]*(?:\r?\n|$)/gm;
+
+/*
+ * `/* on demand: @import './file.css'; *\/` on a line of its own: a part the
+ * start-up sheet does not carry. A feature's code links it when that code
+ * loads (src/core/lazy.js lazySheet; issue 201), and Vite and the browser see
+ * a comment. It is read here where it is named, so the pins and lints cover it
+ * as they did when it was imported; `onDemandCssFiles` says which parts they
+ * are. In a browser such a part comes after the whole sheet, not at this
+ * place: runtime-css.test.js keeps later parts from depending on the
+ * difference.
+ */
 
 /**
  * Walk the entry, replacing each import line with the file it names.
@@ -43,11 +55,13 @@ const IMPORT_LINE = /^@import\s+(?:url\()?['"]([^'"]+)['"]\)?\s*;[ \t]*(?:\r?\n|
 function inline(entry) {
   const segments = [];
   const files = [];
-  const walk = (file, chain) => {
+  const onDemand = [];
+  const walk = (file, chain, later = false) => {
     if (chain.includes(file)) {
       throw new Error(`runtime.css imports itself: ${[...chain, file].join(' -> ')}`);
     }
     if (chain.length) files.push(file);
+    if (later) onDemand.push(file);
     const text = readFileSync(file, 'utf8');
     let cursor = 0;
     let line = 1;
@@ -59,13 +73,13 @@ function inline(entry) {
     };
     for (const match of text.matchAll(IMPORT_LINE)) {
       advance(match.index, true);
-      walk(resolve(dirname(file), match[1]), [...chain, file]);
+      walk(resolve(dirname(file), match[2]), [...chain, file], later || Boolean(match[1]));
       advance(match.index + match[0].length, false);
     }
     advance(text.length, true);
   };
   walk(entry, []);
-  return { segments, files };
+  return { segments, files, onDemand };
 }
 
 /**
@@ -93,6 +107,18 @@ export function readRuntimeCss(entry = RUNTIME_CSS_PATH) {
  */
 export function runtimeCssFiles(entry = RUNTIME_CSS_PATH) {
   return inline(entry).files;
+}
+
+/**
+ * The parts a screen fetches on demand rather than at start (the entry's
+ * `on demand:` lines), in the order they are named. A subset of
+ * `runtimeCssFiles`.
+ *
+ * @param {string} [entry]
+ * @returns {string[]} Absolute paths.
+ */
+export function onDemandCssFiles(entry = RUNTIME_CSS_PATH) {
+  return inline(entry).onDemand;
 }
 
 /**

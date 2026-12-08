@@ -38,7 +38,7 @@ import {
 } from '../core/intercom.js';
 import { t } from '../core/i18n.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
-import { createDoorbell, DING_DONG, DOOR_WATCH_MS, doorLine, isDoor, isWatching } from './doorbell.js';
+import { createDoorbell, DING_DONG, DOOR_WATCH_MS, dingKey, doorLine, isDoor, isWatching } from './doorbell.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
 
 const NOTE_MS = 6_000;
@@ -248,8 +248,9 @@ export function createIntercom({
       buttons.push(button(t('doorbell.answer'), () => act(call, 'answer'), 'is-answer'),
         button(t('doorbell.dismiss'), () => act(call, 'decline')));
       stopChime();
-      if (dingFor !== call.id) {
-        dingFor = call.id;
+      const ding = dingKey(call);
+      if (ding && dingFor !== ding) {
+        dingFor = ding;
         chime(win, DING_DONG);
       }
     } else if (ringingHere) {

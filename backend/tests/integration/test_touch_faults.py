@@ -1,0 +1,135 @@
+"""A touchscreen that misbehaves, and a screen that ignores touch (#222).
+
+The Pi agent says what its touch panel is doing wrong (touches nobody made,
+positions off the screen); the screen's record keeps this report's word, the
+house status says so, and a per-screen setting makes the page and the agent
+drop touch. Made-up screens throughout.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from homeframe.api.agent import served_screen
+from homeframe.api.panel_ws.hello import HelloMixin
+from homeframe.models.panel import Panel
+from tests.conftest import AdminClient, without_session
+
+
+@pytest.fixture
+def provisioned(admin_client: AdminClient) -> tuple[AdminClient, str]:
+    admin_client.post("/api/panels", json={"id": "hall", "name": "Hallway"})
+    token = admin_client.post("/api/panels/hall/token").json()["token"]
+    return admin_client, token
+
+
+def _report(client: AdminClient, token: str, payload: dict) -> dict:
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", json=payload, headers={"X-Panel-Token": token})
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_the_touch_verdict_is_this_reports_word_and_never_the_last_ones(provisioned) -> None:
+    client, token = provisioned
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    _report(client, token, {"touch_faults": []})
+    assert health()["touch_faults"] == []
+    _report(client, token, {
+        "touch_faults": ["off_screen", "stream"],
+        "touch_device": "a touch panel",
+        "touch_downs_per_s": 20.4,
+    })
+    said = health()
+    assert said["touch_faults"] == ["off_screen", "stream"]
+    assert said["touch_device"] == "a touch panel"
+    assert said["touch_downs_per_s"] == 20.4
+    # An agent that says nothing (older, or no touchscreen open): not measured.
+    _report(client, token, {"screen_state": "on"})
+    said = health()
+    assert said["touch_faults"] is None and said["touch_device"] is None
+
+
+def test_a_fault_the_server_does_not_know_is_refused(provisioned) -> None:
+    client, token = provisioned
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", json={"touch_faults": ["haunted"]},
+                           headers={"X-Panel-Token": token})
+    assert answer.status_code == 422
+
+
+def test_a_faulty_touch_panel_makes_the_screen_need_attention_until_touch_is_ignored() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from homeframe.core import screen_status as ss
+
+    now = datetime(2026, 11, 29, 9, 0, tzinfo=UTC)
+    seen = (now - timedelta(seconds=5)).isoformat()
+    panel = {
+        "id": "hall", "name": "Hallway", "kind": "agent", "has_token": True,
+        "dashboard_id": "hallway", "board": {"board_id": "hallway"},
+        "last_seen": seen, "agent_last_seen": seen, "browser_last_seen": seen,
+        "screen_connected": True, "health": {"touch_faults": ["stream"]},
+    }
+    status = ss.panel_status(panel, now)
+    assert (status.state, status.tone) == ("attention", "warn")
+    assert "touch" in status.detail
+    assert ss.panel_status({**panel, "ignore_touch": True}, now).state == "working"
+    assert ss.panel_status({**panel, "health": {"touch_faults": []}}, now).state == "working"
+    assert ss.panel_status({**panel, "health": {}}, now).state == "working"
+
+
+def test_ignore_touch_is_off_until_set_and_the_screen_hears_at_once(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    assert Panel(id="hall", name="Hallway").ignore_touch is False
+    admin_client.post("/api/panels", json={"id": "hall", "name": "Hallway"})
+    sent: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        app.state.ctx.directives, "send", lambda panel_id, d: sent.append((panel_id, d)) or 1
+    )
+    assert admin_client.get("/api/panels/hall").json()["ignore_touch"] is False
+    saved = admin_client.patch("/api/panels/hall", json={"ignore_touch": True})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["ignore_touch"] is True
+    # The same value again tells nobody anything new.
+    admin_client.patch("/api/panels/hall", json={"ignore_touch": True})
+    admin_client.patch("/api/panels/hall", json={"ignore_touch": False})
+    told = [(pid, d) for pid, d in sent if d.get("type") == "ignore_touch"]
+    assert told == [
+        ("hall", {"type": "ignore_touch", "on": True}),
+        ("hall", {"type": "ignore_touch", "on": False}),
+    ]
+
+
+def test_the_agent_is_told_to_drop_touch_and_that_a_tap_wakes_nothing(
+    provisioned, app
+) -> None:
+    client, token = provisioned
+    ctx = app.state.ctx
+    before = served_screen(ctx.panels.get("hall"))
+    assert (before["ignore_touch"], before["touch_wakes"]) == (False, True)
+    client.patch("/api/panels/hall", json={"ignore_touch": True})
+    after = served_screen(ctx.panels.get("hall"))
+    assert (after["ignore_touch"], after["touch_wakes"]) == (True, False)
+    # It rides on the reply to the agent's next report.
+    assert _report(client, token, {"screen_state": "on"})["screen"]["ignore_touch"] is True
+
+
+class _Hello(HelloMixin):
+    def __init__(self, ctx, panel_id=None) -> None:
+        self._ctx = ctx
+        self._panel_id = panel_id
+
+
+def test_hello_tells_the_page_to_take_no_touch() -> None:
+    panels = {"hall": SimpleNamespace(ignore_touch=True), "den": SimpleNamespace()}
+    ctx = SimpleNamespace(panels=SimpleNamespace(get=panels.get))
+    assert _Hello(ctx, panel_id="hall")._ignore_touch() is True
+    assert _Hello(ctx, panel_id="den")._ignore_touch() is False
+    assert _Hello(ctx)._ignore_touch() is False

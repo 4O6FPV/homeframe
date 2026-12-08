@@ -50,9 +50,27 @@ export function missedLine(entry) {
 /** A missed ring of the doorbell, as against a missed call. Pure. */
 const fromDoor = (entry) => entry?.from?.kind === 'doorbell';
 
-/** A missed doorbell's line: a chip to look at, with nothing to press. */
-function doorChip(entry) {
-  const c = chip(missedLine(entry), null, { iconName: 'camera' });
+/**
+ * The Frigate event of a missed ring (#212): one with a picture that was
+ * going on around the press, a person before anything else, else the
+ * nearest. Null when Frigate has none. Pure.
+ */
+export function eventAt(events, atMs) {
+  const near = (events ?? []).filter((e) => {
+    if (!e?.id || !e.has_snapshot) return false;
+    const start = Number(e.start_time) * 1000;
+    const end = e.end_time == null ? Infinity : Number(e.end_time) * 1000;
+    return start <= atMs + 30_000 && end >= atMs - 60_000;
+  });
+  const gap = (e) => Math.abs(Number(e.start_time) * 1000 - atMs);
+  near.sort((a, b) => (b.label === 'person') - (a.label === 'person') || gap(a) - gap(b));
+  return near[0] ?? null;
+}
+
+/** A missed doorbell's line: with the camera it rang with, a chip that opens the picture of that moment; else plain. */
+function doorChip(entry, look) {
+  const c = chip(missedLine(entry), entry.camera ? () => look(entry) : null, { iconName: 'camera' });
+  if (entry.camera) return c;
   const line = el('span', { class: c.className });
   line.append(...c.childNodes);
   return line;
@@ -79,6 +97,30 @@ export function intercomSheet(w) {
     }
   }
 
+  // The picture of a missed ring's moment, under the list (Frigate's snapshot; a plain line without one).
+  const picture = el('div', { class: 'hd-intercom-sheet__door-picture' });
+  picture.hidden = true;
+
+  async function look(entry) {
+    const frigate = w.live.frigate;
+    const place = isolate(entry.from?.name ?? '');
+    const time = formatTime(new Date(entry.at_ms));
+    let found = null;
+    try {
+      found = eventAt(await frigate?.getEvents?.(entry.camera, 30), entry.at_ms);
+    } catch { /* no Frigate: the plain line */ }
+    const close = chip(t('doorbell.missed.close'), () => { picture.hidden = true; picture.replaceChildren(); });
+    if (!found) {
+      picture.replaceChildren(el('p', { text: t('doorbell.missed.none') }), close);
+    } else {
+      const img = el('img', { class: 'hd-intercom-sheet__door-img', attrs: { alt: t('doorbell.missed.photo', { place, time }), src: frigate.eventSnapshotUrl(found.id) } });
+      // Styled here, not in the start-up stylesheet (which is at its budget, #201).
+      Object.assign(img.style, { display: 'block', maxWidth: '100%', borderRadius: '.6em', marginBlockEnd: '.6em' });
+      picture.replaceChildren(img, close);
+    }
+    picture.hidden = false;
+  }
+
   function forget() {
     missed = [];
     setIntercomMissed([]);
@@ -88,7 +130,7 @@ export function intercomSheet(w) {
   function missedSection() {
     if (!missed.length) return [];
     const list = chips([
-      ...missed.map((entry) => (fromDoor(entry) ? doorChip(entry)
+      ...missed.map((entry) => (fromDoor(entry) ? doorChip(entry, look)
         : chip(missedLine(entry), () => call({ target: entry.target }), { iconName: 'phone' }))),
       chip(t('intercom.missed.clear'), () => { forget(); paint(); }),
     ], 'hd-intercom-sheet__missed');
@@ -105,7 +147,7 @@ export function intercomSheet(w) {
       c.disabled = Boolean(room.busy) || (room.asleep && !urgent);
       return c;
     }), 'hd-intercom-sheet__rooms');
-    body.replaceChildren(...missedSection(), ...(rooms.length ? [urgentRow()] : []), label('Call'), list, note);
+    body.replaceChildren(...missedSection(), picture, ...(rooms.length ? [urgentRow()] : []), label('Call'), list, note);
   }
 
   /** "Urgent" is a switch on every call, not one more person to call. */

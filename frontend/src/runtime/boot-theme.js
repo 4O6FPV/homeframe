@@ -144,6 +144,7 @@ export function wireTheme(rt) {
       // The house's language, clock and units (core/locale.js): before the
       // first paint, so a date is never drawn in the wrong order first.
       applyHouseLanguage(connection.appearance);
+      theme.setAutoContrast(connection.appearance.auto_high_contrast);
       applyHousePalette(connection.appearance);
       wearWorld(connection.appearance.theme ?? null, { deviceClass: connection.profile?.device_class ?? 'wall' });
     }

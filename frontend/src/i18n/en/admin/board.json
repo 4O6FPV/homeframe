@@ -3,5 +3,22 @@
   "admin.board.themeTitle": "Theme: {name}",
   "admin.board.calendarHidden": "Calendars hidden at first",
   "admin.board.calendarHiddenHint": "The screens showing this board start with these calendars hidden. A tap on a name in the calendar’s legend shows one again on that screen, until the screen next rests.",
-  "admin.board.validationCounts": "{widgets} widgets · {entities} entities · {streams} live streams"
+  "admin.board.validationCounts": "{widgets} widgets · {entities} entities · {streams} live streams",
+  "admin.board.proposal.title": "An assistant proposed changes",
+  "admin.board.proposal.from": "Key “{key}” · {when}",
+  "admin.board.proposal.added": "Add: {tiles}",
+  "admin.board.proposal.removed": "Remove: {tiles}",
+  "admin.board.proposal.moved": "Move: {tiles}",
+  "admin.board.proposal.resized": "Resize: {tiles}",
+  "admin.board.proposal.hidden": "Hide: {tiles}",
+  "admin.board.proposal.shown": "Show again: {tiles}",
+  "admin.board.proposal.pinned": "Pin first: {tiles}",
+  "admin.board.proposal.unpinned": "Unpin: {tiles}",
+  "admin.board.proposal.why": "Why: {reason}",
+  "admin.board.proposal.outdated": "The draft has changed since: publishing puts the tiles back as the assistant saw them.",
+  "admin.board.proposal.inDraft": "Now in your draft: check it, then Publish above. Undo takes it out.",
+  "admin.board.proposal.review": "Review",
+  "admin.board.proposal.publish": "Publish",
+  "admin.board.proposal.discard": "Discard",
+  "admin.board.proposal.publishTitle": "Publish the assistant’s changes to every screen showing {name}?"
 }

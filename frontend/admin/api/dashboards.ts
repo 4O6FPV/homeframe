@@ -1,6 +1,6 @@
 /** Admin API: dashboards, device profiles and plugins. */
 
-import type { ArrangeContext, Dashboard, DeviceProfile } from '../types';
+import type { Arrange, ArrangeContext, Dashboard, DeviceProfile } from '../types';
 import { ifRevision, request } from './http';
 
 export const dashboardsApi = {
@@ -53,6 +53,12 @@ export const dashboardsApi = {
   /** Arrange mode (#121): the people and the rooms' sensors a tile's rule can name. */
   arrangeContext: (id: string) =>
     request<ArrangeContext>('GET', `/api/dashboards/${id}/arrange`),
+  /** The change an assistant proposed for this board (#71), waiting for a person; null when none. */
+  getBoardProposal: (id: string) =>
+    request<{ proposal: BoardProposal | null }>('GET', `/api/dashboards/${id}/proposal`),
+  /** Discard it. Publishing one is the board's own publish, with it in the draft. */
+  discardBoardProposal: (id: string) =>
+    request<{ ok: boolean }>('DELETE', `/api/dashboards/${id}/proposal`),
   /** A copy of the board's draft, arrangement and all, as a new unpublished board. */
   duplicateDashboard: (id: string, name?: string) =>
     request<Dashboard>('POST', `/api/dashboards/${id}/duplicate`, name ? { name } : {}),
@@ -97,6 +103,8 @@ export interface DashboardSummary {
    */
   has_unpublished_changes?: boolean;
   widget_count: number;
+  /** An assistant's proposed change is waiting for a person (#71). */
+  proposal?: boolean;
   /** The board's pages, by name, so the list can say what is on it. */
   pages?: Array<{ id: string; name: string }>;
   /**
@@ -104,6 +112,32 @@ export interface DashboardSummary {
    * still on disk, listed so it can be deleted and never offered to a screen.
    */
   kind?: 'window' | 'grid';
+}
+
+/** What an assistant asked for on one board (`GET /api/dashboards/{id}/proposal`). */
+export interface BoardProposal {
+  by: { key: string; via: string; client: string };
+  reasons: string[];
+  created_at: string;
+  updated_at: string;
+  /** What publishing it changes on the screens, by tile label. */
+  summary: {
+    added: string[];
+    removed: string[];
+    moved: string[];
+    resized: { tile: string; size: string }[];
+    hidden: string[];
+    shown: string[];
+    pinned: string[];
+    unpinned: string[];
+    count: number;
+  };
+  /** The board's draft has changed since it was proposed. */
+  outdated: boolean;
+  /** The saved draft already holds it. */
+  in_draft: boolean;
+  tiles: unknown[];
+  arrange: Arrange | null;
 }
 
 export interface VersionSummary {

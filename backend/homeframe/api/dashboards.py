@@ -216,7 +216,7 @@ def delete_profile(
 _PUBLISH_BOOKKEEPING = {"version", "revision", "updated_at"}
 
 
-def _summary(ctx: AppContext, draft: Dashboard) -> dict:
+def _summary(ctx: AppContext, draft: Dashboard, proposed: set[str] | frozenset[str]) -> dict:
     """One row of the dashboards list.
 
     Beside the draft's own facts, the row says what the *wall* is showing:
@@ -245,6 +245,8 @@ def _summary(ctx: AppContext, draft: Dashboard) -> dict:
         "revision": draft.revision,
         "widget_count": draft.widget_count,
         "pages": [{"id": page.id, "name": page.name} for page in draft.pages],
+        # An assistant's proposed change is waiting for a person (#71).
+        "proposal": draft.id in proposed,
         # "grid" is a retired board still on disk: listed so nobody's work
         # vanishes, never offered to a screen.
         "kind": draft.kind,
@@ -258,7 +260,8 @@ def list_dashboards(
 ) -> dict:
     # The built-in frame board is the Frames' vessel, not a board anyone
     # edits or assigns (core/frames.py): it is not listed.
-    return {"dashboards": [_summary(ctx, d) for d in ctx.dashboards.list_drafts()
+    proposed = ctx.dashboards.proposal_ids()
+    return {"dashboards": [_summary(ctx, d, proposed) for d in ctx.dashboards.list_drafts()
                            if d.id != FRAME_BOARD_ID]}
 
 
@@ -445,6 +448,11 @@ async def publish_dashboard(
     # switch subscribes from the same rules, so it re-derives on the same edge.
     await ctx.presence.refresh()
     await ctx.presence_switch.refresh()
+    # An assistant's proposal this publish carried is done (#71): a person
+    # published it, and the trail says so. Any other publish leaves it waiting.
+    from homeframe.core.board_proposals import close_if_published
+
+    close_if_published(ctx, published, actor=getattr(_admin, "id", None))
     baseline = ctx.publish_watch.baseline(dashboard_id)
     reloaded = _push_reload(ctx, {dashboard_id}, by="person")
     # Watched, and rolled back if the walls showing it start failing to render

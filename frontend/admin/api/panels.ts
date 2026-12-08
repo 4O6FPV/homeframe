@@ -161,6 +161,8 @@ export interface KioskRemoteAdmin {
   address?: string;
 }
 
+export type TouchFault = 'stream' | 'off_screen';
+
 export type KioskAppId = 'fully' | 'freekiosk' | 'kiosk_satellite' | 'panel_assistant' | 'touchkio' | 'wallpanel';
 export type AdoptedKioskApp = Exclude<KioskAppId, 'fully'>;
 export type KioskCapability = 'set_url' | 'screen_on' | 'screen_off' | 'brightness' | 'reload' | 'battery';
@@ -754,6 +756,8 @@ export interface PanelInfo {
   rotation_by?: 'agent' | 'android' | 'browser';
   /** Seconds without a touch before the screen goes back to its home board; 0 is never (runtime/home-return.js). */
   home_after_s?: number;
+  /** The screen takes no touch (#222): the page and the Pi's agent both drop it. */
+  ignore_touch?: boolean;
   /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
   home_stay_open?: StayOpen[] | null;
   /**
@@ -900,6 +904,15 @@ export interface PanelInfo {
     rotate_why_not?: string | null;
     /** Whether a tap turns with the picture; `null`: no touchscreen. */
     touch_follows?: boolean | null;
+    /**
+     * What the touchscreen is doing wrong (#222): `stream` is touches nobody
+     * made, `off_screen` is positions outside the panel. Empty: watched and
+     * fine; `null`: not measured (no touchscreen, an older agent).
+     */
+    touch_faults?: TouchFault[] | null;
+    /** The kernel's name for the touch device, and its touches a second, when it is at fault. */
+    touch_device?: string | null;
+    touch_downs_per_s?: number | null;
   };
   /**
    * The screen's browser clock minus the server's, in seconds (positive: the

@@ -25,6 +25,11 @@ const ADMIN_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/admi
 // headroom it had: music mode, the kitchen's pages, the camera player, the
 // generic detail screen, the calendar sheet and its event editor load on
 // demand (issue 75).
+// December 2026 (issue 201): start-up sat exactly on this, so the styles of
+// three parts whose code already loads on demand left the start-up sheet for
+// sheets of their own, linked with that code (src/core/lazy.js lazySheet):
+// music mode's screen, the kitchen's Recipes and Meals pages, and the generic
+// detail screen's own layout and history graph. About 6 KB of headroom then.
 const BUDGET_BYTES = 292 * 1024;
 
 // The admin's whole JS and CSS, gzipped: loaded at once by a browser on a
@@ -33,6 +38,8 @@ const BUDGET_BYTES = 292 * 1024;
 // little above its size when the budget was added (586 KB gzipped, December
 // 2026); raise it in the change that needs more, with the reason.
 const ADMIN_BUDGET_BYTES = 600 * 1024;
+// One chunk the admin fetches later (a whole translated catalog is the big one).
+const ADMIN_ON_DEMAND_CAP_BYTES = 150 * 1024;
 
 // Substrings that must never appear in the runtime bundle. If one does, a
 // builder-only dependency has leaked across the §13.1 boundary.
@@ -154,10 +161,24 @@ if (adminFiles.length === 0) {
 } else {
   console.log('Admin bundle (issue 192)');
   console.log('─'.repeat(58));
+  // What the admin loads at once is what its index.html names; a chunk it
+  // fetches later (a language's catalog, read only by an admin in that
+  // language) has a cap of its own, so a growing translation is not charged
+  // to every admin. With no index.html to read, everything counts.
+  let adminNamed = null;
+  try {
+    const html = readFileSync(join(ADMIN_DIR, 'index.html'), 'utf8');
+    adminNamed = [...html.matchAll(/(?:src|href)="[^"]*?([^"/]+\.(?:js|css))"/g)].map((m) => m[1]);
+  } catch { /* count everything */ }
   for (const file of adminFiles) {
     const gz = gzipSync(readFileSync(file)).length;
-    adminTotal += gz;
-    console.log(`  ${file.replace(ADMIN_DIR + '/', '').padEnd(34)} ${''.padStart(9)}   ${kb(gz).padStart(9)} gz`);
+    const later = adminNamed?.length > 0 && !adminNamed.some((name) => file.endsWith('/' + name));
+    if (later) {
+      if (gz > ADMIN_ON_DEMAND_CAP_BYTES) failures.push(`Admin on-demand chunk ${file} is ${kb(gz)} gzipped, over the ${kb(ADMIN_ON_DEMAND_CAP_BYTES)} cap`);
+    } else {
+      adminTotal += gz;
+    }
+    console.log(`  ${(later ? 'on demand: ' : '') + file.replace(ADMIN_DIR + '/', '').padEnd(34)} ${''.padStart(9)}   ${kb(gz).padStart(9)} gz`);
   }
   console.log('─'.repeat(58));
   console.log(`  ${'TOTAL (gzip)'.padEnd(34)} ${''.padStart(9)}   ${kb(adminTotal).padStart(9)}`);

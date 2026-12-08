@@ -299,6 +299,16 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
             "The screen has frozen on its last picture. Restart the screen from its page.",
             agent_seen,
         )
+    if not tablet and _get(health, "touch_faults") and not panel.get("ignore_touch"):
+        # The touch panel or its driver, not Homeframe (agent touchhealth.py,
+        # #222): said until it stops or the screen is set to ignore touch.
+        return _status(
+            "attention",
+            "warn",
+            "This screen’s touch panel is sending touches nobody made, so taps may do "
+            "nothing or open things by themselves. See the screen’s Device page.",
+            agent_seen,
+        )
     if not tablet and _get(health, "cdp_ok") is False:
         return _status(
             "attention", "warn", "Homeframe can’t reload this screen until it restarts.", agent_seen

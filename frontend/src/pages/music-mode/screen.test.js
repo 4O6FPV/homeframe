@@ -8,6 +8,9 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+// The link itself is core/lazy.js's (lazy.test.js): here, that the screen's code asks for its sheet.
+vi.mock('../../core/lazy.js', async (original) => ({ ...(await original()), lazySheet: vi.fn(() => Promise.resolve()) }));
+
 import { _resetMusicMode, setMusicMode } from '../../core/music-mode.js';
 import { _resetLayers, checkLayers, layerOf } from '../../core/layer.js';
 import { closeAllDetails, isDetailOpen } from '../../detail/screen.js';
@@ -354,6 +357,16 @@ describe('before its code is in (core/lazy.js: a tap that beat the prefetch)', (
       fresh._resetMusicModeScreen();
       (await import('../../detail/screen.js')).closeAllDetails();
     }
+  });
+
+  it('brings the screen\'s stylesheet with its code, not before (issue 201)', async () => {
+    vi.resetModules();
+    const fresh = await import('./screen.js');
+    const { lazySheet } = await import('../../core/lazy.js');
+    expect(lazySheet).not.toHaveBeenCalled();
+    await fresh.musicModeScreen.load();
+    expect(lazySheet).toHaveBeenCalledTimes(1);
+    fresh._resetMusicModeScreen();
   });
 
   it('a close before it is in means it never opens', async () => {

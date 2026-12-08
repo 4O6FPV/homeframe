@@ -2,6 +2,7 @@
 (automation/core.py `run` imports this before it looks one up)."""
 
 from homeframe.automation import (  # noqa: F401
+    board_drafts,
     boards,
     frames,
     lists,

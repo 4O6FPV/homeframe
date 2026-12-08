@@ -26,6 +26,7 @@ import { EntityPicker } from './EntityPicker';
 import { horizonError, HouseTrips } from './HouseTrips';
 import { Button, Check, Field, Input, Segmented, Select, Status } from './ui/ad';
 import { choiceFor, languageChoices } from './languages';
+import { LanguageCoverage } from './LanguageCoverage';
 import { Section } from './Shell';
 import { applyHouseLanguage } from '../../src/core/locale.js';
 import { t } from '../../src/core/i18n.js';
@@ -233,6 +234,7 @@ export function HouseAppearance() {
             {t('admin.language.auto_hint')}
           </span>
         </div>
+        <LanguageCoverage />
         <div className="hda-field">
           <span className="hda-field__label">{t('admin.language.temperature')}</span>
           <div>
@@ -264,6 +266,17 @@ export function HouseAppearance() {
             />
           </div>
         </div>
+      </Section>
+
+      <Section
+        id="contrast"
+        title={t('admin.appearance.contrastTitle')}
+      >
+        <Check
+          label={t('admin.appearance.contrastAuto')}
+          checked={settings.auto_high_contrast ?? true}
+          onChange={(event) => patch({ auto_high_contrast: event.target.checked })}
+        />
       </Section>
 
       <Section

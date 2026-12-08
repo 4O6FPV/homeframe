@@ -7,7 +7,7 @@
 import { THEMES, THEME_NAMES } from '../../src/core/theme.js';
 import { Appearance } from './Appearance';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ApiError, api, type DashboardValidation, type VersionSummary } from '../api';
+import { ApiError, api, type BoardProposal, type DashboardValidation, type VersionSummary } from '../api';
 import { confirmDialog } from './ui/confirm';
 import { Button, Input, Segmented, Select, Status } from './ui/ad';
 import { since } from './PanelHealth';
@@ -19,6 +19,7 @@ import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { resolveArrange, shapeOf } from '../../src/core/arrange.js';
 import { BoardArrange, type ArrangeScope } from './BoardArrange';
+import { BoardProposalNote, proposalContent, withProposal, type ProposalContent } from './BoardProposal';
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
  *  one board must also fit. Sizes in CSS px, as those screens report them. */
@@ -100,6 +101,19 @@ export function BoardEditor({
   const previewArrange = useMemo(function resolved() {
     return resolveArrange(draftArrange, previewShape) as Arrange | null;
   }, [draftArrange, previewShape]);
+  /** The change an assistant proposed for this board (#71), waiting for a person. */
+  const [proposal, setProposal] = useState<BoardProposal | null>(null);
+  /** Set by Review: the tiles and arrangement before it, for Discard to put back. */
+  const [prior, setPrior] = useState<ProposalContent | null>(null);
+  const boardId = editor.dashboard.id;
+  const loadProposal = useCallback(async () => {
+    try {
+      setProposal((await api.getBoardProposal(boardId)).proposal);
+    } catch {
+      // The editor works without it; the note comes back with the next look.
+    }
+  }, [boardId]);
+  useEffect(() => { void loadProposal(); }, [loadProposal]);
   /** What a tile's rule can name, read when Arrange mode first opens. */
   const [named, setNamed] = useState<ArrangeContext | null>(null);
   useEffect(() => {
@@ -148,14 +162,17 @@ export function BoardEditor({
     }
   }, [editor, busy]);
 
-  const publish = useCallback(async () => {
+  /** Save the draft and publish it. `override`: publish this document in place
+   *  of the one on screen (a proposal from an assistant, taken without Review). */
+  const publish = useCallback(async (override?: Dashboard) => {
     if (busy) return;
     setBusy('publish');
     setStatus({ tone: 'busy', message: 'Publishing…' });
     try {
-      const sent = editor.dashboard;
+      const sent = override ?? editor.dashboard;
       const saved = await api.saveDashboard(sent, sent.revision);
-      editor.markSaved(saved, sent);
+      if (override) editor.replaceDocument(saved);
+      else editor.markSaved(saved, sent);
       setDraftSaved((n) => n + 1);
       let result;
       try {
@@ -188,13 +205,46 @@ export function BoardEditor({
           + (result.watching ? ' — watching the walls; it rolls back if they fail to render it' : ''),
       });
       setVersions(null);
+      // A publish that carried the proposal closed it.
+      setPrior(null);
+      void loadProposal();
     } catch (cause) {
       setStatus({ tone: 'error', message: `Publish failed: ${(cause as Error).message}` });
     } finally {
       setBusy(null);
       setTimeout(() => setStatus(null), 4000);
     }
-  }, [editor, busy]);
+  }, [editor, busy, loadProposal]);
+
+  /** Review: the proposal goes into the draft on screen (one undo takes it out), in Arrange mode. */
+  const reviewProposal = useCallback(() => {
+    if (!proposal) return;
+    setPrior(proposalContent(editor.dashboard));
+    editor.commit((draft) => withProposal(draft, proposal));
+    setMode('arrange');
+  }, [editor, proposal]);
+
+  const publishProposal = useCallback(async () => {
+    if (!proposal || busy) return;
+    if (!(await confirmDialog({
+      title: t('admin.board.proposal.publishTitle', { name: isolate(editor.dashboard.name) }),
+      action: t('admin.board.proposal.publish'),
+    }))) return;
+    await publish(withProposal(editor.dashboard, proposal));
+  }, [busy, editor, proposal, publish]);
+
+  const discardProposal = useCallback(async () => {
+    if (!proposal || busy) return;
+    try {
+      await api.discardBoardProposal(boardId);
+      // Reviewed first: its changes leave the draft on screen with it.
+      if (prior) editor.commit((draft) => withProposal(draft, prior));
+      setProposal(null);
+      setPrior(null);
+    } catch (cause) {
+      setStatus({ tone: 'error', message: (cause as Error).message });
+    }
+  }, [prior, boardId, busy, editor, proposal]);
 
   const runValidation = useCallback(async () => {
     // Validation validates the *server's* copy, so the draft is saved first —
@@ -372,7 +422,7 @@ export function BoardEditor({
           <Button
             variant="primary"
             size="sm"
-            onClick={publish}
+            onClick={() => void publish()}
             state={busy === 'publish' ? 'loading' : 'idle'}
             disabled={busy !== null && busy !== 'publish'}
           >
@@ -390,6 +440,20 @@ export function BoardEditor({
           </Button>
         </div>
       </header>
+
+      {proposal && (
+        <BoardProposalNote
+          proposal={proposal}
+          reviewing={prior !== null}
+          busy={busy !== null}
+          className={NOTE}
+          bodyClassName={NOTE_BODY}
+          listClassName={NOTE_LIST}
+          onReview={reviewProposal}
+          onPublish={() => void publishProposal()}
+          onDiscard={() => void discardProposal()}
+        />
+      )}
 
       {validation && (
         <ValidationBar validation={validation} onDismiss={() => setValidation(null)} />

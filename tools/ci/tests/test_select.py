@@ -57,6 +57,29 @@ class ActionlintTests(unittest.TestCase):
         self.assertRegex(workflow, r"rhysd/actionlint:\d+\.\d+\.\d+")
 
 
+class TranslationCoverageTests(unittest.TestCase):
+    def test_catalogs_and_their_sources_run_it(self) -> None:
+        for path in ("frontend/src/i18n/ar/screens.json", "frontend/src/i18n/en/admin/health.json",
+                     "tv-app/app/src/main/res/values-ar/strings.xml", "tv-app/tablet/src/main/res/values/strings.xml",
+                     "backend/homeframe/eink/words.py", "backend/homeframe/core/languages.py",
+                     "frontend/tools/i18n-languages.js"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["translation_coverage"], "1")
+                self.assertTrue(any(w.startswith("translation coverage:") for w in data["why"]))
+
+    def test_other_changes_and_full(self) -> None:
+        self.assertEqual(plan_for("frontend/src/core/i18n.js")["translation_coverage"], "")
+        self.assertEqual(plan_for("tv-app/app/src/main/res/layout/x.xml")["translation_coverage"], "")
+        self.assertEqual(plan_for(full=True)["translation_coverage"], "1")
+
+    def test_ci_sh_runs_the_step_in_the_plan(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage', script)
+        self.assertIn("node_in node tools/i18n-languages.js --check", script)
+        self.assertIn("CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE", script)
+
+
 class BundleBudgetTests(unittest.TestCase):
     def test_what_goes_into_the_runtime_bundle_runs_it(self) -> None:
         for path in ("frontend/src/core/i18n.js", "frontend/runtime/main.js", "frontend/runtime/css/base.css",

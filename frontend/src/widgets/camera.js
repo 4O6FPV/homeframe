@@ -36,7 +36,7 @@ export {
   COVER_BELOW_ASPECT,
   frameFit,
 } from './camera/fit.js';
-export { streamFor, whenFirstFrame } from './camera/video.js';
+export { streamFor } from './camera/video.js';
 export { activityEscalated, cameraLabel } from './camera/activity.js';
 export {
   collapseEvents,

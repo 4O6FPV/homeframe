@@ -25,6 +25,7 @@ import struct
 import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Protocol
 
 from hadash_agent.logging import get_logger
 
@@ -231,6 +232,14 @@ def is_touch_down(ev_type: int, code: int, value: int) -> bool:
     return ev_type == EV_ABS and code == ABS_MT_TRACKING_ID and value != -1
 
 
+class TouchObserver(Protocol):
+    """Something that wants every event a watcher reads (touchhealth.py)."""
+
+    def attach(self, path: str | Path) -> None: ...
+
+    def feed(self, ev_type: int, code: int, value: int) -> None: ...
+
+
 class TouchWatcher:
     """Watches one input device and calls back on each touch-down.
 
@@ -253,8 +262,12 @@ class TouchWatcher:
         rescan_capability: Callable[[], list[str]] | None = None,
         rescan_seconds: float = 60.0,
         is_touchscreen_path: Callable[[str | Path], bool] | None = None,
+        observer: TouchObserver | None = None,
     ) -> None:
         self._path = path
+        # Shown every event read here, to judge the device itself
+        # (touchhealth.py): this loop only asks "did a finger arrive".
+        self.observer = observer
         # Asked again when the device we were given has gone. A USB touchscreen
         # that re-enumerates can come back on a different port, and a watcher
         # that only ever retries its original path waits forever for a node
@@ -392,7 +405,11 @@ class TouchWatcher:
                 for ev_type, code, value in self._source(self._path):
                     # The first event proves the open succeeded; opening is what
                     # `_source` does lazily, so there is no earlier point.
+                    if not self._connected and self.observer is not None:
+                        self.observer.attach(self._path)
                     self._connected = True
+                    if self.observer is not None:
+                        self.observer.feed(ev_type, code, value)
                     if self._stopped:
                         return
                     # A capability device appearing must win over fallback
@@ -453,6 +470,19 @@ class TouchWatcher:
             # Backoff, because a device unplugged for the evening should not
             # produce one failed open per second in the journal all night.
             delay = min(self._max_reconnect, delay * 2)
+
+
+def device_name(path: str | Path, proc_devices: str = PROC_INPUT_DEVICES) -> str | None:
+    """The kernel's name for an input device node ("generic ft5x06 (82)")."""
+    try:
+        node = os.path.basename(os.path.realpath(os.fspath(path)))
+        table = Path(proc_devices).read_text()
+    except OSError:
+        return None
+    for device in parse_input_devices(table):
+        if node in device.get("handlers", []):
+            return device.get("name") or None
+    return None
 
 
 def can_read(path: str | Path) -> bool:

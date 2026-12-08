@@ -28,6 +28,7 @@ NAMES: tuple[str, ...] = (
     "android",
     "appearance",
     "arrange",
+    "board_proposals",
     "brief",
     "briefs",
     "calendar_feed",

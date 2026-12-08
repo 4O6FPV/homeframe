@@ -308,6 +308,48 @@ def test_webrtc_offer_is_relayed(configured: AdminClient, frigate: MockFrigate) 
     assert frigate.webrtc_offers[-1]["src"] == "frontdoor_sub"
 
 
+def test_an_offer_that_talks_back_is_the_intercoms_to_allow(configured: AdminClient) -> None:
+    """Issue 135: sending sound to the camera is under the intercom's rules; a
+    signed-in person may, and an offer that only listens never asks."""
+    talk = (
+        "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n"
+        "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"
+    )
+    response = configured.post("/api/frigate/webrtc", json={"stream": "frontdoor_sub", "sdp": talk})
+    assert response.status_code == 200
+
+
+def test_which_offers_send_sound_to_the_camera() -> None:
+    from homeframe.api.frigate import offers_audio_upstream as sends
+
+    head = "v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=recvonly\r\n"
+    audio = "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n"
+    assert not sends("v=0\r\no=- panel\r\n")
+    assert not sends(head + audio + "a=recvonly\r\n")
+    assert not sends(head + audio + "a=inactive\r\n")
+    assert sends(head + audio + "a=sendrecv\r\n")
+    assert sends(head + audio + "a=sendonly\r\n")
+    assert sends(head + audio)  # no direction written: both ways
+    # The video's own direction is not the audio's.
+    assert not sends("m=audio 9 X\r\na=recvonly\r\nm=video 9 X\r\na=sendrecv\r\n")
+
+
+def test_warming_a_stream_is_asked_once_and_only_for_known_streams(
+    configured: AdminClient, monkeypatch
+) -> None:
+    from homeframe.frigate.client import FrigateClient
+
+    held: list[str] = []
+    monkeypatch.setattr(
+        FrigateClient, "warm", lambda self, stream, seconds=0: held.append(stream) or True
+    )
+    ok = configured.post("/api/frigate/warm", json={"stream": "frontdoor_sub"})
+    assert ok.status_code == 200 and ok.json() == {"warming": True}
+    assert held == ["frontdoor_sub"]
+    assert configured.post("/api/frigate/warm", json={"stream": "nope"}).status_code == 404
+    assert held == ["frontdoor_sub"]
+
+
 def test_not_configured_returns_empty_not_error(admin_client: AdminClient) -> None:
     body = admin_client.get("/api/frigate/cameras").json()
     assert body == {"configured": False, "cameras": []}

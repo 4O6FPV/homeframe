@@ -13,6 +13,15 @@
    And by its width: held upright (601 px) or on a phone the 30vh clock ran off the right edge. */
 .hd-win--bedside .hd-win__time { font-size: min(13.5em, 30vh, 26vw); font-weight: 200; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
 .hd-win--bedside .hd-win__hours { display: none; }
+/* The clock is thin and huge, and the glance's shared shade fades out before
+   the digits' edges: over a bright photo it was hard to read (#215). A wider,
+   deeper, flatter shade under the clock and its lines, as the wall face has. */
+.hd-win--bedside .hd-win__glance::before {
+  inset-block: -3em; inset-inline: -4em -8em;
+  background: radial-gradient(farthest-side at 40% 50%,
+    rgba(0, 0, 0, max(.58, var(--hd-wall-shade, .45))) 0%,
+    rgba(0, 0, 0, max(.5, calc(var(--hd-wall-shade, .45) * .9))) 65%, transparent 100%);
+}
 .hd-win--bedside .hd-win__lines { font-size: .95em; }
 /* The line and the Alarms button: side by side while they fit, the button
    wrapping under the line when they do not (portrait, a phone, a long "Alarm

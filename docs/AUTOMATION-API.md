@@ -41,6 +41,7 @@ tokens and the screens' device tokens. It is sent as
 | `lists` | List items, notes, timers and countdowns: add, tick off, remove | Yes |
 | `tv` | TV commands and music mode | No |
 | `media` | Ask Seerr (Overseerr, Jellyseerr) for movies and shows; this starts downloads | No |
+| `boards` | Read the tile catalog and propose changes to a board's tiles; a person publishes them | No |
 | `delete` | Delete boards (kept in Activity for 30 days and restorable) and countdowns | No |
 
 A key can be renamed, have its scopes changed, and be revoked; the admin
@@ -69,6 +70,43 @@ sees only the tools its scopes allow. It is **off by default**: the feature
 is never switched on by an upgrade or by the setup guide, only by a person in
 Features. While it is off, `/api/mcp` answers 403 and says where to switch it
 on.
+
+### Board changes are proposals
+
+A key never changes a board. With the `boards` scope (not ticked for a new
+key) it can **propose** a change to a board's tiles: add one, remove one, move
+or resize one, or bind one to something else. The proposal is kept beside the
+board, in a collection of its own (`dashboard_proposals`): neither the
+published copy the screens show nor the draft a person is editing is touched.
+
+- **One open proposal per board.** It holds the board's tiles and their
+  arrangement as the assistant would like them, with which key asked, the way
+  it came in, the client's name for itself and the reasons it gave. A further
+  call adds to it. If a person has changed the board's draft since, the next
+  call starts over from the draft.
+- **Checked as the admin's own edits are.** The changed board goes through the
+  board model and the same validation as Publish. What was already wrong with
+  the board does not block a proposal; a proposal that adds a problem (an
+  entity Home Assistant does not have) is refused, in words.
+- **Only what the admin itself offers.** A tile comes from the room's
+  candidates (Rooms → Window), read with `get_tile_catalog`. A lock, an alarm
+  panel or a garage door is never in the catalog and never accepted.
+- **A person publishes.** The board editor says "An assistant proposed
+  changes", with what would change on the screens and why. **Review** puts the
+  proposal in the board's draft, where it is edited and previewed like any
+  draft; **Publish** publishes it through the board's own publish, so it is a
+  version to roll back to like any other; **Discard** drops it. A publish that
+  carried the proposal closes it. No action, scope or key publishes.
+- **Limits.** Six tiles on a board (the room window's own limit), a reason of
+  at most 200 characters, 30 proposal calls per key in ten minutes, on top of
+  the per-key write limit.
+- **In the trail.** Each proposal call is `automation.propose_tile_*` under
+  the key, a person's publish of one is `dashboard.proposal.publish` and a
+  discard `dashboard.proposal.discard`; Settings → Activity says each in a
+  sentence.
+
+The arrangement a proposal changes is the board's own. A phone's or a TV's
+own arrangement of the same board is left as it is.
 
 ### Safety
 
@@ -107,11 +145,10 @@ Sensible defaults the build follows; each can be revisited.
 
 ### Not in this version
 
-- **Editing boards from an assistant** (add or move a tile). The board model
-  has drafts, publishing and versions, so an assistant's edit could be a draft
-  a person publishes, and publishing keeps the version to roll back to. It
-  needs a tile catalog an assistant can choose from and a review step in the
-  admin; it is a follow-up, not a quick addition.
+- **More of a board from an assistant.** An assistant can propose changes to
+  a board's tiles (above). The board's other settings (its theme, its idle
+  screen, "only show when" rules, a phone's or TV's own arrangement, its
+  scenes) stay in the admin.
 - **Deleting lists.** A list lives inside the standalone record, which the
   trash cannot keep yet; removing a list stays in the admin.
 - **Advancing a wall's photo frame.** `next_photo` reaches the TVs' photo
@@ -151,6 +188,7 @@ curl -s -H "Authorization: Bearer $KEY" $HF/api/automation/v1/actions   # with e
 | `rooms` | `get_rooms` | the rooms and the screens in each |
 | `boards` | `get_boards` | every board, its pages, the screens and rooms that show it |
 | `boards/{board}` | `get_board` | one board (id or name): its pages and each tile's type and subject |
+| `boards/{board}/layout` | `get_board_layout` | one board's tiles in the order its screens show them: each tile's key, kind, label, what it is bound to, size, pinned, hidden; and the proposal waiting on it |
 | `lists` | `get_lists` | every list, Homeframe's own and Home Assistant's to-do lists, with open counts |
 | `lists/{list}` | `get_list` | one list's items (id like `todo.shopping`, or its name) |
 | `notes` | `get_notes` | the notes up now |
@@ -192,6 +230,12 @@ screen id is `tv:<id>` (see `screens`).
 | `add_countdown` | lists | `title`, `date` (YYYY-MM-DD), `yearly`, `show_days`, `emoji` |
 | `remove_countdown` | delete | `id` |
 | `delete_board` | delete | `board` (refused while anything uses it; restorable from Activity) |
+| `get_tile_catalog` | boards | `board`, `room` (empty: the board's own): the kinds of tile, the sizes, the limit, and the tiles the room offers, each with its key. A read |
+| `propose_tile_add` | boards | `board`, `tile` (a key from the catalog), `room`, `label`, `position` (1 first), `size` (`s`, `m`, `l`), `reason` |
+| `propose_tile_remove` | boards | `board`, `tile` (its key from `get_board_layout`, or its label), `reason` |
+| `propose_tile_move` | boards | `board`, `tile`, any of `position`, `size` (`s`, `m`, `l`, `auto`), `pinned`, `hidden`, and `reason` |
+| `propose_tile_rebind` | boards | `board`, `tile`, `to` (a catalog key of the same kind), `room`, `label`, `reason` |
+| `withdraw_board_proposal` | boards | `board`: takes back the proposal waiting on it |
 | `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
 | `music_volume` | tv | `direction` (`up`, `down`), `scope` (`home`, `room`), `room`, `step` (1–10, 3) |
 | `music_transport` | tv | `action` (`next`, `previous`) |
@@ -209,6 +253,11 @@ first search fits none of them it searches again in other words ("Up series",
 "Up collection"). A title is requested only when it fits every hint and clearly
 leads the next one; otherwise the answer is a question. Each call is in the
 audit trail with its outcome.
+
+The `propose_tile_*` actions change nothing on a screen: each answers with the
+proposal as it now stands (`changes` against what the screens show, and the
+proposed `tiles`), which waits in the admin's board editor for a person
+("Board changes are proposals", above).
 
 ```bash
 # A message on the kitchen's screens for two minutes
@@ -288,6 +337,10 @@ The protocol versions spoken are 2025-11-25, 2025-06-18 and 2025-03-26.
 Tools: every action above that the key's scopes allow (except `display`, whose
 four kinds are tools of their own), each with its input schema and the hints
 an assistant reads (`readOnlyHint`, `destructiveHint`, `idempotentHint`).
+With the `boards` scope an assistant reads `get_board_layout` and
+`get_tile_catalog`, then proposes with `propose_tile_add`,
+`propose_tile_remove`, `propose_tile_move` and `propose_tile_rebind`; the
+server's instructions tell it that a proposal waits for a person.
 Resources: `homeframe://screens`, `homeframe://rooms`, `homeframe://boards`,
 `homeframe://lists`, and each board and list (`homeframe://boards/{board}`,
 `homeframe://lists/{list}`).

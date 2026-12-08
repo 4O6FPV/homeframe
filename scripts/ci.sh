@@ -439,6 +439,7 @@ else
      && [ "$CI_BACKEND_MODE" = none ] && [ "$CI_AGENT_MODE" = none ] && [ "$CI_DEB13" -eq 0 ] \
      && [ "${CI_UIQA_MODE:-none}" = none ] && [ "$CI_ADMIN_CRAWL" -eq 0 ] && [ "$CI_DEMO_SITE" -eq 0 ] \
      && [ -z "${CI_DEMO_DRIFT:-}" ] && [ -z "${CI_OUTAGE:-}" ] && [ -z "${CI_BUNDLE_BUDGET:-}" ] \
+     && [ -z "${CI_TRANSLATION_COVERAGE:-}" ] \
      && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
      && [ -z "${CI_ACTIONLINT:-}" ] && [ "${#CI_TOOLS_SUITES[@]}" -eq 0 ] \
      && [ "$CI_TV_MODE" = none ] && [ "$CI_TABLET_MODE" = none ]; then
@@ -1078,6 +1079,9 @@ bundle_budget() {
   fi
   node_in node scripts/check-bundle-budget.mjs
 }
+# A language is listed only with enough of the screens' words (docs/TRANSLATING.md,
+# "Coverage"): the same module the admin's language page reads (no npm install, no browser).
+translation_coverage() { node_in node tools/i18n-languages.js --check; }
 # Did the step just run end ok? (Its build output is this tree's, then.)
 last_step_ok() { case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'*) return 0 ;; esac; return 1; }
 
@@ -1166,6 +1170,10 @@ run_steps() {
     )
     step vitest-clock vitest_clock
   fi
+  # Before the crawls, not after: branches that each fit can be over together,
+  # and a merged batch found that out after an hour of crawling (2026-12-08).
+  # It builds here (about a minute); the admin crawl builds again for itself.
+  [ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget
   # The UI regression gate (tools/uiqa/crawl): headless, every board of its set.
   if [ "${CI_UIQA_MODE:-none}" != none ]; then
     [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && step npm-deps fe_deps
@@ -1199,7 +1207,7 @@ run_steps() {
   fi
   # A screen with its server, then Home Assistant, stopped under it (#134).
   [ "${CI_OUTAGE:-}" = 1 ] && step outage env CI_CPU_SHARES="$CPU_SHARES" scripts/uiqa-outage.sh "$LOGDIR/outage"
-  [ "${CI_BUNDLE_BUDGET:-}" = 1 ] && step bundle-budget bundle_budget
+  [ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
   # The device images' build files (image/, and the workflows image/tests reads):
@@ -1261,7 +1269,7 @@ else
   {
     printf '%s\n' "$PLAN_SH"
     declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE KEEP_GOING RED CI_DEB13 PREFLIGHT FULL \
-      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TOOLS_SUITES \
+      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
       CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE
     # The changed files, for the secrets step (one per line).
     printf 'CI_CHANGED_FILES=%q\n' "$CHANGED"

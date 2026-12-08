@@ -104,12 +104,14 @@ describe('Screens → E-ink', () => {
     expect(language.value).toBe('');
     expect(Array.from(language.options).map((option) => option.value)).toEqual(expect.arrayContaining(['', 'en-GB', 'ar', 'ar-u-nu-arab']));
     fireEvent.change(language, { target: { value: 'en-GB' } });
+    fireEvent.click(screen.getByLabelText('Large text'));
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     await waitFor(() => expect(mocks.patchEink).toHaveBeenCalled());
     expect(mocks.patchEink).toHaveBeenCalledWith('hall', {
       notes: ['First note', 'Second note'],
       note_override: 'Just today',
       locale: 'en-GB',
+      large_text: true,
       refresh: { ...REFRESH, urgent_severity: 'warning', urgent_per_day: 48 },
     });
     expect(await screen.findByText(/Saved/)).toBeTruthy();

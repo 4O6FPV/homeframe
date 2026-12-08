@@ -18,6 +18,12 @@ ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 RUN npm ci --no-audit --no-fund
 
 COPY frontend/ ./
+# What the admin's language page counts translations from, beside the catalogs
+# (frontend/tools/i18n-languages.js, at the repository's root: /): the apps'
+# strings and the e-ink faces' words. Without them those columns read "not measured".
+COPY tv-app/app/src/main/res/ /tv-app/app/src/main/res/
+COPY tv-app/tablet/src/main/res/ /tv-app/tablet/src/main/res/
+COPY backend/homeframe/eink/words.py /backend/homeframe/eink/words.py
 # Both bundles. `build:runtime` alone produces a working panel and a 404 on
 # /admin — which is exactly the kind of thing that only shows up the first time
 # someone actually deploys, because every test here builds them separately.

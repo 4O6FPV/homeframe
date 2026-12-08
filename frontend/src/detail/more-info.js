@@ -16,7 +16,9 @@ import { busyUntil, lazyPart } from '../core/lazy.js';
 import { openLightDetail } from './light.js';
 import { openMediaDetail } from './media.js';
 
-export const entityDetail = lazyPart('entity detail', () => import('./entity.js'));
+export const entityDetail = lazyPart('entity detail', () => import('./entity.js')
+  // Its stylesheet with it (entity.css): in before the first screen is drawn.
+  .then(async (module) => { await module.styles(); return module; }));
 
 /** The hold made while the chunk loads: the last one wins. */
 let waiting = null;

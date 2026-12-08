@@ -1,0 +1,8 @@
+{
+  "camera.talk.start": "Talk",
+  "camera.talk.stop": "Stop talking",
+  "camera.talk.starting": "Starting…",
+  "camera.talk.on": "They can hear you",
+  "camera.talk.denied": "Allow the microphone to talk through this camera",
+  "camera.talk.failed": "Could not talk through this camera"
+}

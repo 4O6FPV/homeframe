@@ -493,6 +493,96 @@ def test_the_lights_homeframe_lit_go_out_after_the_morning_but_not_one_somebody_
     assert "lights_left_to_house" not in stored
 
 
+def ctx_of(user: str | None, ident: str = "c1") -> dict:
+    return {"id": ident, "user_id": user, "parent_id": None}
+
+
+def with_context(**extra):
+    """The hall's lights as the live stream carries them: with who last changed each."""
+    return {name: {"state": "off", "last_changed": OLD, "context": ctx_of("homeframe"), **extra}
+            for name in ("light.hall", "light.hall_lamp")}
+
+
+def test_adaptive_lighting_drifting_a_light_does_not_stop_it_going_out(monkeypatch) -> None:
+    moment, _ctx, calls, stored, states, clock, _placements, walk = lit_hall(
+        monkeypatch, **with_context())
+
+    async def run() -> None:
+        await walk()
+        for n, light in enumerate(("light.hall", "light.hall_lamp")):
+            # An automation (no user) dims and warms both while they stay on.
+            states[light] = {**states[light], "last_updated": T + 1800 + n,
+                             "context": ctx_of(None, "auto")}
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert calls[1:] == [("light", "turn_off", ["light.hall", "light.hall_lamp"])]
+
+
+def test_a_person_dimming_a_light_counts_even_if_an_automation_adjusts_it_after(
+        monkeypatch) -> None:
+    moment, _ctx, calls, _stored, states, clock, _placements, walk = lit_hall(
+        monkeypatch, **with_context())
+
+    async def run() -> None:
+        await walk()
+        # Alex dims the lamp from the Home Assistant app (their own user id) ...
+        states["light.hall_lamp"] = {**states["light.hall_lamp"], "last_updated": T + 1800,
+                                     "context": ctx_of("alex-id", "ui")}
+        moment._on_states({"light.hall_lamp": states["light.hall_lamp"]})
+        # ... then adaptive lighting adjusts it again, hiding who did last.
+        states["light.hall_lamp"] = {**states["light.hall_lamp"], "last_updated": T + 1900,
+                                     "context": ctx_of(None, "auto")}
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert calls[1:] == [("light", "turn_off", ["light.hall"])]
+
+
+def test_a_persons_change_is_seen_even_when_it_is_the_last_one(monkeypatch) -> None:
+    moment, _ctx, calls, _stored, states, clock, _placements, walk = lit_hall(
+        monkeypatch, **with_context())
+
+    async def run() -> None:
+        await walk()
+        states["light.hall"] = {**states["light.hall"], "last_updated": T + 1800,
+                                "context": ctx_of("alex-id", "ui")}
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert calls[1:] == [("light", "turn_off", ["light.hall_lamp"])]
+
+
+def test_the_admin_sees_which_rooms_are_tending(monkeypatch) -> None:
+    moment, _ctx, _calls, _stored, states, clock, placements, walk = lit_hall(monkeypatch)
+
+    async def run() -> None:
+        await walk()
+        await moment.tick()
+        assert [(v["room"], v["why"]) for v in moment.tending()] == [("hall", "empty")]
+        # Ten minutes empty, but the morning is not over: out at 10:30.
+        assert moment.tending()[0]["at"] == clock["t"] + (at(10, 30) - clock["now"]).total_seconds()
+        states["binary_sensor.hall_motion"] = {"state": "on"}
+        await moment.tick()
+        assert moment.tending()[0]["why"] == "occupied"
+        states["binary_sensor.hall_motion"] = {"state": "off"}
+        states["light.hall"] = {**states["light.hall"], "last_updated": T + 1800}
+        states["light.hall_lamp"] = {**states["light.hall_lamp"], "last_updated": T + 1800}
+        await moment.tick()
+        assert moment.tending()[0]["why"] == "changed"
+        later(clock, 10, 30)
+        await moment.tick()
+        assert moment.tending() == []
+
+    asyncio.run(run())
+
+
 def test_a_light_switched_off_and_on_again_by_hand_is_left_on(monkeypatch) -> None:
     moment, _ctx, calls, stored, states, clock, _placements, walk = lit_hall(monkeypatch)
 

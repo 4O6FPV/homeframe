@@ -76,9 +76,9 @@ describe('HouseAppearance', () => {
     expect(values).toEqual(['en-US', 'en-GB', 'ar', 'ar-u-nu-arab', 'auto']);
     const arabic = [...select.options].find((option) => option.value === 'ar')!;
     expect(arabic.textContent).toMatch(/العربية/);
-    // The screens' Arabic is complete now (#61), so the option carries no
-    // percentage; the admin is not translated yet, so the hint still says partly.
-    expect(arabic.textContent).not.toMatch(/\d+% translated/);
+    // The screens' words count the on-demand files too (doorbell, meals), which
+    // Arabic does not have yet, so the option carries its percentage.
+    expect(arabic.textContent).toMatch(/\d+% translated/);
     expect([...select.options].find((option) => option.value === 'ar-u-nu-arab')!.textContent).toMatch(/١٢٣/);
 
     fireEvent.change(select, { target: { value: 'ar' } });

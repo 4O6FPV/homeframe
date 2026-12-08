@@ -799,6 +799,12 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   content: ''; position: absolute; inset-inline-end: 0; top: 50%; width: 1.3em; height: 1.3em; margin-top: -.65em;
   border-radius: 50%; background: var(--hd-room-fill); box-shadow: 0 0 0 2px var(--hd-room-track);
 }
+/* The group as one thing, over the rows; a room that cannot join keeps its
+   button, held, with the reason on the row. */
+.hd-win__room-group { color: var(--hd-win-fg-a88); font-size: .9em; }
+.hd-win__room-group[hidden] { display: none; }
+.hd-win__room-action[aria-pressed='true'] { background: var(--hd-win-media-a50); }
+.hd-win__room-action.is-cant { opacity: .55; cursor: default; }
 /* A hidden control keeps its column, so the rows stay aligned as rooms start and stop. */
 .hd-win__room > [hidden] { display: block !important; visibility: hidden; }
 /* A narrow list (a phone's speaker sheet, 253 px; an upright tablet's, 431): the name over its controls.
@@ -1044,7 +1050,8 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .hd-win__tile, .hd-win__switch::after { transition: none; }
-  .hd-win__overlay, .hd-win__sheet, .hd-win__overlay.is-swap > .hd-win__sheet, .hd-win__arrive { animation: none; }
+  .hd-win__overlay, .hd-win__sheet, .hd-win__overlay.is-swap > .hd-win__sheet, .hd-win__arrive,
+  .hd-win__attn, .hd-win__note, .hd-win__greet, .hd-win__track { animation: none; }
   .hd-win__overlay.is-closing { transition: none; }
   .hd-win__overlay.is-page > .hd-win__sheet { transition: none; }
   .hd-win__overlay.is-page.is-stacked:not(.is-leaving) { transition: none; }

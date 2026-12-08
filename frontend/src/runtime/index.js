@@ -175,6 +175,13 @@ export function bootRuntime({
   // spell kept here from hello, the clock itself loaded on demand (it is
   // nothing a first paint needs, and the start-up budget is NFR-2's). After
   // the activity clock and the saver, which it asks.
+  // A screen set to take no touch (#222): its guard is loaded only where it
+  // is set, or was when this screen last heard (a start with the server away).
+  rt.ignoreTouch = (on) => {
+    let was;
+    try { was = localStorage['hf.ignoreTouch']; } catch { /* no storage */ }
+    if (on || was) import('./ignore-touch.js').then((m) => m.setIgnoreTouch(on)).catch(() => {});
+  };
   connection.on('hello', (message) => {
     // How much of the music this screen may use (#67): music mode and the
     // music sheet draw only what it may do.
@@ -183,7 +190,9 @@ export function bootRuntime({
     setWifiCard(message?.access);
     rt.homeAfterS = message?.home_after_s ?? null;
     rt.homeStayOpen = message?.home_stay_open ?? null;
+    rt.ignoreTouch(Boolean(message?.ignore_touch));
   });
+  rt.ignoreTouch();
   if (panelId) import('./home-return.js').then(({ wireHomeReturn }) => wireHomeReturn(rt)).catch(() => {});
   wireServer(rt);
   wireDirectives(rt);

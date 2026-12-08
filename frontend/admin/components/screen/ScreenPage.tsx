@@ -49,6 +49,7 @@ import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
+import { IgnoreTouch } from './IgnoreTouch';
 import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
 import { PhotosFromRow } from './PhotosFrom';
@@ -675,6 +676,7 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
       </div>
       {!fully && !tablet ? <ScreenSoftwareLine panelId={panel.id} /> : null}
       <DeviceHealth panel={panel} />
+      {panel.use === 'personal' ? null : <IgnoreTouch panel={panel} onChanged={onChanged} />}
       {installing ? (
         fully || tablet
           ? <TabletSetup panel={panel} onClose={() => { setInstalling(false); onChanged(); }} />

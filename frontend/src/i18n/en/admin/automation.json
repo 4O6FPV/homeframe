@@ -10,6 +10,8 @@
   "admin.automation.scope.tv.hint": "Send the TVs commands; music mode's volume and tracks.",
   "admin.automation.scope.media.label": "Media requests",
   "admin.automation.scope.media.hint": "Ask Seerr (Overseerr or Jellyseerr) for movies and shows: starts downloads.",
+  "admin.automation.scope.boards.label": "Propose board changes",
+  "admin.automation.scope.boards.hint": "Propose adding, moving, resizing or removing a board’s tiles. A person publishes it; nothing changes on a screen before.",
   "admin.automation.scope.delete.label": "Delete",
   "admin.automation.scope.delete.hint": "Delete boards (kept in Activity for 30 days) and countdowns. Only for a key you trust with that.",
   "admin.automation.scopes.legend": "What it may do",

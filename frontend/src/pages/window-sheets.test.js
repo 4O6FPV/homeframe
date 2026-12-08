@@ -237,6 +237,15 @@ describe('a camera sheet opens on a picture', () => {
   });
 });
 
+describe('a camera sheet opens the camera in parallel (issue 135)', () => {
+  it('hands the layer the poster it is drawing, so the tile asks for no second picture', () => {
+    const render = vi.fn(() => document.createElement('div'));
+    const built = cameraSheet({}, 'front_porch', [], render, () => '/snap/front_porch');
+    built.start();
+    expect(render).toHaveBeenCalledWith('front_porch', '/snap/front_porch');
+  });
+});
+
 describe('a camera sheet rises on its poster, its live layer a frame later (issue 114)', () => {
   it('builds the live layer once the first frame is drawn, not in the tap', () => {
     vi.useFakeTimers();

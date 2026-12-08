@@ -36,6 +36,7 @@ from homeframe.models.panel import (
     AndroidHealth,
     LastRestart,
     Panel,
+    TouchFault,
     clean_restarts,
     sane_vital,
     status_text,
@@ -461,6 +462,12 @@ class AgentReport(BaseModel):
     rotate_ok: bool | None = None
     rotate_why_not: str | None = Field(default=None, max_length=64)
     touch_follows: bool | None = None
+    # What the touchscreen is doing wrong (agent >= 0.6.3, touchhealth.py,
+    # #222): touches nobody made (`stream`), positions off the screen
+    # (`off_screen`). Empty is "watched and fine"; absent is "not measured".
+    touch_faults: list[TouchFault] | None = Field(default=None, max_length=4)
+    touch_device: str | None = Field(default=None, max_length=80)
+    touch_downs_per_s: float | None = Field(default=None, ge=0, le=10_000)
     # Running, but can it be seen (agent onscreen.py, #189): False when the
     # browser is up and something says it cannot be on the glass (a desktop
     # session has the display, seatd is not running, a desktop is set to
@@ -720,6 +727,11 @@ async def agent_report(
                 "temp_c": body.temp_c,
                 "uptime_s": body.uptime_s,
             },
+            touch={
+                "touch_faults": body.touch_faults,
+                "touch_device": body.touch_device,
+                "touch_downs_per_s": body.touch_downs_per_s,
+            },
             backlight=body.mechanism,
             display=(
                 {
@@ -753,6 +765,19 @@ async def agent_report(
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
     _note_screen_shown(ctx, panel.id, body)
+    if body.touch_faults and not panel.health.touch_faults:
+        # Once, on the way in (#222): below Homeframe, but nothing else on
+        # the Pi says it, and the symptom is "taps do nothing".
+        log.warning(
+            "panel_touch_faulty",
+            panel=panel.id,
+            faults=body.touch_faults,
+            device=body.touch_device,
+            downs_per_s=body.touch_downs_per_s,
+            hint="the touch panel or its driver sends touches nobody made, or positions "
+                 "off the screen; on the Pi: sudo libinput debug-events. The screen's "
+                 "Device page can set it to ignore touch (docs/help/raspberry-pi.md)",
+        )
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
     if body.disk_free_mb is not None and body.disk_free_mb < DISK_LOW_MB and not was_low:
         # Once, on the way down: the kiosk's profile and the agent's state need
@@ -848,7 +873,12 @@ async def agent_report(
     # presence and its remotes wake it, so "no touchscreen" is not "cannot be
     # woken". Recorded, the guard refused every "off", night included (the
     # photo frame CM4's HDMI monitor stayed lit, 2026-12-02).
-    if body.touch_ok is not None and getattr(panel, "frame", None) is None:
+    # A screen set to ignore touch (#222) is not woken by a tap either.
+    if (
+        body.touch_ok is not None
+        and getattr(panel, "frame", None) is None
+        and not getattr(panel, "ignore_touch", False)
+    ):
         ctx.screens.set_wake_health(panel.id, body.touch_ok)
 
     if body.cdp_ok is False and panel.health.cdp_ok is not False:
@@ -1328,8 +1358,11 @@ def served_screen(panel: Any) -> dict[str, Any]:
     screen is woken. A Frame has no touch by design (core/frames.py): its
     agent must not refuse "off" for want of a touchscreen, or it stays lit all
     night (agent service.py `_wake_guarded`; the photo frame CM4, 2026-12-02)."""
+    ignore = bool(getattr(panel, "ignore_touch", False))
     return {**panel.screen.model_dump(mode="json"),
-            "touch_wakes": getattr(panel, "frame", None) is None}
+            "touch_wakes": getattr(panel, "frame", None) is None and not ignore,
+            # The screen takes no touch (#222): the agent drops it too.
+            "ignore_touch": ignore}
 
 
 # --- the Homeframe app as someone's own (#90, panels/personal.py) ----------------

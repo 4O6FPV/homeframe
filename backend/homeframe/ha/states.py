@@ -322,7 +322,21 @@ def _expand_added(entity_id: str, compressed: dict[str, Any]) -> StateDict:
         "attributes": dict(compressed.get("a") or {}),
         "last_changed": compressed.get("lc"),
         "last_updated": compressed.get("lu"),
+        **_context_of(compressed),
     }
+
+
+def _context_of(compressed: dict[str, Any]) -> dict[str, Any]:
+    """Who or what made the change: Home Assistant's context, `{id, user_id,
+    parent_id}`. It sends the bare id when no person and no parent is behind
+    it, the whole context otherwise. Nothing sent, nothing kept: unknown."""
+    value = compressed.get("c")
+    if isinstance(value, str):
+        return {"context": {"id": value, "user_id": None, "parent_id": None}}
+    if isinstance(value, dict):
+        return {"context": {"id": value.get("id"), "user_id": value.get("user_id"),
+                            "parent_id": value.get("parent_id")}}
+    return {}
 
 
 def _apply_delta(
@@ -359,6 +373,8 @@ def _apply_delta(
         base["last_updated"] = added["lu"]
     if isinstance(added.get("a"), dict):
         base["attributes"].update(added["a"])
+    if "c" in added:
+        base.update(_context_of(added))
 
     removed = delta.get("-") or {}
     for attribute in removed.get("a") or []:

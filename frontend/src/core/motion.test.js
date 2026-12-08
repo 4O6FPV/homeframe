@@ -15,6 +15,7 @@ import {
   motionProfile,
   originFrom,
   prefersReducedMotion,
+  scrollBehavior,
   settleRepaint,
   stagger,
 } from './motion.js';
@@ -84,6 +85,9 @@ describe('reduced motion', () => {
   it('is read from the view', () => {
     expect(prefersReducedMotion(viewWith({ reduced: true }))).toBe(true);
     expect(prefersReducedMotion(viewWith({ reduced: false }))).toBe(false);
+    // A programmatic scroll jumps for a person who asked for less motion.
+    expect(scrollBehavior(viewWith({ reduced: true }))).toBe('auto');
+    expect(scrollBehavior(viewWith({ reduced: false }))).toBe('smooth');
   });
 
   it('does not assume a preference where nothing can answer', () => {

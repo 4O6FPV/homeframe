@@ -212,8 +212,26 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
     tri('Painting', health.page_painting, 'painting', 'not painting', 'danger'),
     face,
   ];
+  // The touchscreen is the Pi agent's to judge; a tablet's app has no say.
+  if (panel.platform !== 'android') rungs.push(touchRung(panel));
   const restarts = restartRung(health.restarts, health.last_restart, now);
   return restarts ? [...rungs, restarts] : rungs;
+}
+
+/**
+ * The touchscreen, as the Pi's agent judges it (#222): fine, sending touches
+ * nobody made, reporting them off the screen, or not measured (no
+ * touchscreen, an older agent). A screen set to ignore touch says so.
+ */
+export function touchRung(panel: PanelInfo): Rung {
+  const faults = panel.health?.touch_faults;
+  if (panel.ignore_touch) return { name: 'Touch', text: t('admin.health.touch.ignored'), level: 'ok' };
+  if (!Array.isArray(faults)) return { name: 'Touch', text: t('admin.health.touch.unknown'), level: 'unknown' };
+  if (faults.length === 0) return { name: 'Touch', text: t('admin.health.touch.ok'), level: 'ok' };
+  const stream = faults.includes('stream');
+  const off = faults.includes('off_screen');
+  const id = stream && off ? 'both' : off ? 'offScreen' : 'stream';
+  return { name: 'Touch', text: t(`admin.health.touch.${id}`), level: 'warn' };
 }
 
 /** What each restart kind is called in the strip (backend `RESTART_KINDS`). */

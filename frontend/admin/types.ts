@@ -528,6 +528,8 @@ export type Appearance = {
   night_hide_cameras: boolean;
   /** Which face the house wears — `artifact` (the approved language) or `bloom`. Absent on an old server. */
   face?: 'artifact' | 'bloom';
+  /** Screens whose device asks for more contrast wear the high-contrast look unless a theme was chosen. On when absent. */
+  auto_high_contrast?: boolean;
   /** Words that keep a calendar event off every screen (walls, phones, TVs). Absent on an old server. */
   calendar_hide?: string[];
   /** What stays open through a quiet spell on every screen that has not picked its own (backend models/stay_open.py). Absent on an old server. */

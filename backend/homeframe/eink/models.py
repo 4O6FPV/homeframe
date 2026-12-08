@@ -175,6 +175,9 @@ class EinkDisplay(BaseModel):
     # The language its face is drawn in (core/languages.py `screen_choice`):
     # None uses the house's.
     locale: str | None = Field(default=None, max_length=35)
+    # Larger type for the lists, notes and footer (eink/render.py): for a display
+    # read from across a room or by someone who reads large print.
+    large_text: bool = False
 
     # TRMNL: the device's MAC (its `ID` header) and the code it shows.
     mac: str | None = Field(default=None, pattern=MAC_PATTERN)

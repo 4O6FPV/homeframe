@@ -345,3 +345,24 @@ def test_a_strip_says_the_trip_when_the_calendar_is_empty() -> None:
     bare = Face(title="Home", drawn_at=DRAWN_AT, trip="Vietnam in 4 days")
     image = render(bare, Spec(296, 128, 2))
     assert _ink_in(image, (8, 60, 288, 120)) > 100
+
+
+def test_large_text_changes_the_lists_and_leaves_the_default_alone() -> None:
+    spec = Spec(800, 480, 2, "ordered")
+    plain = render(face(), spec)
+    assert _differing(plain, render(face(), spec, large_text=False)) == 0
+    large = render(face(), spec, large_text=True)
+    assert large.size == plain.size
+    assert _differing(plain, large) > 0.01
+
+
+def test_large_text_keeps_the_header_where_it_is() -> None:
+    import dataclasses
+
+    spec = Spec(800, 480, 2, "ordered")
+    calm = dataclasses.replace(face(), alerts=[])
+    plain = render(calm, spec).convert("L")
+    large = render(calm, spec, large_text=True).convert("L")
+    # The day heading (top-left) is not part of the lists: it does not move.
+    header = (20, 10, 360, 80)
+    assert _differing(plain.crop(header), large.crop(header)) == 0

@@ -156,6 +156,7 @@ class DisplayPatch(Placement):
     note_override: str | None = Field(default=None, max_length=MAX_NOTE_LENGTH)
     # Its own language; "" goes back to the house's.
     locale: str | None = Field(default=None, max_length=35)
+    large_text: bool | None = None
     # Explicit nulls clear these.
     clear_room: bool = False
     clear_board: bool = False
@@ -283,6 +284,7 @@ async def preview(
     sample: bool = False,
     locale: str | None = Query(None, max_length=35,
                                description="The display's own language (#95); unset: the house's"),
+    large_text: bool = False,
     _admin: User = Depends(require_admin),
 ) -> Response:
     """A picture for a display not added yet: the house now, or the made-up one,
@@ -296,12 +298,12 @@ async def preview(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     spec = Spec(width, height, levels, dither)
     if sample:
-        data, media_type = await eink.sample_image(spec)
+        data, media_type = await eink.sample_image(spec, large_text=large_text)
     else:
         draft = EinkDisplay(
             id="preview", name="Preview", protocol="esphome", model="preview",
             width=width, height=height, levels=levels, dither=dither,
-            room_id=room_id, board_id=board_id, locale=locale,
+            room_id=room_id, board_id=board_id, locale=locale, large_text=large_text,
         )
         data, media_type, _ = await eink.face_image(draft, fmt="png")
     return Response(data, media_type=media_type, headers={"Cache-Control": "no-store"})

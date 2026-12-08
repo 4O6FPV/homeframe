@@ -69,6 +69,14 @@ def _vitals_of(vitals: dict | None) -> dict:
     return {name: (vitals or {}).get(name) for name in _VITALS}
 
 
+_TOUCH = ("touch_faults", "touch_device", "touch_downs_per_s")
+
+
+def _touch_of(touch: dict | None) -> dict:
+    """The touchscreen's verdict a report carried, by `PanelHealth`'s names."""
+    return {name: (touch or {}).get(name) for name in _TOUCH}
+
+
 class PanelStore:
     def __init__(self, store: JsonStore) -> None:
         self._panels = store.collection(
@@ -241,6 +249,7 @@ class PanelStore:
         compositor_fallback: bool | None = None,
         disk_free_mb: float | None = None,
         vitals: dict | None = None,
+        touch: dict | None = None,
         backlight: str | None = None,
         display: dict | None = None,
         browser_ua: str | None = None,
@@ -324,6 +333,9 @@ class PanelStore:
                     # never carried forward, so a silent sensor reads as
                     # "not said" rather than as the last value it gave.
                     **_vitals_of(vitals),
+                    # The touchscreen's verdict (#222), the same way: `None`
+                    # is "not measured now", never the last thing it said.
+                    **_touch_of(touch),
                     # Which way up (agent display.py): carried forward as a
                     # whole when a report says nothing of it (an older agent).
                     **_display_of(display, panel.health),

@@ -4,6 +4,9 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 
+// The link itself is core/lazy.js's (lazy.test.js): here, that the chunk asks for its sheet.
+vi.mock('../core/lazy.js', async (original) => ({ ...(await original()), lazySheet: vi.fn(() => Promise.resolve()) }));
+
 const boardCtx = () => ({
   dashboard: { pages: [{ id: 'recipes', widgets: [{ id: 'w1', type: 'recipes' }] }] },
   pageId: 'recipes',
@@ -41,6 +44,16 @@ describe('the kitchen pages, on demand', () => {
     // Once it is in, the board draws the page itself, at once.
     const again = recipesWidget.render(boardCtx());
     expect(again.querySelector('input')).toBeTruthy();
+  });
+
+  it('brings the pages\' stylesheet with the chunk, not before (issue 201)', async () => {
+    vi.resetModules();
+    const { kitchen } = await import('./kitchen.js');
+    const { lazySheet } = await import('../core/lazy.js');
+    expect(lazySheet).not.toHaveBeenCalled();
+    const module = await kitchen.load();
+    expect(lazySheet).toHaveBeenCalledTimes(1);
+    expect(typeof module.styles).toBe('function');
   });
 
   it('a stand-in let go before the chunk came is never swapped', async () => {

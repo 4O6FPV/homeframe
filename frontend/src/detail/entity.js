@@ -26,14 +26,21 @@
  * site that spoke to `openMoreInfo` routes here without edits.
  */
 
+// The screen's own stylesheet, fetched with it: the start-up bundle carries
+// neither (NFR-2, core/lazy.js).
+import sheetUrl from './entity.css?url';
 import { describePosition, toVisible } from '../core/covers.js';
 import { NAME, el } from '../core/dom.js';
 import { domainOf, formatRelative, formatState, formatTime, friendlyName, isolate } from '../core/format.js';
+import { lazySheet } from '../core/lazy.js';
 import { renderDomainControls } from './controls.js';
 import { renderHistoryGraph } from './history.js';
 import { openLightDetail } from './light.js';
 import { openMediaDetail } from './media.js';
 import { detailSection, openDetail } from './screen.js';
+
+/** The screen's stylesheet, linked once; settles when it applies (more-info.js waits for it). */
+export const styles = () => lazySheet(sheetUrl);
 
 /** Attributes that are noise in a human-facing list. */
 const HIDDEN_ATTRIBUTES = new Set([

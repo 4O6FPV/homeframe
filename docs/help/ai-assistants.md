@@ -23,9 +23,22 @@ Some services can only call a URL. Tick **Webhook** when you make a key (or late
 
 The assistant then sees the screens, rooms, boards and lists, and can show a message, send a screen to a board, raise an alert, leave a note, start a timer or add to the shopping list, as far as the key allows.
 
+## Letting an assistant suggest board changes
+
+An assistant cannot change a board. If you tick **Propose board changes** on its key (it is off for a new key), it can suggest a change to a board's tiles: add a tile, take one off, move or resize one, or point one at something else, with a short reason.
+
+Nothing changes on any screen. The next time you open that board (Boards → the board), it says **An assistant proposed changes**, with what would change and why:
+
+- **Review** puts the changes in your draft, so you can look at them in the preview and change anything. Publish when you are happy, or use Undo.
+- **Publish** puts them on the screens. It is a normal publish: History has the version before, and **Roll back** puts it back.
+- **Discard** drops the suggestion. The board stays as it is.
+
+Boards shows which boards have a suggestion waiting. An assistant can only suggest tiles Homeframe itself offers for a room, never a lock, an alarm or a garage door.
+
 ## What it can never do
 
 - **Locks, garage doors and alarms are out of reach.** No key, scope or assistant can lock, unlock, open, close, arm or disarm anything through Homeframe.
+- **It cannot publish a board.** A board change from an assistant waits until a person publishes it.
 - **Deleting needs the Delete scope**, which a new key does not have. A deleted board stays in Settings → Activity for 30 days, where you can put it back.
 - **Everything is written down.** Every change a key makes is in the audit trail, and Settings → Activity says it in a sentence: which key, what it did.
 

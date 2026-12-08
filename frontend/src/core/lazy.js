@@ -7,7 +7,8 @@
  * mode's screen, the kitchen's recipe book and meal plan, the generic detail
  * screen, the calendar and its event editor), or only once a camera goes live (its
  * player), is the exception: it is a dynamic `import()` of its own chunk, so
- * the start-up bundle does not carry it.
+ * the start-up bundle does not carry it. Its styles can stay out the same way
+ * (`lazySheet`): music mode's and the kitchen pages' do (issue 201).
  *
  * Opened, it must still feel instant. So every part is fetched ahead, in idle
  * time after the board's first paint (`prefetchParts`), one at a time: by the
@@ -51,6 +52,55 @@ export function lazyPart(name, load) {
   };
   parts.push(part);
   return part;
+}
+
+/** Longest an open waits for a part's stylesheet before it goes ahead without it. */
+export const SHEET_WAIT_MS = 3000;
+
+/** The stylesheets linked so far, by address: one link each, however often asked. */
+const sheets = new Map();
+
+/* A page that never fetches a stylesheet (the unit tests' jsdom) has nothing
+ * to wait for: its links never say `load`. */
+const fetchesSheets = (doc) => !/\bjsdom\//.test(doc.defaultView?.navigator?.userAgent ?? '');
+
+/**
+ * A part's own stylesheet, linked once: rules the start-up sheet does not
+ * carry (NFR-2), fetched with the code that draws them. Linked after the
+ * start-up sheet, so at equal specificity its rules win over that sheet's
+ * (runtime/runtime.css, "ON DEMAND").
+ *
+ * Resolves once the sheet applies, so a part that awaits it in its `load`
+ * never draws unstyled; a sheet that fails or takes longer than
+ * `SHEET_WAIT_MS` must not keep the part off the glass, so it resolves then
+ * too. A browser without color-mix() runs on the build's `.legacy.css` copies
+ * (backend pages/wall-boot.js, which marks the root): it gets this sheet's.
+ *
+ * @param {string} href the sheet's address (a `?url` import)
+ * @param {object} [options]
+ * @param {Document} [options.doc]
+ * @param {boolean} [options.wait] false: resolve at once (tests)
+ * @returns {Promise<void>}
+ */
+export function lazySheet(href, { doc = globalThis.document, wait = doc ? fetchesSheets(doc) : false } = {}) {
+  if (!doc?.head || !href) return Promise.resolve();
+  const known = sheets.get(href);
+  if (known?.link.isConnected) return known.ready;
+  const link = doc.createElement('link');
+  link.rel = 'stylesheet';
+  link.href = doc.documentElement.hasAttribute('data-legacy-css') ? href.replace(/\.css$/, '.legacy.css') : href;
+  link.dataset.hdLazySheet = '';
+  const ready = wait
+    ? new Promise((resolve) => {
+      const timer = setTimeout(resolve, SHEET_WAIT_MS);
+      const done = () => { clearTimeout(timer); resolve(); };
+      link.addEventListener('load', done, { once: true });
+      link.addEventListener('error', done, { once: true });
+    })
+    : Promise.resolve();
+  sheets.set(href, { link, ready });
+  doc.head.append(link);
+  return ready;
 }
 
 /** Longest a prefetch waits for an idle moment before it fetches anyway. */

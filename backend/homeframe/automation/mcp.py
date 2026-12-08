@@ -35,7 +35,9 @@ INSTRUCTIONS = (
     "Homeframe runs this household's wall screens, tablets and TVs: messages, cameras, "
     "boards, alerts, announcements, lists, notes, timers and countdowns. Read the screens, "
     "rooms, boards or lists first to learn their ids and names. Keep messages short and kind; "
-    "people read them on a wall. Do only what the household asked for. Locks, garage doors "
+    "people read them on a wall. Do only what the household asked for. A change to a board's "
+    "tiles is a proposal: a person reviews and publishes it in Homeframe's admin, so say that "
+    "it is waiting for them. Locks, garage doors "
     "and alarms cannot be controlled through Homeframe. Every change is written to the "
     "household's audit log under this key."
 )

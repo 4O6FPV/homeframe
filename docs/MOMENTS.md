@@ -44,7 +44,13 @@ Somebody presses the doorbell, and:
   Homeframe (the Homeframe app paired as theirs, or [phone
   notifications](MESSAGES.md#notifications-on-their-phone)) gets "Someone is
   at the front door." as a message to their phone. **Got it** clears it, and
-  it goes by itself after 15 minutes.
+  it goes by itself after 15 minutes, or when somebody takes the door.
+- **Try it**: Settings, *What Homeframe does on its own*, has a **Try it**
+  button for the doorbell. It rings as a real press would (same quiet hours
+  and profiles), marked "Test ring", and never counts as a missed call. Ring
+  one screen instead of all, or **Silent** for the card without the chime;
+  the TVs stay out of it unless ticked. It needs no doorbell in Home Assistant:
+  the card then has the words alone.
 - **A room that is asleep stays quiet.** A room whose sleep sensors say it is
   asleep (Sleep and occupancy), or a screen in its night, is not rung or lit,
   and nor are its TVs: the kids' room at 8 pm does not ding. The screen keeps
@@ -168,11 +174,17 @@ touched since:
   off, so off is how it found them. A light somebody else turned on is not
   its to turn off.
 - **Only untouched ones.** A few seconds after turning a light on, Homeframe
-  notes how Home Assistant has it. If anything about the light changes after
-  that (switched off and on again, dimmed, recolored, by a person or an
-  automation) it is yours from then on and stays as you left it. An
-  integration that keeps adjusting a light while it is on, such as adaptive
-  lighting, counts as a change too: those lights stay on.
+  notes how Home Assistant has it. If a person changes it after that, it is
+  yours from then on and stays as you left it. A person is a change made
+  under a Home Assistant user: the app, the dashboard, a voice assistant, a
+  script you run. Turning the light off and on again counts too, however it
+  was done. What does not count is an automation or integration adjusting a
+  light that stays on, such as adaptive lighting changing its brightness or
+  color temperature: those lights still go out. Known gaps: a wall dimmer or
+  remote that changes only the brightness reports no user, so it looks like
+  an automation (a wall switch that cuts the power is an off and on, and
+  counts). When Home Assistant does not say who made a change, any change at
+  all counts, so the light stays on.
 - **Only an empty room.** Nobody **Where is everyone** has in the room, and
   the room's motion, occupancy and presence sensors all quiet, for the
   minutes you set (ten). A room with no such sensor is left lit, unless you
@@ -184,6 +196,10 @@ touched since:
 - **Not forever.** A room that is still not empty two hours after the morning
   (12:30 PM) is let go of: its lights stay on. Lights that were lit before a
   restart are still put out after it; lights from another day are not.
+
+**Settings → On its own** lists the rooms Homeframe lit and is still tending,
+and when each goes out, or why it stays on: somebody is there, somebody
+changed its lights, it has no motion sensor, or the setting is Never.
 
 ### When your own automations already light the way
 
@@ -205,6 +221,7 @@ them and `PUT /api/moments/settings` changes them, all at once:
 | `doorbell_entities` | empty | The doorbells to listen to. Empty: every doorbell Home Assistant has. |
 | `doorbell_cameras` | empty | A doorbell's camera, by its entity id (`{"event.front_door_doorbell": "porch"}`), when the one found is not it. Empty camera: the words alone. |
 | `doorbell_phones` | on | The phones of whoever is out get it. |
+| `doorbell_warm` | on | When it rings, the server holds the door camera's stream open for about twelve seconds, so the picture on the card starts at once. Costs a few seconds of LAN traffic per ring, no decode. |
 | `dinner` | on | **Dinner's ready** in the screens' menus. |
 | `dinner_text` | "Dinner's ready." | What it says. |
 | `guest_lights` | off | The guest room's lights come on in the evening when a stay starts or the guest comes in. |

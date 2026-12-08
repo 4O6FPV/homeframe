@@ -982,10 +982,12 @@
 :root[data-th-motion='minimal'] .hd-win__sheet,
 :root[data-th-motion='minimal'] .hd-win__attn,
 :root[data-th-motion='minimal'] .hd-win__note,
-:root[data-th-motion='minimal'] .hd-win__greet { animation-name: hd-win-fade; }
+:root[data-th-motion='minimal'] .hd-win__greet,
+:root[data-th-motion='minimal'] .hd-win__track { animation-name: hd-win-fade; }
 :root[data-th-motion='minimal'] .hd-win__overlay.is-page.is-off > .hd-win__sheet,
 :root[data-th-motion='minimal'] .hd-win__overlay.is-parked.is-page > .hd-win__sheet { transform: none; }
 @starting-style {
   :root[data-th-motion='minimal'] .hd-win__overlay.is-page.is-entering > .hd-win__sheet { transform: none; opacity: 0; }
 }
+:root[data-th-motion='minimal'] .hd-win__track.is-leaving { animation: none; }
 :root[data-th-motion='snappy'] .hd-win__sheet { animation-duration: var(--hd-motion-fast, .14s); }

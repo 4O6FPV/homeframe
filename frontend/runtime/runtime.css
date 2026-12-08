@@ -14,6 +14,15 @@
  * tree (the short-cards fixture, the harnesses, the admin's import of this
  * file) resolves them itself, and anything that reads the sheet as text goes
  * through tools/runtime-css.mjs, which inlines them the same way.
+ *
+ * ON DEMAND. A line `on demand: @import '...';` inside a comment names a part
+ * that is not in this sheet: a feature's own code links it when that code
+ * loads (core/lazy.js lazySheet), so the start-up bundle does not carry it
+ * (NFR-2, issue 201). The browser and Vite see a comment. The text readers
+ * read the part where it is named, so every pin and lint still covers it; a
+ * screen has it AFTER this whole sheet, so at equal specificity its rules win
+ * over every rule here. Restyle such a part in its own file, not from a later
+ * one (tools/runtime-css.test.js holds that).
  */
 
 /* Tokens: the vendored faces, the root scale and its three palettes, the
@@ -70,6 +79,7 @@
 @import './css/chrome/tabs.css';
 @import './css/chrome/summary-strip.css';
 @import './css/chrome/overlays.css';
+/* on demand: @import './css/detail/entity-history.css'; */
 @import './css/chrome/voice.css';
 @import './css/chrome/intercom.css';
 @import './css/chrome/presence.css';
@@ -119,6 +129,7 @@
 @import './css/detail/light.css';
 @import './css/detail/media.css';
 @import './css/detail/entity.css';
+/* on demand: @import './css/detail/entity-screen.css'; */
 @import './css/detail/states.css';
 
 /* The now-playing dock and the rest of the chrome. */
@@ -137,8 +148,8 @@
 @import './css/widgets/weather-readings.css';
 @import './css/pages/media-start.css';
 @import './css/widgets/timer-idle.css';
-@import './css/pages/recipes.css';
-@import './css/pages/meals.css';
+/* on demand: @import './css/pages/recipes.css'; */
+/* on demand: @import './css/pages/meals.css'; */
 @import './css/tokens/bloom-type.css';
 @import './css/pages/media-grammar.css';
 @import './css/pages/window.css';
@@ -153,6 +164,7 @@
 /* Music mode: the house's one queue, full screen, over everything it opens
    from (the face, the dock, the window menu). */
 @import './css/pages/music-mode.css';
+/* on demand: @import './css/pages/music-mode-screen.css'; */
 /* Identify: the screen's own name, over everything (src/runtime/identify.js). */
 @import './css/pages/identify.css';
 

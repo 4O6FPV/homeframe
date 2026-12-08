@@ -142,6 +142,9 @@ export function DashboardList({
                       ) : (
                         <PublishChip dashboard={dashboard} />
                       )}
+                      {!retired && dashboard.proposal ? (
+                        <Chip tone="warn">{t('admin.boards.proposal')}</Chip>
+                      ) : null}
                     </div>
                     <p className="m-0 flex flex-wrap items-baseline gap-x-xs text-sm text-ink-2 tabular-nums">
                       {profileText ? <span>{profileText}</span> : <span>A screen size that is no longer set up</span>}

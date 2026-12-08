@@ -16,7 +16,7 @@ import { join, resolve, sep } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { RUNTIME_CSS_PATH, readRuntimeCss, runtimeCssFiles, whereInRuntimeCss } from './runtime-css.mjs';
+import { RUNTIME_CSS_PATH, onDemandCssFiles, readRuntimeCss, runtimeCssFiles, whereInRuntimeCss } from './runtime-css.mjs';
 
 const FRONTEND = resolve(import.meta.dirname, '..');
 const PARTS_DIR = resolve(FRONTEND, 'runtime', 'css');
@@ -73,6 +73,97 @@ describe('the runtime stylesheet, inlined', () => {
       expect(file.startsWith(PARTS_DIR + sep)).toBe(true);
       expect(readFileSync(file, 'utf8').split('\n')[line - 1]).toBe(lines[index]);
     }
+  });
+});
+
+describe('the parts a screen fetches on demand (issue 201)', () => {
+  // `/* on demand: @import '...'; */` in the entry: not in the start-up sheet,
+  // linked by a feature's code when that code loads (src/core/lazy.js).
+  const parts = runtimeCssFiles();
+  const onDemand = onDemandCssFiles();
+  const name = (file) => file.slice(PARTS_DIR.length + 1).split(sep).join('/');
+  const SRC = resolve(FRONTEND, 'src');
+  const uncommented = (file) => readFileSync(file, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('names them, and the readers still read them where they are named', () => {
+    expect(onDemand.map(name)).toEqual([
+      'detail/entity-history.css',
+      'detail/entity-screen.css',
+      'pages/recipes.css',
+      'pages/meals.css',
+      'pages/music-mode-screen.css',
+    ]);
+    for (const file of onDemand) expect(parts).toContain(file);
+    const css = readRuntimeCss();
+    expect(css).toContain('.hd-mm {');
+    expect(css).toContain('.hd-recipes {');
+    expect(css).toContain('.hd-meals {');
+    expect(css).toContain('.hd-entity {');
+    expect(css).toContain('.hd-history {');
+  });
+
+  it('keeps them out of the sheet the build makes: the entry imports none of them', () => {
+    // What Vite and a browser follow is an @import outside a comment.
+    const entry = uncommented(RUNTIME_CSS_PATH);
+    const imported = [...entry.matchAll(/@import\s+['"]\.\/css\/([^'"]+)['"]/g)].map((m) => m[1]);
+    expect(imported.length).toBeGreaterThanOrEqual(60);
+    for (const file of onDemand) expect(imported).not.toContain(name(file));
+    expect(imported.length + onDemand.length).toBe(parts.length);
+  });
+
+  it('has each one linked by exactly one feature: a sheet beside its code, imported as a URL', () => {
+    // src/pages/kitchen-pages.css @imports its parts; kitchen-pages.js links
+    // it (`./kitchen-pages.css?url`). A part nothing links is rules no screen
+    // ever gets.
+    const sheets = filesUnder(SRC, new Set()).filter((path) => path.endsWith('.css'));
+    const code = filesUnder(SRC, new Set()).filter((path) => path.endsWith('.js') && !path.endsWith('.test.js'));
+    for (const file of onDemand) {
+      const linking = sheets.filter((sheet) => [...uncommented(sheet).matchAll(/@import\s+['"]([^'"]+)['"]/g)]
+        .some((m) => resolve(sheet, '..', m[1]) === file));
+      expect(linking, `${name(file)} is imported by one sheet under src/`).toHaveLength(1);
+      const [sheet] = linking;
+      const base = sheet.split(sep).at(-1);
+      const users = code.filter((path) => resolve(path, '..') === resolve(sheet, '..')
+        && readFileSync(path, 'utf8').includes(`'./${base}?url'`));
+      expect(users, `${base} is linked by one module beside it`).toHaveLength(1);
+      expect(readFileSync(users[0], 'utf8')).toContain('lazySheet(');
+    }
+  });
+
+  it('is not restyled from a later start-up part, where a tie would go the other way', () => {
+    /* The readers see an on-demand part where it is named; a screen has it
+     * after the whole start-up sheet. So a later start-up rule that names one
+     * of its classes used to win a tie on order and now loses it. Each entry
+     * below was checked: the later rule has the higher specificity (or sets
+     * nothing the part's rule sets), so order never decided it. A new one
+     * belongs in the part's own file; failing that, check it the same way and
+     * add it here. */
+    const CHECKED = {
+      'detail/states.css': ['hd-entity__figure', 'hd-entity__rangebtn'],
+      'pages/window.css': ['hd-recipeshost'],
+      'pages/phone.css': ['hd-recipe', 'hd-recipes', 'hd-recipes__browse', 'hd-recipes__grid', 'hd-recipeshost'],
+      'themes/board.css': ['hd-entity__rangebtn'],
+      'rtl.css': ['hd-mm__progress', 'hd-mm__transport'],
+    };
+    const classesIn = (file) => new Set([...uncommented(file).matchAll(/\.(hd-[\w-]+)/g)].map((m) => m[1]));
+    const later = new Set(onDemand);
+    const seen = new Set();
+    const owned = new Set();
+    const found = {};
+    for (const file of parts) {
+      const classes = classesIn(file);
+      if (later.has(file)) {
+        // Its own: a class no start-up part before it names.
+        for (const c of classes) if (!seen.has(c)) owned.add(c);
+        continue;
+      }
+      const hits = [...classes].filter((c) => owned.has(c)).sort();
+      if (hits.length) found[name(file)] = hits;
+      for (const c of classes) seen.add(c);
+    }
+    // Hundreds of classes are the parts' own; none found would mean nothing was examined.
+    expect(owned.size).toBeGreaterThan(150);
+    expect(found).toEqual(CHECKED);
   });
 });
 

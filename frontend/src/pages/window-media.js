@@ -142,6 +142,8 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
     ],
   });
   const roomsNode = el('div', { class: 'hd-win__rooms' });
+  // The group as one thing: "Playing together in 3 rooms", over the rows.
+  const groupLine = el('div', { class: 'hd-win__room-group', attrs: { hidden: '', role: 'status' } });
   // Choosing something to play: the library and search (pages/music.js) for this
   // room. The window had only what was already playing: "On the desk how do I
   // search music to play?" (2026-10-28).
@@ -188,12 +190,14 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
       hint,
       el('div', { class: 'hd-win__np-row', children: [transport, choose] }),
       label('Rooms'),
+      groupLine,
       roomsNode,
       actions,
     ],
   });
 
   let source = null;
+  let group = null;
   let latest = {};
   const rows = new Map();
 
@@ -202,26 +206,27 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
     const st = states?.[id];
     const room = controller ? sessionRoomFor(st, id) : null;
     if (room) {
-      if (room.in) return { label: 'Leave', run: () => controller.setRoom(room.id, false) };
-      return room.available ? { label: 'Join', run: () => controller.setRoom(room.id, true) } : null;
+      if (room.in) return { label: 'Leave', joined: true, run: () => controller.setRoom(room.id, false) };
+      return room.available ? { label: 'Join', joined: false, run: () => controller.setRoom(room.id, true) } : null;
     }
     const group = source ? groupOf(states?.[source], source) : [];
     // In the music but not leading it: it can leave.
     if (source && id !== source && group.includes(id)) {
-      return { label: 'Leave', run: () => call('media_player', 'unjoin', id) };
+      return { label: 'Leave', joined: true, run: () => call('media_player', 'unjoin', id) };
     }
     // Its own music, that could come here: move it here.
     if (id !== here && playerPhase(st) === 'playing' && shareable(st) && !groupOf(st, id).includes(here)) {
       return {
         label: 'Here',
+        joined: false,
         run: () => live.callService?.('music_assistant', 'transfer_queue', {
           target: { entity_id: here }, serviceData: { source_player: id, auto_play: true },
         }),
       };
     }
     // Quiet, and there is music it can join (not a TV's sound).
-    if (source && id !== source && playerPhase(st) !== 'playing' && shareable(states?.[source])) {
-      return { label: 'Join', run: () => call('media_player', 'join', source, { group_members: [id] }) };
+    if (source && id !== source && !['playing', 'unavailable'].includes(playerPhase(st)) && shareable(states?.[source])) {
+      return { label: 'Join', joined: false, run: () => call('media_player', 'join', source, { group_members: [id] }) };
     }
     return null;
   }
@@ -244,7 +249,11 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
     });
     volume.root.classList.add('hd-win__room-volume');
     // Decided at the tap from the newest states, not the paint's.
-    const action = chip('', () => roomAction(id, latest)?.run());
+    const action = chip('', () => {
+      // A room that cannot join keeps its button, held, and says why on its row.
+      if (action.hasAttribute('data-cant')) return;
+      roomAction(id, latest)?.run();
+    });
     action.classList.add('hd-win__room-action');
     const node = el('div', {
       class: 'hd-win__room',
@@ -340,9 +349,17 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
         row.volume.root.hidden = typeof level !== 'number';
         if (typeof level === 'number') row.volume.setValue(Math.round(level * 100));
         const action = roomAction(id, states);
-        row.action.hidden = !action;
+        // The group control's words and reasons load after the first paint (./window-media-group.js).
+        const why = group && !action ? group.cannotJoin(id, states, { here, source, shareable }) : null;
+        row.action.hidden = !action && !why;
         if (action) setText(row.action, action.label);
+        if (group && (action || why)) group.paintAction(row, action, why, roomName(st, id));
+        row.node.classList.toggle('is-cant', Boolean(why));
       }
+      // The group, as one thing playing in several rooms.
+      const together = members.length;
+      groupLine.hidden = !group || together < 2;
+      if (group && together >= 2) setText(groupLine, group.groupText(together));
       // Everywhere and Pause all need music that can move; an empty row is no row.
       actions.hidden = !source || !movable;
       setText(hint, source && !movable ? `${isolate(roomName(st, source))} is playing ${a.app_id === 'tv' ? 'the TV' : isolate(a.app_name) || 'another app'} — it can't be shared to other rooms.` : '');
@@ -351,6 +368,8 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
   // A session starting, ending or changing rooms repaints the sheet at once,
   // not at the next state batch.
   if (controller) stopMode = onMusicMode(() => api.paint(latest));
+  // The group words arrive after the first paint; paint again with them.
+  import('./window-media-group.js').then((m) => { group = m; api.paint(latest); }, () => {});
   return api;
 }
 

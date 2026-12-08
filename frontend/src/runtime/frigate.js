@@ -14,16 +14,6 @@ import { withBase, wsUrl } from '../core/base.js';
 const CAMERA_CACHE_TTL_MS = 60000;
 
 /**
- * The CSRF cookie is deliberately readable (that is the double-submit design),
- * and the runtime must echo it on mutating requests just as the admin SPA does
- * — WebRTC negotiation is a POST and is not exempt.
- */
-function csrfToken() {
-  const match = document.cookie.match(/(?:^|;\s*)hadash_csrf=([^;]+)/);
-  return match ? decodeURIComponent(match[1]) : '';
-}
-
-/**
  * Thrown by `getCamera` when the server has no Frigate connection at all: the
  * tile says "Cameras need Frigate" rather than blaming the camera's name.
  */
@@ -54,9 +44,27 @@ export function createFrigateApi() {
     return response.json();
   }
 
+  /**
+   * The camera list, never waiting on a list the screen already holds.
+   *
+   * Past its minute the list used to be asked for again before the answer, so
+   * the first camera opened after a quiet minute paid a round trip to the
+   * server (and, behind it, to Frigate) before it could even name its stream.
+   * Cameras change about as often as the house is rebuilt: the old list is
+   * answered at once and a fresh one is fetched behind it, for the next ask.
+   * Only a screen that has never had one waits (issue 135).
+   */
   async function getCameras() {
     const fresh = cameras && Date.now() - fetchedAt < CAMERA_CACHE_TTL_MS;
     if (fresh) return cameras;
+    if (cameras) {
+      refresh().catch(() => {});
+      return cameras;
+    }
+    return refresh();
+  }
+
+  function refresh() {
     // Collapse concurrent calls: a dashboard of six camera tiles mounting at
     // once must produce one request, not six.
     if (!inflight) {
@@ -116,23 +124,12 @@ export function createFrigateApi() {
       return withBase(`/api/frigate/snapshot/${encodeURIComponent(camera)}`);
     },
 
-    eventThumbnailUrl(eventId) {
-      return withBase(`/api/frigate/events/${encodeURIComponent(eventId)}/snapshot?thumbnail=true`);
+    eventSnapshotUrl(eventId) {
+      return withBase(`/api/frigate/events/${encodeURIComponent(eventId)}/snapshot`);
     },
 
-    /** WHEP signaling, relayed by our backend to go2rtc. */
-    async negotiateWebRTC(stream, offer) {
-      const response = await fetch(withBase('/api/frigate/webrtc'), {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRF-Token': csrfToken(),
-        },
-        body: JSON.stringify({ stream, sdp: offer.sdp, type: offer.type }),
-      });
-      if (!response.ok) throw new Error(`WebRTC negotiation failed: ${response.status}`);
-      return response.json();
+    eventThumbnailUrl(eventId) {
+      return withBase(`/api/frigate/events/${encodeURIComponent(eventId)}/snapshot?thumbnail=true`);
     },
 
     mseUrl(stream) {

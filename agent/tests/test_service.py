@@ -772,6 +772,55 @@ def test_a_touch_wakes_a_dark_panel_before_telling_the_server(tmp_path, sysfs) -
     assert server.reports == [], "no network call happened before the wake"
 
 
+def test_a_screen_set_to_ignore_touch_is_not_woken_or_kept_awake_by_one(tmp_path, sysfs) -> None:
+    """#222: a panel sending touches nobody made must not hold itself awake,
+    or tell the server somebody is there, twenty times a second."""
+    agent, server, _clock = build(
+        tmp_path, sysfs,
+        server_config={**KITCHEN_CONFIG, "screen": {**KITCHEN_CONFIG["screen"], "ignore_touch": True}},
+    )
+    agent.sync()
+    server.reply = {"ok": True}
+    agent.on_directive({"type": "screen_power", "on": False})
+    agent.on_touch()
+    assert agent.backlight.is_on is False
+    agent.report()
+    assert server.reports[-1]["touched"] is False
+
+
+def test_the_report_says_what_the_touchscreen_is_doing(tmp_path, sysfs, monkeypatch) -> None:
+    import hadash_agent.service as service_module
+    from hadash_agent.touchhealth import TouchHealth
+
+    class Watcher:
+        connected = True
+        observer = TouchHealth()
+
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.report()
+    assert "touch_faults" not in server.reports[-1], "no touchscreen open: not measured"
+
+    agent._watchers.append(Watcher())
+    agent.report()
+    assert server.reports[-1]["touch_faults"] == []
+    assert "touch_device" not in server.reports[-1]
+
+    monkeypatch.setattr(service_module, "device_name", lambda _path: "a touch panel")
+    health = Watcher.observer
+    health.path = "/dev/input/event5"
+    health.downs_per_second = 20.4
+    for latch in health._latches.values():
+        latch.on = True
+    agent.report()
+    assert server.reports[-1]["touch_faults"] == ["off_screen", "stream"]
+    assert server.reports[-1]["touch_device"] == "a touch panel"
+    assert server.reports[-1]["touch_downs_per_s"] == 20.4
+
+    Watcher.connected = False
+    agent.report()
+    assert "touch_faults" not in server.reports[-1], "the device is gone: not measured"
+
+
 def test_a_touch_is_reported_on_the_next_report(tmp_path, sysfs) -> None:
     agent, server, _clock = build(tmp_path, sysfs)
     # A delivered report answers with a body; a falsy reply now means the

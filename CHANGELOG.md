@@ -10,6 +10,47 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Large text on e-ink displays (#133):** a display can be set to larger type for its lists, notes and footer, from its settings.
+- **High contrast (#133):** a screen whose device asks for more contrast now wears the high-contrast look when no theme was chosen for it; a chosen theme always wins, and the setting can be turned off under Appearance. The admin follows the device's contrast setting too (stronger borders, text and focus rings) and stays readable in Windows High Contrast.
+- **Reduced motion (#133):** with reduced motion on, the admin's dialogs, sheets and menus no longer slide or scale in (a short fade only), and the screens' cards, notes and now-playing pill no longer rise or drop.
+- **Talk through a camera (#135):** on a camera's sheet and on the doorbell's card, a Talk button speaks through the camera's speaker, for a camera that takes sound and a screen the intercom lets call (with a microphone, on a secure page). The camera's own sound is played back while you talk.
+- **Cameras open sooner (#135):** a camera's sheet, and the doorbell's card, show the picture at once and start the live stream beside it instead of after it, without fetching the same snapshot twice. A camera sheet opening, and a doorbell ring, have the server ready the camera's stream first, and the camera list no longer waits on the server once a screen has it. The ring's part can be turned off with the `doorbell_warm` moments setting. For a timing line per step, set `hf-camera-timing` to `1` in the screen's local storage.
+- **Morning lights go back off with adaptive lighting (#155):** a light that
+  adaptive lighting or another automation keeps adjusting no longer counts as
+  changed by a person, so the lights the morning turned on are put out. A
+  change made by a person (the app, a dashboard, voice) still keeps a light on.
+- **See which lights the morning is waiting on (#155):** Settings, On its own,
+  now lists the rooms the morning turned on and is still tending, with when
+  each goes out or why it stays on.
+- **A misbehaving touchscreen is noticed, and a screen can ignore touch (#222):**
+  a Pi screen now watches its touch panel and says when it sends touches
+  nobody made or touches at positions off the screen, which some clone
+  displays do after a Raspberry Pi OS update. The screen shows as needing
+  attention, and its Device page has a **touch** reading and says in plain
+  words what is happening and what to check. A new **Ignore touch** switch on
+  the Device page makes a screen take no touch at all, so a broken panel can
+  still be a display; a mouse, a keyboard and the admin's remote tap still
+  work. Pi screens get this with agent 0.6.3, over the air.
+- **Household inbox in Arabic (#190):** the inbox is in the Arabic catalog now:
+  what waits there, each proposal with its approve and edit, and the inbox's
+  own settings, including the mailbox and the AI that reads it.
+- **Who may do what, in Arabic (#190):** the permissions page is in the Arabic
+  catalog now: profiles for screens and people, what each may switch, the
+  voice limits, approved scenes, and temporary access.
+- **AI assistants can propose board changes (#71):** with the new **Propose
+  board changes** permission on its key (off for a new key), an assistant can
+  read what a board's tiles could be and suggest adding, removing, moving,
+  resizing or re-binding a tile, with a reason. Nothing changes on a screen:
+  the board editor says "An assistant proposed changes" with what would
+  change, and a person reviews, publishes (a normal publish, so History can
+  roll it back) or discards it. Locks, alarms and garage doors are never
+  offered as tiles.
+- **Rooms and groups (#128):** in a speaker's window, each room's button now says whether it is in the music or out of it (add it to the group, take it out), a line over the rooms names the group as one thing playing in several rooms, and a room that cannot join (playing the TV or another app, or not available) says why on its row instead of losing its button.
+- **Translation coverage (#133):** Design → Look → Language and units now shows, for each language, how much of the screens', the admin's, the TV app's, the tablet app's and the e-ink faces' words it has. A language needs at least 75% of the screens' words to be listed, and a check in the project's tests says which groups of words are missing when it does not.
+- **Reduced motion (#133):** the camera event strip, the lyrics and the admin's "see the screens" link jump instead of scrolling smoothly when the device asks for reduced motion.
+- **Try the doorbell (#135):** Settings, What Homeframe does on its own, has a **Try it** button for the doorbell. It rings the screens as a real press would, marked "Test ring", with a Silent option and a choice of one screen. It works with no doorbell in Home Assistant, is never a missed call and sends no message to anyone who is out.
+- **Doorbell leftovers (#212):** a missed doorbell opens Frigate's picture of that moment when there is one. The message to people who are out goes when someone takes the door. Pressing the button again while it rings chimes again. The setting's wording now says what happens.
+- **Waking a resting screen (#215):** the whole of the tap that wakes a resting screen is held back from the tiles under it, and the bedside clock and its lines now sit on a darker shade so they read over a bright photo.
 - **One Audio page per screen (#128):** a screen's page in the admin has an Audio tab that gathers what it plays on, its speaker, its volume levels, its quiet hours, intercom calls and message chime. A tablet used as a speaker has a new "Lower the music for chimes and messages" setting (on, as before).
 - **Preview a person's phone (#149):** Arrange mode's preview has a new "Phone, person's face" glass that shows the page a signed-in phone draws, not the wall board at a phone's size. The old one is now called "Phone, wall board".
 - **Arrangement in shared boards (#149):** Share now carries how a board's tiles sit: their order, sizes, pinned and hidden tiles, tiles shown twice, times of day, and a phone's or TV's own arrangement. It travels by role, so installing the file puts it on the tiles you bound. A rule that watches one of your own things (a light, a person) stays home and is counted in the privacy preview. A board's backup export already carried its arrangement, copies included.

@@ -1,0 +1,1009 @@
+/*
+ * Music mode (src/pages/music-mode/, docs/MUSIC-MODE.md): the house's one
+ * queue, full screen. Three layouts keyed by what the surface can do
+ * (`data-layout`, src/pages/music-mode/tier.js) — full, compact, minimal —
+ * and the blurred-art backdrop only where `data-backdrop` says the glass can
+ * afford it. Moving parts move by transform and only when `data-motion`.
+ *
+ * Not in the start-up stylesheet: fetched with the screen's code
+ * (src/pages/music-mode/view.js `styles`), in idle time after the board's
+ * first paint. It is linked after runtime.css, so at equal specificity a rule
+ * here wins over every rule there. The frame it opens in and the ways into it
+ * are music-mode.css.
+ */
+
+.hd-mm {
+  /* Drawn bigger on large wall glass (tier.js `zoom`, set inline with
+     --mm-zoom): every viewport length below is divided by it, so the screen
+     still fits the glass it is zoomed on. */
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+}
+
+/* The backdrop: the cover at 64px, blurred once on a 48px canvas into a
+   plain picture (pages/music-mode/view.js drawBackdrop) and upscaled — the upscale is most
+   of the blur for free. No CSS filter: a full-glass blur was rastered with
+   the screen on every open. One layer, never animated. */
+.hd-mm__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hd-mm__backdropimg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.2);
+  opacity: 0.85;
+}
+.hd-mm__backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--hd-bg) 30%, transparent),
+    color-mix(in srgb, var(--hd-bg) 72%, transparent));
+}
+
+.hd-mm__inner {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: calc(1500px * var(--hd-scale));
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--hd-scale));
+}
+
+.hd-mm__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-mm__where {
+  margin: 0;
+  min-width: 0;
+  color: var(--hd-text-dim);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 12em;
+}
+
+/* --- the live view ---------------------------------------------------- */
+
+.hd-mm__live {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(20px * var(--hd-scale));
+}
+.hd-mm[data-columns='2'] .hd-mm__live {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: stretch;
+}
+.hd-mm__col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(16px * var(--hd-scale));
+  min-width: 0;
+  min-height: 0;
+}
+.hd-mm[data-columns='2'] .hd-mm__col { overflow-y: auto; }
+/* One column scrolls as a page: the screen grows with its content and the
+   detail body scrolls it, rather than squeezing the player into the glass. */
+.hd-mm[data-columns='1'] { align-self: flex-start; min-height: 100%; }
+.hd-mm[data-columns='1'] :is(.hd-mm__live, .hd-mm__col, .hd-mm__player, .hd-mm__panel) { flex-shrink: 0; }
+
+.hd-mm__player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  text-align: center;
+  min-width: 0;
+}
+.hd-mm__art {
+  width: min(100%, calc(46vh / var(--mm-zoom, 1)), calc(520px * var(--hd-scale)));
+  aspect-ratio: 1;
+  border-radius: var(--hd-radius-lg);
+  overflow: hidden;
+  background: var(--hd-surface-2);
+  flex: none;
+}
+/* Two columns: the cover takes the height the rest of the column leaves, so
+   the room chips, a "muted" notice and a second row of chips always fit under
+   it. A fixed budget (100vh - 560px) cut the chips off mid-row on the kitchen
+   wall once five rooms wrapped to two rows (2026-11-27). Its width follows its
+   height through the aspect ratio. */
+.hd-mm[data-columns='2'][data-layout='full'] .hd-mm__player { flex: 1 0 auto; }
+.hd-mm[data-columns='2'][data-layout='full'] .hd-mm__art {
+  flex: 1 1 0;
+  width: auto;
+  height: auto;
+  min-height: calc(120px * var(--hd-scale));
+  max-height: calc(560px * var(--hd-scale));
+  max-width: 100%;
+}
+.hd-mm__cover { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hd-mm__blank {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: hsl(var(--art-hue, 300) 28% 26%);
+  color: var(--hd-ink-on-photo);
+  font-size: calc(64px * var(--hd-scale));
+  font-weight: 300;
+}
+.hd-mm__thumb.hd-mm__blank { font-size: calc(18px * var(--hd-scale) * var(--hd-text-scale, 1)); font-weight: 650; }
+
+.hd-mm__meta { min-width: 0; width: 100%; }
+.hd-mm__title {
+  margin: 0;
+  font-size: calc(30px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.hd-mm__byline {
+  margin: calc(4px * var(--hd-scale)) 0 0;
+  color: var(--hd-text-dim);
+  font-size: calc(17px * var(--hd-scale) * var(--hd-text-scale, 1));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The bar: a groove, a fill that scales, a knob that slides. */
+.hd-mm__progress {
+  display: grid;
+  /* Both clocks one fixed width, the track's longest time (player.js sets
+     --mm-time): a tick or a push never moves the bar's ends. */
+  grid-template-columns: var(--mm-time, 3.4em) minmax(0, 1fr) var(--mm-time, 3.4em);
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  width: 100%;
+  max-width: calc(640px * var(--hd-scale));
+}
+.hd-mm__time {
+  min-width: 0;
+  white-space: nowrap;
+  font-size: max(calc(14px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor));
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.hd-mm__time--end { text-align: end; }
+.hd-mm__track {
+  min-height: var(--hd-touch-min);
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.hd-mm__track:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+/* A guest's bar (#67) only says how far in: nothing to grab. */
+.hd-mm__track.is-static { cursor: default; touch-action: auto; }
+.hd-mm__rail {
+  position: relative;
+  flex: 1;
+  height: calc(6px * var(--hd-scale));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-text) 16%, transparent);
+  container-type: inline-size;
+}
+.hd-mm__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--hd-accent);
+  transform-origin: left center; /* rtl-physical: a track's timeline runs left to right (css/rtl.css) */
+  transform: scaleX(0);
+}
+.hd-mm__knob {
+  position: absolute;
+  inset-inline-start: calc(-8px * var(--hd-scale));
+  top: 50%;
+  width: calc(16px * var(--hd-scale));
+  height: calc(16px * var(--hd-scale));
+  margin-top: calc(-8px * var(--hd-scale));
+  border-radius: 50%;
+  background: var(--hd-accent);
+}
+/* The fill and the knob move by one compositor animation per timeline
+ * (core/progress.js), never by a transition: a transition restarted by every
+ * push sped the bar up and slowed it down (2026-11-26). Their own layer, so a
+ * frame of the glide repaints nothing else. */
+.hd-mm[data-motion='true'] :is(.hd-mm__fill, .hd-mm__knob) {
+  will-change: transform;
+}
+
+.hd-mm__transport {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10px * var(--hd-scale));
+}
+.hd-mm__btn {
+  flex: none;
+  width: max(var(--hd-touch-min), calc(52px * var(--hd-scale)));
+  height: max(var(--hd-touch-min), calc(52px * var(--hd-scale)));
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--hd-text);
+  font: inherit;
+  cursor: pointer;
+}
+.hd-mm__btn:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-mm__btn:disabled { opacity: 0.35; cursor: default; }
+.hd-mm__btn[aria-pressed='true'] {
+  color: var(--hd-accent);
+  background: color-mix(in srgb, var(--hd-accent) 14%, transparent);
+}
+.hd-mm__btn:not(:disabled):active { transform: scale(0.94); }
+.hd-mm__play {
+  width: max(var(--hd-touch-min), calc(78px * var(--hd-scale)));
+  height: max(var(--hd-touch-min), calc(78px * var(--hd-scale)));
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+.hd-mm__rowacts .hd-mm__btn { width: var(--hd-touch-min); height: var(--hd-touch-min); }
+
+.hd-mm__volrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  width: 100%;
+  max-width: calc(640px * var(--hd-scale));
+}
+.hd-mm__pct {
+  min-width: 3.4em;
+  text-align: end;
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Every room muted: said in words, the way back one tap away. */
+.hd-mm__allmuted {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(18px * var(--hd-scale));
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-accent) 18%, transparent);
+  color: var(--hd-text);
+  font: inherit;
+  cursor: pointer;
+}
+.hd-mm__allmuted[hidden] { display: none; }
+.hd-mm__allmuted b { color: var(--hd-accent); font-weight: 600; }
+.hd-mm__allmuted:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-mm__allmuted:active { transform: scale(0.97); }
+
+/* The chips: the music face's (pages/music/room-chip.js, music.css), so a
+   room reads the same on both. */
+.hd-mm__chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: calc(8px * var(--hd-scale));
+}
+
+/* --- the panel: up next, rooms, search, playlists, lyrics ---------------- */
+
+.hd-mm__tabs {
+  display: flex;
+  gap: calc(4px * var(--hd-scale));
+  padding: calc(4px * var(--hd-scale));
+  overflow-x: auto;
+  scrollbar-width: none;
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-surface) 80%, transparent);
+  flex: none;
+  max-width: 100%;
+}
+.hd-mm__tabs::-webkit-scrollbar { display: none; }
+.hd-mm__tab {
+  flex: 1 0 auto;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.hd-mm__tab[aria-selected='true'] { background: var(--hd-accent); color: var(--hd-accent-ink); }
+.hd-mm__tab:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+
+.hd-mm__panel {
+  display: flex;
+  flex-direction: column;
+  gap: calc(12px * var(--hd-scale));
+  min-width: 0;
+  min-height: 0;
+  padding: calc(14px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg);
+  background: color-mix(in srgb, var(--hd-surface) 82%, transparent);
+}
+.hd-mm[data-columns='2'] .hd-mm__panel { overflow: hidden; }
+.hd-mm__pane { min-width: 0; min-height: 0; }
+.hd-mm[data-columns='2'] .hd-mm__pane { flex: 1; overflow-y: auto; }
+/* Compact: a pane open takes the player's place; Back gives it back. */
+.hd-mm[data-layout='compact']:not([data-pane='none']) .hd-mm__col { display: none; }
+.hd-mm__backtoplayer { align-self: flex-start; }
+
+.hd-mm__label {
+  margin: calc(12px * var(--hd-scale)) 0 calc(4px * var(--hd-scale));
+  font-size: max(calc(12px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor));
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+
+.hd-mm__list,
+.hd-mm__queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(2px * var(--hd-scale));
+}
+.hd-mm__row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(4px * var(--hd-scale));
+  min-width: 0;
+  border-radius: var(--hd-radius-row);
+}
+.hd-mm__row.is-pending { opacity: 0.6; }
+.hd-mm__row.is-dragging {
+  z-index: 2;
+  background: var(--hd-surface-2);
+  outline: 1px solid var(--hd-accent);
+}
+.hd-mm__rowmain {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: calc(56px * var(--hd-scale));
+  display: flex;
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
+  padding: calc(6px * var(--hd-scale));
+  border: 0;
+  border-radius: var(--hd-radius-row);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hd-mm__rowmain:active { background: var(--hd-surface-2); }
+/* A guest's queue (#67): rows to read, not to press. */
+.hd-mm__rowmain.is-static { cursor: default; }
+.hd-mm__rowmain.is-static:active { background: transparent; }
+/* "Guest added · Kitchen": who put a song in the queue, for the hosts. */
+.hd-mm__rowtext .hd-mm__badge { color: var(--hd-text); font-weight: 600; }
+/* "Guest · you can add songs": a guest's screen says what it may do. */
+.hd-mm__guest {
+  margin: 0;
+  min-width: 0;
+  color: var(--hd-text-dim);
+  font-size: max(calc(14px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-mm__rowmain:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: -2px; }
+.hd-mm__thumb {
+  flex: none;
+  width: calc(44px * var(--hd-scale));
+  height: calc(44px * var(--hd-scale));
+  border-radius: calc(8px * var(--hd-scale));
+  object-fit: cover;
+  overflow: hidden;
+}
+.hd-mm__thumb.is-round { border-radius: 50%; }
+.hd-mm__rowtext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.hd-mm__rowtext > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hd-mm__rowtext small { color: var(--hd-text-dim); font-size: max(calc(14px * var(--hd-scale) * var(--hd-text-scale, 1)), var(--hd-text-floor)); }
+.hd-mm__rowacts { display: flex; flex: none; gap: 8px; }
+/* Remove stands apart from move-down (UI-STANDARDS TCH-2: 16 px between a
+   destructive action and its neighbour): a slipped finger moved, never lost. */
+.hd-mm__rowacts .hd-mm__remove { margin-inline-start: 8px; }
+.hd-mm__grip {
+  flex: none;
+  width: var(--hd-touch-min);
+  height: var(--hd-touch-min);
+  display: grid;
+  place-items: center;
+  color: var(--hd-text-dim);
+  touch-action: none;
+  cursor: grab;
+}
+.hd-mm__verbs {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--hd-scale));
+  padding: 0 calc(6px * var(--hd-scale)) calc(10px * var(--hd-scale));
+}
+
+.hd-mm__textbtn,
+.hd-mm__danger,
+.hd-mm__kind {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(16px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The danger button's own colours are its own rule, not a later one winning by order. */
+.hd-mm__textbtn,
+.hd-mm__kind {
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+}
+.hd-mm__textbtn.is-primary,
+.hd-mm__kind[aria-pressed='true'] {
+  border-color: var(--hd-accent);
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+}
+.hd-mm__end {
+  color: var(--hd-alert);
+  border-color: color-mix(in srgb, var(--hd-alert) 45%, transparent);
+  background: transparent;
+}
+.hd-mm__danger { border-color: var(--hd-alert); background: var(--hd-alert); color: var(--hd-alert-ink); }
+:is(.hd-mm__textbtn, .hd-mm__danger, .hd-mm__kind):focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+:is(.hd-mm__textbtn, .hd-mm__danger, .hd-mm__kind):active { transform: scale(0.98); }
+
+.hd-mm__kinds { display: flex; flex-wrap: wrap; gap: calc(6px * var(--hd-scale)); }
+.hd-mm__search { display: flex; flex-direction: column; gap: calc(10px * var(--hd-scale)); min-width: 0; }
+.hd-mm__search .hd-search__note:empty { display: none; }
+
+.hd-mm__input {
+  flex: 1 1 10em;
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  /* 16px or more: a phone zooms the page into a smaller field. */
+  font: inherit;
+  font-size: max(16px, var(--hd-font));
+}
+.hd-mm__input:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 1px; }
+.hd-mm__newlist { display: flex; gap: calc(8px * var(--hd-scale)); flex: 1 1 16em; min-width: 0; }
+.hd-mm__plhead { display: flex; flex-wrap: wrap; align-items: center; gap: calc(8px * var(--hd-scale)); }
+.hd-mm__plname { margin: 0; flex: 1 1 8em; min-width: 0; font-size: calc(20px * var(--hd-scale) * var(--hd-text-scale, 1)); font-weight: 700; overflow-wrap: anywhere; }
+.hd-mm__placts { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); }
+.hd-mm__status { margin: 0; color: var(--hd-text-dim); }
+.hd-mm__status:empty { display: none; }
+.hd-mm__status[data-tone='error'] { color: var(--hd-alert); }
+.hd-mm__status[data-tone='ok'] { color: var(--hd-ok); }
+.hd-mm__empty { margin: 0; padding: calc(12px * var(--hd-scale)) calc(6px * var(--hd-scale)); color: var(--hd-text-dim); }
+
+.hd-mm__levels { display: flex; flex-direction: column; gap: calc(8px * var(--hd-scale)); }
+.hd-mm__level {
+  display: grid;
+  grid-template-columns: minmax(5em, auto) auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-mm__levelname { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-mm__level.is-muted .hd-mm__vol { opacity: 0.45; }
+
+.hd-mm__lyrics p {
+  margin: 0.35em 0;
+  font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--hd-text-dim);
+}
+.hd-mm__lyrics p.is-now { color: var(--hd-text); }
+
+/* --- the start view --------------------------------------------------- */
+
+.hd-mm__start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(16px * var(--hd-scale));
+  width: 100%;
+  max-width: calc(760px * var(--hd-scale));
+  margin: auto;
+  padding: calc(24px * var(--hd-scale)) 0;
+  text-align: center;
+}
+.hd-mm__starttitle { margin: 0; font-size: calc(34px * var(--hd-scale)); font-weight: 700; letter-spacing: -0.02em; }
+.hd-mm__startnote { margin: 0; color: var(--hd-text-dim); }
+.hd-mm__startacts { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(10px * var(--hd-scale)); }
+.hd-mm__startbtn {
+  min-height: max(var(--hd-touch-min), calc(56px * var(--hd-scale)));
+  padding: 0 calc(28px * var(--hd-scale));
+  border: 0;
+  border-radius: 999px;
+  background: var(--hd-accent);
+  color: var(--hd-accent-ink);
+  font: inherit;
+  font-size: calc(18px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 700;
+  cursor: pointer;
+}
+.hd-mm__startbtn:disabled { opacity: 0.45; cursor: default; }
+.hd-mm__startbtn:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 3px; }
+
+/* --- the confirm ------------------------------------------------------ */
+
+.hd-mm__confirm {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--hd-scrim);
+}
+.hd-mm__confirmbox {
+  width: 100%;
+  max-width: calc(520px * var(--hd-scale));
+  padding: calc(24px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg);
+  background: var(--hd-surface);
+}
+.hd-mm__confirmbox h3 { margin: 0 0 calc(8px * var(--hd-scale)); font-size: calc(24px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+.hd-mm__confirmbox p { margin: 0 0 calc(20px * var(--hd-scale)); color: var(--hd-text-dim); line-height: 1.5; }
+.hd-mm__confirmacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(10px * var(--hd-scale)); }
+
+/* --- compact: smaller art, the panel one tap away -------------------------- */
+
+/* The player lies on its side, so the transport is on the glass without a
+   scroll on a short panel: art left; what, where in it, and the buttons right. */
+.hd-mm[data-layout='compact'] .hd-mm__player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'art meta' 'art progress' 'art transport' 'vol vol';
+  align-items: center;
+  column-gap: calc(16px * var(--hd-scale));
+  row-gap: calc(4px * var(--hd-scale));
+  text-align: start;
+}
+.hd-mm[data-layout='compact'] .hd-mm__art { grid-area: art; width: min(calc(30vh / var(--mm-zoom, 1)), calc(200px * var(--hd-scale))); }
+.hd-mm[data-layout='compact'] .hd-mm__meta { grid-area: meta; }
+.hd-mm[data-layout='compact'] .hd-mm__progress { grid-area: progress; max-width: none; }
+.hd-mm[data-layout='compact'] .hd-mm__transport { grid-area: transport; justify-content: flex-start; }
+.hd-mm[data-layout='compact'] .hd-mm__volrow { grid-area: vol; max-width: none; }
+/* Anything else in the player (the "every room is muted" notice) has a row of
+   its own across both columns. Without an area it was placed in the art's
+   column, which grew to its width and left the title 28 px: "Ni g…" on every
+   phone and on the desk whenever the rooms were muted (2026-11-27). */
+.hd-mm:is([data-layout='compact'], [data-layout='minimal']) .hd-mm__allmuted { grid-column: 1 / -1; justify-self: center; }
+/* Upright and narrow (a phone that stepped down to the low tier): the art
+   beside a column a third of the width cut the transport off the glass. The
+   art and title share the top row; the bar, the buttons and the volume run
+   the full width under them. */
+@media (max-aspect-ratio: 1/1) {
+  .hd-mm[data-layout='compact'] .hd-mm__player { grid-template-areas: 'art meta' 'progress progress' 'transport transport' 'vol vol'; }
+  .hd-mm[data-layout='compact'] .hd-mm__art { width: min(32vw, calc(200px * var(--hd-scale))); }
+  .hd-mm[data-layout='compact'] .hd-mm__transport { justify-content: center; }
+  .hd-mm[data-layout='minimal'] .hd-mm__player { grid-template-areas: 'art meta' 'transport transport' 'vol vol'; }
+  .hd-mm[data-layout='minimal'] .hd-mm__art { width: min(32vw, calc(170px * var(--hd-scale))); }
+  .hd-mm[data-layout='minimal'] .hd-mm__transport { justify-content: center; }
+}
+.hd-mm[data-layout='compact'] .hd-mm__play {
+  width: max(var(--hd-touch-min), calc(64px * var(--hd-scale)));
+  height: max(var(--hd-touch-min), calc(64px * var(--hd-scale)));
+}
+.hd-mm[data-layout='compact'] .hd-mm__title { font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+.hd-mm[data-layout='compact'] .hd-mm__col { gap: calc(10px * var(--hd-scale)); }
+
+/* --- minimal: now playing, play/pause/skip, volume ------------------------ */
+
+.hd-mm[data-layout='minimal'] .hd-mm__player {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: 'art meta' 'art transport' 'vol vol';
+  align-items: center;
+  text-align: start;
+  column-gap: calc(16px * var(--hd-scale));
+}
+.hd-mm[data-layout='minimal'] .hd-mm__art { grid-area: art; width: min(calc(38vh / var(--mm-zoom, 1)), calc(170px * var(--hd-scale))); }
+.hd-mm[data-layout='minimal'] .hd-mm__meta { grid-area: meta; align-self: end; }
+.hd-mm[data-layout='minimal'] .hd-mm__transport { grid-area: transport; justify-content: flex-start; align-self: start; }
+.hd-mm[data-layout='minimal'] .hd-mm__volrow { grid-area: vol; max-width: none; }
+.hd-mm[data-layout='minimal'] .hd-mm__progress { display: none; }
+.hd-mm[data-layout='minimal'] .hd-mm__title { font-size: calc(22px * var(--hd-scale) * var(--hd-text-scale, 1)); }
+
+/* Nothing presses, glides or scales where motion was declined or the tier
+   has none to spend. */
+.hd-mm[data-motion='false'] *,
+.hd-mm[data-motion='false'] *:active { transition: none !important; }
+.hd-mm[data-motion='false'] :is(.hd-mm__btn, .hd-mm__textbtn, .hd-mm__danger, .hd-mm__kind):active { transform: none; }
+/* --- phone: an app's player (tier.js `phone`) -------------------------------
+   A phone in a hand, at any tier. The screen is three bands and only the
+   middle one ever scrolls: the head (close, the rooms as one chip, ⋯ with End),
+   the middle (now playing, which fits the glass with nothing to scroll — the
+   art gives way first — or the open pane), and the tab bar. The wall layouts
+   squeezed onto a 390 px phone put the transport and the volume below the fold
+   under a fixed header, the End button off the right edge, "Playlists" off the
+   tab strip and the queue's titles at "T.." (2026-11-28). The screen is fixed
+   to the glass and the page under it is pinned (core/scroll-lock.js), so no
+   finger scrolls the board behind it. */
+
+.hd-mm[data-layout='phone'] {
+  --mm-side: 16px;
+  --mm-pad-l: calc(var(--mm-side) + env(safe-area-inset-left, 0px));
+  --mm-pad-r: calc(var(--mm-side) + env(safe-area-inset-right, 0px));
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font-size: calc(1rem * var(--hd-text-step, 1)); /* Larger text (runtime/text-size.js) */
+}
+.hd-mm[data-layout='phone'] [hidden] { display: none !important; }
+.hd-mm[data-layout='phone'] .hd-mm__inner { gap: 0; max-width: 720px; }
+
+/* The head: close · the rooms · ⋯, one row at the touch floor. */
+.hd-mm[data-layout='phone'] .hd-mm__head {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) 4px calc(4px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
+}
+.hd-mm[data-layout='phone'] .hd-mm__close { grid-column: 1; }
+.hd-mm[data-layout='phone'] .hd-mm__menubtn { grid-column: 3; }
+.hd-mm__roomsbtn {
+  grid-column: 2;
+  max-width: 100%;
+  min-width: 0;
+  min-height: var(--hd-touch-min);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-surface) 72%, transparent);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hd-mm__roomsbtn svg { flex: none; }
+.hd-mm__roomsbtn > svg:first-child { color: var(--hd-accent); }
+.hd-mm__roomstext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-mm__roomsbtn:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-mm__roomsbtn:active { background: var(--hd-surface-2); }
+
+/* The middle and the tab bar. */
+.hd-mm[data-layout='phone'] .hd-mm__live { flex: 1; min-height: 0; gap: 0; }
+.hd-mm[data-layout='phone'] .hd-mm__col {
+  flex: 1 1 0;
+  min-height: 0;
+  gap: 0;
+  padding: 4px var(--mm-pad-r) 10px var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
+  /* Only on glass too short for even the smallest art (a phone on its side
+     with the keyboard up): never on a phone held upright. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Now playing, top to bottom: the art (what is left, square, at most 45 %),
+   what is playing (and lyrics), the bar, the transport, the volume. */
+.hd-mm[data-layout='phone'] .hd-mm__player {
+  flex: 1 1 0;
+  min-height: 0;
+  align-items: stretch;
+  gap: 12px;
+  text-align: start;
+}
+.hd-mm[data-layout='phone'] .hd-mm__art {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 72px;
+  max-height: min(45svh, 520px);
+  aspect-ratio: auto;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  border-radius: 0;
+  overflow: visible;
+  background: none;
+}
+.hd-mm[data-layout='phone'] .hd-mm__art > :is(.hd-mm__cover, .hd-mm__blank) {
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  border-radius: var(--hd-radius-lg);
+  overflow: hidden;
+  background-color: var(--hd-surface-2);
+}
+.hd-mm[data-layout='phone'] .hd-mm__art > .hd-mm__blank { font-size: min(64px, 30cqh); }
+.hd-mm__metarow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.hd-mm[data-layout='phone'] .hd-mm__title { font-size: 1.375rem; line-height: 1.2; }
+.hd-mm[data-layout='phone'] .hd-mm__byline { margin-top: 2px; font-size: 1rem; }
+.hd-mm[data-layout='phone'] .hd-mm__progress { max-width: none; gap: 10px; }
+.hd-mm[data-layout='phone'] .hd-mm__time { font-size: 0.8125rem; }
+.hd-mm[data-layout='phone'] .hd-mm__transport {
+  justify-content: space-between;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  gap: 0;
+}
+.hd-mm[data-layout='phone'] .hd-mm__btn { width: 52px; height: 52px; }
+.hd-mm[data-layout='phone'] .hd-mm__play { width: 68px; height: 68px; }
+.hd-mm[data-layout='phone'] .hd-mm__volrow { max-width: none; gap: 8px; }
+.hd-mm[data-layout='phone'] .hd-mm__volrow .hd-mm__btn,
+.hd-mm[data-layout='phone'] .hd-mm__roomlevel .hd-mm__btn { width: 48px; height: 48px; }
+.hd-mm[data-layout='phone'] .hd-mm__allmuted { align-self: center; }
+.hd-mm[data-layout='phone'] .hd-mm__lyricsbtn[aria-pressed='true'] { color: var(--hd-accent); }
+
+/* The tab bar: one segment each, icon over a short word, on the home bar's inset. */
+.hd-mm[data-layout='phone'] .hd-mm__tabs {
+  flex: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  /* 8 px between neighbouring targets (TCH-2). */
+  gap: 8px;
+  max-width: none;
+  overflow: visible;
+  padding: 4px calc(4px + env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) calc(4px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
+  border: 0;
+  border-top: 1px solid var(--hd-border);
+  border-radius: 0;
+  background: color-mix(in srgb, var(--hd-bg) 90%, transparent);
+}
+.hd-mm[data-layout='phone'] .hd-mm__tab {
+  min-width: 0;
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px 2px;
+  border-radius: var(--hd-win-r-14px);
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.hd-mm[data-layout='phone'] .hd-mm__tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-mm[data-layout='phone'] .hd-mm__tab[aria-selected='true'] {
+  background: color-mix(in srgb, var(--hd-accent) 16%, transparent);
+  color: var(--hd-accent);
+}
+.hd-mm[data-layout='phone'] .hd-mm__tab:active { background: var(--hd-surface-2); }
+
+/* A pane: the middle band, the one thing that scrolls, and only inside itself. */
+.hd-mm[data-layout='phone'] .hd-mm__panel {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 12px;
+  padding: 8px var(--mm-pad-r) 20px var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.hd-mm[data-layout='phone'] .hd-mm__pane { flex: none; }
+
+/* Rows: the title has the row (two lines, then an ellipsis); its one ⋯ and,
+   in up next, the grip at the right edge where the thumb is. At 360 px the
+   words kept just under half the row with a 6 px gap before the grip and
+   12 px after the art (MM-ROW, 162 of 328 px); the two 44 px targets sit 2 px apart. */
+.hd-mm[data-layout='phone'] .hd-mm__row { flex-wrap: wrap; gap: 2px; }
+.hd-mm[data-layout='phone'] .hd-mm__rowmain { min-height: 64px; gap: 10px; padding: 6px 4px; }
+.hd-mm[data-layout='phone'] .hd-mm__thumb { width: 48px; height: 48px; border-radius: var(--hd-win-r-8px); }
+.hd-mm[data-layout='phone'] .hd-mm__rowtext b {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.hd-mm[data-layout='phone'] .hd-mm__rowtext small { font-size: 0.875rem; }
+/* The row's words take what the row leaves them, so two lines wrap at its edge. */
+.hd-mm[data-layout='phone'] .hd-mm__rowtext { flex: 1; }
+.hd-mm[data-layout='phone'] .hd-mm__rowacts { gap: 0; }
+.hd-mm[data-layout='phone'] .hd-mm__rowacts .hd-mm__btn { width: 44px; height: 48px; }
+.hd-mm[data-layout='phone'] .hd-mm__queue .hd-mm__grip { order: 3; width: 44px; height: 48px; }
+.hd-mm[data-layout='phone'] .hd-mm__queue .hd-mm__rowacts { order: 2; }
+.hd-mm[data-layout='phone'] .hd-mm__verbs { padding-inline: 4px; }
+
+/* The rooms: the whole home's level, then a card per room — its switch, and
+   while it is in, its own mute and level. */
+.hd-mm__roomsbox { display: flex; flex-direction: column; gap: 10px; }
+.hd-mm__roomall,
+.hd-mm__room {
+  display: grid;
+  gap: 4px;
+  padding: 8px 14px 10px;
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg);
+  background: color-mix(in srgb, var(--hd-surface) 72%, transparent);
+}
+.hd-mm__roomallname { font-weight: 700; padding-top: 4px; }
+.hd-mm__roomlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.hd-mm__room.is-in { border-color: color-mix(in srgb, var(--hd-accent) 45%, var(--hd-border)); }
+.hd-mm__room.is-off { opacity: 0.6; }
+.hd-mm__roomhead { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.hd-mm__roomtext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hd-mm__roomname { font-size: 1.0625rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hd-mm__roomstate { color: var(--hd-text-dim); font-size: 0.875rem; }
+.hd-mm__room .hd-win__switch { font-size: 1rem; margin-inline-end: 6px; }
+.hd-mm__room .hd-win__switch.is-on { background: var(--hd-accent); }
+.hd-mm__roomlevel { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.hd-mm__room.is-muted .hd-mm__vol { opacity: 0.45; }
+
+/* The menus (parts.js createActionSheet): verbs rising from the foot. */
+.hd-mm__sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  padding: 8px calc(8px + env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) calc(8px + env(safe-area-inset-left, 0px)); /* rtl-physical: the device's safe-area edges */
+  background: var(--hd-scrim);
+}
+.hd-mm__sheet[hidden] { display: none; }
+.hd-mm__sheetbox {
+  width: 100%;
+  max-width: 520px;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg);
+  background: var(--hd-surface);
+  animation: hd-mm-sheet-in var(--hd-motion-base) var(--hd-ease) backwards;
+}
+@keyframes hd-mm-sheet-in { from { transform: translateY(24px); opacity: 0; } }
+.hd-mm[data-motion='false'] .hd-mm__sheetbox { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hd-mm__sheetbox { animation: none; } }
+.hd-mm__sheettitle {
+  margin: 2px 6px 4px;
+  color: var(--hd-text-dim);
+  font-size: 0.9375rem;
+  font-weight: 650;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.hd-mm__sheetacts { display: grid; gap: 8px; }
+.hd-mm__sheetbtn {
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--hd-border);
+  border-radius: calc(14px * var(--hd-scale));
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hd-mm__sheetbtn:disabled { opacity: 0.38; cursor: default; }
+/* The destructive verb stands 16 px from its neighbour (TCH-2). */
+.hd-mm__sheetbtn.is-danger { margin-top: 8px; color: var(--hd-alert); border-color: color-mix(in srgb, var(--hd-alert) 45%, transparent); }
+.hd-mm__sheetcancel { margin-top: 8px; background: transparent; }
+.hd-mm__sheetbtn:focus-visible { outline: 2px solid var(--hd-accent); outline-offset: 2px; }
+.hd-mm__sheetbtn:not(:disabled):active { background: var(--hd-surface); }
+
+/* The start view: its own band under the head, scrolling only if it must. */
+.hd-mm[data-layout='phone'] .hd-mm__start {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 auto;
+  justify-content: center;
+  padding: 8px var(--mm-pad-r) calc(20px + env(safe-area-inset-bottom, 0px)) var(--mm-pad-l); /* rtl-physical: the device's safe-area edges */
+}
+.hd-mm[data-layout='phone'] .hd-mm__starttitle { font-size: 1.75rem; }
+.hd-mm[data-layout='phone'] .hd-mm__confirmbox h3 { font-size: 1.25rem; }
+
+/* A phone on its side: the art beside what is playing and the controls. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .hd-mm[data-layout='phone'] .hd-mm__player {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    /* Rows as tall as they are (no counted rows, music/layout.test.js); the
+       art spans them, so it is as tall as what stands beside it. */
+    grid-template-areas: 'art meta' 'art progress' 'art transport' 'art vol';
+    column-gap: 20px;
+    row-gap: 6px;
+    align-content: start;
+  }
+  .hd-mm[data-layout='phone'] .hd-mm__art { grid-area: art; height: 100%; max-height: none; }
+  .hd-mm[data-layout='phone'] .hd-mm__metarow { grid-area: meta; }
+  .hd-mm[data-layout='phone'] .hd-mm__progress { grid-area: progress; }
+  .hd-mm[data-layout='phone'] .hd-mm__transport { grid-area: transport; }
+  .hd-mm[data-layout='phone'] .hd-mm__volrow { grid-area: vol; }
+  .hd-mm[data-layout='phone'] .hd-mm__allmuted { grid-column: 2; }
+  .hd-mm[data-layout='phone'] .hd-mm__tab { min-height: 44px; flex-direction: row; gap: 6px; }
+  /* 340 px of glass between Safari's bars: one line of title, a smaller play. */
+  .hd-mm[data-layout='phone'] .hd-mm__col { padding-bottom: 4px; }
+  .hd-mm[data-layout='phone'] .hd-mm__title { font-size: 1.125rem; -webkit-line-clamp: 1; }
+  .hd-mm[data-layout='phone'] .hd-mm__byline { font-size: 0.875rem; }
+  .hd-mm[data-layout='phone'] .hd-mm__transport { max-width: none; }
+  .hd-mm[data-layout='phone'] .hd-mm__btn { width: 44px; height: 44px; }
+  .hd-mm[data-layout='phone'] .hd-mm__play { width: 56px; height: 56px; }
+  .hd-mm[data-layout='phone'] .hd-mm__volrow .hd-mm__btn { width: 44px; height: 44px; }
+  .hd-mm[data-layout='phone'] .hd-mm__head { padding-block: 0; }
+  .hd-mm[data-layout='phone'] .hd-mm__tabs { padding-top: 2px; padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px)); }
+}

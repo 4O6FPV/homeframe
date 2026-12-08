@@ -7,7 +7,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FullyHealth, PanelInfo } from '../api';
-import { glassRungs, restartRung, rungsFor, since, tabletRungs } from './PanelHealth';
+import { glassRungs, restartRung, rungsFor, since, tabletRungs, touchRung } from './PanelHealth';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin';
+
+registerCatalog('en', adminWords);
 
 
 const NOW = Date.parse('2026-07-29T20:00:00Z');
@@ -84,11 +88,12 @@ describe('a tablet\'s rungs', () => {
 });
 
 describe('the glass rungs', () => {
-  it('always has all six, and says unknown for the ones the agent did not answer', () => {
+  it('always has all seven, and says unknown for the ones the agent did not answer', () => {
     const rungs = glassRungs(healthy({ health: {} }), NOW);
     expect(rungs.map((rung) => rung.name)).toEqual([
-      'Agent', 'Browser', 'CDP', 'Power', 'Painting', 'Face',
+      'Agent', 'Browser', 'CDP', 'Power', 'Painting', 'Face', 'Touch',
     ]);
+    expect(rungs.find((rung) => rung.name === 'Touch')).toMatchObject({ text: 'touch unknown', level: 'unknown' });
     // `healthy()` has a fresh stamp and a browser; the rest was never said.
     expect(rungs.find((rung) => rung.name === 'CDP')?.level).toBe('unknown');
     expect(rungs.find((rung) => rung.name === 'Power')?.level).toBe('unknown');
@@ -118,10 +123,24 @@ describe('the glass rungs', () => {
       NOW,
     );
     expect(rungs.map((rung) => rung.text).slice(2)).toEqual([
-      'CDP down', 'power unverified', 'not painting', 'awake',
+      'CDP down', 'power unverified', 'not painting', 'awake', 'touch unknown',
     ]);
     expect(rungs.find((rung) => rung.name === 'Painting')?.level).toBe('danger');
     expect(rungs.find((rung) => rung.name === 'CDP')?.level).toBe('warn');
+  });
+
+  it('says what the touchscreen is doing, in a word or two (#222)', () => {
+    const touch = (faults: Array<'stream' | 'off_screen'> | null, over: Partial<PanelInfo> = {}) =>
+      touchRung(healthy({ health: { touch_faults: faults }, ...over }));
+    expect(touch([])).toEqual({ name: 'Touch', text: 'touch', level: 'ok' });
+    expect(touch(null)).toMatchObject({ text: 'touch unknown', level: 'unknown' });
+    expect(touch(['stream'])).toMatchObject({ text: 'phantom touches', level: 'warn' });
+    expect(touch(['off_screen'])).toMatchObject({ text: 'touches off screen', level: 'warn' });
+    expect(touch(['off_screen', 'stream'])).toMatchObject({ text: 'phantom touches, off screen', level: 'warn' });
+    // Set to ignore touch: said, and no longer a warning.
+    expect(touch(['stream'], { ignore_touch: true })).toMatchObject({ text: 'touch ignored', level: 'ok' });
+    // A tablet's app does not judge its touchscreen: no rung.
+    expect(glassRungs(healthy({ platform: 'android' }), NOW).map((rung) => rung.name)).not.toContain('Touch');
   });
 
   it('is the tablet\'s own rungs for a tablet, and nothing for one that has not reported', () => {

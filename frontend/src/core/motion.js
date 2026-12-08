@@ -42,6 +42,11 @@ export function prefersReducedMotion(view = globalThis) {
   return view?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
 }
 
+/** How a programmatic scroll moves: instantly for a person who asked for less motion. */
+export function scrollBehavior(view = globalThis) {
+  return prefersReducedMotion(view) ? 'auto' : 'smooth';
+}
+
 /** The tier the document is currently painting at. */
 export function currentTier(doc = globalThis.document) {
   const tier = doc?.documentElement?.dataset?.tier;

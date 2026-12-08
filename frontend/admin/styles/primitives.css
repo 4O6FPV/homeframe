@@ -177,6 +177,23 @@
   color: var(--color-ink-2);
   margin: 0;
 }
+/* Six columns do not fit a phone: the table scrolls inside its own box, so the
+   page never does (and nothing leaves the page in a right-to-left admin). */
+.hda-coverage-scroll { max-inline-size: 100%; overflow-x: auto; }
+.hda-coverage {
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  color: var(--color-ink);
+}
+.hda-coverage th,
+.hda-coverage td {
+  padding: var(--space-xs) var(--space-sm);
+  text-align: start;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.hda-coverage thead th,
+.hda-coverage tbody th { font-weight: 600; }
 .hda-field__error {
   font-size: var(--text-xs);
   color: var(--color-alert);
@@ -713,7 +730,6 @@ button.hda-chip[aria-pressed='true'] { background: var(--color-accent); color: v
 }
 .hda-toast__undo:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @keyframes hda-toast-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .hda-toast__body { animation: none; } }
 
 /* Settings → Activity (components/Activity.tsx). */
 .hda-activity { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--color-rule); }

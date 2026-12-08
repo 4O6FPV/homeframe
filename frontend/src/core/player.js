@@ -14,9 +14,97 @@
  * transport is better than waiting.
  */
 
+import { withBase } from './base.js';
+import { marks } from './marks.js';
 import { Transport } from './transport.js';
 
 export { Transport };
+
+/**
+ * Run `done` once `video` has a decoded picture to show — immediately if it
+ * already has one. `requestVideoFrameCallback` where the browser has it (it
+ * fires on the first presented frame), else `loadeddata`.
+ */
+export function whenFirstFrame(video, done) {
+  if (video.readyState >= 2 && video.videoWidth > 0) {
+    done();
+    return;
+  }
+  let called = false;
+  const once = () => {
+    if (called) return;
+    called = true;
+    video.removeEventListener?.('loadeddata', once);
+    done();
+  };
+  if (typeof video.requestVideoFrameCallback === 'function') {
+    video.requestVideoFrameCallback(() => once());
+  }
+  video.addEventListener?.('loadeddata', once);
+}
+
+/**
+ * The picture on screen as a JPEG data URL, or null: the poster a stopped tile
+ * keeps (widgets/camera/stream.js). WebRTC and MSE paint into the <video>;
+ * MJPEG streams through the <img>, which the player clears on stop — so either
+ * way the frame has to be read before stopping and written back after. Here, in
+ * the player's own code, because only a tile that has a player has one.
+ */
+export function captureFrame(video, still, player) {
+  const source = !video.hidden && video.videoWidth && !video.classList.contains('is-pending')
+    ? video
+    : player?.transport === Transport.MJPEG && still.naturalWidth ? still : null;
+  if (!source) return null;
+  try {
+    const w = source.videoWidth || source.naturalWidth;
+    const h = source.videoHeight || source.naturalHeight;
+    const scale = Math.min(1, 960 / w);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(source, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } catch {
+    // No frame yet, or not readable here: the ordinary poster path runs.
+    return null;
+  }
+}
+
+const csrf = () => {
+  const found = document.cookie.match(/(?:^|;\s*)hadash_csrf=([^;]+)/);
+  return found ? decodeURIComponent(found[1]) : '';
+};
+
+/**
+ * Have the server hold this stream's camera connection up for a few seconds: a
+ * camera is about to be opened (frigate/client.py `warm`). Fire and forget: a
+ * refusal, or a server that does not know the route, costs nothing. Here, in
+ * the player's own code, because only a tile with a player asks.
+ */
+export function warmStream(stream) {
+  return fetch(withBase('/api/frigate/warm'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
+    body: JSON.stringify({ stream }),
+  }).then((response) => response.ok, () => false);
+}
+
+/**
+ * WHEP signaling through our backend (which relays it to go2rtc): the offer
+ * out, the answer back. A page's `api.negotiateWebRTC` replaces it (a test).
+ * Here rather than in runtime/frigate.js because only a player ever calls it.
+ */
+export async function negotiateWebRTC(stream, offer) {
+  const response = await fetch(withBase('/api/frigate/webrtc'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf() },
+    body: JSON.stringify({ stream, sdp: offer.sdp, type: offer.type }),
+  });
+  if (!response.ok) throw Object.assign(new Error(`WebRTC negotiation failed: ${response.status}`), { status: response.status });
+  return response.json();
+}
 
 /** How long each transport gets to produce a frame before we move on. */
 const ATTEMPT_TIMEOUT_MS = 6000;
@@ -37,13 +125,15 @@ export class CameraPlayer {
    * 404 on the fallback path — the one path that only runs when everything
    * else already failed, so the bug would surface exactly when it hurts most.
    */
-  constructor({ video, image, stream, camera, api, onTransport = null, transports = null }) {
+  constructor({ video, image, stream, camera, api, onTransport = null, transports = null, openedAt }) {
     this.video = video;
     this.image = image;
     this.stream = stream;
     this.camera = camera ?? stream;
     this.api = api;
     this.onTransport = onTransport;
+    // The open's stopwatch (core/marks.js), counting from when the tile was asked for.
+    this.openedAt = openedAt;
     /* The tier's own transport list, served with the capabilities. It existed
      * server-side since the tier ladder (low = ["mjpeg"]) and no player read
      * it: a Pi 3 spent two six-second timeouts failing WebRTC and MSE it was
@@ -72,8 +162,20 @@ export class CameraPlayer {
     return this._imageOwned;
   }
 
+  _mark(step, detail) {
+    marks.mark(this.camera, step, detail);
+  }
+
+  /** The rung that took hold, and the first decoded frame after it. */
+  _markFrame() {
+    this._mark('transport', this.transport);
+    this.video?.requestVideoFrameCallback?.(() => this._mark('frame'));
+  }
+
   async start() {
     this._stopped = false;
+    marks.open(this.camera, this.openedAt);
+    this._mark('start');
     const token = ++this._attemptToken;
 
     const ladder = [
@@ -203,25 +305,29 @@ export class CameraPlayer {
 
     const offer = await peer.createOffer();
     await peer.setLocalDescription(offer);
+    this._mark('offer');
 
     // The offer goes to go2rtc through our backend, which holds Frigate's
     // credentials. Media itself flows peer-to-peer on the LAN.
-    const answer = await this.api.negotiateWebRTC(this.stream, {
+    const answer = await (this.api.negotiateWebRTC ?? negotiateWebRTC)(this.stream, {
       type: 'offer',
       sdp: peer.localDescription?.sdp ?? offer.sdp,
     });
     // Negotiation is a network round trip, and the tile may have scrolled
     // off-screen or the panel gone to sleep while it was in flight. Starting
     // the decoder now would be the exact waste NFR-3 exists to prevent.
+    this._mark('answer');
     if (this._stopped) throw new Error('Stopped during negotiation');
     if (!answer?.sdp) throw new Error('go2rtc returned no answer');
     await peer.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
 
     await withTimeout(streamReady, ATTEMPT_TIMEOUT_MS, 'WebRTC produced no track');
+    this._mark('track');
     if (this._stopped) throw new Error('Stopped before playback');
     await this._play();
 
     this.transport = Transport.WEBRTC;
+    this._markFrame();
     this.onTransport?.(Transport.WEBRTC);
   }
 
@@ -315,6 +421,7 @@ export class CameraPlayer {
 
     await this._play();
     this.transport = Transport.MSE;
+    this._markFrame();
     this.onTransport?.(Transport.MSE);
   }
 
@@ -332,6 +439,7 @@ export class CameraPlayer {
       'MJPEG did not load',
     );
     this.transport = Transport.MJPEG;
+    this._mark('transport', 'mjpeg');
     this.onTransport?.(Transport.MJPEG);
   }
 

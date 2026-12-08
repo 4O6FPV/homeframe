@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetMusicMode, setMusicMode } from '../core/music-mode.js';
 import { chipState, mediaSheet, mediaStage, roomName, sessionRoomFor, sourceFor } from './window-media.js';
@@ -283,5 +283,43 @@ describe('the speaker sheet and music mode (the kitchen tile, 2026-11-26)', () =
     expect(sessionRoomFor({ attributes: { friendly_name: 'Living Room Speaker' } }, LR, s)?.id).toBe('living_room');
     expect(sessionRoomFor({ attributes: { friendly_name: 'Garage' } }, 'media_player.garage', s)).toBeNull();
     expect(sessionRoomFor({ attributes: { friendly_name: 'Kitchen' } }, K, { ...s, active: false })).toBeNull();
+  });
+});
+
+describe('rooms as a group', () => {
+  const row = (root, name) => [...root.querySelectorAll('.hd-win__room')].find((r) => r.textContent.startsWith(name));
+
+  it('shows the group as one thing and each room as in or out of it', async () => {
+    const live = { callService: () => {}, states: states({ lr: 'playing', group: [LR, K] }) };
+    const sheet = mediaSheet(live, B, SPEAKERS);
+    sheet.paint(live.states);
+    await vi.waitFor(() => expect(sheet.root.querySelector('.hd-win__room-group').hidden).toBe(false));
+    expect(sheet.root.querySelector('.hd-win__room-group').textContent).toBe('Playing together in 2 rooms');
+    const inGroup = row(sheet.root, 'Kitchen').querySelector('.hd-win__room-action');
+    expect(inGroup.getAttribute('aria-pressed')).toBe('true');
+    expect(inGroup.getAttribute('aria-label')).toBe('Take Kitchen out of the group');
+    const out = row(sheet.root, 'Bedroom').querySelector('.hd-win__room-action');
+    expect(out.getAttribute('aria-pressed')).toBe('false');
+    expect(out.getAttribute('aria-label')).toBe('Add Bedroom to the group');
+  });
+
+  it('explains a room that cannot join instead of hiding it, and does nothing when pressed', async () => {
+    const calls = [];
+    const s = states({ k: 'playing' });
+    s[LR] = { state: 'playing', attributes: { friendly_name: 'Living Room Speaker', app_id: 'tv' } };
+    s[B] = { state: 'unavailable', attributes: { friendly_name: 'Bedroom Speaker' } };
+    const live = { callService: (...a) => calls.push(a), states: s };
+    const sheet = mediaSheet(live, K, SPEAKERS);
+    sheet.paint(s);
+    await vi.waitFor(() => expect(row(sheet.root, 'Living room').textContent).toContain('which can\u2019t be shared'.replace('\u2019', "'")));
+    const tv = row(sheet.root, 'Living room').querySelector('.hd-win__room-action');
+    expect(tv.hidden).toBe(false);
+    expect(tv.textContent).toBe("Can't join");
+    expect(tv.getAttribute('aria-disabled')).toBe('true');
+    tv.click();
+    const gone = row(sheet.root, 'Bedroom');
+    expect(gone.textContent).toContain('Not available right now');
+    gone.querySelector('.hd-win__room-action').click();
+    expect(calls).toEqual([]);
   });
 });

@@ -28,9 +28,14 @@ With no alarm and no automation:
 - **And go back off** (`morning_lights_off`): a room Homeframe lit is put out
   once it has been empty a while, when the morning is over ("end") or as soon
   as it is left ("left"). Only the lights Homeframe turned on, and of those
-  only the ones nothing has changed since: still on, and neither switched,
-  dimmed nor recolored (`Lit.seen`, each light's own times as Home Assistant
-  gave them once the turn-on had settled, so two clocks are never compared).
+  only the ones no person has changed since: still on (never switched off and
+  on), and not changed under a Home Assistant user other than the one behind
+  the turn-on (`Lit.seen`, each light's own times and context as Home
+  Assistant gave them once the turn-on had settled, so two clocks are never
+  compared; `_on_states` notes a person's change as it happens, so an
+  automation adjusting the light afterwards cannot hide it). An automation
+  moving brightness or color while the light stays on (adaptive lighting) is
+  not a person. With no context from Home Assistant, any change counts.
   Empty is known, not assumed: nobody Where is everyone has there and the
   room's motion sensors all quiet; a room with no such sensor is left on
   unless `morning_lights_off_no_sensor`. What is still lit two hours after
@@ -184,8 +189,11 @@ class Lit:
     #: Each light it turned on, with when that light last changed before.
     before: dict[str, float | None] = field(default_factory=dict)
     #: Once the turn-on settled: each light that came on, with Home Assistant's
-    #: own times for it then ([changed, updated]). None: not settled yet.
+    #: own times for it then ([changed, updated, user]); `user` is who made
+    #: the change then (house.context_user). None: not settled yet.
     seen: dict[str, list[float | None]] | None = None
+    #: Lights a person was seen changing since (the live stream; see `_on_states`).
+    touched: list[str] = field(default_factory=list)
     #: How often putting it out failed.
     tries: int = 0
 
@@ -196,6 +204,7 @@ class Lit:
             return cls(at=float(value["at"]), day=str(value["day"]),
                        before={str(k): v for k, v in dict(value.get("before") or {}).items()},
                        seen=None if seen is None else {str(k): list(v) for k, v in seen.items()},
+                       touched=[str(e) for e in value.get("touched") or []],
                        tries=int(value.get("tries") or 0))
         except (KeyError, TypeError, ValueError):
             return None
@@ -236,6 +245,9 @@ class MorningMoment:
         # room -> what Homeframe lit there (kept across a restart)
         self._lit: dict[str, Lit] | None = None
         self._empty_since: dict[str, float] = {}
+        self._unlisten: Callable[[], None] | None = None
+        # room -> where its lights stand, for the admin (`tending`)
+        self._tending: dict[str, dict[str, Any]] = {}
         self._tasks: set[asyncio.Task] = set()
         # How long the house has to light a room first (tests: 0).
         self.house_first = HOUSE_FIRST_SECONDS
@@ -248,8 +260,14 @@ class MorningMoment:
     async def start(self) -> None:
         if self._task is None:
             self._task = asyncio.get_running_loop().create_task(self._ticking())
+        states = getattr(self._ctx, "states", None)
+        if self._unlisten is None and hasattr(states, "listen"):
+            self._unlisten = states.listen(self._on_states)
 
     async def stop(self) -> None:
+        if self._unlisten is not None:
+            self._unlisten()
+            self._unlisten = None
         for task in [self._task, *self._tasks]:
             if task is not None:
                 task.cancel()
@@ -521,7 +539,8 @@ class MorningMoment:
         for light, before in lit.before.items():
             state = house.state_of(self._ctx, light)
             if house.is_on(self._ctx, light):
-                seen[light] = [house.changed_at(state), house.updated_at(state)]
+                seen[light] = [house.changed_at(state), house.updated_at(state),
+                               house.context_user(state)]
             elif (str((state or {}).get("state") or "").lower() == "off"
                   and house.changed_at(state) not in (None, before)):
                 return False
@@ -575,13 +594,14 @@ class MorningMoment:
                 changed = True
                 self._leave(room, "its lights went off after Homeframe lit it")
                 continue
+            empty = self._empty_for(room, motion.get(room, []), occupied=occupied,
+                                    no_sensor=settings.morning_lights_off_no_sensor)
             what = lights_out(
                 mode=settings.morning_lights_off, minute=minute_of(now),
                 today=lit.day == now.date().isoformat(),
-                empty_seconds=self._empty_for(
-                    room, motion.get(room, []), occupied=occupied,
-                    no_sensor=settings.morning_lights_off_no_sensor),
-                after_minutes=settings.morning_lights_off_minutes)
+                empty_seconds=empty, after_minutes=settings.morning_lights_off_minutes)
+            self._tending[room] = self._view(room, lit, now, settings, empty, bool(
+                motion.get(room)), room in occupied)
             if what == "wait" or (what == "forget" and watched):
                 continue
             if what == "off" and not await self._put_out(room, lit):
@@ -596,16 +616,76 @@ class MorningMoment:
         if changed:
             self._save_lit()
 
+    def _view(self, room: str, lit: Lit, now: datetime, settings: Any, empty: float | None,
+              has_sensor: bool, occupied: bool) -> dict[str, Any]:
+        """Where a room Homeframe lit stands, for the admin: `at` is when it
+        will be put out (seconds since the epoch) or None, and `why` says what
+        it waits for ("settling", "never", "changed", "occupied", "no_sensor"
+        or "empty": counting down)."""
+        view: dict[str, Any] = {"room": room, "lit_at": lit.at, "at": None,
+                                "lights": len(lit.seen or lit.before)}
+        mode = settings.morning_lights_off
+        if lit.seen is None:
+            view["why"] = "settling"
+        elif mode == "never":
+            view["why"] = "never"
+        elif not self._untouched(lit):
+            view["why"] = "changed"
+        elif empty is None:
+            view["why"] = ("occupied" if occupied or has_sensor
+                           else "no_sensor" if not settings.morning_lights_off_no_sensor
+                           else "occupied")
+        else:
+            view["why"] = "empty"
+            eta = self._clock() + max(0.0, settings.morning_lights_off_minutes * 60 - empty)
+            if mode != "left":
+                end = now.replace(hour=MORNING_UNTIL // 60, minute=MORNING_UNTIL % 60,
+                                  second=0, microsecond=0)
+                eta = max(eta, self._clock() + (end - now).total_seconds())
+            view["at"] = eta
+        return view
+
+    def tending(self) -> list[dict[str, Any]]:
+        """The rooms Homeframe lit and has yet to put out or let go of."""
+        lit = self._lit_rooms()
+        return [v for room, v in sorted(self._tending.items()) if room in lit]
+
     def _untouched(self, lit: Lit) -> list[str]:
         """The lights still exactly as Homeframe left them: on, and nothing
         about them changed since the turn-on settled."""
         out = []
-        for light, (changed, updated) in sorted((lit.seen or {}).items()):
+        for light, seen in sorted((lit.seen or {}).items()):
             state = house.state_of(self._ctx, light)
-            if (house.is_on(self._ctx, light) and house.changed_at(state) == changed
-                    and house.updated_at(state) == updated):
+            if (house.is_on(self._ctx, light) and light not in lit.touched
+                    and house.changed_at(state) == seen[0] and not self._changed(state, seen)):
                 out.append(light)
         return out
+
+    @staticmethod
+    def _changed(state: dict[str, Any] | None, seen: list[Any]) -> bool:
+        """Did anything but an automatic adjustment change a light that is
+        still on, since it settled? With Home Assistant's context on both
+        sides: only a person's change counts (a user id other than the one
+        behind the turn-on); brightness and color temperature drifting under
+        adaptive lighting do not. Without it, any change at all does."""
+        own = seen[2] if len(seen) > 2 else None
+        user = house.context_user(state)
+        if own is None or user is None:
+            return house.updated_at(state) != seen[1]
+        return bool(user) and user != own
+
+    def _on_states(self, changes: dict[str, Any]) -> None:
+        """A light Homeframe lit changed: if a person did it, remember, so an
+        automation adjusting it afterwards cannot hide that."""
+        for lit in self._lit_rooms().values():
+            for light, seen in (lit.seen or {}).items():
+                state = changes.get(light)
+                user = house.context_user(state)
+                if (state and user and light not in lit.touched
+                        and str(state.get("state") or "").lower() == "on"
+                        and user != (seen[2] if len(seen) > 2 else None)):
+                    lit.touched.append(light)
+                    self._save_lit()
 
     async def _put_out(self, room: str, lit: Lit) -> bool:
         """Turn off what is still as Homeframe left it. False: try again."""

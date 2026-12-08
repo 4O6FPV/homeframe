@@ -494,6 +494,21 @@ describe('the waking gesture is swallowed whole', () => {
     }
   });
 
+  it('the rest of a touch gesture (touchstart, mouse compat events) never reaches the tile either', () => {
+    const tile = document.createElement('button');
+    const seen = vi.fn();
+    for (const name of ['touchstart', 'mousedown', 'mouseup']) tile.addEventListener(name, seen);
+    mount.append(tile);
+
+    host = new ScreensaverHost(mount);
+    host.enter();
+    wake(tile);
+    for (const name of ['touchstart', 'mousedown', 'mouseup']) {
+      tile.dispatchEvent(new Event(name, { bubbles: true, cancelable: true }));
+    }
+    expect(seen).not.toHaveBeenCalled();
+  });
+
   it('a key wake arms nothing — keys have no click tail', () => {
     const tile = document.createElement('button');
     const clicked = vi.fn();

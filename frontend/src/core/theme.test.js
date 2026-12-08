@@ -461,3 +461,47 @@ describe('the palette turns when the night does, not on the next hour', () => {
     vi.useRealTimers();
   });
 });
+
+describe('a device that asks for more contrast', () => {
+  function controller(more) {
+    const doc = document.implementation.createHTMLDocument('t');
+    const query = (matches) => ({ matches, addEventListener() {}, removeEventListener() {} });
+    Object.defineProperty(doc, 'defaultView', {
+      value: { matchMedia: (q) => query(q.includes('prefers-contrast') ? more : false) },
+    });
+    return { doc, ctl: new ThemeController({ document: doc, isNight: () => false }) };
+  }
+
+  it('gets the high-contrast look where no theme was chosen', () => {
+    const { doc, ctl } = controller(true);
+    ctl.start();
+    ctl.setPhases(['day', 'evening']);
+    expect(doc.documentElement.dataset.theme).toBe('high-contrast');
+    ctl.stop();
+  });
+
+  it('keeps an explicit theme, a pinned preview phase and the house switch', () => {
+    const { doc, ctl } = controller(true);
+    ctl.start();
+    ctl.setDashboardTheme('light');
+    expect(doc.documentElement.dataset.theme).toBe('light');
+    ctl.setDashboardTheme('auto');
+    ctl.setOverride('dark');
+    expect(doc.documentElement.dataset.theme).toBe('dark');
+    ctl.setOverride(null);
+    expect(doc.documentElement.dataset.theme).toBe('high-contrast');
+    ctl.setPhasePin('evening');
+    expect(doc.documentElement.dataset.theme).toBe('dark');
+    ctl.setPhasePin(null);
+    ctl.setAutoContrast(false);
+    expect(doc.documentElement.dataset.theme).toBe('light');
+    ctl.stop();
+  });
+
+  it('changes nothing for a device that did not ask', () => {
+    const { doc, ctl } = controller(false);
+    ctl.start();
+    expect(doc.documentElement.dataset.theme).toBe('light');
+    ctl.stop();
+  });
+});

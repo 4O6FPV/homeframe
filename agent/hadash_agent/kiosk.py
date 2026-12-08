@@ -889,6 +889,9 @@ class KioskController:
         results = _cdp_calls(
             ws_url,
             [
+                # A screen set to ignore touch (#222) lets this one through:
+                # the page's guard (runtime/ignore-touch.js) reads the mark.
+                ("Runtime.evaluate", {"expression": "window.__hfRemoteTap=performance.now()"}),
                 ("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": point}),
                 ("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []}),
             ],

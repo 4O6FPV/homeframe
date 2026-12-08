@@ -448,3 +448,20 @@ describe('the tier transport list (#121)', () => {
     expect(player.transports).toBeNull();
   });
 });
+
+
+describe('asking the server to warm a stream', () => {
+  it('posts the stream with the CSRF token, and a refusal is no error', async () => {
+    document.cookie = 'hadash_csrf=tok-123';
+    const calls = [];
+    globalThis.fetch = vi.fn(async (url, init) => { calls.push({ url: String(url), init }); return { ok: calls.length === 1 }; });
+    const { warmStream } = await import('./player.js');
+    await expect(warmStream('door_sub')).resolves.toBe(true);
+    expect(calls[0].url).toContain('/api/frigate/warm');
+    expect(JSON.parse(calls[0].init.body)).toEqual({ stream: 'door_sub' });
+    expect(calls[0].init.headers['X-CSRF-Token']).toBe('tok-123');
+    await expect(warmStream('door_sub')).resolves.toBe(false);
+    globalThis.fetch = vi.fn(async () => { throw new Error('offline'); });
+    await expect(warmStream('door_sub')).resolves.toBe(false);
+  });
+});

@@ -1,0 +1,105 @@
+/*
+ * The generic detail screen's attribute list and history graph (src/detail/entity.js, history.js).
+ *
+ * Not in the start-up stylesheet: fetched with that screen's code
+ * (src/detail/entity.js `styles`), in idle time after the board's first paint
+ * (issue 201). It is linked after runtime.css, so at equal specificity a rule
+ * here wins over every rule there. Only rules whose subject is one of this
+ * screen's own elements live here; what it shares with other screens (the
+ * buttons, the controls, the frame) stays in chrome/overlays.css.
+ */
+
+/* `.hd-select` is styled with the other inputs, further down. */
+
+.hd-attrs { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 4px 12px; margin: 0; }
+.hd-attrs__key { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+.hd-attrs__value { margin: 0; word-break: break-word; }
+
+.hd-history__wrap { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-history { width: 100%; height: calc(96px * var(--hd-scale)); display: block; }
+.hd-history__line { stroke: var(--hd-accent); stroke-width: 2; }
+.hd-history__area { fill: var(--hd-accent-soft); }
+.hd-history__band--active { fill: var(--tile-hue, var(--hd-accent)); }
+.hd-history__band--inactive { fill: var(--hd-surface-2); }
+.hd-history__band--unavailable { fill: var(--hd-border); }
+/* The plot holds the drawing and the words over it. */
+.hd-history__plot { position: relative; }
+/* State words on the bands: HTML over the stretched SVG, each clipped to its
+   own band. On an active band the ink is the accent-ink rule — the same pair
+   the dock play holds, because the band is a solid fill of the domain hue;
+   on an inactive one, the dim ink. */
+.hd-history__labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.hd-history__label {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 calc(10px * var(--hd-scale));
+  font-size: var(--hd-font-sm);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--hd-text-dim);
+}
+.hd-history__word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* On a solid band the word sits in a small pill of the page's own ground, so
+   it reads in the theme's text ink whatever the hue — the accent-ink rule
+   measures 3.3:1 on the light theme's alert and cover fills. */
+.hd-history__label--active { color: var(--hd-text); padding: 0 calc(6px * var(--hd-scale)); }
+.hd-history__label--active .hd-history__word {
+  padding: calc(2px * var(--hd-scale)) calc(8px * var(--hd-scale));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--hd-bg) 74%, transparent);
+}
+.hd-history__label--unavailable { font-style: italic; }
+/* The line's scale: top and bottom values at the plot's left edge. */
+.hd-history__scale {
+  position: absolute;
+  inset-block: 0; inset-inline: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(2px * var(--hd-scale)) 0;
+  font-size: var(--hd-font-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--hd-text-dim);
+  pointer-events: none;
+}
+/* Time ticks along the foot, ends and evenly between. */
+.hd-history__axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--hd-font-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--hd-text-dim);
+}
+/* The legend keys the bands too thin to carry their word. */
+.hd-history__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(6px * var(--hd-scale)) calc(16px * var(--hd-scale));
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+}
+.hd-history__key { display: inline-flex; align-items: center; gap: calc(6px * var(--hd-scale)); }
+.hd-history__swatch {
+  width: calc(12px * var(--hd-scale));
+  height: calc(12px * var(--hd-scale));
+  border-radius: var(--hd-win-r-3px);
+  flex: none;
+  background: var(--hd-surface-2);
+  box-shadow: inset 0 0 0 1px var(--hd-border);
+}
+.hd-history__swatch--active { background: var(--tile-hue, var(--hd-accent)); box-shadow: none; }
+.hd-history__swatch--unavailable { background: var(--hd-border); }

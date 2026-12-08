@@ -48,8 +48,11 @@ import { busyUntil, lazyPart } from '../../core/lazy.js';
  * ahead in idle time after the first paint, so a press finds it in memory and
  * everything below runs exactly as it did; a prepare that beats it waits for
  * it before its first chunk, and an open that beats it opens once it is in.
+ * The screen's styles come with it, not in the start-up sheet (issue 201).
  */
-export const musicModeScreen = lazyPart('music mode', () => import('./view.js'));
+export const musicModeScreen = lazyPart('music mode', () => import('./view.js')
+  // Its stylesheet with it (view.css): in before the first build.
+  .then(async (module) => { await module.styles(); return module; }));
 
 /** A screen built ahead and not shown is kept out of the document this long. */
 export const KEEP_MS = 4000;

@@ -15,7 +15,8 @@
  *   every other screen stops ringing and says who has it); the camera stays
  *   here until Done. **Dismiss** stops it in this room.
  *
- * Nothing here is `live` in the intercom's sense: no microphone opens.
+ * Nothing here is `live` in the intercom's sense: no microphone opens, unless
+ * somebody presses Talk (runtime/camera-talk.js), for a camera that takes sound.
  *
  * On demand with the intercom's part (intercom-boot.js): not in the start-up
  * bundle, and neither are its words (doorbell-words.js) or its styles.
@@ -27,6 +28,7 @@ import { isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
 import { cameraSheet } from '../pages/window-sheets.js';
 import cameraWidget from '../widgets/camera.js';
+import { cameraPlayer } from '../widgets/camera/stream.js';
 import { doorbellWords } from './doorbell-words.js';
 
 /** The door's camera stays up this long on the screen that answered. */
@@ -61,15 +63,20 @@ export function doorLine(call) {
   if (call.reason === 'answered_elsewhere') {
     return call.door?.by ? t('doorbell.ended.elsewhere', { name: isolate(call.door.by) }) : t('intercom.ended.elsewhere');
   }
-  if (call.reason === 'no_answer') return t('doorbell.ended.missed', { place: placeOf(call) });
+  // A test ring nobody took is not a missed doorbell: the card just goes.
+  if (call.reason === 'no_answer') return call.door?.test ? '' : t('doorbell.ended.missed', { place: placeOf(call) });
   return '';
 }
 
-/** The line under it: that this screen has the door, or a package Frigate sees. Pure. */
+/** The line under it: that this is a test, that this screen has the door, or a package Frigate sees. Pure. */
 export function doorNote(call) {
-  if (isWatching(call)) return t('doorbell.answered');
-  return call?.door?.who?.package ? t('doorbell.who.package') : '';
+  const test = call?.door?.test ? t('doorbell.test') : '';
+  if (isWatching(call)) return [test, t('doorbell.answered')].filter(Boolean).join(' · ');
+  return [test, call?.door?.who?.package ? t('doorbell.who.package') : ''].filter(Boolean).join(' · ');
 }
+
+/** The chime's turn: once for the ring, and once more for each press while it rings. Silent for a silent test. Pure. */
+export const dingKey = (call) => (call?.door?.silent ? null : `${call.id}:${call.door?.rings ?? 1}`);
 
 let styles = false;
 function linkStyles(doc) {
@@ -99,9 +106,9 @@ export function createDoorbell({ root, line, rt = null, renderCamera = null, rep
   let camera = null; // { name, built }
   let asked = false;
 
-  function liveLayer(name) {
+  function liveLayer(name, poster = '') {
     const instance = { id: 'doorbell-camera', type: 'camera',
-      config: { camera: name, live: true, show_events: false, expand_on_tap: false, live_min_width: 0 } };
+      config: { camera: name, live: true, show_events: false, expand_on_tap: false, live_min_width: 0, ...(poster ? { poster } : {}) } };
     const node = cameraWidget.render(rt.renderer.makeContext(instance, cameraWidget, rt.connection?.states ?? {}));
     node.dataset.camera = name;
     return node;
@@ -124,9 +131,12 @@ export function createDoorbell({ root, line, rt = null, renderCamera = null, rep
     }
     if (camera?.name === name) return;
     dropCamera();
+    // The player's code, if the idle fetch has not brought it yet: in memory
+    // before the layer below asks for it (issue 135). A failed fetch is the tile's to meet.
+    if (!cameraPlayer.loaded) cameraPlayer.load().catch(() => {});
     let built;
     try {
-      built = cameraSheet({ frigate: rt?.frigate ?? null }, name, [], can);
+      built = cameraSheet({ frigate: rt?.frigate ?? null }, name, [], can, null, { talk: true });
     } catch (error) {
       // The words still ring: a camera that cannot be drawn is not a missed visitor.
       console.error('homeframe: the doorbell camera could not be shown', error);

@@ -5,7 +5,9 @@ shows each one with `label` and `hint`, and an action names the one scope it
 needs (automation/core.py). `default` is whether a new key has it ticked:
 `delete` never is, so nothing an assistant or a script can do to the
 household's own things (a board, a countdown) is possible unless somebody
-chose that for this key.
+chose that for this key. `boards` never is either: it lets a key propose a
+change to a board (automation/board_drafts.py), which a person then publishes
+or discards; no scope lets a key publish.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ LISTS = "lists"
 TV = "tv"
 MEDIA = "media"
 DELETE = "delete"
+BOARDS = "boards"
 # An alert's buttons that call a Home Assistant service: Home Assistant's own
 # integration only. Never offered for an API key (its automations are the
 # house's own configuration; a script's buttons are not).
@@ -45,6 +48,9 @@ SCOPES: tuple[Scope, ...] = (
     Scope(MEDIA, "Media requests",
           "Ask Seerr (Overseerr or Jellyseerr) for movies and shows: starts downloads.",
           False),
+    Scope(BOARDS, "Propose board changes",
+          "Read what a board's tiles could be, and propose adding, moving, resizing or "
+          "removing tiles. Nothing changes on a screen until a person publishes it.", False),
     Scope(DELETE, "Delete",
           "Delete boards (kept in Activity for 30 days) and countdowns. "
           "Only for a key you trust with that.", False),

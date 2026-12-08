@@ -106,3 +106,11 @@ def test_the_house_has_no_sleep_entity_until_one_is_chosen(admin_client: AdminCl
     assert bad.status_code == 422
     cleared = admin_client.put("/api/appearance", json={**again, "sleep_entity": ""})
     assert cleared.json()["sleep_entity"] is None
+
+
+def test_high_contrast_follows_the_device_unless_turned_off(admin_client: AdminClient) -> None:
+    current = admin_client.get("/api/appearance").json()
+    assert current["auto_high_contrast"] is True
+    saved = admin_client.put("/api/appearance", json={**current, "auto_high_contrast": False})
+    assert saved.status_code == 200, saved.text
+    assert admin_client.get("/api/appearance").json()["auto_high_contrast"] is False

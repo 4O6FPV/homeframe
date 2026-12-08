@@ -142,6 +142,9 @@ export class ThemeController {
     /** An admin preview's pinned phase; never set on a token-authenticated load. */
     this._phasePin = null;
     this._override = null;
+    /** The house's "high contrast when the device asks" setting; on unless turned off. */
+    this._autoContrast = true;
+    this._contrast = null;
     this._timer = null;
     this._media = null;
     this._applied = null;
@@ -159,10 +162,12 @@ export class ThemeController {
   }
 
   start() {
-    if (this._media === null && typeof this._doc?.defaultView?.matchMedia === 'function') {
-      this._media = this._doc.defaultView.matchMedia('(prefers-color-scheme: dark)');
+    const win = this._doc?.defaultView;
+    if (this._media === null && typeof win?.matchMedia === 'function') {
+      this._media = win.matchMedia('(prefers-color-scheme: dark)');
+      this._contrast = win.matchMedia('(prefers-contrast: more)');
       this._onMedia = () => this.refresh();
-      this._media.addEventListener?.('change', this._onMedia);
+      for (const query of [this._media, this._contrast]) query.addEventListener?.('change', this._onMedia);
     }
     this.refresh();
     this._schedule();
@@ -174,10 +179,20 @@ export class ThemeController {
       clearTimeout(this._timer);
       this._timer = null;
     }
-    if (this._media && this._onMedia) {
-      this._media.removeEventListener?.('change', this._onMedia);
+    for (const query of [this._media, this._contrast]) {
+      if (query && this._onMedia) query.removeEventListener?.('change', this._onMedia);
     }
-    this._media = null;
+    this._media = this._contrast = null;
+  }
+
+  /**
+   * The house's "use the high-contrast look when the device asks for more
+   * contrast" setting (Appearance.auto_high_contrast). On unless it is `false`.
+   * Only ever fills in for `auto`: any theme somebody chose still wins.
+   */
+  setAutoContrast(enabled) {
+    this._autoContrast = enabled !== false;
+    this.refresh();
   }
 
   /** Called when a dashboard is mounted — its `theme` is the per-room setting. */
@@ -273,9 +288,14 @@ export class ThemeController {
   }
 
   refresh() {
+    // A device that asks for more contrast gets the high-contrast look where
+    // nothing was chosen (`auto`, no pinned preview phase). An explicit theme
+    // is not `auto`, so it always wins.
+    const wantsMore = this._autoContrast && this.name === 'auto'
+      && !this._phasePin && this._contrast?.matches;
     // Where a board has said which phases it uses, the phase decides the palette
     // — otherwise `auto` could resolve to dark on a board that only allows day.
-    const phase = this._phasePin ?? (this._dashboardTheme === 'auto' && !this._override && this._phases
+    const phase = wantsMore ? null : this._phasePin ?? (this._dashboardTheme === 'auto' && !this._override && this._phases
       ? resolvePhase(this._phases, {
           now: this._clock(),
           isNight: this._isNight,
@@ -283,7 +303,9 @@ export class ThemeController {
           ambientDark: this._ambientDark,
         })
       : null);
-    const palette = phase
+    const palette = wantsMore
+      ? 'high-contrast'
+      : phase
       ? paletteForPhase(phase)
       : resolveTheme(this.name, {
           now: this._clock(),

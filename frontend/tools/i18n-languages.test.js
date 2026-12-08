@@ -8,7 +8,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { build, catalogFiles, I18N, languagesPlugin, serialize, VIRTUAL_ID } from './i18n-languages.js';
+import {
+  androidNames, build, catalogFiles, COVERAGE_VIRTUAL_ID, coverage, coverageData, describe as describeCoverage, einkWords, I18N,
+  languagesPlugin, MIN_SCREENS, problems, serialize, share, VIRTUAL_ID,
+} from './i18n-languages.js';
 import { directionOf, LANGUAGES } from '../src/core/i18n.js';
 
 const made = [];
@@ -107,5 +110,88 @@ describe('the languages core/i18n.js lists', () => {
 
   it('list US English first, whole', () => {
     expect(LANGUAGES[0]).toMatchObject({ tag: 'en-US', dir: 'ltr', screens: 1, admin: 1 });
+  });
+});
+
+describe('translation coverage per language and surface', () => {
+  /** A repository with the apps' resources and the e-ink words. */
+  function repo() {
+    const root = mkdtempSync(join(tmpdir(), 'hf-repo-'));
+    made.push(root);
+    const res = (module, folder, xml) => {
+      const dir = join(root, 'tv-app', module, 'src', 'main', 'res', folder);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'strings.xml'), xml);
+    };
+    res('app', 'values', '<resources><string name="a">A</string><string name="b">B</string><string name="skip" translatable="false">x</string></resources>');
+    res('app', 'values-ar', '<resources><string name="a">أ</string></resources>');
+    res('tablet', 'values', '<resources><string name="a">A</string><plurals name="n"><item quantity="one">1</item></plurals></resources>');
+    const eink = join(root, 'backend', 'homeframe', 'eink');
+    mkdirSync(eink, { recursive: true });
+    writeFileSync(join(eink, 'words.py'), [
+      'WORDS: dict[str, dict[str, str]] = {', '    "en": {', '        "home": "Home",', '        "today": "Today",', '    },',
+      '    "ar": {', '        "home": "المنزل",', '    },', '}', '',
+    ].join('\n'));
+    return root;
+  }
+
+  it('counts every surface, with the screens as every file beside screens.json but the demo', () => {
+    const dir = catalogs({
+      en: { screens: { 'window.a': 'A', 'window.b': 'B' }, calendar: { c: 'C' }, doorbell: { d: 'D' }, demo: { 'demo.x': 'X' }, admin: { 'admin.x.y': 'Y' } },
+      ar: { screens: { 'window.a': 'أ' }, calendar: { c: 'ج' }, admin: { 'admin.x.y': 'ي' } },
+    });
+    const report = coverage(dir, repo());
+    expect(report.languages['en-GB']).toMatchObject({ derived: true, screens: { have: 4, total: 4 }, tv: { have: 2, total: 2 } });
+    const ar = report.languages.ar;
+    expect(ar.screens).toMatchObject({ have: 2, total: 4, missing: { window: 1, doorbell: 1 } });
+    expect(ar.admin).toMatchObject({ have: 1, total: 1 });
+    expect(ar.tv).toMatchObject({ have: 1, total: 2 });
+    expect(ar.tablet).toMatchObject({ have: 0, total: 2 });
+    expect(ar.eink).toMatchObject({ have: 1, total: 2, missing: { eink: 1 } });
+    expect(coverageData(report).languages.ar).toEqual({ screens: 0.5, admin: 1, tv: 0.5, tablet: 0, eink: 0.5 });
+    expect(describeCoverage(report)).toContain('50%');
+  });
+
+  it('says a surface it cannot see as not measured', () => {
+    const dir = catalogs({ en: { screens: { a: 'A' }, admin: {} }, de: { screens: { a: 'A' } } });
+    const report = coverage(dir, join(tmpdir(), 'hf-no-such-repo'));
+    expect(report.languages.de.tv).toBeNull();
+    expect(report.languages.de.eink).toBeNull();
+    expect(coverageData(report).languages.de.tv).toBeNull();
+    expect(share(report.languages.de.tv)).toBeNull();
+    expect(describeCoverage(report)).toContain('n/a');
+  });
+
+  it('reads Android names and the e-ink table', () => {
+    expect(androidNames('<string name="a">x</string><string name="b" translatable="false">y</string><plurals name="p"/><string-array name="s">')).toEqual(['a', 'p', 's']);
+    expect(einkWords('X = 1\nWORDS: dict = {\n    "en": {\n        "a": "A",\n        "b-c": "B",\n    },\n    "pt-BR": {\n        "a": "x",\n    },\n}\nOTHER = {\n    "zz": {\n        "q": 1,\n')).toEqual({ en: ['a', 'b-c'], 'pt-BR': ['a'] });
+  });
+
+  it('names the groups of the missing words when a listed language falls under the minimum', () => {
+    const english = {};
+    for (let i = 0; i < 10; i += 1) english[`home.${i}`] = 'x';
+    for (let i = 0; i < 10; i += 1) english[`menu.${i}`] = 'x';
+    const dir = catalogs({ en: { screens: english, admin: {} }, de: { screens: { 'home.0': 'x', 'home.1': 'x', 'home.2': 'x' } } });
+    const found = problems(coverage(dir, repo()));
+    expect(found).toHaveLength(1);
+    expect(found[0]).toMatch(/^de: the screens' words are 15% translated \(3 of 20\)/);
+    expect(found[0]).toContain('menu (10), home (7)');
+    expect(problems(coverage(catalogs({ en: { screens: { a: 'A' }, admin: {} } }), repo()))).toEqual([]);
+  });
+
+  it('holds every language listed today to the minimum', () => {
+    expect(problems(coverage())).toEqual([]);
+    expect(MIN_SCREENS).toBeGreaterThan(0.5);
+  });
+
+  it('serves the coverage as a module of its own through the plugin', () => {
+    const dir = catalogs({ en: { screens: { a: 'A' }, admin: { x: 'X' } }, de: { admin: { x: 'X' } } });
+    const plugin = languagesPlugin({ dir });
+    const resolved = plugin.resolveId(COVERAGE_VIRTUAL_ID);
+    expect(resolved).toBeTruthy();
+    expect(resolved).not.toBe(plugin.resolveId(VIRTUAL_ID));
+    const data = JSON.parse(plugin.load.call({}, resolved).replace(/^export default /, '').replace(/;\s*$/, ''));
+    expect(data.minScreens).toBe(MIN_SCREENS);
+    expect(data.languages.de).toMatchObject({ screens: 0, admin: 1 });
   });
 });

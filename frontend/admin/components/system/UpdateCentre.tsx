@@ -17,6 +17,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, type DeviceApp, type ServerUpdateState, type UpdateCentre as Centre, type UpdatePolicy } from '../../api';
 import { t, formatLocale } from '../../../src/core/i18n.js';
 import { isolate } from '../../../src/core/format.js';
+import { scrollBehavior } from '../../../src/core/motion.js';
 import { useAction } from '../action';
 import { HelpLink } from '../help/HelpSheet';
 import { Section } from '../Shell';
@@ -292,7 +293,7 @@ function DevicesUpdates({ data }: { data: Centre }) {
           : t('admin.updates.screens.none')}{' '}
         {data.screens.total ? (
           // The admin's address is its hash route: scroll, never navigate.
-          <button type="button" className="hda-link inline-flex min-h-11 items-center" onClick={() => document.getElementById('screen-software')?.scrollIntoView({ behavior: 'smooth' })}>
+          <button type="button" className="hda-link inline-flex min-h-11 items-center" onClick={() => document.getElementById('screen-software')?.scrollIntoView({ behavior: scrollBehavior() })}>
             {t('admin.updates.screens.see')}
           </button>
         ) : null}

@@ -1865,6 +1865,50 @@ describe('the warm poster cache is scoped to the session', () => {
   });
 });
 
+describe('a tile in a sheet that already draws its picture (issue 135)', () => {
+  it('takes the sheet\'s poster as its own and asks the server for no second one', async () => {
+    installImageStub();
+    const ctx = makeCtx({
+      config: { camera: 'poster_cam', live: true, live_min_width: 0, poster: '/api/frigate/snapshot/poster_cam' },
+    });
+    const { root, still } = render(ctx);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(still.getAttribute('src')).toBe('/api/frigate/snapshot/poster_cam');
+    // No detached image was started for another copy of the same picture.
+    expect(preloaded.filter((image) => image.src.includes('poster_cam'))).toHaveLength(0);
+    root._destroy();
+  });
+
+  it('a sheet\'s layer has the server start the camera\'s stream as soon as it knows its name', async () => {
+    installImageStub();
+    const { cameraPlayer } = await import('./camera/stream.js');
+    await cameraPlayer.load();
+    const fetched = vi.fn(() => Promise.resolve({ ok: true }));
+    vi.stubGlobal('fetch', fetched);
+    const warmed = () => fetched.mock.calls.filter(([url]) => String(url).includes('/api/frigate/warm'));
+    const ctx = makeCtx({ config: { camera: CAMERA, live: false, warm: true } });
+    const { root } = render(ctx);
+    expect(warmed()).toHaveLength(0); // not before the camera resolves
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warmed()).toHaveLength(1);
+    expect(JSON.parse(warmed()[0][1].body)).toEqual({ stream: 'front_sub' });
+    root._destroy();
+    // A tile on a board does not.
+    fetched.mockClear();
+    const board = render(makeCtx());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(warmed()).toHaveLength(0);
+    board.root._destroy();
+    vi.unstubAllGlobals();
+  });
+
+  it('without one, shows nothing until its own first still, as before', () => {
+    installImageStub();
+    const { still } = render();
+    expect(still.getAttribute('src')).toBeNull();
+  });
+});
+
 describe('re-entering a page', () => {
   it('does not re-download a still it fetched seconds ago', async () => {
     // MEASURED on the kitchen: twelve tab taps fetched one camera's still

@@ -101,40 +101,37 @@ body {
     animation-duration: 120ms !important;
     animation-iteration-count: 1 !important;
   }
+  /* Nothing slides, rises or scales in or out: dialogs, the palette, the
+     phone menu and the sheet appear with a short fade. */
+  .hda-dialog, .hda-palette, .hda-more, .hda-sheet, .hda-toast__body { animation-name: hda-fade-in !important; }
+}
+@keyframes hda-fade-in { from { opacity: 0; } }
+
+/* --- more contrast, when the device asks ------------------------------------ */
+/* Stronger rules, full-strength secondary text and a heavier ring, from the
+   existing tokens: everything that paints with them follows. */
+@media (prefers-contrast: more) {
+  :root {
+    --color-rule: color-mix(in srgb, var(--color-ink) 70%, var(--color-paper));
+    --color-ink-2: var(--color-ink);
+    --color-focus: var(--color-ink);
+    --ring: 0 0 0 3px var(--color-focus);
+    --ring-offset: 0 0 0 2px var(--color-paper), 0 0 0 5px var(--color-focus);
+  }
+  :where(.hda-shell, .hda-dialog__scrim, .hda-palette__scrim) :focus-visible { outline-width: 3px; }
 }
 
-/* --- utilities the markup leans on ------------------------------------------- */
-.hda-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+/* --- Windows High Contrast and other forced-colors modes ---------------------- */
+/* Box-shadow rings and tinted fills vanish when the system picks the colors, so
+   focus, borders, the selected state and the switch use outlines, borders and
+   system colors. */
+@media (forced-colors: active) {
+  :where(.hda-shell, .hda-dialog__scrim, .hda-palette__scrim) :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; box-shadow: none; }
+  .hda-btn, .hda-segmented, .hda-chip, .hda-dialog, .hda-palette, .hda-more, .hda-sheet, .hda-toast__body { border: 1px solid CanvasText; }
+  .hda-btn--primary, .hda-segmented > [aria-pressed='true'], .hda-segmented > [aria-checked='true'], .hda-segmented > .is-on, .hda-palette__item[aria-selected='true'] { background: Highlight; color: HighlightText; forced-color-adjust: none; }
+  [aria-current='page'] { outline: 2px solid Highlight; }
+  .hda-switch::before { border: 1px solid CanvasText; background: Canvas; forced-color-adjust: none; }
+  .hda-switch::after { background: CanvasText; box-shadow: none; forced-color-adjust: none; }
+  .hda-switch[aria-checked='true']::before { background: Highlight; }
+  .hda-switch[aria-checked='true']::after { background: HighlightText; }
 }
-.hda-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.hda-grow { flex: 1 1 auto; min-width: 0; }
-.hda-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); min-width: 0; }
-.hda-stack--tight { gap: var(--space-xs); }
-.hda-stack--loose { gap: var(--space-lg); }
-
-[hidden] { display: none !important; }
-
-/* A slider's drawn track stays thin; its hit area is a finger's height. */
-input[type='range'] { min-height: 32px; }
-
-/* A sign that points back or forward (an arrow, a disclosure chevron, undo)
-   points the way the page reads: right to left it is drawn mirrored. Media
-   keys, clocks, ticks and the search glass stay as they are. */
-.hda-flip-rtl { display: inline-block; }
-[dir='rtl'] .hda-flip-rtl { transform: scaleX(-1); }

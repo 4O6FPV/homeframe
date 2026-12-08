@@ -17,5 +17,17 @@
   "admin.language.distance": "Distance",
   "admin.language.miles": "Miles",
   "admin.language.km": "Kilometers",
-  "admin.language.clock_auto": "As the language writes it"
+  "admin.language.clock_auto": "As the language writes it",
+  "admin.language.coverage_title": "Translation coverage",
+  "admin.language.coverage_hint": "How much of Homeframe’s words each language has, by where they are shown. What is not translated is said in English.",
+  "admin.language.coverage_loading": "Counting the translations…",
+  "admin.language.coverage_failed": "Could not load the translation coverage.",
+  "admin.language.coverage_language": "Language",
+  "admin.language.coverage_screens": "Screens",
+  "admin.language.coverage_admin": "Admin",
+  "admin.language.coverage_tv": "TV app",
+  "admin.language.coverage_tablet": "Tablet app",
+  "admin.language.coverage_eink": "E-ink",
+  "admin.language.coverage_share": "{share, number, percent}",
+  "admin.language.coverage_none": "Not measured"
 }

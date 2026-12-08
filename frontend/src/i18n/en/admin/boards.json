@@ -2,5 +2,6 @@
   "admin.boards.published": "Published",
   "admin.boards.publishedVersion": "Published v{version}",
   "admin.boards.phoneOf": "{name}'s phone",
-  "admin.boards.showingNow": "Showing {name} right now"
+  "admin.boards.showingNow": "Showing {name} right now",
+  "admin.boards.proposal": "Assistant’s changes to review"
 }

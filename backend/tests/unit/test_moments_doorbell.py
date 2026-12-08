@@ -195,16 +195,25 @@ class Calls:
         self.cancelled: list[str] = []
         self.who: list[tuple[str, dict]] = []
         self.open = True
+        self.chimed: list[str] = []
 
     def door_end(self, entity_id, place):
         return SimpleNamespace(key=f"doorbell:{entity_id}", name=place)
 
-    def ring_door(self, door, *, place, camera="", on_end=None):
-        self.doors.append({"door": door.key, "place": place, "camera": camera, "on_end": on_end})
+    def ring_door(self, door, *, place, camera="", on_end=None, **flags):
+        self.doors.append({"door": door.key, "place": place, "camera": camera, "on_end": on_end,
+                           **flags})
         if not self.rung:
             return None
         return SimpleNamespace(id="call-1", ringing={key: SimpleNamespace(key=key)
                                                      for key in self.rung})
+
+    def rechime(self, call_id):
+        self.chimed.append(call_id)
+        return True
+
+    def ringing_names(self, call_id):
+        return [key.removeprefix("panel:") for key in self.rung]
 
     def person_of(self, end):
         return "person.kit" if end.key == "user:kit" else None
@@ -279,6 +288,63 @@ def test_a_press_rings_the_screens_as_a_call_and_opens_the_tvs_camera(monkeypatc
     assert tvs == ["living"]
     assert chip["data"]["pip"] is True and chip["data"]["camera"] == "front_door"
     assert chip["data"]["title"] == "Someone is at the front door"
+
+
+def test_pressing_again_while_it_rings_chimes_again(monkeypatch) -> None:
+    moment, ctx = moment_with(monkeypatch)
+
+    async def run() -> None:
+        assert moment.press(BELL)
+        await asyncio.sleep(0.01)
+        assert not moment.press(BELL)
+
+    asyncio.run(run())
+    assert len(ctx.calls.doors) == 1 and ctx.calls.chimed == ["call-1"]
+
+
+def test_somebody_taking_the_door_clears_the_message_to_those_out(monkeypatch) -> None:
+    from homeframe.messages import service as service_mod
+
+    sent: list[str] = []
+    cleared: list[str] = []
+
+    class Service:
+        def send(self, **kwargs):
+            sent.append(kwargs["person"])
+            return SimpleNamespace(id=f"m-{kwargs['person']}")
+
+        def cancel(self, message_id):
+            cleared.append(message_id)
+
+    monkeypatch.setattr(service_mod, "messages_of", lambda _ctx: Service())
+    people = [PersonView("person.sam", "Sam", False, True)]
+    moment, ctx = moment_with(monkeypatch, gathered=([], people))
+    moment.ring(BELL)
+    assert sent == ["person.sam"]
+    on_end = ctx.calls.doors[0]["on_end"]
+    on_end(SimpleNamespace(reason="no_answer"))
+    assert cleared == []
+    on_end(SimpleNamespace(reason="answered"))
+    assert cleared == ["m-person.sam"]
+    on_end(SimpleNamespace(reason="answered"))
+    assert cleared == ["m-person.sam"]
+
+
+def test_a_test_ring_is_marked_and_tells_no_phone_and_no_tv_unless_asked(monkeypatch) -> None:
+    people = [PersonView("person.sam", "Sam", False, True)]
+    moment, ctx = moment_with(monkeypatch, gathered=([TvView("living", "living_room")], people))
+    told: list = []
+    monkeypatch.setattr(moment, "_phones", lambda bell, decided, title: told.append(decided.phones))
+    monkeypatch.setattr(moment, "found", lambda: [])
+    result = moment.test_ring(silent=True, screen="kitchen-wall")
+    # No doorbell and no camera found: the words alone.
+    assert result == {"rang": 1, "screens": ["kitchen-wall"], "camera": None, "place": "the door"}
+    [door] = ctx.calls.doors
+    assert (door["test"], door["silent"], door["only"]) == (True, True, "kitchen-wall")
+    assert ctx.house.tv == [] and told == [()]
+    moment.test_ring(tvs=True)
+    [(chip, tvs)] = ctx.house.tv
+    assert tvs == ["living"] and chip["data"]["title"].startswith("Test: ")
 
 
 def test_the_phone_of_someone_out_is_told_unless_it_is_ringing(monkeypatch) -> None:
@@ -446,3 +512,36 @@ def test_a_change_in_the_state_stream_is_a_press(monkeypatch) -> None:
     moment._on_change({BELL.entity_id: {"state": "2026-12-04T10:05:00"}})  # noqa: SLF001
     moment._on_change({"light.hall": {"state": "on"}})  # noqa: SLF001
     assert pressed_now == [BELL]
+
+
+def test_a_ring_has_the_door_cameras_stream_warmed_unless_that_is_off(monkeypatch) -> None:
+    from homeframe.frigate.config import Camera, CameraStream
+    from homeframe.moments import settings as moment_settings
+
+    class Warm:
+        def __init__(self) -> None:
+            self.warmed: list[str] = []
+
+        def cached_cameras(self):
+            return [Camera("front_door", True, [CameraStream("Sub", "front_door_sub")])]
+
+        def warm(self, stream):
+            self.warmed.append(stream)
+            return True
+
+    frigate = Warm()
+    moment, _ctx = moment_with(monkeypatch, frigate=frigate)
+    moment.ring(BELL)
+    assert frigate.warmed == ["front_door_sub"]
+
+    off = Warm()
+    moment, _ctx = moment_with(monkeypatch, frigate=off,
+                               settings=moment_settings.MomentSettings(doorbell_warm=False))
+    moment.ring(BELL)
+    assert off.warmed == []
+
+    # Nobody rang (a quiet house): nothing is warmed for nobody.
+    quiet = Warm()
+    moment, _ctx = moment_with(monkeypatch, frigate=quiet, calls=Calls(rung=()))
+    moment.ring(BELL)
+    assert quiet.warmed == []

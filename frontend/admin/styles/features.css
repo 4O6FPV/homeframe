@@ -206,7 +206,6 @@
 @media (max-width: 720px) {
   .hda-sheet { width: 100%; border-inline-start: 0; padding: var(--space-md); }
 }
-@media (prefers-reduced-motion: reduce) { .hda-sheet { animation: none; } }
 
 /* --- Settings → Connections, by dependency ------------------------------------------ */
 .hda-deps { list-style: none; margin: 0; padding: 0; display: grid; }

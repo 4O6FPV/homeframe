@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
-import { intercomSheet, missedLine } from '../pages/window-intercom.js';
-import { doorLine, doorNote } from './doorbell.js';
+import { eventAt, intercomSheet, missedLine } from '../pages/window-intercom.js';
+import { dingKey, doorLine, doorNote } from './doorbell.js';
 import { createIntercom } from './intercom.js';
 
 /* The doorbell is a call from the door (#135, backend intercom/calls.py
@@ -82,6 +82,16 @@ describe('the doorbell rings on the glass', () => {
     expect(doorLine({ ...ring(), mode: 'live' })).toBe('');
   });
 
+  it('marks a test ring, and chimes once per press unless it is a silent test', () => {
+    expect(doorNote(withDoor({ test: true }))).toBe('Test ring');
+    expect(doorNote(withDoor({ test: true, who: { names: [], person: false, package: true } }))).toBe('Test ring · A package is at the door');
+    // A test nobody took is not a missed doorbell.
+    expect(doorLine(withDoor({ test: true }, { state: 'ended', reason: 'no_answer' }))).toBe('');
+    expect(dingKey(ring())).toBe('d1:1');
+    expect(dingKey(withDoor({ rings: 2 }))).toBe('d1:2');
+    expect(dingKey(withDoor({ test: true, silent: true }))).toBeNull();
+  });
+
   it('rings as a card with the camera at once, one ding-dong, and who is there as Frigate learns it', () => {
     const { win, notes } = countingAudio();
     mount({ win });
@@ -103,6 +113,16 @@ describe('the doorbell rings on the glass', () => {
     expect(ui.root.querySelector('.hd-intercom__door-who').textContent).toBe('A package is at the door');
     expect(cameras).toHaveLength(1);
     expect(notes).toHaveLength(2);
+    // The button pressed again while it rings: the chime again, once; a silent test is mute.
+    setIntercomCall(withDoor({ rings: 2 }));
+    expect(notes).toHaveLength(4);
+    setIntercomCall(withDoor({ rings: 2 }));
+    expect(notes).toHaveLength(4);
+    setIntercomCall(withDoor({ rings: 3, silent: true }));
+    expect(notes).toHaveLength(4);
+    expect(strip(ui.root.textContent)).not.toContain('Test ring');
+    setIntercomCall(withDoor({ rings: 3, test: true }));
+    expect(strip(ui.root.textContent)).toContain('Test ring');
   });
 
   it("I'll get it takes the door: the camera stays here until Done", async () => {
@@ -221,6 +241,48 @@ describe('a missed doorbell in the Intercom sheet', () => {
   it('is said as the doorbell, with the time', () => {
     expect(strip(missedLine({ from: door, why: 'no_answer', at_ms: at }))).toMatch(/^Doorbell at the front door · .*7.42[^·]*$/);
     expect(strip(missedLine({ from: door, why: 'quiet', at_ms: at }))).toMatch(/^Doorbell at the front door · .* · during quiet hours$/);
+  });
+
+  it('picks the Frigate event of that moment, a person first, and none when there is none', () => {
+    const s = (n) => (at + n * 1000) / 1000;
+    const events = [
+      { id: 'old', label: 'person', start_time: s(-3600), end_time: s(-3500), has_snapshot: true },
+      { id: 'car', label: 'car', start_time: s(-5), end_time: s(20), has_snapshot: true },
+      { id: 'sam', label: 'person', start_time: s(-10), end_time: null, has_snapshot: true },
+      { id: 'blank', label: 'person', start_time: s(0), end_time: s(5), has_snapshot: false },
+    ];
+    expect(eventAt(events, at).id).toBe('sam');
+    expect(eventAt(events.slice(0, 1), at)).toBeNull();
+    expect(eventAt([], at)).toBeNull();
+  });
+
+  it('a missed ring with a camera opens the picture of that moment, else a plain line', async () => {
+    const frigate = {
+      getEvents: vi.fn().mockResolvedValue([{ id: 'e1', label: 'person', start_time: at / 1000, end_time: null, has_snapshot: true }]),
+      eventSnapshotUrl: (id) => `/snap/${id}`,
+    };
+    const api = {
+      intercom: vi.fn().mockResolvedValue({
+        can_call: false, calls: [], rooms: [],
+        missed: [{ id: 'm1', from: door, target: door.id, why: 'no_answer', at_ms: at, camera: 'front_door' }],
+      }),
+      intercomMissedSeen: vi.fn(),
+    };
+    const sheet = intercomSheet({ live: { api, frigate }, showNote: vi.fn(), closeSheet: vi.fn() });
+    const [body] = sheet.sections;
+    sheet.start();
+    await flush();
+    const missed = body.querySelector('.hd-intercom-sheet__missed');
+    missed.querySelector('button').click();
+    await flush();
+    expect(frigate.getEvents).toHaveBeenCalledWith('front_door', 30);
+    expect(body.querySelector('.hd-intercom-sheet__door-img').getAttribute('src')).toBe('/snap/e1');
+    // Frigate has nothing for it: a plain line.
+    frigate.getEvents.mockResolvedValue([]);
+    missed.querySelector('button').click();
+    await flush();
+    expect(body.querySelector('.hd-intercom-sheet__door-img')).toBeNull();
+    expect(body.querySelector('.hd-intercom-sheet__door-picture').textContent).toContain('No picture of that moment');
   });
 
   it('is listed with the missed calls, and is not something to call back', async () => {

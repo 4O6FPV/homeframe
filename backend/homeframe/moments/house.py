@@ -97,6 +97,16 @@ def updated_at(state: dict[str, Any] | None) -> float | None:
     return max(stamps) if stamps else None
 
 
+def context_user(state: dict[str, Any] | None) -> str | None:
+    """The person behind a state's last change, as Home Assistant's context
+    says: their user id, "" when the change had no person (an automation, an
+    integration, a wall switch), None when the state carries no context."""
+    context = (state or {}).get("context")
+    if not isinstance(context, dict):
+        return None
+    return str(context.get("user_id") or "")
+
+
 def is_on(ctx: Any, entity_id: str) -> bool:
     return str((state_of(ctx, entity_id) or {}).get("state") or "").lower() in _ON
 

@@ -183,6 +183,23 @@ describe('createFrigateApi', () => {
     expect(calls.length).toBeGreaterThan(1);
   });
 
+  it('answers a list past its minute at once and refreshes it behind (issue 135)', async () => {
+    // The first camera opened after a quiet minute must not wait on the server
+    // to name its stream: the old list answers, the new one is fetched for next time.
+    vi.useFakeTimers();
+    let body = [{ name: 'old' }];
+    stubFetch(() => ok({ cameras: body }));
+    const api = createFrigateApi();
+    await api.getCameras();
+    vi.advanceTimersByTime(2 * 60 * 1000);
+    body = [{ name: 'new' }];
+    expect(await api.getCameras()).toEqual([{ name: 'old' }]);
+    expect(calls).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await api.getCameras()).toEqual([{ name: 'new' }]);
+    expect(calls).toHaveLength(2);
+  });
+
   it('does not cache a failure, so a transient outage is retried', async () => {
     let attempt = 0;
     stubFetch(() => {

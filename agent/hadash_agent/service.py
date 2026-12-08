@@ -50,7 +50,8 @@ from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
-from hadash_agent.touch import TouchWatcher, find_touch_devices
+from hadash_agent.touch import TouchWatcher, device_name, find_touch_devices
+from hadash_agent.touchhealth import TouchHealth
 
 log = get_logger(__name__)
 
@@ -297,6 +298,7 @@ class ScreenAgent:
         self._last_reported_state: str | None = None
         self._threads: list[threading.Thread] = []
         self._watchers: list[TouchWatcher] = []
+        self._touch_faults_said: list[str] = []
         self._pending_touch = False
 
         # The server's applied screen target, from the report reply — held so
@@ -545,6 +547,9 @@ class ScreenAgent:
             # (onscreen.py): the reason, in the `rotate_ok` / `rotate_why_not`
             # shape. Nothing is said while the browser is not answering.
             **self._screen_fields(),
+            # Whether the touchscreen is telling the truth (touchhealth.py,
+            # #222): touches nobody made, or positions off the screen.
+            **self._touch_fields(),
             **self.software.report_fields(),
         )
         if reply:
@@ -599,6 +604,37 @@ class ScreenAgent:
             return {"screen_shown": reason is None, "screen_why_not": reason}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("screen_report_failed", error=str(exc))
+            return {}
+
+    def _touch_fields(self) -> dict:
+        """`touch_faults` and what goes with it, from the watchers that are on
+        a real touchscreen right now. Nothing is said when there is none (no
+        touchscreen, or one this user cannot read): not measured, not "fine"."""
+        try:
+            judged = [
+                watcher.observer
+                for watcher in self._watchers
+                if watcher.connected and isinstance(watcher.observer, TouchHealth)
+            ]
+            if not judged:
+                return {}
+            faults = sorted({fault for health in judged for fault in health.faults})
+            fields: dict = {"touch_faults": faults}
+            bad = next((health for health in judged if health.faults), None)
+            if bad is not None:
+                name = device_name(bad.path) if bad.path else None
+                if name:
+                    fields["touch_device"] = name[:80]
+                if bad.downs_per_second is not None:
+                    fields["touch_downs_per_s"] = bad.downs_per_second
+            if faults != self._touch_faults_said:
+                self._touch_faults_said = faults
+                log.warning("touch_faults", panel=self.panel_id, faults=faults, **{
+                    key: value for key, value in fields.items() if key != "touch_faults"
+                })
+            return fields
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("touch_report_failed", error=str(exc))
             return {}
 
     def _display_fields(self) -> dict:
@@ -791,6 +827,10 @@ class ScreenAgent:
 
     def on_touch(self) -> None:
         """FR-P-2: wake locally first, tell the server after."""
+        if self.policy.ignore_touch:
+            # This screen takes no touch (#222): a panel that sends touches
+            # nobody made must not keep itself awake with them either.
+            return
         self._pending_touch = True
         # Local before network: the <500ms budget is measured to the backlight,
         # and a server that is down must not sit in front of it.
@@ -858,6 +898,7 @@ class ScreenAgent:
                 else (lambda candidate: str(candidate) in real or str(candidate) in set(
                     find_touch_devices(allow_fallback=False)
                 )),
+                observer=TouchHealth(),
             )
             thread = threading.Thread(target=watcher.run, name=f"touch:{path}", daemon=True)
             self._watchers.append(watcher)

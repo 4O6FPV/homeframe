@@ -68,6 +68,19 @@ _STYLE: ContextVar[Style] = ContextVar("eink_style", default=DEFAULT_STYLE)
 _LOCALE: ContextVar[str] = ContextVar("eink_locale", default="en-US")
 
 
+# The text scale for one render: 1.0 is the house's face, more is a display set
+# to large text (EinkDisplay.large_text). It scales the type and the row pitch
+# of the lists, notes, alert band and footer; the day, date and weather header
+# are already large and keep their place, and a list that no longer fits shows
+# fewer rows, as it does when there are too many events.
+_TEXT: ContextVar[float] = ContextVar("eink_text_scale", default=1.0)
+LARGE_TEXT = 1.25
+
+
+def ts() -> float:
+    return _TEXT.get()
+
+
 def style() -> Style:
     return _STYLE.get()
 
@@ -514,7 +527,7 @@ def _alert_band(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int:
     c.rect((x, y, x + w - 1, y + h - 1), fill=BLACK, radius=style().r(8 * s))
     tri = 22 * s
     _warning(c, x + 12 * s, y + (h - tri) / 2, tri, WHITE, BLACK)
-    f = font("bold", round(22 * s))
+    f = font("bold", round(22 * s * ts()))
     more = "  " + say("more", count=len(face.alerts) - 1) if len(face.alerts) > 1 else ""
     room = w - round(48 * s) - round(length(more, f)) - round(12 * s)
     c.text((x + 44 * s, y + h / 2), fit(face.alerts[0], f, room) + more, f, fill=WHITE, anchor="lm")
@@ -524,10 +537,10 @@ def _alert_band(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int:
 def _people_line(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int:
     if not face.people:
         return 0
-    f = font("regular", round(19 * s))
+    f = font("regular", round(19 * s * ts()))
     r = 5.5 * s
     cx = x
-    line_h = round(28 * s)
+    line_h = round(28 * s * ts())
     row = 0
     for person in face.people:
         need = 2 * r + 6 * s + length(person.name, f) + 16 * s
@@ -546,12 +559,12 @@ def _people_line(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> int
 
 
 def _heading(c: Canvas, text: str, x: int, y: int, s: float) -> int:
-    c.text((x, y), text.upper(), font("bold", round(14 * s)), fill=c.tone(DARK))
-    return round(24 * s)
+    c.text((x, y), text.upper(), font("bold", round(14 * s * ts())), fill=c.tone(DARK))
+    return round(24 * s * ts())
 
 
 def _footer(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> None:
-    f = font("regular", round(15 * s))
+    f = font("regular", round(15 * s * ts()))
     bits = [say("updated", time=drawn(face))]
     if face.battery is not None:
         bits.append(say("battery", percent=face.battery))
@@ -559,7 +572,7 @@ def _footer(c: Canvas, face: Face, x: int, y: int, w: int, s: float) -> None:
     c.text((x + w, y), right, f, fill=c.tone(DARK), anchor="rs")
     room = w - round(length(right, f)) - round(24 * s)
     if face.problem:
-        bold = font("bold", round(15 * s))
+        bold = font("bold", round(15 * s * ts()))
         c.text((x, y), fit(face.problem, bold, room), bold, anchor="ls")
     else:
         c.text((x, y), fit(face.title, f, room), f, fill=c.tone(DARK), anchor="ls")
@@ -573,13 +586,13 @@ def _note(c: Canvas, face: Face, x: int, y: int, w: int, s: float, *, draw: bool
     """
     if not face.note:
         return 0
-    f = font("regular", round(19 * s))
-    label = font("bold", round(19 * s))
+    f = font("regular", round(19 * s * ts()))
+    label = font("bold", round(19 * s * ts()))
     pad = round(10 * s)
     lead = say("note") + "  "
     indent = round(length(lead, label))
     lines = wrap(face.note, f, w - 2 * pad - indent - round(4 * s), 2)
-    line_h = round(25 * s)
+    line_h = round(25 * s * ts())
     h = pad * 2 + line_h * len(lines)
     if not draw:
         return h
@@ -600,11 +613,11 @@ def _daily_note(c: Canvas, face: Face, x: int, bottom: int, w: int, s: float) ->
     is `bottom`, under a fine rule; returns the band's height."""
     if not face.daily_note:
         return 0
-    h = round(46 * s)
+    h = round(46 * s * ts())
     top = bottom - h
     inset = round(w * 0.12)
     c.line([(x + inset, top), (x + w - inset, top)], fill=c.tone(DARK), width=1)
-    f = font("regular", round(22 * s))
+    f = font("regular", round(22 * s * ts()))
     room = w - 2 * round(16 * s)
     c.text((x + w / 2, top + h / 2 + round(2 * s)), fit(face.daily_note, f, room), f,
            anchor="mm", slant=0.2)
@@ -613,9 +626,9 @@ def _daily_note(c: Canvas, face: Face, x: int, bottom: int, w: int, s: float) ->
 
 def _events(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float) -> None:
     y += _heading(c, say("coming_up"), x, y, s)
-    when_f = font("bold", round(19 * s))
-    what_f = font("regular", round(21 * s))
-    row_h = round(33 * s)
+    when_f = font("bold", round(19 * s * ts()))
+    what_f = font("regular", round(21 * s * ts()))
+    row_h = round(33 * s * ts())
     if not face.events:
         c.text((x, y + row_h / 2), say("nothing_on"), what_f, fill=c.tone(DARK),
                anchor="lm")
@@ -637,9 +650,9 @@ def _house(c: Canvas, face: Face, x: int, y: int, w: int, bottom: int, s: float)
     y += _people_line(c, face, x, y, w, s)
     if face.people:
         y += round(6 * s)
-    label_f = font("regular", round(19 * s))
-    value_f = font("bold", round(19 * s))
-    row_h = round(31 * s)
+    label_f = font("regular", round(19 * s * ts()))
+    value_f = font("bold", round(19 * s * ts()))
+    row_h = round(31 * s * ts())
     for state in face.states:
         if y + row_h > bottom:
             break
@@ -816,13 +829,15 @@ def _strip(c: Canvas, face: Face) -> None:
         c.text((x, y + h / 2 + round(2 * s)), fit(line, f, w), f, anchor="lm")
 
 
-def render(face: Face, spec: Spec, theme: Style | None = None) -> Image.Image:
+def render(face: Face, spec: Spec, theme: Style | None = None, *,
+           large_text: bool = False) -> Image.Image:
     """The face, drawn for `spec`'s panel: mode `1` on 1-bit, else `L`.
 
     `theme` is the display's theme as a panel wears it (eink/style.py
     `style_for`); none is the house's own face, unchanged."""
     token = _STYLE.set(theme or DEFAULT_STYLE)
     lang = _LOCALE.set(face.locale or "en-US")
+    scale = _TEXT.set(LARGE_TEXT if large_text else 1.0)
     try:
         c = Canvas(spec)
         if spec.layout == "strip":
@@ -831,6 +846,7 @@ def render(face: Face, spec: Spec, theme: Style | None = None) -> Image.Image:
             _wide(c, face, stacked=spec.layout == "tall")
         return c.image()
     finally:
+        _TEXT.reset(scale)
         _LOCALE.reset(lang)
         _STYLE.reset(token)
 

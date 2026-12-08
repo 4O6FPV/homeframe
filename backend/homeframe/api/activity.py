@@ -57,6 +57,8 @@ _SAID: dict[str, str] = {
     "screensaver.create": "added a screensaver",
     "screensaver.delete": "deleted a screensaver",
     "window.publish": "published a board",
+    "dashboard.proposal.publish": "published an assistant’s changes to the board “{target}”",
+    "dashboard.proposal.discard": "discarded an assistant’s changes to the board “{target}”",
     "package.install": "added the template “{target}” {source}",
     "package.replace": "replaced the template “{target}” {source}",
     "package.install_theme": "added the theme “{target}” {source}",

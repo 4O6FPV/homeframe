@@ -135,6 +135,7 @@ for _path, _action, _field in (
     ("/rooms", "get_rooms", None),
     ("/boards", "get_boards", None),
     ("/boards/{board}", "get_board", "board"),
+    ("/boards/{board}/layout", "get_board_layout", "board"),
     ("/lists", "get_lists", None),
     ("/lists/{list}", "get_list", "list"),
     ("/notes", "get_notes", None),

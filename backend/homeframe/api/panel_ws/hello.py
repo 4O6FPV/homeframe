@@ -167,6 +167,10 @@ class HelloMixin:
                 log.debug("hello_wifi_unknown", panel=self._panel_id)
         return access
 
+    def _ignore_touch(self) -> bool:
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        return bool(getattr(panel, "ignore_touch", False))
+
     def _home_after_s(self) -> int | None:
         """Seconds without a touch before this screen goes back to its home
         board (runtime/home-return.js). None where the screen is a person's
@@ -296,6 +300,8 @@ class HelloMixin:
                 # Go back home after a quiet spell (runtime/home-return.js).
                 "home_after_s": self._home_after_s(),
                 "home_stay_open": self._home_stay_open(),
+                # The screen takes no touch (#222, runtime/ignore-touch.js).
+                "ignore_touch": self._ignore_touch(),
                 "page_id": self._page_id,
                 "ha_connected": self._ctx.house_answering,
                 # "standalone": no Home Assistant; the screen leaves out what needs it.

@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { opened } = vi.hoisted(() => ({ opened: [] }));
+const { opened, styled } = vi.hoisted(() => ({ opened: [], styled: [] }));
 vi.mock('./entity.js', () => ({
   openEntityDetail: (id, ctx, options) => {
     opened.push([id, options]);
     return { id };
+  },
+  // The screen's stylesheet (entity.css), awaited before the first open.
+  styles: () => {
+    styled.push(opened.length);
+    return Promise.resolve();
   },
 }));
 vi.mock('./light.js', () => ({ openLightDetail: (id) => ({ light: id }) }));
@@ -33,6 +38,8 @@ describe('more info opens the screen for what it is (issue 75)', () => {
     await entityDetail.load();
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(opened.map(([id]) => id)).toEqual(['cover.blinds']);
+    // Its stylesheet was asked for once, before the screen was drawn.
+    expect(styled).toEqual([0]);
     expect(card.hasAttribute('aria-busy')).toBe(false);
     // Loaded: the same synchronous open it always was.
     expect(openMoreInfo('lock.front', {})).toEqual({ id: 'lock.front' });

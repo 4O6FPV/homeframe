@@ -253,6 +253,11 @@ export function wireDirectives(rt) {
         if (Array.isArray(directive.stay_open)) rt.homeStayOpen = directive.stay_open;
         break;
 
+      case 'ignore_touch':
+        // The screen's "Ignore touch" changed in the admin (#222).
+        rt.ignoreTouch?.(Boolean(directive.on));
+        break;
+
       case 'open':
         // Something asked for by voice ("put the calendar on the kitchen
         // screen", backend voice/actions.py): the screen wakes and the window

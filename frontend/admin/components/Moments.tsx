@@ -26,6 +26,10 @@ export function Moments() {
   const [error, setError] = useState<string | null>(null);
   const save = useAction();
   const back = useAction();
+  const trial = useAction();
+  const [trialScreen, setTrialScreen] = useState('');
+  const [trialSilent, setTrialSilent] = useState(false);
+  const [trialTvs, setTrialTvs] = useState(false);
 
   const took = useCallback((body: MomentsOverview) => {
     setOverview(body);
@@ -55,6 +59,14 @@ export function Moments() {
     void back.run(t('admin.moments.saving'), async () => {
       took(await api.takeDoorbellBack());
       return t('admin.moments.doorbell.takenBack');
+    });
+  };
+  const tryIt = () => {
+    void trial.run(t('admin.moments.doorbell.trying'), async () => {
+      const result = await api.testDoorbell({ silent: trialSilent, tvs: trialTvs, ...(trialScreen ? { screen: trialScreen } : {}) });
+      return result.rang
+        ? t('admin.moments.doorbell.tried', { count: result.rang })
+        : t('admin.moments.doorbell.triedNobody');
     });
   };
   const takeLights = (room: string) => {
@@ -111,6 +123,20 @@ export function Moments() {
         )) : <p>{t('admin.moments.doorbell.none')}</p>}
         <Check label={t('admin.moments.doorbell.phones')} checked={form.doorbell_phones}
           onChange={(event) => set('doorbell_phones', event.target.checked)} />
+        <Field label={t('admin.moments.doorbell.tryTitle')} htmlFor="moments-try-screen" hint={t('admin.moments.doorbell.tryHint')}>
+          <Select id="moments-try-screen" value={trialScreen} onChange={(event) => setTrialScreen(event.target.value)}>
+            <option value="">{t('admin.moments.doorbell.tryAll')}</option>
+            {overview.screens.map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}
+          </Select>
+        </Field>
+        <Check label={t('admin.moments.doorbell.trySilent')} checked={trialSilent}
+          onChange={(event) => setTrialSilent(event.target.checked)} />
+        <Check label={t('admin.moments.doorbell.tryTvs')} checked={trialTvs}
+          onChange={(event) => setTrialTvs(event.target.checked)} />
+        <div className="hda-row">
+          <Button onClick={tryIt} disabled={trial.busy}>{t('admin.moments.doorbell.try')}</Button>
+          {trial.status ? <Status status={trial.status} className="hda-grow" /> : null}
+        </div>
 
         </FieldGroup>
         <FieldGroup legend={t('admin.moments.dinner.title')}>
@@ -168,6 +194,15 @@ export function Moments() {
             ) : null}
           </>
         ) : null}
+        {overview.lights_tending.length ? (
+          <ul className="hda-list" aria-label={t('admin.moments.tending.title')}>
+            {overview.lights_tending.map((room) => (
+              <li key={room.room}>
+                {tendingLine(room)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {overview.lights_left_to_house.map((room) => (
           <Note key={room.room} tone="accent">
             <p>{t('admin.moments.lights.left', { room: room.name })}</p>
@@ -185,6 +220,19 @@ export function Moments() {
       <GuestWifi overview={overview} onSaved={took} />
     </>
   );
+}
+
+/** One room the morning lit: when it goes out, or what it waits for. */
+function tendingLine(room: MomentsOverview['lights_tending'][number]): string {
+  const room_ = { room: room.name };
+  switch (room.why) {
+    case 'empty': return t('admin.moments.tending.empty', { ...room_, time: new Date((room.at ?? 0) * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) });
+    case 'occupied': return t('admin.moments.tending.occupied', room_);
+    case 'no_sensor': return t('admin.moments.tending.no_sensor', room_);
+    case 'changed': return t('admin.moments.tending.changed', room_);
+    case 'never': return t('admin.moments.tending.never', room_);
+    default: return t('admin.moments.tending.settling', room_);
+  }
 }
 
 /** The guests' Wi-Fi: its name and password go to the secret store; the

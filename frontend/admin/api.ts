@@ -158,6 +158,7 @@ export type { GalleryEntry, GalleryListing } from './api/gallery';
 export type { Brief, BriefPreview, BriefSectionId, BriefTrigger, BriefTriggerKind, BriefGuardKind, ShadowEntry } from './api/briefs';
 export type { AuditEntry, AdminUser, BackupExport, RestoreResult } from './api/session';
 export type {
+  BoardProposal,
   DashboardSummary,
   VersionSummary,
   ValidationIssue,

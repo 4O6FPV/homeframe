@@ -200,6 +200,22 @@ BUNDLE_FILES = (
 )
 
 
+# What the translation coverage is counted from (frontend/tools/i18n-languages.js
+# --check): the catalogs, the apps' strings, the e-ink words, the list of languages.
+I18N_FILES = (
+    "frontend/tools/i18n-languages.js", "backend/homeframe/eink/words.py", "backend/homeframe/core/languages.py",
+    "docs/TRANSLATING.md",
+)
+
+
+def is_i18n_trigger(path: str) -> bool:
+    if path in I18N_FILES:
+        return True
+    if path.startswith("frontend/src/i18n/") and path.endswith(".json"):
+        return True
+    return path.startswith("tv-app/") and "/src/main/res/values" in path and path.endswith("strings.xml")
+
+
 def is_bundle_trigger(path: str) -> bool:
     if path in BUNDLE_FILES:
         return True
@@ -372,6 +388,7 @@ class Plan:
         self.outage: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
+        self.i18n: list[str] = []
         self.untested: list[str] = []
         self.notes: list[str] = []
 
@@ -450,7 +467,7 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
     plan = Plan()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage"):
+                     "demo_drift", "workflows", "bundle", "outage", "i18n"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -475,6 +492,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.tools.add("ci")         # its lanes, locks and plan; set-owner's list check (tools/ci/tests)
         if is_bundle_trigger(path):
             plan.bundle.append(path)
+        if is_i18n_trigger(path):
+            plan.i18n.append(path)
         if path.startswith("docs/help/") and path.endswith(".md"):
             # The help articles the feature registry links to: their rules (no
             # addresses or emails, every article a badge names exists) live in
@@ -800,6 +819,15 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"file(s) that go into it: {', '.join(sorted(plan.bundle)[:3])})")
     else:
         data["bundle_budget"] = ""
+    if plan.full.get("i18n"):
+        data["translation_coverage"] = "1"
+        why.append("translation coverage: every listed language's screens' words checked (--full)")
+    elif plan.i18n:
+        data["translation_coverage"] = "1"
+        why.append(f"translation coverage: every listed language's screens' words checked ({len(plan.i18n)} "
+                   f"catalog file(s): {', '.join(sorted(plan.i18n)[:3])})")
+    else:
+        data["translation_coverage"] = ""
     why.append("check-private, us-spelling, set-owner's placeholder list, the changelog fragments: always")
     for u in plan.untested:
         why.append(f"not tested: {u}")

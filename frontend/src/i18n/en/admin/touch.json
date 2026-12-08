@@ -1,0 +1,18 @@
+{
+  "admin.touch.label": "Ignore touch",
+  "admin.touch.switch": "Ignore touch on this screen",
+  "admin.touch.hint": "The screen takes no touch: a tap does nothing and doesn’t wake it. For a screen with a broken touchscreen, so it can still be a display. A mouse and a keyboard still work.",
+  "admin.touch.saving": "Saving…",
+  "admin.touch.saved.on": "{name} ignores touch now.",
+  "admin.touch.saved.off": "{name} takes touch again.",
+  "admin.touch.fault.title": "The touchscreen is sending touches nobody made",
+  "admin.touch.fault.title.offScreen": "Touches land off the screen",
+  "admin.touch.fault.stream": "The touchscreen reports touches with nobody near it, so things may open by themselves and the screen may not rest.",
+  "admin.touch.fault.stream.rate": "The touchscreen reports about {rate} touches a second with nobody near it, so things may open by themselves and the screen may not rest.",
+  "admin.touch.fault.offScreen": "The touchscreen reports touches at positions outside the screen, so a tap does nothing.",
+  "admin.touch.fault.cause": "This comes from the display’s touchscreen or its driver, not from Homeframe. It is common with clone displays after a Raspberry Pi OS or kernel update.",
+  "admin.touch.fault.check": "To check: reseat the display’s ribbon cable, look up the setup lines the display’s maker gives for /boot/firmware/config.txt, or try the previous Raspberry Pi OS release.",
+  "admin.touch.fault.device": "Touch device: {device}",
+  "admin.touch.fault.offer": "Until it is fixed, turn on Ignore touch so the screen is still a display.",
+  "admin.touch.fault.ignored": "This screen ignores touch, so none of it reaches the board."
+}

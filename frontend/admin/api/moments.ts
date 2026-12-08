@@ -37,11 +37,29 @@ export interface MomentsOverview {
   doorbells: FoundDoorbell[];
   doorbell_left_to_house: boolean;
   lights_left_to_house: { room: string; name: string }[];
+  /** Rooms the morning lit and still tends: `at` (epoch seconds) is when each goes out, else `why` it waits. */
+  lights_tending: {
+    room: string;
+    name: string;
+    lights: number;
+    at: number | null;
+    why: 'settling' | 'never' | 'changed' | 'occupied' | 'no_sensor' | 'empty';
+  }[];
   wifi: { ssid: string; security: WifiSecurity; has_password: boolean } | null;
   rooms: { id: string; name: string }[];
+  /** Every screen, for ringing just one ("Try it"). */
+  screens: { id: string; name: string }[];
   /** The kitchen in use: the room chosen, else the one called Kitchen. */
   kitchen: string | null;
   cameras: string[];
+}
+
+export interface DoorbellTest {
+  /** How many screens and phones are ringing: 0 when all are asleep, busy or closed. */
+  rang: number;
+  screens: string[];
+  camera: string | null;
+  place: string;
 }
 
 export type WifiSecurity = 'WPA' | 'WEP' | 'nopass';
@@ -49,6 +67,9 @@ export type WifiSecurity = 'WPA' | 'WEP' | 'nopass';
 export const momentsApi = {
   moments: () => request<MomentsOverview>('GET', '/api/moments'),
   saveMoments: (settings: MomentSettings) => request<MomentsOverview>('PUT', '/api/moments/settings', settings),
+  /** "Try it": the doorbell's ring, marked as a test (never a missed call). */
+  testDoorbell: (body: { silent: boolean; screen?: string; tvs: boolean }) =>
+    request<DoorbellTest>('POST', '/api/moments/doorbell/test', body),
   takeDoorbellBack: () => request<MomentsOverview>('POST', '/api/moments/doorbell/take-back'),
   takeLightsBack: (room: string) =>
     request<MomentsOverview>('POST', `/api/moments/lights/${encodeURIComponent(room)}/take-back`),

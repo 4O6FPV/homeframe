@@ -126,7 +126,7 @@ def test_the_demo_houses_doorbell_rings_where_people_are_awake(
         call = _until(lambda: _door_call(kitchen))
         assert (call["state"], call["role"]) == ("ringing", "callee")
         assert call["door"] == {"place": "the front door", "camera": "front_door", "who": None,
-                                "by": None}
+                                "by": None, "test": False, "silent": False, "rings": 1}
         assert call["peer"]["kind"] == "doorbell"
         # Not the bedroom: it is asleep, and keeps the ring for the morning.
         assert _door_call(bedroom) is None
@@ -247,6 +247,37 @@ def test_a_guest_screen_gets_the_doorbells_words_without_the_camera(
     ended = _door_call(kitchen)
     assert (ended["state"], ended["reason"]) == ("ended", "answered_elsewhere")
     assert ended["door"]["by"] == "Guest room"
+
+
+def test_try_it_rings_one_screen_silently_as_a_test_with_no_doorbell(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    ctx = app.state.ctx
+    for room_id, name in (("kitchen", "Kitchen"), ("office", "Office")):
+        ctx.panels.save_room(Room(id=room_id, name=name))
+    monkeypatch.setattr(world, "household", lambda _ctx: [])
+    kitchen, _ = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    office, _ = _wall(admin_client, app, "office-tab", "office")
+    assert {s["id"] for s in admin_client.get("/api/moments").json()["screens"]} == {
+        "kitchen-wall", "office-tab"}
+    assert admin_client.post("/api/moments/doorbell/test",
+                             json={"screen": "nowhere"}).status_code == 404
+    done = admin_client.post("/api/moments/doorbell/test",
+                             json={"silent": True, "screen": "kitchen-wall"})
+    assert done.status_code == 200, done.text
+    # No doorbell and no camera in this house: the words alone.
+    assert done.json()["rang"] == 1 and done.json()["camera"] is None
+    call = _until(lambda: _door_call(kitchen))
+    assert (call["door"]["test"], call["door"]["silent"], call["door"]["camera"]) == (
+        True, True, "")
+    assert _door_call(office) is None
+    # Nobody answers: a test is never a missed call.
+    intercom = intercom_of(ctx)
+    intercom._end(intercom._calls[call["id"]], "no_answer")  # noqa: SLF001
+    assert intercom.missed(intercom.screen_end(ctx.panels.get("kitchen-wall"))) == []
+    # Admin only.
+    with without_session(admin_client) as anonymous:
+        assert anonymous.post("/api/moments/doorbell/test").status_code in (401, 403)
 
 
 def test_a_guest_screen_may_not_call_the_household_to_dinner(admin_client, house) -> None:

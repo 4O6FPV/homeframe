@@ -1,0 +1,10 @@
+{
+  "rooms.group": "Playing together in {count} rooms",
+  "rooms.join": "Add {room} to the group",
+  "rooms.leave": "Take {room} out of the group",
+  "rooms.cant.label": "Can't join",
+  "rooms.cant.tv": "TV sound, which can't be shared",
+  "rooms.cant.app": "Playing {app}, which can't be shared",
+  "rooms.cant.gone": "Not available right now",
+  "rooms.cant.source": "The TV's sound can't be shared"
+}

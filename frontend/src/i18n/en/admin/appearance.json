@@ -1,3 +1,5 @@
 {
-  "admin.appearance.rulesFailed": "Could not read the alert rules: {error}"
+  "admin.appearance.rulesFailed": "Could not read the alert rules: {error}",
+  "admin.appearance.contrastTitle": "Contrast",
+  "admin.appearance.contrastAuto": "High contrast when a device asks for it (a chosen theme still wins)"
 }

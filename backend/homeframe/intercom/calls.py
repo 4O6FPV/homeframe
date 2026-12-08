@@ -166,6 +166,11 @@ class Call:
     # A doorbell's ring: `{place, camera, who}` (who: what Frigate saw there,
     # or None), and the ends that may not see the camera (permissions).
     door: dict[str, Any] | None = None
+    # A test ring (admin "Try it"): never a missed call. `silent`: no chime.
+    test: bool = False
+    silent: bool = False
+    # How many times the button was pressed while it rang: each is a chime.
+    rings: int = 1
     plain: set[str] = field(default_factory=set)
     # Told once when the call ends (the doorbell clears its TVs' chips).
     on_end: Callable[[Call], None] | None = None
@@ -724,9 +729,11 @@ class Intercom:
     def _end(self, call: Call, reason: str, also: list[End] | tuple[End, ...] = ()) -> None:
         if not call.active:
             return
-        if call.state == "ringing" and reason in ("no_answer", "withdrawn"):
+        if call.state == "ringing" and reason in ("no_answer", "withdrawn") and not call.test:
+            camera = str((call.door or {}).get("camera") or "")
             for end in call.ringing.values():
-                self._miss(end, call.caller, reason, call.id, call.started_ms, call.urgent)
+                self._miss(end, call.caller, reason, call.id, call.started_ms, call.urgent,
+                           camera=camera if camera and end.key not in call.plain else "")
         call.state, call.reason, call.ended = "ended", reason, self._clock()
         seconds = round(call.ended - call.answered) if call.answered else 0
         log.info("intercom_call_ended", call=call.id, reason=reason, seconds=seconds)
@@ -784,22 +791,36 @@ class Intercom:
         place: str,
         camera: str = "",
         on_end: Callable[[Call], None] | None = None,
+        test: bool = False,
+        silent: bool = False,
+        only: str | None = None,
     ) -> Call | None:
         """The doorbell rang: ring every end that may answer, at once. The
         rules are a call's own: an end whose access has ended is not rung, a
         busy one (in a call, an alarm ringing) is skipped, a quiet one is not
         rung or lit and keeps a missed call. None when nothing rang. A door
-        already ringing keeps its one call."""
+        already ringing keeps its one call, and chimes again (`rechime`).
+
+        `test` (the admin's "Try it"): the same ring and the same rules, but
+        marked as a test and never a missed call; `silent` shows the card
+        without the chime; `only` is one screen's panel id to ring instead of
+        all (no phones)."""
         ringing = next((c for c in self._calls.values()
                         if c.active and c.caller.key == door.key), None)
         if ringing is not None:
+            if test and ringing.test:
+                ringing.silent = silent
+            self.rechime(ringing.id)
             return ringing
-        free = [e for e in self._answers(self._door_ends(), None) if not self._busy(e.key)]
+        ends = self._door_ends()
+        if only:
+            ends = [e for e in ends if e.key == f"panel:{only}"]
+        free = [e for e in self._answers(ends, None) if not self._busy(e.key)]
         call_id = secrets.token_hex(8)
         started_ms = int(self._wall() * 1000)
         rung = [e for e in free if not self._door_quiet(e)]
         for end in free:
-            if end not in rung:
+            if end not in rung and not test:
                 self._miss(end, door, "quiet", call_id, started_ms, False)
         if not rung:
             log.info("intercom_door_rang_nowhere", door=door.key, quiet=len(free))
@@ -810,6 +831,7 @@ class Intercom:
             ringing={e.key: e for e in rung}, group=True, ring_seconds=DOOR_RING_SECONDS,
             door={"place": place, "camera": camera, "who": None},
             plain={e.key for e in rung if not self._sees_cameras(e)}, on_end=on_end,
+            test=test, silent=silent,
         )
         self._calls[call.id] = call
         log.info("intercom_door_rang", call=call.id, door=door.key, rung=sorted(call.ringing),
@@ -817,6 +839,21 @@ class Intercom:
         self._record(call, "placed")
         self._push(call)
         return call
+
+    def rechime(self, call_id: str) -> bool:
+        """The button was pressed again while it rings: every screen that is
+        ringing chimes again."""
+        call = self._calls.get(call_id)
+        if call is None or call.mode != "doorbell" or call.state != "ringing":
+            return False
+        call.rings += 1
+        self._push(call)
+        return True
+
+    def ringing_names(self, call_id: str) -> list[str]:
+        """Who a door's call is ringing now, by the names the ends are shown with."""
+        call = self._calls.get(call_id)
+        return sorted(e.name for e in call.ringing.values()) if call is not None else []
 
     def door_open(self, call_id: str) -> bool:
         """Still ringing, or answered a moment ago (its camera is still up)."""
@@ -855,7 +892,7 @@ class Intercom:
     # --- missed calls ---------------------------------------------------------------
 
     def _miss(self, end: End, caller: End, why: str, call_id: str, at_ms: int,
-              urgent: bool) -> None:
+              urgent: bool, camera: str = "") -> None:
         """A call this end did not get: nobody answered (`no_answer`), the
         caller gave up (`withdrawn`), or it was not rung in quiet hours
         (`quiet`). Kept for a day, in memory."""
@@ -866,7 +903,9 @@ class Intercom:
             back = f"room:{caller.room_id}"
         kept = self._missed.setdefault(end.key, [])
         kept.append({"id": call_id, "from": caller.public(), "target": back, "why": why,
-                     "urgent": urgent, "at_ms": at_ms, "_at": self._clock()})
+                     "urgent": urgent, "at_ms": at_ms, "_at": self._clock(),
+                     # A missed doorbell: its camera, to open the picture of that moment.
+                     **({"camera": camera} if camera else {})})
         del kept[:-MISSED_KEEP]
         events = getattr(self._ctx, "events", None)
         if events is not None and end.kind == "screen" and end.bus:
@@ -1100,6 +1139,9 @@ class Intercom:
                 door.update(camera="", who=None)
             # Who has the door, for the screens that stopped ringing.
             door["by"] = call.callee.name if call.picked else None
+            door["test"] = call.test
+            door["silent"] = call.silent
+            door["rings"] = call.rings
             out["door"] = door
         return out
 

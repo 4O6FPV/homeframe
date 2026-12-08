@@ -682,14 +682,15 @@ def test_the_doorbell_rings_every_screen_and_phone_with_the_camera(house) -> Non
     assert view["peer"] == {"id": "doorbell:event.front_door_doorbell", "kind": "doorbell",
                             "name": "the front door", "room": None}
     assert view["door"] == {"place": "the front door", "camera": "front_door", "who": None,
-                            "by": None}
+                            "by": None, "test": False, "silent": False, "rings": 1}
     assert view["ring_seconds"] == DOOR_RING_SECONDS
     # A page that loads while it rings asks, and is told.
     assert [c["id"] for c in s.calls_for(kitchenpi(h))] == [call.id]
     # A screen with no page open (its app alone) has nothing to draw it: not rung.
     assert "panel:lounge2" not in call.ringing
-    # The door ringing again while it rings is the same call.
+    # The door ringing again while it rings is the same call, and chimes again.
     assert ring(h) is call
+    assert last(h.heard, "kitchenpi")["door"]["rings"] == 2
 
 
 def test_the_first_answer_takes_the_door_and_the_others_stop_ringing(house) -> None:
@@ -764,12 +765,50 @@ def test_a_ring_nobody_took_is_a_missed_call_from_the_door(house) -> None:
     assert (view["state"], view["reason"]) == ("ended", "no_answer")
     [missed] = s.missed(kitchenpi(h))
     assert missed["from"]["kind"] == "doorbell" and missed["from"]["name"] == "the front door"
+    # With its camera, to open the picture of that moment.
+    assert missed["camera"] == "front_door" and missed["at_ms"] == call.started_ms
     assert (missed["why"], missed["target"]) == ("no_answer", "doorbell:event.front_door_doorbell")
     assert len(s.missed(phone(h))) == 1
     # A door is not somebody to call back.
     with pytest.raises(IntercomError) as nobody:
         s.place(bedside(h), missed["target"])
     assert nobody.value.code == "nobody"
+
+
+def test_a_missed_ring_keeps_no_camera_for_a_screen_that_may_not_see_it(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    h.profiles["panel:lounge"] = [SimpleNamespace(profile="guest", ended=False, cameras=False)]
+    ring(h)
+    h.clock.t += DOOR_RING_SECONDS + 1
+    s.tick()
+    assert "camera" not in s.missed(lounge(h))[0]
+    assert s.missed(kitchenpi(h))[0]["camera"] == "front_door"
+
+
+def test_a_test_ring_is_marked_never_missed_and_can_be_one_screen_and_silent(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    h.asleep.add("bedside")
+    call = ring(h, test=True, silent=True, only="kitchenpi")
+    # One screen, not the phone, and quiet hours are still the call's own rules.
+    assert set(call.ringing) == {"panel:kitchenpi"}
+    view = last(h.heard, "kitchenpi")
+    assert (view["door"]["test"], view["door"]["silent"]) == (True, True)
+    assert rang(h.heard, "lounge") == []
+    # Pressing Try it again with the sound on chimes again.
+    assert ring(h, test=True, silent=False, only="kitchenpi") is call
+    again = last(h.heard, "kitchenpi")["door"]
+    assert (again["silent"], again["rings"]) == (False, 2)
+    h.clock.t += DOOR_RING_SECONDS + 1
+    s.tick()
+    assert call.state == "ended"
+    for end in (kitchenpi(h), bedside(h), lounge(h), phone(h)):
+        assert s.missed(end) == []
+    # A test of the quiet screen is not a missed ring either.
+    h.asleep.add("kitchenpi")
+    assert ring(h, test=True, only="kitchenpi") is None
+    assert s.missed(kitchenpi(h)) == []
 
 
 def test_quiet_hours_keep_the_doorbell_off_a_sleeping_screen_and_phone(house, monkeypatch) -> None:

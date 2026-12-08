@@ -1,0 +1,9 @@
+/*
+ * The generic detail screen's own rules, as entity.js links them (`styles`):
+ * fetched with the screen's code, not at start (NFR-2, issue 201). The rules
+ * are filed with the rest of the runtime's, where the pins and lints read them
+ * (runtime/runtime.css, "ON DEMAND"); the build inlines them here, in the
+ * order they held there.
+ */
+@import '../../runtime/css/detail/entity-history.css';
+@import '../../runtime/css/detail/entity-screen.css';

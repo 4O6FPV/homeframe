@@ -47,3 +47,8 @@ On your network by its name, then by address. After installing, the Pi reports t
 - **The screen goes black but stays lit**: some HDMI monitors keep their backlight on. A USB-C portable touch monitor, or the official touch display, turns fully off.
 - **The picture is sideways or upside down**: Screens → the screen → Rotation. No reinstall needed. [Turning a screen](screen-rotation.md)
 - **Touch stops working**: Screens → the screen → Restart screen power-cycles a USB-powered monitor (needs a Pi 4 or 5 and the monitor on a USB port).
+- **Taps do nothing, or things open by themselves**: the display's touch panel may be sending touches nobody made, or touches at positions off the screen. It happens with clone displays after a Raspberry Pi OS or kernel update, and it comes from the panel or its driver, not from Homeframe. The screen's Device page says so when it sees it (the **touch** reading turns to "phantom touches" or "touches off screen").
+  - To see it yourself, on the Pi with your hands off the screen: `sudo timeout 5 libinput debug-events | grep -c TOUCH_DOWN`. Anything above 0 is a touch nobody made.
+  - Then tap once while `sudo libinput debug-events` runs. A healthy panel prints a position between 0 and 100 for each touch (`TOUCH_DOWN ... 44.00/52.10`); a negative number or one far above 100 is off the screen.
+  - Reseat the display's ribbon cable, look up the lines the display's maker gives for `/boot/firmware/config.txt`, or try the previous Raspberry Pi OS release.
+  - Until it is fixed: Screens → the screen → Device → **Ignore touch**. The screen takes no touch and is still a display; a mouse and a keyboard still work.

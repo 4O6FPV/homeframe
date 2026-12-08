@@ -35,6 +35,9 @@ class MomentSettings(BaseModel):
     doorbell_cameras: dict[str, str] = Field(default_factory=dict, max_length=16)
     #: The phones of whoever is out get "Someone is at the front door".
     doorbell_phones: bool = True
+    #: When it rings, the server has the door camera's stream ready for a few
+    #: seconds (frigate/client.py `warm`), so the card's picture starts at once.
+    doorbell_warm: bool = True
     # --- dinner's ready ---------------------------------------------------------
     #: "Dinner's ready" in each screen's menu.
     dinner: bool = True

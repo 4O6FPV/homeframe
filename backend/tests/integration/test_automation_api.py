@@ -84,7 +84,7 @@ def test_a_key_is_shown_once_stored_as_a_digest_and_holds_the_default_scopes(
     assert [k["name"] for k in listed["keys"]] == ["Node-RED"]
     assert "token" not in listed["keys"][0] and "token_hash" not in listed["keys"][0]
     assert {s["id"] for s in listed["scopes"]} == {
-        "read", "screens", "lists", "tv", "media", "delete"}
+        "read", "screens", "lists", "tv", "media", "boards", "delete"}
     assert listed["mcp"] == {"enabled": False, "path": "/api/mcp", "feature": "ai_assistants"}
     on_disk = (settings.store_dir / "api_tokens" / f"{key['id']}.json").read_text()
     assert key["token"] not in on_disk

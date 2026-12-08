@@ -63,11 +63,33 @@ class FrigateConfigRequest(BaseModel):
     rtsp_port: int | None = Field(default=None, ge=1, le=65535)
 
 
+class StreamName(BaseModel):
+    stream: str = Field(min_length=1, max_length=128)
+
+
 class WebRTCOffer(BaseModel):
     stream: str = Field(min_length=1, max_length=128)
     # The SDP offer produced by the panel's RTCPeerConnection.
     sdp: str = Field(min_length=1, max_length=64 * 1024)
     type: str = Field(default="offer", pattern="^offer$")
+
+
+def offers_audio_upstream(sdp: str) -> bool:
+    """Does this WebRTC offer send sound to the camera (a talk-back), as against
+    only receiving its picture and sound? The audio section's direction: none
+    written means send-and-receive. Pure."""
+    in_audio = False
+    direction = ""
+    for raw in sdp.splitlines():
+        line = raw.strip()
+        if line.startswith("m="):
+            if in_audio:
+                break
+            in_audio = line.startswith("m=audio ")
+            direction = "sendrecv"
+        elif in_audio and line in ("a=sendrecv", "a=sendonly", "a=recvonly", "a=inactive"):
+            direction = line[2:]
+    return in_audio and direction in ("sendrecv", "sendonly")
 
 
 # --- configuration (admin) -------------------------------------------------
@@ -274,13 +296,16 @@ async def webrtc_offer(
     body: WebRTCOffer,
     request: Request,
     ctx: AppContext = Depends(get_context),
-    _user: User = Depends(require_viewer),
+    who=Depends(require_viewer),
 ) -> dict:
     """Relay a WHEP offer to go2rtc (NFR-3: hardware-decoded WebRTC first).
 
     Only the signaling crosses this endpoint. Media flows directly from
     go2rtc to the panel, so we never become a video relay — which is what
     would actually be expensive.
+
+    An offer that sends sound to the camera (talking back, issue 135) is the
+    intercom's call and under its rules: whoever may not call may not do it.
     """
     caller = request.client.host if request.client else "unknown"
     if not ctx.stream_limiter.check(caller):
@@ -295,6 +320,16 @@ async def webrtc_offer(
     # that the dashboard names a camera that does not exist.
     await _validated_stream(ctx, body.stream)
 
+    if offers_audio_upstream(body.sdp):
+        from homeframe.intercom.calls import intercom_of
+
+        service = intercom_of(ctx)
+        if not (service.caller_ok(who) and service.rights(service.end_of(who))["call"]):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="This screen may not talk through a camera",
+            )
+
     try:
         answer = await ctx.frigate.webrtc_offer(
             body.stream, {"type": body.type, "sdp": body.sdp}
@@ -304,6 +339,26 @@ async def webrtc_offer(
             status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)
         ) from exc
     return answer
+
+
+@router.post("/warm")
+async def warm_stream(
+    body: StreamName,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+) -> dict:
+    """Have the server hold a stream's camera connection up for a few seconds:
+    a tap on a camera is about to open it. Nothing flows to the caller, and a
+    stream already warm (or too many warm) is not an error."""
+    caller = request.client.host if request.client else "unknown"
+    if not ctx.stream_limiter.check(caller):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many stream negotiations; slow down",
+        )
+    await _validated_stream(ctx, body.stream)
+    return {"warming": ctx.frigate.warm(body.stream)}
 
 
 @router.get("/mjpeg/{camera}")

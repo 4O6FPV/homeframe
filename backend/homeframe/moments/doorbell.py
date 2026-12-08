@@ -411,6 +411,9 @@ class DoorbellMoment:
         self.rings: list[tuple[Doorbell, Plan]] = []
         # The call each doorbell's last ring made (intercom/calls.py), by entity.
         self.calls: dict[str, str] = {}
+        # The messages sent to the phones of those out, by entity: cleared when
+        # somebody takes the door.
+        self._phone_messages: dict[str, list[str]] = {}
         # How long the house has to say it first, and to say it late (tests: 0).
         self.house_says_within = HOUSE_SAYS_WITHIN
         self.house_soon_within = HOUSE_SOON_WITHIN
@@ -516,6 +519,11 @@ class DoorbellMoment:
             return False
         now = self._clock()
         if now - self._rang.get(bell.entity_id, -1e9) < COOLDOWN_SECONDS:
+            # The same visitor, but the button was pressed again while it still
+            # rings: the screens that are ringing chime again.
+            call_id = self.calls.get(bell.entity_id)
+            if call_id and self._intercom().rechime(call_id):
+                log.info("doorbell_pressed_again", entity=bell.entity_id)
             return False
         self._rang[bell.entity_id] = now
         self._spawn(self._ring_unless_said(bell, now))
@@ -589,7 +597,26 @@ class DoorbellMoment:
 
         return intercom_of(self._ctx)
 
-    def ring(self, bell: Doorbell) -> Plan:
+    def test_ring(self, *, silent: bool = False, screen: str | None = None,
+                  tvs: bool = False) -> dict[str, Any]:
+        """The admin's "Try it": ring as a press would (the same call, the same
+        quiet hours and profiles), marked as a test. Never a missed call, no
+        phone message, and the TVs only when asked. With no doorbell or camera
+        found it rings the words alone. `screen`: one panel id."""
+        found = list(self.bells.values()) or self.found()
+        base = found[0] if found else None
+        bell = Doorbell("event.test_ring", base.name if base else "Door",
+                        base.area if base else None, base.camera if base else "")
+        self.ring(bell, test=True, silent=silent, only=screen, tvs=tvs)
+        call_id = self.calls.get(bell.entity_id)
+        rung = self._intercom().ringing_names(call_id) if call_id else []
+        if call_id:
+            self._spawn(self._who(bell))
+        return {"rang": len(rung), "screens": rung, "camera": bell.camera or None,
+                "place": bell.place}
+
+    def ring(self, bell: Doorbell, *, test: bool = False, silent: bool = False,
+             only: str | None = None, tvs: bool = False) -> Plan:
         settings = moment_settings.load(self._ctx)
         title = f"Someone is at {bell.place}"
         # The screens and the phones with Homeframe open: a call, so the first
@@ -600,23 +627,29 @@ class DoorbellMoment:
             call = intercom.ring_door(
                 intercom.door_end(bell.entity_id, bell.place), place=bell.place,
                 camera=bell.camera, on_end=lambda ended: self._call_ended(bell, ended),
+                **({"test": True, "silent": silent, "only": only} if test else {}),
             )
         except Exception:  # noqa: BLE001 - the TVs and the phones still hear of it
             log.exception("doorbell_call_failed", entity=bell.entity_id)
             call = None
         rung = list(call.ringing.values()) if call is not None else []
+        if call is not None and bell.camera and settings.doorbell_warm:
+            self._warm_camera(bell.camera)
         if call is not None:
             self.calls[bell.entity_id] = call.id
         else:
             self.calls.pop(bell.entity_id, None)
-        tvs, people = gather(self._ctx)
+        tv_views, people = gather(self._ctx)
+        if test and not tvs:
+            tv_views = []
         ringing = {person for person in (intercom.person_of(end) for end in rung) if person}
-        decided = plan(tvs, people, camera=bell.camera, phones=settings.doorbell_phones,
-                       ringing=ringing)
+        decided = plan(tv_views, people, camera=bell.camera,
+                       phones=settings.doorbell_phones and not test, ringing=ringing)
         self.rings.append((bell, decided))
         house = getattr(self._ctx, "house", None)
         if house is not None:
-            chip = {"kind": KIND, "title": title, "message": "Doorbell",
+            chip = {"kind": KIND, "title": f"Test: {title}" if test else title,
+                    "message": "Doorbell",
                     "seconds": SHOW_SECONDS, "actions": []}
             if decided.tvs_camera:
                 # Picture-in-picture over a film; on the TV's home, the chip.
@@ -632,11 +665,39 @@ class DoorbellMoment:
                  tvs=len(decided.tvs_camera) + len(decided.tvs_plain), phones=sent)
         return decided
 
+    def _warm_camera(self, camera: str) -> None:
+        """The door camera's stream is made ready now, before anyone has touched
+        the card: the first frame then waits on the screen, not on the camera."""
+        frigate = getattr(self._ctx, "frigate", None)
+        try:
+            found = frigate.cached_cameras() if hasattr(frigate, "warm") else None
+            stream = next((c.substream for c in found or [] if c.name == camera), None)
+            if stream:
+                frigate.warm(stream)
+        except Exception:  # noqa: BLE001 - a ring must never fail on this
+            log.debug("doorbell_warm_failed", camera=camera)
+
     def _call_ended(self, bell: Doorbell, call: Any) -> None:
         """Answered, dismissed everywhere or taken back: the TVs' chips go
         too. Rung out, they stay their two minutes: nobody has seen it."""
         if call.reason != "no_answer":
             self._clear_tvs(bell)
+        if call.reason in ("answered", "cancelled"):
+            self._clear_phones(bell)
+
+    def _clear_phones(self, bell: Doorbell) -> None:
+        """Somebody has the door: the message to the people who are out goes."""
+        ids = self._phone_messages.pop(bell.entity_id, [])
+        if not ids:
+            return
+        from homeframe.messages.service import messages_of
+
+        service = messages_of(self._ctx)
+        for message_id in ids:
+            try:
+                service.cancel(message_id)
+            except Exception as exc:  # noqa: BLE001 - already seen or gone is cleared enough
+                log.debug("doorbell_phone_clear_skipped", id=message_id, error=str(exc)[:200])
 
     def _clear_tvs(self, bell: Doorbell) -> None:
         house = getattr(self._ctx, "house", None)
@@ -678,10 +739,13 @@ class DoorbellMoment:
 
         service = messages_of(self._ctx)
         sent = 0
+        kept: list[str] = []
+        self._phone_messages[bell.entity_id] = kept
         for entity_id in decided.phones:
             try:
-                service.send(text=f"{title}.", person=entity_id, deliver="phone",
-                             hours=PHONE_HOURS, sender=bell.name or "Doorbell")
+                message = service.send(text=f"{title}.", person=entity_id, deliver="phone",
+                                       hours=PHONE_HOURS, sender=bell.name or "Doorbell")
+                kept.append(message.id)
                 sent += 1
             except Exception as exc:  # noqa: BLE001 - one phone is not the others
                 log.info("doorbell_phone_not_sent", person=entity_id, error=str(exc)[:200])

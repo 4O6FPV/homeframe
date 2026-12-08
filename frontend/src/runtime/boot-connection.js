@@ -103,6 +103,7 @@ export function wireServer(rt) {
     // The language (spelling, the date's order), the clock and the units:
     // the house's, or the signed-in person's own (core/locale.js).
     applyHouseLanguage(message?.appearance);
+    theme.setAutoContrast(message?.appearance?.auto_high_contrast);
     // The household's own accent and night ink, above `:root` so both theme
     // declarations are overridden and the derived mixes recompute.
     applyHousePalette(message?.appearance);

@@ -13,8 +13,9 @@ import { installExpand, wireTap } from './expand.js';
 import { frameFit } from './fit.js';
 import { framesBucket } from './memory.js';
 import { installPicture } from './picture.js';
-import { installStream } from './stream.js';
+import { cameraPlayer, installStream } from './stream.js';
 import { installStrip } from './strip.js';
+import { streamFor } from './video.js';
 import { CAMERA_RETRY_MS } from './timing.js';
 
 /** Build a camera tile; the widget's `render` runs its first update. */
@@ -94,6 +95,8 @@ export function renderCamera(ctx) {
 
   const state = {
     cameraName,
+    // When this tile was asked for, for the open's stopwatch (core/marks.js).
+    openedAt: performance.now(),
     camera: null,
     expanded: false,
     // `null` until the manager says otherwise — "never told" and "told it is
@@ -166,9 +169,16 @@ export function renderCamera(ctx) {
   // badge stays honest about the feed — but the tile is never a shimmer
   // when the house already knows what this camera looked like.
   {
-    const warmPoster = framesBucket(live().frigate)?.get(cameraName);
+    // The still the host is already showing for this camera (a sheet's or a
+    // card's own poster, `config.poster`: the same URL, so it is in the page's
+    // cache) comes before the last frame this tile held: it is newer, and
+    // taking it means the tile does not ask the server for a second copy of
+    // the picture the screen is already drawing (issue 135).
+    const hosted = ctx.config?.poster;
+    const warmPoster = hosted || framesBucket(live().frigate)?.get(cameraName);
     if (warmPoster) {
       still.src = warmPoster;
+      if (hosted) state.lastStillAt = Date.now();
       showStill();
     }
   }
@@ -218,6 +228,10 @@ export function renderCamera(ctx) {
       return;
     }
     root.classList.remove('hd-tile--broken');
+    // A sheet's layer asks the server to start the stream now (config.warm), a
+    // moment before the player asks it for one: its first frame waits on the
+    // camera, not on the connect (the doorbell's ring does the same, server side).
+    if (ctx.config?.warm) cameraPlayer.loaded?.warmStream(streamFor(state.camera, state.expanded, live().config));
 
     // The camera exists but no frame has arrived yet: say so, quietly,
     // instead of presenting the dead camera's black rectangle.

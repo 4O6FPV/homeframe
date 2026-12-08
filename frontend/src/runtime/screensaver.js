@@ -366,7 +366,9 @@ export class ScreensaverHost {
     this._disarmWakeTail?.();
     const doc = this._doc;
     const armed = new Map();
-    for (const name of ['click', 'pointerup', 'touchend']) {
+    const timer = setTimeout(() => this._disarmWakeTail?.(), WAKE_TAIL_MS);
+    timer?.unref?.();
+    for (const name of ['click', 'pointerup', 'touchend', 'touchstart', 'mousedown', 'mouseup']) {
       const swallow = (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -379,8 +381,6 @@ export class ScreensaverHost {
       armed.set(name, swallow);
       doc.addEventListener(name, swallow, { capture: true });
     }
-    const timer = setTimeout(() => this._disarmWakeTail?.(), WAKE_TAIL_MS);
-    timer?.unref?.();
     // The next tap is meant to land: its first event takes the trap away. Added
     // during this pointerdown's dispatch, so it does not fire for this one.
     const nextTap = () => this._disarmWakeTail?.();

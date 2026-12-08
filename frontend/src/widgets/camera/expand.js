@@ -5,7 +5,7 @@
  * `renderCamera`.
  */
 
-import { applyOrigin, originFrom } from '../../core/motion.js';
+import { applyOrigin, originFrom, scrollBehavior } from '../../core/motion.js';
 
 export function installExpand(t) {
   const {
@@ -132,7 +132,7 @@ export function installExpand(t) {
     }
     chip.classList.add('is-current');
     try {
-      chip.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      chip.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: scrollBehavior() });
     } catch {
       /* an unscrollable strip is already showing the chip */
     }

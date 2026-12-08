@@ -10,10 +10,30 @@ Homeframe is written in US English, and speaks British English too. Its screens 
 | Admin | `frontend/src/i18n/en/admin/<feature>.json`, one file per feature (below) | the same |
 | TV app | `tv-app/app/src/main/res/values/strings.xml` | Android string resources |
 | Tablet app | `tv-app/tablet/src/main/res/values/strings.xml` | Android string resources |
+| E-ink faces | `backend/homeframe/eink/words.py` (`WORDS`, per language) | plain strings with `{placeholders}` |
 
 A language is a sibling folder (`frontend/src/i18n/de/screens.json`) or an Android `values-de/strings.xml`. The folder's name is the locale (`ar`, `de`, `pt-BR`). Nothing registers it by hand: `frontend/src/core/i18n.js` finds every `i18n/<locale>/screens.json` when the bundle is built (`import.meta.glob`), and the admin finds every `i18n/<locale>/admin.json` the same way (`admin/components/Shell.tsx`). Each is its own small file in the build, fetched only by a screen or an admin that says that language, so a wall carries English and the one language it speaks, never all of them. A screen paints in English until the file arrives, then redraws.
 
 A missing id falls back to the language's base ("pt-BR" to "pt"), then to English, so a partial catalog is useful from its first line, and English growing a new sentence never breaks a translation: the sentence is said in English until someone translates it.
+
+## Coverage
+
+How much of English each language has, per surface, is counted in one place: `frontend/tools/i18n-languages.js` (`coverage()`). Nothing else keeps its own count.
+
+| Surface | Counted from | Against |
+| --- | --- | --- |
+| Screens | `i18n/<tag>/screens.json` and the files beside it that load on demand (`calendar`, `nowplaying`, `doorbell`, `meals`; not `demo`) | the same files in `i18n/en/` |
+| Admin | `i18n/<tag>/admin.json` | `i18n/en/admin/*.json` |
+| TV app, tablet app | `values-<lang>/strings.xml` (`values-pt-rBR` for `pt-BR`; a region falls back to its language), `string`, `plurals` and `string-array` names that are not `translatable="false"` | `values/strings.xml` |
+| E-ink | the language's entry in `WORDS` | the `en` entry |
+
+US English and British English hold every word (British is made from US English). A surface whose source is not there reads "not measured".
+
+- `node tools/i18n-languages.js` in `frontend/` prints each language's manifest line; `--coverage` prints the table above per language (`--json` for the data) and `--check` fails when a language is under the minimum.
+- **The minimum:** a language needs at least 75% of the screens' words (`MIN_SCREENS`) to be listed. Arabic holds 84% today (it has no doorbell or meals words yet); 75% leaves room for English to add a few dozen words before a listed language must catch up. The check names each language that is under, how many words it has, and the groups of the missing ones (`doorbell (13), meals (44)`, or the first part of an id such as `window`).
+- **CI:** `scripts/ci.sh` runs the check (step `translation-coverage`, no browser) whenever a catalog, an app's `strings.xml`, `eink/words.py`, `core/languages.py` or the tool itself changes (`scripts/ci_select.py`, `is_i18n_trigger`).
+- **Admin:** Design → Look → Language and units shows each language's share per surface, from a module the admin fetches when the card opens (`virtual:homeframe/coverage`), so the admin's bundle does not carry it. The deploy's Docker build copies the apps' resources and the e-ink words in for it.
+- The screens' share in the pickers (`partial`) now counts the on-demand files too, so a language that lacks the doorbell's words reads as partly translated.
 
 ## US English, and British English
 
@@ -145,4 +165,5 @@ Numbers and dates are Intl's for the chosen tag. For bare `ar`, current browsers
 3. Optionally, translate the admin too, as one file: `frontend/src/i18n/<locale>/admin.json`, holding the ids of every file in `frontend/src/i18n/en/admin/` together. It is large, and fine as a pull request of its own.
 4. Add the tag to `CATALOGS` in `backend/homeframe/core/languages.py` (a test holds it the same as the catalog folders). The languages manifest (each language, its direction and how much of English it covers) is made from the catalogs whenever the frontend is built or tested (`frontend/tools/i18n-languages.js`), so there is no file to regenerate; `node tools/i18n-languages.js` in `frontend/` prints it. The admin's language pickers then list it, with its coverage while it is partial. Try it with `?locale=<locale>` on a screen's address.
 5. For the Android apps, copy each `strings.xml` to `values-<lang>/strings.xml` and translate.
-6. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a changelog fragment (`changelog.d/<short-name>.md`, see `changelog.d/README.md`), and open a pull request.
+6. Run `node tools/i18n-languages.js --check` in `frontend/`: the language needs at least 75% of the screens' words (see Coverage) to be listed.
+7. Run the i18n tests (`npx vitest run src/core/i18n.test.js` in `frontend/`), add a changelog fragment (`changelog.d/<short-name>.md`, see `changelog.d/README.md`), and open a pull request.

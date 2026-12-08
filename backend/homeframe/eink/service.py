@@ -78,7 +78,9 @@ class EinkService:
         gathered = await gather(self.ctx, display, now or self.now())
         theme = self.theme_for(display)
         data, media_type = await self._encode(
-            lambda spec: render(gathered.face, spec, theme), display, fmt or display.image_format
+            lambda spec: render(gathered.face, spec, theme, large_text=display.large_text),
+            display,
+            fmt or display.image_format,
         )
         return data, media_type, gathered
 
@@ -104,9 +106,9 @@ class EinkService:
             display.image_format,
         )
 
-    async def sample_image(self, spec: Spec) -> tuple[bytes, str]:
+    async def sample_image(self, spec: Spec, *, large_text: bool = False) -> tuple[bytes, str]:
         face = sample_face(self.now())
-        return await self._encode(lambda s: render(face, s), spec, "png")
+        return await self._encode(lambda s: render(face, s, large_text=large_text), spec, "png")
 
     def refresh_for(self, display: EinkDisplay, gathered: Gathered,
                     now: datetime | None = None) -> Refresh:

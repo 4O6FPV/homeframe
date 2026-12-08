@@ -170,8 +170,10 @@ export function installOpen(w) {
   }
 
   /** One camera's live picture (widgets/camera.js), for a sheet or the attention card. */
-  function liveLayer(name) {
-    const ctx = { ...w.live, config: { camera: name, live: true, show_events: false, expand_on_tap: false, live_min_width: 0 } };
+  function liveLayer(name, poster = '') {
+    // `poster`: the picture the sheet is already drawing behind the layer, which
+    // the tile takes as its own rather than asking the server for another.
+    const ctx = { ...w.live, config: { camera: name, live: true, show_events: false, expand_on_tap: false, live_min_width: 0, warm: true, ...(poster ? { poster } : {}) } };
     const node = cameraWidget.render(ctx);
     node.dataset.camera = name;
     node._update = (states) => cameraWidget.update?.(node, { ...ctx, states });
@@ -188,7 +190,7 @@ export function installOpen(w) {
       return heldStill(url) ?? url;
     };
     // The live layer after the sheet's first frame: it rises on the poster (issue 114).
-    openBuilt(cameraSheet(w.live, camera, cameras, liveLayer, poster, { liveAfterFrame: true }),
+    openBuilt(cameraSheet(w.live, camera, cameras, liveLayer, poster, { liveAfterFrame: true, talk: true }),
       { back, route: `camera:${camera}` });
   }
 

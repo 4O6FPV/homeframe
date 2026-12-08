@@ -61,3 +61,21 @@ describe('the drawn figures (pages/window-viz.js)', () => {
     expect(viz.querySelectorAll('.hd-win__gauge-needle')).toHaveLength(1);
   });
 });
+
+describe('window motion: minimal and reduced motion never move anything large', () => {
+  const theme = bare(read('/themes/window.css'));
+  const page = bare(read('/pages/window.css'));
+
+  it('the minimal theme fades every sheet, card, note and track pill in, and drops the leave slide', () => {
+    for (const part of ['sheet', 'attn', 'note', 'greet', 'track']) {
+      expect(theme).toMatch(new RegExp(`data-th-motion='minimal'\\] \\.hd-win__${part}[^{]*\\{[^}]*animation-name: hd-win-fade`));
+    }
+    expect(theme).toMatch(/minimal'\] \.hd-win__track\.is-leaving \{ animation: none; \}/);
+  });
+
+  it('reduced motion is a CSS rule, not only the JS check in window-open.js', () => {
+    const block = page.slice(page.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(block).toMatch(/\.hd-win__arrive,\s*\.hd-win__attn, \.hd-win__note, \.hd-win__greet, \.hd-win__track \{ animation: none; \}/);
+    expect(block).toContain('.hd-win__overlay.is-page > .hd-win__sheet { transition: none; }');
+  });
+});

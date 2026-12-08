@@ -1,30 +1,8 @@
 /**
- * Camera — the two pure questions live video asks: which Frigate stream to
- * play, and when a <video> finally has a picture worth uncovering.
+ * Camera — the pure question live video asks: which Frigate stream to play.
+ * (When a <video> has a picture worth uncovering is `whenFirstFrame`, in
+ * core/player.js: only a tile with a player asks.)
  */
-
-/**
- * Run `done` once `video` has a decoded picture to show — immediately if it
- * already has one. `requestVideoFrameCallback` where the browser has it (it
- * fires on the first presented frame), else `loadeddata`.
- */
-export function whenFirstFrame(video, done) {
-  if (video.readyState >= 2 && video.videoWidth > 0) {
-    done();
-    return;
-  }
-  let called = false;
-  const once = () => {
-    if (called) return;
-    called = true;
-    video.removeEventListener?.('loadeddata', once);
-    done();
-  };
-  if (typeof video.requestVideoFrameCallback === 'function') {
-    video.requestVideoFrameCallback(() => once());
-  }
-  video.addEventListener?.('loadeddata', once);
-}
 
 /**
  * Which Frigate stream a tile should ask for.

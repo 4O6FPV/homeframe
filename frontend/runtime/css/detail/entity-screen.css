@@ -1,0 +1,115 @@
+/*
+ * The generic detail screen's own layout (src/detail/entity.js).
+ *
+ * Not in the start-up stylesheet: fetched with that screen's code
+ * (src/detail/entity.js `styles`), in idle time after the board's first paint
+ * (issue 201). It is linked after runtime.css, so at equal specificity a rule
+ * here wins over every rule there. Only rules whose subject is one of this
+ * screen's own elements live here; what it shares with other screens (the
+ * buttons, the controls, the frame) stays in detail/entity.css.
+ */
+
+/* --- the generic entity detail screen -------------------------------------
+ *
+ * The depth for every domain without a screen of its own — a cover, a lock, a
+ * thermostat, a sensor. It replaced the v1 more-info modal, whose face was the
+ * raw entity id and a two-column dump of `Object.entries(attributes)`.
+ *
+ * The order here IS the design: what you can do, then what it has been doing,
+ * then what it says about itself. The attribute table survives, folded shut
+ * behind "Details", because it is a diagnostic and never a face.
+ */
+
+/* The generic screen rides the shared frame (`.hd-detail__split`): the thing
+   — figure and controls — in one column, the context — history, logbook,
+   details — in the other; stacked, thing first, below the wide threshold. It
+   used to be a 760px column pinned to the top of the body, which on a 1920px
+   wall left 60% of the glass unused beside a 40px setpoint. */
+.hd-entity { width: 100%; }
+/* The figure: the state at display size, read from across the room — a
+   sensor's "72.4 °F", a door's "Closed", a blind's "40% open" — with the
+   moment it became true in dim ink underneath. Light weight like every
+   display number in the house (the ring's value, the night clock); caps
+   against the viewport so a long word ("Almost closed") stays on its line. */
+.hd-entity__readout { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-entity__figure {
+  font-size: min(calc(88px * var(--hd-scale)), 9vw);
+  font-weight: 250;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--hd-text);
+  overflow-wrap: anywhere;
+}
+.hd-entity__since {
+  font-size: var(--hd-font);
+  color: var(--hd-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+/* A row of two or three buttons should read as a control, not span the whole
+   column: a "−  70  +" spread over 800px is three lonely objects. */
+.hd-entity__controls { max-width: min(calc(640px * var(--hd-scale)), 100%); }
+.hd-entity__controls {
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--hd-scale));
+}
+.hd-entity__history { min-height: calc(96px * var(--hd-scale)); }
+/* No inner scroll and no fade here: this screen stacks and the SCREEN
+   scrolls. The logbook WIDGET keeps its own scrolling box (.hd-logbookwrap)
+   because it lives inside a fixed-height card; borrowing that here masked
+   the second entry into a fade and read as a rendering fault. */
+.hd-entity__logbook { display: block; }
+/* The range toggle rides the section label's own line, right-aligned. */
+.hd-entity__range { display: inline-flex; gap: 4px; margin-inline-start: auto; }
+.hd-entity__rangebtn {
+  border: 1px solid var(--hd-border);
+  background: transparent;
+  color: var(--hd-text-dim);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+  /* The touch floor, not a 30px pill: this history toggle rides every entity
+     detail (a wall panel is a touchscreen too), and at 48x30 / 41x30 it was
+     under the 44px minimum in both axes. The detail screen is body-appended
+     outside `.hd-canvas`, so it carries no `data-held` to scope by — and a
+     target below the finger floor is wrong on any surface, so this is the
+     one correct value everywhere; no board face renders it. */
+  min-height: var(--hd-touch-min);
+  min-width: var(--hd-touch-min);
+  padding: 0 calc(12px * var(--hd-scale));
+  border-radius: var(--hd-radius-pill, 999px);
+  cursor: pointer;
+}
+.hd-entity__rangebtn.is-current {
+  background: var(--hd-accent-soft);
+  border-color: var(--hd-accent);
+  color: var(--hd-text);
+}
+/* Diagnostics behind a fold, shut on arrival. `<details>` carries the state
+   and the accessible toggle; the summary only has to be a touch target. The
+   summary wears the same cap as the History and Logbook labels beside it,
+   with the count of what it holds after the word (`data-count`, printed by
+   the stylesheet so the summary's own text stays the one word). A fold with
+   nothing behind it is `hidden` by the screen — never an empty heading. */
+.hd-entity__details {
+  border-top: 1px solid var(--hd-border);
+  padding-top: calc(6px * var(--hd-scale));
+}
+.hd-entity__attrs { padding-top: calc(8px * var(--hd-scale)); user-select: text; }
+/* A real two-column key/value list: keys dim at the left edge, values in the
+   text ink with tabular figures, one hairline between rows. */
+.hd-entity__attrs .hd-attrs {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0 calc(16px * var(--hd-scale));
+}
+.hd-entity__attrs .hd-attrs__key,
+.hd-entity__attrs .hd-attrs__value {
+  padding: calc(6px * var(--hd-scale)) 0;
+  border-bottom: 1px solid var(--hd-border);
+  font-size: var(--hd-font);
+  line-height: 1.35;
+}
+.hd-entity__attrs .hd-attrs__key { color: var(--hd-text-dim); }
+.hd-entity__attrs .hd-attrs__value { font-variant-numeric: tabular-nums; }
+.hd-entity__attrs .hd-attrs__key:nth-last-child(2),
+.hd-entity__attrs .hd-attrs__value:last-child { border-bottom: 0; }

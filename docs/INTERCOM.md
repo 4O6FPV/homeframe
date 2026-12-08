@@ -118,10 +118,10 @@ A call is logged as `intercom` events in each screen's history: placed, answered
 The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#the-doorbell-rings) says how the doorbell and its camera are found). It uses the call's own rules, so nothing here is a second set:
 
 - **Who rings**: every screen with its page open and every signed-in phone of the household, at once. No microphone is needed, so a Pi rings too.
-- **The card**: the door's camera, live, and who is there: "Sam is at the front door" when Frigate knows the face, "Someone is at the front door" otherwise, and "A package is at the door" when Frigate sees one. One ding-dong.
+- **The card**: the door's camera, live, and who is there: "Sam is at the front door" when Frigate knows the face, "Someone is at the front door" otherwise, and "A package is at the door" when Frigate sees one. One ding-dong, and one more each time the button is pressed again while it rings.
 - **I'll get it**: the first screen or phone to press it has the door. Its camera stays up there until **Done** (or two minutes); every other screen stops ringing and says who has it ("Kitchen is getting the door"). A second press that arrives late is refused (`409 answered_elsewhere`), as for any call.
 - **Dismiss**: stops the ring in that room; the others ring on. Dismissed everywhere, it is over.
-- **Missed**: after 60 s with no answer, each screen that rang says "Missed doorbell at the front door" and keeps it with its missed calls ("Doorbell at the front door · 7:42 AM"). A door cannot be called back, so the line is not a button. A screen with no microphone has the Intercom entry in its menu while it has missed calls.
+- **Missed**: after 60 s with no answer, each screen that rang says "Missed doorbell at the front door" and keeps it with its missed calls ("Doorbell at the front door · 7:42 AM"). A door cannot be called back, so the line does not call anyone; with Frigate and a camera, tapping it opens Frigate's picture of that moment (a plain line otherwise). A screen with no microphone has the Intercom entry in its menu while it has missed calls.
 - **Quiet hours**: a screen in its night, a room that is asleep and a person in a room that is asleep (their phone included) are not rung and not lit, and keep the missed ring, marked "during quiet hours". A doorbell is never urgent.
 - **Profiles**: a screen whose access has ended is not rung. A Guest or Kid screen rings and may take it. A profile without **Cameras** gets the words alone: no picture, and no names.
 - **Busy**: a screen in a call, or with an alarm ringing, is skipped.
@@ -129,9 +129,10 @@ The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#th
 
 On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorbell"` and a `door` object:
 
-- `door`: `{place, camera, who, by}`. `camera` is Frigate's name for the door's camera, or empty. `who` is `{names, person, package}` or null, sent again when Frigate learns more. `by` is the screen that took it.
+- **Try it** (admin, Settings, What Homeframe does on its own): `POST /api/moments/doorbell/test` rings as a press would, with the same quiet hours and profiles, and marks the card "Test ring". Body `{silent, screen, tvs}`: `silent` shows the card without the chime, `screen` is one panel id to ring instead of all (no phones then), `tvs` also shows it on the TVs (they do not for a test). A test is never a missed call and sends no phone message. It works with no doorbell or camera: the card has the words alone.
+- `door`: `{place, camera, who, by, test, silent, rings}`. `rings` counts presses while it rings (each chimes). `camera` is Frigate's name for the door's camera, or empty. `who` is `{names, person, package}` or null, sent again when Frigate learns more. `by` is the screen that took it.
 - `state` is `ringing`, then `ended`; never `live`. `reason`: `answered` (on the screen that took it), `answered_elsewhere`, `declined` (dismissed there), `no_answer`, `cancelled` (the house's own automation rang the screens, so Homeframe took its ring back).
-- A missed ring's `from.kind` is `doorbell`.
+- A missed ring's `from.kind` is `doorbell`, and it carries `camera` when the screen may see cameras.
 
 ## Not yet
 

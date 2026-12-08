@@ -88,9 +88,9 @@ def test_every_action_calls_home_assistant_only_through_todo() -> None:
     the to-do services on a `todo.` entity."""
     import inspect
 
-    from homeframe.automation import boards, lists, reads, screens, tv
+    from homeframe.automation import board_drafts, boards, lists, reads, screens, tv
 
-    for module in (boards, reads, screens, tv):
+    for module in (board_drafts, boards, reads, screens, tv):
         source = inspect.getsource(module)
         assert "services.call(" not in source and "send_command(" not in source, module.__name__
     source = inspect.getsource(lists)
@@ -156,5 +156,11 @@ def test_every_action_is_described_and_needs_a_known_scope() -> None:
     # Deleting what a person made needs the scope no key has by default.
     assert core.ACTIONS["delete_board"].scope == "delete"
     assert core.ACTIONS["remove_countdown"].scope == "delete"
+    # A board change is a proposal, behind a scope of its own; nothing publishes (#71).
+    proposing = [act for name, act in core.ACTIONS.items() if name.startswith("propose_")]
+    assert len(proposing) == 4 and all(act.scope == "boards" for act in proposing)
+    assert core.ACTIONS["get_tile_catalog"].scope == "boards"
+    assert "boards" not in scopes.DEFAULT_SCOPES and "boards" not in scopes.INTEGRATION_SCOPES
+    assert not any("publish" in name for name in core.ACTIONS)
     for word in ("lock", "unlock", "garage", "alarm", "arm", "disarm"):
         assert not any(word in name.split("_") for name in core.ACTIONS), word

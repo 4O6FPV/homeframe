@@ -14,6 +14,9 @@
  * surface's (./tier.js).
  */
 
+// The screen's own stylesheet, fetched with it: the start-up bundle carries
+// neither (NFR-2, core/lazy.js).
+import sheetUrl from './view.css?url';
 import { el, icon as iconEl } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
 import { inlineStep, t } from '../../core/i18n.js';
@@ -26,6 +29,7 @@ import {
   roomsIn,
   sessionPhase,
 } from '../../core/music-mode.js';
+import { lazySheet } from '../../core/lazy.js';
 import { musicAccess, onMusicAccess } from '../../core/music-access.js';
 import { createMusicModeController } from './controller.js';
 import { matchRooms } from './match.js';
@@ -41,6 +45,9 @@ import { musicModeTier, readSurface } from './tier.js';
 /* Here for the screen's tests and older imports; it lives in ./match.js so the
  * board's own callers do not pull this screen into the start-up bundle. */
 export { matchRooms };
+
+/** The screen's stylesheet, linked once; settles when it applies (screen.js waits for it). */
+export const styles = () => lazySheet(sheetUrl);
 
 export const END_MESSAGE =
   'Playback stops in every room, the rooms are ungrouped, each room’s volume goes back to where it was before, and any TV goes back to what it was doing.';

@@ -6,6 +6,7 @@
  */
 
 import { NAME, el } from '../../core/dom.js';
+import { scrollBehavior } from '../../core/motion.js';
 
 const LRC_LINE = /^\s*\[(\d+):(\d+(?:\.\d+)?)\](.*)$/;
 
@@ -52,7 +53,7 @@ export function createLyrics() {
     const node = root.children[index];
     if (node) {
       node.classList.add('is-now');
-      if (root.offsetParent) node.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      if (root.offsetParent) node.scrollIntoView?.({ block: 'center', behavior: scrollBehavior() });
     }
   }
 

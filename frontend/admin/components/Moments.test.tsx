@@ -9,7 +9,7 @@ vi.mock('../api', () => {
   }
   return {
     ApiError: MockApiError,
-    api: { moments: vi.fn(), saveMoments: vi.fn(), takeDoorbellBack: vi.fn(), takeLightsBack: vi.fn(), saveWifi: vi.fn() },
+    api: { moments: vi.fn(), saveMoments: vi.fn(), takeDoorbellBack: vi.fn(), takeLightsBack: vi.fn(), saveWifi: vi.fn(), testDoorbell: vi.fn() },
   };
 });
 
@@ -30,8 +30,10 @@ const overview = (over: Partial<MomentsOverview> = {}): MomentsOverview => ({
     camera: 'front_door', says: 'Someone is at the front door' }],
   doorbell_left_to_house: false,
   lights_left_to_house: [],
+  lights_tending: [],
   wifi: null,
   rooms: [{ id: 'hall', name: 'Hall' }, { id: 'kitchen', name: 'Kitchen' }],
+  screens: [{ id: 'kitchen-wall', name: 'Kitchen wall' }, { id: 'hall-tab', name: 'Hall tab' }],
   kitchen: 'kitchen',
   cameras: ['front_door', 'garden'],
   ...over,
@@ -40,6 +42,23 @@ const overview = (over: Partial<MomentsOverview> = {}): MomentsOverview => ({
 beforeEach(() => vi.clearAllMocks());
 
 describe('What Homeframe does on its own', () => {
+  it('tries the doorbell on one screen, silently, and says how many rang', async () => {
+    mocked.moments!.mockResolvedValue(overview());
+    mocked.testDoorbell!.mockResolvedValue({ rang: 1, screens: ['Kitchen wall'], camera: null, place: 'the door' });
+    render(<Moments />);
+    await screen.findByText(/Front Door Doorbell/);
+    fireEvent.change(screen.getByLabelText(/^Try the doorbell/), { target: { value: 'kitchen-wall' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Silent/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    await waitFor(() => expect(mocked.testDoorbell).toHaveBeenCalledWith({ silent: true, tvs: false, screen: 'kitchen-wall' }));
+    expect(await screen.findByText('Ringing 1 screen.')).toBeTruthy();
+    mocked.testDoorbell!.mockResolvedValue({ rang: 0, screens: [], camera: null, place: 'the door' });
+    fireEvent.change(screen.getByLabelText(/^Try the doorbell/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    expect(await screen.findByText(/Nothing rang/)).toBeTruthy();
+    expect(mocked.testDoorbell).toHaveBeenLastCalledWith({ silent: true, tvs: false });
+  });
+
   it('shows each moment and saves what was changed', async () => {
     mocked.moments!.mockResolvedValue(overview());
     mocked.saveMoments!.mockImplementation(async (settings) => overview({ settings }));
@@ -65,6 +84,18 @@ describe('What Homeframe does on its own', () => {
     expect(sent.doorbell_cameras).toEqual({ 'event.front_door_doorbell': 'garden' });
     expect(sent.dinner_text).toBe('Supper!');
     expect(await screen.findByText('Saved.')).toBeTruthy();
+  });
+
+  it('says which rooms the morning lit and what each waits for', async () => {
+    mocked.moments!.mockResolvedValue(overview({
+      lights_tending: [
+        { room: 'hall', name: 'Hall', lights: 2, at: null, why: 'occupied' },
+        { room: 'kitchen', name: 'Kitchen', lights: 1, at: null, why: 'changed' },
+      ],
+    }));
+    render(<Moments />);
+    expect(await screen.findByText(/Hall: stays on while somebody is there/)).toBeTruthy();
+    expect(screen.getByText(/Kitchen: stays on, somebody changed its lights/)).toBeTruthy();
   });
 
   it('says what it left to Home Assistant, why, and takes it back', async () => {

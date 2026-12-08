@@ -6,6 +6,10 @@ Three collections, because draft/publish/rollback are three different lifetimes:
 - `dashboards_published`  what panels actually load — never written by an edit
 - `dashboard_versions`    immutable snapshots, one per publish, for rollback
 
+And a fourth beside them, `dashboard_proposals`: a change an assistant asked
+for, waiting for a person (models/board_proposal.py). Nothing here reads it
+into a draft or a published board; a person's save and publish do that.
+
 Publishing copies draft → published and appends a snapshot. Rollback copies a
 snapshot back. Neither is an undo log, so a rollback cannot half-apply.
 """
@@ -15,6 +19,11 @@ from __future__ import annotations
 from typing import Any
 
 from homeframe.core.logging import get_logger
+from homeframe.models.board_proposal import (
+    PROPOSAL_COLLECTION,
+    PROPOSAL_SCHEMA_VERSION,
+    BoardProposal,
+)
 from homeframe.models.dashboard import (
     DASHBOARD_COLLECTION,
     DASHBOARD_SCHEMA_VERSION,
@@ -107,6 +116,9 @@ class DashboardStore:
         self._versions = store.collection(
             VERSIONS_COLLECTION, current_version=DASHBOARD_SCHEMA_VERSION, revisions=False
         )
+        self._proposals = store.collection(
+            PROPOSAL_COLLECTION, current_version=PROPOSAL_SCHEMA_VERSION, revisions=False
+        )
 
     # --- drafts ------------------------------------------------------------
 
@@ -164,8 +176,9 @@ class DashboardStore:
         return updated
 
     def delete(self, dashboard_id: str) -> None:
-        """Remove the draft, the published copy, and all version snapshots."""
-        for collection in (self._drafts, self._published):
+        """Remove the draft, the published copy, and all version snapshots
+        (and a proposal still waiting: it is about a board that is gone)."""
+        for collection in (self._drafts, self._published, self._proposals):
             try:
                 collection.delete(dashboard_id)
             except RecordNotFound:
@@ -179,6 +192,29 @@ class DashboardStore:
 
     def exists(self, dashboard_id: str) -> bool:
         return self._drafts.exists(dashboard_id) or self._published.exists(dashboard_id)
+
+    # --- an assistant's proposal (models/board_proposal.py) -----------------
+
+    def get_proposal(self, dashboard_id: str) -> BoardProposal | None:
+        try:
+            return BoardProposal.model_validate(self._proposals.get(dashboard_id))
+        except (RecordNotFound, StorageError, ValueError):
+            return None
+
+    def save_proposal(self, proposal: BoardProposal) -> BoardProposal:
+        updated = proposal.model_copy(update={"updated_at": utcnow_iso()})
+        self._proposals.put(updated.id, updated.to_record())
+        return updated
+
+    def delete_proposal(self, dashboard_id: str) -> bool:
+        try:
+            self._proposals.delete(dashboard_id)
+        except RecordNotFound:
+            return False
+        return True
+
+    def proposal_ids(self) -> set[str]:
+        return set(self._proposals.list_ids())
 
     # --- published (what panels load) -------------------------------------
 

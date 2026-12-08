@@ -63,6 +63,12 @@ class FrigateError(Exception):
 # top level. Newest first.
 WEBRTC_PATHS = ("/api/go2rtc/webrtc", "/api/webrtc")
 
+# How long `warm` holds a stream open, and the one request go2rtc needs before
+# it connects to the camera and starts sending (the codecs a player accepts).
+WARM_SECONDS = 12.0
+WARM_REQUEST = '{"type":"mse","value":"avc1.640029,hvc1.1.6.L153.B0,mp4a.40.2"}'
+MAX_WARM_STREAMS = 4
+
 
 class FrigateClient:
     def __init__(self, config: FrigateConfigStore, *, timeout: float = DEFAULT_TIMEOUT) -> None:
@@ -88,6 +94,8 @@ class FrigateClient:
         # Remembered after the first successful negotiation so the fallback is
         # not re-walked on every camera tap.
         self._webrtc_path: str | None = None
+        # The streams being held open ahead of a viewer (`warm`), by name.
+        self._warming: dict[str, asyncio.Task] = {}
         # Told when the cameras Frigate has change (a camera added, removed,
         # enabled, disabled or moved): the TVs that follow Frigate's list.
         self._on_change: list[Callable[[], Awaitable[Any]]] = []
@@ -535,23 +543,62 @@ class FrigateClient:
         except httpx.HTTPError as exc:
             raise FrigateError(f"MJPEG stream failed: {exc}") from exc
 
-    async def relay_mse(self, stream: str, client_socket: Any) -> None:
-        """Bridge a panel's WebSocket to go2rtc's MSE WebSocket.
-
-        Bidirectional because go2rtc expects the client to announce which
-        codecs it supports before it starts sending segments.
-        """
+    def _mse_upstream(self, stream: str) -> tuple[str, dict[str, str]]:
+        """go2rtc's MSE WebSocket for `stream`, and the login it wants."""
         base = self._base_url()
         ws_url = base.replace("https://", "wss://").replace("http://", "ws://")
-        upstream_url = f"{ws_url}/api/ws?src={stream}"
-
-        headers = {}
+        headers: dict[str, str] = {}
         credentials = self._config.credentials()
         if credentials:
             import base64
 
             token = base64.b64encode(f"{credentials[0]}:{credentials[1]}".encode()).decode()
             headers["Authorization"] = f"Basic {token}"
+        return f"{ws_url}/api/ws?src={quote(stream, safe='')}", headers
+
+    def warm(self, stream: str, seconds: float = WARM_SECONDS) -> bool:
+        """Keep go2rtc's connection to the camera up for a few seconds, so the
+        stream a person is about to open (a doorbell that just rang, a camera
+        tile that was touched) starts from a camera that is already answering.
+
+        go2rtc connects to a camera when the first viewer arrives and drops it
+        soon after the last leaves; that connect is most of the wait before the
+        first frame. This is one viewer that reads and discards, for `seconds`:
+        the server's own LAN traffic, no decode anywhere. Not awaited. False
+        when it is already warm, there are too many already, or there is no
+        running loop to hold it on.
+        """
+        task = self._warming.get(stream)
+        if (task is not None and not task.done()) or len(self._warming) >= MAX_WARM_STREAMS:
+            return False
+        try:
+            task = asyncio.get_running_loop().create_task(self._hold_warm(stream, seconds))
+        except RuntimeError:
+            return False
+        self._warming[stream] = task
+        task.add_done_callback(lambda _t, name=stream: self._warming.pop(name, None))
+        return True
+
+    async def _hold_warm(self, stream: str, seconds: float) -> None:
+        try:
+            url, headers = self._mse_upstream(stream)
+            async with asyncio.timeout(seconds):
+                async with ws_connect(url, additional_headers=headers) as upstream:
+                    await upstream.send(WARM_REQUEST)
+                    async for _message in upstream:
+                        pass
+        except (TimeoutError, OSError, WebSocketException, FrigateError) as exc:
+            # The hold ends by its own timeout; anything else is a camera that
+            # would not start, which the real viewer will find out for itself.
+            log.debug("stream_warm_ended", stream=stream, error=str(exc)[:120])
+
+    async def relay_mse(self, stream: str, client_socket: Any) -> None:
+        """Bridge a panel's WebSocket to go2rtc's MSE WebSocket.
+
+        Bidirectional because go2rtc expects the client to announce which
+        codecs it supports before it starts sending segments.
+        """
+        upstream_url, headers = self._mse_upstream(stream)
 
         try:
             async with ws_connect(upstream_url, additional_headers=headers) as upstream:

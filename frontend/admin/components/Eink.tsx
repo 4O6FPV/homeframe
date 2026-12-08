@@ -250,6 +250,7 @@ type Urgent = Pick<EinkRefresh, 'urgent_severity' | 'urgent_seconds' | 'urgent_p
 function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: () => void }) {
   const [notes, setNotes] = useState(display.notes.join('\n'));
   const [override, setOverride] = useState(display.note_override ?? '');
+  const [largeText, setLargeText] = useState(Boolean(display.large_text));
   const [locale, setLocale] = useState<string | null>(display.locale ?? null);
   const house = useHouseLanguage();
   const [urgent, setUrgent] = useState<Urgent>({
@@ -274,6 +275,7 @@ function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: 
         notes: lines,
         note_override: override.trim(),
         locale: locale ?? '',
+        large_text: largeText,
         refresh: {
           ...display.refresh,
           urgent_severity: urgent.urgent_severity,
@@ -302,6 +304,11 @@ function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: 
         <label className="hda-field__label" htmlFor={`eink-language-${display.id}`}>{t('admin.eink.language.label')}</label>
         <ScreenLanguage id={`eink-language-${display.id}`} value={locale} house={house} onChange={setLocale} />
         <span className="hda-field__hint" id={`eink-language-${display.id}-hint`}>{t('admin.eink.language.hint')}</span>
+      </div>
+      <div className="hda-field">
+        <Check label={t('admin.eink.largeText.label')} checked={largeText}
+          onChange={(event) => setLargeText(event.target.checked)} />
+        <span className="hda-field__hint">{t('admin.eink.largeText.hint')}</span>
       </div>
       <Field label="Wake early for alerts"
         hint="The display cannot be woken, so an alert shows at its next wake. While one at this level is up it wakes sooner, within a budget, so it never costs much battery. At night only critical alerts do; on a low battery nothing does.">
