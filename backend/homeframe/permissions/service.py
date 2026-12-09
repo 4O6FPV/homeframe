@@ -92,6 +92,10 @@ class Permissions:
 
         #: The approved scenes and scripts, each checked against Home Assistant (#65).
         self.scenes = SceneGuard(ctx)
+        from homeframe.permissions.sentences import SentenceGuard
+
+        #: Sentence automations a Kid or Guest tablet's voice would still run (#109).
+        self.sentences = SentenceGuard(ctx)
 
     @property
     def ctx(self) -> Any:

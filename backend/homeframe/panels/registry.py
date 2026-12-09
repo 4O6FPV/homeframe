@@ -468,7 +468,12 @@ def update(
         ctx.directives.send(panel_id, {"type": "ignore_touch", "on": updated.ignore_touch})
     # Watch on this screen (#234): the page hears it now, and stops playing
     # if it was switched off (media/wallwatch.py).
-    if "wall_watch" in patch and updated.wall_watch != panel.wall_watch:
+    # A tier somebody chose decides whether it may watch at all, so that
+    # change is one for the page as well.
+    if ("wall_watch" in patch and updated.wall_watch != panel.wall_watch) or (
+            "performance_tier" in patch
+            and updated.performance_tier != panel.performance_tier
+            and updated.wall_watch.enabled):
         ctx.wall_watch.settings_changed(updated)
     if "photos_from" in patch or "room_id" in patch:
         # Its photos are somebody else's now (#122): a Frame fetches them again.

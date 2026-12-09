@@ -4,7 +4,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getAlarms, resetAlarms, setAlarms } from '../core/alarms.js';
-import { callLine, clearIntercomCall, setIntercomCall } from '../core/intercom.js';
+import { clearIntercomCall, setIntercomCall } from '../core/intercom.js';
+import { callLine } from './intercom-words.js';
 import { createSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { createAlarmRing } from './alarm-ring.js';
 import { CARD_PRIORITY, createIntercom } from './intercom.js';

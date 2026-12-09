@@ -19,14 +19,16 @@ import { t } from '../core/i18n.js';
 import { setIntercomCall, setIntercomMissed, setIntercomOverview } from '../core/intercom.js';
 // The doorbell's words, with whichever of its two parts arrives first.
 import '../runtime/doorbell-words.js';
+// The intercom's own, the same way.
+import { intercomWords, refusalLine } from '../runtime/intercom-words.js';
 import { chip, chips, label, row, rowLevel, rowName, switchButton } from './window-parts.js';
 
 /** "Live call", "Message", with why not ("asleep", "busy"). Pure. */
 export function roomHint(room) {
-  if (room.busy) return 'Busy';
-  if (room.target === 'everyone') return room.how === 'live' ? t('intercom.hint.everyoneLive') : 'Message to every room';
-  const how = (room.kind === 'person' && personHint(room)) || (room.how === 'walkie' ? 'Message to the speaker' : 'Call');
-  return room.asleep ? `${how} · asleep` : how;
+  if (room.busy) return t('intercom.hint.busy');
+  if (room.target === 'everyone') return t(room.how === 'live' ? 'intercom.hint.everyoneLive' : 'intercom.hint.everyoneMessage');
+  const how = (room.kind === 'person' && personHint(room)) || t(room.how === 'walkie' ? 'intercom.hint.message' : 'intercom.hint.call');
+  return room.asleep ? t('intercom.hint.asleep', { how }) : how;
 }
 
 /** How a person is reached now: in a room, on their phone, by a room's
@@ -84,7 +86,7 @@ export function intercomSheet(w) {
   let rooms = [];
   let missed = [];
 
-  const said = (error) => w.showNote?.(error?.detail?.error ?? error?.message ?? 'That did not go through', 'warning');
+  const said = (error) => w.showNote?.(refusalLine(error), 'warning');
 
   async function call(room) {
     try {
@@ -139,7 +141,7 @@ export function intercomSheet(w) {
 
   function paint() {
     // A screen with no microphone is here for its missed doorbell: no "nobody to call".
-    setText(note, rooms.length || missed.length ? '' : 'Nobody to call right now');
+    setText(note, rooms.length || missed.length ? '' : t('intercom.sheet.nobody'));
     const list = chips(rooms.map((room) => {
       const c = chip(`${isolate(room.name)} · ${roomHint(room)}`, () => call(room), {
         iconName: room.how === 'walkie' ? 'speaker' : room.kind === 'person' ? 'person' : 'phone',
@@ -147,7 +149,7 @@ export function intercomSheet(w) {
       c.disabled = Boolean(room.busy) || (room.asleep && !urgent);
       return c;
     }), 'hd-intercom-sheet__rooms');
-    body.replaceChildren(...missedSection(), picture, ...(rooms.length ? [urgentRow()] : []), label('Call'), list, note);
+    body.replaceChildren(...missedSection(), picture, ...(rooms.length ? [urgentRow()] : []), label(t('intercom.hint.call')), list, note);
   }
 
   /** "Urgent" is a switch on every call, not one more person to call. */
@@ -166,12 +168,14 @@ export function intercomSheet(w) {
   }
 
   return {
-    title: 'Intercom',
+    title: t('intercom.title'),
     icon: 'phone',
     sections: [body],
     paint: () => {},
     start: () => {
       paint();
+      // This screen's language, when it is not here yet.
+      intercomWords().then(paint);
       api.intercom?.().then((reply) => {
         setIntercomOverview(reply);
         rooms = reply?.rooms ?? [];

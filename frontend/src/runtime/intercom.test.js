@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { callLine, clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
+import { clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
 import { intercomSheet, missedLine, roomHint } from '../pages/window-intercom.js';
 import { createIntercom } from './intercom.js';
 import { fromPcm16, toPcm16, wavBytes } from './intercom-audio.js';
+import { callLine, refusalLine } from './intercom-words.js';
 
 const call = (over = {}) => ({
   id: 'c1', role: 'callee', state: 'ringing', mode: 'live', urgent: false, auto: false,
@@ -87,6 +88,35 @@ describe('the intercom', () => {
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe('RIFF');
     expect(String.fromCharCode(...bytes.slice(8, 12))).toBe('WAVE');
     expect(bytes.length).toBe(44 + 8);
+  });
+
+  it('plays a message for everyone once, on a screen in a room with no speaker (#197)', () => {
+    vi.useFakeTimers();
+    const made = [];
+    class Player {
+      constructor(src) { this.src = src; this.play = vi.fn(() => Promise.resolve()); this.pause = vi.fn(); made.push(this); }
+    }
+    const win = { Audio: Player };
+    ui = createIntercom({ api: { intercom: () => Promise.resolve({}) }, win });
+    const clip = `/api/intercom/clips/${'ab'.repeat(16)}.wav`;
+    const message = call({ id: 'm1', mode: 'walkie', state: 'ended', reason: 'message', clip });
+    setIntercomCall(message);
+    expect(ui.root.hidden).toBe(false);
+    expect(ui.root.textContent).toContain('Message from Bedside');
+    expect(ui.root.querySelectorAll('button')).toHaveLength(0);
+    vi.advanceTimersByTime(1000);
+    expect(made.map((p) => p.src)).toEqual([clip]);
+    expect(made[0].play).toHaveBeenCalledTimes(1);
+    // Sent again (a repaint): it is not said twice.
+    setIntercomCall({ ...message });
+    vi.advanceTimersByTime(1000);
+    expect(made).toHaveLength(1);
+    vi.advanceTimersByTime(30_000);
+    expect(ui.root.hidden).toBe(true);
+    // Only this server's clips are ever played.
+    setIntercomCall(call({ id: 'm2', mode: 'walkie', state: 'ended', reason: 'message', clip: 'https://elsewhere.example/x.wav' }));
+    vi.advanceTimersByTime(1000);
+    expect(made).toHaveLength(1);
   });
 });
 
@@ -257,5 +287,26 @@ describe('the Intercom sheet', () => {
     expect(api.intercomCall).not.toHaveBeenCalled();
     expect(body.querySelector('.hd-intercom-sheet__missed')).toBeNull();
     expect(getIntercom().missed).toEqual([]);
+  });
+
+  it('says a refusal in its own words, by the code the server gave', () => {
+    const strip = (text) => text.replace(/[\u2066-\u2069]/g, '');
+    const refused = (detail) => strip(refusalLine({ detail }));
+    expect(refused({ code: 'busy', name: 'Kitchen', error: 'x' })).toBe('Kitchen is busy');
+    expect(refused({ code: 'asleep', name: 'Bedroom', error: 'x' })).toBe('Bedroom is asleep');
+    expect(refused({ code: 'asleep', error: 'x' })).toBe('Every room is asleep');
+    expect(refused({ code: 'not_permitted', error: 'x' })).toBe("This profile doesn't place that call");
+    expect(refused({ code: 'nobody', error: 'x' })).toBe("There's nobody to call there");
+    // A person nobody can ring now, whose phone was told.
+    expect(refused({ code: 'away', name: 'Sam', error: 'x', notified: true })).toBe('Sam is away. Their phone got a missed call.');
+    // A code this page does not know, or one with no name: the server's own words.
+    expect(refused({ code: 'no_base', error: 'Speakers cannot reach Homeframe.' })).toBe('Speakers cannot reach Homeframe.');
+    expect(refused({ code: 'busy', error: 'Somebody is busy' })).toBe('Somebody is busy');
+    expect(strip(refusalLine(new Error('offline')))).toBe('offline');
+    // As the API raises it (runtime/api.js): the code and the detail ride on the error.
+    expect(strip(refusalLine(Object.assign(new Error('Kitchen is busy'), { code: 'busy', status: 409, detail: { code: 'busy', name: 'Kitchen' } }))))
+      .toBe('Kitchen is busy');
+    expect(strip(refusalLine(Object.assign(new Error('x'), { code: 'caller_busy', status: 409, detail: null })))).toBe("You're already on a call");
+    expect(strip(refusalLine(null))).toBe('That did not go through');
   });
 });

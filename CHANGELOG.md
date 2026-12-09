@@ -10,6 +10,33 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Scoped voice: a warning for sentence automations (#109):** Home Assistant
+  runs an automation with a "Sentence" trigger before any assistant, so one
+  that unlocks a door also works from a Kid or Guest tablet. Permissions →
+  Scoped voice now lists such automations (the ones that reach a lock, the
+  alarm, a garage door, a gate or a door) with the fix: a condition on the
+  device that heard the sentence.
+- **Immich 3.2 and newer (#115):** albums, favorites, a person's photos, video
+  clips and "on this day" memories are now asked for with Immich's newer
+  search filter, so a later Immich that drops the old search fields does not
+  empty Frames and screensavers. Older Immich servers are asked as before.
+- **Intercom: missed calls that last, a phone that hears of them, everyone on screens too, and who may call as a setting (#197):**
+  - Missed calls are kept on the server for a day, so a restart no longer
+    forgets them.
+  - A call to a person that they did not get is a missed call on their phone
+    even when Homeframe was closed there, and the phone gets "Missed call from
+    Kitchen" as a notification, the way a message for their phone is sent
+    (their Homeframe app, the Home Assistant app or ntfy, as set under
+    People). Not while their room is asleep, unless the call was urgent.
+  - A message to everyone also plays in rooms that have no voice speaker: on
+    a Homeframe tablet there as an announcement, and on any other screen with
+    its page open through the screen's own sound, with "Message from Kitchen".
+  - Whom a Kid, Guest or Simple profile may call is a setting (Permissions,
+    the profile, Intercom): everyone, rooms and people, or nobody. As before
+    unless changed: a Kid does not call everyone, a Guest only answers.
+  - The intercom's words on the screens are in the translations, and a call
+    that is refused says why in the screen's own language.
+- **Video on a wall screen: a mini PC whose browser lists no decoders is asked the web's own way:** some browsers report hardware video decoding as on and then list no formats, which read as "cannot play video" on a PC that plays every usual format on its graphics chip. The screen software (0.7.6) now also asks the page which formats decode power-efficiently.
 - **Wall voice: a speakerphone that comes up silent is put right after a restart with nobody asking:** the screen now listens to its voice microphone for a moment whenever it sets it up, and has it restarted when it gives no sound. Before, that happened only when someone ran the microphone test, so the voice assistant could wait on a dead microphone after every restart of the computer. The microphone test also no longer says "not sending sound" while the repair is still under way.
 - **Watch on a wall screen (#234):** a capable mini PC wall screen can play
   video on the screen itself. Titles that are in Plex get a **Play here**

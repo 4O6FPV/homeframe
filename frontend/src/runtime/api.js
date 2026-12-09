@@ -41,6 +41,8 @@ async function httpError(response) {
   return Object.assign(new Error(message), {
     code: detail?.code ?? body?.code,
     status: response.status,
+    // What the refusal is about (an intercom's `name`, `notified`), for words in the screen's language.
+    detail,
   });
 }
 

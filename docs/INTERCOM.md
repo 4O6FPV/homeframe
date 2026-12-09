@@ -10,7 +10,7 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 | Homeframe tablet app (≥ 0.9.0) | yes | live | The app does the audio: microphone with Android's echo cancellation, speakerphone. |
 | A signed-in phone | yes | live | The browser does the audio. It needs the https address for the microphone; over plain http the phone only listens. |
 | A Home Assistant voice satellite (`assist_satellite.*` in an area) | no | message | The caller speaks a message, played there through `assist_satellite.announce`. "Okay Nabu, reply …" there comes back to the caller as text, spoken on a tablet. |
-| A Pi or mini PC panel | no | no | It rings and shows calls. One with a microphone ([wall screen sound](help/wall-screen-sound.md)) can use camera Talk and be a voice satellite; live intercom calls from a wall are not built yet. |
+| A Pi or mini PC panel | no | no | It rings and shows calls. One with a microphone ([wall screen sound](help/wall-screen-sound.md)) can use camera Talk and be a voice satellite; live intercom calls from a wall are not built yet. A message to everyone plays on it when its room has no speaker. |
 
 ## Whom you can call
 
@@ -18,7 +18,13 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 |---|---|---|
 | **A room** (a Home Assistant area) | Every tablet in the room, at once. | A spoken message on the room's speaker. With neither, the room is not offered. |
 | **A person**, wherever they are | The tablets of the room [Where is everyone](WHERE-IS-EVERYONE.md) puts them in, and their own phones with Homeframe open, at once. The Intercom sheet says which: "Call · in Kitchen", "Call · on their phone". | See the fallbacks below. |
-| **Everyone** | With voice speakers in two or more other rooms: one spoken message, played on all of them. Otherwise every tablet outside your room and every signed-in phone, at once ("Rings every screen"). | Not offered with fewer than two speakers or two screens to ring. |
+| **Everyone** | With voice speakers in two or more other rooms: one spoken message, played on all of them, and on the screens of every other room that has no speaker (below). Otherwise every tablet outside your room and every signed-in phone, at once ("Rings every screen"). | Not offered with fewer than two speakers or two screens to ring. |
+
+A message to everyone in a room with no voice speaker:
+
+- **A Homeframe tablet** there is a voice satellite of its own (Home Assistant lists it in the room), so it takes the same announcement as a speaker.
+- **A room with neither** (a Pi or mini PC panel, a tablet whose voice is off): each screen there with its page open chimes, plays the message through its own sound and says "Message from Kitchen" for a few seconds. A screen with no sound of its own shows the line alone.
+- The room's screens decide whether it plays: a room asleep or a screen in its night (unless the message is urgent), a screen in a call or with an alarm ringing, and a screen whose access has ended are left out. Your own room never plays your own message.
 
 A person is found in this order:
 
@@ -55,7 +61,14 @@ The server holds the one call; every screen draws its own view of it, sent again
 
 ### Missed calls
 
-A screen keeps the calls it did not get: nobody answered, the caller gave up, or it was not rung because of quiet hours. Menu → Intercom lists them above the rooms ("Kitchen · 7:42 AM · during quiet hours"); a tap calls back, **Clear** forgets them. The menu entry counts them ("Intercom · 2 missed calls"). They are kept in memory for a day (the newest 20 per screen) and are gone after a server restart.
+A screen keeps the calls it did not get: nobody answered, the caller gave up, or it was not rung because of quiet hours. Menu → Intercom lists them above the rooms ("Kitchen · 7:42 AM · during quiet hours"); a tap calls back, **Clear** forgets them. The menu entry counts them ("Intercom · 2 missed calls"). They are kept for a day (the newest 20 per screen), in the server's store, so a restart keeps them.
+
+**On a phone.** A call to a person that they did not get is a missed call on their phone too, whether Homeframe was open there or not: it is listed the next time they open it. When Homeframe was not open on their phone, the phone is also sent "Missed call from Kitchen" as a notification, the way a [message for their phone](MESSAGES.md) is sent: to their Homeframe app, and through the notification service picked for them under People (the Home Assistant app, ntfy). That covers a call nobody answered, one the caller gave up, and one that could not ring at all ("Sam is away": the caller is told "Their phone got a missed call").
+
+- Nothing is sent to a person with no phone set up, or to one in a room that is asleep (the missed call waits for the morning) unless the call was urgent.
+- One caller sends one person at most one notification a minute; every call is still listed.
+- **Clear**, or calling back, takes the notification off the phone again.
+- A call to a room or to everyone is nobody's in particular, and is not sent to a phone.
 
 ### Quiet hours
 
@@ -69,7 +82,7 @@ A screen in its night, a room whose sleep model says asleep, and a person who is
 
 ### Who may call and answer
 
-By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a phone, of the person):
+By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a phone, of the person). Whom a Kid, Guest or Simple profile may call is a setting of the profile (Admin → Permissions → the profile → **Intercom**): rooms, people and everyone at once; rooms and people; or nobody. As the profiles come:
 
 | Profile | Call a room or a person | Call everyone | Answer a call that rings there |
 |---|---|---|---|
@@ -78,7 +91,9 @@ By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a ph
 | Guest | no (no Intercom entry) | no | yes |
 | Access that has ended | no | no | no: the screen is not rung |
 
-The server decides (`403`, code `not_permitted`), for a call placed by voice too.
+- Answering is not part of the setting: every profile answers a call that rings on its screen.
+- When two profiles apply (someone's own app on a screen that has a profile too), the stricter one decides.
+- The server decides (`403`, code `not_permitted`), for a call placed by voice too.
 
 **Other refusals:**
 - **Busy**: everyone called is already in a call, or an alarm is ringing there. A busy screen among several is skipped.
@@ -93,7 +108,7 @@ The server decides (`403`, code `not_permitted`), for a call placed by voice too
     - `calls`: this end's calls in flight, each as its own view (below).
     - `missed`: newest first, each `{id, from, target, why, urgent, at_ms}`. `why` is `no_answer`, `withdrawn` or `quiet`; `target` is what to call back.
   - `POST /api/intercom/calls {target, urgent}`: place a call. The target is `room:<area>`, `person:<person entity id>` (`person:sam` is short for `person:person.sam`), `everyone`, `user:<id>` (that account's phone only) or `panel:<id>` (one screen).
-    - Refusals carry `detail: {error, code}`: `403 not_permitted`; `404 nobody`, `away`, `unplaced`; `409 busy`, `asleep`, `caller_busy`.
+    - Refusals carry `detail: {error, code}`: `403 not_permitted`; `404 nobody`, `away`, `unplaced`; `409 busy`, `asleep`, `caller_busy`. A screen says a refusal in its own language by the `code`; `error` is the same in English. `name` is who it is about, where there is one, and `notified: true` says a missed call was sent to that person's phone.
   - `POST /api/intercom/calls/<id>/answer|decline|hangup|send`. `answer` on a call another screen took: `409 answered_elsewhere`.
   - `POST /api/intercom/missed/seen`: forget this end's missed calls.
   - `POST /api/intercom/calls/<id>/clip`: the message as a WAV, at most 20 s.
@@ -102,6 +117,7 @@ The server decides (`403`, code `not_permitted`), for a call placed by voice too
   - `{id, role, peer, mode, state, reason, urgent, auto, reply, started_ms, answered_ms, max_seconds, ring_seconds}`.
   - `state`: `ringing`, `live`, `recording`, `sending`, `waiting`, `ended`.
   - `reason`, once ended: `declined`, `no_answer`, `withdrawn`, `answered_elsewhere` (only on a screen that stopped ringing), `hung_up`, `time_up`, `dropped`, and a message's `cancelled`, `delivered`, `replied`, `failed`.
+  - A message to everyone, on a screen in a room with no speaker: the call arrives already `ended`, with `reason: "message"` and `clip`, the path of the WAV to play (`/api/intercom/clips/<token>.wav`).
   - `peer` for the caller is the room, person or everyone (`kind`: `room`, `person`, `everyone`) while several screens ring, then the end that answered.
 - **Audio** on `WS /api/intercom/ws?call=<id>`: binary frames of 16 kHz mono PCM16, about 20 ms each, relayed to the other end and never stored.
 - **Voice**: Home Assistant publishes over MQTT:
@@ -137,7 +153,8 @@ On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorb
 ## Not yet
 
 - The tablet app follows the same directive for its audio and needs no change for any of this. It does not show missed calls outside the page.
-- A missed call is not sent to a phone that has Homeframe closed.
+- A missed call to everyone, or to a room, is not sent to anyone's phone.
+- The notification's words ("Missed call from Kitchen") are English, as a doorbell's are.
 - **Talking to the visitor, and quick replies** ("Be right there", "Please leave it at the door"): Homeframe has no way to play sound at the door yet. It needs either the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a speaker at the door that Home Assistant can play to (a `media_player` or `assist_satellite` picked per doorbell, with the spoken-message path the intercom already uses for a room's speaker).
 - The door's camera stream is started when the ring arrives, on the snapshot. No stream is kept running while nobody is at the door.
 - Whether Frigate is asked who is there has no setting of its own: it is asked whenever Frigate is set up and the doorbell has a camera.

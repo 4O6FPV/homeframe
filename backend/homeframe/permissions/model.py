@@ -30,6 +30,14 @@ ProfileId = Literal["admin", "adult", "kid", "guest", "simple"]
 #: the queue, nothing else) or `none`.
 MusicLevel = Literal["full", "queue", "none"]
 MUSIC_LEVELS: tuple[str, ...] = ("full", "queue", "none")
+#: Whom a screen or a person may call on the intercom (#197, docs/INTERCOM.md):
+#: `everyone` (rooms, people and everyone at once), `rooms` (a room or a
+#: person, not everyone at once) or `none` (it answers and places no calls).
+IntercomLevel = Literal["everyone", "rooms", "none"]
+INTERCOM_LEVELS: tuple[str, ...] = ("everyone", "rooms", "none")
+#: Each restricted profile's intercom as it comes: a Kid calls rooms and
+#: people, a Guest answers only. Every other profile calls everyone.
+DEFAULT_INTERCOM: dict[str, str] = {"kid": "rooms", "guest": "none"}
 PROFILES: tuple[str, ...] = ("admin", "adult", "kid", "guest", "simple")
 #: The profiles that restrict anything, and so have options.
 RESTRICTED: tuple[str, ...] = ("kid", "guest", "simple")
@@ -194,6 +202,9 @@ class Options(BaseModel):
     #: How much of the music (MusicLevel). None: the profile's default (Guest
     #: "queue only"; Kid and Simple "full" when they have TV and music, else none).
     music: MusicLevel | None = None
+    #: Whom it may call on the intercom (IntercomLevel, #197). None: the
+    #: profile's default (Kid rooms and people, Guest nobody, Simple everyone).
+    intercom: IntercomLevel | None = None
     #: The voice assistant on this profile's tablets (#68): Kid and Guest only.
     voice: VoiceOptions | None = None
     #: Scenes and scripts an admin approved for this profile (#65), by entity
@@ -409,6 +420,11 @@ def default_music(profile: str, kinds: list[str] | tuple[str, ...] | None = None
     return "queue" if profile == "guest" else "none"
 
 
+def default_intercom(profile: str) -> str:
+    """Whom a profile may call when nothing more is chosen (#197)."""
+    return DEFAULT_INTERCOM.get(profile, "everyone")
+
+
 def profiles_catalog() -> list[dict[str, object]]:
     """The profiles in the admin's order, with what each restricts by default."""
     return [
@@ -418,6 +434,7 @@ def profiles_catalog() -> list[dict[str, object]]:
             "never_locks": profile in NEVER_SENSITIVE,
             "kinds": list(DEFAULT_KINDS[profile]) if DEFAULT_KINDS.get(profile) else None,
             "music": default_music(profile),
+            "intercom": default_intercom(profile),
         }
         for profile in PROFILES
     ]

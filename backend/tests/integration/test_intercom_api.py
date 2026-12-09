@@ -250,3 +250,42 @@ def test_a_guest_screen_answers_but_does_not_call(two_tablets, app) -> None:
         assert placed.status_code == 200, placed.text
         answered = anon.post(f"/api/intercom/calls/{placed.json()['id']}/answer", headers=lounge)
         assert answered.status_code == 200 and answered.json()["state"] == "live"
+
+
+def test_a_guest_profile_set_to_call_rooms_calls_and_restarts_keep_missed_calls(
+    two_tablets, app
+) -> None:
+    """#197, through the real permissions and the real store: the Guest profile
+    given "rooms and people" places a call (not to everyone); the call it gave
+    up is a missed call that a new service on the same store still lists."""
+    from homeframe.intercom.calls import Intercom
+    from homeframe.permissions.model import Assignment, Options, PermissionsConfig
+
+    admin, tokens = two_tablets
+    ctx = app.state.ctx
+    ctx.permissions.save(PermissionsConfig(
+        screens={"panel:lounge": Assignment(profile="guest")},
+        options={"guest": Options(intercom="rooms")},
+    ))
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        overview = anon.get("/api/intercom", headers=lounge).json()
+        assert overview["can_call"] is True
+        assert [r["target"] for r in overview["rooms"]] == ["room:bedroom"]
+        everyone = anon.post("/api/intercom/calls", json={"target": "everyone"}, headers=lounge)
+        assert everyone.status_code == 403, everyone.text
+        assert everyone.json()["detail"]["code"] == "not_permitted"
+        placed = anon.post("/api/intercom/calls", json={"target": "room:bedroom"}, headers=lounge)
+        assert placed.status_code == 200, placed.text
+        gone = anon.post(f"/api/intercom/calls/{placed.json()['id']}/hangup", headers=lounge)
+        assert gone.status_code == 200, gone.text
+        missed = anon.get("/api/intercom", headers=bedside).json()["missed"]
+        assert [(m["why"], m["target"]) for m in missed] == [("withdrawn", "room:living_room")]
+        # The server restarts: what it kept is read back from the store.
+        restarted = Intercom(ctx)
+        end = restarted.screen_end(ctx.panels.get("bedside"))
+        assert restarted.missed(end) == missed
+        seen = anon.post("/api/intercom/missed/seen", headers=bedside)
+        assert seen.status_code == 200 and seen.json() == {"missed": []}
+        assert Intercom(ctx).missed(end) == []

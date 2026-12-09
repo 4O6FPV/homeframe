@@ -6,6 +6,9 @@ export type ProfileId = 'admin' | 'adult' | 'kid' | 'guest' | 'simple';
 /** How much of the music (#67): full control, queue only (see and add), none. */
 export type MusicLevel = 'full' | 'queue' | 'none';
 
+/** Whom a profile may call on the intercom (#197): everyone, rooms and people, or nobody (it answers only). */
+export type IntercomLevel = 'everyone' | 'rooms' | 'none';
+
 export interface Assignment {
   profile: ProfileId;
   /** A Guest profile's last day (YYYY-MM-DD). */
@@ -48,6 +51,8 @@ export interface ProfileOptions {
   here?: boolean | null;
   media_hours?: Hours[];
   music?: MusicLevel | null;
+  /** Whom it may call on the intercom (#197); unset: as the profile comes. */
+  intercom?: IntercomLevel | null;
   /** Kid and Guest only (#68). */
   voice?: VoiceOptions | null;
   /** Kid and Guest only (#65): scenes and scripts an admin approved, for taps and voice. */
@@ -92,6 +97,8 @@ export interface ProfileInfo {
   kinds: string[] | null;
   /** The profile's music as it comes. */
   music: MusicLevel;
+  /** Whom the profile may call as it comes (#197); absent from an older server. */
+  intercom?: IntercomLevel;
 }
 
 export interface KindInfo {
@@ -207,6 +214,17 @@ export interface VoiceTablet {
   why: 'profile_off' | 'ended' | 'routing' | null;
 }
 
+/** A Home Assistant automation with a Sentence trigger that a Kid or Guest tablet's voice would still run (#109). */
+export interface SentenceAutomation {
+  entity_id: string;
+  name: string;
+  sentences: string[];
+  /** sensitive: it reaches `touches`; unreadable: Homeframe could not read everything it does. */
+  why: 'sensitive' | 'unreadable';
+  touches: string | null;
+  touches_name: string | null;
+}
+
 /** The voice catalog and the integration's routing (#68). */
 export interface VoiceView {
   categories: VoiceCategory[];
@@ -215,6 +233,8 @@ export interface VoiceView {
   rooms: VoiceCategory[];
   integration: { reported: boolean; at: string | null; agent: string | null; pipeline: string | null; problem: string | null };
   tablets: VoiceTablet[];
+  /** Absent from a server before #109. `checked_at` null: not looked for yet. */
+  sentence_automations?: { checked_at: number | null; automations: SentenceAutomation[] };
 }
 
 export interface PermissionsView {

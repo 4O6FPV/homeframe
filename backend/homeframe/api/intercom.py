@@ -42,7 +42,12 @@ _CALL = re.compile(r"^[0-9a-f]{16}$")
 
 
 def _fail(error: IntercomError) -> HTTPException:
-    return HTTPException(status_code=error.status, detail={"error": str(error), "code": error.code})
+    # `code` is what a screen says it by, in its language; `name` and
+    # `notified` (a missed call went to the person's phone) are for those words.
+    return HTTPException(
+        status_code=error.status,
+        detail={"error": str(error), "code": error.code, **error.detail},
+    )
 
 
 def _asker(ctx: AppContext, who: Any):

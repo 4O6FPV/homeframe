@@ -134,10 +134,27 @@ class Listeners:
             thread.join(timeout=1)
 
 
-def _free_port() -> int:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        return probe.getsockname()[1]
+class Ports:
+    """Ports no test, worker or role shares (#119). Each is found by binding
+    127.0.0.1 and kept bound (never listening) until the test is over, so the
+    kernel cannot hand the same number out twice: not to two roles of one test
+    (asked one at a time and let go, about 1 fixture in 350 got "ssh" and
+    "esphome" on one port, and a computer answered as an e-ink display), and
+    not to a test in another worker that listens on the same 127.0.0.x. The
+    listeners bind other loopback addresses, which the hold leaves free."""
+
+    def __init__(self) -> None:
+        self.held: list[socket.socket] = []
+
+    def take(self) -> int:
+        hold = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        hold.bind(("127.0.0.1", 0))
+        self.held.append(hold)
+        return hold.getsockname()[1]
+
+    def close(self) -> None:
+        for hold in self.held:
+            hold.close()
 
 
 def _http(body: bytes, *, length: bool = True, content_type: str = "text/html") -> bytes:
@@ -149,13 +166,34 @@ def _http(body: bytes, *, length: bool = True, content_type: str = "text/html") 
 
 @pytest.fixture
 def lan():
-    ports = {role: _free_port() for role in sweep.PORTS}
-    http_port = _free_port()
+    taken = Ports()
     listeners = Listeners()
     try:
+        ports = {role: taken.take() for role in sweep.PORTS}
+        http_port = taken.take()
         yield ports, http_port, listeners
     finally:
         listeners.close()
+        taken.close()
+
+
+def test_the_ports_of_a_test_are_its_own() -> None:
+    """Every role its own port, and none of them one a second set is given
+    while the first is in use (two workers, or two tests, at once)."""
+    first, second = Ports(), Ports()
+    try:
+        mine = [first.take() for _ in range(40)]
+        theirs = [second.take() for _ in range(40)]
+        assert len(set(mine + theirs)) == 80
+        # A listener on another loopback address still gets the port.
+        beside = Listeners()
+        try:
+            beside.add("127.0.0.15", mine[0])
+        finally:
+            beside.close()
+    finally:
+        first.close()
+        second.close()
 
 
 NAMES = {

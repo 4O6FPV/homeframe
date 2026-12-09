@@ -282,19 +282,84 @@ async def _search_pages(
     return [a["id"] for a in items]
 
 
+#: Immich 3.2.0 added a structured `filter` to its searches and marked the flat
+#: fields beside it (`albumIds`, `personIds`, `type`, `isFavorite`, `takenAfter`,
+#: `page`...) deprecated, to be removed in a later release (#115). A server is
+#: asked the new way only when it says it is 3.2.0 or newer: an older one does
+#: not refuse a field it does not know, it ignores it, and would answer with
+#: the whole library.
+FILTER_SINCE = (3, 2, 0)
+VERSION_FRESH_SECONDS = 3600
+#: How soon a server that did not say its version is asked again.
+VERSION_RETRY_SECONDS = 60
+# (server address, read at, version or None when it did not say)
+_immich_version: tuple[str, float, tuple[int, int, int] | None] = ("", 0.0, None)
+
+
+async def _filter_search(c: httpx.AsyncClient, headers: dict[str, str]) -> bool:
+    """Whether this Immich takes the structured search filter (3.2.0 and newer).
+    A server that does not say its version is asked the older way, which every
+    release so far accepts."""
+    global _immich_version
+    url = immich_url()
+    at, read, version = _immich_version
+    fresh = VERSION_FRESH_SECONDS if version else VERSION_RETRY_SECONDS
+    if at != url or time.time() - read >= fresh:
+        version = None
+        # A server that cannot be reached raises here, as the search would.
+        r = await c.get(f"{url}/api/server/version", headers=headers)
+        try:
+            said = r.json() if r.status_code == 200 else None
+        except ValueError:
+            said = None
+        parts = [said.get(k) for k in ("major", "minor", "patch")] if isinstance(said, dict) else []
+        if parts and all(isinstance(n, int) and not isinstance(n, bool) for n in parts):
+            version = (parts[0], parts[1], parts[2])
+        _immich_version = (url, time.time(), version)
+    return version is not None and version >= FILTER_SINCE
+
+
+def search_filter(flat: dict[str, Any]) -> dict[str, Any]:
+    """Homeframe's searches as Immich's structured filter (its `SearchFilter`):
+    ids as `{"any": [...]}`, a type or a favorite as `{"eq": ...}`, dates as a
+    range on `takenAt`. The older search left photos in the trash out by
+    itself; the filter does not, so it is asked to (`trashedAt` is null)."""
+    out: dict[str, Any] = {"trashedAt": {"eq": None}}
+    taken: dict[str, Any] = {}
+    for key, value in flat.items():
+        if key in ("albumIds", "personIds"):
+            out[key] = {"any": list(value)}
+        elif key in ("type", "isFavorite"):
+            out[key] = {"eq": value}
+        elif key == "takenAfter":
+            taken["gte"] = value
+        elif key == "takenBefore":
+            taken["lte"] = value
+        else:  # a search this does not know how to say: never sent half-said
+            raise NotImplementedError(f"no Immich search filter for {key}")
+    if taken:
+        out["takenAt"] = taken
+    return out
+
+
 async def _search_items(
     c: httpx.AsyncClient, headers: dict[str, str], filters: dict[str, Any], *,
-    most: int = SEARCH_MOST, details: bool = True,
+    most: int = SEARCH_MOST, details: bool = True, size: int = 1000,
 ) -> list[dict[str, Any]]:
-    """Assets from Immich's metadata search, a page at a time. Raises
-    `ImmichRefused` when Immich answers but not with a page."""
+    """Assets from Immich's metadata search, a page at a time: with the
+    structured filter and a cursor on Immich 3.2.0 and newer, with the flat
+    fields and a page number before (the two cannot be mixed: Immich answers
+    400). Raises `ImmichRefused` when Immich answers but not with a page."""
     out: list[dict[str, Any]] = []
-    page: int | str | None = 1
-    while page and len(out) < most:
-        # With each photo's EXIF and people: its shape for "Fit to this screen"
-        # (pictures/shape.py), in the same answer (a fifth more bytes, no more calls).
-        body = {**filters, "size": 1000, "page": int(page),
-                "withExif": details, "withPeople": details}
+    structured = await _filter_search(c, headers)
+    # With each photo's EXIF and people: its shape for "Fit to this screen"
+    # (pictures/shape.py), in the same answer (a fifth more bytes, no more calls).
+    body: dict[str, Any] = {"size": size, "withExif": details, "withPeople": details}
+    if structured:
+        body["filter"] = search_filter(filters)
+    else:
+        body.update(filters, page=1)
+    while len(out) < most:
         r = await c.post(f"{immich_url()}/api/search/metadata", headers=headers, json=body)
         if r.status_code != 200:
             if not out:
@@ -302,7 +367,16 @@ async def _search_items(
             break
         assets = r.json().get("assets") or {}
         out += [a for a in assets.get("items") or [] if isinstance(a, dict) and a.get("id")]
-        page = assets.get("nextPage")
+        if structured:
+            cursor = assets.get("nextCursor")
+            if not cursor:
+                break
+            body["cursor"] = str(cursor)
+        else:
+            page = assets.get("nextPage")
+            if not page:
+                break
+            body["page"] = int(page)
     return out[:most]
 
 
@@ -864,18 +938,14 @@ async def _photos_near(
         mid = today.replace(year=year)
     except ValueError:  # 29 February in a year that has none
         mid = today.replace(year=year, day=28)
-    body = {
-        "takenAfter": f"{(mid - datetime.timedelta(days=days)).isoformat()}T00:00:00.000Z",
-        "takenBefore": f"{(mid + datetime.timedelta(days=days)).isoformat()}T23:59:59.999Z",
-        "type": "IMAGE",
-        "size": 250,
-    }
-    r = await c.post(
-        f"{immich_url()}/api/search/metadata", headers={"x-api-key": _immich_key()}, json=body
-    )
-    if r.status_code != 200:
+    try:
+        return await _search_items(c, {"x-api-key": _immich_key()}, {
+            "takenAfter": f"{(mid - datetime.timedelta(days=days)).isoformat()}T00:00:00.000Z",
+            "takenBefore": f"{(mid + datetime.timedelta(days=days)).isoformat()}T23:59:59.999Z",
+            "type": "IMAGE",
+        }, most=250, details=False, size=250)
+    except ImmichRefused:
         return []
-    return list((r.json().get("assets") or {}).get("items") or [])
 
 
 async def immich_memories() -> list[tuple[str, str]]:
@@ -892,6 +962,8 @@ async def immich_memories() -> list[tuple[str, str]]:
         try:
             async with httpx.AsyncClient(timeout=20) as c:
                 years = range(today.year - 1, OLDEST_YEAR - 1, -1)
+                # Its version read once, before the years are asked side by side.
+                await _filter_search(c, {"x-api-key": _immich_key()})
                 for days in (NEAR_DAYS, WIDE_DAYS):
                     found = await asyncio.gather(*(_photos_near(c, y, today, days) for y in years))
                     out = pick_memories(

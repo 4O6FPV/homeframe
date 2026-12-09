@@ -174,7 +174,8 @@ const ctx = {
   states,
   // A house without Home Assistant answers from its own sources (crawl-fixtures.js standaloneApi).
   // A board's own photos (a Frame's: crawl-fixtures.js frame-fit), edge or not.
-  api: withTv(edge ? edgeApi(apiFor({ ...musicServer?.api, ...ownPhotos })) : apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}), ...ownPhotos })),
+  // The edge house's answers lie over either (#116: a house of its own keeps its forecast and countdowns).
+  api: withTv(((house) => (edge ? edgeApi(house, board) : house))(apiFor({ ...musicServer?.api, ...(board.standalone ? standaloneApi() : {}), ...ownPhotos }))),
   frigate: frigateFor(),
   panelId: null,
   // `?arrange=1`: the board as its household arranged it (#121, core/arrange.js).

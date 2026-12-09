@@ -1,5 +1,5 @@
 {
- "total": 3565,
+ "total": 3547,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -134,7 +134,6 @@
   "src/core/connection.js": 4,
   "src/core/covers.js": 2,
   "src/core/format.js": 9,
-  "src/core/intercom.js": 11,
   "src/core/keyboard.js": 3,
   "src/core/music-mode.js": 2,
   "src/core/player.js": 2,
@@ -176,7 +175,6 @@
   "src/pages/window-chores.js": 14,
   "src/pages/window-glance.js": 1,
   "src/pages/window-house.js": 3,
-  "src/pages/window-intercom.js": 4,
   "src/pages/window-media.js": 17,
   "src/pages/window-menu.js": 5,
   "src/pages/window-open.js": 3,
@@ -195,8 +193,6 @@
   "src/runtime/boot-status.js": 2,
   "src/runtime/boot-theme.js": 1,
   "src/runtime/frigate.js": 1,
-  "src/runtime/intercom-audio.js": 1,
-  "src/runtime/intercom.js": 2,
   "src/runtime/nowplaying.js": 10,
   "src/runtime/overlays.js": 1,
   "src/runtime/renderer.js": 6,

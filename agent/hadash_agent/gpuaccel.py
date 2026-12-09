@@ -11,6 +11,11 @@ DevTools port the paint probe uses:
 - `video_decode_profiles`: the codecs the GPU's decoder really offered
   ("h264", "vp9", "hevc", "av1"). The status alone can say "enabled" while
   VA-API failed to start; an empty profile list is that case.
+  Some browsers leave that list empty although their decoder works (seen on
+  a Chromium 156 with an AMD GPU, where every codec then played on the GPU):
+  the page is asked as well, with the web's own `mediaCapabilities`, which
+  codecs it decodes power-efficiently, which is the GPU's decoder. A browser
+  with no working decoder answers "not power efficient" there too.
 - `cpu_cores`: the logical processors the kernel schedules on.
 
 Everything is a measured fact or absent. Nothing here decides a tier: the
@@ -72,6 +77,46 @@ def parse(info: dict) -> dict[str, Any]:
     }
 
 
+#: What a page is asked when the browser's own list is empty: 1080p at 30
+#: frames, one usual profile per codec. `powerEfficient` is the browser's
+#: word for "a hardware decoder takes this".
+_ASK_PAGE = (
+    "(async()=>{const c={h264:'video/mp4; codecs=\"avc1.640028\"',"
+    "hevc:'video/mp4; codecs=\"hvc1.1.6.L120.90\"',"
+    "vp9:'video/webm; codecs=\"vp09.00.40.08\"',"
+    "av1:'video/mp4; codecs=\"av01.0.08M.08\"'};const out=[];"
+    "for(const k in c){try{const r=await navigator.mediaCapabilities.decodingInfo("
+    "{type:'file',video:{contentType:c[k],width:1920,height:1080,bitrate:8000000,framerate:30}});"
+    "if(r.supported&&r.powerEfficient)out.push(k)}catch(e){}}return JSON.stringify(out)})()"
+)
+
+
+def page_profiles(result: Any) -> list[str]:
+    """Codec families from the page's answer (`Runtime.evaluate` of
+    `_ASK_PAGE`): only names this module knows, each once, in its order."""
+    value = result.get("result", {}).get("value") if isinstance(result, dict) else None
+    try:
+        said = json.loads(value) if isinstance(value, str) else []
+    except ValueError:
+        said = []
+    said = said if isinstance(said, list) else []
+    return [codec for codec in _CODECS if codec in said]
+
+
+def _page_socket(port: int, opener: Callable[..., bytes], timeout: float) -> str | None:
+    """The kiosk's page (the first one), to ask as a page would."""
+    try:
+        targets = json.loads(opener(f"http://127.0.0.1:{port}/json", timeout))
+    except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        return None
+    for target in targets if isinstance(targets, list) else []:
+        url = target.get("webSocketDebuggerUrl") if isinstance(target, dict) else None
+        if target.get("type") == "page" and isinstance(url, str) \
+                and url.startswith("ws://127.0.0.1:"):
+            return url
+    return None
+
+
 def _browser_socket(port: int, opener: Callable[..., bytes], timeout: float) -> str | None:
     try:
         body = opener(f"http://127.0.0.1:{port}/json/version", timeout)
@@ -107,7 +152,17 @@ def probe(
     )
     if not results:
         return None
-    return parse(results[0])
+    facts = parse(results[0])
+    if facts["video_decode"] == "enabled" and not facts["video_decode_profiles"]:
+        page = _page_socket(port, opener, timeout)
+        asked = calls(
+            page, [("Runtime.evaluate", {"expression": _ASK_PAGE, "awaitPromise": True,
+                                         "returnByValue": True})],
+            origin=f"http://127.0.0.1:{port}", timeout=timeout,
+        ) if page else None
+        if asked:
+            facts["video_decode_profiles"] = page_profiles(asked[0])
+    return facts
 
 
 class Accel:

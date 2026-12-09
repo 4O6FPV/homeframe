@@ -409,6 +409,11 @@ class HaSource:
                             if isinstance(row, dict)}
         return self._states
 
+    async def automations(self) -> list[str]:
+        """Every automation Home Assistant has (permissions/sentences.py)."""
+        return [entity_id for entity_id in await self._all_states()
+                if isinstance(entity_id, str) and entity_id.startswith("automation.")]
+
     def fact(self, entity_id: str) -> Fact | None:
         permissions = getattr(self._ctx, "permissions", None)
         return permissions.facts(entity_id) if permissions is not None else None
@@ -519,6 +524,15 @@ class SceneGuard:
             self._results.pop(stale, None)
         if approved:
             await self.inspect(approved)
+        # The sentence automations a scoped voice would still run (#109) change
+        # with the same edits: looked for again at the same times.
+        sentences = self._sentences()
+        if sentences is not None:
+            await sentences.scan()
+
+    def _sentences(self) -> Any:
+        permissions = getattr(self._ctx, "permissions", None)
+        return getattr(permissions, "sentences", None) if permissions is not None else None
 
     def _remember(self, results: dict[str, SceneCheck]) -> None:
         for scene, result in results.items():
@@ -557,7 +571,10 @@ class SceneGuard:
 
     def on_event(self, event: dict[str, Any]) -> None:
         data = (event or {}).get("data") or {}
-        if (str(data.get("domain")), str(data.get("service"))) in RELOADS and self.approved():
+        if (str(data.get("domain")), str(data.get("service"))) not in RELOADS:
+            return
+        sentences = self._sentences()
+        if self.approved() or (sentences is not None and sentences.wanted()):
             self.schedule()
 
     async def start(self) -> None:

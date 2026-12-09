@@ -8,6 +8,7 @@
  */
 
 import { wsUrl } from '../core/base.js';
+import { t } from '../core/i18n.js';
 
 export const RATE = 16_000;
 
@@ -98,7 +99,7 @@ export async function startCallAudio(callId, { win = window, onError = () => {} 
     node.start(playAt);
     playAt += buffer.duration;
   };
-  socket.onerror = () => onError(new Error('The call lost its connection'));
+  socket.onerror = () => onError(new Error(t('intercom.error.connection')));
   if (canUseMic(win)) {
     try {
       mic = await openMic(win, (chunk) => {

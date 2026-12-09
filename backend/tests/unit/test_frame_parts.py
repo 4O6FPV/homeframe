@@ -123,13 +123,16 @@ def immich(monkeypatch):
     monkeypatch.setattr(library.httpx, "AsyncClient", client)
     monkeypatch.setattr(library, "immich_config", _Immich())
     monkeypatch.setattr(library, "status_board", None)
+    monkeypatch.setattr(library, "_immich_version", ("", 0.0, None))
     library._info_cache.clear()
     return seen
 
 
 async def test_favorites_are_searched_page_by_page(immich) -> None:
     assert await library.immich_search({"isFavorite": True}) == ["a1", "a2"]
-    path, body = immich[0]
+    # This server does not say its version: it is asked the older way.
+    assert immich[0][0] == "/api/server/version"
+    path, body = immich[1]
     assert path == "/api/search/metadata" and body["isFavorite"] is True
     assert body["type"] == "IMAGE"
 
@@ -151,3 +154,137 @@ async def test_without_immich_there_is_nothing(monkeypatch) -> None:
     assert await library.immich_search({"isFavorite": True}) == []
     assert await library.immich_people() == []
     assert await library.immich_photo_info("abc") is None
+
+
+# --- Immich's structured search filter (3.2.0 and newer, #115) ------------------
+
+#: The flat search fields Immich 3.2.0 deprecated: it answers 400 when one is
+#: sent beside `filter`, `cursor` or `orderBy` (its MetadataSearchDto).
+FLAT = {"albumIds", "personIds", "type", "isFavorite", "takenAfter", "takenBefore", "page",
+        "withDeleted", "visibility"}
+FILTER_KEYS = {"albumIds", "personIds", "type", "isFavorite", "takenAt", "trashedAt"}
+
+
+@pytest.fixture
+def immich_at(monkeypatch):
+    """An Immich of a given version. From 3.2.0 it checks a search as the real
+    one does and pages by cursor; before, it pages by number and (as the real
+    one did) ignores a field it does not know rather than refusing it."""
+
+    def start(version: tuple[int, int, int] | None) -> list[tuple[str, dict]]:
+        seen: list[tuple[str, dict]] = []
+        new = version is not None and version >= (3, 2, 0)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            body = json.loads(request.content or b"{}")
+            seen.append((request.url.path, body))
+            if request.url.path == "/api/server/version":
+                if version is None:
+                    return httpx.Response(404)
+                major, minor, patch = version
+                return httpx.Response(200, json={"major": major, "minor": minor, "patch": patch})
+            if request.url.path != "/api/search/metadata":
+                return httpx.Response(404)
+            if not new:
+                page = body.get("page", 1)
+                return httpx.Response(200, json={"assets": {
+                    "items": [{"id": f"a{page}"}], "nextPage": "2" if page == 1 else None}})
+            structured = {"filter", "cursor", "orderBy"} & set(body)
+            if structured and FLAT & set(body):
+                return httpx.Response(400, json={"message": "Deprecated field"})
+            if set(body.get("filter") or {}) - FILTER_KEYS:
+                return httpx.Response(400, json={"message": "Unrecognized key"})
+            first = "cursor" not in body
+            return httpx.Response(200, json={"assets": {
+                "items": [{"id": "a1" if first else "a2"}],
+                "nextCursor": "next" if first else None, "nextPage": None}})
+
+        transport = httpx.MockTransport(handler)
+        real = httpx.AsyncClient
+
+        def client(*args, **kwargs):
+            kwargs["transport"] = transport
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(library.httpx, "AsyncClient", client)
+        monkeypatch.setattr(library, "immich_config", _Immich())
+        monkeypatch.setattr(library, "status_board", None)
+        # Nothing remembered from another test's server (put back afterwards).
+        monkeypatch.setattr(library, "_immich_version", ("", 0.0, None))
+        return seen
+
+    return start
+
+
+def _searches(seen: list[tuple[str, dict]]) -> list[dict]:
+    return [body for path, body in seen if path == "/api/search/metadata"]
+
+
+@pytest.mark.parametrize("version", [(3, 2, 0), (3, 4, 2), (4, 0, 0)])
+async def test_a_newer_immich_is_searched_with_its_filter_and_a_cursor(immich_at, version) -> None:
+    seen = immich_at(version)
+    assert await library.immich_search({"isFavorite": True}) == ["a1", "a2"]
+    first, second = _searches(seen)
+    assert first == {
+        "filter": {
+            "trashedAt": {"eq": None},
+            "isFavorite": {"eq": True},
+            "type": {"eq": "IMAGE"},
+        },
+        "size": 1000, "withExif": True, "withPeople": True,
+    }
+    assert second == {**first, "cursor": "next"}
+
+
+@pytest.mark.parametrize("version", [None, (1, 142, 0), (2, 5, 0), (3, 1, 9)])
+async def test_an_older_immich_is_searched_as_before(immich_at, version) -> None:
+    """One that does not say its version too. Never `filter`: an older Immich
+    ignores it and would answer with every photo it has."""
+    seen = immich_at(version)
+    assert await library.immich_search({"isFavorite": True}) == ["a1", "a2"]
+    first, second = _searches(seen)
+    assert first == {"isFavorite": True, "type": "IMAGE", "page": 1,
+                     "size": 1000, "withExif": True, "withPeople": True}
+    assert second == {**first, "page": 2}
+
+
+async def test_a_persons_clips_on_a_newer_immich(immich_at) -> None:
+    seen = immich_at((3, 4, 2))
+    await library.immich_clips({"personIds": ["p1"]})
+    assert _searches(seen)[0]["filter"] == {
+        "trashedAt": {"eq": None}, "personIds": {"any": ["p1"]}, "type": {"eq": "VIDEO"}}
+
+
+async def test_the_version_is_asked_once_not_before_every_search(immich_at) -> None:
+    seen = immich_at((3, 4, 2))
+    await library.immich_search({"isFavorite": True})
+    await library.immich_search({"albumIds": ["alb"]})
+    assert [path for path, _ in seen].count("/api/server/version") == 1
+
+
+async def test_one_that_did_not_say_its_version_is_asked_again_later(immich_at) -> None:
+    seen = immich_at(None)
+    await library.immich_search({"isFavorite": True})
+    await library.immich_search({"isFavorite": True})
+    assert [path for path, _ in seen].count("/api/server/version") == 1
+    address, read, version = library._immich_version
+    library._immich_version = (address, read - library.VERSION_RETRY_SECONDS, version)
+    await library.immich_search({"isFavorite": True})
+    assert [path for path, _ in seen].count("/api/server/version") == 2
+
+
+def test_each_search_homeframe_makes_has_its_filter() -> None:
+    assert library.search_filter({"albumIds": ["alb"], "type": "IMAGE"}) == {
+        "trashedAt": {"eq": None}, "albumIds": {"any": ["alb"]}, "type": {"eq": "IMAGE"}}
+    # Photos from around a date (the memories): one range on when they were taken.
+    assert library.search_filter({
+        "takenAfter": "2024-07-01T00:00:00.000Z", "takenBefore": "2024-07-08T23:59:59.999Z",
+        "type": "IMAGE",
+    }) == {
+        "trashedAt": {"eq": None}, "type": {"eq": "IMAGE"},
+        "takenAt": {"gte": "2024-07-01T00:00:00.000Z", "lte": "2024-07-08T23:59:59.999Z"},
+    }
+    # A search with no filter written for it is an error here, not a wider search there.
+    with pytest.raises(NotImplementedError):
+        library.search_filter({"city": "Portland"})
+

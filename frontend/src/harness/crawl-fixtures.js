@@ -328,25 +328,33 @@ const EDGE_NAMES = ['🐶 Rex', '王小明', 'سارة', 'Zoë-Åsa Ñúñez-Øb
 export function edgeBoard(board) {
   // A Frame has no rooms or names of its own: its edge is its photos.
   if (board.widget === 'frame') return board;
-  const rooms = board.config.rooms.map((room, i) => (i === 1
-    ? { ...room, label: `${room.label} and the long breakfast nook 🍳`, lights: [...room.lights, ...EDGE_LIGHTS],
-      scenes: [...(room.scenes ?? []), { entity: 'scene.edge_unlabelled' }, { entity: 'scene.edge_long', label: `Dinner party ${UNBROKEN}` }] }
-    : room));
-  rooms.push({ label: 'Empty room', lights: [] });
-  rooms.push({ label: '書斎 · مكتب', lights: ['light.edge_rtl'] });
-  rooms.push({ label: 'غرفة المعيشة 2', lights: ['light.edge_he', 'light.edge_rtl'] });
-  return {
-    ...board,
-    config: {
-      ...board.config,
-      rooms,
-      people: { entities: [...board.config.people.entities, ...EDGE_PEOPLE] },
-      tiles: board.config.tiles?.map((t, i) => (i === 0 ? { ...t, label: `${t.label} ${UNBROKEN}` } : t)),
-      lines: [{ entity: 'sensor.edge_none', label: 'Dryer' }, { entity: 'sensor.edge_iso', label: 'Next pickup' }],
-    },
-  };
+  const config = { ...board.config };
+  // A house without Home Assistant has no rooms, no person entities and no
+  // sensors to say a line (#116): its edge is its household's names, its
+  // calendars and its list (edgeApi), and the rest of its board as it is.
+  if (board.config.rooms) {
+    const rooms = board.config.rooms.map((room, i) => (i === 1
+      ? { ...room, label: `${room.label} and the long breakfast nook 🍳`, lights: [...room.lights, ...EDGE_LIGHTS],
+        scenes: [...(room.scenes ?? []), { entity: 'scene.edge_unlabelled' }, { entity: 'scene.edge_long', label: `Dinner party ${UNBROKEN}` }] }
+      : room));
+    rooms.push({ label: 'Empty room', lights: [] });
+    rooms.push({ label: '書斎 · مكتب', lights: ['light.edge_rtl'] });
+    rooms.push({ label: 'غرفة المعيشة 2', lights: ['light.edge_he', 'light.edge_rtl'] });
+    config.rooms = rooms;
+  }
+  if (board.config.people) config.people = { entities: [...(board.config.people.entities ?? []), ...EDGE_PEOPLE] };
+  if (board.config.tiles) config.tiles = board.config.tiles.map((t, i) => (i === 0 ? { ...t, label: `${t.label} ${UNBROKEN}` } : t));
+  if (!board.standalone) config.lines = [{ entity: 'sensor.edge_none', label: 'Dryer' }, { entity: 'sensor.edge_iso', label: 'Next pickup' }];
+  const edged = { ...board, config };
+  // The household Homeframe keeps itself (a board's `people`): the same names, nobody's calendar.
+  if (board.people) {
+    edged.people = () => [...board.people(),
+      ...EDGE_NAMES.map((name, i) => ({ id: `local_edge_${i}`, entity_id: '', name, colour: EDGE_COLORS[i % EDGE_COLORS.length], calendars: [], local: true }))];
+  }
+  return edged;
 }
 
+const EDGE_COLORS = ['#4f8ef7', '#e8796b', '#d9822b', '#2f9e6a'];
 const EDGE_LIGHTS = Array.from({ length: 30 }, (_, i) => `light.edge_${i}`);
 const EDGE_PEOPLE = EDGE_NAMES.map((_, i) => `person.edge_${i}`);
 
@@ -375,14 +383,19 @@ export function edgeStates(states) {
   return out;
 }
 
-export function edgeApi(api) {
+export function edgeApi(api, board) {
+  // A house without Home Assistant shows only its own calendars, each event in
+  // its calendar's color, and reads them where it may edit (standaloneApi).
+  const own = board?.standalone ? board.config.calendars ?? [] : [];
   const events = Array.from({ length: 30 }, (_, i) => {
     const start = new Date(Date.now() + (i + 1) * 3 * 3600_000);
     const summary = i === 1 ? 'יום הולדת לשירה (18:00)' : i === 2 ? 'عشاء مع سارة 7' : i % 3 ? `${EDGE_NAMES[i % EDGE_NAMES.length]}: ${LONG}` : UNBROKEN;
     return { summary, start: start.toISOString(),
-      end: new Date(start.getTime() + 3600_000).toISOString(), entity_id: 'calendar.family' };
+      end: new Date(start.getTime() + 3600_000).toISOString(),
+      ...(own.length ? { entity_id: own[i % own.length], colour: EDGE_COLORS[i % own.length % EDGE_COLORS.length] } : { entity_id: 'calendar.family' }) };
   });
   return new Proxy({
+    ...(own.length ? { getCalendarEditable: async () => ({ events, editable: { [own[0]]: ['create', 'delete', 'update'] } }) } : {}),
     getTodoItems: async () => Array.from({ length: 40 }, (_, i) => ({ summary: i % 5 ? `${EDGE_NAMES[i % EDGE_NAMES.length]} ${i}` : `${LONG} ${i}`, status: 'needs_action', uid: `e${i}` })),
     getCalendarEvents: async () => events,
     // Recipes with right-to-left names, a number and brackets beside them.

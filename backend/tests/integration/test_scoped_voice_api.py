@@ -197,3 +197,54 @@ def test_a_grown_ups_voice_on_a_kid_screen_when_allowed(app, admin_client, house
     assert check(admin_client, house, "HassTurnOff", "lock.front_door")["allow"] is False
     states.value = "@1"
     assert check(admin_client, house, "HassTurnOff", "lock.front_door")["allow"] is False
+
+
+# --- sentence automations Home Assistant runs before the scoped voice (#109) -----
+
+
+class _Automations:
+    """Home Assistant's automations, as permissions/sentences.py reads them."""
+
+    def __init__(self) -> None:
+        self.configs = {"automation.unlock_by_voice": {
+            "alias": "Unlock by voice",
+            "triggers": [{"trigger": "conversation", "command": ["unlock the front door"]}],
+            "actions": [{"action": "lock.unlock", "target": {"entity_id": "lock.front_door"}}],
+        }}
+
+    async def automations(self):
+        return list(self.configs)
+
+    async def automation(self, entity_id):
+        return self.configs.get(entity_id)
+
+    async def script(self, entity_id):
+        return None
+
+    async def scene(self, entity_id):
+        return None
+
+    def fact(self, entity_id):
+        return HOUSE.get(entity_id)
+
+    def expand(self, kind, ident, domain):
+        return None
+
+
+def test_the_admin_is_warned_of_a_sentence_automation_once_a_tablet_is_scoped(
+        app, admin_client, house, monkeypatch) -> None:
+    ha = _Automations()
+    monkeypatch.setattr(app.state.ctx.permissions.sentences, "_source", lambda: ha)
+    # No Kid or Guest tablet: nobody to warn.
+    before = admin_client.get("/api/permissions").json()["voice"]["sentence_automations"]
+    assert before == {"checked_at": None, "automations": []}
+    # The playroom tablet becomes a Kid's: looked for as that is saved.
+    assign(admin_client, "kid")
+    found = admin_client.get("/api/permissions").json()["voice"]["sentence_automations"]
+    assert found["checked_at"] is not None
+    (row,) = found["automations"]
+    assert row["entity_id"] == "automation.unlock_by_voice"
+    assert row["sentences"] == ["unlock the front door"]
+    assert (row["why"], row["touches"], row["touches_name"]) == (
+        "sensitive", "lock.front_door", "Front door")
+

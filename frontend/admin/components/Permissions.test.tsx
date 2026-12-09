@@ -168,6 +168,25 @@ describe('Permissions', () => {
     });
   });
 
+  it('sets whom a profile may call on the intercom, as it comes unless chosen (#197)', async () => {
+    render(<Permissions />);
+    const guest = await screen.findByRole('combobox', { name: 'Intercom for Guest' });
+    // As it comes: a Guest answers only, a Kid calls rooms and people.
+    expect(within(guest).getByRole('option', { name: 'As the profile comes (Nobody: answers only)' })).toBeTruthy();
+    const kid = screen.getByRole('combobox', { name: 'Intercom for Kid' });
+    expect(within(kid).getByRole('option', { name: 'As the profile comes (Rooms and people)' })).toBeTruthy();
+    expect(within(screen.getByRole('combobox', { name: 'Intercom for Simple' }))
+      .getByRole('option', { name: 'As the profile comes (Rooms, people and everyone at once)' })).toBeTruthy();
+    fireEvent.change(guest, { target: { value: 'rooms' } });
+    fireEvent.change(kid, { target: { value: 'everyone' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    const saved = mocked.savePermissions.mock.lastCall?.[0];
+    expect(saved.options.guest.intercom).toBe('rooms');
+    expect(saved.options.kid.intercom).toBe('everyone');
+    expect(saved.options.simple?.intercom).toBeUndefined();
+  });
+
   it('offers play next only where the music is queue only, a guest\'s by default', async () => {
     render(<Permissions />);
     await screen.findByRole('combobox', { name: 'Music for Kitchen' });
@@ -241,6 +260,53 @@ describe('Permissions', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
     expect(mocked.savePermissions.mock.lastCall?.[0].voice_speaker_entity).toBe('input_text.voice_last_speaker');
+  });
+
+  it('warns of sentence automations a Kid or Guest tablet would still run, with the fix (#109)', async () => {
+    const voice = {
+      categories: ['lights'], defaults: { kid: ['lights'], guest: ['lights'] }, rooms: ['lights'],
+      integration: { reported: true, at: null, agent: null, pipeline: null, problem: null },
+      tablets: [{ key: 'panel:playroom', name: 'Playroom', esphome: 'homeframe-playroom', mode: 'scoped', profile: 'kid', why: null }],
+    };
+    mocked.getPermissions.mockResolvedValue({
+      ...view(),
+      voice: {
+        ...voice,
+        sentence_automations: {
+          checked_at: 1_800_000_000,
+          automations: [
+            { entity_id: 'automation.unlock_by_voice', name: 'Unlock by voice', sentences: ['unlock the front door', 'open up'],
+              why: 'sensitive', touches: 'lock.front_door', touches_name: 'Front door' },
+            { entity_id: 'automation.anything', name: 'Do what I say', sentences: [], why: 'unreadable', touches: null, touches_name: null },
+          ],
+        },
+      },
+    });
+    const { unmount } = render(<Permissions />);
+    const list = await screen.findByRole('list', { name: 'Sentence automations a Kid or Guest tablet would still run' });
+    const [unlock, anything] = within(list).getAllByRole('listitem') as [HTMLElement, HTMLElement];
+    expect(within(unlock).getByText('Unlock by voice')).toBeTruthy();
+    expect(within(unlock).getByText('Hears: unlock the front door · open up')).toBeTruthy();
+    expect(within(unlock).getByText('Reaches Front door (lock.front_door)')).toBeTruthy();
+    expect(within(anything).getByText('Homeframe could not read everything it does')).toBeTruthy();
+    expect(within(anything).queryByText(/Hears/)).toBeNull();
+    // What it is, and the fix: the condition to add, as Home Assistant takes it.
+    const box = screen.getByTestId('permissions-voice-sentences');
+    expect(within(box).getByRole('alert').textContent).toMatch(/before any assistant/);
+    expect(within(box).getByText("{{ trigger.device_id in ['DEVICE_ID'] }}")).toBeTruthy();
+    expect(within(box).getByText(/add a Template condition/)).toBeTruthy();
+    unmount();
+
+    // Nothing found, or a server from before this check: no warning.
+    mocked.getPermissions.mockResolvedValue({ ...view(), voice: { ...voice, sentence_automations: { checked_at: 1, automations: [] } } });
+    const second = render(<Permissions />);
+    await screen.findByRole('list', { name: 'Kid and Guest tablets' });
+    expect(screen.queryByTestId('permissions-voice-sentences')).toBeNull();
+    second.unmount();
+    mocked.getPermissions.mockResolvedValue({ ...view(), voice });
+    render(<Permissions />);
+    await screen.findByRole('list', { name: 'Kid and Guest tablets' });
+    expect(screen.queryByTestId('permissions-voice-sentences')).toBeNull();
   });
 
   it('takes one list of approved scenes and scripts per profile, for taps and voice, and says each check (#65)', async () => {

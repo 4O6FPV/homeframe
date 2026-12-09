@@ -20,12 +20,18 @@ those ring at once: the call is one object here, so the first Answer takes it
 and every other end stops ringing ("answered elsewhere") in the same step.
 
 **Who may** (`rights`): the permissions profile of the screen or the person
-(permissions/policy.py). A Guest answers but does not call; a Kid calls rooms
-and people but not everyone; an end whose access has ended is not rung.
+(permissions/policy.py `Policy.intercom`, a setting per profile, #197). As
+they come, a Guest answers but does not call and a Kid calls rooms and people
+but not everyone; an end whose access has ended is not rung.
 
 **Quiet hours**: a screen in its night, or a room that is asleep, is not rung
 and not lit unless the call is urgent. The caller is told at once; the quiet
 end keeps a missed call (`missed`) for whoever opens Intercom there next.
+
+**Missed calls** are kept for a day in the store (collection `intercom`), so
+a restart keeps them (#197). A call to a person that they did not get is also
+kept for their phone, open or not, and sent to it as a notification through
+the messages' own path (messages/push.py) when Homeframe was not open there.
 
 **The doorbell** (`ring_door`, moments/doorbell.py) is a call of its own mode
 with the same ring: every screen with a page open and every signed-in phone
@@ -79,6 +85,14 @@ ENDED_KEEP_SECONDS = 60
 # A missed call is offered for calling back this long, the newest few.
 MISSED_KEEP_SECONDS = 24 * 3600
 MISSED_KEEP = 20
+# Where they are kept (storage/json_store.py), as the messages keep theirs.
+MISSED_COLLECTION = "intercom"
+MISSED_RECORD = "missed"
+MISSED_SCHEMA = 1
+# A missed call's notification stays on the phone this long, and one caller
+# sends one person no more than one in this many seconds.
+MISSED_PUSH_HOURS = 12
+MISSED_PUSH_EVERY = 60
 # Where is everyone's "not at home" (where/model.py AWAY).
 AWAY = "away"
 
@@ -89,10 +103,14 @@ ACTIVE = ("ringing", "live", "recording", "sending", "waiting")
 
 
 class IntercomError(Exception):
-    def __init__(self, status: int, message: str, code: str) -> None:
+    """A refusal: `code` is what a screen says it by, in its own language;
+    `detail` is what those words need (`name`, `notified`)."""
+
+    def __init__(self, status: int, message: str, code: str, **detail: Any) -> None:
         super().__init__(message)
         self.status = status
         self.code = code
+        self.detail = {k: v for k, v in detail.items() if v not in (None, "", False)}
 
 
 @dataclass(frozen=True)
@@ -216,6 +234,7 @@ class Intercom:
         *,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
+        store: Any | None = None,
     ) -> None:
         self._ctx = ctx
         self._clock = clock
@@ -225,8 +244,15 @@ class Intercom:
         self._audio: dict[tuple[str, str], Callable[[bytes], None]] = {}
         # token -> (wav bytes, expires at): clips a puck fetches once.
         self._clips: dict[str, tuple[bytes, float]] = {}
-        # end key -> its missed calls, oldest first (kept in memory only).
+        # end key -> its missed calls, oldest first; kept in `store` (a
+        # JsonCollection; the context's `intercom` collection unless given).
         self._missed: dict[str, list[dict[str, Any]]] = {}
+        self._store = store if store is not None else self._open_store()
+        self._load_missed()
+        # (person, caller) -> when a missed call was last sent to their phone.
+        self._pushed: dict[tuple[str, str], float] = {}
+        # Tests swap in the messages service; None is the context's own.
+        self.messages: Callable[[], Any] | None = None
         self._task: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
 
@@ -284,10 +310,17 @@ class Intercom:
                 policies = list(permissions.policies_for(end.key))
             except Exception:  # noqa: BLE001 - a profile that cannot be read restricts nothing new
                 log.exception("intercom_policies_failed", end=end.key)
+        from homeframe.permissions.model import default_intercom
+
         ended = any(getattr(p, "ended", False) for p in policies)
-        profiles = {str(getattr(p, "profile", "")) for p in policies}
-        call = not ended and "guest" not in profiles
-        return {"call": call, "everyone": call and "kid" not in profiles, "answer": not ended}
+        # Whom each profile may call (#197): its setting, else as it comes.
+        levels = [
+            str(getattr(p, "intercom", None) or default_intercom(str(getattr(p, "profile", ""))))
+            for p in policies
+        ]
+        call = not ended and "none" not in levels
+        everyone = call and all(level == "everyone" for level in levels)
+        return {"call": call, "everyone": everyone, "answer": not ended}
 
     def _answers(self, ends: list[End], besides: str | None) -> tuple[End, ...]:
         """Those of `ends` that may be rung, once each, the asker left out."""
@@ -300,7 +333,9 @@ class Intercom:
     def _screens_in(self, room_id: str) -> list[Any]:
         return [p for p in self._ctx.panels.list() if p.room_id == room_id and self.can_talk(p)]
 
-    def _pucks_in(self, room_id: str) -> list[Any]:
+    def _pucks_in(self, room_id: str, *, own: bool = False) -> list[Any]:
+        """The room's voice speakers. `own`: instead, the satellites that are
+        the room's screens themselves (the Homeframe app on a tablet)."""
         registry = getattr(self._ctx, "registry", None)
         snapshot = getattr(registry, "snapshot", None)
         entities = getattr(snapshot, "entities", None) or {}
@@ -309,7 +344,8 @@ class Intercom:
             if entity.domain != "assist_satellite" or entity.disabled or entity.area_id != room_id:
                 continue
             # The tablet app is a satellite too; it is called as a screen.
-            if str(entity.device_name or entity.name or "").lower().startswith("homeframe"):
+            screen = str(entity.device_name or entity.name or "").lower().startswith("homeframe")
+            if screen != own:
                 continue
             out.append(entity)
         return sorted(out, key=lambda e: e.entity_id)
@@ -342,6 +378,39 @@ class Intercom:
                 if urgent or not self._asleep(end):
                     out.append(puck.entity_id)
         return sorted(out)
+
+    def _everyone_screens(self, caller: End, *, urgent: bool) -> tuple[list[str], list[End]]:
+        """Where a message to everyone plays in the rooms that have no speaker
+        (#197), the caller's own room left out: the screens' own satellites
+        (the Homeframe app on a tablet takes `assist_satellite.announce` like
+        a speaker), and, in a room with neither, the screens whose page is
+        open, which play the clip themselves. A room counts by its screens: a
+        screen whose access has ended, one in a call or with an alarm ringing,
+        one in its night and a room asleep (unless urgent) are left out, and a
+        room with none left hears nothing."""
+        directives = self._ctx.directives
+        satellites: list[str] = []
+        pages: list[End] = []
+        for room in self._ctx.panels.list_rooms():
+            if (caller.room_id and room.id == caller.room_id) or self._pucks_in(room.id):
+                continue
+            ends = [
+                self.screen_end(p)
+                for p in self._ctx.panels.list()
+                if p.room_id == room.id and getattr(p, "use", "room") != "personal"
+            ]
+            free = [
+                e for e in self._answers(ends, caller.key)
+                if not self._busy(e.key) and (urgent or not self._asleep(e))
+            ]
+            if not free:
+                continue
+            own = self._pucks_in(room.id, own=True)
+            if own:
+                satellites.extend(e.entity_id for e in own)
+            else:
+                pages.extend(e for e in free if e.bus and directives.has_browser(e.bus))
+        return sorted(satellites), pages
 
     def _linked(self, entity_id: str | None = None) -> list[Any]:
         """The accounts linked to a household person (to this one)."""
@@ -596,17 +665,26 @@ class Intercom:
         if self._active_for(caller.key) is not None:
             raise IntercomError(409, "You're already on a call", "caller_busy")
         reach = self.reach(target, caller)
-        if reach is None:
-            raise IntercomError(404, "There's nobody to call there", "nobody")
-        if not reach.ends and reach.puck is None:
-            raise IntercomError(404, reach.words, reach.why)
         now = self._clock()
         call_id = secrets.token_hex(8)
         started_ms = int(self._wall() * 1000)
+        if reach is None:
+            # A phone with Homeframe closed: its person hears of the call there.
+            notified = self._tell_person(target, caller, "no_answer", call_id, started_ms,
+                                         urgent, push=True)
+            raise IntercomError(404, "There's nobody to call there", "nobody",
+                                notified=notified)
+        if not reach.ends and reach.puck is None:
+            # Nobody rings for this person now: the call is kept for their
+            # phone, and sent to it unless they are in a room that is asleep.
+            awake = urgent or not self._room_asleep(reach.room_id)
+            notified = self._tell_person(target, caller, "no_answer" if awake else "quiet",
+                                         call_id, started_ms, urgent, push=awake)
+            raise IntercomError(404, reach.words, reach.why, name=reach.name, notified=notified)
         if reach.ends:
             free = [e for e in reach.ends if not self._busy(e.key)]
             if not free:
-                raise IntercomError(409, f"{reach.name} is busy", "busy")
+                raise IntercomError(409, f"{reach.name} is busy", "busy", name=reach.name)
             rung = [e for e in free if urgent or not self._quiet(reach, e)]
             # Quiet hours: not rung, not lit. Each quiet end keeps a missed
             # call; the caller hears why at once when that was all of them.
@@ -614,7 +692,9 @@ class Intercom:
                 if end not in rung:
                     self._miss(end, caller, "quiet", call_id, started_ms, urgent)
             if not rung:
-                raise IntercomError(409, f"{reach.name} is asleep", "asleep")
+                self._tell_person(target, caller, "quiet", call_id, started_ms, urgent,
+                                  push=False)
+                raise IntercomError(409, f"{reach.name} is asleep", "asleep", name=reach.name)
             call = Call(
                 id=call_id, caller=caller, callee=rung[0], mode="live", state="ringing",
                 urgent=urgent, created=now, started_ms=started_ms, target=target,
@@ -631,12 +711,16 @@ class Intercom:
         else:
             callee = reach.puck
             assert callee is not None  # noqa: S101 - checked above: ends or a puck
-            if callee.key == EVERYONE and not self._everyone(caller, urgent=urgent):
+            if (
+                callee.key == EVERYONE
+                and not self._everyone(caller, urgent=urgent)
+                and not any(self._everyone_screens(caller, urgent=urgent))
+            ):
                 raise IntercomError(409, "Every room is asleep", "asleep")
             if self._busy(callee.key):
-                raise IntercomError(409, f"{callee.name} is busy", "busy")
+                raise IntercomError(409, f"{callee.name} is busy", "busy", name=callee.name)
             if not urgent and self._quiet(reach, callee):
-                raise IntercomError(409, f"{callee.name} is asleep", "asleep")
+                raise IntercomError(409, f"{callee.name} is asleep", "asleep", name=callee.name)
             call = Call(
                 id=call_id, caller=caller, callee=callee, mode="walkie", state="recording",
                 urgent=urgent, created=now, started_ms=started_ms, target=target, shown=callee,
@@ -734,6 +818,10 @@ class Intercom:
             for end in call.ringing.values():
                 self._miss(end, call.caller, reason, call.id, call.started_ms, call.urgent,
                            camera=camera if camera and end.key not in call.plain else "")
+            if call.mode == "live":
+                # A person who did not get it: on their phone too, open or not.
+                self._tell_person(call.target, call.caller, reason, call.id, call.started_ms,
+                                  call.urgent, push=True, rang=set(call.ringing))
         call.state, call.reason, call.ended = "ended", reason, self._clock()
         seconds = round(call.ended - call.answered) if call.answered else 0
         log.info("intercom_call_ended", call=call.id, reason=reason, seconds=seconds)
@@ -920,25 +1008,28 @@ class Intercom:
     # --- missed calls ---------------------------------------------------------------
 
     def _miss(self, end: End, caller: End, why: str, call_id: str, at_ms: int,
-              urgent: bool, camera: str = "") -> None:
+              urgent: bool, camera: str = "") -> dict[str, Any] | None:
         """A call this end did not get: nobody answered (`no_answer`), the
         caller gave up (`withdrawn`), or it was not rung in quiet hours
-        (`quiet`). Kept for a day, in memory."""
+        (`quiet`). Kept for a day, in the store."""
         if end.kind == "puck":
-            return
+            return None
         back = caller.key
         if caller.kind == "screen" and caller.room_id:
             back = f"room:{caller.room_id}"
         kept = self._missed.setdefault(end.key, [])
-        kept.append({"id": call_id, "from": caller.public(), "target": back, "why": why,
-                     "urgent": urgent, "at_ms": at_ms, "_at": self._clock(),
-                     # A missed doorbell: its camera, to open the picture of that moment.
-                     **({"camera": camera} if camera else {})})
+        entry = {"id": call_id, "from": caller.public(), "target": back, "why": why,
+                 "urgent": urgent, "at_ms": at_ms, "_at": self._clock(),
+                 # A missed doorbell: its camera, to open the picture of that moment.
+                 **({"camera": camera} if camera else {})}
+        kept.append(entry)
         del kept[:-MISSED_KEEP]
+        self._save_missed()
         events = getattr(self._ctx, "events", None)
         if events is not None and end.kind == "screen" and end.bus:
             events.record(end.bus, "intercom", call=call_id, what="missed", peer=caller.name,
                           mode="doorbell" if caller.kind == "doorbell" else "live", reason=why)
+        return entry
 
     def missed(self, end: End) -> list[dict[str, Any]]:
         """This end's missed calls, newest first."""
@@ -948,7 +1039,153 @@ class Intercom:
         ]
 
     def clear_missed(self, end: End) -> None:
-        self._missed.pop(end.key, None)
+        gone = self._missed.pop(end.key, None)
+        if gone is None:
+            return
+        self._save_missed()
+        # Seen in Homeframe: the notification on the phone goes too.
+        self._take_back({str(m["_message"]) for m in gone if m.get("_message")})
+
+    # --- kept across a restart -----------------------------------------------------
+
+    def _open_store(self) -> Any | None:
+        store = getattr(self._ctx, "store", None)
+        if store is None:
+            return None
+        try:
+            return store.collection(MISSED_COLLECTION, current_version=MISSED_SCHEMA)
+        except Exception:  # noqa: BLE001 - no store: missed calls live as long as the server
+            log.exception("intercom_store_unavailable")
+            return None
+
+    def _load_missed(self) -> None:
+        """The missed calls a restart kept, each with the age it had: a day
+        is a day from the call, not from the restart."""
+        if self._store is None:
+            return
+        from homeframe.storage.json_store import RecordNotFound, StorageError
+
+        try:
+            record = self._store.get(MISSED_RECORD)
+        except RecordNotFound:
+            return
+        except StorageError as exc:
+            log.error("intercom_missed_unreadable", error=str(exc)[:200])
+            return
+        now, wall_ms = self._clock(), self._wall() * 1000
+        ends = record.get("ends")
+        for key, entries in (ends if isinstance(ends, dict) else {}).items():
+            kept = []
+            for raw in entries if isinstance(entries, list) else []:
+                if not isinstance(raw, dict) or not isinstance(raw.get("at_ms"), int | float):
+                    continue
+                age = max(0.0, (wall_ms - raw["at_ms"]) / 1000)
+                if age <= MISSED_KEEP_SECONDS:
+                    kept.append({**raw, "_at": now - age})
+            if kept:
+                self._missed[str(key)] = kept[-MISSED_KEEP:]
+
+    def _save_missed(self) -> None:
+        if self._store is None:
+            return
+        ends = {
+            key: [{k: v for k, v in entry.items() if k != "_at"} for entry in kept]
+            for key, kept in self._missed.items()
+        }
+        try:
+            self._store.put(MISSED_RECORD, {"ends": ends})
+        except Exception:  # noqa: BLE001 - still kept in memory; the call goes on
+            log.exception("intercom_missed_not_saved")
+
+    # --- a person's phone, open or not -----------------------------------------------
+
+    def _person_of_target(self, target: str) -> str | None:
+        """The household person a call's target is: `person:<entity>`, or the
+        account of `user:<id>` when it is linked to one."""
+        kind, _, ident = target.partition(":")
+        if kind == "person" and ident:
+            entity_id = ident if "." in ident else f"person.{ident}"
+            return entity_id if entity_id in self._people() else None
+        if kind == "user" and ident:
+            user = self._ctx.users.get(ident)
+            return getattr(user, "person_entity_id", None) if user is not None else None
+        return None
+
+    def _tell_person(self, target: str, caller: End, why: str, call_id: str, at_ms: int,
+                     urgent: bool, *, push: bool, rang: set[str] | None = None) -> bool:
+        """A call to a person that they did not get (#197): kept as a missed
+        call for each of their accounts, so their phone lists it when Homeframe
+        is next opened there; and, with `push`, sent to their phone as a
+        notification (`_push_missed`) unless one of their own ends rang (`rang`:
+        Homeframe was open there, and said it). True when it was sent."""
+        entity_id = self._person_of_target(target)
+        if entity_id is None or caller.kind == "doorbell":
+            return False
+        if self._own_person(caller) == entity_id:
+            return False  # their own phone, calling themselves
+        # An account whose access has ended is not rung, and not told either.
+        accounts = [
+            u for u in self._linked(entity_id) if self.rights(self.phone_end(u))["answer"]
+        ]
+        own = {f"user:{u.id}" for u in accounts}
+        ids = {u.id for u in accounts}
+        own |= {
+            f"panel:{p.id}" for p in self._ctx.panels.list()
+            if getattr(p, "use", "room") == "personal" and getattr(p, "user_id", None) in ids
+        }
+        entries = []
+        for user in accounts:
+            end = self.phone_end(user)
+            if any(m["id"] == call_id for m in self._missed.get(end.key, [])):
+                continue
+            entry = self._miss(end, caller, why, call_id, at_ms, urgent)
+            if entry is not None:
+                entries.append(entry)
+        if not push or own & (rang or set()):
+            return False
+        message_id = self._push_missed(entity_id, caller, urgent)
+        if message_id is None:
+            return False
+        for entry in entries:
+            entry["_message"] = message_id
+        self._save_missed()
+        return True
+
+    def _messages(self) -> Any:
+        if self.messages is not None:
+            return self.messages()
+        from homeframe.messages.service import messages_of
+
+        return messages_of(self._ctx)
+
+    def _push_missed(self, entity_id: str, caller: End, urgent: bool) -> str | None:
+        """ "Missed call from Kitchen" on their phone, the way a message for
+        their phone goes (messages/service.py `deliver="phone"`): their
+        Homeframe app's own notification, and the notification service they
+        picked under People (the Home Assistant app, ntfy). Nothing is sent
+        to a person with no phone set up. The message's id, or None."""
+        last = self._pushed.get((entity_id, caller.key))
+        now = self._clock()
+        if last is not None and now - last < MISSED_PUSH_EVERY:
+            return None
+        try:
+            message = self._messages().send(
+                text=f"Missed call from {caller.name}.", person=entity_id, deliver="phone",
+                hours=MISSED_PUSH_HOURS, sender=caller.name, urgent=urgent,
+            )
+        except Exception as exc:  # noqa: BLE001 - no phone set up, or no messages: still listed
+            log.info("intercom_missed_not_pushed", caller=caller.key, error=str(exc)[:200])
+            return None
+        self._pushed[(entity_id, caller.key)] = now
+        log.info("intercom_missed_pushed", caller=caller.key, message=message.id)
+        return str(message.id)
+
+    def _take_back(self, message_ids: set[str]) -> None:
+        for message_id in message_ids:
+            try:
+                self._messages().cancel(message_id)
+            except Exception as exc:  # noqa: BLE001 - seen or gone already is taken back enough
+                log.debug("intercom_missed_push_gone", id=message_id, error=str(exc)[:200])
 
     # --- the walkie-talkie leg ------------------------------------------------------
 
@@ -985,30 +1222,57 @@ class Intercom:
         token = secrets.token_hex(16)
         self._clips[token] = (wav, self._clock() + CLIP_KEEP_SECONDS)
         entity_id: str | list[str] = call.callee.key.removeprefix("puck:")
+        pages: list[End] = []
         if call.callee.key == EVERYONE:
-            entity_id = self._everyone(call.caller, urgent=call.urgent)
-            if not entity_id:
+            # Every room's speaker, and in a room without one its screens (#197).
+            satellites, pages = self._everyone_screens(call.caller, urgent=call.urgent)
+            entity_id = sorted([*self._everyone(call.caller, urgent=call.urgent), *satellites])
+            if not entity_id and not pages:
                 self._end(call, "failed")
                 raise IntercomError(409, "Every room is asleep", "asleep")
-        result = await self._ctx.services.call(
-            "assist_satellite",
-            "announce",
-            service_data={
-                "media_id": f"{base}/api/intercom/clips/{token}.wav",
-                "preannounce": True,
-            },
-            target={"entity_id": entity_id},
-            caller=f"intercom:{end.key}",
-        )
-        if not getattr(result, "ok", False):
-            self._end(call, "failed")
-            raise IntercomError(
-                502, f"{call.callee.name} didn't take the message", "announce_failed"
+        if entity_id:
+            result = await self._ctx.services.call(
+                "assist_satellite",
+                "announce",
+                service_data={
+                    "media_id": f"{base}/api/intercom/clips/{token}.wav",
+                    "preannounce": True,
+                },
+                target={"entity_id": entity_id},
+                caller=f"intercom:{end.key}",
             )
+            if not getattr(result, "ok", False):
+                self._end(call, "failed")
+                raise IntercomError(
+                    502, f"{call.callee.name} didn't take the message", "announce_failed",
+                    name=call.callee.name,
+                )
+        self._play_on_pages(call, pages, token)
         call.state, call.answered = "waiting", self._clock()
         self._record(call, "sent")
         self._push(call)
         return self.view(call, end.key)
+
+    def _play_on_pages(self, call: Call, pages: list[End], token: str) -> None:
+        """The message on the screens of a room with no speaker at all (#197):
+        each page is sent the call as over, with the clip to play (`reason`
+        `message`), chimes and plays it. The page fetches the clip from this
+        server by a path, so no address is needed."""
+        events = getattr(self._ctx, "events", None)
+        for end in pages:
+            if not end.bus or not call.active:
+                continue
+            view = {
+                **self._view(call, end.key, call.caller, None),
+                "state": "ended", "reason": "message",
+                "clip": f"/api/intercom/clips/{token}.wav",
+            }
+            self._ctx.directives.send(end.bus, {"type": "intercom", "call": view})
+            if events is not None:
+                events.record(end.bus, "intercom", call=call.id, what="message",
+                              peer=call.caller.name, mode=call.mode)
+        if pages:
+            log.info("intercom_message_on_screens", call=call.id, screens=len(pages))
 
     def clip(self, token: str) -> bytes | None:
         found = self._clips.get(token)
@@ -1126,10 +1390,18 @@ class Intercom:
         for token, (_, expires) in list(self._clips.items()):
             if expires < now:
                 self._clips.pop(token, None)
+        dropped = False
         for key, kept in list(self._missed.items()):
-            kept[:] = [m for m in kept if now - m["_at"] <= MISSED_KEEP_SECONDS]
+            fresh = [m for m in kept if now - m["_at"] <= MISSED_KEEP_SECONDS]
+            dropped = dropped or len(fresh) != len(kept)
+            kept[:] = fresh
             if not kept:
                 self._missed.pop(key, None)
+        if dropped:
+            self._save_missed()
+        for pair, at in list(self._pushed.items()):
+            if now - at > MISSED_PUSH_EVERY:
+                self._pushed.pop(pair, None)
 
     async def start_ticking(self) -> None:
         if self._task is None:

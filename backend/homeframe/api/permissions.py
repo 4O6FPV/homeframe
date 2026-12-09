@@ -157,7 +157,26 @@ def _voice(ctx: AppContext) -> dict[str, Any]:
             continue
         tablets.append({"key": f"panel:{row['panel']}", "name": row["name"],
                         "esphome": row["esphome"], **state})
-    return {**voice_catalog(), "integration": scoped.integration(), "tablets": tablets}
+    return {**voice_catalog(), "integration": scoped.integration(), "tablets": tablets,
+            # Automations Home Assistant runs before the scoped voice is asked (#109).
+            "sentence_automations": ctx.permissions.sentences.status()}
+
+
+def _look_for_sentences(ctx: AppContext, *, wait: bool) -> None:
+    """A tablet's voice is scoped and the sentence automations were never
+    looked for (#109): now, when the admin just saved (`wait`); soon, otherwise."""
+    import anyio.from_thread
+
+    sentences = ctx.permissions.sentences
+    if not sentences.stale():
+        return
+    try:
+        if wait:
+            anyio.from_thread.run(sentences.scan)
+        else:
+            anyio.from_thread.run_sync(ctx.permissions.scenes.schedule)
+    except Exception as exc:  # noqa: BLE001 - the page is drawn without the warning
+        log.warning("permissions: sentence automations not looked for: %s", exc)
 
 
 def _body(ctx: AppContext) -> dict[str, Any]:
@@ -257,6 +276,7 @@ def get_permissions(
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
+    _look_for_sentences(ctx, wait=False)
     return _body(ctx)
 
 
@@ -307,6 +327,7 @@ def put_permissions(
                 "people": saved.model_dump(mode="json")["people"]},
         request=request,
     )
+    _look_for_sentences(ctx, wait=True)
     return _body(ctx)
 
 

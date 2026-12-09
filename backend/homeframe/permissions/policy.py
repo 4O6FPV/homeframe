@@ -27,6 +27,7 @@ from homeframe.permissions.model import (
     RESTRICTED,
     Hours,
     Options,
+    default_intercom,
     default_music,
 )
 
@@ -112,6 +113,9 @@ class Policy:
     #: Kid and Guest: the scenes and scripts an admin approved whose last
     #: check against Home Assistant said they stay clear of locks (#65).
     scenes: frozenset[str] = frozenset()
+    #: Whom it may call on the intercom (model.py IntercomLevel, #197):
+    #: everyone, rooms (and people) or none. Answering is not this.
+    intercom: str = "everyone"
     #: Live temporary grants made concrete (#126, grants.py): each allows
     #: what it names on top of the above, until its time.
     grants: tuple[GrantRule, ...] = ()
@@ -199,6 +203,7 @@ def policy_for(
         music=level,
         play_next=play_next,
         scenes=frozenset(scenes) if profile in NEVER_SENSITIVE else frozenset(),
+        intercom=options.intercom or default_intercom(profile),
     )
 
 

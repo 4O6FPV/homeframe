@@ -888,3 +888,231 @@ def test_a_screen_in_a_call_is_skipped_and_a_ring_taken_back_is_not_missed(house
     assert s.missed(kitchenpi(h)) == [] and not s.door_open(call.id)
     # The call between the rooms went on undisturbed.
     assert last(h.heard, "lounge")["state"] == "live"
+
+
+# --- the follow-ups (#197) --------------------------------------------------------
+
+
+class Messages:
+    """The messages service, as far as a missed call's notification needs it."""
+
+    def __init__(self, *, refuse: bool = False) -> None:
+        self.refuse = refuse
+        self.sent: list[dict] = []
+        self.cancelled: list[str] = []
+
+    def send(self, **message):
+        if self.refuse:
+            raise ValueError("no phone")
+        self.sent.append(message)
+        return SimpleNamespace(id=f"m{len(self.sent)}")
+
+    def cancel(self, message_id):
+        self.cancelled.append(message_id)
+
+
+def with_sam(h, *, where: str | None = None):
+    """One more person, whose phone does not have Homeframe open; their phone's end."""
+    sam = SimpleNamespace(id="sam", name="Sam", password_hash="x", person_entity_id="person.sam")
+    h.ctx.users._users["sam"] = sam  # noqa: SLF001
+    if where:
+        h.placed["person.sam"] = where
+    messages = Messages()
+    h.service.messages = lambda: messages
+    return h.service.phone_end(sam), messages
+
+
+def test_who_may_call_is_the_profiles_setting(house) -> None:
+    s, h = house.service, house
+
+    def setting(name: str, level: str) -> list:
+        return [SimpleNamespace(profile=name, ended=False, intercom=level)]
+
+    # A Guest given rooms and people calls them, not everyone.
+    h.profiles["panel:bedside"] = setting("guest", "rooms")
+    assert s.rights(bedside(h)) == {"call": True, "everyone": False, "answer": True}
+    call = s.place(bedside(h), "room:living_room")
+    assert call["state"] == "ringing"
+    s.hangup(call["id"], bedside(h))
+    with pytest.raises(IntercomError) as everyone:
+        s.place(bedside(h), "everyone")
+    assert (everyone.value.status, everyone.value.code) == (403, "not_permitted")
+    # A Kid given everyone is offered it; a Simple screen set to nobody only answers.
+    h.profiles["panel:bedside"] = setting("kid", "everyone")
+    assert s.rights(bedside(h))["everyone"] is True
+    assert "everyone" in {r["target"] for r in s.directory(bedside(h))}
+    h.profiles["panel:bedside"] = setting("simple", "none")
+    assert s.rights(bedside(h)) == {"call": False, "everyone": False, "answer": True}
+    with pytest.raises(IntercomError) as by_voice:
+        s.voice_call("bedroom", "Living room")
+    assert by_voice.value.code == "not_permitted"
+    # A screen's profile and its owner's both apply: the stricter one decides.
+    h.profiles["panel:bedside"] = [*setting("kid", "everyone"), *setting("guest", "rooms")]
+    assert s.rights(bedside(h)) == {"call": True, "everyone": False, "answer": True}
+
+
+def test_missed_calls_survive_a_restart_and_still_go_after_a_day(house, tmp_path) -> None:
+    from homeframe.storage.json_store import JsonStore
+
+    h = house
+    wall = Clock()
+    wall.t = 1_700_000_000.0
+    store = JsonStore(tmp_path).collection("intercom")
+    s = Intercom(h.ctx, clock=h.clock, wall=wall, store=store)
+    call = s.place(bedside(h), "room:living_room")
+    h.clock.t += RING_SECONDS + 1
+    s.tick()
+    before = s.missed(lounge(h))
+    assert [m["id"] for m in before] == [call["id"]]
+
+    # A restart an hour later: a new service on the same store lists them as they were.
+    wall.t += 3600
+    again = Intercom(h.ctx, clock=Clock(), wall=wall, store=store)
+    assert again.missed(lounge(h)) == before
+    # A day is a day from the call, not from the restart.
+    again._clock.t += MISSED_KEEP_SECONDS - 3600 + 1  # noqa: SLF001
+    again.tick()
+    assert again.missed(lounge(h)) == []
+    assert Intercom(h.ctx, clock=Clock(), wall=wall, store=store).missed(lounge(h)) == []
+
+    # Cleared, they stay cleared; one older than a day is not read back at all.
+    s.clear_missed(lounge(h))
+    call = s.place(bedside(h), "room:living_room")
+    s.hangup(call["id"], bedside(h))
+    assert len(Intercom(h.ctx, clock=Clock(), wall=wall, store=store).missed(lounge(h))) == 1
+    wall.t += MISSED_KEEP_SECONDS + 3600 + 1
+    assert Intercom(h.ctx, clock=Clock(), wall=wall, store=store).missed(lounge(h)) == []
+    s.clear_missed(lounge(h))
+    assert store.get("missed")["ends"] == {}
+
+
+def test_a_person_whose_phone_is_closed_hears_of_a_missed_call(house) -> None:
+    s, h = house.service, house
+    sams_phone, messages = with_sam(h, where="away")
+    # Away, Homeframe closed on the phone: nobody rings, the caller is told why
+    # and that the phone was told; the call is kept for the phone.
+    with pytest.raises(IntercomError) as away:
+        s.place(bedside(h), "person:sam")
+    assert (away.value.status, away.value.code) == (404, "away")
+    assert away.value.detail == {"name": "Sam", "notified": True}
+    assert messages.sent == [{
+        "text": "Missed call from Bedside.", "person": "person.sam", "deliver": "phone",
+        "hours": 12, "sender": "Bedside", "urgent": False,
+    }]
+    assert [(m["why"], m["target"]) for m in s.missed(sams_phone)] == [
+        ("no_answer", "room:bedroom")
+    ]
+    # Again within the minute: kept, not sent twice.
+    with pytest.raises(IntercomError) as again:
+        s.place(bedside(h), "person:sam")
+    assert "notified" not in again.value.detail
+    assert len(messages.sent) == 1 and len(s.missed(sams_phone)) == 2
+    # Seen in Homeframe: the notification is taken off the phone.
+    s.clear_missed(sams_phone)
+    assert messages.cancelled == ["m1"] and s.missed(sams_phone) == []
+
+    # In a room with a tablet, which rings and is not answered: the phone hears.
+    h.clock.t += 120
+    s.tick()
+    h.placed["person.sam"] = "living_room"
+    call = s.place(bedside(h), "person:sam", urgent=True)
+    assert call["state"] == "ringing"
+    s.hangup(call["id"], bedside(h))
+    assert len(messages.sent) == 2 and messages.sent[-1]["urgent"] is True
+    assert [m["why"] for m in s.missed(sams_phone)] == ["withdrawn"]
+    assert [m["why"] for m in s.missed(lounge(h))] == ["withdrawn"]
+
+    # A room that is asleep: kept for the morning, and nothing is sent.
+    h.clock.t += 120
+    s.tick()
+    s._room_asleep = lambda room: room == "living_room"  # noqa: SLF001
+    with pytest.raises(IntercomError) as asleep:
+        s.place(bedside(h), "person:sam")
+    assert asleep.value.code == "asleep" and asleep.value.detail == {"name": "Sam"}
+    assert len(messages.sent) == 2
+    assert [m["why"] for m in s.missed(sams_phone)] == ["quiet", "withdrawn"]
+
+
+def test_a_phone_that_rang_is_not_sent_the_missed_call_again(house) -> None:
+    s, h = house.service, house
+    messages = Messages()
+    s.messages = lambda: messages
+    h.placed["person.alex"] = "living_room"
+    call = s.place(bedside(h), "person:alex")
+    h.clock.t += RING_SECONDS + 1
+    s.tick()
+    # Homeframe was open on the phone: it rang there and says so itself, once.
+    assert [m["id"] for m in s.missed(phone(h))] == [call["id"]]
+    assert messages.sent == []
+    # A call to a room, or to everyone, is nobody's phone to tell.
+    call = s.place(bedside(h), "room:living_room")
+    s.hangup(call["id"], bedside(h))
+    assert messages.sent == []
+
+
+def test_a_person_with_no_phone_set_up_is_still_refused_plainly(house) -> None:
+    s, h = house.service, house
+    _phone, messages = with_sam(h, where="away")
+    messages.refuse = True
+    with pytest.raises(IntercomError) as away:
+        s.place(bedside(h), "person:sam")
+    assert away.value.code == "away" and away.value.detail == {"name": "Sam"}
+
+
+def test_everyone_also_plays_on_the_screens_of_a_room_with_no_speaker(house) -> None:
+    s, h = house.service, house
+    entities = h.ctx.registry.snapshot.entities
+    entities["assist_satellite.garage_puck"] = puck("assist_satellite.garage_puck", "garage")
+    # The living room has no speaker: its tablet is a satellite of its own.
+    entities["assist_satellite.homeframe_lounge"] = puck(
+        "assist_satellite.homeframe_lounge", "living_room", "Homeframe lounge"
+    )
+    # The den has neither: a wall screen with its page open, and one without.
+    h.ctx.panels.rooms.append(Room(id="den", name="Den"))
+    for panel_id in ("denwall", "denoff"):
+        h.ctx.panels.panels[panel_id] = Panel(id=panel_id, name=panel_id, room_id="den")
+    h.bus.subscribe("denwall", lambda d: h.heard.setdefault("denwall", []).append(d),
+                    kind="browser")
+    h.bus.subscribe("denoff", lambda d: h.heard.setdefault("denoff", []).append(d), kind="agent")
+
+    wav = b"RIFF\x00\x00\x00\x00WAVE" + b"\x00" * 64
+
+    def send(urgent: bool = False):
+        call = s.place(bedside(h), "everyone", urgent=urgent)
+        assert call["mode"] == "walkie"
+        asyncio.run(s.send_clip(call["id"], bedside(h), wav))
+        s.hangup(call["id"], bedside(h))
+        return call, h.ctx.services.calls[-1][3]["entity_id"]
+
+    call, target = send()
+    # The speakers, the living room's tablet, and never the caller's own room.
+    assert target == [
+        "assist_satellite.garage_puck", "assist_satellite.homeframe_lounge",
+        "assist_satellite.kitchen_puck",
+    ]
+    played = last(h.heard, "denwall")
+    assert (played["id"], played["state"], played["reason"]) == (call["id"], "ended", "message")
+    assert played["role"] == "callee" and played["peer"]["name"] == "Bedside"
+    token = played["clip"].removeprefix("/api/intercom/clips/").removesuffix(".wav")
+    assert s.clip(token) == wav
+    assert rang(h.heard, "denoff") == []
+    assert ("denwall", "message") in [
+        (p, d["what"]) for p, k, d in h.ctx.events.recorded if k == "intercom"
+    ]
+
+    # A screen in its night, and one whose access has ended, hear nothing; urgent
+    # plays in the night anyway.
+    heard = len(rang(h.heard, "denwall"))
+    h.asleep.update({"denwall", "lounge"})
+    _call, target = send()
+    assert target == ["assist_satellite.garage_puck", "assist_satellite.kitchen_puck"]
+    assert len(rang(h.heard, "denwall")) == heard
+    _call, target = send(urgent=True)
+    assert "assist_satellite.homeframe_lounge" in target
+    assert len(rang(h.heard, "denwall")) == heard + 1
+    h.asleep.clear()
+    h.profiles["panel:denwall"] = profile("guest", ended=True)
+    h.profiles["panel:lounge"] = profile("guest", ended=True)
+    _call, target = send()
+    assert target == ["assist_satellite.garage_puck", "assist_satellite.kitchen_puck"]
+    assert len(rang(h.heard, "denwall")) == heard + 1

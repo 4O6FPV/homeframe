@@ -135,9 +135,9 @@ export type {
 } from './api/health';
 export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
 export type {
-  Assignment, DoorThing, Grant, GrantCapability, Hours, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,
+  Assignment, DoorThing, Grant, GrantCapability, Hours, IntercomLevel, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,
   NewGrant, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,
-  ProfileOptions, SceneStatus, SceneWhy, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
+  ProfileOptions, SceneStatus, SceneWhy, SentenceAutomation, VoiceCategory, VoiceOptions, VoiceTablet, VoiceView,
 } from './api/permissions';
 export type { FoundDoorbell, MomentSettings, MomentsOverview, WifiSecurity } from './api/moments';
 export type {

@@ -498,7 +498,7 @@ export function installMenu(w) {
         () => openMusicMode(...musicModeRequest()), 'music-mode', { intent: musicModeRequest }),
       entry('Watch', 'mediaPlayer', () => w.openWatch(), 'watch'),
       // Where this screen has a microphone to call with (the tablet app, a phone), or missed the doorbell.
-      (getIntercom().canCall || getIntercom().missed?.length) && entry(getIntercom().missed?.length ? t('intercom.menu.missed', { count: getIntercom().missed.length }) : 'Intercom', 'phone', openIntercom, 'intercom'),
+      (getIntercom().canCall || getIntercom().missed?.length) && entry(getIntercom().missed?.length ? t('intercom.menu.missed', { count: getIntercom().missed.length }) : t('intercom.title'), 'phone', openIntercom, 'intercom'),
       shown('dinner') && w.live.api?.dinnerReady && housePeople().length > 1 && entry(t('dinner.menu'), 'food', () => callDinner(w), 'dinner'),
       volumeNow !== null && entry('Volume', 'volumeHigh', openVolume, 'volume'),
       volumeNow === null && hasWallSound() && entry(t('sound.title'), 'volumeHigh', openWallSound, 'volume'),

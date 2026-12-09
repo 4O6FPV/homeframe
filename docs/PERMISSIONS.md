@@ -409,10 +409,18 @@ drawn. Homeframe for TV is checked on the server the same way.
 Who may place and answer an [intercom](INTERCOM.md#who-may-call-and-answer)
 call follows the profile of the screen, or of the person on their phone:
 
+Whom a profile may call is a setting of each Kid, Guest and Simple profile
+(Admin → Permissions → the profile → **Intercom**): "Rooms, people and
+everyone at once", "Rooms and people", or "Nobody: answers only". As they come:
+
 - **Kid**: calls rooms and people, not everyone at once.
 - **Guest**: answers a call that rings on its screen, and places none; the
   screen has no Intercom entry.
+- **Simple**: calls rooms, people and everyone, as an Adult does.
 - **Access that has ended**: the screen is not rung at all.
+
+Answering is not part of the setting: a screen always answers a call that
+rings on it, until its access has ended.
 
 The server refuses the rest (`403`, `not_permitted`), by voice as well.
 
@@ -533,8 +541,15 @@ What it costs:
   there, because Homeframe can only check requests it can see the targets of.
 - Home Assistant runs **sentence-trigger automations** (an automation with a
   "Sentence" trigger) before any agent, on every pipeline. One that unlocks a
-  door would also work from a Kid tablet. Keep such automations to things a
-  kid may do, or add a condition on the satellite (`trigger.device_id`).
+  door would also work from a Kid tablet. Homeframe cannot stop that, so it
+  looks for them (permissions/sentences.py): while a tablet's voice is scoped,
+  **Permissions → Scoped voice** lists every automation with a sentence trigger
+  whose actions reach a lock, the alarm, a garage door, a gate or a door (by
+  the walk the approved scenes get), or cannot be read, unless one of its
+  conditions asks which device heard it (`trigger.device_id`). The fix is that
+  condition, naming the grown-ups' devices. Read again when Home Assistant's
+  automations are reloaded and every half hour. Blueprint automations are not
+  read.
 
 ### A grown-up's voice on a Kid tablet
 

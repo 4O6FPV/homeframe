@@ -17,8 +17,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
   api, ApiError,
-  type Assignment, type DashboardSummary, type GrantCapability, type Hours, type MusicLevel, type PermissionScreen, type PermissionsConfig,
-  type PermissionsView, type ProfileId, type ProfileOptions, type SceneStatus, type VoiceCategory, type VoiceOptions,
+  type Assignment, type DashboardSummary, type GrantCapability, type Hours, type IntercomLevel, type MusicLevel, type PermissionScreen, type PermissionsConfig,
+  type PermissionsView, type ProfileId, type ProfileOptions, type SceneStatus, type SentenceAutomation, type VoiceCategory, type VoiceOptions,
 } from '../api';
 import { isolate } from '../../src/core/format.js';
 import { formatLocale, t } from '../../src/core/i18n.js';
@@ -79,6 +79,9 @@ function clean(config: PermissionsConfig): PermissionsConfig {
 }
 
 const MUSIC: MusicLevel[] = ['full', 'queue', 'none'];
+const INTERCOM: IntercomLevel[] = ['everyone', 'rooms', 'none'];
+/** Whom a profile calls as it comes, for a server that does not say (#197). */
+const INTERCOM_AS_IT_COMES: Partial<Record<ProfileId, IntercomLevel>> = { kid: 'rooms', guest: 'none' };
 
 /** A profile's music as it comes, or as its options set it. */
 function profileMusic(view: PermissionsView, draft: PermissionsConfig, profile: ProfileId): MusicLevel {
@@ -432,6 +435,18 @@ function Options({ view, draft, setDraft, profile }: {
           label={t('admin.permissions.musicFor', { name: profileName(profile) })}
           onChange={(music) => set({ music })} />
       </Field>
+      <Field label={t('admin.permissions.intercom.legend')} hint={t('admin.permissions.intercom.hint')}>
+        <Select id={`${id}-intercom`} aria-label={t('admin.permissions.intercomFor', { name: profileName(profile) })}
+          value={options.intercom ?? ''}
+          onChange={(event) => set({ intercom: (event.target.value || null) as IntercomLevel | null })}>
+          <option value="">
+            {t('admin.permissions.intercom.default', {
+              level: t(`admin.permissions.intercom.${info?.intercom ?? INTERCOM_AS_IT_COMES[profile] ?? 'everyone'}`),
+            })}
+          </option>
+          {INTERCOM.map((level) => <option key={level} value={level}>{t(`admin.permissions.intercom.${level}`)}</option>)}
+        </Select>
+      </Field>
       {profile === 'kid' ? (
         <HoursEditor id={`${id}-hours`} hours={options.media_hours ?? []} onChange={(media_hours) => set({ media_hours })} />
       ) : null}
@@ -499,11 +514,50 @@ function VoiceHouse({ view, draft, setDraft }: {
           ))}
         </ul>
       ) : <p className="text-sm text-ink-2">{t('admin.permissions.voice.noTablets')}</p>}
+      <SentenceAutomations view={view} />
       <Field label={t('admin.permissions.voice.speaker')} hint={t('admin.permissions.voice.speakerHint')}>
         <Input id="permissions-voice-speaker" size="sm" value={draft.voice_speaker_entity ?? ''}
           onChange={(event) => setDraft({ ...draft, voice_speaker_entity: event.target.value.trim() })} />
       </Field>
     </Section>
+  );
+}
+
+/** What only the grown-ups' devices may run: the condition to add in Home Assistant (never translated). */
+const DEVICE_CONDITION = "{{ trigger.device_id in ['DEVICE_ID'] }}";
+
+/**
+ * Sentence automations a Kid or Guest tablet's voice would still run (#109):
+ * Home Assistant runs them before the scoped assistant is asked. Each one
+ * that reaches a lock, the alarm, a garage door, a gate or a door (or that
+ * Homeframe could not read), with the fix.
+ */
+function SentenceAutomations({ view }: { view: PermissionsView }) {
+  const found = view.voice?.sentence_automations?.automations ?? [];
+  if (!found.length) return null;
+  const why = (a: SentenceAutomation) => (a.why === 'sensitive'
+    ? t('admin.permissions.voice.sentences.why.sensitive', {
+      touches: a.touches_name && a.touches_name !== a.touches ? `${a.touches_name} (${a.touches})` : a.touches ?? '',
+    })
+    : t('admin.permissions.voice.sentences.why.unreadable'));
+  return (
+    <div className="grid gap-xs" data-testid="permissions-voice-sentences">
+      <Note tone="alert">{t('admin.permissions.voice.sentences.warning')}</Note>
+      <ul className="m-0 grid list-none gap-xs p-0" aria-label={t('admin.permissions.voice.sentences.list')}>
+        {found.map((a) => (
+          <li key={a.entity_id} className="grid">
+            <span dir="auto">{a.name}</span>
+            {a.sentences.length ? (
+              <span className="text-sm text-ink-2" dir="auto">{t('admin.permissions.voice.sentences.heard', { sentences: a.sentences.join(' · ') })}</span>
+            ) : null}
+            <span className="text-sm text-alert" dir="auto">{why(a)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-sm text-ink-2">{t('admin.permissions.voice.sentences.fix')}</p>
+      <code className="hda-id" dir="ltr">{DEVICE_CONDITION}</code>
+      <p className="m-0 text-sm text-ink-2">{t('admin.permissions.voice.sentences.fixWhere')}</p>
+    </div>
   );
 }
 

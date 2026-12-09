@@ -256,3 +256,24 @@ def test_the_read_only_reaches_are_reads() -> None:
         text = (root / rel).read_text(encoding="utf-8")
         named = set(re.findall(r'service="([a-z_]+)"', text))
         assert named <= reads, f"{rel} names {named - reads}"
+
+
+def test_whom_a_profile_may_call_on_the_intercom() -> None:
+    """#197: a setting per profile; as they come, a Kid calls rooms and people,
+    a Guest nobody, and everyone else everyone."""
+    from homeframe.permissions.model import profiles_catalog
+
+    assert policy_for("kid").intercom == "rooms"
+    assert policy_for("guest").intercom == "none"
+    assert policy_for("simple").intercom == "everyone"
+    assert policy_for("guest", Options(intercom="rooms")).intercom == "rooms"
+    assert policy_for("kid", Options(intercom="everyone")).intercom == "everyone"
+    assert policy_for("simple", Options(intercom="none")).intercom == "none"
+    # An Adult given less of the music is still an Adult on the intercom.
+    assert policy_for("adult", music="queue").intercom == "everyone"
+    with pytest.raises(ValidationError):
+        Options(intercom="sometimes")
+    assert {p["id"]: p["intercom"] for p in profiles_catalog()} == {
+        "admin": "everyone", "adult": "everyone", "kid": "rooms", "guest": "none",
+        "simple": "everyone",
+    }

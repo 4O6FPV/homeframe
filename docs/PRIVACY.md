@@ -67,6 +67,8 @@ microphone.
   after it is streamed to your own Home Assistant, as a smart speaker does.
   The app does not record or keep it.
 - **Intercom**: calls between your own screens go through your own server.
+  A call is not recorded. A missed call (who called, and when) is kept on your
+  server for a day.
 
 ## Microphone and camera on a wall screen (optional)
 

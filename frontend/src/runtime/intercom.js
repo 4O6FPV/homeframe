@@ -9,6 +9,9 @@
  * - A walkie-talkie message to a room's speaker: a card, "Speak your message",
  *   with Send and Cancel. A tablet app records it; a phone's browser does.
  * - Over: a line for a few seconds ("Kitchen didn't answer"), or the reply.
+ * - A message to everyone, in a room with no speaker (#197): the server sends
+ *   this screen the call as over with the clip to play (`reason` `message`);
+ *   one chime, the clip on the page's own audio, and "Message from Kitchen".
  * - A room's tablets, or a person's room and phone, ring together and the
  *   server gives the call to the first Answer: here the card just goes, with
  *   "Answered on another screen". A ring nobody took leaves "Missed call from
@@ -33,17 +36,22 @@
  */
 
 import { el, setText } from '../core/dom.js';
-import {
-  callLine, getIntercom, isActive, isMissed, onIntercom, setIntercomCall, setIntercomOverview,
-} from '../core/intercom.js';
+import { getIntercom, isActive, isMissed, onIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
 import { t } from '../core/i18n.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { createDoorbell, DING_DONG, DOOR_WATCH_MS, dingKey, doorLine, isDoor, isWatching } from './doorbell.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
+import { callLine, intercomWords, refusalLine } from './intercom-words.js';
 
 const NOTE_MS = 6_000;
 const REPLY_MS = 15_000;
 const CHIME_EVERY_MS = 3_000;
+/** The clips this server serves (backend api/intercom.py): nothing else is ever played. */
+const CLIP_PATH = /^\/api\/intercom\/clips\/[0-9a-f]{32}\.wav$/;
+/** A played message's line stays this long (a clip is 20 seconds at most). */
+const MESSAGE_MS = 25_000;
+/** The clip starts after the chime has rung out. */
+const CLIP_AFTER_MS = 700;
 const REFRESH_MS = 5 * 60_000;
 
 /** A two-note chime on the page's own audio, quiet and short (`notes`: [frequency, delay] pairs). */
@@ -152,8 +160,7 @@ export function createIntercom({
   let muted = false;
 
   const said = (error) => {
-    const text = error?.detail?.error ?? error?.message ?? 'That did not go through';
-    if (notify) notify(text, 'warning');
+    if (notify) notify(refusalLine(error), 'warning');
   };
   async function act(call, action) {
     try {
@@ -209,6 +216,32 @@ export function createIntercom({
   const noted = new Set();
   // Missed calls already asked after, so each asks the server once.
   const missedAsked = new Set();
+  // Messages already played here: a repaint does not say one twice.
+  const played = new Set();
+  let clip = null;
+  let clipTimer = null;
+
+  function stopClip() {
+    clearTimeout(clipTimer);
+    clipTimer = null;
+    try { clip?.pause(); } catch { /* gone already */ }
+    clip = null;
+  }
+
+  /** A message for everyone, on this screen's own audio: a chime, then the clip. */
+  function playMessage(call) {
+    if (played.has(call.id) || !CLIP_PATH.test(String(call.clip ?? ''))) return;
+    played.add(call.id);
+    stopClip();
+    chime(win);
+    clipTimer = setTimeout(() => {
+      try {
+        const Player = win.Audio ?? globalThis.Audio;
+        clip = new Player(call.clip);
+        clip.play()?.catch?.(() => {});
+      } catch { /* no audio: the line still says who it is from */ }
+    }, CLIP_AFTER_MS);
+  }
 
   // The door's camera is up here, answered on this screen: said on the
   // window so what plays on this screen waits for it (pages/wall-watch/player.js).
@@ -271,8 +304,8 @@ export function createIntercom({
         chime(win, DING_DONG);
       }
     } else if (ringingHere) {
-      buttons.push(button('Answer', () => act(call, 'answer'), 'is-answer'),
-        button('Decline', () => act(call, 'decline')));
+      buttons.push(button(t('intercom.action.answer'), () => act(call, 'answer'), 'is-answer'),
+        button(t('intercom.action.decline'), () => act(call, 'decline')));
       if (!chimeTimer) {
         chime(win);
         chimeTimer = setInterval(() => chime(win), CHIME_EVERY_MS);
@@ -289,17 +322,17 @@ export function createIntercom({
     if (call.state === 'live') {
       startBrowserAudio(call);
       if (getIntercom().audio === 'browser' && audio && !audio.listenOnly) {
-        buttons.push(button(muted ? 'Unmute' : 'Mute', () => { muted = !muted; audio?.mute?.(muted); paint(); }));
+        buttons.push(button(t(muted ? 'intercom.action.unmute' : 'intercom.action.mute'), () => { muted = !muted; audio?.mute?.(muted); paint(); }));
       }
     }
     if (call.state === 'recording' && call.role === 'caller') {
       if (getIntercom().audio === 'browser' && !recording) {
         recordMessage({ win }).then((r) => { recording = r; }, said);
       }
-      buttons.push(button('Send', () => sendMessage(call), 'is-answer'),
-        button('Cancel', () => act(call, 'hangup')));
+      buttons.push(button(t('intercom.action.send'), () => sendMessage(call), 'is-answer'),
+        button(t('intercom.action.cancel'), () => act(call, 'hangup')));
     } else if (['ringing', 'live', 'sending', 'waiting'].includes(call.state) && !(call.state === 'ringing' && call.role === 'callee')) {
-      buttons.push(button(call.state === 'waiting' ? 'Done' : 'Hang up', () => act(call, 'hangup'), 'is-hangup'));
+      buttons.push(button(t(call.state === 'waiting' ? 'intercom.action.done' : 'intercom.action.hangUp'), () => act(call, 'hangup'), 'is-hangup'));
     }
     actions.replaceChildren(...buttons);
     root.hidden = false;
@@ -309,6 +342,8 @@ export function createIntercom({
     if (call.state === 'ended') {
       stopAudio();
       const id = call.id;
+      const message = call.reason === 'message';
+      if (message) playMessage(call);
       if (call.role === 'callee' && isMissed(call) && !missedAsked.has(id)) {
         // The sheet's missed calls (and the menu's count) follow at once.
         missedAsked.add(id);
@@ -322,7 +357,7 @@ export function createIntercom({
         }
         lay();
         sayDoorWatching();
-      }, call.reply ? REPLY_MS : watching ? DOOR_WATCH_MS : NOTE_MS);
+      }, call.reply ? REPLY_MS : watching ? DOOR_WATCH_MS : message ? MESSAGE_MS : NOTE_MS);
       if (call.reply && getIntercom().audio === 'browser' && win.speechSynthesis) {
         try { win.speechSynthesis.speak(new win.SpeechSynthesisUtterance(call.reply)); } catch { /* text is shown */ }
       }
@@ -333,6 +368,11 @@ export function createIntercom({
     return askAgain ? askAgain() : api?.intercom?.().then(setIntercomOverview, () => {});
   }
   const unlisten = onIntercom(paint);
+  // This screen's language may arrive after the first ring: say it again then
+  // (not while a message is being recorded: a repaint would ask for the microphone twice).
+  intercomWords().then(() => {
+    if (!gone && ['ringing', 'live', 'sending', 'waiting'].includes(getIntercom().call?.state)) paint();
+  });
   // Who may call, now, once more soon and every few minutes: the boot half's
   // when it mounted this (intercom-boot.js), else this one's own.
   if (!askAgain) refresh();
@@ -353,6 +393,7 @@ export function createIntercom({
       clearTimeout(hideTimer);
       stopChime();
       stopAudio();
+      stopClip();
       root.remove();
       card?.end();
       card = null;

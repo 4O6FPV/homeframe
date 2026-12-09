@@ -159,6 +159,14 @@ def test_the_admin_sends_a_youtube_link_only_where_it_may_play(
     # Switching it changed the page's settings at once.
     assert got[-1] == {"type": "watch", "action": "settings",
                        "settings": {"youtube": False, "volume": 40}}
+    # So did a tier chosen for the screen: lower, it may not watch any more;
+    # back to the top one, it may again. (Seen on the first real mini PC: the page
+    # learned it only at its next reload.)
+    patch(admin_client, "kitchen", performance_tier="standard")
+    assert got[-1] == {"type": "watch", "action": "settings", "settings": None}
+    patch(admin_client, "kitchen", performance_tier="max")
+    assert got[-1] == {"type": "watch", "action": "settings",
+                       "settings": {"youtube": False, "volume": 40}}
 
 
 def test_commands_from_the_admin_reach_the_page(admin_client: AdminClient, kitchen: str) -> None:

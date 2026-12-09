@@ -58,7 +58,14 @@ own assistant for that request. Off by default.
 - **"The preferred Assist pipeline has no speech-to-text or text-to-speech"**:
   set both on your preferred pipeline in Home Assistant.
 - **A sentence automation still works from a Kid tablet**: Home Assistant runs
-  automations with a "Sentence" trigger before any assistant, on every pipeline.
-  Add a condition on the satellite to ones that do something a kid shouldn't.
+  automations with a "Sentence" trigger before any assistant, on every pipeline,
+  so Homeframe is never asked. While a tablet has the Kid or Guest profile,
+  **Permissions → Scoped voice** lists the ones that reach a lock, the alarm, a
+  garage door, a gate or a door (and the ones Homeframe could not read). To fix
+  one, add a Template condition to it in Home Assistant so that only the
+  grown-ups' voice devices run it, for example
+  `{{ trigger.device_id in ['DEVICE_ID'] }}`. A device's ID is the last part
+  of its page's address in Home Assistant (Settings → Devices & services →
+  Devices). The list is read again when the automation is saved.
 - **It doesn't understand something it should**: the scoped assistant uses Home
   Assistant's built-in sentences, not an AI agent you may use elsewhere.
