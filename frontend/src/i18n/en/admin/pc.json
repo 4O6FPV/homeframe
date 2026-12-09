@@ -1,0 +1,11 @@
+{
+  "admin.pc.other": "Other ways: the text installer, or Debian yourself",
+  "admin.pc.path.text": "The text installer",
+  "admin.pc.skipped": "Skipped the Wi-Fi? The screen shows its own Wi-Fi setup after the restart: pick your network there.",
+  "admin.pc.text.why": "For a PC that does not start the Homeframe image: the screen stays dark with both entries of its first menu, or the PC never shows the menu. This one installs in plain text screens and downloads the system as it goes, so the PC needs a network cable, or Wi-Fi that it asks for. It takes 15 to 20 minutes.",
+  "admin.pc.text.download": "Download the text installer",
+  "admin.pc.text.how": "Write it to a USB stick and start the PC from it the same way. It asks for Wi-Fi only without a cable, asks once before it erases the disk it names, installs, and restarts to the same code and setup key.",
+  "admin.pc.text.help": "The text installer, step by step",
+  "admin.pc.setup.starts": "Homeframe's setup starts on the screen; touch, a mouse or a keyboard all work.",
+  "admin.pc.setup.network": "With a network cable plugged in there is nothing to set. Without one, pick your Wi-Fi on the screen and type its password. You can also skip this: the install itself needs no network."
+}

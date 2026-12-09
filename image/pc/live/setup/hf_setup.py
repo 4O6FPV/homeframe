@@ -279,6 +279,27 @@ class App:
         return 202, {"ok": True}
 
 
+def ui_files() -> dict[str, tuple[Path, str]]:
+    """The setup pages' files by their path under ui/, with their content type.
+
+    Regular files only, and only those that really are inside ui/ (a link out
+    of it is left out).
+    """
+    root = UI.resolve()
+    files: dict[str, tuple[Path, str]] = {}
+    if not root.is_dir():
+        return files
+    for found in root.rglob("*"):
+        real = found.resolve()
+        if not found.is_file() or root not in real.parents:
+            continue
+        ctype = mimetypes.guess_type(found.name)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+            ctype += "; charset=utf-8"
+        files[found.relative_to(root).as_posix()] = (real, ctype)
+    return files
+
+
 def make_handler(app: App):
     class Handler(BaseHTTPRequestHandler):
         server_version = "HomeframeSetup"
@@ -311,15 +332,13 @@ def make_handler(app: App):
             if host not in ("127.0.0.1", "localhost"):
                 self._json(403, {"error": "forbidden"})
                 return
-            rel = path.lstrip("/") or "index.html"
-            # Only a file that is really in ui/ (no "..", no links out of it).
-            target = (UI / rel).resolve()
-            if UI.resolve() not in target.parents or not target.is_file():
+            # Only a file that is really in ui/: the request picks one from
+            # the list of what is there, and never names a path to open.
+            found = ui_files().get(path.lstrip("/") or "index.html")
+            if found is None:
                 self._json(404, {"error": "not_found"})
                 return
-            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-            if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
-                ctype += "; charset=utf-8"
+            target, ctype = found
             self._send(200, target.read_bytes(), ctype)
 
         def do_GET(self) -> None:  # noqa: N802

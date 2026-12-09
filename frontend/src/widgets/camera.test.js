@@ -118,6 +118,22 @@ describe('the still frame', () => {
     expect(still.classList.contains('hd-decoding')).toBe(false);
   });
 
+  it('a first still whose decode is slow stays clear until it has loaded (GLITCH IMG-POP under load)', async () => {
+    // CI runner at load 44, 2026-12-08: the 2 s decode wait ran out and the
+    // still was shown while it was still arriving.
+    vi.useFakeTimers();
+    installImageStub();
+    const { root, still } = render();
+    still.decode = () => new Promise(() => {});
+    Object.defineProperty(still, 'complete', { configurable: true, get: () => false });
+    const pending = refresh(root);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(still.classList.contains('hd-decoding')).toBe(true);
+    still.dispatchEvent(new Event('load'));
+    await pending;
+    expect(still.classList.contains('hd-decoding')).toBe(false);
+  });
+
   it('keeps the frame it has when the next one fails to load', async () => {
     installImageStub();
     const { root, still } = render();

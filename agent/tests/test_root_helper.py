@@ -653,7 +653,8 @@ def test_a_migration_cut_short_is_finished_not_deleted(house: House) -> None:
 def test_the_units_it_copies_have_nothing_to_render() -> None:
     for name in ("hadash-update.path", "hadash-update.service", "hadash-os-update.service",
                  "hadash-os-update.timer", "hadash-update-recover.service",
-                 "hadash-locate.path", "hadash-locate.service"):
+                 "hadash-locate.path", "hadash-locate.service",
+                 "hadash-timezone.path", "hadash-timezone.service"):
         assert "__" not in (AGENT_DIR / "systemd" / name).read_text(), name
 
 
@@ -683,7 +684,7 @@ ALWAYS_THERE = {"/opt/hadash-agent", "/usr/lib/hadash-agent", "/etc/systemd/syst
 
 
 @pytest.mark.parametrize("unit", ["hadash-update.service", "hadash-update-recover.service",
-                                  "hadash-locate.service"])
+                                  "hadash-locate.service", "hadash-timezone.service"])
 def test_every_writable_path_exists_on_every_pi_or_is_optional(unit: str) -> None:
     """A missing ReadWritePaths= entry fails the unit (226/NAMESPACE): cage and
     desktop Pis have no /usr/lib/hadash-kiosk, and /run/hadash may not exist yet."""
@@ -1001,3 +1002,76 @@ def test_a_wifi_request_through_a_symlink_is_not_read(house: House) -> None:
     (house.run / "wifi-request").symlink_to(real)
     house.helper("wifi", **env)
     assert not (house.state / "wifi-result.json").exists()
+
+
+# --- the house's time zone (agent housezone.py) ------------------------------------------------
+
+
+def _zone_rig(house: House, now: str = "Etc/UTC") -> dict[str, str]:
+    zoneinfo = house.root / "zoneinfo"
+    (zoneinfo / "America").mkdir(parents=True, exist_ok=True)
+    (zoneinfo / "America" / "Los_Angeles").write_bytes(b"TZif")
+    (zoneinfo / "UTC").write_bytes(b"TZif")
+    tool = house._script(
+        house.root / "bin" / "timedatectl",
+        f'if [ "$1" = show ]; then echo {now}; else echo "$@" >> {house.root}/timedatectl.log; fi',
+    )
+    return {"HADASH_HELPER_TIMEDATECTL": str(tool), "HADASH_HELPER_ZONEINFO": str(zoneinfo)}
+
+
+def _zone_log(house: House) -> list[str]:
+    log = house.root / "timedatectl.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def test_the_houses_time_zone_is_set_and_the_request_is_spent(house: House) -> None:
+    (house.run / "timezone-request").write_text(json.dumps({"zone": "America/Los_Angeles"}))
+    done = house.helper("timezone", **_zone_rig(house))
+    assert done.returncode == 0, done.stderr
+    assert _zone_log(house) == ["set-timezone America/Los_Angeles"]
+    assert not (house.run / "timezone-request").exists()
+
+
+def test_a_screen_already_on_the_houses_zone_is_left_alone(house: House) -> None:
+    (house.run / "timezone-request").write_text(json.dumps({"zone": "America/Los_Angeles"}))
+    house.helper("timezone", **_zone_rig(house, now="America/Los_Angeles"))
+    assert _zone_log(house) == []
+
+
+@pytest.mark.parametrize("zone", [
+    "Mars/Olympus", "../../etc/passwd", "America/Los_Angeles; reboot", "-h", "America/../UTC",
+    "", 7, None, ["UTC"], "A" * 200,
+])
+def test_a_zone_this_screen_does_not_have_is_refused(house: House, zone: object) -> None:
+    (house.run / "timezone-request").write_text(json.dumps({"zone": zone}))
+    done = house.helper("timezone", **_zone_rig(house))
+    assert done.returncode == 0
+    assert _zone_log(house) == []
+    assert not (house.run / "timezone-request").exists()
+
+
+def test_a_zone_request_through_a_symlink_is_not_read(house: House) -> None:
+    real = house.root / "elsewhere.json"
+    real.write_text(json.dumps({"zone": "America/Los_Angeles"}))
+    (house.run / "timezone-request").symlink_to(real)
+    house.helper("timezone", **_zone_rig(house))
+    assert _zone_log(house) == []
+    assert real.exists()
+
+
+def test_a_screen_updated_by_an_older_helper_gets_the_time_zone_units_at_boot(house: House) -> None:
+    slot = house.prefix / "slots" / "b"
+    (slot / "venv").mkdir(parents=True)
+    (slot / "venv" / "VERSION").write_text("0.6.4\n")
+    (slot / "bundle" / "systemd").mkdir(parents=True)
+    for name in ("hadash-timezone.path", "hadash-timezone.service"):
+        (slot / "bundle" / "systemd" / name).write_bytes((AGENT_DIR / "systemd" / name).read_bytes())
+    venv = house.prefix / "venv"
+    (house.prefix / "slots" / "a").mkdir(parents=True)
+    venv.rename(house.prefix / "slots" / "a" / "venv")
+    venv.symlink_to(slot / "venv")
+    done = house.helper("recover")
+    assert done.returncode == 0, done.stderr
+    assert "ExecStart=/usr/lib/hadash-agent/hadash-helper timezone" in (
+        house.units / "hadash-timezone.service").read_text()
+    assert "enable --now hadash-timezone.path" in (house.root / "systemctl.log").read_text()

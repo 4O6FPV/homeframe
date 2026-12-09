@@ -128,7 +128,8 @@
   }
 
   function create(name, params) {
-    var live = name === 'flow' || !STATES[name];
+    var known = Object.prototype.hasOwnProperty.call(STATES, name) && typeof STATES[name] === 'function';
+    var live = name === 'flow' || !known;
     var made = live ? { server: base() } : STATES[name]();
     var server = made.server;
     var answered = false;

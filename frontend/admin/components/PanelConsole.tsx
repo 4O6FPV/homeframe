@@ -873,6 +873,8 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
   const fully = (panel.kind ?? 'agent') === 'fully';
   // The Homeframe tablet app: an agent with no Pi under it.
   const tablet = panel.platform === 'android';
+  // The computer behind the screen, by name: a mini PC runs the Pi's agent.
+  const computer = panel.platform === 'pc' ? 'PC' : 'Pi';
   /** The tablet app's guide, inline: a reinstall, or Fully switching to the app. */
   const [guide, setGuide] = useState(false);
   const [shot, setShot] = useState<{ url: string; takenAt: string } | null>(null);
@@ -1045,7 +1047,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
         {panel.kind !== 'fully' && !tablet && !usbPort && (
           <Button
             size="tiny"
-            title="For a screen powered from the Pi's USB: lets Restart screen turn it off and on"
+            title={`For a screen powered from the ${computer}'s USB: lets Restart screen turn it off and on`}
             onClick={() => setAskPort(true)}
           >
             Set up Restart screen
@@ -1054,12 +1056,12 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
         {panel.kind !== 'fully' && !tablet && usbPort && (
           <Button
             size="tiny"
-            title="Turns the screen's power off and on from the Pi's USB, for a monitor that has gone blank while the Pi still draws"
+            title={`Turns the screen's power off and on from the ${computer}'s USB, for a monitor that has gone blank while the ${computer} still draws`}
             onClick={() =>
               run('Restarting the screen…', async () => {
                 const result = await api.restartScreen(panel.id);
                 return result.delivered
-                  ? 'Asked the Pi to restart the screen — it goes dark for a few seconds.'
+                  ? `Asked the ${computer} to restart the screen — it goes dark for a few seconds.`
                   : 'The agent did not take it.';
               })}
           >
@@ -1112,7 +1114,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
             <span className="hda-field__label">Screen’s USB port</span>
             <Input mono size="sm" value={portDraft} placeholder="1-1.2" onChange={(event) => setPortDraft(event.target.value.trim())} />
             <span className="hda-field__hint">
-              Only for a screen powered from the Pi’s USB. On the Pi, <code>sudo uhubctl</code> lists the ports; the
+              Only for a screen powered from the {computer}’s USB. On the {computer}, <code>sudo uhubctl</code> lists the ports; the
               screen is the one naming it (“1-1” hub, port 2 → 1-1.2).
             </span>
           </label>

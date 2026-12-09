@@ -339,7 +339,7 @@ async def restart(
         else:
             if not ctx.directives.has_agent(screen_id):
                 raise HTTPException(
-                    status.HTTP_409_CONFLICT, "The Pi is not connected right now."
+                    status.HTTP_409_CONFLICT, "The screen is not connected right now."
                 )
             # The agent (0.6.0 on, checked above) restarts the kiosk browser;
             # the page comes back on its board.

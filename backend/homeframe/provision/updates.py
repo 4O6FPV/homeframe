@@ -36,6 +36,9 @@ COLLECTION = "screen_software"
 OS_POLICY_COLLECTION = "screen_os_policy"
 OS_POLICY_ID = "house"
 #: The admin's "Allow test builds", one record: until when (ISO, UTC).
+#: Whether adopted screens announce the server on their own networks.
+RELAY_COLLECTION = "screen_discovery"
+RELAY_ID = "house"
 TEST_BUILDS_COLLECTION = "screen_test_builds"
 TEST_BUILDS_ID = "house"
 #: How long "Allow test builds" stays on once switched on.
@@ -78,6 +81,16 @@ class OsPolicy(BaseModel):
 
     enabled: bool = False
     at: str = Field(default="03:30", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+class RelayPolicy(BaseModel):
+    """Adopted Pi and mini PC screens announce this server on their own
+    network (agent relay.py), so a new screen on a network the server's own
+    announcement does not reach still finds it. On unless the admin turned
+    it off: an announcement is only where to ask, never trust (the setup key
+    decides, panels/setupkey.py)."""
+
+    enabled: bool = True
 
 
 def tier_of(model: str | None) -> str | None:
@@ -193,6 +206,7 @@ class ScreenSoftware:
         self._on_settled = on_settled
         self._policy = store.collection(OS_POLICY_COLLECTION, revisions=False)
         self._test_builds = store.collection(TEST_BUILDS_COLLECTION, revisions=False)
+        self._relay = store.collection(RELAY_COLLECTION, revisions=False)
         self._now = now
         self._lock = threading.RLock()
 
@@ -236,6 +250,18 @@ class ScreenSoftware:
 
     def set_os_policy(self, policy: OsPolicy) -> OsPolicy:
         self._policy.put(OS_POLICY_ID, policy.model_dump())
+        return policy
+
+    # --- announcing the server for it ------------------------------------------------
+
+    def relay_policy(self) -> RelayPolicy:
+        try:
+            return RelayPolicy(enabled=bool(self._relay.get(RELAY_ID)["enabled"]))
+        except Exception:  # noqa: BLE001 - never set: the default
+            return RelayPolicy()
+
+    def set_relay_policy(self, policy: RelayPolicy) -> RelayPolicy:
+        self._relay.put(RELAY_ID, policy.model_dump())
         return policy
 
     # --- test builds ---------------------------------------------------------------

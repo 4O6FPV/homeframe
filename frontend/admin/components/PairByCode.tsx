@@ -239,15 +239,15 @@ export function PairByCode({ focus = false, onPaired, adopting, handed }: {
   return (
     <Section
       id="code-add"
-      title={adopting ? `Adopt ${adopting.label || 'the Raspberry Pi'}` : 'Enter the code on the screen'}
+      title={adopting ? `Adopt ${adopting.label || 'the screen'}` : 'Enter the code on the screen'}
       hint={adopting
-        ? 'The code proves you can see the screen, so nobody can adopt a Pi they cannot see.'
+        ? 'The code proves you can see the screen, so nobody can adopt a screen they cannot see.'
         : 'The quickest way for any screen with a browser: no addresses, nothing typed on the screen.'}
     >
       <div className="hda-stack min-w-0 max-w-(--measure)">
         {adopting ? (
           <p className="m-0">
-            The Pi at {adopting.address} shows a code like <strong>ACD-3FG</strong> on its screen. Type it here.
+            The screen at {adopting.address} shows a code like <strong>ACD-3FG</strong> on its screen. Type it here.
           </p>
         ) : (
           <p className="m-0">

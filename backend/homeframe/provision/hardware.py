@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 
+from homeframe.models.panel import PC_ARCHES
+
 PI_MODELS: tuple[tuple[str, str], ...] = (
     ("Raspberry Pi 5", "high"),
     ("Raspberry Pi 400", "standard"),
@@ -32,7 +34,7 @@ PI_MODELS: tuple[tuple[str, str], ...] = (
     ("Raspberry Pi Compute Module 3", "low"),
 )
 
-_PC_ARCHES = frozenset({"x86_64", "amd64"})
+_PC_ARCHES = PC_ARCHES
 _FULL_GPUS = frozenset({"amdgpu", "i915", "xe"})
 _OLDER_GPUS = frozenset({"radeon", "nouveau", "gma500"})
 _NO_DRIVER = frozenset({"simpledrm", "efifb", "vesafb", "bochs-drm", "cirrus"})

@@ -36,6 +36,7 @@ import { api, type OneLine } from '../../api';
 import { On } from '../guide/GuideStep';
 import { HelpLink } from '../help/HelpSheet';
 import { PiSetup } from '../PiSetup';
+import { ServerAddress } from '../screen/ServerAddress';
 import {
   CodePicture, DeviceTiers, ImageDownload, ImagerPicture, imagerLink, imageUrl, IMAGE_FILES, IMAGER_FILES, OtherWays, StepPictures,
 } from '../screen/DeviceImage';
@@ -120,6 +121,7 @@ function PiImagePath({ version }: { version?: string }) {
         No network at first start (no cable, and Wi-Fi not set in Imager)? The screen shows its own Wi-Fi setup: pick your
         network there.
       </p>
+      <p className="m-0 hda-dim text-sm"><ServerAddress /></p>
       <OtherWays title="The file does not open Imager?">
         <p className="m-0 text-sm">
           Open this link instead: <a href={imagerLink(list)}>Open Homeframe in Raspberry Pi Imager</a>. Or, in Imager, choose{' '}

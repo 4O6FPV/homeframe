@@ -297,9 +297,17 @@ where = "Homeframe Raspberry Pi image (install-media; not released yet)"
 notes = "Linux kernel (GPL-2.0), Debian userland, Mesa, Plymouth; Raspberry Pi firmware blobs under Broadcom's redistributable licence."
 
 [[item]]
+name = "Debian 13 system on the mini PC setup stick"
+kind = "image"
+licence = "LicenseRef-Debian-Mixed"
+url = "https://sources.debian.org"
+where = "Homeframe mini PC image (homeframe-pc-amd64.iso: the setup stick, and what it installs)"
+notes = "A Debian 13 system built with mmdebstrap from one day of Debian's archive (image/pc/live/snapshot; image/pc/live/packages.txt): Linux kernel (GPL-2.0), GRUB (GPL-3.0) and Debian's signed shim, live-boot (GPL-3.0, in the stick's initrd only), Plymouth, NetworkManager, Mesa, Chromium (BSD-3-Clause and others), labwc and cage. From Debian's non-free-firmware component, unmodified and redistributable under each package's own licence (in /usr/share/doc): firmware-linux-nonfree, firmware-misc-nonfree, firmware-amd-graphics, firmware-intel-graphics, firmware-iwlwifi, firmware-realtek, firmware-mediatek, firmware-atheros, firmware-brcm80211, firmware-sof-signed, intel-microcode, amd64-microcode. Every package and version is in the release's pc-amd64-packages.txt."
+
+[[item]]
 name = "Debian 13 netinst installer"
 kind = "image"
 licence = "LicenseRef-Debian-Mixed"
 url = "https://www.debian.org/CD/netinst/"
-where = "Homeframe mini PC installer ISO (install-media; not released yet)"
-notes = "Debian's installer image, unchanged but for our preseed and the agent; includes non-free firmware as Debian ships it."
+where = "Homeframe mini PC text installer (homeframe-pc-amd64-text.iso: the fallback image)"
+notes = "Debian's installer image, unchanged but for our preseed and the agent; includes non-free firmware as Debian ships it. Its packages are in the release's pc-amd64-text-packages.txt."

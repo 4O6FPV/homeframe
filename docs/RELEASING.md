@@ -142,6 +142,26 @@ smallest version that fixes the advisory, and say so when closing.
   `THIRD_PARTY_NOTICES.md`, the images' digests, and `SHA256SUMS.txt` with its
   Sigstore bundle.
 
+`.github/workflows/images.yml` runs on the same tag, builds the install images
+and attaches them once the release exists, each with its `.sha256` and its
+`.sig` (the image-signing key, below), plus `homeframe-images.pub.pem`:
+
+| File | What it is | Its package list |
+| --- | --- | --- |
+| `homeframe-pi-arm64.img.xz` (and the Raspberry Pi Imager list: `os_list_homeframe.json`, `os_sublist_homeframe.json`, `homeframe.rpi-imager-manifest`, `homeframe-icon.svg`) | The Raspberry Pi image (`image/pi/build.sh`) | `pi-arm64-packages.txt` |
+| `homeframe-pc-amd64.iso` | The mini PC image: the setup stick, a live system that starts into Homeframe's own setup screens and installs from itself (`image/pc/build-live.sh`). The admin's **Add a screen** and the help link to this name. | `pc-amd64-packages.txt` |
+| `homeframe-pc-amd64-text.iso` | The fallback for a PC the setup stick cannot start: Debian's installer with our answers, installing over the network (`image/pc/build.sh`) | `pc-amd64-text-packages.txt` |
+
+The setup stick is built from one day of Debian's archive, named in
+`image/pc/live/snapshot` (snapshot.debian.org at that time): the tag builds
+the same packages whenever the workflow runs, and a rebuilt release does not
+quietly pick up newer ones. Move the day forward before a release to take in
+Debian's security updates; the file says how. The Docker image the build runs
+in (`debian:trixie`) and its tools are not pinned, so two builds carry the
+same packages but are not the same bytes. The mini PC job needs about 10 GB of
+disk and 15 to 30 minutes on a hosted runner (its limit is two hours); the
+Raspberry Pi job about 15 GB and one to three hours.
+
 ### Verifying a release
 
 ```bash
@@ -399,6 +419,19 @@ from `main` when CI on that commit is green.
       a TV and a tablet take the new app.
 - [ ] Fresh install tested from the published docs: the demo image, Docker
       Compose, and the add-on on a clean Home Assistant OS.
+- [ ] The mini PC image starts and installs. Move `image/pc/live/snapshot` to
+      a recent day if Debian has published security updates since it was set,
+      then build both ISOs from the commit to be tagged
+      (`image/pc/build-live.sh`, `image/pc/build.sh`) and run the setup stick
+      in the VM driver: `image/pc/test-vm-live.sh live
+      out/homeframe-pc-amd64.iso`, then `shot`, `click` and `key` through the
+      start menu, the splash, Welcome, Network (skip), Disk, the erase
+      confirmation and "Homeframe is installed"; `test-vm-live.sh boot` must
+      then show the pairing code from the disk. Once with the default UEFI,
+      once with `FIRMWARE=secure` (Secure Boot) and once with `FIRMWARE=bios`.
+      On this machine only, never on the CI runner; `test-vm-live.sh stop`
+      when done. When `image/pc/files` or `image/pc/build.sh` changed, install
+      the text installer too (`image/pc/test-vm.sh`).
 - [ ] When `deploy/updater`, `backend/homeframe/system/helper.py` or
       `deploy/compose.release.yml` changed: `tools/updater-e2e/run.sh` is green
       (the real updater image and release compose file: update, rollback, a
@@ -415,6 +448,14 @@ from `main` when CI on that commit is green.
 - [ ] `git tag vX.Y.Z && git push origin vX.Y.Z`.
 - [ ] The release workflow is green: preflight, signed apps, images, release.
 - [ ] The GitHub release has the notes, both APKs and `SHA256SUMS.txt`.
+- [ ] The images workflow attached every install image: the Raspberry Pi
+      image and its Imager list, `homeframe-pc-amd64.iso` (the setup stick)
+      and `homeframe-pc-amd64-text.iso` (the text installer), each with its
+      `.sha256` and `.sig`, the three `*-packages.txt` lists and
+      `homeframe-images.pub.pem`.
+- [ ] The published `homeframe-pc-amd64.iso` is the one that was tried: its
+      `pc-amd64-packages.txt` matches the local build's (the same pinned day),
+      and it starts in the VM driver to the Welcome screen.
 
 **After the workflow**
 

@@ -1,15 +1,19 @@
 /**
- * Add a mini PC screen: the Homeframe image first, then Debian by hand.
+ * Add a mini PC screen: the Homeframe image first, then the other ways.
  *
  * - **The Homeframe image.** homeframe-pc-amd64.iso for this server's
- *   version, written to a USB stick (Raspberry Pi Imager "Use custom",
- *   balenaEtcher, or Rufus in DD mode). The PC boots from the stick, asks one
- *   question (erase this disk?), asks for Wi-Fi only without a cable, installs
- *   in about 15-20 minutes and restarts to a pairing code and a setup key: it
- *   appears under "Waiting to be set up", and Adopt asks for both. Without a
- *   network at first start the screen shows its own Wi-Fi setup.
- * - **Other ways** (closed): Debian 13 installed by hand, then the same one
- *   line the Pi uses; or adopt over SSH with the guide the Pi uses.
+ *   version: the setup stick (image/pc/live). Written to a USB stick
+ *   (Raspberry Pi Imager "Use custom", balenaEtcher, or Rufus in DD mode),
+ *   it starts the PC into Homeframe's own setup screens: Wi-Fi if wanted
+ *   (the install needs no network), the disk to erase, about a minute of
+ *   copying, then "take the stick out" and a restart to a pairing code and a
+ *   setup key. The PC appears under "Waiting to be set up", and Adopt asks
+ *   for both.
+ * - **Other ways** (closed): the text installer
+ *   (homeframe-pc-amd64-text.iso, Debian's installer with our answers, over
+ *   the network) for a PC the setup stick cannot start; Debian 13 installed
+ *   by hand, then the same one line the Pi uses; or adopt over SSH with the
+ *   guide the Pi uses.
  */
 
 import { useEffect, useState } from 'react';
@@ -20,14 +24,17 @@ import { HelpLink } from '../help/HelpSheet';
 import { useOneLine } from '../pi/PiPaths';
 import { PiSetup } from '../PiSetup';
 import { CodePicture, DeviceTiers, ImageDownload, IMAGE_FILES, OtherWays, StepPictures, UsbPicture } from '../screen/DeviceImage';
+import { ServerAddress } from '../screen/ServerAddress';
 import { Section } from '../Shell';
 import { Note, Segmented } from '../ui/ad';
 import { Copyable } from '../ui/Copyable';
 import { t } from '../../../src/core/i18n.js';
 
-type PcPath = 'debian' | 'ssh';
+type PcPath = 'text' | 'debian' | 'ssh';
 
-const PATHS: Array<{ value: PcPath; label: string }> = [
+/** Read when drawn, so the words are in the language of the moment. */
+const paths = (): Array<{ value: PcPath; label: string }> => [
+  { value: 'text', label: t('admin.pc.path.text') },
   { value: 'debian', label: 'It already has Debian' },
   { value: 'ssh', label: 'Adopt over SSH' },
 ];
@@ -37,7 +44,7 @@ export function PcPaths() {
   return (
     <div className="hda-stack min-w-0 max-w-(--measure)">
       <PcImagePath version={line?.release} />
-      <OtherWays title="Other ways: install Debian yourself">
+      <OtherWays title={t('admin.pc.other')}>
         <OtherPcPaths line={line} error={error} />
       </OtherWays>
       <DeviceTiers />
@@ -49,33 +56,37 @@ function PcImagePath({ version }: { version?: string }) {
   return (
     <div className="hda-stack" data-path="image">
       <h3 className="hda-h3">Download the Homeframe image</h3>
-      <ImageDownload file={IMAGE_FILES.pc} version={version} size="1 GB" />
+      <ImageDownload file={IMAGE_FILES.pc} version={version} size="900 MB" />
       <StepPictures>
         <UsbPicture />
         <CodePicture />
       </StepPictures>
       <ol className="m-0 grid list-decimal gap-2xs ps-[1.4em] text-sm text-ink-2 [overflow-wrap:anywhere]">
         <li>
-          Write the file to a USB stick of 4 GB or more with <On>Raspberry Pi Imager</On> (<On>Use custom</On>),{' '}
+          Write the file to a USB stick of 2 GB or more with <On>Raspberry Pi Imager</On> (<On>Use custom</On>),{' '}
           <On>balenaEtcher</On>, or <On>Rufus</On> (choose <On>DD mode</On> when it asks). Everything on the stick is erased.
         </li>
         <li>
           Put the stick in the mini PC, connect the screen, and switch it on while pressing its boot menu key. It is
-          usually <On>F7</On>, <On>F11</On>, <On>F12</On> or <On>Esc</On>, depending on the maker. Pick the USB stick.
+          usually <On>F7</On>, <On>F11</On>, <On>F12</On> or <On>Esc</On>, depending on the maker. Pick the USB stick.{' '}
+          {t('admin.pc.setup.starts')}
+        </li>
+        <li>{t('admin.pc.setup.network')}</li>
+        <li>
+          Pick the PC's disk and confirm. <strong>Everything on that disk is erased, Windows too.</strong> Copy off
+          anything you want to keep first.
         </li>
         <li>
-          One screen asks to erase the disk it names. <strong>Everything on that disk is erased, Windows too.</strong> Copy
-          off anything you want to keep first.
+          It installs from the stick in about a minute. When it says <On>Homeframe is installed</On>, take the USB stick
+          out and choose <On>Restart now</On>.
         </li>
-        <li>It asks for your Wi-Fi only if no network cable is plugged in.</li>
         <li>
-          It installs for about 15 to 20 minutes, restarts, and shows a code and a setup key. Take the USB stick out. The PC
-          appears at the top of this page under <On>Waiting to be set up</On>. Choose <On>Adopt</On> and type both.
+          The screen shows a code and a setup key. The PC appears at the top of this page under{' '}
+          <On>Waiting to be set up</On>. Choose <On>Adopt</On> and type both.
         </li>
       </ol>
-      <p className="m-0 hda-dim text-sm">
-        No network cable and no Wi-Fi when it starts? The screen shows its own Wi-Fi setup: pick your network there.
-      </p>
+      <p className="m-0 hda-dim text-sm">{t('admin.pc.skipped')}</p>
+      <p className="m-0 hda-dim text-sm"><ServerAddress /></p>
       <p className="m-0 hda-dim text-sm">
         Updates come by themselves afterwards; you never need to install it again.{' '}
         <HelpLink article="mini-pc">Mini PC screens, step by step</HelpLink>
@@ -84,13 +95,28 @@ function PcImagePath({ version }: { version?: string }) {
   );
 }
 
+/** The fallback image: Debian's own installer in text screens, over the network. */
+function TextInstallerPath({ version }: { version?: string }) {
+  return (
+    <div className="hda-stack" data-path="text">
+      <p className="m-0">{t('admin.pc.text.why')}</p>
+      <ImageDownload file={IMAGE_FILES.pcText} version={version} size="800 MB" label={t('admin.pc.text.download')} quiet />
+      <p className="m-0 hda-dim text-sm">
+        {t('admin.pc.text.how')}{' '}
+        <HelpLink article="mini-pc">{t('admin.pc.text.help')}</HelpLink>
+      </p>
+    </div>
+  );
+}
+
 function OtherPcPaths({ line, error }: { line: OneLine | null; error: string | null }) {
-  const [path, setPath] = useState<PcPath>('debian');
+  const [path, setPath] = useState<PcPath>('text');
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
   return (
     <>
-      <Segmented<PcPath> label="How to set it up" value={path} onChange={setPath} options={PATHS} />
-      {local && path !== 'ssh' ? (
+      <Segmented<PcPath> label="How to set it up" value={path} onChange={setPath} options={paths()} />
+      {path === 'text' && <TextInstallerPath version={line?.release} />}
+      {local && path === 'debian' ? (
         <Note tone="alert">
           This page is open at {window.location.hostname}, which the PC cannot reach. Open Homeframe by its name or address
           on your network, then copy the line from there.
@@ -135,7 +161,7 @@ export function AddPc({ focus = false }: { focus?: boolean }) {
     <Section
       id="pc-add"
       title="Add a mini PC screen"
-      hint="Write the Homeframe image to a USB stick, start the PC from it, and adopt it here with the code on its screen."
+      hint="Write the Homeframe image to a USB stick, start the PC from it, follow the setup on its screen, and adopt it here with the code it shows."
     >
       <PcPaths />
     </Section>

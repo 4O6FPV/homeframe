@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Homeframe agent saying which time zone the house is in
+
+[Path]
+PathExists=/run/hadash/timezone-request
+Unit=hadash-timezone.service
+
+[Install]
+WantedBy=multi-user.target

@@ -215,7 +215,13 @@ def boot(brand: Path, out: Path) -> int:
         for el in page.query_selector_all("[data-png]"):
             target = out / "boot" / el.get_attribute("data-png")
             target.parent.mkdir(parents=True, exist_ok=True)
-            el.screenshot(path=str(target), omit_background=True)
+            # The element's own pixels and no more: a box that starts between
+            # two pixels would otherwise gain a see-through row, which GRUB
+            # stretches into a dark strip inside the chosen entry.
+            box = el.bounding_box()
+            clip = {"x": round(box["x"]), "y": round(box["y"]),
+                    "width": round(box["width"]), "height": round(box["height"])}
+            page.screenshot(path=str(target), omit_background=True, clip=clip)
             count += 1
         browser.close()
     print(f"shoot: {count} boot pictures")

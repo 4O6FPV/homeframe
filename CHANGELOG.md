@@ -10,6 +10,48 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The mini PC image is now the setup stick (#227):** `homeframe-pc-amd64.iso`
+  starts a mini PC into Homeframe's own setup screens, with touch, a mouse or
+  a keyboard: pick Wi-Fi (or skip it), confirm the disk, and it installs from
+  the stick in about a minute, with nothing downloaded. Take the stick out
+  and the screen shows its pairing code. It starts PCs with UEFI (Secure Boot
+  can stay on) and with a legacy BIOS. **Add a screen**, then **Mini PC**, and
+  the help describe the new steps.
+  - The earlier text installer stays as a fallback for a PC the setup stick
+    cannot start: `homeframe-pc-amd64-text.iso`, under **Other ways**. It
+    installs over the network and takes 15 to 20 minutes.
+  - A mini PC screen is now called a mini PC in the admin (it was labeled as
+    a Pi), and it reports its processor temperature on **Device health**
+    (screen software 0.6.4).
+  - For builders: every release builds the setup stick from one pinned day of
+    Debian's archive (`image/pc/live/snapshot`), and both ISOs are signed and
+    listed with their packages.
+- **Arranging a board in Arabic (#190):** the arrange page speaks Arabic now:
+  moving and sizing tiles, pinning and hiding them, the rules that say when a
+  tile shows, copies, and arranging phones and TVs apart from the rest.
+- **New screens find Homeframe across networks:** a Raspberry Pi or mini PC
+  screen on another part of your network than the server (wired and Wi-Fi on
+  separate networks, a VLAN) used to look forever, because announcements stay
+  on the network they are made on. Now every screen that is already set up
+  announces Homeframe's address on its own network, Home Assistant does the
+  same with the Homeframe integration, and a new screen also asks your network
+  for the name `homeframe`. On by default; Settings → System → Raspberry Pi
+  screens → **Help new screens find Homeframe** turns it off. A found address
+  is only where a screen asks: it is still set up with its code and setup key.
+- **The first-run screen says what it is doing:** "Looking for Homeframe" shows
+  progress and a **Type the address instead** button from the first moment,
+  and says plainly after about ten seconds when nothing was found, not after a
+  minute. Add a screen shows the address to type.
+- **Fixed: screens set up from an image showed UTC time.** The board's clock
+  and "tomorrow at 4 AM" were hours off, and night mode and nightly system
+  updates ran on UTC. A screen now takes your home's time zone from Homeframe
+  (the browser restarts once to show it).
+- Screen software 0.6.4.
+- **Fixed: the mini PC installer never asked for Wi-Fi on some PCs (#226):** on a PC with a newer (Wi-Fi 7) card and
+  no network cable, it went straight to "Network autoconfiguration failed". The installer now has its own Wi-Fi step:
+  it lists the networks it found (and takes a hidden network's name), asks for the password, and says so and asks
+  again when the password is wrong or the network gives no address. With a cable plugged in it still asks nothing,
+  and with no cable and no Wi-Fi card it says to plug in a cable.
 - **Mini PC setup stick (#227):** a new image, `homeframe-pc-amd64-setup.iso`,
   starts a mini PC straight into Homeframe's own setup screens: welcome,
   network (a cable, or pick a Wi-Fi network and type its password), which disk

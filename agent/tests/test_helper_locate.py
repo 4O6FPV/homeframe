@@ -532,3 +532,41 @@ def test_the_test_build_installed_is_the_one_asked_for(house: House, net: Networ
     net.helper("update")
     assert "test-version 0.4.0+test.1796030663" in net.fetched()
     assert house.result()["reason"] == "the server sent another test build than the one asked for"
+
+
+# --- announced by a screen on the server's behalf (agent relay.py) -----------------------------
+
+
+def _relayed(house: House, *urls: str) -> None:
+    lines = [
+        f'=;wlan0;IPv4;Homeframe via r{n};_homeframe._tcp;local;r{n}.local;198.51.100.{n + 1};8080;'
+        f'"path=/healthz" "name=Homeframe" "url={url}" "relay=1"'
+        for n, url in enumerate(urls)
+    ]
+    (house.root / "browse.txt").write_text("\n".join(lines) + "\n")
+
+
+def test_a_relayed_announcement_leads_to_the_server_once_it_proves_the_key(
+    house: House, net: Network
+) -> None:
+    net.real("192.0.2.40:8080")
+    _relayed(house, "http://192.0.2.40:8080")
+    house.request()
+    net.helper("update")
+    assert house.result()["ok"] is True, house.result()
+    assert _pinned(house)["server"] == "http://192.0.2.40:8080"
+    # The relaying screen's own address was never asked anything.
+    assert not any("198.51.100." in line for line in net.fetched())
+
+
+def test_a_relayed_rogue_or_nonsense_is_never_pinned(house: House, net: Network) -> None:
+    net.rogue(ROGUE)
+    _relayed(house, f"http://{ROGUE}", "file:///etc/passwd", "http://user:pw@192.0.2.9:8080",
+             "http://192.0.2.9:8080/?x=1", "")
+    house.request()
+    before = (house.trust / "update.json").read_text()
+    net.helper("update")
+    assert house.result()["ok"] is False
+    assert (house.trust / "update.json").read_text() == before
+    asked = " ".join(net.fetched())
+    assert "198.51.100." not in asked and "passwd" not in asked and "user:pw" not in asked

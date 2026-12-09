@@ -75,6 +75,13 @@ it; each point names where.
   adopting it is the one its owner chose, not another machine answering on
   the network, and it seals the screen's key and update key on the way, so
   nothing in the middle of plain HTTP can read or replace them.
+- How a new screen found the server's address never matters to that: the
+  server's own announcement, one relayed by an adopted screen or by Home
+  Assistant for a network the server's does not reach, a DNS name or a typed
+  address are all only places to ask. A relayed announcement is unauthenticated
+  like any mDNS record, and is treated that way: its URL is checked for shape,
+  health-checked, and then has to pass the setup key like any other
+  (`docs/ADD-A-SCREEN.md`, "How that screen finds the server").
 
 **Signed updates.**
 

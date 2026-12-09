@@ -37,6 +37,7 @@ import { Button, Check, Field, Input, Status } from '../ui/ad';
 import { DevicePreview, type DeviceKind } from '../ui/DevicePreview';
 import { GetTheApp } from './GetTheApp';
 import { PairQr } from './PairQr';
+import { ServerAddress } from './ServerAddress';
 import { useWaiting, WaitingToBeSetUp } from './Waiting';
 import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
@@ -92,7 +93,7 @@ export function AddScreen({ arg }: { arg?: string }) {
         <FoundOnNetwork waiting={waiting} onSetUp={setUp} />
         <PairQr waiting={waiting} onSetUp={setUp} />
         <GetTheApp />
-        <Section id="add-kinds" title="Or choose the device">
+        <Section id="add-kinds" title="Or choose the device" hint={<ServerAddress />}>
           <ul className="hda-kinds">
             {KINDS.map((entry) => (
               <li key={entry.kind}>

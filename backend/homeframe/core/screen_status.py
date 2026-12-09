@@ -250,7 +250,9 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
     browser_seen = panel.get("browser_last_seen")
     connected = panel.get("screen_connected")
     health = panel.get("health") or {}
-    device = "tablet" if tablet else "Pi"
+    # A mini PC runs the Pi's agent; its record says which it is
+    # (`Panel.platform`, from the processor the agent reported).
+    device = "tablet" if tablet else ("mini PC" if panel.get("platform") == "pc" else "Pi")
 
     if not _fresh(agent_seen, now):
         if connected is True or _fresh(browser_seen, now):
@@ -281,7 +283,7 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
                 "attention",
                 "alert",
                 f"The screen’s browser keeps crashing as it starts ({crashed}), so the "
-                "screen isn’t showing its board. On the Pi, run sudo hadash-doctor "
+                f"screen isn’t showing its board. On the {device}, run sudo hadash-doctor "
                 "and report what it prints.",
                 agent_seen,
             )

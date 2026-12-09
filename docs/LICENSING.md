@@ -28,7 +28,7 @@ generated, checked by CI, copied into the server image as
 | Models | tablet app | 6 | Apache-2.0 (microWakeWord models, MediaPipe EfficientDet-Lite0) |
 | Server image OS | server, add-on and demo images | | Debian packages (GPL, LGPL and permissive: bash, coreutils, glibc, ffmpeg, curl, CPython); **Google's adb prebuilt** on x86-64 |
 | Updater helper image OS (optional) | the updater helper image | | Alpine packages (BusyBox and apk-tools GPL-2.0, musl MIT, the Docker CLI and Compose Apache-2.0), CPython (PSF-2.0), cosign (Apache-2.0) |
-| Device images (not released yet) | Raspberry Pi image, mini PC installer ISO | | Raspberry Pi OS / Debian: GPL and LGPL, plus redistributable firmware |
+| Device images | Raspberry Pi image, mini PC image (the setup stick) and its text installer | | Raspberry Pi OS / Debian: GPL and LGPL, Chromium (BSD-3-Clause and others), plus redistributable firmware and processor microcode (Debian's `non-free-firmware`) |
 | Screen agent | Raspberry Pis | 0 | standard library only; the kiosk (Chromium, cage, labwc) is installed by the Pi from Debian's repositories, not redistributed by us |
 
 Nothing shipped is under AGPL, SSPL, a non-commercial license, or an unknown
@@ -47,7 +47,8 @@ license, apart from the items flagged below.
   on a real Google TV Streamer (Android 14) with the new image: pair by code,
   connect over TLS, install the TV app.
 - **H2. GPL source for the device images.** The Raspberry Pi image (pi-gen)
-  and the mini PC ISO (Debian netinst) redistribute a whole operating system:
+  and the mini PC images (a Debian 13 system on the setup stick; Debian
+  netinst as the text installer) redistribute a whole operating system:
   the Linux kernel (GPL-2.0), BusyBox, the GNU userland and more. Redistributing
   GPL binaries obliges us to offer the matching source. Before the first image
   release: publish, beside each image, the exact package list (`dpkg -l`
@@ -60,9 +61,11 @@ license, apart from the items flagged below.
   work, before images are published.
   Done so far: the written offer and the source pointers
   ([SOURCE-OFFER.md](SOURCE-OFFER.md)), attached to every release, and the
-  release's per-image package lists for the container images. Still to do:
-  the same package list exported from the Pi image and the ISO (an export hook
-  in `image/`), attached beside them.
+  release's per-image package lists for the container images, the Pi image
+  and both mini PC ISOs (`pi-arm64-`, `pc-amd64-` and
+  `pc-amd64-text-packages.txt`, written by the builds in `image/`). The setup
+  stick keeps `/usr/share/doc` (only man pages are left out), so every
+  firmware package's license is in the image.
 
 **Medium: fix before the first release**
 
@@ -78,8 +81,9 @@ license, apart from the items flagged below.
   the same case on Alpine (BusyBox, apk-tools; `deploy/updater`), with its
   own package list. Done: each release attaches every
   container image's package list (`*-packages.txt`, per architecture), the
-  Raspberry Pi image's and the mini PC installer's (`pi-arm64-packages.txt`,
-  `pc-amd64-packages.txt`, attached by `.github/workflows/images.yml`) and
+  Raspberry Pi image's and the two mini PC images' (`pi-arm64-packages.txt`,
+  `pc-amd64-packages.txt`, `pc-amd64-text-packages.txt`, attached by
+  `.github/workflows/images.yml`) and
   [SOURCE-OFFER.md](SOURCE-OFFER.md).
 - **M2. TV app sounds with no provenance — resolved.** `chime.wav` and
   `tick.wav` arrived with the TV app with no record of where they came from.

@@ -14,17 +14,19 @@ It must be a 64-bit PC (almost every PC from the last 15 years is). NVIDIA graph
 
 ## What you need
 
-- The mini PC, its power supply, and a screen.
-- A USB stick of 4 GB or more. Everything on it is erased.
+- The mini PC, its power supply, and a screen. A touchscreen, a mouse or a keyboard: any one of them is enough for the setup.
+- A USB stick of 2 GB or more. Everything on it is erased.
 - A computer to write the stick on, with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), [balenaEtcher](https://etcher.balena.io/) or [Rufus](https://rufus.ie/) (all free).
-- A network cable, or your Wi-Fi name and password.
+- For the screen to find Homeframe afterwards: a network cable, or your Wi-Fi name and password. The install itself needs no network.
+
+The stick starts PCs with UEFI firmware (nearly every PC since about 2012) and older ones with a legacy BIOS. **Secure Boot** can stay on: the stick and the installed system start through Debian's signed boot loader.
 
 **Installing Homeframe erases the mini PC's disk, Windows included.** Copy off anything you want to keep first.
 
 ## Download the Homeframe image
 
 1. In Homeframe, open **Screens**, then **Add a screen**, then **Mini PC**.
-2. Choose **Download the Homeframe image**. The file is called `homeframe-pc-amd64.iso`. It is the version that matches your Homeframe server.
+2. Choose **Download the Homeframe image**. The file is called `homeframe-pc-amd64.iso` and is about 900 MB. It is the version that matches your Homeframe server.
 3. To check the download, compare it with **Its checksum (SHA-256)**, next to the link. On Windows run `certutil -hashfile homeframe-pc-amd64.iso SHA256`; on a Mac or Linux run `shasum -a 256 homeframe-pc-amd64.iso`. The answer must match the checksum file. This step is optional.
 
 ## Write the USB stick
@@ -35,29 +37,20 @@ Use any one of these:
 - **balenaEtcher**: **Flash from file**, pick the file, pick the USB stick, **Flash**.
 - **Rufus** (Windows): pick the USB stick and the file, and choose **Start**. When Rufus asks how to write it, choose **DD mode**.
 
-## Start the PC from the stick
+## Set it up from the stick
 
 1. Put the stick in the mini PC, connect the screen (and the network cable, if you use one), and switch it on.
 2. Straight away, press its boot menu key a few times. It is usually **F7**, **F11**, **F12** or **Esc**, depending on the maker; the first screen often says which. Pick the USB stick.
-3. One screen asks to erase the disk it names. Check that it is the mini PC's own disk, and confirm.
-4. Only if no network cable is plugged in: it asks for your Wi-Fi name and password.
-5. It installs by itself for about 15 to 20 minutes, then restarts. Take the stick out.
-6. The screen shows **Set up this screen**, the name of the Homeframe server it found, a code like `K7P-4QX`, and under it a **Setup key** like `ABCD-EFGH`.
+3. The Homeframe mark shows, then **Welcome to Homeframe**. Choose **Get started**.
+4. **Network**: with a network cable plugged in there is nothing to do. Without one, pick your Wi-Fi network and type its password, or choose **My network is not listed** for one that hides its name. You can also choose **Skip for now**: nothing is downloaded during the install.
+5. **Disk**: it shows the PC's internal disk by size and model, with what is on it; with several disks, pick one. Choose **Continue**, tick **Erase everything on** that disk, and choose **Erase and install**. Everything on that disk is deleted, Windows included. USB disks and the stick itself are never offered.
+6. It shows each step and a percentage. On a mini PC with an SSD this takes about a minute; an older PC or a slow stick takes a few minutes.
+7. When it says **Homeframe is installed**, take the stick out and choose **Restart now**.
+8. The screen shows **Set up this screen**, the name of the Homeframe server it found, a code like `K7P-4QX`, and under it a **Setup key** like `ABCD-EFGH`.
 
-If the PC has no network when it starts (no cable, and no Wi-Fi set during the install), the screen shows its own Wi-Fi setup: pick your network there and type its password.
+If you joined Wi-Fi during setup, the screen joins it by itself after the restart. The password is kept only in the PC's own network settings, readable by the system alone. If you skipped the network and no cable is plugged in, the screen shows its own Wi-Fi setup after the restart: pick your network there and type its password.
 
-## The new setup stick (no network needed)
-
-A newer image, `homeframe-pc-amd64-setup.iso`, starts the PC straight into Homeframe's own setup screens and installs from the stick itself. It needs no network, and takes a few minutes, not 15 to 20. It is not the download in **Add a screen** yet: until it is, the steps above are the way that is supported, and this one is for trying out. Write it to a USB stick the same way.
-
-1. Put the stick in the mini PC and start the PC from it, as above. The Homeframe mark shows, then **Welcome to Homeframe**. A mouse, a keyboard or a touchscreen all work.
-2. **Network**: with a network cable plugged in there is nothing to do. Without one, pick your Wi-Fi network and type its password, or choose **My network is not listed** for one that hides its name. You can also choose **Skip for now**: the install does not need a network.
-3. **Disk**: the PC's internal disks are listed by size and model, with what is on each. Pick one, tick **Erase everything on** that disk, and choose **Erase and install**. Everything on that disk is deleted, Windows included. USB disks and the stick itself are never offered.
-4. It shows each step and a percentage, for two to five minutes.
-5. When it says **Homeframe is installed**, take the stick out and choose **Restart now**.
-6. The screen shows **Set up this screen**, with its code and setup key, as above. If you joined Wi-Fi during setup, the screen joins it by itself. The password is kept only in the PC's own network settings, readable by the system alone.
-
-If setup stops with **Homeframe was not installed**, it shows the last lines of its log and you can try again; the stick is not changed. If it says **No disk to install on**, the PC has no internal disk of 8 GB or more that Homeframe may erase: a disk that is part of a RAID or LVM set is never offered. If the screen stays dark after the Homeframe mark, start from the stick again and pick **Set up Homeframe (if the screen stays dark)** in the first menu.
+If setup stops with **Homeframe was not installed**, it shows the last lines of its log and you can try again; the stick is not changed. If it says **No disk to install on**, the PC has no internal disk of 8 GB or more that Homeframe may erase: a disk that is part of a RAID or LVM set is never offered.
 
 ## Adopt it
 
@@ -66,7 +59,9 @@ If setup stops with **Homeframe was not installed**, it shows the last lines of 
 3. Type the **Setup key** shown under the code. The dash and capital letters do not matter.
 4. Give it a name and a room, and choose its board.
 
-The setup key proves the screen is talking to your Homeframe, not another one on the network: the screen only trusts the server that knew its setup key. If Homeframe says the setup key does not match, check it on the screen and type it again. If the screen found a Homeframe that is not yours, choose **Not this Homeframe** on the screen.
+If the PC is not listed, its screen is still looking for Homeframe: press **Type the address instead** on it and type the address **Add a screen** shows ([why](network-discovery.md#if-the-screen-cant-find-your-homeframe)).
+
+The setup key proves the screen is talking to your Homeframe, not another one on the network: the screen only trusts the server that knew its setup key. That holds however the screen found the address: announced by the server, passed on by another screen or Home Assistant, or typed. If Homeframe says the setup key does not match, check it on the screen and type it again. If the screen found a Homeframe that is not yours, choose **Not this Homeframe** on the screen.
 
 You never need to install it again for updates. See [Screen updates](screen-updates.md).
 
@@ -78,9 +73,20 @@ These make the screen come back by itself after a power cut. Open the firmware s
 - **Sleep and ErP**: turn **ErP** (or "deep sleep") off if the PC will not start by itself after a power cut. Leave sleep off; Homeframe turns the screen off, not the PC.
 - **Wake-on-LAN** (optional): turn it on if you want to start the PC from the network.
 
+## If the stick does not start: the text installer
+
+A few PCs cannot start the setup stick: the screen stays dark with both entries of its first menu, or the PC never shows the menu. Each release has a second image for those, `homeframe-pc-amd64-text.iso` (about 800 MB). It is Debian's own installer with Homeframe's answers filled in. It works in plain text screens with a keyboard, and it downloads the system while it installs, so the PC needs a network cable or Wi-Fi during the install, and it takes 15 to 20 minutes.
+
+In **Add a screen**, then **Mini PC**, open **Other ways: the text installer, or Debian yourself** and choose **Download the text installer**. Write it to a USB stick and start the PC from it as above. Then:
+
+1. Only if no network cable is plugged in: it lists the Wi-Fi networks it found, the strongest first. Choose yours and type its password. A network marked **(no password)** needs none. If your network hides its name, choose **Type the name of a hidden network**.
+2. One screen asks to erase the disk it names. Check that it is the mini PC's own disk, and confirm.
+3. It installs by itself for about 15 to 20 minutes, then restarts. Take the stick out.
+4. The screen shows **Set up this screen**, with its code and setup key, the same as after the setup stick.
+
 ## Other way: install Debian yourself
 
-If you would rather install the system yourself, Homeframe can install itself on Debian. In **Add a screen**, then **Mini PC**, open **Other ways: install Debian yourself**.
+If you would rather install the system yourself, Homeframe can install itself on Debian. In **Add a screen**, then **Mini PC**, open **Other ways: the text installer, or Debian yourself** and choose **It already has Debian**.
 
 1. Download the **Debian 13 netinst** image from [debian.org](https://www.debian.org/distrib/netinst) (the "amd64" one).
 2. Write it to a USB stick with Rufus, balenaEtcher or Raspberry Pi Imager as above. On Linux you can also use `dd`: `sudo dd if=debian-13-amd64-netinst.iso of=/dev/sdX bs=4M status=progress` (replace `sdX` with the stick; everything on it is erased).
@@ -99,6 +105,14 @@ Or choose **Adopt over SSH**: Homeframe signs in to the PC once with its passwor
 
 ## Common problems
 
-- **The PC starts Windows, not the stick**: press the boot menu key sooner, or turn off **Fast Boot** in the firmware settings. Some PCs also need **Secure Boot** off.
-- **The screen says it cannot find a Homeframe server**: check that the PC and your Homeframe server are on the same home network. You can also type the server's address on the screen.
+- **The PC starts Windows, not the stick**: press the boot menu key sooner, or turn off **Fast Boot** in the firmware settings.
+- **The screen stays dark after the Homeframe mark**: start from the stick again and pick **Set up Homeframe (if the screen stays dark)** in the first menu. If it is still dark, use [the text installer](#if-the-stick-does-not-start-the-text-installer).
+- **The PC says the stick cannot be started, or names Secure Boot**: Secure Boot normally stays on. A few PCs only trust Windows until you allow other systems: in the firmware settings, look for **Secure Boot** and allow "third-party" or "Microsoft UEFI CA" keys, or turn Secure Boot off.
+- **The password was not accepted**: type it again; capital letters matter. If it says it could not connect, the PC may be too far from the router: move it closer and try again.
+- **Your Wi-Fi is not on the list**: move the PC closer to the router and choose **Look again**. Networks that need a work or school sign-in are not listed; use a network cable, or choose **Skip for now** and plug a cable in later.
+- **The setup says "Plug in a network cable"**: no cable is plugged in, and the PC has no Wi-Fi card that Homeframe can use. Plug a cable in, or choose **Skip for now**: the install does not need a network. The screen needs the cable afterwards to find Homeframe.
+- **It says "No disk to install on"**: the PC's own disk is smaller than 8 GB, is part of a RAID or LVM set, or is missing. A USB disk is never offered.
+- **The text installer says "Plug in a network cable"**: the same, but the text installer cannot go on without a network. Plug a network cable from your router into the PC, wait a few seconds, and choose **Try again**.
+- **The screen keeps looking for Homeframe**: press **Type the address instead** on the screen and type Homeframe's address. In Homeframe, **Screens** → **Add a screen** shows it (numbers with dots between them, then `:8080`). This happens when the PC is on another part of your network than the server (wired and Wi-Fi on separate networks, a guest Wi-Fi network). See [If the screen can't find your Homeframe](network-discovery.md#if-the-screen-cant-find-your-homeframe).
+- **The clock on the screen is hours off**: the screen takes your home's time zone from Homeframe once it is adopted, and restarts its browser once to show it. If it stays wrong, set the time zone in Home Assistant (Settings → System → General), or `TZ` for the Homeframe server.
 - **It works but looks slow, in the light tier**: the graphics are not working. On Debian, run `sudo apt install firmware-amd-graphics` (AMD) or `sudo apt install intel-media-va-driver` (Intel), then restart.

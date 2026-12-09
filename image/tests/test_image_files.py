@@ -466,11 +466,43 @@ def test_each_install_image_lists_its_packages_for_the_release() -> None:
     checks = (ROOT / "image/pi/stage-homeframe/99-checks/00-run.sh").read_text()
     assert 'cp "${STAGE_WORK_DIR}/packages-homeframe.txt" "${DEPLOY_DIR}/pi-arm64-packages.txt"' in checks
     assert "pi-arm64-packages.txt" in (ROOT / "image/pi/build.sh").read_text()
-    pc = (ROOT / "image/pc/build.sh").read_text()
-    assert "var/lib/dpkg/status" in pc and "-find /pool" in pc
-    assert "/out/pc-amd64-packages.txt" in pc
+    # The text installer: the installer's own packages and the ISO's pool.
+    text = (ROOT / "image/pc/build.sh").read_text()
+    assert "var/lib/dpkg/status" in text and "-find /pool" in text
+    assert "MANIFEST=pc-amd64-text-packages.txt" in text and '"/out/$MANIFEST"' in text
+    # The setup stick: read from the system itself (image/tests/test_pc_live.py).
+    stick = (ROOT / "image/pc/build-live.sh").read_text()
+    assert "homeframe-pc-amd64.iso) MANIFEST=pc-amd64-packages.txt" in stick
     jobs = _jobs((WORKFLOWS / "images.yml").read_text())
     assert "out/pi-arm64-packages.txt" in jobs["pi-image"]
-    assert "out/pc-amd64-packages.txt" in jobs["pc-image"]
-    for name in ("out/pi-arm64-packages.txt", "out/pc-amd64-packages.txt"):
+    lists = ("out/pc-amd64-packages.txt", "out/pc-amd64-text-packages.txt")
+    for name in lists:
+        assert name in jobs["pc-image"]
+    for name in ("out/pi-arm64-packages.txt", *lists):
         assert name in jobs["attach"]
+
+
+def test_the_mini_pc_image_is_the_setup_stick_and_the_text_installer_its_fallback() -> None:
+    """One job builds both: every existing link (homeframe-pc-amd64.iso) gets the
+    setup stick, and the Debian-installer image keeps a name of its own."""
+    assert 'NAME="${NAME:-homeframe-pc-amd64.iso}"' in (ROOT / "image/pc/build-live.sh").read_text()
+    assert 'NAME="${NAME:-homeframe-pc-amd64-text.iso}"' in (ROOT / "image/pc/build.sh").read_text()
+    jobs = _jobs((WORKFLOWS / "images.yml").read_text())
+    steps = re.split(r"\n      - ", jobs["pc-image"])
+    stick = next(s for s in steps if s.startswith("name: Build\n"))
+    fallback = next(s for s in steps if s.startswith("name: Build the text installer\n"))
+    assert "image/pc/build-live.sh" in stick and "NAME: homeframe-pc-amd64.iso\n" in stick
+    assert "image/pc/build.sh" in fallback and "NAME: homeframe-pc-amd64-text.iso\n" in fallback
+    # A release: no root shell, nothing on the kernel line, the pinned day.
+    assert 'HF_TEST: "0"' in stick and 'HF_EXTRA: ""' in stick and 'HF_SNAPSHOT: ""' in stick
+    assert 'HF_EXTRA: ""' in fallback and "SIGNING_KEY" not in fallback
+    # Both are signed by the one script, checked and attached, with their sums.
+    sign = next(s for s in steps if s.startswith("name: Sign"))
+    assert "for file in homeframe-pc-amd64.iso homeframe-pc-amd64-text.iso; do" in sign
+    assert 'FILE="$file" image/sign.sh' in sign
+    attach = jobs["attach"]
+    assert "homeframe-pc-amd64.iso homeframe-pc-amd64-text.iso; do" in attach
+    for iso in ("homeframe-pc-amd64.iso", "homeframe-pc-amd64-text.iso"):
+        for end in ("", ".sha256", ".sig"):
+            assert f"out/{iso}{end}\n" in jobs["pc-image"], iso + end
+            assert f"out/{iso}{end}\n" in attach, iso + end

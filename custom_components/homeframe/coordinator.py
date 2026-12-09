@@ -15,6 +15,7 @@ from .api import HomeframeAuthError, HomeframeClient, HomeframeError
 from .const import DOMAIN, SCAN_INTERVAL
 
 if TYPE_CHECKING:
+    from .relay import Relay
     from .scoped_voice import ScopedVoiceManager
 
 _LOGGER = logging.getLogger(__name__)
@@ -28,6 +29,9 @@ class HomeframeScreens:
     rooms: dict[str, str] = field(default_factory=dict)
     # The picture library's albums (id -> name), for a Frame's album picker.
     albums: dict[str, str] = field(default_factory=dict)
+    # Whether to announce the server on this network for new screens
+    # (relay.py). Absent on a server older than the switch: yes.
+    relay: bool = True
 
 
 @dataclass
@@ -39,6 +43,8 @@ class HomeframeData:
     info: dict[str, Any]
     # Kid and Guest tablets' voice through the scoped agent (#68).
     voice: ScopedVoiceManager | None = None
+    # The server announced on this network for new screens (relay.py).
+    relay: Relay | None = None
 
 
 type HomeframeConfigEntry = ConfigEntry[HomeframeData]
@@ -85,4 +91,5 @@ class HomeframeCoordinator(DataUpdateCoordinator[HomeframeScreens]):
                 for album in body.get("albums") or []
                 if isinstance(album, dict) and album.get("id")
             },
+            relay=body.get("relay") is not False,
         )

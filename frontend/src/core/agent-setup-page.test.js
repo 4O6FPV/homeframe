@@ -1,0 +1,159 @@
+/**
+ * The first-run page of a screen from an image (agent/hadash_agent/setup.html),
+ * run here as the kiosk runs it: the page's own script against a fake of the
+ * agent's /state and /choose.
+ *
+ * What a person standing at a new screen must be able to do from the first
+ * moment: see that it is looking, and type the address instead. A screen on
+ * another network than the server never finds it by itself, and used to show
+ * nothing but "Looking…" for a minute.
+ */
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const PAGE = readFileSync(resolve(import.meta.dirname, '../../../agent/hadash_agent/setup.html'), 'utf8');
+const parsed = new DOMParser().parseFromString(PAGE, 'text/html');
+const SCRIPT = parsed.querySelector('script').textContent;
+
+let state;
+let posts;
+let keydown;
+
+const $ = (id) => document.getElementById(id);
+const visible = () => ['wifi', 'searching', 'choose', 'code'].filter((id) => !$(id).hidden);
+const press = (label) => [...$('addrKeys').querySelectorAll('button')].find((b) => b.textContent === label).click();
+const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+const poll = async () => { await vi.advanceTimersByTimeAsync(2000); await settle(); };
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  state = { stage: 'searching', servers: [], searches: 0, nothing_after_s: 10 };
+  posts = [];
+  vi.stubGlobal('fetch', vi.fn(async (path, init = {}) => {
+    if (init.method === 'POST') {
+      posts.push([path, JSON.parse(init.body), init.headers['X-Setup-Token']]);
+      return { ok: true, json: async () => ({ ok: true }) };
+    }
+    return { ok: true, json: async () => structuredClone(state) };
+  }));
+  // The page listens on the document for a real keyboard: one listener per load.
+  const add = document.addEventListener.bind(document);
+  vi.spyOn(document, 'addEventListener').mockImplementation((type, handler, options) => {
+    if (type === 'keydown') keydown = handler;
+    else add(type, handler, options);
+  });
+  document.body.innerHTML = parsed.body.innerHTML;
+  window.location.hash = '#tok';
+  new Function(SCRIPT)();
+  await vi.advanceTimersByTimeAsync(0);
+  await settle();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('the first-run page while it looks for the server', () => {
+  it('shows progress and offers the address box from the first moment', () => {
+    expect(visible()).toEqual(['searching']);
+    expect($('searching').querySelector('[role="progressbar"]')).not.toBeNull();
+    expect($('looking').textContent).toBe('Looking… this can take a few seconds.');
+    expect($('typeIt').textContent).toBe('Type the address instead');
+  });
+
+  it('says so plainly after about ten seconds with nothing found, not after a minute', async () => {
+    state.searches = 1;
+    await poll();
+    expect($('looking').textContent).toMatch(/^Looking…/);
+    for (let i = 0; i < 5; i += 1) await poll();
+    expect($('looking').textContent).toBe(
+      'Nothing found yet. If your Homeframe is on another part of your network, type its address, '
+      + 'like 192.0.2.20:8080. This screen keeps looking.',
+    );
+    expect(visible()).toEqual(['searching']);
+    expect($('typeIt').hidden).toBe(false);
+  });
+
+  it('does not say "nothing found" before a search has finished', async () => {
+    for (let i = 0; i < 8; i += 1) await poll();
+    expect($('looking').textContent).toMatch(/^Looking…/);
+  });
+
+  it('opens the address box at once, and sends what is typed on its own keys', async () => {
+    $('typeIt').click();
+    expect(visible()).toEqual(['choose']);
+    expect($('chooseTitle').textContent).toBe("Type your Homeframe's address");
+    expect($('none').hidden).toBe(false);
+    expect($('none').textContent).toContain('192.0.2.20:8080');
+    expect($('still').hidden).toBe(false);
+    for (const key of ['1', '9', '2', '.', '0', '.', '2', '.', '2', '0', ':', '8', '0', '8', '0']) press(key);
+    expect($('addr').textContent).toBe('192.0.2.20:8080');
+    // The next poll does not throw the typing away.
+    await poll();
+    expect(visible()).toEqual(['choose']);
+    expect($('addr').textContent).toBe('192.0.2.20:8080');
+    press('Connect');
+    await settle();
+    expect(posts).toEqual([['/choose', { url: '192.0.2.20:8080' }, 'tok']]);
+  });
+
+  it('takes a real keyboard too', async () => {
+    $('typeIt').click();
+    for (const key of ['h', 'f', 'x', 'Backspace', '.', 'l', 'a', 'n', 'Shift', '!']) keydown(new KeyboardEvent('keydown', { key }));
+    expect($('addr').textContent).toBe('hf.lan');
+    keydown(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(posts).toEqual([['/choose', { url: 'hf.lan' }, 'tok']]);
+  });
+
+  it('lets the search win behind the address box when it finds the server', async () => {
+    $('typeIt').click();
+    state = { ...state, stage: 'code', code: 'ACD-3FG', setup_key: 'ABCD-EFGH', server_name: 'hub' };
+    await poll();
+    expect(visible()).toEqual(['code']);
+    expect($('codeText').textContent).toBe('ACD-3FG');
+  });
+
+  it('goes back to looking', () => {
+    $('typeIt').click();
+    $('backToLooking').click();
+    expect(visible()).toEqual(['searching']);
+  });
+
+  it('says when a typed address did not answer, and keeps the box', async () => {
+    $('typeIt').click();
+    state = { ...state, stage: 'choose', error: 'Homeframe did not answer at http://192.0.2.9.' };
+    await poll();
+    expect(visible()).toEqual(['choose']);
+    expect($('err').textContent).toBe('Homeframe did not answer at http://192.0.2.9.');
+    expect($('backToLooking').hidden).toBe(true);
+  });
+
+  it('still asks which one when several are found', async () => {
+    state = {
+      ...state,
+      stage: 'choose',
+      servers: [
+        { name: 'Homeframe on hub', url: 'http://192.0.2.20:8080' },
+        { name: '<img src=x onerror=alert(1)>', url: 'http://192.0.2.30:8080' },
+      ],
+    };
+    await poll();
+    expect(visible()).toEqual(['choose']);
+    expect($('chooseTitle').textContent).toBe('Which Homeframe is yours?');
+    const offered = [...$('servers').querySelectorAll('button')];
+    expect(offered.map((b) => b.textContent)).toEqual([
+      'Homeframe on hub (192.0.2.20:8080)',
+      '<img src=x onerror=alert(1)> (192.0.2.30:8080)',
+    ]);
+    expect($('servers').querySelector('img')).toBeNull();
+    expect($('none').hidden).toBe(true);
+    offered[0].click();
+    await settle();
+    expect(posts).toEqual([['/choose', { url: 'http://192.0.2.20:8080' }, 'tok']]);
+  });
+});

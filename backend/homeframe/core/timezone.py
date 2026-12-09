@@ -40,6 +40,21 @@ def adopt(zone: str | None) -> bool:
     return True
 
 
+def house_zone_name() -> str | None:
+    """The house's zone by its tz-database name (`America/Chicago`), for a
+    screen to set its own clock by (api/agent.py `timezone`); None when nobody
+    chose one (`TZ` unset or the compose default, and no Home Assistant to
+    ask), so a screen keeps the zone it has."""
+    zone = os.environ.get("TZ", "").lstrip(":")
+    if zone in UNCHOSEN:
+        return None
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError):
+        return None
+    return zone
+
+
 #: Home Assistant's country (its config's `country`, ISO 3166), read with its zone;
 #: "" until it has been read or when it is not set.
 _country = ""

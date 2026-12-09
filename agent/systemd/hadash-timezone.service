@@ -1,0 +1,21 @@
+[Unit]
+Description=Set this screen's time zone to the house's (Homeframe)
+
+[Service]
+Type=oneshot
+# Root, so the agent's request is checked before it is used (hadash-helper
+# `timezone`): only the name of a zone this machine has, handed to timedatectl
+# as one argument. systemd-timedated does the writing, not this unit.
+ExecStart=/usr/lib/hadash-agent/hadash-helper timezone
+TimeoutStartSec=2min
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

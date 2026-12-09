@@ -40,12 +40,15 @@ from hadash_agent.discovery import (
 )
 from hadash_agent.display import Rotation
 from hadash_agent.flags import apply_flags
+from hadash_agent.housezone import HouseZone
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
 from hadash_agent.offline import OfflinePage
 from hadash_agent.onscreen import BACKLIGHT_UNKNOWN, Watch
 from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
+from hadash_agent.relay import LOST_AFTER as RELAY_LOST_AFTER
+from hadash_agent.relay import Relay
 from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
@@ -128,6 +131,8 @@ class ScreenAgent:
         kiosk: KioskController | None = None,
         keys: KeyInjector | None = None,
         rotation: Rotation | None = None,
+        relay: Relay | None = None,
+        zone: HouseZone | None = None,
         clock: Callable[[], datetime] = datetime.now,
         monotonic: Callable[[], float] = time.monotonic,
         notify: Callable[[str], None] | None = None,
@@ -255,6 +260,15 @@ class ScreenAgent:
         self._homed_at = float("-inf")
         self._synced_once = False
         self._flags_restart_pending = False
+        # Announcing the server on this screen's network for it (relay.py):
+        # only once the server has said the house wants it, and only while
+        # the server answers this screen's token.
+        self.relay = relay or Relay()
+        self._relay_wanted = False
+        # The house's time zone, as the server serves it (housezone.py).
+        self.zone = zone or HouseZone(
+            env_path=config.kiosk_env, restart=self._restart_for_flags
+        )
 
         self._last_activity = monotonic()
         self._applied: str | None = None
@@ -372,6 +386,18 @@ class ScreenAgent:
         # the install (or a person) set stays.
         if "rotation" in payload:
             self.rotation.set(payload.get("rotation"))
+        # The house's time zone (housezone.py). Absent or null: an older
+        # server, or a house that never chose one; the screen keeps its own.
+        if payload.get("timezone"):
+            try:
+                self.zone.apply(payload["timezone"])
+            except Exception as exc:  # noqa: BLE001 - never lose a sync over it
+                log.warning("house_zone_failed", error=str(exc))
+        # Whether to announce the server on this network (relay.py). Absent
+        # means unchanged, as for the blocks above.
+        found = payload.get("discovery")
+        if isinstance(found, dict) and isinstance(found.get("relay"), bool):
+            self._relay_wanted = found["relay"]
         policy = ScreenPolicy.from_dict(payload.get("screen"))
         if policy != self.policy:
             log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
@@ -1157,6 +1183,25 @@ class ScreenAgent:
             self._revert_adoption()
         elif self.server.unreachable_streak >= UNREACHABLE_BEFORE_DISCOVERY:
             self._try_discovery()
+        self._keep_relay()
+
+    def _keep_relay(self) -> None:
+        """Announce the server here for screens that cannot hear it, while
+        this one can vouch for where it is: the house wants it, the server
+        has answered this screen's token since the agent started, and it is
+        still answering. Lost or revoked, the announcement goes."""
+        on = (
+            self._relay_wanted
+            and self._synced_once
+            and not self._stop.is_set()
+            and self.server.unreachable_streak < RELAY_LOST_AFTER
+            and getattr(self.server, "rejected_streak", 0) == 0
+            and not self.server.rejected_by_adopted
+        )
+        try:
+            self.relay.want(self.server.base_url if on else None)
+        except Exception as exc:  # noqa: BLE001 - a courtesy must not cost a tick
+            log.warning("relay_tick_failed", error=str(exc))
 
     def _try_discovery(self) -> None:
         """Adopt a proven candidate — and only once it has authenticated us.
@@ -1313,6 +1358,7 @@ class ScreenAgent:
     def stop(self) -> None:
         self._stop.set()
         self._kick.set()
+        self.relay.stop()
         for watcher in self._watchers:
             watcher.stop()
 

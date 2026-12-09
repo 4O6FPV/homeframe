@@ -31,6 +31,7 @@ from .const import CONF_TOKEN, DOMAIN, KIND_MODEL
 from .coordinator import HomeframeConfigEntry, HomeframeCoordinator, HomeframeData
 from .entity import screen_device_info, screen_id_from_identifier, server_identifier
 from .intent import async_setup_intents
+from .relay import Relay
 from .scoped_voice import ScopedVoiceManager
 from .services import async_setup_services
 
@@ -109,6 +110,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomeframeConfigEntry) ->
         entry.async_create_background_task(hass, voice.async_sync(), "homeframe_scoped_voice")
 
     entry.async_on_unload(coordinator.async_add_listener(sync_voice))
+
+    # New screens on Home Assistant's network find the server through it
+    # (relay.py): announced while Homeframe wants it, withdrawn on unload.
+    relay = Relay(hass, client.url, server_id)
+    entry.runtime_data.relay = relay
+    entry.async_on_unload(relay.async_stop)
+
+    @callback
+    def sync_relay() -> None:
+        entry.async_create_background_task(
+            hass, relay.async_set(coordinator.data.relay), "homeframe_relay"
+        )
+
+    await relay.async_set(coordinator.data.relay)
+    entry.async_on_unload(coordinator.async_add_listener(sync_relay))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

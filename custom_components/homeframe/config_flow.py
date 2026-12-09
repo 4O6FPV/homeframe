@@ -33,6 +33,7 @@ from .api import (
     normalize_url,
 )
 from .const import CONF_TOKEN, DOMAIN
+from .relay import relayed_url
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,7 +88,22 @@ class HomeframeConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
         """Homeframe announced itself: offer it, with the address filled in."""
-        url = f"http://{_host(discovery_info.host)}:{discovery_info.port or 8080}"
+        properties = discovery_info.properties or {}
+        if "relay" in properties or "url" in properties:
+            # Announced by a screen (or a Home Assistant) on the server's
+            # behalf: the server is at the announcement's `url`, never at the
+            # announcer's own address. Only a place to ask: the token decides.
+            relayed = relayed_url(properties.get("url"))
+            if relayed is None or properties.get("relay") != "1":
+                return self.async_abort(reason="cannot_connect")
+            if self._async_current_entries():
+                # A relay speaks for a server that is set up; when one is
+                # connected here, it is that one (this Home Assistant's own
+                # announcement comes back this way too).
+                return self.async_abort(reason="already_configured")
+            url = relayed
+        else:
+            url = f"http://{_host(discovery_info.host)}:{discovery_info.port or 8080}"
         # Already set up at this address (its unique id is only known once a
         # token has been given, so the address is what can be matched here).
         self._async_abort_entries_match({CONF_URL: url})

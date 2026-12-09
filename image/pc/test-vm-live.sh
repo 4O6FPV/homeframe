@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Drive the setup stick (image/pc/build-live.sh) in a QEMU/KVM virtual PC:
 #
-#   image/pc/test-vm-live.sh live out/homeframe-pc-amd64-setup-TEST.iso
+#   image/pc/test-vm-live.sh live out/homeframe-pc-amd64-TEST.iso
 #                                    start from the stick (a USB disk), with a
 #                                    blank 16 GB internal disk and NO network
 #   image/pc/test-vm-live.sh boot    start the installed PC from its disk (no stick)

@@ -206,7 +206,7 @@ Install recipes by goal ("cameras on my TV", "a proper wall screen"):
 | Screen | How | Status |
 | --- | --- | --- |
 | Raspberry Pi 5 / 4 / 3 with an HDMI, USB or DSI touchscreen | Homeframe screen agent (installed from the admin) | Pi 5 and Pi 3 tested daily; Pi 4 should work |
-| x86 mini PC (Debian / Ubuntu) | Homeframe screen agent | Coming soon (an installer image is in progress) |
+| x86 mini PC | The Homeframe mini PC image (a USB stick that sets the PC up), or the screen agent on Debian 13 | Beta: installs in virtual PCs (UEFI, Secure Boot, BIOS) and on its first mini PC |
 | Android tablets, Android 11+ | Homeframe tablet app (installed from the admin), or Fully Kiosk Browser | Samsung Galaxy Tab tested daily |
 | iPad, phones, any computer | A browser | Phones tested daily; iPad works without screen-off control |
 | Android TV / Google TV, Android 11+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |

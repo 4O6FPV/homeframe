@@ -5,9 +5,12 @@ no text: the start menu (GRUB), the Homeframe lockup with a thin line
 (Plymouth), and the setup screens. All three sit on the same dark paper,
 `#0b0e13`, so the changes between them are not flashes.
 
-Nothing here has been started on a real computer yet. The pictures are drawn
-and the theme builds; the timing and the handoffs below are what to check on
-hardware and in `image/pc/test-vm.sh`.
+The setup stick (`image/pc/live`) uses all of it. It has been started in
+virtual PCs (`image/pc/test-vm-live.sh`: UEFI, Secure Boot, legacy BIOS) and
+on a first mini PC. One flaw is left: a frame or two of black between the
+menu and the splash, when the graphics driver takes the screen over from the
+firmware's picture before Plymouth has drawn. It differs by driver, so a
+virtual PC cannot settle it.
 
 ## The start menu (GRUB)
 

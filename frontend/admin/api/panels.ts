@@ -771,10 +771,11 @@ export interface PanelInfo {
    */
   locale?: string | null;
   /**
-   * What runs an agent panel: `pi`, or `android` for the Homeframe tablet app.
+   * What runs an agent panel: `pi`, `pc` for a mini PC (the same agent on an
+   * x86-64 processor), or `android` for the Homeframe tablet app.
    * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).
    */
-  platform?: 'pi' | 'android' | null;
+  platform?: 'pi' | 'pc' | 'android' | null;
   /** The tablet app's own report; null on a Pi and on a Fully tablet. */
   android?: AndroidHealth | null;
   /** Whether the tablet app's hidden exit has a PIN (the PIN itself is never sent here). */
@@ -1011,6 +1012,8 @@ export interface ScreenSoftware {
   shipped: string | null;
   screens: ScreenSoftwareRow[];
   os: OsUpdatePolicy;
+  /** Whether adopted screens announce this server on their own networks (absent: an older server). */
+  relay?: { enabled: boolean };
   /** While set (ISO), a screen's Device tab offers "Send a test build". */
   test_builds_until?: string | null;
 }
@@ -1031,6 +1034,9 @@ export const screenSoftwareApi = {
   /** Staged: one screen first, the rest once it has kept the new version. */
   updateAllScreens: () => request<{ asked: string[]; version: string }>('POST', '/api/screen-software/update-all'),
   setOsUpdates: (policy: OsUpdatePolicy) => request<OsUpdatePolicy>('PUT', '/api/screen-software/os', policy),
+  /** Adopted screens announce this server where they are, for new screens on another network. */
+  setScreenRelay: (enabled: boolean) =>
+    request<{ enabled: boolean }>('PUT', '/api/screen-software/relay', { enabled }),
   /** On for about an hour; off at once. */
   setTestBuilds: (enabled: boolean) =>
     request<{ test_builds_until: string | null }>('PUT', '/api/screen-software/test-builds', { enabled }),

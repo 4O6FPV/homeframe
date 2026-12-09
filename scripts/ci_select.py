@@ -48,8 +48,9 @@ tools/<suite>/ (tvcrawl, uiqa: the device test kits; licenses; demo; gallery; ci
 gallery/ (the community gallery's entries): the check every entry passes
   (backend/tests/unit/test_gallery.py, the server's own reader), the index
   generator's tests (tools/gallery) and the docs site that publishes them.
-image/ (the Pi image and the mini-PC installer) and .github/workflows/ (the
-  image build workflow they check): `pytest image/tests` (no build, seconds).
+image/ (the Pi image; the mini PC setup stick, image/pc/live, with its screens
+  and boot pictures, image/brand; the text installer) and .github/workflows/
+  (the image build workflow they check): `pytest image/tests` (no build, seconds).
 .github/workflows/: actionlint over every workflow, the version GitHub's
   workflows job runs (ci.yml), so a workflow GitHub would refuse is red here first.
 demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captured

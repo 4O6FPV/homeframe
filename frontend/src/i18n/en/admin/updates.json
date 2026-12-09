@@ -80,5 +80,12 @@
   "admin.updates.apps.behind": "Older than the server",
   "admin.updates.apps.current": "Up to date",
   "admin.updates.apps.hint": "The apps come from this server: update the TVs under The TV app below, and a tablet from its own page.",
-  "admin.updates.updateTo": "Update to {version}"
+  "admin.updates.updateTo": "Update to {version}",
+  "admin.updates.relay.title": "Help new screens find Homeframe",
+  "admin.updates.relay.switch": "Screens tell new screens on their network where Homeframe is",
+  "admin.updates.relay.hint": "A new screen on another part of your network (another Wi-Fi network or a VLAN) cannot hear Homeframe announce itself. With this on, each Raspberry Pi and mini PC screen that is already set up announces Homeframe's address where it is. A new screen is still set up only with its code and setup key.",
+  "admin.updates.relay.help": "If a screen can't find Homeframe",
+  "admin.updates.relay.saving": "Saving…",
+  "admin.updates.relay.savedOn": "Saved. The screens announce Homeframe within a minute.",
+  "admin.updates.relay.savedOff": "Saved. The screens stop announcing Homeframe within a minute."
 }

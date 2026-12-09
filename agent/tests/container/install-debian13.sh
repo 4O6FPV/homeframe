@@ -35,7 +35,7 @@ exec docker run --rm --cpus="$CPUS" --cpu-shares=512 --platform linux/amd64 \
     check "helper root 0755"              "[[ \"\$(st /usr/lib/hadash-agent/hadash-helper)\" == \"root:root 755\" ]]"
     check "update state root"             "[[ \"\$(st /var/lib/hadash-update)\" == \"root:root 755\" ]]"
     check "kiosk env hadash 0600"         "[[ \"\$(st /etc/hadash-kiosk.env)\" == \"hadash:hadash 600\" ]]"
-    for u in hadash-agent.service hadash-kiosk.service hadash-update.path hadash-pin.path hadash-locate.path \
+    for u in hadash-agent.service hadash-kiosk.service hadash-update.path hadash-pin.path hadash-locate.path hadash-timezone.path \
              hadash-os-update.timer hadash-kiosk-restart.path hadash-screen-cycle.path seatd.service; do
       check "enabled $u" "test -L $W/$u || test -L /etc/systemd/system/timers.target.wants/$u"
     done

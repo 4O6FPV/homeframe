@@ -1,5 +1,5 @@
 {
- "total": 3568,
+ "total": 3565,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -54,10 +54,10 @@
   "admin/components/NamedRow.tsx": 1,
   "admin/components/Network.tsx": 31,
   "admin/components/PairByCode.tsx": 29,
-  "admin/components/PanelConsole.tsx": 146,
+  "admin/components/PanelConsole.tsx": 145,
   "admin/components/PanelHealth.tsx": 4,
   "admin/components/Panels.tsx": 39,
-  "admin/components/pc/PcPaths.tsx": 29,
+  "admin/components/pc/PcPaths.tsx": 27,
   "admin/components/People.tsx": 24,
   "admin/components/PersonBrief.tsx": 5,
   "admin/components/PersonLooking.tsx": 3,

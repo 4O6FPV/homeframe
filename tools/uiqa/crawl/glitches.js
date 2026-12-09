@@ -81,6 +81,11 @@
       if (!img.complete) {
         // Zero-sized counts: a picture with no reserved box (no width/height,
         // no aspect-ratio) is 0 px until it loads, then pops in AND shifts.
+        // A camera still changing under its decoded copy (widgets/camera/
+        // picture.js swapStill) is covered by the same picture, already
+        // decoded: nothing unloaded is drawn. Under host load the blob takes
+        // more than a frame to complete and was reported as a pop.
+        if (img.nextElementSibling?.classList.contains('hd-camera__swap')) continue;
         if (!loading.has(img) && inView(img) && drawn(img) > 0.02) loading.set(img, cls(img.parentElement) + ' > ' + cls(img));
       } else if (loading.has(img)) {
         const where = loading.get(img);

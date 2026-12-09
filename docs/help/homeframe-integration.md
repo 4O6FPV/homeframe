@@ -23,6 +23,8 @@ Needs Home Assistant 2025.2 or later.
 - For each Frame (a display-only photo frame): **Next photo** and **Previous photo** buttons, a **Paused** switch, and an **Album** select (*Screensaver photos*, *Built-in*, or an album from the picture library).
 - **Homeframe Scoped voice**, a conversation agent, and the **Homeframe scoped voice** Assist pipeline that uses it, made only when a tablet has the Kid or Guest profile. Kid and Guest tablets' voice goes through it, so they can do only what their profile allows ([Voice on Kid and Guest tablets](scoped-voice.md)).
 
+- Home Assistant announces Homeframe's address on its own network, so a new screen on that network finds Homeframe even when the server is on another one. It is only where to look: a screen is still set up with its code and setup key. To turn it off, see [Found on the network](network-discovery.md).
+
 ## How Homeframe finds it
 
 Homeframe knows the integration is installed when Home Assistant has it, and that it is working when it calls in with its token.

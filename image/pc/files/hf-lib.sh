@@ -1,7 +1,7 @@
 #!/bin/sh
-# Functions for hf-finish.sh (busybox sh in the installer; also run by
-# image/tests). Secrets travel in the environment (HF_SECRET), never on a
-# command line or in a log line.
+# Functions for hf-net.sh and hf-finish.sh (busybox sh in the installer;
+# also run by image/tests). Secrets travel in the environment (HF_SECRET),
+# never on a command line or in a log line.
 
 # hf_redact FILE: every literal copy of $HF_SECRET in FILE becomes
 # [redacted]. Rewritten in place (same file, same mode).
@@ -29,14 +29,101 @@ hf_blank_question() {
   rm -f "$1.hf-tmp"
 }
 
-# hf_ssid_bytes SSID: "104;111;109;101;" (a keyfile ssid as bytes: no escaping).
-hf_ssid_bytes() {
-  s="$1"
-  while [ -n "$s" ]; do
-    rest=${s#?}; c=${s%"$rest"}
-    printf "%d;" "'$c"
-    s=$rest
-  done
+# A Wi-Fi name travels in wpa_supplicant's escaped form (what its scan
+# results print, and what its config reads back as ssid=P"..."): printable
+# ASCII as it is, \\ and \" for those two, \xNN (also \e \n \r \t) for the
+# rest. So a name is always one line of plain text here, whatever its bytes.
+
+# hf_ssid_escape: stdin (a name as typed) -> stdout, the escaped form.
+hf_ssid_escape() {
+  sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+# _hf_ssid_decode MODE ESCAPED: MODE bytes -> "104;111;109;101;" (a keyfile
+# ssid: no escaping to get wrong); MODE text -> the name for a person to
+# read (the escaped form itself if it holds control characters).
+_hf_ssid_decode() {
+  HF_M="$1" HF_S="$2" LC_ALL=C awk 'BEGIN {
+    for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i
+    hexd = "0123456789abcdef"
+    s = ENVIRON["HF_S"]; n = length(s); k = 0; ctl = 0
+    for (i = 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (c == "\\" && i < n) {
+        d = substr(s, ++i, 1)
+        if (d == "x") {
+          v = (index(hexd, tolower(substr(s, i + 1, 1))) - 1) * 16 + index(hexd, tolower(substr(s, i + 2, 1))) - 1
+          i += 2
+        } else if (d == "e") v = 27
+        else if (d == "n") v = 10
+        else if (d == "r") v = 13
+        else if (d == "t") v = 9
+        else v = ord[d]
+      } else v = ord[c]
+      if (v < 32 || v == 127) ctl = 1
+      b[++k] = v
+    }
+    if (ENVIRON["HF_M"] == "bytes") { for (i = 1; i <= k; i++) printf "%d;", b[i] }
+    else if (ctl) printf "%s", s
+    else { for (i = 1; i <= k; i++) printf "%c", b[i] }
+  }'
+}
+hf_ssid_bytes() { _hf_ssid_decode bytes "$1"; }
+hf_ssid_show() { _hf_ssid_decode text "$1"; }
+
+# hf_wifi_list: stdin, wpa_cli scan_results -> stdout, one network per line,
+# strongest first: "SECURITY<TAB>ESCAPED-NAME". SECURITY is open, psk (a
+# password: WPA/WPA2, or WPA2/WPA3 mixed) or sae (WPA3 only). Left out:
+# hidden names, and what a password alone cannot join (work sign-in, WEP).
+hf_wifi_list() {
+  LC_ALL=C awk -F '\t' '
+    $1 !~ /^..:..:..:..:..:..$/ || $3 !~ /^-?[0-9]+$/ { next }
+    {
+      name = $5; flags = $4
+      if (name == "" || name ~ /^(\\x00)+$/) next
+      if (flags ~ /PSK/) sec = "psk"
+      else if (flags ~ /SAE/) sec = "sae"
+      else if (flags ~ /WPA|RSN|WEP|OWE|EAP|DPP/) next
+      else sec = "open"
+      if (!(name in best) || $3 + 0 > best[name]) { best[name] = $3 + 0; kind[name] = sec }
+    }
+    END { for (name in best) printf "%d\t%s\t%s\n", best[name], kind[name], name }' |
+    sort -t "$(printf '\t')" -k1,1nr -k3 | cut -f2- | head -n 40
+}
+
+# hf_wpa_conf CTRL-DIR [ESCAPED-NAME SECURITY]: stdout, a wpa_supplicant
+# config: only the control socket, or also the one network, with $HF_SECRET
+# as its password (64 hex digits: the key itself).
+hf_wpa_conf() {
+  echo "ctrl_interface=$1"
+  echo "update_config=0"
+  [ -n "${2:-}" ] || return 0
+  echo "network={"
+  printf '  ssid=P"%s"\n' "$2"
+  echo "  scan_ssid=1"
+  case "${3:-open}" in
+    open) echo "  key_mgmt=NONE" ;;
+    sae)
+      echo "  key_mgmt=SAE"
+      echo "  ieee80211w=2"
+      printf '  sae_password="%s"\n' "$HF_SECRET" ;;
+    *)
+      echo "  key_mgmt=WPA-PSK"
+      if printf '%s' "$HF_SECRET" | grep -Eq '^[0-9A-Fa-f]{64}$'; then
+        printf '  psk=%s\n' "$HF_SECRET"
+      else
+        printf '  psk="%s"\n' "$HF_SECRET"
+      fi ;;
+  esac
+  echo "}"
+}
+
+# hf_wifi_pass_ok: is $HF_SECRET a possible Wi-Fi password (8 to 63
+# characters, or the 64 hex digits of a key)?
+hf_wifi_pass_ok() {
+  n=$(printf '%s' "$HF_SECRET" | wc -c)
+  [ "$n" -ge 8 ] && [ "$n" -le 63 ] && return 0
+  printf '%s' "$HF_SECRET" | grep -Eq '^[0-9A-Fa-f]{64}$'
 }
 
 # hf_keyfile_escape: stdin -> stdout, a GKeyFile string value (\\ and \s).
@@ -44,8 +131,9 @@ hf_keyfile_escape() {
   sed -e 's/\\/\\\\/g' -e 's/ /\\s/g'
 }
 
-# hf_nm_wifi FILE SSID: a NetworkManager keyfile for SSID, WPA-PSK with
-# $HF_SECRET (none when it is empty: an open network). Root's, 0600.
+# hf_nm_wifi FILE ESCAPED-NAME [SECURITY]: a NetworkManager keyfile for the
+# network, with $HF_SECRET as its password (none when it is empty: an open
+# network). SECURITY sae: WPA3 only. Root's, 0600.
 hf_nm_wifi() {
   umask 077
   {
@@ -57,10 +145,12 @@ hf_nm_wifi() {
     echo "[wifi]"
     echo "mode=infrastructure"
     echo "ssid=$(hf_ssid_bytes "$2")"
+    # Found even if the network hides its name.
+    echo "hidden=true"
     echo
     if [ -n "${HF_SECRET:-}" ]; then
       echo "[wifi-security]"
-      echo "key-mgmt=wpa-psk"
+      if [ "${3:-psk}" = sae ]; then echo "key-mgmt=sae"; else echo "key-mgmt=wpa-psk"; fi
       printf 'psk=%s\n' "$(printf '%s' "$HF_SECRET" | hf_keyfile_escape)"
       echo
     fi

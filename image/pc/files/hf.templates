@@ -29,3 +29,103 @@ Description: No disk to install on
 Template: homeframe/progress
 Type: text
 Description: Setting up Homeframe (the screen software)
+
+Template: debian-installer/homeframe-net/title
+Type: text
+Description: Connect to the network
+
+Template: debian-installer/homeframe-resolv/title
+Type: text
+Description: Keep the network's name servers
+
+Template: homeframe/net_none
+Type: select
+Choices-C: retry, off
+Choices: Try again, Switch the PC off
+Default: retry
+Description: Plug in a network cable
+ Homeframe needs your home network to install, and this PC is not
+ connected: no network cable is plugged in, and it has no Wi-Fi that the
+ installer can use.
+ .
+ Plug a network cable from your router into this PC, wait a few seconds,
+ then choose "Try again".
+
+Template: homeframe/wifi_pick
+Type: select
+Choices-C: ${KEYS}
+Choices: ${CHOICES}
+Description: Choose your Wi-Fi network
+ No network cable is plugged in, so this PC will use Wi-Fi. Choose your
+ network. The strongest are first.
+ .
+ If yours is not on the list, move the PC closer to the router and choose
+ "Search again". If your network hides its name, choose "Type the name of
+ a hidden network".
+
+Template: homeframe/wifi_name
+Type: string
+Description: Name of the Wi-Fi network
+ Type the network's name exactly as it is: capital letters and spaces
+ matter. Leave it empty to go back to the list.
+
+Template: homeframe/wifi_pass
+Type: password
+Description: Wi-Fi password for "${SSID}"
+ Type the Wi-Fi password: capital letters matter. Leave it empty to go
+ back to the list.
+
+Template: homeframe/wifi_pass_hidden
+Type: password
+Description: Wi-Fi password for "${SSID}"
+ Type the Wi-Fi password: capital letters matter. Leave it empty if the
+ network has no password.
+
+Template: homeframe/wifi_badpass
+Type: error
+Description: That cannot be the Wi-Fi password
+ A Wi-Fi password has 8 to 63 characters. Check it and type it again.
+
+Template: homeframe/wifi_wrongpass
+Type: select
+Choices-C: pass, pick
+Choices: Type the password again, Choose another network
+Default: pass
+Description: The Wi-Fi password was not accepted
+ "${SSID}" did not accept the password. Check it (capital letters
+ matter) and type it again.
+
+Template: homeframe/wifi_noconnect
+Type: select
+Choices-C: again, pass, pick
+Choices: Try again, Type the password again, Choose another network
+Default: again
+Description: Could not connect to "${SSID}"
+ The PC could not join this Wi-Fi network. It may be too far away, the
+ name may be wrong, or the password may be wrong.
+
+Template: homeframe/wifi_noaddress
+Type: select
+Choices-C: again, pick
+Choices: Try again, Choose another network
+Default: again
+Description: "${SSID}" did not give this PC an address
+ The PC joined the Wi-Fi network, but the network did not give it an
+ address (DHCP), so it cannot reach the internet. Restarting the router
+ often helps. A guest network may also refuse new devices.
+
+Template: homeframe/wifi_ssid
+Type: string
+Description: The Wi-Fi network the installer joined (not asked)
+
+Template: homeframe/wifi_sec
+Type: string
+Description: That network's kind of security (not asked)
+
+Template: homeframe/wifi_search
+Type: text
+Description: Searching for Wi-Fi networks...
+
+Template: homeframe/wifi_join
+Type: text
+Description: Connecting to the Wi-Fi network...

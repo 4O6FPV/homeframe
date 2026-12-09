@@ -255,6 +255,7 @@ class PanelStore:
         browser_ua: str | None = None,
         browser_clock_skew_s: int | None = None,
         android: AndroidHealth | None = None,
+        arch: str | None = None,
     ) -> Panel | None:
         """Note that a panel reported in — under the subject that reported.
 
@@ -285,6 +286,10 @@ class PanelStore:
             else:
                 update["last_seen"] = utcnow_iso()
                 update["agent_last_seen"] = utcnow_iso()
+                if arch:
+                    # Kept when a report leaves it out: what the machine is
+                    # does not change between two reports.
+                    update["arch"] = arch[:32]
                 update["health"] = PanelHealth(
                     memory_mb=memory_mb,
                     fps=fps,

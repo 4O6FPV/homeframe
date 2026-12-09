@@ -60,6 +60,7 @@ from homeframe.automation.tv import MusicTransportBody, MusicVolumeBody, TvComma
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.models.api_token import INTEGRATION_SCOPE, ApiToken
+from homeframe.provision.updates import software_of
 from homeframe.seasons.feeds import MAX_FEED_BYTES as MAX_PLEX_FEED_BYTES
 
 log = get_logger(__name__)
@@ -525,8 +526,15 @@ def screens(
     _token: ApiToken = Depends(require_integration_token),
 ) -> dict[str, Any]:
     """Every screen — walls, tablets and TVs — with its room and whether it is up,
-    and the house's rooms, for Home Assistant's devices and pickers."""
-    return screens_listing(ctx)
+    and the house's rooms, for Home Assistant's devices and pickers. `relay`:
+    whether Home Assistant should announce this server on its own network for
+    new screens (the integration's relay.py), the house switch the screens
+    follow too."""
+    try:
+        relay = software_of(ctx).relay_policy().enabled
+    except Exception:  # noqa: BLE001 - a setting must not fail the poll
+        relay = True
+    return {**screens_listing(ctx), "relay": relay}
 
 
 @v1.post("/frame")

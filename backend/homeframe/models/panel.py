@@ -311,7 +311,12 @@ class KioskDeviceHealth(BaseModel):
     sets_page: bool | None = None
 
 
+# What an agent's report may call itself; a mini PC's agent is the Pi's and
+# says nothing, so `Panel.platform` reads its processor (`PC_ARCHES`).
 AgentPlatform = Literal["pi", "android"]
+#: The processors of a mini PC, as `uname -m` and Debian name them
+#: (provision/hardware.py tiers by the same two).
+PC_ARCHES = frozenset({"x86_64", "amd64"})
 Lockdown = Literal["device_owner", "home_app", "none"]
 # How a wall tablet's battery is kept off 100% (panels/battery.py,
 # panels/charge_limit.py): the tablet's own charge limit switched on over ADB,
@@ -1021,6 +1026,10 @@ class Panel(BaseModel):
     # The tablet app's own report (`AndroidHealth`); `None` on a Pi, whose
     # agent sends no platform, and on a Fully tablet.
     android: AndroidHealth | None = None
+    # The processor the agent runs on, as it last said (`hardware.arch` in
+    # its report: "aarch64" on a Pi, "x86_64" on a mini PC). What tells a
+    # mini PC from a Pi (`platform`); `None` until an agent says.
+    arch: str | None = Field(default=None, max_length=32)
     # Where the tablet's ADB answered at setup ("host:port"), for installing
     # and updating the app (panels/android.py). Not a credential: the server's
     # ADB key is what the tablet trusts.
@@ -1131,9 +1140,12 @@ class Panel(BaseModel):
 
     @property
     def platform(self) -> str | None:
-        """`pi` or `android` for an agent panel, `None` for a Fully tablet.
+        """`pi`, `pc` or `android` for an agent panel, `None` for a Fully tablet.
 
-        An agent that never said (every Pi agent so far) is a Pi.
+        The tablet app says it is one. The Linux agent is the same on a Pi and
+        on a mini PC, so the processor it reports tells them apart: x86-64 is
+        a PC. An agent that never said (an old one, or before its first
+        report) is a Pi.
         """
         if self.kind != "agent":
             return None
@@ -1142,7 +1154,9 @@ class Panel(BaseModel):
         said = android.get("platform") if isinstance(android, dict) else getattr(
             android, "platform", None
         )
-        return "android" if said == "android" else "pi"
+        if said == "android":
+            return "android"
+        return "pc" if (getattr(self, "arch", None) or "").lower() in PC_ARCHES else "pi"
 
     def to_record(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
@@ -1212,8 +1226,9 @@ class Panel(BaseModel):
                     else dict(self.kiosk_health)
                 )
             ),
-            # What runs the agent, and the tablet app's own rungs: battery,
-            # lockdown, whether it holds the glass. Null on a Pi.
+            # What runs the agent (`pi`, `pc`, `android`), and the tablet app's
+            # own rungs: battery, lockdown, whether it holds the glass. Null
+            # on a Pi and on a mini PC.
             "platform": self.platform,
             "android": (
                 None

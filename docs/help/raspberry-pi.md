@@ -37,6 +37,8 @@ A mini PC works too, often for less than a Pi 5. [Use a mini PC as a screen](min
 
 On your network by its name, then by address. After installing, the Pi reports to Homeframe by itself.
 
+A Pi from the Homeframe image looks for Homeframe the other way round: it listens for Homeframe's announcement, for one passed on by a screen that is already set up, and asks your network for the name `homeframe`. If it finds nothing, press **Type the address instead** on its screen and type the address **Screens** → **Add a screen** shows. See [If the screen can't find your Homeframe](network-discovery.md#if-the-screen-cant-find-your-homeframe).
+
 ## Common problems
 
 - **The screen shows only `_` (or a login prompt) and no code**: the screen software is running, but the Pi also starts the Raspberry Pi OS desktop, and the desktop has the display. A desktop and a Homeframe screen cannot share one display.

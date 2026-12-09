@@ -125,6 +125,14 @@ def test_a_wall_screen_whose_pi_went_quiet_is_offline() -> None:
     assert (s.state, s.tone) == ("offline", "alert")
 
 
+def test_a_mini_pc_gone_quiet_is_called_a_mini_pc() -> None:
+    quiet = {"agent_last_seen": iso(600), "last_seen": iso(600), "screen_connected": False}
+    assert "this Pi" in ss.panel_status(panel(**quiet), NOW).detail
+    s = ss.panel_status(panel(platform="pc", **quiet), NOW)
+    assert (s.state, s.tone) == ("offline", "alert")
+    assert "this mini PC" in s.detail and "Pi" not in s.detail
+
+
 def test_a_wall_screen_with_no_page_on_its_glass_needs_attention() -> None:
     s = ss.panel_status(
         panel(agent_last_seen=iso(5), last_seen=iso(5), screen_connected=False), NOW

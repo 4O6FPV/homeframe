@@ -31,6 +31,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.logging import get_logger
 from homeframe.core.screen_status import SYSFS_BACKLIGHTS
+from homeframe.core.timezone import house_zone_name
 from homeframe.models.panel import (
     DISK_LOW_MB,
     AndroidHealth,
@@ -187,6 +188,8 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # Which way up (models/rotation.py), for a Pi's agent to keep: null is
         # "not set", and the agent leaves the screen as it is.
         **_rotation(panel),
+        # The house's time zone, and whether to announce this server (`_house`).
+        **_house(ctx, panel),
         # Policy from the tier, not from a file on the device.
         #
         # How often a panel reports and how loudly it logs are facts about the
@@ -240,11 +243,32 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
 
 
 def _rotation(panel: Panel) -> dict:
-    """`{"rotation": ...}` for a Pi's agent; nothing for the tablet app, whose
-    way up is its orientation (`display`)."""
-    if panel.platform != "pi":
+    """`{"rotation": ...}` for a Pi's or a mini PC's agent; nothing for the
+    tablet app, whose way up is its orientation (`display`)."""
+    if panel.platform not in ("pi", "pc"):
         return {}
     return {"rotation": panel.rotation}
+
+
+def _house(ctx: AppContext, panel: Panel) -> dict:
+    """What a Pi's or a mini PC's agent keeps in step with the house, in the
+    config and in every report reply (a change lands within one report):
+
+    - `timezone`: the house's zone by name, or null when nobody chose one. A
+      screen from an image starts in UTC; its agent sets the system, itself
+      and the browser to this (agent housezone.py).
+    - `discovery.relay`: whether to announce this server on the screen's own
+      network for new screens that cannot hear the server (agent relay.py).
+
+    Nothing for the tablet app: Android keeps its own zone, and it does not relay.
+    """
+    if panel.platform != "pi":
+        return {}
+    try:
+        relay = software_of(ctx).relay_policy().enabled
+    except Exception:  # noqa: BLE001 - a setting must never fail a heartbeat
+        relay = True
+    return {"timezone": house_zone_name(), "discovery": {"relay": relay}}
 
 
 def _kept_when_unknown(**blocks: dict | None) -> dict:
@@ -752,6 +776,8 @@ async def agent_report(
                 else None
             ),
             android=body.android(),
+            # A mini PC's agent is the Pi's: its processor tells them apart.
+            arch=body.hardware.arch if body.hardware else None,
         )
     ) or panel
 
@@ -960,6 +986,7 @@ async def agent_report(
         # Which way up, every time, like `screen`: a change made while the
         # socket was down lands within one report.
         **_rotation(updated),
+        **_house(ctx, updated),
         # The current *target*, not just the policy: a screen change pushed
         # while the socket was down still lands within one heartbeat, the same
         # way `dashboard_id` rides this reply. `None` before the scheduler has

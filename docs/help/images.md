@@ -9,7 +9,8 @@ This page says what is in an image, where it comes from, and how it is kept up t
 Each Homeframe release has its images attached, built from the same release as your server:
 
 - **homeframe-pi-arm64.img.xz**: Raspberry Pi 5, 4, 3 and Zero 2 W.
-- **homeframe-pc-amd64.iso**: mini PCs.
+- **homeframe-pc-amd64.iso**: mini PCs. A USB stick that starts the PC into Homeframe's own setup.
+- **homeframe-pc-amd64-text.iso**: a text installer, for the few mini PCs the first one cannot start.
 
 Next to each one are two small files:
 
@@ -44,9 +45,12 @@ What is not in it:
 
 ## What is in the mini PC image
 
-- **The official Debian 13 installer**, set to install a small system with the screen software and nothing else. It asks one question: whether to erase the computer's disk.
-- **The same screen software**, waiting to be adopted with a code and a setup key, and the graphics drivers and firmware a mini PC needs.
-- **No password, no Wi-Fi details, no remote login, nothing about your server.** Everyone downloads the same image.
+- **A complete Debian 13 system** with the screen software and nothing else. The USB stick runs it to show Homeframe's setup screens, then copies it to the PC's disk. Nothing is downloaded during the install, so every PC set up from one release gets the same system.
+- **The same screen software**, waiting to be adopted with a code and a setup key.
+- **The graphics drivers and firmware a mini PC needs**, including Debian's non-free firmware for Wi-Fi and graphics cards.
+- **No password, no Wi-Fi details, no remote login, nothing about your server.** Everyone downloads the same image. Wi-Fi you join during setup is saved on that PC alone.
+
+The text installer, **homeframe-pc-amd64-text.iso**, is the official Debian 13 installer, set to install the same small system over the network. It asks one question: whether to erase the computer's disk.
 
 See [Set up a mini PC](mini-pc.md).
 
@@ -76,6 +80,7 @@ A new image matters only for new screens, or for a card you write again. Each Ho
 For people who build Homeframe themselves.
 
 - **Raspberry Pi**: `image/pi/build.sh` runs Raspberry Pi's image builder (pi-gen, a fixed version) in Docker. It makes Raspberry Pi OS Lite, adds Homeframe's own step, `image/pi/stage-homeframe`, and writes the `.img.xz`, its `.sha256`, and the Imager list. It installs the screen software the same way **Add a screen** does, in a mode meant for images. On a normal computer the build takes one to three hours.
+- **Mini PC**: `image/pc/build-live.sh` builds the setup stick in Docker, from the day of Debian's archive named in `image/pc/live/snapshot`, so the same release builds the same system on any day. `image/pc/build.sh` builds the text installer from Debian's own installer image, checked against Debian's signed checksums. `image/pc/test-vm-live.sh` starts the stick in a virtual PC. Each takes about a quarter of an hour.
 - **Signing**: a release is signed after the build (`image/sign.sh`) with the ed25519 private key in the repository secret `HOMEFRAME_IMAGE_SIGNING_KEY`, and a release without it fails rather than publish unsigned images. The key never goes in the repository; its public half is derived from it and attached to the release as `homeframe-images.pub.pem`. For a local build, `image/pi/build.sh` signs too when given the key. To check a signature:
 
   ```

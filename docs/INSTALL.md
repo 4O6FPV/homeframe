@@ -130,6 +130,24 @@ Docker's private network cannot send these announcements to your home network.
 It opens no ports and holds no data; it only announces the host's own addresses
 and the port numbers. If you change `HOMEFRAME_PORT`, it follows.
 
+**More than one network at home.** These announcements stay on the network
+they are made on. A screen on another one (Wi-Fi on its own subnet, a VLAN for
+smart home devices) is still found three ways, none of which you set up:
+
+- every Raspberry Pi and mini PC screen that is already adopted announces the
+  server's address on its own network (`_homeframe._tcp` with `relay=1` and
+  the address in `url=`), and so does Home Assistant with the Homeframe
+  integration. On by default; Settings → System → Raspberry Pi screens →
+  **Help new screens find Homeframe** turns it off;
+- a new screen asks DNS for `homeframe`, `homeframe.<your search domain>` and
+  `homeframe.local` on port 8080 (no network is scanned);
+- the screen's **Type the address instead**, with the address Add a screen
+  shows.
+
+A found address, however it was found, is only where a screen asks. Adoption
+decides what it trusts ([ADD-A-SCREEN.md](ADD-A-SCREEN.md)). The screens still
+have to be allowed to reach the server's port across your networks.
+
 ## HTTPS and reverse proxies
 
 Plain HTTP on your home network works. For HTTPS — needed if you reach the

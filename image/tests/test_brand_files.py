@@ -105,6 +105,14 @@ def test_boot_pictures_and_themes_are_whole() -> None:
         assert (grub / f"logo-{scale}.png").is_file()
         pieces = sorted(p.name for p in (grub / f"select-{scale}").glob("select_*.png"))
         assert pieces == sorted(f"select_{n}.png" for n in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se"))
+        # Each piece is its square cell and nothing else: an extra see-through
+        # row is stretched by GRUB into a dark strip inside the chosen entry.
+        cell = 12 * int(scale[0])
+        for piece in (grub / f"select-{scale}").glob("select_*.png"):
+            head = piece.read_bytes()[:24]
+            assert head[12:16] == b"IHDR", piece.name
+            size = (int.from_bytes(head[16:20], "big"), int.from_bytes(head[20:24], "big"))
+            assert size == (cell, cell), f"{piece.name} is {size}"
     theme = BOOT / "plymouth" / "homeframe"
     script = (theme / "homeframe.script").read_text(encoding="utf-8")
     for name in re.findall(r'"([a-z0-9-]+\.png)"', script):

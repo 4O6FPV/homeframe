@@ -3,7 +3,8 @@
   "name": "Homeframe",
   "after_dependencies": [
     "assist_pipeline",
-    "conversation"
+    "conversation",
+    "zeroconf"
   ],
   "categories": [
     "messaging_notifications",

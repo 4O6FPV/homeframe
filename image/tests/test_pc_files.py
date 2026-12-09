@@ -242,13 +242,13 @@ def test_redact_with_no_secret_changes_nothing(tmp_path: Path) -> None:
 def test_the_debconf_value_is_emptied(tmp_path: Path) -> None:
     q = tmp_path / "questions.dat"
     q.write_text(
-        "Name: netcfg/wireless_essid\nTemplate: netcfg/wireless_essid\nValue: Home\nOwners: d-i\n\n"
-        f"Name: netcfg/wireless_wpa\nTemplate: netcfg/wireless_wpa\nValue: {SECRET}\nOwners: d-i\nFlags: seen\n\n"
+        "Name: homeframe/wifi_ssid\nTemplate: homeframe/wifi_ssid\nValue: Home\nOwners: d-i\n\n"
+        f"Name: homeframe/wifi_pass\nTemplate: homeframe/wifi_pass\nValue: {SECRET}\nOwners: d-i\nFlags: seen\n\n"
         "Name: netcfg/x\nTemplate: netcfg/x\nValue: keep\nOwners: d-i\n\n")
-    assert _lib(f'hf_blank_question "{q}" netcfg/wireless_wpa', tmp_path).returncode == 0
+    assert _lib(f'hf_blank_question "{q}" homeframe/wifi_pass', tmp_path).returncode == 0
     text = q.read_text()
     assert SECRET not in text
-    assert "Name: netcfg/wireless_wpa\nTemplate: netcfg/wireless_wpa\nValue: \nOwners: d-i\nFlags: seen\n" in text
+    assert "Name: homeframe/wifi_pass\nTemplate: homeframe/wifi_pass\nValue: \nOwners: d-i\nFlags: seen\n" in text
     assert "Value: Home\n" in text and "Value: keep\n" in text
 
 
@@ -274,6 +274,118 @@ def test_an_open_network_has_no_security_section(tmp_path: Path) -> None:
     assert "[wifi-security]" not in f.read_text()
 
 
+def _ssid(line: str) -> bytes:
+    return bytes(int(b) for b in line.rstrip(";").split(";"))
+
+
+def test_a_wifi_name_keeps_its_bytes_whatever_they_are(tmp_path: Path) -> None:
+    # wpa_supplicant's escaped form: \" \\ and \xNN (a comma, a space and UTF-8 here).
+    escaped = r"Caf\xc3\xa9 \"Net\", 5G \\ x"
+    done = _lib(f"hf_ssid_bytes '{escaped}'", tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert _ssid(done.stdout) == 'Café "Net", 5G \\ x'.encode()
+    shown = subprocess.run(["sh", "-c", f". \"{LIB}\"; hf_ssid_show '{escaped}'"], capture_output=True, check=True)
+    assert shown.stdout == 'Café "Net", 5G \\ x'.encode()
+    # A typed name (a hidden network) takes the same road.
+    typed = _lib(r"""hf_ssid_bytes "$(printf '%s' 'My "Home" \ net' | hf_ssid_escape)" """, tmp_path)
+    assert _ssid(typed.stdout) == b'My "Home" \\ net'
+    # Control characters are never put on the screen.
+    assert _lib(r"hf_ssid_show 'bad\x07\e'", tmp_path).stdout == r"bad\x07\e"
+
+
+SCAN = (
+    "bssid / frequency / signal level / flags / ssid\n"
+    "02:00:00:00:00:00\t2412\t-60\t[WPA2-PSK-CCMP][ESS]\tTest Net, 5G\n"
+    "02:00:00:00:00:01\t2412\t-30\t[ESS]\tTest Open\n"
+    "02:00:00:00:00:02\t5180\t-40\t[WPA2-PSK-CCMP][ESS]\tTest Net, 5G\n"
+    "02:00:00:00:00:03\t2412\t-20\t[WPA2-EAP-CCMP][ESS]\tTest Work\n"
+    "02:00:00:00:00:04\t2412\t-20\t[WPA2-PSK-CCMP][ESS]\t\n"
+    "02:00:00:00:00:05\t2412\t-20\t[WPA2-PSK-CCMP][ESS]\t\\x00\\x00\\x00\n"
+    "02:00:00:00:00:06\t5180\t-70\t[WPA2-SAE-CCMP][ESS]\tTest Three\n"
+    "02:00:00:00:00:07\t5180\t-71\t[WPA2-PSK+SAE-CCMP][ESS]\tTest Mixed\n"
+    "02:00:00:00:00:08\t2412\t-25\t[WEP][ESS]\tTest Old\n"
+)
+
+
+def test_the_wifi_list_is_strongest_first_one_line_per_name(tmp_path: Path) -> None:
+    (tmp_path / "scan").write_text(SCAN)
+    done = _lib("hf_wifi_list < scan", tmp_path)
+    assert done.returncode == 0, done.stderr
+    # No hidden names, no work sign-in or WEP network; the stronger of two with one name.
+    assert done.stdout.splitlines() == [
+        "open\tTest Open", "psk\tTest Net, 5G", "sae\tTest Three", "psk\tTest Mixed"]
+
+
+def test_the_wpa_supplicant_network(tmp_path: Path) -> None:
+    psk = _lib("hf_wpa_conf /run/c 'Test Net, 5G' psk", tmp_path).stdout
+    assert "ctrl_interface=/run/c\n" in psk and '  ssid=P"Test Net, 5G"\n' in psk
+    assert "key_mgmt=WPA-PSK\n" in psk and f'  psk="{SECRET}"\n' in psk and "scan_ssid=1" in psk
+    raw = "0f" * 32  # 64 hex digits: not a password, the key itself (no quotes)
+    assert f"  psk={raw}\n" in _lib("hf_wpa_conf /run/c Net psk", tmp_path, secret=raw).stdout
+    opened = _lib("hf_wpa_conf /run/c 'Test Open' open", tmp_path, secret="").stdout
+    assert "key_mgmt=NONE\n" in opened and "psk" not in opened
+    sae = _lib("hf_wpa_conf /run/c Net sae", tmp_path).stdout
+    assert "key_mgmt=SAE\n" in sae and f'  sae_password="{SECRET}"\n' in sae and "ieee80211w=2" in sae
+    # Before a network is chosen: the control socket only.
+    assert _lib("hf_wpa_conf /run/c", tmp_path).stdout == "ctrl_interface=/run/c\nupdate_config=0\n"
+
+
+@pytest.mark.parametrize(("secret", "ok"), [
+    ("short", False), ("eight ch", True), ("x" * 63, True), ("x" * 64, False), ("0f" * 32, True), ("", False)])
+def test_a_wifi_password_has_8_to_63_characters(tmp_path: Path, secret: str, ok: bool) -> None:
+    assert (_lib("hf_wifi_pass_ok", tmp_path, secret=secret).returncode == 0) is ok
+
+
+def test_a_wpa3_only_network_keeps_its_kind(tmp_path: Path) -> None:
+    f = tmp_path / "w.nmconnection"
+    assert _lib(f'hf_nm_wifi "{f}" "Test Three" sae', tmp_path).returncode == 0
+    assert "key-mgmt=sae\n" in f.read_text()
+
+
+def _templates() -> dict[str, dict[str, str]]:
+    out: dict[str, dict[str, str]] = {}
+    for block in (FILES / "hf.templates").read_text().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines() if ": " in line and not line.startswith(" "))
+        out[fields["Template"]] = fields
+    return out
+
+
+def test_every_question_the_network_step_asks_has_a_template() -> None:
+    import re
+    net = (FILES / "hf-net.sh").read_text()
+    names = set(re.findall(r"\b(homeframe/[a-z_]+|debian-installer/homeframe-net/title)\b", net))
+    templates = _templates()
+    assert names and names <= set(templates), names - set(templates)
+    for name, t in templates.items():
+        if "Choices-C" in t and "${" not in t["Choices-C"]:
+            assert len(t["Choices-C"].split(", ")) == len(t["Choices"].split(", ")), name
+    # The password is a password: the installer keeps it out of its questions file.
+    assert templates["homeframe/wifi_pass"]["Type"] == "password"
+    assert templates["homeframe/wifi_pass_hidden"]["Type"] == "password"
+    assert "set -x" not in net and 'log "$HF_SECRET' not in net
+
+
+def test_the_network_step_is_in_the_installers_menu_before_netcfg() -> None:
+    status = (FILES / "status.d" / "homeframe-net").read_text()
+    # ethdetect is 1700 and netcfg 1800 (Debian 13).
+    assert "Installer-Menu-Item: 1750\n" in status and "Status: install ok unpacked\n" in status
+    build = (ROOT / "image" / "pc" / "build.sh").read_text()
+    for part in ("hf-early.sh", "hf-net.sh", "status.d/homeframe-net", "homeframe-net.postinst", "hf/wpa_cli"):
+        assert part in build, part
+    # netcfg deletes /etc/resolv.conf as it starts: a second step, after it, puts it back.
+    done = (FILES / "status.d" / "homeframe-resolv").read_text()
+    assert "Installer-Menu-Item: 1850\n" in done and "hf-net.sh done" in build
+    # The installer's menu finds a step by its title: no two alike.
+    titles = [t["Description"] for name, t in _templates().items() if name.startswith("debian-installer/")]
+    assert len(titles) == 2 and len(set(titles)) == 2
+    preseed = (FILES / "preseed.cfg").read_text()
+    assert "d-i preseed/early_command string sh /hf/hf-early.sh\n" in preseed
+    # netcfg's own Wi-Fi questions are not answered for the person (issue 226).
+    assert "netcfg/wireless" not in preseed
+    # The test-only access point never rides in a build that could be a release.
+    assert 'HF_TEST_WIFI:-}" && "$NAME" != *TEST*' in build
+
+
 def test_interfaces_keeps_only_loopback(tmp_path: Path) -> None:
     f = tmp_path / "interfaces"
     f.write_text(f"auto wlan0\niface wlan0 inet dhcp\n  wpa-psk {SECRET}\n")
@@ -291,7 +403,7 @@ def test_the_finish_step_is_after_netcfg_and_the_log_copy() -> None:
     assert "hf-lib.sh" in build
     finish = (FILES / "hf-finish.sh").read_text()
     assert "set -x" not in finish and "echo \"$HF_SECRET" not in finish
-    assert "network-manager" in (FILES / "preseed.cfg").read_text()
+    assert "network-manager wpasupplicant" in (FILES / "preseed.cfg").read_text()
 
 
 def test_the_preseed_names_the_image_hostname() -> None:

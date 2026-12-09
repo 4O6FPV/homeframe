@@ -50,6 +50,8 @@ If you have more than one Homeframe server, the screen asks which one to use. If
 3. Type the **Setup key** shown under the code. The dash and capital letters do not matter.
 4. Give it a name and a room, and choose its board. The screen opens its board a moment later.
 
+If the Pi is not listed, its screen is still looking for Homeframe: press **Type the address instead** on it and type the address **Add a screen** shows ([why](network-discovery.md#if-the-screen-cant-find-your-homeframe)).
+
 The code is what keeps this safe: only somebody who can see the screen can adopt it, so a Pi on your network cannot be taken by anybody else. The setup key proves the screen is talking to your Homeframe, not another one on the network: the screen only trusts the server that knew its setup key, and from then on it trusts that server alone. If Homeframe says the setup key does not match, check it on the screen and type it again.
 
 ## Advanced: the image file
@@ -68,7 +70,7 @@ You never need to write the card again for updates. Homeframe keeps the Pi up to
 
 - **After 15 minutes the screen still shows the Raspberry Pi start-up text**: the Pi may not have reached your Wi-Fi. Check the Wi-Fi name and password, and write the card again.
 - **Imager offered no settings**: you picked the image file with **Use custom**, or Imager is older than 2.0. Open Homeframe's list instead (see above), or use a network cable or the screen's own Wi-Fi setup.
-- **The screen says it cannot find a Homeframe server**: check that the Pi and your Homeframe server are on the same home network. Some routers keep Wi-Fi devices apart ("client isolation" or "AP isolation"); turn that off for your home network. You can also type the server's address on the screen.
+- **The screen keeps looking for Homeframe**: press **Type the address instead** on the screen and type Homeframe's address. In Homeframe, **Screens** → **Add a screen** shows it (numbers with dots between them, then `:8080`). This happens when the Pi is on another part of your network than the server (wired and Wi-Fi on separate networks, a guest Wi-Fi network), or when the router keeps Wi-Fi devices apart ("client isolation" or "AP isolation"; turn that off for your home network). See [If the screen can't find your Homeframe](network-discovery.md#if-the-screen-cant-find-your-homeframe).
 - **The screen shows the code but nothing is waiting in Homeframe**: the code changes every 10 minutes, and the list updates by itself. Wait a moment.
 
 ## Other way: the official Raspberry Pi OS

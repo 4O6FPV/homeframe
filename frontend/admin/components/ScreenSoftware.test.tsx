@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   updateAllScreens: vi.fn(),
   setOsUpdates: vi.fn(),
   setTestBuilds: vi.fn(),
+  setScreenRelay: vi.fn(),
   sendTestBuild: vi.fn(),
   confirm: vi.fn(),
 }));
@@ -53,6 +54,7 @@ beforeEach(() => {
   mocks.setTestBuilds.mockImplementation(async (enabled: boolean) => ({
     test_builds_until: enabled ? '2026-11-30T11:00:00+00:00' : null,
   }));
+  mocks.setScreenRelay.mockImplementation(async (enabled: boolean) => ({ enabled }));
   mocks.sendTestBuild.mockResolvedValue({ state: 'updating', version: '0.4.0+test.1796030663', kind: 'normal' });
   mocks.confirm.mockResolvedValue(true);
 });
@@ -110,6 +112,27 @@ describe('one screen', () => {
 
   it('a Pi from before updates is asked to reinstall', () => {
     expect(softwareState(DATA.screens[1]!, '0.4.0')).toEqual({ tone: 'warn', text: 'Reinstall from the admin to turn on updates.' });
+  });
+});
+
+describe('helping new screens find Homeframe', () => {
+  const name = 'Screens tell new screens on their network where Homeframe is';
+
+  it('is on unless switched off, and saves', async () => {
+    mocks.screenSoftware.mockResolvedValue({ ...DATA, relay: { enabled: true } });
+    render(<ScreenSoftware />);
+    const toggle = await screen.findByRole('switch', { name });
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText(/still set up only with its code and setup key/)).toBeTruthy();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(mocks.setScreenRelay).toHaveBeenCalledWith(false));
+    expect(await screen.findByText('Saved. The screens stop announcing Homeframe within a minute.')).toBeTruthy();
+  });
+
+  it('is not offered by a server that does not know it', async () => {
+    render(<ScreenSoftware />);
+    await screen.findByText('Hall screen');
+    expect(screen.queryByRole('switch', { name })).toBeNull();
   });
 });
 

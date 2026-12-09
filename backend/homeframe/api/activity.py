@@ -43,6 +43,7 @@ _SAID: dict[str, str] = {
     "screens.update": "asked the screen “{target}” to update",
     "screens.update_all": "asked every Raspberry Pi screen to update to {target}",
     "screens.os_updates": "turned system updates on the screens {state}{at}",
+    "screens.relay": "turned screens announcing Homeframe on their networks {state}",
     "screens.test_builds": "turned test builds for screens {state}{for_an_hour}",
     "screens.test_build": "sent the test build {version} to the screen “{target}”",
     "eink.add": "added an e-ink display",

@@ -370,10 +370,72 @@ def test_a_screen_from_an_image_updates_its_system_until_the_admin_chooses(
     assert _report(admin_client, token, image=True)["os_updates_policy"]["enabled"] is False
 
 
+def _config(admin: AdminClient, token: str) -> dict:
+    with without_session(admin) as raw:
+        reply = raw.get("/api/agent/config", headers={"X-Panel-Token": token})
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def test_screens_announce_the_server_unless_the_admin_turns_it_off(
+    admin_client: AdminClient,
+) -> None:
+    """Discovery across networks (agent relay.py): on by default, one switch
+    for the house, told to each screen in its config and every report reply."""
+    token = _panel(admin_client, "hall")
+    assert admin_client.get("/api/screen-software").json()["relay"] == {"enabled": True}
+    assert _config(admin_client, token)["discovery"] == {"relay": True}
+    assert _report(admin_client, token)["discovery"] == {"relay": True}
+
+    saved = admin_client.put("/api/screen-software/relay", json={"enabled": False})
+    assert saved.status_code == 200 and saved.json() == {"enabled": False}
+    assert admin_client.get("/api/screen-software").json()["relay"] == {"enabled": False}
+    assert _config(admin_client, token)["discovery"] == {"relay": False}
+    assert _report(admin_client, token)["discovery"] == {"relay": False}
+    said = [item["sentence"] for item in admin_client.get("/api/activity").json()["items"]]
+    assert any("screens announcing Homeframe on their networks off" in s for s in said), said
+
+    admin_client.put("/api/screen-software/relay", json={"enabled": True})
+    assert _report(admin_client, token)["discovery"] == {"relay": True}
+    odd = admin_client.put("/api/screen-software/relay", json={"enabled": "maybe"})
+    assert odd.status_code == 422
+
+
+def test_the_relay_switch_is_for_admins(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        refused = raw.put("/api/screen-software/relay", json={"enabled": False})
+    assert refused.status_code in (401, 403)
+    assert admin_client.get("/api/screen-software").json()["relay"] == {"enabled": True}
+
+
+def test_a_screen_is_told_the_houses_time_zone(admin_client: AdminClient, monkeypatch) -> None:
+    """A screen from an image starts in UTC and showed UTC on its board: the
+    server now says where the house is, in the config and in every reply."""
+    token = _panel(admin_client, "hall")
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    assert _config(admin_client, token)["timezone"] == "America/Los_Angeles"
+    assert _report(admin_client, token)["timezone"] == "America/Los_Angeles"
+    # The house moved (Home Assistant's zone changed): the next reply says so.
+    monkeypatch.setenv("TZ", "America/Chicago")
+    assert _report(admin_client, token)["timezone"] == "America/Chicago"
+
+
+@pytest.mark.parametrize("unchosen", ["", "UTC", "Etc/UTC", "Not/AZone", "../etc/passwd"])
+def test_a_house_with_no_zone_chosen_leaves_the_screens_zone_alone(
+    admin_client: AdminClient, monkeypatch, unchosen: str
+) -> None:
+    token = _panel(admin_client, "hall")
+    monkeypatch.setenv("TZ", unchosen)
+    assert _config(admin_client, token)["timezone"] is None
+    assert _report(admin_client, token)["timezone"] is None
+
+
 def test_a_tablet_is_not_a_pi(admin_client: AdminClient) -> None:
     token = _panel(admin_client, "tab")
     reply = _report(admin_client, token, platform="android")
     assert "update" not in reply
+    # Android keeps its own time zone, and the app does not relay.
+    assert "timezone" not in reply and "discovery" not in reply
     assert admin_client.get("/api/screen-software").json()["screens"] == []
 
 

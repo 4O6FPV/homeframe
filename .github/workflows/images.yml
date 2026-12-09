@@ -11,10 +11,22 @@
 #             an x86 runner then emulates arm64, which takes a few hours).
 #             homeframe-pi-arm64.img.xz, .sha256, .sig and the Raspberry Pi
 #             Imager list.
-#   pc-image  the mini-PC installer ISO: Debian 13 netinst (checked against
-#             Debian's signed checksums) + the preseed + the agent
-#             (image/pc/build.sh) on an x86 runner, about 10 minutes.
-#             homeframe-pc-amd64.iso, .sha256, .sig.
+#   pc-image  the two mini PC ISOs, on an x86 runner:
+#             - the setup stick (image/pc/build-live.sh): a live Debian 13
+#               that starts into Homeframe's own setup screens and installs
+#               from itself. Built from the day of Debian's archive pinned in
+#               image/pc/live/snapshot, so a tag builds the same system on
+#               any day. homeframe-pc-amd64.iso, .sha256, .sig and
+#               pc-amd64-packages.txt: the mini PC image every link points to.
+#             - the text installer (image/pc/build.sh): Debian 13 netinst
+#               (checked against Debian's signed checksums) + the preseed +
+#               the agent, the fallback for a PC the setup stick cannot
+#               start. homeframe-pc-amd64-text.iso, .sha256, .sig and
+#               pc-amd64-text-packages.txt.
+#             About 10 GB of disk at its fullest and 15 to 30 minutes on a
+#             hosted runner (4 cores; 12 minutes on 3 cores where it was
+#             measured): nearly all of it the setup stick (its packages from
+#             snapshot.debian.org, then the compression).
 #   attach    once both are built: waits for the release that release.yml
 #             makes (its notes), checks every signature, then attaches every
 #             file in one go (and homeframe-images.pub.pem, the public key),
@@ -130,9 +142,9 @@ jobs:
           compression-level: 0
 
   pc-image:
-    name: Mini PC installer
+    name: Mini PC images
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     env:
       TAG: ${{ github.event.inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
     steps:
@@ -162,18 +174,56 @@ jobs:
             exit 1
           fi
 
+      - name: Room for the build
+        run: |
+          # The setup stick needs ~10 GB (the system three times over: its
+          # archive, its files, its squashfs); the hosted runners ship
+          # toolchains we do not use.
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
       - name: Build
+        env:
+          # A release has no root shell (HF_TEST) and nothing added to its
+          # kernel line; its packages are those of the pinned day
+          # (image/pc/live/snapshot: HF_SNAPSHOT stays unset).
+          HF_TEST: "0"
+          HF_EXTRA: ""
+          HF_SNAPSHOT: ""
+          NAME: homeframe-pc-amd64.iso
+          OUT: out
+        run: CI_CPUS="$(nproc)" image/pc/build-live.sh
+
+      - name: Build the text installer
         env:
           # A release never answers the erase question (that is a TEST build).
           HF_EXTRA: ""
+          HF_TEST_WIFI: ""
+          NAME: homeframe-pc-amd64-text.iso
           OUT: out
         run: CI_CPUS="$(nproc)" image/pc/build.sh
+
+      - name: What was built
+        run: |
+          set -euo pipefail
+          cd out
+          ls -l homeframe-pc-amd64.iso homeframe-pc-amd64-text.iso
+          cat homeframe-pc-amd64.iso.sha256 homeframe-pc-amd64-text.iso.sha256
+          wc -l pc-amd64-packages.txt pc-amd64-text-packages.txt
+          # The setup stick is the one with the whole system on it.
+          grep -q '^chromium ' pc-amd64-packages.txt
+          grep -q '^live-boot ' pc-amd64-packages.txt
+          # And never a TEST build (its access point is the mark of one).
+          if grep -q '^hostapd ' pc-amd64-packages.txt; then echo "::error::a TEST build"; exit 1; fi
 
       - name: Sign
         env:
           HOMEFRAME_IMAGE_SIGNING_KEY: ${{ secrets.HOMEFRAME_IMAGE_SIGNING_KEY }}
-          FILE: homeframe-pc-amd64.iso
-        run: image/sign.sh
+        run: |
+          set -euo pipefail
+          for file in homeframe-pc-amd64.iso homeframe-pc-amd64-text.iso; do
+            FILE="$file" image/sign.sh
+          done
 
       - name: Keep the files with the run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -183,8 +233,12 @@ jobs:
             out/homeframe-pc-amd64.iso
             out/homeframe-pc-amd64.iso.sha256
             out/homeframe-pc-amd64.iso.sig
+            out/homeframe-pc-amd64-text.iso
+            out/homeframe-pc-amd64-text.iso.sha256
+            out/homeframe-pc-amd64-text.iso.sig
             out/homeframe-images.pub.pem
             out/pc-amd64-packages.txt
+            out/pc-amd64-text-packages.txt
           if-no-files-found: warn
           retention-days: 14
           compression-level: 0
@@ -219,7 +273,7 @@ jobs:
           rm out/pc/homeframe-images.pub.pem
           mv out/pc/* out/pi/* out/
           cd out
-          for f in homeframe-pi-arm64.img.xz homeframe-pc-amd64.iso; do
+          for f in homeframe-pi-arm64.img.xz homeframe-pc-amd64.iso homeframe-pc-amd64-text.iso; do
             sha256sum -c "$f.sha256"
             openssl pkeyutl -verify -pubin -inkey homeframe-images.pub.pem -rawin \
               -in "$f.sha256" -sigfile "$f.sig"
@@ -251,5 +305,9 @@ jobs:
             out/homeframe-pc-amd64.iso
             out/homeframe-pc-amd64.iso.sha256
             out/homeframe-pc-amd64.iso.sig
+            out/homeframe-pc-amd64-text.iso
+            out/homeframe-pc-amd64-text.iso.sha256
+            out/homeframe-pc-amd64-text.iso.sig
             out/pi-arm64-packages.txt
             out/pc-amd64-packages.txt
+            out/pc-amd64-text-packages.txt

@@ -12,5 +12,6 @@
   "admin.found.waiting.setUp": "Set it up",
   "admin.found.waiting.setUpLabel": "Set up {title}",
   "admin.found.waiting.list": "Showing a pairing code",
-  "admin.found.setUp": "Set up: {name}"
+  "admin.found.setUp": "Set up: {name}",
+  "admin.found.thisAddress": "If a new screen asks for Homeframe's address, type this on it:"
 }

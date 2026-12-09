@@ -25,6 +25,8 @@ The admin:
   POST /api/screen-software/{id}/update   update one screen now
   POST /api/screen-software/update-all    staged: one screen first, then the rest
   PUT  /api/screen-software/os  {enabled, at}: OS updates on a schedule
+  PUT  /api/screen-software/relay  {enabled}: adopted screens announce this server
+                                 on their own networks (on by default)
   PUT  /api/screen-software/test-builds   {enabled}: allow test builds for an hour
   POST /api/screen-software/{id}/test-build   send one screen a test build
 """
@@ -51,7 +53,14 @@ from homeframe.core.screen_url import screen_base
 from homeframe.provision.bundle import bootstrap, bundle, one_line
 from homeframe.provision.testbuild import TEST_VERSION, TestBuildError, read_stamp, stamp
 from homeframe.provision.updatekey import public_pem, sign
-from homeframe.provision.updates import REINSTALL, Hardware, OsPolicy, software_of, support
+from homeframe.provision.updates import (
+    REINSTALL,
+    Hardware,
+    OsPolicy,
+    RelayPolicy,
+    software_of,
+    support,
+)
 from homeframe.rules.presence import classify_network
 
 router = APIRouter(tags=["screens"])
@@ -355,6 +364,8 @@ def software(ctx: AppContext = Depends(get_context), _admin: User = Depends(requ
         "shipped": shipped,
         "screens": [_row(ctx, p, records[p.id], shipped) for p in _pis(ctx)],
         "os": book.os_policy().model_dump(),
+        # Whether adopted screens announce this server where they are.
+        "relay": book.relay_policy().model_dump(),
         # While set, the Device tab offers "Send a test build" (about an hour).
         "test_builds_until": until.isoformat(timespec="seconds") if until else None,
     }
@@ -412,6 +423,17 @@ def set_os(
 ) -> dict:
     saved = software_of(ctx).set_os_policy(body)
     ctx.audit.record(actor=admin.id, action="screens.os_updates", detail=saved.model_dump())
+    return saved.model_dump()
+
+
+@router.put("/api/screen-software/relay")
+def set_relay(
+    body: RelayPolicy, ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin)
+) -> dict:
+    """Whether adopted screens announce this server on their own networks.
+    Each screen hears it with its next report (within a minute)."""
+    saved = software_of(ctx).set_relay_policy(body)
+    ctx.audit.record(actor=admin.id, action="screens.relay", detail=saved.model_dump())
     return saved.model_dump()
 
 

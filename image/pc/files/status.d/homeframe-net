@@ -1,0 +1,5 @@
+Package: homeframe-net
+Status: install ok unpacked
+Version: 1
+Installer-Menu-Item: 1750
+Description: Connect to the network (Homeframe)

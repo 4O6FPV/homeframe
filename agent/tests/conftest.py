@@ -202,3 +202,13 @@ def _no_test_reads_this_machines_sessions(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(
         "hadash_agent.onscreen.ROOT", tmp_path_factory.mktemp("no-machine")
     )
+
+
+@pytest.fixture(autouse=True)
+def _no_test_asks_this_networks_dns(monkeypatch):
+    """Pin the search by name (discovery.named_servers): its default asks the
+    host's resolver for `homeframe`, which on the house's own network is the
+    house's server. Tests of it call the function they imported, with their
+    own resolver."""
+    monkeypatch.setattr("hadash_agent.discovery.named_servers", lambda **_k: [])
+    monkeypatch.setattr("hadash_agent.setup.named_servers", lambda **_k: [])

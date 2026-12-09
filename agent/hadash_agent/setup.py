@@ -7,8 +7,13 @@ first start the agent:
    networks it sees and asks for the password with its own on-screen keyboard;
    root writes the connection (hadash-helper `wifi`).
 2. **finds the server.** It browses `_homeframe._tcp` (the server announces
-   itself, backend announce.py). One server found: it is used. None, or
-   several: the screen asks, with the found ones as buttons and an address box.
+   itself, backend announce.py; on another network an adopted screen or Home
+   Assistant announces it for it, relay.py) and asks DNS for the names a
+   server usually has (discovery.named_servers). One server found: it is
+   used. Several: the screen asks, with the found ones as buttons. The address
+   box is there from the first moment ("Type the address instead"), and the
+   search goes on behind it. Whatever way an address came (announced, relayed,
+   named or typed) it is only where to ask: step 3 decides.
 3. **shows the code and a setup key.** The setup key (8 characters) is made on
    the screen for each code and never leaves it: only a nonce and a commitment
    (a slow hash of it) go to the server. The admin types the code and the setup
@@ -38,7 +43,6 @@ import base64
 import contextlib
 import hashlib
 import hmac
-import ipaddress
 import json
 import os
 import re
@@ -56,7 +60,14 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from hadash_agent.discovery import SERVICE_TYPES
+from hadash_agent.discovery import (
+    SERVICE_TYPES,
+    merge_servers,
+    named_servers,
+    normalise,
+    parse_records,
+    resolve_ipv4,
+)
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -72,6 +83,9 @@ WIFI_RESULT = Path("/var/lib/hadash-update/wifi-result.json")
 BROWSE_EVERY_S = 10
 #: How long one server found on its own is taken without asking.
 SEARCH_ALONE_S = 60
+#: How long the page waits before it says "Nothing found yet" (the page counts:
+#: it is told only how many searches have finished, `searches`).
+NOTHING_YET_S = 10
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -217,39 +231,15 @@ class SetupKey:
 # --- finding servers ------------------------------------------------------------
 
 
-def _usable_address(address: str) -> bool:
-    """A server's advertised address worth trying: not loopback, link-local,
-    unspecified or multicast (an advert for those is a mistake or a trick)."""
-    try:
-        ip = ipaddress.ip_address(address)
-    except ValueError:
-        return False
-    return not (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast)
-
-
-def parse_servers(output: str) -> list[dict[str, str]]:
+def parse_servers(output: str) -> list[dict[str, Any]]:
     """{name, url} from `avahi-browse --parsable --resolve` output (IPv4 only,
-    each address once; discovery.parse_avahi_browse's rule, with the name)."""
-    found: list[dict[str, str]] = []
-    seen: set[str] = set()
-    for line in output.splitlines():
-        parts = line.split(";")
-        if len(parts) < 9 or parts[0] != "=" or parts[2] != "IPv4":
-            continue
-        address, port = parts[7], parts[8]
-        if not _usable_address(address) or not port.isdigit() or not 0 < int(port) < 65536:
-            continue
-        url = f"http://{address}:{port}"
-        if url in seen:
-            continue
-        seen.add(url)
-        name = parts[3].replace("\\032", " ").strip() or parts[6]
-        name = "".join(ch for ch in name if ch.isprintable())
-        found.append({"name": name[:63], "url": url})
-    return found
+    each address once), and `relay: True` for a server announced by a screen
+    or Home Assistant on its behalf, at the address that announcement names
+    (discovery.parse_records)."""
+    return parse_records(output)
 
 
-def browse(timeout: float = 8) -> list[dict[str, str]]:
+def browse(timeout: float = 8) -> list[dict[str, Any]]:
     out = ""
     for service in SERVICE_TYPES:
         try:
@@ -260,33 +250,6 @@ def browse(timeout: float = 8) -> list[dict[str, str]]:
         except (OSError, subprocess.TimeoutExpired):
             continue
     return parse_servers(out)
-
-
-def normalise(address: str) -> str | None:
-    """What a person typed, as a server URL: `homeframe.local`,
-    `192.0.2.5:8080` or a full http(s) URL. None when it is not one."""
-    text = (address or "").strip()
-    if not text:
-        return None
-    if "://" not in text:
-        text = "http://" + text
-    parts = urlsplit(text)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        return None
-    if parts.username or parts.password or parts.query or parts.fragment:
-        return None
-    if not all(ch.isascii() and (ch.isalnum() or ch in ".-") for ch in parts.hostname):
-        return None
-    try:
-        port = parts.port
-    except ValueError:
-        return None
-    host = parts.hostname + (f":{port}" if port else "")
-    path = parts.path.rstrip("/")
-    if not all(ch.isascii() and (ch.isalnum() or ch in "._~/-") for ch in path):
-        return None
-    url = f"{parts.scheme}://{host}{path}"
-    return url if len(url) <= 200 else None  # the server takes no longer
 
 
 def healthy(url: str, timeout: float = 5) -> bool:
@@ -458,7 +421,9 @@ class SetupState:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._state: dict[str, Any] = {"stage": "searching", "servers": []}
+        self._state: dict[str, Any] = {
+            "stage": "searching", "servers": [], "searches": 0, "nothing_after_s": NOTHING_YET_S,
+        }
         self._choice: str | None = None
         self._forget = False
         self._wifi: tuple[str, str] | None = None
@@ -644,25 +609,54 @@ class WifiDesk:
         self._state.update(offline=found is not None, networks=found or [])
 
 
+def _look(
+    browse: Callable[[], list[dict[str, Any]]],
+    named: Callable[[], list[dict[str, Any]]] | None,
+) -> list[dict[str, Any]]:
+    """One search: the announcements, and (quietly, at the same time) the
+    names. Announced ones first."""
+    extra: list[dict[str, Any]] = []
+
+    def ask() -> None:
+        try:
+            extra.extend(named() if named is not None else [])
+        except Exception as exc:  # noqa: BLE001 - a resolver's trouble is not the search's
+            log.debug("setup_names_failed", error=str(exc)[:120])
+
+    worker = threading.Thread(target=ask, name="setup-names", daemon=True)
+    worker.start()
+    found = list(browse())
+    worker.join(6)
+    return found + list(extra)
+
+
 def find_server(
     state: SetupState,
     *,
     show: Callable[[str], bool],
     notify: Callable[[str], None],
     stop: Callable[[], bool],
-    browse: Callable[[], list[dict[str, str]]] = browse,
+    browse: Callable[[], list[dict[str, Any]]] = browse,
     healthy: Callable[[str], bool] = healthy,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
     rejected: set[str] | None = None,
     wifi: WifiDesk | None = None,
+    named: Callable[[], list[dict[str, Any]]] | None = None,
+    resolve: Callable[[str], str | None] | None = None,
 ) -> str | None:
     """The server this screen pairs with: the only one found, or the one
     chosen on the screen. None when stopped. A server in `rejected` (one that
-    failed to prove itself, or "Not this Homeframe") is not offered again."""
+    failed to prove itself, or "Not this Homeframe") is not offered again.
+
+    `named` adds the servers found by name (discovery.named_servers), and
+    `resolve` tells two addresses of one server apart from two servers
+    (discovery.merge_servers); `find_anywhere` is this with both.
+    """
     rejected = rejected if rejected is not None else set()
     shown = False
     started = clock()
+    searches = 0
     while not stop():
         notify("WATCHDOG=1")
         if not shown:
@@ -677,16 +671,23 @@ def find_server(
                 return chosen
             state.update(stage="choose", error=f"Homeframe did not answer at {chosen}.")
             continue
-        found = [s for s in browse() if s["url"] not in rejected and healthy(s["url"])]
+        answering = [s for s in _look(browse, named) if healthy(s["url"])]
+        found = [
+            {"name": s["name"], "url": s["url"]}
+            for s in merge_servers(answering, resolve or (lambda _host: None))
+            if s["url"] not in rejected
+        ]
+        searches += 1
         searching = state.snapshot().get("stage") == "searching"
         if len(found) == 1 and searching:
             log.info("setup_server_found", server=found[0]["url"])
             state.update(server_name=found[0]["name"])
             return found[0]["url"]
-        # Several: the person picks. None for a minute: the address box.
+        # Several: the person picks. None for a minute: the address box (the
+        # page offers it from the start; from here it is all the page shows).
         if len(found) > 1 or clock() - started >= SEARCH_ALONE_S:
             state.update(stage="choose")
-        state.update(servers=found)
+        state.update(servers=found, searches=searches)
         notify("STATUS=Looking for Homeframe on the network")
         for _ in range(BROWSE_EVERY_S):
             if stop() or state.has_choice():
@@ -697,6 +698,14 @@ def find_server(
     return None
 
 
+def find_anywhere(state: SetupState, **kwargs: Any) -> str | None:
+    """`find_server` as a screen runs it: announcements, relayed ones, and the
+    conventional names, each server once."""
+    kwargs.setdefault("named", named_servers)
+    kwargs.setdefault("resolve", resolve_ipv4)
+    return find_server(state, **kwargs)
+
+
 def adopt_from_image(
     state_dir: Path,
     *,
@@ -705,7 +714,7 @@ def adopt_from_image(
     stop: Callable[[], bool],
     adoption: Callable[..., Any],
     state: SetupState | None = None,
-    find: Callable[..., str | None] = find_server,
+    find: Callable[..., str | None] = find_anywhere,
     pin: Callable[[str, str], bool] = request_pin,
     wifi: WifiDesk | None = None,
     hint_file: Path | None = SERVER_HINT,

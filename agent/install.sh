@@ -528,7 +528,8 @@ else
 fi
 for unit in hadash-update.path hadash-update.service hadash-update-recover.service \
             hadash-os-update.timer hadash-os-update.service hadash-pin.path hadash-pin.service \
-            hadash-wifi.path hadash-wifi.service hadash-locate.path hadash-locate.service; do
+            hadash-wifi.path hadash-wifi.service hadash-locate.path hadash-locate.service \
+            hadash-timezone.path hadash-timezone.service; do
   render_unit "$SOURCE_DIR/systemd/$unit" "/etc/systemd/system/$unit"
 done
 live systemctl daemon-reload
@@ -536,7 +537,10 @@ live systemctl daemon-reload
 # (setup.py asks, hadash-helper wifi checks and writes the keyfile as root).
 # hadash-locate: the agent says where it reaches its server; root follows the
 # server to a new address only when it proves the pinned update key.
-enable_now hadash-update.path hadash-os-update.timer hadash-pin.path hadash-wifi.path hadash-locate.path
+# hadash-timezone: the server says which time zone the house is in; root sets
+# it (a screen from an image starts in UTC).
+enable_now hadash-update.path hadash-os-update.timer hadash-pin.path hadash-wifi.path hadash-locate.path \
+           hadash-timezone.path
 # At boot only: finishes an update a power cut stopped (nothing to do otherwise).
 systemctl enable hadash-update-recover.service
 

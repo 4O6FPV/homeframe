@@ -174,6 +174,17 @@ each optional on the wire, so an older endpoint keeps working unchanged:
   compositor), `rotate_ok`, `rotate_why_not` and `touch_follows`. A screen
   with no agent turns its page instead: hello's `rotation`, and a
   `{"type": "page_rotation", "transform": …}` directive to the browser.
+- **The house's time zone and the discovery relay.** `/api/agent/config` and
+  every `/api/agent/report` reply carry, for a Pi or a mini PC (never the
+  tablet app): `timezone`, the house's zone by its tz-database name
+  (`America/Chicago`), or `null` when nobody chose one, which leaves the
+  screen's own; and `discovery: {"relay": true|false}`, whether the screen
+  announces this server on its own network for new screens the server's
+  announcement does not reach (on unless switched off under Settings, System,
+  Raspberry Pi screens). The 0.6.4 agent sets its clock, the browser's and
+  (through root) the system's to `timezone`, and announces
+  `_homeframe._tcp` with `relay=1` and `url=<the server's address>` while
+  `relay` is true and the server answers it. An absent key changes nothing.
 - **The agent's `POST /api/agent/report` may carry the device's vitals**
   (#123, for the admin's Device health page): `wifi_rssi_dbm` (int dBm),
   `network` (`wifi` | `ethernet`), `temp_c` (the processor's °C) and

@@ -97,6 +97,7 @@ UNITS = _env("UNITS", "/etc/systemd/system")
 KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
 NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
 ROUTES = _env("ROUTES", "/proc/net/route")
+ZONEINFO = _env("ZONEINFO", "/usr/share/zoneinfo")
 REBOOT_REQUIRED = _env("REBOOT_REQUIRED", "/var/run/reboot-required")
 WAIT_S = int(_env("WAIT_S", "180"))
 SAFE_TRIES = int(_env("SAFE_TRIES", "180"))
@@ -127,16 +128,19 @@ _SELF_FILES = (
     ("systemd/hadash-update-recover.service", "units", "hadash-update-recover.service", 0o644),
     ("systemd/hadash-locate.path", "units", "hadash-locate.path", 0o644),
     ("systemd/hadash-locate.service", "units", "hadash-locate.service", 0o644),
+    ("systemd/hadash-timezone.path", "units", "hadash-timezone.path", 0o644),
+    ("systemd/hadash-timezone.service", "units", "hadash-timezone.service", 0o644),
 )
 
 
 #: Units a helper update installs for the first time and switches on.
-_ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path")
+_ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path")
 #: Of those, the ones that start now too (a path unit watches from the moment
 #: it starts; the recovery service runs at boot only).
-_START_WHEN_NEW = ("hadash-locate.path",)
+_START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path")
 #: Units a screen gets at boot when it has none by that name (_add_missing_units).
-_ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service")
+_ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service",
+                     "hadash-timezone.path", "hadash-timezone.service")
 
 
 def say(message: str) -> None:
@@ -437,6 +441,8 @@ MAX_ADDRESSES = 4
 #: `locate` runs at most this often, whatever the agent asks.
 LOCATE_EVERY_S = int(_env("LOCATE_EVERY_S", "120"))
 _BROWSE_SERVICES = ("_homeframe._tcp", "_hadash._tcp")
+#: A relayed announcement's `url=` TXT entry, as avahi-browse prints it.
+_RELAYED = re.compile(r'"url=(https?://[A-Za-z0-9.\-]+(?::\d{1,5})?(?:/[A-Za-z0-9._~/\-]*)?)"')
 
 
 def key_sha256(key_pem: bytes) -> str:
@@ -522,6 +528,19 @@ def browse() -> list[tuple[str, str | None]]:
             if len(parts) < 9 or parts[0] != "=" or parts[2] != "IPv4":
                 continue
             host, address, port = parts[6], parts[7], parts[8]
+            txt = ";".join(parts[9:])
+            if '"relay=' in txt or '"url=' in txt:
+                # Announced by a screen or Home Assistant on the server's
+                # behalf (agent relay.py): the server is at its `url=`, never
+                # at the announcer's own address. Like any address found here
+                # it is used only once it proves the pinned key.
+                relayed = _RELAYED.search(txt)
+                url = relayed.group(1).rstrip("/") if relayed else ""
+                if not _SERVER.match(url) or len(url) > 200:
+                    continue
+                if url not in (u for u, _ in found):
+                    found.append((url, None))
+                continue
             if not (_lan_ipv4(address) and port.isdigit() and 0 < int(port) < 65536):
                 continue
             url = f"http://{address}:{int(port)}"
@@ -1504,12 +1523,50 @@ def wifi() -> int:
         os.close(state)
 
 
+# --- time zone ---------------------------------------------------------------------------------
+
+_ZONE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9][A-Za-z0-9_+-]{0,31}){0,2}\Z")
+
+
+def timezone() -> int:
+    """Set the system's time zone to the house's (agent housezone.py).
+
+    A screen from an image starts in UTC; its server tells the agent the
+    house's zone and the agent asks here. Only a name shaped like a zone that
+    this machine has under /usr/share/zoneinfo is used, as one argument to
+    timedatectl; a screen already on it is left alone."""
+    raw = read_agent_json(RUN, "timezone-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "timezone-request"))
+    if raw is None:
+        return 0
+    zone = raw.get("zone")
+    if (not isinstance(zone, str) or not _ZONE.match(zone)
+            or not os.path.isfile(os.path.join(ZONEINFO, zone))):
+        say("time zone: refused, not a zone this screen knows")
+        return 0
+    timedatectl = _cmd("TIMEDATECTL", "timedatectl")
+    try:
+        now = subprocess.run(timedatectl + ["show", "-p", "Timezone", "--value"], capture_output=True,
+                             text=True, stdin=subprocess.DEVNULL, timeout=30, check=False).stdout.strip()
+        if now == zone:
+            return 0
+        done = subprocess.run(timedatectl + ["set-timezone", zone], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+                              check=False)
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        say("time zone: timedatectl did not run")
+        return 0
+    say(f"time zone: {zone}" if done.returncode == 0 else f"time zone: could not set {zone}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     os.umask(0o022)
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
-            "locate": locate}
+            "locate": locate, "timezone": timezone}
     if len(argv) != 2 or argv[1] not in jobs:
-        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate", file=sys.stderr)
+        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone", file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

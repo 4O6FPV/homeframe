@@ -144,6 +144,29 @@ def test_a_report_without_a_platform_is_a_pi(admin_client: AdminClient) -> None:
     assert panel["android"] is None
 
 
+def test_an_agent_on_an_x86_processor_is_a_mini_pc(admin_client: AdminClient) -> None:
+    """The Pi's agent runs a mini PC too: the processor it reports says which."""
+    token = _tablet(admin_client)
+    pc = {"model": "Example NUC", "arch": "x86_64", "gpu": "i915"}
+    _report(admin_client, token, screen_state="on", agent_version="0.6.4", hardware=pc)
+    panel = admin_client.get("/api/panels/hall").json()
+    assert panel["platform"] == "pc"
+    assert panel["android"] is None
+    # A report that leaves the hardware out does not turn it back into a Pi,
+    # and the PC is still told which way up to draw (the agent's, not the app's).
+    told = _report(admin_client, token, screen_state="on", agent_version="0.6.4")
+    assert admin_client.get("/api/panels/hall").json()["platform"] == "pc"
+    assert "rotation" in told
+
+
+def test_an_agent_on_an_arm_processor_is_a_pi(admin_client: AdminClient) -> None:
+    token = _tablet(admin_client)
+    pi = {"model": "Raspberry Pi 5 Model B Rev 1.0", "arch": "aarch64"}
+    told = _report(admin_client, token, screen_state="on", agent_version="0.6.4", hardware=pi)
+    assert admin_client.get("/api/panels/hall").json()["platform"] == "pi"
+    assert "rotation" in told
+
+
 def test_lockdown_and_the_charger_are_events_once_per_change(admin_client: AdminClient) -> None:
     token = _tablet(admin_client)
     _report(admin_client, token, **ANDROID)

@@ -30,7 +30,12 @@ reason = "An operating system image we redistribute: GPL source obligations appl
 [[exception]]
 ecosystem = "image"
 name = "Debian 13 netinst installer"
-reason = "An operating system image we redistribute: GPL source obligations apply (docs/LICENSING.md, H2). Not released yet; the ISO release must ship the source offer first."
+reason = "An operating system image we redistribute (the mini PC text installer): GPL source obligations apply (docs/LICENSING.md, H2). Met by the release's package list (pc-amd64-text-packages.txt) and the written offer and source pointers in docs/SOURCE-OFFER.md."
+
+[[exception]]
+ecosystem = "image"
+name = "Debian 13 system on the mini PC setup stick"
+reason = "An operating system image we redistribute (the mini PC image, and the system it installs): GPL source obligations apply (docs/LICENSING.md, H2). Met by the release's package list (pc-amd64-packages.txt, every package and version, from one pinned day of Debian's archive) and the written offer and source pointers in docs/SOURCE-OFFER.md. Debian's non-free-firmware packages and processor microcode are redistributed unmodified under their own licences, with each package's copyright file kept in the image."
 
 [[exception]]
 ecosystem = "image"

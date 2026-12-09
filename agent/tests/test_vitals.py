@@ -78,6 +78,64 @@ def test_a_nonsense_temperature_is_not_said(tmp_path) -> None:
     assert vitals.temp_c(tmp_path) is None
 
 
+def hwmon(root: Path, n: int, name: str, temps: dict[int, tuple[str | None, str]]) -> None:
+    """A fake /sys/class/hwmon/hwmonN: its name, and tempK_input (and _label)."""
+    put(root, f"sys/class/hwmon/hwmon{n}/name", f"{name}\n")
+    for k, (label, milli) in temps.items():
+        put(root, f"sys/class/hwmon/hwmon{n}/temp{k}_input", f"{milli}\n")
+        if label is not None:
+            put(root, f"sys/class/hwmon/hwmon{n}/temp{k}_label", f"{label}\n")
+
+
+def test_an_amd_pc_reads_k10temp(tmp_path) -> None:
+    # No thermal zone at all (a Ryzen mini PC), an NVMe and a Wi-Fi sensor beside it.
+    hwmon(tmp_path, 0, "nvme", {1: ("Composite", "38850")})
+    hwmon(tmp_path, 1, "k10temp", {1: ("Tctl", "47375")})
+    hwmon(tmp_path, 2, "iwlwifi_1", {1: (None, "41000")})
+    assert vitals.temp_c(tmp_path) == 47.4
+    assert vitals.report(tmp_path)["temp_c"] == 47.4
+
+
+def test_k10temp_prefers_the_die_over_the_control_reading(tmp_path) -> None:
+    hwmon(tmp_path, 0, "k10temp", {1: ("Tctl", "72000"), 2: ("Tdie", "52000")})
+    assert vitals.temp_c(tmp_path) == 52.0
+
+
+def test_an_intel_pc_reads_the_package_or_its_hottest_core(tmp_path) -> None:
+    put(tmp_path, "sys/class/thermal/thermal_zone0/type", "acpitz\n")
+    put(tmp_path, "sys/class/thermal/thermal_zone0/temp", "27800\n")
+    hwmon(tmp_path, 0, "acpitz", {1: (None, "27800")})
+    cores = {1: ("Package id 0", "55000"), 2: ("Core 0", "53000"), 3: ("Core 1", "56000")}
+    hwmon(tmp_path, 1, "coretemp", cores)
+    assert vitals.temp_c(tmp_path) == 55.0
+    (tmp_path / "sys/class/hwmon/hwmon1/temp1_input").unlink()
+    assert vitals.temp_c(tmp_path) == 56.0
+
+
+def test_a_pc_without_a_processor_sensor_reads_its_package_zone(tmp_path) -> None:
+    put(tmp_path, "sys/class/thermal/thermal_zone0/type", "acpitz\n")
+    put(tmp_path, "sys/class/thermal/thermal_zone0/temp", "27800\n")
+    put(tmp_path, "sys/class/thermal/thermal_zone2/type", "x86_pkg_temp\n")
+    put(tmp_path, "sys/class/thermal/thermal_zone2/temp", "61000\n")
+    assert vitals.temp_c(tmp_path) == 61.0
+    put(tmp_path, "sys/class/thermal/thermal_zone2/temp", "garbage")
+    assert vitals.temp_c(tmp_path) == 27.8
+
+
+def test_a_pi_still_reads_its_thermal_zone(tmp_path) -> None:
+    # A Pi's hwmon has cpu_thermal and its power chip, never a PC's sensor.
+    put(tmp_path, "sys/class/thermal/thermal_zone0/type", "cpu-thermal\n")
+    put(tmp_path, "sys/class/thermal/thermal_zone0/temp", "52615\n")
+    hwmon(tmp_path, 0, "cpu_thermal", {1: (None, "99000")})
+    hwmon(tmp_path, 1, "rpi_volt", {})
+    assert vitals.temp_c(tmp_path) == 52.6
+
+
+def test_a_nonsense_pc_reading_is_not_said(tmp_path) -> None:
+    hwmon(tmp_path, 0, "k10temp", {1: ("Tctl", "255000")})
+    assert vitals.temp_c(tmp_path) is None
+
+
 def test_uptime_is_whole_seconds(tmp_path) -> None:
     put(tmp_path, "proc/uptime", "86412.37 340021.10\n")
     assert vitals.uptime_s(tmp_path) == 86412

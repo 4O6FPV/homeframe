@@ -5,7 +5,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { DeviceTiers, imagerLink, imageUrl, RELEASES } from './DeviceImage';
+import { DeviceTiers, IMAGE_FILES, imagerLink, imageUrl, RELEASES } from './DeviceImage';
 
 describe('what each device can do', () => {
   it('covers the Pis and mini PCs, each with its tier', () => {
@@ -37,6 +37,7 @@ describe('what each device can do', () => {
 describe('the image for this server', () => {
   it('is the release tagged with the server\'s version', () => {
     expect(imageUrl('0.4.0', 'homeframe-pc-amd64.iso')).toBe(`${RELEASES}/download/v0.4.0/homeframe-pc-amd64.iso`);
+    expect(imageUrl('0.4.0', IMAGE_FILES.pcText)).toBe(`${RELEASES}/download/v0.4.0/homeframe-pc-amd64-text.iso`);
     expect(imageUrl('v0.4.0', 'x.iso')).toBe(`${RELEASES}/download/v0.4.0/x.iso`);
   });
 

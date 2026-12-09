@@ -9,6 +9,7 @@ import base64
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -616,3 +617,147 @@ def test_a_server_named_at_install_is_tried_first_and_still_needs_the_setup_key(
 def test_the_real_route_source_on_loopback(monkeypatch) -> None:
     monkeypatch.undo()
     assert setup.route_source("http://127.0.0.1:8080") == "127.0.0.1"
+
+
+# --- found across networks: relayed, by name, and the page's states ------------------
+
+
+def test_a_relayed_server_is_found_and_still_only_a_candidate(tmp_path) -> None:
+    """The one server heard, through a screen on this network: used like one
+    heard directly, and kept only with the setup key (the rogue test above is
+    the other half: a relayed rogue is the same rogue)."""
+    relayed = (
+        '=;wlan0;IPv4;Homeframe\\032via\\032kitchen;_homeframe._tcp;local;kitchen.local;198.51.100.7;8080;'
+        '"relay=1" "url=http://192.0.2.7:8080" "name=Homeframe"\n'
+    )
+    state = setup.SetupState()
+    asked: list[str] = []
+    server, _shown = _find(
+        state, browses=[setup.parse_servers(relayed)],
+        healthy=lambda url: asked.append(url) or True,
+    )
+    assert server == "http://192.0.2.7:8080"
+    assert asked == ["http://192.0.2.7:8080"], "the health check is the server's, never the relay's"
+
+
+def test_a_relayed_server_that_does_not_answer_is_not_offered() -> None:
+    state = setup.SetupState()
+    relayed = [{"name": "Homeframe", "url": "http://192.0.2.7:8080", "relay": True}]
+
+    def browse():
+        if state.snapshot()["searches"] >= 1:
+            state.choose("http://192.0.2.8:8080")
+        return relayed
+
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False, browse=browse,
+        healthy=lambda url: url.endswith(".8:8080"), sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://192.0.2.8:8080"
+    assert state.snapshot()["servers"] == []
+
+
+def test_one_server_seen_directly_relayed_and_by_name_is_taken_without_asking() -> None:
+    state = setup.SetupState()
+    table = {"homeframe.lan": "192.0.2.7"}
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False,
+        browse=lambda: [
+            {"name": "Homeframe", "url": "http://homeframe.lan:8080", "relay": True},
+            {"name": "Homeframe on hub", "url": "http://192.0.2.7:8080"},
+        ],
+        named=lambda: [{"name": "homeframe.lan", "url": "http://homeframe.lan:8080", "named": True}],
+        resolve=table.get, healthy=lambda u: True, sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://192.0.2.7:8080"
+    assert state.snapshot()["stage"] == "searching", "one server: nobody was asked to choose"
+
+
+def test_a_server_found_only_by_name_is_used() -> None:
+    state = setup.SetupState()
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False, browse=list,
+        named=lambda: [{"name": "homeframe.lan", "url": "http://homeframe.lan:8080", "named": True}],
+        healthy=lambda u: True, sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://homeframe.lan:8080"
+    assert state.snapshot()["server_name"] == "homeframe.lan"
+
+
+def test_a_resolver_in_trouble_does_not_stop_the_search() -> None:
+    def named():
+        raise OSError("no resolver")
+
+    state = setup.SetupState()
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False,
+        browse=lambda: [{"name": "hub", "url": "http://192.0.2.7:8080"}], named=named,
+        healthy=lambda u: True, sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://192.0.2.7:8080"
+
+
+def test_a_rejected_server_does_not_come_back_under_its_other_name() -> None:
+    state = setup.SetupState()
+    table = {"homeframe.lan": "192.0.2.7"}
+    calls = {"n": 0}
+
+    def browse():
+        calls["n"] += 1
+        if calls["n"] == 2:
+            state.choose("http://192.0.2.9:8080")
+        return [{"name": "hub", "url": "http://192.0.2.7:8080"},
+                {"name": "Homeframe", "url": "http://homeframe.lan:8080", "relay": True}]
+
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False, browse=browse,
+        resolve=table.get, healthy=lambda u: True, sleep=lambda _s: None, clock=lambda: 0,
+        rejected={"http://192.0.2.7:8080"},
+    )
+    assert server == "http://192.0.2.9:8080"
+    assert calls["n"] == 2 and state.snapshot()["servers"] == []
+
+
+def test_the_page_is_told_how_the_search_goes_and_a_typed_address_wins_at_once() -> None:
+    """The page's states: searching with nothing found yet (the page says so
+    after `nothing_after_s`, once a search has finished), and an address typed
+    behind "Type the address instead" while the stage is still searching."""
+    state = setup.SetupState()
+    first = state.snapshot()
+    assert first["stage"] == "searching" and first["searches"] == 0
+    assert first["nothing_after_s"] == setup.NOTHING_YET_S == 10
+    seen: list[dict] = []
+
+    def browse():
+        seen.append(state.snapshot())
+        if len(seen) == 3:
+            state.choose("http://192.0.2.20:8080")  # typed while it was still looking
+        return []
+
+    server = setup.find_server(
+        state, show=lambda u: True, notify=lambda _m: None, stop=lambda: False, browse=browse,
+        healthy=lambda u: True, sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://192.0.2.20:8080"
+    assert [s["searches"] for s in seen] == [0, 1, 2]
+    assert all(s["stage"] == "searching" for s in seen), "the address box does not need the minute"
+
+
+def test_typing_does_not_stop_the_search_from_winning() -> None:
+    """"Type the address instead" is the page's own view: the stage stays
+    `searching`, so the one server found is still taken by itself."""
+    state = setup.SetupState()
+    server, _shown = _find(state, browses=[[], [], [{"name": "hub", "url": "http://192.0.2.7:8080"}]])
+    assert server == "http://192.0.2.7:8080"
+
+
+def test_the_setup_page_offers_the_address_from_the_first_moment() -> None:
+    page = (Path(setup.__file__).with_name("setup.html")).read_text()
+    searching = page.split('<section id="searching"', 1)[1].split("</section>", 1)[0]
+    assert 'id="typeIt"' in searching and "Type the address instead" in searching
+    assert 'class="progress"' in searching and "this can take a few seconds" in searching
+    assert "Nothing found yet. If your Homeframe is on another part of your network, type its address" in page
+    assert "192.0.2.20:8080" in page
+    assert "prefers-reduced-motion" in page
+    # Nothing is loaded from anywhere: the page is the agent's own, whole.
+    assert "src=" not in page and "@import" not in page and "url(" not in page

@@ -1,0 +1,5 @@
+Package: homeframe-resolv
+Status: install ok unpacked
+Version: 1
+Installer-Menu-Item: 1850
+Description: Keep the network's name servers (Homeframe)

@@ -203,6 +203,42 @@ answer then has `"update_key"`, `"pin_tag"` = HMAC(d, "pin\0" raw-key url) and
 in place of the plain token. The screen keeps the adoption and pins the key
 only when both check out.
 
+**How that screen finds the server, and why none of it is trusted.** It
+listens for the server's `_homeframe._tcp` announcement; for a *relayed* one,
+made on its own network by a screen that is already adopted (agent `relay.py`)
+or by Home Assistant (the integration's `relay.py`), which carries `relay=1`
+and the server's address in `url=`; it asks DNS for `homeframe`,
+`homeframe.<search domain>` and `homeframe.local`; and it takes a typed
+address ("Type the address instead", there from the first moment). Relays are
+on by default (Settings → System → Raspberry Pi screens → **Help new screens
+find Homeframe**).
+
+Every one of these yields a *candidate address* and nothing else. mDNS has no
+authentication, so anybody on the network could always announce a server;
+a relayed announcement gives them no more than that, and skips no check:
+
+- only an `http`/`https` URL with a plain host, an optional port and path is
+  read from `url=` (no credentials, query or fragment; never this machine's
+  own loopback or link-local address, never a number dressed as a name), and
+  a relay record without one is dropped rather than read as the announcer's
+  own address;
+- each candidate must answer `/healthz` before it is offered or used;
+- the screen then starts the setup-key exchange above with it. A false
+  server can show a code, and can even "adopt" the screen in its own admin,
+  but it was never told the setup key on the screen, so it cannot make
+  `pin_tag` or `sealed`: the screen keeps nothing it sent, forgets it, does
+  not pick it again, and asks. **Not this Homeframe** on the screen does the
+  same by hand;
+- a relaying screen announces only the server it is adopted by and has just
+  talked to with its own key, never something it heard announced, so relays
+  do not chain; it stops when its server stops answering or its pairing is
+  revoked.
+
+An adopted screen whose server moved follows the same candidates, and there
+the discovery secret decides (`GET /api/agent/identity`, a proof bound to the
+address dialed); root's update helper asks for a signature by the pinned
+update key. Neither takes a relay's word either.
+
 The tablet app and the TV app speak it on their first screen: a TV or tablet
 nobody has set up looks for the server on the network (`_homeframe._tcp`, then
 `_hadash._tcp`), or takes a typed address, and shows a code (`kind: "tablet"`

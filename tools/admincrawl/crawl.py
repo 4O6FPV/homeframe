@@ -166,7 +166,9 @@ CHECKS_JS = r"""
       if (re.test(said) && !(rule === 'glossary-kiosk' && /fully kiosk/i.test(t))) out.push([rule, short]);
     }
     for (const [re, rule] of internals) if (re.test(t)) out.push([rule, short]);
-    if (el.closest('code, .hda-id') && /^[a-z0-9][a-z0-9_.:-]{2,}$/.test(t)) out.push(['raw-id', short]);
+    // An id shown raw. Not the server's own address where the page tells the
+    // person to type it on a new screen (ServerAddress.tsx): that is the content.
+    if (el.closest('code, .hda-id') && !el.closest('[data-server-address]') && /^[a-z0-9][a-z0-9_.:-]{2,}$/.test(t)) out.push(['raw-id', short]);
   }
   // Placeholders that look like data.
   document.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((el) => {

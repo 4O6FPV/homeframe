@@ -11,6 +11,10 @@
  * A Pi set up before updates existed cannot update from here: its row asks
  * for a reinstall instead of offering a button that would do nothing.
  *
+ * Finding Homeframe: adopted screens announce the server on their own network
+ * (agent relay.py), for a new screen on a network the server's own
+ * announcement does not reach. On by default; one switch for the house.
+ *
  * Test builds: "Allow test builds" (on for an hour) puts "Send a test build"
  * on each screen's Device tab. The screen installs it the same way as an
  * update, and the next normal update puts the release back.
@@ -145,6 +149,7 @@ export function ScreenSoftware() {
       ) : null}
       <Status status={status} />
       {data ? <OsSchedule policy={data.os} onSaved={load} /> : null}
+      {data?.relay ? <Relay enabled={data.relay.enabled} onSaved={load} /> : null}
       {data ? <TestBuilds until={data.test_builds_until ?? null} onSaved={load} /> : null}
     </Section>
   );
@@ -228,6 +233,30 @@ function OsSchedule({ policy, onSaved }: { policy: OsUpdatePolicy; onSaved: () =
   );
 }
 
+/** New screens on another network find Homeframe through the ones already set up. */
+function Relay({ enabled, onSaved }: { enabled: boolean; onSaved: () => void }) {
+  const { status, run } = useAction();
+  const save = (next: boolean) => run(t('admin.updates.relay.saving'), async () => {
+    const saved = await api.setScreenRelay(next);
+    onSaved();
+    return t(saved.enabled ? 'admin.updates.relay.savedOn' : 'admin.updates.relay.savedOff');
+  });
+  return (
+    <div className="hda-stack" data-screen-relay="">
+      <h3 className="hda-h3 m-0">{t('admin.updates.relay.title')}</h3>
+      <label className="hda-row items-center gap-xs">
+        <Switch checked={enabled} label={t('admin.updates.relay.switch')} onChange={(next) => void save(next)} />
+        <span>{t('admin.updates.relay.switch')}</span>
+      </label>
+      <p className="hda-dim hda-small m-0">
+        {t('admin.updates.relay.hint')}{' '}
+        <HelpLink article="network-discovery">{t('admin.updates.relay.help')}</HelpLink>
+      </p>
+      <Status status={status} />
+    </div>
+  );
+}
+
 /** For whoever works on Homeframe itself: try the update path on one screen. */
 function TestBuilds({ until, onSaved }: { until: string | null; onSaved: () => void }) {
   const { status, run } = useAction();
@@ -266,7 +295,7 @@ export function ScreenSoftwareLine({ panelId }: { panelId: string }) {
       <dl className="hda-facts">
         <dt>Screen software</dt>
         <dd><span className="tabular-nums">{row.version ?? '–'}</span> <StatusWord tone={state.tone}>{state.text}</StatusWord></dd>
-        {row.support ? <><dt>This Pi</dt><dd>{row.support.sentence}</dd></> : null}
+        {row.support ? <><dt>This device</dt><dd>{row.support.sentence}</dd></> : null}
         <dt>System updates</dt><dd>{osWaiting(row.os_updates)}</dd>
       </dl>
       {canUpdate(row, data.shipped) ? (

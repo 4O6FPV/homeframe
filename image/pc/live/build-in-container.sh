@@ -29,13 +29,17 @@ else
 fi
 PACKAGES="$(sed -e 's/#.*//' -e '/^[[:space:]]*$/d' /src/live/packages.txt | tr '\n' ',' | sed 's/,$//')"
 [[ "$HF_TEST" == 1 ]] && PACKAGES="$PACKAGES,hostapd,dnsmasq-base"
-KEY="$(printf '%s\n%s\n%s\n' "$PACKAGES" "${MIRRORS[*]}" "$(date -u +%G-%V)" | sha256sum | cut -c1-16)"
+# A pinned day never changes; today's archive is good for the week.
+WHEN="$HF_SNAPSHOT"; [[ -n "$WHEN" ]] || WHEN="$(date -u +%G-%V)"
+KEY="$(printf '%s\n%s\n%s\n' "$PACKAGES" "${MIRRORS[*]}" "$WHEN" | sha256sum | cut -c1-16)"
 BASE="/cache/base-$KEY.tar"
 
 # --- 1. base -------------------------------------------------------------------
 if [[ ! -s "$BASE" ]]; then
   echo "==> base system (mmdebstrap; cached as $BASE)"
-  rm -rf /cache/base-*
+  # Another list's base (a TEST build's, last month's) goes once it is old.
+  rm -f /cache/base-*.tmp
+  find /cache -maxdepth 1 -name 'base-*.tar' -mtime +14 -delete
   mmdebstrap --format=tar --variant=important --architectures=amd64 --include="$PACKAGES" \
     --aptopt='Acquire::ForceIPv4 "true"' --aptopt='APT::Install-Recommends "false"' \
     --dpkgopt='path-exclude=/usr/share/man/*' \
@@ -87,7 +91,11 @@ deb http://deb.debian.org/debian/ $SUITE main non-free-firmware
 deb http://security.debian.org/debian-security $SUITE-security main non-free-firmware
 deb http://deb.debian.org/debian/ $SUITE-updates main non-free-firmware
 EOF
-[[ -z "$HF_SNAPSHOT" ]] || printf '%s\n' "${MIRRORS[@]}" > "$R/etc/apt/sources.list.d/build-snapshot.list"
+# A pinned build installs from the pinned day only, then gets the archive back.
+if [[ -n "$HF_SNAPSHOT" ]]; then
+  mv "$R/etc/apt/sources.list" "$W/sources.list"
+  printf '%s\n' "${MIRRORS[@]}" > "$R/etc/apt/sources.list"
+fi
 
 echo "==> system: Homeframe's layer (agent/install.sh --image --pair)"
 mkdir -p "$R/tmp/homeframe"
@@ -95,7 +103,9 @@ tar -xf /src/agent.tar -C "$R/tmp/homeframe"
 rm -rf "$R/tmp/homeframe/agent/tests" "$R/tmp/homeframe/agent/update-key.pem"
 in_root bash /tmp/homeframe/agent/install.sh --image --pair > /out/build-live-install.log 2>&1 || {
   tail -30 /out/build-live-install.log >&2; exit 1; }
-rm -rf "$R/tmp/homeframe" "$R/etc/apt/sources.list.d/build-snapshot.list"
+rm -rf "$R/tmp/homeframe"
+[[ -z "$HF_SNAPSHOT" ]] || mv "$W/sources.list" "$R/etc/apt/sources.list"
+grep -q snapshot "$R"/etc/apt/sources.list "$R"/etc/apt/sources.list.d/* 2>/dev/null && { echo "the build's snapshot is in the system's apt sources"; exit 1; }
 
 echo "==> system: boot settings, splash"
 # The start menu's theme (image/brand/boot/grub), built once: for the stick's

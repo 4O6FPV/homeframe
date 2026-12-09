@@ -1,9 +1,10 @@
 # The mini PC setup stick
 
-`image/pc/build-live.sh` builds `homeframe-pc-amd64-setup.iso`: a USB stick
-that starts a PC straight into Homeframe's own setup screens and installs
-from itself, with no network. It sits beside the Debian-installer image
-(`image/pc/build.sh`, `homeframe-pc-amd64.iso`) until it replaces it.
+`image/pc/build-live.sh` builds `homeframe-pc-amd64.iso`, the mini PC image of
+every release: a USB stick that starts a PC straight into Homeframe's own
+setup screens and installs from itself, with no network. The
+Debian-installer image (`image/pc/build.sh`, `homeframe-pc-amd64-text.iso`)
+is published beside it as the fallback for a PC this one cannot start.
 
 ## How it is put together
 
@@ -83,11 +84,35 @@ still ends the splash; and the
 installed system's GRUB keeps a hidden one-second window (Esc opens the menu)
 rather than none.
 
+## The same packages every time
+
+A build takes every package from one day of Debian's archive:
+snapshot.debian.org at the time in `snapshot` (this folder), which also says
+how to move it. The release workflow builds with that day, and so does a
+build by hand, so the ISO tried in the VM and the one published carry the
+same system. While the agent's installer runs inside the new system, apt sees
+only that day; the system that ships has Debian's ordinary archive in its
+`sources.list` and takes security updates from there. `HF_SNAPSHOT=<time>`
+builds from another day, and `HF_SNAPSHOT=none` from today's archive.
+
+What is not pinned: the `debian:trixie` container the build runs in and the
+tools it installs there (mmdebstrap, squashfs-tools, xorriso). Two builds of
+one commit hold the same files but are not the same bytes.
+
+A build needs Docker, about 8 GB of disk at its fullest (the base archive in
+the `homeframe-live-cache` volume, the system unpacked, its squashfs and the
+ISO) and, on three cores, about 12 minutes the first time: five for the
+packages from the snapshot service, the rest mostly the squashfs compression.
+With the base cached it is about 7 minutes.
+
 ## Test builds and the VM
 
-`HF_TEST=1 NAME=homeframe-pc-amd64-setup-TEST.iso image/pc/build-live.sh`
+`HF_TEST=1 NAME=homeframe-pc-amd64-TEST.iso image/pc/build-live.sh`
 adds a root shell on the serial port, hostapd and `test-wifi.sh` (two
 simulated radios, `mac80211_hwsim`: an access point and the PC's "Wi-Fi
 card"). `image/pc/test-vm-live.sh` starts the stick in QEMU with no network,
-takes screenshots, clicks and types. A TEST build must never be published;
-the build refuses a TEST build without TEST in its name.
+takes screenshots, clicks and types; it drives a release build too (all but
+`sh`), which is how the ISO of a release is tried before it is tagged
+(docs/RELEASING.md). A TEST build must never be published; the build refuses
+a TEST build without TEST in its name, and the release workflow refuses an
+image with a TEST build's packages.

@@ -1,0 +1,13 @@
+# The day of Debian's archive the setup stick is built from: every package on
+# it, at the version snapshot.debian.org held at this time (UTC). The same
+# commit then builds the same system, on any day.
+#
+# To move it (before a release, to take in Debian's security updates):
+#   1. put a newer time here, as YYYYMMDDTHHMMSSZ (any past time works: the
+#      snapshot service answers with the archive as it was then);
+#   2. build (image/pc/build-live.sh) and start the ISO in the VM
+#      (image/pc/test-vm-live.sh): menu, setup, install, pairing code;
+#   3. commit this file with the build's pc-amd64-packages.txt in hand: the
+#      versions that changed are the review.
+# HF_SNAPSHOT=none builds from today's archive instead (never for a release).
+20261207T000000Z

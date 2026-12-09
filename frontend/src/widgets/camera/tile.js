@@ -8,6 +8,7 @@
 import { onDetailChange } from '../../detail/screen.js';
 import { el } from '../../core/dom.js';
 import { ICONS } from '../../core/icons.js';
+import { decodeWithin } from '../../core/picture-bg.js';
 import { createTile } from '../base.js';
 import { installExpand, wireTap } from './expand.js';
 import { frameFit } from './fit.js';
@@ -178,6 +179,16 @@ export function renderCamera(ctx) {
     const warmPoster = hosted || framesBucket(live().frigate)?.get(cameraName);
     if (warmPoster) {
       still.src = warmPoster;
+      // Drawn whole or not at all (UI-STANDARDS MOT-9): a held frame is an
+      // object URL, which the browser reads asynchronously. On a busy device
+      // it was not there for the tile's first frames and popped in (uiqa
+      // crawl IMG-POP on a camera switched to from another camera's sheet,
+      // only under host load, 2026-12-08). Clear until this element has it.
+      if (!(still.complete && still.naturalWidth > 0) && typeof still.decode === 'function') {
+        still.classList.add('hd-decoding');
+        const shown = () => still.classList.remove('hd-decoding');
+        decodeWithin(still).then(shown, shown);
+      }
       if (hosted) state.lastStillAt = Date.now();
       showStill();
     }

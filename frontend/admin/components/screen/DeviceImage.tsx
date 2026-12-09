@@ -18,10 +18,14 @@ import { Button, Table } from '../ui/ad';
 
 export const RELEASES = 'https://github.com/homeframe/homeframe/releases';
 
-/** The files a release carries (image/pi, image/pc). */
+/**
+ * The files a release carries (image/pi, image/pc). The mini PC's image is
+ * the setup stick; `pcText` is its fallback, Debian's installer in text.
+ */
 export const IMAGE_FILES = {
   pi: 'homeframe-pi-arm64.img.xz',
   pc: 'homeframe-pc-amd64.iso',
+  pcText: 'homeframe-pc-amd64-text.iso',
 } as const;
 
 /**

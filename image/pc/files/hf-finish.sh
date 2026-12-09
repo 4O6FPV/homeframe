@@ -4,20 +4,23 @@
 # installer has copied its logs (94save-logs), before /target is unmounted.
 #
 # 1. The network is NetworkManager's, for every interface, as on Raspberry Pi
-#    OS: the installer's Wi-Fi (if it used one) becomes one root-only keyfile,
-#    /etc/network/interfaces keeps only loopback. Wired: NetworkManager's
-#    default (DHCP).
-# 2. The Wi-Fi passphrase leaves no other copy on the disk: it is emptied in
+#    OS: the Wi-Fi the installer joined (hf-net.sh, if it used one) becomes
+#    one root-only keyfile, /etc/network/interfaces keeps only loopback.
+#    Wired: NetworkManager's default (DHCP).
+# 2. The Wi-Fi password leaves no other copy on the disk: it is emptied in
 #    the copied debconf database and redacted from every copied log.
-# The passphrase is never printed, and travels only in HF_SECRET.
+# The password is never printed, and travels only in HF_SECRET.
 . /usr/share/debconf/confmodule
 . /hf/hf-lib.sh
 export LC_ALL=C
 T=/target
 [ -d "$T/etc" ] || exit 0
 
-db_get netcfg/wireless_essid; essid=$RET
-db_get netcfg/wireless_wpa; HF_SECRET=$RET; export HF_SECRET
+# The name in its escaped form (hf-lib.sh), and open, psk or sae.
+db_get homeframe/wifi_ssid || RET=""; essid=$RET
+db_get homeframe/wifi_sec || RET=""; sec=$RET
+db_get homeframe/wifi_pass || RET=""; HF_SECRET=$RET; export HF_SECRET
+[ "$sec" = open ] && HF_SECRET=""
 
 nm=$T/etc/NetworkManager/system-connections
 if [ -x "$T/usr/sbin/NetworkManager" ]; then
@@ -28,7 +31,7 @@ if [ -x "$T/usr/sbin/NetworkManager" ]; then
     grep -q '^type=wifi' "$f" 2>/dev/null && rm -f "$f"
   done
   if [ -n "$essid" ]; then
-    hf_nm_wifi "$nm/homeframe-wifi.nmconnection" "$essid"
+    hf_nm_wifi "$nm/homeframe-wifi.nmconnection" "$essid" "$sec"
     logger -t homeframe "Wi-Fi kept for NetworkManager (homeframe-wifi)"
   fi
   hf_loopback_only "$T/etc/network/interfaces"
@@ -37,10 +40,13 @@ else
 fi
 
 if [ -n "$HF_SECRET" ]; then
-  hf_blank_question "$T/var/log/installer/cdebconf/questions.dat" netcfg/wireless_wpa
+  db_set homeframe/wifi_pass "" || true
+  for f in questions.dat passwords.dat; do
+    hf_blank_question "$T/var/log/installer/cdebconf/$f" homeframe/wifi_pass
+  done
   find "$T/var/log/installer" "$T/var/log/homeframe-install.log" "$T/var/cache/debconf" -type f 2>/dev/null |
     while read -r f; do hf_redact "$f"; done
-  logger -t homeframe "Wi-Fi passphrase removed from the installer's logs"
+  logger -t homeframe "Wi-Fi password removed from the installer's logs"
 fi
 unset HF_SECRET
 exit 0

@@ -13,6 +13,22 @@ import { NO_PICTURE_FAILURES, NO_PICTURE_MS, SNAPSHOT_INTERVAL_MS } from './timi
 /** The longest a first still stays clear waiting for its own decode. */
 const FIRST_DECODE_MS = 2000;
 
+/** The longest it then stays clear waiting to have loaded at all. */
+const FIRST_LOAD_MS = 15000;
+
+/** Settles when `img` has loaded or failed, or after `ms`. */
+const loadedWithin = (img, ms) => new Promise((resolve) => {
+  const done = () => {
+    clearTimeout(timer);
+    img.removeEventListener('load', done);
+    img.removeEventListener('error', done);
+    resolve();
+  };
+  const timer = setTimeout(done, ms);
+  img.addEventListener('load', done);
+  img.addEventListener('error', done);
+});
+
 export function installPicture(t) {
   const { root, state, live, still, badge } = t;
 
@@ -88,7 +104,10 @@ export function installPicture(t) {
       try {
         await decodeWithin(still, FIRST_DECODE_MS);
       } catch {
-        // Undecodable or slow: shown anyway, as it was.
+        // Slow (a loaded device): still clear until it has at least loaded,
+        // so it is never drawn half arrived; the poster stays the picture.
+        // Undecodable or gone: shown anyway, as it was.
+        if (!still.complete && still.getAttribute('src') === url) await loadedWithin(still, FIRST_LOAD_MS);
       }
       still.classList.remove('hd-decoding');
       return;

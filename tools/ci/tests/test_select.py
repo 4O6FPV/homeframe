@@ -57,6 +57,30 @@ class ActionlintTests(unittest.TestCase):
         self.assertRegex(workflow, r"rhysd/actionlint:\d+\.\d+\.\d+")
 
 
+class ImageTests(unittest.TestCase):
+    """image/ and the workflow that builds it run `pytest image/tests`."""
+
+    def test_the_setup_stick_its_brand_kit_and_the_workflow_run_the_image_tests(self) -> None:
+        for path in ("image/pc/live/build-in-container.sh", "image/pc/live/snapshot",
+                     "image/pc/build.sh", "image/brand/boot/grub/select-1x/select_c.png",
+                     "image/brand/setup-ui/strings.en.json", ".github/workflows/images.yml"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["image_mode"], "full")
+                self.assertIn("image: pytest image/tests (1 changed file(s))", data["why"])
+
+    def test_other_changes_do_not(self) -> None:
+        for path in ("image/pc/live/README.md", "docs/help/mini-pc.md"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["image_mode"], "none")
+
+    def test_ci_sh_runs_the_step(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn(
+            '[ "${CI_IMAGE_MODE:-none}" != none ] && step image-tests pytest_in image tests', script
+        )
+
+
 class TranslationCoverageTests(unittest.TestCase):
     def test_catalogs_and_their_sources_run_it(self) -> None:
         for path in ("frontend/src/i18n/ar/screens.json", "frontend/src/i18n/en/admin/health.json",

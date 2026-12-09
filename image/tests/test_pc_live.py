@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.machinery
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -340,6 +341,32 @@ def test_a_test_build_cannot_be_named_like_a_release() -> None:
     env.pop("HF_TEST", None)
     done = subprocess.run(["bash", str(ROOT / "image/pc/build-live.sh")], env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 2
+
+
+def test_a_release_is_built_from_a_pinned_day_of_debians_archive() -> None:
+    """The same commit builds the same packages: snapshot.debian.org at the
+    time in image/pc/live/snapshot, unless a build says otherwise."""
+    lines = [line.split("#")[0].strip() for line in (LIVE / "snapshot").read_text().splitlines()]
+    pinned = [line for line in lines if line]
+    assert len(pinned) == 1 and re.fullmatch(r"20\d{6}T\d{6}Z", pinned[0]), pinned
+    start = (ROOT / "image/pc/build-live.sh").read_text()
+    assert "image/pc/live/snapshot" in start and '-e HF_SNAPSHOT="$HF_SNAPSHOT"' in start
+    build = (LIVE / "build-in-container.sh").read_text()
+    assert "snapshot.debian.org/archive/debian/$HF_SNAPSHOT" in build
+    assert "snapshot.debian.org/archive/debian-security/$HF_SNAPSHOT" in build
+    # The agent's own install step sees only that day, and the system that
+    # ships keeps Debian's archive, never the build's snapshot.
+    pin = build.index('printf \'%s\\n\' "${MIRRORS[@]}" > "$R/etc/apt/sources.list"')
+    back = build.index('mv "$W/sources.list" "$R/etc/apt/sources.list"')
+    assert pin < build.index("install.sh --image --pair >") < back
+    assert "the build's snapshot is in the system's apt sources" in build
+    # A time that is not one is refused before anything is built.
+    env = dict(os.environ, HF_SNAPSHOT="yesterday")
+    env.pop("HF_TEST", None)
+    env.pop("NAME", None)
+    script = str(ROOT / "image/pc/build-live.sh")
+    done = subprocess.run(["bash", script], env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 2 and "HF_SNAPSHOT" in done.stderr
 
 
 def test_the_image_carries_firmware_and_lists_its_packages() -> None:
