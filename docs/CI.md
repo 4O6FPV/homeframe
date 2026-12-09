@@ -2,23 +2,45 @@
 
 The full suites take a long time (the backend alone is minutes, vitest and
 Gradle more), and the build host is often also the house's own server. So a change
-runs **the tests it touches**, and the full suites run **once a night** when the
+runs **the tests it touches**, and the full suites run **once a week** when the
 host is quiet.
+
+## What to run when
+
+| When | Run | Where | How long |
+|---|---|---|---|
+| before every `ci.sh`, and after every fix | `scripts/ci.sh --lint --base shore-up` | here, no runner | 10 to 20 s |
+| on a branch, as often as you like | `scripts/ci.sh --fast --base shore-up` | the runner | minutes (264 s measured, below) |
+| one failing crawl job | `scripts/ci.sh --crawl-only board@variant` | the runner | minutes |
+| the merged batch, before a deploy | `scripts/ci.sh` (the deploy gate) | the runner, lane 1 | about 40 min |
+| weekly, and before a publish | `scripts/ci.sh --full` | the runner | hours |
+
+`--lint` first: on 2026-12-08 the branch runs went red three and four times
+each on a British spelling, a ruff line and an import order, and each cost a
+whole run of 20 minutes and more to find out. `--fast` tests what the branch's
+changes reach; the whole suites and the browser steps run once, on the merged
+batch, where they ran again anyway ("Lint" and "Fast" under Speed, below).
 
 ## Per change: `scripts/ci.sh`
 
 ```
+scripts/ci.sh --lint          # the cheap checks, here, in seconds
+scripts/ci.sh --fast          # a branch's check: what its changes reach, no browser steps
 scripts/ci.sh                 # changes since the last deployed build
 scripts/ci.sh --base main     # changes since a ref
 scripts/ci.sh --plan          # print what would run and why; run nothing
 scripts/ci.sh --full          # every suite
-scripts/ci.sh --keep-going    # don't stop at the first red step
+scripts/ci.sh --keep-going    # run every step, whatever is red
+scripts/ci.sh --fail-fast     # stop at the first red step
+scripts/ci.sh --report        # print the last run's report again
+scripts/ci.sh --crawl-only kitchen@larger-text --repeat 3 --load   # one crawl job, alone
 ```
 
 It takes `git diff BASE HEAD` plus anything uncommitted or untracked, maps each
 file to a test set (`scripts/ci_select.py`), prints the choice and the reason
 for each, runs the steps one at a time, and ends with `CI-GREEN <sha>` or
-`CI-RED <sha>`. A red run exits nonzero.
+`CI-RED <sha>`, under one report of what was red, flaky, warned about, reused
+and not run ("Speed" below). A red run exits nonzero.
 
 The default base is the last deployed commit: the `deployed-sha` file the deploy
 writes into the state directory, then the commit tag of the image the running
@@ -31,7 +53,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | anything that runs backend tests | step `pytest-public`: the tree copied and published as `scripts/make-public-history.sh --owner homeframe --repo homeframe` would publish it (`scripts/set-owner.sh` fills the placeholders), and the backend tests that touch `set-owner.sh`'s files (a module, its route or its path) or a placeholder run on that copy. Code that only breaks once the placeholders are filled (a sentinel, the gallery's address) is red here, not first on GitHub |
 | package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it |
 | `agent/hadash_agent/<module>` | the same import scan over the agent and backend tests |
-| `frontend/` sources | the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
+| `frontend/` sources | (`--fast`: `vitest related` plus the tests that read the tree, see "Fast") the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
 | `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
 | the third-party licenses: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the license policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
@@ -77,9 +99,11 @@ needs a time of day pins it (`pinClock(...)`, or fake timers and
 
 **Result.** Each run writes `runs/<sha>.json` and `last.json` to
 `$HOMEFRAME_CI_STATE` (default `~/.local/state/homeframe-ci`). The record holds
-the sha, base, changed files, chosen sets, each step's status and time, the
-overall result, and `green_for_sha`. Each step's full log is in
-`logs/<sha>/`. A run with uncommitted changes is recorded, but it is never
+the sha, base, changed files, chosen sets, each step's status and time (`ok`
+or `flaky`: it ran green here; `reused`: from which tree, which run and when;
+`fail`; `skipped`, with why), the overall result, and `green_for_sha`. Each
+step's full log is in `logs/<sha>/`, with the run's report (`report.txt`,
+`report.json`). A run with uncommitted changes is recorded, but it is never
 green for the sha, because the tests didn't run on that commit's tree.
 
 **In parallel.** The backend and agent suites run under pytest-xdist
@@ -123,46 +147,119 @@ lanes on two lockfiles never reinstall a venv under each other, and two Gradle
 builds never meet on one Gradle home's cache locks. A lane's Gradle home starts
 as a copy of the shared one (its downloads), made the first time the lane builds.
 
-## Speed: two gates, reuse, flaky steps
+## Speed: two gates, one report, credit, flaky steps
 
 A default `scripts/ci.sh` run is the **deploy gate**: what the change touches,
 lint, types, the crawls whose inputs changed. `scripts/ci.sh --full` is the
 **publish gate**: every suite, the full crawl set, both apps built.
 `publish-public.sh` is to refuse a tree without a green `--full` record
-(`scripts/ci.sh --check-publish` exits 0 only then), and the nightly run
-(below) makes one every night. The deploy gate stays absolute: a red run
-never deploys.
+(`scripts/ci.sh --check-publish` exits 0 only then), and the weekly full run
+(below) makes one. The deploy gate stays absolute: a red run never deploys. A
+sha is deployable only when every step its plan names either ran green on that
+tree or is covered by a result whose inputs are provably the same.
 
-**Fail fast.** The deploy gate runs the cheap, deterministic checks first
-(check-private, us-spelling, owner-files, changelog, ruff, eslint, `tsc`, `secrets`:
-gitleaks with `.gitleaks.toml` over the changed files, as GitHub's job and
-`publish-public.sh` run it, then `actionlint` and `tools`: the tools' stdlib
-unit tests, about 80 s), then the suites, then the crawls and the apps, and
-stops at the first red step. `tools` ran after the crawls before, so a red one
-was said 30 minutes late. `--keep-going` holds only for `--full` (the
-nightly run, the publish gate) or with `CI_KEEP_GOING=1`: a release on
-2026-12-05 failed ruff in 2 s and ran on for an hour before saying red.
+**What a red step does.** The cheap, deterministic checks run first:
+check-private, us-spelling, owner-files, changelog, ruff, eslint, `tsc`,
+`secrets` (gitleaks with `.gitleaks.toml` over the changed files, as GitHub's
+job and `publish-public.sh` run it), `actionlint` and `tools` (the tools'
+stdlib unit tests, about 80 s). All of them run, so one run names every cheap
+failure, and when one is red **the run stops there**, before the suites: a
+release on 2026-12-05 failed ruff in 2 s and ran on for an hour before saying
+red, and that must not come back. They take seconds, their fix takes a minute
+and often edits the files the suites read, and a red `secrets` or
+check-private means the commit itself has to change.
 
-**Preflight.** `scripts/ci.sh --preflight` runs only the cheap part: the
-checks above (`tools` included) plus the targeted pytest files (not a full
-suite, not vitest, no crawl, no app), in a few minutes, before a full run. Its record is
-`runs/<sha>.preflight.json` with its logs in `logs/<sha>-preflight/`, never
-green for the deploy gate, and it never touches a real run's record or logs.
+Past that point a red step **does not stop the run**. Until 2026-12-08 it did,
+and one intermittent crawl finding made a release run red three times: each
+time the steps after the crawl were skipped (nobody knew whether they were
+green), a one-file fix was committed, and every step started again. Now the
+other steps run, their green results are kept (per-step credit, below), and
+the run ends with one report. One exception: when `npm-deps` is red, the steps
+that need `node_modules` are not run, since they could only fail for that.
 
-**Fast.** `scripts/ci.sh --fast` is a branch's check while it is worked on:
-everything the plan names (lint, types, vitest, the pytest suites, budgets,
-the apps when they changed) except the browser steps: the crawls, the demo
-site and its drift check, the outage check and the Debian install. Those took
-8 to 36 minutes of each branch run on 2026-12-08 and ran again on the merged
-batch anyway, so they run once, there: several branches land as one batch, and
-that batch's default run is the deploy gate. Its record is
-`runs/<sha>.fast.json` with its logs in `logs/<sha>-fast/`, never green for
-the deploy gate. A batch whose browser step is red is looked at by branch.
+| | |
+|---|---|
+| default | the cheap checks all run; a red one stops the run before the suites; after that everything runs |
+| `--keep-going`, `CI_KEEP_GOING=1` | everything runs, whatever is red (the weekly full run) |
+| `--fail-fast`, `CI_KEEP_GOING=0` | stop at the first red step |
 
-**Caches** were measured warm already: of the step logs kept on 12-05, the
-backend venv was reinstalled in 42 of 630 runs, `npm ci` ran in 39 of 675
-(13-21 s each), MkDocs in 19 of 299, and a lane's Gradle home was seeded
-once. That is a few seconds a run on average, so no prebuilt image was added.
+**One report.** Every run ends with one block, printed above its `CI-GREEN` or
+`CI-RED` line and kept as `logs/<sha>/report.txt` and `report.json`
+(`scripts/ci_report.py`): every red step with its findings (for the crawls one
+line each: the job as `board@variant`, the surface, the check, the detail, the
+host's load, and the first try and the retry folded into one line; for the
+suites the failed tests; else the log's last lines), every `FLAKY` step with
+what failed first, every `WARN` the crawls printed, what the last red crawl
+found beside what this one found, what was not run and why, and each step
+reused and from where. `scripts/ci.sh --report [REF]` prints it again (the
+deploy gate's run of that commit, else the newest of its `--fast`,
+`--preflight` or `--crawl-only` runs). The steps' own logs stay where they
+were, for the details.
+
+```
+===== CI report 9c489fbd: RED (deploy gate, not deployable; 1520 s, runner lane 2; 2026-12-08T17:27:02)
+RED (1)
+  uiqa-crawl (1131 s, failed its retry too)
+    kitchen@larger-text | Front door#1 > Back yard | INV IMG-POP | hd-camera__frame > hd-camera__still (...) drawn before it loaded [first drawn unloaded: src blob: class "hd-camera__still" ...]  (host load 10.2; first try + retry)
+PREVIOUSLY RED in the crawl of 16b4c7fb (2026-12-08T21:01); those jobs ran first
+  kitchen@arranged: was red, now green
+  kitchen@larger-text: still red
+WARN (2): judged, not red
+  uiqa-crawl: kitchen@rtl | House#1 > Recipes (back) | WARN-GHOST | over 400 ms at the first try, ...
+NOT RUN (1)
+  uiqa-crawl jobs: kitchen phone ...: the jobs red in the last crawl were red again (phase 1)
+REUSED (3): green earlier, nothing changed since that would run them
+  pytest-backend: tree 5d1c2e9a (16b4c7fb, 2026-12-08T21:01; step credit)
+RAN GREEN (14): check-private us-spelling ...
+===== logs: ~/.local/state/homeframe-ci/logs/9c489fbd...
+```
+
+**Credit for green steps.** A step that ran green in any earlier run, red or
+green overall, is not run again while its inputs are unchanged
+(`scripts/ci_reuse.py steps`). A step's inputs are defined by the rules that
+decide whether it runs at all: the diff from the tree where it ran green to
+this tree is put through `scripts/ci_select.py` and then through `ci.sh`'s own
+list of steps (`ci.sh --steps-of`, the same `run_steps` a run executes), and if
+that diff would not run the step, its result stands. So after a red crawl and
+a fix to one frontend file, the frontend steps and the crawls run again, and
+the backend, Android and Home Assistant steps are reused. The record says
+which, per step: `"status": "ok"` or `"flaky"` (it ran green here), or
+`"status": "reused"` with `from_tree`, `from_sha`, `when` and `by` (`step
+credit`, or `input key` for the content-addressed three below). The record is
+`green_for_sha` only when every step is one of those; `fail` and `skipped` are
+red, and so is a reused step that names no source. A record with reused steps
+is as old as its oldest one (`tested_at`), so reuse never makes an old result
+look new.
+
+A run's green step gives credit only when that run was: on a clean tree (a
+dirty tree earns none and uses none); a deploy-gate or full run (not `--fast`,
+`--preflight` or `--crawl-only`); without a coverage-reducing override
+(`CI_UIQA_SET`, `UIQA_BOARDS`, `CI_VITEST_ARGS`); at most `CI_REUSE_MAX_AGE_H`
+(72) hours ago; made by the same CI machinery (`scripts/ci.sh`,
+`ci_select.py`, `ci_reuse.py`, `ci_flaky.py`, `ci_report.py`, byte for byte: a
+fix to any of them, or to the selection rules, invalidates everything); of a
+commit that is an ancestor of HEAD, or the same tree; and covering at least
+what this run is asked to cover (a full run, or its `base` no newer than this
+run's). Besides:
+
+- a diff that touches anything under `scripts/` gives no credit at all: a
+  step's own harness lives there (`test-ha-integration.sh`, `us_spelling.py`),
+  and no selection rule names it;
+- a step whose newest run on this line of commits was red runs again: an older
+  green is never taken past a newer red;
+- the always-run checks (check-private, us-spelling, owner-files, changelog,
+  secrets) and `npm-deps` are never reused (seconds; `npm-deps` is left out
+  when every step that reads `node_modules` is reused);
+- `--full`, `--no-reuse` and `CI_REUSE=0` reuse nothing.
+
+**What credit cannot see.** The tree hash holds the code, not the
+environment: a floating container image (`python:3.12-slim`, `node:22`), the
+runner's installed tools, its Docker, the Playwright image behind a pin. A
+step reused for three days did not run against what moved under it in those
+days. That is what the weekly full run is for: it reuses nothing, and the
+72-hour age keeps any one result from standing in for longer than that.
+Selection is also only as good as its rules: a test that depends on a file no
+rule ties to it is reused, exactly as it is left out of a targeted run today.
 
 **The nearest green tree.** A run diffs against the requested base (the
 deployed build, or `--base`) unless an earlier green run's commit is an
@@ -171,29 +268,168 @@ commit (`scripts/ci_reuse.py base`). The record's `base` stays the oldest
 commit whose changes are covered, so the deploy gate in `homelab.sh` reads it
 unchanged; `diff_base` says what the run diffed against, `reused_from` which
 record. An identical tree diffs to nothing: only check-private, us-spelling,
-owner-files and changelog run, here, in seconds, no lane taken, and the line names the
-earlier run's logs. This is as sound as targeted selection itself: a test no
-file of diff(green, HEAD) selects sees the inputs it passed on. A record is
-only used when it is green on a clean tree, at most `CI_REUSE_MAX_AGE_H` (72)
-hours since its tests ran, made by the same `ci.sh`, `ci_select.py`,
-`ci_reuse.py` and `ci_flaky.py`, with no coverage-reducing override
-(`CI_UIQA_SET`, `UIQA_BOARDS`, `CI_VITEST_ARGS`), and covering at least what
-was asked (a full run, or its own `base` no newer than the requested one).
-`--full`, `--no-reuse` and `CI_REUSE=0` never reuse.
+owner-files, changelog and secrets run, here, in seconds, no lane taken, and
+the line names the earlier run's logs. This is as sound as targeted selection
+itself: a test no file of diff(green, HEAD) selects sees the inputs it passed
+on. A record is only used when it is green on a clean tree, at most
+`CI_REUSE_MAX_AGE_H` (72) hours since its tests ran, made by the same CI
+machinery, with no coverage-reducing override, and covering at least what was
+asked. Per-step credit is the same reasoning one step at a time, which is why
+it can also take a red run's green steps.
 
 **Content-addressed crawls.** The UI crawl, the admin crawl and the demo site
 run exactly when the inputs they read have not passed them yet, on any
 branch: `scripts/ci_reuse.py input-key <step>` hashes `git ls-tree` of their
 paths (tests and docs left out; the crawl's key also names its set and the
-frontend lockfile) and a pass writes `$STATE/passed/<step>/<key>`. Before, one
-"last passed tree" file was shared by every worktree, so two agents on two
-branches made each other crawl again.
+frontend lockfile) and a pass writes `$STATE/passed/<step>/<key>`, in a red
+run too. A passed key counts for `CI_REUSE_MAX_AGE_H` hours, like every reused
+result (it had no age before). When one of the three is not run for its key,
+the record lists it as `reused`, `by: input key`, with the commit and the time
+it passed.
+
+**The crawl after a fix: fail fast, then confirm.** When the last UI crawl of
+this line of commits was red (`scripts/ci_report.py crawl-prev`: the newest
+deploy-gate or full record of HEAD or an ancestor whose crawl ran, if that
+crawl failed, within the max age, on at most 8 jobs), the next crawl runs in
+two phases (`tools/uiqa/crawl/gate.py --first`, `UIQA_FIRST`): first exactly
+the jobs that were red (`kitchen@larger-text`, not the whole kitchen), and the
+rest of the set only when those are green. A fix that did not work is red in a
+few minutes instead of after the whole set; the step is then red without a
+retry (the rest never ran, so a retry could not make it green), the report
+lists the jobs that were not run, and under `PREVIOUSLY RED` each of those
+jobs says `still red`, `was red, now green` or `red on the first try, green on
+the retry`, with the old finding beside the new one. Both phases together are
+the whole set, so a green crawl is a full pass. `CI_UIQA_PHASES=0` runs it in
+one phase, as before; `--full` always does.
+
+**One failing case, checked alone.** Before any full run:
+
+```
+scripts/ci.sh --crawl-only kitchen@larger-text,kitchen@arranged --repeat 3 --load
+```
+
+runs only those crawl jobs, named as the report names them (`kitchen` is the
+kitchen by day, `kitchen@*` every state of it, `theme-mono`, `phone-music`), on
+this tree as it is (uncommitted changes included), on the runner, N times,
+each repeat a step of its own (`crawl-1`, `crawl-2`, ...), and ends with the
+same report: the findings per repeat. No board check, theme check or retry:
+the findings are the point. `CI_UIQA_SET=full` picks a job only the full set
+has. Its record is `runs/<sha>.crawl-only.json` with its logs in
+`logs/<sha>-crawl-only/`: never green for the deploy gate, no passed key, no
+credit.
+
+`--load[=LANES]` crawls beside synthetic CPU load, because several findings
+only show while the host is busy (the crawl's own "host load" read 10 to 17 on
+8 cores while they appeared on 2026-12-08). It stands in for LANES busy lanes
+(1 to 4, default 3): a container each with `CI_LOAD_LOOPS` (4) busy loops, at
+the CPU weight of any CI step, so it competes as another lane's suite does and
+no harder. Each ends by itself after `CI_LOAD_MAX_S` (1800 s), is removed when
+the crawl ends, and carries the run's container label, so a lane's cleanup
+takes it too. The step's log has the host's load before, at the start and at
+the end. It slows every other lane while it runs: not beside a release run.
+
+**Evidence for intermittent findings.** An `IMG-POP` line used to name the
+picture and nothing about it, and its cause was guessed three times. The watch
+(`tools/uiqa/crawl/glitches.js`) now records, when a picture is first drawn
+unloaded, where its bytes come from (`blob:`, `http:`, `data:`), its class
+list, the elements before and after it, what is drawn on top at its middle
+(itself, a sibling, an ancestor, something else), its opacity and box, and at
+the pop how many frames and milliseconds later it loaded and its classes then.
+It rides at the end of the finding's line, in brackets. And whenever an
+invariant is broken the crawl saves a picture of the glass as it is then
+(`<board@variant>/inv-NN.jpg` in the step's output, at most 6 a job; the log
+names it). Both happen only for a candidate or a finding: a green crawl pays
+nothing. The frames around a press are only recorded in the full set (its
+trace); the fast set has no frames to keep.
+
+**Preflight.** `scripts/ci.sh --preflight` runs only the cheap part: the
+checks above (`tools` included) plus the targeted pytest files (not a full
+suite, not vitest, no crawl, no app), in a few minutes, before a full run. Its record is
+`runs/<sha>.preflight.json` with its logs in `logs/<sha>-preflight/`, never
+green for the deploy gate, and it never touches a real run's record or logs.
+
+**Lint.** `scripts/ci.sh --lint [--base REF]` runs the cheap checks on this
+host, with no runner, lane or lock, and writes no record: check-private,
+us-spelling, owner-files, changelog, ruff, eslint, `tsc`, secrets, actionlint,
+the tools' unit tests and the translation coverage, each only when the plan
+names it for the branch's changes (the diff from the merge base with `--base`,
+plus anything uncommitted). They are the run's own step functions, not a copy,
+so what is green here is green there. All of them run, and the last line names
+every red one: `LINT-RED 1a2b3c4 in 10s: us-spelling, ruff, tsc`. Two things
+differ from the run on the runner. eslint and `tsc` read `node_modules` from a
+docker volume kept per lockfile (`homeframe-lint-nm-<hash>`, `npm ci` once,
+about 11 s, then shared by every worktree; a worktree's own `node_modules`
+when they are current). And `tools/ci`'s own tests are left to the runner:
+they start lanes and locks for real, 334 s here. Not in it, because they are
+suites: pytest (so not the help articles' rules in
+`test_feature_registry.py`), vitest, the builds. Logs: `logs/<sha>-lint/`.
+
+**Fast.** `scripts/ci.sh --fast --base shore-up` is a branch's check while it
+is worked on. It differs from the deploy gate in four ways, and says each in
+its plan (`fast: ...` lines) and in its report (`LEFT TO THE DEPLOY GATE`):
+
+- **The branch's own changes.** The diff is taken from the merge base with
+  `--base`, not from the base's tip: `git diff shore-up HEAD` on a branch that
+  is behind shore-up also lists what shore-up gained since, turned around (a
+  branch 7 commits behind was tested for 113 files, 65 of them its own).
+- **No browser steps:** the crawls, the demo site and its drift check, the
+  outage check and the Debian install. They took 8 to 36 minutes of each
+  branch run on 2026-12-08 and ran again on the merged batch anyway.
+- **The tests the changes reach, not the whole suites** (`scripts/ci_select.py
+  --fast`):
+  - A shared backend module in `FAST_SCAN` (the models, `auth/`,
+    `permissions/`, `storage/`, `core/context.py`, `api/routers.py`,
+    `core/safepath.py`, `core/security_headers.py`) runs the test files that
+    import or name it, with the tests the branch's other files choose, and
+    never climbs the import graph (its importers are most of the backend).
+    One that no test names says so (`NO test imports or names it`). On the
+    20 distinct branch diffs of 2026-12-08/09 that ran the whole backend
+    suite, every one for such a module, this is 6 to 41% of the test
+    functions.
+  - vitest (both clocks) runs `vitest related` over the changed files plus
+    every test file that reads the tree off disk (`fs`, `import.meta.glob`, or
+    a helper in `frontend/tools` that does: 46 of 347 files), since no import
+    graph finds those.
+  - `pytest-public` runs only when a file `scripts/set-owner.sh` fills (or
+    the script) changed; `pytest-bookworm` only when the root helper, its
+    test or `install.sh` did, or the agent's whole suite runs.
+- **It builds on earlier `--fast` runs.** A green `--fast` run of an ancestor
+  is the diff base, and the green steps of any earlier `--fast` run, red or
+  green, are credit, by the rules of "Credit for green steps": after a red
+  vitest and a frontend fix, the pytest steps are `reused`. A deploy-gate run
+  never takes anything from a `--fast` record.
+
+**The whole suite still runs in `--fast`** for everything else in `ESCALATE`:
+`conftest.py`, the test doubles and helpers, `settings.py`, the app factory
+(`app.py`), the package root, a migration (`*migrat*.py`), `pyproject.toml`,
+the lockfiles, `deploy/Dockerfile`; for the agent, its `conftest.py` and
+`pyproject.toml`; for the frontend, a deleted source file, `package.json`, the
+lockfile, the vite, vitest, tsconfig and eslint configs, the test setup and
+clock, and the widget contract. Android, the Home Assistant integration, the
+docs site, the image checks, the bundle budget and the notices run as the
+plan names them, as in any run.
+
+**What can slip past `--fast`, and where it is caught.** A test of a module
+that only uses a shared module (a route that reads a changed model field) and
+is not itself named by the branch's changes; a vitest file the changed files
+do not reach by import and that does not read the disk; the published tree
+and the Bookworm helper for files outside their rules; every browser step.
+All of them run in the deploy gate on the merged batch, which is unchanged,
+and in the weekly full run. A batch that is red there is looked at by branch.
+
+Its record is `runs/<sha>.fast.json` with its logs in `logs/<sha>-fast/`,
+never green for the deploy gate.
+
+**Caches** were measured warm already: of the step logs kept on 12-05, the
+backend venv was reinstalled in 42 of 630 runs, `npm ci` ran in 39 of 675
+(13-21 s each), MkDocs in 19 of 299, and a lane's Gradle home was seeded
+once. That is a few seconds a run on average, so no prebuilt image was added.
 
 **The apps' demo house.** A change to only what the apps' demo house is built
 from (the demo capture, `tools/demo/app_house.py`, the demo shim) runs the
 part that reads it: the TV's `DemoHouseTest` on the rebuilt `house.json`, and
 the tablet's demo board built. The modules' own tests, lint and release
-bundle run when `tv-app/` changes, in `--full` and every night.
+bundle run when `tv-app/` changes, in `--full` and in the weekly full run.
 
 **Escalation** also covers sign-in (`auth/`), `permissions/`, `storage/`,
 `core/safepath.py`, `core/security_headers.py`, any `*migrat*.py`, and the
@@ -202,13 +438,58 @@ image the deploy builds (`deploy/Dockerfile`: backend and frontend in full).
 **Flaky steps.** A failed step retries once, only what failed
 (`scripts/ci_flaky.py`): the failed pytest ids (at most 25), the failed vitest
 files (at most 10), the crawl's failed boards (at most 3; never a theme, the
-board check or the theme check), or for the admin crawl, demo site, outage
-check and app builds the whole step when the host failed it (a connection
-reset or refused, a browser or Gradle daemon gone, out of memory; not a
-timeout). Lint, types, drift and notices never retry. A step that passes its
-retry is `FLAKY`: the run is green, the step is `flaky` in the record, the end
-line says so, the first try's log stays next to it, and a line goes to
+board check or the theme check, and never a crawl that stopped after its
+first phase), or for the admin crawl, demo site, outage check and app builds
+the whole step when the host failed it (a connection reset or refused, a
+browser or Gradle daemon gone, out of memory; not a timeout). Lint, types,
+drift and notices never retry. A step that passes its retry is `FLAKY`: the
+run is green, the step is `flaky` in the record, the report and the end line
+say so, the first try's log stays next to it, and a line goes to
 `$STATE/flaky.log` to be fixed. `CI_RETRY=0` turns retries off.
+
+**A worked example: a red crawl, a one-file frontend fix.** A release batch
+touches the backend, the frontend and both apps. Its run is red on one job of
+the UI crawl; every other step ran, the admin crawl and the demo site after it
+too. The fix is one file under `frontend/src`. The next run:
+
+| | |
+|---|---|
+| run again | check-private, us-spelling, owner-files, changelog, secrets (always); npm-deps, eslint, vitest, vitest-clock, bundle-budget; `tools` and notices (a shipped frontend source can change the licenses); the UI crawl and the demo site (`frontend/src` is among their inputs); the outage check only for the few files that decide it |
+| reused | ruff, pytest-backend, pytest-public, pytest-agent, pytest-bookworm, install-debian13, demo-drift, ha-integration, docs-site, image-tests, android-tv, android-tablet (step credit), and the admin crawl (its input key: it reads `frontend/admin`, not `frontend/src`): whichever of them the batch's plan named |
+| the crawl | the job that was red first (3 to 5 minutes): still red, and the run is red there; green, and the rest of the set follows |
+
+By the medians measured on 2026-12-05, what is reused is about 1600 s of a run
+(admin-crawl 745 s, pytest-backend 303 s, demo-drift 216 s, the two apps 200 s
+and 129 s) and what runs again about 1650 s (the UI crawl 1131 s, vitest twice
+190 s, the demo site 102 s, the cheap checks, budget and notices): the second
+run is about half the first, so about 13 minutes where the whole run takes 25
+on a calm runner and about 30 where it takes 55. A fix that did not work is
+red after about 8 to 10 minutes (the cheap checks, vitest twice, the budget,
+then phase 1 of the crawl) instead of after the whole run. The UI crawl stays
+the long part, because it is the step whose inputs a frontend fix changes.
+
+### The quick loop, measured 2026-12-09
+
+Before, `--fast` on a branch (the records of 2026-12-08/09): 1230, 1237, 1584
+and 1758 s for the green runs of the evening's branches, the whole backend
+suite in each (505 to 1182 s of it, beside two other runs), and 509 s for a
+branch of 8 files that ran no whole backend suite (vitest twice: 300 s).
+
+After, one change of four files (a backend route and its test, a screen page,
+an admin component), the runner at load 19 on 8 cores with other runs in
+three lanes, 4 workers:
+
+| | |
+|---|---|
+| `scripts/ci.sh --lint` here | 11 s of checks, 17 s in all (22 s the first time, with the `npm ci` into the lint volume); with a ruff, a spelling, an eslint and a `tsc` error planted: `LINT-RED` in 10 s, all four named |
+| `scripts/ci.sh --fast` | `FAST-GREEN` in 264 s: pytest-backend 118 s (5 test files, 146 tests), vitest 44 s and vitest-clock 36 s (64 of 347 files each), bundle-budget 21 s, notices 14 s, the cheap checks 23 s, the tree copy 7 s |
+
+Where pytest-backend's time is: the slowest 20 of those 146 tests were all
+2.4 to 4.2 s, 18 of them in `setup` (the app each integration test builds),
+at that load. Every pytest log now ends with its slowest 20 (`--durations`),
+so the whole suite's own list is in the next deploy gate's log. Not measured:
+`--fast` on a branch that changes a shared module (the plan for last night's
+1237 s branch names 58 of 360 backend test files instead of all of them).
 
 ### Where the time went (measured 2026-12-05)
 
@@ -257,8 +538,9 @@ Why nearly everything ran:
   modeled test time by 9% (168.9 h to 153.7 h); the identical-tree case pays
   off for repeated runs, and for the release step once it re-captures the demo
   only when the merge touched what the capture reads.
-- **No nightly:** `scripts/ci-nightly.sh` was never scheduled (no cron line, no
-  `nightly.json`), so `--full` ran 3 times in five days.
+- **No scheduled full run:** `scripts/ci-nightly.sh` was never scheduled (no
+  cron line, no `nightly.json`), so `--full` ran 3 times in five days. It is
+  scheduled now, weekly (below).
 
 ## Demo drift
 
@@ -282,12 +564,24 @@ now/next, countdowns, timers, the greeting) is then the same whenever the step
 runs. Before the clock was set, a capture after the demo dentist's appointment
 lost the brief's `events[].location` and read as drift (2026-12-01).
 
+**The capture is not taken twice.** A release re-captures the demo and commits
+the fixtures just before its run, and the step then captured that same tree
+again (219 s on 2026-12-09). `scripts/demo-capture.sh` now leaves a stamp when
+it writes the committed fixtures (`$STATE/captured/<inputs>`, `scripts/ci_reuse.py
+capture-stamp`): the hash of every tracked file but the fixtures, the demo
+clock, and the hash of the fixtures it wrote; none when the tree has any
+change outside the fixtures. When the tree under test has a stamp that names
+the committed fixtures, at most `CI_REUSE_MAX_AGE_H` old, `demo-drift` is not
+run and the record lists it as `reused`, `by: fresh capture`. Any other commit
+since, an edit to the fixtures, a dirty tree, `--full` or `CI_REUSE=0` runs
+the step as before.
+
 It takes about three and a half minutes on the runner (building the runtime and
 the admin, starting the demo, a headless browser through every screen and admin
 page), so it is selected, not run on every backend edit: `DEMO_DRIFT` in
 `scripts/ci_select.py` lists what shapes the answers (the table above). Anything
 it misses (a service deep in the backend that changes an answer) is caught by
-`--full`, which always runs it, and so by the nightly run, and by the release
+`--full`, which always runs it, and so by the weekly full run, and by the release
 workflow, which captures the release's own server and stops before any image is
 pushed when the committed capture differs (the fresh one is the run's
 `demo-capture` artifact).
@@ -503,37 +797,56 @@ the VM:
 ## Deploy gate
 
 A deploy wrapper should refuse a commit unless `runs/<full sha>.json` has
-`result: green` and `dirty: false`. The run must also cover every change since
+`result: green` and `dirty: false` (`green_for_sha: true` says both). A green
+record is one whose every step ran green on that tree (`ok`, `flaky`) or is
+`reused` with the tree and time it ran green on (step credit or an input key,
+"Speed" above); the record is written red otherwise, so the wrapper needs no
+new rule. The run must also cover every change since
 the build that is running now: either `full: true`, or its `base` is an ancestor
 of the deployed commit. After each deploy and rollback, the wrapper writes the
 deployed commit to `deployed-sha`, which is the next run's base. Rollbacks are
 not gated. A `--force` override deploys anyway and prints a warning.
 
-## Nightly: `scripts/ci-nightly.sh`
+## Weekly full run: `scripts/ci-nightly.sh`
 
-It runs `ci.sh --full --keep-going` with `CI_REUSE=0` (nothing reused: it also
-catches what changed under a reused result, such as a floating image), under
+The script keeps its name, and so do its files (`nightly.json`, `nightly.log`,
+`NIGHTLY-RED`): other tooling reads them. It ran every night until 2026-12-08
+and runs once a week now, because per-change runs carry more (the crawls and
+the apps on every batch) and a nightly full run took a lane for hours beside
+the day's release runs.
+
+It runs `ci.sh --full --keep-going` with `CI_REUSE=0`: nothing is reused, no
+step credit, no passed key, no first phase in the crawl. That is its job: it
+is the run that sees what a reused result cannot, a floating container image
+that moved, a tool on the runner that changed, a test tied to a file by no
+selection rule ("What credit cannot see", above). It runs under
 `nice -n 15 ionice -c3`, with the containers at the lowest CPU weight. Its
 green record is a publish gate for that tree. `--ref shore-up` first checks
 out that ref (detached) in a dedicated, clean checkout and runs the ref's own
 copy of the script. With a CI runner configured the steps run there in a
-normal lane and the run is never skipped; without one it skips (`result:
-skipped`) when this host's 15-minute load average is above
+normal lane and the run is never skipped for load; without one it skips
+(`result: skipped`) when this host's 15-minute load average is above
 `HOMEFRAME_CI_MAX_LOAD` (half the CPU count), and `--force` runs it anyway.
 The result goes to `nightly.json` and the output to `nightly.log`, both in the
-state directory. A red night writes `NIGHTLY-RED` there (the time, the sha,
-the failed steps, the logs), and every `scripts/ci.sh` run prints it until a
-nightly is green again.
+state directory. A red run writes `NIGHTLY-RED` there (the time, the sha, the
+failed steps, the logs), and every `scripts/ci.sh` run prints it until a full
+run is green again. Its report is the run's own (`scripts/ci.sh --report
+<sha>`).
 
-On the house server it runs from a dedicated checkout at 21:15 UTC, the
-runner's least busy hour in the 12-01 to 12-05 records:
+On the house server it runs from a dedicated checkout on Sundays at 21:15 UTC,
+the runner's least busy hour in the 12-01 to 12-05 records, and not at all
+while a CI run or a release is going (the `pgrep`: add your own release
+script's name to it), so it never takes a lane from one:
 
 ```
-15 21 * * * cd $HOME/hf-wt-nightly && scripts/ci-nightly.sh --ref shore-up --force >/dev/null 2>&1
+15 21 * * 0 pgrep -f "scripts/ci[.]sh" >/dev/null || (cd $HOME/hf-wt-nightly && git checkout -q --detach shore-up && scripts/ci-nightly.sh --force >/dev/null 2>&1)
 ```
+
+A week it skips is a week without a full run: `nightly.json`'s date says when
+the last one was, and `scripts/ci.sh --full` runs one by hand.
 
 The Homeframe backend has no authenticated endpoint that accepts a failure
-report from an outside process, so a red night is recorded only in
+report from an outside process, so a red run is recorded only in
 `nightly.json`. To be told about it, set `HOMEFRAME_CI_NOTIFY` to a command; it
 runs with the status file's path when the result is red. Showing it in the admin
 would need a new endpoint: a write route on the integration API, authenticated
@@ -546,10 +859,10 @@ when you need it.
 A schedule is not installed by these scripts. On a host whose clock is UTC,
 03:00 local falls on a different UTC hour in summer and in winter. Use one cron
 line that fires at both UTC hours and runs only when it is 03:00 local. Replace
-`<Area/City>` and the two UTC hours with your own:
+`<Area/City>` and the two UTC hours with your own (`* * 0`: Sundays):
 
 ```
-0 10,11 * * * [ "$(TZ=<Area/City> date +\%H)" = 03 ] && /path/to/checkout/scripts/ci-nightly.sh >/dev/null 2>&1
+0 10,11 * * 0 [ "$(TZ=<Area/City> date +\%H)" = 03 ] && /path/to/checkout/scripts/ci-nightly.sh >/dev/null 2>&1
 ```
 
 ## On GitHub: `.github/workflows/ci.yml`

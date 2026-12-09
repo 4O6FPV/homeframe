@@ -267,6 +267,21 @@ day/night palette switched while a layer moved, `SCROLL-JUMP` a page's scroll
 moved with no finger or wheel moving it. The gate's server delays
 `/__slow/<ms>/...` so the fixtures' pictures arrive late and a pop is seen
 every run, not by luck; the crawl marks its own scrolls (`__hfScrollBy`).
+An `IMG-POP` line ends with its evidence in brackets: where the picture's
+bytes come from (`blob:`, `http:`, `data:`), its classes, the elements before
+and after it, what is drawn on top at its middle, its opacity and box when it
+was first drawn unloaded, and how many frames and milliseconds later it
+loaded. A broken invariant also leaves a picture of the glass as it was then
+(`<board@variant>/inv-NN.jpg`, named in the log; `Crawl.evidence_shot`). Both
+only on a candidate or a finding: a green crawl pays nothing.
+
+**One job, or the red ones first.** `gate.py --only kitchen@larger-text,phone@*`
+(`UIQA_ONLY`; `scripts/ci.sh --crawl-only ... --repeat N --load`) crawls just
+those jobs, named as the report names them: a fix checked against the exact
+failing case, optionally beside synthetic CPU load. `--first` (`UIQA_FIRST`)
+runs the named jobs first and the rest only when they are green; `scripts/ci.sh`
+passes the jobs that were red in the last crawl, so a fix that did not work is
+red in minutes (docs/CI.md, "The crawl after a fix").
 
 **Sequences** are the re-entry the crawl never makes: the house menu opened,
 closed and opened again 80 ms later; a double tap on ⋮; Back from Recipes, Meals

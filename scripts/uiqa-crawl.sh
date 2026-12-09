@@ -8,6 +8,10 @@
 #     webkit-phone: the WebKit phone checks alone, all six, with the demo server
 #     (CI_UIQA_SET=webkit-phone scripts/ci.sh)
 #   UIQA_BOARDS=desk,phone scripts/uiqa-crawl.sh full    only those boards
+#   UIQA_ONLY=kitchen@larger-text,phone@* scripts/uiqa-crawl.sh   only those jobs, by their report
+#     names (scripts/ci.sh --crawl-only); no board check, theme check or WebKit then
+#   UIQA_FIRST=kitchen@larger-text scripts/uiqa-crawl.sh  those jobs first, the rest only when they
+#     are green (scripts/ci.sh: the jobs red in the last crawl)
 #   UIQA_JOBS=4 scripts/uiqa-crawl.sh                     four board states at once (default 1)
 #   UIQA_JOBS=auto UIQA_MAX_JOBS=6 scripts/uiqa-crawl.sh  as many as the host has room for, up to 6
 #     (tools/uiqa/crawl/capacity.py); UIQA_STATE_DIR (a directory every crawl on
@@ -85,7 +89,7 @@ fi
 
 rc=0
 docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
-  -e UIQA_BOARDS="${UIQA_BOARDS:-}" -e UIQA_JOBS="${UIQA_JOBS:-1}" -e UIQA_MAX_JOBS="${UIQA_MAX_JOBS:-}" \
+  -e UIQA_BOARDS="${UIQA_BOARDS:-}" -e UIQA_ONLY="${UIQA_ONLY:-}" -e UIQA_FIRST="${UIQA_FIRST:-}" -e UIQA_JOBS="${UIQA_JOBS:-1}" -e UIQA_MAX_JOBS="${UIQA_MAX_JOBS:-}" \
   -e UIQA_HOST_SLOTS="${UIQA_HOST_SLOTS:-}" "${STATE_ARGS[@]}" \
   -v "$ROOT/tools:/w/tools:ro" -v "$ROOT/frontend/node_modules/axe-core:/axe:ro" \
   -v "$WORK/harness:/harness" -v "$OUT:/out" -w /w "$CRAWL_IMAGE" \
@@ -95,16 +99,16 @@ docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host \
            if [ "$0" = full ]; then tb=kitchen,livingtab,phone; else tb=kitchen; fi; \
            nice -n 10 python3 -m tools.uiqa.crawl.themecheck /harness /out/themecheck --boards "$tb" || r=1; return $r; }; \
          rc=0; sp=""; \
-         if [ -z "$UIQA_BOARDS" ] && [ "$UIQA_JOBS" != 1 ]; then side >/out/side.log 2>&1 & sp=$!; fi; \
+         if [ -z "$UIQA_BOARDS$UIQA_ONLY" ] && [ "$UIQA_JOBS" != 1 ]; then side >/out/side.log 2>&1 & sp=$!; fi; \
          nice -n 10 python3 -m tools.uiqa.crawl.gate /harness /out --set "$0" ${UIQA_BOARDS:+--boards "$UIQA_BOARDS"} || rc=1; \
          if [ -n "$sp" ]; then wait $sp || rc=1; cat /out/side.log; \
-         elif [ -z "$UIQA_BOARDS" ]; then side || rc=1; fi; \
+         elif [ -z "$UIQA_BOARDS$UIQA_ONLY" ]; then side || rc=1; fi; \
          chown -R '"$(id -u):$(id -g)"' /out /harness; \
          if [ -d /uiqa-state ]; then chown -R '"$(id -u):$(id -g)"' /uiqa-state 2>/dev/null; fi; exit $rc' "$SET" || rc=$?
 
 # The full set ends in WebKit at iPhone glasses: the crawl page's checks
 # (the keyboard, pinch, landscape under the notch), not the server's.
-if [ "$SET" = full ] && [ -z "${UIQA_BOARDS:-}" ]; then
+if [ "$SET" = full ] && [ -z "${UIQA_BOARDS:-}${UIQA_ONLY:-}" ]; then
   UIQA_WEBKIT_SERVER=0 scripts/uiqa-webkit.sh "$OUT/webkit" 3,4,6 || rc=1
 fi
 exit $rc

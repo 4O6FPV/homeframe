@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Nightly: every suite (`scripts/ci.sh --full`), the publish gate's run. `scripts/ci.sh`
+# The full run: every suite (`scripts/ci.sh --full`), the publish gate's run.
+# Weekly since 2026-12-08 (nightly before; the name and the files it writes,
+# nightly.json and NIGHTLY-RED, stay: other tooling reads them). `scripts/ci.sh`
 # runs what a change touches and reuses what passed; this catches what the
 # targeting misses (a test that depends on a module through a path the import
 # scan cannot see, a flaky suite, ruff over the whole tree, the full crawl, the
-# apps' own builds) and what changed under a reused result (a floating image).
+# apps' own builds) and what changed under a reused result (a floating image,
+# a tool on the runner: what per-step credit and the passed keys cannot see).
 # It never reuses (CI_REUSE=0) and its green full record is what lets
 # publish-public.sh publish that tree (`scripts/ci.sh --check-publish`).
 #
@@ -12,13 +15,14 @@
 #                                         dedicated checkout only), then run its own copy
 #   scripts/ci-nightly.sh --force         run whatever the load (local runs only)
 #
-# Scheduled from cron on the house server (docs/CI.md, "Nightly"): with a CI
+# Scheduled from cron on the house server, on Sundays, and skipped there while
+# a CI run or a release is going (docs/CI.md, "Weekly full run"): with a CI
 # runner configured the steps run there, in a normal lane, so the house
 # server's load does not matter and the run is never skipped for it; without
 # one it skips when this box's 15-minute load is too high.
 #
-# A red night is loud: $HOMEFRAME_CI_STATE/NIGHTLY-RED holds what failed, and
-# every scripts/ci.sh run prints it until a nightly is green again.
+# A red run is loud: $HOMEFRAME_CI_STATE/NIGHTLY-RED holds what failed, and
+# every scripts/ci.sh run prints it until a full run is green again.
 #
 # It is `scripts/ci.sh --full --keep-going` under `nice -n 15 ionice -c3`, with
 # the containers at the lowest CPU weight (CI_CPU_SHARES=64): the house's own

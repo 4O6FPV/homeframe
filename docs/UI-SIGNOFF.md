@@ -315,7 +315,7 @@ last 60 runs on the build host.
   `staleglass.py`) / grim on a Pi 5 for paint, press and layer changes
   (UI-QUALITY.md, "The transition fidelity probe"), the desk probe for low-tier performance,
   `tvcrawl` for the TV app, and the hand checks above for anything Safari.
-- Nightly, when the host is quiet: `ci-nightly.sh` (the full suites).
+- Weekly, when the host is quiet: `ci-nightly.sh` (the full suites).
 
 **Never** run full gates from parallel agents: one `ci.sh` at a time (it
 locks), at most about four agents building on the house's host, and each agent

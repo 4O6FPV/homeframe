@@ -208,9 +208,21 @@ class SpeedRulesTests(unittest.TestCase):
         self.assertEqual((data["tv_mode"], data["tablet_mode"]), ("full", "full"))
 
     def test_the_ci_machinery_runs_its_own_tests(self) -> None:
-        for path in ("scripts/ci_reuse.py", "scripts/ci_flaky.py", "scripts/ci-nightly.sh"):
+        for path in ("scripts/ci_reuse.py", "scripts/ci_flaky.py", "scripts/ci_report.py", "scripts/ci-nightly.sh"):
             with self.subTest(path=path):
                 self.assertIn("ci", plan_for(path)["tools_suites"])
+
+    def test_the_installer_runs_the_debian_install(self) -> None:
+        # The rule was a grep in ci.sh; here, so per-step credit reads the plan's own rule.
+        for path in ("agent/install.sh", "agent/lib/common.sh", "agent/systemd/x.service", "agent/kiosk/start.sh",
+                     "agent/tests/container/install-debian13.sh"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["deb13"], "1")
+        self.assertEqual(plan_for("agent/hadash_agent/main.py", "frontend/src/x.js")["deb13"], "0")
+        self.assertEqual(plan_for(full=True)["deb13"], "1")
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('if [ "${CI_DEB13:-0}" -eq 1 ]; then\n    step install-debian13', script)
+        self.assertNotIn("grep -qE '^agent/(install", script)
 
     def test_ci_sh_runs_the_demo_modes(self) -> None:
         script = (REPO / "scripts/ci.sh").read_text()

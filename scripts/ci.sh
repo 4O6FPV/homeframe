@@ -4,29 +4,51 @@
 #   scripts/ci.sh                 changes since the last deployed build
 #   scripts/ci.sh --base <ref>    changes since <ref>
 #   scripts/ci.sh --full          every suite and the UI crawl's full set: the publish
-#                                 gate (scripts/ci-nightly.sh runs it every night)
+#                                 gate (scripts/ci-nightly.sh runs it every week)
 #   scripts/ci.sh --plan          print what would run and why; run nothing
-#   scripts/ci.sh --keep-going    run every chosen step even after one is red
+#   scripts/ci.sh --keep-going    run every chosen step, whatever is red (CI_KEEP_GOING=1)
+#   scripts/ci.sh --fail-fast     stop at the first red step (CI_KEEP_GOING=0)
+#   scripts/ci.sh --report [REF]  print the last run's report for REF (default HEAD) again
+#   scripts/ci.sh --crawl-only kitchen@larger-text[,phone,livingtab@*] [--repeat N] [--load[=LANES]]
+#                                 only those UI crawl jobs (as the report names them; board@*: every
+#                                 state of a board) on this tree as it is, N times, optionally beside
+#                                 synthetic CPU load: a fix checked against the exact failing case;
+#                                 never a green record for the deploy gate
 #   scripts/ci.sh --preflight     the cheap checks only (lint, types, secrets, check-private,
 #                                 the tools' and the targeted unit tests), in minutes: before a
 #                                 full run; never a green record for the deploy gate
-#   scripts/ci.sh --fast          a branch's check while it is worked on: everything the plan
-#                                 names except the browser steps (the crawls, the demo site and
-#                                 drift, the outage check, the Debian install), which run once on
-#                                 the merged batch; never a green record for the deploy gate
+#   scripts/ci.sh --lint          the cheap checks HERE, in seconds, no runner and no lane:
+#                                 check-private, US spelling, set-owner's list, the changelog
+#                                 fragments, ruff, eslint, tsc, secrets, actionlint, the tools'
+#                                 unit tests and the translation coverage, as the plan names them
+#                                 for this branch's changes. The same step functions a run uses.
+#                                 Run it before every ci.sh; no record
+#   scripts/ci.sh --fast          a branch's check while it is worked on: what THIS BRANCH changed
+#                                 (the diff from its merge base with --base), the tests those
+#                                 changes reach (a shared backend module: the tests that name it;
+#                                 vitest related plus the tests that read the tree; scripts/
+#                                 ci_select.py --fast), and no browser steps (the crawls, the demo
+#                                 site and drift, the outage check, the Debian install). The whole
+#                                 suites and the browser steps run once, on the merged batch;
+#                                 never a green record for the deploy gate
 #   scripts/ci.sh --no-reuse      diff against the base as asked, and run every step the
 #                                 plan names, whatever earlier green runs passed (CI_REUSE=0)
 #   scripts/ci.sh --check-publish [REF]   exit 0 when a --full run was green on REF's
 #                                 tree (default HEAD), else 1: the publish gate; runs nothing
 #
 # Two gates (docs/CI.md, "Speed"): a default run is the deploy gate (what the
-# change touches, cheapest checks first, stopping at the first red step even
-# with --keep-going, which only --full and CI_KEEP_GOING=1 honor); `--full` is
-# the publish gate. A default run diffs against the
-# nearest green tree when that is nearer than the base (scripts/ci_reuse.py: an
-# identical tree runs only the always-run checks), and skips a crawl whose exact
-# inputs already passed. A failed step that passes one retry of what failed is
-# FLAKY: green, said, and logged in flaky.log (scripts/ci_flaky.py; CI_RETRY=0: none).
+# change touches, cheapest checks first); `--full` is the publish gate. A red
+# cheap check (lint, types, secrets, the tools' tests) stops the run before the
+# suites; after that a red step does not: every other step still runs, and the
+# run ends with ONE report (logs/<sha>/report.txt, scripts/ci_report.py) of what
+# is red, flaky, warned about, reused and not run. A default run diffs against
+# the nearest green tree when that is nearer than the base (scripts/ci_reuse.py:
+# an identical tree runs only the always-run checks), skips a crawl whose exact
+# inputs already passed, and skips a step that ran green in an earlier run, red
+# or green, when nothing changed since would run it (per-step credit: its record
+# says "reused" and from where). A failed step that passes one retry of what
+# failed is FLAKY: green, said, and logged in flaky.log (scripts/ci_flaky.py;
+# CI_RETRY=0: none).
 #
 # The changed files are `git diff BASE HEAD` plus anything uncommitted or
 # untracked. scripts/ci_select.py maps them to test sets (the rules are in its
@@ -34,13 +56,15 @@
 # step at a time, prints CI-GREEN or CI-RED, exits nonzero when red, and writes
 # the result to $HOMEFRAME_CI_STATE (default ~/.local/state/homeframe-ci):
 #
-#   runs/<sha>.json   this sha's last result: base, sets, steps, green/red, time
+#   runs/<sha>.json   this sha's last result: base, sets, steps (each: ran green
+#                     here, or reused from which tree and when), green/red, time
+#   logs/<sha>/report.txt, report.json   the run's one report (--report prints it)
 #   last.json         a copy of the latest run
 #   logs/<sha>/*.log  each step's full output
 #   deployed-sha      written by the deploy (homelab.sh); the default base
 #   passed/<step>/<key>  a crawl's inputs that passed (scripts/ci_reuse.py input-key)
 #   flaky.log         steps that failed and passed their retry: to be fixed
-#   nightly.json      the nightly full run's result; NIGHTLY-RED while it is red
+#   nightly.json      the weekly full run's result; NIGHTLY-RED while it is red
 #
 # The deploy refuses a sha without a green record here. A run on a dirty tree
 # is recorded but never counts as green for the sha: the tests did not run on
@@ -74,7 +98,9 @@
 # CI_GRADLE_SLOTS (Gradle builds at once on a runner; 1), CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
 # plan chose), UIQA_JOBS (board states crawled at once; default 1 here, `auto` on a
 # runner: as the host has room), UIQA_MAX_JOBS and UIQA_HOST_SLOTS (auto's ceilings),
-# CI_REUSE (1|0), CI_REUSE_MAX_AGE_H (72), CI_RETRY (1|0).
+# CI_REUSE (1|0), CI_REUSE_MAX_AGE_H (72), CI_RETRY (1|0), CI_KEEP_GOING (1: never
+# stop; 0: stop at the first red step; unset: stop only after a red cheap check),
+# CI_LOAD_LOOPS (busy loops per simulated lane of --load; 4), CI_LOAD_MAX_S (1800).
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -83,41 +109,89 @@ ROOT="$(pwd)"
 BASE_REF=""
 FULL=0
 PLAN_ONLY=0
-KEEP_GOING=0
+# What a red step does to the rest of the run: `cheap` (the default: the cheap
+# checks all run, and a red one stops the run before the suites), `never`
+# (--keep-going, CI_KEEP_GOING=1: everything runs), `first` (--fail-fast,
+# CI_KEEP_GOING=0: stop at the first red step).
+ON_RED_ARG=""
 PREFLIGHT=0
 FAST=0
+LINT=0
 EXEC_PLAN=""
+LIST_PLAN=""
+CRAWL_ONLY=""
+CRAWL_REPEAT=1
+CRAWL_LOAD=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) shift; BASE_REF="${1:?--base needs a ref}" ;;
     --base=*) BASE_REF="${1#--base=}" ;;
     --full) FULL=1 ;;
     --plan) PLAN_ONLY=1 ;;
-    --keep-going) KEEP_GOING=1 ;;
+    --keep-going) ON_RED_ARG=never ;;
+    --fail-fast) ON_RED_ARG=first ;;
+    --crawl-only) shift; CRAWL_ONLY="${1:?--crawl-only needs board[@variant],...}" ;;
+    --crawl-only=*) CRAWL_ONLY="${1#--crawl-only=}" ;;
+    --repeat) shift; CRAWL_REPEAT="${1:?--repeat needs a count}" ;;
+    --repeat=*) CRAWL_REPEAT="${1#--repeat=}" ;;
+    --load) CRAWL_LOAD=3 ;;
+    --load=*) CRAWL_LOAD="${1#--load=}" ;;
+    --report)
+      ref=HEAD
+      if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then shift; ref="$1"; fi
+      cd "$(dirname "$0")/.."
+      exec python3 scripts/ci_report.py show --state "${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}" --ref "$ref" ;;
     --preflight) PREFLIGHT=1 ;;
     --fast) FAST=1 ;;
+    --lint) LINT=1 ;;
     # Internal: the runner side of a remote run (the plan comes from the client).
     --exec) shift; EXEC_PLAN="${1:?--exec needs a plan file}" ;;
+    # Internal: print the steps a plan file runs, one name a line, and run none
+    # (the plan's own list, and scripts/ci_reuse.py's per-step credit).
+    --steps-of) shift; LIST_PLAN="${1:?--steps-of needs a plan file}" ;;
     --no-reuse) CI_REUSE=0 ;;
     --check-publish)
       ref=HEAD
       if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then shift; ref="$1"; fi
       cd "$(dirname "$0")/.."
       exec python3 scripts/ci_reuse.py check-publish --state "${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}" --ref "$ref" ;;
-    -h|--help) sed -n '2,73p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,103p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
 done
 
-# Fail fast on the deploy gate: a red ruff must not wait an hour for the crawls
-# (a release did, 2026-12-05). --keep-going holds for --full (the nightly's
-# run, the publish gate) and with CI_KEEP_GOING=1.
-if [ -z "$EXEC_PLAN" ] && [ "$KEEP_GOING" -eq 1 ] && [ "$FULL" -eq 0 ] && [ "${CI_KEEP_GOING:-0}" != 1 ]; then
-  KEEP_GOING=0
-  KEEP_GOING_NOTE="ci.sh: --keep-going is for --full: this deploy-gate run stops at its first red step (CI_KEEP_GOING=1 keeps going)"
+# A red ruff must not wait an hour for the crawls (a release did, 2026-12-05:
+# red in 2 s, said after an hour). That protection stays, as a gate between the
+# cheap checks and everything else: check-private, us-spelling, owner-files,
+# changelog, ruff, npm-deps, eslint, tsc, secrets, actionlint and the tools'
+# tests all run (so one run names every cheap failure), and when one is red the
+# run stops there, in minutes. They are deterministic, fixed in a minute, and
+# the fix often edits the very files the suites and crawls read; secrets and
+# check-private also mean the commit itself has to change. Past that gate a red
+# step no longer stops the run (it did until 2026-12-08: one intermittent crawl
+# finding made a release run red three times, each time hiding whether the
+# later steps were green, and each fix started every step again): the other
+# steps run, their green results are kept as per-step credit, and the run ends
+# with one report. The one exception later on: when npm-deps is red, the steps
+# that need node_modules are not run (they could only fail for that reason).
+ON_RED="${ON_RED_ARG:-}"
+if [ -z "$ON_RED" ]; then
+  case "${CI_KEEP_GOING:-}" in 1) ON_RED=never ;; 0) ON_RED=first ;; *) ON_RED=cheap ;; esac
 fi
-[ -n "${CI_KEEP_GOING:-}" ] && [ "$CI_KEEP_GOING" = 1 ] && [ -z "$EXEC_PLAN" ] && KEEP_GOING=1
+[ -n "$CRAWL_ONLY" ] && ON_RED=never      # every repeat runs: the findings are the point
+[ "$LINT" -eq 1 ] && ON_RED=never         # every cheap check runs: one go names them all
+if [ "$LINT" -eq 1 ] && { [ "$FULL" -eq 1 ] || [ "$PREFLIGHT" -eq 1 ] || [ "$FAST" -eq 1 ] || [ -n "$CRAWL_ONLY" ] || [ "$PLAN_ONLY" -eq 1 ]; }; then
+  echo "ci.sh: --lint runs alone (with --base): not with --full, --fast, --preflight, --crawl-only or --plan" >&2; exit 2
+fi
+case "$CRAWL_REPEAT" in ''|*[!0-9]*|0) echo "ci.sh: --repeat needs a count of 1 or more" >&2; exit 2 ;; esac
+case "$CRAWL_LOAD" in ''|[1-4]) ;; *) echo "ci.sh: --load=LANES simulates 1 to 4 busy lanes (default 3)" >&2; exit 2 ;; esac
+if [ -n "$CRAWL_ONLY" ] && { [ "$FULL" -eq 1 ] || [ "$PREFLIGHT" -eq 1 ] || [ "$FAST" -eq 1 ]; }; then
+  echo "ci.sh: --crawl-only runs the named crawl jobs alone: not with --full, --fast or --preflight" >&2; exit 2
+fi
+if [ -z "$CRAWL_ONLY" ] && { [ "$CRAWL_REPEAT" != 1 ] || [ -n "$CRAWL_LOAD" ]; }; then
+  echo "ci.sh: --repeat and --load are for --crawl-only" >&2; exit 2
+fi
 STATE="${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}"
 CPU_SHARES="${CI_CPU_SHARES:-512}"
 NICE="${CI_NICE:-10}"
@@ -190,10 +264,18 @@ lane_claim() {
 # The runner side of a remote run: the client computed the plan and synced the
 # tree; run the steps, say each step's result on a marker line, and exit.
 # ============================================================================
-if [ -n "$EXEC_PLAN" ]; then
+if [ -n "$LIST_PLAN" ]; then
+  # --steps-of: the plan's steps by name, from run_steps itself (nothing runs).
+  MODE=list
+  VOL_SUFFIX=""
+  # shellcheck disable=SC1090
+  . "$LIST_PLAN"
+  LOGDIR=/nonexistent
+  RED=0
+elif [ -n "$EXEC_PLAN" ]; then
   MODE=runner
   # shellcheck disable=SC1090
-  . "$EXEC_PLAN"      # the plan's assignments + LANE, LOGDIR, KEEP_GOING, RED, ...
+  . "$EXEC_PLAN"      # the plan's assignments + LANE, LOGDIR, ON_RED, RED, ...
   CI_CPUS=0           # a dedicated host: no cap beyond its own
   VOL_SUFFIX="-lane$LANE"
   export HOMEFRAME_HA_TEST_VOLUME="homeframe-ha-tests-venv$VOL_SUFFIX"
@@ -313,13 +395,27 @@ else
     BASE="$SHA"; BASE_SOURCE="HEAD (no parent)"
   fi
 
+  # --fast and --lint check what this branch changed: the diff from its merge
+  # base with the base, not from the base's tip. `git diff shore-up HEAD` on a
+  # branch behind shore-up also lists everything shore-up gained since, turned
+  # around (a branch 7 behind: 113 files instead of its own 65, and the whole
+  # backend suite for a models/ file it never touched; 2026-12-09).
+  MB_NOTE=""
+  if { [ "$FAST" -eq 1 ] || [ "$LINT" -eq 1 ]; } && [ "$BASE" != "$SHA" ]; then
+    if mb="$(git merge-base "$BASE" HEAD 2>/dev/null)" && [ -n "$mb" ] && [ "$mb" != "$BASE" ]; then
+      MB_NOTE="this branch's own changes: the diff from ${mb:0:7}, its merge base with ${BASE:0:7} ($BASE_SOURCE), which is $(git rev-list --count "HEAD..$BASE") commit(s) ahead of it"
+      BASE="$mb"
+    fi
+  fi
+
   # The nearest green tree (scripts/ci_reuse.py base): when an earlier green run's
   # commit is an ancestor of HEAD and nearer than the base, diff against it. The
   # record keeps covering what was asked: its `base` is COVERS (the deploy gate
   # reads it), its `diff_base` what this run diffed against.
   COVERS="$BASE"; DIFF_BASE_NOTE=""; REUSE_FROM=""; REUSE_SAME_TREE=""; REUSE_LOGS=""
-  if [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ "$BASE" != "$SHA" ]; then
-    if reuse="$(python3 scripts/ci_reuse.py base --state "$STATE" --head "$SHA" --base "$BASE" 2>&1)"; then
+  REUSE_KIND=(); [ "$FAST" -eq 1 ] && REUSE_KIND=(--fast)      # a --fast run also builds on --fast runs
+  if [ "$FULL" -eq 0 ] && [ "$LINT" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ "$BASE" != "$SHA" ]; then
+    if reuse="$(python3 scripts/ci_reuse.py base --state "$STATE" --head "$SHA" --base "$BASE" "${REUSE_KIND[@]}" 2>&1)"; then
       eval "$reuse"
       if [ -n "$REUSE_FROM" ]; then
         BASE="$REUSE_DIFF_BASE"; COVERS="$REUSE_COVERS"
@@ -337,14 +433,11 @@ else
 
   SELECT_ARGS=(--format sh)
   [ "$FULL" -eq 1 ] && SELECT_ARGS+=(--full)
+  { [ "$FAST" -eq 1 ] || [ "$LINT" -eq 1 ]; } && SELECT_ARGS+=(--fast)
   PLAN_SH="$(printf '%s\n' "$CHANGED" | python3 scripts/ci_select.py "${SELECT_ARGS[@]}")"
   eval "$PLAN_SH"
-  # install.sh for real on Debian 13 amd64 (image mode), only when the
-  # installer or what it installs changed (agent/tests/container).
-  CI_DEB13=0
-  if [ "$FULL" -eq 1 ] || printf '%s\n' "$CHANGED" | grep -qE '^agent/(install\.sh|lib/|systemd/|kiosk/|tests/container/)'; then
-    CI_DEB13=1
-  fi
+  # CI_DEB13 (install.sh for real on Debian 13 amd64, image mode: when the
+  # installer or what it installs changed) is the plan's own now (ci_select.py).
 
   # The crawls and the demo site are content-addressed (docs/CI.md, "Speed"):
   # each runs exactly when the inputs it reads (scripts/ci_reuse.py input-key:
@@ -356,8 +449,16 @@ else
   # the key is not the tree's, so the plan's own choice also stands then.
   # `--full` (and CI_REUSE=0) runs them whatever passed.
   FULL_NOTE=""; [ "$FULL" -eq 1 ] && FULL_NOTE=" (--full: always)"
+  # Like every reused result, a passed key counts for CI_REUSE_MAX_AGE_H hours
+  # (it had no age before). PASSED_SHA and PASSED_WHEN: where and when it passed.
+  KEYED_REUSED=()      # "step sha when": content-addressed steps not run, for the record
   passed() {   # $1 step, $2 key
-    [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ -e "$STATE/passed/$1/$2" ]
+    PASSED_SHA=""; PASSED_WHEN=""
+    [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ -s "$STATE/passed/$1/$2" ] || return 1
+    local t
+    read -r PASSED_SHA PASSED_WHEN _ < "$STATE/passed/$1/$2" || true
+    t="$(date -d "$PASSED_WHEN" +%s 2>/dev/null)" || return 1
+    awk -v now="$(date +%s)" -v t="$t" -v h="${CI_REUSE_MAX_AGE_H:-72}" 'BEGIN { exit !(now - t <= h * 3600) }'
   }
   UIQA_SET_DEFAULT=fast; [ "${CI_UIQA_MODE:-none}" = full ] && UIQA_SET_DEFAULT=full
   UI_KEY="$(python3 scripts/ci_reuse.py input-key uiqa-crawl --extra "$UIQA_SET_DEFAULT")"
@@ -365,6 +466,7 @@ else
     if passed uiqa-crawl "$UI_KEY" && { [ "$DIRTY" -eq 0 ] || [ "${CI_UIQA_MODE:-none}" = none ]; }; then
       [ "${CI_UIQA_MODE:-none}" != none ] && CI_WHY+=("uiqa crawl: skipped, these exact inputs passed it ($UI_KEY)")
       CI_UIQA_MODE=none
+      [ -z "${CI_UIQA_SET:-}" ] && KEYED_REUSED+=("uiqa-crawl $PASSED_SHA $PASSED_WHEN")
     elif [ "${CI_UIQA_MODE:-none}" = none ]; then
       CI_UIQA_MODE=fast
       CI_WHY+=("uiqa crawl: fast set (the boards' code $UI_KEY has not passed the crawl)")
@@ -391,6 +493,8 @@ else
       && grep -qE '^(frontend/admin|frontend/runtime/css|backend/homeframe/(api|auth)|tools/admincrawl)/' <<< "$UNCOMMITTED"; }; then
     CI_ADMIN_CRAWL=1
     CI_WHY+=("admin crawl: what the admin is made of ($ADMIN_KEY) has not passed it$FULL_NOTE")
+  else
+    KEYED_REUSED+=("admin-crawl $PASSED_SHA $PASSED_WHEN")
   fi
 
   # The in-browser demo (docs/DEMO.md, "In-browser demo"): built and booted
@@ -402,6 +506,21 @@ else
       && grep -qE '^(frontend/(demo|src|runtime|admin)|tools/demo|backend/homeframe/pages)/' <<< "$UNCOMMITTED"; }; then
     CI_DEMO_SITE=1
     CI_WHY+=("demo site: what the demo is made of ($DEMO_KEY) has not passed it$FULL_NOTE")
+  else
+    KEYED_REUSED+=("demo-site $PASSED_SHA $PASSED_WHEN")
+  fi
+
+  # The demo drift check captures the demo afresh and compares it with the
+  # committed capture. When that capture was itself captured from this very
+  # tree (scripts/demo-capture.sh stamps it; the release chain re-captures and
+  # commits just before its run), the step would capture the same tree twice
+  # (about 220 s): left out, and recorded as reused (scripts/ci_reuse.py).
+  if [ "${CI_DEMO_DRIFT:-}" = 1 ] && [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ "$DIRTY" -eq 0 ] \
+     && cap="$(python3 scripts/ci_reuse.py capture-check --state "$STATE" --clock "${HOMEFRAME_DEMO_NOW:-}" 2>/dev/null)"; then
+    read -r c_sha c_when <<< "$cap"
+    CI_DEMO_DRIFT=""
+    CI_WHY+=("demo drift: not run: the committed capture was captured from this very tree (scripts/demo-capture.sh, ${c_when:0:16})")
+    KEYED_REUSED+=("demo-drift $c_sha $c_when")
   fi
 
   dirty_note=""; [ "$DIRTY" -eq 1 ] && dirty_note=" + uncommitted changes"
@@ -411,9 +530,9 @@ else
   else
     echo "ci.sh: $SHORT$dirty_note vs ${BASE:0:7} ($BASE_SOURCE)"
   fi
-  [ -n "${KEEP_GOING_NOTE:-}" ] && echo "$KEEP_GOING_NOTE"
+  [ -n "$MB_NOTE" ] && echo "  $MB_NOTE"
   [ "$PREFLIGHT" -eq 1 ] && echo "ci.sh: --preflight: the cheap checks only (not a deploy gate: no green record)"
-  # A red nightly is said on every run until a nightly is green again.
+  # A red full run (weekly: scripts/ci-nightly.sh) is said on every run until one is green again.
   if [ -f "$STATE/NIGHTLY-RED" ]; then
     echo "ci.sh: NIGHTLY RED: $(head -n 1 "$STATE/NIGHTLY-RED") (scripts/ci-nightly.sh; $STATE/nightly.json)"
   fi
@@ -421,6 +540,7 @@ else
 
   if [ "$PREFLIGHT" -eq 1 ]; then
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+    KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
     [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
@@ -429,9 +549,103 @@ else
   # --fast: the unit suites, lint, types and budgets as planned; the browser
   # steps wait for the merged batch's own run (docs/CI.md, "Fast").
   if [ "$FAST" -eq 1 ]; then
-    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check or Debian install (not a deploy gate: no green record)"
+    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check or Debian install; the tests this branch's changes reach, not the whole suites (not a deploy gate: no green record)"
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+    KEYED_REUSED=()
   fi
+  # --lint: only the cheap checks of the plan, here (run_steps stops after them).
+  if [ "$LINT" -eq 1 ]; then
+    echo "ci.sh: --lint: the cheap checks only, on this host (no runner, no record; then scripts/ci.sh --fast)"
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; KEYED_REUSED=()
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
+    CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none
+  fi
+  # --crawl-only: nothing but the named crawl jobs, on the set a run would crawl
+  # (fast; CI_UIQA_SET=full for a job only the full set has).
+  if [ -n "$CRAWL_ONLY" ]; then
+    CI_UIQA_MODE="${CI_UIQA_SET:-fast}"
+    case "$CI_UIQA_MODE" in fast|full) ;; *) echo "ci.sh: --crawl-only crawls the fast or the full set (CI_UIQA_SET=$CI_UIQA_MODE)" >&2; exit 2 ;; esac
+    echo "ci.sh: --crawl-only: $CRAWL_ONLY of the $CI_UIQA_MODE set, $CRAWL_REPEAT time(s)${CRAWL_LOAD:+, beside the load of $CRAWL_LOAD busy lane(s)} (not a deploy gate: no green record)"
+    CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; KEYED_REUSED=()
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
+    CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_FE_LINT_MODE=none; CI_FE_TSC=""
+    CI_RUFF_MODE=none; CI_ACTIONLINT=""; CI_IMAGE_MODE=none; CI_TRANSLATION_COVERAGE=""; CI_TOOLS_SUITES=()
+  fi
+
+  # The plan as a file of assignments: what a runner sources (--exec), and what
+  # `--steps-of` lists the steps of.
+  CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
+  CI_REUSED_STEPS=" "; CI_UNNEEDED_STEPS=" "; CI_UIQA_FIRST=""
+  plan_vars() {
+    printf '%s\n' "$PLAN_SH"
+    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE ON_RED RED CI_DEB13 PREFLIGHT FULL \
+      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
+      CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE CI_FE_LINT_MODE CI_FE_TSC CI_RUFF_MODE CI_ACTIONLINT CI_IMAGE_MODE \
+      CI_REUSED_STEPS CI_UNNEEDED_STEPS CI_UIQA_FIRST CRAWL_ONLY CRAWL_REPEAT CRAWL_LOAD
+  }
+  RED=0
+  PLAN_TMP="$(mktemp)"
+  plan_vars > "$PLAN_TMP"
+  if ! PLANNED_STEPS="$(bash scripts/ci.sh --steps-of "$PLAN_TMP" 2>/dev/null | tr '\n' ' ')"; then
+    echo "ci.sh: could not list the plan's steps: no per-step credit this run"
+    PLANNED_STEPS=""
+  fi
+  rm -f "$PLAN_TMP"
+
+  # Credit for green steps of earlier runs, red or green (scripts/ci_reuse.py
+  # steps; docs/CI.md): a step that ran green on a tree since which nothing
+  # changed that would run it is not run again. Its record says "reused", from
+  # which tree and when. Never with --full, --no-reuse, a dirty tree (it earns
+  # none and uses none), --fast, --preflight or --crawl-only.
+  REUSED_INFO=()       # "step sha tree when"
+  # A --fast run takes credit too, from --fast runs as well (they never give
+  # any to a deploy-gate run): after a red fast run and a fix, only the steps the
+  # fix touches run again.
+  if [ "$FULL" -eq 0 ] && [ "${CI_REUSE:-1}" != 0 ] && [ "$DIRTY" -eq 0 ] && [ "$PREFLIGHT" -eq 0 ] \
+     && [ "$LINT" -eq 0 ] && [ -z "$CRAWL_ONLY" ] && [ -n "${PLANNED_STEPS// /}" ]; then
+    if credit="$(python3 scripts/ci_reuse.py steps --state "$STATE" --head "$SHA" --covers "$COVERS" --planned "$PLANNED_STEPS" "${REUSE_KIND[@]}" 2>&1)"; then
+      while read -r r_name r_sha r_tree r_when r_files r_run; do
+        [ -n "$r_name" ] || continue
+        CI_REUSED_STEPS+="$r_name "
+        REUSED_INFO+=("$r_name $r_sha $r_tree $r_when")
+        echo "  reuse: $r_name ran green on tree ${r_tree:0:8} (${r_sha:0:8}, ${r_when:0:16}, a $r_run run); none of the $r_files file(s) changed since would run it"
+      done <<< "$credit"
+    else
+      echo "ci.sh: the per-step credit check failed (running every step): $(printf '%s' "$credit" | tail -n 1)"
+    fi
+  fi
+  for k in "${KEYED_REUSED[@]}"; do
+    read -r r_name r_sha r_when <<< "$k"
+    if [ "$r_name" = demo-drift ]; then echo "  reuse: demo-drift not run: the committed capture is this tree's own (${r_when:0:16})"
+    else echo "  reuse: $r_name not run: these exact inputs passed it (${r_sha:0:8}, ${r_when:0:16})"; fi
+  done
+  # npm-deps only prepares node_modules: not needed when every step that reads
+  # them is reused.
+  NPM_USERS="eslint tsc vitest vitest-clock uiqa-crawl admin-crawl demo-site android-tablet"
+  need_npm=0
+  for st in $PLANNED_STEPS; do
+    case " $NPM_USERS " in *" $st "*) case "$CI_REUSED_STEPS" in *" $st "*) ;; *) need_npm=1 ;; esac ;; esac
+  done
+  case " $PLANNED_STEPS " in *" npm-deps "*) [ "$need_npm" -eq 0 ] && [ -z "$CRAWL_ONLY" ] && CI_UNNEEDED_STEPS=" npm-deps " ;; esac
+
+  # The crawl after a red crawl (docs/CI.md, "The crawl after a fix"): the jobs
+  # that were red in the last crawl of this line of commits run first, and the
+  # rest only when they are green, so a fix that did not work is red in minutes.
+  # CI_UIQA_PHASES=0: all at once, as before.
+  CRAWL_PREV=""
+  case "$CI_UIQA_MODE" in
+    fast|full)
+      if [ -z "$CRAWL_ONLY" ] && [ "$FULL" -eq 0 ] && [ "${CI_UIQA_PHASES:-1}" != 0 ] && [ -z "${UIQA_BOARDS:-}" ]; then
+        CRAWL_PREV="$(mktemp)"
+        if CI_UIQA_FIRST="$(python3 scripts/ci_report.py crawl-prev --state "$STATE" --head "$SHA" --out "$CRAWL_PREV" 2>/dev/null)" \
+           && [ -n "$CI_UIQA_FIRST" ]; then
+          echo "  uiqa crawl: first the job(s) red in the last crawl ($(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["sha"][:8])' "$CRAWL_PREV" 2>/dev/null || echo '?')): $CI_UIQA_FIRST; the rest only if they are green"
+        else
+          CI_UIQA_FIRST=""; rm -f "$CRAWL_PREV"; CRAWL_PREV=""
+        fi
+      fi ;;
+  esac
+
   # Nothing for the runner (docs and scripts only, or a tree that already
   # passed): no lane taken, no lock waited for; the always-run checks run here.
   NO_WORK=0
@@ -445,9 +659,20 @@ else
      && [ "$CI_TV_MODE" = none ] && [ "$CI_TABLET_MODE" = none ]; then
     NO_WORK=1
     echo "  nothing to run on a runner: the always-run checks only"
+  else
+    # Or every step for the runner is reused.
+    left=""
+    for st in $PLANNED_STEPS; do
+      case " check-private us-spelling owner-files changelog secrets $CI_REUSED_STEPS $CI_UNNEEDED_STEPS " in *" $st "*) ;; *) left="$left $st" ;; esac
+    done
+    if [ -z "$left" ] && [ -n "${PLANNED_STEPS// /}" ]; then
+      NO_WORK=1
+      echo "  nothing to run on a runner: every other step is reused; the always-run checks only"
+    fi
   fi
 
   if [ "$PLAN_ONLY" -eq 1 ]; then
+    rm -f "$CRAWL_PREV"
     exit 0
   fi
 
@@ -456,6 +681,7 @@ else
   RUNNER_CONF="${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}"
   runner_ok() { ssh "${SSH_OPTS[@]}" "$1" 'docker info >/dev/null 2>&1 && command -v rsync >/dev/null && command -v python3 >/dev/null' 2>/dev/null; }
   RUNNER=""
+  [ "$LINT" -eq 1 ] && CI_RUNNER=local
   case "$NO_WORK:${CI_RUNNER:-}" in
     1:*|0:local) ;;
     0:)
@@ -482,7 +708,11 @@ else
   SHA_LOCKED=0
   mkdir -p "$STATE/sha-locks"
   exec 8>"$STATE/sha-locks/$SHA"
-  if [ "$MODE" = local ] && [ "$NO_WORK" -eq 1 ]; then
+  if [ "$LINT" -eq 1 ]; then
+    # Seconds of lint beside whatever else runs: no lock, and its own logs.
+    exec 8>/dev/null 9>/dev/null
+    SHA_LOCKED=1
+  elif [ "$MODE" = local ] && [ "$NO_WORK" -eq 1 ]; then
     exec 9>/dev/null
   elif [ "$MODE" = local ]; then
     exec 9>"$STATE/lock"
@@ -656,9 +886,14 @@ else
   # A preflight keeps its own logs and record: it never clears or replaces a real run's.
   [ "$PREFLIGHT" -eq 1 ] && LOGDIR="$STATE/logs/$SHA-preflight"
   [ "$FAST" -eq 1 ] && [ "$PREFLIGHT" -ne 1 ] && LOGDIR="$STATE/logs/$SHA-fast"
+  [ -n "$CRAWL_ONLY" ] && LOGDIR="$STATE/logs/$SHA-crawl-only"
+  [ "$LINT" -eq 1 ] && LOGDIR="$STATE/logs/$SHA-lint"
   rm -rf "$LOGDIR" 2>/dev/null \
     || docker run --rm -v "$STATE/logs:/p" alpine rm -rf "/p/${LOGDIR##*/}"
   mkdir -p "$LOGDIR"
+  # The last red crawl's findings, for the report's "was red, now ..." lines
+  # (read before this run's logs replace them when it is the same sha).
+  [ -n "$CRAWL_PREV" ] && mv "$CRAWL_PREV" "$LOGDIR/crawl-prev.json"
   STARTED="$(date +%s)"
   STARTED_ISO="$(date -Is)"
   RED=0
@@ -688,19 +923,48 @@ retry_step() {
     vitest-clock) VITEST_LOG=vitest-clock-retry VITEST_FILES="${items[*]}" HOMEFRAME_TEST_TZ=Australia/Lord_Howe \
                     HOMEFRAME_TEST_CLOCK=2026-04-05T01:45:00 vitest_run ;;
     uiqa-crawl) env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo auto || echo 1)}" \
-                  UIQA_BOARDS="$(IFS=,; echo "${items[*]}")" \
+                  UIQA_BOARDS="$(IFS=,; echo "${items[*]}")" UIQA_FIRST="" UIQA_ONLY="" \
                   UIQA_STATE_DIR="${UIQA_STATE_DIR:-$([ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ] && echo "$HOME/ci/uiqa")}" \
                   scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa-retry" ;;
     *) "$@" ;;
   esac
 }
 
+# What stops the rest of a run (ON_RED, near the top): STOP is 1 from then on
+# and every later step is "skipped", with STOP_WHY in the record and the report.
+# The words of STOP_WHY go into JSON as they are: no quotes or backslashes.
+ON_RED="${ON_RED:-cheap}"
+STOP=0; STOP_WHY=""; RED_STEPS="${RED_STEPS:-}"; NPM_RED=0
+[ "$RED" -eq 1 ] && [ "$ON_RED" = first ] && { STOP=1; STOP_WHY="an earlier step is red (--fail-fast)"; }
+# The end of the cheap checks (run_steps calls it before the first suite).
+cheap_gate() {
+  if [ "$RED" -eq 1 ] && [ "$ON_RED" = cheap ] && [ "$STOP" -eq 0 ]; then
+    STOP=1
+    STOP_WHY="a cheap check is red (${RED_STEPS:-one that ran before the runner}): the run stops before the suites; CI_KEEP_GOING=1 runs on"
+    echo "ci.sh: $STOP_WHY"
+  fi
+  return 0
+}
+
 step() {
   local name="$1"; shift
   local json
-  if [ "$RED" -eq 1 ] && [ "$KEEP_GOING" -eq 0 ]; then
-    printf 'STEP %-14s skipped (an earlier step is red)\n' "$name"
-    json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0}"
+  if [ "$MODE" = list ]; then
+    echo "$name"
+    return 0
+  fi
+  case "${CI_UNNEEDED_STEPS:- }" in *" $name "*) return 0 ;; esac
+  if [ "$STOP" -eq 1 ]; then
+    printf 'STEP %-14s skipped (%s)\n' "$name" "$STOP_WHY"
+    json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"$STOP_WHY\"}"
+  elif [ "$NPM_RED" -eq 1 ] && case " eslint tsc vitest vitest-clock uiqa-crawl admin-crawl demo-site android-tablet " in *" $name "*) true ;; *) false ;; esac; then
+    printf 'STEP %-14s skipped (npm-deps is red: no node_modules to run it with)\n' "$name"
+    json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"npm-deps is red: no node_modules to run it with\"}"
+  elif case "${CI_REUSED_STEPS:- }" in *" $name "*) true ;; *) false ;; esac; then
+    # Per-step credit (scripts/ci_reuse.py steps): green on an earlier tree, and
+    # nothing changed since would run it. The record names the tree and the time.
+    printf 'STEP %-14s reused (it ran green on an earlier tree; nothing changed since runs it)\n' "$name"
+    json="{\"name\":\"$name\",\"status\":\"reused\",\"seconds\":0}"
   else
     local t0 t1 status log="$LOGDIR/$name.log" what
     t0="$(date +%s)"
@@ -720,7 +984,11 @@ step() {
         cat "$LOGDIR/$name.retry.log" >>"$log"
       fi
     fi
-    [ "$status" = FAIL ] && RED=1
+    if [ "$status" = FAIL ]; then
+      RED=1; RED_STEPS="${RED_STEPS:+$RED_STEPS, }$name"
+      [ "$name" = npm-deps ] && NPM_RED=1
+      if [ "$ON_RED" = first ]; then STOP=1; STOP_WHY="$name is red (--fail-fast)"; fi
+    fi
     t1="$(date +%s)"
     printf 'STEP %-14s %-4s %5ss\n' "$name" "$status" "$((t1 - t0))"
     if [ "$status" = FAIL ]; then
@@ -791,9 +1059,12 @@ export HOMEFRAME_CI_PW_VOLUME="homeframe-admincrawl-pw$VOL_SUFFIX"
 pytest_in() {
   local dir="$1"; shift
   local par=()
+  # The slowest tests, at the end of every log (nobody knew where the backend's
+  # 500 s went: no run had kept them).
+  [ "${1:-}" = --version ] || par=(--durations=20 --durations-min=2.0)
   # Spread over the workers: one process each (pytest-xdist), work-stealing so a
   # slow file does not hold a worker's queue. One worker: in-process, as before.
-  [ "$WORKERS" -gt 1 ] && par=(-n "$WORKERS" --dist worksteal)
+  [ "$WORKERS" -gt 1 ] && par+=(-n "$WORKERS" --dist worksteal)
   docker volume create "$PY_VOLUME" >/dev/null
   "${DOCKER_RUN[@]}" -e PYTHONPATH="/repo/$dir" -e PYTHONDONTWRITEBYTECODE=1 \
     -v "$ROOT:/repo" -v "$PY_VOLUME:/venv" -w "/repo/$dir" "$PY_IMAGE" sh -c '
@@ -882,10 +1153,46 @@ ruff_run() {
 
 # The frontend runs as the invoking user, so nothing it writes is root-owned.
 NODE_IMAGE=node:22-bookworm
+LINT_NM=""    # --lint: the volume that holds node_modules for this lockfile (lint_deps)
 node_in() {
+  local nm=()
+  [ -n "$LINT_NM" ] && nm=(-v "$LINT_NM:/repo/frontend/node_modules:ro")
   "${DOCKER_RUN[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=1 -e NO_COLOR=1 \
     -e HOMEFRAME_TEST_TZ -e HOMEFRAME_TEST_CLOCK \
-    -v "$ROOT:/repo" -w /repo/frontend "$NODE_IMAGE" nice -n "$NICE" "$@"
+    -v "$ROOT:/repo" "${nm[@]}" -w /repo/frontend "$NODE_IMAGE" nice -n "$NICE" "$@"
+}
+# --lint's node_modules: this worktree's when they are this lockfile's, else a
+# docker volume per lockfile (homeframe-lint-nm-<hash>), installed once and read
+# by every worktree: the worktrees here have no current node_modules (the
+# runner's lanes do), and an install in each would be 250 MB a worktree.
+lint_deps() {
+  local want vol old made
+  want="$(sha256sum frontend/package-lock.json 2>/dev/null | cut -c1-16)"
+  [ -n "$want" ] || { echo "no frontend/package-lock.json: no node_modules to lint with"; return 1; }
+  if [ -x frontend/node_modules/.bin/tsc ] && [ "$(cat frontend/node_modules/.ci-stamp 2>/dev/null)" = "$want" ]; then
+    echo "node_modules current (this worktree's)"; return 0
+  fi
+  vol="homeframe-lint-nm-$want"
+  if [ "$(docker run --rm -v "$vol:/nm:ro" alpine cat /nm/.ci-stamp 2>/dev/null)" != "$want" ]; then
+    echo "npm ci for lockfile $want into the volume $vol (once per lockfile, for every worktree's --lint)"
+    "${DOCKER_RUN[@]}" -e HOME=/tmp -e CI=1 -e NO_COLOR=1 -v "$ROOT/frontend/package.json:/in/package.json:ro" \
+      -v "$ROOT/frontend/package-lock.json:/in/package-lock.json:ro" -v "$vol:/out" "$NODE_IMAGE" sh -c '
+        mkdir /tmp/b && cp /in/package.json /in/package-lock.json /tmp/b/ && cd /tmp/b &&
+        nice -n "$2" npm ci --no-audit --no-fund --loglevel=error &&
+        find /out -mindepth 1 -maxdepth 1 -exec rm -rf {} + && cp -a node_modules/. /out/ && echo "$1" > /out/.ci-stamp' \
+      sh "$want" "$NICE" || return 1
+    # Volumes of other lockfiles, two weeks after they were made.
+    for old in $(docker volume ls -q --filter name=homeframe-lint-nm- 2>/dev/null); do
+      [ "$old" = "$vol" ] && continue
+      made="$(date -d "$(docker volume inspect -f '{{.CreatedAt}}' "$old" 2>/dev/null)" +%s 2>/dev/null || echo 0)"
+      [ $(( $(date +%s) - made )) -gt 1209600 ] && { docker volume rm "$old" >/dev/null 2>&1 || true; }
+    done
+  else
+    echo "node_modules current (volume $vol)"
+  fi
+  LINT_NM="$vol"
+  # The volume's mount point inside the worktree, made here so it is not root's.
+  mkdir -p frontend/node_modules
 }
 fe_deps() {
   # node_modules/.ci-stamp holds the lockfile hash of the last install made here.
@@ -1083,7 +1390,7 @@ bundle_budget() {
 # "Coverage"): the same module the admin's language page reads (no npm install, no browser).
 translation_coverage() { node_in node tools/i18n-languages.js --check; }
 # Did the step just run end ok? (Its build output is this tree's, then.)
-last_step_ok() { case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'*) return 0 ;; esac; return 1; }
+last_step_ok() { [ "${#STEPS_JSON[@]}" -gt 0 ] || return 1; case "${STEPS_JSON[${#STEPS_JSON[@]}-1]:-}" in *'"status":"ok"'*) return 0 ;; esac; return 1; }
 
 # set-owner's list (scripts/set-owner.sh FILES): every file with a publish-time
 # placeholder must be in it, or the publish stops on that file (it did three
@@ -1117,15 +1424,58 @@ secrets_scan() {
   return "$rc"
 }
 
+# --crawl-only: the named crawl jobs once (repeat $1), as the gate's crawl runs
+# them, optionally beside synthetic load. Several of the findings of 2026-12-08
+# only showed with the host busy (the crawl's own "host load" was 10 to 17 on 8
+# cores, from the other lanes). --load=LANES stands in for that many busy
+# lanes: a container each, CI_LOAD_LOOPS (4, a shared lane's workers) busy
+# loops in it at the CPU weight of any CI step, so it competes as a lane's
+# suite does, not harder. Bounded: each ends by itself after CI_LOAD_MAX_S
+# (1800 s), is removed when the crawl ends, and carries this run's label, so a
+# lane's cleanup takes it with the rest.
+crawl_only_run() {
+  local i="$1" rc=0 k names=() jobs state=""
+  jobs="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo auto || echo 1)}"
+  [ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ] && state="$HOME/ci/uiqa"
+  if [ -n "${CRAWL_LOAD:-}" ]; then
+    for k in $(seq 1 "$CRAWL_LOAD"); do
+      names+=("homeframe-ci-load-$$-$i-$k")
+      "${DOCKER_RUN[@]}" -d --name "homeframe-ci-load-$$-$i-$k" --label homelab.ephemeral=true alpine sh -c '
+        n=0; while [ "$n" -lt "$1" ]; do (while :; do :; done) & n=$((n + 1)); done; sleep "$2"' \
+        sh "${CI_LOAD_LOOPS:-4}" "${CI_LOAD_MAX_S:-1800}" >/dev/null || rc=1
+    done
+    echo "load: $CRAWL_LOAD container(s) of ${CI_LOAD_LOOPS:-4} busy loops; host load before: $(cut -d' ' -f1-3 /proc/loadavg) on $(nproc) cores"
+    sleep "${CI_LOAD_SETTLE_S:-30}"     # the 1-minute load the crawl records takes a while to show it
+    echo "host load as the crawl starts: $(cut -d' ' -f1-3 /proc/loadavg)"
+  fi
+  if [ "$rc" -eq 0 ]; then
+    env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="$jobs" UIQA_STATE_DIR="${UIQA_STATE_DIR:-$state}" UIQA_FIRST="" \
+      UIQA_ONLY="$CRAWL_ONLY" scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/crawl-$i" || rc=$?
+  else
+    echo "ci.sh: the load containers did not start: not crawled"
+  fi
+  if [ "${#names[@]}" -gt 0 ]; then
+    echo "host load as the crawl ends: $(cut -d' ' -f1-3 /proc/loadavg)"
+    docker rm -f "${names[@]}" >/dev/null 2>&1 || true
+  fi
+  return "$rc"
+}
+
 # Every step but check-private, in order: here, or on the runner.
 run_steps() {
+  if [ -n "${CRAWL_ONLY:-}" ]; then
+    local i
+    step npm-deps fe_deps
+    for i in $(seq 1 "${CRAWL_REPEAT:-1}"); do step "crawl-$i" crawl_only_run "$i"; done
+    return 0
+  fi
   case "$CI_RUFF_MODE" in
     full) step ruff ruff_run backend agent ;;
     targeted) step ruff ruff_run "${CI_RUFF_FILES[@]}" ;;
   esac
 
   if [ "$CI_FE_MODE" != none ] || [ "$CI_FE_LINT_MODE" != none ] || [ -n "$CI_FE_TSC" ]; then
-    step npm-deps fe_deps
+    if [ "${LINT:-0}" -eq 1 ]; then step npm-deps lint_deps; else step npm-deps fe_deps; fi
   fi
   case "$CI_FE_LINT_MODE" in
     full) step eslint node_in npm run --silent lint ;;
@@ -1138,18 +1488,38 @@ run_steps() {
   # to a minute, so before the suites and long before a crawl (a red `tools`
   # came after 30 minutes of crawls before).
   [ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run
-  [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
+  if [ "${LINT:-0}" -eq 1 ]; then
+    # --lint: every tools suite but ci's own (lanes and locks run for real:
+    # 334 s on the house server, measured 2026-12-09; the others take 0.2-8 s).
+    local lint_suites=() t
+    for t in "${CI_TOOLS_SUITES[@]}"; do
+      if [ "$t" = ci ]; then echo "ci.sh: --lint: tools/ci's tests (minutes) are left to the run on the runner"; else lint_suites+=("$t"); fi
+    done
+    [ "${#lint_suites[@]}" -gt 0 ] && step tools tools_run "${lint_suites[@]}"
+  else
+    [ "${#CI_TOOLS_SUITES[@]}" -gt 0 ] && step tools tools_run "${CI_TOOLS_SUITES[@]}"
+  fi
+  # The cheap checks end here: a red one stops the run before the suites
+  # (ON_RED, near the top: the 2026-12-05 release waited an hour for a red ruff).
+  cheap_gate
+  # --lint ends here, with the one cheap check that otherwise runs later.
+  if [ "${LINT:-0}" -eq 1 ]; then
+    [ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage
+    return 0
+  fi
 
   case "$CI_BACKEND_MODE" in
     full) step pytest-backend pytest_in backend ;;
     targeted) step pytest-backend pytest_in backend "${CI_BACKEND_TESTS[@]#backend/}" ;;
   esac
-  [ "$CI_BACKEND_MODE" != none ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-public public_backend
+  # CI_PUBLIC, CI_BOOKWORM: the plan's (ci_select.py; --fast runs them only for
+  # the files they are about). A plan without them: whenever the suite runs.
+  [ "$CI_BACKEND_MODE" != none ] && [ "${CI_PUBLIC-1}" = 1 ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-public public_backend
   case "$CI_AGENT_MODE" in
     full) step pytest-agent pytest_in agent ;;
     targeted) step pytest-agent pytest_in agent "${CI_AGENT_TESTS[@]#agent/}" ;;
   esac
-  [ "$CI_AGENT_MODE" != none ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-bookworm bookworm_helper
+  [ "$CI_AGENT_MODE" != none ] && [ "${CI_BOOKWORM-1}" = 1 ] && [ "${PREFLIGHT:-0}" -ne 1 ] && step pytest-bookworm bookworm_helper
   [ "${PREFLIGHT:-0}" -eq 1 ] && return 0
   # install.sh for real on Debian 13 amd64 (image mode: no systemd running, no
   # hardware): layout, enabled units, root-owned config and trust.
@@ -1187,8 +1557,9 @@ run_steps() {
     local jobs="${UIQA_JOBS:-$([ "$CI_CPUS" = 0 ] && echo auto || echo 1)}"
     local state=""
     [ "$CI_CPUS" = 0 ] && [ -n "${LANE:-}" ] && state="$HOME/ci/uiqa"
+    # UIQA_FIRST: the jobs red in the last crawl, first (gate.py --first).
     step uiqa-crawl env CI_CPU_SHARES="$CPU_SHARES" UIQA_JOBS="$jobs" UIQA_STATE_DIR="${UIQA_STATE_DIR:-$state}" \
-      scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa"
+      UIQA_FIRST="${CI_UIQA_FIRST:-}" scripts/uiqa-crawl.sh "$CI_UIQA_MODE" "$LOGDIR/uiqa"
   fi
 
   if [ "$CI_ADMIN_CRAWL" -eq 1 ]; then
@@ -1234,6 +1605,13 @@ run_steps() {
   return 0
 }
 
+if [ "$MODE" = list ]; then
+  if [ -z "${CRAWL_ONLY:-}" ]; then
+    for n in check-private us-spelling owner-files changelog; do echo "$n"; done
+  fi
+  run_steps
+  exit 0
+fi
 if [ "$MODE" = runner ]; then
   run_steps
   # The client takes a run without this line as the runner failing, not the tests.
@@ -1244,12 +1622,26 @@ fi
 
 # Cheapest and most likely to fail first; always here: the deny-list never
 # leaves this host.
-step check-private privacy
-step us-spelling spelling
-step owner-files owner_files
-step changelog changelog_check
+# (Not for --crawl-only: it tests one thing, and makes no record a gate reads.)
+if [ -z "$CRAWL_ONLY" ]; then
+  step check-private privacy
+  step us-spelling spelling
+  step owner-files owner_files
+  step changelog changelog_check
+fi
 
 RUNNER_JSON='null'
+if [ "$LINT" -eq 1 ]; then
+  run_steps
+  rmdir frontend/node_modules 2>/dev/null || true      # lint_deps' mount point, when it made it
+  ELAPSED=$(( $(date +%s) - STARTED ))
+  if [ "$RED" -eq 0 ]; then
+    echo "LINT-GREEN $SHORT in ${ELAPSED}s (the cheap checks, here; now scripts/ci.sh --fast${BASE_REF:+ --base $BASE_REF})"
+    exit 0
+  fi
+  echo "LINT-RED $SHORT in ${ELAPSED}s: $RED_STEPS (logs: $LOGDIR)"
+  exit 1
+fi
 if [ "$MODE" = local ]; then
   run_steps
 else
@@ -1265,12 +1657,10 @@ else
   # build output: the lane keeps its own).
   git ls-files -z -co --exclude-standard \
     | python3 -c 'import os,sys; sys.stdout.buffer.write(b"".join(p+b"\0" for p in sys.stdin.buffer.read().split(b"\0") if p and os.path.lexists(p)))' > "$LIST"
-  CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
   {
-    printf '%s\n' "$PLAN_SH"
-    declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE KEEP_GOING RED CI_DEB13 PREFLIGHT FULL \
-      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
-      CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE
+    # The plan, with RED and RED_STEPS as the checks that ran here left them.
+    plan_vars
+    declare -p RED_STEPS
     # The changed files, for the secrets step (one per line).
     printf 'CI_CHANGED_FILES=%q\n' "$CHANGED"
     # LOGDIR and EXEC_FILES are expanded on the runner, where $HOME is the runner's.
@@ -1343,7 +1733,7 @@ step_ok() {
 mark_passed() {   # $1 step, $2 key
   mkdir -p "$STATE/passed/$1" && printf '%s %s\n' "$SHA" "$(date -Is)" > "$STATE/passed/$1/$2"
 }
-if [ "$DIRTY" -eq 0 ]; then
+if [ "$DIRTY" -eq 0 ] && [ -z "$CRAWL_ONLY" ]; then
   # Only the Chromium crawl's sets pass; the WebKit phone set alone does not. A
   # full set that passed also passes the fast set's key.
   case "${CI_UIQA_MODE:-none}" in
@@ -1363,13 +1753,16 @@ STEPS_LIST="$(IFS=,; echo "${STEPS_JSON[*]:-}")"
 # What ran on the runner: nothing (an identical tree that passed) keeps the
 # source record's test time, so reuse never makes an old result look new.
 RAN_REMOTE=0; [ "${NO_WORK:-0}" -eq 0 ] && RAN_REMOTE=1
-# The prefix assignments are for python3 below; $SHA in OUT is the shell's own, the same value.
+RECORD="$STATE/runs/$SHA$( { [ "$PREFLIGHT" -eq 1 ] && echo .preflight; } || { [ "$FAST" -eq 1 ] && echo .fast; } || { [ -n "$CRAWL_ONLY" ] && echo .crawl-only; } || true).json"
+# The prefix assignments are for python3 below.
 # shellcheck disable=SC2097,SC2098
 SHA="$SHA" BASE="$COVERS" DIFF_BASE="$BASE" BASE_SOURCE="$BASE_SOURCE" FULL="$FULL" DIRTY="$DIRTY" RESULT="$RESULT" \
 REUSE_FROM="$REUSE_FROM" REUSE_SAME_TREE="$REUSE_SAME_TREE" RAN_REMOTE="$RAN_REMOTE" STATE="$STATE" PREFLIGHT="$PREFLIGHT" FAST="$FAST" \
 STARTED_ISO="$STARTED_ISO" ELAPSED="$ELAPSED" STEPS="[$STEPS_LIST]" PLAN_SH="$PLAN_SH" \
-OUT="$STATE/runs/$SHA$( { [ "$PREFLIGHT" -eq 1 ] && echo .preflight; } || { [ "$FAST" -eq 1 ] && echo .fast; } || true).json" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
-RUNNER_JSON="$RUNNER_JSON" WORKERS="$WORKERS" \
+OUT="$RECORD" LAST="$STATE/last.json" LOGDIR="$LOGDIR" CHANGED="$CHANGED" \
+RUNNER_JSON="$RUNNER_JSON" WORKERS="$WORKERS" CRAWL_ONLY="$CRAWL_ONLY" CRAWL_REPEAT="$CRAWL_REPEAT" CRAWL_LOAD="$CRAWL_LOAD" \
+REUSED_INFO="$(printf '%s\n' "${REUSED_INFO[@]}")" KEYED_REUSED="$(printf '%s\n' "${KEYED_REUSED[@]}")" ON_RED="$ON_RED" \
+CI_UIQA_FIRST="$CI_UIQA_FIRST" \
 python3 - <<'PY'
 import json, os, shlex, socket, subprocess
 from datetime import datetime, timezone
@@ -1386,13 +1779,53 @@ steps = json.loads(os.environ["STEPS"])
 tested_at = finished
 reused_from = os.environ["REUSE_FROM"]
 if reused_from and os.environ["REUSE_SAME_TREE"] == "1" and os.environ["RAN_REMOTE"] == "0":
-    try:
-        with open(os.path.join(os.environ["STATE"], "runs", reused_from + ".json")) as fh:
-            src = json.load(fh)
-        tested_at = src.get("tested_at") or src.get("finished") or finished
-    except (OSError, ValueError):
-        pass
-tree = subprocess.run(["git", "rev-parse", os.environ["SHA"] + "^{tree}"], capture_output=True, text=True).stdout.strip()
+    # (A --fast run's source may be a --fast record: reuse never makes it look new either.)
+    for suffix in ((".fast.json", ".json") if os.environ["FAST"] == "1" else (".json",)):
+        try:
+            with open(os.path.join(os.environ["STATE"], "runs", reused_from + suffix)) as fh:
+                src = json.load(fh)
+            tested_at = min(tested_at, src.get("tested_at") or src.get("finished") or finished)
+        except (OSError, ValueError):
+            pass
+def tree_of(sha):
+    got = subprocess.run(["git", "rev-parse", "--verify", "--quiet", sha + "^{tree}"], capture_output=True, text=True)
+    return got.stdout.strip() if got.returncode == 0 else ""
+tree = tree_of(os.environ["SHA"])
+# Per step: it ran green here ("ok", "flaky"), or it is "reused": from which
+# tree, which run and when (scripts/ci_reuse.py steps, or a content-addressed
+# step's passed key). The deploy gate takes a sha whose every step is one of
+# the two; anything else ("fail", "skipped") is red.
+credit = {}
+for line in os.environ["REUSED_INFO"].splitlines():
+    name, sha, from_tree, when = (line.split() + ["", "", "", ""])[:4]
+    if name:
+        credit[name] = {"from_sha": sha, "from_tree": from_tree, "when": when, "by": "step credit"}
+for step in steps:
+    if step.get("status") == "reused":
+        step.update(credit.get(step["name"], {}))
+# A reused step the stream did not name (the runner was not reached for it) is still in the record.
+for name, c in credit.items():
+    if not any(s["name"] == name for s in steps):
+        steps.append({"name": name, "status": "reused", "seconds": 0, **c})
+for line in os.environ["KEYED_REUSED"].splitlines():
+    name, sha, when = (line.split() + ["", "", ""])[:3]
+    if name and not any(s["name"] == name for s in steps):
+        steps.append({"name": name, "status": "reused", "seconds": 0, "from_sha": sha, "from_tree": tree_of(sha) if sha else "",
+                      "when": when, "by": "fresh capture" if name == "demo-drift" else "input key"})
+# A step marked reused with no source is not credit: red (never expected).
+all_green = all(s.get("status") in ("ok", "flaky") or (s.get("status") == "reused" and s.get("when")) for s in steps)
+if os.environ["RESULT"] == "green" and not all_green:
+    os.environ["RESULT"] = "red"
+# Reuse never makes an old result look new: a record with reused steps is as
+# old as the oldest of them (the next run's max age counts from there).
+for s in steps:
+    if s.get("status") == "reused" and s.get("when"):
+        try:
+            if datetime.fromisoformat(s["when"]) < datetime.fromisoformat(tested_at):
+                tested_at = s["when"]
+        except ValueError:
+            pass
+crawl_only = bool(os.environ["CRAWL_ONLY"])
 record = {
     "sha": os.environ["SHA"],
     "tree": tree,
@@ -1407,7 +1840,14 @@ record = {
     "result": os.environ["RESULT"],
     # What the deploy gate reads: green, on exactly this sha's tree.
     # A preflight ran the cheap checks only: never green for the deploy gate.
-    "green_for_sha": os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1" and os.environ["PREFLIGHT"] != "1" and os.environ["FAST"] != "1",
+    "green_for_sha": (os.environ["RESULT"] == "green" and os.environ["DIRTY"] != "1" and os.environ["PREFLIGHT"] != "1"
+                      and os.environ["FAST"] != "1" and not crawl_only and all_green),
+    # --crawl-only ran the named crawl jobs alone: never green for the deploy gate.
+    "crawl_only": ({"jobs": os.environ["CRAWL_ONLY"], "repeat": int(os.environ["CRAWL_REPEAT"]),
+                    "load_lanes": int(os.environ["CRAWL_LOAD"] or 0)} if crawl_only else False),
+    "on_red": os.environ["ON_RED"],
+    # The crawl jobs run first because the last crawl of this line was red on them.
+    "uiqa_first": [j for j in os.environ["CI_UIQA_FIRST"].split(",") if j],
     "preflight": os.environ["PREFLIGHT"] == "1",
     # --fast left the browser steps to the merged batch: never green for the deploy gate.
     "fast": os.environ["FAST"] == "1",
@@ -1416,6 +1856,7 @@ record = {
     "why": why,
     "steps": steps,
     "flaky": [s["name"] for s in steps if s.get("status") == "flaky"],
+    "reused_steps": [s["name"] for s in steps if s.get("status") == "reused"],
     # Environment that makes a run cover less than its plan: such a run is never
     # reused, nor a publish gate (scripts/ci_reuse.py).
     "overrides": {k: os.environ[k] for k in ("CI_UIQA_SET", "UIQA_BOARDS", "CI_VITEST_ARGS") if os.environ.get(k)},
@@ -1430,7 +1871,7 @@ record = {
     "logs": os.environ["LOGDIR"],
 }
 text = json.dumps(record, indent=2) + "\n"
-for path in (os.environ["OUT"],) + (() if "1" in (os.environ["PREFLIGHT"], os.environ["FAST"]) else (os.environ["LAST"],)):
+for path in (os.environ["OUT"],) + (() if "1" in (os.environ["PREFLIGHT"], os.environ["FAST"]) or crawl_only else (os.environ["LAST"],)):
     tmp = path + ".tmp"
     with open(tmp, "w") as fh:
         fh.write(text)
@@ -1447,6 +1888,23 @@ if [ -n "$FLAKY_STEPS" ]; then
     printf '%s %s %s %s\n' "$(date -Is)" "$SHA" "$n" "$LOGDIR/$n.log" >> "$STATE/flaky.log"
   done
 fi
+# The record's own word (a step reused without a source turns it red there).
+RESULT="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["result"])' "$RECORD" 2>/dev/null || echo "$RESULT")"
+
+# One report for the run (scripts/ci_report.py): every red step with its
+# findings, every FLAKY, every WARN of the crawls, what was reused and what was
+# not run and why. Kept as report.txt and report.json beside the logs
+# (`scripts/ci.sh --report` prints it again), and printed here, above the verdict.
+python3 scripts/ci_report.py write --record "$RECORD" --logs "$LOGDIR" || echo "ci.sh: the report could not be written (the logs: $LOGDIR)"
+
+if [ -n "$CRAWL_ONLY" ]; then
+  if [ "$RESULT" = green ]; then
+    echo "CRAWL-ONLY-GREEN $SHORT in ${ELAPSED}s ($CRAWL_ONLY, $CRAWL_REPEAT time(s)${CRAWL_LOAD:+, load of $CRAWL_LOAD lane(s)}; never a deploy gate record)"
+    exit 0
+  fi
+  echo "CRAWL-ONLY-RED $SHORT in ${ELAPSED}s ($CRAWL_ONLY; report: $LOGDIR/report.txt)"
+  exit 1
+fi
 if [ "$RESULT" = green ] && [ "$PREFLIGHT" -eq 1 ]; then
   echo "PREFLIGHT-GREEN $SHORT in ${ELAPSED}s (the cheap checks; now run scripts/ci.sh for the deploy gate)"
   exit 0
@@ -1461,6 +1919,6 @@ if [ "$RESULT" = green ]; then
   [ -n "$REUSE_FROM" ] && [ "$REUSE_SAME_TREE" = 1 ] && note="$note (the same tree passed as ${REUSE_FROM:0:8}: logs ${REUSE_LOGS:-?})"
   echo "CI-GREEN $SHORT in ${ELAPSED}s$note"
 else
-  echo "CI-RED $SHORT in ${ELAPSED}s (logs: $LOGDIR)"
+  echo "CI-RED $SHORT in ${ELAPSED}s (report: $LOGDIR/report.txt; logs: $LOGDIR)"
   exit 1
 fi

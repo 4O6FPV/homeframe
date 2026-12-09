@@ -11,7 +11,8 @@ from a real one, or there are so many failures that it is broken, not flaky).
   vitest, vitest-clock: the failed test files (`FAIL  src/x.test.js > ...`), at most 10.
   uiqa-crawl: the board whose state failed (`== pocket@arranged: ... 1 failures`;
     phone-music is the phone's), at most 3; never a theme, the board check or the
-    theme check (colors, not timings).
+    theme check (colors, not timings), and never a crawl that stopped after the
+    jobs red in the last crawl (the rest of its set did not run).
   admin-crawl, demo-site, outage, android-tv, android-tablet: the whole step,
     only when its log shows the host failing it (a connection reset or refused, a
     timeout, a browser or Gradle daemon gone, out of memory): prints "all".
@@ -56,6 +57,10 @@ def vitest_files(text: str) -> list[str] | None:
 
 def uiqa_boards(text: str) -> list[str] | None:
     if re.search(r"^(BOARDCHECK|THEMECHECK) RED", text, re.M):
+        return None
+    # Stopped after the jobs red in the last crawl (gate.py --first): the rest of
+    # the set never ran, so a retry of these boards cannot make the step green.
+    if re.search(r"^UIQA-CRAWL RED \(stopped", text, re.M):
         return None
     boards: list[str] = []
     for line in text.splitlines():

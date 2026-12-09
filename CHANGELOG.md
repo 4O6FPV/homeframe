@@ -10,6 +10,7 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Wall voice: a speakerphone that comes up silent is put right after a restart with nobody asking:** the screen now listens to its voice microphone for a moment whenever it sets it up, and has it restarted when it gives no sound. Before, that happened only when someone ran the microphone test, so the voice assistant could wait on a dead microphone after every restart of the computer. The microphone test also no longer says "not sending sound" while the repair is still under way.
 - **Watch on a wall screen (#234):** a capable mini PC wall screen can play
   video on the screen itself. Titles that are in Plex get a **Play here**
   button next to "Watch on" a TV, and a YouTube link can be sent to the screen

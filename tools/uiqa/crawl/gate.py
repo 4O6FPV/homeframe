@@ -2,6 +2,14 @@
 fail on any check that slipped.
 
   python3 -m tools.uiqa.crawl.gate HARNESS_DIR OUT [--set fast|full] [--boards a,b]
+      [--only kitchen@larger-text,phone@*] [--first kitchen@larger-text]
+
+--only: just those jobs, by the names the report gives them (`kitchen` is the
+kitchen by day, `kitchen@*` every state of it, `theme-mono`, `phone-music`): a
+fix checked against the exact failing case (scripts/ci.sh --crawl-only).
+--first: those jobs first, and the rest only when they are green: what was red
+in the last crawl is red again in minutes, not after the whole set
+(scripts/ci.sh passes the last red crawl's jobs; docs/CI.md).
 
 HARNESS_DIR is the built crawl page (frontend `vite build --config
 vite.crawl.config.mjs`); OUT gets one JSON per board and `gate.json`. Run where
@@ -961,6 +969,17 @@ def run_pool(work: list, order: list[int], adm, poll: float = 1.5, log=None) -> 
     return results
 
 
+def picked(label: str, picks: list[str]) -> bool:
+    """Is a job named by --only/--first? By its report name; `board@*` is every
+    state of a board; `phone-music` is each of the phones' parts."""
+    for p in picks:
+        if p == label or (p.endswith("@*") and (label == p[:-2] or label.startswith(p[:-1]))):
+            return True
+        if p == "phone-music" and label.startswith("phone-music:"):
+            return True
+    return False
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("harness")
@@ -981,18 +1000,26 @@ def main(argv=None) -> int:
     ap.add_argument("--host-slots", type=int, default=int(os.environ.get("UIQA_HOST_SLOTS") or 0) or None)
     ap.add_argument("--timings", default=os.environ.get("UIQA_TIMINGS") or None,
                     help="a JSON file of each job's last seconds: the longest start first")
+    ap.add_argument("--only", default=os.environ.get("UIQA_ONLY") or None,
+                    help="only these jobs, by their report names (kitchen@larger-text, phone@*, theme-mono)")
+    ap.add_argument("--first", default=os.environ.get("UIQA_FIRST") or None,
+                    help="these jobs first; the rest only when they are green")
     args = ap.parse_args(argv)
     auto = args.jobs == "auto"
     jobs = (args.max_jobs or default_max_jobs()) if auto else max(1, int(args.jobs))
     cfg = {**SETS[args.set], "sequences_only": args.sequences_only}
     boards = args.boards.split(",") if args.boards else cfg["boards"]
+    only = [x for x in (args.only or "").split(",") if x]
+    first = [x for x in (args.first or "").split(",") if x]
+    # A job per board state when jobs are picked by name, as when they run at once.
+    apart = jobs > 1 or bool(only or first)
     os.makedirs(args.out, exist_ok=True)
     srv, port = serve(args.harness)
     # The work, in the order a serial crawl does it; the report keeps that order
     # whatever order the jobs end in. (label, fn, args, estimated seconds)
     work = []
     for board in boards:
-        if jobs > 1:
+        if apart:
             # A job per board state, each its own browser and DevTools port.
             for variant in cfg["variants"].get(board, cfg["variants"]["*"]):
                 work.append((variant_name(board, variant), _crawl_variant,
@@ -1003,7 +1030,7 @@ def main(argv=None) -> int:
     # Music mode on a phone, at the phones' glasses, and the page under every phone sheet.
     # Only for the sets the probe has (fast, full): the edge set crashed here on a KeyError.
     if "phone" in boards and not args.sequences_only and args.set in PM.SETS:
-        if jobs > 1:
+        if apart:
             # A job per phone, and its sheets apart (each opens its own state):
             # the probe's devices are independent, each its own browser.
             for d, states in PM.SETS[args.set].items():
@@ -1014,28 +1041,70 @@ def main(argv=None) -> int:
         else:
             work.append(("phone-music", _phone_music, (port, args.set), 0))
     # Every theme, by day and at night (not with --boards: a board alone is a quick look).
-    if args.set in THEME_CONTRAST and not args.boards and not args.sequences_only:
+    if args.set in THEME_CONTRAST and not args.boards and not args.sequences_only \
+            and (not only or any(p.startswith("theme-") for p in only)):
         tc = THEME_CONTRAST[args.set]
         work += [(f"theme-{theme}", _theme_contrast, (port, theme, tc, os.path.join(args.out, "themes"), 9450 + i),
                   30 * len(tc["boards"]) * len(PHASES) * (2 if tc["depth"] > 1 else 1))
                  for i, theme in enumerate(THEMES)]
+    if only:
+        missing = [p for p in only if not any(picked(w[0], [p]) for w in work)]
+        if missing:
+            print(f"uiqa: --only names no job of the {args.set} set: {', '.join(missing)}. Its jobs: "
+                  + " ".join(w[0] for w in work), flush=True)
+            return 2
+        work = [w for w in work if picked(w[0], only)]
+        print(f"uiqa: only {len(work)} job(s): {' '.join(w[0] for w in work)}", flush=True)
     t0 = time.time()
-    if jobs > 1 and len(work) > 1:
-        past = load_timings(args.timings)
-        # The longest first, so the last to end is a short one (the report keeps
-        # the serial order).
-        order = sorted(range(len(work)), key=lambda i: -past.get(work[i][0], work[i][3]))
-        slots = capacity.Slots(args.slots, args.host_slots or default_host_slots()) if args.slots else None
-        adm = capacity.Admission(min(jobs, len(work)), slots, adaptive=auto)
-        print(f"uiqa: {len(work)} jobs, " + (f"up to {adm.max_jobs} at once as the host has room"
-              + (f" (runner-wide slots: {slots.size})" if slots else "") if auto else f"{adm.max_jobs} at once"),
+    peak = 1
+
+    def run(part: list) -> list:
+        """The jobs of `part` (indexes into work): each one's items, in part's order."""
+        nonlocal peak
+        if jobs > 1 and len(part) > 1:
+            past = load_timings(args.timings)
+            # The longest first, so the last to end is a short one (the report keeps
+            # the serial order).
+            order = sorted(range(len(part)), key=lambda i: -past.get(work[part[i]][0], work[part[i]][3]))
+            slots = capacity.Slots(args.slots, args.host_slots or default_host_slots()) if args.slots else None
+            adm = capacity.Admission(min(jobs, len(part)), slots, adaptive=auto)
+            print(f"uiqa: {len(part)} jobs, " + (f"up to {adm.max_jobs} at once as the host has room"
+                  + (f" (runner-wide slots: {slots.size})" if slots else "") if auto else f"{adm.max_jobs} at once"),
+                  flush=True)
+            t1 = time.time()
+            got = run_pool([(work[i][0], work[i][1], work[i][2]) for i in part], order, adm)
+            print(f"uiqa: {round(time.time() - t1)} s, at most {adm.peak} jobs at once", flush=True)
+            save_timings(args.timings, past, got)
+            peak = max(peak, adm.peak)
+            return list(got)
+        return [work[i][1](*work[i][2]) for i in part]
+
+    def is_red(done: list) -> bool:
+        return any(triage(x["fails"], strict_set=False)[0] for x in done)
+
+    # The jobs red in the last crawl first (--first); the rest only when they
+    # are green: a fix that did not work is red in minutes, with every other
+    # job named as not run.
+    head = [i for i, w in enumerate(work) if first and picked(w[0], first)]
+    rest = [i for i in range(len(work)) if i not in head]
+    not_run: list[str] = []
+    results: list = [None] * len(work)
+    if head and rest:
+        print(f"uiqa: phase 1 of 2: the {len(head)} job(s) red in the last crawl: {' '.join(work[i][0] for i in head)}",
               flush=True)
-        results = run_pool([(w[0], w[1], w[2]) for w in work], order, adm)
-        print(f"uiqa: {round(time.time() - t0)} s, at most {adm.peak} jobs at once", flush=True)
-        save_timings(args.timings, past, results)
+        for i, done in zip(head, run(head)):
+            results[i] = done
+        if any(is_red(results[i]) for i in head):
+            not_run = [work[i][0] for i in rest]
+            print(f"uiqa: phase 1 is red: the other {len(rest)} job(s) were not run: {' '.join(not_run)}", flush=True)
+        else:
+            print(f"uiqa: phase 1 is green: phase 2 of 2, the other {len(rest)} job(s)", flush=True)
+            for i, done in zip(rest, run(rest)):
+                results[i] = done
     else:
-        results = [fn(*a) for _, fn, a, _ in work]
-        adm = None
+        for i, done in zip(range(len(work)), run(list(range(len(work))))):
+            results[i] = done
+    results = [done for done in results if done is not None]
 
     items = [x for done in results for x in done]
     # The phones' parts, run apart, are one report line as in a serial crawl.
@@ -1067,17 +1136,25 @@ def main(argv=None) -> int:
         for f in red + xfail:
             print(f"   {f}", flush=True)
     # Strict marks: only where the whole fast set ran (one board alone may not reach them).
-    _, _, xpass = triage(seen_all, strict_set=args.set == "fast" and not args.boards and not args.sequences_only)
+    _, _, xpass = triage(seen_all, strict_set=args.set == "fast" and not args.boards and not args.sequences_only
+                         and not only and not not_run)
     for f in xpass:
         print(f"   {f}", flush=True)
     summary["xpass"] = xpass
     summary["jobs"] = args.jobs
-    summary["peak_jobs"] = adm.peak if adm else 1
+    summary["peak_jobs"] = peak
+    summary["first"] = [work[i][0] for i in head] if head and rest else []
+    summary["not_run"] = not_run
+    summary["only"] = only
     summary["seconds"] = round(time.time() - t0)
     failed = failed or bool(xpass)
     srv.shutdown()
-    json.dump(summary, open(os.path.join(args.out, "gate.json"), "w"), indent=1)
-    print("UIQA-CRAWL " + ("RED" if failed else "GREEN"))
+    with open(os.path.join(args.out, "gate.json"), "w") as fh:
+        json.dump(summary, fh, indent=1)
+    # The words after RED are read by scripts/ci_flaky.py: a crawl stopped after
+    # its first phase is never retried into green (the rest never ran).
+    print("UIQA-CRAWL " + ((f"RED (stopped after the jobs red in the last crawl: {len(not_run)} job(s) not run)" if not_run
+                            else "RED") if failed else "GREEN"))
     return 1 if failed else 0
 
 

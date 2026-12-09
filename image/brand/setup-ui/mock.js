@@ -132,9 +132,10 @@
   function create(name, params) {
     // `name` comes from the page's address: looked up in a Map, it can only
     // find one of the states above, never something an object inherits.
+    // Called only when what was found is a function.
     var state = name === 'flow' ? undefined : BY_NAME.get(name);
-    var live = !state;
-    var made = state ? state() : { server: base() };
+    var live = typeof state !== 'function';
+    var made = typeof state === 'function' ? state() : { server: base() };
     var server = made.server;
     var answered = false;
     var timers = [];

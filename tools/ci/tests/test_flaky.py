@@ -66,6 +66,13 @@ class RetryTests(unittest.TestCase):
                               "theme-artifact (day and night): 24 surfaces, 2 failures")
         self.assertIsNone(ci_flaky.retry("uiqa-crawl", theme))
 
+    def test_a_crawl_stopped_after_its_first_phase_is_not_retried(self) -> None:
+        # The jobs red in the last crawl were red again and the rest never ran
+        # (gate.py --first): a retry of those boards must not make the step green.
+        stopped = CRAWL.replace("UIQA-CRAWL RED\n", "UIQA-CRAWL RED (stopped after the jobs red in the last crawl: 40 job(s) not run)\n")
+        self.assertNotEqual(stopped, CRAWL)
+        self.assertIsNone(ci_flaky.retry("uiqa-crawl", stopped))
+
     def test_a_crawl_red_with_no_board_named_is_not_retried(self) -> None:
         self.assertIsNone(ci_flaky.retry("uiqa-crawl", "XPASS KNOWN-12 no longer seen\nUIQA-CRAWL RED\n"))
 

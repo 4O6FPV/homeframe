@@ -262,7 +262,8 @@ class CiShTests(unittest.TestCase):
         self.assertIn('SHA="$SHA" BASE="$COVERS" DIFF_BASE="$BASE"', self.script)
 
     def test_the_cli_stays_compatible(self) -> None:
-        for flag in ("--base)", "--full)", "--plan)", "--keep-going)", "--no-reuse)", "--check-publish)"):
+        for flag in ("--base)", "--full)", "--plan)", "--keep-going)", "--no-reuse)", "--check-publish)", "--report)",
+                     "--crawl-only)", "--repeat)", "--load)", "--fail-fast)"):
             self.assertIn(flag, self.script)
 
     def test_full_never_reuses(self) -> None:
@@ -270,13 +271,16 @@ class CiShTests(unittest.TestCase):
 
 
 class FailFastAndPreflightTests(unittest.TestCase):
-    """The deploy gate stops at its first red step; --preflight is the cheap part alone."""
+    """A red cheap check stops a run before the suites (tools/ci/tests/test_credit.py
+    runs it); --preflight is the cheap part alone."""
 
     def setUp(self) -> None:
         self.script = (REPO / "scripts/ci.sh").read_text()
 
-    def test_keep_going_is_for_full_only(self) -> None:
-        self.assertIn('[ "$KEEP_GOING" -eq 1 ] && [ "$FULL" -eq 0 ] && [ "${CI_KEEP_GOING:-0}" != 1 ]', self.script)
+    def test_what_a_red_step_does_is_chosen_once(self) -> None:
+        self.assertIn('case "${CI_KEEP_GOING:-}" in 1) ON_RED=never ;; 0) ON_RED=first ;; *) ON_RED=cheap ;; esac', self.script)
+        self.assertIn("--keep-going) ON_RED_ARG=never ;;", self.script)
+        self.assertIn("--fail-fast) ON_RED_ARG=first ;;", self.script)
 
     def test_cheap_steps_come_before_any_suite(self) -> None:
         order = [self.script.index(s) for s in ("step ruff ruff_run", "step eslint node_in", "step tsc node_in",

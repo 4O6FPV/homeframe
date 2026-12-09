@@ -88,6 +88,10 @@ HELPER = Path("/usr/lib/hadash-agent/hadash-helper")
 #: How long root may take to check a silent microphone and put it right (a
 #: device that restarts itself is back in about 8 s).
 REPAIR_WAIT_S = 60.0
+#: How long a voice source that was just made is listened to (`_listen_once`),
+#: and how often one run of the agent asks root to put a silent one right.
+VOICE_LISTEN_S = 1.0
+VOICE_REPAIRS = 2
 #: How often the sound server is asked whether a voice source is still there.
 VOICE_CHECK_S = 60.0
 #: Longest a tool may take before the test says so.
@@ -557,8 +561,12 @@ def repair_microphone(run_dir: Path, *, root_state: Path | None = None, helper: 
             devices = result.get("devices")
             outcomes = [d.get("outcome") for d in devices if isinstance(d, dict)] \
                 if isinstance(devices, list) else []
-            log.info("audio_repair", outcomes=outcomes)
-            return "fixed" in outcomes
+            # Root writes the file once before it sends a device its command
+            # (so a count of tries survives whatever happens) and that device
+            # has no outcome yet: the answer is the file with every outcome.
+            if all(isinstance(outcome, str) for outcome in outcomes):
+                log.info("audio_repair", outcomes=outcomes)
+                return "fixed" in outcomes
         sleep(0.5)
     log.warning("audio_repair_no_answer")
     return False
@@ -809,6 +817,10 @@ class AvManager:
         # default microphone (the voice satellite) starts again on it.
         self._voice_made: dict[str, Any] = {}
         self._voice_first: set[str] = set()
+        # A voice source was made and nobody has checked that it gives data;
+        # and how often this run of the agent asked root to put one right.
+        self._voice_unheard = False
+        self._voice_repairs = 0
         self._voice_checked = 0.0
         self._voice_reset = False
         self._last_details: dict[str, dict] = {}
@@ -884,7 +896,8 @@ class AvManager:
                     if self._on_change:
                         self._on_change()
                 if not again:
-                    return
+                    break
+            self._listen_once()
         except Exception:
             log.exception("av_refresh_failed")
         finally:
@@ -901,7 +914,10 @@ class AvManager:
         for step in steps:
             source = step["source"]
             try:
-                if step["do"] in ("unload", "reload"):
+                # Also before `load`: the sound server can drop a voice
+                # source from its list while its device restarts and keep the
+                # module, and a second one of the same name would stay.
+                if step["do"] in ("unload", "reload", "load"):
                     self._unload_voice(source, env)
                     self._voice_made.pop(source, None)
                 if step["do"] in ("load", "reload"):
@@ -922,7 +938,46 @@ class AvManager:
             # The default goes to it again, and the satellite starts on it.
             self._applied = None
             self._voice_reset = True
+            # And it is listened to once: see `_listen_once`.
+            self._voice_unheard = True
         return audio
+
+    def _listen_once(self) -> None:
+        """A voice source that was just made is listened to for a moment, with
+        nobody asking: a microphone array with a known fault gives no data
+        after every start of the computer until root puts it right
+        (`repair`), and without this nobody would know until a microphone test
+        or a wake word that is never heard. At most `VOICE_REPAIRS` requests
+        to root in one run of the agent; root keeps its own count as well."""
+        with self._lock:
+            if not self._voice_unheard or self._testing or self._repair is None:
+                return
+            self._voice_unheard = False
+            self._testing = True
+        try:
+            snapshot = self._snapshot or self._look()
+            picked = snapshot["picked"].get("microphone")
+            microphone = next((d for d in snapshot["audio"]["inputs"] if d["id"] == picked), None)
+            if microphone is None or microphone["id"] not in self._voice_first \
+                    or microphone.get("bus") != "usb":
+                return
+            env = self._env()
+            heard = mic_test(microphone, env=env, seconds=VOICE_LISTEN_S, popen=self._popen)
+            if heard.get("result") != "no_data":
+                log.info("av_voice_source_heard", result=heard.get("result"))
+                return
+            if self._voice_repairs >= VOICE_REPAIRS:
+                log.warning("av_voice_source_silent", repairs=self._voice_repairs)
+                return
+            self._voice_repairs += 1
+            again = self._put_right(microphone, env)
+            log.info("av_voice_source_repair",
+                     result=again.get("result") if again else "not_fixed")
+        except Exception:
+            log.exception("av_voice_listen_failed")
+        finally:
+            with self._lock:
+                self._testing = False
 
     def _unload_voice(self, source: str, env: dict) -> None:
         done = self._run(["pactl", "-f", "json", "list", "modules"], timeout=5.0, env=env)
@@ -1233,6 +1288,11 @@ class AvManager:
         # The admin is told why this test takes longer than three seconds.
         self._answer({"id": request, "test": "microphone", "ok": False, "result": "fixing",
                       "device": microphone["name"]})
+        return self._put_right(microphone, env)
+
+    def _put_right(self, microphone: dict, env: dict) -> dict | None:
+        """Ask root to put a silent microphone right and listen once more:
+        that second result, or None when nothing was put right."""
         try:
             fixed = bool(self._repair())
         except Exception:

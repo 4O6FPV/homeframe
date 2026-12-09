@@ -1,6 +1,7 @@
 """The crawl gate's verdicts (tools/uiqa/crawl): what the crawl may press, and
 what fails a board. `python3 -m unittest tools.uiqa.tests.test_crawl_gate`."""
 import unittest
+from unittest import mock
 
 from tools.uiqa.crawl.engine import kind
 from tools.uiqa.crawl import gate, sequences
@@ -799,3 +800,123 @@ class ARetimeReachesWhatTheCrawlReached(unittest.TestCase):
             retime(self.Glass(gone=True), b, log=lambda s: None)
         self.assertEqual([f.split(" ")[0] for f in judge("phone", b)], ["LONG"])
         self.assertIn("one try", judge("phone", b)[0])
+
+
+class PickedJobsAndPhases(unittest.TestCase):
+    """--only (scripts/ci.sh --crawl-only) and --first (the jobs red in the last
+    crawl, first): the gate's own main with the crawls stood in for."""
+
+    def run_gate(self, *argv, red=()):
+        import contextlib
+        import io
+        import json
+        import os
+        import tempfile
+        ran = []
+
+        def item(name):
+            ran.append(name)
+            fails = ["INV board > x: IMG-POP y drawn before it loaded"] if name in red else []
+            return [{"name": name, "fails": fails, "surfaces": 1, "presses": 1, "sequences": 0, "seconds": 1,
+                     "load": [0.0, 0.0, 0.0]}]
+
+        class Srv:
+            def shutdown(self):
+                pass
+        patches = [
+            mock.patch.object(gate, "serve", lambda root: (Srv(), 0)),
+            mock.patch.object(gate, "_crawl_variant", lambda port, board, cfg, out, variant, cdp=None:
+                              item(gate.variant_name(board, variant))),
+            mock.patch.object(gate, "_phone_music", lambda port, which, devices=None, part="all":
+                              [{"name": "phone-music", "fails": [], "seconds": 1}]),
+            mock.patch.object(gate, "_theme_contrast", lambda port, theme, cfg, out, cdp: item(f"theme-{theme}")),
+        ]
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, contextlib.ExitStack() as stack, contextlib.redirect_stdout(out):
+            for p in patches:
+                stack.enter_context(p)
+            code = gate.main([tmp, tmp, "--set", "fast", "--jobs", "1", *argv])
+            path = os.path.join(tmp, "gate.json")
+            summary = {}
+            if os.path.exists(path):
+                with open(path) as fh:
+                    summary = json.load(fh)
+        return code, ran, out.getvalue(), summary
+
+    def test_a_job_is_picked_by_its_report_name(self):
+        self.assertTrue(gate.picked("kitchen@larger-text", ["kitchen@larger-text"]))
+        self.assertFalse(gate.picked("kitchen", ["kitchen@larger-text"]))
+        self.assertFalse(gate.picked("kitchen@larger-text", ["kitchen"]))       # `kitchen` is the kitchen by day
+        self.assertTrue(gate.picked("kitchen", ["kitchen@*"]))
+        self.assertTrue(gate.picked("kitchen@rtl", ["kitchen@*"]))
+        self.assertFalse(gate.picked("kitchen-x@rtl", ["kitchen@*"]))
+        self.assertTrue(gate.picked("phone-music:pixel", ["phone-music"]))
+        self.assertTrue(gate.picked("theme-mono", ["x", "theme-mono"]))
+
+    def test_only_runs_exactly_the_named_jobs(self):
+        code, ran, out, summary = self.run_gate("--only", "kitchen@larger-text,phone")
+        self.assertEqual((code, ran), (0, ["kitchen@larger-text", "phone"]))
+        self.assertEqual(summary["only"], ["kitchen@larger-text", "phone"])
+        self.assertIn("UIQA-CRAWL GREEN", out)
+        code, ran, _, _ = self.run_gate("--only", "kitchen@*")
+        self.assertEqual(code, 0)
+        self.assertEqual(ran, [gate.variant_name("kitchen", v) for v in gate.SETS["fast"]["variants"]["kitchen"]])
+        code, ran, _, _ = self.run_gate("--only", "theme-mono")
+        self.assertEqual((code, ran), (0, ["theme-mono"]))
+
+    def test_only_with_a_name_the_set_does_not_have_runs_nothing(self):
+        code, ran, out, _ = self.run_gate("--only", "kitchen@no-such-state")
+        self.assertEqual((code, ran), (2, []))
+        self.assertIn("names no job of the fast set: kitchen@no-such-state", out)
+
+    def test_first_runs_the_previously_red_jobs_and_stops_when_they_are_still_red(self):
+        code, ran, out, summary = self.run_gate("--first", "kitchen@larger-text,kitchen@arranged", red=("kitchen@arranged",))
+        self.assertEqual(code, 1)
+        self.assertEqual(ran, ["kitchen@larger-text", "kitchen@arranged"])       # nothing else was crawled
+        self.assertIn("phase 1 is red: the other", out)
+        self.assertIn("UIQA-CRAWL RED (stopped after the jobs red in the last crawl:", out)
+        self.assertEqual(summary["first"], ["kitchen@larger-text", "kitchen@arranged"])
+        self.assertIn("kitchen", summary["not_run"])
+        self.assertIn("theme-mono", summary["not_run"])
+        self.assertNotIn("kitchen@arranged", summary["not_run"])
+        # The report still names each job that ran, red or green.
+        self.assertIn("== kitchen@larger-text: 1 surfaces, 1 presses, 0 sequences, 0 failures", out)
+        self.assertIn("== kitchen@arranged: 1 surfaces, 1 presses, 0 sequences, 1 failures", out)
+
+    def test_first_then_the_rest_when_they_are_green(self):
+        whole, everything, _, _ = self.run_gate()
+        code, ran, out, summary = self.run_gate("--first", "kitchen@larger-text,no-such-job")
+        self.assertEqual((whole, code), (0, 0))
+        self.assertEqual(ran[0], "kitchen@larger-text")
+        self.assertEqual(sorted(ran), sorted(everything))                        # the whole set, each job once
+        self.assertEqual(summary["not_run"], [])
+        self.assertIn("phase 1 is green: phase 2 of 2", out)
+        self.assertIn("UIQA-CRAWL GREEN", out)
+
+    def test_a_red_job_in_the_second_phase_is_red_as_ever(self):
+        code, _, out, summary = self.run_gate("--first", "kitchen@larger-text", red=("phone",))
+        self.assertEqual(code, 1)
+        self.assertEqual(summary["not_run"], [])
+        self.assertIn("UIQA-CRAWL RED\n", out)                                   # not "stopped": the retry may run
+
+    def test_an_invariant_s_evidence_is_kept(self):
+        import os
+        from tools.uiqa.crawl import engine
+        here = os.path.dirname(gate.__file__)
+        with open(os.path.join(here, "glitches.js")) as fh:
+            glitches = fh.read()
+        with open(os.path.join(here, "invariants.js")) as fh:
+            invariants = fh.read()
+        # IMG-POP says where the picture's bytes come from, its classes, its
+        # neighbors and what is drawn over it; the watch hands that on whole.
+        for words in ("first drawn unloaded:", "scheme(img)", "elementFromPoint", "its sibling", "frame(s) later"):
+            self.assertIn(words, glitches)
+        self.assertIn("if (w[2]) V.push(", invariants)
+        self.assertTrue(callable(engine.Crawl.evidence_shot))
+        # The picture of the glass is taken only on a finding, and never fails the crawl.
+        c = engine.Crawl.__new__(engine.Crawl)
+        c.out, c.log = "/nonexistent/never-made", (lambda s: None)
+        c.c = mock.Mock()
+        c.c.call.side_effect = RuntimeError("no browser")
+        c.evidence_shot([["IMG-POP", "x"]])
+        self.assertEqual(c.evidence, 1)

@@ -98,7 +98,11 @@
     }
   }
   // What happened between settles (WATCH, engine.py): a closing layer that came back without being opened.
-  for (const w of (window.__hfWatch?.take?.() ?? [])) bad(w[0], w[1]);
+  // A watch finding's third item is its evidence (glitches.js): after the detail, whole.
+  for (const w of (window.__hfWatch?.take?.() ?? [])) {
+    if (w[2]) V.push([w[0], `${String(w[1]).slice(0, 200)} ${String(w[2]).slice(0, 360)}`]);
+    else bad(w[0], w[1]);
+  }
   if (front === 'detail') {
     const vis = details.filter(shown);
     if (vis.length !== 1) bad('DETAIL-TOP', `${vis.length} visible detail screens`);

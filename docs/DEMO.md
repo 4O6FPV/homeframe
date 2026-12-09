@@ -213,7 +213,7 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   GET, per socket and event frame type, and the e-ink list, and fails saying
   what moved and to run `scripts/demo-capture.sh` and commit
   `frontend/demo/fixtures/`. `scripts/ci.sh` runs it (step `demo-drift`) when
-  what shapes the server's answers changes and on `--full` (so nightly), and
+  what shapes the server's answers changes and on `--full` (so weekly), and
   a release runs it on its own server before pushing any image
   ([CI.md](CI.md#demo-drift)).
 - **The stand-in server** (`frontend/demo/shim/`): `install.js` answers

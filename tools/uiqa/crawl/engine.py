@@ -81,6 +81,8 @@ STILL = r"""(() => {
   return !running && !moving && !window.__hf?.surfaces?.transitioning?.();
 })()"""
 
+# Pictures of the glass taken when an invariant is broken (Crawl.evidence_shot), at most.
+EVIDENCE_SHOTS = 6
 # Where nothing is open: the board, or the room's media stage over it.
 ROOTS = ("board", "stage")
 DENY = re.compile(r"\b(unlock|lock|locks|garage|alarm|good ?night|announce|disarm|arm)\b", re.I)
@@ -313,7 +315,29 @@ class Crawl:
                 self.log(f"  slow tail (ended within {_ + 1} s more): not stuck")
                 found = [v for v in found if not (v and v[0] == "GLASS-TAIL-STUCK")]
                 break
+        if found:
+            self.evidence_shot(found)
         return found
+
+    def evidence_shot(self, found):
+        """The glass as it is when an invariant is broken, beside the board's
+        other pictures (inv-NN.jpg, at most EVIDENCE_SHOTS a crawl): which
+        picture, which sheet, in what state. Taken only on a finding, so a
+        green crawl pays nothing; the finding's line in the log names it."""
+        self.evidence = getattr(self, "evidence", 0)
+        if self.evidence >= EVIDENCE_SHOTS:
+            return
+        self.evidence += 1
+        name = f"inv-{self.evidence:02d}.jpg"
+        try:
+            import base64
+            os.makedirs(self.out, exist_ok=True)
+            r = self.c.call("Page.captureScreenshot", {"format": "jpeg", "quality": 55}, timeout=30)
+            with open(os.path.join(self.out, name), "wb") as fh:
+                fh.write(base64.b64decode(r["data"]))
+            self.log(f"  evidence: {os.path.basename(self.out)}/{name} ({', '.join(str(v[0]) for v in found if v)[:120]})")
+        except Exception:  # a screenshot is evidence, not a verdict
+            pass
 
     def hittable(self):
         return [k for k in self.controls() if k["hittable"]]

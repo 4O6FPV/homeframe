@@ -38,7 +38,7 @@ tv-app/app, tv-app/tablet: that Gradle module's debug unit tests and lint. When
   capture, its board, tools/demo/app_house.py), not the module: mode "demo", the
   part that reads it (the TV: DemoHouseTest on the real house.json; the tablet:
   its demo board built), not the module's lint and release bundle; `--full` and
-  the nightly run build both modules whatever changed.
+  the weekly full run build both modules whatever changed.
 custom_components/, ha_tests/: the HA integration suite (it is small).
 docs site (mkdocs.yml, docs/, tools/mkdocs/, the root CONTRIBUTING, SECURITY and
   CODE_OF_CONDUCT it includes): `mkdocs build --strict`, so a broken link is red.
@@ -64,10 +64,27 @@ bundle budget (frontend/scripts/check-bundle-budget.mjs): the screens' start-up
   bundle changes (BUNDLE: frontend/src, frontend/runtime, frontend/admin, the vite
   configs and what they load, the lockfile). It reuses the builds of this run's
   admin crawl or demo drift when one ran.
+install on Debian 13 (agent/tests/container/install-debian13.sh): install.sh for
+  real, when the installer or what it installs changes (DEB13_DIRS); `--full` always.
 check-private, us-spelling (changed files), set-owner's list of the files with a
   publish-time placeholder (`scripts/set-owner.sh --check-listed`): always.
 
 ESCALATE (below) lists the shared files that send an area to its full suite.
+
+`--fast` (scripts/ci.sh --fast, a branch's check while it is worked on; docs/CI.md,
+"Fast") selects harder, because the deploy gate runs the whole suites on the
+merged batch anyway:
+  * a shared backend module in FAST_SCAN (the models, sign-in, permissions, the
+    stores, the app context, the router list): the tests that import or name it,
+    not the whole suite. A shared module no test names, and everything else in
+    ESCALATE (conftest, the doubles, settings, the app factory, a migration, the
+    lockfile), still runs the whole suite.
+  * frontend: `vitest related` over the changed files, plus every test that reads
+    the tree off disk (the invariant tests, which no import graph finds). A
+    deleted source or a config in ESCALATE still runs the whole suite.
+  * pytest-public only when a file `scripts/set-owner.sh` fills changed, and
+    pytest-bookworm only when the root helper or its test did.
+Each of these says what it left to the deploy gate, as a `fast:` line.
 """
 
 from __future__ import annotations
@@ -135,6 +152,23 @@ ESCALATE: list[tuple[str, tuple[str, ...], str]] = [
     ("tv-app/esphomeproto/*", ("tablet",), "the ESPHome protocol module the tablet uses"),
     ("tv-app/microfeatures/*", ("tablet",), "the wake-word features module the tablet uses"),
 ]
+
+# --fast only: shared backend modules whose change runs the tests that import or
+# name them, instead of the whole suite (their importers' tests run on the merged
+# batch: the deploy gate escalates as above). Measured on the branch runs of
+# 2026-12-08/09: models/panel.py, api/routers.py, core/context.py or auth/ sent
+# 20 of 20 distinct "full" branch diffs to the whole suite (500-1180 s each);
+# this scan runs 6-41% of the test functions for them (docs/CI.md, "Fast").
+FAST_SCAN = (
+    "backend/homeframe/models/*", "backend/homeframe/auth/*", "backend/homeframe/permissions/*",
+    "backend/homeframe/storage/*", "backend/homeframe/core/context.py", "backend/homeframe/api/routers.py",
+    "backend/homeframe/core/security_headers.py", "backend/homeframe/core/safepath.py",
+)
+
+# --fast only: what else runs pytest-public (the tree as published) and
+# pytest-bookworm (the root helper on a Bookworm Pi's Python and OpenSSL).
+PUBLIC_FILES = ("scripts/set-owner.sh", "scripts/make-public-history.sh")
+BOOKWORM_FILES = ("agent/systemd/*", "agent/tests/test_root_helper.py", "agent/install.sh")
 
 PY_AREAS = {
     "backend": {"src": "backend", "pkg": "homeframe", "tests": "backend/tests"},
@@ -215,6 +249,21 @@ def is_i18n_trigger(path: str) -> bool:
     if path.startswith("frontend/src/i18n/") and path.endswith(".json"):
         return True
     return path.startswith("tv-app/") and "/src/main/res/values" in path and path.endswith("strings.xml")
+
+
+# install.sh for real on Debian 13 (agent/tests/container): the installer and
+# what it installs. (The rule was a grep in ci.sh; here, so the per-step credit
+# of scripts/ci_reuse.py reads the same rule as the plan.)
+DEB13_DIRS = ("agent/install.sh", "agent/lib/", "agent/systemd/", "agent/kiosk/", "agent/tests/container/")
+
+
+def is_deb13_trigger(path: str) -> bool:
+    return path.startswith(DEB13_DIRS)
+
+
+#: The CI machinery (scripts/ci_reuse.py MACHINERY) and what its tests also cover.
+CI_SUITE_FILES = ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
+                  "scripts/ci_report.py", "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py")
 
 
 def is_bundle_trigger(path: str) -> bool:
@@ -390,8 +439,15 @@ class Plan:
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
         self.i18n: list[str] = []
+        self.deb13: list[str] = []
         self.untested: list[str] = []
         self.notes: list[str] = []
+        self.fast = False
+        self.root: Path | None = None
+        self.fast_left: list[str] = []      # --fast: what waits for the deploy gate, and why
+        self.fast_scan: list[str] = []      # --fast: shared modules run by the import scan
+        self.public: list[str] = []         # changed files scripts/set-owner.sh fills
+        self.bookworm: list[str] = []       # changed files of the root helper
 
     def add_test(self, test: str, area: str, why: str) -> None:
         self.py_tests[area].setdefault(test, []).append(why)
@@ -445,6 +501,51 @@ def css_reading_tests(root: Path) -> tuple[str, ...]:
     return tuple(out)
 
 
+FE_TEST_DIRS = ("frontend/src", "frontend/runtime", "frontend/admin", "frontend/tools", "frontend/demo")
+DISK_READERS = re.compile(r"""from\s+['"](?:node:)?fs(?:/promises)?['"]|require\(['"](?:node:)?fs|import\.meta\.glob"""
+                          r"""|readRuntimeCss|readFileSync|readdirSync""")
+FS_USERS = re.compile(r"""from\s+['"](?:node:)?fs(?:/promises)?['"]|require\(['"](?:node:)?fs""")
+FE_TEST_NAME = re.compile(r"\.test\.(?:m?js|tsx?)$")
+
+
+@functools.lru_cache(maxsize=4)
+def disk_reading_tests(root: Path) -> tuple[str, ...]:
+    """Frontend test files that read the tree off disk: they use `fs` or
+    `import.meta.glob` themselves, or import a helper that does (tools/*.js).
+    `vitest related` follows imports only, so --fast always runs these."""
+    helpers: set[str] = set()
+    tests: list[tuple[str, str]] = []
+    for base in FE_TEST_DIRS:
+        d = root / base
+        for f in sorted(d.rglob("*")) if d.is_dir() else []:
+            if "node_modules" in f.parts or f.suffix not in (".js", ".mjs", ".ts", ".tsx") or not f.is_file():
+                continue
+            try:
+                text = f.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if FE_TEST_NAME.search(f.name):
+                tests.append((f.relative_to(root).as_posix(), text))
+            elif FS_USERS.search(text):
+                helpers.add(f.stem)
+    out = []
+    for rel, text in tests:
+        if DISK_READERS.search(text) or any(
+                re.search(r"""['"][^'"]*/""" + re.escape(h) + r"""(?:\.m?js|\.tsx?)?['"]""", text) for h in helpers):
+            out.append(rel)
+    return tuple(out)
+
+
+def set_owner_files(root: Path) -> tuple[str, ...]:
+    """The files scripts/set-owner.sh fills at publish time (its FILES list)."""
+    try:
+        text = (root / "scripts/set-owner.sh").read_text(encoding="utf-8")
+    except OSError:
+        return ()
+    m = re.search(r"^FILES=\(\n(.*?)^\)", text, re.M | re.S)
+    return tuple(line.strip() for line in m.group(1).splitlines() if line.strip()) if m else ()
+
+
 # What can change the third-party licenses: the notices tooling, the dependency
 # lockfiles and Gradle builds, and any font, sound, image or model file.
 LICENCE_FILES = ("scripts/third-party-notices.py", "frontend/package-lock.json",
@@ -464,11 +565,15 @@ def is_licence_trigger(path: str) -> bool:
             or path.endswith(".gradle.kts") or path.lower().endswith(LICENCE_ASSETS))
 
 
-def build(changed: list[str], root: Path, full: bool) -> Plan:
+def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Plan:
     plan = Plan()
+    plan.fast = fast and not full
+    plan.root = root
+    fast = plan.fast
+    owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "i18n"):
+                     "demo_drift", "workflows", "bundle", "outage", "i18n", "deb13"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -488,13 +593,14 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             plan.docs.append(path)
         if is_licence_trigger(path):
             plan.tools.add("licences")   # third-party licenses: inventory and policy (docs/LICENSING.md)
-        if path in ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
-                    "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py"):
+        if path in CI_SUITE_FILES:
             plan.tools.add("ci")         # its lanes, locks and plan; set-owner's list check (tools/ci/tests)
         if is_bundle_trigger(path):
             plan.bundle.append(path)
         if is_i18n_trigger(path):
             plan.i18n.append(path)
+        if is_deb13_trigger(path):
+            plan.deb13.append(path)
         if path.startswith("docs/help/") and path.endswith(".md"):
             # The help articles the feature registry links to: their rules (no
             # addresses or emails, every article a badge names exists) live in
@@ -521,9 +627,18 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             if path.startswith("tools/uiqa/crawl/"):
                 plan.tools.add("uiqa")      # the kit's own unit tests (tests/test_crawl_gate.py) too
             continue
+        if fast and (path in owner_files or path in PUBLIC_FILES):
+            plan.public.append(path)
+        if fast and any(match(path, p) for p in BOOKWORM_FILES):
+            plan.bookworm.append(path)
         escalated = False
+        shared_why = ""
         for pattern, areas, why in ESCALATE:
             if match(path, pattern):
+                # --fast: a shared module's own tests, by the import scan (FAST_SCAN).
+                if fast and exists and path.endswith(".py") and pattern in FAST_SCAN:
+                    shared_why = why
+                    continue
                 for area in areas:
                     plan.full[area].append(f"{path} ({why})")
                 escalated = True
@@ -578,6 +693,13 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
                 direct = idx().tests_referencing(mod)
                 for t in direct:
                     plan.add_test(t, idx().test_area[t], f"imports {mod}")
+                if shared_why:
+                    # Never up the import graph for a shared module: its importers are
+                    # most of the backend, which is the whole suite: the deploy gate's.
+                    plan.fast_scan.append(
+                        f"{path} ({shared_why}): the {len(direct)} test file(s) that import or name it" if direct else
+                        f"{path} ({shared_why}): NO test imports or names it; only the tests the other changed files choose")
+                    continue
                 if not direct:
                     frontier, seen, level = {mod}, {mod}, 0
                     while frontier and level < 2:
@@ -612,6 +734,8 @@ def build(changed: list[str], root: Path, full: bool) -> Plan:
             if path.startswith(FE_SRC_DIRS) and not path.endswith(".md"):
                 if exists:
                     plan.fe_related.append(path)
+                elif fast and FE_TEST_NAME.search(path):
+                    plan.notes.append(f"{path}: deleted test file")
                 else:
                     plan.fe_why.append(f"{path} deleted: running the full vitest suite")
                     plan.full["frontend"].append(f"{path} (deleted source: importers unknown)")
@@ -713,6 +837,16 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
         else:
             data[f"{area}_mode"] = "none"
             data[f"{area}_tests"] = []
+    fast = plan.fast
+    if fast:
+        # pytest-public: the tree as published, only when a file set-owner fills
+        # changed; pytest-bookworm: the root helper, only when it or its test did
+        # (or the agent's whole suite runs). Else they wait for the deploy gate.
+        data["public"] = "1" if plan.public and data["backend_mode"] != "none" else ""
+        data["bookworm"] = "1" if data["agent_mode"] != "none" and (plan.bookworm or plan.full.get("agent")) else ""
+    else:
+        data["public"] = "1" if data["backend_mode"] != "none" else ""
+        data["bookworm"] = "1" if data["agent_mode"] != "none" else ""
     full_py = bool(plan.full.get("backend") or plan.full.get("agent"))
     data["ruff_mode"] = "full" if (full_py and "--full" in plan.full.get("backend", [])) else (
         "targeted" if plan.ruff else "none")
@@ -736,7 +870,18 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
         data["fe_tsc"] = "1" if plan.fe_tsc else ""
         data["fe_lint"] = sorted(set(plan.fe_lint))
         data["fe_lint_mode"] = "targeted" if plan.fe_lint else "none"
-        if plan.fe_related:
+        if plan.fe_related and fast:
+            # --fast: the tests the changed files reach by import (`vitest related`),
+            # and every test that reads the tree off disk, which no import graph
+            # finds (the invariant tests: hd-win__empty, 2026-11-30). The whole
+            # suite runs on the merged batch.
+            readers = list(disk_reading_tests(plan.root or ROOT))
+            data["fe_mode"] = "targeted"
+            data["fe_related"] = sorted(set(plan.fe_related) | set(readers))
+            why.append(f"frontend: vitest related over {len(set(plan.fe_related))} changed file(s), plus the "
+                       f"{len(readers)} test file(s) that read the tree off disk")
+            plan.fast_left.append("vitest, vitest-clock: the test files no changed file reaches by import")
+        elif plan.fe_related:
             why.append(f"frontend: FULL vitest ({len(data['fe_related'])} source file(s) changed; "
                        "the invariant tests read the whole tree)")
         if plan.fe_tsc:
@@ -829,6 +974,25 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"catalog file(s): {', '.join(sorted(plan.i18n)[:3])})")
     else:
         data["translation_coverage"] = ""
+    if plan.full.get("deb13") or plan.deb13:
+        data["deb13"] = "1"
+        why.append(f"install on Debian 13: install.sh for real ({len(plan.deb13)} file(s) of the installer or what it installs)"
+                   if plan.deb13 else "install on Debian 13: install.sh for real (--full)")
+    else:
+        data["deb13"] = "0"
+    if fast:
+        for line in plan.fast_scan:
+            why.append(f"fast: {line}")
+        if plan.fast_scan:
+            plan.fast_left.insert(0, "pytest-backend: the tests of the modules that use "
+                                  + ", ".join(sorted({line.split(" (")[0].rsplit("/", 1)[-1] for line in plan.fast_scan}))
+                                  + " without naming it in a test (the deploy gate runs the whole suite for a shared module)")
+        if data["backend_mode"] != "none" and not data["public"]:
+            plan.fast_left.append("pytest-public: no file scripts/set-owner.sh fills changed")
+        if data["agent_mode"] != "none" and not data["bookworm"]:
+            plan.fast_left.append("pytest-bookworm: the root helper and its test did not change")
+        for line in plan.fast_left:
+            why.append(f"fast: left to the deploy gate: {line}")
     why.append("check-private, us-spelling, set-owner's placeholder list, the changelog fragments: always")
     for u in plan.untested:
         why.append(f"not tested: {u}")
@@ -840,12 +1004,14 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--full", action="store_true")
+    ap.add_argument("--fast", action="store_true",
+                    help="a branch's check: shared modules by the import scan, vitest related (docs/CI.md, Fast)")
     ap.add_argument("--format", choices=("sh", "json"), default="json")
     ap.add_argument("--root", default=str(ROOT))
     args = ap.parse_args()
     root = Path(args.root).resolve()
     changed = sorted({line.strip() for line in sys.stdin if line.strip()})
-    plan = build(changed, root, args.full)
+    plan = build(changed, root, args.full, args.fast)
     data, why = render(plan, changed)
     if args.format == "json":
         print(json.dumps({**data, "why": why}, indent=2))

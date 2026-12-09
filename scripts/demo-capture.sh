@@ -46,6 +46,14 @@ while [ $# -gt 0 ]; do
 done
 mkdir -p "$OUTDIR"
 OUTDIR="$(cd "$OUTDIR" && pwd)"
+# A capture into the committed fixtures says which tree it was captured from
+# ($STATE/captured, scripts/ci_reuse.py capture-stamp): ci.sh's demo drift step
+# does not capture that same tree a second time (docs/CI.md, "Demo drift").
+stamp_capture() {
+  [ "$OUTDIR" = "$ROOT/frontend/demo/fixtures" ] && [ -e "$ROOT/.git" ] || return 0
+  python3 "$ROOT/scripts/ci_reuse.py" capture-stamp --state "${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}" \
+    --clock "${HOMEFRAME_DEMO_NOW:-}" | sed 's/^/demo-capture: /' || true
+}
 
 # --- where it runs ------------------------------------------------------------
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=30 -o ServerAliveCountMax=6)
@@ -97,6 +105,7 @@ PY
   rm -rf "$OUTDIR/eink"
   rsync -a -e "ssh ${SSH_OPTS[*]}" "$RUNNER:$RDIR/out/" "$OUTDIR/"
   echo "demo-capture: wrote $OUTDIR/capture.json and $OUTDIR/eink/"
+  stamp_capture
   exit 0
 fi
 
@@ -184,3 +193,4 @@ cp "$WORK/out/capture.json" "$OUTDIR/capture.json"
 rm -rf "$OUTDIR/eink"
 [ -d "$WORK/out/eink" ] && cp -r "$WORK/out/eink" "$OUTDIR/eink"
 echo "demo-capture: wrote $OUTDIR/capture.json and $OUTDIR/eink/"
+stamp_capture

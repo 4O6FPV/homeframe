@@ -22,7 +22,10 @@
   // Once per thing (an element, or a string naming the case) and code.
   const seen = new Set();
   const seenOn = new WeakMap();
-  const once = (code, key, detail) => {
+  // `evidence`: what was true of the thing when it happened, kept apart from the
+  // detail (the detail names the finding and stays short; the evidence is for
+  // whoever looks for the cause, and costs nothing while nothing is found).
+  const once = (code, key, detail, evidence) => {
     if (key && typeof key === 'object') {
       const codes = seenOn.get(key) ?? new Set();
       if (codes.has(code)) return;
@@ -31,7 +34,7 @@
       if (seen.has(`${code}|${key}`)) return;
       seen.add(`${code}|${key}`);
     }
-    push([code, String(detail).slice(0, 200)]);
+    push(evidence ? [code, String(detail).slice(0, 200), String(evidence).slice(0, 360)] : [code, String(detail).slice(0, 200)]);
   };
   const drawn = (e) => {
     let o = 1;
@@ -55,7 +58,28 @@
 
   // --- per frame -------------------------------------------------------
   const plain = new WeakSet(); // overlays drawn without is-grown
-  const loading = new Map(); // img -> where it was first drawn unloaded
+  const loading = new Map(); // img -> { where, at, frames, was }: first drawn unloaded
+  // An intermittent IMG-POP (a camera still, 2026-12-08) was fixed by guess three
+  // times: the line named the picture and nothing about it. What the picture
+  // was when it was first drawn unloaded, read once, only for a candidate:
+  // where its bytes come from (blob:, http:, data:), its classes, the elements
+  // beside it, what is drawn over its middle (itself, a sibling, something else).
+  const scheme = (img) => /^([a-z][a-z0-9+.-]*):/i.exec(img.currentSrc || img.getAttribute('src') || '')?.[1] ?? 'relative';
+  const names = (e) => (e ? `${e.tagName.toLowerCase()}.${String(e.className?.baseVal ?? e.className ?? '').trim().split(/\s+/).join('.')}` : 'none');
+  const about = (img) => {
+    const r = img.getBoundingClientRect();
+    let over = 'unknown';
+    try {
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!top) over = 'nothing (off the glass)';
+      else if (top === img) over = 'itself';
+      else if (top.parentElement === img.parentElement) over = `its sibling ${names(top)}`;
+      else if (top.contains(img)) over = `its ancestor ${names(top)} (not hit itself)`;
+      else over = names(top);
+    } catch { /* evidence, not a verdict */ }
+    return `src ${scheme(img)}: class "${String(img.className).slice(0, 70)}" opacity ${drawn(img).toFixed(2)} box ${Math.round(r.width)}x${Math.round(r.height)} `
+      + `prev ${names(img.previousElementSibling).slice(0, 50)} next ${names(img.nextElementSibling).slice(0, 50)} drawn on top at its middle: ${over.slice(0, 60)}`;
+  };
   const scrolls = new WeakMap(); // scroller -> last offset seen
   const heights = new WeakMap(); // scroller -> last scrollHeight seen
   let userScrolled = 0;
@@ -86,11 +110,19 @@
         // decoded: nothing unloaded is drawn. Under host load the blob takes
         // more than a frame to complete and was reported as a pop.
         if (img.nextElementSibling?.classList.contains('hd-camera__swap')) continue;
-        if (!loading.has(img) && inView(img) && drawn(img) > 0.02) loading.set(img, cls(img.parentElement) + ' > ' + cls(img));
+        const first = loading.get(img);
+        if (first) first.frames += 1;
+        else if (inView(img) && drawn(img) > 0.02) {
+          loading.set(img, { where: cls(img.parentElement) + ' > ' + cls(img), at: performance.now(), frames: 1, was: about(img) });
+        }
       } else if (loading.has(img)) {
-        const where = loading.get(img);
+        const { where, at, frames, was } = loading.get(img);
         loading.delete(img);
-        if (img.naturalWidth > 0 && img.isConnected && drawn(img) > 0.02) once('IMG-POP', img, `${where} (${img.getAttribute('src').slice(-40)}) drawn before it loaded`);
+        if (img.naturalWidth > 0 && img.isConnected && drawn(img) > 0.02) {
+          once('IMG-POP', img, `${where} (${img.getAttribute('src').slice(-40)}) drawn before it loaded`,
+            `[first drawn unloaded: ${was}; loaded ${Math.round(performance.now() - at)} ms and ${frames} frame(s) later, `
+            + `then class "${String(img.className).slice(0, 70)}" src ${scheme(img)}:]`);
+        }
       }
     }
     // A scroller of the top page moved with no finger, wheel or scroll of its own asking.

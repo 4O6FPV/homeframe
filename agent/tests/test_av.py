@@ -783,3 +783,67 @@ def test_only_a_voice_channel_source_cancels_the_speaker() -> None:
     assert av.source_cancels_echo("hf_voice_mic") is True
     assert av.source_cancels_echo("alsa_input.usb-Acme_Mic-00.mono-fallback") is False
     assert av.source_cancels_echo(None) is False
+
+
+def test_roots_answer_is_read_only_once_every_device_has_its_outcome(tmp_path: Path) -> None:
+    """Root writes the file before it sends the command, with no outcome yet:
+    on the first real device that read as "nothing was put right"."""
+    run_dir, state, helper = tmp_path / "run", tmp_path / "state", tmp_path / "helper"
+    state.mkdir()
+    helper.write_text("")
+    clock = iter(range(100))
+    writes = [[{"quirk": "q", "usb": "0000:0000", "port": "1-1"}],
+              [{"quirk": "q", "usb": "0000:0000", "port": "1-1", "outcome": "fixed"}]]
+
+    def sleep(_seconds: float) -> None:
+        request = json.loads((run_dir / "audio-quirks-request").read_text())
+        (state / "audio-quirks.json").write_text(json.dumps(
+            {"request": request["request"], "devices": writes.pop(0)}))
+
+    assert av.repair_microphone(run_dir, root_state=state, helper=helper, wait=10.0,
+                                sleep=sleep, clock=lambda: next(clock)) is True
+    assert writes == []
+
+
+def test_a_voice_source_that_was_just_made_is_listened_to_and_a_silent_one_put_right(
+        tmp_path: Path) -> None:
+    """After a start of the computer nobody runs a microphone test: the agent
+    listens once itself, or the satellite would wait on a dead microphone."""
+    tools = Tools(sources=[ARRAY])
+    asked: list[int] = []
+    popen, started = _mics([Recorder(b""), Recorder(tone(8000, 1.0))])
+    m = manager(tmp_path, tools, popen=popen, repair=lambda: asked.append(1) or True)
+    m.poll()
+    assert asked == [1] and len(started) == 2
+    assert all(f"--device={VOICE}" in argv for argv in started)
+    # One that gives data is left alone, and nobody is asked.
+    tools = Tools(sources=[ARRAY])
+    asked.clear()
+    popen, started = _mics([Recorder(tone(8000, 1.0))])
+    m = manager(tmp_path, tools, popen=popen, repair=lambda: asked.append(1) or True)
+    m.poll()
+    assert asked == [] and len(started) == 1
+
+
+def test_a_voice_source_that_stays_silent_is_not_asked_about_forever(tmp_path: Path) -> None:
+    tools = Tools(sources=[ARRAY])
+    asked: list[int] = []
+    m = manager(tmp_path, tools, popen=lambda argv, **_k: Recorder(b""),
+                repair=lambda: asked.append(1) or False)
+    m.poll()
+    for _ in range(3):
+        m._voice_unheard = True
+        m._listen_once()
+    assert len(asked) == av.VOICE_REPAIRS
+
+
+def test_a_stale_voice_source_module_is_removed_before_a_new_one_is_made(tmp_path: Path) -> None:
+    """The sound server dropped the source from its list while the device
+    restarted and kept the module: two of one name stayed on the first device."""
+    tools = Tools(sources=[ARRAY])
+    tools.modules = [{"index": 7, "name": "module-remap-source",
+                      "argument": f"master=gone source_name={VOICE}"}]
+    m = manager(tmp_path, tools)
+    m.poll()
+    assert tools.ran("pactl", "unload-module") == [["pactl", "unload-module", "7"]]
+    assert len(tools.ran("pactl", "load-module")) == 1
