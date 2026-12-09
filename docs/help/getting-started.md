@@ -19,6 +19,8 @@ That is the whole minimal install. Everything else (cameras, music, photos, pres
 5. **Say what you have.** A short checklist: cameras, Plex, Music Assistant, calendars, photos, TVs, tablets, wall screens, recipes. What Home Assistant already shows is ticked. Homeframe turns on what goes with your answers and asks only about those; everything else stays under Features.
 6. **Add a screen.** Screens → Add a screen, and pick what it is. When you choose its room, Homeframe shows the room's starter board, made from what Home Assistant has in that area: **Use this board**, or **Start blank**. A screen in no room gets the house board.
 
+![Adding a screen in the admin: the new screen shows a code, and typing it under Add a screen pairs it](../images/add-screen-pairing.png)
+
 ## Starter boards
 
 A starter board is an ordinary board, made from the room's Home Assistant area:

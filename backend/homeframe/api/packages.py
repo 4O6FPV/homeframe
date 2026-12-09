@@ -286,6 +286,7 @@ def export_one(
         raw = {**raw, "author": body.author}
     if body.license is not None:
         raw = {**raw, "license": body.license}
+    raw = export.floor(raw)
     try:
         doc = schema.BoardDoc.model_validate(raw)
     except ValidationError as error:

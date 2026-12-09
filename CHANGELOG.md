@@ -10,7 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Home counts a service that is not working (#156):** a broken integration (Immich rejecting its key, Plex not answering) is now a row in Home's "Needs attention" list and in its count, so Home no longer says "Everything's working" above a red banner. It is a problem when screens rely on the service and a "check" when none does, and opens Settings → Integrations.
+- **Settings' tabs all show at laptop width (#156):** a page's tabs wrap onto a second row when they do not fit, where the last ones used to be cut off with nothing to say there were more.
+- **Sign-in with your own provider, two things tightened (#159):** an ID token is only believed in the algorithm its signing key is published for (a key published for RS256 no longer vouches for a PS384 token; a key that names none takes what its key type can do). And two people signing in for the first time at the same moment who would get the same new username each get an account (the second one's name gets a number), or a plain "try again", where one could get an error page.
 - **A screen whose backlight does not answer says so (#189):** the screen's Device page and the house status now say when Homeframe leaves a display's backlight alone and rests the screen on a black page, and that the screen needs one full power cycle (unplug it) for touch to recover (screen software 0.7.14).
+- **Arrange: restore one kind of screen (#200):** **Restore to generated** now puts back only the screens you are arranging: all screens, phones or TVs. The others keep their arrangement. When phones or TVs have their own, **Restore every screen** clears everything at once, as the one button did before.
+- **Shared boards with an arrangement say which Homeframe they need (#200):** a shared `.homeframe` file that carries an arrangement now asks for Homeframe 0.3.1 or newer, so an older Homeframe says it needs a newer one and does not report a file it can't read. Files shared from 0.3.1 and 0.3.2 import as before.
+- **A shared board keeps its arrangement as a template (#200):** a room's window made from a board you installed as a template now starts with that board's arrangement: its order, sizes, pins, hidden tiles, tiles shown twice and times of day, and a phone's or TV's own. Before, only installing the board straight into a room kept it. A board you have arranged yourself keeps your arrangement.
+- **Find music and Meals in your language (#216):** Find music's search, its room picker and its "Start something" card, and the Meals page's own name on its back buttons, now show in the screen's language, with Arabic added (machine-written, to be checked by a native speaker).
+- **A 5-inch panel fits four tiles upright, and shows "1 open" whole (#216):** on a 480 x 800 panel standing upright, four tiles now fit on the glass in the default look and in the Clear and Linen themes: the clock is a little smaller and the day shows its first two lines. Lying down (800 x 480) in the default look, a tile's value such as "1 open" is no longer cut off.
 - **An upside-down camera's stills are turned too (#232):** with "The camera is mounted upside down" set, the admin's "Take one picture" and the picture Who's looking takes from the screen's own camera are turned the right way up, not only the stream to your camera system.
 - **Why a wall screen's camera greeted nobody (#232):** Who's looking on a screen that uses its own camera now says how the last picture went (no face, a face with no name, a score under the one the screen asks for, a name that is on nobody in People), and keeps it up to date while the page is open. Somebody who walks up and then stands still is looked at twice more, so a first picture taken too early no longer means no hello (screen software 0.7.13).
 - **A wall screen's voice pill shows the words (#232):** on a Pi or mini PC screen that is a voice assistant, the pill now shows what was heard and the answer, as a tablet's does, in the screen's language, and an error stays up long enough to read. A microphone that an older screen software had set up twice is put right at the next start (screen software 0.7.13).
@@ -21,6 +29,7 @@ would notice adds a line here; the release moves them under a new version.
   above 0. It is silent, a tap hides the glow, and the alarm rings the same
   with or without it. A screen whose backlight cannot be set shows the glow
   only.
+- **Inbox says where documents go once:** the Inbox page showed the same privacy note twice, above the list and again in its settings. It is shown once now, where you add things.
 
 ## [0.3.2]
 

@@ -137,7 +137,7 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
           </div>
         ) : null}
       </FieldGroup>
-      <p className="text-sm text-ink-2">{t('admin.inbox.privacy')}</p>
+      {/* The privacy note is said once, where things are added (InboxPage). */}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" onClick={save}>{t('admin.inbox.settings.save')}</Button>
         {form.provider !== 'off' ? <Button onClick={() => test('reader')}>{t('admin.inbox.settings.test')}</Button> : null}

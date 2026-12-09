@@ -4,6 +4,8 @@
 #
 #   scripts/media-record.sh [OUT] [record.py options…]    default OUT docs/media
 #   scripts/media-record.sh docs/media --only music        one scene's loop
+#   scripts/media-record.sh --stills [OUT]                 the docs' still pictures
+#                                                          (tools/media/stills.py), default docs/images
 #
 # Builds the demo (frontend/vite.demo.config.js) in a node container, then films
 # it in the recorder's image (tools/media/Dockerfile: Playwright and ffmpeg),
@@ -23,9 +25,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
-PROMO=0
+PROMO=0; STILLS=0
 if [ "${1:-}" = "--promo" ]; then PROMO=1; shift; fi
-DEFAULT_OUT="$ROOT/docs/media"; [ "$PROMO" = 1 ] && DEFAULT_OUT="$ROOT/.media-promo"
+if [ "${1:-}" = "--stills" ]; then STILLS=1; shift; fi
+DEFAULT_OUT="$ROOT/docs/media"; [ "$PROMO" = 1 ] && DEFAULT_OUT="$ROOT/.media-promo"; [ "$STILLS" = 1 ] && DEFAULT_OUT="$ROOT/docs/images"
 OUT="${1:-$DEFAULT_OUT}"; shift || true
 TTS=kokoro; VOICE_DIR=""; PASS=()
 while [ $# -gt 0 ]; do
@@ -69,6 +72,15 @@ if [ "$PROMO" = 1 ]; then
     -v "$ROOT/tools:/tools:ro" -v "$WORK/site:/site:ro" -v "$VOICE_DIR:/voice:ro" -v "$OUT:/out" homeframe-media \
     python3 /tools/media/promo.py /site /voice "/tools/media/$MUSIC" /out "$@"
   ls -la "$OUT"
+  exit 0
+fi
+
+if [ "$STILLS" = 1 ]; then
+  echo "media-record: taking the stills"
+  docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host --network none \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp \
+    -v "$ROOT/tools:/tools:ro" -v "$WORK/site:/site:ro" -v "$OUT:/out" homeframe-media \
+    python3 /tools/media/stills.py /site /out "$@"
   exit 0
 fi
 

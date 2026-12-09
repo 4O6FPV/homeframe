@@ -40,6 +40,7 @@ var SSO_ERRORS = {
   denied: 'The sign-in was canceled at your provider.',
   linked_elsewhere: 'That provider account is already linked to another Homeframe account.',
   slow_down: 'Too many attempts. Try again shortly.',
+  busy: 'Somebody else was signing in at the same moment. Try again.',
   off: 'Single sign-on is turned off. Use your Homeframe password.'
 };
 (function () {

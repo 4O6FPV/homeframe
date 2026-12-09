@@ -941,6 +941,12 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
      kept for play and Join, an upright tablet had "Living ro…" and "Bedroom…". */
   .hd-win__room-text b { white-space: normal; overflow-wrap: anywhere; }
 }
+/* The smallest wall glass (a 5-inch panel, 800 x 480) with five or six tiles in this look: a tile is 113 to
+   139 px wide, and "1 open" was 117 px of type in 99 (#216). Themes size their own. */
+@media (orientation: landscape) and (max-width: 820px) {
+  :where(:root:not([data-th-window='theme'])) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles > .hd-win__tile { padding-inline: .6em; }
+  :where(:root:not([data-th-window='theme'])) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles > .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-value { font-size: calc(1.5em / var(--hd-text-scale, 1)); }
+}
 
 :root.hd-has-window .hd-dockwrap { display: none; }
 

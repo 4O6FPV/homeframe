@@ -71,7 +71,7 @@ The arrangement is `Dashboard.arrange` (`backend/homeframe/models/dashboard.py`)
 - **The server resolves.** The panel socket's hello (`backend/homeframe/api/panel_ws/hello.py`) hands a screen `dashboard.arrange` already resolved, without `shapes`, so the runtime draws one layer as it always did. The admin resolves the same way for its preview. Both sides are tested against the `resolve` and `shape_of` cases in `backend/tests/fixtures/arrange_cases.json`.
 - **Stored as before.** `shapes` is left out of the record while empty, and a record without it resolves to the very same layer for every shape: boards saved before this load, store and draw unchanged.
 - **One subscription.** The rules of every shape's layer are in the board's subscription.
-- **In Arrange mode.** "Arrange for" picks all screens or a shape. A shape starts as a copy of the board's layer and is removed whole; "Restore to generated" clears everything.
+- **In Arrange mode.** "Arrange for" picks all screens or a shape. A shape starts as a copy of the board's layer and is removed whole; "Restore to generated" resets the layer being arranged (the board's, or one shape's, which stays its own and empty); "Restore every screen" clears everything.
 
 ### Sizes
 

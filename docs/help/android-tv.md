@@ -2,6 +2,8 @@
 
 The Homeframe TV app is a home screen for your TV: your apps, the weather, alerts, cameras, photos, music and the room's buttons, with a sleep timer and "continue in another room".
 
+![The Homeframe TV app's home screen in the demo house: apps, weather, music and the room's buttons](../store/graphics/screenshots/tv-home.png)
+
 ## Which TVs
 
 | Device | Status |

@@ -49,6 +49,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | Changed | Runs |
 |---|---|
 | `backend/homeframe/<module>` | backend and agent test files that import the module or name it in a string (`monkeypatch.setattr("homeframe.x.y", …)`), unit and integration. If none do, it runs the tests of the modules that import it, up to two levels up. Ruff runs on every changed `.py` file. |
+| a module with routes (`backend/homeframe/api/*`, any other `APIRouter`) | also every test file that names one of its routes' paths, since most tests reach a route through the HTTP app and import nothing of it. A route is known by its path up to the first `{parameter}` (`/api/dashboards/{id}/publish` is `/api/dashboards`; `/api/brief` is not `/api/briefs`), so tests of its neighbors under the same path run too. A path the module does not spell out (a constant from another module) chooses nothing and is named in the plan's notes. What it costs is below the table. |
 | a backend or agent test file | that file |
 | anything that runs backend tests | step `pytest-public`: the tree copied and published as `scripts/make-public-history.sh --owner homeframe --repo homeframe` would publish it (`scripts/set-owner.sh` fills the placeholders), and the backend tests that touch `set-owner.sh`'s files (a module, its route or its path) or a placeholder run on that copy. Code that only breaks once the placeholders are filled (a sentinel, the gallery's address) is red here, not first on GitHub |
 | package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it |
@@ -69,6 +70,20 @@ container uses. If neither is there, it uses `HEAD~1`.
 | what decides how a screen behaves with its server or Home Assistant away (#134): the runtime's `boot-*` and `alarm-ring` modules, `core/connection.js`, `core/alarms.js`, `core/health.js`, `runtime/main.js`, the service worker, the alarms service, `demo/run.py`, the check and its script | step `outage`: `scripts/uiqa-outage.sh` starts the demo image with its outage control (`HOMEFRAME_DEMO_CONTROL_PORT`) and drives a bedside screen in Chromium while the real server process is stopped and started again, then the demo house's Home Assistant (`tools/uiqa/crawl/outage.py`, checks OUT-1 to OUT-3): a calm "Reconnecting…" within 8 s, no error page, blank glass or reload, the clock keeps time, an alarm rings at its time with the server down, its Dismiss reaches the server once it is back, and the Home Assistant notice comes and goes. About four minutes |
 | what goes into the screens' runtime bundle or the admin's: `frontend/src`, `frontend/runtime`, `frontend/admin` (not tests or docs), `vite.config.js`, `vite.admin.config.js` and what they load (`scripts/legacy-css.mjs`, `tools/i18n-languages.js`), `package.json`, the lockfile, the budget script | step `bundle-budget`: `frontend/scripts/check-bundle-budget.mjs`, the check the deploy's Docker build runs (start-up bundle within 292 KB gzipped, under NFR-2's 300, no framework in it, the on-demand and old-browser caps; and the admin's whole JS and CSS within 600 KB gzipped, held a little above its size of 586 KB when its budget was added, issue 192: raise `ADMIN_BUDGET_BYTES` in the change that needs more). It reuses the runtime and admin that this run's `admin-crawl` or `demo-drift` step built, else it builds both first. Before this step a deploy failed on the budget (issue 76) |
 | anything | `scripts/check-private.sh`, on every run, `scripts/us_spelling.py check` on the changed files (step `us-spelling`): a British spelling in their words, comments or docs is red ([TRANSLATING.md](TRANSLATING.md#us-english-and-british-english)), and `scripts/set-owner.sh --check-listed` (step `owner-files`): every file with a publish-time placeholder (the owner and repository words `set-owner.sh` fills) is in its `FILES` or `EXCLUDE`, or the publish would stop on it (it did three times), and `scripts/changelog.py check` (step `changelog`): every changelog fragment in `changelog.d/` is well formed, so folding them into `CHANGELOG.md` never stops on one |
+
+**What the routes rule costs** (counted over the tree on 2026-12-09: 373
+backend test files, about 5300 tests). For a one-file change under
+`backend/homeframe/api/`, half of the 90-odd modules with routes choose 5 test
+files or fewer (about 70 tests), which is seconds. The busy paths cost more:
+`api/dashboards.py` went from 3 test files (none of which published a board)
+to 51 (about 815 tests, 15% of the suite), and the nine routers under
+`/api/panels` choose 91 to 95 files (about 1450 tests, 27%). By the whole
+suite's 218 s on a calm lane ("The quick loop", below) that is under a minute
+more for `dashboards.py` and about a minute for a panels router, and more on a
+busy runner; estimated from the counts, not yet measured on a run.
+`tools/ci/tests/test_select.py` fails if one of them comes to choose a third of
+the suite, which would mean the match wants narrowing (a route's whole path
+rather than its start).
 
 **Escalation to the full suite.** A change to a shared file runs that area's
 full suite. The list is `ESCALATE` in `scripts/ci_select.py`:
@@ -887,6 +902,48 @@ secrets. `check-private` and its deny-list stay on the client, and no step reads
 a token or a password, because every service the tests talk to is a double in
 the repo. A runner set up as below refuses connections to the LANs at the firewall,
 so a test that tried to reach a real house would fail rather than reach it.
+
+### Disk
+
+A runner's disk fills by itself: every image build leaves cache layers, and
+removed containers leave their unnamed volumes. A full disk used to show as a
+crawl dying in the middle of a run with no clear error. Two things keep that
+from coming back.
+
+**A check before every run.** Before it copies the tree, `ci.sh` asks the
+machine the steps run on (the runner, or this one for a local run) how much is
+free where a run writes: the lane's home directory and Docker's own directory.
+Under 10 GB on either, the run stops there, red, with one line that says where
+and how much (`the disk is nearly full on <host>: 3 GB free on /; a run needs
+10 GB`), and a failed `runner` step in the record. Nothing is copied and no
+lane's tree is touched. `CI_MIN_FREE_GB` moves the threshold; `0` turns the
+check off. `--lint` does not check: it writes next to nothing.
+
+**A prune on a schedule.** `scripts/ci-runner-prune.sh` removes Docker's build
+cache that nothing has used for 72 hours (`CI_PRUNE_KEEP_HOURS`) and the unused
+volumes that have no name, and prints the free space before and after. It
+keeps the named volumes, which are the runs' caches (Gradle, pip, npm, the
+browsers), every tagged image and every container, so it is safe while a run
+is in a lane and the next run is no slower for it. On a Docker older than 23,
+where `docker volume prune` would take the named caches too, it leaves volumes
+alone and says so. `--dry-run` shows what Docker holds and removes nothing.
+
+Nothing installs it for you. Once, from the machine you run `ci.sh` on, copy
+the script to the runner and add one line to the runner user's crontab (daily,
+at an hour when nobody is working; the time is the runner's clock):
+
+```
+R="$(sed -n '/^[^#[:space:]][^=]*$/{p;q}' ~/.config/homeframe-ci/runner)"
+scp scripts/ci-runner-prune.sh "$R:ci/ci-runner-prune.sh"
+ssh "$R" '(crontab -l 2>/dev/null | grep -v ci-runner-prune; echo "17 11 * * * flock -n \$HOME/ci/prune.lock bash \$HOME/ci/ci-runner-prune.sh >> \$HOME/ci/prune.log 2>&1") | crontab -'
+```
+
+The runner user already runs Docker for the lanes, so it needs nothing more.
+The copy under `~/ci/` is its own file, not a lane's tree, so whichever branch
+a lane holds does not change what the schedule runs: copy it again when the
+script changes. `~/ci/prune.log` gets a few lines a day. To take it out again:
+`ssh "$R" 'crontab -l | grep -v ci-runner-prune | crontab -'`. On a runner
+without cron, a systemd user timer that runs the same command does the same.
 
 ### An example runner
 

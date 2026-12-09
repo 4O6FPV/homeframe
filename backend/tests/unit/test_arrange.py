@@ -17,6 +17,7 @@ from homeframe.core import arrange
 from homeframe.eink.data import states_from
 from homeframe.models.dashboard import (
     MAX_TILE_COPIES,
+    MAX_TILES,
     Arrange,
     Dashboard,
     collect_entity_ids,
@@ -346,3 +347,20 @@ def test_eink_draws_the_boards_own_layer_never_a_shapes() -> None:
     out = arrange.apply(tiles, arrange.resolve(SHAPED, None))
     assert [t["label"] for t in out] == ["Lights", "Timer"]
     assert out[0]["size"] == "l" and "when" not in out[0]
+
+
+def test_the_six_tile_row_is_said_once_on_each_side() -> None:
+    # #200: the server's limit and the screens' are the same number, and
+    # nothing else on the server keeps a six of its own.
+    import re
+
+    from homeframe.core import board_templates
+    from homeframe.models import board_proposal
+    from homeframe.packages import schema
+
+    source = Path(__file__).parents[3] / "frontend" / "src" / "core" / "arrange.js"
+    said = re.search(r"^export const WALL_ROW = (\d+);", source.read_text(), re.MULTILINE)
+    assert said is not None and int(said.group(1)) == MAX_TILES
+    assert board_templates.MAX_TILES is MAX_TILES
+    assert board_proposal.MAX_TILES is MAX_TILES
+    assert schema.MAX_TILES is MAX_TILES

@@ -23,6 +23,22 @@ describe('the scanner', () => {
     expect(sentencesIn(src)).toEqual(['Nothing playing', 'Playing ${title} now']);
     expect(sentencesIn('<p>Choose a room first</p>', { jsx: true })).toEqual(['Choose a room first']);
   });
+
+  it('reads a comment mark inside a string as the string’s own', () => {
+    // `image/*` opened a block comment that ran to the next `*/` in the file:
+    // the words between were lost, and the quotes left over paired up wrongly,
+    // so code between two strings was counted as a message.
+    const src = `
+      const input = el('input', { attrs: { type: 'file', accept: 'image/*', 'aria-label': t('photo.choose') } });
+      const label = { builtin: 'Built in' };
+      /** A real comment, with 'Words In It' and a quote that isn't closed. */
+      const url = 'https://example.org/a//b';
+      const glob = "audio/*"; notify("Choose a file");
+    `;
+    expect(sentencesIn(src)).toEqual(['Built in', 'Choose a file']);
+    expect(sentencesIn("const a = { accept: 'image/*', title: tr('x') }; // 'Not This One'\nconst b = 'Send to';"))
+      .toEqual(['Send to']);
+  });
 });
 
 describe('the ratchet', () => {

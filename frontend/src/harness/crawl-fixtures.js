@@ -189,9 +189,9 @@ BOARDS.panel5 = {
 
 // The same panel upright, for the theme layouts' tile values at 480 px wide, and with the
 // bedside face on it (#208): judged for their tiles by the same sequence.
-// Two tiles upright: one row of two on a 480 px glass. A second row ends below the glass's foot
-// under the default look, Clear and Linen (a separate leftover, filed apart from #208).
-BOARDS['panel5-tall'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, tiles: WALL_TILES.slice(0, 2) } };
+// Four tiles upright: two rows of two on a 480 px glass, the second whole above the glass's
+// foot in every look (#216; it ended below it under the default look, Clear and Linen).
+BOARDS['panel5-tall'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, tiles: WALL_TILES.slice(0, 4) } };
 // A kitchen's wall on that glass (`glance: full`, so six faces and a +N where there is room): the
 // top row's own width judged at 800 px (#208).
 BOARDS['panel5-crowd'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, glance: 'full' } };

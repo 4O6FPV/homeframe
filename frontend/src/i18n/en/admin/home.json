@@ -1,3 +1,5 @@
 {
-  "admin.home.screensWorking": "{working} of {total, plural, one {# screen} other {# screens}} working"
+  "admin.home.screensWorking": "{working} of {total, plural, one {# screen} other {# screens}} working",
+  "admin.home.integration.screens": "{count, plural, one {# screen relies on it.} other {# screens rely on it.}}",
+  "admin.home.integration.noScreens": "No screen relies on it right now."
 }

@@ -186,7 +186,7 @@ export function createMealsFace(ctx) {
     const opened = { cancelled: false };
     const cancel = revealWhenReady(() => show('recipe'), (ready) => fillRecipe(detail, ctx, meal.recipe, {
       onBack: () => show('week'),
-      backLabel: 'Meals',
+      backLabel: t('meals.name'),
       alive: () => !state.destroyed && !opened.cancelled,
       ready,
     }));
@@ -198,7 +198,7 @@ export function createMealsFace(ctx) {
 
   const openBook = () => {
     if (!recipesFace) {
-      recipesFace = createRecipesFace(ctx, { onLeave: () => show('week'), leaveLabel: 'Meals' });
+      recipesFace = createRecipesFace(ctx, { onLeave: () => show('week'), leaveLabel: t('meals.name') });
       book.append(recipesFace.root);
     }
     show('book');
@@ -410,7 +410,7 @@ export function createMealsFace(ctx) {
         el('button', {
           class: 'hd-meals__back',
           attrs: { type: 'button', 'aria-label': t('meals.planner.back') },
-          children: [iconEl(ICONS.chevronLeft, { size: 22 }), el('span', { text: 'Meals' })],
+          children: [iconEl(ICONS.chevronLeft, { size: 22 }), el('span', { text: t('meals.name') })],
           on: { click: () => show('week') },
         }),
         planTitle,

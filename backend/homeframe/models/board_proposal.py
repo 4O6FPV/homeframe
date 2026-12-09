@@ -19,13 +19,11 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from homeframe.models.dashboard import ID_PATTERN, Arrange, utcnow_iso
+from homeframe.models.dashboard import ID_PATTERN, MAX_TILES, Arrange, utcnow_iso
 
 PROPOSAL_COLLECTION = "dashboard_proposals"
 PROPOSAL_SCHEMA_VERSION = 1
 
-#: Tiles on one board: the room window's own limit (api/window.py `WindowPick`).
-MAX_TILES = 6
 #: The reasons kept, newest last: one per call that amended the proposal.
 MAX_REASONS = 5
 REASON_LENGTH = 200

@@ -13,6 +13,7 @@ needing server-side session state (see auth.sessions).
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -138,9 +139,18 @@ class User:
         }
 
 
+class UserExists(ValueError):
+    """An account by that id is already there. A `ValueError`, as it always
+    was, with a name of its own for the caller that asks again (auth/oidc.py)."""
+
+
 class UserStore:
     def __init__(self, collection: JsonCollection) -> None:
         self._col = collection
+        #: "Is the name free?" and "write it" are one step: without it two
+        #: requests could both find a name free and the second account would
+        #: silently replace the first.
+        self._creating = threading.Lock()
         #: Told of every saved or deleted account: `(user_id, user or None)`.
         #: What hangs off an account's role (an assistant it approved,
         #: automation/oauth.py) ends here, whichever route changed the account.
@@ -179,8 +189,6 @@ class UserStore:
         away_dashboard_id: str | None = None,
         must_change_password: bool = False,
     ) -> User:
-        if self._col.exists(user_id):
-            raise ValueError(f"User {user_id!r} already exists")
         user = User(
             id=user_id,
             name=name,
@@ -193,8 +201,14 @@ class UserStore:
             # its owner — the same "issued, not chosen" rule the wizard has.
             must_change_password=must_change_password,
         )
-        self._col.put(user_id, user.to_record())
+        self._put_new(user)
         return user
+
+    def _put_new(self, user: User) -> None:
+        with self._creating:
+            if self._col.exists(user.id):
+                raise UserExists(f"User {user.id!r} already exists")
+            self._col.put(user.id, user.to_record())
 
     def create_external(
         self,
@@ -210,8 +224,6 @@ class UserStore:
         (auth/oidc.py). It has no password: the empty hash verifies against
         nothing, so the password form refuses it like a wrong password until
         its owner is given an invite and chooses one."""
-        if self._col.exists(user_id):
-            raise ValueError(f"User {user_id!r} already exists")
         user = User(
             id=user_id,
             name=name,
@@ -221,7 +233,7 @@ class UserStore:
             oidc_subject=oidc_subject,
             oidc_profile=oidc_profile,
         )
-        self._col.put(user_id, user.to_record())
+        self._put_new(user)
         return user
 
     def delete(self, user_id: str) -> None:

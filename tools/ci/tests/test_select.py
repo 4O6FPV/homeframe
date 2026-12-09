@@ -340,3 +340,135 @@ class SpeedRulesTests(unittest.TestCase):
         self.assertIn("demo) step android-tv android app demo ;;", script)
         self.assertIn('"app.homeframe.tv.DemoHouseTest"', script)
         self.assertTrue((REPO / "tv-app/app/src/test/java/app/homeframe/tv/DemoHouseTest.kt").is_file())
+
+
+class RouteTests(unittest.TestCase):
+    """A changed module that declares routes runs the tests that call them over
+    HTTP: those import nothing of it, so the import scan alone missed them
+    (issue 205: api/dashboards.py and tests/integration/test_live_reload_on_save.py)."""
+
+    ROUTER = '''
+from fastapi import APIRouter
+
+from homeframe.rooms.store import ROOMS_PATH
+
+VERSION = 1
+FEED = "/feed"
+router = APIRouter(prefix="/api/rooms", tags=["rooms"])
+v1 = APIRouter(prefix=f"/api/house/v{VERSION}")
+bare = APIRouter()
+
+
+@router.get("")
+def rooms(): ...
+
+
+@router.put("/{room_id}/name")
+async def rename(room_id: str): ...
+
+
+@router.get("/plan/{floor}.svg")
+def plan(floor: str): ...
+
+
+@v1.post("/doors")
+def doors(): ...
+
+
+@bare.get(FEED + "/today")
+def today(): ...
+
+
+@bare.get(ROOMS_PATH)
+def elsewhere(): ...
+
+
+@bare.get("/{anything}")
+def anything(anything: str): ...
+
+
+@router.websocket("/live")
+async def live(): ...
+
+
+@property
+def not_a_route(): ...
+'''
+
+    def tree(self, tests: dict[str, str]) -> Path:
+        import tempfile
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, root, True)
+        files = {
+            "backend/homeframe/__init__.py": "",
+            "backend/homeframe/api/__init__.py": "",
+            "backend/homeframe/api/rooms.py": self.ROUTER,
+            "backend/homeframe/api/helper.py": "def helper(): ...\n",
+            **{f"backend/tests/integration/{name}": text for name, text in tests.items()},
+        }
+        for rel, text in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_text(text)
+        return root
+
+    def chosen(self, root: Path, path: str) -> tuple[list[str], list[str]]:
+        plan = ci_select.build([path], root, False)
+        data, why = ci_select.render(plan, [path])
+        return [Path(t).name for t in data["backend_tests"]], why
+
+    def test_a_route_is_its_path_up_to_the_first_parameter(self) -> None:
+        import ast
+        stems, unread = ci_select.route_stems(ast.parse(self.ROUTER))
+        self.assertEqual(stems, ["/api/house", "/api/rooms", "/api/rooms/live", "/api/rooms/plan", "/feed/today"])
+        # A path from another module, and one that is all parameter: named, not guessed.
+        self.assertEqual([entry.split(" ")[0] for entry in unread], ["elsewhere", "anything"])
+
+    def test_the_tests_that_call_a_route_run_when_its_module_changes(self) -> None:
+        root = self.tree({
+            "test_plain.py": 'def test_it(client):\n    client.get("/api/rooms")\n',
+            "test_built.py": 'def test_it(client, room):\n    client.put(f"/api/rooms/{room}/name")\n',
+            "test_pieces.py": 'BASE = "/api/rooms/"\ndef test_it(client):\n    client.put(BASE + "hall" + "/name")\n',
+            "test_query.py": 'def test_it(client):\n    client.get("/api/rooms?floor=1")\n',
+            "test_versioned.py": 'def test_it(client):\n    client.post("/api/house/v1/doors")\n',
+            "test_feed.py": 'def test_it(client):\n    client.get("/feed/today")\n',
+            # Another router's paths, however alike.
+            "test_other.py": 'def test_it(client):\n    client.get("/api/rooms-of-mine")\n    client.get("/api/roomsets")\n',
+            "test_feeds.py": 'def test_it(client):\n    client.get("/feed/todays")\n    client.get("/api/people")\n',
+        })
+        tests, why = self.chosen(root, "backend/homeframe/api/rooms.py")
+        self.assertEqual(tests, ["test_built.py", "test_feed.py", "test_pieces.py", "test_plain.py",
+                                 "test_query.py", "test_versioned.py"])
+        self.assertTrue(any("calls /api/rooms (a route of homeframe.api.rooms)" in line for line in why), why)
+        # What it could not read is said, with the handlers' names.
+        note = next(line for line in why if "cannot read" in line)
+        self.assertIn("2 route(s)", note)
+        self.assertIn("elsewhere", note)
+
+    def test_a_module_without_routes_chooses_nothing_by_path(self) -> None:
+        root = self.tree({"test_plain.py": 'def test_it(client):\n    client.get("/api/rooms")\n'})
+        tests, why = self.chosen(root, "backend/homeframe/api/helper.py")
+        self.assertEqual(tests, [])
+        self.assertFalse(any("a route of" in line for line in why), why)
+
+    def test_the_change_that_went_red_on_github_now_runs_its_test(self) -> None:
+        for fast in (False, True):
+            with self.subTest(fast=fast):
+                plan = ci_select.build(["backend/homeframe/api/dashboards.py"], REPO, False, fast)
+                data, _why = ci_select.render(plan, ["backend/homeframe/api/dashboards.py"])
+                self.assertEqual(data["backend_mode"], "targeted")
+                self.assertIn("backend/tests/integration/test_live_reload_on_save.py", data["backend_tests"])
+
+    def test_it_stays_a_selection(self) -> None:
+        # The price of a route being known by its path's start: a router under a
+        # busy path (/api/panels) runs every test that names that path. A third
+        # of the backend's test files is the most that may cost; past that the
+        # rule has stopped choosing, and wants a narrower match.
+        index = ci_select.Index(REPO)
+        every = len([t for t, area in index.test_area.items() if area == "backend"])
+        for module in ("dashboards", "panels", "integrations", "people"):
+            with self.subTest(module=module):
+                stems, _unread = index.routes_of(f"homeframe.api.{module}")
+                self.assertTrue(stems)
+                chosen = {t for stem in stems for t in index.tests_calling(stem)}
+                self.assertTrue(chosen)
+                self.assertLess(len(chosen), every / 3)

@@ -15,7 +15,7 @@ vi.mock('../api', () => ({
 import { registerCatalog } from '../../src/core/i18n.js';
 import adminWords from '../../src/i18n/en/admin';
 import type { Arrange, ArrangeContext, Dashboard } from '../types';
-import { BoardArrange, arrangedRows, ruleSummary, windowTiles } from './BoardArrange';
+import { BoardArrange, arrangedRows, restoreScope, ruleSummary, scopeArranged, windowTiles } from './BoardArrange';
 
 // The admin's words, as the Shell registers them in the app.
 registerCatalog('en', adminWords);
@@ -391,5 +391,32 @@ describe('Arrange mode helpers', () => {
     expect(ruleSummary({ after: '22:00', before: '06:00', presence: 'room', room: 'kitchen' }, CONTEXT)).toBe('22:00–06:00 · someone in Kitchen');
     expect(ruleSummary({ entity: 'input_boolean.guests', state: 'on', invert: true }, null)).toBe('input_boolean.guests is not on');
     expect(ruleSummary(null, null)).toBe('');
+  });
+});
+
+describe('restoring one scope (#200)', () => {
+  const ALL = { order: ['light', 'timer:timer.oven'], tiles: { light: { size: 'l' as const } } };
+  const PHONE = { order: ['timer:timer.oven'], tiles: {}, copies: { 'light~2': 'light' } };
+
+  it('clears the board’s own layer and keeps each shape’s', () => {
+    expect(restoreScope({ ...ALL, shapes: { phone: PHONE } }, 'all')).toEqual({ order: [], tiles: {}, shapes: { phone: PHONE } });
+    expect(restoreScope(ALL, 'all')).toBeNull();
+    expect(restoreScope(null, 'all')).toBeNull();
+  });
+
+  it('empties one shape’s layer, which stays its own, and keeps the rest', () => {
+    const whole = { ...ALL, shapes: { phone: PHONE, tv: { order: ['light'], tiles: {} } } };
+    expect(restoreScope(whole, 'phone')).toEqual({ ...ALL, shapes: { phone: { order: [], tiles: {} }, tv: { order: ['light'], tiles: {} } } });
+    // A shape that follows all screens has nothing of its own to restore.
+    expect(restoreScope(ALL, 'tv')).toEqual(ALL);
+  });
+
+  it('says whether a scope has anything to put back', () => {
+    const whole = { ...ALL, shapes: { phone: { order: [], tiles: {} } } };
+    expect(scopeArranged(whole, 'all')).toBe(true);
+    expect(scopeArranged(whole, 'phone')).toBe(false);
+    expect(scopeArranged(whole, 'tv')).toBe(false);
+    expect(scopeArranged({ order: [], tiles: {}, shapes: { phone: PHONE } }, 'all')).toBe(false);
+    expect(scopeArranged(null, 'all')).toBe(false);
   });
 });

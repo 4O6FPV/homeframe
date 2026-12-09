@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { StatusScreen } from '../api';
+import type { Integration, StatusScreen } from '../api';
 import { concerns, type HouseState } from './Home';
 
 const NOW = Date.UTC(2026, 9, 29, 15, 0, 0);
@@ -148,5 +148,50 @@ describe('what needs attention', () => {
     expect(list.map((c) => [c.tone, c.title, c.href])).toEqual([
       ['warn', 'Port 8095 was in use, so screens use 8541', undefined],
     ]);
+  });
+
+  describe('a service that is not working (#156)', () => {
+    /** One entry of /api/integrations (backend api/integrations.py `entry`). */
+    const service = (over: Partial<Integration>): Integration => ({
+      id: 'x', name: 'X', credential: 'api_key', fix: '#/settings', help: '', live: true,
+      set_up: true, state: 'ok', since: null, checked_at: null, problem: null, host: '',
+      version: '', compat: { status: 'unknown', oldest: null, newest: null },
+      failing: 0, total: 0, powers: [], screens: 0, ...over,
+    });
+    const immich = service({ id: 'immich', name: 'Immich', state: 'problem', problem: { code: 'refused' }, screens: 3 });
+    const mealie = service({ id: 'mealie', name: 'Mealie', state: 'problem', problem: { code: 'no_answer' } });
+    const ha = service({
+      id: 'home_assistant', name: 'Home Assistant', credential: 'token', state: 'problem',
+      problem: { code: 'no_answer' }, screens: 2,
+    });
+
+    it('is a problem when screens rely on it, a check when none does, linked to Integrations', () => {
+      const list = concerns({ ...BASE, integrations: [mealie, immich] }, NOW);
+      expect(list.map((c) => [c.tone, c.title, c.detail, c.href])).toEqual([
+        ['alert', 'Immich rejected the API key', '3 screens rely on it.', '#/settings/services'],
+        ['warn', "Mealie didn't answer", 'No screen relies on it right now.', '#/settings/services'],
+      ]);
+      // What the heading counts: neither is a to-do.
+      expect(list.filter((c) => c.tone !== 'idle')).toHaveLength(2);
+    });
+
+    it('leaves out what works, what was not checked yet and what is not set up', () => {
+      const quiet = [
+        service({ id: 'plex', state: 'ok', screens: 2 }),
+        service({ id: 'frigate', state: 'unknown', screens: 1 }),
+        service({ id: 'seerr', state: 'off', set_up: false }),
+      ];
+      expect(concerns({ ...BASE, integrations: quiet }, NOW)).toEqual([]);
+    });
+
+    it('does not say Home Assistant is down twice', () => {
+      const down = concerns({ ...BASE, haConnected: false, integrations: [ha] }, NOW);
+      expect(down.map((c) => c.key)).toEqual(['ha']);
+      // Connected as far as the screens know, yet its check failed: that is said once too.
+      const failing = concerns({ ...BASE, integrations: [ha] }, NOW);
+      expect(failing.map((c) => [c.key, c.title])).toEqual([
+        ['integration-home_assistant', "Home Assistant didn't answer"],
+      ]);
+    });
   });
 });

@@ -22,11 +22,18 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
+from homeframe.models.dashboard import MAX_TILES
+
 KIND = "homeframe-board"
 PACKAGE_KIND = "homeframe-package"
 CURRENT_VERSION = 1
 #: The first Homeframe that reads `homeframe-board/v1`.
 FORMAT_FLOOR = "0.1.0"
+#: The first Homeframe that reads a board's arrangement (`Layout.arrange`, #149).
+#: A file that carries one asks for it, so an older install says "needs a newer
+#: Homeframe" and not that the file can't be read. 0.3.1 and 0.3.2 wrote such
+#: files with the format's floor; they read as before, a floor is never required.
+ARRANGE_FLOOR = "0.3.1"
 
 #: Tile kinds a board can lead with: a candidate key's part before the colon
 #: (core/window_plan.py). Anything else is a widget a newer Homeframe has.
@@ -70,7 +77,6 @@ SCENE_WORDS = (
 DEVICE_CLASSES = ("wall", "tablet", "phone", "tv", "eink")
 MENU_ENTRIES = ("recipes", "meals", "shopping", "chores")
 
-MAX_TILES = 6
 #: Tiles one shared board may show a second time (models/dashboard.py MAX_TILE_COPIES).
 MAX_COPIES = 8
 MAX_SCENES = 6

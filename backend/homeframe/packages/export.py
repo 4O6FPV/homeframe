@@ -96,9 +96,9 @@ def _doc(
         "author": "",
         "license": "CC0-1.0",
         "release": "1.0.0",
-        # The format's floor, not the sharer's version: nothing in a v1 board
-        # needs more, and the file need not say what the sharer runs.
-        "min_homeframe": schema.FORMAT_FLOOR,
+        # The format's floor, not the sharer's version: the file need not say
+        # what the sharer runs. Only an arrangement asks for more (`floor`).
+        "min_homeframe": schema.ARRANGE_FLOOR if arrange else schema.FORMAT_FLOOR,
         "device_classes": device_classes,
         "roles": roles,
         "layout": {
@@ -202,6 +202,22 @@ def from_board(
         arrange=shared,
     )
     return doc, left_out
+
+
+def _semver(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in re.findall(r"[0-9]+", text)[:3])
+
+
+def floor(raw: dict[str, Any]) -> dict[str, Any]:
+    """The document asking for the Homeframe that reads what it carries (#200):
+    with an arrangement, at least the first release that knew one. A template
+    installed from a file 0.3.1 or 0.3.2 wrote is shared again with it too."""
+    if not (raw.get("layout") or {}).get("arrange"):
+        return raw
+    has = raw.get("min_homeframe")
+    if isinstance(has, str) and _semver(has) >= _semver(schema.ARRANGE_FLOOR):
+        return raw
+    return {**raw, "min_homeframe": schema.ARRANGE_FLOOR}
 
 
 def _typed(doc: schema.BoardDoc) -> str:

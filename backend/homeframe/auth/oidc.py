@@ -14,8 +14,9 @@ What keeps it honest:
   CSRF), and a stolen code is useless without the verifier.
 - **The ID token is checked, not trusted.** Signature against the provider's
   published keys with asymmetric algorithms only (never `none`, never a shared
-  secret, so the client secret can never double as a signing key), then `iss`,
-  `aud` (and `azp`), `exp`, `iat` and `nonce`.
+  secret, so the client secret can never double as a signing key), and only
+  the algorithm each key is published for, then `iss`, `aud` (and `azp`),
+  `exp`, `iat` and `nonce`.
 - **People are their subject, not their email.** An account is found by the
   provider's stable `iss` + `sub`. An email address links an existing account
   only where the admin wrote that pairing down (`email_links`), only when the
@@ -51,7 +52,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from pydantic import BaseModel, Field, field_validator
 
 from homeframe.auth.sessions import SESSION_SIGNING_KEY
-from homeframe.auth.users import User, UserStore
+from homeframe.auth.users import User, UserExists, UserStore
 from homeframe.core.logging import get_logger
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
 from homeframe.storage.secrets import SecretStore
@@ -74,8 +75,16 @@ _FLOW_SALT = "homeframe.oidc.flow.v1"
 ALLOWED_ALGORITHMS = frozenset(
     {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 )
+#: What a key can sign with when its JWK names no `alg` (RFC 7518): its type,
+#: and for an elliptic curve the curve, decide. A key that names one is held
+#: to exactly that (`_key_algorithms`).
+_RSA_ALGORITHMS = frozenset({"RS256", "RS384", "RS512", "PS256", "PS384", "PS512"})
+_EC_ALGORITHMS = {"P-256": "ES256", "P-384": "ES384", "P-521": "ES512"}
+_OKP_CURVES = frozenset({"Ed25519", "Ed448"})
 #: Clocks on a home network drift; a minute is forgiven, no more.
 CLOCK_LEEWAY_SECONDS = 60
+#: How many usernames a first sign-in tries when each is taken as it asks.
+CREATE_ATTEMPTS = 5
 DISCOVERY_TTL_SECONDS = 600.0
 JWKS_TTL_SECONDS = 600.0
 #: An unknown key id refetches the keys (a rotation), but not more often than
@@ -445,6 +454,32 @@ class OidcClient:
 # --- the ID token ------------------------------------------------------------
 
 
+def _key_algorithms(key: jwt.PyJWK) -> frozenset[str]:
+    """The algorithms a token signed with this published key may name.
+
+    The provider's JWK says which with `alg`, and then only that one is taken:
+    a key published for RS256 does not also vouch for a PS384 token. A JWK
+    without `alg` (it is optional) is held to what its key type can do. Read
+    from the JWK itself: PyJWT's `algorithm_name` is a guess when `alg` is
+    absent (RS256 for every RSA key), which is not what the provider said.
+    """
+    jwk: dict[str, Any] = getattr(key, "_jwk_data", None) or {}
+    kty, curve = jwk.get("kty"), jwk.get("crv")
+    if kty == "RSA":
+        compatible = _RSA_ALGORITHMS
+    elif kty == "EC":
+        compatible = frozenset({_EC_ALGORITHMS[curve]}) if curve in _EC_ALGORITHMS else frozenset()
+    elif kty == "OKP":
+        compatible = frozenset({"EdDSA"}) if curve in _OKP_CURVES else frozenset()
+    else:
+        compatible = frozenset()
+    published = jwk.get("alg")
+    if published is None:
+        return compatible & ALLOWED_ALGORITHMS
+    # A published `alg` its own key type cannot do vouches for nothing.
+    return compatible & ALLOWED_ALGORITHMS & {published}
+
+
 def validate_id_token(
     token: str,
     keyset: jwt.PyJWKSet,
@@ -478,6 +513,15 @@ def validate_id_token(
         candidates = signing if len(signing) == 1 else []
     if not candidates:
         raise OidcError("token", "the ID token is signed with a key the provider does not publish")
+    # The key decides the algorithm, not the token: the header's `alg` is only
+    # believed when the key it names is published for it (#159).
+    candidates = [key for key in candidates if algorithm in _key_algorithms(key)]
+    if not candidates:
+        raise OidcError(
+            "token",
+            f"the ID token's algorithm {algorithm!r} is not the one "
+            "its signing key is published for",
+        )
     try:
         claims = jwt.decode(
             token,
@@ -769,15 +813,30 @@ def resolve_account(ctx: Any, settings: OidcSettings, identity: Identity) -> Sig
         board = settings.default_dashboard_id if role != "admin" else None
         if board and ctx.dashboards.get_published(board) is None:
             board = None  # deleted since it was chosen: no board beats a dead one
-        user = users.create_external(
-            _new_user_id(users, identity),
-            identity.name or identity.username or "New person",
-            oidc_subject=identity.key,
-            role="admin" if role == "admin" else "viewer",
-            oidc_profile=role,
-            dashboard_id=board,
-        )
-        return SignIn(user=user, created=True)
+        # Two first sign-ins can want the same new username (two people the
+        # provider both calls "alex", or an admin adding that name by hand at
+        # the same moment). The store refuses the second, and it is asked
+        # again for the next free name rather than answered with a 500 (#159).
+        for _attempt in range(CREATE_ATTEMPTS):
+            try:
+                user = users.create_external(
+                    _new_user_id(users, identity),
+                    identity.name or identity.username or "New person",
+                    oidc_subject=identity.key,
+                    role="admin" if role == "admin" else "viewer",
+                    oidc_profile=role,
+                    dashboard_id=board,
+                )
+            except UserExists:
+                # The same person twice (a double click at the provider): the
+                # other request made their account, and this one signs in as it.
+                existing = find_linked(users, identity.key)
+                if existing is not None:
+                    return SignIn(user=existing)
+                continue
+            return SignIn(user=user, created=True)
+        log.warning("oidc_username_taken", attempts=CREATE_ATTEMPTS)
+        raise OidcError("busy", "every username tried for the new account was taken meanwhile")
 
     if user.has_password:
         # A Homeframe account that also has the provider attached. Its role is

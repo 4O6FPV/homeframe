@@ -2,6 +2,8 @@
 
 Chores, routines and rewards are set up under **Household → Chores** and ticked off on any screen from the house menu. Because Homeframe knows your home, four things go further than a paper chart: a sensor can create a chore, finishing the day's chores can switch something on, an away person's chore is offered to whoever is home, and pets get a "fed" row.
 
+![A child's chore chart on a wall screen: today's chores, a bedtime routine, and what they unlock](../images/chores-kid.png)
+
 ## Do you need it?
 
 No. Chores work without any of this. Sensor chores, unlocks and "away" need Home Assistant. Rotations and pets work without it.

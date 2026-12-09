@@ -95,6 +95,7 @@
 # CI_SHARED_WORKERS (4) for a run on a runner that is not the priority one),
 # TAIL (lines of a failed step's log to print, 40), HOMEFRAME_CI_GRADLE_VOLUME
 # (homeframe-gradle-merge), CI_VITEST_ARGS (extra vitest arguments), CI_RUNNER,
+# CI_MIN_FREE_GB (free disk a run needs where its steps run; 10, 0 = no check),
 # CI_RUNNER_LANES (else lanes= in the runner file, else 2), CI_PRIORITY (1|0),
 # CI_GRADLE_SLOTS (Gradle builds at once on a runner; 1), CI_UIQA_SET (fast|full|none: the crawl's set, whatever the
 # plan chose), UIQA_JOBS (board states crawled at once; default 1 here, `auto` on a
@@ -199,6 +200,30 @@ CPU_SHARES="${CI_CPU_SHARES:-512}"
 NICE="${CI_NICE:-10}"
 TAIL="${TAIL:-40}"
 GRADLE_VOLUME="${HOMEFRAME_CI_GRADLE_VOLUME:-homeframe-gradle-merge}"
+
+# Is there room for a run? (Runs where the steps run: sent to the runner over
+# ssh before the tree is copied, as lane_claim is, or called here for a local
+# run.) A run writes to two places: the lane's tree and logs under $HOME, and
+# Docker's own directory (images, volumes, the build cache). When either file
+# system has under MIN_GB free it says so in one line and returns 3; a full
+# disk used to show as a crawl dying mid-run with no clear error (issue 205).
+# Anything it cannot read (no df, no docker) is not a reason to stop a run.
+disk_low() {
+  local min_gb="${1:-10}" dir line mount free seen=" " low=""
+  case "$min_gb" in ''|*[!0-9]*|0) return 0 ;; esac
+  for dir in "$HOME" "$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"; do
+    [ -d "$dir" ] || continue
+    line="$(df -Pk "$dir" 2>/dev/null | awk 'NR==2 {print $6, int($4/1048576)}')"
+    mount="${line% *}"; free="${line##* }"
+    case "$free" in ''|*[!0-9]*) continue ;; esac
+    case "$seen" in *" $mount "*) continue ;; esac
+    seen="$seen$mount "
+    [ "$free" -lt "$min_gb" ] && low="${low:+$low, }$free GB free on $mount"
+  done
+  [ -z "$low" ] && return 0
+  echo "ci.sh: the disk is nearly full on $(hostname -s 2>/dev/null || echo this host): $low; a run needs $min_gb GB (CI_MIN_FREE_GB). Nothing was run. Free some space (scripts/ci-runner-prune.sh; docs/CI.md, \"Disk\"), then run it again."
+  return 3
+}
 
 # Make lane LANE on this runner free for a new run (runs on the runner: the
 # client sends this function over ssh before it copies the tree, and the run
@@ -1741,8 +1766,14 @@ if [ "$LINT" -eq 1 ]; then
   echo "LINT-RED $SHORT in ${ELAPSED}s: $RED_STEPS (logs: $LOGDIR)"
   exit 1
 fi
+MIN_FREE_GB="${CI_MIN_FREE_GB:-10}"
 if [ "$MODE" = local ]; then
-  run_steps
+  if disk_low "$MIN_FREE_GB"; then
+    run_steps
+  else
+    STEPS_JSON+=('{"name":"runner","status":"fail","seconds":0}')    # the host failing, as below
+    RED=1; RED_STEPS="${RED_STEPS:+$RED_STEPS, }runner (disk)"
+  fi
 else
   # --- the runner ---------------------------------------------------------------
   RDIR="ci/lanes/$LANE"            # relative to the runner user's home
@@ -1771,15 +1802,26 @@ else
     done
   } > "$PLANF"
   sync_rc=0
+  # Room first, before a lane's tree is touched: under CI_MIN_FREE_GB (10; 0
+  # turns the check off) the run stops here, red, and says where the disk is
+  # full. Only disk_low's own answer (3) counts: a runner that cannot be asked
+  # shows in the copy below.
+  disk_rc=0
+  disk_said="$(ssh "${SSH_OPTS[@]}" "$RUNNER" "bash -s" <<<"$(declare -f disk_low); disk_low $MIN_FREE_GB" 2>/dev/null)" || disk_rc=$?
   # The lane's tree is copied only once no run holds the lane there (lane_claim:
   # a run whose client died is stopped; one whose client is connected waited for).
-  ssh "${SSH_OPTS[@]}" "$RUNNER" "mkdir -p $RDIR/repo $RDIR/logs && CI_LANE_WAIT=${CI_LANE_WAIT:-120} bash -s" \
+  [ "$disk_rc" -ne 3 ] \
+    && ssh "${SSH_OPTS[@]}" "$RUNNER" "mkdir -p $RDIR/repo $RDIR/logs && CI_LANE_WAIT=${CI_LANE_WAIT:-120} bash -s" \
       <<<"$(declare -f lane_claim); lane_claim $LANE" \
     && rsync -a -0 --files-from="$LIST" --ignore-missing-args -e "ssh ${SSH_OPTS[*]}" ./ "$RUNNER:$RDIR/repo/" \
     && rsync -a -e "ssh ${SSH_OPTS[*]}" "$LIST" "$RUNNER:$RDIR/files.list" \
     && rsync -a -e "ssh ${SSH_OPTS[*]}" "$PLANF" "$RUNNER:$RDIR/plan.sh" || sync_rc=$?
   SYNC_SECONDS=$(( $(date +%s) - t0 ))
-  if [ "$sync_rc" -ne 0 ]; then
+  if [ "$disk_rc" -eq 3 ]; then
+    echo "${disk_said:-ci.sh: the disk is nearly full on $RHOST. Nothing was run.}"
+    STEPS_JSON+=("{\"name\":\"runner\",\"status\":\"fail\",\"seconds\":$SYNC_SECONDS}")
+    RED=1; RED_STEPS="${RED_STEPS:+$RED_STEPS, }runner (disk)"
+  elif [ "$sync_rc" -ne 0 ]; then
     echo "ci.sh: could not copy the tree to $RHOST (rsync/ssh exit $sync_rc)"
     STEPS_JSON+=("{\"name\":\"runner\",\"status\":\"fail\",\"seconds\":$SYNC_SECONDS}")
     RED=1

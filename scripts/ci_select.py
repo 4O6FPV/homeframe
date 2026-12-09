@@ -18,6 +18,16 @@ agent (package `hadash_agent`, tests in agent/tests):
     `__init__.py` counts as the package, so tests of anything under it run.
   * if nothing references M directly, the tests of the modules that import M,
     one and then two levels up the import graph.
+  * a changed module that declares routes (an `APIRouter`: everything under
+    backend/homeframe/api/, and the few routers elsewhere): every test file
+    that names one of its routes' paths, because most tests reach a route
+    through the HTTP app and import nothing of it. A route is known by its
+    path up to its first `{parameter}` (`/api/dashboards/{id}/publish` is
+    `/api/dashboards`), so a test that builds the rest of the path itself is
+    still found; that also picks tests of other routes under the same path,
+    which is the price. A path the module does not spell out (a constant from
+    another module) or one that is all parameter is named in the plan's notes
+    and chooses nothing.
   * a changed test file: that file. Another file under tests/ (conftest,
     doubles, helpers): the full suite of that area.
   * a non-Python file inside the package (pages/*, fonts): tests referencing
@@ -269,7 +279,8 @@ def is_deb13_trigger(path: str) -> bool:
 
 #: The CI machinery (scripts/ci_reuse.py MACHINERY) and what its tests also cover.
 CI_SUITE_FILES = ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
-                  "scripts/ci_report.py", "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py")
+                  "scripts/ci_report.py", "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py",
+                  "scripts/ci-runner-prune.sh")
 
 
 def is_bundle_trigger(path: str) -> bool:
@@ -398,6 +409,95 @@ def imports_of(tree: ast.AST | None, this_module: str = "", is_pkg: bool = False
     return out
 
 
+ROUTE_METHODS = frozenset({"get", "post", "put", "patch", "delete", "head", "options",
+                           "websocket", "api_route", "route", "websocket_route"})
+#: What may not follow a route's path in a test for it to be that route:
+#: `/api/brief` is not `/api/briefs` or `/api/brief-settings`.
+_SEGMENT_CHARS = "[A-Za-z0-9_-]"
+
+
+def _literal(node: ast.AST | None, constants: dict[str, str]) -> tuple[str, bool]:
+    """A path as far as the source spells it out, and whether that is all of it.
+    `"/a"`, `f"/a/v{N}/b"` (up to the first `{}`), a module-level NAME = "/a",
+    and `+` of those."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value, True
+    if isinstance(node, ast.Name) and node.id in constants:
+        return constants[node.id], True
+    if isinstance(node, ast.JoinedStr):
+        out = ""
+        for part in node.values:
+            if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                out += part.value
+            else:
+                return out, False
+        return out, True
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, whole = _literal(node.left, constants)
+        if not whole:
+            return left, False
+        right, whole = _literal(node.right, constants)
+        return left + right, whole
+    return "", False
+
+
+def route_stems(tree: ast.AST | None) -> tuple[list[str], list[str]]:
+    """The paths a module's routes answer at, each up to its first parameter,
+    and the routes whose path cannot be read or says too little to look for.
+
+    `router = APIRouter(prefix="/api/rooms")` and `@router.put("/{room_id}")`
+    give `/api/rooms`; a prefix of `f"/api/house/v{VERSION}"` gives `/api/house`. A prefix added where the router is included is not
+    seen, and need not be: a test's `/api/tv/mode/x` contains `/mode/x`.
+    """
+    if tree is None:
+        return [], []
+    constants: dict[str, str] = {}
+    routers: dict[str, tuple[str, bool]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.Assign, ast.AnnAssign)) or node.value is None:
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        names = [t.id for t in targets if isinstance(t, ast.Name)]
+        value = node.value
+        if isinstance(value, ast.Constant) and isinstance(value.value, str):
+            constants.update(dict.fromkeys(names, value.value))
+        elif isinstance(value, ast.Call):
+            func = value.func
+            called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+            if called == "APIRouter":
+                prefix = next((kw.value for kw in value.keywords if kw.arg == "prefix"), None)
+                routers.update(dict.fromkeys(names, (prefix, True)))
+    stems: set[str] = set()
+    unread: list[str] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for deco in node.decorator_list:
+            if not (isinstance(deco, ast.Call) and isinstance(deco.func, ast.Attribute)
+                    and deco.func.attr in ROUTE_METHODS and isinstance(deco.func.value, ast.Name)
+                    and deco.func.value.id in routers):
+                continue
+            prefix_node = routers[deco.func.value.id][0]
+            prefix, whole = _literal(prefix_node, constants) if prefix_node is not None else ("", True)
+            arg = deco.args[0] if deco.args else next(
+                (kw.value for kw in deco.keywords if kw.arg == "path"), None)
+            path, read = _literal(arg, constants) if whole else ("", True)
+            full = prefix + path
+            stem = full.split("{")[0]
+            # Cut in the middle of a segment (`/v{VERSION}`, `/day-{n}`): the
+            # segment is not known, so the route is the path above it.
+            if not stem.endswith("/") and ("{" in full or not whole or (not read and path)):
+                stem = stem.rsplit("/", 1)[0]
+            stem = stem.rstrip("/")
+            segments = [seg for seg in stem.split("/") if seg]
+            # Nothing spelled out, or only `/api`: every test would "name" it.
+            if (not read and not path and not prefix) or not segments or segments == ["api"]:
+                unread.append(f"{node.name} ({full or 'a path from elsewhere'})")
+            else:
+                stems.add(stem)
+    return sorted(stems), unread
+
+
 class Index:
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -436,6 +536,21 @@ class Index:
 
     def tests_mentioning(self, needle: str) -> list[str]:
         return sorted(t for t, text in self.test_text.items() if needle in text)
+
+    def tests_calling(self, stem: str) -> list[str]:
+        """Test files that name a route's path: `/api/rooms`, `/api/rooms/hall`,
+        `f"/api/rooms/{room}"`, but not `/api/rooms-of-mine`."""
+        found = re.compile(re.escape(stem) + f"(?!{_SEGMENT_CHARS})")
+        return sorted(t for t, text in self.test_text.items() if found.search(text))
+
+    def routes_of(self, mod: str) -> tuple[list[str], list[str]]:
+        text = self.mod_text.get(mod, "")
+        if "APIRouter" not in text:
+            return [], []
+        try:
+            return route_stems(ast.parse(text))
+        except SyntaxError:
+            return [], []
 
     def modules_mentioning(self, needle: str) -> list[str]:
         return sorted(m for m, text in self.mod_text.items() if needle in text)
@@ -736,6 +851,18 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
                 direct = idx().tests_referencing(mod)
                 for t in direct:
                     plan.add_test(t, idx().test_area[t], f"imports {mod}")
+                # Its routes, which tests reach through the HTTP app, not an import:
+                # a change to api/dashboards.py's reload senders ran none of the
+                # tests that publish a board over HTTP (0.6.1; issue 205).
+                stems, unread = idx().routes_of(mod)
+                for stem in stems:
+                    for t in idx().tests_calling(stem):
+                        plan.add_test(t, idx().test_area[t], f"calls {stem} (a route of {mod})")
+                if unread:
+                    plan.notes.append(
+                        f"{path}: {len(unread)} route(s) whose path the plan cannot read, so only "
+                        f"the tests that import it are chosen for them: {', '.join(unread[:4])}"
+                        + (f" (+{len(unread) - 4} more)" if len(unread) > 4 else ""))
                 if shared_why:
                     # Never up the import graph for a shared module: its importers are
                     # most of the backend, which is the whole suite: the deploy gate's.

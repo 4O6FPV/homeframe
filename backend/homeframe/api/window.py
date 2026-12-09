@@ -28,7 +28,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.core.window_plan import Candidate, build_config, house_context, plan_room
 from homeframe.ha import vehicles
-from homeframe.models.dashboard import Background, Dashboard, Page, WidgetInstance
+from homeframe.models.dashboard import MAX_TILES, Background, Dashboard, Page, WidgetInstance
 from homeframe.models.panel import Room
 from homeframe.tv import store as tv_db
 
@@ -194,7 +194,7 @@ def _pick_from(
     defaults = [
         {"key": c["key"], "label": c["label"]} for c in candidates if c.get("default", True)
     ]
-    return defaults[:6], []
+    return defaults[:MAX_TILES], []
 
 
 @router.get("/templates")
@@ -286,7 +286,7 @@ class TilePick(BaseModel):
 
 
 class WindowPick(BaseModel):
-    tiles: list[TilePick] = Field(default_factory=list, max_length=6)
+    tiles: list[TilePick] = Field(default_factory=list, max_length=MAX_TILES)
     scenes: list[str] = Field(default_factory=list, max_length=12)
     assign: bool = False
     # A board template (core/board_templates.py): its window settings are
@@ -317,6 +317,7 @@ async def put_room_window(
     dashboard, config = await compose_board(
         ctx, room_id, inputs, board_id=board_id, tiles=body.tiles, scenes=body.scenes, chosen=chosen
     )
+    dashboard = _arranged_as(chosen, dashboard, config, body.tiles)
     ctx.dashboards.save_draft(dashboard)
     published = await publish_dashboard(board_id, ctx=ctx, _admin=admin, force=False)
     assigned = []
@@ -357,6 +358,30 @@ async def put_room_window(
         "warnings": published.get("warnings", []),
     }
 
+
+
+def _arranged_as(
+    chosen: board_templates.BoardTemplate | None,
+    dashboard: Dashboard,
+    config: dict[str, Any],
+    picks: list[TilePick],
+) -> Dashboard:
+    """The board with the arrangement of the shared board it was made from
+    (#200), on the room's own tiles. A board the household arranged already
+    keeps its own: a template is where a room starts, it never undoes work."""
+    if chosen is None or not chosen.arrange or dashboard.arrange is not None:
+        return dashboard
+    if len(config.get("tiles") or []) != len(picks):
+        return dashboard
+    from homeframe.packages import arrangement
+
+    role_of = arrangement.roles_by_kind(
+        list(zip(chosen.roles, chosen.tiles, strict=False)),
+        [pick.key for pick in picks],
+        board_templates.KIND_ALIASES,
+    )
+    arranged = arrangement.adopt(chosen.arrange, config["tiles"], role_of)
+    return dashboard if arranged is None else dashboard.model_copy(update={"arrange": arranged})
 
 
 async def compose_board(

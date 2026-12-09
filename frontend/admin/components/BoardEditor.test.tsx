@@ -3,7 +3,7 @@
  * draft for this tab only (the runtime's `?draft=1`), reloaded after a save.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Dashboard, DeviceProfile } from '../types';
@@ -39,6 +39,7 @@ vi.mock('../api', () => {
 
 import { registerCatalog } from '../../src/core/i18n.js';
 import adminWords from '../../src/i18n/en/admin';
+import { api } from '../api';
 import { BoardEditor, nameWidth } from './BoardEditor';
 
 // The admin's words, as the Shell registers them in the app.
@@ -93,5 +94,46 @@ describe('the board editor frame', () => {
     fireEvent.keyDown(window, { key: 's', metaKey: true });
     fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     await waitFor(() => expect(screen.getByTitle('Kitchen board, your saved draft')).not.toBe(before));
+  });
+});
+
+describe('Arrange mode’s restore, one scope at a time (#200)', () => {
+  const ROOM = {
+    ...BOARD,
+    pages: [{
+      id: 'home', name: 'Home', layout: 'grid', grid_columns: 1, grid_rows: 1,
+      widgets: [{ id: 'window', type: 'window', x: 0, y: 0, w: 1, h: 1, config: { tiles: [
+        { kind: 'timer', entity: 'timer.oven', label: 'Timer' },
+        { kind: 'light', entity: 'light.k', label: 'Lights' },
+      ] } }],
+    }],
+  } as unknown as Dashboard;
+  const ALL = { order: ['light', 'timer:timer.oven'], tiles: { light: { size: 'l' } } };
+  const saved = () => (api.saveDashboard as ReturnType<typeof vi.fn>).mock.calls.at(-1)![0] as Dashboard;
+
+  it('puts phones back to generated and leaves the arrangement for all screens alone', async () => {
+    const board = { ...ROOM, arrange: { ...ALL, shapes: { phone: { order: ['timer:timer.oven', 'light'], tiles: {} } } } } as unknown as Dashboard;
+    render(<BoardEditor initial={board} profiles={[]} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange tiles' }));
+    // Phones have their own, so "all screens" is not every screen, and the button says which it means.
+    expect(screen.getByRole('button', { name: 'Restore “All screens” to generated' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Restore every screen' })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Arrange for' })).getByRole('button', { name: 'Phones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Restore phones to generated' }));
+    expect(screen.getByText(/^Phones are back to the generated order and sizes\. Other screens keep/)).toBeTruthy();
+    fireEvent.keyDown(window, { key: 's', metaKey: true });
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => expect(saved().arrange).toEqual({ ...ALL, shapes: { phone: { order: [], tiles: {} } } }));
+  });
+
+  it('offers one plain restore when no shape has its own arrangement', () => {
+    render(<BoardEditor initial={{ ...ROOM, arrange: ALL } as unknown as Dashboard} profiles={[]} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange tiles' }));
+    expect(screen.queryByRole('button', { name: 'Restore every screen' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Restore to generated' }));
+    expect(screen.getByText('Back to the generated order and sizes. Undo with Ctrl+Z.')).toBeTruthy();
+    // TVs follow all screens: there is nothing of their own to put back.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Arrange for' })).getByRole('button', { name: 'TVs' }));
+    expect((screen.getByRole('button', { name: 'Restore TVs to generated' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

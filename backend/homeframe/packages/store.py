@@ -29,6 +29,12 @@ def to_template(doc: schema.BoardDoc) -> BoardTemplate:
         scenes=tuple(doc.layout.scenes),
         settings=doc.layout.settings.as_window(),
         night_states=tuple(doc.layout.night_states) or None,
+        arrange=(
+            doc.layout.arrange.model_dump(mode="json", exclude_defaults=True)
+            if doc.layout.arrange is not None
+            else None
+        ),
+        roles=tuple(tile.bind for tile in doc.layout.tiles),
     )
 
 

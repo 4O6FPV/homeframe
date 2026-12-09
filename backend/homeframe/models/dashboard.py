@@ -470,6 +470,12 @@ TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
 #: `camera:front_door`, `media:media_player.kitchen#2`; a tile known only by
 #: its label (`page:Café`) keeps the label's letters. No control characters.
 TILE_KEY_PATTERN = r"^[^\x00-\x1f\x7f]{1,160}$"
+#: How many tiles a room's board holds, and so how many its row draws on a
+#: wall or a TV. The one place the server says it (#200): the room window's
+#: pick, the templates, a proposal and a shared file all read this, and the
+#: screens and the admin read frontend/src/core/arrange.js `WALL_ROW`
+#: (tests/unit/test_arrange.py keeps the two the same).
+MAX_TILES = 6
 #: How many tiles one board may show a second time (#149). The room's row
 #: holds six tiles, so this is already more than a wall can show at once.
 MAX_TILE_COPIES = 8

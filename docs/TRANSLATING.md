@@ -22,7 +22,7 @@ How much of English each language has, per surface, is counted in one place: `fr
 
 | Surface | Counted from | Against |
 | --- | --- | --- |
-| Screens | `i18n/<tag>/screens.json` and the files beside it that load on demand (`calendar`, `nowplaying`, `doorbell`, `meals`, `wallwatch`, `intercom`, `speaker`, `talk`; not `demo`) | the same files in `i18n/en/` |
+| Screens | `i18n/<tag>/screens.json` and the files beside it that load on demand (`calendar`, `nowplaying`, `doorbell`, `meals`, `music`, `wallwatch`, `intercom`, `speaker`, `talk`; not `demo`) | the same files in `i18n/en/` |
 | Admin | `i18n/<tag>/admin.json` | `i18n/en/admin/*.json` |
 | TV app, tablet app | `values-<lang>/strings.xml` (`values-pt-rBR` for `pt-BR`; a region falls back to its language), `string`, `plurals` and `string-array` names that are not `translatable="false"` | `values/strings.xml` |
 | E-ink | the language's entry in `WORDS` | the `en` entry |

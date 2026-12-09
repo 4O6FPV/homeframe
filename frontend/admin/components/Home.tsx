@@ -11,12 +11,13 @@
 
 import { useEffect, useState } from 'react';
 
-import { api, type LiveAlert, type SetupProgress, type StatusScreen } from '../api';
+import { api, type Integration, type IntegrationsView, type LiveAlert, type SetupProgress, type StatusScreen } from '../api';
 import type { AttentionItem, FeatureInfo } from '../api/features';
 import type { MovedPort } from '../api/system';
 import { useFeatures } from './features/useFeatures';
 import { setupStep, skippedSteps } from '../lib/setupSteps';
 import { statusLine, useHouseStatus, useHouseStatusError } from '../lib/houseStatus';
+import { problemSentence } from '../lib/integrations';
 import { tvHub, type TvCheckin } from '../tvhub';
 import { HouseholdInbox } from './HouseholdInbox';
 import { Chip, EmptyState, Status, StatusWord } from './ui/ad';
@@ -55,6 +56,8 @@ export interface HouseState {
   recommended?: FeatureInfo[];
   /** Ports another app held, so the server used others (/api/server/ports). */
   ports?: MovedPort[];
+  /** Every connected service and its state (/api/integrations): the broken ones are rows. */
+  integrations?: Integration[];
 }
 
 const RANK: Record<Tone, number> = { alert: 0, warn: 1, idle: 2 };
@@ -105,6 +108,22 @@ export function concerns(state: HouseState, now = Date.now()): Concern[] {
       key: `feature-${item.feature}-${item.dependency ?? ''}`, tone: 'alert',
       title: item.text, detail: item.detail || item.fix || 'Open it to see what to do.',
       href: `#/features/${item.feature}`,
+    });
+  }
+  // A service that is set up and not working (#156): the same read as the
+  // banner and Settings → Integrations, so the count above the banner agrees
+  // with it. A problem when a screen relies on it, a "check" when none does.
+  // Home Assistant has its own row above when it is the one that is down.
+  const haListed = list.some((item) => item.key === 'ha');
+  for (const item of state.integrations ?? []) {
+    if (item.state !== 'problem' || (haListed && item.id === 'home_assistant')) continue;
+    list.push({
+      key: `integration-${item.id}`, tone: item.screens > 0 ? 'alert' : 'warn',
+      title: problemSentence(item),
+      detail: item.screens > 0
+        ? t('admin.home.integration.screens', { count: item.screens })
+        : t('admin.home.integration.noScreens'),
+      href: '#/settings/services',
     });
   }
   // A port another app held at start (Music Assistant has 8095): the server
@@ -167,6 +186,8 @@ export function Home() {
   const houseError = useHouseStatusError();
   const features = useFeatures();
   const [state, setState] = useState<Omit<HouseState, 'screens' | 'haConnected' | 'haConfigured'> | null>(null);
+  // One read for the list's rows and the banner, so the two cannot disagree.
+  const [services, setServices] = useState<IntegrationsView | null>(null);
   // Features of what "What do you have?" was answered without: not nagged about.
   const [declined, setDeclined] = useState<Set<string>>(new Set());
   useEffect(() => {
@@ -180,13 +201,16 @@ export function Home() {
     let live = true;
     const load = async () => {
       // Each read stands alone: one service down must not blank the others.
-      const [alerts, tvHealth, setup, ports] = await Promise.allSettled([
+      const [alerts, tvHealth, setup, ports, integrations] = await Promise.allSettled([
         api.liveAlerts(), tvHub.health(),
         // Light, so a failed read is simply no row rather than an "unread".
         Promise.resolve().then(api.getSetupProgress),
         Promise.resolve().then(api.serverPorts),
+        // A failed read is no banner and no rows: the others still say what they know.
+        Promise.resolve().then(() => api.integrations()),
       ]);
       if (!live) return;
+      setServices(integrations.status === 'fulfilled' ? integrations.value ?? null : null);
       setState({
         alerts: alerts.status === 'fulfilled' ? alerts.value.alerts : [],
         checkin: tvHealth.status === 'fulfilled' ? tvHealth.value.checkin : null,
@@ -210,6 +234,7 @@ export function Home() {
 
   const list = concerns({
     ...state,
+    integrations: services?.integrations ?? [],
     features: features?.attention ?? [],
     recommended: (features?.features ?? []).filter((feature) => feature.tier === 'recommended' && !feature.enabled && !declined.has(feature.id)),
     screens: house.screens,
@@ -239,7 +264,7 @@ export function Home() {
           ) : null}
         </p>
       </div>
-      <IntegrationsBanner />
+      <IntegrationsBanner view={services} />
       {noScreens ? (
         <EmptyState
           title="Add your first screen"

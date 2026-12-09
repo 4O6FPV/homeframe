@@ -20,7 +20,7 @@ Boards → open a board → **Arrange tiles**. Which tiles a room has comes from
 
 The preview beside the list is the real board at the shape you choose: this screen, an upright tablet, a TV or a phone. It changes as you do, and a rule you just added decides on the house's live states right away, before you save. Save and publish as with any other change to the board; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z) and the board's History work the same way.
 
-**Restore to generated** puts the board back to the room's order and sizes on every screen, with no pins, hidden tiles, rules or copies, and no arrangement of their own for phones or TVs. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
+**Restore to generated** puts the screens you are arranging back to the room's order and sizes, with no pins, hidden tiles, rules or copies. With **Arrange for** on All screens it resets the arrangement for all screens and leaves a phone's or TV's own arrangement alone; on Phones or TVs it resets only that shape, which keeps an arrangement of its own (the generated one) and does not go back to following all screens. When phones or TVs have their own arrangement, **Restore every screen** clears everything at once: every screen is back to generated and no shape has its own. **Duplicate board** makes an unpublished copy, arrangement and all, to try a variant or to give another screen.
 
 ## One arrangement per shape
 

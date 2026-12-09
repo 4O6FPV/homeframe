@@ -172,15 +172,17 @@
 .hda-main:focus { outline: none; }
 .hda-main > .hda-page { margin: 0; }
 
-/* A page's tabs: links with an underline under the selected one (§10.3). */
+/* A page's tabs: links with an underline under the selected one (§10.3).
+   They wrap onto a second row when the column is too narrow for them
+   (Settings' ten at laptop width, #156): the strip used to scroll sideways
+   with its scrollbar hidden, so the last tabs were cut off with nothing to
+   say there were more. */
 .hda-pagetabs {
   display: flex;
-  gap: var(--space-lg);
-  overflow-x: auto;
-  scrollbar-width: none;
+  flex-wrap: wrap;
+  gap: 0 var(--space-lg);
   border-bottom: 1px solid var(--color-rule);
 }
-.hda-pagetabs::-webkit-scrollbar { display: none; }
 .hda-pagetabs > a {
   position: relative;
   display: inline-flex;

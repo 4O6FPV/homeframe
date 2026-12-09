@@ -6,6 +6,7 @@
 
 import { el } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
+import { t } from '../../core/i18n.js';
 import { groupAverage, relativeTargets } from '../../core/levels.js';
 import { queueOnly } from '../../core/music-access.js';
 import { groupingNote, initialSelection } from './model.js';
@@ -56,7 +57,7 @@ export function installRooms(f) {
           target: { entity_id: ids },
           serviceData: { volume_level: level / 100 },
         }),
-      ).catch((error) => ctx.notify?.(error?.message ?? 'Volume change failed', 'error'));
+      ).catch((error) => ctx.notify?.(error?.message ?? t('music.rooms.volumeFailed'), 'error'));
     }
     volReadout.textContent = `${Math.round(value)}%`;
   }
@@ -79,7 +80,7 @@ export function installRooms(f) {
   const paintRooms = () => {
     const total = allPlayers().length;
     if (!total) {
-      roomsLabel.textContent = 'No speakers available';
+      roomsLabel.textContent = t('music.rooms.noSpeakers');
       scopedRow.replaceChildren();
       restRow.replaceChildren();
       extras.hidden = true;
@@ -88,7 +89,7 @@ export function installRooms(f) {
       paintStart();
       return;
     }
-    roomsLabel.textContent = 'Play in';
+    roomsLabel.textContent = t('music.find.playIn');
     extras.hidden = false;
     scopedRow.replaceChildren(...state.scoped.map(chip));
     restRow.replaceChildren(...state.rest.map(chip));
@@ -97,7 +98,7 @@ export function installRooms(f) {
     moreButton.setAttribute('aria-expanded', state.expanded ? 'true' : 'false');
     moreButton.replaceChildren(
       el('span', {
-        text: state.expanded ? 'Fewer rooms' : `More rooms (${state.rest.length})`,
+        text: state.expanded ? t('music.rooms.fewer') : t('music.rooms.more', { count: state.rest.length }),
       }),
     );
     restRow.hidden = !state.expanded || state.rest.length === 0;
@@ -147,21 +148,18 @@ export function installRooms(f) {
     // playing in no room selected", which reads as a board with no rooms.
     if (!allPlayers().length && state.reason) {
       heroEyebrow.textContent = state.reason;
-      heroTitle.textContent = 'Start something';
+      heroTitle.textContent = t('music.find.start');
       return;
     }
     const busy = chosen.filter((player) => player.playing);
-    const where = chosen.length === 0
-      ? 'no room selected'
-      : chosen.length <= 2
-        ? chosen.map((player) => isolate(player.name)).join(' + ')
-        : `${chosen.length} rooms`;
+    const named = (players) => players.map((player) => isolate(player.name)).join(' + ');
+    const where = chosen.length <= 2 ? named(chosen) : t('music.rooms.count', { count: chosen.length });
     heroEyebrow.textContent = busy.length
-      ? `Playing in ${busy.map((player) => isolate(player.name)).join(' + ')}`
-      : chosen.length ? `Nothing playing in ${where}` : 'Pick a room to play in';
+      ? t('music.rooms.playingIn', { rooms: named(busy) })
+      : chosen.length ? t('music.rooms.nothingIn', { where }) : t('music.rooms.pick');
     // "Start something" is an invitation, and an invitation to a room that is
     // already playing is a card arguing with itself.
-    heroTitle.textContent = busy.length ? 'Put on something else' : 'Start something';
+    heroTitle.textContent = busy.length ? t('music.rooms.somethingElse') : t('music.find.start');
   }
 
   Object.assign(f, { paintVolume, commitVolume, paintRooms, paintStart });

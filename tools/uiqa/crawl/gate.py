@@ -296,7 +296,8 @@ PANEL5 = [{"name": name, "query": f"photo=1&music=1{theme}", "crawl": False, "se
           for name, theme in (("music", ""), ("music-clear", "&theme=clear"), ("music-paper", "&theme=paper"))]
 # The same panel upright, one theme of each layout that cuts values (#208): a header
 # strip in 2 columns (Clear, roomy; Mono, dense; Linen, grid) and a hero column (Paper).
-# Every tile's value whole, not an ellipsis (tiles-reach).
+# Every tile's value whole, not an ellipsis (tiles-reach). Four tiles (#216): the second
+# row whole on the glass in every look.
 PANEL5_TALL = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
                for name, theme in (("plain", ""), ("clear", "&theme=clear"), ("mono", "&theme=mono"),
                                    ("linen", "&theme=linen"), ("paper", "&theme=paper"))]

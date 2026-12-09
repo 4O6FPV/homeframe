@@ -255,7 +255,7 @@ PHONE_FAST = [*PHONE_SEQUENCES, "mm-press-open", "mm-press-scroll", "mm-scroll-t
 # each tile whole on the glass, and its center and four points a quarter in
 # from its corners answered by the tile itself; the status, each person and
 # the menu answered at their centers; the card whole on the glass; no tile's
-# value cut to an ellipsis (#208).
+# value cut to an ellipsis (#208; in the stylesheet's own look too, #216).
 TILES_REACH = r"""(() => {
   const out = [], vw = innerWidth, vh = innerHeight;
   const cls = (e) => (e ? `${e.tagName.toLowerCase()}.${String(e.className.baseVal ?? e.className).split(' ').slice(0, 2).join('.')}` : 'nothing');
@@ -280,11 +280,10 @@ TILES_REACH = r"""(() => {
   for (const t of tiles) taps(t, [[.5, .5], [.25, .25], [.75, .25], [.25, .75], [.75, .75]], 'tile');
   for (const c of document.querySelectorAll('.hd-win__quiet .hd-win__pill, .hd-win__quiet .hd-win__face, .hd-win__quiet .hd-win__more')) if (shown(c)) taps(c, [[.5, .5]], 'the top row\'s');
   // A value cut to an ellipsis is a number nobody can read (#208): themes' bigger type at 480 px.
-  // Under a theme's layout only (the stylesheet's own look is judged by #206's checks), and not a
-  // playing track's title, which a tile clips on purpose.
-  const themed = document.documentElement.dataset.thWindow === 'theme';
+  // In the stylesheet's own look too (#216: "1 open" at 800 px wide), and not a playing track's
+  // title, which a tile clips on purpose.
   for (const v of document.querySelectorAll('.hd-win > .hd-win__tiles > .hd-win__tile:not(.hd-win__tile--media) .hd-win__tile-value')) {
-    if (themed && shown(v) && v.scrollWidth > v.clientWidth + 1) out.push(`a tile's value "${name(v)}" is cut off: ${v.scrollWidth} px of text in ${v.clientWidth}`);
+    if (shown(v) && v.scrollWidth > v.clientWidth + 1) out.push(`a tile's value "${name(v)}" is cut off: ${v.scrollWidth} px of text in ${v.clientWidth}`);
   }
   const card = document.querySelector('.hd-win__now');
   if (/[?&]music=1/.test(location.search) && !(card && shown(card))) out.push('music plays and no Now Playing card is on the glass: the tiles were not judged under it');

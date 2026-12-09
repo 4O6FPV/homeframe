@@ -1,31 +1,48 @@
 # Tested hardware
 
-What Homeframe runs on every day, and what should work but has not been tried
-yet. If you run it on something not listed here, please report how it went.
+What Homeframe runs on every day, what others have reported, and what has
+limits. If you run it on something not listed here, please [file a device
+report](#report-a-device).
 
-**Tested** means it runs this way daily. **Should work** means nothing known
-stops it, but nobody has tried it yet. **Beta** means Homeframe's side is built
-and tested, but it has not yet run on a real device (see
-[What beta means](FEATURES.md#what-beta-means)).
+Every device has one of three levels:
+
+- **Tested:** it runs this way daily in the maintainer's own house, and the
+  settings that matter are in the notes.
+- **Community-reported:** someone else says it works. The row links their
+  report. There are none yet.
+- **Limited:** it works, with known limits that the notes list. A device run
+  daily can be Limited.
+
+A device nobody has reported on yet is **Not yet reported**. That is not a
+level: nothing known stops it, but nobody has tried it. **Beta** is a mark on
+top of a level: Homeframe's side is built and tested, but it has not yet run
+on a real device (see [What beta means](FEATURES.md#what-beta-means)).
 
 ## The server
 
 | Hardware | Status | Notes |
 |---|---|---|
 | x86-64 PC running Docker (4-core Intel, 16 GB) | Tested | Shares the machine with Frigate, Immich and Plex; the server itself uses a few hundred MB. |
-| ARM64 (Raspberry Pi 4/5 with 4 GB+, ARM NAS) | Should work | The release image is built for ARM64, but this has not been run day to day. |
-| Home Assistant add-on (Home Assistant OS / Supervised) | Beta | Written and unit-tested, and marked experimental in the add-on store; it gets its first real install once the first release image is published. |
+| ARM64 (Raspberry Pi 4/5 with 4 GB+, ARM NAS) | Not yet reported | The release image is built for ARM64, but this has not been run day to day. |
+| Home Assistant add-on (Home Assistant OS / Supervised) | Beta, not yet reported | Written and unit-tested, and marked experimental in the add-on store; it gets its first real install once the first release image is published. |
 
 ## Wall screens (Raspberry Pi)
 
 | Pi | Screen | Status | Notes |
 |---|---|---|---|
 | Pi 5 (4 GB+) | 15.6-inch 1920×1080 USB-C portable touch monitor (ILITEK touch) | Tested (2) | Runs under labwc, so the screen can really turn off and touch wakes it. One USB-C cable carries the picture and the touch. |
-| Pi 3 Model B | PeakDo PK-U3SE 7-inch 1280×720 USB monitor with touch | Tested | Runs under cage, with lighter visuals (no blur, MJPEG cameras). The monitor is powered from the Pi's USB, so **Restart screen** can power-cycle it if it hangs. |
-| Pi 4 | Any HDMI screen or touchscreen | Should work | Same installer as the Pi 5. |
-| Official Raspberry Pi Touch Display (DSI) | — | Should work | Not tried yet. |
+| Pi 3 Model B | PeakDo PK-U3SE 7-inch 1280×720 USB monitor with touch | Limited | Runs under cage, with lighter visuals (no blur, no motion, one camera at a time as an MJPEG picture stream). The monitor is powered from the Pi's USB, so **Restart screen** can power-cycle it if it hangs. |
+| Pi 4 | Any HDMI screen or touchscreen | Not yet reported | Same installer as the Pi 5. |
+| Official Raspberry Pi Touch Display (DSI) | — | Not yet reported | Not tried yet. Some DSI panels do not answer a backlight write; Homeframe then leaves the backlight lit and says so on the screen's Device page. |
 
 The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
+
+## Wall screens (mini PC)
+
+| Mini PC | Screen | Level | Notes |
+|---|---|---|---|
+| x86-64 mini PC with AMD graphics, installed from the setup stick ([Use a mini PC as a screen](help/mini-pc.md)) | Any HDMI screen | Tested | Earns the top tier by itself once its graphics driver, 4 or more processor threads, 8 GB of memory and hardware video decoding are measured. It plays Plex and YouTube on its own glass, shows up to 12 live cameras and plays a camera's full-quality stream when enlarged ([Watch on a wall screen](help/watch-on-a-wall-screen.md)). Using its camera as a security camera is beta. |
+| Intel graphics, or a mini PC with less memory | Any HDMI screen | Not yet reported | The same installer. Graphics that are not working give no live camera video and simpler motion; NVIDIA graphics are not tested. |
 
 ## Tablets
 
@@ -33,8 +50,8 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 |---|---|---|
 | Samsung Galaxy Tab A11, with the Homeframe tablet app | Tested | Screen-off, wake on touch, the camera stream (always, or only when nobody is home) and the voice assistant run daily. Face wake, the burn-in shift, auto brightness, the camera's motion sensor, and people and pets are **beta**: running on a real tablet, still being measured. |
 | Samsung Galaxy Tab A9+ (SM-X210), Android 16, Fully Kiosk Browser 1.61 | Tested | Kiosk mode, motion wake through the front camera, kept plugged in. |
-| Other Android tablets with Fully Kiosk Browser (Plus license) | Should work | Fully's remote admin must be on, with a password. |
-| iPad or other tablets, as a plain browser screen | Should work | No screen-off or wake control. |
+| Other Android tablets with Fully Kiosk Browser (Plus license) | Not yet reported | Fully's remote admin must be on, with a password. |
+| iPad or other tablets, as a plain browser screen | Limited | No screen-off or wake control. |
 
 ### Older tablets
 
@@ -60,10 +77,34 @@ in at the server's address. Tested daily on iPhone.
 
 | Device | Android | Status | Notes |
 |---|---|---|---|
-| Google TV Streamer | 14 | Tested | Plays only about two camera streams at once, so the camera grid shows snapshots and plays the one you pick. |
+| Google TV Streamer | 14 | Limited | A limit: it plays only about two camera streams at once, so the camera grid shows snapshots and plays the one you pick. |
 | NVIDIA SHIELD Android TV | 11 | Tested (2) | The Shield sleeps when the TV turns off. Turn on HDMI-CEC so it follows the TV. |
-| Chromecast with Google TV, other Android TV / Google TV boxes | 11 or later | Should work | Needs **Wireless debugging** (or network debugging) for the setup guide. |
-| Amazon Fire TV | — | Not tried | Fire OS limits replacing the home screen. |
+| Chromecast with Google TV, other Android TV / Google TV boxes | 11 or later | Not yet reported | Needs **Wireless debugging** (or network debugging) for the setup guide. |
+| Amazon Fire TV | — | Not yet reported | Fire OS limits replacing the home screen. |
+
+## Limits and performance
+
+Homeframe gives each screen a performance tier, from the Raspberry Pi model or,
+for a mini PC, from what its agent measured (an admin can pin a tier on the
+screen's page). A screen that is slower looks plainer on purpose, not broken.
+
+| Tier | Which screens | Live cameras | Look |
+|---|---|---|---|
+| Top | A mini PC that measured everything above | Up to 12, full quality when enlarged | Every effect; plays video on its own screen |
+| High | Pi 5, other capable mini PCs | Up to 6 | Blur and motion |
+| Standard | Pi 4, unknown hardware | 2 | No blur |
+| Low | Pi 3, Zero 2 W | 1, as a picture stream | Solid and still: no blur, no motion |
+
+- **Video on the screen itself** (a film or YouTube) is only for a top-tier
+  mini PC, and off until someone turns it on. A Pi, a tablet and a phone hand
+  films to a TV with Watch on TV instead.
+- **Camera streams:** a Google TV Streamer plays about two at once, so the TV's
+  camera grid shows snapshots and plays the one you pick.
+- **Older browsers:** an iPad on iPadOS 15 gets a plainer stylesheet; see
+  [Older tablets](#older-tablets).
+
+More: [Hardware guide](help/hardware-guide.md) and
+[what the top tier could enable next](WALL-TOP-TIER.md).
 
 ## E-ink
 
@@ -75,13 +116,24 @@ screen → E-ink**.
 | Device | Connects with | Status | Notes |
 |---|---|---|---|
 | Seeed reTerminal E1001 (7.5" ePaper, 800×480, ESP32-S3) | ESPHome | Tested | One display, in daily use since the end of October 2026: it wakes, draws the face and sleeps; the battery-aware refresh slows down at low battery and at night, and follows the house's sleep state. |
-| TRMNL (7.5", 800×480) | TRMNL firmware, bring-your-own-server | Beta | Black and white; 4 grays work but refresh slower. |
-| TRMNL X (10.3", 1872×1404) | TRMNL firmware | Beta | 16 grays. |
-| Waveshare 7.5" V2 on the ESP32 driver board | ESPHome | Beta | |
-| Other TRMNL-firmware displays | TRMNL firmware | Should work | Drawn at the size the display reports. |
+| TRMNL (7.5", 800×480) | TRMNL firmware, bring-your-own-server | Beta, not yet reported | Black and white; 4 grays work but refresh slower. |
+| TRMNL X (10.3", 1872×1404) | TRMNL firmware | Beta, not yet reported | 16 grays. |
+| Waveshare 7.5" V2 on the ESP32 driver board | ESPHome | Beta, not yet reported | |
+| Other TRMNL-firmware displays | TRMNL firmware | Not yet reported | Drawn at the size the display reports. |
 
 "Beta" means the server side is built and tested against the protocol, but no
 real display of that kind has run it yet. The ESPHome way of connecting is
 proved on the reTerminal E1001; TRMNL's bring-your-own-server way has not yet
 run on a real display. The feature as a whole stays beta until more displays
 have run it.
+
+## Report a device
+
+[File a device report](https://github.com/homeframe/homeframe/issues/new?template=device.yml)
+(the device report form): what it is, how it runs Homeframe, how well it works,
+and what you had to change. Say what you saw, not what you hoped.
+
+**A device report that checks out gets its row here when it is closed.** A
+report from someone else becomes **Community-reported** with a link to it; one
+that shows limits becomes **Limited**, with the limits in the notes. A device
+becomes **Tested** only when it runs daily in the maintainer's house.

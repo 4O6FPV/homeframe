@@ -18,7 +18,7 @@ import type { Arrange, ArrangeContext, Dashboard, DeviceProfile } from '../types
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { resolveArrange, shapeOf } from '../../src/core/arrange.js';
-import { BoardArrange, type ArrangeScope } from './BoardArrange';
+import { BoardArrange, restoreScope, scopeArranged, type ArrangeScope } from './BoardArrange';
 import { BoardProposalNote, proposalContent, withProposal, type ProposalContent } from './BoardProposal';
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
@@ -98,6 +98,8 @@ export function BoardEditor({
    *  one, as the server picks it for a real screen; "This screen" is the shape the board was made for. */
   const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape === 'person' ? 'phone' : shape;
   const draftArrange = editor.dashboard.arrange ?? null;
+  /** Whether phones or TVs have an arrangement of their own, so "all screens" is not every screen. */
+  const ownShapes = Object.keys(draftArrange?.shapes ?? {}).length > 0;
   const previewArrange = useMemo(function resolved() {
     return resolveArrange(draftArrange, previewShape) as Arrange | null;
   }, [draftArrange, previewShape]);
@@ -504,18 +506,34 @@ export function BoardEditor({
             />
             {mode === 'arrange' && (
               <div className="ms-auto flex flex-wrap items-center gap-xs">
+                {/* One scope at a time (#200): the screens being arranged go back to
+                    generated, the others keep what they have. */}
                 <Button
                   size="sm"
                   variant="quiet"
-                  disabled={!editor.dashboard.arrange}
+                  disabled={!scopeArranged(editor.dashboard.arrange, scope)}
                   onClick={() => {
-                    editor.setMeta({ arrange: null });
-                    setStatus({ tone: 'ok', message: t('admin.arrange.restored') });
+                    editor.setMeta({ arrange: restoreScope(editor.dashboard.arrange, scope) });
+                    setStatus({ tone: 'ok', message: t(scope !== 'all' || ownShapes ? `admin.arrange.restored.${scope}` : 'admin.arrange.restored') });
                     setTimeout(() => setStatus(null), 5000);
                   }}
                 >
-                  {t('admin.arrange.restore')}
+                  {t(scope !== 'all' || ownShapes ? `admin.arrange.restore.${scope}` : 'admin.arrange.restore')}
                 </Button>
+                {/* Every screen at once, offered only where that is more than the button beside it. */}
+                {ownShapes && (
+                  <Button
+                    size="sm"
+                    variant="quiet"
+                    onClick={() => {
+                      editor.setMeta({ arrange: null });
+                      setStatus({ tone: 'ok', message: t('admin.arrange.restored.every') });
+                      setTimeout(() => setStatus(null), 5000);
+                    }}
+                  >
+                    {t('admin.arrange.restore.every')}
+                  </Button>
+                )}
                 <Button size="sm" variant="quiet" disabled={busy !== null} onClick={() => void duplicate()}>
                   {t('admin.arrange.duplicate')}
                 </Button>

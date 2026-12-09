@@ -143,4 +143,11 @@ describe('the household inbox page', () => {
     expect(sent).toMatchObject({ provider: 'ha', openai_key: null, imap_password: null });
     expect(sent).not.toHaveProperty('has_openai_key');
   });
+
+  it('says where the documents go once, not again above the settings’ buttons', async () => {
+    render(<InboxPage />);
+    // The settings are there: the note used to be said a second time inside them.
+    await screen.findByRole('button', { name: 'Save inbox settings' });
+    expect(screen.getAllByText(/^Photos, PDFs and emails stay on this server/)).toHaveLength(1);
+  });
 });

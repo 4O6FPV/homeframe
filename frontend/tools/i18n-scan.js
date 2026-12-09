@@ -37,12 +37,19 @@ const WORDS = /[A-Z][a-z’']+[,.]?\s+[A-Za-z’']+/;
 /** Looks like code, not words. */
 const CODE = /^(https?:|\/|[.#][\w-]|[\w-]+\.[\w-]+\(|\s*$)|[{}<>=;]/;
 
+/** A string or a comment, whichever starts first: a comment's marks inside a string are the string's own. */
+const STRING_OR_COMMENT = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`|\/\*[\s\S]*?\*\/|(?<![:\\])\/\/[^\n]*/g;
+
 function stripComments(src) {
-  // Block comments, then line comments that start a line or follow code
-  // after whitespace (a `//` inside a URL string is preceded by ':').
-  return src
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+  // Strings are read first and kept: `accept: 'image/*'` opens no block
+  // comment (it used to, up to the next `*/` in the file, and the quotes left
+  // on either side paired up wrongly), and a `//` in a URL string is no line
+  // comment. Outside a string, a `//` after ':' is left alone (a URL in JSX text).
+  return src.replace(STRING_OR_COMMENT, (m) => {
+    if (m.startsWith('/*')) return m.replace(/[^\n]/g, ' ');
+    if (m.startsWith('//')) return '';
+    return m;
+  });
 }
 
 /** The hard-coded sentences in one file's source. */

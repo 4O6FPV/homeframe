@@ -19,7 +19,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-MAX_TILES = 6
+from homeframe.models.dashboard import MAX_TILES
+
 MAX_SCENES = 6
 
 
@@ -40,6 +41,11 @@ class BoardTemplate:
     night_states: tuple[str, ...] | None = None
     #: Words in a room's name that suggest this template.
     words: tuple[str, ...] = ()
+    #: An installed shared board's arrangement, by role (packages/schema.py
+    #: `SharedArrange` as JSON), and the role of each of `tiles`, in step with
+    #: it. A room's window made from the template starts arranged (#200).
+    arrange: dict[str, Any] | None = None
+    roles: tuple[str, ...] = ()
 
     def public(self) -> dict[str, Any]:
         return {"id": self.id, "name": self.name, "description": self.description}

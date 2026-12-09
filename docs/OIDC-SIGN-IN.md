@@ -125,6 +125,7 @@ forward-auth). An identity header is never read by this flow.
 | Replay a callback | The flow cookie is cleared at the first use; the provider's code works once. |
 | Forge or edit the flow cookie | It is signed with the server's key under its own salt; a session cookie is not a flow cookie and the reverse. |
 | An ID token with `alg: none`, or signed HS256 with the client secret or the public key | Only asymmetric algorithms are accepted, with a key from the provider's JWKS. |
+| A token whose header names another algorithm than its key is published for (PS384 on an RS256 key) | The key decides: a JWK with `alg` takes only that one, and one without takes only what its key type and curve can do. |
 | A token for another app, from another issuer, expired, or from an earlier sign-in | `aud`/`azp`, `iss`, `exp` and `nonce` are each checked. |
 | Change `redirect_uri` on the start link | It is not a parameter: the server builds it. |
 | Start on one hostname, finish on another | The callback must arrive on the address the flow started on. |

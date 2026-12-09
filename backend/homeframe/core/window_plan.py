@@ -28,6 +28,7 @@ from typing import Any
 
 from homeframe.frigate.config import camera_label
 from homeframe.ha.local import LOCAL_SHOPPING, LOCAL_WEATHER, is_local
+from homeframe.models.dashboard import MAX_TILES
 
 SKIP_CATEGORIES = ("config", "diagnostic")
 GARAGE_CLASSES = ("garage", "gate")
@@ -538,7 +539,8 @@ def build_config(
     `night_states`: the sleep entity's states that mean night in this room, when not the
     default (a bedroom's board template: from drowsy on)."""
     by_key = {c.key: c for c in candidates}
-    tiles = [by_key[p["key"]].tile(p.get("label")) for p in picks if p.get("key") in by_key][:6]
+    tiles = [by_key[p["key"]].tile(p.get("label")) for p in picks if p.get("key") in by_key]
+    tiles = tiles[:MAX_TILES]
     config: dict[str, Any] = {**context, "tiles": tiles, "scenes": scenes}
     if night_states and "night" in config:
         config["night"] = {**config["night"], "states": list(night_states)}

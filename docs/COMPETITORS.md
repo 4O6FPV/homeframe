@@ -13,7 +13,9 @@ Homeframe sits in both. It is one system for every screen in a home (walls,
 tablets, TVs, phones and e-ink), with Home Assistant or standalone. That is
 why this page compares it with both groups.
 
-**As of:** December 4, 2026. Figures (stars, releases, issues) were read from
+**As of:** December 9, 2026 for Homeframe's own column (read from the repo through
+v0.3.2 and the unreleased changes); December 4, 2026 for every other project.
+Figures (stars, releases, issues) were read from
 each project's GitHub API, releases page and issue tracker on that day. The
 source trees of open projects were read, not only their READMEs. Commercial
 products were checked against their own sites, pricing pages and help
@@ -43,7 +45,7 @@ for, and where Homeframe stands), [Roadmap](ROADMAP.md), [Features](FEATURES.md)
 
 | Project | Market | License | Stars | Latest release | Releases since June 4 |
 |---|---|---|---|---|---|
-| **Homeframe** | both | Apache-2.0 | 32 | v0.2.0, Dec 3 | 2 (public since Nov 30) |
+| **Homeframe** | both | Apache-2.0 | 32 (Dec 4) | v0.3.2 | 5 (public since Nov 30) |
 | Home Assistant dashboards | A | Apache-2.0 | 5,846 | 20261125.4, Dec 2 | 25 |
 | Fully Kiosk Browser | A | Proprietary | n/a | n/a | n/a |
 | Kiosk Satellite | A | CC BY-NC-ND 4.0 (source-available) | 3,186 | 2026.12.2, Dec 4 | 354 |
@@ -924,7 +926,7 @@ Ratings come from the entries above. For Homeframe they come from
 
 | Capability | HF | HA | KSat | PA | MF | HS | DAK | TRMNL | Sky | Prism | FOS | Bcn | HAFH |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Visual editor | ◐ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ◐ | ❌ | ✅ | ◐ | ◐ | ◐ |
+| Visual editor | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ◐ | ❌ | ✅ | ◐ | ◐ | ◐ |
 | Responsive layouts | ✅ | ✅ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✅ | ✅ | ✅ | ✅ |
 | Family calendar depth | ✅ | ◐ | ✅ | ❌ | ◐ | ✅ | $ | ◐ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Chores and rewards | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | $ | ❌ | $ | ✅ | ◐ | ✅ | ✅ |
@@ -936,7 +938,7 @@ Ratings come from the entries above. For Homeframe they come from
 | Device management | ✅ | ◐ | ✅ | ✅ | ◐ | ✅ | $ | ✅ | ✅ | ✅ | ✅ | ◐ | ◐ |
 | Photo frame | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ | ✅ | ◐ | $ | ✅ | ✅ | ✅ | ✅ |
 | Integrations | ✅ | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ✅ | ◐ | ✅ | ✅ | ✅ | ✅ |
-| AI / inbox | ◐ | ◐ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | $ | ◐ | ✅ | ✅ | ❌ |
+| AI / inbox | ✅ | ◐ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | $ | ◐ | ✅ | ✅ | ❌ |
 | Offline | ◐ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ◐ | ❌ | ✅ | ◐ | ◐ | ✅ |
 | Extensibility | ◐ | ✅ | ✅ | ◐ | ✅ | ✅ | $ | ✅ | ❌ | ◐ | ✅ | ◐ | ✅ |
 
@@ -944,81 +946,102 @@ Ratings come from the entries above. For Homeframe they come from
 
 Each row says what Homeframe has today and what is missing.
 
-- **Visual editor (◐):**
+- **Visual editor (✅):**
   - Has: a board editor in the admin with a live device preview, templates,
-    eleven themes for the house, a room or one screen, and a community
-    gallery.
-  - Missing: free arrangement (reorder, pin, size and hide tiles), which is
-    [#121](https://github.com/homeframe/homeframe/issues/121).
+    eleven themes for the house, a room or one screen, and **Arrange mode**:
+    drag tiles to reorder, size them, pin or hide them, show them only at
+    some hours or when someone is home, with an arrangement per screen shape
+    ([Arranging boards](help/arranging-boards.md)). The
+    [community gallery](help/community-gallery.md) (Design → Gallery) shares
+    boards and themes as `.homeframe` files.
+  - Missing: tiles sit in rows, not at free pixel positions.
 - **Responsive layouts (✅):** one board model drawn for wall, tablet, phone,
   TV (D-pad) and e-ink, which no other project here covers.
 - **Family calendar depth (✅):**
   - Has: per-person colors; list, side-by-side and month views; shared
     events shown once; add and edit on the wall. Without Home Assistant,
     calendars come by link or by signing in to Google or Microsoft 365.
-  - Missing: editing needs Home Assistant. Recurring events, school feeds and
-    caregivers are
-    [#129](https://github.com/homeframe/homeframe/issues/129).
+    Events can repeat (daily to yearly, "the second Tuesday", this event or
+    this and following), and iCloud, Nextcloud and any CalDAV calendar can be
+    read and written without Home Assistant ([CalDAV](help/caldav.md)).
+  - Missing: school feeds and caregivers
+    ([#129](https://github.com/homeframe/homeframe/issues/129)).
 - **Chores and rewards (✅):**
-  - Has: points approved by an adult, and kids' profiles with a photo and a
-    PIN.
+  - Has: points approved by an adult, kids' profiles with a photo and a
+    PIN, and chores the house knows about: a sensor can create a chore,
+    finishing the day's chores can switch something on, and an away person's
+    chores can be put up for grabs ([Chores](help/chores.md)).
   - Missing: rewards that motivate and routines are
     [#136](https://github.com/homeframe/homeframe/issues/136).
 - **Meals to shopping (◐):** the meal plan and recipes need Mealie;
   ingredients go to the shopping list. There is no built-in planner without
   Mealie (#136).
 - **Phone companion and push (◐):**
-  - Has: a phone web view and an Android app (self-updating on the main
-    branch, not yet released). Phones get
-    alerts through the Home Assistant app.
+  - Has: a phone web view and an Android app that sends messages to people,
+    rooms or chosen screens, adds tasks and takes shared text. Phones get
+    alerts through the Home Assistant app
+    ([Alerts on phones](help/phone-notifications.md)).
   - Missing:
     - Homeframe sends no push of its own.
     - There is no iPhone app
       ([#92](https://github.com/homeframe/homeframe/issues/92)).
-    - Quick add and share are
-      [#127](https://github.com/homeframe/homeframe/issues/127).
 - **Audio (✅):**
-  - Has: Music Assistant on every screen, whole-home music mode, and "move it
-    here" from the TV.
+  - Has: Music Assistant on every screen, whole-home music mode, Now Playing
+    on walls and tablets, one Audio page per screen, and "move it here" from
+    the TV. A top-tier mini PC wall screen also plays Plex and YouTube video
+    on its own glass ([Watch on a wall screen](help/watch-on-a-wall-screen.md)).
   - Missing: the screen itself as a synced speaker
     ([#85](https://github.com/homeframe/homeframe/issues/85),
-    [#112](https://github.com/homeframe/homeframe/issues/112),
-    [#128](https://github.com/homeframe/homeframe/issues/128)).
+    [#112](https://github.com/homeframe/homeframe/issues/112)).
 - **Voice (✅):**
-  - Has: the tablet as an Assist satellite (stable since November 30), and
-    search by voice on TVs and screens.
+  - Has: the tablet as an Assist satellite (stable since November 30), a
+    wall screen with a microphone and speaker as one too, and search by voice
+    on TVs and screens ([Microphone, speaker and camera on a wall
+    screen](help/wall-screen-sound.md)).
   - Missing: both need Home Assistant's voice pipeline.
 - **Permissions and roles (✅):**
   - Has: Admin, Adult, Kid, Guest (with an end date) and Simple profiles for
     screens and people, under a rule that Kid and Guest can never reach
     locks, alarms, garage doors or doors.
   - Missing:
-    - One known bypass on TVs in "direct" Home Assistant mode
-      ([#113](https://github.com/homeframe/homeframe/issues/113), P0).
-    - Rooms per person and temporary grants
-      ([#126](https://github.com/homeframe/homeframe/issues/126)).
+    - Nothing open from the December 4 list: the TV bypass (#113) is fixed,
+      and a **Who can do what** page, rooms per person and temporary access
+      are in (#126).
 - **Device management (✅):** pairing by code, network discovery, signed OTA
   updates with automatic rollback, a staged update-all (one screen first),
-  health for every screen, and the server installing the Android apps over
-  ADB.
+  health for every screen on one page ([Device health](help/device-health.md):
+  Wi-Fi, storage, temperature, restarts, Diagnose), and the server installing
+  the Android apps over ADB.
 - **Photo frame (✅):** uploads, iCloud shared albums and Immich. Frames add
-  video clips, leaving people out and date order. Frames are beta.
+  video clips, leaving people out, date order and rules per room. Frames are
+  beta.
 - **Integrations (✅):** everything in Home Assistant, plus direct Frigate,
   go2rtc, Music Assistant, Plex, Seerr, Immich and Mealie. Without Home
-  Assistant: Open-Meteo, NWS and others.
-- **AI / inbox (◐):**
-  - Has: an MCP endpoint for assistants (beta, scoped keys, audited, never
-    locks) and LLM Vision checks on camera popups.
-  - Missing: a household inbox
-    ([#52](https://github.com/homeframe/homeframe/issues/52)).
+  Assistant: Open-Meteo, NWS (with its official alerts on the weather tile)
+  and others. Sign-in with your own OpenID Connect provider is in
+  ([Single sign-on](help/single-sign-on.md)).
+- **AI / inbox (✅):**
+  - Has: a household inbox: share a flyer, a PDF or an email and Homeframe
+    proposes events, list items and meals, and nothing is added until someone
+    approves it ([Household inbox](help/household-inbox.md)). An MCP endpoint
+    for assistants (beta, scoped keys, audited, never locks) where an
+    assistant signs in by itself with OAuth, no pasted key
+    ([AI assistants](help/ai-assistants.md)), and LLM Vision checks on camera
+    popups.
+  - Missing: the inbox needs an AI you already run (Home Assistant's AI Task
+    or an OpenAI-compatible server); without one it is a list to file by hand.
 - **Offline (◐):**
-  - Has: screens keep a cached board, and tablet alarms ring with the server
-    away.
-  - Missing: a full "keep working when the server or network drops" pass
-    ([#134](https://github.com/homeframe/homeframe/issues/134)).
+  - Has: screens keep a cached board, wall and Pi screens ring alarms at
+    their time with the server away and show their own offline page, and
+    tablet alarms ring too.
+  - Missing: an offline queue for everything else; not every tile keeps
+    working with the server away
+    ([#134](https://github.com/homeframe/homeframe/issues/134) shipped
+    the alarms and the offline page).
 - **Extensibility (◐):**
   - Has: hook scripts in Home Assistant, the automation API, the Home
-    Assistant integration, MCP, and the gallery.
+    Assistant integration, MCP, and the [community
+    gallery](help/community-gallery.md) of boards and themes.
   - Missing: a widget SDK
     ([#42](https://github.com/homeframe/homeframe/issues/42)).
 
@@ -1035,9 +1058,8 @@ Each row says what Homeframe has today and what is missing.
     itself.
 - **Where Homeframe trails the best on a row:**
   - Visual editing: Magic Frame, Home Screens, DAKboard and Prism allow free
-    layout.
+    layout; Homeframe arranges tiles in rows.
   - Phone push: Skylight, FamilyOS and HA Family Hub.
-  - AI intake: FamilyOS, Beacon, Skylight and Magic Frame.
   - Meals without a separate service: Home Screens, Prism and FamilyOS.
   - Extensibility: Kiosk Satellite, Home Screens and TRMNL have plugin
     systems.
@@ -1049,32 +1071,33 @@ Each row says what Homeframe has today and what is missing.
 ## Gaps map
 
 Each gap seen in a competitor maps to an open Homeframe issue, or to
-**Not yet tracked**. The issue list was read on December 4, 2026.
+**Not yet tracked**. The issue list was read on December 4, 2026; rows that have shipped since are
+marked.
 
 ### Tracked
 
-| Gap | Seen in | Issue |
+| Gap | Seen in | Issue and status |
 |---|---|---|
-| Free arrangement of tiles (reorder, pin, size, hide) | Magic Frame, Home Screens, DAKboard, Prism, OpenSkyLight | [#121](https://github.com/homeframe/homeframe/issues/121) |
-| Photo, flyer or email becomes events, lists and chores, with a review step | Skylight, Hearth, Beacon, FamilyOS, Lucarne | [#52](https://github.com/homeframe/homeframe/issues/52), [#71](https://github.com/homeframe/homeframe/issues/71) |
+| Free arrangement of tiles (reorder, pin, size, hide) | Magic Frame, Home Screens, DAKboard, Prism, OpenSkyLight | [#121](https://github.com/homeframe/homeframe/issues/121) Shipped: [Arrange mode](help/arranging-boards.md). |
+| Photo, flyer or email becomes events, lists and chores, with a review step | Skylight, Hearth, Beacon, FamilyOS, Lucarne | [#52](https://github.com/homeframe/homeframe/issues/52), [#71](https://github.com/homeframe/homeframe/issues/71) Shipped: [household inbox](help/household-inbox.md). |
 | Recurring events, school feeds, caregivers, shift rotations, A/B school weeks | Maverick Wall, Familienhub, smoothfamily | [#129](https://github.com/homeframe/homeframe/issues/129) |
 | Meal planning to groceries without a separate service; aisle-sorted, merged lists; pantry; copy last week; family recipe ratings | Lucarne, HA Family Hub, Home Screens, Prism, goCasa | [#136](https://github.com/homeframe/homeframe/issues/136) |
 | Rewards that motivate (savings store, goals, streaks, "helper of the week") | Home Screens, Prism, HA Family Hub, smoothfamily | [#136](https://github.com/homeframe/homeframe/issues/136) |
-| Phone quick add, share sheet, widgets | FamilyOS, Magic Frame, Maverick Wall | [#127](https://github.com/homeframe/homeframe/issues/127) |
+| Phone quick add, share sheet, widgets | FamilyOS, Magic Frame, Maverick Wall | [#127](https://github.com/homeframe/homeframe/issues/127) Shipped: phone app **+** and share sheet; widgets not checked. |
 | iPhone app; Apple TV | Skylight, ImmichFrame, Familienhub | [#92](https://github.com/homeframe/homeframe/issues/92), [#93](https://github.com/homeframe/homeframe/issues/93) |
 | The screen as a synced speaker (Sendspin, AirPlay); voice match; Echo Show and Fire devices | Kiosk Satellite, Panel Assistant | [#85](https://github.com/homeframe/homeframe/issues/85), [#112](https://github.com/homeframe/homeframe/issues/112), [#91](https://github.com/homeframe/homeframe/issues/91) |
-| Now Playing everywhere, rooms and groups | Kiosk Satellite, Panel Assistant | [#128](https://github.com/homeframe/homeframe/issues/128) |
-| Babysitter and grandparent access; per-room rights; temporary grants | Prism, smoothfamily, FamilyOS | [#126](https://github.com/homeframe/homeframe/issues/126) |
-| Sign in with your own identity provider | Familienhub (OIDC) | [#140](https://github.com/homeframe/homeframe/issues/140) |
-| Keep showing the last good data, labeled with its age, when the server is away; offline queue | Maverick Wall, FamilyOS, Lucarne | [#134](https://github.com/homeframe/homeframe/issues/134) |
-| Severe-weather takeover | Maverick Wall | [#62](https://github.com/homeframe/homeframe/issues/62) |
+| Now Playing everywhere, rooms and groups | Kiosk Satellite, Panel Assistant | [#128](https://github.com/homeframe/homeframe/issues/128) Shipped: Now Playing on walls and tablets, an Audio page per screen. |
+| Babysitter and grandparent access; per-room rights; temporary grants | Prism, smoothfamily, FamilyOS | [#126](https://github.com/homeframe/homeframe/issues/126) Shipped: partly: rooms per person and temporary access. |
+| Sign in with your own identity provider | Familienhub (OIDC) | [#140](https://github.com/homeframe/homeframe/issues/140) Shipped: [OpenID Connect sign-in](help/single-sign-on.md). |
+| Keep showing the last good data, labeled with its age, when the server is away; offline queue | Maverick Wall, FamilyOS, Lucarne | [#134](https://github.com/homeframe/homeframe/issues/134) Shipped: partly: alarms and an offline page. |
+| Severe-weather takeover | Maverick Wall | [#62](https://github.com/homeframe/homeframe/issues/62) Shipped: partly: NWS alerts on the weather tile, and the attention card for Severe and Extreme (off until turned on). |
 | Plugin and widget SDK with permission disclosures and pinned versions | Home Screens, FamilyOS, Familienhub, TRMNL | [#42](https://github.com/homeframe/homeframe/issues/42) |
-| Share boards and themes; a community gallery | DAKboard, Prism, TRMNL | [#130](https://github.com/homeframe/homeframe/issues/130) |
+| Share boards and themes; a community gallery | DAKboard, Prism, TRMNL | [#130](https://github.com/homeframe/homeframe/issues/130) Shipped: [community gallery](help/community-gallery.md). |
 | Household records, emergency cards | FamilyOS, smoothfamily | [#141](https://github.com/homeframe/homeframe/issues/141) |
-| Apple and CalDAV calendars, CardDAV, task managers (Todoist, Grocy, Paperless) | Familienhub, tribu, Magic Frame, OpenFamily | [#138](https://github.com/homeframe/homeframe/issues/138) |
-| Voice actions for the household ("I finished the dishes") | Beacon | [#131](https://github.com/homeframe/homeframe/issues/131) |
-| Photo rules: favorites, ratings, no repeats, show this now | ImmichFrame | [#122](https://github.com/homeframe/homeframe/issues/122) |
-| Device health page with Wi-Fi, storage and temperature | Panel Assistant (Repairs), Kiosk Satellite | [#123](https://github.com/homeframe/homeframe/issues/123) |
+| Apple and CalDAV calendars, CardDAV, task managers (Todoist, Grocy, Paperless) | Familienhub, tribu, Magic Frame, OpenFamily | [#138](https://github.com/homeframe/homeframe/issues/138) Shipped: [CalDAV, iCloud, Nextcloud](help/caldav.md). |
+| Voice actions for the household ("I finished the dishes") | Beacon | [#131](https://github.com/homeframe/homeframe/issues/131) Shipped: household voice actions as Home Assistant intents. |
+| Photo rules: favorites, ratings, no repeats, show this now | ImmichFrame | [#122](https://github.com/homeframe/homeframe/issues/122) Shipped: photo rules per room. |
+| Device health page with Wi-Fi, storage and temperature | Panel Assistant (Repairs), Kiosk Satellite | [#123](https://github.com/homeframe/homeframe/issues/123) Shipped: [Device health](help/device-health.md). |
 | Flashable Pi image in Raspberry Pi Imager | Home Screens, DAKboard | [#33](https://github.com/homeframe/homeframe/issues/33) |
 | Small ESP32 touchscreens | Panel Assistant (NSPanel-class) | [#58](https://github.com/homeframe/homeframe/issues/58) |
 | A store listing for one-tap install (Play Store, Fire) | ImmichFrame, Fully Kiosk | [#16](https://github.com/homeframe/homeframe/issues/16), [#91](https://github.com/homeframe/homeframe/issues/91) |

@@ -498,3 +498,66 @@ def test_an_arrangement_lands_on_the_tiles_the_importer_bound(house: AdminClient
     # The shared arrangement is also what the installed template shares on.
     again = _export(house, template="den-arranged")["document"]
     assert again["layout"]["arrange"] == doc["layout"]["arrange"]
+
+
+def _installed_as_a_template(client: AdminClient) -> dict[str, Any]:
+    """The den's arranged board, installed with no room: a template only."""
+    _arranged(client, "juniperden-window")
+    doc = _export(client, board="juniperden-window", name="Den arranged")["document"]
+    token = _inspect(client, _file(doc)).json()["token"]
+    out = client.post(f"/api/packages/staged/{token}/install", json={})
+    assert out.status_code == 200, out.text
+    assert out.json()["board_id"] is None
+    return doc
+
+
+def test_a_room_made_from_an_installed_template_starts_arranged(house: AdminClient) -> None:
+    # #200: only the install that made a board kept the arrangement; the
+    # template it left behind made every later room's window unarranged.
+    _installed_as_a_template(house)
+    made = house.put(
+        "/api/window/rooms/quince_nook",
+        json={"tiles": [], "scenes": [], "assign": False, "template": "den-arranged"},
+    )
+    assert made.status_code == 200, made.text
+    arrange = house.get(f"/api/dashboards/{made.json()['board_id']}").json()["arrange"]
+    assert arrange["order"] == ["light", "timer:timer.quince_nook_timer"]
+    assert arrange["tiles"]["light"]["size"] == "l" and arrange["tiles"]["light"]["pinned"]
+    assert arrange["copies"] == {"light~2": "light"}
+    timer = arrange["tiles"]["timer:timer.quince_nook_timer"]
+    assert timer["when"]["after"] == "17:00" and timer["when"]["entity"] is None
+    assert arrange["shapes"]["phone"]["tiles"]["light"]["size"] == "s"
+
+
+def test_a_template_never_replaces_an_arrangement_the_household_made(house: AdminClient) -> None:
+    _installed_as_a_template(house)
+    board = house.get("/api/dashboards/juniperden-window").json()
+    board["arrange"] = {"order": [], "tiles": {"light": {"size": "s"}}}
+    assert house.put("/api/dashboards/juniperden-window", json=board).status_code == 200
+    made = house.put(
+        "/api/window/rooms/juniper_den",
+        json={"tiles": [], "scenes": [], "assign": False, "template": "den-arranged"},
+    )
+    assert made.status_code == 200, made.text
+    arrange = house.get("/api/dashboards/juniperden-window").json()["arrange"]
+    assert arrange["tiles"]["light"]["size"] == "s"
+    assert not arrange["tiles"]["light"].get("pinned") and not arrange.get("copies")
+
+
+def test_a_file_with_an_arrangement_asks_for_the_homeframe_that_reads_one(
+    house: AdminClient,
+) -> None:
+    # #200: an older Homeframe then says "needs Homeframe 0.3.1 or newer" and
+    # not that the file can't be read.
+    doc = _installed_as_a_template(house)
+    assert doc["min_homeframe"] == "0.3.1"
+    # A file 0.3.1 or 0.3.2 wrote carries one with the format's floor: it is
+    # read as before, and shared again it asks for 0.3.1 too.
+    older = {**doc, "min_homeframe": "0.1.0", "name": "Den before", "id": "den-before"}
+    staged = _inspect(house, _file(older))
+    assert staged.status_code == 200, staged.text
+    out = house.post(f"/api/packages/staged/{staged.json()['token']}/install", json={})
+    assert out.status_code == 200, out.text
+    again = _export(house, template="den-before")["document"]
+    assert again["min_homeframe"] == "0.3.1"
+    assert again["layout"]["arrange"] == doc["layout"]["arrange"]

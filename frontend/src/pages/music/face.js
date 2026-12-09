@@ -6,6 +6,7 @@
 
 import { el, icon as iconEl } from '../../core/dom.js';
 import { isolate } from '../../core/format.js';
+import { t } from '../../core/i18n.js';
 import { ICONS } from '../../core/icons.js';
 import { playerPhase } from '../../core/playing.js';
 import { searchBox } from '../../core/searchbox.js';
@@ -23,6 +24,8 @@ import { installPlayback } from './playback.js';
 import { createHouseChip } from './room-chip.js';
 import { installRooms } from './rooms.js';
 import { installSearch } from './search.js';
+// The face's words: English with the code, the screen's language beside it.
+import './words.js';
 
 /**
  * Build the face. One implementation, two mounts: the board's card (and the
@@ -43,13 +46,13 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
    * volume (the search's own state, below). */
   const clearButton = el('button', {
     class: 'hd-musicface__clear',
-    attrs: { type: 'button', 'aria-label': 'Clear the search' },
+    attrs: { type: 'button', 'aria-label': t('music.find.clear') },
     children: [iconEl(ICONS.close, { size: 20 })],
   });
   clearButton.hidden = true;
   const { row: searchRow, field, note } = searchBox({
-    placeholder: 'Search for a song, artist or album',
-    label: 'Search music',
+    placeholder: t('music.find.placeholder'),
+    label: t('music.find.label'),
     extras: [clearButton],
   });
   /* The mic: the room's speaker (or a phone's own browser) listens once and the
@@ -72,25 +75,25 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
    * zeros over "Recently played" would be the filters filtering nothing. */
   const filters = el('div', {
     class: 'hd-musicface__filters',
-    attrs: { role: 'group', 'aria-label': 'Narrow the results' },
+    attrs: { role: 'group', 'aria-label': t('music.find.narrow') },
   });
   filters.hidden = true;
   const scopedRow = el('div', {
     class: 'hd-musicface__rooms',
-    attrs: { role: 'group', 'aria-label': 'Rooms to play in' },
+    attrs: { role: 'group', 'aria-label': t('music.find.rooms') },
   });
   const restRow = el('div', {
     class: 'hd-musicface__rooms hd-musicface__rooms--rest',
-    attrs: { role: 'group', 'aria-label': 'Other rooms in the house' },
+    attrs: { role: 'group', 'aria-label': t('music.find.otherRooms') },
   });
   restRow.hidden = true;
 
-  const houseButton = createHouseChip({ text: 'Whole house', iconName: 'home' });
+  const houseButton = createHouseChip({ text: t('music.find.wholeHouse'), iconName: 'home' });
   houseButton.setAttribute('aria-pressed', 'false');
   const moreButton = el('button', {
     class: 'hd-roomchip hd-roomchip--more',
     attrs: { type: 'button', 'aria-expanded': 'false' },
-    children: [el('span', { text: 'More rooms' })],
+    children: [el('span', { text: t('music.find.moreRooms') })],
   });
   const extras = el('div', { class: 'hd-musicface__extras', children: [houseButton, moreButton] });
 
@@ -101,7 +104,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   const missing = el('p', { class: 'hd-musicface__missing' });
   missing.hidden = true;
 
-  const roomsLabel = sectionLabel('Play in');
+  const roomsLabel = sectionLabel(t('music.find.playIn'));
 
   /* The group volume, as one relative track (the mock's "42% · group volume ·
    * relative"). It moves every selected room by the same delta — the same
@@ -112,14 +115,14 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   const volWhy = awayReason('hd-musicface__away');
   const volSlider = createSlider({
     value: 0,
-    label: 'Group volume',
+    label: t('music.find.groupVolume'),
     stream: false,
     onCommit: (value) => f.commitVolume(value),
   });
   const volRow = el('div', {
     class: 'hd-musicface__vol',
     children: [
-      el('span', { class: 'hd-musicface__vollabel', text: 'Volume' }),
+      el('span', { class: 'hd-musicface__vollabel', text: t('music.find.volume') }),
       volSlider.root,
       volReadout,
       volWhy,
@@ -156,7 +159,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
    * view. So a search takes the face: the library card steps aside and where
    * it plays folds to this one line, which opens the chips again on a tap. */
   const summaryText = el('span', { class: 'hd-musicface__summarytext' });
-  const summaryAct = el('small', { class: 'hd-musicface__summaryact', text: 'Change' });
+  const summaryAct = el('small', { class: 'hd-musicface__summaryact', text: t('music.find.change') });
   const summary = el('button', {
     class: 'hd-musicface__summary',
     attrs: { type: 'button', 'aria-expanded': 'false' },
@@ -173,8 +176,8 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
     class: 'hd-musicface__empty',
     children: [
       iconEl(ICONS.music, { size: 34 }),
-      el('b', { text: 'Search the library' }),
-      el('span', { text: 'Anything you own or stream — then pick where it plays.' }),
+      el('b', { text: t('music.find.emptyTitle') }),
+      el('span', { text: t('music.find.emptyNote') }),
     ],
   });
 
@@ -203,7 +206,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   // what openMode below opens with no item.
   musicModePress(modeButton, () => [ctx, { preferRooms: selectedNames(), startItem: null, origin: modeButton }]);
   const paintMode = (session) => {
-    const text = session.active ? musicModeLabel(session) : 'Music mode…';
+    const text = session.active ? musicModeLabel(session) : t('music.find.musicMode');
     const label = modeButton.lastChild;
     if (label.textContent !== text) label.textContent = text;
     modeButton.setAttribute('aria-pressed', String(session.active));
@@ -212,10 +215,10 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   const stopMode = onMusicMode(paintMode);
 
   const heroEyebrow = el('div', { class: 'hd-musicstart__eyebrow' });
-  const heroTitle = el('div', { class: 'hd-musicstart__title', text: 'Start something' });
+  const heroTitle = el('div', { class: 'hd-musicstart__title', text: t('music.find.start') });
   const heroFavs = el('div', {
     class: 'hd-musicstart__favs',
-    attrs: { role: 'group', 'aria-label': 'Start playing' },
+    attrs: { role: 'group', 'aria-label': t('music.find.startGroup') },
   });
   const hero = el('div', {
     class: 'hd-musicstart',
@@ -232,7 +235,7 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   const optsActs = el('div', { class: 'hd-musicopts__acts' });
   const opts = el('div', {
     class: 'hd-musicopts',
-    attrs: { role: 'group', 'aria-label': 'Options for the selected item' },
+    attrs: { role: 'group', 'aria-label': t('music.find.options') },
     children: [optsWho, optsActs],
   });
   opts.hidden = true;
@@ -314,10 +317,10 @@ export function createMusicFace(ctx, { preferName = '' } = {}) {
   };
   const paintSummary = () => {
     const names = selectedNames();
-    const text = names.length ? `Plays in ${names.map(isolate).join(' + ')}` : 'Pick where it plays';
+    const text = names.length ? t('music.find.playsIn', { rooms: names.map(isolate).join(' + ') }) : t('music.find.pickWhere');
     if (summaryText.textContent !== text) summaryText.textContent = text;
     const open = root.dataset.rooms === 'open';
-    summaryAct.textContent = open ? 'Done' : 'Change';
+    summaryAct.textContent = open ? t('music.find.done') : t('music.find.change');
   };
   const toggleRooms = () => {
     const open = root.dataset.rooms !== 'open';

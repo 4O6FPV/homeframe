@@ -72,3 +72,21 @@ def test_the_document_checks_that_the_arrangement_names_its_roles() -> None:
         assert "not one of the roles" in str(error)
     else:
         raise AssertionError("an unknown name is refused")
+
+
+def test_roles_find_their_tiles_by_kind_when_nobody_bound_them() -> None:
+    # #200: a room's window made from an installed template has picks, not bindings.
+    roles = [("timer", "timer"), ("lights", "lights"), ("speaker", "speaker"), ("cam2", "camera")]
+    aliases = {"speaker": ("speaker", "player")}
+    keys = ["lights", "player:media_player.den", "timer:timer.oven"]
+    assert arrangement.roles_by_kind(roles, keys, aliases) == {
+        2: "timer",
+        0: "lights",
+        1: "speaker",
+    }
+    # The n-th role of a kind is the n-th tile of it; one too many is left out.
+    two = [("camera", "camera"), ("camera_2", "camera"), ("camera_3", "camera")]
+    assert arrangement.roles_by_kind(two, ["camera:a", "lights", "camera:b"], {}) == {
+        0: "camera",
+        2: "camera_2",
+    }

@@ -1,9 +1,10 @@
 /**
  * Home's banner when a service a screen relies on is broken (#132): Immich
  * down while the walls rest on its photos, Home Assistant gone while every
- * screen shows its rooms. Read once when Home opens (backend
- * api/integrations.py `broken_on_screens`); the Integrations page has the
- * detail and each one's "Fix it".
+ * screen shows its rooms. Home hands it the read its own list is counted
+ * from (backend api/integrations.py `broken_on_screens`), so the two agree;
+ * on its own it reads once. The Integrations page has the detail and each
+ * one's "Fix it".
  */
 
 import { useEffect, useState } from 'react';
@@ -13,14 +14,17 @@ import type { IntegrationsView } from '../api';
 import { t } from '../../src/core/i18n.js';
 import { problemSentence } from '../lib/integrations';
 
-export function IntegrationsBanner() {
-  const [view, setView] = useState<IntegrationsView | null>(null);
+export function IntegrationsBanner({ view: given }: { view?: IntegrationsView | null } = {}) {
+  const [read, setRead] = useState<IntegrationsView | null>(null);
+  const reads = given === undefined;
   useEffect(() => {
+    if (!reads) return undefined;
     let live = true;
     // A failed read is no banner: Home's own rows still say what they know.
-    Promise.resolve().then(() => api.integrations()).then((body) => { if (live) setView(body); }).catch(() => undefined);
+    Promise.resolve().then(() => api.integrations()).then((body) => { if (live) setRead(body); }).catch(() => undefined);
     return () => { live = false; };
-  }, []);
+  }, [reads]);
+  const view = reads ? read : given;
   if (!view || view.broken_on_screens.length === 0) return null;
   const broken = view.integrations.filter((item) => view.broken_on_screens.includes(item.id));
   const [first] = broken;

@@ -1772,7 +1772,15 @@
   "admin.arrange.removeCopy": "أزل {label}",
   "admin.arrange.removeCopyTitle": "أزل هذه النسخة. وتبقى البلاطة التي نُسخت منها.",
   "admin.arrange.restore": "أعِد إلى الترتيب المولّد",
-  "admin.arrange.restored": "عدنا إلى الترتيب والأحجام المولّدة، على كل شاشة. تراجع بـ Ctrl+Z.",
+  "admin.arrange.restore.all": "أعِد «كل الشاشات» إلى الترتيب المولّد",
+  "admin.arrange.restore.every": "أعِد كل شاشة",
+  "admin.arrange.restore.phone": "أعِد الهواتف إلى الترتيب المولّد",
+  "admin.arrange.restore.tv": "أعِد التلفزيونات إلى الترتيب المولّد",
+  "admin.arrange.restored": "عدنا إلى الترتيب والأحجام المولّدة. تراجع بـ Ctrl+Z.",
+  "admin.arrange.restored.all": "عاد ترتيب كل الشاشات إلى الترتيب والأحجام المولّدة. الهواتف أو التلفزيونات التي لها ترتيبها الخاص تحتفظ به. تراجع بـ Ctrl+Z.",
+  "admin.arrange.restored.every": "عدنا إلى الترتيب والأحجام المولّدة على كل شاشة، والهواتف والتلفزيونات كذلك. تراجع بـ Ctrl+Z.",
+  "admin.arrange.restored.phone": "عادت الهواتف إلى الترتيب والأحجام المولّدة. الشاشات الأخرى تحتفظ بترتيبها. تراجع بـ Ctrl+Z.",
+  "admin.arrange.restored.tv": "عادت التلفزيونات إلى الترتيب والأحجام المولّدة. الشاشات الأخرى تحتفظ بترتيبها. تراجع بـ Ctrl+Z.",
   "admin.arrange.rule.between": "بين",
   "admin.arrange.rule.clear": "أظهرها دائمًا",
   "admin.arrange.rule.compare": "قارن",
@@ -2063,5 +2071,7 @@
   "admin.screen.policy.brightnessFollows.picker": "مستوى إضاءة أو رقم أو مصباح",
   "admin.screen.policy.brightnessFollows.min": "أدنى سطوع %",
   "admin.screen.policy.brightnessFollows.max": "أقصى سطوع %",
-  "admin.screen.policy.brightnessFollows.note": "السطوع يتبع {entity} في Home Assistant، لذلك لا يُستخدم له مستشعر الإضاءة الخاص بالجهاز اللوحي. غيّر ذلك ضمن «الليل والراحة»."
+  "admin.screen.policy.brightnessFollows.note": "السطوع يتبع {entity} في Home Assistant، لذلك لا يُستخدم له مستشعر الإضاءة الخاص بالجهاز اللوحي. غيّر ذلك ضمن «الليل والراحة».",
+  "admin.home.integration.screens": "{count, plural, zero {لا شاشة تعتمد عليها.} one {شاشة واحدة تعتمد عليها.} two {شاشتان تعتمدان عليها.} few {# شاشات تعتمد عليها.} many {# شاشة تعتمد عليها.} other {# شاشة تعتمد عليها.}}",
+  "admin.home.integration.noScreens": "لا شاشة تعتمد عليها الآن."
 }

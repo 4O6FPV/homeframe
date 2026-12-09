@@ -51,6 +51,7 @@
 #                                           filmed tour's closing card
 #   tools/media/promo.json                  the same, on the promo's end card
 #   docs/COMPETITORS.md                     links to Homeframe's own issues and changelog
+#   docs/HARDWARE.md                        the device report form link
 #
 # The image names are ghcr.io/<owner>/homeframe and .../homeframe-addon
 # whatever the repository is called: the release workflow builds them from the
@@ -82,6 +83,7 @@ FILES=(
   docs/ROADMAP.md
   docs/ROADMAP-PARITY.md
   docs/COMPETITORS.md
+  docs/HARDWARE.md
   agent/systemd/hadash-agent.service
   .github/ISSUE_TEMPLATE/config.yml
   .github/ISSUE_TEMPLATE/feature.yml

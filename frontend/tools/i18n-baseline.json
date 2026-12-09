@@ -1,5 +1,5 @@
 {
- "total": 3540,
+ "total": 3512,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -9,7 +9,7 @@
   "admin/components/Alarms.tsx": 15,
   "admin/components/alarms/AlarmDefaults.tsx": 28,
   "admin/components/alarms/AlarmForm.tsx": 14,
-  "admin/components/alarms/AlarmSounds.tsx": 17,
+  "admin/components/alarms/AlarmSounds.tsx": 18,
   "admin/components/alarms/fields.tsx": 16,
   "admin/components/Alerts.tsx": 39,
   "admin/components/Appearance.tsx": 50,
@@ -160,11 +160,9 @@
   "src/pages/music-mode/rooms.js": 8,
   "src/pages/music-mode/screen.js": 2,
   "src/pages/music-mode/view.js": 27,
-  "src/pages/music/face.js": 18,
   "src/pages/music/loaders.js": 3,
   "src/pages/music/model.js": 5,
   "src/pages/music/playback.js": 27,
-  "src/pages/music/rooms.js": 11,
   "src/pages/music/search.js": 4,
   "src/pages/recipes.js": 15,
   "src/pages/window-alarm-form.js": 9,

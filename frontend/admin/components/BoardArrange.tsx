@@ -112,6 +112,24 @@ const KINDS = ['light', 'cover', 'media', 'climate', 'fan', 'timer', 'camera', '
 const kindName = (kind: string | undefined) => t(`admin.arrange.kind.${KINDS.includes(kind ?? '') ? kind : 'entity'}`);
 
 /** "18:00–23:00 · someone is home · Guests is on": what a rule says, in a line. */
+/** Whether the scope has anything to put back: the board's own layer for all screens, a shape's own for that shape. */
+export function scopeArranged(arrange: Arrange | null | undefined, scope: ArrangeScope): boolean {
+  return hasLayer(scope === 'all' ? arrange : arrange?.shapes?.[scope]);
+}
+
+/**
+ * The arrangement with one scope back to the generated order and sizes (#200):
+ * the board's own layer for all screens, or one shape's own layer. The other
+ * layers stay as they are; a shape keeps a layer of its own (now empty), so it
+ * shows the generated tiles and not the arrangement for all screens.
+ */
+export function restoreScope(arrange: Arrange | null | undefined, scope: ArrangeScope): Arrange | null {
+  if (!arrange) return null;
+  if (scope === 'all') return joined(null, arrange.shapes);
+  if (!arrange.shapes?.[scope]) return arrange;
+  return joined(baseOf(arrange), { ...arrange.shapes, [scope]: { order: [], tiles: {} } });
+}
+
 export function ruleSummary(when: TileWhen | null | undefined, context: ArrangeContext | null): string {
   if (!when) return '';
   const parts: string[] = [];

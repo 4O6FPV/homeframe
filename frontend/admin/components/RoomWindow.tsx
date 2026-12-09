@@ -15,13 +15,15 @@ import { useEffect, useState } from 'react';
 import { api, ApiError, type BoardTemplate, type RoomWindowPlan, type WindowCandidate } from '../api';
 import { Button, Check, ChipButton, Empty, EmptyState, Input, Note, Status, Table } from './ui/ad';
 import { useUnsaved } from '../hooks/useUnsavedGuard';
+import { WALL_ROW } from '../../src/core/arrange.js';
 import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 
 type Pick = { key: string; label: string };
 type Feedback = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
 
-const MAX_TILES = 6;
+/** A board holds what the room's row draws (core/arrange.js): one limit, said once. */
+const MAX_TILES = WALL_ROW;
 const KIND_NAMES: Record<string, string> = {
   light: 'Lights', cover: 'Blinds', media: 'Speaker / TV', climate: 'Climate', fan: 'Fan',
   timer: 'Timer', camera: 'Camera',

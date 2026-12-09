@@ -187,3 +187,12 @@
 @media (prefers-reduced-motion: reduce) {
   .hd-win.is-pocket > .hd-win__cue { transition: none; }
 }
+
+/* A 5-inch wall panel upright (480 x 800; #216) is a pocket glass that nobody scrolls: four
+   tiles are two rows, and the second ended 67 to 79 px below the glass in the stylesheet's
+   own look, Clear and Linen. The clock and the day's lines give the room: a smaller clock,
+   and two lines, not four. Wider than any phone (430 px), so a phone keeps its page. */
+@media (orientation: portrait) and (min-width: 440px) and (max-height: 820px) {
+  .hd-win.is-pocket:not(.hd-win--bedside) .hd-win__time { font-size: min(calc(8.4em / var(--hd-text-scale, 1)), var(--hd-win-clock-max), 14vh); }
+  .hd-win.is-pocket:not(.hd-win--bedside) .hd-win__lines > :nth-child(n + 3) { display: none; }
+}

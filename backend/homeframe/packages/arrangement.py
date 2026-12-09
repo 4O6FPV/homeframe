@@ -166,6 +166,26 @@ def adopt(
     return Arrange.model_validate(own)
 
 
+def roles_by_kind(
+    roles: Sequence[tuple[str, str]], keys: Sequence[str], aliases: Mapping[str, Sequence[str]]
+) -> dict[int, str]:
+    """The role each picked tile stands for, by place, when nobody bound them
+    one by one (a room's window made from an installed template, #200): the
+    n-th role of a kind is the n-th picked tile of that kind. `roles` are
+    (role, kind) in the file's order, `keys` the picks' candidate keys
+    (`lights`, `camera:front_door`: the kind is the part before the colon)."""
+    kinds = [str(key).split(":", 1)[0] for key in keys]
+    taken: set[int] = set()
+    out: dict[int, str] = {}
+    for role, kind in roles:
+        accepts = aliases.get(kind, (kind,))
+        index = next((i for i, k in enumerate(kinds) if k in accepts and i not in taken), None)
+        if index is not None:
+            taken.add(index)
+            out[index] = role
+    return out
+
+
 def plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 

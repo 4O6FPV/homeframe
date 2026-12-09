@@ -2,6 +2,8 @@
 
 **Screens**, then **Device health**, shows every screen in the house on one page: wall screens, tablets, phones, browsers, TVs and e-ink displays. It's the place to look when a screen seems wrong, and the one place to check that they're all fine.
 
+![Device health in the admin: a summary line, then a card per screen with its status, last seen, board and Diagnose](../images/device-health.png)
+
 ## The summary
 
 The line at the top says how many screens there are and how many need attention: **8 screens, 1 needs attention.** A screen that is still being set up is counted apart, as a to-do, not as a fault.
