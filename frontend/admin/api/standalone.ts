@@ -62,6 +62,11 @@ export interface LocalWeather extends WeatherPlace {
   provider_error_code?: string;
   /** The service the forecast showing now came from. */
   showing?: WeatherProviderId | '';
+  /** Official alerts (National Weather Service only): shown, also on the attention card, how many now, why the last read failed. */
+  alerts?: boolean;
+  alerts_announce?: boolean;
+  alerts_now?: number;
+  alerts_error?: string;
   now: null | {
     condition: string;
     temperature: number | null;
@@ -218,6 +223,8 @@ export const standaloneApi = {
   clearWeatherPlace: () => request<StandaloneState>('DELETE', `${base}/weather`),
   setWeatherProvider: (provider: WeatherProviderId, apiKey?: string) =>
     request<StandaloneState>('PUT', `${base}/weather/provider`, { provider, ...(apiKey ? { api_key: apiKey } : {}) }),
+  setWeatherAlerts: (alerts: boolean, announce: boolean) =>
+    request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce }),
   startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste'; tasks?: boolean }) =>
     request<SignInStarted>('POST', `${base}/accounts/start`, body),
   pollSignIn: (flow: string) => request<SignInPoll>('POST', `${base}/accounts/poll`, { flow }),

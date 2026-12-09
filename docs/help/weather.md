@@ -14,6 +14,10 @@ In Home Assistant, any weather integration: [Met.no](https://www.home-assistant.
 
 Any `weather` entity in Home Assistant. Homeframe asks Home Assistant for the forecast (daily and hourly).
 
+## Official alerts
+
+Without Home Assistant, and with the US National Weather Service chosen for the forecast, the weather tile also shows its official alerts for your town ([Weather services](weather-providers.md#official-alerts-united-states)). A weather entity from Home Assistant has no alerts in Homeframe.
+
 ## Common problems
 
 - **No forecast, only the current temperature**: the integration does not provide forecasts. Try Met.no.

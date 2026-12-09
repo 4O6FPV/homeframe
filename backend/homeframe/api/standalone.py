@@ -10,6 +10,7 @@
   GET    /api/standalone/weather/search?q=   towns (Open-Meteo geocoding)
   PUT    /api/standalone/weather             the town and units
   PUT    /api/standalone/weather/provider    which service forecasts it (and its key)
+  PUT    /api/standalone/weather/alerts      official alerts (NWS): shown, and on the attention card
   DELETE /api/standalone/weather
   POST   /api/standalone/accounts/start      sign in to Google or Microsoft 365: a code to show
   POST   /api/standalone/accounts/poll       has the person signed in yet?
@@ -104,6 +105,10 @@ def _public(ctx: AppContext) -> dict[str, Any]:
             "provider_error": ctx.local.provider_error,
             "provider_error_code": ctx.local.provider_error_code,
             "showing": ctx.local.weather_from,
+            # Official alerts (National Weather Service only): how many are in
+            # effect, and why the last read failed.
+            "alerts_now": len(ctx.local.alerts.items),
+            "alerts_error": ctx.local.alerts.error,
             "now": None
             if weather_now is None
             else {
@@ -583,9 +588,11 @@ async def set_weather(
     )
 
     def apply(config: StandaloneConfig) -> None:
-        # A new town keeps the service chosen for the old one.
+        # A new town keeps the service chosen for the old one, and its alerts.
         if config.weather is not None:
             place.provider = config.weather.provider
+            place.alerts = config.weather.alerts
+            place.alerts_announce = config.weather.alerts_announce
         config.weather = place
 
     ctx.local.store.update(apply)
@@ -650,6 +657,41 @@ async def set_weather_provider(
         detail={"provider": body.provider},
     )
     await ctx.local.refresh_weather(force=True)
+    await ctx.local.refresh_alerts()
+    return _public(ctx)
+
+
+class AlertsBody(BaseModel):
+    #: Official alerts on the weather tile and in its sheet.
+    alerts: bool
+    #: Severe and Extreme alerts also raise the attention card.
+    announce: bool = False
+
+
+@router.put("/weather/alerts")
+async def set_weather_alerts(
+    body: AlertsBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    """Official alerts from the National Weather Service (#62): shown or not,
+    and whether the severe ones raise the attention card."""
+    if ctx.local.config().weather is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick your town first.")
+
+    def apply(config: StandaloneConfig) -> None:
+        if config.weather is not None:
+            config.weather.alerts = body.alerts
+            config.weather.alerts_announce = body.alerts and body.announce
+
+    ctx.local.store.update(apply)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.weather.alerts", request=request,
+        detail={"alerts": body.alerts, "announce": body.alerts and body.announce},
+    )
+    await ctx.local.refresh_alerts()
+    ctx.local.poke()
     return _public(ctx)
 
 

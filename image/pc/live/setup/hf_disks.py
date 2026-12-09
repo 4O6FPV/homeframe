@@ -75,8 +75,16 @@ def _held(dev: Path) -> bool:
     return False
 
 
-def candidates(root: str = "") -> list[dict]:
-    """The disks to offer, the preferred one first."""
+#: Why a disk is not offered, in the order the rules are asked (the first
+#: that applies is the one said). The setup's "No disk to install on" screen
+#: has words for each (image/brand/setup-ui, `disk.why.*`).
+WHY = ("usb", "medium", "mounted", "removable", "raid_lvm", "unreadable", "small")
+
+
+def survey(root: str = "") -> list[dict]:
+    """Every disk this computer shows, each with `why`: "" for one the rules
+    allow, else the first rule that keeps it out (WHY). This is the one place
+    the rules are asked; `candidates` is the disks with no `why`."""
     medium = medium_disk(root)
     mounted = {_whole_disk(root, dev) for dev, _ in _mounts(root)}
     found = []
@@ -88,21 +96,31 @@ def candidates(root: str = "") -> list[dict]:
             real = str(dev.resolve())
         except OSError:
             continue
-        # Never a USB disk (a backup drive, a USB SSD holding this setup).
-        if "/usb" in real:
-            continue
-        if name == medium or name in mounted:
-            continue
-        if _read(dev / "removable") == "1":
-            continue
-        if _held(dev):
-            continue
         try:
             sectors = int(_read(dev / "size") or 0)
+            readable = True
         except ValueError:
+            sectors, readable = 0, False
+        if sectors == 0 and readable and _read(dev / "removable") == "1":
+            # An empty card reader slot: a drive with nothing in it, not a disk.
             continue
-        if sectors < MIN_SECTORS:
-            continue
+        # Never a USB disk (a backup drive, a USB SSD holding this setup).
+        if "/usb" in real:
+            why = "usb"
+        elif name == medium:
+            why = "medium"
+        elif name in mounted:
+            why = "mounted"
+        elif _read(dev / "removable") == "1":
+            why = "removable"
+        elif _held(dev):
+            why = "raid_lvm"
+        elif not readable:
+            why = "unreadable"
+        elif sectors < MIN_SECTORS:
+            why = "small"
+        else:
+            why = ""
         if name.startswith("nvme"):
             rank, bus = 1, "NVMe"
         elif name.startswith("mmcblk"):
@@ -123,12 +141,28 @@ def candidates(root: str = "") -> list[dict]:
             "rank": rank,
             # What is on it now, for the question that names what is lost.
             "partitions": len([p for p in dev.glob(f"{name}*") if (p / "partition").exists()]),
+            "why": why,
         })
+    return found
+
+
+def candidates(root: str = "") -> list[dict]:
+    """The disks to offer, the preferred one first."""
+    found = [disk for disk in survey(root) if not disk["why"]]
     found.sort(key=lambda d: (d["rank"], -d["size_bytes"], d["name"]))
     for i, disk in enumerate(found):
         disk["preferred"] = i == 0
         del disk["rank"]
+        del disk["why"]
     return found
+
+
+def refused(root: str = "") -> list[dict]:
+    """The disks this computer shows that the rules keep out, with why: what
+    the "No disk to install on" screen lists, so a person can see whether
+    the disk they meant was found at all."""
+    return [{"name": d["name"], "model": d["model"], "size_bytes": d["size_bytes"], "why": d["why"]}
+            for d in survey(root) if d["why"]]
 
 
 def describe(disk: dict) -> str:

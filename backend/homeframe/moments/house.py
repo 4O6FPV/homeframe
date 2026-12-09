@@ -2,7 +2,8 @@
 
 Everything here is found from Homeframe's own rooms and Home Assistant's
 registry: a room's lights are the `light` entities in its area, its motion is
-the area's motion, occupancy and presence sensors. Nothing names a house.
+the area's motion, occupancy and presence sensors and the sensors the room
+names as its own. Nothing names a house.
 """
 
 from __future__ import annotations
@@ -34,13 +35,28 @@ def room_lights(ctx: Any, room: str | None) -> list[str]:
                   and not e.disabled and not getattr(e, "hidden", False))
 
 
+def _own_sensors(ctx: Any, room: str) -> list[str]:
+    """The binary sensors the room itself names as "someone is here" (its
+    `occupancy_sources`), whatever area Home Assistant has them in."""
+    get_room = getattr(getattr(ctx, "panels", None), "get_room", None)
+    try:
+        found = get_room(room) if get_room is not None else None
+    except Exception:  # noqa: BLE001 - an unreadable room names no sensors
+        return []
+    return [e for e in getattr(found, "occupancy_sources", None) or []
+            if isinstance(e, str) and e.startswith("binary_sensor.")]
+
+
 def room_motion(ctx: Any, room: str | None) -> list[str]:
-    """The motion, occupancy and presence sensors in `room`'s area."""
+    """`room`'s motion, occupancy and presence sensors: those in its area, and
+    the ones the room names as its own (a sensor Home Assistant keeps in
+    another area, or in none)."""
     if not room:
         return []
-    return sorted(e.entity_id for e in _entities(ctx)
-                  if e.domain == "binary_sensor" and e.area_id == room and not e.disabled
-                  and (e.device_class or "") in MOTION_CLASSES)
+    area = {e.entity_id for e in _entities(ctx)
+            if e.domain == "binary_sensor" and e.area_id == room and not e.disabled
+            and (e.device_class or "") in MOTION_CLASSES}
+    return sorted(area | set(_own_sensors(ctx, room)))
 
 
 def state_of(ctx: Any, entity_id: str) -> dict[str, Any] | None:

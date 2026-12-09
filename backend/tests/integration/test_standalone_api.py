@@ -412,6 +412,33 @@ def test_a_weather_service_is_chosen_tried_and_kept_with_the_town(
     assert moved.json()["weather"]["provider"] == "bright_sky"
 
 
+def test_official_alerts_are_shown_by_default_and_the_attention_card_is_a_choice(
+    admin_client: AdminClient, services: dict
+) -> None:
+    body = {"alerts": True, "announce": True}
+    assert admin_client.put("/api/standalone/weather/alerts",
+                            json=body).status_code == 422  # no town yet
+    start = admin_client.put("/api/standalone/weather", json=BERLIN).json()["weather"]
+    assert (start["alerts"], start["alerts_announce"]) == (True, False)
+    assert (start["alerts_now"], start["alerts_error"]) == (0, "")
+    saved = admin_client.put("/api/standalone/weather/alerts", json=body)
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["weather"]["alerts"], saved.json()["weather"]["alerts_announce"]) == (
+        True, True)
+    # Another town and another service keep the choice.
+    admin_client.put("/api/standalone/weather/provider", json={"provider": "nws"})
+    moved = admin_client.put("/api/standalone/weather", json={**BERLIN, "name": "Potsdam"})
+    got = moved.json()["weather"]
+    assert (got["provider"], got["alerts"], got["alerts_announce"]) == ("nws", True, True)
+    # Alerts off: the attention card is off with them.
+    off = admin_client.put("/api/standalone/weather/alerts",
+                           json={"alerts": False, "announce": True}).json()["weather"]
+    assert (off["alerts"], off["alerts_announce"]) == (False, False)
+    with without_session(admin_client) as anonymous:
+        assert anonymous.put("/api/standalone/weather/alerts",
+                             json=body).status_code in (401, 403)
+
+
 def test_a_key_is_needed_checked_kept_secret_and_never_sent_back(
     admin_client: AdminClient, services: dict
 ) -> None:

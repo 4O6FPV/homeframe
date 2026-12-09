@@ -399,6 +399,10 @@ class NWS(Provider):
     def __init__(self) -> None:
         self._grids: dict[tuple[float, float], tuple[float, dict[str, str]]] = {}
 
+    def covers(self, latitude: float, longitude: float) -> bool:
+        """Whether the service has answered for this place (its grid was found)."""
+        return (round(latitude, 4), round(longitude, 4)) in self._grids
+
     async def grid(
         self, latitude: float, longitude: float, transport: httpx.AsyncBaseTransport | None
     ) -> dict[str, str]:

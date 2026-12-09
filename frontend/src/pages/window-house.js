@@ -12,8 +12,9 @@
 import { el } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
 import { conditionLabel, weatherIcon } from '../core/weather.js';
+import { alertDetails, alertsOf } from '../core/weather-alerts.js';
 import { faceCircle, hasNumber, row, rowLevel, rowName, rows, section } from './window-parts.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, t } from '../core/i18n.js';
 import { lazyPart } from '../core/lazy.js';
 
 /* The calendar sheet (window-calendar.js) is code loaded on demand too: opened
@@ -65,13 +66,19 @@ export function weatherSheet(weatherId, forecast, dayLine) {
   });
   const list = rows([]);
   const days = section({ title: 'Next days', children: [list] });
+  // Official alerts in full (core/weather-alerts.js): the sheet scrolls.
+  const official = section({ title: t('weather.alert.title'), icon: 'alert', children: [] });
+  official.hidden = true;
   let last = '';
   const paint = (states) => {
     const s = states?.[weatherId];
     const { daily, hourly } = forecast();
-    const key = JSON.stringify([s?.state, s?.attributes?.temperature, daily.length, daily[0]?.datetime, dayLine(daily, hourly)]);
+    const alerts = alertsOf(s);
+    const key = JSON.stringify([s?.state, s?.attributes?.temperature, daily.length, daily[0]?.datetime, dayLine(daily, hourly), alerts]);
     if (key === last) return;
     last = key;
+    official.hidden = !alerts.length;
+    official.replaceChildren(official.firstChild, alertDetails(alerts));
     days.hidden = !daily.length;
     const known = s && s.state !== 'unavailable' && s.state !== 'unknown';
     icon.replaceChildren(...(known ? [weatherIcon(s.state, { size: 96 })] : []));
@@ -94,7 +101,7 @@ export function weatherSheet(weatherId, forecast, dayLine) {
       ], ['hd-win__row--solo']);
     }));
   };
-  return { title: 'Weather', icon: 'weather', wide: true, sections: [now, days], paint };
+  return { title: 'Weather', icon: 'weather', wide: true, sections: [now, official, days], paint };
 }
 
 /** "Home since 3:12 PM", "Away", "At Work since 9:02 AM". */

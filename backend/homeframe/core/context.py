@@ -251,6 +251,9 @@ class AppContext:
     oidc: OidcStore = None  # type: ignore[assignment]
     oidc_client: OidcClient = field(default_factory=OidcClient)
     oidc_flows: FlowSigner = None  # type: ignore[assignment]
+    # OAuth sign-in for MCP clients: the connected assistants, the clients and
+    # the limits (automation/oauth.py, #71). Built in `build`.
+    oauth: Any = None
     # Who may do what: kid, guest and simple profiles (permissions/,
     # docs/PERMISSIONS.md). Built in `build`; its check is `services.gate`.
     permissions: Any = None
@@ -481,6 +484,10 @@ class AppContext:
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION), secret_store
         )
         context.oidc_flows = FlowSigner(secret_store)
+        from homeframe.automation.oauth import OAuth
+
+        context.oauth = OAuth(store, secret_store, audit=context.audit)
+        context.users.listeners.append(context.oauth.user_changed)
         from homeframe.permissions.service import Permissions
 
         context.permissions = Permissions(
@@ -703,6 +710,10 @@ class AppContext:
         from homeframe.standalone import paperless
 
         context.local.on_tick(lambda: paperless.pull(context))
+        # Severe and Extreme official weather alerts on the attention card (#62).
+        from homeframe.standalone.weather_alerts import Announcer
+
+        context.local.on_tick(Announcer(context).tick)
         ha.on_connect(lambda: context.directives.ha_status(True))
         ha.on_disconnect(lambda: context.directives.ha_status(False))
         return context

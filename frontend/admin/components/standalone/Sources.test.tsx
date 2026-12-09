@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   setStandaloneMode: vi.fn(),
   features: vi.fn(),
   setWeatherProvider: vi.fn(),
+  setWeatherAlerts: vi.fn(),
   startSignIn: vi.fn(),
   pollSignIn: vi.fn(),
   finishSignIn: vi.fn(),
@@ -230,6 +231,40 @@ describe('weather services', () => {
     expect(screen.queryByLabelText(/Your OpenWeatherMap key/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Use this service' }));
     await waitFor(() => expect(mocks.setWeatherProvider).toHaveBeenCalledWith('bright_sky', undefined));
+  });
+
+  it('official alerts: shown with NWS chosen, and the attention card is a choice (#62)', async () => {
+    const nws = { ...BERLIN_WEATHER, name: 'Washington', provider: 'nws' as const, showing: 'nws' as const,
+      alerts: true, alerts_announce: false, alerts_now: 2, alerts_error: '' };
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: nws });
+    mocks.setWeatherAlerts.mockResolvedValue({ ...EMPTY, weather: { ...nws, alerts_announce: true } });
+    render(<StandaloneSources />);
+    const show = await screen.findByLabelText(/Show official alerts/) as HTMLInputElement;
+    const announce = screen.getByLabelText(/Also raise Severe and Extreme alerts/) as HTMLInputElement;
+    expect([show.checked, announce.checked]).toEqual([true, false]);
+    expect(screen.getByText('2 alerts in effect now.')).toBeTruthy();
+    fireEvent.click(announce);
+    await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenCalledWith(true, true));
+    await waitFor(() => expect((screen.getByLabelText(/Also raise Severe and Extreme alerts/) as HTMLInputElement).checked).toBe(true));
+    // Turned off: the attention card's choice goes with it.
+    mocks.setWeatherAlerts.mockResolvedValue({ ...EMPTY, weather: { ...nws, alerts: false } });
+    fireEvent.click(screen.getByLabelText(/Show official alerts/));
+    await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenLastCalledWith(false, true));
+    await waitFor(() => expect(screen.queryByLabelText(/Also raise Severe and Extreme alerts/)).toBeNull());
+  });
+
+  it('official alerts are not offered with another service, and a failed read is said', async () => {
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: BERLIN_WEATHER });
+    const { unmount } = render(<StandaloneSources />);
+    await screen.findByRole('combobox', { name: /Forecast from/ });
+    expect(screen.queryByLabelText(/Show official alerts/)).toBeNull();
+    unmount();
+    mocks.standalone.mockResolvedValue({
+      ...EMPTY,
+      weather: { ...BERLIN_WEATHER, provider: 'nws', alerts: true, alerts_error: 'National Weather Service answered 503.' },
+    });
+    render(<StandaloneSources />);
+    expect(await screen.findByText(/The alerts could not be read \(National Weather Service answered 503.\)/)).toBeTruthy();
   });
 
   it('says when Open-Meteo stands in for a service that is not answering', async () => {

@@ -94,6 +94,8 @@ _SAID: dict[str, str] = {
     "automation_key.webhook": "gave the API key “{target}” a new webhook",
     "automation_key.webhook_remove": "took the webhook off the API key “{target}”",
     "automation_key.revoke": "revoked the API key “{target}”",
+    "assistant.connect": "connected the assistant “{target}”",
+    "assistant.revoke": "disconnected the assistant “{target}”",
 }
 
 
@@ -105,6 +107,10 @@ _HAPPENED: dict[str, str] = {
     "screens.test_build_failed": "The screen “{target}” did not install the test build. {message}",
     "server.auto_update": "Homeframe started installing {version}, a security fix, by itself.",
     "device.crash": "The {kind} “{name}” crashed.",
+    "assistant.approver_gone":
+        "The assistant “{name}” was disconnected: the admin who approved it is no longer one.",
+    "assistant.reuse":
+        "The assistant “{name}” was disconnected: one of its sign-in tokens was used twice.",
     "panel.support.ssh.ended":
         "Remote access (SSH) to the screen “{target}” ended at its time limit.",
     "panel.support.ssh.failed":
@@ -119,8 +125,14 @@ def _actor(ctx: AppContext, actor: str | None) -> str:
     if not actor:
         return "Somebody"
     if actor.startswith("apikey:"):
-        token = ctx.api_tokens.get(actor.removeprefix("apikey:"))
-        return f"The API key “{token.name}”" if token is not None else "An API key since revoked"
+        key_id = actor.removeprefix("apikey:")
+        token = ctx.api_tokens.get(key_id)
+        if token is not None:
+            return f"The API key “{token.name}”"
+        # An assistant that signed in with OAuth acts as a key of its own (api/oauth.py).
+        oauth = getattr(ctx, "oauth", None)
+        grant = oauth.grants.get(key_id) if oauth is not None else None
+        return f"The assistant “{grant.name}”" if grant is not None else "An API key since revoked"
     try:
         user = ctx.users.get(actor)
     except Exception:  # noqa: BLE001

@@ -141,6 +141,14 @@ class User:
 class UserStore:
     def __init__(self, collection: JsonCollection) -> None:
         self._col = collection
+        #: Told of every saved or deleted account: `(user_id, user or None)`.
+        #: What hangs off an account's role (an assistant it approved,
+        #: automation/oauth.py) ends here, whichever route changed the account.
+        self.listeners: list[Any] = []
+
+    def _changed(self, user_id: str, user: User | None) -> None:
+        for listener in self.listeners:
+            listener(user_id, user)
 
     def list_ids(self) -> list[str]:
         """Every account id. For the recovery command, which has to be able to
@@ -221,9 +229,11 @@ class UserStore:
             self._col.delete(user_id)
         except RecordNotFound:
             pass
+        self._changed(user_id, None)
 
     def save(self, user: User) -> None:
         self._col.put(user.id, user.to_record())
+        self._changed(user.id, user)
 
     def authenticate(self, user_id: str, password: str) -> User | None:
         """Return the user on a correct password, else None.

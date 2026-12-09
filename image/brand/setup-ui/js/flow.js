@@ -40,6 +40,12 @@
     };
   }
 
+  /** The disks the computer shows but may not be installed on, each with why. */
+  function seenDisks(server) {
+    return ((server && server.disks_seen) || []).filter(function (d) { return d && d.why; }).slice(0, 8)
+      .map(function (d) { return { name: d.name || '', size_bytes: d.size_bytes || 0, why: String(d.why) }; });
+  }
+
   function usableDisks(server) {
     return ((server && server.disks) || []).filter(function (d) { return d && d.id; });
   }
@@ -151,7 +157,7 @@
       if (chosen) return { screen: 'confirm', disk: chosen, agreed: !!ui.agreed };
     }
     if (ui.step === 'disk' || ui.step === 'confirm') {
-      if (disks.length === 0) return { screen: 'disk-none' };
+      if (disks.length === 0) return { screen: 'disk-none', seen: seenDisks(server) };
       if (disks.length === 1) return { screen: 'disk-one', disk: disks[0] };
       var known = disks.some(function (d) { return d.id === ui.disk; });
       return { screen: 'disk-many', disks: disks, selected: known ? ui.disk : null };

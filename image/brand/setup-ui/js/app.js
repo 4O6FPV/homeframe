@@ -402,10 +402,27 @@
     }) };
   };
 
-  screens['disk-none'] = function () {
+  /** One disk the computer shows but Homeframe may not use, and why not. */
+  function seenRow(disk) {
+    var why = t.has('disk.why.' + disk.why) ? t('disk.why.' + disk.why) : t('disk.why.other');
+    var about = disk.size_bytes > 0 ? [flow.formatSize(disk.size_bytes, t.lang), why] : [why];
+    return h('li', { class: 'disk disk--seen' }, [
+      h('span', { class: 'disk__facts' }, [
+        h('span', { class: 'disk__name', dir: 'auto', text: disk.name || t('step.disk') }),
+        h('span', { class: 'disk__about' }, facts(about)),
+      ]),
+    ]);
+  }
+
+  screens['disk-none'] = function (vm) {
+    var seen = vm.seen || [];
     return { el: view({
       name: 'disk-none', back: true, art: art('disk', 'alert'),
       title: t('disk.none.title'), body: t('disk.none.body'),
+      content: seen.length ? [
+        h('p', { class: 'cap', id: 'seen-title', text: t('disk.none.seen') }),
+        h('ul', { class: 'list list--seen', 'aria-labelledby': 'seen-title', tabindex: '0' }, seen.map(seenRow)),
+      ] : [h('p', { class: 'hint', text: t('disk.none.nothing') })],
       actions: [
         button(t('common.switch_off'), 'plain', function () { send(function () { return backend.powerOff(); }); }, { 'data-focus': 'off' }),
         button(t('disk.rescan'), 'plain', function () { poll(); }, { 'data-focus': 'rescan' }),

@@ -37,6 +37,7 @@ EXCLUDED = {
     "users": "accounts and their password hashes: a restore signs in with the box's own admin",
     "api_tokens": "credentials for Home Assistant's integration and scripts",
     "invites": "one-time sign-in links",
+    "oauth_grants": "the connected assistants' sign-ins: an assistant connects again",
 }
 
 _SECRET_LIKE = ("token", "password", "secret", "api_key", "apikey")

@@ -140,7 +140,12 @@ the profile ends on its own and the screen can do nothing until you change it
   (5 to 10:30 AM), a bedroom's screens wake when somebody there gets up (the
   room's sleep guess, **Sleep and occupancy**, leaves asleep or in bed; in a
   room without one, its first motion), and at the room's usual time unless
-  the room is still asleep. The usual time is learned: the middle of the last
+  the room is still asleep. First motion is motion that starts: a presence
+  sensor that has seen the sleeper all night is nobody getting up. A room's
+  sensors are the motion, occupancy and presence sensors in its Home
+  Assistant area, and the ones you gave the room under **Rooms & people → Rooms**. A bedroom
+  with no screen counts too: its time is learned, and the day wakes on the
+  next screen (below). The usual time is learned: the middle of the last
   two weeks' getting-up times there, once there are three. Awake, the screen
   shows the morning brief of whoever is there, as every screen does in the
   morning. A bedroom is a room with sleep settings, or a room named for one.

@@ -91,7 +91,16 @@
       var s = base(); s.disks = [DISK_A, DISK_B, DISK_C];
       return { server: s, ui: uiAt('disk', null, { disk: 'disk-b' }) };
     },
-    'disk-none': function () { var s = base(); s.disks = []; return { server: s, ui: uiAt('disk') }; },
+    'disk-none': function () {
+      var s = base(); s.disks = [];
+      s.disks_seen = [
+        { name: 'Example Flash Drive', size_bytes: 30943995904, why: 'medium' },
+        { name: 'Sample Portable SSD', size_bytes: 1000204886016, why: 'usb' },
+        { name: 'Demo Flash Module', size_bytes: 4001366016, why: 'small' },
+      ];
+      return { server: s, ui: uiAt('disk') };
+    },
+    'disk-none-empty': function () { var s = base(); s.disks = []; return { server: s, ui: uiAt('disk') }; },
     'confirm-erase': function () { return { server: base(), ui: uiAt('confirm', null, { disk: 'disk-a' }) }; },
     'confirm-erase-agreed': function () { return { server: base(), ui: uiAt('confirm', null, { disk: 'disk-a', agreed: true }) }; },
     'installing': function () {

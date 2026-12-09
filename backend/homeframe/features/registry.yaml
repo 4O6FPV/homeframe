@@ -114,7 +114,7 @@ dependencies:
     name: National weather services and OpenWeatherMap
     kind: service
     what_it_is: Instead of Open-Meteo, the US National Weather Service, MET Norway (yr), Germany's DWD (through Bright Sky), or OpenWeatherMap with your own key. Homeframe asks the one you choose about your town and nothing else, and falls back to Open-Meteo when it does not answer.
-    why_you_might_want_it: A forecast from your own country's forecasters, or from a service you already use.
+    why_you_might_want_it: A forecast from your own country's forecasters, or from a service you already use. In the United States, the National Weather Service's official alerts too.
     setup_link: help:weather-providers
     help_article: weather-providers
     detect:

@@ -6,6 +6,7 @@ import { NAME, el, setText } from '../../core/dom.js';
 import { clamp } from '../../core/format.js';
 import { restingInterval } from '../../core/rest.js';
 import { conditionLabel, isNightNow, weatherIcon } from '../../core/weather.js';
+import { alertBanner, alertsOf } from '../../core/weather-alerts.js';
 import { createTile, updateTile } from '../base.js';
 import { buildSparkline } from '../sparkline.js';
 import { formatDegrees, formatForecastLabel, insideReadingValue, isNumber } from './weather-values.js';
@@ -41,7 +42,9 @@ export const weatherWidget = {
     // The week's highs as a line, for a theme with sparklines on (data-th-spark;
     // themes/board.css shows it, hidden otherwise).
     const spark = el('div', { class: 'hd-weather__spark', attrs: { 'aria-hidden': 'true' } });
-    const body = el('div', { class: 'hd-weather', children: [current, forecastRow, spark] });
+    // An official alert in effect (core/weather-alerts.js): a line over the readings.
+    const official = el('div', { class: 'hd-weather__official' });
+    const body = el('div', { class: 'hd-weather', children: [official, current, forecastRow, spark] });
 
     const { root, refs } = createTile(ctx, { extraClass: 'hd-tile--weather', body });
 
@@ -251,7 +254,7 @@ export const weatherWidget = {
       state.stopRefresh();
       clearTimeout(state.retryTimer);
     };
-    root._refs = { ...refs, current, forecastRow, state, load, paintForecast };
+    root._refs = { ...refs, current, forecastRow, official, state, load, paintForecast };
     this.update(root, ctx);
     return root;
   },
@@ -363,6 +366,8 @@ export const weatherWidget = {
         ].filter(Boolean),
       }),
     );
+    const banner = alertBanner(alertsOf(ctx.state));
+    if (banner?.textContent !== refs.official.textContent) refs.official.replaceChildren(...(banner ? [banner] : []));
     root.classList.toggle('is-night', night);
     // The condition rides the header beside the place, which is where the
     // artifact puts it — it was blanked here and repeated inside the hero.

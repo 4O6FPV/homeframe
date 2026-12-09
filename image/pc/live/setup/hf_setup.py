@@ -198,6 +198,13 @@ class App:
             # The person takes the stick out first: no countdown, the button restarts.
             "done": {"restart_in": None},
         }
+        if phase == "setup" and not out["disks"]:
+            # "No disk to install on": what the computer does show, and the
+            # rule that keeps each out, so the person can tell a disk that
+            # was not found from one that may not be erased.
+            out["disks_seen"] = [
+                {"name": d["model"], "size_bytes": d["size_bytes"], "why": d["why"]}
+                for d in hf_disks.refused()][:8]
         if phase == "failed":
             failed = inst["failed_step"] or inst["step"]
             out["failure"] = {

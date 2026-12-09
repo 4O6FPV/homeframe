@@ -112,6 +112,50 @@ def test_no_disk_is_an_empty_list(tmp_path: Path) -> None:
     assert hf_disks.candidates(str(tmp_path)) == []
 
 
+def test_every_disk_kept_out_says_why(tmp_path: Path) -> None:
+    """The "No disk to install on" screen's list: each disk the computer
+    shows, with the first rule that keeps it out."""
+    _disk(tmp_path, "sda", 64, parts=("sda1",), model="Example Flash Drive")   # the stick
+    _disk(tmp_path, "sdb", 500, USB, model="Sample Portable SSD")
+    _disk(tmp_path, "sdc", 64, removable=1)
+    _disk(tmp_path, "sdd", 2000, holders=("md0",))
+    _disk(tmp_path, "sde", 2000, parts=("sde1",), part_holders=("dm-0",))
+    _disk(tmp_path, "sdf", 4)
+    _disk(tmp_path, "sdg", 64, parts=("sdg1",))                                # mounted
+    _disk(tmp_path, "sdh", 0, removable=1)                                     # an empty card reader slot
+    _disk(tmp_path, "sdi", 64)
+    (tmp_path / "sys" / "block" / "sdi").resolve().joinpath("size").write_text("not a number\n")
+    _disk(tmp_path, "loop0", 64)
+    (tmp_path / "proc" / "mounts").write_text(
+        "/dev/sda1 /run/live/medium iso9660 ro 0 0\n/dev/sdg1 /mnt ext4 rw 0 0\n")
+    root = str(tmp_path)
+    assert hf_disks.candidates(root) == []
+    refused = hf_disks.refused(root)
+    assert {d["name"]: d["why"] for d in refused} == {
+        "sda": "medium", "sdb": "usb", "sdc": "removable", "sdd": "raid_lvm", "sde": "raid_lvm",
+        "sdf": "small", "sdg": "mounted", "sdi": "unreadable"}
+    assert all(d["why"] in hf_disks.WHY for d in refused)
+    assert refused[0] == {"name": "sda", "model": "Example Flash Drive", "size_bytes": 64 * GB * 512, "why": "medium"}
+    # A USB disk that is also the stick, removable and small: never anything but kept out.
+    _disk(tmp_path, "sdj", 4, USB, removable=1)
+    assert hf_disks.candidates(root) == [] and len(hf_disks.refused(root)) == 9
+
+
+def test_the_survey_and_the_candidates_are_one_set_of_rules(tmp_path: Path) -> None:
+    """A disk is offered exactly when the survey has no reason against it."""
+    _disk(tmp_path, "nvme0n1", 250, NVME)
+    _disk(tmp_path, "sda", 1000)
+    _disk(tmp_path, "sdb", 500, USB)
+    _disk(tmp_path, "sdc", 4)
+    root = str(tmp_path)
+    survey = hf_disks.survey(root)
+    assert sorted(d["name"] for d in survey if not d["why"]) == sorted(_names(tmp_path)) == ["nvme0n1", "sda"]
+    assert [d["name"] for d in hf_disks.refused(root)] == ["sdb", "sdc"]
+    # What a candidate looks like has not changed (hf-install.sh and the screens read it).
+    assert set(hf_disks.candidates(root)[0]) == {
+        "name", "path", "model", "bus", "size_bytes", "size_gb", "partitions", "preferred"}
+
+
 # --- Wi-Fi -------------------------------------------------------------------------
 
 def _helper():
@@ -252,6 +296,19 @@ def test_state_is_the_screens_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     assert wifi["connecting"] is None and wifi["connected"] is None and wifi["error"] is None
     assert state["install"]["steps"] == ["erase", "copy", "settings", "finish"]
     assert state["done"] == {"restart_in": None} and "failure" not in state
+    # A disk to offer: the list of disks kept out is not sent.
+    assert "disks_seen" not in state
+
+    # No disk to offer: what the computer does show, each with why (never its path).
+    monkeypatch.setattr(hf_disks, "candidates", lambda root="": [])
+    monkeypatch.setattr(hf_disks, "refused", lambda root="": [
+        {"name": "sdb", "model": "Example Flash Drive", "size_bytes": 30943995904, "why": "medium"}])
+    none = app.state()
+    assert none["disks"] == [] and none["disks_seen"] == [
+        {"name": "Example Flash Drive", "size_bytes": 30943995904, "why": "medium"}]
+    monkeypatch.setattr(hf_disks, "refused", lambda root="": [])
+    assert app.state()["disks_seen"] == []
+    monkeypatch.setattr(hf_disks, "candidates", lambda root="": [disk])
 
     app.net.wifi = {"state": "failed", "ssid": "Example Home", "error": "wrong_password"}
     assert app.state()["network"]["wifi"]["error"] == {"ssid": "Example Home", "reason": "wrong_password"}

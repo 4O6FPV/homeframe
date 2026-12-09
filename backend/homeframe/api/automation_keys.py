@@ -1,7 +1,8 @@
 """The admin's API keys for the automation API, webhooks and AI assistants
 (Settings → API and assistants; docs/AUTOMATION-API.md, "Keys and scopes").
 
-    GET    /api/automation/keys                 the keys, the scopes, whether MCP is on
+    GET    /api/automation/keys                 the keys, the connected assistants, the
+                                                scopes, whether MCP is on
     POST   /api/automation/keys                 make one: {name, scopes, webhook, signed}
     PATCH  /api/automation/keys/{id}            rename it, change its scopes
     POST   /api/automation/keys/{id}/webhook    a new webhook URL (and secret): {signed}
@@ -75,8 +76,12 @@ def _webhook(ctx: AppContext, token: ApiToken, signed: bool) -> tuple[ApiToken, 
 def list_keys(
     request: Request, ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
 ) -> dict[str, Any]:
+    from homeframe.api.oauth import assistants
+
     return {
         "keys": [token.public() for token in ctx.api_tokens.list_of(AUTOMATION_SCOPE)],
+        # Assistants that signed in with OAuth (api/oauth.py): no key was pasted.
+        "assistants": assistants(ctx),
         "scopes": scopes.catalog(),
         "mcp": {"enabled": mcp_enabled(request, ctx), "path": MCP_PATH, "feature": MCP_FEATURE},
     }

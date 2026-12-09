@@ -50,6 +50,9 @@ anything else on the computer could reach the port.
   "disks": [
     { "id": "disk-a", "name": "Example SSD", "size_bytes": 256060514304, "holds": ["windows", "files"] }
   ],
+  "disks_seen": [
+    { "name": "Example Flash Drive", "size_bytes": 30943995904, "why": "medium" }
+  ],
   "install": { "steps": ["erase", "copy", "settings", "finish"], "step": "copy", "percent": 42 },
   "done": { "restart_in": 10 },
   "failure": { "step": "copy", "disk_changed": true, "log": ["copy: write error on the disk"] }
@@ -69,6 +72,7 @@ anything else on the computer could reach the port.
 | `disks` | Only disks Homeframe may be installed on: not the USB stick it started from, nothing too small. None: "No disk to install on". One: asked about. Several: a choice. |
 | `disks[].name` | What the maker calls it (the model), as a person would recognize it. |
 | `disks[].holds` | What is on it, any of `windows`, `macos`, `linux`, `files`, `empty`, `unknown`. The erase screen lists what is lost from this. Leave it out and the page says "May have files on it". |
+| `disks_seen` | Only looked at when `disks` is empty: the disks the computer does show, each with `why` it is not offered: `usb`, `medium` (the stick it started from), `mounted`, `removable`, `raid_lvm`, `unreadable` (its size) or `small`; any other word reads "Cannot be used". The "No disk to install on" screen lists them (the first eight). Leave it out or empty and the screen says the computer shows no disk at all, and where to look. |
 | `install.steps` | The named steps in order. `erase`, `copy`, `settings` and `finish` have words; any other id reads "Working". |
 | `install.step` | The step under way. Those before it get a check mark. |
 | `install.percent` | 0 to 100 for the whole install, measured, not guessed from time. |
@@ -94,7 +98,7 @@ state held still:
 `welcome`, `network-cable`, `wifi-list`, `wifi-scanning`, `wifi-empty`,
 `wifi-failed`, `wifi-password`, `wifi-password-shown`, `wifi-wrong-password`,
 `wifi-hidden`, `wifi-hidden-password`, `wifi-connecting`, `wifi-connected`,
-`no-network`, `disk-one`, `disk-many`, `disk-none`, `confirm-erase`,
+`no-network`, `disk-one`, `disk-many`, `disk-none`, `disk-none-empty`, `confirm-erase`,
 `confirm-erase-agreed`, `installing`, `installing-start`, `done`,
 `done-waiting`, `failed`, `failed-early`, `lost-contact`.
 

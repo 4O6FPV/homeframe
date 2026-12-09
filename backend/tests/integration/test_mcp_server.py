@@ -103,7 +103,10 @@ def test_it_needs_an_automation_key(admin_client) -> None:
     with without_session(admin_client):
         assert rpc(admin_client, "hfm_wrong", INIT).status_code == 401
         refused = rpc(admin_client, ha, INIT)
-        assert refused.status_code == 401 and refused.headers["www-authenticate"] == "Bearer"
+        assert refused.status_code == 401
+        # The challenge says where a client can sign in instead (api/oauth.py).
+        challenge = refused.headers["www-authenticate"]
+        assert challenge.startswith('Bearer error="invalid_token", resource_metadata="http://')
 
 
 def test_a_browser_page_elsewhere_is_refused(admin_client) -> None:

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Connect an assistant · Homeframe</title>
+<link rel="icon" href="/pages/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/pages/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="/pages/apple-touch-icon.png">
+<link rel="stylesheet" href="/pages/font.css">
+<link rel="stylesheet" href="/pages/auth.css">
+<link rel="stylesheet" href="/pages/oauth.css">
+</head>
+<body>
+<!-- No script on this page, on purpose: its policy allows none, so nothing
+     but a person's click can send this form (api/oauth.py). -->
+<form method="post" action="__ACTION__" class="consent">
+  <h1>Homeframe<small>connect</small></h1>
+  <p class="sub"><strong>__CLIENT__</strong> wants to connect to your home as an AI assistant.</p>
+  <dl class="facts">
+    <dt>The client</dt><dd>__CLIENT__<br><span class="quiet">__PUBLISHED__</span></dd>
+    <dt>Sends you back to</dt><dd><strong>__REDIRECT_HOST__</strong></dd>
+    <dt>Approved by</dt><dd>__USER__ (admin)</dd>
+  </dl>
+  __WARNINGS__
+  <label>Its name in Homeframe
+    <input name="name" value="__NAME__" maxlength="64" required autocomplete="off">
+  </label>
+  <fieldset>
+    <legend>What it may do</legend>
+    __SCOPES__
+  </fieldset>
+  <p class="hint">Locks, garage doors and alarms are never reachable, whatever is ticked.
+  The assistant acts under the name above, never as you, and everything it changes is in
+  Activity. Disconnect it any time under Settings → API and assistants.</p>
+  <input type="hidden" name="request" value="__REQUEST__">
+  <button type="submit" name="decision" value="approve">Connect</button>
+  <button type="submit" name="decision" value="deny" class="second" formnovalidate>Cancel</button>
+</form>
+</body>
+</html>

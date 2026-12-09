@@ -377,7 +377,7 @@ def test_first_motion_in_a_bedroom_with_no_screen_wakes_the_next_room_that_stirs
 
 def test_motion_later_than_ten_minutes_is_not_theirs(monkeypatch) -> None:
     clock = {"now": at(6, 10), "t": 1000.0}
-    states = {"binary_sensor.kids_motion": {"state": "on"},
+    states = {"binary_sensor.kids_motion": {"state": "off"},
               "binary_sensor.hall_motion": {"state": "off"}}
     moment, ctx, _calls, _stored = morning_with(
         monkeypatch, settings=moment_settings.MomentSettings(), states=states,
@@ -389,12 +389,75 @@ def test_motion_later_than_ten_minutes_is_not_theirs(monkeypatch) -> None:
 
     async def run() -> None:
         await moment.tick()
+        states["binary_sensor.kids_motion"] = {"state": "on"}
+        await moment.tick()
         clock["t"] += 700
         states["binary_sensor.hall_motion"] = {"state": "on"}
         await moment.tick()
 
     asyncio.run(run())
     assert ctx.screens.forced == []
+
+
+def test_a_presence_sensor_on_all_night_is_nobody_getting_up(monkeypatch) -> None:
+    clock = {"now": at(5, 0), "t": 1000.0}
+    states = {"binary_sensor.kids_presence": {"state": "on"},  # the sleeper, all night
+              "binary_sensor.hall_motion": {"state": "off"}}
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states=states,
+        rooms=["kids_bedroom", "hall"], placements={}, clock=clock,
+        panels=(("kids-tab", "kids_bedroom"), ("hall-tab", "hall")),
+        more=[entity("binary_sensor.kids_presence", "kids_bedroom", "presence"),
+              entity("binary_sensor.hall_motion", "hall", "motion")])
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"kids_bedroom": None})
+
+    async def run() -> None:
+        await moment.tick()
+        await moment.tick()
+        # Still there at 5 AM is not first motion: the screen stays dark.
+        assert ctx.screens.forced == [] and "woke" not in stored
+        clock["now"] = at(7, 5)
+        states["binary_sensor.kids_presence"] = {"state": "off"}
+        await moment.tick()
+        assert ctx.screens.forced == []
+        states["binary_sensor.kids_presence"] = {"state": "on"}  # motion that starts
+        await moment.tick()
+
+    asyncio.run(run())
+    assert ctx.screens.forced == [("kids-tab", "awake")]
+    assert stored["woke"] == {"kids_bedroom": [425]}
+
+
+def test_a_rooms_own_sensor_counts_whatever_area_it_is_in(monkeypatch) -> None:
+    clock = {"now": at(6, 10), "t": 1000.0}
+    states = {"binary_sensor.radar_3": {"state": "off"},
+              "binary_sensor.hall_motion": {"state": "off"}}
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states=states,
+        rooms=["kids_bedroom", "hall"], placements={}, clock=clock,
+        panels=(("hall-tab", "hall"),),
+        more=[entity("binary_sensor.radar_3", "", "occupancy"),  # in no area
+              entity("binary_sensor.hall_motion", "hall", "motion")])
+    monkeypatch.setattr(moment, "bedrooms", lambda: {"kids_bedroom": None})
+    sources = {"kids_bedroom": ["binary_sensor.radar_3", "sensor.kids_people", "camera.kids"]}
+    ctx.panels.get_room = lambda room: SimpleNamespace(
+        id=room, occupancy_sources=sources.get(room, []))
+    # Only what says on or off: a count or a camera is not read as motion.
+    assert house.room_motion(ctx, "kids_bedroom") == ["binary_sensor.radar_3"]
+    assert house.room_motion(ctx, "hall") == ["binary_sensor.hall_motion"]
+
+    async def run() -> None:
+        await moment.tick()
+        states["binary_sensor.radar_3"] = {"state": "on"}
+        await moment.tick()
+        assert stored["woke"] == {"kids_bedroom": [370]}
+        states["binary_sensor.hall_motion"] = {"state": "on"}
+        clock["t"] += 20
+        await moment.tick()
+
+    asyncio.run(run())
+    # No screen in the bedroom: the day wakes on the hall's.
+    assert ctx.screens.forced == [("hall-tab", "awake")]
 
 
 # --- morning: the lights go back off (#155) ------------------------------------------------------

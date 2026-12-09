@@ -22,7 +22,7 @@ import { confirmDialog } from '../ui/confirm';
 import { Revealed, type Secret } from './Revealed';
 
 /** "2026-08-19T14:02:11+00:00" → "Aug 19, 2:02 PM" in the viewer's own clock. */
-function when(iso: string | null): string {
+export function when(iso: string | null): string {
   if (!iso) return t('admin.automation.never');
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

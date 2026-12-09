@@ -21,8 +21,21 @@ export interface AutomationScope {
   default: boolean;
 }
 
+/** An assistant that signed in with OAuth (backend api/oauth.py): no key was pasted. */
+export interface ConnectedAssistant {
+  id: string;
+  name: string;
+  /** What the client calls itself, when the admin named it otherwise. */
+  client_name: string;
+  scopes: string[];
+  created_at: string;
+  last_used_at: string | null;
+  approved_by: string | null;
+}
+
 export interface AutomationKeys {
   keys: AutomationKey[];
+  assistants?: ConnectedAssistant[];
   scopes: AutomationScope[];
   mcp: { enabled: boolean; path: string; feature: string };
 }
@@ -46,4 +59,6 @@ export const automationKeysApi = {
     request<AutomationKey>('DELETE', `/api/automation/keys/${encodeURIComponent(id)}/webhook`),
   revokeAutomationKey: (id: string) =>
     request<{ ok: boolean }>('DELETE', `/api/automation/keys/${encodeURIComponent(id)}`),
+  disconnectAssistant: (id: string) =>
+    request<{ ok: boolean }>('DELETE', `/api/automation/assistants/${encodeURIComponent(id)}`),
 };

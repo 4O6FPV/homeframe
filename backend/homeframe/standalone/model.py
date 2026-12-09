@@ -232,6 +232,11 @@ class WeatherSource(BaseModel):
     #: Open-Meteo unless the household chose another (its key, if it needs
     #: one, is a secret in the store).
     provider: WeatherProviderId = "open_meteo"
+    #: Official alerts for the place (standalone/weather_alerts.py): read and
+    #: shown only with the National Weather Service chosen.
+    alerts: bool = True
+    #: Severe and Extreme alerts are also raised on the attention card.
+    alerts_announce: bool = False
 
     @field_validator("refresh_minutes")
     @classmethod

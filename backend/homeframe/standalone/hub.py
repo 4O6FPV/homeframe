@@ -52,7 +52,15 @@ from homeframe.core.logging import get_logger
 from homeframe.ha.errors import HACommandError
 from homeframe.ha.local import NOT_LOCAL, is_local
 from homeframe.models.appearance import Appearance
-from homeframe.standalone import accounts, caldav, ics, tasks, weather, weather_providers
+from homeframe.standalone import (
+    accounts,
+    caldav,
+    ics,
+    tasks,
+    weather,
+    weather_alerts,
+    weather_providers,
+)
 from homeframe.standalone.model import (
     PREFIX,
     WEATHER_ENTITY,
@@ -187,6 +195,8 @@ class LocalSources:
         self.provider_error_code = ""
         #: Which service the forecast now showing came from.
         self.weather_from = ""
+        #: The official alerts for the place (standalone/weather_alerts.py).
+        self.alerts = weather_alerts.Feed()
         # The accounts' access tokens (memory only) and the sign-ins under way.
         self._transport = transport
         self.tokens = accounts.AccessTokens()
@@ -863,14 +873,47 @@ class LocalSources:
             self.weather_error = str(exc)
             log.info("weather_failed", code=exc.code)
             return self._weather
+        self._put_weather(place)
+        return self._weather
+
+    def _put_weather(self, place: WeatherSource) -> None:
+        if self._weather is None:
+            return
         attributes = dict(self._weather["state"]["attributes"])
         # Left to the language (#95): a screen in another language converts.
         attributes["units_follow_language"] = self.units_follow_language(place)
         attributes["rain_soon"] = self._weather.get("rain_soon")
         attributes["notices"] = self._weather.get("notices")
+        # Official alerts in effect, most severe first; left out when there is none.
+        attributes.pop("alerts", None)
+        alerts = self.alerts.wire()
+        if alerts:
+            attributes["alerts"] = alerts
         self._weather["state"]["attributes"] = attributes
         self._put(WEATHER_ENTITY, self._weather["state"]["state"], attributes)
-        return self._weather
+
+    async def refresh_alerts(self) -> list[dict[str, Any]]:
+        """The official alerts for the place (standalone/weather_alerts.py): read
+        only with the National Weather Service chosen, alerts wanted, and a
+        place it has answered for; else none, and nothing is asked."""
+        place = self.config().weather
+        nws = self._providers.get("nws")
+        wanted = (
+            place is not None
+            and place.provider == "nws"
+            and place.alerts
+            and bool(getattr(nws, "covers", lambda *_: False)(place.latitude, place.longitude))
+        )
+        before = self.alerts.wire()
+        if wanted:
+            await self.alerts.refresh(
+                place.latitude, place.longitude, now=self._now(), transport=self._transport
+            )
+        else:
+            self.alerts.clear()
+        if place is not None and self.alerts.wire() != before:
+            self._put_weather(place)
+        return self.alerts.items
 
     def provider(self, provider_id: str) -> weather_providers.Provider | None:
         if provider_id not in self._providers:
@@ -929,6 +972,7 @@ class LocalSources:
         self._weather = None
         self._weather_at = 0.0
         self._weather_tried = 0.0
+        self.alerts.clear()
 
     # --- lists ------------------------------------------------------------
 
@@ -1060,6 +1104,7 @@ class LocalSources:
         config = self.config()
         if config.weather is not None:
             await self.refresh_weather()
+        await self.refresh_alerts()
         for source in config.calendars:
             feed = self._feeds.get(source.id)
             if feed is None or not feed.fresh(source.refresh_minutes * 60, self._now()):

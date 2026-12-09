@@ -151,6 +151,9 @@ h1:focus-visible { outline: none; }
 }
 .disk--choice:last-child { border-bottom: 0; }
 .disk--choice:active { background: var(--field); }
+.list--seen { list-style: none; margin: 0; padding: 0; min-height: 3.5rem; }
+.disk--seen { padding: .625rem 1rem; border-bottom: 1px solid var(--line); }
+.disk--seen:last-child { border-bottom: 0; }
 .disk__icon { width: 2rem; height: 2rem; color: var(--dim); }
 .disk__facts { min-width: 0; display: flex; flex-direction: column; }
 .disk__name { font-weight: 650; font-size: 1.0625rem; overflow-wrap: anywhere; }

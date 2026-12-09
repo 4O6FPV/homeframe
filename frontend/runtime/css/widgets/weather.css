@@ -280,3 +280,40 @@
 }
 
 
+
+/* --- official alerts (core/weather-alerts.js, #62) -------------------------
+ *
+ * Calm: a line in the card's own ink with a hairline around it, never a fill
+ * of warning color (the attention card is where the screen raises its voice).
+ * The full text in a sheet keeps the service's line breaks and wraps. */
+.hd-weather__official { flex: none; min-width: 0; }
+.hd-weather__official:empty { display: none; }
+.hd-wxalert {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  min-width: 0;
+  padding: .3em .6em;
+  border: 1px solid var(--hd-border, currentColor);
+  border-radius: calc(var(--hd-radius, 12px) / 2);
+  font-size: max(.9em, var(--hd-text-floor, 11px));
+}
+.hd-wxalert > span {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; overflow-wrap: anywhere; min-width: 0;
+}
+.hd-wxalert svg { flex: none; width: 1.1em; height: 1.1em; }
+.hd-wxalert__list { display: grid; gap: 1.2em; min-width: 0; }
+.hd-wxalert__full {
+  display: grid;
+  gap: .45em;
+  min-width: 0;
+  padding-inline-start: .8em;
+  border-inline-start: 3px solid var(--hd-border, currentColor);
+}
+.hd-wxalert__full.is-severe, .hd-wxalert__full.is-extreme { border-inline-start-color: currentColor; }
+.hd-wxalert__full :is(h3, h4, p) { margin: 0; overflow-wrap: anywhere; }
+.hd-wxalert__full h3 { font-size: 1.05em; font-weight: 600; }
+.hd-wxalert__full h4 { font-size: 1em; font-weight: 600; }
+.hd-wxalert__full p { white-space: pre-line; }
+.hd-wxalert__meta { opacity: .72; }

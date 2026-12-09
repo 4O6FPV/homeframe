@@ -133,7 +133,9 @@ export type {
   CheckId, CheckResult, DeviceHealthFleet, Diagnosis, HealthCheck, HealthError, HealthRestarts, HealthSoftware,
   HealthSource, HealthVitals, RestartHow, ScreenHealth,
 } from './api/health';
-export type { AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope } from './api/automationKeys';
+export type {
+  AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope, ConnectedAssistant,
+} from './api/automationKeys';
 export type {
   Assignment, DoorThing, Grant, GrantCapability, Hours, IntercomLevel, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,
   NewGrant, PermissionPerson, PermissionScreen, PermissionsConfig, PermissionsView, ProfileId,

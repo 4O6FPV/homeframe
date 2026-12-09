@@ -245,7 +245,42 @@ function WeatherService({ weather, onChange }: { weather: LocalWeather; onChange
         <HelpLink article="weather-providers">{t('admin.solo.weather.provider.help')}</HelpLink>
       </div>
       <StatusLine status={status} />
+      {current === 'nws' ? <WeatherAlerts weather={weather} onChange={onChange} /> : null}
     </>
+  );
+}
+
+/** Official alerts, with the National Weather Service chosen (#62): shown on the
+ *  weather tile unless turned off; the attention card only when asked for. */
+function WeatherAlerts({ weather, onChange }: { weather: LocalWeather; onChange: (next: StandaloneState) => void }) {
+  const { status, run } = useAction();
+  const shown = weather.alerts !== false;
+  const save = (alerts: boolean, announce: boolean) => run(t('admin.solo.saving'), async () => {
+    onChange(await api.setWeatherAlerts(alerts, announce));
+    return t('admin.solo.saved');
+  });
+  return (
+    <Field as="div" label={t('admin.solo.weather.alerts.label')} hint={t('admin.solo.weather.alerts.hint')}>
+      <Check
+        label={t('admin.solo.weather.alerts.show')}
+        checked={shown}
+        onChange={(event) => void save(event.target.checked, Boolean(weather.alerts_announce))}
+      />
+      {shown ? (
+        <>
+          <Check
+            label={t('admin.solo.weather.alerts.announce')}
+            checked={Boolean(weather.alerts_announce)}
+            onChange={(event) => void save(true, event.target.checked)}
+          />
+          <p className="m-0">{t('admin.solo.weather.alerts.announceHint')}</p>
+          {weather.alerts_error
+            ? <Note tone="alert">{t('admin.solo.weather.alerts.failing', { reason: weather.alerts_error })}</Note>
+            : <p className="m-0">{t('admin.solo.weather.alerts.now', { count: weather.alerts_now ?? 0 })}</p>}
+        </>
+      ) : null}
+      <StatusLine status={status} />
+    </Field>
   );
 }
 

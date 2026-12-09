@@ -4,6 +4,7 @@
  * the quiet row of the lock pill, the faces and the house menu's button.
  */
 
+import { alertLine, alertsOf } from '../core/weather-alerts.js';
 import { previewPins } from '../runtime/preview-pins.js';
 import { settleRepaint } from '../core/motion.js';
 import { el, setText } from '../core/dom.js';
@@ -102,6 +103,9 @@ export function installGlance(w) {
       // the day; the desk's 7" keeps one line of each.
       for (const next of nextEventLines(w.events, new Date(), w.roomy() ? 2 : 1)) out.push(['calendar', next]);
     }
+    // An official weather alert (core/weather-alerts.js), under the weather.
+    const alerts = alertsOf(states?.[weatherId]);
+    if (alerts.length) out.splice(out.findIndex(([icon]) => icon === 'weather') + 1, 0, ['alert', alertLine(alerts)]);
     // The house's next trip, morning and evening: "Vietnam in 4 days".
     const trip = tripLine(w.trip, w.brief);
     if (trip) out.push(['airplane', trip]);

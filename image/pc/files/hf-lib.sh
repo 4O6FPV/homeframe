@@ -91,9 +91,29 @@ hf_wifi_list() {
     sort -t "$(printf '\t')" -k1,1nr -k3 | cut -f2- | head -n 40
 }
 
+# hf_wifi_kind BSSID [KEY-MGMT]: stdin, wpa_cli scan_results -> stdout, psk
+# or sae: what a network joined with a password is kept as. The same rule as
+# hf_wifi_list, asked of the access point that was joined: one that takes
+# WPA2 (alone or beside WPA3) is psk, one that takes only WPA3 is sae. Not
+# in the results: by the key management the join ended on (KEY-MGMT, from
+# wpa_cli status).
+hf_wifi_kind() {
+  HF_B="$1" HF_K="${2:-}" LC_ALL=C awk -F '\t' '
+    BEGIN { want = tolower(ENVIRON["HF_B"]); kind = "" }
+    want != "" && tolower($1) == want {
+      if ($4 ~ /PSK/) kind = "psk"; else if ($4 ~ /SAE/) kind = "sae"
+    }
+    END {
+      if (kind == "") kind = (ENVIRON["HF_K"] ~ /SAE/) ? "sae" : "psk"
+      print kind
+    }'
+}
+
 # hf_wpa_conf CTRL-DIR [ESCAPED-NAME SECURITY]: stdout, a wpa_supplicant
 # config: only the control socket, or also the one network, with $HF_SECRET
-# as its password (64 hex digits: the key itself).
+# as its password (64 hex digits: the key itself). SECURITY any: a network
+# with a password whose kind is not known yet (a hidden one, which no scan
+# lists): WPA2 or WPA3, whichever the access point takes.
 hf_wpa_conf() {
   echo "ctrl_interface=$1"
   echo "update_config=0"
@@ -107,6 +127,18 @@ hf_wpa_conf() {
       echo "  key_mgmt=SAE"
       echo "  ieee80211w=2"
       printf '  sae_password="%s"\n' "$HF_SECRET" ;;
+    any)
+      if printf '%s' "$HF_SECRET" | grep -Eq '^[0-9A-Fa-f]{64}$'; then
+        # The key itself only fits WPA2: WPA3 needs the password as typed.
+        echo "  key_mgmt=WPA-PSK"
+        printf '  psk=%s\n' "$HF_SECRET"
+      else
+        echo "  key_mgmt=WPA-PSK SAE"
+        # Protected frames where the access point has them (WPA3 needs them).
+        echo "  ieee80211w=1"
+        printf '  psk="%s"\n' "$HF_SECRET"
+        printf '  sae_password="%s"\n' "$HF_SECRET"
+      fi ;;
     *)
       echo "  key_mgmt=WPA-PSK"
       if printf '%s' "$HF_SECRET" | grep -Eq '^[0-9A-Fa-f]{64}$'; then

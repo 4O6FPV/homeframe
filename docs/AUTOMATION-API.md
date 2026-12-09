@@ -71,6 +71,81 @@ is never switched on by an upgrade or by the setup guide, only by a person in
 Features. While it is off, `/api/mcp` answers 403 and says where to switch it
 on.
 
+### Signing in with OAuth
+
+An assistant does not need a pasted key: an MCP client that follows MCP's
+authorization (revision 2026-07-28: OAuth 2.1 with PKCE) signs in by itself.
+Homeframe is the protected resource (the MCP server) and its own
+authorization server. The code is `backend/homeframe/automation/oauth.py`
+(the rules), `api/oauth.py` (the endpoints and the consent page) and
+`storage/oauth_grants.py` (what is kept).
+
+- **Finding it.** `/api/mcp` without a valid credential answers 401 with
+  `WWW-Authenticate: Bearer resource_metadata="…", scope="read screens lists"`.
+  The metadata (RFC 9728) names this server as the authorization server, whose
+  own metadata (RFC 8414) names the endpoints.
+- **Who the client is.** Client ID Metadata Documents, the revision's
+  preferred way: the client's id is an https URL where it publishes its name
+  and redirect addresses. Homeframe fetches it only for a signed-in admin,
+  only over https, only from public addresses (the name is resolved once and
+  the request sent to the checked address), at most 32 KiB in 5 seconds, never
+  following a redirect, and keeps it for an hour (or what its `Cache-Control`
+  says, between a minute and a day). Dynamic Client Registration (RFC 7591,
+  deprecated by the revision) is kept for clients that predate the documents:
+  it is rate-limited per address and stores nothing, because the client id it
+  answers is the registration itself, signed by this server. Such an id does
+  not expire: registering is open to anybody, so an expiry would stop nobody
+  and would break an honest client that kept its id; what a client may do is
+  decided by a person at consent, every time.
+- **Consent.** The authorization endpoint needs the admin's ordinary signed-in
+  session (password, single sign-on or a sign-in proxy, whatever the house
+  uses); anybody else is sent to sign in first, and a signed-in non-admin is
+  refused. The page names the client, where it was published, the host the
+  browser is sent back to, the admin approving, and the scopes, in the words
+  the key form uses. What a new key gets is ticked; TVs, media requests, board
+  proposals and Delete are there but unticked, whatever the client asked for.
+  The admin can rename the assistant. The page has no script, may not be
+  framed, and its form carries a one-time value made for that admin and that
+  request. Before consent the browser is never sent to the client: a
+  malformed request (no PKCE, another response type, another resource) is
+  said on a Homeframe page, so a registered address cannot be used as a
+  redirector. The browser leaves for the client only by Connect or Cancel.
+  A request made before signing in is parked for ten minutes under a cookie,
+  not in the address.
+- **Limits.** Per address: 20 registrations in ten minutes, 30 authorization
+  requests a minute from somebody not signed in (and 8 parked requests, an
+  address only ever pushing out its own), 20 refused token requests a minute.
+  None of them refuses a signed-in admin's consent page, a valid code or a
+  valid refresh token. Behind a reverse proxy, name it under *Reverse proxy
+  address*, or every visitor is one address. Host names in a client id or a
+  redirect address are ASCII only (`xn--` for an international name).
+- **Tokens.** Authorization code with PKCE S256 only: no implicit flow, no
+  password grant, no client secrets. A code lives 60 seconds and works once;
+  a second use ends the grant the first one made. An access token (`hfo_…`)
+  lives an hour. A refresh token (`hfr_…`) is replaced every time it is used
+  and lapses after 90 unused days; a used one presented again ends the grant
+  and Activity says so. Only SHA-256 digests are stored, as for keys. A token
+  is bound to the client, to the exact redirect address, and to the MCP
+  server's address it was issued at (RFC 8707): it is refused at any other
+  address and by the HTTP API and webhooks.
+- **Redirect addresses.** https, or http on `localhost`, `127.0.0.1` or
+  `[::1]` (a native app's own listener), registered beforehand and compared
+  exactly; a loopback address may use any port. Nothing is ever sent to an
+  address that did not match.
+- **Who it acts as.** Its own entry, like a key: the scopes the admin ticked,
+  the same limits, and the audit trail under its name. It never holds the
+  approving admin's rights. It is ended, for good, when that account is
+  deleted or stops being an admin (making the person an admin again brings
+  nothing back) and when it is disconnected under Settings → API and
+  assistants; it does not work while AI assistants are switched off. Like an
+  API key, it is not ended by the approver changing their password or
+  signing out everywhere.
+- **This server's address.** The issuer and every address in the metadata come
+  from *Names this server answers to*, not from a Host header: a public name is
+  used only when it is on that list, and always as https; a LAN address or a
+  local name is used as the request reached it. All of it answers 404 while
+  AI assistants are off.
+
 ### Board changes are proposals
 
 A key never changes a board. With the `boards` scope (not ticked for a new
@@ -149,9 +224,11 @@ Sensible defaults the build follows; each can be revisited.
   a board's tiles (above). The board's other settings (its theme, its idle
   screen, "only show when" rules, a phone's or TV's own arrangement, its
   scenes) stay in the admin.
-- **OAuth for MCP.** Assistants sign in with an API key in a header, which the
-  common desktop and command-line clients support. The MCP authorization
-  flow (OAuth) is a follow-up.
+- **More of OAuth.** No token revocation endpoint for clients (an admin
+  disconnects an assistant), no step-up scope challenge (the admin ticks the
+  scopes on the consent page), no private-use redirect schemes (`myapp://`),
+  and no browser-only MCP clients on another origin (the MCP server refuses a
+  foreign `Origin`).
 
 ## Reference
 
@@ -322,13 +399,32 @@ is refused (401).
 
 ### MCP
 
-Turn on Features → AI assistants, make a key, and give the assistant the
-server `$HF/api/mcp` with the header `Authorization: Bearer <key>`. For
-example, in Claude Code:
+Turn on Features → AI assistants and give the assistant the server
+`$HF/api/mcp`. A client that supports MCP's authorization signs in by itself
+(above): it opens Homeframe in a browser, an admin approves, and it appears
+under Settings → API and assistants. For example, in Claude Code:
+
+```bash
+claude mcp add --transport http homeframe $HF/api/mcp
+```
+
+Or make a key and send it as a header:
 
 ```bash
 claude mcp add --transport http homeframe $HF/api/mcp --header "Authorization: Bearer $KEY"
 ```
+
+The OAuth endpoints, for a client's author:
+
+| | |
+| --- | --- |
+| `GET /.well-known/oauth-protected-resource` (also with `/api/mcp` appended) | The resource (`$HF/api/mcp`) and its authorization server (RFC 9728) |
+| `GET /.well-known/oauth-authorization-server` | The endpoints below, `S256`, `client_id_metadata_document_supported` (RFC 8414) |
+| `POST /api/oauth/register` | Dynamic registration: `{"client_name", "redirect_uris"}` → `client_id` (RFC 7591) |
+| `GET /api/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, `code_challenge`, `code_challenge_method=S256`, `state`, `scope`, `resource` |
+| `POST /api/oauth/token` | `grant_type=authorization_code` (`code`, `client_id`, `code_verifier`, `redirect_uri`, `resource`) or `refresh_token` (`refresh_token`, `client_id`) |
+
+The answer to the browser carries `code`, `state` and `iss` (RFC 9207).
 
 The protocol versions spoken are 2025-11-25, 2025-06-18 and 2025-03-26.
 Tools: every action above that the key's scopes allow (except `display`, whose

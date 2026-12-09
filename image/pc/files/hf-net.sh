@@ -4,7 +4,7 @@
 #
 # - A network cable with a link: nothing is asked; netcfg does the rest.
 # - No link, a Wi-Fi card: the networks found are listed (with a way to type
-#   a hidden one's name), the password is asked (not for an open network),
+#   a hidden one's name: WPA2 or WPA3), the password is asked (not for an open network),
 #   and the PC joins and gets its address here. A wrong password, a network
 #   out of reach or no address each say so and lead back. netcfg is then
 #   told the network is done (netcfg/enable=false: it only sets the name).
@@ -155,7 +155,7 @@ wifi_pick() {
       db_set homeframe/wifi_name ""
       ask homeframe/wifi_name
       [ -n "$RET" ] || return 1
-      ssid=$(printf '%s' "$RET" | hf_ssid_escape); sec=psk; hidden=1 ;;
+      ssid=$(printf '%s' "$RET" | hf_ssid_escape); sec=any; hidden=1 ;;
     n[0-9]*)
       line=$(sed -n "${RET#n}p" "$LIST")
       [ -n "$line" ] || return 1
@@ -182,12 +182,15 @@ wifi_password() {
       [ "$hidden" = 1 ] || return 1
       sec=open; return 0
     fi
-    hf_wifi_pass_ok && { [ "$hidden" = 1 ] && sec=psk; return 0; }
+    hf_wifi_pass_ok && { [ "$hidden" = 1 ] && sec=any; return 0; }
     ask homeframe/wifi_badpass
   done
 }
 
 # wifi_join: 0 joined; 1 not (out of reach, wrong name); 2 password refused.
+# A hidden network with a password (sec=any: no scan said which kind it is)
+# is joined as WPA2 or WPA3, whichever its access point takes; once joined,
+# sec is what hf-finish.sh keeps it as (psk, or sae for a WPA3-only one).
 wifi_join() {
   [ -f "$DHCP_PIDF" ] && kill "$(cat "$DHCP_PIDF")" 2>/dev/null
   rm -f "$DHCP_PIDF"
@@ -203,6 +206,12 @@ wifi_join() {
     [ "$sec" != open ] && wcli list_networks | grep -q 'TEMP-DISABLED' && { r=2; break; }
   done
   db_progress STOP
+  if [ "$r" = 0 ] && [ "$sec" = any ]; then
+    st=$(wcli status)
+    sec=$(wcli scan_results | hf_wifi_kind "$(echo "$st" | sed -n 's/^bssid=//p')" \
+      "$(echo "$st" | sed -n 's/^key_mgmt=//p')")
+    log "the hidden network is kept as $sec"
+  fi
   return "$r"
 }
 

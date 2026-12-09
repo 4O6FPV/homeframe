@@ -23,6 +23,7 @@ vi.mock('../../api', () => {
       newAutomationWebhook: vi.fn(),
       removeAutomationWebhook: vi.fn(),
       revokeAutomationKey: vi.fn(),
+      disconnectAssistant: vi.fn(),
     },
   };
 });
@@ -31,7 +32,7 @@ import { api } from '../../api';
 import { ApiAndAssistants } from './ApiAndAssistants';
 
 type Name = 'listAutomationKeys' | 'createAutomationKey' | 'changeAutomationKey' | 'newAutomationWebhook'
-  | 'removeAutomationWebhook' | 'revokeAutomationKey';
+  | 'removeAutomationWebhook' | 'revokeAutomationKey' | 'disconnectAssistant';
 const mocked = api as unknown as Record<Name, ReturnType<typeof vi.fn>>;
 
 const SCOPES = [
@@ -46,8 +47,12 @@ const KEY = {
   created_at: '2026-10-01T10:00:00+00:00', created_by: 'admin', last_used_at: null,
   webhook: false, webhook_signed: false,
 };
-const listing = (keys: unknown[], enabled = false) => ({
-  keys, scopes: SCOPES, mcp: { enabled, path: '/api/mcp', feature: 'ai_assistants' },
+const ASSISTANT = {
+  id: 'fed654cba321', name: 'Desk assistant', client_name: 'Desk assistant', scopes: ['read', 'lists'],
+  created_at: '2026-10-02T10:00:00+00:00', last_used_at: null, approved_by: 'Admin',
+};
+const listing = (keys: unknown[], enabled = false, assistants: unknown[] = []) => ({
+  keys, assistants, scopes: SCOPES, mcp: { enabled, path: '/api/mcp', feature: 'ai_assistants' },
 });
 
 beforeEach(() => {
@@ -132,5 +137,22 @@ describe('ApiAndAssistants', () => {
     render(<ApiAndAssistants />);
     expect(await screen.findByText(`${window.location.origin}/api/mcp`)).toBeTruthy();
     expect(screen.getByText(/never reach locks, garage doors or alarms/)).toBeTruthy();
+  });
+
+  it('lists an assistant that signed in by itself and disconnects it only after the confirm', async () => {
+    mocked.listAutomationKeys.mockResolvedValue(listing([], true, [ASSISTANT]));
+    mocked.disconnectAssistant.mockResolvedValue({ ok: true });
+    render(<ApiAndAssistants />);
+    expect(await screen.findByText('Connected assistants')).toBeTruthy();
+    const row = screen.getByText('Desk assistant').closest('tr') as HTMLElement;
+    expect(within(row).getByText('Read, Lists and notes')).toBeTruthy();
+    expect(within(row).getByText(/Approved by/)).toBeTruthy();
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Desk assistant' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(mocked.disconnectAssistant).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Desk assistant' }));
+    await waitFor(() => expect(mocked.disconnectAssistant).toHaveBeenCalledWith(ASSISTANT.id));
   });
 });

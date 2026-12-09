@@ -56,6 +56,12 @@ is asked for by name three times: the screen's confirmation, the API
 (`"erase": true` with a disk the rules allow at that moment), and
 the script (`hf_disks.py check`) before it wipes anything.
 
+When no disk passes, the "No disk to install on" screen lists every disk the
+computer does show with the rule that keeps it out (`hf_disks.survey`, the
+one place the rules are asked; the state's `disks_seen`). With nothing to
+list, it says the computer shows no disk at all and points at the storage
+mode in the PC's own settings.
+
 ## The screens and the boot look
 
 The setup screens are `image/brand/setup-ui` (copied to

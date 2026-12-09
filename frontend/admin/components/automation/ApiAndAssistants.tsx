@@ -19,7 +19,7 @@ export function ApiAndAssistants() {
   }
   return (
     <>
-      <Assistants state={state} />
+      <Assistants state={state} reload={reload} />
       <ApiKeys state={state} reload={reload} />
     </>
   );

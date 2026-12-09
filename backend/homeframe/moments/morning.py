@@ -5,7 +5,12 @@ With no alarm and no automation:
 - **Your bedroom's screen wakes with your day.** In the morning, a bedroom's
   screens wake when somebody there gets up (the room's sleep guess leaves
   asleep or in bed, or, in a room without one, its first motion), and at the
-  room's usual waking time unless the room is still asleep. The usual time is
+  room's usual waking time unless the room is still asleep. First motion is
+  motion that starts: a sensor seen quiet this morning and then on (`_still`),
+  so a presence sensor that has had the sleeper all night is nobody getting
+  up. Screen or no screen: a bedroom with none still learns its time and
+  sends the day on. A room's sensors are its area's and its own
+  (house.room_motion). The usual time is
   learned: the median of the last two weeks' getting-up times there, once
   there are three. Awake, the screen shows the brief of whoever is there
   (brief/), as every screen does in the morning.
@@ -108,7 +113,7 @@ class Bedroom:
     room: str
     #: The sleep guess now: empty, awake, in_bed, asleep; None without one.
     sleep: str | None = None
-    #: Its motion sensors say somebody moves.
+    #: Its motion started: its sensors were quiet this morning and one is on.
     moving: bool = False
     #: The sleep guess said asleep or in bed this morning (or last night).
     was_down: bool = False
@@ -237,6 +242,8 @@ class MorningMoment:
         self._day: date | None = None
         self._woken: set[str] = set()
         self._down: set[str] = set()
+        # bedrooms with no sleep guess whose motion was seen quiet this morning
+        self._still: set[str] = set()
         self._walks: dict[str, Walk] = {}
         self._risers: dict[str, Riser] = {}
         # bedroom with no screen -> (when somebody got up there, the rooms
@@ -362,6 +369,7 @@ class MorningMoment:
         if self._day != now.date():
             self._day = now.date()
             self._woken.clear()
+            self._still.clear()
             self._walks.clear()
             self._risers.clear()
             self._pending.clear()
@@ -438,8 +446,10 @@ class MorningMoment:
                 self._down.add(room)
             if room in self._woken:
                 continue
-            bedroom = Bedroom(room, state, house.any_on(self._ctx, motion.get(room, [])),
-                              room in self._down)
+            moving = house.any_on(self._ctx, motion.get(room, []))
+            if not moving:
+                self._still.add(room)
+            bedroom = Bedroom(room, state, moving and room in self._still, room in self._down)
             why = wake_now(bedroom, minute=minute, usual_minute=usual(times.get(room, [])))
             if why is None:
                 continue

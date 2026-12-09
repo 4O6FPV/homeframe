@@ -39,7 +39,7 @@ def test_every_collection_on_disk_is_exported_or_excluded_for_a_reason(admin_cli
     for name in backup_more.collection_names(ctx):
         assert (name in backup_more.NAMED or name in backup_more.EXCLUDED
                 or name in export["collections"]), f"{name} is in no backup section"
-    assert set(backup_more.EXCLUDED) == {"users", "api_tokens", "invites"}
+    assert set(backup_more.EXCLUDED) == {"users", "api_tokens", "invites", "oauth_grants"}
     assert "users" not in export["collections"]
 
 

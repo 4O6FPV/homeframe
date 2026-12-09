@@ -10,9 +10,16 @@
 
 In front of the protocol, in this order: the Origin check (the transport's
 DNS-rebinding rule: a browser page elsewhere must not reach a server on the
-home network), the API key (`Authorization: Bearer`, the automation keys), and
-the feature switch: AI assistants are off until somebody turns them on in
-Features, and while off this answers 403 and says so.
+home network), the credential (`Authorization: Bearer`: an automation key
+pasted into the client, or an access token the client got by signing in with
+OAuth, api/oauth.py), and the feature switch: AI assistants are off until
+somebody turns them on in Features, and while off this answers 403 and says so.
+
+No credential, or a bad one, is 401 with a `WWW-Authenticate` that says where
+to sign in (`resource_metadata`, RFC 9728) and what to ask for (`scope`), which
+is how an MCP client finds the OAuth flow by itself. An OAuth token is good
+only at the address it was issued for, and only while the admin who approved
+it is still one.
 """
 
 from __future__ import annotations
@@ -23,13 +30,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse, Response
 
-from homeframe.api.automation import MAX_BODY, require_key
+from homeframe.api import oauth as oauth_api
+from homeframe.api.automation import MAX_BODY
 from homeframe.api.automation_keys import MCP_PATH, mcp_enabled
+from homeframe.api.integration import refused
 from homeframe.auth.deps import get_context, ws_origin_allowed
 from homeframe.automation import mcp
 from homeframe.automation.core import Caller
+from homeframe.automation.scopes import DEFAULT_SCOPES
 from homeframe.core.context import AppContext
-from homeframe.models.api_token import ApiToken
+from homeframe.models.api_token import AUTOMATION_SCOPE, ApiToken
+from homeframe.models.oauth_grant import ACCESS_PREFIX
 
 router = APIRouter(tags=["mcp"])
 
@@ -45,12 +56,59 @@ def _origin(request: Request) -> None:
         )
 
 
+def _challenge(request: Request, ctx: AppContext, presented: bool) -> str:
+    """The 401's `WWW-Authenticate`. Where OAuth is offered (assistants on, an
+    address Homeframe puts its name to) it names the metadata and the scopes
+    to ask for; elsewhere it is the bare scheme, as before."""
+    base = oauth_api.base_or_none(request, ctx)
+    if base is None:
+        return "Bearer"
+    parts = []
+    if presented:
+        parts.append('error="invalid_token"')
+    parts.append(f'resource_metadata="{oauth_api.resource_metadata_url(base)}"')
+    parts.append(f'scope="{" ".join(DEFAULT_SCOPES)}"')
+    return "Bearer " + ", ".join(parts)
+
+
+def require_caller(request: Request, ctx: AppContext = Depends(get_context)) -> ApiToken:
+    """Who is calling, as a key: a live automation key, or a connected
+    assistant's access token (as the key-shaped caller its grant stands for).
+    Else 401, written down and limited as every refused token is."""
+    header = request.headers.get("authorization") or ""
+    kind, _, presented = header.partition(" ")
+    presented = presented.strip() if kind.lower() == "bearer" else ""
+    if presented.startswith(ACCESS_PREFIX):
+        base = oauth_api.base_or_none(request, ctx)
+        grant = (
+            ctx.oauth.grants.authenticate(presented, oauth_api.resource_of(base))
+            if base is not None else None
+        )
+        if grant is not None:
+            approver = ctx.users.get(grant.user_id)
+            if approver is not None and approver.role == "admin":
+                return grant.as_key()
+            # Belt and braces: the account's change already ended it
+            # (automation/oauth.py, `user_changed`).
+            ctx.oauth.grants.revoke(grant.id)
+    elif presented:
+        token = ctx.api_tokens.authenticate(presented, scope=AUTOMATION_SCOPE)
+        if token is not None:
+            return token
+    refused(request, ctx, "missing" if not header else "invalid")
+    raise HTTPException(
+        status.HTTP_401_UNAUTHORIZED,
+        "A valid Homeframe API key or a signed-in assistant is needed (Authorization: Bearer).",
+        headers={"WWW-Authenticate": _challenge(request, ctx, bool(header))},
+    )
+
+
 @router.post(MCP_PATH)
 async def post(
     request: Request,
     _origin_ok: None = Depends(_origin),
     ctx: AppContext = Depends(get_context),
-    token: ApiToken = Depends(require_key),
+    token: ApiToken = Depends(require_caller),
 ) -> Response:
     if not mcp_enabled(request, ctx):
         raise HTTPException(

@@ -62,6 +62,7 @@ NAMES: tuple[str, ...] = (
     "messages",
     "moments",
     "music",
+    "oauth",
     "oidc",
     "packages",
     "pairing",

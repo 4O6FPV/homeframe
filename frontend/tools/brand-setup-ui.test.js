@@ -76,6 +76,7 @@ describe('t()', () => {
       expect(strings).toHaveProperty([`disk.holds.${code}`]);
       expect(strings).toHaveProperty([`confirm.lost.${code}`]);
     }
+    for (const why of ['usb', 'medium', 'mounted', 'removable', 'raid_lvm', 'unreadable', 'small', 'other']) expect(strings).toHaveProperty([`disk.why.${why}`]);
     for (const step of ['erase', 'copy', 'settings', 'finish', 'other']) expect(strings).toHaveProperty([`install.step.${step}`]);
     for (const level of [0, 1, 2, 3, 4]) expect(strings).toHaveProperty([`wifi.signal.${level}`]);
   });
@@ -243,6 +244,15 @@ describe('which screen', () => {
     const a = { id: 'a', name: 'Example SSD', size_bytes: 256e9 };
     const b = { id: 'b', name: 'Sample Drive', size_bytes: 1e12 };
     expect(screen(at('disk'), server({ disks: [] }))).toBe('disk-none');
+    // No disk to offer: what the computer does show, each with why, and nothing else.
+    expect(flow.viewModel(at('disk'), server({ disks: [] })).seen).toEqual([]);
+    const seen = [{ name: 'Example Flash Drive', size_bytes: 31e9, why: 'medium', path: '/dev/sdb' }, { name: 'x' }, null];
+    expect(flow.viewModel(at('disk'), server({ disks: [], disks_seen: seen })).seen).toEqual([
+      { name: 'Example Flash Drive', size_bytes: 31e9, why: 'medium' }]);
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: `Example ${i}`, size_bytes: 1, why: 'usb' }));
+    expect(flow.viewModel(at('disk'), server({ disks: [], disks_seen: many })).seen).toHaveLength(8);
+    // A disk to offer: the list of refused ones is not looked at.
+    expect(flow.viewModel(at('disk'), server({ disks: [a], disks_seen: seen }))).not.toHaveProperty('seen');
     expect(flow.viewModel(at('disk'), server({ disks: [a] }))).toMatchObject({ screen: 'disk-one', disk: a });
     expect(flow.viewModel(at('disk'), server({ disks: [a, b] }))).toMatchObject({ screen: 'disk-many', selected: null });
     expect(flow.viewModel(at('disk', { disk: 'gone' }), server({ disks: [a, b] })).selected).toBeNull();
@@ -317,7 +327,7 @@ describe('the mock', () => {
       const state = await demo.backend.getState();
       seen.add(flow.viewModel(demo.ui || flow.initialUi(), state).screen);
       for (const n of state.network.wifi.networks) expect(n.ssid).toMatch(/Example|Sample|Demo|Test|Made Up/);
-      for (const d of state.disks) expect(d.name).toMatch(/Example|Sample|Demo/);
+      for (const d of [...state.disks, ...(state.disks_seen || [])]) expect(d.name).toMatch(/Example|Sample|Demo/);
     }
     expect([...seen].sort()).toEqual([
       'cable', 'confirm', 'disk-many', 'disk-none', 'disk-one', 'done', 'failed', 'installing', 'no-network',

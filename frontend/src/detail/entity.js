@@ -33,6 +33,8 @@ import { describePosition, toVisible } from '../core/covers.js';
 import { NAME, el } from '../core/dom.js';
 import { domainOf, formatRelative, formatState, formatTime, friendlyName, isolate } from '../core/format.js';
 import { lazySheet } from '../core/lazy.js';
+import { t } from '../core/i18n.js';
+import { alertDetails, alertsOf } from '../core/weather-alerts.js';
 import { renderDomainControls } from './controls.js';
 import { renderHistoryGraph } from './history.js';
 import { openLightDetail } from './light.js';
@@ -54,6 +56,8 @@ const HIDDEN_ATTRIBUTES = new Set([
   'editable',
   'id',
   'hass',
+  // Official weather alerts have their own section (core/weather-alerts.js).
+  'alerts',
 ]);
 
 function humanizeKey(key) {
@@ -383,6 +387,18 @@ export function openEntityDetail(entityId, ctx, { origin = null } = {}) {
   };
   paintAttributes(state);
 
+  // A weather entity's official alerts in full (core/weather-alerts.js), first in its context.
+  const officialHost = el('div', { class: 'hd-entity__official' });
+  let officialKey = '';
+  const paintOfficial = (current) => {
+    const alerts = alertsOf(current);
+    const key = JSON.stringify(alerts);
+    if (key === officialKey) return;
+    officialKey = key;
+    officialHost.replaceChildren(...(alerts.length ? [detailSection(t('weather.alert.title'), [alertDetails(alerts)])] : []));
+  };
+  paintOfficial(state);
+
   /* One frame for every sheet: the thing on one side — the figure you read
    * and the controls you touch — and its context on the other: what it has
    * been doing (history, logbook) and what it says about itself (details).
@@ -398,7 +414,7 @@ export function openEntityDetail(entityId, ctx, { origin = null } = {}) {
       }),
       el('div', {
         class: 'hd-detail__context hd-entity__context',
-        children: [historySection, detailSection('Logbook', [logbookBody]), attrsFold],
+        children: [officialHost, historySection, detailSection('Logbook', [logbookBody]), attrsFold],
       }),
     ],
   });
@@ -423,6 +439,7 @@ export function openEntityDetail(entityId, ctx, { origin = null } = {}) {
         repaintControls();
       }
       paintAttributes(current);
+      paintOfficial(current);
     },
   });
   screen.root.dataset.domain = domain;
