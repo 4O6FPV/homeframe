@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the Homeframe voice satellite while it is switched on
+
+[Path]
+PathExists=/run/hadash/voice-on
+Unit=hadash-voice.service
+
+[Install]
+WantedBy=multi-user.target

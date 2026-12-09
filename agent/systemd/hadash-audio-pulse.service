@@ -1,0 +1,21 @@
+[Unit]
+Description=Homeframe sound server: the PulseAudio socket (pipewire-pulse)
+# What the browser, pactl and the voice satellite talk to:
+# /run/hadash-audio/pulse/native.
+BindsTo=hadash-audio.service
+After=hadash-audio.service hadash-audio-session.service
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+SupplementaryGroups=audio
+Environment=XDG_RUNTIME_DIR=/run/hadash-audio
+ExecStart=/usr/bin/pipewire-pulse
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+MemoryMax=200M
+
+[Install]
+WantedBy=hadash-audio.service

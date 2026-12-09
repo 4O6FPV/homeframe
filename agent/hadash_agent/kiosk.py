@@ -860,6 +860,15 @@ class KioskController:
             return None
         return ws_url
 
+    def evaluate(self, expression: str) -> str | None:
+        """Run a script on the page (the voice satellite's state, voice.py);
+        its string result, or None when the page could not be asked."""
+        evaluator = self._resolve_evaluator()
+        ws_url = self._page_socket()
+        if evaluator is None or not ws_url:
+            return None
+        return evaluator(ws_url, expression)
+
     def screenshot(self, *, quality: int = 70) -> bytes | None:
         """What the glass shows, as a JPEG, for the admin's remote view."""
         ws_url = self._page_socket()

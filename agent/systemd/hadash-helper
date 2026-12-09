@@ -12,6 +12,11 @@
   hadash-helper locate      the agent found its server (again): make sure the
                             pinned address still reaches the server that holds
                             the pinned key, and follow it if it moved
+  hadash-helper sound       the admin asked for sound on this screen: install
+                            the sound server (and the voice satellite, when
+                            asked) from the running bundle's own fixed list
+  hadash-helper media-policy  let the kiosk browser use the microphone and
+                            camera on the server's own address, and nowhere else
 
 It runs as root. The agent runs as an unprivileged user, and so does the kiosk
 browser, so everything that user can write is hostile input here:
@@ -96,6 +101,9 @@ LIB = _env("LIB", "/usr/lib/hadash-agent")
 UNITS = _env("UNITS", "/etc/systemd/system")
 KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
 NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
+#: Where Debian's (and Raspberry Pi OS's) Chromium reads its managed policies.
+POLICY_DIR = _env("POLICY_DIR", "/etc/chromium/policies/managed")
+AGENT_CONFIG = _env("AGENT_CONFIG", "/etc/hadash-agent.toml")
 ROUTES = _env("ROUTES", "/proc/net/route")
 ZONEINFO = _env("ZONEINFO", "/usr/share/zoneinfo")
 REBOOT_REQUIRED = _env("REBOOT_REQUIRED", "/var/run/reboot-required")
@@ -130,17 +138,28 @@ _SELF_FILES = (
     ("systemd/hadash-locate.service", "units", "hadash-locate.service", 0o644),
     ("systemd/hadash-timezone.path", "units", "hadash-timezone.path", 0o644),
     ("systemd/hadash-timezone.service", "units", "hadash-timezone.service", 0o644),
+    ("lib/sound.sh", "lib", "sound.sh", 0o644),
+    ("voice/requirements.txt", "lib", "voice-requirements.txt", 0o644),
+    ("systemd/hadash-audio.service", "lib", "hadash-audio.service", 0o644),
+    ("systemd/hadash-audio-session.service", "lib", "hadash-audio-session.service", 0o644),
+    ("systemd/hadash-audio-pulse.service", "lib", "hadash-audio-pulse.service", 0o644),
+    ("systemd/hadash-voice.service", "lib", "hadash-voice.service", 0o644),
+    ("systemd/hadash-voice.path", "lib", "hadash-voice.path", 0o644),
+    ("systemd/hadash-sound.path", "units", "hadash-sound.path", 0o644),
+    ("systemd/hadash-sound.service", "units", "hadash-sound.service", 0o644),
 )
 
 
 #: Units a helper update installs for the first time and switches on.
-_ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path")
+_ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path",
+                    "hadash-sound.path")
 #: Of those, the ones that start now too (a path unit watches from the moment
 #: it starts; the recovery service runs at boot only).
-_START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path")
+_START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path", "hadash-sound.path")
 #: Units a screen gets at boot when it has none by that name (_add_missing_units).
 _ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service",
-                     "hadash-timezone.path", "hadash-timezone.service")
+                     "hadash-timezone.path", "hadash-timezone.service",
+                     "hadash-sound.path", "hadash-sound.service")
 
 
 def say(message: str) -> None:
@@ -701,6 +720,9 @@ def locate() -> int:
             reach(trust, _hint(raw.get("server")), work)
         finally:
             shutil.rmtree(work, ignore_errors=True)
+        with contextlib.suppress(OSError, Refused):
+            # The browser's microphone permission follows the server.
+            media_policy()
         return 0
     finally:
         os.close(state)
@@ -1408,7 +1430,136 @@ def pin() -> int:
         say(f"pinned {server.rstrip('/')} and its update key")
     finally:
         os.close(trust)
+    with contextlib.suppress(OSError, Refused):
+        media_policy()
     return 0
+
+
+# --- sound -----------------------------------------------------------------------------------
+#
+# A screen's microphone, speaker and voice satellite (#232). The agent asks
+# (the admin pressed "Set up sound", or turned the voice satellite on); what is
+# installed is lib/sound.sh's fixed list, from the bundle root unpacked and
+# checked itself. The request carries one yes/no and nothing else is read.
+
+POLICY_NAME = "homeframe-media.json"
+
+
+def _origin(url: object) -> str | None:
+    if not isinstance(url, str) or not _SERVER.match(url):
+        return None
+    parts = urlsplit(url)
+    return f"{parts.scheme}://{parts.netloc}" if parts.netloc else None
+
+
+def _config_server() -> str | None:
+    """The server in the agent's config, which is root's file."""
+    raw = _open_regular(os.path.dirname(AGENT_CONFIG), os.path.basename(AGENT_CONFIG), 1 << 16)
+    if raw is None or raw[1].st_uid != OWNER:
+        return None
+    match = re.search(r'(?ms)^\[server\]\s*$.*?^url\s*=\s*"([^"\n]*)"', raw[0].decode("utf-8", "replace"))
+    return match.group(1) if match else None
+
+
+def media_policy() -> int:
+    """The kiosk browser may use the microphone and the camera on the server's
+    own address without asking, and is told nothing about any other.
+
+    Written only on a screen where sound is set up (root's `sound` marker),
+    and only for addresses root holds itself: the pinned server and the one
+    in the agent's config. A plain-http address is also named as one the
+    browser may treat as secure, or it would offer the page no microphone at
+    all. The file is root's; the agent and the browser cannot change it.
+    """
+    if read_trusted("sound", 64) is None:
+        return 0
+    origins: list[str] = []
+    trust = read_trusted("update.json")
+    try:
+        pinned = json.loads(trust).get("server") if trust else None
+    except (ValueError, AttributeError):
+        pinned = None
+    for url in (pinned, _config_server()):
+        origin = _origin(url)
+        if origin and origin not in origins:
+            origins.append(origin)
+    if not origins:
+        return 0
+    policy: dict[str, list[str]] = {
+        "AudioCaptureAllowedUrls": origins,
+        "VideoCaptureAllowedUrls": origins,
+    }
+    plain = [origin for origin in origins if origin.startswith("http://")]
+    if plain:
+        policy["OverrideSecurityRestrictionsOnInsecureOrigin"] = plain
+    data = (json.dumps(policy, indent=2, sort_keys=True) + "\n").encode()
+    existing = _open_regular(POLICY_DIR, POLICY_NAME, 1 << 16)
+    if existing is not None and existing[0] == data:
+        return 0
+    os.makedirs(POLICY_DIR, mode=0o755, exist_ok=True)
+    fd = own_dir(POLICY_DIR)
+    try:
+        write_own(fd, POLICY_NAME, data)
+    finally:
+        os.close(fd)
+    say(f"the kiosk may use the microphone and camera on {', '.join(origins)}")
+    return 0
+
+
+def _agent_user() -> str | None:
+    done = subprocess.run(
+        _cmd("SHOW_USER", "systemctl show -p User --value hadash-agent.service"),
+        capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )
+    user = done.stdout.strip()
+    return user if re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user) else None
+
+
+def sound() -> int:
+    """Install the sound server, and the voice satellite when asked."""
+    raw = read_agent_json(RUN, "sound-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "sound-request"))
+    if raw is None:
+        return 0
+    voice = raw.get("voice") is True
+    state = own_dir(STATE, create=True)
+
+    def result(ok: bool, reason: str | None) -> int:
+        write_own(state, "sound-result.json", json.dumps(
+            {"ok": ok, "reason": reason, "voice": voice, "at": _utc_iso()}).encode())
+        say(f"sound: {'done' if ok else reason}")
+        return 0
+
+    try:
+        lib = os.path.join(LIB, "sound.sh")
+        # The unit templates and the satellite's lock file sit beside it,
+        # root's, from the signed bundle (_SELF_FILES) or the install.
+        source = LIB
+        user = _agent_user()
+        if not os.path.isfile(lib) or not os.path.isfile(os.path.join(LIB, "hadash-audio.service")):
+            return result(False, "no_bundle")
+        if user is None:
+            return result(False, "no_agent_user")
+        # A kiosk of our own gets the sound server's units; a screen on
+        # somebody's desktop uses that session's sound server.
+        own = "1" if user == "hadash" else "0"
+        script = '. "$1" && hadash_ensure_sound "$2" "$3" "$4" 1'
+        if voice:
+            script += ' && hadash_ensure_voice "$2" "$3" 1'
+        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+        subprocess.run(_cmd("APT", APT) + ["update", "-qq"], check=False)
+        done = subprocess.run(
+            _cmd("BASH", "bash") + ["-c", script, "sound", lib, source, user, own],
+            check=False, stdin=subprocess.DEVNULL,
+        )
+        if done.returncode != 0:
+            return result(False, {3: "not_64_bit", 4: "download_failed", 5: "wrong_download",
+                                  6: "packages_failed"}.get(done.returncode, "install_failed"))
+        media_policy()
+        return result(True, None)
+    finally:
+        os.close(state)
 
 
 # --- wifi ----------------------------------------------------------------------------------
@@ -1564,9 +1715,10 @@ def timezone() -> int:
 def main(argv: list[str]) -> int:
     os.umask(0o022)
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
-            "locate": locate, "timezone": timezone}
+            "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy}
     if len(argv) != 2 or argv[1] not in jobs:
-        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone", file=sys.stderr)
+        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy",
+              file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

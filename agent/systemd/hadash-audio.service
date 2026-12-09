@@ -1,0 +1,25 @@
+[Unit]
+Description=Homeframe sound server for the kiosk (PipeWire)
+# The kiosk has no login session, so nothing else starts PipeWire for its
+# user. One sound server, shared by the browser, the agent's tests and the
+# voice satellite (lib/sound.sh), reached by the PulseAudio socket in
+# /run/hadash-audio.
+After=sound.target
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+# No session, so no seat grants the sound devices: the group does.
+SupplementaryGroups=audio
+RuntimeDirectory=hadash-audio
+RuntimeDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/hadash-audio
+ExecStart=/usr/bin/pipewire
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+MemoryMax=200M
+
+[Install]
+WantedBy=multi-user.target

@@ -28,6 +28,7 @@ from pathlib import Path
 from hadash_agent import __version__, screen_cycle, vitals
 from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
+from hadash_agent.av import AUDIO_RUNTIME, AvManager
 from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
@@ -39,7 +40,7 @@ from hadash_agent.discovery import (
     save_adopted,
 )
 from hadash_agent.display import Rotation
-from hadash_agent.flags import apply_flags
+from hadash_agent.flags import apply_flags, ensure_line
 from hadash_agent.housezone import HouseZone
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
@@ -55,6 +56,7 @@ from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
 from hadash_agent.touch import TouchWatcher, device_name, find_touch_devices
 from hadash_agent.touchhealth import TouchHealth
+from hadash_agent.voice import VoiceService, install_result, request_sound
 
 log = get_logger(__name__)
 
@@ -131,6 +133,8 @@ class ScreenAgent:
         kiosk: KioskController | None = None,
         keys: KeyInjector | None = None,
         rotation: Rotation | None = None,
+        av: AvManager | None = None,
+        voice: VoiceService | None = None,
         relay: Relay | None = None,
         zone: HouseZone | None = None,
         clock: Callable[[], datetime] = datetime.now,
@@ -311,6 +315,30 @@ class ScreenAgent:
         self._kick = threading.Event()
         self._last_reported_state: str | None = None
         self._threads: list[threading.Thread] = []
+        # The screen's microphone, speaker and camera (av.py, #232): what is
+        # there, which are used, and the admin's tests. Listing opens none of
+        # them. `_av_wanted` is the server saying it has no list (it keeps
+        # the list in memory, and a restarted server asks again).
+        self.av = av or AvManager(
+            config.cache_dir,
+            post_result=getattr(self.server, "av_result", None),
+            post_still=getattr(self.server, "av_still", None),
+            on_change=self._kick.set,
+        )
+        self._av_wanted = False
+        # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
+        self._sound_server = False
+        # The voice satellite (voice.py): its own unit, started only while
+        # the admin has it on for this screen.
+        self.voice = voice or VoiceService(
+            config.cache_dir,
+            self.software.run_dir,
+            emit=getattr(self.kiosk, "evaluate", None),
+            duck=self.av.duck,
+            request_install=lambda: request_sound(self.software.run_dir, voice=True),
+            install_result=install_result,
+            on_change=self._kick.set,
+        )
         self._watchers: list[TouchWatcher] = []
         self._touch_faults_said: list[str] = []
         self._pending_touch = False
@@ -386,6 +414,11 @@ class ScreenAgent:
         # the install (or a person) set stays.
         if "rotation" in payload:
             self.rotation.set(payload.get("rotation"))
+        # The screen's sound and camera choices and its voice satellite
+        # (av.py, voice.py). Absent: an older server, unchanged.
+        self.av.apply_settings(payload.get("av"))
+        self.voice.apply_settings(payload.get("voice"))
+        self._av_wanted = bool(payload.get("av_wanted"))
         # The house's time zone (housezone.py). Absent or null: an older
         # server, or a house that never chose one; the screen keeps its own.
         if payload.get("timezone"):
@@ -577,7 +610,14 @@ class ScreenAgent:
             # #222): touches nobody made, or positions off the screen.
             **self._touch_fields(),
             **self.software.report_fields(),
+            # Its microphone, speaker and camera, and its voice satellite:
+            # said when they change, not on every report (av.py, voice.py).
+            **(av_fields := self._av_fields()),
         )
+        if reply is None and av_fields:
+            # The report that carried them was lost: they go again.
+            self.av.not_heard()
+            self.voice.not_heard()
         if reply:
             self._apply_server_config(reply)
             self._software_after(reply)
@@ -661,6 +701,14 @@ class ScreenAgent:
             return fields
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("touch_report_failed", error=str(exc))
+            return {}
+
+    def _av_fields(self) -> dict:
+        try:
+            wanted, self._av_wanted = self._av_wanted, False
+            return {**self.av.report_fields(wanted), **self.voice.report_fields()}
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("av_report_failed", error=str(exc))
             return {}
 
     def _display_fields(self) -> dict:
@@ -801,6 +849,20 @@ class ScreenAgent:
             # next report.
             log.info("directive_rotation", transform=directive.get("transform"),
                      outcome=self.rotation.set(directive.get("transform")))
+        elif kind == "av_test":
+            # The admin's microphone, speaker or camera test (av.py): on its
+            # own thread, answered to the server when it is done.
+            self.av.test(directive)
+        elif kind == "av":
+            # A changed choice of microphone, speaker or volume: now.
+            self.av.apply_settings(directive.get("settings"))
+        elif kind == "voice":
+            self.voice.apply_settings(directive.get("settings"))
+        elif kind == "sound_setup":
+            # The admin's "Set up sound on this screen": root installs the
+            # sound server (hadash-helper `sound`), then the list is read again.
+            asked = request_sound(self.software.run_dir, voice=False)
+            log.info("directive_sound_setup", asked=asked)
         elif kind == "leave_safe_mode":
             # An admin says the fault is fixed: back to the served flags.
             self.leave_safe_mode()
@@ -1028,6 +1090,24 @@ class ScreenAgent:
         timeout = self.policy.idle_timeout(now)
         return timeout > 0 and idle >= timeout
 
+    def _follow_sound_server(self) -> None:
+        """The kiosk's sound server came up (at boot, or root just set sound
+        up: hadash-helper `sound`): the device list is read again, and the
+        browser is pointed at it, restarting when the screen next rests."""
+        up = (AUDIO_RUNTIME / "pulse" / "native").exists()
+        if up == self._sound_server:
+            return
+        self._sound_server = up
+        if not up:
+            return
+        self.av.refresh()
+        if self.config.kiosk_env:
+            outcome = ensure_line(
+                self.config.kiosk_env, "PULSE_SERVER", f"unix:{AUDIO_RUNTIME}/pulse/native"
+            )
+            if outcome == "written":
+                self._restart_for_flags()
+
     def _restart_for_flags(self) -> bool:
         """The kiosk restart new browser flags need, at a moment nobody sees it.
 
@@ -1059,6 +1139,15 @@ class ScreenAgent:
         # that: the agent believed the screen was on, so it never transitioned,
         # so the assertion that runs on a transition never ran.
         self.backlight.disown_x_blanking()
+
+        # A microphone or camera plugged in or pulled, and the voice
+        # satellite held to its settings: two small reads when nothing changed.
+        try:
+            self._follow_sound_server()
+            self.av.poll()
+            self.voice.ensure()
+        except Exception as exc:  # noqa: BLE001 - never lose a tick over it
+            log.warning("av_tick_failed", error=str(exc))
 
         # New browser flags written while the wall was in use (`_restart_for_flags`).
         if self._flags_restart_pending and self._resting():
@@ -1361,6 +1450,7 @@ class ScreenAgent:
         self.relay.stop()
         for watcher in self._watchers:
             watcher.stop()
+        self.voice.stop()
 
 
 def disk_free_mb(path: str = "/") -> float | None:

@@ -61,6 +61,24 @@ microphone.
   The app does not record or keep it.
 - **Intercom**: calls between your own screens go through your own server.
 
+## Microphone and camera on a wall screen (optional)
+
+A Raspberry Pi or mini PC screen with a microphone, a speaker or a camera
+plugged in.
+
+- **Nothing opens them on its own.** Homeframe lists the devices by name
+  without opening them. The microphone and camera are opened only by a test an
+  admin starts, or by a feature you turned on for that screen.
+- **Tests** (admin only, each written to the activity log): the microphone test
+  listens for 3 seconds and sends your server loudness numbers, never the
+  sound. The camera test sends one picture to your server, shown to the admin
+  and kept in memory only until the next test or a restart.
+- **Voice assistant**: the wake word is recognized on the screen. What you say
+  after it is streamed to your own Home Assistant. Homeframe does not record
+  or keep it.
+- The screen's browser is allowed the microphone and camera only for your own
+  Homeframe server's address.
+
 ## Special access
 
 The apps may ask for Android's usage access (to know which app is in front, so

@@ -46,6 +46,12 @@ _SAID: dict[str, str] = {
     "screens.relay": "turned screens announcing Homeframe on their networks {state}",
     "screens.test_builds": "turned test builds for screens {state}{for_an_hour}",
     "screens.test_build": "sent the test build {version} to the screen “{target}”",
+    # A wall's microphone, speaker and camera (panels/av.py): every test is said.
+    "panel.av.test.microphone": "tested the microphone of the screen “{target}” (levels only)",
+    "panel.av.test.speaker": "played the test sound on the screen “{target}”",
+    "panel.av.test.camera": "took one picture with the camera of the screen “{target}”",
+    "panel.av.settings": "changed the microphone, speaker or camera of the screen “{target}”",
+    "panel.av.setup": "set up sound on the screen “{target}”",
     "eink.add": "added an e-ink display",
     "rule.save": "saved the rule “{target}”",
     "feature.switched": "switched {target} {state}",

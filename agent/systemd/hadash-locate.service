@@ -13,6 +13,8 @@ PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/etc/hadash-agent /var/lib/hadash-update -/run/hadash
+# The browser's microphone permission follows the server's address (media policy).
+ReadWritePaths=-/etc/chromium/policies/managed
 ProtectHome=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

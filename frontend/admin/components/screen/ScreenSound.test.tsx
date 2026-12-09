@@ -1,0 +1,157 @@
+/**
+ * A wall screen's microphone, speaker and camera on its Device tab
+ * (ScreenSound, #232): what it has and uses, the pickers, the three tests
+ * with plain results, the camera's still, and the voice assistant.
+ */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PanelInfo } from '../../api';
+import type { AvTest, AvView } from '../../api/screenAv';
+import { registerCatalog } from '../../../src/core/i18n.js';
+import adminWords from '../../../src/i18n/en/admin';
+
+const mocks = vi.hoisted(() => ({
+  get: vi.fn(), save: vi.fn(), startTest: vi.fn(), test: vi.fn(), setup: vi.fn(), setVoice: vi.fn(),
+}));
+
+vi.mock('../../api/screenAv', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/screenAv')>()),
+  screenAvApi: { ...mocks, stillUrl: (id: string, testId: string) => `/api/panels/${id}/av/still?t=${testId}` },
+}));
+
+import ScreenSound, { resultLine } from './ScreenSound';
+
+registerCatalog('en', adminWords);
+
+const kitchen = { id: 'kitchen', name: 'Kitchen', kind: 'agent', revision: 1 } as PanelInfo;
+const MIC = { id: 'alsa_input.usb-mic', name: 'Acme Mic', bus: 'usb' as const };
+const SPEAKER = { id: 'alsa_output.usb-speaker', name: 'Acme Speaker', bus: 'usb' as const };
+const HDMI = { id: 'alsa_output.hdmi', name: 'Built-in HDMI', bus: 'hdmi' as const };
+const CAMERA = { id: 'usb-cam', name: 'Acme Webcam', bus: 'usb' as const };
+
+const view = (over: Partial<AvView> = {}): AvView => ({
+  settings: { microphone: null, speaker: null, camera: null, speaker_volume: null, microphone_volume: null, voice_muted: false },
+  devices: {
+    audio: { ok: true, inputs: [MIC], outputs: [HDMI, SPEAKER] },
+    cameras: [CAMERA],
+    picked: { microphone: MIC.id, microphone_auto: true, speaker: SPEAKER.id, speaker_auto: true, camera: CAMERA.id, camera_auto: true },
+  },
+  connected: true,
+  voice: { enabled: false, wake_word: 'okay_nabu', second_wake_word: 'hey_jarvis', name: null, device_name: 'homeframe-kitchen', status: null },
+  test: null,
+  ...over,
+});
+
+describe('ScreenSound', () => {
+  beforeEach(() => {
+    Object.values(mocks).forEach((mock) => mock.mockReset());
+    mocks.get.mockResolvedValue(view());
+  });
+
+  it('lists what the screen has, says which was picked and why, and says the privacy rule', async () => {
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    await screen.findByText('Microphone, speaker and camera');
+    await waitFor(() => expect(container.querySelector('[data-sound-row="speaker"]')).not.toBeNull());
+    const speaker = container.querySelector('[data-sound-row="speaker"]')!;
+    expect(speaker.textContent).toContain('chosen automatically: a USB device before a built-in one, HDMI last');
+    expect([...speaker.querySelectorAll('#sound-speaker option')].map((o) => o.textContent)).toEqual([
+      'Automatic (Acme Speaker)', 'Built-in HDMI (HDMI)', 'Acme Speaker (USB)',
+    ]);
+    expect(container.textContent).toContain('sends back levels only, never the sound');
+    expect(container.textContent).toContain('Every test is written to Activity');
+  });
+
+  it('saves a chosen device and a volume, and back to automatic', async () => {
+    mocks.save.mockResolvedValue(view({ settings: { ...view().settings, speaker: HDMI.id } }));
+    render(<ScreenSound panel={kitchen} />);
+    fireEvent.change(await screen.findByLabelText('Speaker'), { target: { value: HDMI.id } });
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { speaker: HDMI.id }));
+    await screen.findByText('Saved. The screen uses it from now on.');
+    fireEvent.change(screen.getByLabelText('Speaker volume'), { target: { value: '80' } });
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { speaker_volume: 80 }));
+    fireEvent.change(screen.getByLabelText('Speaker'), { target: { value: '' } });
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { speaker: null }));
+  });
+
+  it('runs the microphone test and shows its result and levels', async () => {
+    const running: AvTest = { id: 't1', test: 'microphone', state: 'running' };
+    mocks.startTest.mockResolvedValue(running);
+    mocks.test.mockResolvedValue({ test: { ...running, state: 'done', ok: true, result: 'low', device: 'Acme Mic', peak_db: -41.5, series: [5, 20, 30] } });
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Test the microphone' }));
+    await screen.findByText('Listening for 3 seconds. Say something near the screen…');
+    await waitFor(() => expect(container.querySelector('[data-sound-result="low"]')).not.toBeNull(), { timeout: 3000 });
+    expect(mocks.startTest).toHaveBeenCalledWith('kitchen', { test: 'microphone', volume: undefined });
+    expect(container.querySelector('[data-sound-result="low"]')!.textContent).toContain('but it is quiet');
+    expect(screen.getByRole('img', { name: 'Level over the 3 seconds; peak -41.5 dB' }).children.length).toBe(3);
+  });
+
+  it('shows the one still the camera test took', async () => {
+    mocks.startTest.mockResolvedValue({ id: 't2', test: 'camera', state: 'done', ok: true, result: 'ok', device: 'Acme Webcam', still: true });
+    render(<ScreenSound panel={kitchen} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Take one picture' }));
+    const picture = await screen.findByAltText('The picture the camera test took');
+    expect(picture.getAttribute('src')).toBe('/api/panels/kitchen/av/still?t=t2');
+  });
+
+  it('words every result the screen can send', () => {
+    const said = (test: Partial<AvTest>) => resultLine({ id: 'x', test: 'microphone', state: 'done', ...test } as AvTest);
+    expect(said({ result: 'no_microphone' })).toBe('No microphone found.');
+    expect(said({ result: 'good', device: 'Acme Mic' })).toContain('the level is good');
+    expect(said({ result: 'silent', device: 'Acme Mic' })).toContain('is silent');
+    expect(said({ test: 'speaker', result: 'played', device: 'Acme Speaker' })).toContain('Played on');
+    expect(said({ test: 'camera', result: 'no_answer' })).toBe('The camera did not answer.');
+    expect(said({ test: 'speaker', result: 'no_answer' })).toBe('The screen did not answer in time.');
+    for (const result of ['no_speaker', 'no_camera', 'busy', 'no_jpeg', 'no_tools', 'no_service', 'busy_test', 'failed']) {
+      expect(said({ result })).not.toContain('admin.sound');
+    }
+  });
+
+  it('offers to set up sound when the screen has none, naming what is plugged in', async () => {
+    mocks.get.mockResolvedValue(view({
+      devices: {
+        audio: { ok: false, why: 'no_tools', inputs: [], outputs: [], hardware: [{ name: 'Acme Mic', bus: 'usb', capture: true }] },
+        cameras: [CAMERA],
+        picked: { microphone: null, microphone_auto: true, speaker: null, speaker_auto: true, camera: CAMERA.id, camera_auto: true },
+      },
+    }));
+    mocks.setup.mockResolvedValue({ delivered: true });
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Set up sound on this screen' }));
+    await screen.findByText(/installing its sound software/);
+    expect(container.querySelector('[data-sound-setup]')!.textContent).toContain('It has:');
+    // No sound rows without a sound service; the camera still has its own.
+    expect(container.querySelector('[data-sound-row="microphone"]')).toBeNull();
+    expect(container.querySelector('[data-sound-row="camera"]')).not.toBeNull();
+  });
+
+  it('says so when the screen has not reported, and cannot test a screen that is away', async () => {
+    mocks.get.mockResolvedValue(view({ devices: null, connected: false }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    await waitFor(() => expect(container.querySelector('[data-sound-unknown]')).not.toBeNull());
+    expect(container.textContent).toContain('is not connected right now');
+    expect(container.querySelector('[data-sound-voice]')).toBeNull();
+  });
+
+  it('turns the voice assistant on and says how it is doing', async () => {
+    mocks.setVoice.mockResolvedValue({ ...view().voice, enabled: true });
+    mocks.get.mockResolvedValueOnce(view()).mockResolvedValue(view({
+      voice: { ...view().voice, enabled: true, status: { service: 'running', connected: true } },
+    }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Voice assistant on this screen' }));
+    await waitFor(() => expect(mocks.setVoice).toHaveBeenCalledWith('kitchen', { enabled: true }));
+    await waitFor(() => expect(container.querySelector('[data-sound-voice-status="running"]')).not.toBeNull());
+    expect(container.textContent).toContain('Running and connected to Home Assistant.');
+  });
+
+  it('says why a satellite is not running', async () => {
+    mocks.get.mockResolvedValue(view({
+      voice: { ...view().voice, enabled: true, status: { service: 'error', why: 'unsupported' } },
+    }));
+    render(<ScreenSound panel={kitchen} />);
+    await screen.findByText(/Not running: this screen’s computer is 32-bit/);
+  });
+});

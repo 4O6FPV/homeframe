@@ -1,0 +1,13 @@
+[Unit]
+Description=Set up sound (and the voice satellite) on this Homeframe screen
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root, because it installs Debian packages and units (hadash-helper `sound`,
+# lib/sound.sh). The agent's request is only a nudge and one yes/no (the
+# satellite too): what is installed is fixed in the signed bundle.
+ExecStart=/usr/lib/hadash-agent/hadash-helper sound
+TimeoutStartSec=30min
+UMask=0022

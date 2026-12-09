@@ -528,6 +528,28 @@ class TabletVoice(BaseModel):
 # --- end Tablet voice satellite ---
 
 
+# --- A wall screen's microphone, speaker and camera (#232) ---
+class ScreenAv(BaseModel):
+    """Which microphone, speaker and camera a wall screen uses, and how loud
+    (docs/help/wall-screen-sound.md). Served to the Pi or PC agent as `av`
+    (api/agent.py); the agent makes the choices the sound server's defaults.
+
+    `None` for a device is "automatic": a USB device before a built-in one,
+    HDMI sound last (agent av.py `pick`); the id is the agent's stable id for
+    the device. `None` for a volume leaves the level as it is on the device.
+    """
+
+    microphone: str | None = Field(default=None, min_length=1, max_length=200)
+    speaker: str | None = Field(default=None, min_length=1, max_length=200)
+    camera: str | None = Field(default=None, min_length=1, max_length=200)
+    speaker_volume: int | None = Field(default=None, ge=0, le=100)
+    microphone_volume: int | None = Field(default=None, ge=0, le=100)
+    # The wall's voice satellite hears nothing while this is on (its wake
+    # words and name are `Panel.tablet_voice`, shared with the tablet app).
+    voice_muted: bool = False
+# --- end wall screen sound ---
+
+
 # --- Tablet as a speaker (docs/TABLET-APP.md, "The tablet as a speaker") ---
 # A Sendspin server's address: ws:// on the home network (the protocol
 # encrypts inside it), with a path.
@@ -1053,6 +1075,8 @@ class Panel(BaseModel):
     tablet_display: TabletDisplay = Field(default_factory=TabletDisplay)
     # --- Tablet voice satellite: wake words, the ESPHome name ---
     tablet_voice: TabletVoice = Field(default_factory=TabletVoice)
+    # --- A wall screen's microphone, speaker, camera and volumes (#232) ---
+    av: ScreenAv = Field(default_factory=ScreenAv)
     # --- Tablet as a speaker: Music Assistant (Sendspin), a media player ---
     tablet_speaker: TabletSpeaker = Field(default_factory=TabletSpeaker)
     # --- Tablet sound levels: replies, announcements, calls, alarms ---
@@ -1262,6 +1286,12 @@ class Panel(BaseModel):
                 self.tablet_voice.model_dump(mode="json")
                 if hasattr(self.tablet_voice, "model_dump")
                 else dict(self.tablet_voice)
+            ),
+            # --- A wall screen's microphone, speaker and camera ---
+            "av": (
+                self.av.model_dump(mode="json")
+                if hasattr(self.av, "model_dump")
+                else dict(self.av)
             ),
             # --- Tablet as a speaker ---
             "tablet_speaker": (

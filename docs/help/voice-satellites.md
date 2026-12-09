@@ -19,7 +19,7 @@ Optional.
 
 ## How Homeframe finds it
 
-Every `assist_satellite` entity with an area. A Homeframe tablet that is also a voice speaker is used only when the room has no other.
+Every `assist_satellite` entity with an area. A Homeframe tablet that is also a voice speaker is used only when the room has no other. A wall screen with a microphone and a speaker can be one too: [Microphone, speaker and camera on a wall screen](wall-screen-sound.md).
 
 ## Common problems
 

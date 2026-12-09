@@ -1,0 +1,21 @@
+[Unit]
+Description=Homeframe sound server: devices and defaults (WirePlumber)
+# Finds the sound cards, and remembers which are the defaults (the agent
+# sets them: av.py). Lives and dies with the sound server.
+BindsTo=hadash-audio.service
+After=hadash-audio.service
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+SupplementaryGroups=audio
+Environment=XDG_RUNTIME_DIR=/run/hadash-audio
+ExecStart=/usr/bin/wireplumber
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+MemoryMax=200M
+
+[Install]
+WantedBy=hadash-audio.service

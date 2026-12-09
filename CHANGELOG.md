@@ -10,6 +10,20 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Microphone, speaker and camera on a wall screen (#232):** a Pi or mini PC
+  screen lists its sound devices and cameras on its Device page, picks a USB
+  device before a built-in one unless you choose, and has three tests: a
+  microphone level (levels only, never the sound), a test sound, and one
+  camera picture. Tests are admin-only and written to Activity. New screens
+  get a shared sound server; a screen already on a wall gets it with **Set up
+  sound on this screen**. The screen's browser may use the microphone and
+  camera on your server's address without asking.
+- **A wall screen as a voice assistant (#232):** turn it on per screen and it
+  runs the Open Home Foundation's linux-voice-assistant, which Home Assistant
+  finds as an ESPHome device like a tablet's satellite. Wake words on the
+  device, the wall's edge light and pill, mute, and the board's sound turned
+  down while it answers. Needs a 64-bit screen. Not yet tried on real
+  hardware: see docs/WALL-VOICE.md.
 - **The mini PC image is now the setup stick (#227):** `homeframe-pc-amd64.iso`
   starts a mini PC into Homeframe's own setup screens, with touch, a mouse or
   a keyboard: pick Wi-Fi (or skip it), confirm the disk, and it installs from

@@ -148,3 +148,17 @@ describe('the demo house\'s meals (#88)', () => {
     expect(pushed.at(-1).type).toBe('cook');
   });
 });
+
+describe('a wall\'s microphone, speaker and camera in the demo', () => {
+  it('has the shape the admin\'s sound section reads (backend panels/av.py)', async () => {
+    const { demoAv } = await import('./server.js');
+    const view = demoAv({ id: 'living_room' });
+    expect(Object.keys(view).sort()).toEqual(['connected', 'devices', 'devices_at', 'settings', 'test', 'voice']);
+    expect(Object.keys(view.settings).sort()).toEqual(
+      ['camera', 'microphone', 'microphone_volume', 'speaker', 'speaker_volume', 'voice_muted']);
+    expect(view.devices.picked.speaker).toBe(view.devices.audio.outputs[1].id);
+    expect(view.voice).toMatchObject({ enabled: false, device_name: 'homeframe-living-room' });
+    // No screen to test in a browser.
+    expect(view.connected).toBe(false);
+  });
+});

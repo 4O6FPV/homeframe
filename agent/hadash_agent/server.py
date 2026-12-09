@@ -22,6 +22,7 @@ import ssl
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
@@ -150,6 +151,29 @@ class ServerClient:
                 return True
         except (urllib.error.URLError, OSError) as exc:
             log.warning("screenshot_upload_failed", error=str(exc))
+            return False
+
+    def av_result(self, result: dict) -> bool:
+        """A microphone, speaker or camera test's result (av.py), for the
+        admin who asked (POST /api/agent/av/result)."""
+        return self._request("POST", "/api/agent/av/result", result) is not None
+
+    def av_still(self, request_id: str, image: bytes) -> bool:
+        """The camera test's one still (POST /api/agent/av/still)."""
+        request = urllib.request.Request(
+            f"{self.base_url}/api/agent/av/still?id={urllib.parse.quote(request_id)}",
+            data=image,
+            method="POST",
+            headers={"Content-Type": "image/jpeg", "X-Panel-Token": self._token},
+        )
+        try:
+            kwargs = {"timeout": self._timeout}
+            if self._ctx is not None:
+                kwargs["context"] = self._ctx
+            with self._opener(request, **kwargs):
+                return True
+        except (urllib.error.URLError, OSError) as exc:
+            log.warning("av_still_upload_failed", error=str(exc))
             return False
 
     # --- directives -------------------------------------------------------

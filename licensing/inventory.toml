@@ -311,3 +311,50 @@ licence = "LicenseRef-Debian-Mixed"
 url = "https://www.debian.org/CD/netinst/"
 where = "Homeframe mini PC text installer (homeframe-pc-amd64-text.iso: the fallback image)"
 notes = "Debian's installer image, unchanged but for our preseed and the agent; includes non-free firmware as Debian ships it. Its packages are in the release's pc-amd64-text-packages.txt."
+
+# --- a wall screen's sound and voice (#232; docs/WALL-VOICE.md) ---------------
+# Not in the repository: a screen downloads them (Debian's archive, GitHub,
+# PyPI) when sound or the voice assistant is set up, and a Homeframe device
+# image carries them already.
+
+[[item]]
+name = "linux-voice-assistant"
+kind = "image"
+version = "2.1.1 (7c793c2e85c59a69108eeb3889f27281228987a5)"
+licence = "Apache-2.0"
+copyright = "The Open Home Foundation"
+url = "https://github.com/OHF-Voice/linux-voice-assistant"
+where = "wall screen voice satellite (/opt/hadash-voice; downloaded by the screen, pre-installed on Homeframe device images)"
+notes = "Unmodified source archive, pinned by sha256 (agent/lib/sound.sh). Run as a separate program. Its openWakeWord models are deleted after unpacking (CC-BY-NC-SA-4.0 or unstated); only the microWakeWord models and the sounds below are kept."
+
+[[item]]
+name = "microWakeWord models in linux-voice-assistant (okay_nabu, hey_jarvis, hey_mycroft, alexa, stop)"
+kind = "image"
+licence = "Apache-2.0"
+url = "https://github.com/esphome/micro-wake-word-models"
+where = "wall screen voice satellite (/opt/hadash-voice)"
+notes = "The same models the tablet app carries. 'Alexa' is Amazon's trademark; the model is Apache-2.0, the word is not ours to brand with."
+
+[[item]]
+name = "Home Assistant Voice Preview Edition sounds in linux-voice-assistant"
+kind = "image"
+licence = "CC-BY-4.0"
+copyright = "© 2024 Clayton Charles Tapp (https://www.cctaudio.com/)"
+url = "https://github.com/esphome/home-assistant-voice-pe/tree/dev/sounds"
+where = "wall screen voice satellite (/opt/hadash-voice)"
+
+[[item]]
+name = "Python packages of the wall screen voice satellite (agent/voice/requirements.txt)"
+kind = "image"
+licence = "LicenseRef-Mixed"
+url = "https://github.com/OHF-Voice/linux-voice-assistant/blob/v2.1.1/pyproject.toml"
+where = "wall screen voice satellite (its own virtual environment, /opt/hadash-voice/venv; wheels from PyPI, pinned by hash)"
+notes = "aioesphomeapi, noiseprotocol, pulsectl, pulsectl-asyncio, getmac, netifaces2, ifaddr, tzlocal, async-interrupt (MIT); numpy, soundcard, protobuf, pycparser, webrtc-noise-gain (BSD-3-Clause); pymicro-wakeword, pymicro-features, pyopen-wakeword, types-protobuf, tzdata, aiohappyeyeballs (Apache-2.0 or PSF-2.0); cryptography, chacha20poly1305-reuseable (Apache-2.0 OR BSD-3-Clause); cffi (MIT-0); websockets, backports-zstd (BSD-3-Clause); zeroconf (LGPL-2.1-or-later); python-mpv (GPL-2.0-or-later OR LGPL-2.1-or-later, taken under the LGPL). From each project's own statement, by hand: scripts/third-party-notices.py does not read these wheels' metadata, because they are never installed where CI runs. Confirm against the installed metadata on a screen before a device image is released."
+
+[[item]]
+name = "Debian packages for a wall screen's sound (pipewire, pipewire-pulse, wireplumber, pulseaudio-utils, v4l-utils, libmpv2)"
+kind = "image"
+licence = "LicenseRef-Debian-Mixed"
+url = "https://packages.debian.org/trixie/"
+where = "wall screen (installed from Debian's archive by the screen; in Homeframe device images)"
+notes = "PipeWire and WirePlumber are MIT; pulseaudio-utils is LGPL-2.1-or-later; v4l-utils is GPL-2.0-or-later and LGPL-2.1-or-later; libmpv2 is GPL-2.0-or-later as Debian builds it. Separate programs and a shared library used by a separate program (the satellite), not linked into Homeframe's own code."

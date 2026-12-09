@@ -247,12 +247,16 @@ def set_voice(
     *,
     actor: str = "admin",
     request: Any = None,
+    wall: bool = False,
 ) -> dict[str, Any]:
     """Change a tablet's voice satellite; absent fields keep what is set, and
     `second_wake_word` sent as null is none. The app is asked to read its
-    config again at once; `name` sent as "" is back to the default."""
+    config again at once; `name` sent as "" is back to the default.
+
+    `wall`: a Pi or PC screen's satellite (panels/av.py `set_voice`), which
+    keeps the same settings under the same rules."""
     panel = _panel(ctx, panel_id)
-    if panel.platform != "android":
+    if panel.platform != "android" and not wall:
         raise Invalid("Only a tablet running the Homeframe app can be a voice satellite")
     state = _voice_state(ctx, panel_id)
     if state is not None and state["mode"] == "off" and state["why"] != "routing" \

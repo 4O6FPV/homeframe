@@ -10,9 +10,12 @@
 # (found rolling 0.4 onto the house's walls, 2026-11-29). The line the agent
 # keeps is the served one; --kiosk-flags fills it on a Pi that has none.
 hadash_write_kiosk_env() { # env-file owner group url flags
-  local env="$1" owner="$2" group="$3" url="$4" flags="$5" kept=""
+  local env="$1" owner="$2" group="$3" url="$4" flags="$5" kept="" sound=""
   if [[ -f "$env" && ! -L "$env" ]]; then
     kept="$(grep -m1 '^HADASH_KIOSK_FLAGS=' "$env" || true)"
+    # The kiosk's sound server (lib/sound.sh; the agent adds the line once
+    # the server runs, hadash_agent/flags.py `ensure_line`): kept.
+    sound="$(grep -m1 '^PULSE_SERVER=' "$env" || true)"
   fi
   install -m 0600 -o "$owner" -g "$group" /dev/null "$env"
   {
@@ -22,5 +25,6 @@ hadash_write_kiosk_env() { # env-file owner group url flags
     else
       echo "HADASH_KIOSK_FLAGS=$flags"
     fi
+    if [[ -n "$sound" ]]; then echo "$sound"; fi
   } > "$env"
 }

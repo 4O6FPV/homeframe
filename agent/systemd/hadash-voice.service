@@ -1,0 +1,34 @@
+[Unit]
+Description=Homeframe voice satellite (linux-voice-assistant, ESPHome protocol)
+Documentation=https://github.com/OHF-Voice/linux-voice-assistant
+# Run only while the admin has the satellite on for this screen: the agent
+# keeps /run/hadash/voice-on while it is, and writes the arguments (wake
+# words, the ESPHome name) to voice.env (hadash_agent/voice.py). The agent
+# runs as the same user, so it stops or restarts this with a signal.
+ConditionPathExists=/opt/hadash-voice/venv/bin/python
+Wants=hadash-audio-pulse.service network-online.target
+After=hadash-audio-pulse.service network-online.target
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+SupplementaryGroups=audio
+Environment=XDG_RUNTIME_DIR=/run/hadash-audio
+Environment=PULSE_SERVER=unix:/run/hadash-audio/pulse/native
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/var/lib/hadash-agent/voice/voice.env
+WorkingDirectory=/opt/hadash-voice/lva
+# Off again (the flag gone): the start is skipped, and that is not a failure
+# to restart from.
+ExecCondition=/usr/bin/test -e /run/hadash/voice-on
+# $HADASH_VOICE_ARGS unbraced on purpose: systemd splits it into arguments.
+ExecStart=/opt/hadash-voice/venv/bin/python -m linux_voice_assistant $HADASH_VOICE_ARGS
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+MemoryMax=500M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=200

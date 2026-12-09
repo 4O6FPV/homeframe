@@ -73,6 +73,27 @@ def _no_connection_leaves_the_box() -> Iterator[None]:
                     + ", ".join(seen[:5]))
 
 
+@pytest.fixture(autouse=True)
+def _no_sound_hardware(monkeypatch, tmp_path_factory) -> None:
+    """No test asks this machine's sound server or reads its cameras (av.py),
+    and none starts a thread for it: an agent built without an `av` of its
+    own sees a screen with no devices and no sound tools."""
+    from hadash_agent import av, voice
+
+    def no_tool(*_a, **_k):
+        raise FileNotFoundError("pactl")
+
+    monkeypatch.setattr(av, "_run", no_tool)
+    monkeypatch.setattr(av, "signature", lambda *_a, **_k: "")
+    # Asked with a folder of its own (a test's fake /sys or /proc) they are the
+    # real ones; asked for this machine's, they find nothing.
+    cameras, cards = av.list_cameras, av.alsa_cards
+    monkeypatch.setattr(av, "list_cameras", lambda *a, **k: cameras(*a, **k) if a or k else [])
+    monkeypatch.setattr(av, "alsa_cards", lambda *a, **k: cards(*a, **k) if a or k else [])
+    monkeypatch.setattr(av, "THREADED", False)
+    monkeypatch.setattr(voice, "VOICE_ROOT", tmp_path_factory.mktemp("no-voice"))
+
+
 @dataclass
 class FakeTransport:
     """Records what would have gone to the broker."""

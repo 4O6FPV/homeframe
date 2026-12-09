@@ -38,6 +38,15 @@ hadash_install_updates() { # source-dir server-url
   _hadash_root_dir "$lib" 0755
   install -m 0755 -o "$owner" -g "$group" "$src/systemd/hadash-helper" "$lib/hadash-helper"
   install -m 0644 -o "$owner" -g "$group" "$src/lib/mesa.sh" "$lib/mesa.sh"
+  # Sound and the voice satellite (lib/sound.sh, hadash-helper `sound`): the
+  # rule, the unit templates and the satellite's lock file, side by side.
+  install -m 0644 -o "$owner" -g "$group" "$src/lib/sound.sh" "$lib/sound.sh"
+  install -m 0644 -o "$owner" -g "$group" "$src/voice/requirements.txt" "$lib/voice-requirements.txt"
+  local sound_unit
+  for sound_unit in hadash-audio.service hadash-audio-session.service hadash-audio-pulse.service \
+                    hadash-voice.service hadash-voice.path; do
+    install -m 0644 -o "$owner" -g "$group" "$src/systemd/$sound_unit" "$lib/$sound_unit"
+  done
   # Results and stamps: root writes, the agent reads.
   _hadash_root_dir "$root/var/lib/hadash-update" 0755
   _hadash_root_dir "$trust" 0755

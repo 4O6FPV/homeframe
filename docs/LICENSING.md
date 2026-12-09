@@ -30,6 +30,7 @@ generated, checked by CI, copied into the server image as
 | Updater helper image OS (optional) | the updater helper image | | Alpine packages (BusyBox and apk-tools GPL-2.0, musl MIT, the Docker CLI and Compose Apache-2.0), CPython (PSF-2.0), cosign (Apache-2.0) |
 | Device images | Raspberry Pi image, mini PC image (the setup stick) and its text installer | | Raspberry Pi OS / Debian: GPL and LGPL, Chromium (BSD-3-Clause and others), plus redistributable firmware and processor microcode (Debian's `non-free-firmware`) |
 | Screen agent | Raspberry Pis | 0 | standard library only; the kiosk (Chromium, cage, labwc) is installed by the Pi from Debian's repositories, not redistributed by us |
+| Wall screen sound and voice (optional) | a Pi or mini PC screen; Homeframe device images | 28 pip + 6 Debian | PipeWire and its tools from Debian; the voice satellite linux-voice-assistant (Apache-2.0) in its own virtual environment with permissive packages plus **LGPL (zeroconf, python-mpv)**; Apache-2.0 wake word models, CC-BY-4.0 sounds. See *A wall screen's voice satellite* below |
 
 Nothing shipped is under AGPL, SSPL, a non-commercial license, or an unknown
 license, apart from the items flagged below.
@@ -129,6 +130,32 @@ license, apart from the items flagged below.
   `tv-app/third_party/ava/NOTICE`'s list when that file is next touched.
 - **Build-only packages** are listed but not policy-checked: nothing of theirs
   is distributed.
+
+### A wall screen's voice satellite (#232)
+
+A wall screen that is a voice assistant runs
+[linux-voice-assistant](https://github.com/OHF-Voice/linux-voice-assistant)
+(Apache-2.0, the Open Home Foundation), version 2.1.1 at a pinned commit and
+sha256. It is not on PyPI and not in this repository: the screen downloads the
+source archive and its 28 Python wheels (`agent/voice/requirements.txt`, every
+one pinned by hash) into `/opt/hadash-voice`, and a Homeframe device image
+carries them already. The design is in [WALL-VOICE.md](WALL-VOICE.md).
+
+- **A separate program.** The agent starts and stops it as a systemd unit and
+  talks to it over a local socket; nothing of it is imported or linked into
+  Homeframe's code, so its dependencies' licenses do not reach ours.
+- **LGPL:** zeroconf (LGPL-2.1+) and python-mpv (GPL-2.0+ or LGPL-2.1+, taken
+  under the LGPL), as unmodified wheels in a virtual environment the owner can
+  change. libmpv2 itself is Debian's package.
+- **Wake word models:** only the microWakeWord models (Apache-2.0) are kept.
+  The archive's openWakeWord models are deleted on install: some are
+  CC-BY-NC-SA-4.0, which the policy does not allow, and the rest state no
+  license.
+- **Sounds:** the Voice Preview Edition sounds, CC-BY-4.0, credited in
+  THIRD_PARTY_NOTICES.md as the tablet's are.
+- **Open:** the per-package licenses in the inventory were written by hand
+  from each project's statement. Confirm them against the installed metadata
+  on a screen before a device image that carries them is released.
 
 ### Verdict: MIT or Apache-2.0
 

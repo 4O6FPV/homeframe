@@ -10,7 +10,7 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 | Homeframe tablet app (≥ 0.9.0) | yes | live | The app does the audio: microphone with Android's echo cancellation, speakerphone. |
 | A signed-in phone | yes | live | The browser does the audio. It needs the https address for the microphone; over plain http the phone only listens. |
 | A Home Assistant voice satellite (`assist_satellite.*` in an area) | no | message | The caller speaks a message, played there through `assist_satellite.announce`. "Okay Nabu, reply …" there comes back to the caller as text, spoken on a tablet. |
-| A Pi panel | no | no | It has no microphone. |
+| A Pi or mini PC panel | no | no | It rings and shows calls. One with a microphone ([wall screen sound](help/wall-screen-sound.md)) can use camera Talk and be a voice satellite; live intercom calls from a wall are not built yet. |
 
 ## Whom you can call
 

@@ -119,6 +119,34 @@ export function requestKey(url) {
 /** Text sizes a screen can be set to (backend models/text_size.py). */
 export const TEXT_SIZES = ['standard', 'large', 'larger'];
 
+/** What a wall's sound section is told in the demo (backend panels/av.py `view`). */
+export function demoAv(panel) {
+  const microphone = { id: 'alsa_input.usb-demo-microphone', name: 'USB microphone', bus: 'usb' };
+  const speaker = { id: 'alsa_output.usb-demo-speaker', name: 'USB speaker', bus: 'usb' };
+  const hdmi = { id: 'alsa_output.hdmi-demo', name: 'Screen (HDMI)', bus: 'hdmi' };
+  const camera = { id: 'usb-demo-camera-video-index0', name: 'USB camera', bus: 'usb' };
+  const voice = panel.tablet_voice ?? { enabled: false, wake_word: 'okay_nabu', second_wake_word: 'hey_jarvis', name: null };
+  return {
+    settings: panel.av ?? {
+      microphone: null, speaker: null, camera: null, speaker_volume: null, microphone_volume: null, voice_muted: false,
+    },
+    devices: {
+      audio: { ok: true, why: null, inputs: [microphone], outputs: [hdmi, speaker], hardware: [] },
+      cameras: [camera],
+      picked: {
+        microphone: microphone.id, microphone_auto: true,
+        speaker: speaker.id, speaker_auto: true,
+        camera: camera.id, camera_auto: true,
+      },
+    },
+    devices_at: null,
+    // Not connected: the demo has no screen to test, and the section says so.
+    connected: false,
+    voice: { ...voice, device_name: `homeframe-${String(panel.id).replace(/_/g, '-')}`, status: null },
+    test: null,
+  };
+}
+
 /**
  * A room's board from the room editor's pick (backend api/window.py
  * compose_board, the parts a visitor can change): each picked candidate
@@ -796,6 +824,14 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       if (!panel) return json({ detail: 'Not found' }, 404);
       if (TEXT_SIZES.includes(b.text_size)) panel.text_size = b.text_size;
       return json(copy(panel));
+    }],
+    // A wall's microphone, speaker and camera (admin Screens → a screen →
+    // Device, #232): a made-up USB set, so the section has something to show.
+    // Nothing is tested in a browser: the tests answer as any other change does.
+    ['GET', /^\/api\/panels\/([\w-]+)\/av$/, (u, b, m) => {
+      const panel = http[`/api/panels/${m[1]}`]?.body;
+      if (!panel) return json({ detail: 'Not found' }, 404);
+      return json(demoAv(panel));
     }],
     ['POST', /^\/api\/panels\/keyboard$/, () => json({ ok: true })],
   ];

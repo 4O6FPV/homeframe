@@ -122,7 +122,10 @@ def test_only_a_tablet_is_a_voice_satellite(admin_client: AdminClient) -> None:
     assert refused.status_code == 422
     assert "voice satellite" in refused.text
     _report(admin_client, token, screen_state="on", agent_version="0.2.4")
-    assert "voice" not in _config(admin_client, token)
+    # A wall has a satellite of its own (panels/av.py, test_screen_av.py),
+    # served under the same key and off like the tablet's; the tablet's
+    # route stays the tablet's.
+    assert _config(admin_client, token)["voice"]["enabled"] is False
     assert admin_client.put("/api/panels/nobody/android/voice", json={}).status_code == 404
 
 

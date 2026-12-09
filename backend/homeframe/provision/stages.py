@@ -40,6 +40,7 @@ MARKERS: dict[str, str] = {
     "agent": "agent",
     "config": "agent",
     "updates": "agent",
+    "sound": "agent",
     "units": "boot",
     "cursor": "cursor",
     "display": "display",

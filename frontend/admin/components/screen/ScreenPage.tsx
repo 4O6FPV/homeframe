@@ -22,7 +22,7 @@
 
 import { showUndo } from '../ui/UndoToast';
 import { ArrowLeft, Locate, Pencil } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, ApiError, type AccountInfo, type DashboardSummary, type PanelInfo, type RoomInfo, type TextSize } from '../../api';
 import { isWindowBoard } from '../../lib/boards';
@@ -54,6 +54,9 @@ import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLangua
 import { FrameSection } from './FrameSettings';
 import { PhotosFromRow } from './PhotosFrom';
 import { ShowPhotoNow } from './ShowPhotoNow';
+
+/** A wall's microphone, speaker and camera (#232): fetched when its Device tab opens. */
+const ScreenSound = lazy(() => import('./ScreenSound'));
 
 /** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
 const FRAME_BOARD = 'frame';
@@ -677,6 +680,9 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
       {!fully && !tablet ? <ScreenSoftwareLine panelId={panel.id} /> : null}
       <DeviceHealth panel={panel} />
       {panel.use === 'personal' ? null : <IgnoreTouch panel={panel} onChanged={onChanged} />}
+      {!fully && !tablet && panel.use !== 'personal' ? (
+        <Suspense fallback={null}><ScreenSound panel={panel} /></Suspense>
+      ) : null}
       {installing ? (
         fully || tablet
           ? <TabletSetup panel={panel} onClose={() => { setInstalling(false); onChanged(); }} />

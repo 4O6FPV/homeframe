@@ -32,6 +32,7 @@ exclude_docs: |
   UI-STANDARDS.md
   MUSIC-MODE-QA.md
   REQUIREMENTS.md
+  WALL-VOICE.md
   CI.md
   LAUNCH.md
   admin-ux/
@@ -150,6 +151,7 @@ nav:
       - Add a screen: ADD-A-SCREEN.md
       - Device health: help/device-health.md
       - Turning a screen: help/screen-rotation.md
+      - Microphone, speaker and camera on a wall screen: help/wall-screen-sound.md
       - Raspberry Pi:
           - Raspberry Pi wall screens: help/raspberry-pi.md
           - Setting up a Pi: PI-SETUP.md

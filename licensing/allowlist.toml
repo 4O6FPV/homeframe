@@ -51,3 +51,13 @@ reason = "LGPL-3.0-or-later: imported unmodified as a separate Python package (c
 ecosystem = "pip"
 name = "x-wr-timezone"
 reason = "LGPL-3.0-or-later: a dependency of recurring-ical-events, imported unmodified as a separate Python package, under the same terms as recurring-ical-events above."
+
+[[exception]]
+ecosystem = "image"
+name = "Python packages of the wall screen voice satellite (agent/voice/requirements.txt)"
+reason = "The satellite is a separate program in its own virtual environment on the screen; Homeframe's agent starts and stops it and never imports it. zeroconf (LGPL-2.1-or-later) and python-mpv (taken under LGPL-2.1-or-later) are unmodified wheels a user can replace, as the LGPL requires. Everything else is permissive (docs/LICENSING.md, 'A wall screen's voice satellite')."
+
+[[exception]]
+ecosystem = "image"
+name = "Debian packages for a wall screen's sound (pipewire, pipewire-pulse, wireplumber, pulseaudio-utils, v4l-utils, libmpv2)"
+reason = "Separate programs installed from Debian's archive, aggregated on the device: they do not affect Homeframe's licence. In a Homeframe device image they fall under that image's source offer (docs/LICENSING.md, H2), with the rest of Debian."

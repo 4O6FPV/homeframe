@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Homeframe agent asking for sound to be set up
+
+[Path]
+PathExists=/run/hadash/sound-request
+Unit=hadash-sound.service
+
+[Install]
+WantedBy=multi-user.target

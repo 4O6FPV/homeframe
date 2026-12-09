@@ -217,6 +217,10 @@ class AppContext:
     # The last screenshot of each panel, for the admin's remote view:
     # panel id -> (bytes, media type, ISO time). In memory; it is a view.
     screenshots: dict = field(default_factory=dict)
+    # A wall screen's microphone, speaker and camera as its agent reports them,
+    # its voice satellite's state, and the admin's last test with its still
+    # (panels/av.py): panel id -> {devices, voice, test, still}. In memory.
+    av: dict = field(default_factory=dict)
     # Where is everyone (where/service.py) and its house-wide settings.
     where_settings: WhereStore = None  # type: ignore[assignment]
     # The TVs' Plex rows from the house's publisher and the Plex artwork they show

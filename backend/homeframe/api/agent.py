@@ -234,6 +234,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
             _kept_when_unknown(presence=_presence(ctx, panel))
             if panel.platform == "android" else {}
         ),
+        # A wall's microphone, speaker and camera choices and its voice
+        # satellite (panels/av.py), to a Pi or PC agent only.
+        **_wall_av(ctx, panel),
         # This panel's alarms for the next 48 h (alarms/service.py), so the
         # tablet's native fallback can ring when the page cannot; and what it
         # plays through the night, if anything (alarms/sleep_sounds.py). Each
@@ -348,6 +351,21 @@ def _display(panel: Panel) -> dict:
     if panel.screen.brightness_follows:
         settings["auto_brightness"] = False
     return settings
+
+
+def _wall_av(ctx: AppContext, panel: Panel) -> dict:
+    """`av`, `voice` and `av_wanted` for a wall's agent, in its config and in
+    every report's reply: a change made while its socket was down lands
+    within one report, and a restarted server gets the device list again."""
+    from homeframe.panels import av
+
+    if not av.is_wall(panel):
+        return {}
+    return {
+        "av": av.agent_settings(panel),
+        "voice": av.agent_voice(ctx, panel),
+        **({"av_wanted": True} if av.wanted(ctx, panel) else {}),
+    }
 
 
 def _voice(ctx: AppContext, panel: Panel) -> dict:
@@ -556,6 +574,12 @@ class AgentReport(BaseModel):
     # screen asleep). The counts are unknown, never 0 (sleep/service.py).
     presence_paused: str | None = None
 
+    # A wall's microphone, speaker and camera, and its voice satellite (agent
+    # av.py, voice.py; #232): sent when they change. Kept loose here and read
+    # in panels/av.py, so a newer agent's shape never refuses a heartbeat.
+    av: dict[str, Any] | None = None
+    voice: dict[str, Any] | None = None
+
     # The tablet app's own crashes since it was installed, and the last one's
     # stack trace (newer apps): kept on the server (system/crashes.py).
     crashes: int | None = Field(default=None, ge=0, le=1_000_000)
@@ -668,6 +692,40 @@ async def agent_screenshot(request: Request, ctx: AppContext = Depends(get_conte
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a JPEG")
     ctx.screenshots[panel.id] = (body, "image/jpeg", utcnow_iso())
     ctx.events.record(panel.id, "screenshot", bytes=len(body))
+    return {"ok": True}
+
+
+@router.post("/av/result")
+async def agent_av_result(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """A microphone, speaker or camera test's answer (panels/av.py)."""
+    from homeframe.panels import av
+
+    panel = await _require_panel_async(request, ctx)
+    try:
+        body = av.TestResult.model_validate(await request.json())
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Not a test result") from exc
+    return {"ok": av.finish_test(ctx, panel, body)}
+
+
+@router.post("/av/still")
+async def agent_av_still(
+    request: Request, id: str = "", ctx: AppContext = Depends(get_context)  # noqa: A002
+) -> dict:
+    """The camera test's one still, sent by the agent for the admin who asked."""
+    from homeframe.panels import av
+
+    panel = await _require_panel_async(request, ctx)
+    if not request.headers.get("content-type", "").startswith("image/jpeg"):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                            detail="JPEG only")
+    body = await request.body()
+    if not body or len(body) > av.MAX_STILL_BYTES or not body.startswith(b"\xff\xd8"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a JPEG")
+    if not av.keep_still(ctx, panel, id, body):
+        # Nobody is waiting for it: a picture no admin asked for is not kept.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No camera test waiting")
     return {"ok": True}
 
 
@@ -790,6 +848,11 @@ async def agent_report(
             panel.id, {"type": "page_rotation", "transform": page_rotation(updated)}
         )
     _sleep_report(ctx, updated, body)
+    if body.av is not None or body.voice is not None:
+        from homeframe.panels import av as wall_av
+
+        if wall_av.is_wall(updated):
+            wall_av.heard(ctx, updated, body.av, body.voice)
 
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
@@ -1020,6 +1083,7 @@ async def agent_report(
         ),
         **_kept_when_unknown(alarms=_alarms(ctx, updated),
                              sleep_sound=_sleep_sound(ctx, updated)),
+        **_wall_av(ctx, updated),
         **software,
     }
 

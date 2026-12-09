@@ -1,0 +1,235 @@
+"""The wall's voice satellite, the agent's half (hadash_agent/voice.py, #232).
+
+The satellite itself (linux-voice-assistant) is not run here: its unit is a
+flag file and an env file, its state a fake socket's messages. There is no
+fake ESPHome peer in this repository for a Linux satellite, so that it is
+found by Home Assistant and answers is unverified until a real screen runs it.
+"""
+
+from __future__ import annotations
+
+import json
+import signal
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hadash_agent import voice
+
+ON = {"enabled": True, "wake_word": "okay_nabu", "second_wake_word": "hey_jarvis",
+      "device_name": "homeframe-kitchen", "muted": False}
+
+
+class World:
+    def __init__(self, tmp_path: Path, *, installed: bool = True, machine: str = "x86_64"):
+        self.state, self.run, self.root = tmp_path / "state", tmp_path / "run", tmp_path / "opt"
+        self.run.mkdir()
+        if installed:
+            (self.root / "venv" / "bin").mkdir(parents=True)
+            (self.root / "venv" / "bin" / "python").write_text("")
+            (self.root / "lva" / "linux_voice_assistant").mkdir(parents=True)
+        self.killed: list[tuple[int, int]] = []
+        self.scripts: list[str] = []
+        self.ducked: list[bool] = []
+        self.asked = 0
+        self.result: dict | None = None
+        self.pid = 4242
+        self.changes = 0
+
+        def run(argv, **_kwargs):
+            return subprocess.CompletedProcess(argv, 0, str(self.pid).encode(), b"")
+
+        def never(_url):
+            raise OSError("not listening")
+
+        def ask():
+            self.asked += 1
+            return True
+
+        self.service = voice.VoiceService(
+            self.state, self.run, root=self.root, emit=self.scripts.append,
+            duck=self.ducked.append, request_install=ask, install_result=lambda: self.result,
+            run=run, kill=lambda pid, sig: self.killed.append((pid, sig)), connect=never,
+            machine=lambda: machine, on_change=self._changed,
+        )
+
+    def _changed(self):
+        self.changes += 1
+
+    @property
+    def env(self) -> str:
+        return (self.state / "voice" / "voice.env").read_text()
+
+
+def test_nothing_runs_until_it_is_turned_on(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings({**ON, "enabled": False})
+    world.service.ensure()
+    assert not (world.run / "voice-on").exists() and not (world.state / "voice").exists()
+    assert world.service.service == "off" and world.killed == []
+
+
+def test_turned_on_it_writes_the_arguments_and_raises_the_flag(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings(ON)
+    world.service.stop()
+    assert (world.run / "voice-on").exists()
+    words = world.env.split()
+    assert world.env.startswith("HADASH_VOICE_ARGS=--name homeframe-kitchen ")
+    assert words[words.index("--wake-model") + 1] == "okay_nabu"
+    assert words[words.index("--wake-model-2") + 1] == "hey_jarvis"
+    # Its state and mute socket is never on the network.
+    assert words[words.index("--peripheral-host") + 1] == "127.0.0.1"
+    assert world.service.service == "starting"
+    # A first start signals nothing: the path unit starts the satellite.
+    assert world.killed == []
+
+
+def test_a_changed_wake_word_restarts_it_and_forgets_its_own_choice(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings(ON)
+    (world.state / "voice" / "preferences.json").write_text("{}")
+    world.service.apply_settings({**ON, "wake_word": "alexa", "second_wake_word": None})
+    world.service.stop()
+    assert world.killed == [(4242, signal.SIGTERM)]
+    assert "--wake-model alexa" in world.env and "--wake-model-2" not in world.env
+    assert not (world.state / "voice" / "preferences.json").exists()
+    # A new name alone keeps what Home Assistant set on the satellite.
+    (world.state / "voice" / "preferences.json").write_text("{}")
+    world.service.apply_settings({**ON, "wake_word": "alexa", "second_wake_word": None,
+                                  "device_name": "kitchen"})
+    world.service.stop()
+    assert (world.state / "voice" / "preferences.json").exists() and len(world.killed) == 2
+
+
+def test_turned_off_the_flag_goes_and_the_satellite_is_stopped(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings(ON)
+    world.service.apply_settings({**ON, "enabled": False})
+    assert not (world.run / "voice-on").exists()
+    assert world.killed == [(4242, signal.SIGTERM)] and world.service.service == "off"
+
+
+@pytest.mark.parametrize("bad", [
+    {"wake_word": "ok google; rm -rf /"},
+    {"wake_word": "hey_rhasspy"},           # not one of the shipped models
+    {"second_wake_word": "$(reboot)"},
+    {"device_name": "Kitchen Screen"},
+    {"device_name": "x --debug"},
+    {"device_name": None},
+])
+def test_settings_that_are_not_ours_never_reach_the_unit(tmp_path: Path, bad: dict) -> None:
+    world = World(tmp_path)
+    world.service.apply_settings({**ON, **bad})
+    assert not (world.run / "voice-on").exists() and not (world.state / "voice").exists()
+    assert (world.service.service, world.service.why) == ("error", "bad_settings")
+
+
+def test_not_installed_asks_root_once_and_says_how_it_went(tmp_path: Path) -> None:
+    world = World(tmp_path, installed=False)
+    world.service.apply_settings(ON)
+    world.service.ensure()
+    world.service.ensure()
+    assert world.asked == 1 and world.service.service == "installing"
+    assert not (world.run / "voice-on").exists()
+    world.result = {"ok": False, "reason": "download_failed"}
+    world.service.ensure()
+    assert (world.service.service, world.service.why) == ("error", "download_failed")
+
+
+def test_a_32_bit_screen_is_told_and_nothing_is_installed(tmp_path: Path) -> None:
+    world = World(tmp_path, installed=False, machine="armv7l")
+    world.service.apply_settings(ON)
+    assert world.asked == 0
+    assert (world.service.service, world.service.why) == ("error", "unsupported")
+    assert world.service.report_fields()["voice"]["supported"] is False
+
+
+@pytest.mark.parametrize(("satellite", "page"), [
+    ("idle", "idle"), ("wake_word", "listening"), ("listening", "listening"),
+    ("speech_detected", "listening"), ("thinking", "thinking"), ("tts", "replying"),
+    ("announce", "replying"), ("pipeline_error", "error"), ("dancing", None),
+])
+def test_the_satellites_states_are_the_pages(satellite: str, page: str | None) -> None:
+    assert voice.page_state(satellite) == page
+
+
+def test_what_the_satellite_says_reaches_the_page_and_ducks_the_browser(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    say = lambda state: world.service.heard(json.dumps({"event": "state", "data": {"state": state}}))
+    say("wake_word")
+    say("listening")       # the same to the page: said once
+    say("thinking")
+    say("tts")
+    say("idle")
+    sent = [json.loads(script.split("const d=", 1)[1].split(";window", 1)[0])["state"]
+            for script in world.scripts]
+    assert sent == ["listening", "thinking", "replying", "idle"]
+    assert "homeframe-voice" in world.scripts[0] and "__hfVoice" in world.scripts[0]
+    assert world.ducked == [True, False]
+    # Noise on the socket changes nothing.
+    world.service.heard("not json")
+    world.service.heard(json.dumps(["state"]))
+    world.service.heard(json.dumps({"event": "state", "data": {"state": "dancing"}}))
+    assert len(world.scripts) == 4
+    world.service.heard(json.dumps({"event": "lva_status", "data": {"status": "connected"}}))
+    assert world.service.connected is True
+
+
+class Socket:
+    def __init__(self, messages: list[str]):
+        self.messages, self.sent, self.closed = list(messages), [], False
+
+    on_empty = staticmethod(lambda: None)
+
+    def recv(self):
+        if self.messages:
+            return self.messages.pop(0)
+        self.on_empty()
+        return ""
+
+    def send(self, text):
+        self.sent.append(json.loads(text))
+
+    def close(self):
+        self.closed = True
+
+
+def test_the_socket_is_followed_and_mute_is_sent_on_connect(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    socket = Socket([json.dumps({"event": "state", "data": {"state": "thinking"}})])
+    opened: list[str] = []
+
+    def connect(url):
+        opened.append(url)
+        return socket
+
+    socket.on_empty = world.service._stop.set     # one connection, then the follower ends
+
+    world.service._connect = connect
+    world.service._settings = {**ON, "muted": True}
+    world.service._follow()
+    assert opened == ["ws://127.0.0.1:6055/v2"]
+    assert socket.sent == [{"command": "muted_on"}] and socket.closed
+    assert world.service.satellite == "thinking"
+
+
+def test_the_report_is_sent_on_a_change_only(tmp_path: Path) -> None:
+    world = World(tmp_path, installed=False)
+    # Never on and not installed: a wall with no satellite says nothing.
+    assert world.service.report_fields() == {}
+    world.service.apply_settings(ON)
+    first = world.service.report_fields()["voice"]
+    assert first["service"] == "installing" and first["installed"] is False
+    assert world.service.report_fields() == {}
+    world.service.not_heard()
+    assert "voice" in world.service.report_fields()
+
+
+def test_asking_root_needs_the_helper(tmp_path: Path) -> None:
+    assert voice.request_sound(tmp_path, voice=True, helper=tmp_path / "none") is False
+    helper = tmp_path / "hadash-helper"
+    helper.write_text("")
+    assert voice.request_sound(tmp_path, voice=True, helper=helper) is True
+    assert json.loads((tmp_path / "sound-request").read_text())["voice"] is True

@@ -529,7 +529,8 @@ fi
 for unit in hadash-update.path hadash-update.service hadash-update-recover.service \
             hadash-os-update.timer hadash-os-update.service hadash-pin.path hadash-pin.service \
             hadash-wifi.path hadash-wifi.service hadash-locate.path hadash-locate.service \
-            hadash-timezone.path hadash-timezone.service; do
+            hadash-timezone.path hadash-timezone.service \
+            hadash-sound.path hadash-sound.service; do
   render_unit "$SOURCE_DIR/systemd/$unit" "/etc/systemd/system/$unit"
 done
 live systemctl daemon-reload
@@ -537,12 +538,33 @@ live systemctl daemon-reload
 # (setup.py asks, hadash-helper wifi checks and writes the keyfile as root).
 # hadash-locate: the agent says where it reaches its server; root follows the
 # server to a new address only when it proves the pinned update key.
+# hadash-sound: the admin asks for sound on a screen that has none set up, or
+# turns its voice satellite on; root installs it (hadash-helper sound).
 # hadash-timezone: the server says which time zone the house is in; root sets
 # it (a screen from an image starts in UTC).
 enable_now hadash-update.path hadash-os-update.timer hadash-pin.path hadash-wifi.path hadash-locate.path \
-           hadash-timezone.path
+           hadash-timezone.path hadash-sound.path
 # At boot only: finishes an update a power cut stopped (nothing to do otherwise).
 systemctl enable hadash-update-recover.service
+
+# Sound (#232): a microphone, a speaker and the voice satellite share one sound
+# server (lib/sound.sh). A new screen gets it; one already on a wall keeps the
+# sound path it was proven on until the admin asks ("Set up sound" on its
+# Device page), the same rule as the compositor. A Homeframe image also carries
+# the voice satellite, so turning it on later needs no download.
+# shellcheck source=lib/sound.sh
+. "$SOURCE_DIR/lib/sound.sh"
+if [[ "$FRESH" -eq 1 || -f /etc/hadash-agent/sound ]]; then
+  echo "==> sound"
+  SOUND_OWN=1; [[ "$KIOSK_MODE" == "desktop" ]] && SOUND_OWN=0
+  SOUND_LIVE=1; [[ "$IMAGE" -eq 1 ]] && SOUND_LIVE=0
+  hadash_ensure_sound /usr/lib/hadash-agent "$AGENT_USER" "$SOUND_OWN" "$SOUND_LIVE" \
+    || echo "    sound was not set up: the screen works without it (Set up sound on its Device page)"
+  if [[ "$IMAGE" -eq 1 || -d /opt/hadash-voice/venv ]]; then
+    hadash_ensure_voice /usr/lib/hadash-agent "$AGENT_USER" "$SOUND_LIVE" \
+      || echo "    the voice satellite was not installed: it is fetched when it is turned on"
+  fi
+fi
 
 echo "==> config"
 if [[ -f "$CONFIG" ]]; then
@@ -644,6 +666,11 @@ fi
 # An install from before 0.4 left the config the agent's own; it is root's now.
 chown "root:$AGENT_USER" "$CONFIG"
 chmod 0640 "$CONFIG"
+
+# The kiosk browser may use the microphone and camera on the server's own
+# address without asking (intercom, camera Talk), and on no other: root's
+# policy file, written only where sound is set up (hadash-helper media-policy).
+/usr/lib/hadash-agent/hadash-helper media-policy || true
 
 # The tier's flags, applied where the unit reads them. `$HADASH_KIOSK_FLAGS`
 # is expanded *unquoted* in the unit's ExecStart on purpose: in systemd,

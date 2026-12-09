@@ -157,3 +157,31 @@ def _rewrite(path: Path, text: str) -> None:
         handle.truncate()
         handle.flush()
         os.fsync(handle.fileno())
+
+
+def ensure_line(env_path: Path, key: str, value: str) -> str:
+    """Keep one `KEY=value` line in the kiosk's env file (the sound server's
+    address, av.py): "unchanged", "written", "no-env-file" or "write-failed".
+    The value is the agent's own, never a served one; everything else in the
+    file is kept byte for byte, and the caller restarts the kiosk."""
+    try:
+        original = env_path.read_text()
+    except OSError:
+        return "no-env-file"
+    wanted = f"{key}={value}"
+    lines = original.splitlines()
+    if wanted in lines:
+        return "unchanged"
+    kept = [line for line in lines if not line.startswith(f"{key}=")]
+    kept.append(wanted)
+    try:
+        _rewrite(env_path, "\n".join(kept) + "\n")
+    except OSError as exc:
+        log.error("kiosk_env_write_failed", path=str(env_path), key=key, error=str(exc))
+        try:
+            _rewrite(env_path, original)
+        except OSError as again:
+            log.error("kiosk_env_restore_failed", path=str(env_path), error=str(again))
+        return "write-failed"
+    log.warning("kiosk_env_line", key=key)
+    return "written"
