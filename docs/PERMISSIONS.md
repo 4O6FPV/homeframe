@@ -461,11 +461,14 @@ or a door is refused whatever is ticked, by the same test the taps get. "Turn
 on the lights" with no room means the tablet's room; "turn off all the lights"
 reaches other rooms, so it is refused.
 
-The same holds for what goes on screens: a Kid or Guest voice puts a camera,
-the calendar, the photos or the brief on its own room's screens and no others
-("show the front door camera on the kitchen screen" from the playroom is
-refused, as is "on every screen"), and hears today's calendar for its own room
-only. Homeframe checks this when the action runs, whether it was heard by the
+The same holds for what goes on screens: a Kid or Guest voice puts the
+calendar, the photos or the brief on its own room's screens and no others
+("show the calendar on the kitchen screen" from the playroom is refused, as is
+"on every screen"), and hears today's calendar for its own room only. A camera
+is stricter: a Kid or Guest voice puts no camera on any screen, its own room's
+included, until an admin ticks **Show a camera on the room's screens** for the
+profile's voice. Ticked, it reaches its own room's screens only, and only where
+the profile may see the cameras at all (a Guest may not). Homeframe checks this when the action runs, whether it was heard by the
 scoped assistant, by a satellite in a room with a Kid or Guest screen, or by an
 AI agent's tool call. For a Kid or Guest tablet to understand these sentences,
 copy the integration's `homeframe_actions.yaml`

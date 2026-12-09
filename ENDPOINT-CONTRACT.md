@@ -190,7 +190,7 @@ each optional on the wire, so an older endpoint keeps working unchanged:
   screen's own; and `discovery: {"relay": true|false}`, whether the screen
   announces this server on its own network for new screens the server's
   announcement does not reach (on unless switched off under Settings, System,
-  Raspberry Pi screens). The 0.6.4 agent sets its clock, the browser's and
+  Wall screens). The 0.6.4 agent sets its clock, the browser's and
   (through root) the system's to `timezone`, and announces
   `_homeframe._tcp` with `relay=1` and `url=<the server's address>` while
   `relay` is true and the server answers it. An absent key changes nothing.

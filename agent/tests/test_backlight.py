@@ -677,6 +677,9 @@ def test_a_write_the_driver_sits_on_does_not_hold_the_caller(sysfs: Path) -> Non
     import time
 
     device = make_backlight_sysfs(sysfs)
+    # Off as the test begins, so "on" has something to write (a backlight that
+    # already reads on at the level is not written to).
+    (device / "bl_power").write_text("4\n")
     entered, release = threading.Event(), threading.Event()
 
     def slow(path: Path, text: str) -> None:
@@ -765,6 +768,9 @@ def test_a_backlight_that_keeps_failing_is_left_lit_and_says_so(sysfs: Path) -> 
     in a row the backlight is no longer dimmed or switched off through sysfs:
     "off" is not written, the screen counts as on, and power_ok is false."""
     device = make_backlight_sysfs(sysfs)
+    # Off as the test begins, so "on" has something to write (a backlight that
+    # already reads on at the level is not written to).
+    (device / "bl_power").write_text("4\n")
     written: list[tuple[str, str]] = []
     broken = {"now": True}
 
@@ -806,6 +812,9 @@ def test_sysfs_reading_on_is_not_believed_after_a_failed_write(sysfs: Path) -> N
     is unknown whatever reads back, and "on" is written again (and again)
     until a write goes through."""
     device = make_backlight_sysfs(sysfs)
+    # Off as the test begins, so "on" has something to write (a backlight that
+    # already reads on at the level is not written to).
+    (device / "bl_power").write_text("4\n")
     (device / "actual_brightness").write_text("255\n")
     attempts: list[str] = []
     broken = {"now": True}
@@ -891,3 +900,120 @@ def test_a_backlight_that_timed_out_once_is_remembered_and_left_alone(
     memory.write_text("{not json")
     assert module.unanswered(memory) == set()
     assert ScreenAgent._backlight(config).mechanism is not module.Mechanism.NONE
+
+
+# --- the admin's setting, and no write that is not needed (#189) -------------
+
+
+def test_a_backlight_that_already_reads_on_and_at_the_level_is_not_written(sysfs: Path) -> None:
+    """The kernel lights the display at boot, at full: the agent's start
+    ("on, day brightness") has nothing to write. A write is not free on every
+    display."""
+    make_backlight_sysfs(sysfs)
+    writes: list[str] = []
+
+    def write(path: Path, text: str) -> None:
+        writes.append(f"{path.name}={text.strip()}")
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=write)
+    try:
+        assert controller.set_power(True) is True
+        assert controller.set_brightness(100) is True
+        assert writes == []
+        assert controller.power_ok is True
+        # Anything that differs is written, as before.
+        assert controller.set_brightness(40) is True
+        assert writes == ["bl_power=0", "brightness=102"]
+        assert controller.set_power(False) is True
+        assert controller.set_power(True) is True
+        assert writes[-2:] == ["bl_power=0", "brightness=102"]
+    finally:
+        controller.close()
+
+
+def test_after_a_failed_write_nothing_read_back_saves_a_write(sysfs: Path) -> None:
+    """One display read on and full while it was black (a write had timed out
+    half way): after a failure the wanted state is written whatever reads."""
+    make_backlight_sysfs(sysfs)
+    fail = {"now": True}
+    writes: list[str] = []
+
+    def write(path: Path, text: str) -> None:
+        if fail["now"]:
+            raise OSError(5, "Input/output error")
+        writes.append(path.name)
+        path.write_text(text)
+
+    controller = BacklightController(discover(sysfs), sysfs_write=write, retry_delays=(60.0,))
+    try:
+        assert controller.set_brightness(40) is False
+        fail["now"] = False
+        # Reads on and full (the failed write changed nothing), and is written.
+        assert controller.set_brightness(100) is True
+        assert writes == ["bl_power", "brightness"]
+    finally:
+        controller.close()
+
+
+def test_the_setting_is_kept_for_the_next_start(tmp_path: Path) -> None:
+    from hadash_agent import backlight as module
+
+    assert module.kept_mode(tmp_path) == "auto"
+    module.keep_mode(tmp_path, "leave")
+    assert module.kept_mode(tmp_path) == "leave"
+    module.keep_mode(tmp_path, "nonsense")
+    assert module.kept_mode(tmp_path) == "leave"
+    module.keep_mode(tmp_path, "auto")
+    assert not (tmp_path / module.MODE_FILE).exists()
+    (tmp_path / module.MODE_FILE).write_text("[1]")
+    assert module.kept_mode(tmp_path) == "auto"
+
+
+def test_leave_alone_is_exactly_a_backlight_that_once_did_not_answer(
+    sysfs: Path, tmp_path: Path, monkeypatch
+) -> None:
+    from hadash_agent import backlight as module
+    from hadash_agent.config import AgentConfig
+    from hadash_agent.service import ScreenAgent
+
+    device = make_backlight_sysfs(sysfs)
+    monkeypatch.setattr("hadash_agent.service.discover", lambda: discover(sysfs))
+    config = AgentConfig(server_url="http://192.0.2.1", device_token="t", cache_dir=tmp_path)
+    left = ScreenAgent._backlight(config, "leave")
+    assert left.mechanism is module.Mechanism.NONE
+    (device / "bl_power").write_text("4\n")
+    left.set_power(True)
+    left.set_brightness(5)
+    left.close()
+    assert (device / "bl_power").read_text() == "4\n", "not even to switch it on"
+    assert not (tmp_path / module.UNANSWERED_FILE).exists(), "the setting is not a memory"
+
+
+def test_control_it_overrides_what_was_remembered_and_clears_it(
+    sysfs: Path, tmp_path: Path, monkeypatch
+) -> None:
+    from hadash_agent import backlight as module
+    from hadash_agent.config import AgentConfig
+    from hadash_agent.service import ScreenAgent
+
+    device = make_backlight_sysfs(sysfs)
+    memory = tmp_path / module.UNANSWERED_FILE
+    module.remember_unanswered(memory, device.name)
+    monkeypatch.setattr("hadash_agent.service.discover", lambda: discover(sysfs))
+    config = AgentConfig(server_url="http://192.0.2.1", device_token="t", cache_dir=tmp_path)
+    assert ScreenAgent._backlight(config, "auto").mechanism is module.Mechanism.NONE
+    assert memory.exists()
+    controlled = ScreenAgent._backlight(config, "control")
+    try:
+        assert controlled.mechanism is module.Mechanism.BL_POWER
+        assert controlled.unanswered is False
+        assert not memory.exists()
+        assert controlled.set_power(False) is True
+        assert (device / "bl_power").read_text().strip() == str(BL_POWER_OFF)
+    finally:
+        controlled.close()
+    # Back on automatic it stays controlled: the memory is gone.
+    again = ScreenAgent._backlight(config, "auto")
+    assert again.mechanism is module.Mechanism.BL_POWER
+    again.close()

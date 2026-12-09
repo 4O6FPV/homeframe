@@ -37,6 +37,13 @@ const EVENT_LABEL: Record<string, string> = {
   migration_old_kept: 'Old TV app could not be removed',
 };
 
+/** An event's words: the restarts (#213) from the catalog, the rest as they were. */
+function eventLabel(kind: string): string {
+  if (kind === 'restart') return t('admin.tvHealth.event.restart');
+  if (kind === 'asked_restart') return t('admin.tvHealth.event.askedRestart');
+  return EVENT_LABEL[kind] ?? kind;
+}
+
 const plural = (count: number, word: string, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
 
 function TvDay({ tv }: { tv: TvHealthInfo }) {
@@ -82,7 +89,7 @@ function TvDay({ tv }: { tv: TvHealthInfo }) {
         <ol className="m-0 grid list-none gap-2xs p-0 text-xs [&_time]:me-1.5 [&_time]:text-ink-2 [&_time]:tabular-nums">
           {tv.last_events.slice().reverse().map((event, index) => (
             <li key={`${event.ts}-${index}`}>
-              <time>{when(event.ts)}</time> {EVENT_LABEL[event.kind] ?? event.kind}
+              <time>{when(event.ts)}</time> {eventLabel(event.kind)}
               {event.detail && event.kind === 'crash' ? `: ${event.detail.split('\n')[0]}` : ''}
             </li>
           ))}

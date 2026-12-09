@@ -74,6 +74,59 @@ describe('IgnoreTouch', () => {
     expect(screen.getByRole('switch', { name: 'Ignore touch on this screen' })).toBeTruthy();
   });
 
+  it('offers the backlight as automatic, left alone or controlled, and says what each does (#189)', () => {
+    const view = render(<IgnoreTouch panel={hall()} onChanged={() => undefined} />);
+    const group = screen.getByRole('group', { name: 'Who controls this screen\u2019s backlight' });
+    const pressed = () => [...group.querySelectorAll('button')].map((b) => `${b.textContent}:${b.getAttribute('aria-pressed')}`);
+    expect(pressed()).toEqual(['Automatic:true', 'Leave it alone:false', 'Control it:false']);
+    const row = () => view.container.querySelector('[data-backlight-control]')!;
+    expect(row().textContent).toContain('stops by itself if the backlight does not answer');
+    expect(row().textContent).toContain('within a minute');
+    expect(row().textContent).toContain('unplug it from power once');
+    // Automatic on an agent that says nothing (an older one) is nothing to wait for.
+    expect(view.container.querySelector('[data-backlight-pending]')).toBeNull();
+    view.rerender(<IgnoreTouch panel={hall({ backlight_control: 'leave', health: { backlight_mode: 'leave' } })} onChanged={() => undefined} />);
+    expect(row().getAttribute('data-backlight-control')).toBe('leave');
+    expect(row().textContent).toContain('never switches or dims');
+    expect(row().textContent).toContain('rests on a black page');
+    expect(view.container.querySelector('[data-backlight-pending]')).toBeNull();
+    view.rerender(<IgnoreTouch panel={hall({ backlight_control: 'control', health: { backlight_mode: 'control' } })} onChanged={() => undefined} />);
+    expect(row().textContent).toContain('even if its backlight once did not answer');
+  });
+
+  it('saves the backlight choice, and says while the screen has not confirmed it', async () => {
+    mocks.updatePanel.mockResolvedValue(hall({ backlight_control: 'leave' }));
+    const onChanged = vi.fn();
+    const view = render(<IgnoreTouch panel={hall()} onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it alone' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('hall', { backlight_control: 'leave' }, 4));
+    await waitFor(() => expect(view.container.textContent).toContain('Backlight setting saved for'));
+    expect(onChanged).toHaveBeenCalled();
+    // Picking what is already chosen saves nothing.
+    fireEvent.click(screen.getByRole('button', { name: 'Automatic' }));
+    expect(mocks.updatePanel).toHaveBeenCalledTimes(1);
+    // An agent before 0.7.15 never says which setting it works from.
+    view.rerender(<IgnoreTouch panel={hall({ backlight_control: 'leave', health: {} })} onChanged={onChanged} />);
+    expect(view.container.querySelector('[data-backlight-pending]')!.textContent).toContain('0.7.15');
+    view.rerender(<IgnoreTouch panel={hall({ backlight_control: 'leave', health: { backlight_mode: 'leave' } })} onChanged={onChanged} />);
+    expect(view.container.querySelector('[data-backlight-pending]')).toBeNull();
+  });
+
+  it('has no backlight row for a tablet or a screen with no agent of Homeframe\u2019s', () => {
+    for (const panel of [hall({ platform: 'android' }), hall({ kind: 'kiosk' })]) {
+      const view = render(<IgnoreTouch panel={panel} onChanged={() => undefined} />);
+      expect(view.container.querySelector('[data-backlight-control]')).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('points a backlight that was left alone at "Control it"', () => {
+    const { container } = render(
+      <IgnoreTouch panel={hall({ health: { backlight_unanswered: true } })} onChanged={() => undefined} />,
+    );
+    expect(container.querySelector('[data-backlight-unanswered]')!.textContent).toContain('choose \u201cControl it\u201d');
+  });
+
   it('gives a mini PC its own cause and what to check, not a Pi\u2019s', () => {
     const { container } = render(
       <IgnoreTouch
@@ -133,6 +186,7 @@ describe('IgnoreTouch', () => {
     expect(said).toContain('sending touches with nobody near it');
     expect(said).toContain('a mouse and a keyboard still work');
     expect(said).toContain('each time the screen starts');
+    expect(said).toContain('switches touch back on by itself as soon as the touchscreen is quiet');
     expect(said).toContain('reseat the display\u2019s ribbon cable');
     expect(said).toContain('the other Raspberry Pi OS release');
     expect(said).toContain('use a mouse');

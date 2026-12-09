@@ -1,6 +1,6 @@
 {
   "admin.updates.title": "Updates",
-  "admin.updates.hint": "Homeframe itself, your Raspberry Pi screens, and the apps on your TVs and tablets, in one place.",
+  "admin.updates.hint": "Homeframe itself, your wall screens, and the apps on your TVs and tablets, in one place.",
   "admin.updates.help": "How updates work",
   "admin.updates.reading": "Reading what is installed…",
   "admin.updates.saving": "Saving…",
@@ -66,7 +66,7 @@
   "admin.updates.addon.unknown": "Home Assistant did not say which version is the newest. Look under Settings, Updates there.",
   "admin.updates.addon.update": "Update in Home Assistant",
   "admin.updates.addon.open": "Open the add-on in Home Assistant",
-  "admin.updates.screens.label": "Raspberry Pi screens",
+  "admin.updates.screens.label": "Wall screens",
   "admin.updates.screens.summary": "{total, plural, one {# screen} other {# screens}}, {behind, plural, =0 {all up to date} one {# behind} other {# behind}}.",
   "admin.updates.screens.none": "None set up.",
   "admin.updates.screens.see": "See the screens",

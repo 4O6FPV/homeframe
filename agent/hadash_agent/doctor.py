@@ -442,8 +442,89 @@ def _touch_guard(root: Path) -> list[str]:
         why = _GUARD_WHY.get(str(device.get("why")), "unknown reason")
         lines.append(
             f"touch guard: the touchscreen {str(device.get('name'))[:80]!r} is kept from the "
-            f"kiosk ({why}); checked again at each kiosk start. The screen is a display; a "
-            "mouse and a keyboard still work"
+            f"kiosk ({why}); listened to again by itself (after 10 s, 30 s, 2 min, then every "
+            "5 min) and at each kiosk start, and given back when it is quiet. The screen is a "
+            "display; a mouse and a keyboard still work"
+        )
+    return lines
+
+
+#: How long each touchscreen is read for `touch_raw`.
+RAW_LISTEN_S = 5.0
+GUARD_RULE = "run/udev/rules.d/90-hadash-touch-guard.rules"
+_INPUT_EVENT = struct.Struct("llHHi")
+
+
+def guard_rule(root: Path) -> str:
+    """Whether the kiosk guard's udev rule is in place, and whom it names."""
+    text = _read(root, GUARD_RULE)
+    if not text:
+        return "hide rule: not present (no touchscreen is hidden from the kiosk)"
+    names = re.findall(r'ATTRS\{name\}=="([^"]*)"', text)
+    whom = ", ".join(repr(name) for name in names) if names else "every touchscreen"
+    return f"hide rule: present, /{GUARD_RULE} hides {whom} from the kiosk (libinput)"
+
+
+def touch_raw(root: Path, seconds: float = RAW_LISTEN_S) -> list[str]:
+    """What each touchscreen sends by itself, read from its event device for
+    `seconds`: bytes and touch-downs. `libinput debug-events` shows nothing
+    for a device the guard hides, and this does (#189). Read-only, no grab;
+    all devices at once; a device that cannot be opened says so."""
+    import select
+    import time
+
+    from hadash_agent.touch import is_touchscreen, parse_input_devices
+
+    found = []
+    for device in parse_input_devices(_read(root, "proc/bus/input/devices")):
+        node = next((h for h in device.get("handlers", []) if re.fullmatch(r"event\d{1,4}", h)), None)
+        if node and is_touchscreen(device):
+            found.append((str(device.get("name", "?"))[:80], node))
+    if not found:
+        return ["no touchscreen found"]
+    counts: dict[int, list] = {}
+    lines = []
+    for name, node in found:
+        try:
+            fd = os.open(root / "dev/input" / node, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except OSError as exc:
+            lines.append(f"raw touch: {name!r} ({node}) could not be read: {exc.strerror}")
+            continue
+        # name, node, bytes, multitouch downs, single-touch downs
+        counts[fd] = [name, node, 0, 0, 0]
+    try:
+        watched = set(counts)
+        end = time.monotonic() + seconds
+        while watched:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            ready, _, _ = select.select(list(watched), [], [], left)
+            for fd in ready:
+                try:
+                    data = os.read(fd, _INPUT_EVENT.size * 256)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    data = b""
+                if not data:
+                    watched.discard(fd)
+                    continue
+                counts[fd][2] += len(data)
+                for at in range(0, len(data) - _INPUT_EVENT.size + 1, _INPUT_EVENT.size):
+                    _sec, _usec, ev_type, code, value = _INPUT_EVENT.unpack_from(data, at)
+                    # A multitouch panel sends both for one finger: counted apart.
+                    counts[fd][3] += ev_type == 3 and code == 0x39 and value != -1
+                    counts[fd][4] += ev_type == 1 and code == 0x14A and value == 1
+    finally:
+        for fd in counts:
+            os.close(fd)
+    for name, node, size, multi, single in counts.values():
+        downs = multi or single
+        lines.append(
+            f"raw touch: {name!r} ({node}) sent {size} bytes in {seconds:g} s "
+            f"({downs} touch-downs). With hands off the screen, anything above 0 is "
+            "touches nobody made"
         )
     return lines
 
@@ -641,6 +722,7 @@ def report(
     hostname: str | None = None,
     is_root: bool | None = None,
     vt_mode: Callable[[], str | None] | None = None,
+    raw_seconds: float = RAW_LISTEN_S,
 ) -> str:
     blank = blanker(secrets(root, socket.gethostname() if hostname is None else hostname))
     out: list[str] = ["Homeframe screen report (nothing here names you, your network or a key)"]
@@ -670,6 +752,10 @@ def report(
     path, config = _config_lines(root)
     section(f"/{path} (lines that are not comments)", config or ["not found, or empty"])
     section("Kiosk", _compositor(root))
+    section(
+        f"Touchscreens, read directly for {raw_seconds:g} s (keep your hands off the screen)",
+        [*touch_raw(root, raw_seconds), guard_rule(root)],
+    )
     section("Compositor outputs (wlr-randr)", _wlr_randr(root, run))
     backlight = backlight_readings(root)
     errors = backlight_errors(run)

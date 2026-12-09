@@ -13,7 +13,7 @@ Recommended. Without it, type Homeframe's address where you are asked for it, an
 
 Announcements do not cross between networks (VLANs) unless your router repeats mDNS. Homeframe does not rely on that:
 
-- **Screens that are set up tell new ones.** Every Raspberry Pi and mini PC screen that is already set up announces Homeframe's address on its own network. A new screen on that network finds Homeframe through it. This is on by default. To turn it off: Settings → System → **Raspberry Pi screens** → **Help new screens find Homeframe**.
+- **Screens that are set up tell new ones.** Every Raspberry Pi and mini PC screen that is already set up announces Homeframe's address on its own network. A new screen on that network finds Homeframe through it. This is on by default. To turn it off: Settings → System → **Wall screens** → **Help new screens find Homeframe**.
 - **Home Assistant tells them too**, on its own network, when the [Homeframe integration](homeframe-integration.md) is installed. The same switch turns it off.
 - **By name.** A new screen also asks your network for `homeframe`, `homeframe.<your network's domain>` and `homeframe.local`, on port 8080. If your router lets you name devices, naming the server `homeframe` is enough.
 

@@ -263,15 +263,19 @@ def logout_everywhere(
     user: User | None = Depends(current_user),
     _csrf: None = Depends(require_csrf),
 ) -> dict:
-    """Bump `token_version`, invalidating every outstanding cookie."""
+    """Bump `token_version`, invalidating every outstanding cookie, and
+    disconnect every AI assistant this person approved."""
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
         )
     body = _signed_out(request, ctx)
     ctx.users.revoke_sessions(user)
+    # And the assistants this person approved: they act with the same say-so
+    # the browsers had (automation/oauth.py).
+    assistants = ctx.oauth.signed_out_everywhere(user.id)
     clear_session_cookies(response, ctx)
-    log.info("sessions_revoked", user_id=user.id)
+    log.info("sessions_revoked", user_id=user.id, assistants=assistants)
     return body
 
 

@@ -221,3 +221,20 @@ def test_a_quiet_touchscreen_is_given_one_more_try(tmp_path, sysfs) -> None:
     agent.report()
     assert agent.kiosk.browser_restarts == 1
     assert asked(tmp_path)["recheck"].startswith(BOOT + ":")
+
+
+def test_touch_given_back_to_the_running_kiosk_restarts_nothing(tmp_path, sysfs) -> None:
+    """Root gave the touchscreen back to the running kiosk (the helper's
+    `kiosk-guard-relisten`): the report says touch is let through, and the
+    browser is left alone, resting or not. The compositor took the device
+    (labwc and cage, in the Pi lab); a restart here would be for nothing,
+    and where the unit refuses one it becomes a restart of the computer."""
+    state = {"reasons": [], "blocked": [], "asked": False,
+             "relisten": {"tries": 0, "due": None, "given_back": 1, "live": 1}}
+    agent, server, _clock = agent_with(tmp_path, sysfs, state)
+    agent.tick()
+    agent.report()
+    assert server.reports[-1]["touch_blocked"] == []
+    agent.on_directive({"type": "screen_power", "on": False})
+    agent.report()
+    assert getattr(agent.kiosk, "browser_restarts", 0) == 0

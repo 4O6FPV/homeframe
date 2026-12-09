@@ -318,7 +318,7 @@ class OAuthGrantStore:
 
         Answers ("ok", grant, tokens); ("invalid", None, None) for a token
         nobody holds; ("scope", grant, None) when more is asked than was
-        granted; ("reused", grant, None) when the token was already spent: the
+        granted, or an empty list; ("reused", grant, None) when the token was already spent: the
         grant is revoked, because either the client or a thief is replaying it.
         """
         if not presented or len(presented) > MAX_TOKEN_LENGTH:
@@ -349,7 +349,8 @@ class OAuthGrantStore:
                 return "invalid", None, None
             wanted = tuple(current.scopes)
             if scopes is not None:
-                if not set(scopes) <= set(current.scopes):
+                # Asking for no scope at all is refused like asking for more.
+                if not scopes or not set(scopes) <= set(current.scopes):
                     return "scope", current, None
                 wanted = tuple(scope for scope in current.scopes if scope in set(scopes))
             grant, tokens = self._issue(current, wanted)

@@ -137,7 +137,7 @@ smart home devices) is still found three ways, none of which you set up:
 - every Raspberry Pi and mini PC screen that is already adopted announces the
   server's address on its own network (`_homeframe._tcp` with `relay=1` and
   the address in `url=`), and so does Home Assistant with the Homeframe
-  integration. On by default; Settings → System → Raspberry Pi screens →
+  integration. On by default; Settings → System → Wall screens →
   **Help new screens find Homeframe** turns it off;
 - a new screen asks DNS for `homeframe`, `homeframe.<your search domain>` and
   `homeframe.local` on port 8080 (no network is scanned);

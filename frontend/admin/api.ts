@@ -233,6 +233,7 @@ export type {
   ScreenTransform,
   StayOpen,
   ScreenNow,
+  BacklightControl,
 } from './api/panels';
 export type {
   FitSuggestion, FitSuggestions, FitTarget, FitToScreen,

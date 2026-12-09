@@ -1,5 +1,7 @@
 {
   "admin.tvHealth.notConnected": "Not connected {from} – {to}",
   "admin.tvHealth.hideEvents": "Hide recent events",
-  "admin.tvHealth.showEvents": "Show recent events"
+  "admin.tvHealth.showEvents": "Show recent events",
+  "admin.tvHealth.event.restart": "Homeframe restarted itself",
+  "admin.tvHealth.event.askedRestart": "Homeframe restarted (an update, or it was asked to)"
 }

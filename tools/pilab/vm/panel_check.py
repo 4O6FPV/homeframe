@@ -16,6 +16,12 @@ Each stage prints `ok` or `FAIL` lines; run one, several or all:
                reporting, and the server must be told `backlight-write-failed`
     fallback   make labwc die at every start; the agent must leave its fallback
                file and the kiosk must come up under cage
+    relisten   the kiosk guard's second look (#189), under labwc and under
+               cage: a touchscreen that streams for its first seconds is kept
+               from the kiosk at its start, given back by the guard's own
+               timer once quiet with the compositor still running, and a
+               finger then reaches the tile; one that never stops stays away
+               and the kiosk stays up
 
 The guest is reached over SSH on 127.0.0.1:$SSH_PORT (run-vm.sh) and its
 browser's debugging port through an SSH tunnel. Stdlib only.
@@ -266,7 +272,130 @@ def fallback(g: Guest, _a: taps.Admin, _args) -> None:
     print("      (labwc put back; the fallback file stays until the agent or labwc changes, or it is deleted)", flush=True)
 
 
-STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "backlight": backlight, "fallback": fallback}
+GUARD_STATE = "/run/hadash-kiosk-guard/state.json"
+
+
+def _guard_state(g: Guest) -> dict:
+    try:
+        return json.loads(g.run(f"cat {GUARD_STATE}"))
+    except ValueError:
+        return {}
+
+
+def _compositor(g: Guest) -> tuple[str, str]:
+    """(name, pid) of the kiosk's compositor."""
+    out = g.run("for c in labwc cage; do p=$(pgrep -o -u hadash -x $c) && echo $c $p && break; done").split()
+    return (out[0], out[1]) if len(out) == 2 else ("", "")
+
+
+def _storm_start(g: Guest, seconds: float) -> None:
+    """A new touchscreen that streams for `seconds` from its creation, and a
+    start of the kiosk three seconds into it."""
+    g.run(f"echo {seconds} > /etc/pilab-touch-storm; systemctl stop hadash-kiosk; "
+          "systemctl restart pilab-touch; sleep 3; systemctl start hadash-kiosk")
+
+
+def _relisten_under(g: Guest, args, want: str) -> None:
+    label = f"[{want}]"
+    fails_before = FAILS
+    # Under cage: the agent's own fallback file, as after labwc kept dying.
+    g.run("mkdir -p /var/lib/hadash-agent/display; "
+          + ("echo '{\"compositor\": \"cage\", \"signal\": \"SIGSEGV\"}' > /var/lib/hadash-agent/display/compositor-fallback; "
+             "chown hadash: /var/lib/hadash-agent/display/compositor-fallback" if want == "cage"
+             else "rm -f /var/lib/hadash-agent/display/compositor-fallback"))
+    # The guard gives a touchscreen back three times in one boot and no more
+    # (one that keeps coming back noisy). Each half here starts from none, so
+    # the stage can be run again without a restart of the guest.
+    g.run("python3 - <<'EOF'\nimport json\np = '" + GUARD_STATE + "'\ntry:\n    s = json.load(open(p))\n"
+          "    s.get('relisten', {}).update(given_back=0, live=0)\n    json.dump(s, open(p, 'w'))\n"
+          "except (OSError, ValueError):\n    pass\nEOF")
+    # 1. A burst: streams for 9 s from creation; the kiosk starts 3 s in.
+    _storm_start(g, 9)
+    t0 = time.time()
+    time.sleep(4)
+    state = _guard_state(g)
+    name, pid = _compositor(g)
+    say(name == want, f"{label} the kiosk runs under {want}", f"{name} pid {pid}")
+    blocked = state.get("blocked") or []
+    say(state.get("reasons") == ["stream"] and bool(blocked), f"{label} burst: blocked at the kiosk's start",
+        f"{blocked} relisten={state.get('relisten')}")
+    hidden = g.run("udevadm info --query=property --name=$(grep -A4 'pilab touchscreen' /proc/bus/input/devices "
+                   "| grep -o 'event[0-9]*' | head -1 | sed 's,^,/dev/input/,') | grep -c LIBINPUT_IGNORE_DEVICE")
+    say(hidden == "1", f"{label} burst: udev hides the touchscreen from libinput", hidden)
+    given = None
+    while time.time() - t0 < 60:
+        state = _guard_state(g)
+        if not state.get("blocked") and (state.get("relisten") or {}).get("given_back"):
+            given = time.time() - t0
+            break
+        time.sleep(1)
+    say(given is not None, f"{label} burst: given back by the guard's timer",
+        f"{round(given)} s after the kiosk's start" if given is not None else f"still {state.get('blocked')}")
+    after = _compositor(g)
+    restarts = g.run("systemctl show -p NRestarts --value hadash-kiosk")
+    say(after == (name, pid) and restarts == "0", f"{label} burst: the compositor was not restarted",
+        f"{after[0]} pid {after[1]}, NRestarts={restarts}")
+    print("      guard:", g.run("journalctl -b -u hadash-kiosk -t hadash-helper --no-pager | tail -n 3; "
+                               "journalctl -b --no-pager -g 'given back|still kept' | tail -n 2").replace("\n", " | ")[-500:], flush=True)
+    print("      compositor on the device:", g.run(
+        "journalctl -b -u hadash-kiosk --no-pager | grep -iE 'pilab touchscreen|new.*(input|touch)|libinput' | tail -n 4"
+    ).replace("\n", " | ")[-400:], flush=True)
+    # 2. A finger reaches the tile through the compositor that was running all along.
+    held = g.run(f"ls -l /proc/{pid}/fd 2>/dev/null | grep -o '/dev/input/event[0-9]*' | sort -u | tr '\\n' ' '; echo; "
+                 "grep -A4 'pilab touchscreen' /proc/bus/input/devices | grep -o 'event[0-9]*' | head -1")
+    node = held.split("\n")[-1].strip()
+    say(bool(node) and f"/dev/input/{node} " in held + " ", f"{label} the running compositor has the touchscreen open",
+        held.replace("\n", " | "))
+    g.open_tunnel()
+    verdict: object = "not tried"
+    for _attempt in range(4):
+        # The browser has only just started: its first answers can be cut off.
+        try:
+            g.page(wait=120)
+            panel = taps.Panel(f"127.0.0.1:{CDP_PORT}", None, args.tile, (800, 480), touch_cmd=g.touch_cmd())
+            verdict = panel.tap(f"{label} a finger after the give-back")["verdict"]
+        except Exception as exc:  # noqa: BLE001
+            verdict = exc
+        if str(verdict).startswith("ok"):
+            break
+        time.sleep(10)
+    say(str(verdict).startswith("ok"), f"{label} a finger after the give-back reaches the tile", verdict)
+    say(_compositor(g) == (name, pid), f"{label} still the same compositor after the tap", "")
+    # 3. A touchscreen that never stops: stays away, the kiosk stays up.
+    _storm_start(g, -1)
+    time.sleep(50)
+    state = _guard_state(g)
+    relisten = state.get("relisten") or {}
+    say(state.get("reasons") == ["stream"] and relisten.get("tries", 0) >= 2,
+        f"{label} endless storm: still blocked after the 10 s and 30 s looks", f"relisten={relisten}")
+    out = g.run("systemctl is-active hadash-kiosk; systemctl show -p NRestarts --value hadash-kiosk; "
+                "curl -fs -m 20 http://127.0.0.1:9222/json/version | grep -c Browser")
+    say(out.split("\n") == ["active", "0", "1"], f"{label} endless storm: the kiosk is up and was not restarted",
+        out.replace("\n", " | "))
+    print(f"RESULT relisten {want}: {'ok' if FAILS == fails_before else 'FAIL'}", flush=True)
+
+
+def relisten(g: Guest, _a: taps.Admin, args) -> None:
+    helper = HERE.parent.parent.parent / "agent" / "systemd" / "hadash-helper"
+    if helper.is_file():
+        # This tree's helper, whatever the lab server's bundle carried.
+        g.push(helper, "/usr/lib/hadash-agent/hadash-helper")
+        g.run("chown root:root /usr/lib/hadash-agent/hadash-helper; chmod 755 /usr/lib/hadash-agent/hadash-helper")
+    dropin = g.run("ls /etc/systemd/system/hadash-kiosk.service.d/ | tr '\n' ' '")
+    say("25-hadash-kiosk-guard.conf" in dropin, "the kiosk has the guard's drop-in", dropin)
+    try:
+        for want in ("labwc", "cage"):
+            if want == "labwc" and "20-hadash-kiosk-labwc.conf" not in dropin:
+                print("      (no labwc drop-in on this install: labwc skipped)", flush=True)
+                continue
+            _relisten_under(g, args, want)
+    finally:
+        g.run("rm -f /etc/pilab-touch-storm /var/lib/hadash-agent/display/compositor-fallback; "
+              "systemctl restart pilab-touch hadash-kiosk")
+
+
+STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "backlight": backlight, "fallback": fallback,
+          "relisten": relisten}
 
 
 def main() -> int:

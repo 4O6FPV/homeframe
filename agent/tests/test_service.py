@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from hadash_agent import backlight as backlight_module
 from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.config import AgentConfig
 from hadash_agent.policy import AWAKE, load_cached
@@ -1673,6 +1674,95 @@ def test_the_report_says_a_backlight_that_did_not_answer(tmp_path, sysfs) -> Non
     assert server.reports[-1]["backlight_unanswered"] is True
 
 
+def _own_backlight(tmp_path, sysfs, monkeypatch, screen: dict | None = None):
+    """An agent that opens its backlight itself (the fixture's sysfs), as on
+    a Pi, and a server that serves `screen` on top of the kitchen's."""
+    device = make_backlight_sysfs(sysfs)
+    monkeypatch.setattr("hadash_agent.service.discover", lambda: discover(sysfs))
+    served = {**KITCHEN_CONFIG, "screen": {**KITCHEN_CONFIG["screen"], **(screen or {})}}
+    config = AgentConfig(server_url="https://homeframe.lan", device_token="tok",
+                         cache_dir=tmp_path, touch_devices=["/dev/null"])
+    clock = Clock("2026-07-26 12:00:00")
+    server = FakeServer(served)
+    agent = ScreenAgent(config, server=server, kiosk=FakeKiosk(),
+                        clock=clock.wall, monotonic=clock.monotonic)
+    return agent, server, device
+
+
+def test_leave_the_backlight_alone_takes_effect_without_a_restart(
+    tmp_path, sysfs, monkeypatch
+) -> None:
+    """#189: the admin's setting arrives in the screen block. The backlight is
+    let go of at once (lit first, if it was off), nothing writes to it after,
+    and the report says which setting the agent works from."""
+    agent, server, device = _own_backlight(tmp_path, sysfs, monkeypatch)
+    try:
+        agent.sync()
+        agent.report()
+        assert server.reports[-1]["backlight_mode"] == "auto"
+        assert server.reports[-1]["mechanism"] == "bl_power"
+        agent.on_directive({"type": "screen_power", "on": False})
+        assert (device / "bl_power").read_text().strip() == "4"
+
+        server.reply = {"ok": True, "screen": {**KITCHEN_CONFIG["screen"], "backlight": "leave"}}
+        agent.report()
+        assert (device / "bl_power").read_text().strip() == "0", "lit before it is let go of"
+        assert agent.backlight.mechanism.value == "none"
+        (device / "bl_power").write_text("0 untouched\n")
+        agent.tick()
+        agent.on_directive({"type": "screen_power", "on": False})
+        agent.on_directive({"type": "screen_power", "on": True})
+        agent.report()
+        assert (device / "bl_power").read_text() == "0 untouched\n"
+        said = server.reports[-1]
+        assert said["backlight_mode"] == "leave" and said["mechanism"] == "none"
+        # The admin chose it: it is not "a backlight that did not answer".
+        assert said["backlight_unanswered"] is False
+    finally:
+        agent.backlight.close()
+
+    # The next start reads the kept setting before it has heard the server.
+    later, _server, _device = _own_backlight(tmp_path, sysfs, monkeypatch)
+    assert later.backlight.mechanism.value == "none"
+    (device / "bl_power").write_text("4\n")
+    later.tick()
+    assert (device / "bl_power").read_text() == "4\n"
+
+
+def test_control_it_opens_a_backlight_that_was_left_alone(tmp_path, sysfs, monkeypatch) -> None:
+    device = make_backlight_sysfs(sysfs)
+    memory = tmp_path / backlight_module.UNANSWERED_FILE
+    backlight_module.remember_unanswered(memory, device.name)
+    agent, server, device = _own_backlight(tmp_path, sysfs, monkeypatch, {"backlight": "control"})
+    try:
+        assert agent.backlight.mechanism.value == "none"
+        agent.report()
+        assert server.reports[-1]["backlight_unanswered"] is True
+        agent.sync()
+        assert agent.backlight.mechanism.value == "bl_power"
+        assert not memory.exists()
+        agent.report()
+        assert server.reports[-1]["backlight_unanswered"] is False
+        assert server.reports[-1]["backlight_mode"] == "control"
+        agent.on_directive({"type": "screen_power", "on": False})
+        assert (device / "bl_power").read_text().strip() == "4"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_server_that_does_not_say_keeps_the_setting(tmp_path, sysfs, monkeypatch) -> None:
+    """An older server's screen block has no `backlight`: nothing changes,
+    and nonsense is not a setting."""
+    backlight_module.keep_mode(tmp_path, "leave")
+    agent, server, _device = _own_backlight(tmp_path, sysfs, monkeypatch)
+    agent.sync()
+    assert agent.backlight.mechanism.value == "none"
+    server.reply = {"ok": True, "screen": {**KITCHEN_CONFIG["screen"], "backlight": "bright"}}
+    agent.report()
+    assert agent.backlight.mechanism.value == "none"
+    assert backlight_module.kept_mode(tmp_path) == "leave"
+
+
 def test_the_served_recovery_decision_reaches_the_kiosk(tmp_path, sysfs) -> None:
     """#130: how to restart the browser is served, not read from a file on
     each machine. Absent from a reply = unchanged."""
@@ -2104,7 +2194,8 @@ def test_a_backlight_write_that_hangs_does_not_stall_the_tick_or_the_report(
     tick and the report go on while the write is still in the driver."""
     import threading
 
-    make_backlight_sysfs(sysfs)
+    # Off as the agent starts, so its first "on" has something to write.
+    (make_backlight_sysfs(sysfs) / "bl_power").write_text("4\n")
     release = threading.Event()
 
     def stuck(path, text):

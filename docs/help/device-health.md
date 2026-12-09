@@ -19,7 +19,7 @@ Each screen has a card with its status in words (the same words as on **Home** a
 | **Last seen** | When it last checked in with Homeframe. |
 | **Board** | The board it should show. |
 | **Drawing** | Whether its page is actually drawing that board. **No, the picture has stopped** means the page froze. |
-| **App** or **Agent** | The version of the Homeframe app (tablets, phones, TVs) or agent (Raspberry Pi screens) it runs, and whether an update is available. |
+| **App** or **Agent** | The version of the Homeframe app (tablets, phones, TVs) or agent (Raspberry Pi and mini PC wall screens) it runs, and whether an update is available. |
 | **Last updated** | When it last came back on a new version. |
 | **Wi-Fi** | The signal: Excellent, Good, Fair or Weak, with the reading in dBm. **Wired** for a screen on a network cable. |
 | **Battery** | A tablet's or e-ink display's charge, and whether it's charging. |
@@ -28,7 +28,7 @@ Each screen has a card with its status in words (the same words as on **Home** a
 | **Running for** | How long since it last started. A screen that keeps restarting shows a short time here. |
 | **Last problem** | The last thing that went wrong: the app crashed, the picture stopped, an update failed, storage filled up. |
 | **Touch** | A Raspberry Pi or mini PC screen's touchscreen: fine, **phantom touches** (it sends touches nobody made), **touches off screen**, **touch ignored** when the screen is set to ignore touch, or **touch off** when the screen's computer left a faulty touchscreen out so the screen could start (or after the screen kept stopping as it started). [What to do](raspberry-pi.md#common-problems) |
-| **Restarts** | How often it restarted itself this week, and when it last did. |
+| **Restarts** | How often it restarted itself this week, and when it last did. A restart you or Homeframe asked for (an update, **Restart**, **Refresh**) is not counted. |
 
 A fact the screen doesn't report is left out. Older screens report less: update the app or agent for the rest (see [Screen updates](screen-updates.md)).
 

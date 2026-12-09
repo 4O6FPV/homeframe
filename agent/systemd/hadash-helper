@@ -35,6 +35,10 @@
                             kiosk's window system for this start, and so is
                             all touch when the kiosk keeps dying or the admin
                             said "Ignore touch" (#189)
+  hadash-helper kiosk-guard-relisten  a little later, by a timer the guard
+                            set: a touchscreen it kept away is listened to
+                            again, and given back to the running kiosk once
+                            it is quiet
 
 It runs as root. The agent runs as an unprivileged user, and so does the kiosk
 browser, so everything that user can write is hostile input here:
@@ -1111,12 +1115,22 @@ def _sync_after() -> None:
 
 def sync() -> int:
     state = _locked(STATE)
+    brought = False
     try:
-        _sync(state)
+        brought = _sync(state)
     except OSError as exc:
         say(f"the helper's own files were not all brought: {exc}")
     finally:
         os.close(state)
+    if brought:
+        # This runs inside the update's unit, which may write only a few
+        # directories: what belongs elsewhere (`sudo hadash-doctor` in
+        # /usr/local/sbin, #217; `_settle_in`) is the 15-minute job's, which
+        # is not confined. Started now, with the state directory released,
+        # so it is there seconds after an update and not a quarter of an
+        # hour later (or half an hour, when the timer fired during the update).
+        subprocess.run(_cmd("SYSTEMCTL", "systemctl") + ["start", "--no-block", "hadash-os-update.service"],
+                       check=False, stdin=subprocess.DEVNULL)
     return 0
 
 
@@ -2832,6 +2846,36 @@ def ssh_expire() -> int:
 # a touchscreen. What was decided is left in /run/hadash-kiosk-guard/state.json
 # for the agent to report. Bounded: a second of listening, a few short
 # commands, and an alarm that ends the guard whatever it is doing.
+#
+# A touchscreen kept away for what it sent gets it back by itself
+# (`kiosk-guard-relisten`). One panel sent twenty touches a second for the
+# first seconds after it was powered and was quiet after that: the guard
+# listened in exactly those seconds, and the screen had no touch until the
+# computer restarted (#189). The sequence, the same at every start:
+#
+#  1. the kiosk's pre-start (`kiosk-guard`): listen for `GUARD_LISTEN_S`; a
+#     device that streams is kept away (the rule), because a storm that
+#     reaches labwc as it starts can kill it. The kiosk starts without it.
+#  2. the guard sets a timer (`systemd-run --on-active`, root's, no unit
+#     file) for `GUARD_RELISTEN_S[0]` seconds later; at most one is waiting.
+#  3. the timer runs `kiosk-guard-relisten`: it listens to the devices kept
+#     away for `GUARD_RELISTEN_LISTEN_S`. Quiet: the rule goes, and udev
+#     sends an "add" for that one device, which libinput in the running
+#     compositor takes as a new device (it never had it), so touch is back
+#     without a restart of the browser. Still streaming: the next timer,
+#     `GUARD_RELISTEN_S` further along, the last wait repeating.
+#  4. the agent reads the state at its next report: the admin's notice goes.
+#     Nothing is restarted: labwc 0.20 and cage 0.3 both took the device
+#     from the "add" and a finger reached the page (tools/pilab, the
+#     `relisten` stage of panel_check.py).
+#
+# Both jobs hold a lock on the guard's directory, so a kiosk start and a
+# timer never decide at once; a timer that fires within `GUARD_SETTLE_S` of
+# a kiosk start waits its turn (the compositor is reading its devices then,
+# and an "add" in that moment could give it the device twice). A touchscreen
+# given back `GUARD_GIVE_BACKS` times in one boot that streams again at a
+# kiosk start stays away until the next start: it is not quiet, it pauses.
+# All touch kept away (a crash loop, "Ignore touch") is not this job's.
 
 GUARD_RUN = _env("GUARD_RUN", "/run/hadash-kiosk-guard")
 UDEV_RULES = _env("UDEV_RULES", "/run/udev/rules.d")
@@ -2856,6 +2900,17 @@ GUARD_CRASH_WINDOW_S = 120.0
 GUARD_RECHECKS = 1
 #: The guard is over by then, whatever it was doing.
 GUARD_HARD_STOP_S = 6
+#: How long after it kept a touchscreen away the guard listens to it again:
+#: each wait in turn, the last one for as long as the boot lasts.
+GUARD_RELISTEN_S = (10, 30, 120, 300)
+#: Twice the start's second: this one decides for a kiosk that is running.
+GUARD_RELISTEN_LISTEN_S = float(_env("GUARD_RELISTEN_LISTEN_S", "2.0"))
+#: A timer that fires this soon after a kiosk start waits (the compositor is
+#: taking its devices).
+GUARD_SETTLE_S = float(_env("GUARD_SETTLE_S", "5.0"))
+GUARD_RELISTEN_WAIT_S = 10
+#: Times in one boot a touchscreen is given back to a running kiosk.
+GUARD_GIVE_BACKS = 3
 
 _EV_KEY, _EV_REL, _EV_ABS = 0x01, 0x02, 0x03
 _BTN_LEFT, _BTN_TOOL_PEN, _BTN_TOOL_FINGER, _BTN_TOUCH, _KEY_A = 0x110, 0x140, 0x145, 0x14A, 30
@@ -3112,6 +3167,71 @@ def _guard_crash(before: dict, restarts: int | None, now: float, token: str | No
     return {"starts": starts[-8:], "crash_loop": crash, "recheck": recheck, "rechecks": rechecks}
 
 
+def _guard_before() -> dict:
+    """The guard's state as this boot left it; nothing from an earlier one."""
+    found = _open_regular(GUARD_RUN, "state.json", 1 << 16)
+    try:
+        before = json.loads(found[0].decode("utf-8")) if found is not None else {}
+    except (UnicodeDecodeError, ValueError):
+        before = {}
+    if not isinstance(before, dict) or before.get("boot") != _boot_id():
+        before = {}
+    return before
+
+
+def _guard_relisten_state(before: dict) -> dict:
+    """`relisten` of the state, with exact types: `tries` (re-listens made
+    for the devices kept away now), `due` (when the waiting timer fires, by
+    the monotonic clock, or None), `given_back` (devices given back this
+    boot) and `live` (of those, since the kiosk last started)."""
+    was = before.get("relisten") if isinstance(before.get("relisten"), dict) else {}
+
+    def count(key: str) -> int:
+        value = was.get(key)
+        return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+    due = was.get("due")
+    if isinstance(due, bool) or not isinstance(due, (int, float)):
+        due = None
+    return {"tries": count("tries"), "due": due, "given_back": count("given_back"),
+            "live": count("live")}
+
+
+def _guard_schedule(relisten: dict, delay: float) -> None:
+    """A timer of root's own for the next `kiosk-guard-relisten`, unless one
+    is waiting. A transient unit: nothing to install, gone when it has run."""
+    now = time.monotonic()
+    due = relisten.get("due")
+    if due is not None and now - 1 <= due <= now + delay + 1:
+        # One is waiting, and fires no later than this one would. (A due time
+        # long past is a timer that was lost; one far ahead, set for a
+        # touchscreen that had streamed for minutes, still fires and finds
+        # the sooner one's work done.)
+        return
+    unit = f"hadash-touch-relisten-{int(now * 10)}"
+    try:
+        done = subprocess.run(
+            _cmd("SYSTEMD_RUN", "systemd-run")
+            + ["--quiet", "--collect", f"--unit={unit}", f"--on-active={int(delay)}s",
+               "--timer-property=AccuracySec=1s",
+               "--description=Homeframe: listen again to a touchscreen kept from the kiosk",
+               os.path.join(LIB, "hadash-helper"), "kiosk-guard-relisten"],
+            timeout=2, check=False, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError) as exc:
+        say(f"kiosk guard: the timer to listen again was not set: {exc}")
+        relisten["due"] = None
+        return
+    relisten["due"] = round(now + delay, 2) if done.returncode == 0 else None
+    if done.returncode != 0:
+        say("kiosk guard: the timer to listen again was not set; the touchscreen is "
+            "listened to again at the kiosk's next start")
+
+
+def _guard_relisten_delay(tries: int) -> int:
+    return GUARD_RELISTEN_S[min(tries, len(GUARD_RELISTEN_S) - 1)]
+
+
 def kiosk_guard() -> int:
     signal.alarm(GUARD_HARD_STOP_S)
     try:
@@ -3120,13 +3240,9 @@ def kiosk_guard() -> int:
         say(f"kiosk guard: {exc}")
         return 0
     try:
-        found = _open_regular(GUARD_RUN, "state.json", 1 << 16)
-        try:
-            before = json.loads(found[0].decode("utf-8")) if found is not None else {}
-        except (UnicodeDecodeError, ValueError):
-            before = {}
-        if not isinstance(before, dict) or before.get("boot") != _boot_id():
-            before = {}
+        # One decision at a time: a timer's re-listen waits for this.
+        fcntl.flock(run, fcntl.LOCK_EX)
+        before = _guard_before()
         ask = read_agent_json(AGENT_STATE, "touch-ask.json") or {}
         asked = ask.get("ignore") is True
         token = ask.get("recheck")
@@ -3153,8 +3269,21 @@ def kiosk_guard() -> int:
         reasons = sorted({device["why"] for device in blocked}
                          | ({"asked"} if asked else set())
                          | ({"crash_loop"} if state["crash_loop"] else set()))
-        state.update({"v": 1, "boot": _boot_id(), "at": int(time.time()), "asked": asked,
-                      "reasons": reasons, "touchscreens": len(devices),
+        relisten = _guard_relisten_state(before)
+        # A new start of the kiosk: its compositor takes the devices as they
+        # are now, so nothing given back before it is "live" any more.
+        relisten["live"] = 0
+        held = [device for device in blocked if device["why"] in ("stream", "off_screen")]
+        # Each start of the kiosk begins the waits again: what is kept away
+        # now was judged now, whatever an earlier start in this boot found.
+        relisten["tries"] = 0
+        if held and relisten["given_back"] < GUARD_GIVE_BACKS:
+            _guard_schedule(relisten, _guard_relisten_delay(0))
+        state.update({"v": 1, "boot": _boot_id(), "at": int(time.time()),
+                      # How long the computer had been up, for whoever reads
+                      # this: a panel that only chatters as it powers up.
+                      "up_s": round(time.monotonic(), 1), "asked": asked,
+                      "reasons": reasons, "touchscreens": len(devices), "relisten": relisten,
                       "blocked": [{key: device[key] for key in ("name", "why", "downs_per_s", "applied")
                                    if key in device} for device in blocked][:8]})
         write_own(run, "state.json", (json.dumps(state) + "\n").encode())
@@ -3163,9 +3292,117 @@ def kiosk_guard() -> int:
                 "started: it starts without touch until this computer restarts")
         for device in blocked:
             if device["why"] in ("stream", "off_screen"):
+                again = (f"it is listened to again in {_guard_relisten_delay(relisten['tries'])} "
+                         "seconds, and given back when it is quiet" if relisten["due"] is not None
+                         else "it is listened to again at the next start")
                 say(f"kiosk guard: the touchscreen {device['name']!r} is kept from the kiosk for "
                     f"this start ({device['why']}, {device.get('downs_per_s', 0)} touches a second "
-                    "with nobody there); it is listened to again at the next start")
+                    f"with nobody there); {again}")
+    except (OSError, Refused, subprocess.SubprocessError, ValueError) as exc:
+        say(f"kiosk guard: {exc}")
+    finally:
+        os.close(run)
+        signal.alarm(0)
+    return 0
+
+
+def _guard_give_back(still: list[dict], quiet: list[dict]) -> None:
+    """The rule names only the devices in `still` from here on, and each
+    device in `quiet` is announced to the running compositor as new (udev's
+    "add", for that device alone: libinput takes no notice of a "change",
+    and an "add" for a device it already has would give it a second one).
+    Each quiet device gets `applied`: False when udev no longer marks it."""
+    text = _guard_rules(still, False)
+    if text:
+        rules = own_dir(UDEV_RULES, create=True)
+        try:
+            write_own(rules, GUARD_RULES, text.encode())
+        finally:
+            os.close(rules)
+    else:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(os.path.join(UDEV_RULES, GUARD_RULES))
+    udevadm = _cmd("UDEVADM", "udevadm")
+    calls = [(["control", "--reload"], 1.5)]
+    calls += [(["trigger", "--action=add", "--settle",
+                "--name-match=" + os.path.join(INPUT_DEV, device["node"])], 2.0) for device in quiet]
+    for args, limit in calls:
+        try:
+            subprocess.run(udevadm + args, timeout=limit, check=False, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            say(f"kiosk guard: udevadm {args[0]}: {exc}")
+    for device in quiet:
+        device["applied"] = _guard_ignored(device["node"])
+
+
+def kiosk_guard_relisten() -> int:
+    """The timer's job (see the sequence above `GUARD_RUN`)."""
+    signal.alarm(GUARD_HARD_STOP_S + 6)
+    try:
+        run = own_dir(GUARD_RUN)
+    except Refused as exc:
+        say(f"kiosk guard: {exc}")
+        return 0
+    try:
+        fcntl.flock(run, fcntl.LOCK_EX)
+        state = _guard_before()
+        relisten = _guard_relisten_state(state)
+        if relisten["due"] is not None and relisten["due"] <= time.monotonic() + 1:
+            relisten["due"] = None  # this is that timer; a later one still waits
+        blocked = [entry for entry in state.get("blocked") if isinstance(entry, dict)] \
+            if isinstance(state.get("blocked"), list) else []
+        names = {entry.get("name") for entry in blocked if entry.get("why") in ("stream", "off_screen")}
+        if not names or state.get("asked") is True or state.get("crash_loop") is True:
+            return 0  # nothing kept away for what it sent, or all touch is away on purpose
+        at = state.get("at")
+        if isinstance(at, (int, float)) and not isinstance(at, bool) and 0 <= time.time() - at < GUARD_SETTLE_S:
+            _guard_schedule(relisten, GUARD_RELISTEN_WAIT_S)
+            state["relisten"] = relisten
+            write_own(run, "state.json", (json.dumps(state) + "\n").encode())
+            return 0
+        try:
+            with open(INPUT_PROC, encoding="utf-8", errors="replace") as handle:
+                devices = _guard_touchscreens(handle.read(1 << 20))
+        except OSError:
+            devices = []
+        held = [device for device in devices if device["name"] in names]
+        _guard_listen(held, GUARD_RELISTEN_LISTEN_S)
+        still = [device for device in held if device.get("why")]
+        quiet = [device for device in held if not device.get("why")]
+        if quiet:
+            try:
+                _guard_give_back(still, quiet)
+            except (OSError, Refused) as exc:
+                say(f"kiosk guard: the udev rule was not changed: {exc}")
+                return 0
+            # One that udev still marks is not back: it stays in the list.
+            kept = [device for device in quiet if device.get("applied") is True]
+            quiet = [device for device in quiet if device.get("applied") is not True]
+            for device in kept:
+                device["why"] = next((entry.get("why") for entry in blocked
+                                      if entry.get("name") == device["name"]), "stream")
+            still += kept
+        for device in still:
+            device.setdefault("applied", True)
+        relisten["tries"] += 1
+        relisten["given_back"] += len(quiet)
+        relisten["live"] += len(quiet)
+        if still:
+            _guard_schedule(relisten, _guard_relisten_delay(relisten["tries"]))
+        else:
+            relisten["tries"] = 0
+        state["blocked"] = [{key: device[key] for key in ("name", "why", "downs_per_s", "applied")
+                             if key in device} for device in still][:8]
+        state["reasons"] = sorted({device["why"] for device in still})
+        state["relisten"] = relisten
+        write_own(run, "state.json", (json.dumps(state) + "\n").encode())
+        for device in quiet:
+            say(f"kiosk guard: the touchscreen {device['name']!r} is quiet now: given back to the kiosk")
+        for device in still:
+            say(f"kiosk guard: the touchscreen {device['name']!r} is still kept from the kiosk "
+                f"({device['why']}, {device.get('downs_per_s', 0)} touches a second); listened to "
+                f"again in {_guard_relisten_delay(relisten['tries'])} seconds")
     except (OSError, Refused, subprocess.SubprocessError, ValueError) as exc:
         say(f"kiosk guard: {exc}")
     finally:
@@ -3179,10 +3416,12 @@ def main(argv: list[str]) -> int:
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
             "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy,
             "support-logs": support_logs, "ssh": ssh, "ssh-expire": ssh_expire,
-            "audio-quirks": audio_quirks, "sync": sync, "kiosk-guard": kiosk_guard}
+            "audio-quirks": audio_quirks, "sync": sync, "kiosk-guard": kiosk_guard,
+            "kiosk-guard-relisten": kiosk_guard_relisten}
     if len(argv) != 2 or argv[1] not in jobs:
         print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy"
-              "|support-logs|ssh|ssh-expire|audio-quirks|sync|kiosk-guard", file=sys.stderr)
+              "|support-logs|ssh|ssh-expire|audio-quirks|sync|kiosk-guard|kiosk-guard-relisten",
+              file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

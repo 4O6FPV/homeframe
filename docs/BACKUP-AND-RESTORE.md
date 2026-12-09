@@ -66,7 +66,7 @@ docker compose start server
 ## Moving to a new server
 
 Copy the repository and `.env` across and run `docker compose up -d` once (it
-creates the volume), then restore the **volume copy** as above. Raspberry Pi screens on the same network
+creates the volume), then restore the **volume copy** as above. Wall screens (Raspberry Pi and mini PC) on the same network
 find the new address by themselves through the announce service. A browser
 screen or tablet that was opened on the old address needs the new one: issue a
 **New token** for it under **Screens** and open the new kiosk URL.

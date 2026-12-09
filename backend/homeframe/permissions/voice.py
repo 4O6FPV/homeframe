@@ -198,6 +198,10 @@ def check_voice(
     if intent in TARGET_INTENTS:
         return _check_targets(policy, refs, facts)
     if intent in ROOM_INTENTS:
+        # A camera by voice is its own tick, off as a Kid or Guest profile
+        # comes (model.py DEFAULT_VOICE): not on its own room's screens either.
+        if intent == SHOW_CAMERA_INTENT and "cameras" not in policy.allow:
+            return _no(policy, "kind", category="cameras", targets=refs)
         # Where it reaches is asked when it runs (`check_action`).
         return _yes(policy, None, refs)
     return _no(policy, "intent", targets=refs)
@@ -216,7 +220,8 @@ def check_action(
     (#131). `rooms`: the room of every screen it would reach (None: a screen in
     no room), or the room whose calendar is asked for. `cameras`: the profile
     may see the cameras at all. A Kid or Guest voice reaches its own room's
-    screens (and, a person the voice ID knows, their own rooms) and no other."""
+    screens (and, a person the voice ID knows, their own rooms) and no other,
+    and a camera only when the profile's voice has `cameras` ticked."""
     verdict = check_voice(policy, intent, [], facts=facts, now=now)
     if not verdict.allow or intent not in ROOM_INTENTS:
         return verdict

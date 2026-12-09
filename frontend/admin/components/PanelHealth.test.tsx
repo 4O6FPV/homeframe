@@ -183,6 +183,15 @@ describe('the restarts rung', () => {
     expect(old?.level).toBe('ok');
   });
 
+  it('leaves out the restarts somebody asked for (#213)', () => {
+    const recent = { kind: 'app', reason: 'after updated', at: (NOW - 3600_000) / 1000 };
+    // Every one of them an update or a Restart: nothing to show.
+    expect(restartRung({ app: 4 }, recent, NOW, { app: 4 }, true)).toBeNull();
+    // Some its own: only those are counted, and an asked-for last one is no warning.
+    const rung = restartRung({ app: 4, kiosk: 1 }, recent, NOW, { app: 3 }, true);
+    expect(rung).toEqual({ name: 'Restarts', text: 'restarts: browser 1 · app 1', level: 'ok' });
+  });
+
   it('joins the glass strip when the agent reports totals', () => {
     const rungs = glassRungs(healthy({ health: { restarts: { wifi: 2 } } }), NOW);
     expect(rungs.at(-1)).toEqual({ name: 'Restarts', text: 'restarts: Wi-Fi 2', level: 'ok' });

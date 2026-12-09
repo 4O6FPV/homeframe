@@ -274,12 +274,16 @@ def _fields(source: Any) -> dict[str, str] | None:
 
 
 def _scope_rows(asked: list[str]) -> str:
+    """One row per scope the client asked for, and no other: the approver may
+    untick, never add (`decide` holds the answer to the same list)."""
     rows = []
     for scope in scope_catalog.SCOPES:
-        ticked = scope.id in asked and scope.default
+        if scope.id not in asked:
+            continue
+        ticked = scope.default
         note = (
             ' <span class="asked">The assistant asked for this.</span>'
-            if scope.id in asked and not scope.default else ""
+            if not scope.default else ""
         )
         rows.append(
             f'<label class="scope"><input type="checkbox" name="scope" value="{escape(scope.id)}"'
@@ -417,6 +421,7 @@ async def _authorize(
         "user": user.id, "client_id": client.client_id, "client_kind": client.kind,
         "client_name": client.name, "redirect_uri": redirect_uri, "state": state,
         "code_challenge": fields["code_challenge"], "resource": resource, "base": base,
+        "asked": list(asked),
     })
     warnings = []
     if oauth.is_loopback(redirect_uri):
@@ -495,8 +500,10 @@ async def decide(
             "Go back to your assistant and connect to Homeframe again.",
         )
     redirect_uri, base, state = pending["redirect_uri"], pending["base"], pending["state"]
-    # Only what Homeframe has, in its own order; nothing a form could invent.
-    ticked = set(form.get("scope") or [])
+    # Only what Homeframe has, in its own order; nothing a form could invent,
+    # and never more than the client asked for when the page was shown: the
+    # approver may untick, not add.
+    ticked = set(form.get("scope") or []) & set(pending.get("asked") or [])
     granted = tuple(scope.id for scope in scope_catalog.SCOPES if scope.id in ticked)
     if _one(form, "decision") != "approve" or not granted:
         return _back(redirect_uri, base, error="access_denied", state=state)
@@ -602,6 +609,11 @@ async def token(
 
     if grant_type == "refresh_token":
         wanted = _one(form, "scope")
+        if "scope" in form and not (wanted or "").split():
+            # `scope=` with nothing in it is not "the same again" (that is no
+            # `scope` at all) and not "nothing": it is refused, and the
+            # refresh token is not spent.
+            return refuse("invalid_scope", "The scope asked for is empty.")
         outcome, grant, tokens = ctx.oauth.grants.refresh(
             _one(form, "refresh_token"), client_id, here,
             wanted.split() if wanted is not None else None,

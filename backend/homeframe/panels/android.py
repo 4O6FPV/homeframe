@@ -38,6 +38,7 @@ import shutil
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeframe.core import asked_restarts
 from homeframe.core.discovery import discovery_secret
 from homeframe.core.env import getenv
 from homeframe.core.errors import BadRequest, Conflict, Invalid, NotFound, ServiceError, TooLarge
@@ -688,6 +689,8 @@ async def install(
             raise BadRequest("no tablet APK uploaded")
         target = await _target(ctx, panel, ip, port)
         try:
+            # An update stops the app: not the tablet restarting itself (#213).
+            asked_restarts.ask("panel", panel_id, "update")
             out = await adb.install_apk(target, os.path.join(apk_dir(), name))
             # The grants again: an install is where the app needs them first
             # (the home-app watchdog draws over other apps), and re-asserting
@@ -800,6 +803,7 @@ async def restart_app(ctx: AppContext, panel_id: str) -> dict[str, Any]:
     async with _lock(panel_id):
         target = await _target(ctx, _panel(ctx, panel_id), None, None)
         try:
+            asked_restarts.ask("panel", panel_id, "restart")
             await adb.shell(target, f"am force-stop {PACKAGE}")
             await adb.shell(target, f"am start -n {KIOSK_ACTIVITY}")
         except adb.AdbError as exc:

@@ -135,6 +135,11 @@ TouchFault = Literal["stream", "off_screen"]
 #: (`off_screen`) as the kiosk started, the kiosk kept dying (`crash_loop`),
 #: or the screen is set to ignore touch (`asked`).
 TouchBlock = Literal["stream", "off_screen", "crash_loop", "asked"]
+#: Who decides about a wall screen's backlight (#189, agent backlight.py
+#: `MODES`): Homeframe, until the backlight does not answer (`auto`); nobody,
+#: it is never written to and the screen rests on a black page (`leave`);
+#: Homeframe, whatever happened before (`control`).
+BacklightControl = Literal["auto", "leave", "control"]
 
 
 class PanelHealth(BaseModel):
@@ -164,6 +169,10 @@ class PanelHealth(BaseModel):
     # a display the touchscreen can misbehave until the power is cut once.
     # `None`: not said (an older agent). This report's word.
     backlight_unanswered: bool | None = None
+    # The backlight setting the agent works from (`BacklightControl`; agent
+    # >= 0.7.15): the admin says when a change has arrived. `None`: not said
+    # (an older agent, which knows no setting). This report's word.
+    backlight_mode: BacklightControl | None = None
     # The glass check — the subject every field above misses. The desk sat on
     # its near-black night face all day with power_ok, cdp_ok and screen_state
     # all honestly green. page_painting is the agent's paint-probe verdict on
@@ -213,6 +222,13 @@ class PanelHealth(BaseModel):
     # device too old to say.
     restarts: dict[str, int] | None = None
     last_restart: LastRestart | None = None
+    # The part of `restarts` that Homeframe or a person asked for (an update,
+    # Device health's Restart), as the server judged each one when its total
+    # grew (core/asked_restarts.py, #213), and whether `last_restart` is one
+    # of them. The screen's own restarts are `restarts` less these. Kept by
+    # the server, never reported by the device.
+    restarts_asked: dict[str, int] | None = None
+    last_restart_asked: bool = False
     # Free space on the device's root filesystem, in MB (newer agents). A
     # full card is a kiosk that cannot write its profile and an agent that
     # cannot write its state, and nothing said so (resilience drill
@@ -1076,6 +1092,9 @@ class Panel(BaseModel):
     # it as somebody there, so a panel that sends touches nobody made can
     # still be a display. A mouse and a keyboard still work.
     ignore_touch: bool = False
+    # Who decides about this screen's backlight (`BacklightControl`, #189):
+    # served to the screen's agent (api/agent.py `served_screen`).
+    backlight_control: BacklightControl = "auto"
     # Video on this screen itself (#234): off until somebody turns it on.
     wall_watch: WallWatch = Field(default_factory=WallWatch)
     # Now Playing on this screen (#128, #202): the card above the tiles while
@@ -1295,6 +1314,7 @@ class Panel(BaseModel):
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
             "ignore_touch": self.ignore_touch,
+            "backlight_control": self.backlight_control,
             "wall_watch": self.wall_watch.model_dump(),
             "now_playing": self.now_playing,
             "room_id": self.room_id,

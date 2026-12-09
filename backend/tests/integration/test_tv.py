@@ -132,6 +132,53 @@ def test_a_tv_heartbeat_keeps_its_restarts(admin_client, tv) -> None:
     assert said == ["after crash"], "the first totals are not news; the one that grew is"
 
 
+def test_a_tv_that_was_updated_or_asked_to_restart_did_not_restart_itself(admin_client, tv) -> None:
+    """#213: the app counts every start of its process. One after an update (its
+    own reason, or a version that changed) or after Homeframe asked is kept apart:
+    `asked_restart` in the history, never `restart`."""
+    from homeframe.core import asked_restarts
+    from homeframe.tv import health
+
+    token = _new_tv(admin_client, "office")
+    beat = {"type": "heartbeat", "version": "0.1", "restarts": {"app": 1}}
+
+    def last(reason: str) -> dict:
+        return {"kind": "app", "reason": reason, "at": 1_780_000_000}
+
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        ws.receive_json()
+        ws.send_json(beat)
+        # Its own reason says so.
+        ws.send_json({**beat, "restarts": {"app": 2}, "last_restart": last("after updated")})
+        # Another version: updated, whatever the reason reads.
+        ws.send_json({**beat, "version": "0.2", "restarts": {"app": 3},
+                      "last_restart": last("after signaled")})
+        ws.send_json({**beat, "version": "0.2", "restarts": {"app": 3}})
+    state = admin_client.get("/api/tv-hub/tvs/office").json()["state"]
+    assert state["restarts"] == {"app": 3}
+    assert state["restarts_asked"] == {"app": 2} and state["last_restart_asked"] is True
+    kinds = [e["kind"] for e in health.events("office", 0)]
+    assert kinds.count("asked_restart") == 2 and "restart" not in kinds
+
+    # Device health's Restart leaves the marker; the app coming back is that.
+    asked_restarts.reset()
+    asked_restarts.ask("tv", "office", "restart")
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        ws.receive_json()
+        ws.send_json({**beat, "version": "0.2", "restarts": {"app": 4},
+                      "last_restart": last("after signaled")})
+    # The window over (the connection closed first, so the beat above was read).
+    asked_restarts.reset()
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        ws.receive_json()
+        ws.send_json({**beat, "version": "0.2", "restarts": {"app": 5},
+                      "last_restart": last("after crash")})
+    state = admin_client.get("/api/tv-hub/tvs/office").json()["state"]
+    assert state["restarts_asked"] == {"app": 3} and state["last_restart_asked"] is False
+    said = [e["detail"] for e in health.events("office", 0) if e["kind"] == "restart"]
+    assert said == ["after crash"]
+
+
 def test_a_tv_follows_its_screens_language(admin_client, tv) -> None:
     """#95: a TV's own language ("Language on this screen"), else the house's,
     with the units that language gives, is sent with its config."""

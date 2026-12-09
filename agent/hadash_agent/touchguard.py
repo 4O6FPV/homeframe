@@ -24,6 +24,15 @@ alike. This module is the agent's side of it:
   (`GUARD_RECHECKS` in the helper): after that one try, a touchscreen that
   is taken away again stays away until the computer restarts.
 
+A touchscreen kept away for what it sent (`stream`, `off_screen`) is given
+back by root itself: the guard sets a timer, listens again (after 10 s, 30 s,
+2 min, then every 5 min) and, once the device is quiet, takes its rule away
+and has udev announce the device to the running compositor (the helper's
+`kiosk-guard-relisten`; one panel only chattered for its first seconds after
+power, #189). labwc and cage both take the device from that announcement
+and a finger reaches the page with nothing restarted (the Pi lab's `relisten`
+stage), so the agent only reports: the notice follows the state.
+
 A screen without the guard (installed before it and not yet updated, or a Pi
 on its own desktop) has no state file: nothing is reported and nothing is
 restarted.

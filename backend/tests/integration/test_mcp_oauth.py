@@ -23,6 +23,7 @@ import httpx
 import pytest
 
 from homeframe.automation import oauth
+from homeframe.automation import scopes as scope_catalog
 from homeframe.standalone import ics
 from homeframe.storage import oauth_grants
 from homeframe.tv import pubsub
@@ -202,6 +203,45 @@ def test_a_host_that_is_not_a_host_builds_no_issuer(host) -> None:
     assert oauth.base_url(Request(), Ctx()) is None
 
 
+def _issuer(host: str, scheme: str = "http", allowed: tuple[str, ...] = ()) -> str | None:
+    class Request:
+        scope: dict = {}
+        headers = {"host": host}
+
+        class url:  # noqa: N801 - stands in for request.url
+            pass
+
+    class Ctx:
+        class settings:  # noqa: N801
+            allowed_hosts_list = list(allowed)
+
+    Request.url.scheme = scheme
+    return oauth.base_url(Request(), Ctx())
+
+
+@pytest.mark.parametrize("host", [
+    "localhost", "localhost:8080", "127.0.0.1:8080", "192.168.0.20", "192.168.0.20:8080",
+    "10.0.0.5", "172.16.4.4", "169.254.10.10", "100.64.0.7", "homeframe.local", "homeframe",
+    "homeframe.lan:8080",
+])
+def test_plain_http_is_the_issuer_on_the_house_network_and_this_machine(host) -> None:
+    assert _issuer(host) == f"http://{host}"
+
+
+@pytest.mark.parametrize("host", ["8.8.8.8", "8.8.8.8:8080", "1.1.1.1", "0.0.0.0"])
+def test_a_public_address_gets_no_issuer_over_plain_http(host) -> None:
+    assert _issuer(host) is None
+    # The same address reached over https is one.
+    if not host.startswith("0."):
+        assert _issuer(host, scheme="https") == f"https://{host}"
+
+
+def test_a_public_name_is_never_a_plain_http_issuer() -> None:
+    assert _issuer("home.example.com") is None, "nobody configured it"
+    made = _issuer("home.example.com", scheme="http", allowed=("home.example.com",))
+    assert made == "https://home.example.com"
+
+
 def test_a_public_looking_host_nobody_configured_gets_nothing(on) -> None:
     """Names this server answers to is unset: a made-up public Host is never
     put into the metadata or a challenge."""
@@ -250,9 +290,9 @@ def test_register_approve_exchange_and_use(on) -> None:
     assert "localhost" in page.text  # the loopback warning
     assert "registered itself" in page.text
     assert "Admin (admin)" in page.text
-    # What a new key gets is ticked; the rest is there, unticked.
+    # What was asked for is there, ticked; what was not asked for is not offered.
     assert re.search(r'value="read" checked', page.text)
-    assert re.search(r'value="delete">', page.text)
+    assert not re.search(r'value="delete"', page.text)
     code = code_of(decide(on, ticket_of(page), name="Laptop assistant"))
     out = exchange(on, client_id, code)
     assert out.status_code == 200, out.text
@@ -309,10 +349,33 @@ def test_only_ticked_scopes_are_granted_and_a_form_cannot_invent_one(on) -> None
     code = code_of(decide(on, ticket, scopes=("read", "service_buttons", "nonsense")))
     tokens = exchange(on, client_id, code).json()
     assert tokens["scope"] == "read"
-    # The admin may tick more than was asked: Homeframe's scopes are the admin's to give.
-    ticket = ticket_of(consent(on, client_id))
-    code = code_of(decide(on, ticket, scopes=("read", "tv")))
-    assert exchange(on, client_id, code).json()["scope"] == "read tv"
+
+
+def test_an_approver_can_untick_but_never_add_to_what_was_asked(on) -> None:
+    """The consent page lists what the client asked for and nothing else, and
+    a form that ticks more (a changed page, a crafted post) gets only that."""
+    client_id = register(on)
+    page = consent(on, client_id, scope="read lists tv")
+    offered = re.findall(r'name="scope" value="([^"]+)"', page.text)
+    assert sorted(offered) == ["lists", "read", "tv"]
+    # Fewer than asked: allowed.
+    code = code_of(decide(on, ticket_of(page), scopes=("read",)))
+    assert exchange(on, client_id, code).json()["scope"] == "read"
+    # More than asked: only what was asked is granted.
+    ticket = ticket_of(consent(on, client_id, scope="read lists"))
+    code = code_of(decide(on, ticket, scopes=("read", "lists", "tv", "delete")))
+    assert exchange(on, client_id, code).json()["scope"] == "read lists"
+    # Nothing that was asked for ticked: nothing is granted at all.
+    ticket = ticket_of(consent(on, client_id, scope="read"))
+    back = decide(on, ticket, scopes=("tv", "delete"))
+    assert parse_qs(urlsplit(back.headers["location"]).query)["error"] == ["access_denied"]
+    # Asking for nothing is asking for what a new key gets, and no more.
+    page = consent(on, client_id, scope=None)
+    offered = re.findall(r'name="scope" value="([^"]+)"', page.text)
+    assert set(offered) == set(scope_catalog.DEFAULT_SCOPES)
+    code = code_of(decide(on, ticket_of(page), scopes=[s.id for s in scope_catalog.SCOPES]))
+    granted = exchange(on, client_id, code).json()["scope"].split()
+    assert set(granted) == set(scope_catalog.DEFAULT_SCOPES)
 
 
 def test_cancel_and_nothing_ticked_send_access_denied(on) -> None:
@@ -697,13 +760,26 @@ def test_two_refreshes_at_once_never_both_succeed(on, app) -> None:
     assert on.get("/api/automation/keys").json()["assistants"] == []
 
 
-def test_an_empty_scope_at_refresh_grants_nothing(on) -> None:
+@pytest.mark.parametrize("empty", ["", " ", "  \t "])
+def test_an_empty_scope_at_refresh_is_refused(on, empty) -> None:
+    """`scope=` with nothing in it is neither "everything granted" nor a token
+    for nothing: invalid_scope, and the refresh token is not spent."""
     client_id, tokens = connect(on, scopes=("read", "lists"))
-    out = refresh(on, client_id, tokens["refresh_token"], scope="")
-    assert out.status_code == 200 and out.json()["scope"] == ""
-    listed = rpc(on, out.json()["access_token"],
-                 {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}).json()
-    assert listed["result"]["tools"] == []
+    out = refresh(on, client_id, tokens["refresh_token"], scope=empty)
+    assert out.status_code == 400 and out.json()["error"] == "invalid_scope"
+    assert "access_token" not in out.json()
+    # The old access token still works, and the refresh token was not used up.
+    assert rpc(on, tokens["access_token"]).status_code == 200
+    again = refresh(on, client_id, tokens["refresh_token"])
+    assert again.status_code == 200 and again.json()["scope"] == "read lists"
+
+
+def test_the_store_refuses_an_empty_scope_list_too(on, app) -> None:
+    client_id, tokens = connect(on, scopes=("read", "lists"))
+    outcome, grant, made = app.state.ctx.oauth.grants.refresh(
+        tokens["refresh_token"], client_id, RESOURCE, []
+    )
+    assert outcome == "scope" and grant is not None and made is None
 
 
 def test_refresh_is_bound_to_its_client_and_cannot_widen_scopes(on) -> None:
@@ -772,6 +848,36 @@ def test_a_grant_stops_when_its_approver_is_no_longer_an_admin(on, app) -> None:
     assert on.get("/api/automation/keys").json()["assistants"] == []
     sentences = [i["sentence"] for i in on.get("/api/activity").json()["items"]]
     assert any("the admin who approved it is no longer one" in s for s in sentences)
+
+
+def test_sign_out_everywhere_disconnects_the_assistants_that_person_approved(on, app) -> None:
+    """Signing out everywhere takes back every say-so the person gave: their
+    browsers, and the assistants they approved. Somebody else's stay."""
+    users = app.state.ctx.users
+    users.create("second", "Second", "another-long-password")
+    grants = app.state.ctx.oauth.grants
+    client_id, mine = connect(on)
+    (first,) = grants.list()
+    _, theirs = connect(on)
+    other = next(g for g in grants.list() if g.id != first.id)
+    grants._col.put(other.id, {**other.to_record(), "user_id": "second"})
+    assert rpc(on, mine["access_token"]).status_code == 200
+
+    assert on.post("/api/auth/logout-everywhere").status_code == 200
+
+    assert rpc(on, mine["access_token"]).status_code == 401
+    assert refresh(on, client_id, mine["refresh_token"]).status_code == 400
+    assert [g.user_id for g in grants.list()] == ["second"]
+    assert rpc(on, theirs["access_token"]).status_code == 200
+    said = [e for e in app.state.ctx.audit.tail(50)
+            if e.get("action") == "assistant.signed_out_everywhere"]
+    assert len(said) == 1 and said[0]["detail"]["name"] == "Desk assistant"
+
+
+def test_a_plain_sign_out_leaves_the_assistants_connected(on) -> None:
+    _, tokens = connect(on)
+    assert on.post("/api/auth/logout").status_code == 200
+    assert rpc(on, tokens["access_token"]).status_code == 200
 
 
 def test_a_deleted_approvers_grants_go_with_the_account(on, app) -> None:

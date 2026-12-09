@@ -748,6 +748,9 @@ export interface LastLook {
 }
 // --- end Who's looking ---
 
+/** Who decides about a wall screen's backlight (the server's `BacklightControl`). */
+export type BacklightControl = 'auto' | 'leave' | 'control';
+
 export interface PanelInfo {
   /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
   revision?: number;
@@ -803,6 +806,12 @@ export interface PanelInfo {
   home_after_s?: number;
   /** The screen takes no touch (#222): the page and the Pi's agent both drop it. */
   ignore_touch?: boolean;
+  /**
+   * Who decides about this screen's backlight (#189): Homeframe until the
+   * backlight does not answer (`auto`), nobody (`leave`: never written to, the
+   * screen rests on a black page), or Homeframe whatever happened (`control`).
+   */
+  backlight_control?: BacklightControl;
   /** Now Playing on this screen (#202): the card and the resting line; on unless turned off. */
   now_playing?: boolean;
   /** Video on this screen itself (#234): off by default; `youtube` is its own switch; `volume` 0 to 100. */
@@ -934,6 +943,8 @@ export interface PanelInfo {
      * alone and the screen rests on a black page (#189). `null`: not said.
      */
     backlight_unanswered?: boolean | null;
+    /** The backlight setting the Pi's agent works from (0.7.15 and later); `null`: not said. */
+    backlight_mode?: BacklightControl | null;
     /**
      * The glass check the Aug-15 postmortem asked for: the agent's paint-probe
      * verdict on whether the page's renderer answers. `false` is a frozen page
@@ -963,6 +974,13 @@ export interface PanelInfo {
     restarts?: Partial<Record<RestartKind, number>> | null;
     /** The last of them, and why; `at` in epoch seconds. */
     last_restart?: { kind: string; reason: string; at: number } | null;
+    /**
+     * The part of `restarts` that Homeframe or a person asked for (an update,
+     * Restart), as the server judged them (#213), and whether `last_restart`
+     * is one of those. The screen's own restarts are `restarts` less these.
+     */
+    restarts_asked?: Partial<Record<RestartKind, number>> | null;
+    last_restart_asked?: boolean;
     /** Which way up the agent read the picture back (agent >= 0.5); `null` from an older one. */
     display_transform?: ScreenTransform | null;
     /** Whether the agent can turn the display, and why not when it cannot. */

@@ -144,7 +144,7 @@ function Sessions() {
   const signOutEverywhere = async () => {
     const agreed = await confirmDialog({
       title: 'Sign out everywhere?',
-      body: 'Every browser and phone signed in as this account is signed out, this one included. You sign in again next.',
+      body: 'Every browser and phone signed in as this account is signed out, this one included, and every AI assistant this account connected is disconnected. You sign in again next.',
       action: 'Sign out everywhere',
     });
     if (!agreed) return;

@@ -214,7 +214,9 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
   ];
   // The touchscreen is the Pi agent's to judge; a tablet's app has no say.
   if (panel.platform !== 'android') rungs.push(touchRung(panel));
-  const restarts = restartRung(health.restarts, health.last_restart, now);
+  const restarts = restartRung(
+    health.restarts, health.last_restart, now, health.restarts_asked, health.last_restart_asked,
+  );
   return restarts ? [...rungs, restarts] : rungs;
 }
 
@@ -263,16 +265,21 @@ const RECENT_RESTART_MS = 86_400_000;
  * that never restarted, or is too old to say, gets no rung rather than an
  * "unknown" one, because zero restarts is not a fault to be checked. A
  * restart in the last day is a warning: the screen works, but something is
- * holding it up.
+ * holding it up. A restart Homeframe or a person asked for (an update,
+ * Restart; `asked`, `lastAsked`, #213) is not one of the screen's own: it
+ * is taken out of the totals, and is neither "the last one" nor a warning.
  */
 export function restartRung(
   totals: Partial<Record<RestartKind, number>> | null | undefined,
   last: { kind: string; reason: string; at: number } | null | undefined,
   now = Date.now(),
+  asked?: Partial<Record<RestartKind, number>> | null,
+  lastAsked = false,
 ): Rung | null {
   if (!totals) return null;
+  if (lastAsked) last = null;
   const counted = (Object.keys(RESTART_WORDS) as RestartKind[])
-    .map((kind) => [kind, totals[kind] ?? 0] as const)
+    .map((kind) => [kind, Math.max(0, (totals[kind] ?? 0) - (asked?.[kind] ?? 0))] as const)
     .filter(([, count]) => typeof count === 'number' && count > 0);
   if (counted.length === 0) return null;
   const parts = counted.map(([kind, count]) => `${RESTART_WORDS[kind]} ${count}`);

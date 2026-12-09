@@ -373,3 +373,40 @@ def test_a_touchscreen_kept_from_the_kiosk_is_said_with_why(tmp_path: Path) -> N
     text = report(tmp_path, Runner(desktop=False))
     assert "touch guard: the touchscreen 'a touch panel' is kept from the kiosk " \
         "(it sent touches with nobody there)" in text
+
+
+def test_the_report_counts_what_each_touchscreen_sends_by_itself(tmp_path: Path) -> None:
+    """#189: `libinput debug-events` shows nothing for a touchscreen the guard
+    hides. The report reads the event device itself (bytes and touch-downs,
+    hands off) and says whether the guard's rule is in place and for whom."""
+    import struct
+
+    pi(tmp_path, desktop=False)
+    text = report(tmp_path, Runner(desktop=False))
+    assert "no touchscreen found" in text
+    assert "hide rule: not present" in text
+    put(tmp_path, "proc/bus/input/devices",
+        'N: Name="a touch panel"\nH: Handlers=mouse0 event5\nB: PROP=2\nB: EV=b\n'
+        "B: KEY=400 0 0 0 0 0\nB: ABS=260800000000003\n\n"
+        'N: Name="A USB Keyboard"\nH: Handlers=sysrq kbd event3\nB: PROP=0\nB: EV=120013\n')
+    down = [(3, 0x39, 7), (3, 0x35, 400), (3, 0x36, 240), (1, 0x14A, 1), (0, 0, 0)]
+    lift = [(3, 0x39, -1), (1, 0x14A, 0), (0, 0, 0)]
+    events = b"".join(struct.pack("llHHi", 0, 0, *event) for event in (down + lift) * 3)
+    node = tmp_path / "dev/input/event5"
+    node.parent.mkdir(parents=True)
+    node.write_bytes(events)
+    put(tmp_path, "run/udev/rules.d/90-hadash-touch-guard.rules",
+        'ENV{ID_INPUT_TOUCHSCREEN}=="1", ATTRS{name}=="a touch panel", ENV{LIBINPUT_IGNORE_DEVICE}="1"\n')
+    text = doctor.report(tmp_path, Runner(desktop=False), hostname=HOST, is_root=True,
+                         raw_seconds=0.2)
+    assert "== Touchscreens, read directly for 0.2 s (keep your hands off the screen) ==" in text
+    assert f"raw touch: 'a touch panel' (event5) sent {len(events)} bytes in 0.2 s" in text
+    assert "(3 touch-downs)" in text
+    touch = text.split("== Touchscreens", 1)[1].split("\n== ", 1)[0]
+    assert "Keyboard" not in touch, "only touchscreens are read"
+    assert "hide rule: present" in text and "hides 'a touch panel' from the kiosk" in text
+    # A device that is listed and cannot be opened is said, not skipped.
+    node.unlink()
+    gone = doctor.report(tmp_path, Runner(desktop=False), hostname=HOST, is_root=True,
+                         raw_seconds=0.2)
+    assert "raw touch: 'a touch panel' (event5) could not be read" in gone

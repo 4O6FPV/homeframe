@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from homeframe.alarms.model import AlarmAnswer
 from homeframe.auth.deps import get_context, get_ws_context, ws_origin_allowed
+from homeframe.core import asked_restarts
 from homeframe.core.context import AppContext
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.logging import get_logger
@@ -35,6 +36,7 @@ from homeframe.core.timezone import house_zone_name
 from homeframe.models.panel import (
     DISK_LOW_MB,
     AndroidHealth,
+    BacklightControl,
     LastRestart,
     Panel,
     TouchBlock,
@@ -503,6 +505,8 @@ class AgentReport(BaseModel):
     # agent's start, so the agent leaves it alone (agent >= 0.7.14,
     # backlight.py `unanswered`, #189). Absent from an older agent.
     backlight_unanswered: bool | None = None
+    # The backlight setting the agent works from (agent >= 0.7.15).
+    backlight_mode: BacklightControl | None = None
     # The glass check (agent ≥0.2.0). Whether the page's main thread is
     # demonstrably advancing frames, per the kiosk paint probe — `None` is
     # "could not be probed", never "broken" — and the resting face the
@@ -866,6 +870,8 @@ async def agent_report(
     disagree about when a panel was last seen.
     """
     panel = await _require_panel_async(request, ctx)
+    # Before the write: which of the restarts in this report were asked for.
+    judged = _judge_restarts(panel, body)
 
     # On the threadpool: the heartbeat is an fsync'd JSON write, and this
     # handler is async. Six of them a minute on the loop was six stalls a
@@ -883,11 +889,15 @@ async def agent_report(
             cdp_ok=body.cdp_ok,
             power_ok=body.power_ok,
             backlight_unanswered=body.backlight_unanswered,
+            backlight_mode=body.backlight_mode,
             page_painting=body.page_painting,
             screensaver_shown=body.screensaver_shown,
             display_recoveries=body.display_recoveries,
             restarts=body.restarts,
             last_restart=body.last_restart,
+            restarts_asked=judged.tally,
+            last_restart_asked=judged.last_asked,
+            asked_judged=bool(body.restarts),
             safe_mode=body.safe_mode,
             compositor_fallback=body.compositor_fallback,
             disk_free_mb=body.disk_free_mb,
@@ -960,7 +970,7 @@ async def agent_report(
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))
     _note_crashes(ctx, panel, body)
     _note_version(ctx, panel, body)
-    _note_restarts(ctx, panel, body)
+    _note_restarts(ctx, panel, body, judged)
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
     _note_screen_shown(ctx, panel.id, body)
@@ -1257,7 +1267,28 @@ def _note_version(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
         ctx.events.record(panel.id, "version", before=before, after=after)
 
 
-def _note_restarts(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
+def _judge_restarts(panel: Panel, body: AgentReport) -> asked_restarts.Judged:
+    """This report's restart totals against the stored ones, sorted into the
+    screen's own and the ones somebody asked for (core/asked_restarts.py,
+    #213). `panel` is the pre-heartbeat record."""
+    last = body.last_restart
+    before_version, version = panel.health.agent_version, body.agent_version
+    return asked_restarts.judge(
+        "panel",
+        panel.id,
+        before=panel.health.restarts,
+        totals=body.restarts,
+        tally=panel.health.restarts_asked,
+        last_asked=panel.health.last_restart_asked,
+        last_kind=last.kind if last is not None else None,
+        last_reason=last.reason if last is not None else None,
+        version_changed=bool(before_version and version and before_version != version),
+    )
+
+
+def _note_restarts(
+    ctx: AppContext, panel: Panel, body: AgentReport, judged: asked_restarts.Judged
+) -> None:
     """A screen that restarted itself since its last report: said once.
 
     The device reports running totals on every heartbeat, so the same totals
@@ -1266,15 +1297,21 @@ def _note_restarts(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
     reason display_recoveries is one: a wall that keeps healing itself works,
     until the day it does not, and the totals are how that day is seen
     coming. One line and one Activity entry per kind that grew.
+
+    A restart Homeframe or a person asked for (an update, Device health's
+    Restart; `judged.asked`, #213) is not that: one info line and an
+    `asked_restart` entry, which nothing counts as a fault.
     """
     if not body.restarts:
         return
-    before = panel.health.restarts or {}
     last = body.last_restart
-    for kind, count in body.restarts.items():
-        grew = count - before.get(kind, 0)
-        if grew <= 0:
-            continue
+    for kind, grew in judged.asked.items():
+        log.info(
+            "screen_restarted_as_asked", panel=panel.id, kind=kind, added=grew, why=judged.why
+        )
+        ctx.events.record(panel.id, "asked_restart", restart=kind, added=grew, why=judged.why)
+    for kind, grew in judged.own.items():
+        count = body.restarts[kind]
         reason = last.reason if last is not None and last.kind == kind else None
         log.warning(
             "screen_restarted_itself",
@@ -1599,7 +1636,12 @@ def served_screen(panel: Any) -> dict[str, Any]:
     return {**panel.screen.model_dump(mode="json"),
             "touch_wakes": getattr(panel, "frame", None) is None and not ignore,
             # The screen takes no touch (#222): the agent drops it too.
-            "ignore_touch": ignore}
+            "ignore_touch": ignore,
+            # Who decides about the backlight (#189, models/panel.py
+            # `BacklightControl`): in the config and in every reply, so a
+            # change reaches the agent within one report. An agent before
+            # 0.7.15 does not read it.
+            "backlight": getattr(panel, "backlight_control", "auto")}
 
 
 # --- the Homeframe app as someone's own (#90, panels/personal.py) ----------------

@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from homeframe.core.asked_restarts import own_totals
 from homeframe.core.screen_status import _age, _get, _parse
 
 #: How the fleet view orders trouble: the worst first, then setup to-dos,
@@ -110,7 +111,9 @@ def restarts(
 ) -> dict[str, Any] | None:
     """Restarts the screen made on its own: how many in the last week (its
     history's `restart` events, #134, or a TV's `crash`), the running totals
-    the device reports, and the last one. `None` when there is nothing to say."""
+    the device reports, and the last one. `None` when there is nothing to say.
+    One somebody asked for is never among them (core/asked_restarts.py, #213):
+    it is not a `restart` event, and the callers take it out of `totals`."""
     since = now - RESTART_WINDOW
     week = [
         e
@@ -261,8 +264,13 @@ def panel_entry(
         "vitals": _panel_vitals(panel),
         "safe_mode": bool(_get(health, "safe_mode")),
         "last_error": last_error(events, crash),
+        # Its own restarts: the ones somebody asked for (an update, Restart)
+        # are taken out of the totals, and are not "the last one" (#213).
         "restarts": restarts(
-            events, now, _get(health, "restarts"), _get(health, "last_restart")
+            events,
+            now,
+            own_totals(_get(health, "restarts"), _get(health, "restarts_asked")),
+            None if _get(health, "last_restart_asked") else _get(health, "last_restart"),
         ),
         "actions": {
             "refresh": panel.get("kind") != "kiosk" and kind != "eink",
@@ -312,7 +320,16 @@ def _tv_restarts(
     totals = state.get("restarts") if isinstance(state.get("restarts"), dict) else None
     last = state.get("last_restart") if isinstance(state.get("last_restart"), dict) else None
     kind = "restart" if totals else "crash"
-    return restarts([e for e in events if e.get("kind") == kind], now, totals, last)
+    # An update or Restart is not the TV restarting itself (#213): those are
+    # not in its history as `restart`, and come out of the totals here.
+    if state.get("last_restart_asked"):
+        last = None
+    return restarts(
+        [e for e in events if e.get("kind") == kind],
+        now,
+        own_totals(totals, state.get("restarts_asked")),
+        last,
+    )
 
 
 def tv_entry(

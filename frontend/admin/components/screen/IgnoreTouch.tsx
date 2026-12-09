@@ -18,16 +18,26 @@
  * And a backlight that did not answer (#189): on some displays a write to the
  * backlight times out and upsets the touchscreen until the power is cut. The
  * agent leaves such a backlight alone; said here, with the one thing to do.
+ *
+ * And who decides about the backlight (#189), for a screen with the Pi's
+ * agent: automatic, "leave it alone" (Homeframe never switches or dims it and
+ * the screen rests on a black page) or "control it" (whatever happened
+ * before). The agent hears it within a report and says which setting it works
+ * from; until the two agree, the row says the screen has not confirmed.
  */
 
-import { api, type PanelInfo } from '../../api';
+import { api, type BacklightControl, type PanelInfo } from '../../api';
 import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
-import { Status, StatusWord, Switch } from '../ui/ad';
+import { Segmented, Status, StatusWord, Switch } from '../ui/ad';
 import { useAction } from '../action';
 
 export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged: () => void }) {
   const { status, run, busy } = useAction();
+  const backlight: BacklightControl = panel.backlight_control ?? 'auto';
+  // A Pi or a mini PC with Homeframe's agent: a tablet's backlight is its own.
+  const hasBacklightRow = panel.kind === 'agent' && panel.platform !== 'android';
+  const confirmed = panel.health?.backlight_mode;
   const faults = panel.health?.touch_faults ?? [];
   const stream = faults.includes('stream');
   const off = faults.includes('off_screen');
@@ -49,6 +59,15 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
     });
   };
 
+  const choose = (next: BacklightControl) => {
+    if (next === backlight || busy) return;
+    void run(t('admin.touch.saving'), async () => {
+      const saved = await api.updatePanel(panel.id, { backlight_control: next }, panel.revision);
+      onChanged();
+      return t('admin.touch.backlight.saved', { name: isolate(saved.name) });
+    });
+  };
+
   return (
     <div className="hda-stack" data-touch="">
       {panel.health?.backlight_unanswered ? (
@@ -58,6 +77,9 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
           </p>
           <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.backlight.why')}</p>
           <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.backlight.unplug')}</p>
+          {hasBacklightRow ? (
+            <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.backlight.override')}</p>
+          ) : null}
         </div>
       ) : null}
       {taken.length > 0 ? (
@@ -115,6 +137,28 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
           <Status status={status} />
         </div>
       </div>
+      {hasBacklightRow ? (
+        <div className="hda-frow" data-backlight-control={backlight}>
+          <span className="hda-frow__label">{t('admin.touch.backlight.label')}</span>
+          <div className="hda-frow__control">
+            <Segmented<BacklightControl>
+              value={backlight}
+              label={t('admin.touch.backlight.choice')}
+              onChange={choose}
+              options={[
+                { value: 'auto', label: t('admin.touch.backlight.auto') },
+                { value: 'leave', label: t('admin.touch.backlight.leave') },
+                { value: 'control', label: t('admin.touch.backlight.control') },
+              ]}
+            />
+            <p className="hda-frow__from">{t(`admin.touch.backlight.hint.${backlight}`)}</p>
+            <p className="hda-frow__from">{t('admin.touch.backlight.after')}</p>
+            {backlight !== (confirmed ?? 'auto') ? (
+              <p className="hda-frow__from" data-backlight-pending="">{t('admin.touch.backlight.pending')}</p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

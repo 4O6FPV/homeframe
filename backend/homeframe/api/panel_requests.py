@@ -13,6 +13,7 @@ from homeframe.models.panel import (
     ID_PATTERN,
     SCREEN_USB_PORT,
     USER_REF,
+    BacklightControl,
     BatteryCareMode,
     LookingPolicy,
     PanelUse,
@@ -104,6 +105,8 @@ class UpdatePanelRequest(BaseModel):
     home_after_s: int | None = Field(default=None, ge=0, le=3600)
     # Take no touch at all (#222, models/panel.py).
     ignore_touch: bool | None = None
+    # Who decides about the backlight (#189, models/panel.py `BacklightControl`).
+    backlight_control: BacklightControl | None = None
     # Video on this screen itself (#234, models/panel.py `WallWatch`).
     wall_watch: WallWatch | None = None
     # Now Playing on this screen (#202, models/panel.py): false turns it off.

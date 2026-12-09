@@ -1,5 +1,5 @@
 /**
- * Settings → System → Raspberry Pi screens (ScreenSoftware.tsx), against a
+ * Settings → System → Wall screens (ScreenSoftware.tsx), against a
  * stubbed API: each row says where it stands in a sentence, Update shows only
  * where it can work (never on a Pi that needs a reinstall), Update all asks
  * first and says who goes first, and the system-update schedule saves.

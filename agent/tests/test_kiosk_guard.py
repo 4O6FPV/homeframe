@@ -20,6 +20,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import struct
+import time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -158,30 +159,54 @@ class Pi:
             'esac',
         )
         self.systemctl = house._script(root / "bin" / "systemctl-show", f"cat {self.restarts}")
+        # systemd-run: the timers the guard set, one line each.
+        self.timers = root / "timers.log"
+        self.systemd_run = house._script(root / "bin" / "systemd-run", f'echo "$@" >> {self.timers}')
         for node in ("event0", "event3", "event4", "event5", "event6"):
             (self.dev / node).write_bytes(b"")
 
     def touch(self, events) -> None:
         (self.dev / "event5").write_bytes(packed(events))
 
-    def start(self, restarts: int | None = None, **extra: str):
-        """One start of the kiosk: the guard runs, and says what it decided."""
-        if restarts is not None:
-            self.restarts.write_text(f"{restarts}\n")
-        env = {
+    def _env(self, **extra: str) -> dict[str, str]:
+        return {
             "HADASH_HELPER_GUARD_RUN": str(self.guard_run),
             "HADASH_HELPER_UDEV_RULES": str(self.rules_dir),
             "HADASH_HELPER_INPUT_PROC": str(self.proc),
             "HADASH_HELPER_INPUT_DEV": str(self.dev),
             "HADASH_HELPER_UDEVADM": str(self.udevadm),
             "HADASH_HELPER_SYSTEMCTL": str(self.systemctl),
+            "HADASH_HELPER_SYSTEMD_RUN": str(self.systemd_run),
             "HADASH_HELPER_BOOT_ID": str(self.house.root / "boot-id"),
             **extra,
         }
-        done = self.house.helper("kiosk-guard", **env)
+
+    def start(self, restarts: int | None = None, **extra: str):
+        """One start of the kiosk: the guard runs, and says what it decided."""
+        if restarts is not None:
+            self.restarts.write_text(f"{restarts}\n")
+        done = self.house.helper("kiosk-guard", **self._env(**extra))
         assert done.returncode == 0, done.stderr
         self.said = done.stdout
         return json.loads((self.guard_run / "state.json").read_text())
+
+    def relisten(self, **extra: str):
+        """The guard's timer fires: `kiosk-guard-relisten`. Long enough after
+        the kiosk's start, unless a test says otherwise."""
+        env = self._env(**{"HADASH_HELPER_GUARD_SETTLE_S": "0", **extra})
+        path = self.guard_run / "state.json"
+        state = json.loads(path.read_text())
+        if isinstance(state.get("relisten"), dict) and state["relisten"].get("due") is not None:
+            # The wait is over: this is the timer the guard set.
+            state["relisten"]["due"] = time.monotonic()
+            path.write_text(json.dumps(state))
+        done = self.house.helper("kiosk-guard-relisten", **env)
+        assert done.returncode == 0, done.stderr
+        self.said = done.stdout
+        return json.loads((self.guard_run / "state.json").read_text())
+
+    def timer_calls(self) -> list[str]:
+        return self.timers.read_text().splitlines() if self.timers.exists() else []
 
     def ask(self, **ask) -> None:
         (self.house.agent_state / "touch-ask.json").write_text(json.dumps(ask))
@@ -384,6 +409,157 @@ def test_it_is_listened_to_again_at_the_next_start_and_given_back_when_quiet(pi:
     assert not pi.rules.exists(), "the rule is gone, and udev was told"
     assert pi.udev_calls()[-1].startswith("info"), "asked again after the trigger"
     assert not (pi.house.root / "in-force").exists()
+
+
+# --- a touchscreen kept away is listened to again, and given back ------------------------------
+
+
+def test_a_burst_as_the_panel_powers_up_does_not_cost_touch_for_the_whole_boot(pi: Pi) -> None:
+    """#189: twenty touches a second for the first seconds after power, then
+    nothing. The guard listened in those seconds; ten seconds later its own
+    timer listens again and the running kiosk gets the touchscreen back."""
+    pi.touch(storm())
+    state = pi.start()
+    assert state["reasons"] == ["stream"] and state["relisten"]["tries"] == 0
+    assert isinstance(state["up_s"], float)
+    timers = pi.timer_calls()
+    assert len(timers) == 1
+    assert "--on-active=10s" in timers[0] and timers[0].endswith("hadash-helper kiosk-guard-relisten")
+    assert "listened to again in 10 seconds" in pi.said
+    pi.udev_log.write_text("")
+
+    pi.touch([])  # the burst is over
+    state = pi.relisten()
+    assert state["reasons"] == [] and state["blocked"] == []
+    assert state["relisten"] == {"tries": 0, "due": None, "given_back": 1, "live": 1}
+    assert not pi.rules.exists()
+    calls = pi.udev_calls()
+    # udev rereads its rules, and announces that one device as new: libinput
+    # in the running compositor takes an "add", never a "change".
+    assert calls[0] == "control --reload"
+    assert calls[1] == f"trigger --action=add --settle --name-match={pi.dev}/event5"
+    assert all("event5" in call for call in calls[1:]), "no other device is announced or asked about"
+    assert "given back to the kiosk" in pi.said
+    assert len(pi.timer_calls()) == 1, "nothing left to listen for"
+
+
+def test_a_touchscreen_that_keeps_streaming_is_listened_to_again_and_again(pi: Pi) -> None:
+    pi.touch(storm())
+    pi.start()
+    waits = []
+    for _ in range(5):
+        state = pi.relisten()
+        assert state["reasons"] == ["stream"]
+        assert state["blocked"][0]["name"] == "10-0038 generic ft5x06 (80)"
+        assert pi.rules.exists(), "still kept from the kiosk"
+        waits.append(pi.timer_calls()[-1].split("--on-active=")[1].split()[0])
+        # That timer fires (its due time is cleared by the job it starts).
+    assert waits == ["30s", "120s", "300s", "300s", "300s"]
+    assert state["relisten"]["tries"] == 5 and state["relisten"]["given_back"] == 0
+    assert not any("--action=add" in call for call in pi.udev_calls())
+    # Quiet at last, two minutes or two hours in: given back all the same.
+    pi.touch(taps(1))
+    assert pi.relisten()["reasons"] == []
+
+
+def test_only_one_timer_waits_however_often_the_kiosk_starts(pi: Pi) -> None:
+    pi.touch(storm())
+    pi.start()
+    pi.start()
+    pi.start()
+    assert len(pi.timer_calls()) == 1
+
+
+def test_a_new_start_of_the_kiosk_begins_the_waits_again(pi: Pi) -> None:
+    """Minutes into a storm the next look is five minutes off. The kiosk
+    starts again (found in the Pi lab): what it keeps away was judged now,
+    and is looked at again in ten seconds, not whenever the old timer fires."""
+    pi.touch(storm())
+    pi.start()
+    for _ in range(3):
+        pi.relisten()
+    assert "--on-active=300s" in pi.timer_calls()[-1]
+    state = pi.start()
+    assert state["relisten"]["tries"] == 0
+    assert "--on-active=10s" in pi.timer_calls()[-1]
+    assert "listened to again in 10 seconds" in pi.said
+    # The old, later timer still fires: it does its work and adds nothing.
+    pi.touch([])
+    assert pi.relisten()["reasons"] == []
+
+
+def test_a_timer_right_after_a_kiosk_start_waits_for_the_compositor(pi: Pi) -> None:
+    """The compositor is taking its devices in those seconds: an "add" then
+    could hand it the touchscreen twice."""
+    pi.touch(storm())
+    pi.start()
+    pi.touch([])
+    state = pi.relisten(HADASH_HELPER_GUARD_SETTLE_S="5")
+    assert state["reasons"] == ["stream"] and pi.rules.exists()
+    assert "--on-active=10s" in pi.timer_calls()[-1] and len(pi.timer_calls()) == 2
+    assert not any("--action=add" in call for call in pi.udev_calls())
+
+
+def test_touch_kept_away_on_purpose_is_not_given_back_by_the_timer(pi: Pi) -> None:
+    pi.touch(storm())
+    pi.start()
+    pi.ask(ignore=True)
+    assert pi.start()["reasons"] == ["asked"]
+    pi.touch([])
+    state = pi.relisten()
+    assert state["reasons"] == ["asked"] and pi.rules.exists()
+    # ...and a crash loop's block is the agent's to try again, with a restart.
+    pi.ask(ignore=False)
+    pi.start(0)
+    pi.start(1)
+    pi.start(2)
+    assert pi.start(3)["crash_loop"] is True
+    assert pi.relisten()["reasons"] == ["crash_loop"] and pi.rules.exists()
+
+
+def test_a_touchscreen_that_only_pauses_is_not_given_back_for_ever(pi: Pi) -> None:
+    """Given back three times in one boot and streaming again at a kiosk
+    start: it stays away until the next start of the kiosk."""
+    for _ in range(3):
+        pi.touch(storm())
+        pi.start()
+        pi.touch([])
+        assert pi.relisten()["reasons"] == []
+    set_before = len(pi.timer_calls())
+    pi.touch(storm())
+    state = pi.start()
+    assert state["reasons"] == ["stream"] and state["relisten"]["given_back"] == 3
+    assert state["relisten"]["live"] == 0
+    assert len(pi.timer_calls()) == set_before
+    assert "listened to again at the next start" in pi.said
+
+
+def test_without_systemd_run_the_guard_still_decides_and_says_so(pi: Pi) -> None:
+    pi.touch(storm())
+    state = pi.start(HADASH_HELPER_SYSTEMD_RUN="false")
+    assert state["reasons"] == ["stream"] and state["relisten"]["due"] is None
+    assert "the timer to listen again was not set" in pi.said
+
+
+def test_a_stray_timer_does_not_add_a_second_one(pi: Pi) -> None:
+    """A re-listen that runs while a later timer is still waiting (it was
+    held up behind a kiosk start, which set its own) leaves that one be."""
+    pi.touch(storm())
+    pi.start()
+    done = pi.house.helper("kiosk-guard-relisten", **pi._env(HADASH_HELPER_GUARD_SETTLE_S="0"))
+    assert done.returncode == 0, done.stderr
+    state = json.loads((pi.guard_run / "state.json").read_text())
+    assert state["reasons"] == ["stream"] and state["relisten"]["due"] is not None
+    assert len(pi.timer_calls()) == 1
+
+
+def test_a_timer_with_no_state_of_this_boot_does_nothing(pi: Pi) -> None:
+    pi.touch(storm())
+    pi.start()
+    (pi.house.root / "boot-id").write_text("another-boot\n")
+    done = pi.house.helper("kiosk-guard-relisten", **pi._env())
+    assert done.returncode == 0 and pi.rules.exists()
+    assert not any("--action=add" in call for call in pi.udev_calls())
 
 
 def test_a_healthy_screen_costs_no_udev_work_at_all(pi: Pi) -> None:

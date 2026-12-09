@@ -22,12 +22,14 @@ Some services can only call a URL. Tick **Webhook** when you make a key (or late
 3. In the assistant, add a remote MCP server (some call it a custom connector) and paste the address. Leave any key or secret fields empty.
 4. The assistant opens Homeframe in your browser. Sign in as an admin if you are asked to.
 5. Homeframe shows who wants to connect: the assistant's name, where it comes from, and where your browser is sent back to. Check that it is the assistant you just set up.
-6. Tick what it may do. Reading, the screens and the lists are ticked; TVs and music, media requests, board suggestions and deleting are off until you tick them. You can also give it a name of your own, such as "Claude on the laptop".
+6. Choose what it may do. Homeframe lists only what the assistant asked for: you can untick any of it, and you cannot give it more than it asked for. Reading, the screens and the lists come ticked; TVs and music, media requests, board suggestions and deleting are listed only when the assistant asked for them, and are off until you tick them. You can also give it a name of your own, such as "Claude on the laptop".
 7. **Connect**. The assistant is listed under Settings → API and assistants → **Connected assistants**, with when it was last used.
 
 The assistant then sees the screens, rooms, boards and lists, and can show a message, send a screen to a board, raise an alert, leave a note, start a timer or add to the shopping list, as far as you allowed.
 
-**Disconnect** in that list stops it at once. To change what it may do, disconnect it and connect it again.
+**Disconnect** in that list stops it at once. To change what it may do, disconnect it and connect it again. **Sign out everywhere** under Account also disconnects every assistant you connected.
+
+Over plain `http://`, an assistant can only connect at an address on your home network (or on the same machine). At a public address Homeframe needs `https://`.
 
 ### Where the assistant runs matters
 

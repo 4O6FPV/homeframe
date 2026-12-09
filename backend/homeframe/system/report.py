@@ -51,6 +51,8 @@ _HEALTH_KEYS = (
     "display_recoveries",
     "restarts",
     "last_restart",
+    "restarts_asked",
+    "last_restart_asked",
     "disk_free_mb",
 )
 _TV_STATE_KEYS = ("android", "model", "crashes", "safe_mode", "ha_connected", "awake")

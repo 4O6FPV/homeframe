@@ -36,6 +36,7 @@ from homeframe.auth.deps import (
     require_viewer,
 )
 from homeframe.auth.users import User
+from homeframe.core import asked_restarts
 from homeframe.core.context import AppContext
 from homeframe.core.screen_url import screen_base
 from homeframe.fully.client import FullyClient
@@ -344,6 +345,8 @@ def reload_panel(
     registry.get(ctx, panel_id)
     if not ctx.directives.has_browser(panel_id):
         return {"delivered": 0}
+    # Asked for: whatever the screen restarts to do it is not its own (#213).
+    asked_restarts.ask("panel", panel_id, "reload")
     return {"delivered": ctx.directives.reload(panel_id, by="person")}
 
 

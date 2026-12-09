@@ -1,6 +1,6 @@
 # Updating Homeframe
 
-Homeframe shows every update in one place: **Settings**, then **System**, under **Updates**. It lists the server, your Raspberry Pi screens, and the app on each TV and tablet, with the version each one runs.
+Homeframe shows every update in one place: **Settings**, then **System**, under **Updates**. It lists the server, your wall screens (Raspberry Pi and mini PC), and the app on each TV and tablet, with the version each one runs.
 
 How the server itself updates depends on how you installed it.
 

@@ -1,6 +1,6 @@
 # Screen updates
 
-Homeframe keeps the software on your Raspberry Pi and mini PC screens up to date from **Settings**, then **System**, under **Raspberry Pi screens**. Each screen's **Device** tab shows its version too.
+Homeframe keeps the software on your Raspberry Pi and mini PC screens up to date from **Settings**, then **System**, under **Wall screens**. Each screen's **Device** tab shows its version too.
 
 ## How a screen stays up to date
 
@@ -34,7 +34,7 @@ This needs the network to pass mDNS (most home networks do; see [Finding the ser
 
 ## Test builds
 
-For people who work on Homeframe itself. Under **Raspberry Pi screens**, **Allow test builds** turns on for an hour. A screen's **Device** tab then offers **Send a test build**: the screen software this server carries, marked as a test, installed on that one screen the same way as an update (beside the running version, switching back by itself if it does not start). Activity says when it was sent and how it ended. The next normal **Update** puts the release back, even at the same version.
+For people who work on Homeframe itself. Under **Wall screens**, **Allow test builds** turns on for an hour. A screen's **Device** tab then offers **Send a test build**: the screen software this server carries, marked as a test, installed on that one screen the same way as an update (beside the running version, switching back by itself if it does not start). Activity says when it was sent and how it ended. The next normal **Update** puts the release back, even at the same version.
 
 `tools/agent-test-build.py` can stage a different build to send: `--broken` (one that never starts, to watch the screen switch back) or `--tampered` (one whose signature does not match, to watch the screen refuse it). A screen installs a test build only from the test channel and only within its hour, and never takes one as a normal update.
 

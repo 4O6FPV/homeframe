@@ -308,15 +308,47 @@ def test_a_scoped_voice_puts_no_camera_on_another_rooms_screen(
     assert refusals and refusals[0]["profile"] == profile
 
 
+def _tick_cameras(admin_client, profile: str) -> None:
+    """An admin ticks "Show a camera on the room's screens" for the profile's voice."""
+    current = admin_client.get("/api/permissions").json()["config"]
+    defaults = admin_client.get("/api/permissions").json()["voice"]["defaults"][profile]
+    assign(admin_client, profile, options={**current["options"], profile: {"voice": {
+        "allow": [*defaults, "cameras"]}}})
+
+
+@pytest.mark.adversarial
+def test_a_kid_voice_puts_no_camera_on_its_own_rooms_screen_by_default(
+        app, admin_client, house) -> None:
+    """Off as the profile comes: not on another room's screen, and not on the
+    Kid screen's own either. The refusal is written down; nothing is shown."""
+    assign(admin_client, "kid")
+    for where in ({}, {"screen": "playroom tablet"}, {"screen": "playroom"}):
+        answer = ask(admin_client, house, "show_camera", camera="front_door",
+                     text="show the front door camera", **where, **KID)
+        assert answer["ok"] is False and answer["why"] == "kind", where
+        assert answer["speech"] == "That needs a grown-up." and answer["profile"] == "kid"
+    assert cameras(house.playroom) == [] and cameras(house.kitchen) == [] and house.tv == []
+    assert trail(app, "automation.show_camera") == []
+    refusals = admin_client.get("/api/permissions").json()["refusals"]
+    assert refusals and refusals[0]["profile"] == "kid"
+    # The calendar on its own screen is still the Kid's to ask for.
+    assert ask(admin_client, house, "show", what="photos", **KID)["ok"] is True
+
+
 def test_a_kid_screen_sees_a_camera_in_its_own_room_and_a_guest_none(
         admin_client, house) -> None:
     assign(admin_client, "kid")
+    _tick_cameras(admin_client, "kid")
     answer = ask(admin_client, house, "show_camera", camera="front_door", **KID)
     assert answer["ok"] is True and cameras(house.playroom) == ["front_door"]
     answer = ask(admin_client, house, "show_camera", camera="front_door",
                  screen="playroom tablet", **KID)
     assert answer["ok"] is True
     assign(admin_client, "guest")
+    answer = ask(admin_client, house, "show_camera", camera="front_door", panel="playroom")
+    assert answer["ok"] is False and answer["why"] == "kind"
+    # Ticked for a Guest too: still none, a Guest may not see the cameras at all.
+    _tick_cameras(admin_client, "guest")
     answer = ask(admin_client, house, "show_camera", camera="front_door", panel="playroom")
     assert answer["ok"] is False and answer["why"] == "cameras"
     assert cameras(house.playroom) == ["front_door", "front_door"]

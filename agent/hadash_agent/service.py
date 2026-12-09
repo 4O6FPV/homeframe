@@ -204,7 +204,12 @@ class ScreenAgent:
         adopted = None if server else load_adopted(config.cache_dir)
         if adopted:
             self.server.repoint(adopted)
-        self.backlight = backlight or self._backlight(config)
+        # The admin's word on the backlight (backlight.py `MODES`), as last
+        # served: read before the backlight is opened.
+        self._backlight_mode = backlight_module.kept_mode(config.cache_dir)
+        # An injected backlight (tests) is kept whatever the mode says.
+        self._backlight_given = backlight is not None
+        self.backlight = backlight or self._backlight(config, self._backlight_mode)
         # The on-disk end of the recovery ladder (safemode.py). Beside the
         # policy cache, so it survives the reboots it is counting.
         self.ledger = RecoveryLedger(config.cache_dir / "recovery.json")
@@ -417,25 +422,69 @@ class ScreenAgent:
         self._shown_reloaded = False
 
     @staticmethod
-    def _backlight(config: AgentConfig) -> BacklightController:
-        """The display's backlight, unless a write to it once timed out
-        (backlight.py `unanswered`): then it is not opened and nothing
-        switches the screen off, which stays lit behind a black page."""
+    def _backlight(
+        config: AgentConfig, mode: str = backlight_module.AUTO
+    ) -> BacklightController:
+        """The display's backlight, as the admin's setting has it
+        (backlight.py `MODES`).
+
+        Left alone (not opened, nothing switches the screen off, which stays
+        lit behind a black page) when the admin said so, or when a write to
+        it once timed out (backlight.py `unanswered`) and the admin has not
+        said "control it"; "control it" also clears that memory."""
         memory = config.cache_dir / backlight_module.UNANSWERED_FILE
         device = discover()
-        if device is not None and device.path.name in backlight_module.unanswered(memory):
+        if mode == backlight_module.CONTROL:
+            backlight_module.forget_unanswered(memory)
+        elif mode == backlight_module.LEAVE:
+            log.warning(
+                "backlight_left_alone",
+                device=device.path.name if device is not None else None,
+                why="setting",
+                hint="this screen is set to leave its backlight alone (the screen's "
+                "Device page in the admin): it is not dimmed or switched off.",
+            )
+            return BacklightController(None, leave_lit=True)
+        elif device is not None and device.path.name in backlight_module.unanswered(memory):
             log.warning(
                 "backlight_left_alone",
                 device=device.path.name,
+                why="unanswered",
                 hint="a write to this display's backlight once timed out, and on such "
                 "a display that can leave its touchscreen sending touches nobody made "
                 "until the power is cut. It is not dimmed or switched off any more. "
-                f"To try it again, delete {memory} and restart hadash-agent.",
+                'To try it again, pick "Control it" for the backlight on the screen\'s '
+                "Device page in the admin.",
             )
             return BacklightController(None, leave_lit=True)
         return BacklightController(
             device, dpms_command=config.dpms_command or None, memory=memory
         )
+
+    def _set_backlight_mode(self, mode: object) -> None:
+        """The served setting (`screen.backlight`). A change is applied now,
+        with no restart: the backlight is opened again as the new word has
+        it, and the screen's state is applied to it at the next tick."""
+        if mode not in backlight_module.MODES or mode == self._backlight_mode:
+            return
+        log.warning("backlight_mode", panel=self.panel_id, was=self._backlight_mode, to=mode)
+        backlight_module.keep_mode(self.config.cache_dir, mode)
+        with self._lock:
+            self._backlight_mode = mode
+            if self._backlight_given:
+                return
+            previous = self.backlight
+            if mode == backlight_module.LEAVE:
+                # Lit and full before it is let go of: a screen left alone
+                # while it was off or dimmed would stay that way. Nothing is
+                # written when it already reads so.
+                previous.set_power(True)
+                previous.set_brightness(100)
+            self.backlight = self._backlight(self.config, mode)
+            previous.close()
+            # Whatever the screen shows now is applied to the new one.
+            self._applied = None
+        self._kick.set()
 
     # --- server ------------------------------------------------------------
 
@@ -540,6 +589,10 @@ class ScreenAgent:
         found = payload.get("discovery")
         if isinstance(found, dict) and isinstance(found.get("relay"), bool):
             self._relay_wanted = found["relay"]
+        # The backlight setting (backlight.py `MODES`) rides the screen block
+        # of the config and of every reply. Absent: an older server, unchanged.
+        if isinstance(payload.get("screen"), dict):
+            self._set_backlight_mode(payload["screen"].get("backlight"))
         policy = ScreenPolicy.from_dict(payload.get("screen"))
         if policy != self.policy:
             log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
@@ -671,7 +724,13 @@ class ScreenAgent:
             # A write to this display's backlight timed out, now or before
             # this start, so it is left alone (backlight.py `unanswered`,
             # #189): the admin says so, and that the power wants cutting once.
-            backlight_unanswered=self.backlight.unanswered,
+            # Not said of a backlight the admin chose to leave alone.
+            backlight_unanswered=(
+                self.backlight.unanswered and self._backlight_mode != backlight_module.LEAVE
+            ),
+            # The setting this agent works from (backlight.py `MODES`): the
+            # admin says when its change has arrived.
+            backlight_mode=self._backlight_mode,
             # Whether the browser is answering on the DevTools port at all.
             #
             # Every CDP-backed feature — navigate, reload, and the on-screen

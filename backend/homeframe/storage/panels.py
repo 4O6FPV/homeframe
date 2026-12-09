@@ -252,11 +252,15 @@ class PanelStore:
         cdp_ok: bool | None = None,
         power_ok: bool | None = None,
         backlight_unanswered: bool | None = None,
+        backlight_mode: str | None = None,
         page_painting: bool | None = None,
         screensaver_shown: str | None = None,
         display_recoveries: int | None = None,
         restarts: dict[str, int] | None = None,
         last_restart: LastRestart | None = None,
+        restarts_asked: dict[str, int] | None = None,
+        last_restart_asked: bool | None = None,
+        asked_judged: bool = False,
         safe_mode: bool | None = None,
         compositor_fallback: bool | None = None,
         disk_free_mb: float | None = None,
@@ -316,6 +320,7 @@ class PanelStore:
                     # This report's word (#189), never carried forward: the
                     # agent says it every time, and an older one never does.
                     backlight_unanswered=backlight_unanswered,
+                    backlight_mode=backlight_mode,
                     # Not carried forward: `None` here means the probe could
                     # not run this tick, and a stale "painting" from before a
                     # freeze is exactly the lie this field exists to end.
@@ -334,6 +339,16 @@ class PanelStore:
                     restarts=panel.health.restarts if restarts is None else restarts,
                     last_restart=(
                         panel.health.last_restart if last_restart is None else last_restart
+                    ),
+                    # The server's own tally of the asked-for ones (#213):
+                    # this report's judgment when there is one, else as kept.
+                    restarts_asked=(
+                        restarts_asked if asked_judged else panel.health.restarts_asked
+                    ),
+                    last_restart_asked=(
+                        panel.health.last_restart_asked
+                        if last_restart_asked is None
+                        else last_restart_asked
                     ),
                     # Carried forward: an older agent that does not know the
                     # field must not clear a safe mode the newer one set.

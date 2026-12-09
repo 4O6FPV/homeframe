@@ -1,4 +1,4 @@
-"""Setting up and updating Raspberry Pi screens from the admin (§16.3).
+"""Setting up and updating wall screens (Raspberry Pi, mini PC) from the admin (§16.3).
 
 Served to a Pi on the house's network, with no sign-in (it has nothing yet):
 
@@ -465,7 +465,7 @@ def send_test_build(
     if book.test_builds_until() is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Allow test builds first: Settings, System, Raspberry Pi screens.",
+            "Allow test builds first: Settings, System, Wall screens.",
         )
     if panel_id not in {p.id for p in _pis(ctx)}:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No Raspberry Pi screen by that name.")

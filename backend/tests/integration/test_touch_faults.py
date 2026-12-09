@@ -181,6 +181,8 @@ def test_a_screen_running_without_touch_says_so_until_it_is_the_persons_choice()
     status = ss.panel_status(panel, now)
     assert (status.state, status.tone) == ("attention", "warn")
     assert "without touch to stay up" in status.detail and "mouse" in status.detail
+    # It is not for the whole boot: the screen's computer listens again.
+    assert "switches touch back on when the panel goes quiet" in status.detail
     crashed = ss.panel_status({**panel, "health": {"touch_blocked": ["crash_loop"]}}, now)
     assert crashed.state == "attention" and "kept stopping as it started" in crashed.detail
     # The person's own "Ignore touch", applied below the page too: nothing to say.
@@ -242,3 +244,57 @@ def test_a_backlight_that_did_not_answer_is_said_and_never_carried(provisioned) 
     # An older agent says nothing: not said, not the last word.
     _report(client, token, {"screen_state": "on"})
     assert panel()["health"]["backlight_unanswered"] is None
+
+
+# --- who decides about the backlight (#189) -----------------------------------
+
+
+def test_the_backlight_setting_is_automatic_until_set_and_rides_every_reply(
+    provisioned, app
+) -> None:
+    """Three values. The agent hears it in its config and in the reply to
+    each report, so a change needs no reinstall and no restart."""
+    client, token = provisioned
+    ctx = app.state.ctx
+
+    def config() -> dict:
+        with without_session(client) as anon:
+            return anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()
+
+    assert Panel(id="den", name="Den").backlight_control == "auto"
+    assert client.get("/api/panels/hall").json()["backlight_control"] == "auto"
+    assert served_screen(ctx.panels.get("hall"))["backlight"] == "auto"
+    assert config()["screen"]["backlight"] == "auto"
+
+    saved = client.patch("/api/panels/hall", json={"backlight_control": "leave"})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["backlight_control"] == "leave"
+    assert _report(client, token, {"screen_state": "on"})["screen"]["backlight"] == "leave"
+    assert config()["screen"]["backlight"] == "leave"
+    # The rest of the screen block is as it was.
+    assert _report(client, token, {"screen_state": "on"})["screen"]["ignore_touch"] is False
+
+    saved = client.patch("/api/panels/hall", json={"backlight_control": "control"})
+    assert saved.status_code == 200
+    assert _report(client, token, {"screen_state": "on"})["screen"]["backlight"] == "control"
+    assert client.patch("/api/panels/hall", json={"backlight_control": "dim"}).status_code == 422
+    assert client.get("/api/panels/hall").json()["backlight_control"] == "control"
+
+
+def test_the_agent_says_which_backlight_setting_it_works_from(provisioned) -> None:
+    """0.7.15 and later say it in every report; an older agent says nothing,
+    and nothing is carried, so the admin can tell a change has not arrived."""
+    client, token = provisioned
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    _report(client, token, {"agent_version": "0.7.15", "backlight_mode": "leave",
+                            "backlight_unanswered": False})
+    assert health()["backlight_mode"] == "leave"
+    _report(client, token, {"agent_version": "0.7.14", "backlight_unanswered": False})
+    assert health()["backlight_mode"] is None
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", headers={"X-Panel-Token": token},
+                           json={"backlight_mode": "sometimes"})
+    assert answer.status_code == 422

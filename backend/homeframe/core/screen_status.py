@@ -368,7 +368,8 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
             "attention",
             "warn",
             "This screen’s touch panel is sending touches nobody made, so the screen runs "
-            "without touch to stay up. A mouse and a keyboard still work. See the "
+            "without touch to stay up. Homeframe keeps listening and switches touch back "
+            "on when the panel goes quiet. A mouse and a keyboard still work. See the "
             "screen’s Device page.",
             agent_seen,
         )

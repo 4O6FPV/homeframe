@@ -29,7 +29,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from homeframe.api.status import screens as status_screens
 from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
-from homeframe.core import device_checks
+from homeframe.core import asked_restarts, device_checks
 from homeframe.core import device_health as dh
 from homeframe.core import screen_status as ss
 from homeframe.core.context import AppContext
@@ -356,6 +356,8 @@ async def restart(
             ctx.directives.send(screen_id, {"type": "restart_browser"})
             ctx.events.record(screen_id, "directive", directive="restart_browser")
             how = "browser"
+    # Asked for: what comes back is not the screen restarting itself (#213).
+    asked_restarts.ask("tv" if source == "tv" else "panel", screen_id, "restart")
     ctx.audit.record(
         actor=admin.id,
         action="device.restart",

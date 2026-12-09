@@ -20,6 +20,7 @@ import secrets
 import time
 from typing import Any
 
+from homeframe.core import asked_restarts
 from homeframe.core.errors import BadRequest, Conflict, Invalid, ServiceError, TooLarge
 from homeframe.core.logging import get_logger
 from homeframe.tv import activity, adb, apk_info, devices, handover, health, migrate, tvs
@@ -156,6 +157,8 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
         reported = activity.for_tv(tv_id) or {}
         focused = await adb.shell(target, "dumpsys window | grep -m1 mFocusedApp")
         was_home = adb.in_front(focused, package, reported.get("app"))
+        # And an update is not the TV restarting itself (#213).
+        asked_restarts.ask("tv", tv_id, "update")
         out = await adb.install(target, apk, package, reopen=was_home)
         token = secrets.token_urlsafe(32)
         # The new token is offered, not swapped in: the old one keeps working until the

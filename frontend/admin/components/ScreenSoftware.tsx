@@ -1,5 +1,5 @@
 /**
- * Settings → System: the Raspberry Pi screens' software and system updates
+ * Settings → System → Wall screens: the Raspberry Pi and mini PC screens' software and system updates
  * (backend api/screen_updates.py, ADMIN-UX-PLAN §16.3), and the same facts on
  * one screen's Device tab.
  *
@@ -115,7 +115,7 @@ export function ScreenSoftware() {
   return (
     <Section
       id="screen-software"
-      title="Raspberry Pi screens"
+      title="Wall screens"
       hint={<>
         {shipped ? `This server has version ${shipped} of the screen software. ` : ''}
         A screen installs an update beside the version it runs and goes back to that one by itself if the new one does not

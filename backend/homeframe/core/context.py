@@ -488,6 +488,11 @@ class AppContext:
 
         context.oauth = OAuth(store, secret_store, audit=context.audit)
         context.users.listeners.append(context.oauth.user_changed)
+        # A server that has just started asked no screen to restart yet
+        # (core/asked_restarts.py keeps its markers in the process).
+        from homeframe.core import asked_restarts
+
+        asked_restarts.reset()
         from homeframe.permissions.service import Permissions
 
         context.permissions = Permissions(

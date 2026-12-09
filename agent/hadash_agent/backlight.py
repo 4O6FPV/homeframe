@@ -265,6 +265,60 @@ def remember_unanswered(memory: Path | None, name: str) -> None:
         log.warning("backlight_unanswered_not_kept", error=str(exc))
 
 
+def forget_unanswered(memory: Path | None) -> None:
+    """The admin said "control it": what was remembered goes, so this start
+    and every later one opens the backlight again."""
+    if memory is None:
+        return
+    try:
+        memory.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        log.warning("backlight_unanswered_not_forgotten", error=str(exc))
+
+
+#: The admin's word on this screen's backlight (the server's
+#: `backlight_control`, served as `screen.backlight`):
+#:
+#: - `auto`: controlled, until a write to it times out (`unanswered`);
+#: - `leave`: never opened, exactly as if a write had timed out: the screen
+#:   stays lit and rests on a black page;
+#: - `control`: controlled whatever was remembered, and the memory is cleared.
+AUTO, LEAVE, CONTROL = "auto", "leave", "control"
+MODES = (AUTO, LEAVE, CONTROL)
+#: Where the last served word is kept (the agent's state directory): it is
+#: read at the agent's start, before the server has been reached, so a screen
+#: set to "leave" is not written to once in the seconds before the first reply.
+MODE_FILE = "backlight-mode.json"
+
+
+def kept_mode(state_dir: Path | None) -> str:
+    if state_dir is None:
+        return AUTO
+    try:
+        mode = json.loads((state_dir / MODE_FILE).read_text()).get("mode")
+    except (OSError, ValueError, AttributeError):
+        return AUTO
+    return mode if mode in MODES else AUTO
+
+
+def keep_mode(state_dir: Path | None, mode: str) -> None:
+    if state_dir is None or mode not in MODES:
+        return
+    path = state_dir / MODE_FILE
+    try:
+        if mode == AUTO:
+            # No file for the default, as on a screen that was never told.
+            path.unlink(missing_ok=True)
+            return
+        temp = path.with_name(f".{path.name}.{os.getpid()}")
+        temp.write_text(json.dumps({"mode": mode}) + "\n")
+        os.replace(temp, path)
+    except OSError as exc:
+        log.warning("backlight_mode_not_kept", error=str(exc))
+
+
 class Mechanism(str, Enum):
     BL_POWER = "bl_power"
     BRIGHTNESS = "brightness"
@@ -751,6 +805,8 @@ class BacklightController:
         was asked for even when the hardware never took it, so "reads on" is
         proof of nothing (`state_unknown`), while "reads off" after an "on"
         is worth one more write."""
+        if on and self._already(percent):
+            return True
         if self.mechanism is Mechanism.BL_POWER:
             if not on:
                 return self._write("bl_power", BL_POWER_OFF) and self._reads_off()
@@ -763,6 +819,19 @@ class BacklightController:
         if not on:
             return self._write_brightness(0) and self._reads_off()
         return self._write_brightness(percent) and self._reads_lit()
+
+    def _already(self, percent: int) -> bool:
+        """Whether the backlight reads on and at the wanted level already, so
+        nothing needs writing: the usual case at the agent's start (the
+        kernel lights the display at boot), and a write is not free on every
+        display (#189). Never after a write that failed: then nothing read
+        back is believed (`state_unknown`) and the state is written again."""
+        if self._device is None or self._unknown or self._failures:
+            return False
+        if self.mechanism is Mechanism.BL_POWER and self._read_int("bl_power") != BL_POWER_ON:
+            return False
+        wanted = raw_brightness(self._device.max_brightness, percent)
+        return self._read_int("brightness") == wanted and self._level() == wanted
 
     def _read_int(self, name: str) -> int | None:
         if self._device is None:

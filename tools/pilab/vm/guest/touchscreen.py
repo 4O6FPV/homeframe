@@ -8,6 +8,11 @@ touch watcher reads from /dev/input like any panel's.
     touchscreen.py serve [WIDTH HEIGHT]     create the device, take taps from the FIFO
     touchscreen.py tap X Y [MS]             one finger down at X,Y and up (through the FIFO)
 
+A panel that sends touches nobody made (#189), for the kiosk guard: with a
+number of seconds in /etc/pilab-touch-storm, `serve` streams about twenty
+touches a second, off the screen's own range, for that long from the moment
+the device is created (-1: for as long as it runs), and is quiet after.
+
 Root only (it opens /dev/uinput). Stdlib only.
 """
 import fcntl
@@ -56,11 +61,46 @@ def tap(fd: int, x: int, y: int, ms: int, serial: int) -> None:
         emit(fd, kind, code, value)
 
 
+STORM = "/etc/pilab-touch-storm"
+
+
+def storm(fd: int, seconds: float, height: int) -> None:
+    """The reported panel: two slots taking turns about every 50 ms, at
+    positions above the screen, until `seconds` have passed (for ever when
+    negative). In a thread of its own: taps are still taken."""
+    end = None if seconds < 0 else time.monotonic() + seconds
+    serial = 30000
+    while end is None or time.monotonic() < end:
+        for slot, y in ((3, -275), (0, -34)):
+            serial = 30000 + (serial - 29999) % 30000
+            for kind, code, value in ((EV_ABS, MT_SLOT, slot), (EV_ABS, MT_ID, serial), (EV_ABS, MT_X, 700),
+                                      (EV_ABS, MT_Y, y), (EV_KEY, BTN_TOUCH, 1), (EV_SYN, 0, 0)):
+                emit(fd, kind, code, value)
+        time.sleep(0.025)
+        for slot in (3, 0):
+            for kind, code, value in ((EV_ABS, MT_SLOT, slot), (EV_ABS, MT_ID, -1), (EV_SYN, 0, 0)):
+                emit(fd, kind, code, value)
+        emit(fd, EV_KEY, BTN_TOUCH, 0)
+        emit(fd, EV_SYN, 0, 0)
+        time.sleep(0.025)
+    print("storm over", flush=True)
+
+
 def serve(width: int, height: int) -> None:
     fd = create(width, height)
     if not os.path.exists(FIFO):
         os.mkfifo(FIFO, 0o600)
     print(f"pilab touchscreen {width}x{height}: taps on {FIFO}", flush=True)
+    try:
+        with open(STORM) as handle:
+            seconds = float(handle.read().strip())
+    except (OSError, ValueError):
+        seconds = 0.0
+    if seconds:
+        import threading
+
+        print(f"storm for {seconds:g} s", flush=True)
+        threading.Thread(target=storm, args=(fd, seconds, height), daemon=True).start()
     serial = 0
     while True:
         with open(FIFO) as fifo:

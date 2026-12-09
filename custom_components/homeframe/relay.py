@@ -14,7 +14,7 @@ up only with its code and its setup key, which only the real server is told.
 The service also carries the server's address and port as its own, so a
 screen or app from before relaying existed finds the server there too.
 
-Off when Homeframe says so (Settings, System, Raspberry Pi screens: "Help new
+Off when Homeframe says so (Settings, System, Wall screens: "Help new
 screens find Homeframe"; read with every poll), when Home Assistant's
 `zeroconf` integration is not loaded, and for an address only Home Assistant
 can use (this machine, or the Supervisor's own network). Removed on unload.

@@ -226,7 +226,7 @@ def _action(pol, intent, **kwargs):
 @pytest.mark.parametrize("intent", ["HomeframeShowCamera", "HomeframeShowOnScreen",
                                     "HomeframeWhatsOn"])
 def test_a_household_action_reaches_only_the_screens_own_room(profile, intent) -> None:
-    pol = policy(profile)
+    pol = policy(profile, allow=(*DEFAULT_VOICE[profile], "cameras"))
     # The scoped agent's first check: the profile's voice is on; where is asked later.
     assert ask(pol, intent).allow
     assert _action(pol, intent, rooms=[pol.room]).allow
@@ -235,8 +235,27 @@ def test_a_household_action_reaches_only_the_screens_own_room(profile, intent) -
         assert not verdict.allow and verdict.why == "room", rooms
 
 
+@pytest.mark.parametrize("profile", ["kid", "guest"])
+def test_a_camera_by_voice_is_off_as_the_profile_comes(profile) -> None:
+    """A Kid's (or a Guest's) voice puts no camera on a screen by default,
+    its own room's included; the calendar and the photos it still may."""
+    assert "cameras" not in DEFAULT_VOICE[profile]
+    pol = policy(profile)
+    first = ask(pol, "HomeframeShowCamera")
+    assert not first.allow and first.why == "kind" and first.category == "cameras"
+    verdict = _action(pol, "HomeframeShowCamera", rooms=[pol.room])
+    assert not verdict.allow and verdict.why == "kind" and verdict.category == "cameras"
+    assert verdict.speech
+    assert _action(pol, "HomeframeShowOnScreen", rooms=[pol.room]).allow
+    assert _action(pol, "HomeframeWhatsOn", rooms=[pol.room]).allow
+    # Ticked by an admin: its own room's screens, and no other.
+    ticked = policy(profile, allow=(*DEFAULT_VOICE[profile], "cameras"))
+    assert _action(ticked, "HomeframeShowCamera", rooms=[ticked.room]).allow
+    assert _action(ticked, "HomeframeShowCamera", rooms=["kitchen"]).why == "room"
+
+
 def test_a_camera_needs_a_profile_that_may_see_cameras() -> None:
-    pol = policy("guest")
+    pol = policy("guest", allow=(*DEFAULT_VOICE["guest"], "cameras"))
     verdict = _action(pol, "HomeframeShowCamera", rooms=[pol.room], cameras=False)
     assert not verdict.allow and verdict.why == "cameras"
     assert _action(pol, "HomeframeShowOnScreen", rooms=[pol.room], cameras=False).allow

@@ -37,6 +37,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, WebSocket, WebSocke
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
+from homeframe.core import asked_restarts
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.errors import Invalid
 from homeframe.core.locale import screen_language
@@ -472,10 +473,14 @@ async def tv_socket(ws: WebSocket) -> None:
                 )
                 was = str(tv.get("app_version") or "")
                 now_on = str(msg.get("version") or "")
-                if was and now_on and was != now_on:
+                version_changed = bool(was and now_on and was != now_on)
+                if version_changed:
                     # Whatever updated it (a deploy, Google Play, a hand install):
                     # the Device health page's "last updated" (#123).
                     health.log_event(tv["id"], "version", f"{was} → {now_on}")
+                if now_on:
+                    # Also a TV's first word of its version: the next change
+                    # is compared with it (and is an update, #213).
                     tv["app_version"] = now_on
                 if (msg.get("crashes") or 0) > (prev.get("crashes") or 0):
                     health.log_event(tv["id"], "crash", (msg.get("last_crash") or "")[:400])
@@ -497,12 +502,33 @@ async def tv_socket(ws: WebSocket) -> None:
                 # which is where the Device health page counts the week's from.
                 restarts = clean_restarts(msg.get("restarts")) or None
                 last_restart = clean_last_restart(msg.get("last_restart"))
+                # One somebody asked for (an update, Device health's Restart) is
+                # not the TV restarting itself (#213, core/asked_restarts.py):
+                # kept as a second total, and in its history under another name.
+                judged = asked_restarts.Judged(
+                    tally=prev.get("restarts_asked")
+                    if isinstance(prev.get("restarts_asked"), dict)
+                    else None,
+                    last_asked=bool(prev.get("last_restart_asked")),
+                )
                 if restarts and isinstance(prev.get("restarts"), dict):
-                    grew = restarts.get("app", 0) - (prev["restarts"].get("app") or 0)
-                    if grew > 0:
+                    judged = asked_restarts.judge(
+                        "tv",
+                        tv["id"],
+                        before=clean_restarts(prev["restarts"]),
+                        totals=restarts,
+                        tally=judged.tally,
+                        last_asked=judged.last_asked,
+                        last_kind=(last_restart or {}).get("kind"),
+                        last_reason=(last_restart or {}).get("reason"),
+                        version_changed=version_changed,
+                    )
+                    if judged.own.get("app", 0) > 0:
                         health.log_event(
                             tv["id"], "restart", (last_restart or {}).get("reason") or ""
                         )
+                    elif judged.asked.get("app", 0) > 0:
+                        health.log_event(tv["id"], "asked_restart", judged.why or "")
                 db.x(
                     "update tvs set last_seen = ?, last_ip = ?, adb_port = coalesce(?, adb_port), "
                     "app_version = ?, "
@@ -545,6 +571,10 @@ async def tv_socket(ws: WebSocket) -> None:
                         }
                         | {"storage_free_mb": _free_mb(msg.get("storage_free_mb"))}
                         | {"restarts": restarts, "last_restart": last_restart}
+                        | {
+                            "restarts_asked": judged.tally,
+                            "last_restart_asked": judged.last_asked,
+                        }
                     ),
                     tv["id"],
                 )

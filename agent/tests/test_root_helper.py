@@ -1123,6 +1123,48 @@ def test_a_screen_updated_over_the_air_gets_hadash_doctor(house: House) -> None:
     assert (house.units / "hadash-timezone.service").is_file()
 
 
+def test_an_update_over_the_air_brings_hadash_doctor_with_the_next_look(house: House) -> None:
+    """#217, the whole way: a screen that has never seen the installer's
+    /usr/local/sbin/hadash-doctor updates over the air to a bundle that
+    carries it. The update's own unit may not write /usr (ProtectSystem), so
+    the update leaves it; the 15-minute job, run by the helper the update
+    just put in place and reading the slot that is live now, adds it. On a
+    house Pi it arrived 15 minutes after the update (the timer's turn during
+    the update found the state directory held), so the update now starts
+    that job itself when it is done."""
+    doctor_source = (AGENT_DIR / "kiosk" / "hadash-doctor").read_bytes()
+    units = {f"agent/systemd/{name}": (AGENT_DIR / "systemd" / name).read_bytes()
+             for name in ("hadash-timezone.path", "hadash-timezone.service")}
+    house.serve(_tarball("0.4.0", {"agent/kiosk/hadash-doctor": doctor_source, **units}))
+    sbin = house.root / "usr" / "local" / "sbin"
+    sbin.mkdir(parents=True)
+    # The update's unit sees /usr read-only.
+    sbin.chmod(0o555)
+    house.request()
+    try:
+        done = house.helper("update", HADASH_HELPER_SBIN=str(sbin))
+    finally:
+        sbin.chmod(0o755)
+    assert done.returncode == 0, done.stderr
+    assert house.result()["ok"] is True and house.link().endswith("slots/b/venv")
+    assert (house.prefix / "slots" / "b" / "bundle" / "kiosk" / "hadash-doctor").is_file()
+    assert (house.lib / "hadash-helper").read_bytes() == SCRIPT.read_bytes()
+    if os.geteuid() != 0:
+        assert not (sbin / "hadash-doctor").exists()
+    # The new helper asks for that job at once: not at the timer's next turn.
+    assert "start --no-block hadash-os-update.service" in (house.root / "systemctl.log").read_text()
+    # The job, as the installed helper.
+    job = subprocess.run(
+        [sys.executable, "-I", str(house.lib / "hadash-helper"), "os-update"],
+        env=house.env(HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_SBIN=str(sbin)),
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert job.returncode == 0, job.stderr
+    assert "hadash-doctor installed" in job.stdout
+    assert (sbin / "hadash-doctor").read_bytes() == doctor_source
+    assert ((sbin / "hadash-doctor").stat().st_mode & 0o777) == 0o755
+
+
 def test_a_hadash_doctor_that_is_there_is_left_alone(house: House) -> None:
     sbin = _doctor_house(house)
     (sbin / "hadash-doctor").write_text("the installer's\n")

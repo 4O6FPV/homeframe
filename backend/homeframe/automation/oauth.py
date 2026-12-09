@@ -25,6 +25,7 @@ import asyncio
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import secrets
@@ -122,6 +123,28 @@ def _hostname(host: str) -> str:
     return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
 
 
+#: Carrier-grade NAT, where overlay networks (Tailscale) give out addresses:
+#: not the open internet, though `ipaddress` does not call it private.
+_SHARED = ipaddress.ip_network("100.64.0.0/10")
+
+
+def _private_address(name: str) -> bool:
+    """Whether plain http may be used with this host: a local name, or an
+    address on a private network, on this link or on this machine. An address
+    anybody on the internet could be at is not."""
+    try:
+        address = ipaddress.ip_address(name)
+    except ValueError:
+        return True  # a name: `is_public_name` already had its say
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.is_unspecified or address.is_multicast:
+        return False
+    if address.is_loopback or address.is_link_local or address.is_private:
+        return True
+    return address.version == 4 and address in _SHARED
+
+
 def base_url(request: Any, ctx: Any) -> str | None:
     """This server's address for OAuth (the issuer), or None when the request
     did not come to an address Homeframe will put its name to.
@@ -130,7 +153,9 @@ def base_url(request: Any, ctx: Any) -> str | None:
     of them (the middleware refused anything else). Unset, a LAN address or a
     local name is taken as the request has it, and a public-looking name is
     not: it could be anybody's name pointed at this address. A public name is
-    always https, as everywhere else (core/public_url.py). Inside Home
+    always https, as everywhere else (core/public_url.py), and so is a public
+    address given by its number: plain http is only ever the issuer for a
+    private or link-local address, a local name, or this machine. Inside Home
     Assistant's frame there is no address a client could reach.
     """
     if ingress_path(request.scope):
@@ -148,6 +173,10 @@ def base_url(request: Any, ctx: Any) -> str | None:
             return None
         return "https://" + _strip_default_port(host, "https")
     scheme = "https" if request.url.scheme == "https" else "http"
+    if scheme == "http" and not _private_address(name):
+        # A public address by its number is as public as a public name:
+        # plain http is for the house's own network and this machine only.
+        return None
     return f"{scheme}://{_strip_default_port(host, scheme)}"
 
 
@@ -517,3 +546,16 @@ class OAuth:
                     actor="system", action="assistant.approver_gone", target=grant.id,
                     detail={"name": grant.name}, outcome="revoked",
                 )
+
+    def signed_out_everywhere(self, user_id: str) -> int:
+        """The person chose "Sign out everywhere" (auth/router.py): every
+        assistant they approved is disconnected with their browsers. It acts
+        with their say-so, and this is them taking it all back. How many."""
+        gone = self.grants.revoke_for_user(user_id)
+        for grant in gone:
+            if self._audit is not None:
+                self._audit.record(
+                    actor=user_id, action="assistant.signed_out_everywhere", target=grant.id,
+                    detail={"name": grant.name},
+                )
+        return len(gone)

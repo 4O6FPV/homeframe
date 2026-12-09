@@ -82,7 +82,7 @@ DEFAULT_KINDS: dict[str, tuple[str, ...] | None] = {
 #: ready", #70, voice/message.py).
 VOICE_CATEGORIES: tuple[str, ...] = (
     "lights", "fans", "covers", "climate", "timers", "weather", "time", "music", "lists",
-    "messages",
+    "messages", "cameras",
 )
 #: The categories that switch things, and the domains behind each.
 VOICE_DOMAINS: dict[str, tuple[str, ...]] = {
@@ -93,6 +93,9 @@ VOICE_DOMAINS: dict[str, tuple[str, ...]] = {
 }
 #: Each profile's voice as it comes. A Kid is family, so a Kid tablet may
 #: message the household from the start; a Guest's may not until it is ticked.
+#: `cameras` (putting a camera on the room's screens) is in neither: a child
+#: or a visitor does not call a camera up by voice, in its own room either,
+#: until an admin ticks it.
 DEFAULT_VOICE: dict[str, tuple[str, ...]] = {
     "kid": ("lights", "timers", "weather", "time", "music", "messages"),
     "guest": ("lights", "timers", "weather", "time", "music"),

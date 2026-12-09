@@ -1,5 +1,5 @@
 /**
- * Settings → System → Updates: the server, the Raspberry Pi screens, and the
+ * Settings → System → Updates: the server, the wall screens (Raspberry Pi and mini PC), and the
  * TV and tablet apps in one place (backend api/updates.py).
  *
  * How the server updates depends on how it was installed:

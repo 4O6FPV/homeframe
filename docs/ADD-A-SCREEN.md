@@ -210,7 +210,7 @@ or by Home Assistant (the integration's `relay.py`), which carries `relay=1`
 and the server's address in `url=`; it asks DNS for `homeframe`,
 `homeframe.<search domain>` and `homeframe.local`; and it takes a typed
 address ("Type the address instead", there from the first moment). Relays are
-on by default (Settings → System → Raspberry Pi screens → **Help new screens
+on by default (Settings → System → Wall screens → **Help new screens
 find Homeframe**).
 
 Every one of these yields a *candidate address* and nothing else. mDNS has no

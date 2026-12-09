@@ -96,6 +96,8 @@ _SAID: dict[str, str] = {
     "automation_key.revoke": "revoked the API key “{target}”",
     "assistant.connect": "connected the assistant “{target}”",
     "assistant.revoke": "disconnected the assistant “{target}”",
+    "assistant.signed_out_everywhere":
+        "signed out everywhere, which disconnected the assistant “{target}”",
 }
 
 

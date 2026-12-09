@@ -113,6 +113,44 @@ def test_diagnose_for_a_screen_that_is_not_there_is_404(admin_client: AdminClien
     assert admin_client.post("/api/device-health/fridge/nope/diagnose").status_code == 422
 
 
+def test_an_update_and_an_asked_for_restart_are_not_restarting_itself(pi) -> None:
+    """#213: a screen that came back on new software, or after Homeframe asked
+    it to restart, did not restart itself: nothing is counted, the last error
+    stays empty and Diagnose has no restarts line. One nobody asked for is."""
+    from homeframe.core import asked_restarts
+
+    client, token = pi
+    report(client, token, agent_version="0.6.0", page_painting=True)
+    # An update: the version changed, and the browser came back with it.
+    report(client, token, agent_version="0.6.1", page_painting=True, restarts={"app": 1})
+    # Homeframe asked (Restart, a server-started update): the marker.
+    asked_restarts.ask("panel", "hall", "restart")
+    report(client, token, agent_version="0.6.1", page_painting=True, restarts={"app": 2},
+           last_restart={"kind": "app", "reason": "systemd started it again", "at": 1_800_000_000})
+    item = screen(client)
+    assert item["restarts"] is None or item["restarts"]["week"] == 0
+    assert item["last_error"] is None
+    found = client.post("/api/device-health/panel/hall/diagnose").json()
+    assert not [c for c in found["checks"] if c["id"] == "restarts"]
+    health = client.get("/api/panels/hall").json()["health"]
+    assert health["restarts"] == {"app": 2}
+    assert health["restarts_asked"] == {"app": 2}
+    assert health["last_restart_asked"] is True
+    events = client.get("/api/panels/hall/events").json()["events"]
+    assert [e["why"] for e in events if e["kind"] == "asked_restart"] == ["restart", "update"]
+    assert not [e for e in events if e["kind"] == "restart"]
+
+    # The window over, the browser dies on its own: that one counts.
+    asked_restarts.reset()
+    report(client, token, agent_version="0.6.1", page_painting=True, restarts={"app": 3},
+           last_restart={"kind": "app", "reason": "killed by SIGSEGV", "at": 1_800_000_900})
+    item = screen(client)
+    assert item["restarts"]["week"] == 1 and item["restarts"]["total"] == 1
+    assert item["restarts"]["last"]["reason"] == "killed by SIGSEGV"
+    assert item["last_error"]["kind"] == "restart"
+    assert client.get("/api/panels/hall").json()["health"]["last_restart_asked"] is False
+
+
 def test_restart_asks_an_old_agent_to_update_first(pi) -> None:
     client, token = pi
     report(client, token, agent_version="0.5.0", page_painting=True)
