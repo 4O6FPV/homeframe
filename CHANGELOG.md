@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.2]
+
+A Raspberry Pi display whose backlight does not answer no longer has its
+touchscreen upset by Homeframe resting the screen. Also: the wall screen's
+camera can be turned the right way up, Now Playing has a switch per screen and
+shows what is up next, the admin says why a Pi's page is not on its screen,
+the mini PC installer is clear about WPA3-only Wi-Fi, a lighter start for
+every screen, and more of the apps and the admin in Arabic.
+
 - **A display whose backlight does not answer is left alone (#189):** when a write to a screen's backlight times out, the screen software remembers it and from then on leaves that backlight lit instead of writing to it again, since on one kind of DSI panel each such write left the touchscreen sending touches nobody made (screen software 0.7.12).
 - **Signing in with your own provider, in Arabic (#190):** the OpenID Connect page speaks Arabic now: the provider's address, the client ID and secret, the redirect addresses, the test and what it reports, and the groups that decide who is an admin, an adult or a kid.
 - **A wall screen's camera mounted upside down (#232):** a setting on the screen's camera turns the picture the right way up before it is sent to your camera system (screen software 0.7.11).
@@ -18,6 +27,12 @@ would notice adds a line here; the release moves them under a new version.
 - **Now Playing follow-ups (#202):** each screen has its own switch for Now Playing on its page in the admin (on by default), the card lists what is up next for a Music Assistant speaker outside music mode too, and a resting screen says what plays in one quiet line.
 - **Pi screens say why nothing is showing (#217):** when a Pi's board or pairing code is not reaching its display (a desktop has the display, a program it needs is not running), the admin now says why and what to do: next to the Pi under Waiting to be set up, and as the screen's status on Home, Screens, its own page and Device health. The bedside clock's "next alarm" line keeps naming the right morning when the server has been away for days, as the ring itself does. A Pi that only updates over the air gets `sudo hadash-doctor` within 15 minutes of its next update. The "Runs under cage (fallback)" chip has Arabic. Screen agent 0.7.10.
 - **Wall screen sound, voice and camera (#232):** the speaker test now plays as loud as a voice reply (the voice assistant's own volume in Home Assistant counts too, and the page says so when it is below 100%); wake word sensitivity can be set per screen under the microphone; a level changed in the admin moves the slider on a Volume sheet that is open on the screen; "Take one picture" works while the camera streams as a house camera (the stream pauses for a few seconds, the green dot stays); the tablet's Volume sheet is translated; and the wall screen's security camera is listed under Features (beta). Screen agent 0.7.9.
+
+### Security
+
+- A refused registration of an AI assistant's client answered with the
+  server's own error text. It answers in fixed words now, and the reason stays
+  in the log.
 
 ## [0.3.1]
 

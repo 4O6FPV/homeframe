@@ -5,7 +5,7 @@
 # architecture). The owner placeholders are filled by scripts/set-owner.sh at
 # publish time; `version` follows each release (docs/RELEASING.md).
 name: Homeframe
-version: "0.3.1"
+version: "0.3.2"
 slug: homeframe
 description: Every screen in your home — walls, tablets, phones, TVs — as one calm family display
 url: https://github.com/homeframe/homeframe
