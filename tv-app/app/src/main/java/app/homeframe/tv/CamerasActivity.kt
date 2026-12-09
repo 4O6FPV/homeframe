@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
@@ -179,8 +180,8 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
     val gap = 18f
     Column(Modifier.fillMaxSize().padding(horizontal = SAFE_X, vertical = SAFE_Y)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("Cameras", 34, look.text, FontWeight.Light)
-            Spacer(Modifier.width(18.dp)); LiveDot(); Spacer(Modifier.width(8.dp)); T("LIVE", 16, look.sub, FontWeight.Medium)
+            T(stringResource(R.string.cameras_title), 34, look.text, FontWeight.Light)
+            Spacer(Modifier.width(18.dp)); LiveDot(); Spacer(Modifier.width(8.dp)); T(stringResource(R.string.cameras_live), 16, look.sub, FontWeight.Medium)
             Spacer(Modifier.weight(1f))
             favCam?.takeIf { it in cams }?.let { cam ->
                 // Up from the top row reaches it; Down goes back to the tiles
@@ -242,8 +243,8 @@ private fun CameraGrid(cams: List<String>, favorites: List<String>, base: String
     menuFor?.let { cam ->
         val fav = cam in favorites
         TileMenu(camName(cam), look, listOf(
-            MenuItem(if (fav) "Remove from favorites" else "Add to favorites") { toggle(cam) },
-            MenuItem("Watch full screen") { open(cam) },
+            MenuItem(stringResource(if (fav) R.string.cameras_favorite_remove else R.string.cameras_favorite_add)) { toggle(cam) },
+            MenuItem(stringResource(R.string.cameras_full_screen)) { open(cam) },
         )) {
             menuFor = null
             runCatching { req(cam).requestFocus() }
@@ -341,15 +342,15 @@ private fun FullCamera(cam: String, cams: List<String>, base: String, snaps: Str
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f)))))
                 Row(Modifier.padding(horizontal = SAFE_X, vertical = SAFE_Y), verticalAlignment = Alignment.CenterVertically) {
                     T(camName(cam), 36, Color.White, FontWeight.Light)
-                    Spacer(Modifier.width(18.dp)); LiveDot(); Spacer(Modifier.width(8.dp)); T("LIVE", 16, Color.White.copy(alpha = .8f), FontWeight.Medium)
+                    Spacer(Modifier.width(18.dp)); LiveDot(); Spacer(Modifier.width(8.dp)); T(stringResource(R.string.cameras_live), 16, Color.White.copy(alpha = .8f), FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
                     T(Fmt.time(now), 26, Color.White.copy(alpha = .8f))
                 }
                 Row(Modifier.align(Alignment.BottomStart).padding(horizontal = SAFE_X, vertical = SAFE_Y), verticalAlignment = Alignment.CenterVertically) {
-                    T(if (muted) "Sound off" else "Sound on", 18, Color.White, FontWeight.Medium,
+                    T(stringResource(if (muted) R.string.cameras_sound_off else R.string.cameras_sound_on), 18, Color.White, FontWeight.Medium,
                         Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .16f)).padding(16.dp, 6.dp))
                     Spacer(Modifier.width(22.dp))
-                    T("◀ ▶  switch camera     OK  ${if (muted) "unmute" else "mute"}     Back  all cameras", 17, Color.White.copy(alpha = .7f))
+                    T(stringResource(if (muted) R.string.cameras_hint_unmute else R.string.cameras_hint_mute), 17, Color.White.copy(alpha = .7f))
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         cams.forEach { c -> Box(Modifier.size(if (c == cam) 22.dp else 8.dp, 8.dp).clip(RoundedCornerShape(50))
@@ -412,7 +413,7 @@ fun CameraStream(url: String, modifier: Modifier, audio: Boolean = false, fit: B
             this.player = player
         } })
         if (showStatus) AnimatedVisibility(!ready, Modifier.align(Alignment.Center), exit = fadeOut(tween(300))) {
-            T(if (failed) "Reconnecting…" else "Connecting…", 18, Color.White.copy(alpha = if (still != null) .85f else .55f),
+            T(stringResource(if (failed) R.string.cameras_reconnecting else R.string.cameras_connecting), 18, Color.White.copy(alpha = if (still != null) .85f else .55f),
                 modifier = if (still != null) Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(16.dp, 6.dp) else Modifier)
         }
     }
@@ -461,7 +462,7 @@ fun Snapshot(url: String?, modifier: Modifier, scale: androidx.compose.ui.layout
     val i = img
     if (i != null) androidx.compose.foundation.Image(i, null, modifier.background(Color(0xFF11151C)),
         contentScale = scale)
-    else CameraMessage(when { url == null -> noCameraConnection(); missed -> "Can't reach the camera"; else -> "Connecting…" }, modifier)
+    else CameraMessage(when { url == null -> noCameraConnection(); missed -> stringResource(R.string.cameras_cant_reach); else -> stringResource(R.string.cameras_connecting) }, modifier)
 }
 
 /** What a camera's place shows instead of its picture. */
@@ -509,9 +510,9 @@ private fun ActivityTile(snaps: String, cams: List<String>, look: Look, modifier
         .border(if (focused) 3.dp else 1.dp, if (focused) look.accent else Color.White.copy(alpha = .08f), RoundedCornerShape(18.dp))
         .onFocusChanged { focused = it.isFocused; if (it.isFocused) onFocused() }.spokenTarget().focusable()
         .padding(24.dp, 20.dp)) {
-        T("RECENT ACTIVITY", 14, look.sub, FontWeight.Medium)
+        T(stringResource(R.string.cameras_recent), 14, look.sub, FontWeight.Medium)
         Spacer(Modifier.height(12.dp))
-        if (events.isEmpty()) T(if (url == null) noCameraConnection() else "Nothing seen lately", 20, look.sub)
+        if (events.isEmpty()) T(if (url == null) noCameraConnection() else stringResource(R.string.cameras_nothing_seen), 20, look.sub)
         for (e in events) Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             T(e.label.replaceFirstChar { it.uppercase() }, 20, look.text, modifier = Modifier.weight(1f))
             T(camName(e.camera), 16, look.sub)

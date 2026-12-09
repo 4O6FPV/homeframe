@@ -251,6 +251,29 @@ def test_a_tv_reports_its_vitals_and_app() -> None:
     }
 
 
+def test_a_tv_that_reports_its_restarts_shows_the_total_and_the_last() -> None:
+    """#213: the TV app sends the tablet's `restarts` and `last_restart`."""
+    at = int(NOW.timestamp()) - 3600
+    tv = {
+        "id": "office", "name": "Office TV", "app_version": "0.20.0",
+        "last_seen": NOW.timestamp() - 5, "connected": True,
+        "state": {"awake": True, "restarts": {"app": 12},
+                  "last_restart": {"kind": "app", "reason": "after crash", "at": at}},
+    }
+    status = ss.tv_status(tv, NOW).public()
+    entry = {"id": "office", "source": "tv", "kind": "tv", "name": "Office TV",
+             "room_id": "office", "href": "#/screens/tv/office", "status": status}
+    # The crash is in the history as its restart too: counted once.
+    events = [{"at": iso(3600), "kind": "restart", "detail": "after crash"},
+              {"at": iso(3601), "kind": "crash", "detail": "boom"},
+              {"at": iso(9 * 86400), "kind": "restart", "detail": "after updated"}]
+    counted = dh.tv_entry(entry, tv, now=NOW, events=events, crash=None,
+                          latest=None, behind=None)["restarts"]
+    assert counted["week"] == 1 and counted["total"] == 12
+    assert counted["last"]["kind"] == "app" and counted["last"]["reason"] == "after crash"
+    assert counted["last"]["at"].startswith(datetime.fromtimestamp(at, UTC).isoformat()[:19])
+
+
 def test_an_eink_display_says_its_battery_and_signal() -> None:
     display = {"id": "entry", "name": "Entry", "status": "active", "last_seen": iso(60),
                "board_id": "door", "battery_percent": 40, "rssi": -70, "firmware": "1.2",

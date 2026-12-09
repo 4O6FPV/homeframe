@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -109,34 +110,33 @@ fun NightScreen(activity: HomeActivity, look: Look = LocalLook.current) {
         Column(Modifier.fillMaxSize().padding(horizontal = SAFE_X + 20.dp, vertical = SAFE_Y + 10.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    T("Goodnight" + if (home.isNotEmpty()) "," else "", 60, ink.hi, FontWeight.Light)
+                    T(stringResource(if (home.isNotEmpty()) R.string.night_goodnight_to else R.string.night_goodnight), 60, ink.hi, FontWeight.Light)
                     if (home.isNotEmpty()) T(BriefText.joinNames(home), 60, ink.hi, FontWeight.Light)
-                    T("Tomorrow is " + Fmt.dayDate(tomorrow), 24, dim, modifier = Modifier.padding(top = 6.dp))
+                    T(stringResource(R.string.night_tomorrow_is, Fmt.dayDate(tomorrow)), 24, dim, modifier = Modifier.padding(top = 6.dp))
                 }
                 if (ink.themed) F(Fmt.clock(now), ink.clockSize, ink.soft)
                 else T(Fmt.clock(now), 100, Color.White.copy(alpha = .7f), FontWeight.Light)
             }
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                NightCard("Tomorrow's weather", Modifier.weight(1f), ink, look) {
+                NightCard(stringResource(R.string.night_weather), Modifier.weight(1f), ink, look) {
                     val day = w?.days?.getOrNull(if (now.hour < 4) 0 else 1)
                     if (day == null) T("—", 22, ink.body) else Row(verticalAlignment = Alignment.CenterVertically) {
                         WeatherIcon(day.condition, 60.dp, ink.body, animate = false)
                         Spacer(Modifier.width(14.dp))
                         Column {
                             T(Weathers.label(day.condition), 26, ink.body)
-                            T("High ${day.high?.toInt() ?: "–"}° · Low ${day.low?.toInt() ?: "–"}°" +
-                                ((day.precip ?: 0).takeIf { it >= 20 }?.let { " · $it% rain" } ?: ""), 18, dim)
+                            T(highLow(day.high, day.low, day.precip), 18, dim)
                         }
                     }
                 }
-                NightCard("Tomorrow", Modifier.weight(1f), ink, look) {
+                NightCard(stringResource(R.string.night_tomorrow), Modifier.weight(1f), ink, look) {
                     val hide = cfg.calendar_hide.map { it.lowercase() }
                     val plans = events.filter { e -> hide.none { e.title.lowercase().contains(it) } }
                         .filter { ZonedDateTime.ofInstant(Instant.ofEpochMilli(it.start), ZoneId.systemDefault()).toLocalDate() == tomorrow }
-                    if (plans.isEmpty()) T("Nothing on the calendar", 20, ink.soft)
+                    if (plans.isEmpty()) T(stringResource(R.string.brief_nothing_on), 20, ink.soft)
                     for (e in plans.take(4)) {
-                        val tm = if (e.allDay) "All day" else ZonedDateTime.ofInstant(Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
+                        val tm = if (e.allDay) stringResource(R.string.brief_all_day) else ZonedDateTime.ofInstant(Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
                             .let(Fmt::time)
                         val (color, icon) = calStyle(cfg, e.calendar, ink.body)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +146,7 @@ fun NightScreen(activity: HomeActivity, look: Look = LocalLook.current) {
                         }
                     }
                 }
-                NightCard("Tonight", Modifier.weight(1f), ink, look) {
+                NightCard(stringResource(R.string.night_tonight), Modifier.weight(1f), ink, look) {
                     // Alarms, the house locked up (or what is not), and tomorrow's sunrise: the info panel's own lines.
                     for (line in InfoPanel.lines(listOf("alarms", "doors", "sun"), states, guest = false, cfg = cfg, room = Prefs.room))
                         T("${line.icon}  ${line.text}", 19, if (line.alert) ink.attention else ink.body, modifier = Modifier.padding(top = 4.dp))
@@ -164,10 +164,19 @@ fun NightScreen(activity: HomeActivity, look: Look = LocalLook.current) {
                 label = "note", modifier = Modifier.align(Alignment.CenterHorizontally)) { n ->
                 T("☾  $n", 24, if (ink.themed) ink.soft else Color.White.copy(alpha = .65f), FontWeight.Light)
             }
-            T("Press any button to watch TV", 15, ink.faint,
+            T(stringResource(R.string.night_any_button), 15, ink.faint,
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
         }
     }
+}
+
+/** "High 71° · Low 54°", with the chance of rain from 20% up; the morning brief says it the same way. */
+@Composable
+fun highLow(high: Double?, low: Double?, precip: Int?): String {
+    val hi = high?.toInt()?.toString() ?: "–"
+    val lo = low?.toInt()?.toString() ?: "–"
+    val rain = (precip ?: 0).takeIf { it >= 20 }
+    return if (rain != null) stringResource(R.string.brief_high_low_rain, hi, lo, rain.toString()) else stringResource(R.string.brief_high_low, hi, lo)
 }
 
 @Composable

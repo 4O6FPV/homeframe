@@ -86,6 +86,26 @@ def clean_restarts(value: Any) -> dict[str, int] | None:
     return totals
 
 
+def clean_last_restart(value: Any) -> dict[str, Any] | None:
+    """A device's last restart (`{kind, reason, at}`) as the server keeps it.
+
+    One the server cannot read is "not said", never a refused heartbeat.
+    """
+    if not isinstance(value, dict):
+        return None
+    kind, at = value.get("kind"), value.get("at")
+    if not isinstance(kind, str) or not kind:
+        return None
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or at < 0:
+        return None
+    reason = value.get("reason")
+    return {
+        "kind": kind[:16],
+        "reason": reason[:200] if isinstance(reason, str) else "",
+        "at": int(at),
+    }
+
+
 class LastRestart(BaseModel):
     """The most recent restart a screen made on its own, and why."""
 

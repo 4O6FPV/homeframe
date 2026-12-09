@@ -17,6 +17,8 @@ class HomeframeApp : Application(), ImageLoaderFactory {
         // the device's "Remove animations", read now and watched (#133)
         ReduceMotion.watch(this)
         Watchdog.install(this)
+        // Once per process: the heartbeat's lifetime restart count, with why the last one ended (#213)
+        RestartLog.processStarted(this)
         Prefs.init(this)
         Repo.init(this)
         // the one media session, saying what Homeframe really plays (#107): idle unless it does

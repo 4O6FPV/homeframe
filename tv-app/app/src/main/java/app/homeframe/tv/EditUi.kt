@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -81,7 +82,7 @@ private fun appInfo(ctx: android.content.Context, pkg: String) = runCatching {
     ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
-private val ICON_STYLES = listOf("glyph" to "Themed", "banner" to "App banner", "custom" to "Custom icon")
+private val ICON_STYLES = listOf("glyph" to R.string.icon_themed, "banner" to R.string.icon_banner, "custom" to R.string.icon_custom)
 
 /**
  * The favorites row, Google-launcher style: long-press OK (or Menu) on an app for
@@ -139,30 +140,30 @@ fun AppRow(cfg: TvConfig, look: Look, activity: HomeActivity, first: FocusReques
             }
         }
         if (cfg.cameras.isNotEmpty()) item(key = "_cameras") {
-            TextTile("Cameras", "cameras", look, (if (favs.isEmpty()) Modifier.focusRequester(first) else Modifier).homeFocus("app:cameras").kept("_cameras", "app:cameras"), arr) {
+            TextTile(stringResource(R.string.apps_cameras), "cameras", look, (if (favs.isEmpty()) Modifier.focusRequester(first) else Modifier).homeFocus("app:cameras").kept("_cameras", "app:cameras"), arr) {
                 Repo.command(Command("", "show_cameras", emptyMap()))
             }
         }
-        item(key = "_search") { TextTile("Search", "search", look, Modifier.homeFocus("app:search").kept("_search", "app:search"), arr) { activity.screen.value = "search" } }
-        item(key = "_all") { TextTile("All apps", "all_apps", look, Modifier.homeFocus("app:all").kept("_all", "app:all"), arr) { activity.screen.value = "apps" } }
+        item(key = "_search") { TextTile(stringResource(R.string.apps_search), "search", look, Modifier.homeFocus("app:search").kept("_search", "app:search"), arr) { activity.screen.value = "search" } }
+        item(key = "_all") { TextTile(stringResource(R.string.apps_all), "all_apps", look, Modifier.homeFocus("app:all").kept("_all", "app:all"), arr) { activity.screen.value = "apps" } }
     }
     LaunchedEffect(justMoved, cfg.favorites) {
         val m = justMoved ?: return@LaunchedEffect
         delay(200)
         if (favs.any { it.`package` == m }) runCatching { req(m).requestFocus() }
     }
-    if (moving != null) T("Use ◀ ▶ to move · OK to finish", 18, look.sub, modifier = Modifier.padding(start = SAFE_X, top = 4.dp))
+    if (moving != null) T(stringResource(R.string.apps_move_hint), 18, look.sub, modifier = Modifier.padding(start = SAFE_X, top = 4.dp))
 
     menuFor?.let { f ->
         val label = Apps.list(ctx).firstOrNull { it.pkg == f.`package` }?.label ?: f.`package`
         val nextStyle = ICON_STYLES[(ICON_STYLES.indexOfFirst { it.first == f.icon } + 1).mod(ICON_STYLES.size)]
         TileMenu(label, look, listOf(
-            MenuItem("Move") { moving = f.`package` },
-            MenuItem("Remove from home") { favs = favs.filter { it != f }; persist() },
-            MenuItem("Icon: ${ICON_STYLES.first { it.first == f.icon }.second} → ${nextStyle.second}") {
+            MenuItem(stringResource(R.string.apps_move)) { moving = f.`package` },
+            MenuItem(stringResource(R.string.apps_remove_from_home)) { favs = favs.filter { it != f }; persist() },
+            MenuItem(stringResource(R.string.apps_icon_change, stringResource(ICON_STYLES.first { it.first == f.icon }.second), stringResource(nextStyle.second))) {
                 favs = favs.map { if (it == f) it.copy(icon = nextStyle.first) else it }; persist()
             },
-            MenuItem("App info") { appInfo(ctx, f.`package`) },
+            MenuItem(stringResource(R.string.apps_info)) { appInfo(ctx, f.`package`) },
         )) { menuFor = null }
     }
 }
@@ -180,14 +181,14 @@ fun AllApps(look: Look, activity: HomeActivity) {
     val first = remember { FocusRequester() }
     Column(Modifier.fillMaxSize().background(look.veil(.6f)).padding(SAFE_X, SAFE_Y)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T("All apps", 32, look.text, FontWeight.Light)
+            T(stringResource(R.string.apps_all), 32, look.text, FontWeight.Light)
             Spacer(Modifier.weight(1f))
-            T("Hold OK on an app to add it to home", 18, look.sub)
+            T(stringResource(R.string.apps_hold_ok), 18, look.sub)
             Spacer(Modifier.width(18.dp))
             if (cfg.hidden_apps.isNotEmpty()) Surface(onClick = { showHidden = !showHidden },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = look.surface, focusedContainerColor = look.surface.copy(alpha = .4f))) {
-                T(if (showHidden) "Hide hidden apps" else "Show hidden (${cfg.hidden_apps.size})", 18, look.text, modifier = Modifier.padding(14.dp, 6.dp))
+                T(if (showHidden) stringResource(R.string.apps_hide_hidden) else stringResource(R.string.apps_show_hidden, cfg.hidden_apps.size.toString()), 18, look.text, modifier = Modifier.padding(14.dp, 6.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -200,7 +201,7 @@ fun AllApps(look: Look, activity: HomeActivity) {
                         (if (a == apps.first()) Modifier.focusRequester(first) else Modifier).onKeyEvent { e ->
                             if (e.key == Key.Menu) { if (e.type == KeyEventType.KeyUp) menuFor = a; true } else false
                         }, onLongClick = { menuFor = a }) { Apps.launch(ctx, a.pkg) }
-                    val tags = listOfNotNull("On home".takeIf { onHome }, "Hidden".takeIf { a.pkg in cfg.hidden_apps })
+                    val tags = listOfNotNull(stringResource(R.string.apps_on_home).takeIf { onHome }, stringResource(R.string.apps_hidden).takeIf { a.pkg in cfg.hidden_apps })
                     if (tags.isNotEmpty()) T(tags.joinToString(" · "), 14, look.sub, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
                 }
             }
@@ -212,11 +213,11 @@ fun AllApps(look: Look, activity: HomeActivity) {
         val onHome = cfg.favorites.any { it.`package` == a.pkg }
         val hidden = a.pkg in cfg.hidden_apps
         TileMenu(a.label, look, listOf(
-            if (onHome) MenuItem("Remove from home") { saveFavorites(cfg.favorites.filter { it.`package` != a.pkg }) }
-            else MenuItem("Add to home") { saveFavorites(cfg.favorites + Favorite(a.pkg, "banner")) },
-            if (hidden) MenuItem("Unhide") { saveHidden(cfg.hidden_apps - a.pkg) }
-            else MenuItem("Hide from All apps") { saveHidden(cfg.hidden_apps + a.pkg) },
-            MenuItem("App info") { appInfo(ctx, a.pkg) },
+            if (onHome) MenuItem(stringResource(R.string.apps_remove_from_home)) { saveFavorites(cfg.favorites.filter { it.`package` != a.pkg }) }
+            else MenuItem(stringResource(R.string.apps_add_to_home)) { saveFavorites(cfg.favorites + Favorite(a.pkg, "banner")) },
+            if (hidden) MenuItem(stringResource(R.string.apps_unhide)) { saveHidden(cfg.hidden_apps - a.pkg) }
+            else MenuItem(stringResource(R.string.apps_hide)) { saveHidden(cfg.hidden_apps + a.pkg) },
+            MenuItem(stringResource(R.string.apps_info)) { appInfo(ctx, a.pkg) },
         )) { menuFor = null }
     }
 }
@@ -229,7 +230,7 @@ fun AllApps(look: Look, activity: HomeActivity) {
  */
 @Composable
 private fun ChoiceRow(label: String, value: String, look: Look, modifier: Modifier = Modifier, onPrev: () -> Unit, onNext: () -> Unit) {
-    val toggle = value == "On" || value == "Off"
+    val toggle = value == stringResource(R.string.settings_on) || value == stringResource(R.string.settings_off)
     var adjusting by remember { mutableStateOf(false) }
     val rtl = isRtl()
     Surface(onClick = { if (toggle) onNext() else adjusting = !adjusting },
@@ -283,9 +284,11 @@ private fun <T> cycle(list: List<T>, cur: T, step: Int): T = list[(list.indexOf(
 @Composable
 fun LicencesScreen(look: Look, activity: HomeActivity) {
     val ctx = LocalContext.current
+    val title = stringResource(R.string.licences_title)
+    val unreadable = stringResource(R.string.licences_unreadable)
     val rows = remember {
         runCatching { ctx.assets.open(Licences.ASSET).bufferedReader().use { Licences.rows(it.readText()) } }
-            .getOrElse { listOf(Licences.Row(Licences.Kind.TITLE, "Open-source licenses"), Licences.Row(Licences.Kind.BODY, "The notices could not be read.")) }
+            .getOrElse { listOf(Licences.Row(Licences.Kind.TITLE, title), Licences.Row(Licences.Kind.BODY, unreadable)) }
     }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -334,97 +337,96 @@ fun SettingsScreen(look: Look, activity: HomeActivity) {
     Row(Modifier.fillMaxSize().background(look.veil(.6f)).padding(SAFE_X, SAFE_Y)) {
         // one glass panel behind every row (separate translucent rows striped the photo)
         LazyColumn(Modifier.weight(1f).padding(end = 32.dp).glass(look), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-            item { T("Settings", 32, look.text, FontWeight.Light, Modifier.padding(bottom = 14.dp)) }
+            item { T(stringResource(R.string.settings_title), 32, look.text, FontWeight.Light, Modifier.padding(bottom = 14.dp)) }
             // the demo house (Demo.kt): the way out, first, whatever the screenshots' build hides
-            if (Demo.active) item { ActionRow(if (Prefs.realSetUp) "Leave demo  ·  back to this TV's own home" else "Leave demo  ·  back to setting up this TV", look, Modifier.focusRequester(first)) { Demo.leave(activity) } }
+            if (Demo.active) item { ActionRow(stringResource(if (Prefs.realSetUp) R.string.settings_leave_demo_home else R.string.settings_leave_demo_setup), look, Modifier.focusRequester(first)) { Demo.leave(activity) } }
             item {
-                ChoiceRow("Layout", c.layout.replaceFirstChar { it.uppercase() }, look, if (Demo.active) Modifier else Modifier.focusRequester(first),
+                ChoiceRow(stringResource(R.string.settings_layout), c.layout.replaceFirstChar { it.uppercase() }, look, if (Demo.active) Modifier else Modifier.focusRequester(first),
                     { patch { put("layout", cycle(layouts, c.layout, -1)) } }, { patch { put("layout", cycle(layouts, c.layout, 1)) } })
             }
             item {
-                ChoiceRow("Theme", c.theme.replaceFirstChar { it.uppercase() }, look,
+                ChoiceRow(stringResource(R.string.settings_theme), c.theme.replaceFirstChar { it.uppercase() }, look,
                     onPrev = { patch { put("theme", cycle(themes, c.theme, -1)) } }, onNext = { patch { put("theme", cycle(themes, c.theme, 1)) } })
             }
             item {
                 // text size for watching from across the room: scales the text, not the layout
-                val sizes = listOf(1.0f to "Normal", 1.12f to "Large", 1.24f to "Larger")
+                val sizes = listOf(1.0f to stringResource(R.string.settings_size_normal), 1.12f to stringResource(R.string.settings_size_large), 1.24f to stringResource(R.string.settings_size_larger))
                 val cur = sizes.minByOrNull { kotlin.math.abs(it.first - c.text_scale) }!!
-                ChoiceRow("Text size", cur.second, look,
+                ChoiceRow(stringResource(R.string.settings_text_size), cur.second, look,
                     onPrev = { patch { put("text_scale", cycle(sizes, cur, -1).first) } }, onNext = { patch { put("text_scale", cycle(sizes, cur, 1).first) } })
             }
             item {
                 val r = c.wallpaper.rotate_minutes
-                fun label(m: Int) = if (m == 0) "Never" else if (m < 60) "Every $m min" else "Every ${m / 60} h"
-                ChoiceRow("Change background", label(r), look,
+                val every = if (r == 0) stringResource(R.string.settings_never) else if (r < 60) stringResource(R.string.settings_every_min, r.toString()) else stringResource(R.string.settings_every_h, (r / 60).toString())
+                ChoiceRow(stringResource(R.string.settings_background), every, look,
                     onPrev = { patch { put("wallpaper", buildJsonObject { put("rotate_minutes", cycle(rotations, r, -1)) }) } },
                     onNext = { patch { put("wallpaper", buildJsonObject { put("rotate_minutes", cycle(rotations, r, 1)) }) } })
             }
-            item { ActionRow("Next background now", look) { Repo.command(Command("", "next_wallpaper", emptyMap())) } }
+            item { ActionRow(stringResource(R.string.settings_next_background), look) { Repo.command(Command("", "next_wallpaper", emptyMap())) } }
             // The screensaver is the TV's profile, shared with other screens and set in the
             // admin (Setup → Screensavers); the hub ignores a TV's own edit of it (2026-10-29).
-            item { ActionRow("Screensaver after ${c.screensaver.timeout_minutes} min · set in the admin", look) {} }
-            item { ActionRow("Start the slideshow", look) { Repo.command(Command("", "start_screensaver", emptyMap())) } }
+            item { ActionRow(stringResource(R.string.settings_screensaver, c.screensaver.timeout_minutes.toString()), look) {} }
+            item { ActionRow(stringResource(R.string.settings_slideshow), look) { Repo.command(Command("", "start_screensaver", emptyMap())) } }
             item {
-                ChoiceRow("New in Plex row", if (c.new_in_plex) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_new_in_plex), stringResource(if (c.new_in_plex) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("new_in_plex", !c.new_in_plex) } }, onNext = { patch { put("new_in_plex", !c.new_in_plex) } })
             }
             item {
-                ChoiceRow("Coming soon in the Plex row", if (c.coming_soon) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_coming_soon), stringResource(if (c.coming_soon) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("coming_soon", !c.coming_soon) } }, onNext = { patch { put("coming_soon", !c.coming_soon) } })
             }
             item {
                 val on = c.info_panel.isNotEmpty()
-                ChoiceRow("House info", if (on) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_house_info), stringResource(if (on) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("info_panel", JsonArray((if (on) emptyList() else defaultInfo).map { JsonPrimitive(it) })) } },
                     onNext = { patch { put("info_panel", JsonArray((if (on) emptyList() else defaultInfo).map { JsonPrimitive(it) })) } })
             }
             item {
-                ChoiceRow("Bedtime mode", if (c.bedtime.enabled) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_bedtime), stringResource(if (c.bedtime.enabled) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("bedtime", buildJsonObject { put("enabled", !c.bedtime.enabled) }) } },
                     onNext = { patch { put("bedtime", buildJsonObject { put("enabled", !c.bedtime.enabled) }) } })
             }
             item {
-                ChoiceRow("Pop-up alerts", if (c.alerts) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_alerts), stringResource(if (c.alerts) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("alerts", !c.alerts) } }, onNext = { patch { put("alerts", !c.alerts) } })
             }
             item {
                 val modes = listOf("pip", "pause")
-                fun label(m: String) = if (m == "pause") "Pause the show, full screen" else "Camera big, keep watching"
-                ChoiceRow("Opening a camera alert", label(c.camera_alert_mode), look,
+                ChoiceRow(stringResource(R.string.settings_camera_alert), stringResource(if (c.camera_alert_mode == "pause") R.string.settings_camera_alert_pause else R.string.settings_camera_alert_pip), look,
                     onPrev = { patch { put("camera_alert_mode", cycle(modes, c.camera_alert_mode, -1)) } },
                     onNext = { patch { put("camera_alert_mode", cycle(modes, c.camera_alert_mode, 1)) } })
             }
             item {
-                ChoiceRow("Family notes", if (c.notes) "On" else "Off", look,
+                ChoiceRow(stringResource(R.string.settings_notes), stringResource(if (c.notes) R.string.settings_on else R.string.settings_off), look,
                     onPrev = { patch { put("notes", !c.notes) } }, onNext = { patch { put("notes", !c.notes) } })
             }
             // "Display over other apps" (OverlayAccess.kt): what it is for, and the TV's page for it
             item {
                 val ctx = LocalContext.current
                 val allowed = remember(Repo.windowFocused.collectAsState().value) { OverlayAccess.granted(ctx) }
-                ActionRow("Alerts over other apps  ·  ${if (allowed) "Allowed" else "Not allowed"}", look) {
+                ActionRow(stringResource(if (allowed) R.string.settings_overlay_allowed else R.string.settings_overlay_not_allowed), look) {
                     OverlayAccess.returnTo = "settings"; activity.screen.value = "overlay"
                 }
             }
-            item { ActionRow("All apps (add, hide, reorder)", look) { activity.screen.value = "apps" } }
+            item { ActionRow(stringResource(R.string.settings_all_apps), look) { activity.screen.value = "apps" } }
             // only while Google's launcher is enabled (it's disabled once Homeframe is the default)
-            if (Apps.stockHome(activity) != null) item { ActionRow("Google TV home screen", look) { activity.openStockHome() } }
+            if (Apps.stockHome(activity) != null) item { ActionRow(stringResource(R.string.settings_stock_home), look) { activity.openStockHome() } }
             // Escape hatch that needs no hub or ADB (e.g. after a reboot turned network ADB off):
             // the stock launcher's app page, where "Enable" brings Google TV's home back.
-            item { ActionRow("Restore Google TV home (app page: Enable)", look) { activity.openStockLauncherPage() } }
-            item { ActionRow("Android settings", look) { activity.openAndroidSettings() } }
-            item { ActionRow("Open-source licenses", look) { activity.screen.value = "licences" } }
-            item { ActionRow("Back", look) { activity.screen.value = "home" } }
+            item { ActionRow(stringResource(R.string.settings_restore_stock), look) { activity.openStockLauncherPage() } }
+            item { ActionRow(stringResource(R.string.settings_android), look) { activity.openAndroidSettings() } }
+            item { ActionRow(stringResource(R.string.licences_title), look) { activity.screen.value = "licences" } }
+            item { ActionRow(stringResource(R.string.settings_back), look) { activity.screen.value = "home" } }
         }
         Column(Modifier.width(420.dp)) {
             Spacer(Modifier.height(60.dp))
             T(bundle.tv.name.ifEmpty { Prefs.room }, 26, look.text)
-            T("Hub ${if (hub) "connected" else "offline"}", 20, look.sub)
-            T("Home Assistant ${if (ha) "connected" else "offline"}", 20, look.sub)
+            T(stringResource(if (hub) R.string.settings_hub_connected else R.string.settings_hub_offline), 20, look.sub)
+            T(stringResource(if (ha) R.string.settings_ha_connected else R.string.settings_ha_offline), 20, look.sub)
             T("Homeframe ${BuildConfig.VERSION_NAME}", 20, look.sub)
             Spacer(Modifier.height(16.dp))
-            T("Photos, albums, custom icons, calendars and quick controls are set in the Homeframe admin.", 18, look.sub, maxLines = 4)
-            T("Changes here are saved to the hub too.", 18, look.sub, maxLines = 2)
+            T(stringResource(R.string.settings_admin_note), 18, look.sub, maxLines = 4)
+            T(stringResource(R.string.settings_saved_note), 18, look.sub, maxLines = 2)
         }
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }

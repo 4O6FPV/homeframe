@@ -111,6 +111,27 @@ def test_create_tv_config_and_socket(admin_client, tv) -> None:
     assert t["state"]["awake"] is False, "the box's own screen state is kept"
 
 
+def test_a_tv_heartbeat_keeps_its_restarts(admin_client, tv) -> None:
+    """#213: the totals and the last restart are kept in the panels' shape, and a
+    total that grew is one `restart` in the TV's history."""
+    from homeframe.tv import health
+
+    token = _new_tv(admin_client, "office")
+    beat = {"type": "heartbeat", "version": "0.1", "restarts": {"app": 4, "nonsense": 9},
+            "last_restart": {"kind": "app", "reason": "after updated", "at": 1_780_000_000}}
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        ws.receive_json()
+        ws.send_json(beat)
+        ws.send_json(beat)
+        again = {"kind": "app", "reason": "after crash", "at": 1_780_000_900}
+        ws.send_json({**beat, "restarts": {"app": 5}, "last_restart": again})
+    state = admin_client.get("/api/tv-hub/tvs/office").json()["state"]
+    assert state["restarts"] == {"app": 5}
+    assert state["last_restart"] == {"kind": "app", "reason": "after crash", "at": 1_780_000_900}
+    said = [e["detail"] for e in health.events("office", 0) if e["kind"] == "restart"]
+    assert said == ["after crash"], "the first totals are not news; the one that grew is"
+
+
 def test_a_tv_follows_its_screens_language(admin_client, tv) -> None:
     """#95: a TV's own language ("Language on this screen"), else the house's,
     with the units that language gives, is sent with its config."""

@@ -311,4 +311,68 @@
         <item quantity="many">مفتوح: %1$s و%2$d آخر</item>
         <item quantity="other">مفتوح: %1$s و%2$d آخر</item>
     </plurals>
+    <!-- شاشات الإعداد الأولى (SetupViews.kt) -->
+    <string name="use_title">كيف ستستخدم هذا الجهاز؟</string>
+    <string name="use_change_later">يمكنك تغيير هذا لاحقًا من إعدادات التطبيق أو من إدارة Homeframe.</string>
+    <string name="use_personal">كتطبيقي الشخصي</string>
+    <string name="use_personal_why">لوحتك الخاصة: تقويمك ومهامك المنزلية ورسائلك والغرف التي تستخدمها. يُفتح متى أردت، مع إشعارات بالرسائل الموجّهة إليك. بلا كاميرا أو ميكروفون.</string>
+    <string name="use_room">كشاشة لغرفة</string>
+    <string name="use_room_why">يعمل دائمًا، ويعرض لوحة الغرفة، مع المنبّهات والوضع الليلي وكلمة التنبيه. لجهاز لوحي على الحائط، أو هاتف قديم على الحائط أو بجانب السرير.</string>
+    <string name="use_choice_spoken">%1$s. %2$s</string>
+    <string name="setup_title">إعداد Homeframe</string>
+    <string name="setup_looking">جارٍ البحث عن خادم Homeframe على هذه الشبكة…</string>
+    <string name="setup_trying_known">جارٍ تجربة الخادم الذي استخدمه هذا الجهاز من قبل، و homeframe.local…</string>
+    <string name="setup_nothing_answered">لم يُجب أي خادم Homeframe على هذه الشبكة.</string>
+    <string name="setup_which_server">أجاب أكثر من خادم Homeframe. أيّها خادمك؟</string>
+    <string name="setup_server_choice">%1$s · %2$s</string>
+    <string name="setup_type_address">اكتب عنوانًا</string>
+    <string name="setup_scan">امسح رمزًا</string>
+    <string name="setup_scan_not_ours">هذا الرمز ليس من Homeframe. امسح الرمز الظاهر في صفحة «إضافة شاشة» في الإدارة.</string>
+    <string name="setup_scan_no_camera">لا يستطيع Homeframe المسح بدون الكاميرا. اكتب العنوان بدلًا من ذلك.</string>
+    <string name="setup_bad_address">هذا ليس عنوانًا. جرّب عنوانًا مثل 192.168.0.20:8080.</string>
+    <string name="setup_address_or_scan">اكتب العنوان الذي تفتح به إدارة Homeframe، أو امسح الرمز الظاهر في صفحة «إضافة شاشة» في الإدارة.</string>
+    <string name="setup_address">اكتب العنوان الذي تفتح به إدارة Homeframe.</string>
+    <string name="setup_connect">اتصال</string>
+    <string name="setup_search_again">ابحث مرة أخرى</string>
+    <string name="setup_code_invited">هذا الجهاز مدرج الآن في إدارة Homeframe، في صفحة «إضافة شاشة» التي مسحت رمزها. اختر «إعداده» هناك، وتأكّد من أنه يعرض هذا الرمز:</string>
+    <string name="setup_code_personal">في إدارة Homeframe، افتح «الشاشات» ← «إضافة شاشة». اختر هذا الجهاز ضمن «تم العثور عليها في شبكتك»، أو أدخل هذا الرمز، ثم اختر صاحب التطبيق:</string>
+    <string name="setup_code_room">في إدارة Homeframe، افتح «الشاشات» ← «إضافة شاشة». اختر هذا الجهاز ضمن «تم العثور عليها في شبكتك»، أو أدخل هذا الرمز:</string>
+    <string name="setup_server">الخادم: %1$s</string>
+    <string name="setup_other_server">استخدم خادمًا آخر</string>
+    <string name="setup_cant_reach">تعذّر الوصول إلى %1$s. جارٍ المحاولة مرة أخرى…</string>
+    <string name="setup_lost_server">انقطع الاتصال بالخادم للحظة. جارٍ طلب رمز جديد…</string>
+    <!-- ما يمكن لـ Homeframe استخدامه (AccessPanel) -->
+    <string name="access_title">ما يمكن لـ Homeframe استخدامه</string>
+    <string name="access_optional">كلها اختيارية. يمكنك تغيير أي منها لاحقًا من إعدادات Android.</string>
+    <string name="access_allowed">✓ مسموح</string>
+    <string name="access_continue">متابعة</string>
+    <string name="access_open_settings">فتح الإعدادات</string>
+    <string name="access_alarms">المنبّهات في وقتها</string>
+    <string name="access_alarms_why">المنبّهات المضبوطة على هذه اللوحة ترنّ في دقيقتها، حتى عند غياب خادمك. يسمّي Android هذا «المنبّهات والتذكيرات».</string>
+    <string name="access_alarms_allow">السماح بالمنبّهات في وقتها</string>
+    <string name="access_alarms_missing">غير مسموح: قد ترنّ المنبّهات على هذه اللوحة متأخرة دقيقة أو أكثر. انقر بالأسفل وفعّل «السماح بضبط المنبّهات والتذكيرات» لـ Homeframe.</string>
+    <string name="access_camera">الكاميرا</string>
+    <string name="access_camera_why">فقط عند تفعيل هذه الميزات في إدارة Homeframe: توقظ الكاميرا الأمامية الشاشة عندما يقترب أحد، وتخبر خادمك إن كانت الغرفة مشغولة. تُفحص الصور على هذا الجهاز اللوحي ولا تُحفظ أبدًا. وإذا فعّلت بث الكاميرا، فلا يذهب الفيديو إلا إلى العنوان الذي حددته في الإدارة (خادمك أو مسجّلك)، وفي الأوقات التي اخترتها فقط (مثلًا عند خروج الجميع فقط). لا يُرسل أي شيء أبدًا إلى صانعي Homeframe.</string>
+    <string name="access_camera_allow">السماح بالكاميرا</string>
+    <string name="access_mic">الميكروفون</string>
+    <string name="access_mic_why">فقط عند تفعيل المساعد الصوتي أو الاتصال الداخلي: يستمع الجهاز اللوحي لكلمة التنبيه على الجهاز نفسه، ثم يرسل ما تقوله إلى Home Assistant الخاص بك. مكالمات الاتصال الداخلي تذهب إلى خادم Homeframe الخاص بك. لا يُسجَّل شيء ولا يُرسل إلى أي مكان آخر.</string>
+    <string name="access_mic_allow">السماح بالميكروفون</string>
+    <string name="access_notifications">الإشعارات</string>
+    <string name="access_notifications_why">ترنّ المنبّهات فوق شاشة القفل، ويُظهر Android أن Homeframe متصل.</string>
+    <string name="access_notifications_allow">السماح بالإشعارات</string>
+    <string name="access_home">الشاشة الرئيسية</string>
+    <string name="access_home_why">Homeframe كشاشة رئيسية للجهاز اللوحي، فتعود اللوحة بعد إعادة التشغيل ويرجع إليها زر الشاشة الرئيسية.</string>
+    <string name="access_home_allow">اجعل Homeframe الشاشة الرئيسية</string>
+    <string name="access_overlay">العرض فوق التطبيقات الأخرى</string>
+    <string name="access_overlay_why">يعيد اللوحة إلى الواجهة عندما يُترك تطبيق آخر مفتوحًا.</string>
+    <string name="access_usage">الوصول إلى بيانات الاستخدام</string>
+    <string name="access_usage_why">فقط معرفة التطبيق الظاهر في الواجهة، حتى لا تغطي اللوحة سؤالًا من النظام. لا يُحفظ ولا يُرسل أي شيء عمّا تفعله في التطبيقات الأخرى.</string>
+    <string name="access_battery">البطارية</string>
+    <string name="access_battery_why">يُبقي الاتصال بخادمك مفتوحًا أثناء راحة الشاشة. اختر «غير مقيّد» أو «عدم التحسين» لـ Homeframe.</string>
+    <!-- مسح رمز الإدارة (QrScan.kt) -->
+    <string name="scan_point">وجّه الكاميرا إلى الرمز الظاهر في صفحة «إضافة شاشة» في الإدارة.</string>
+    <string name="scan_cancel">إلغاء</string>
+    <!-- ما يقوله قارئ الشاشة لمجموعتَي الخيارات في المشاركة -->
+    <string name="share_group_screen">أي شاشة</string>
+    <string name="share_group_how_long">مدة العرض</string>
 </resources>

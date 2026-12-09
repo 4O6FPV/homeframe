@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,12 +78,12 @@ fun DpadKeyboard(text: String, look: Look, onText: (String) -> Unit, onSearch: (
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Key(DpadKeys.SPACE, look, Modifier.width(200.dp)) { onText(DpadKeys.apply(text, DpadKeys.SPACE)) }
+            Key(stringResource(R.string.key_space), look, Modifier.width(200.dp)) { onText(DpadKeys.apply(text, DpadKeys.SPACE)) }
             Key(DpadKeys.DELETE, look, Modifier.width(96.dp)) { onText(DpadKeys.apply(text, DpadKeys.DELETE)) }
-            Key(DpadKeys.CLEAR, look, Modifier.width(120.dp)) { onText(DpadKeys.apply(text, DpadKeys.CLEAR)) }
-            Key("Search", look, Modifier.width(152.dp), primary = true) { onSearch() }
+            Key(stringResource(R.string.key_clear), look, Modifier.width(120.dp)) { onText(DpadKeys.apply(text, DpadKeys.CLEAR)) }
+            Key(stringResource(R.string.key_search), look, Modifier.width(152.dp), primary = true) { onSearch() }
         }
-        if (onPhone != null) Key("Type on your phone instead", look, Modifier.width(400.dp)) { onPhone() }
+        if (onPhone != null) Key(stringResource(R.string.key_on_phone), look, Modifier.width(400.dp)) { onPhone() }
     }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 }

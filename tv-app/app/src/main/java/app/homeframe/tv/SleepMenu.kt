@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
@@ -48,19 +49,20 @@ object SleepMenu {
                 val first = remember { FocusRequester() }
                 Column(Modifier.width(420.dp).clip(RoundedCornerShape(20.dp)).background(look.sheet(Color(0xF2141820))).padding(22.dp)
                     .onPreviewKeyEvent { e -> if (e.type == KeyEventType.KeyUp && (e.key == Key.Back || e.key == Key.Escape)) { close(ctx); true } else false }) {
-                    T("Sleep timer", 26, look.text, FontWeight.Medium)
-                    T(if (left != null) "TV turns off in ${mmss(left)}" else "TV turns off after…", 17, look.sub, modifier = Modifier.padding(bottom = 10.dp))
+                    T(stringResource(R.string.sleep_title), 26, look.text, FontWeight.Medium)
+                    T(if (left != null) stringResource(R.string.sleep_off_in, mmss(left)) else stringResource(R.string.sleep_off_after), 17, look.sub, modifier = Modifier.padding(bottom = 10.dp))
                     // what's playing ends in N minutes: offer that first ("End of this episode")
                     val endsIn = remember { remainingMinutes(ctx) }
-                    if (endsIn != null) SleepRow("End of this ${if (endsIn.second) "episode" else "movie"}  ·  ${endsIn.first} min", look,
+                    if (endsIn != null) SleepRow(stringResource(if (endsIn.second) R.string.sleep_end_episode else R.string.sleep_end_movie, endsIn.first.toString()), look,
                         Modifier.focusRequester(first)) { set(endsIn.first + 1); close(ctx) }
                     val opts = listOf(15, 30, 45, 60, 90, 120)
                     opts.forEachIndexed { i, m ->
-                        SleepRow(if (m < 60) "$m minutes" else if (m == 60) "1 hour" else "${m / 60}h ${if (m % 60 > 0) "${m % 60}m" else ""}".trim(), look,
+                        SleepRow(if (m < 60) stringResource(R.string.sleep_minutes, m.toString()) else if (m == 60) stringResource(R.string.sleep_one_hour)
+                            else if (m % 60 > 0) stringResource(R.string.sleep_hours_minutes, (m / 60).toString(), (m % 60).toString()) else stringResource(R.string.sleep_hours, (m / 60).toString()), look,
                             if (i == 1 && endsIn == null) Modifier.focusRequester(first) else Modifier) { set(m); close(ctx) }
                     }
-                    if (left != null) SleepRow("Cancel the timer", look) { set(0); close(ctx) }
-                    T("Back  close", 14, look.sub, modifier = Modifier.padding(top = 8.dp))
+                    if (left != null) SleepRow(stringResource(R.string.sleep_cancel), look) { set(0); close(ctx) }
+                    T(stringResource(R.string.hint_back_close), 14, look.sub, modifier = Modifier.padding(top = 8.dp))
                 }
                 LaunchedEffect(Unit) { delay(80); runCatching { first.requestFocus() } }
         }

@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
@@ -88,35 +89,29 @@ fun OverlayScreen(look: Look, activity: HomeActivity) {
     androidx.activity.compose.BackHandler { activity.screen.value = OverlayAccess.returnTo }
     Box(Modifier.fillMaxSize().background(look.veil(.72f)).padding(SAFE_X, SAFE_Y), contentAlignment = androidx.compose.ui.Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 1100.dp).glass(look).padding(40.dp, 32.dp)) {
-            T("Alerts over other apps", 40, look.text, FontWeight.Medium)
+            T(stringResource(R.string.overlay_title), 40, look.text, FontWeight.Medium)
             Spacer(Modifier.height(10.dp))
-            T(if (granted) "✓  Allowed on this TV" else "Not allowed yet", 24, if (granted) look.accentText else look.sub)
+            T(stringResource(if (granted) R.string.overlay_allowed else R.string.overlay_not_allowed), 24, if (granted) look.accentText else look.sub)
             Spacer(Modifier.height(22.dp))
-            T("While you watch another app, Homeframe can show the doorbell, a camera, a timer or a message " +
-                "on top of it, and bring a camera or Home forward when the house asks. Android calls this " +
-                "\"Display over other apps\", and only the TV's settings can turn it on.", 22, look.text, maxLines = 4)
+            T(stringResource(R.string.overlay_what), 22, look.text, maxLines = 4)
             Spacer(Modifier.height(14.dp))
-            T("Without it, Homeframe's own screens work as usual: Home, the weather, lights, music and cameras, " +
-                "and alerts show whenever Homeframe is on screen. Only what would appear over another app is left out.",
+            T(stringResource(R.string.overlay_without),
                 22, look.sub, maxLines = 4)
             Spacer(Modifier.height(22.dp))
             when {
                 granted -> Unit
-                page != null && !failed -> T("In the list that opens, choose Homeframe and turn it on, then press Back to come here. " +
-                    "(Settings → Apps → Special app access → Display over other apps.)", 22, look.text, maxLines = 3)
-                else -> T("This TV's settings have no \"Display over other apps\" page, so Homeframe can't ask for it here. " +
-                    "A computer on the same network can turn it on over ADB: " +
-                    "adb shell appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow", 22, look.text, maxLines = 4)
+                page != null && !failed -> T(stringResource(R.string.overlay_how), 22, look.text, maxLines = 3)
+                else -> T(stringResource(R.string.overlay_no_page, "adb shell appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow"), 22, look.text, maxLines = 4)
             }
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (!granted && page != null && !failed) {
-                    HeroButton("Open the setting", look, Modifier.focusRequester(first), primary = true) {
+                    HeroButton(stringResource(R.string.overlay_open), look, Modifier.focusRequester(first), primary = true) {
                         if (!OverlayAccess.open(ctx)) failed = true
                     }
-                    HeroButton("Not now", look) { activity.screen.value = OverlayAccess.returnTo }
+                    HeroButton(stringResource(R.string.overlay_not_now), look) { activity.screen.value = OverlayAccess.returnTo }
                 } else {
-                    HeroButton(if (granted) "Done" else "OK", look, Modifier.focusRequester(first), primary = true) {
+                    HeroButton(stringResource(if (granted) R.string.overlay_done else R.string.overlay_ok), look, Modifier.focusRequester(first), primary = true) {
                         activity.screen.value = OverlayAccess.returnTo
                     }
                 }

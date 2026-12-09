@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -473,7 +474,7 @@ object CameraPip {
                     T(camName(camera), 26, Color.White, FontWeight.Medium,
                         Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(16.dp, 6.dp))
                 }
-                T("OK or Back  close", 16, Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+                T(stringResource(R.string.hint_ok_back_close), 16, Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
                     .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(14.dp, 5.dp))
             }
             LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }

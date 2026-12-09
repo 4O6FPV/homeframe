@@ -64,19 +64,15 @@ class UsePanel(private val activity: Activity, private val onChosen: (String) ->
         }
         addView(box, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val first = UsePolicy.suggested(activity.resources.configuration.smallestScreenWidthDp)
-        box.addView(activity.label("How will you use this device?", 28f, TEXT, bold = true).asHeading())
-        box.addView(activity.label("You can change this later in the app's settings or the Homeframe admin.", 17f))
+        box.addView(activity.label(activity.getString(R.string.use_title), 28f, TEXT, bold = true).asHeading())
+        box.addView(activity.label(activity.getString(R.string.use_change_later), 17f))
         val choices = listOf(
-            Triple(UsePolicy.PERSONAL, "As my personal app",
-                "Your own board: your calendar, chores, messages and the rooms you use. Opens when you want it; " +
-                    "notifications for messages to you. No camera or microphone."),
-            Triple(UsePolicy.ROOM, "As a screen for a room",
-                "Always on, the room's board, alarms, night mode and the wake word. For a wall tablet, or an old " +
-                    "phone on a wall or a nightstand."),
+            Triple(UsePolicy.PERSONAL, activity.getString(R.string.use_personal), activity.getString(R.string.use_personal_why)),
+            Triple(UsePolicy.ROOM, activity.getString(R.string.use_room), activity.getString(R.string.use_room_why)),
         ).sortedBy { if (it.first == first) 0 else 1 }
         for ((use, title, why) in choices) {
             val button = activity.button(title) { onChosen(use) }.apply {
-                contentDescription = "$title. $why"
+                contentDescription = activity.getString(R.string.use_choice_spoken, title, why)
                 if (use == first) {
                     setTextColor(Color.BLACK)
                     backgroundTintList = android.content.res.ColorStateList.valueOf(Color.rgb(0xE8, 0xEA, 0xED))
@@ -105,11 +101,6 @@ class PairPanel(
     private val use: String = UsePolicy.ROOM,
     private val onPaired: () -> Unit,
 ) : ScrollView(activity) {
-    private companion object {
-        /** What to do when nothing answered (#108). */
-        const val NOTHING_ANSWERED = "No Homeframe server answered on this network."
-    }
-
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var job: Job? = null
     private val box = LinearLayout(activity).apply {
@@ -138,14 +129,14 @@ class PairPanel(
 
     private fun find() {
         job?.cancel()
-        screen("Set up Homeframe", activity.label("Looking for your Homeframe server on this network…", 20f))
+        screen(activity.getString(R.string.setup_title), activity.label(activity.getString(R.string.setup_looking), 20f))
         job = scope.launch {
             val found = PairFinder.browse(activity)
             when (found.size) {
                 0 -> {
                     // Nothing announced itself: a server on another network never does (#108).
-                    screen("Set up Homeframe", activity.label("Trying the server this device used before, and homeframe.local…", 20f))
-                    PairFinder.fallback(activity)?.let { code(it) } ?: type(NOTHING_ANSWERED)
+                    screen(activity.getString(R.string.setup_title), activity.label(activity.getString(R.string.setup_trying_known), 20f))
+                    PairFinder.fallback(activity)?.let { code(it) } ?: /* what to do when nothing answered (#108) */ type(activity.getString(R.string.setup_nothing_answered))
                 }
                 1 -> code(found.first())
                 else -> choose(found)
@@ -154,17 +145,17 @@ class PairPanel(
     }
 
     private fun choose(servers: List<FoundServer>) {
-        val views = mutableListOf<View>(activity.label("More than one Homeframe server answered. Which one is yours?", 20f))
-        servers.take(6).forEach { s -> views += activity.button("${s.name} · ${s.base.removePrefix("http://")}") { code(s) } }
-        views += activity.button("Type an address") { type("") }
+        val views = mutableListOf<View>(activity.label(activity.getString(R.string.setup_which_server), 20f))
+        servers.take(6).forEach { s -> views += activity.button(activity.getString(R.string.setup_server_choice, s.name, s.base.removePrefix("http://"))) { code(s) } }
+        views += activity.button(activity.getString(R.string.setup_type_address)) { type("") }
         scanButton()?.let { views += it }
-        screen("Set up Homeframe", *views.toTypedArray())
+        screen(activity.getString(R.string.setup_title), *views.toTypedArray())
     }
 
     /** "Scan a code": only on a device with a camera, and the camera only while scanning (QrScan). */
     private fun scanButton(): View? {
         if (!QrScan.available(activity)) return null
-        return activity.button("Scan a code") { scan() }
+        return activity.button(activity.getString(R.string.setup_scan)) { scan() }
     }
 
     private fun scan() {
@@ -172,8 +163,8 @@ class PairPanel(
         job = scope.launch {
             when (val r = QrScan.scan(activity)) {
                 is QrScan.Result.Found -> code(FoundServer(r.scanned.base.substringAfter("://"), r.scanned.base), r.scanned.invite)
-                is QrScan.Result.NotOurs -> type("That code isn't from Homeframe. Scan the code on the admin's Add a screen page.")
-                QrScan.Result.NoCamera -> type("Homeframe can't scan without the camera. Type the address instead.")
+                is QrScan.Result.NotOurs -> type(activity.getString(R.string.setup_scan_not_ours))
+                QrScan.Result.NoCamera -> type(activity.getString(R.string.setup_scan_no_camera))
                 QrScan.Result.Canceled -> type("")
             }
         }
@@ -192,7 +183,7 @@ class PairPanel(
         }
         fun go() {
             val base = PairLogic.normalise(field.text.toString())
-            if (base == null) error.text = "That isn't an address. Try one like 192.168.0.20:8080."
+            if (base == null) error.text = activity.getString(R.string.setup_bad_address)
             else code(FoundServer(base.substringAfter("://"), base))
         }
         // Once per press: a hardware Enter sends a down and an up
@@ -205,14 +196,13 @@ class PairPanel(
         if (note.isNotEmpty()) views += activity.label(note, 20f)
         // The field's name for a screen reader: its hint is only an example, and gone once typed in.
         views += activity.label(
-            if (scan != null) "Type the address you open the Homeframe admin at, or scan the code on the admin's Add a screen page."
-            else "Type the address you open the Homeframe admin at.", 20f).apply { labelFor = field.id }
+            activity.getString(if (scan != null) R.string.setup_address_or_scan else R.string.setup_address), 20f).apply { labelFor = field.id }
         views += field
         views += error
-        views += activity.button("Connect") { go() }
+        views += activity.button(activity.getString(R.string.setup_connect)) { go() }
         scan?.let { views += it }
-        views += activity.button("Search again") { find() }
-        screen("Set up Homeframe", *views.toTypedArray())
+        views += activity.button(activity.getString(R.string.setup_search_again)) { find() }
+        screen(activity.getString(R.string.setup_title), *views.toTypedArray())
     }
 
     /** [invite]: from the admin's QR code, sent with the first code asked for only (#108). */
@@ -227,15 +217,15 @@ class PairPanel(
             contentDescription = activity.getString(R.string.pair_code_waiting)
         }.spokenWhenChanged()
         val note = activity.label("", 18f).spokenWhenChanged()
-        screen("Set up Homeframe",
-            activity.label(
-                if (invite != null) "This device is now listed in the Homeframe admin, on the Add a screen page you scanned. Choose Set it up there, and check it shows this code:"
-                else if (use == UsePolicy.PERSONAL) "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code, and choose whose app it is:"
-                else "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code:", 20f),
+        screen(activity.getString(R.string.setup_title),
+            activity.label(activity.getString(
+                if (invite != null) R.string.setup_code_invited
+                else if (use == UsePolicy.PERSONAL) R.string.setup_code_personal
+                else R.string.setup_code_room), 20f),
             codeView,
-            activity.label("Server: ${server.base.removePrefix("http://")}", 16f),
+            activity.label(activity.getString(R.string.setup_server, server.base.removePrefix("http://")), 16f),
             note,
-            activity.button("Use another server") { type("") })
+            activity.button(activity.getString(R.string.setup_other_server)) { type("") })
         job = scope.launch {
             val client = PairClient(server.base)
             val form = PairLogic.formFor(activity.resources.configuration.smallestScreenWidthDp)
@@ -245,7 +235,7 @@ class PairPanel(
                 val started = try { client.start(Build.MODEL ?: "Android device", use, form, invited) } catch (e: PairException) {
                     note.text = e.message; delay(if (e.status == 429) 30_000 else 10_000); continue
                 } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                    note.text = "Can't reach ${server.base.removePrefix("http://")}. Trying again…"
+                    note.text = activity.getString(R.string.setup_cant_reach, server.base.removePrefix("http://"))
                     delay(backoff); backoff = minOf(backoff * 2, 30_000); continue
                 }
                 // One time: a code asked for again (this one ran out) comes without it.
@@ -264,7 +254,7 @@ class PairPanel(
                     // leaving the screen: let the code go at once (never on the main thread's way out)
                     CoroutineScope(Dispatchers.IO).launch { client.cancel(started) }; throw e
                 } catch (e: Exception) {
-                    note.text = "Lost the server for a moment. Asking for a new code…"; delay(backoff)
+                    note.text = activity.getString(R.string.setup_lost_server); delay(backoff)
                 }
             }
         }
@@ -298,52 +288,36 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
     private fun items(): List<Item> = buildList {
         val a = activity
         // First while it is refused: without it an alarm set on this panel rings late (#86).
-        val alarms = if (Build.VERSION.SDK_INT >= 31) Item("Alarms on time",
-            "Alarms set on this panel ring at the minute, even when your server is away. Android calls this " +
-                "\"Alarms & reminders\".",
-            AlarmScheduler.exactAllowed(a), "Allow alarms on time",
-            missing = "Not allowed: alarms on this panel can ring a minute or more late. Tap below and turn on " +
-                "\"Allow setting alarms and reminders\" for Homeframe.") {
+        val alarms = if (Build.VERSION.SDK_INT >= 31) Item(a.getString(R.string.access_alarms), a.getString(R.string.access_alarms_why),
+            AlarmScheduler.exactAllowed(a), a.getString(R.string.access_alarms_allow),
+            missing = a.getString(R.string.access_alarms_missing)) {
             open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${a.packageName}")))
         } else null
         if (alarms != null && !alarms.granted) add(alarms)
-        add(Item("Camera",
-            "Only when you turn these on in the Homeframe admin: the front camera wakes the screen when someone walks up, " +
-                "and tells your server whether the room is occupied. Pictures are looked at on this tablet and never kept. " +
-                "If you turn on the camera stream, video goes only to the address you set in the admin (your own server or " +
-                "recorder), and only when you chose (for example, only while everyone is out). " +
-                "Nothing is ever sent to the people who make Homeframe.",
-            a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, "Allow camera") {
+        add(Item(a.getString(R.string.access_camera), a.getString(R.string.access_camera_why),
+            a.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED, a.getString(R.string.access_camera_allow)) {
             a.requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST)
         })
-        add(Item("Microphone",
-            "Only when you turn on the voice assistant or the intercom: the tablet listens for the wake word on the tablet " +
-                "itself, then sends what you say to your own Home Assistant. Intercom calls go to your own Homeframe server. " +
-                "Nothing is recorded or sent anywhere else.",
-            a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, "Allow microphone") {
+        add(Item(a.getString(R.string.access_mic), a.getString(R.string.access_mic_why),
+            a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED, a.getString(R.string.access_mic_allow)) {
             a.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST)
         })
-        if (Build.VERSION.SDK_INT >= 33) add(Item("Notifications",
-            "Alarms ring over the lock screen, and Android shows that Homeframe is connected.",
-            a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, "Allow notifications") {
+        if (Build.VERSION.SDK_INT >= 33) add(Item(a.getString(R.string.access_notifications), a.getString(R.string.access_notifications_why),
+            a.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED, a.getString(R.string.access_notifications_allow)) {
             a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
         })
         if (alarms != null && alarms.granted) add(alarms)
-        add(Item("Home screen",
-            "Homeframe as the tablet's home screen, so the panel comes back after a restart and the Home button returns to it.",
-            homeIsUs(), "Make Homeframe the home screen") { askHome() })
-        add(Item("Display over other apps",
-            "Brings the panel back to the front when another app was left open.",
-            Settings.canDrawOverlays(a), "Open settings") {
+        add(Item(a.getString(R.string.access_home), a.getString(R.string.access_home_why),
+            homeIsUs(), a.getString(R.string.access_home_allow)) { askHome() })
+        add(Item(a.getString(R.string.access_overlay), a.getString(R.string.access_overlay_why),
+            Settings.canDrawOverlays(a), a.getString(R.string.access_open_settings)) {
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
         })
-        add(Item("Usage access",
-            "Only which app is in front, so the panel never covers a system question. Nothing about what you do in other apps is kept or sent.",
-            usageAccess(), "Open settings") { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
+        add(Item(a.getString(R.string.access_usage), a.getString(R.string.access_usage_why),
+            usageAccess(), a.getString(R.string.access_open_settings)) { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
         val pm = a.getSystemService(PowerManager::class.java)
-        add(Item("Battery",
-            "Lets the connection to your server stay open while the screen rests. Choose \"Unrestricted\" or \"Don't optimize\" for Homeframe.",
-            pm?.isIgnoringBatteryOptimizations(a.packageName) == true, "Open settings") {
+        add(Item(a.getString(R.string.access_battery), a.getString(R.string.access_battery_why),
+            pm?.isIgnoringBatteryOptimizations(a.packageName) == true, a.getString(R.string.access_open_settings)) {
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         })
     }
@@ -371,18 +345,18 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
     fun refresh() {
         val a = activity
         box.removeAllViews()
-        box.addView(a.label("What Homeframe may use", 30f, TEXT, bold = true).asHeading())
-        box.addView(a.label("All optional. You can change any of these later in Android's settings.", 18f))
+        box.addView(a.label(a.getString(R.string.access_title), 30f, TEXT, bold = true).asHeading())
+        box.addView(a.label(a.getString(R.string.access_optional), 18f))
         for (it in items()) {
             box.addView(a.label(it.title, 22f, TEXT, bold = true).asHeading().apply { setPadding(0, a.dp(20), 0, 0) })
             box.addView(a.label(it.why, 17f))
-            if (it.granted) box.addView(a.label("✓ Allowed", 17f, Color.rgb(0x81, 0xC9, 0x95)))
+            if (it.granted) box.addView(a.label(a.getString(R.string.access_allowed), 17f, Color.rgb(0x81, 0xC9, 0x95)))
             else {
                 it.missing?.let { m -> box.addView(a.label(m, 17f, Color.rgb(0xF2, 0xB3, 0x4E), bold = true)) }
                 box.addView(a.button(it.action, it.go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
         }
-        box.addView(a.button("Continue") { onDone() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(28) })
+        box.addView(a.button(a.getString(R.string.access_continue)) { onDone() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(28) })
     }
 
     companion object { const val REQUEST = 4711 }

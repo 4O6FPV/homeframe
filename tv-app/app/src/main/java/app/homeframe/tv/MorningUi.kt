@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -192,7 +193,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
     val brief = Repo.bundle.collectAsState().value.brief
     val home = BriefText.names(brief).ifEmpty { house.homeNames(states) }
     val notes = remember(house.pet_names, cfg.morning_notes) { notesFor(cfg.morning_notes, Morning.NOTES, house.pet_names) }
-    val greet = when (now.hour) { in 4..11 -> "Good morning"; in 12..16 -> "Good afternoon"; else -> "Good evening" }
+    val greet = stringResource(when (now.hour) { in 4..11 -> R.string.morning_good_morning; in 12..16 -> R.string.morning_good_afternoon; else -> R.string.morning_good_evening })
     var noteIdx by remember { mutableIntStateOf((System.currentTimeMillis() / 86_400_000L % notes.size).toInt()) }
     LaunchedEffect(Unit) { while (true) { delay(25_000); noteIdx++ } }
 
@@ -203,7 +204,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
         Column(Modifier.fillMaxSize().padding(horizontal = SAFE_X + 20.dp, vertical = SAFE_Y + 10.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    T(greet + if (home.isNotEmpty()) "," else "", 64, Color.White.copy(alpha = .92f), FontWeight.Light)
+                    T(if (home.isNotEmpty()) stringResource(R.string.morning_greeting_to, greet) else greet, 64, Color.White.copy(alpha = .92f), FontWeight.Light)
                     if (home.isNotEmpty()) T(BriefText.joinNames(home), 64, Color.White.copy(alpha = .92f), FontWeight.Light)
                     T(Fmt.dayDate(now), 26, Color.White.copy(alpha = .6f), modifier = Modifier.padding(top = 6.dp))
                 }
@@ -212,7 +213,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 // weather
-                MorningCard("Weather", Modifier.weight(1.2f)) {
+                MorningCard(stringResource(R.string.morning_weather), Modifier.weight(1.2f)) {
                     val ww = w
                     if (ww?.temp == null) T("—", 22, Color.White) else {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -220,8 +221,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                             Spacer(Modifier.width(14.dp))
                             Column {
                                 T("${ww.temp.toInt()}°  ${Weathers.label(ww.condition)}", 28, Color.White)
-                                ww.today?.let { d -> T("High ${d.high?.toInt() ?: "–"}° · Low ${d.low?.toInt() ?: "–"}°" +
-                                    ((d.precip ?: 0).takeIf { it >= 20 }?.let { " · $it% rain" } ?: ""), 18, Color.White.copy(alpha = .65f)) }
+                                ww.today?.let { d -> T(highLow(d.high, d.low, d.precip), 18, Color.White.copy(alpha = .65f)) }
                             }
                         }
                         Spacer(Modifier.height(12.dp))
@@ -237,7 +237,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                     }
                 }
                 // today
-                MorningCard("Today", Modifier.weight(1f)) {
+                MorningCard(stringResource(R.string.morning_today), Modifier.weight(1f)) {
                     val hide = cfg.calendar_hide.map { it.lowercase() }
                     val today = LocalDate.now()
                     val todays = BriefText.events(events, brief).filter { e -> hide.none { e.title.lowercase().contains(it) } }
@@ -262,9 +262,9 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                         if (drive != null) T("${drive.second.toInt()} min drive with traffic" +
                             ((drive.first.attrs["route"] as? String)?.let { " · via $it" } ?: ""), 16, Color.White.copy(alpha = .6f))
                     }
-                    if (todays.isEmpty() && leaves.isEmpty() && briefLeaves.isEmpty()) T("Nothing on the calendar", 20, Color.White.copy(alpha = .7f))
+                    if (todays.isEmpty() && leaves.isEmpty() && briefLeaves.isEmpty()) T(stringResource(R.string.brief_nothing_on), 20, Color.White.copy(alpha = .7f))
                     for (e in todays.take(4)) {
-                        val tm = if (e.allDay) "All day" else ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
+                        val tm = if (e.allDay) stringResource(R.string.brief_all_day) else ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
                             .let(Fmt::time)
                         val (color, icon) = calStyle(cfg, e.calendar, Color.White)
                         Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,7 +275,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                     }
                 }
                 // car + house
-                MorningCard("Before you go", Modifier.weight(1f)) {
+                MorningCard(stringResource(R.string.morning_before_you_go), Modifier.weight(1f)) {
                     val car = house.car
                     states[car.range]?.state?.toDoubleOrNull()?.let { mi ->
                         val pct = states[car.level]?.state?.takeIf { it.toDoubleOrNull() != null }
@@ -301,7 +301,7 @@ fun MorningScreen(look: Look, activity: HomeActivity) {
                 T("♡  $n", 26, Color.White.copy(alpha = .75f), FontWeight.Light)
             }
             // as the night screen says it: nothing on the brief said how to leave it
-            T("Press any button for the home screen", 15, Color.White.copy(alpha = .4f),
+            T(stringResource(R.string.morning_any_button), 15, Color.White.copy(alpha = .4f),
                 modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp))
         }
     }

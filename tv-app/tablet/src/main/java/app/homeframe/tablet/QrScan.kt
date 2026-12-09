@@ -170,14 +170,14 @@ class ScanActivity : Activity() {
         // The camera's picture says nothing to a screen reader; the line under it does.
         texture = TextureView(this).apply { importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         note = TextView(this).apply {
-            text = "Point the camera at the code on the admin's Add a screen page."
+            text = getString(R.string.scan_point)
             textSize = 20f; setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setShadowLayer(6f, 0f, 0f, Color.BLACK)
             // "That code isn't from Homeframe" is said when it replaces the first line.
             spokenWhenChanged()
         }
         val cancel = Button(this).apply {
-            text = "Cancel"; isAllCaps = false; textSize = 18f
+            text = getString(R.string.scan_cancel); isAllCaps = false; textSize = 18f
             setOnClickListener { finishWith(QrScan.Result.Canceled) }
         }
         val pad = (24 * resources.displayMetrics.density).toInt()
@@ -296,7 +296,7 @@ class ScanActivity : Activity() {
         val scanned = PairLogic.parseScan(text)
         runOnUiThread {
             if (scanned == null) {
-                note.text = "That code isn't from Homeframe. Scan the code on the admin's Add a screen page."
+                note.text = getString(R.string.setup_scan_not_ours)
                 return@runOnUiThread
             }
             if (found) return@runOnUiThread

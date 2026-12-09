@@ -284,6 +284,22 @@ class AlarmsTest {
         assertEquals(null to emptyList<AlarmRing>(), AlarmPolicy.next(emptyList(), t0))
     }
 
+    @Test fun a_ring_snoozed_offline_gets_its_own_thirty_minutes() {
+        // As on the page (#151, #213): rung at t0, snoozed 25 minutes in with the server away.
+        // The ring that comes back is timed from its own minute, not from t0.
+        val pressed = t0 + 25 * 60_000L
+        val again = AlarmPlan.snoozed(AlarmRing("a", t0, "Work", 9), pressed)
+        assertEquals(pressed + 9 * 60_000L, again.at)
+        // Due 34 minutes after the first ring: still set, and not too late to ring.
+        assertEquals(listOf(again), AlarmPlan.wanted(emptyList(), listOf(again), setOf("a@$t0"), again.at))
+        assertEquals(listOf(again), AlarmPlan.pruneSnoozes(listOf(again), setOf("a@$t0"), again.at))
+        assertFalse(AlarmPolicy.tooLate(again.at, again.at + 1000))
+        // Waiting behind another ring, it is live until 30 minutes after its own time.
+        val late = again.at + AlarmPolicy.RING_LIMIT_MS
+        assertEquals(again to emptyList<AlarmRing>(), AlarmPolicy.next(listOf(again), late - 1))
+        assertEquals(null to emptyList<AlarmRing>(), AlarmPolicy.next(listOf(again), late))
+    }
+
     // --- sound --------------------------------------------------------------------
 
     @Test fun volume_rises_from_quiet_to_full_over_a_minute() {

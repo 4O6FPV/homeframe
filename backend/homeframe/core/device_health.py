@@ -304,6 +304,17 @@ def _can_restart(panel: dict[str, Any], kind: str | None) -> bool:
 # --- TVs ---------------------------------------------------------------------------
 
 
+def _tv_restarts(
+    events: list[dict[str, Any]], now: datetime, state: dict[str, Any]
+) -> dict[str, Any] | None:
+    """A TV's restarts. An app that reports its totals (#213) has each restart in
+    its history, a crash's included; an older one only says its crashes."""
+    totals = state.get("restarts") if isinstance(state.get("restarts"), dict) else None
+    last = state.get("last_restart") if isinstance(state.get("last_restart"), dict) else None
+    kind = "restart" if totals else "crash"
+    return restarts([e for e in events if e.get("kind") == kind], now, totals, last)
+
+
 def tv_entry(
     entry: dict[str, Any],
     tv: dict[str, Any],
@@ -353,7 +364,7 @@ def tv_entry(
         "ha_connected": state.get("ha_connected"),
         "safe_mode": bool(state.get("safe_mode")),
         "last_error": last_error(events, crash),
-        "restarts": restarts([e for e in events if e.get("kind") == "crash"], now),
+        "restarts": _tv_restarts(events, now, state),
         "actions": {
             "refresh": bool(tv.get("connected")),
             "restart": bool(tv.get("connected")),

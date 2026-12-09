@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -226,7 +227,7 @@ fun NowPlaying(cfg: TvConfig, look: Look, states: Map<String, EntityState>, onEx
     val s = session?.takeIf { it.active }
     val rooms = MusicModeLogic.cardRooms(s, groupOf(p).mapNotNull { states[it]?.name?.removeSuffix(" Speaker") })
     Column(Modifier.width(500.dp).glass(look).padding(20.dp, 16.dp)) {
-        CardTitle("Now playing  ·  ${rooms.joinToString(" + ")}", look)
+        CardTitle(stringResource(R.string.room_now_playing, rooms.joinToString(" + ")), look)
         // the song itself: OK opens the full music screen
         Surface(onClick = onExpand, modifier = Modifier.fillMaxWidth().homeFocus("np"),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
@@ -260,17 +261,17 @@ fun NowPlaying(cfg: TvConfig, look: Look, states: Map<String, EntityState>, onEx
             val mine = s?.let { MusicModeLogic.myRoom(it, MusicMode.tvId()) }
             if (s != null && mine != null) {
                 // music mode is on: this room in or out of its session, as on the music mode screen
-                if (mine.available) MiniButton(if (mine.inSession) "Stop here" else "Play here too", look) { MusicMode.toggleRoom(mine) }
+                if (mine.available) MiniButton(stringResource(if (mine.inSession) R.string.room_stop_here else R.string.room_play_here_too), look) { MusicMode.toggleRoom(mine) }
             } else if (here.isNotEmpty() && here != p.id) {
                 // the words say what happens (UI-STANDARDS CMP-5): the music moves to this room, or
                 // it carries on there and this room joins
-                MiniButton("Move music here", look) {
+                MiniButton(stringResource(R.string.room_move_music), look) {
                     TvActions.run("music_here", mapOf("source" to p.id, "target" to here))
                 }
-                if (here in groupOf(p)) MiniButton("Stop here", look) { unjoin(here) } else MiniButton("Play here too", look, onLongClick = onExpand) { joinHere(p, here) }
+                if (here in groupOf(p)) MiniButton(stringResource(R.string.room_stop_here), look) { unjoin(here) } else MiniButton(stringResource(R.string.room_play_here_too), look, onLongClick = onExpand) { joinHere(p, here) }
             } else if (here.isNotEmpty() && here == p.id && groupOf(p).size > 1) {
                 // this room is the one playing, grouped with others: let it drop out
-                MiniButton("Stop here", look) { unjoin(here) }
+                MiniButton(stringResource(R.string.room_stop_here), look) { unjoin(here) }
             }
         }
     }
@@ -319,20 +320,20 @@ fun ClimateChip(cfg: TvConfig, look: Look, states: Map<String, EntityState>) {
         val modes = (c.attrs["hvac_modes"] as? List<*>)?.map { it.toString() }.orEmpty()
         val items = buildList {
             if (set != null && c.state != "off") {
-                add(MenuItem("Warmer  ·  ${set.toInt() + 1}°") { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "temperature" to set + 1)) })
-                add(MenuItem("Cooler  ·  ${set.toInt() - 1}°") { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "temperature" to set - 1)) })
+                add(MenuItem(stringResource(R.string.climate_warmer, (set.toInt() + 1).toString())) { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "temperature" to set + 1)) })
+                add(MenuItem(stringResource(R.string.climate_cooler, (set.toInt() - 1).toString())) { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "temperature" to set - 1)) })
             }
             // Heat/cool (Ecobee's Auto): no single set point, a range; both ends move together
             // and Home Assistant takes them in one call.
             val low = (c.attrs["target_temp_low"] as? Number)?.toDouble()
             val high = (c.attrs["target_temp_high"] as? Number)?.toDouble()
             if (set == null && low != null && high != null && c.state != "off") {
-                add(MenuItem("Warmer  ·  ${low.toInt() + 1}–${high.toInt() + 1}°") { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "target_temp_low" to low + 1, "target_temp_high" to high + 1)) })
-                add(MenuItem("Cooler  ·  ${low.toInt() - 1}–${high.toInt() - 1}°") { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "target_temp_low" to low - 1, "target_temp_high" to high - 1)) })
+                add(MenuItem(stringResource(R.string.climate_warmer_range, (low.toInt() + 1).toString(), (high.toInt() + 1).toString())) { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "target_temp_low" to low + 1, "target_temp_high" to high + 1)) })
+                add(MenuItem(stringResource(R.string.climate_cooler_range, (low.toInt() - 1).toString(), (high.toInt() - 1).toString())) { ha()?.callService("climate.set_temperature", mapOf("entity_id" to c.id, "target_temp_low" to low - 1, "target_temp_high" to high - 1)) })
             }
-            if (c.state != "off" && "off" in modes) add(MenuItem("Turn off") { ha()?.callService("climate.set_hvac_mode", mapOf("entity_id" to c.id, "hvac_mode" to "off")) })
+            if (c.state != "off" && "off" in modes) add(MenuItem(stringResource(R.string.climate_turn_off)) { ha()?.callService("climate.set_hvac_mode", mapOf("entity_id" to c.id, "hvac_mode" to "off")) })
             if (c.state == "off") modes.filter { it != "off" }.forEach { m ->
-                add(MenuItem("Turn on: ${m.replace('_', ' ')}") { ha()?.callService("climate.set_hvac_mode", mapOf("entity_id" to c.id, "hvac_mode" to m)) })
+                add(MenuItem(stringResource(R.string.climate_turn_on, m.replace('_', ' '))) { ha()?.callService("climate.set_hvac_mode", mapOf("entity_id" to c.id, "hvac_mode" to m)) })
             }
         }
         TileMenu("$name  ${cur?.toInt() ?: "–"}°", look, items) { open = false }
@@ -349,9 +350,9 @@ fun LightsMenu(look: Look, states: Map<String, EntityState>, onDismiss: () -> Un
     val first = remember { androidx.compose.ui.focus.FocusRequester() }
     androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) { DesignCanvas {
         Column(Modifier.width(520.dp).clip(RoundedCornerShape(look.r(20))).background(look.sheet(Color(0xF2141820))).padding(24.dp)) {
-            T("${Prefs.room.replace('_', ' ').replaceFirstChar { it.uppercase() }} lights", 26, look.text, FontWeight.Medium,
+            T(stringResource(R.string.lights_title, Prefs.room.replace('_', ' ').replaceFirstChar { it.uppercase() }), 26, look.text, FontWeight.Medium,
                 Modifier.padding(bottom = 12.dp))
-            LightRow(if (anyOn) "Turn all off" else "Turn all on", "", look, Modifier.focusRequester(first)) {
+            LightRow(stringResource(if (anyOn) R.string.lights_all_off else R.string.lights_all_on), "", look, Modifier.focusRequester(first)) {
                 ha()?.callService(if (anyOn) "light.turn_off" else "light.turn_on", mapOf("entity_id" to ids))
             }
             Spacer(Modifier.height(6.dp))
@@ -359,11 +360,11 @@ fun LightsMenu(look: Look, states: Map<String, EntityState>, onDismiss: () -> Un
                 val on = l.state == "on"
                 val pct = (l.attrs["brightness"] as? Number)?.let { (it.toDouble() / 2.55).toInt() }
                 val dims = on && l.attrs.containsKey("brightness")
-                LightRow(l.name, when { l.state == "unavailable" -> "Unavailable"; dims -> "On"; on -> "On" + (pct?.let { " · $it%" } ?: ""); else -> "Off" }, look,
+                LightRow(l.name, when { l.state == "unavailable" -> stringResource(R.string.light_unavailable); dims || (on && pct == null) -> stringResource(R.string.light_on); on -> stringResource(R.string.light_on_percent, pct.toString()); else -> stringResource(R.string.light_off) }, look,
                     highlight = on) { ha()?.callService("light.toggle", mapOf("entity_id" to l.id)) }
                 if (dims) BrightnessSlider(l, pct ?: 50, look)
             }
-            T("Back  close", 14, look.sub, modifier = Modifier.padding(top = 12.dp))
+            T(stringResource(R.string.hint_back_close), 14, look.sub, modifier = Modifier.padding(top = 12.dp))
         }
     } }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }

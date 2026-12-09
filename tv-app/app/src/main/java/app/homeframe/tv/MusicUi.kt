@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -61,10 +62,10 @@ fun MusicScreen(look: Look, activity: HomeActivity) {
     if (startMenu) {
         // this TV's room when the server has told us the rooms (it does while off too), and everywhere
         val mine = MusicModeLogic.myRoom(session, MusicMode.tvId())
-        TileMenu("Start music mode", look, listOfNotNull(
-            mine?.takeIf { it.available }?.let { r -> MenuItem("Here: ${r.name}") { MusicMode.start(r.id); activity.screen.value = "music_mode" } },
-            MenuItem("Everywhere") { MusicMode.start(null); activity.screen.value = "music_mode" },
-            MenuItem("Cancel") {},
+        TileMenu(stringResource(R.string.music_start_mode), look, listOfNotNull(
+            mine?.takeIf { it.available }?.let { r -> MenuItem(stringResource(R.string.music_here, r.name)) { MusicMode.start(r.id); activity.screen.value = "music_mode" } },
+            MenuItem(stringResource(R.string.music_everywhere)) { MusicMode.start(null); activity.screen.value = "music_mode" },
+            MenuItem(stringResource(R.string.music_cancel)) {},
         )) { startMenu = false }
     }
     Row(Modifier.fillMaxSize().background(look.veil(.72f))) {
@@ -74,15 +75,15 @@ fun MusicScreen(look: Look, activity: HomeActivity) {
             .focusProperties { enter = { tabReqs[tab] ?: FocusRequester.Default } }.focusGroup()
             .padding(start = SAFE_X - 40.dp, top = SAFE_Y, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            T("Music", 34, look.text, FontWeight.Light, Modifier.padding(start = 12.dp, bottom = 18.dp))
+            T(stringResource(R.string.music_title), 34, look.text, FontWeight.Light, Modifier.padding(start = 12.dp, bottom = 18.dp))
             // Search last (as on the wall screens): Up/Down always walk the whole list, and its
             // box never takes the highlight by itself (SearchPane)
             val modeOn = MusicMode.session.collectAsState().value?.active == true
             // a guest's TV (#106): what plays, music mode's own screen while it is on, and Add songs
             val access = Repo.bundle.collectAsState().value.access
-            for ((id, label) in listOfNotNull("now" to "Now playing", if (access.full) "lists" to "Playlists" else null,
-                    if (modeOn) "mode" to "♪  Music mode" else if (access.full) "mode" to "♪  Start music mode" else null,
-                    if (access.full) "search" to "Search" else if (access.canAdd) "search" to "Add songs" else null)) {
+            for ((id, label) in listOfNotNull("now" to stringResource(R.string.music_tab_now), if (access.full) "lists" to stringResource(R.string.music_tab_playlists) else null,
+                    if (modeOn) "mode" to stringResource(R.string.music_tab_mode) else if (access.full) "mode" to stringResource(R.string.music_tab_start_mode) else null,
+                    if (access.full) "search" to stringResource(R.string.music_tab_search) else if (access.canAdd) "search" to stringResource(R.string.music_tab_add) else null)) {
                 Surface(onClick = { if (id == "mode") { if (modeOn) activity.screen.value = "music_mode" else startMenu = true } else tab = id },
                     modifier = Modifier.fillMaxWidth().then(if (id == "now") Modifier.focusRequester(firstTab) else Modifier)
                         .focusRequester(tabReqs.getOrPut(id) { FocusRequester() })
@@ -121,24 +122,23 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
         // music mode holds the speakers: its own screen is where they are run (grouping them here would fight it)
         if (mode != null) {
             Column(Modifier.align(Alignment.CenterStart)) {
-                T("Music mode is on", 40, look.text, FontWeight.Light)
+                T(stringResource(R.string.music_mode_on), 40, look.text, FontWeight.Light)
                 Spacer(Modifier.height(10.dp))
                 T(listOfNotNull(mode.now_playing?.title?.ifEmpty { null }, mode.now_playing?.artist?.ifEmpty { null }).joinToString("  ·  ")
-                    .ifEmpty { "Nothing playing yet" }, 24, look.sub)
-                T("Playing in " + mode.rooms.filter { it.inSession }.joinToString(" + ") { it.name }, 20, look.sub, modifier = Modifier.padding(top = 6.dp))
+                    .ifEmpty { stringResource(R.string.music_nothing_yet) }, 24, look.sub)
+                T(stringResource(R.string.music_playing_in, mode.rooms.filter { it.inSession }.joinToString(" + ") { it.name }), 20, look.sub, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(28.dp))
-                HeroButton("Open music mode", look, primary = true) { activity.screen.value = "music_mode" }
+                HeroButton(stringResource(R.string.music_open_mode), look, primary = true) { activity.screen.value = "music_mode" }
                 Spacer(Modifier.height(14.dp))
-                T(if (access.full) "Rooms, volume, queue, search and End are there.  Back  close"
-                  else "What plays and the queue are there.  Back  close", 16, look.sub)
+                T(stringResource(if (access.full) R.string.music_mode_there_full else R.string.music_mode_there_guest), 16, look.sub)
             }
             return@Box
         }
         if (p == null) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                T("Nothing's playing on the speakers", 32, look.text, FontWeight.Light)
+                T(stringResource(R.string.music_nothing_on_speakers), 32, look.text, FontWeight.Light)
                 Spacer(Modifier.height(20.dp))
-                T(if (access.full) "Pick something from Playlists or Search" else "Your host can start the music.", 20, look.sub)
+                T(stringResource(if (access.full) R.string.music_pick_something else R.string.music_host_can_start), 20, look.sub)
             }
             return@Box
         }
@@ -149,7 +149,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
             }
             Spacer(Modifier.width(48.dp))
             Column(Modifier.weight(1f)) {
-                T("NOW PLAYING  ·  ${groupOf(p).mapNotNull { states[it]?.name?.removeSuffix(" Speaker") }.joinToString(" + ")}", 16, look.sub, FontWeight.Medium)
+                T(stringResource(R.string.music_now_playing_in, groupOf(p).mapNotNull { states[it]?.name?.removeSuffix(" Speaker") }.joinToString(" + ")), 16, look.sub, FontWeight.Medium)
                 Spacer(Modifier.height(10.dp))
                 T(p.attrs["media_title"] as? String ?: "", 52, look.text, FontWeight.Light, maxLines = 2)
                 T(listOfNotNull(p.attrs["media_artist"] as? String, p.attrs["media_album_name"] as? String).joinToString("  ·  "), 24, look.sub, maxLines = 1)
@@ -157,7 +157,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                 // a guest's TV (#106): what plays, without the controls it may not use
                 if (!access.full) {
                     Spacer(Modifier.height(24.dp))
-                    T(if (access.canAdd) "Guest · you can add songs while music mode is on" else "Music is not available on this screen", 20, look.sub)
+                    T(stringResource(if (access.canAdd) R.string.music_guest_can_add else R.string.music_not_available), 20, look.sub)
                     return@Column
                 }
                 Spacer(Modifier.height(24.dp))
@@ -180,7 +180,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                     BigButton("⤮", look, highlight = shuffle) { svc("media_player.shuffle_set", mapOf("shuffle" to !shuffle)) }
                 }
                 Spacer(Modifier.height(36.dp))
-                T("SPEAKERS", 14, look.sub, FontWeight.Medium)
+                T(stringResource(R.string.music_speakers), 14, look.sub, FontWeight.Medium)
                 Spacer(Modifier.height(10.dp))
                 val group = groupOf(p)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,7 +198,7 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                             Column(Modifier.padding(18.dp, 12.dp)) {
                                 Text(sp.name.removeSuffix(" Speaker"), fontFamily = LocalLook.current.font, fontWeight = FontWeight.Medium,
                                     fontSize = androidx.compose.ui.unit.TextUnit(19f, androidx.compose.ui.unit.TextUnitType.Sp))
-                                Text(when { leader -> "Playing"; inGroup -> "Joined  ·  OK to remove"; else -> "OK to join" }, fontFamily = LocalLook.current.font,
+                                Text(stringResource(when { leader -> R.string.music_speaker_playing; inGroup -> R.string.music_speaker_joined; else -> R.string.music_speaker_join }), fontFamily = LocalLook.current.font,
                                     fontSize = androidx.compose.ui.unit.TextUnit(14f, androidx.compose.ui.unit.TextUnitType.Sp))
                             }
                         }
@@ -206,12 +206,12 @@ fun NowPlayingPane(look: Look, activity: HomeActivity) {
                 }
                 if (cfg.music_player.isNotEmpty() && cfg.music_player != p.id) {
                     Spacer(Modifier.height(16.dp))
-                    HeroButton("Move the music here", look) {
+                    HeroButton(stringResource(R.string.music_move_here), look) {
                         TvActions.run("music_here", mapOf("source" to p.id, "target" to cfg.music_player))
                     }
                 }
                 Spacer(Modifier.height(18.dp))
-                T("Back  close", 14, look.sub)
+                T(stringResource(R.string.hint_back_close), 14, look.sub)
             }
         }
     }

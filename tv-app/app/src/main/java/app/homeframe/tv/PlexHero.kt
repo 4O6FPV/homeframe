@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -178,10 +179,10 @@ fun PlexHero(look: Look, machine: String) {
                 val item = (Repo.state(bundle.config.entities.plex_new)?.attrs?.get("items") as? List<*>)
                     ?.filterIsInstance<Map<String, Any?>>()?.firstOrNull { plexKey(it["rating_key"]) == dd.ratingKey }
                 val left = (item?.get("left_min") as? Number)?.toInt()
-                HeroButton(if (left != null) "▶  Resume  ·  ${left}m left" else "▶  Play", look, primary = true) {
+                HeroButton(if (left != null) stringResource(R.string.plex_resume_left, left.toString()) else stringResource(R.string.plex_play), look, primary = true) {
                     Apps.openPlex(ctx, machine, dd.ratingKey, if (dd.type == "episode" && dd.episodeTitle.isNotEmpty()) dd.episodeTitle else dd.title)
                 }
-                HeroButton("Trailer", look) { PlexDetails.trailer(ctx, dd) }
+                HeroButton(stringResource(R.string.plex_trailer), look) { PlexDetails.trailer(ctx, dd) }
             }
         }
     }

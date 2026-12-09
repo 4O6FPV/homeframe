@@ -208,6 +208,8 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             if (hello) put("last_crash", Watchdog.lastCrash(ctx).take(1500))
             // Wi-Fi, storage, temperature and uptime for the admin's Device health page (#123).
             runCatching { Vitals.read(ctx) }.getOrNull()?.putInto(this)
+            // Restarts since the app was installed and the last one, as the tablet app says them (#213).
+            runCatching { RestartLog.read(ctx) }.getOrNull()?.putInto(this)
         }
         ws?.send(body.toString())
     }

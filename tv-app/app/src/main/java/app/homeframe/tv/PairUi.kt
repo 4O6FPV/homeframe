@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.background
@@ -70,6 +71,7 @@ fun PairScreen(look: Look) {
     var search by remember { mutableIntStateOf(0) }
     val demoButton = remember { FocusRequester() }
     val hasDemo = remember { Demo.available(ctx) }
+    val nothingAnswered = stringResource(R.string.pair_nothing_answered)
     // Try a demo house: the step goes first (a code on show is let go on the server), then the demo.
     var toDemo by remember { mutableStateOf(false) }
     if (toDemo) LaunchedEffect(Unit) {
@@ -79,7 +81,7 @@ fun PairScreen(look: Look) {
     }
     Column(Modifier.fillMaxSize().background(look.veil(.72f)).padding(horizontal = SAFE_X, vertical = SAFE_Y),
         verticalArrangement = Arrangement.Center) {
-        T("Set up Homeframe", 44, look.text, FontWeight.Medium)
+        T(stringResource(R.string.pair_title), 44, look.text, FontWeight.Medium)
         Spacer(Modifier.height(20.dp))
         if (!toDemo) when (val s = step) {
             Step.Finding -> {
@@ -87,23 +89,23 @@ fun PairScreen(look: Look) {
                     val found = PairFinder.browse(ctx)
                     step = when (found.size) {
                         // Nothing announced itself: a server on another network never does (#108).
-                        0 -> PairFinder.fallback(ctx)?.let { Step.Code(it) } ?: Step.Typing("No Homeframe server answered on this network.")
+                        0 -> PairFinder.fallback(ctx)?.let { Step.Code(it) } ?: Step.Typing(nothingAnswered)
                         1 -> Step.Code(found.first())
                         else -> Step.Choose(found)
                     }
                 }
-                T("Looking for your Homeframe server on this network…", 26, look.sub)
+                T(stringResource(R.string.pair_looking), 26, look.sub)
             }
             is Step.Choose -> {
                 val first = remember { FocusRequester() }
-                T("More than one Homeframe server answered. Which one is yours?", 26, look.sub, maxLines = 2)
+                T(stringResource(R.string.pair_which_server), 26, look.sub, maxLines = 2)
                 Spacer(Modifier.height(24.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     s.servers.take(4).forEachIndexed { i, srv ->
-                        HeroButton("${srv.name} · ${srv.base.removePrefix("http://")}", look,
+                        HeroButton(stringResource(R.string.pair_server_choice, srv.name, srv.base.removePrefix("http://")), look,
                             if (i == 0) Modifier.focusRequester(first) else Modifier) { step = Step.Code(srv) }
                     }
-                    HeroButton("Type an address", look) { step = Step.Typing() }
+                    HeroButton(stringResource(R.string.pair_type_address), look) { step = Step.Typing() }
                 }
                 LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
             }
@@ -120,9 +122,9 @@ fun PairScreen(look: Look) {
         // The other way in, without a server: the demo house (Demo.kt), on every step.
         if (hasDemo) {
             Spacer(Modifier.height(40.dp))
-            T("No Homeframe server yet?", 22, look.sub)
+            T(stringResource(R.string.pair_no_server_yet), 22, look.sub)
             Spacer(Modifier.height(12.dp))
-            HeroButton("Try a demo house", look, Modifier.focusRequester(demoButton)) { toDemo = true }
+            HeroButton(stringResource(R.string.pair_try_demo), look, Modifier.focusRequester(demoButton)) { toDemo = true }
             // While it looks for a server there is nothing else to press: the demo has the highlight.
             val noServer = (step as? Step.Typing)?.note?.isNotEmpty() == true
             if (step == Step.Finding || noServer) LaunchedEffect(step) { runCatching { demoButton.requestFocus() } }
@@ -135,9 +137,10 @@ private fun TypeAddress(look: Look, note: String, focusField: Boolean = true, on
     var text by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
-    fun go() { PairLogic.normalise(text)?.let(onGo) ?: run { error = "That isn't an address. Try one like 192.168.0.20:8080." } }
+    val badAddress = stringResource(R.string.pair_bad_address)
+    fun go() { PairLogic.normalise(text)?.let(onGo) ?: run { error = badAddress } }
     if (note.isNotEmpty()) { T(note, 24, look.sub); Spacer(Modifier.height(8.dp)) }
-    T("Type the address you open the Homeframe admin at.", 24, look.sub)
+    T(stringResource(R.string.pair_address), 24, look.sub)
     Spacer(Modifier.height(20.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(text, { text = it; error = "" }, singleLine = true,
@@ -149,9 +152,9 @@ private fun TypeAddress(look: Look, note: String, focusField: Boolean = true, on
                 .background(Color(0xFF22252B)).padding(22.dp, 16.dp),
             decorationBox = { inner -> Box { if (text.isEmpty()) T("192.168.0.20:8080", 28, look.sub); inner() } })
         Spacer(Modifier.width(16.dp))
-        HeroButton("Connect", look, primary = true) { go() }
+        HeroButton(stringResource(R.string.pair_connect), look, primary = true) { go() }
         Spacer(Modifier.width(16.dp))
-        HeroButton("Search again", look) { onSearch() }
+        HeroButton(stringResource(R.string.pair_search_again), look) { onSearch() }
     }
     if (error.isNotEmpty()) { Spacer(Modifier.height(12.dp)); T(error, 22, look.accentText) }
     if (focusField) LaunchedEffect(Unit) { runCatching { field.requestFocus() } }
@@ -162,6 +165,8 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
     var code by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     val other = remember { FocusRequester() }
+    val cantReach = stringResource(R.string.pair_cant_reach, server.base.removePrefix("http://"))
+    val lostServer = stringResource(R.string.pair_lost_server)
     LaunchedEffect(server.base) {
         val client = PairClient(server.base)
         var backoff = 2_000L
@@ -169,7 +174,7 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
             val started = try { client.start(Build.MODEL ?: "Android TV") } catch (e: PairException) {
                 note = e.message.orEmpty(); code = ""; delay(if (e.status == 429) 30_000 else 10_000); continue
             } catch (e: Exception) {
-                note = "Can't reach ${server.base.removePrefix("http://")}. Trying again…"; code = ""
+                note = cantReach; code = ""
                 delay(backoff); backoff = minOf(backoff * 2, 30_000); continue
             }
             backoff = 2_000L; code = started.code; note = ""
@@ -189,17 +194,17 @@ private fun ShowCode(look: Look, server: FoundServer, onOther: () -> Unit, onPai
                 PairState.lettingGo = letGo
                 throw e
             } catch (e: Exception) {
-                note = "Lost the server for a moment. Asking for a new code…"; delay(backoff)
+                note = lostServer; delay(backoff)
             }
         }
     }
-    T("In the Homeframe admin, open Screens → Add a screen. Choose this TV under Found on your network, or enter this code:", 24, look.sub, maxLines = 2)
+    T(stringResource(R.string.pair_code_how), 24, look.sub, maxLines = 2)
     Spacer(Modifier.height(24.dp))
     F(if (code.isEmpty()) "··· ···" else PairLogic.spaced(code), 120, look.text)
     Spacer(Modifier.height(12.dp))
-    T("Server: ${server.base.removePrefix("http://")}", 20, look.sub)
+    T(stringResource(R.string.pair_server, server.base.removePrefix("http://")), 20, look.sub)
     if (note.isNotEmpty()) { Spacer(Modifier.height(8.dp)); T(note, 22, look.accentText, maxLines = 2) }
     Spacer(Modifier.height(28.dp))
-    HeroButton("Use another server", look, Modifier.focusRequester(other)) { onOther() }
+    HeroButton(stringResource(R.string.pair_other_server), look, Modifier.focusRequester(other)) { onOther() }
     LaunchedEffect(Unit) { runCatching { other.requestFocus() } }
 }

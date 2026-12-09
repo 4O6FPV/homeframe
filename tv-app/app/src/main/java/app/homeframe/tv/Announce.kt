@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
@@ -84,7 +85,7 @@ object Announce {
                 .widthIn(min = 640.dp, max = 1100.dp).clip(RoundedCornerShape(28.dp)).background(look.sheet(Color(0xF0121620)))
                 .border(1.dp, Color.White.copy(alpha = .12f), RoundedCornerShape(28.dp)).padding(56.dp, 44.dp),
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                T(title.ifBlank { "Announcement" }.uppercase(), 18, look.accent.copy(alpha = .9f), FontWeight.Medium)
+                T(title.ifBlank { stringResource(R.string.announce_title) }.uppercase(), 18, look.accent.copy(alpha = .9f), FontWeight.Medium)
                 Spacer(Modifier.height(14.dp))
                 Text(text, style = androidx.compose.ui.text.TextStyle(fontFamily = look.font, fontWeight = FontWeight.Light,
                     fontSize = androidx.compose.ui.unit.TextUnit(64f, androidx.compose.ui.unit.TextUnitType.Sp), color = Color.White,

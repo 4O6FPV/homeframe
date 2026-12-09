@@ -251,14 +251,14 @@ fun connectionNotification(ctx: Context): Notification {
     val nm = ctx.getSystemService(NotificationManager::class.java)
     // (refused while a foreground service still shows it: then it goes on a later start)
     runCatching { nm.deleteNotificationChannel("hub") }
-    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Connection to your home", NotificationManager.IMPORTANCE_LOW).apply {
-        description = "Shown while Homeframe is connected to your Homeframe server."
+    nm.createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.notify_channel), NotificationManager.IMPORTANCE_LOW).apply {
+        description = ctx.getString(R.string.notify_channel_desc)
         setShowBadge(false)
     })
     val open = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
         ?: Intent(ctx, HomeActivity::class.java)
     val tap = PendingIntent.getActivity(ctx, 0, open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
-    val text = if (Demo.active) "Showing the demo house" else "Homeframe is connected to your home"
+    val text = ctx.getString(if (Demo.active) R.string.notify_demo else R.string.notify_connected)
     return Notification.Builder(ctx, CHANNEL)
         .setContentTitle("Homeframe")
         .setContentText(text)

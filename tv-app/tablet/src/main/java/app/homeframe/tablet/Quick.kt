@@ -439,7 +439,7 @@ abstract class SheetActivity : Activity() {
         onScreen: (String) -> Unit, onLong: (Boolean) -> Unit,
     ): String {
         val first = chosen?.takeIf { id -> screens.any { it.id == id } } ?: (screens.firstOrNull { it.online } ?: screens.first()).id
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; contentDescription = getString(R.string.share_group_screen) }
         for (s in screens) {
             val label = listOf(s.name, s.detail).filter { it.isNotBlank() }.distinct().joinToString(" · ")
             val words = when {
@@ -453,7 +453,7 @@ abstract class SheetActivity : Activity() {
             c.setOnCheckedChangeListener { _, on -> if (on) onScreen(s.id) }
         }
         into.addView(chips(group), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
-        val how = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+        val how = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL; contentDescription = getString(R.string.share_group_how_long) }
         val short = chip(getString(R.string.share_for_minute)).apply { isChecked = !long; setOnCheckedChangeListener { _, on -> if (on) onLong(false) } }
         val longer = chip(getString(R.string.share_until_dismissed)).apply { isChecked = long; setOnCheckedChangeListener { _, on -> if (on) onLong(true) } }
         how.addView(short, RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dp(8) })

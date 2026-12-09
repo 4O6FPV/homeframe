@@ -44,7 +44,7 @@ from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import tv_block
 from homeframe.frigate.config import camera_label
 from homeframe.models.appearance import Appearance
-from homeframe.models.panel import sane_vital
+from homeframe.models.panel import clean_last_restart, clean_restarts, sane_vital
 from homeframe.models.screensaver import Screensaver
 from homeframe.overseerr.client import OverseerrError
 from homeframe.pictures import library
@@ -491,6 +491,18 @@ async def tv_socket(ws: WebSocket) -> None:
                         )
                     except Exception:  # noqa: BLE001 - a heartbeat never fails on this
                         log.exception("tv_crash_note_failed", tv=tv["id"])
+                # Its restarts since the app was installed and the last one (#213),
+                # in the panels' shape (models/panel.py). Totals come with every
+                # heartbeat, so only one that grew is news: said once in its history,
+                # which is where the Device health page counts the week's from.
+                restarts = clean_restarts(msg.get("restarts")) or None
+                last_restart = clean_last_restart(msg.get("last_restart"))
+                if restarts and isinstance(prev.get("restarts"), dict):
+                    grew = restarts.get("app", 0) - (prev["restarts"].get("app") or 0)
+                    if grew > 0:
+                        health.log_event(
+                            tv["id"], "restart", (last_restart or {}).get("reason") or ""
+                        )
                 db.x(
                     "update tvs set last_seen = ?, last_ip = ?, adb_port = coalesce(?, adb_port), "
                     "app_version = ?, "
@@ -532,6 +544,7 @@ async def tv_socket(ws: WebSocket) -> None:
                             for k in ("wifi_rssi_dbm", "network", "temp_c", "uptime_s")
                         }
                         | {"storage_free_mb": _free_mb(msg.get("storage_free_mb"))}
+                        | {"restarts": restarts, "last_restart": last_restart}
                     ),
                     tv["id"],
                 )

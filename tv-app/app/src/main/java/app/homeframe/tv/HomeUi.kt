@@ -435,7 +435,7 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
 
         Spacer(Modifier.height(16.dp))
         if (cfg.layout == "minimal" && !appsOpen) {
-            Button(onClick = { appsOpen = true }, modifier = Modifier.padding(start = SAFE_X).focusRequester(firstApp)) { T("Apps", 20, Color.Black) }
+            Button(onClick = { appsOpen = true }, modifier = Modifier.padding(start = SAFE_X).focusRequester(firstApp)) { T(stringResource(R.string.home_apps), 20, Color.Black) }
         }
         // the rows rise in; with the device's animations off they only appear (ReduceMotion)
         AnimatedVisibility(appsOpen, enter = if (ReduceMotion.on) fadeIn(tween(ReduceMotion.fade(300))) else fadeIn(tween(300)) + slideInVertically(tween(400)) { it / 4 },
@@ -526,9 +526,9 @@ fun WeatherCard(look: Look, compact: Boolean, modifier: Modifier = Modifier, onC
                 // is back before anybody needs telling.
                 val hubGone = lastedOff(hubUp)
                 val haGone = haLost
-                if (hubGone) T("TV hub offline · settings may be out of date", 15, look.attention)
-                if (haGone) T("Home Assistant offline" + (if (cachedAt > 0) "  ·  as of " + java.time.Instant.ofEpochMilli(cachedAt)
-                    .atZone(ZoneId.systemDefault()).let(Fmt::time) else ""), 15, look.attention)
+                if (hubGone) T(stringResource(R.string.home_hub_offline), 15, look.attention)
+                if (haGone) T(if (cachedAt > 0) stringResource(R.string.home_ha_offline_as_of, java.time.Instant.ofEpochMilli(cachedAt)
+                    .atZone(ZoneId.systemDefault()).let(Fmt::time)) else stringResource(R.string.home_ha_offline), 15, look.attention)
             }
         }
     }
@@ -584,7 +584,7 @@ fun UpNext(look: Look) {
         }
         for (e in events.take(if (trip != null) 2 else 3)) {
             val t = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(e.start), ZoneId.systemDefault())
-            val day = when (t.toLocalDate()) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> Fmt.weekday(t) }
+            val day = when (t.toLocalDate()) { today -> stringResource(R.string.home_today); today.plusDays(1) -> stringResource(R.string.home_tomorrow); else -> Fmt.weekday(t) }
             Row(Modifier.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 val (color, icon) = calStyle(cfg, e.calendar, look.accent)
                 Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(color.copy(alpha = .9f)))
@@ -594,7 +594,7 @@ fun UpNext(look: Look) {
                     T((if (icon.isNotEmpty()) "$icon  " else "") +
                         (e.title.lowercase().replaceFirstChar { it.uppercase() }.takeIf { e.title == e.title.uppercase() } ?: e.title) +
                         (whose?.takeIf { it.isNotBlank() }?.let { "  ·  $it" } ?: ""), 21, look.text)
-                    T(if (!e.allDay && e.start <= nowMs) "Now" else day + "  ·  " + if (e.allDay) "All day" else Fmt.time(t),
+                    T(if (!e.allDay && e.start <= nowMs) stringResource(R.string.home_now) else if (e.allDay) stringResource(R.string.home_day_all_day, day) else stringResource(R.string.home_day_time, day, Fmt.time(t)),
                         16, if (!e.allDay && e.start <= nowMs) look.accentText else look.sub)
                 }
             }
@@ -687,7 +687,7 @@ fun NewInPlex(look: Look, states: Map<String, EntityState>) {
     val s = states[plexNew]
     if (s == null || s.state in listOf("unavailable", "unknown")) {
         // say so rather than leave a hole where the posters were
-        if (ha && plexNew.isNotBlank()) T("Plex isn't answering right now", 16, look.sub, modifier = Modifier.padding(start = SAFE_X, bottom = 8.dp))
+        if (ha && plexNew.isNotBlank()) T(stringResource(R.string.home_plex_silent), 16, look.sub, modifier = Modifier.padding(start = SAFE_X, bottom = 8.dp))
         return
     }
     val newItems = (s.attrs["items"] as? List<Map<String, Any?>>).orEmpty()
@@ -746,7 +746,13 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
     // from above or below lands on the list showing, so passing through switches nothing.
     Row(Modifier.padding(start = SAFE_X - 8.dp, bottom = 2.dp).tabRow(HomeFocus.req("tab:$tab"), up = { HomeFocus.leftTarget(stay = false) }), verticalAlignment = Alignment.CenterVertically) {
         tabs.forEach { name ->
-            val label = if (name == "New") "New in Plex" else name
+            val label = when (name) {
+                // the lists Homeframe names itself; a season's row keeps the name the server gave it
+                "New" -> stringResource(R.string.plex_tab_new); "Continue" -> stringResource(R.string.plex_tab_continue)
+                "This week" -> stringResource(R.string.plex_tab_this_week); "Watchlist" -> stringResource(R.string.plex_tab_watchlist)
+                "Leaving soon" -> stringResource(R.string.plex_tab_leaving); "Downloading" -> stringResource(R.string.plex_tab_downloading)
+                "Coming soon" -> stringResource(R.string.plex_tab_coming_soon); else -> name
+            }
             Surface(onClick = { onTab(name) }, modifier = Modifier.homeFocus("tab:$name").spokenTab(name == tab).onFocusChanged { if (it.isFocused) onTab(name) },
                 shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
                 colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = look.text.copy(alpha = .9f),
@@ -756,7 +762,7 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
                     fontSize = androidx.compose.ui.unit.TextUnit(20f, androidx.compose.ui.unit.TextUnitType.Sp))
             }
         }
-        if (tab == "New" && fresh > 0) T("$fresh new today", 14, look.onAccent, FontWeight.Medium,
+        if (tab == "New" && fresh > 0) T(stringResource(R.string.plex_new_today, fresh.toString()), 14, look.onAccent, FontWeight.Medium,
             Modifier.padding(start = 8.dp).clip(RoundedCornerShape(50)).background(look.accent).padding(10.dp, 2.dp))
     }
     // One row, the current tab's. (Keeping every tab's row composed, KeptPanes, made each highlight
@@ -784,6 +790,8 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
             val isNew = ((it["added"] as? Number)?.toDouble() ?: 0.0) > dayAgo - 2 * 86400   // added in the last 3 days
             val poster = (it["poster"] as? String)?.takeIf { p -> p.isNotEmpty() }
             var lit by remember { mutableStateOf(false) }
+            val stillDownloading = stringResource(R.string.plex_still_downloading)
+            val notYet = stringResource(R.string.plex_not_yet)
             // the art eases in a little while it's highlighted: depth without moving the card
             // (short: a 5 s ease kept the screen redrawing every frame while the next press waited)
             // (the card's own ring and lift say which is highlighted; with the device's animations off the art stays put)
@@ -791,7 +799,7 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
             Card(onClick = {
                     if (playable) Apps.openPlex(ctx, machine, rk, expectTitle(it))
                     else if (ask == Requests.REQUESTABLE) askFor = it
-                    else android.widget.Toast.makeText(ctx, askLabel ?: if (it.containsKey("eta")) "Still downloading" else "Not in Plex yet", android.widget.Toast.LENGTH_SHORT).show()
+                    else android.widget.Toast.makeText(ctx, askLabel ?: if (it.containsKey("eta")) stillDownloading else notYet, android.widget.Toast.LENGTH_SHORT).show()
                 },
                 onLongClick = { if (playable) menuFor = it },
                 modifier = Modifier.width(112.dp).aspectRatio(2f / 3f).homeFocus("poster:$t:${Requests.tileKey(it)}")
@@ -824,7 +832,7 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
                         Box(Modifier.align(Alignment.BottomCenter).padding(bottom = if (progress != null) 5.dp else 0.dp).fillMaxWidth()
                             .background(if (requestable) look.accent else Color.Black.copy(alpha = .7f)).padding(vertical = 3.dp),
                             contentAlignment = Alignment.Center) {
-                            T(if (requestable) "Request" else askLabel ?: if (it.containsKey("eta")) "Downloading" else "Not in Plex yet",
+                            T(if (requestable) stringResource(R.string.plex_request) else askLabel ?: if (it.containsKey("eta")) stringResource(R.string.plex_tab_downloading) else notYet,
                                 12, if (requestable) Color.Black else Color.White, FontWeight.Medium)
                         }
                     }
@@ -847,15 +855,17 @@ private fun NewInPlexRow(look: Look, s: EntityState, tabItems: Map<String, List<
     askFor?.let { m ->
         val title = listOfNotNull(m["title"] as? String, (m["year"] as? Number)?.let { "(${it.toInt()})" }).joinToString(" ")
         val id = Requests.tmdbId(m)
+        val requestedTitle = stringResource(R.string.plex_requested, title)
+        val requestFailed = stringResource(R.string.plex_request_failed)
         // Starts on Cancel: requesting is a move and OK, so a double press of OK on the tile
         // doesn't request a film.
-        TileMenu("Request $title?", look, listOf(MenuItem("Request") {
+        TileMenu(stringResource(R.string.plex_request_title, title), look, listOf(MenuItem(stringResource(R.string.plex_request)) {
             if (id != null) scope.launch {
                 val done = Requests.send(id)
-                android.widget.Toast.makeText(ctx, if (done != null) "Requested $title" else "Couldn't request it right now",
+                android.widget.Toast.makeText(ctx, if (done != null) requestedTitle else requestFailed,
                     android.widget.Toast.LENGTH_SHORT).show()
             }
-        }, MenuItem("Cancel") {}), focus = 1) { askFor = null }
+        }, MenuItem(stringResource(R.string.plex_cancel)) {}), focus = 1) { askFor = null }
     }
     Spacer(Modifier.height(10.dp))
 }
@@ -998,18 +1008,21 @@ fun PlexMenu(it: Map<String, Any?>, machine: String, look: Look, onDismiss: () -
         TvActions.run("plex_action", mapOf("rating_key" to key, "action" to action))
         android.widget.Toast.makeText(ctx, done, android.widget.Toast.LENGTH_SHORT).show()
     }
+    val markedWatched = stringResource(R.string.plex_marked_watched)
+    val markedUnwatched = stringResource(R.string.plex_marked_unwatched)
+    val hiddenFromNew = stringResource(R.string.plex_hidden_from_new)
     val items = buildList {
-        add(MenuItem(if (left != null) "▶  Resume  ·  ${left}m left" else "▶  Play") { Apps.openPlex(ctx, machine, rk, expectTitle(it)) })
-        PlexDetails.all.value[rk]?.let { d -> add(MenuItem("Watch the trailer") { PlexDetails.trailer(ctx, d) }) }
+        add(MenuItem(if (left != null) stringResource(R.string.plex_resume_left, left.toString()) else stringResource(R.string.plex_play)) { Apps.openPlex(ctx, machine, rk, expectTitle(it)) })
+        PlexDetails.all.value[rk]?.let { d -> add(MenuItem(stringResource(R.string.plex_watch_trailer)) { PlexDetails.trailer(ctx, d) }) }
         // watched / hide go through the house's own Plex script (hook tv_plex_action)
         if (TvActions.available(Repo.bundle.value.config, "plex_action")) {
-            add(MenuItem("Mark as watched") { act("watched", done = "Marked as watched") })
-            if (left != null) add(MenuItem("Mark as unwatched") { act("unwatched", done = "Marked as unwatched") })
-            add(MenuItem("Hide from New in Plex") {
-                act("hide", plexKey(it["show_rating_key"] ?: it["rating_key"]), "Hidden from New in Plex")
+            add(MenuItem(stringResource(R.string.plex_mark_watched)) { act("watched", done = markedWatched) })
+            if (left != null) add(MenuItem(stringResource(R.string.plex_mark_unwatched)) { act("unwatched", done = markedUnwatched) })
+            add(MenuItem(stringResource(R.string.plex_hide_from_new)) {
+                act("hide", plexKey(it["show_rating_key"] ?: it["rating_key"]), hiddenFromNew)
             })
         }
-        add(MenuItem("Open Plex") { Apps.launch(ctx, Apps.PLEX) })
+        add(MenuItem(stringResource(R.string.plex_open)) { Apps.launch(ctx, Apps.PLEX) })
     }
     TileMenu(title, look, items, onDismiss = onDismiss)
 }
@@ -1037,7 +1050,7 @@ fun DemoBadge(look: Look, modifier: Modifier = Modifier) {
         .padding(horizontal = 18.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(9.dp).clip(RoundedCornerShape(50)).background(look.accent))
         Spacer(Modifier.width(10.dp))
-        T("Demo house  ·  made-up data, nothing is real", 17, Color.White.copy(alpha = .92f), FontWeight.Medium)
+        T(stringResource(R.string.home_demo_label), 17, Color.White.copy(alpha = .92f), FontWeight.Medium)
     }
 }
 
@@ -1050,6 +1063,6 @@ private fun StartingUp(waiting: Boolean, look: Look) {
         horizontalAlignment = Alignment.CenterHorizontally) {
         androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.ic_launcher_foreground), null,
             Modifier.size(144.dp))
-        T(if (Demo.active) "Opening the demo house…" else "Connecting to your home…", 24, look.sub)
+        T(stringResource(if (Demo.active) R.string.home_opening_demo else R.string.home_connecting), 24, look.sub)
     }
 }

@@ -1,5 +1,6 @@
 package app.homeframe.tv
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -101,7 +102,7 @@ fun WeatherScreen(look: Look) {
     // its own dark backing: photo wallpapers made the thin text hard to read
     Column(Modifier.fillMaxSize().background(look.veil(.55f)).padding(horizontal = SAFE_X, vertical = SAFE_Y)
         .focusRequester(focus).focusable()) {
-        if (ww?.temp == null) { T("Weather isn't available right now.", 28, look.text); return@Column }
+        if (ww?.temp == null) { T(stringResource(R.string.weather_unavailable), 28, look.text); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) {
             WeatherIcon(ww.condition, 140.dp, look.text)
             Spacer(Modifier.width(28.dp))
@@ -111,15 +112,15 @@ fun WeatherScreen(look: Look) {
             }
             Spacer(Modifier.weight(1f))
             Column(horizontalAlignment = Alignment.End) {
-                ww.today?.let { d -> if (d.high != null && d.low != null) T("High ${d.high.toInt()}°  ·  Low ${d.low.toInt()}°", 26, look.text) }
-                ww.feelsLike?.let { T("Feels like ${it.toInt()}°", 22, look.sub) }
-                ww.humidity?.let { T("Humidity ${it.toInt()}%", 22, look.sub) }
-                ww.wind?.let { T("Wind ${it.toInt()} ${ww.windUnit}", 22, look.sub) }
+                ww.today?.let { d -> if (d.high != null && d.low != null) T(stringResource(R.string.weather_high_low, d.high.toInt().toString(), d.low.toInt().toString()), 26, look.text) }
+                ww.feelsLike?.let { T(stringResource(R.string.weather_feels_like, it.toInt().toString()), 22, look.sub) }
+                ww.humidity?.let { T(stringResource(R.string.weather_humidity, it.toInt().toString()), 22, look.sub) }
+                ww.wind?.let { T(stringResource(R.string.weather_wind, it.toInt().toString(), ww.windUnit), 22, look.sub) }
             }
         }
         Spacer(Modifier.height(36.dp))
         if (ww.hoursAhead().isNotEmpty()) {
-            T("Next hours", 20, look.sub, FontWeight.Medium)
+            T(stringResource(R.string.weather_next_hours), 20, look.sub, FontWeight.Medium)
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().glass(look).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (h in ww.hoursAhead().take(12)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -133,14 +134,14 @@ fun WeatherScreen(look: Look) {
             Spacer(Modifier.height(28.dp))
         }
         if (ww.days.isNotEmpty()) {
-            T("This week", 20, look.sub, FontWeight.Medium)
+            T(stringResource(R.string.weather_this_week), 20, look.sub, FontWeight.Medium)
             Spacer(Modifier.height(12.dp))
             val lo = ww.days.mapNotNull { it.low }.minOrNull() ?: 0.0
             val hi = ww.days.mapNotNull { it.high }.maxOrNull() ?: 1.0
             Column(Modifier.fillMaxWidth().glass(look).padding(28.dp, 14.dp)) {
                 ww.days.forEachIndexed { i, d ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T(if (i == 0) "Today" else parseTime(d.time)?.let(Fmt::weekday) ?: "", 22, look.text,
+                        T(if (i == 0) stringResource(R.string.weather_today) else parseTime(d.time)?.let(Fmt::weekday) ?: "", 22, look.text,
                             modifier = Modifier.width(200.dp))
                         WeatherIcon(d.condition, 36.dp, look.text, animate = false, night = false)
                         T(if ((d.precip ?: 0) >= 10) "${d.precip}%" else "", 18, look.rain, modifier = Modifier.width(90.dp).padding(start = 16.dp))
