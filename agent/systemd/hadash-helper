@@ -121,6 +121,8 @@ PREFIX = _env("PREFIX", "/opt/hadash-agent")
 LIB = _env("LIB", "/usr/lib/hadash-agent")
 UNITS = _env("UNITS", "/etc/systemd/system")
 KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
+#: Where `sudo hadash-doctor` is found (install.sh puts it there).
+SBIN = _env("SBIN", "/usr/local/sbin")
 KIOSK_UNIT = "hadash-kiosk.service"
 #: The kiosk unit's drop-ins (the guard's is one, `_SELF_FILES`).
 KIOSK_DROPINS = os.path.join(UNITS, KIOSK_UNIT + ".d")
@@ -965,6 +967,31 @@ def _self_update(source: str) -> None:
                        check=False)
 
 
+def _add_missing_doctor(source: str) -> None:
+    """`sudo hadash-doctor` for a screen that has none (#196, #217): the
+    installer puts it in place, so a Pi that only ever updated over the air
+    was told to run a command it did not have. Written only when nothing is
+    there by that name, from the running version's bundle, and only into a
+    directory that is root's alone (`own_dir`): where it is not, or where this
+    unit may not write (the update's own units see /usr as read-only; the
+    15-minute job does not), it is left for the next look, without a word."""
+    path = os.path.join(source, "kiosk", "hadash-doctor")
+    if not os.path.isfile(path) or os.path.lexists(os.path.join(SBIN, "hadash-doctor")):
+        return
+    try:
+        sbin = own_dir(SBIN)
+    except Refused:
+        return
+    try:
+        with open(path, "rb") as handle:
+            write_own(sbin, "hadash-doctor", handle.read(), 0o755)
+    except OSError:
+        return
+    finally:
+        os.close(sbin)
+    say("hadash-doctor installed")
+
+
 def _add_missing_units() -> None:
     """Units this helper knows that the screen lacks, from the running
     version's own bundle. A screen updated by an older helper got this helper
@@ -976,6 +1003,7 @@ def _add_missing_units() -> None:
     source = os.path.join(os.path.dirname(venv), "bundle")
     if not os.path.isdir(source):
         return
+    _add_missing_doctor(source)
     units = own_dir(UNITS)
     added: list[str] = []
     try:

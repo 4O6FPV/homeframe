@@ -12,6 +12,7 @@ import { createDoorbellChime, createTimerChime } from '../core/chime.js';
 import { createMessageChime } from '../core/message-chime.js';
 import { setCook } from '../core/cook.js';
 import { setMusicMode } from '../core/music-mode.js';
+import { setNowPlayingShown } from '../core/now-playing-pref.js';
 import { whenFreeToGreet, whenFreeToShow } from '../core/greet.js';
 import { setHaConnected } from '../core/health.js';
 import { setNotes } from '../core/notes.js';
@@ -257,6 +258,11 @@ export function wireDirectives(rt) {
       case 'ignore_touch':
         // The screen's "Ignore touch" changed in the admin (#222).
         rt.ignoreTouch?.(Boolean(directive.on));
+        break;
+
+      case 'now_playing':
+        // The screen's "Now Playing" switch changed in the admin (#202).
+        setNowPlayingShown(directive.on);
         break;
 
       case 'open':

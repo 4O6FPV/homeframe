@@ -10,6 +10,8 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Now Playing follow-ups (#202):** each screen has its own switch for Now Playing on its page in the admin (on by default), the card lists what is up next for a Music Assistant speaker outside music mode too, and a resting screen says what plays in one quiet line.
+- **Pi screens say why nothing is showing (#217):** when a Pi's board or pairing code is not reaching its display (a desktop has the display, a program it needs is not running), the admin now says why and what to do: next to the Pi under Waiting to be set up, and as the screen's status on Home, Screens, its own page and Device health. The bedside clock's "next alarm" line keeps naming the right morning when the server has been away for days, as the ring itself does. A Pi that only updates over the air gets `sudo hadash-doctor` within 15 minutes of its next update. The "Runs under cage (fallback)" chip has Arabic. Screen agent 0.7.10.
 - **Wall screen sound, voice and camera (#232):** the speaker test now plays as loud as a voice reply (the voice assistant's own volume in Home Assistant counts too, and the page says so when it is below 100%); wake word sensitivity can be set per screen under the microphone; a level changed in the admin moves the slider on a Volume sheet that is open on the screen; "Take one picture" works while the camera streams as a house camera (the stream pauses for a few seconds, the green dot stays); the tablet's Volume sheet is translated; and the wall screen's security camera is listed under Features (beta). Screen agent 0.7.9.
 
 ## [0.3.1]

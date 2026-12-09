@@ -910,6 +910,10 @@ async def agent_report(
                 "touch_blocked": body.touch_blocked,
                 "touch_blocked_device": body.touch_blocked_device,
             },
+            shown={
+                "screen_shown": body.screen_shown,
+                "screen_why_not": body.screen_why_not,
+            },
             backlight=body.mechanism,
             display=(
                 {

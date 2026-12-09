@@ -194,6 +194,35 @@ def test_a_backlight_that_cannot_be_controlled_is_said_in_those_words() -> None:
     assert "only goes black" in dpms.detail
 
 
+def test_a_board_that_is_not_reaching_the_display_says_why_and_what_to_do() -> None:
+    """#217: the Pi's agent reports why its picture is not on the glass (#189);
+    the verdict says it, with the fix, instead of "Working"."""
+
+    def said(why: str | None, shown: bool | None = False, **more):
+        return ss.panel_status(
+            panel(agent_last_seen=iso(5), last_seen=iso(5), screen_connected=True, **more,
+                  health={"screen_shown": shown, "screen_why_not": why, "page_painting": False}),
+            NOW,
+        )
+
+    desktop = said("desktop-session:user")
+    assert (desktop.state, desktop.tone) == ("attention", "alert")
+    assert "A desktop (or its login screen) has this Pi’s display" in desktop.detail
+    assert "On the Pi, paste the install line from Add a screen again" in desktop.detail
+    seatd = said("seatd-not-running", platform="pc")
+    assert "(seatd) isn’t running" in seatd.detail
+    assert "On the mini PC, run: sudo systemctl enable --now seatd" in seatd.detail
+    at_boot = said("desktop-at-boot")
+    assert (at_boot.state, at_boot.tone) == ("attention", "warn")
+    assert "set to start a desktop" in at_boot.detail
+    assert "keeps crashing as it starts (SIGSEGV)" in said("kiosk-crashing:SIGSEGV").detail
+    # A reason this server does not know still says where to look.
+    assert "sudo hadash-doctor" in said("something-new").detail
+    # The backlight has its own sentence; shown, or not said, is not a fault here.
+    for quiet in (said("backlight-write-failed"), said(None, True), said(None, None)):
+        assert "frozen on its last picture" in quiet.detail
+
+
 def test_a_kiosk_that_keeps_crashing_is_said_with_its_signal() -> None:
     """#189: the compositor was killed by SIGSEGV at every start. The agent's
     last restart says how; "restart the screen" is not the advice."""

@@ -312,3 +312,24 @@ def test_the_status_is_the_server_answering_now_not_the_last_save(
 
     music.raises = MusicError("gone", code="unreachable")
     assert admin_client.get("/api/music/config").json()["verified"] is False
+
+
+# --- up next on a speaker (#202) ----------------------------------------------
+
+
+def test_up_next_answers_a_speaker_with_no_queue_without_asking(
+    admin_client: AdminClient, music
+) -> None:
+    said = admin_client.get("/api/music/up-next", params={"entity": "media_player.nobody"})
+    assert said.status_code == 200, said.text
+    assert said.json() == {"available": False, "current": None, "items": []}
+    assert music.commands == []
+    # Only a media player, and only a few songs.
+    assert admin_client.get("/api/music/up-next", params={"entity": "light.x"}).status_code == 422
+    assert admin_client.get(
+        "/api/music/up-next", params={"entity": "media_player.kitchen", "limit": 50}
+    ).status_code == 422
+    with without_session(admin_client) as anon:
+        assert anon.get(
+            "/api/music/up-next", params={"entity": "media_player.kitchen"}
+        ).status_code in (401, 403)

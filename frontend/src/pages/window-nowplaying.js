@@ -30,6 +30,18 @@
  * - **No Music Assistant**: no session and no queue, so no "up next"; the
  *   card still shows a Home Assistant speaker playing in the room. No
  *   speakers at all: nothing is drawn and nothing is asked of the server.
+ * - **The screen's own switch** (#202, core/now-playing-pref.js): turned off
+ *   in the admin, there is no card and no line at rest, and nothing is asked.
+ *
+ * Up next outside a session (#202): a Music Assistant speaker playing its own
+ * queue has one to read too (backend music/upnext.py). The card asks for it
+ * when the track changes and when somebody opens the list, never on a timer
+ * (`createSpeakerQueue`).
+ *
+ * At rest (#202): the window is its own resting face (pages/window.js), and
+ * the card gives way to one quiet line at the foot of the glass, the track
+ * and who by, for as long as music plays in the room. Nothing at night,
+ * nothing when nothing plays, nothing to press (`restWords`).
  */
 
 // The card's own stylesheet, fetched with it: the start-up bundle carries
@@ -43,6 +55,7 @@ import { ICONS } from '../core/icons.js';
 import words from '../i18n/en/nowplaying.json';
 import { motionProfile } from '../core/motion.js';
 import { musicAccess, onMusicAccess } from '../core/music-access.js';
+import { nowPlayingShown, onNowPlayingShown } from '../core/now-playing-pref.js';
 import { getMusicMode, onMusicMode } from '../core/music-mode.js';
 import { setBackground } from '../core/picture-bg.js';
 import { groupOf, isMusic, playerPhase } from '../core/playing.js';
@@ -172,9 +185,10 @@ export function upNext(session, bound, limit = UP_NEXT) {
  * - `show`: `playing`, `paused` or `nothing` (no card);
  * - `controls`: `live`, `away` (Home Assistant is not answering: gray, with
  *   the reason) or `none` (this screen may not control the music).
+ * `shown` is the screen's own switch (#202): off, there is no card.
  */
-export function cardState({ followed = null, access = { level: 'full' }, away = false, bound = false, resting = false } = {}) {
-  if (!followed || resting) return { show: 'nothing', controls: 'none' };
+export function cardState({ followed = null, access = { level: 'full' }, away = false, bound = false, resting = false, shown = true } = {}) {
+  if (!followed || resting || !shown) return { show: 'nothing', controls: 'none' };
   const show = followed.playing ? 'playing' : 'paused';
   if (access?.level !== 'full') return { show, controls: 'none' };
   // The session's transport goes to the music server, not through Home Assistant.
@@ -201,6 +215,124 @@ export function watchingTimeline(watching) {
     playing: Boolean(watching.playing),
     duration: watching.duration,
   };
+}
+
+/** The least time between two asks for one speaker's queue. */
+export const QUEUE_ASK_GAP_MS = 5000;
+/** How old a list may be before opening it asks again. */
+export const QUEUE_FRESH_MS = 20_000;
+
+/** A speaker of Music Assistant's (its Home Assistant integration says so). */
+export const hasOwnQueue = (state) => 'mass_player_type' in (state?.attributes ?? {});
+
+/**
+ * The followed speaker's own queue, outside a music mode session (#202): the
+ * next few songs of a Music Assistant player, asked of the server
+ * (`api.musicUpNext`, backend music/upnext.py, which shares one answer between
+ * the screens of a room).
+ *
+ * No timer. `want(entity, track)` asks when the speaker or its track is not
+ * the one the list is for; `refresh()` asks again when somebody opens a list
+ * that has grown old. Never two asks at once, and never two within
+ * `QUEUE_ASK_GAP_MS`: a speaker whose title flaps cannot make a storm. A
+ * failed ask is no queue, said once.
+ *
+ * @param {(entity: string, limit: number) => Promise<object>} ask
+ * @param {() => void} changed called when the list is in
+ */
+export function createSpeakerQueue(ask, changed, { limit = UP_NEXT, now = () => Date.now() } = {}) {
+  let key = null;
+  let entity = null;
+  let track = '';
+  let items = [];
+  let askedAt = -Infinity;
+  let asking = false;
+  let again = false;
+  let timer = null;
+
+  function run() {
+    asking = true;
+    askedAt = now();
+    const forKey = key;
+    Promise.resolve().then(() => ask(entity, limit)).then((reply) => reply, () => null).then((reply) => {
+      asking = false;
+      if (forKey === key) {
+        const list = Array.isArray(reply?.items) ? reply.items : [];
+        items = list
+          .filter((item) => item && item.title)
+          // An answer a moment behind the speaker still lists the song now playing.
+          .filter((item, at) => !(at === 0 && track && item.title === track))
+          .slice(0, limit)
+          .map((item) => ({ id: String(item.id ?? ''), title: item.title, artist: item.artist ?? '' }));
+        changed();
+      }
+      // The speaker moved on while this was out: once more, for where it is now.
+      const more = again && key !== null && key !== forKey;
+      again = false;
+      if (more) soon();
+    });
+  }
+
+  /** Ask as soon as the gap allows: at once, after the ask under way, or when the gap is over. */
+  function soon() {
+    if (asking) { again = true; return; }
+    const wait = QUEUE_ASK_GAP_MS - (now() - askedAt);
+    if (wait <= 0) { run(); return; }
+    timer ??= setTimeout(() => {
+      timer = null;
+      if (key !== null && !asking) run();
+    }, wait);
+  }
+
+  return {
+    /** The list for this speaker's track; asks when it is another than before. */
+    want(nextEntity, nextTrack) {
+      const next = `${nextEntity}|${nextTrack}`;
+      if (next === key) return;
+      // Another speaker's list is not this one's; the same speaker's stays up until its next is in.
+      if (nextEntity !== entity) items = [];
+      key = next;
+      entity = nextEntity;
+      track = nextTrack;
+      soon();
+    },
+    /** Nothing followed that has a queue: forget the list, and ask nothing more. */
+    drop() {
+      clearTimeout(timer);
+      timer = null;
+      key = null;
+      entity = null;
+      track = '';
+      items = [];
+    },
+    /** Somebody opened the list: ask again when it is old. */
+    refresh() {
+      if (key !== null && now() - askedAt >= QUEUE_FRESH_MS) soon();
+    },
+    get items() { return items; },
+  };
+}
+
+/**
+ * The resting screen's line (#202): the track and who by while music plays in
+ * this screen's room, else null. Not a paused track, not this screen's own
+ * video, not at night (a bedroom's glass stays dark), not with the screen's
+ * switch off.
+ */
+export function restWords(states, followed, { resting = false, night = false, shown = true } = {}) {
+  if (!resting || night || !shown || !followed?.playing || followed.local) return null;
+  const a = states?.[followed.entity]?.attributes ?? {};
+  if (!a.media_title) return null;
+  return [a.media_title, a.media_artist || ''].filter(Boolean).map(isolate).join(' · ');
+}
+
+/** How long the glass takes to settle into its rest before the line is placed (window.css, .8s). */
+export const REST_SETTLE_MS = 1000;
+
+/** Whether two boxes on the glass share any of it. A box of no size shares nothing. */
+export function boxesMeet(a, b) {
+  if (!a || !b || !(a.width > 0) || !(b.width > 0) || !(a.height > 0) || !(b.height > 0)) return false;
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
 /** What the card says: the track, who by, and where it plays. */
@@ -292,6 +424,14 @@ export function createNowPlayingCard(w) {
   // so the card arriving moves nothing; on a short glass the day's last lines
   // give way to it.
   const anchor = el('div', { class: 'hd-win__now-anchor', attrs: { hidden: '' }, children: [root] });
+  // The resting screen's line (#202): at the foot of the glass, where the
+  // tiles have faded (window-nowplaying.css). Scenery: nothing to press.
+  const restText = el('span', { class: 'hd-win__now-rest-text', attrs: { ...NAME } });
+  const rest = el('p', {
+    class: 'hd-win__now-rest',
+    attrs: { hidden: '' },
+    children: [iconEl(ICONS.music, { size: 16 }), restText],
+  });
 
   const driver = createProgressDriver({ fill, smooth: motionProfile().transforms });
   const hold = optimistic();
@@ -303,6 +443,11 @@ export function createNowPlayingCard(w) {
   let drawnIcon = null;
   let queueSignature = '';
   let moving = true;
+  let restTimer = null;
+  // The speaker's own queue, where the server can be asked for it (#202).
+  const speakerQueue = typeof w.live?.api?.musicUpNext === 'function'
+    ? createSpeakerQueue((entity, limit) => w.live.api.musicUpNext(entity, limit), () => paint())
+    : null;
 
   // A speaker's card only: the session's transport does not need Home Assistant.
   const gate = houseGate(root, {
@@ -318,6 +463,8 @@ export function createNowPlayingCard(w) {
     queueBtn.setAttribute('aria-expanded', String(shown));
     queueBtn.setAttribute('aria-label', t(shown ? 'nowPlaying.hideQueue' : 'nowPlaying.showQueue'));
     root.classList.toggle('has-next', shown);
+    // A list somebody opens is read again when it has grown old.
+    if (shown && !bound) speakerQueue?.refresh();
   }
 
   function toggle() {
@@ -346,8 +493,54 @@ export function createNowPlayingCard(w) {
     else call('volume_set', followed.here, { volume_level: value / 100 });
   }
 
+  /** The speaker's own queue is asked for while the card shows a Music Assistant speaker outside a session. */
+  function wantSpeakerQueue(states) {
+    if (!speakerQueue) return;
+    const st = followed && !followed.local ? states[followed.entity] : null;
+    if (!st || bound || !hasOwnQueue(st)) { speakerQueue.drop(); return; }
+    const a = st.attributes ?? {};
+    speakerQueue.want(followed.entity, String(a.media_title ?? ''));
+  }
+
+  /** The line at rest: drawn only where it stands clear of the clock and the day's lines. */
+  function paintRest(states) {
+    const said = restWords(states, followed, {
+      resting: isResting(),
+      night: w.root.classList.contains('is-night'),
+      shown: nowPlayingShown(),
+    });
+    if (said === null) {
+      if (!rest.hidden) rest.hidden = true;
+      clearTimeout(restTimer);
+      restTimer = null;
+      return;
+    }
+    const changed = restText.textContent !== said;
+    setText(restText, said);
+    if (rest.hidden) {
+      // Not drawn until the glass has settled into its rest (the clock moves,
+      // window.css) and the line is seen to stand clear of it.
+      rest.hidden = false;
+      rest.classList.add('is-crowded');
+      clearTimeout(restTimer);
+      restTimer = setTimeout(clearOfTheGlance, REST_SETTLE_MS);
+    } else if (changed && restTimer === null) {
+      clearOfTheGlance();
+    }
+  }
+
+  function clearOfTheGlance() {
+    restTimer = null;
+    if (rest.hidden || !rest.isConnected) return;
+    // Measured as it would be drawn (`is-crowded` only hides it from view).
+    const box = rest.getBoundingClientRect?.();
+    const parts = w.root.querySelectorAll('.hd-win__glance > *');
+    const crowded = [...parts].some((part) => boxesMeet(box, part.getBoundingClientRect?.()));
+    rest.classList.toggle('is-crowded', crowded);
+  }
+
   function paintQueue(session) {
-    const items = upNext(session, bound);
+    const items = bound ? upNext(session, bound) : (speakerQueue?.items ?? []);
     queueBtn.hidden = items.length === 0;
     if (!items.length) {
       if (!queue.hidden) setQueueOpen(false);
@@ -385,7 +578,10 @@ export function createNowPlayingCard(w) {
     const local = followed?.local ?? null;
     bound = local ? false : inSession(session, states, followed);
     // The player on this glass answers by itself: Home Assistant away grays nothing.
-    state = cardState({ followed, access: musicAccess(), away: haAway(), bound: bound || Boolean(local), resting: isResting() });
+    state = cardState({
+      followed, access: musicAccess(), away: haAway(), bound: bound || Boolean(local), resting: isResting(), shown: nowPlayingShown(),
+    });
+    paintRest(states);
 
     const shown = state.show !== 'nothing';
     if (anchor.hidden === shown) {
@@ -399,7 +595,12 @@ export function createNowPlayingCard(w) {
       if (shown) driver.resume();
       else driver.pause();
     }
-    if (!shown) return;
+    if (!shown) {
+      // Nothing is asked for a card nobody sees; the list is kept for the wake.
+      if (!followed || !nowPlayingShown()) speakerQueue?.drop();
+      return;
+    }
+    wantSpeakerQueue(states);
 
     gate.paint();
     const said = cardWords(states, followed, session, bound);
@@ -455,12 +656,17 @@ export function createNowPlayingCard(w) {
   const repaint = () => paint();
   // The words of the language this screen speaks, when they are not English.
   loadCatalogs().then(repaint, () => {});
-  const stops = [onMusicMode(repaint), onMusicAccess(repaint), onRest(repaint), onWake(repaint), onWatching(repaint)];
+  const stops = [
+    onMusicMode(repaint), onMusicAccess(repaint), onRest(repaint), onWake(repaint), onWatching(repaint),
+    onNowPlayingShown(repaint),
+  ];
   w.awayPainters?.add(repaint);
 
   return {
     root: anchor,
     card: root,
+    /** The resting screen's line (#202). */
+    rest,
     paint,
     /** What the card is about now: `{entity, here, own, playing}` or null. */
     get followed() { return followed; },
@@ -470,6 +676,9 @@ export function createNowPlayingCard(w) {
       w.awayPainters?.delete(repaint);
       controller?.destroy?.();
       driver.destroy();
+      clearTimeout(restTimer);
+      speakerQueue?.drop();
+      rest.remove();
     },
   };
 }
@@ -483,6 +692,7 @@ export function mountCard(w) {
   const card = createNowPlayingCard(w);
   w.nowPlayingCard = card;
   w.root.insertBefore(card.root, w.tilesNode);
+  w.root.append(card.rest);
   card.paint(w.live.states);
   return card;
 }

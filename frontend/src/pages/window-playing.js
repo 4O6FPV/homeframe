@@ -8,6 +8,7 @@ import { createLayer, layerOf } from '../core/layer.js';
 import { lazyPart } from '../core/lazy.js';
 import { el, NAME, resolvePicture } from '../core/dom.js';
 import { isolate } from '../core/format.js';
+import { nowPlayingShown } from '../core/now-playing-pref.js';
 import { groupOf, playerPhase } from '../core/playing.js';
 import { isResting } from '../core/rest.js';
 import { isTvTile } from './window-common.js';
@@ -106,7 +107,8 @@ export function installPlaying(w) {
   // The TVs' "now playing" chip: a new track in this room shows itself for a
   // few seconds, and a tap opens the music. Not on the first paint (a panel
   // booting into a song is not news), not at rest, not over an open sheet,
-  // and not while the card already says it.
+  // not while the card already says it, and not on a screen whose Now
+  // Playing is switched off (#202).
   let lastTrack;
   let trackChip = null;
   function paintNowPlaying(states) {
@@ -116,7 +118,7 @@ export function installPlaying(w) {
     const first = lastTrack === undefined;
     if (key === lastTrack) return;
     lastTrack = key;
-    if (!np || first || isResting() || w.sheet || w.card || card?.followed) return;
+    if (!np || first || isResting() || w.sheet || w.card || card?.followed || !nowPlayingShown()) return;
     clearTimeout(w.trackTimer);
     if (trackChip) (layerOf(trackChip) ?? createLayer(trackChip, { kind: 'track' })).detach({ converge: true });
     const art = el('span', { class: 'hd-win__track-art' });

@@ -245,6 +245,50 @@ def _kiosk_crash(health: Any, now: datetime) -> str | None:
     return exited.group(1) if exited else None
 
 
+def _not_shown(health: Any, device: str) -> tuple[Tone, str] | None:
+    """Why the board is not reaching the display though its browser runs, as
+    the screen's own agent found it (agent onscreen.py, #189), with what to do
+    about it (#217). None when the agent says it is shown, or says nothing."""
+    if _get(health, "screen_shown") is not False:
+        return None
+    reason = _get(health, "screen_why_not")
+    kind, _, how = (reason if isinstance(reason, str) else "").partition(":")
+    line = (
+        f"On the {device}, paste the install line from Add a screen again: it turns the "
+        f"desktop off when the {device} starts (nothing is removed) and restarts it."
+    )
+    if kind == "desktop-session":
+        return "alert", (
+            f"A desktop (or its login screen) has this {device}’s display, so the board is "
+            f"running where nobody can see it. {line}"
+        )
+    if kind == "desktop-at-boot":
+        return "warn", (
+            f"This {device} is set to start a desktop when it starts, and the desktop takes "
+            f"the display from the board. {line}"
+        )
+    if kind == "seatd-not-running":
+        return "alert", (
+            f"The board can’t reach this {device}’s display or its touchscreen, because a "
+            f"program it needs (seatd) isn’t running. On the {device}, run: "
+            "sudo systemctl enable --now seatd"
+        )
+    if kind == "backlight-write-failed":
+        # The backlight's own sentence, further down, says this one.
+        return None
+    if kind == "kiosk-crashing":
+        crashed = f" ({how})" if how else ""
+        return "alert", (
+            f"The screen’s browser keeps crashing as it starts{crashed}, so the screen isn’t "
+            f"showing its board. On the {device}, run sudo hadash-doctor and report what it "
+            "prints."
+        )
+    return "alert", (
+        f"The {device} says its board isn’t reaching the display. On the {device}, run "
+        "sudo hadash-doctor and report what it prints."
+    )
+
+
 def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> ScreenStatus:
     agent_seen = panel.get("agent_last_seen") or panel.get("last_seen")
     browser_seen = panel.get("browser_last_seen")
@@ -272,6 +316,12 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
             "offline", "alert", f"Homeframe can’t reach this {device}. {where}", agent_seen
         )
 
+    hidden = None if tablet else _not_shown(health, device)
+    if hidden:
+        # Before "restart the screen" and the paint probe's word: a picture
+        # nobody can see may well read as frozen or have no page, and
+        # restarting the screen does not bring it back.
+        return _status("attention", hidden[0], hidden[1], agent_seen)
     if connected is False:
         crashed = _kiosk_crash(health, now) if not tablet else None
         if crashed:

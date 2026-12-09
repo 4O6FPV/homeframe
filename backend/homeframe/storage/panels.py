@@ -80,6 +80,14 @@ def _touch_of(touch: dict | None) -> dict:
     return {name: (touch or {}).get(name) for name in _TOUCH}
 
 
+_SHOWN = ("screen_shown", "screen_why_not")
+
+
+def _shown_of(shown: dict | None) -> dict:
+    """Whether the kiosk can be seen, and why not, as a report said it."""
+    return {name: (shown or {}).get(name) for name in _SHOWN}
+
+
 class PanelStore:
     def __init__(self, store: JsonStore) -> None:
         self._panels = store.collection(
@@ -253,6 +261,7 @@ class PanelStore:
         disk_free_mb: float | None = None,
         vitals: dict | None = None,
         touch: dict | None = None,
+        shown: dict | None = None,
         backlight: str | None = None,
         display: dict | None = None,
         browser_ua: str | None = None,
@@ -344,6 +353,8 @@ class PanelStore:
                     # The touchscreen's verdict (#222), the same way: `None`
                     # is "not measured now", never the last thing it said.
                     **_touch_of(touch),
+                    # Whether the kiosk can be seen (#217), the same way.
+                    **_shown_of(shown),
                     # Which way up (agent display.py): carried forward as a
                     # whole when a report says nothing of it (an older agent).
                     **_display_of(display, panel.health),

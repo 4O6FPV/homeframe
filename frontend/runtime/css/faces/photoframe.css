@@ -155,4 +155,16 @@
   color: var(--scr-mid);
 }
 .hd-photoframe__caption:empty { display: none; }
+/* What is playing (#202): one dim line under the clock, the ambient face's
+   words. One line however long the title: it ends in an ellipsis. */
+.hd-photoframe__playing {
+  margin-top: calc(6px * var(--hd-scale));
+  max-width: min(60vw, 34em);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(14px * var(--hd-scale) * var(--hd-text-scale, 1));
+  color: var(--scr-mid);
+}
+.hd-photoframe__playing:empty { display: none; }
 

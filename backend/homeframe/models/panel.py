@@ -167,6 +167,13 @@ class PanelHealth(BaseModel):
     # desktop). With it: the device kept away. This report's word.
     touch_blocked: list[TouchBlock] | None = None
     touch_blocked_device: str | None = None
+    # Running, but can it be seen (agent onscreen.py, #189/#217): False when
+    # the browser is up and something says its picture is not reaching the
+    # display, with the agent's short reason ("desktop-session:user",
+    # "seatd-not-running"). `None`: not said (an older agent, no browser to
+    # vouch for). This report's word, never carried forward.
+    screen_shown: bool | None = None
+    screen_why_not: str | None = None
     # How many times the agent has found the display powered down without
     # asking for it and put it back — a running total, so the server can
     # tell "the same fault, reported again" from "it happened again", and
@@ -1042,6 +1049,10 @@ class Panel(BaseModel):
     ignore_touch: bool = False
     # Video on this screen itself (#234): off until somebody turns it on.
     wall_watch: WallWatch = Field(default_factory=WallWatch)
+    # Now Playing on this screen (#128, #202): the card above the tiles while
+    # music plays in its room, and the quiet line when it rests. On unless
+    # somebody turns it off for this screen.
+    now_playing: bool = True
     # Go back to the home board after a quiet spell (runtime/home-return.js):
     # this many seconds with no touch closes what is open and returns the
     # screen to its own board's first page. 0 is never. On by default at two
@@ -1256,6 +1267,7 @@ class Panel(BaseModel):
             "home_stay_open": self.home_stay_open,
             "ignore_touch": self.ignore_touch,
             "wall_watch": self.wall_watch.model_dump(),
+            "now_playing": self.now_playing,
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
             "photos_from": self.photos_from,

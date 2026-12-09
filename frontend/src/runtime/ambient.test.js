@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { resetAlerts, setAlertScope, setAlerts, setSelfPanel } from '../core/alerts.js';
 import { _resetIgnored, loadIgnored } from '../core/ignored.js';
+import { setNowPlayingShown } from '../core/now-playing-pref.js';
 import { AmbientScreen, forecastOf, listOf, whenText } from './ambient.js';
 import { settleRepaint } from '../core/motion.js';
 
@@ -720,6 +721,19 @@ describe('what is playing, on a screen with no controls', () => {
   it('says nothing at all when nothing is playing', () => {
     const { root } = mount(STATES);
     expect(text(root, '.hd-ambient__np')).toBe('');
+  });
+
+  it('says nothing on a screen whose Now Playing is switched off, and hears the switch at once (#202)', () => {
+    const { root } = mount({ ...STATES, ...playing() });
+    expect(text(root, '.hd-ambient__nptext')).toContain('Birdland');
+    try {
+      setNowPlayingShown(false);
+      expect(text(root, '.hd-ambient__np')).toBe('');
+      setNowPlayingShown(true);
+      expect(text(root, '.hd-ambient__nptext')).toContain('Birdland');
+    } finally {
+      setNowPlayingShown(true);
+    }
   });
 
   it('does not speak for a player that is merely paused', () => {

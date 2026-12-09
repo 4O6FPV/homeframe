@@ -47,6 +47,20 @@ describe('the next-alarm line', () => {
     expect(nextAlarmLine({ ...skipped, upcoming: [] }, 'bedside', NOW).text).toBe('Alarm skipped');
   });
 
+  it('names the next ring from the alarm\'s rule once the server has been away past the one it named (#217)', () => {
+    // The last body, from Monday night, named Tuesday 6:30. It is Friday night now.
+    const friday = new Date(2026, 10, 6, 22, 0);
+    expect(nextAlarmLine(state(), 'bedside', friday)).toEqual({ text: 'Alarm Mon 6:30 AM · Work', kind: 'next' });
+    // Thursday night: tomorrow's, by the time alone.
+    expect(nextAlarmLine(state(), 'bedside', new Date(2026, 10, 5, 22, 0)).text).toBe('Alarm 6:30 AM · Work');
+    // An alarm the server named no ring for (the house was away) is its word for 48 hours, then the rule's.
+    expect(nextAlarmLine(state({ upcoming: [] }), 'bedside', new Date(2026, 10, 4, 21, 0)).text).toBe('No alarm');
+    expect(nextAlarmLine(state({ upcoming: [] }), 'bedside', new Date(2026, 10, 4, 23, 0)).text).toBe('Alarm 6:30 AM · Work');
+    // A skip the server already passed over is spent: the morning after is not "skipped".
+    const skipped = state({ alarms: [{ ...WORK, skip_next: true }], upcoming: [{ alarm_id: 'work', at: at(4, 6, 30), panels: ['bedside'] }] });
+    expect(nextAlarmLine(skipped, 'bedside', new Date(2026, 10, 4, 22, 0))).toEqual({ text: 'Alarm 6:30 AM · Work', kind: 'next' });
+  });
+
   it('says a snoozed alarm is snoozed', () => {
     const snoozed = state({ ringing: [{ alarm_id: 'work', occurrence_at: at(2, 21, 50), since: 0, snoozed_until: at(2, 22, 5), panels: ['bedside'] }] });
     setAlarms(snoozed, NOW.getTime());

@@ -57,6 +57,7 @@ import { wireIntercom } from './intercom-boot.js';
 import { createPresence } from './presence.js';
 import { setIntercomCall } from '../core/intercom.js';
 import { setMusicAccess } from '../core/music-access.js';
+import { setNowPlayingShown } from '../core/now-playing-pref.js';
 import { setWifiCard } from '../core/wifi-card.js';
 
 // The boot's parts are boot-*.js, sizing.js and mountgate.js; what main.js and
@@ -194,6 +195,8 @@ export function bootRuntime({
     rt.homeAfterS = message?.home_after_s ?? null;
     rt.homeStayOpen = message?.home_stay_open ?? null;
     rt.ignoreTouch(Boolean(message?.ignore_touch));
+    // This screen's own Now Playing switch (#202).
+    setNowPlayingShown(message?.now_playing);
   });
   rt.ignoreTouch();
   if (panelId) import('./home-return.js').then(({ wireHomeReturn }) => wireHomeReturn(rt)).catch(() => {});

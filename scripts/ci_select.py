@@ -53,6 +53,12 @@ image/ (the Pi image; the mini PC setup stick, image/pc/live, with its screens
   (the image build workflow they check): `pytest image/tests` (no build, seconds).
 .github/workflows/: actionlint over every workflow, the version GitHub's
   workflows job runs (ci.yml), so a workflow GitHub would refuse is red here first.
+shell scripts (agent/*.sh, deploy/*.sh, tv-app/scripts/*.sh, scripts/*.sh: the
+  files of ci.yml's `shell` job, top level only): `bash -n` and `shellcheck -S
+  warning` over all of them (step `shellcheck`), when one changed.
+addon/config.* and addon/build.*, and ci.yml (it pins the linter): the add-on
+  linter of ci.yml's `addon-lint` job (step `addon-lint`).
+custom_components/: Home Assistant's hassfest (step `hassfest`), beside the suite.
 demo drift (tools/demo/drift.py, scripts/demo-capture.sh): the demo house captured
   afresh and compared, by shape, with the committed frontend/demo/fixtures/capture.json,
   when what shapes the server's answers changes (DEMO_DRIFT: the API routes and the
@@ -285,6 +291,33 @@ def is_workflow_trigger(path: str) -> bool:
     return any(match(path, p) for p in WORKFLOW_FILES)
 
 
+# The shell scripts GitHub's `shell` job checks (ci.yml): these directories'
+# own *.sh files, not the ones further down (a shell glob's `*` stops at `/`;
+# match()'s does not). scripts/ci.sh's shellcheck step runs the same globs.
+SHELL_DIRS = ("agent", "deploy", "tv-app/scripts", "scripts")
+
+
+def is_shell_trigger(path: str) -> bool:
+    folder, _, name = path.rpartition("/")
+    return folder in SHELL_DIRS and name.endswith(".sh")
+
+
+# The Home Assistant add-on's config, as ci.yml's `addon-lint` job checks it; and
+# ci.yml itself, which pins the linter (a bump is tried here before GitHub).
+ADDON_LINT_FILES = ("addon/config.json", "addon/config.yaml", "addon/config.yml",
+                    "addon/build.json", "addon/build.yaml", "addon/build.yml",
+                    ".github/workflows/ci.yml")
+
+
+def is_addon_lint_trigger(path: str) -> bool:
+    return path in ADDON_LINT_FILES
+
+
+# Home Assistant's own validator for the integration (ci.yml's `hassfest` job).
+def is_hassfest_trigger(path: str) -> bool:
+    return path.startswith("custom_components/")
+
+
 def is_demo_drift_trigger(path: str) -> bool:
     return any(match(path, p) for p in DEMO_DRIFT) and not path.endswith(".md")
 
@@ -300,10 +333,10 @@ UNTESTED = [
     ("tools/mkdocs/*", "docs site hooks: the docs-site step builds with them"),
     ("deploy/*", "image/deploy config: exercised by the build, not by ci.sh"),
     ("docker-compose.yml", "compose file"),
-    ("addon/*", "HA add-on packaging"),
+    ("addon/*", "HA add-on packaging (its config: the addon-lint step)"),
     ("examples/*", "examples"),
-    ("scripts/*", "repo scripts"),
-    ("tv-app/scripts/*", "build scripts"),
+    ("scripts/*", "repo scripts: no tests of their own (a top-level .sh: the shellcheck step)"),
+    ("tv-app/scripts/*", "build scripts: no tests of their own (a top-level .sh: the shellcheck step)"),
     ("frontend/e2e/*", "Playwright specs (not run by ci.sh; lint only)"),
     ("tv-apk/*", "build output"),
     ("tablet-apk/*", "build output"),
@@ -433,6 +466,9 @@ class Plan:
         self.docs: list[str] = []
         self.image: list[str] = []
         self.workflows: list[str] = []
+        self.shell: list[str] = []
+        self.addon: list[str] = []
+        self.hassfest: list[str] = []
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
         self.outage: list[str] = []
@@ -573,7 +609,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
     owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "i18n", "deb13"):
+                     "demo_drift", "workflows", "bundle", "outage", "i18n", "deb13",
+                     "shell", "addon", "hassfest"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
         plan.ruff = []  # full ruff runs over the whole python tree (see ci.sh)
@@ -618,6 +655,12 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.demo_drift.append(path)
         if is_workflow_trigger(path):
             plan.workflows.append(path)
+        if is_shell_trigger(path):
+            plan.shell.append(path)
+        if is_addon_lint_trigger(path):
+            plan.addon.append(path)
+        if is_hassfest_trigger(path):
+            plan.hassfest.append(path)
         if is_image_trigger(path):
             plan.image.append(path)
             # Backend tests that read the file by name too (test_ha_addon.py: release.yml).
@@ -930,6 +973,17 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    if plan.workflows else "workflows: actionlint (--full)")
     else:
         data["actionlint"] = ""
+    for key, area, what in (
+        ("shellcheck", "shell", "shell scripts: bash -n and shellcheck"),
+        ("addon_lint", "addon", "add-on config: the add-on linter"),
+        ("hassfest", "hassfest", "ha integration: hassfest"),
+    ):
+        files = getattr(plan, area)
+        if plan.full.get(area) or files:
+            data[key] = "1"
+            why.append(f"{what} ({len(files)} changed file(s))" if files else f"{what} (--full)")
+        else:
+            data[key] = ""
     data["tools_suites"] = sorted(plan.tools)
     if plan.tools:
         why.append(f"tools: unit tests of {', '.join(sorted(plan.tools))}")

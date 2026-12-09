@@ -10,7 +10,7 @@
    day's last lines give theirs up (window.css): with an anchor of no height
    the card stood over them on a 5-inch 800 x 480 panel (#206). What is next
    opens upward from the bar, over the face. */
-.hd-win__now-anchor { flex: none; height: calc(max(var(--hd-touch-min, 48px), 3.2em) + .7em + 2px); margin-top: auto; z-index: 2; }
+.hd-win__now-anchor { flex: none; height: calc(max(var(--hd-touch-min, 48px), 3.2em) + .7em + 2px); margin-top: auto; z-index: 2; container: hd-now / inline-size; }
 /* A theme's own window is a grid (themes/window.css), where the anchor had no
    place: it took the tiles' row and left them an unsized one, and the card
    stood over the header strip's status, people and menu (Clear at 800 x 480)
@@ -63,6 +63,22 @@
 .hd-win__now-btn:is(.hd-win__now-btn--play, [aria-expanded='true']) { background: var(--hd-win-fg-a14); }
 .hd-win__now :is(.hd-win__now-open, .hd-win__now-btn, .hd-win__now-volume):focus-visible { outline: 2px solid var(--hd-win-fg-a85); outline-offset: 2px; }
 .hd-win__now-volume.hd-slider { flex: none; width: 8em; height: max(var(--hd-touch-min, 48px), 2.6em); margin-inline-start: .4em; background: var(--hd-win-fg-a14); box-shadow: none; }
+/* A narrow glass (#202). The bar's parts do not shrink: the cover, six ems of
+   words, three buttons, the volume and the queue's button are 31 em, and an
+   upright wall has less (800 x 1280 has 24 em of column at the standard text
+   size, 17 em at "larger"), so the title was pushed under the buttons and the
+   last buttons past the card's edge. The card gives up what the room's music
+   sheet still offers (a tap on the track), in this order: the volume, then
+   previous, then the cover, and at the last the words shrink to what is left.
+   Measured on the anchor, which is the column's width, in the card's own em,
+   so a larger text size gives up parts sooner. Pause and next always stay. */
+@container hd-now (max-width: 32em) { .hd-win__now-volume.hd-slider { display: none; } }
+@container hd-now (max-width: 23.5em) { .hd-win__now-btn--previous { display: none; } }
+@container hd-now (max-width: 20.5em) {
+  .hd-win__now-art { display: none; }
+  .hd-win__now-open { overflow: hidden; }
+  .hd-win__now-text { flex: 1 1 auto; min-width: 0; }
+}
 /* What is next, above the bar: the queue's next few songs, to read. */
 .hd-win__now-next { padding-block: .7em .3em; padding-inline: .9em; border-bottom: 1px solid var(--hd-win-fg-a16); }
 .hd-win__now-next-title { display: block; font-weight: 400; font-size: .8em; letter-spacing: .06em; text-transform: uppercase; color: var(--hd-win-fg-a65); }
@@ -82,9 +98,25 @@
 /* Media mode is its own now playing, and a resting face shows none. */
 .hd-win.is-media > .hd-win__now-anchor { display: none; }
 :root.hd-rest-window .hd-win__now-anchor { display: none; }
+/* At rest (#202): the window is its own resting face, and what plays in the
+   room is one quiet line at the foot of the glass, on the far side from the
+   clock, where the tiles have faded. Words only: nothing to press, no line
+   that moves. Not drawn (`is-crowded`, window-nowplaying.js) until the glass
+   has settled, nor where it would stand over the clock or the day's lines. */
+.hd-win > .hd-win__now-rest {
+  position: absolute; inset-block-end: calc(var(--hd-win-h) * .05); inset-inline-end: calc(var(--hd-win-h) * .052);
+  max-width: min(28em, 60%); margin: 0; display: none; align-items: center; gap: .5em;
+  font-size: .9em; color: var(--hd-win-fg-a65); pointer-events: none;
+  text-shadow: 0 1px 2px var(--hd-win-shadow-a55), 0 2px 18px var(--hd-win-shadow-a45);
+}
+:root.hd-rest-window .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__now-rest:not([hidden]) { display: flex; }
+.hd-win__now-rest:not(.is-crowded) { animation: hd-win-fade .8s ease; }
+.hd-win__now-rest.is-crowded { visibility: hidden; }
+.hd-win__now-rest svg { flex: none; width: 1em; height: 1em; opacity: .8; }
+.hd-win__now-rest-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A phone-sized glass scrolls (pocket.css): the card takes its place in the page. */
 .hd-win.is-pocket > .hd-win__now-anchor { height: auto; margin-block: 0; }
 .hd-win.is-pocket .hd-win__now { position: static; width: auto; max-width: none; }
 .hd-win.is-pocket .hd-win__now-volume { display: none; }
-@media (prefers-reduced-motion: reduce) { .hd-win__now { animation: none; } }
-:root[data-tier='low'] .hd-win__now { animation: none; }
+@media (prefers-reduced-motion: reduce) { .hd-win__now, .hd-win__now-rest:not(.is-crowded) { animation: none; } }
+:root[data-tier='low'] :is(.hd-win__now, .hd-win__now-rest:not(.is-crowded)) { animation: none; }

@@ -904,9 +904,14 @@ def test_a_kiosk_that_cannot_be_seen_is_noted_once(provisioned, monkeypatch) -> 
     assert len(noted()) == 1
     assert any(e.get("reason") == "desktop-session:user" and e.get("ok") is False
                for e in noted())
-    # An older agent says nothing: that is not "shown again".
+    # The screen's record says it too, for the admin's verdict (#217).
+    health = client.get("/api/panels/kitchen").json()["health"]
+    assert (health["screen_shown"], health["screen_why_not"]) == (False, "desktop-session:user")
+    # An older agent says nothing: that is not "shown again", and the record
+    # keeps this report's word only.
     report({"fps": 60})
     assert len(noted()) == 1
+    assert client.get("/api/panels/kitchen").json()["health"]["screen_shown"] is None
     report({"screen_shown": True})
     assert len(noted()) == 2
 

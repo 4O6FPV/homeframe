@@ -461,10 +461,29 @@ after a reconnect the backend re-reads the players and the leader's queue.
   - **Paused:** the card stays for ten minutes with Play to press, then lets
     go. At night it leaves as soon as the music pauses, and it is as dim as
     the rest of the glass; a resting screen shows no card.
-  - **Up next:** while the room plays music mode's session, a button on the
-    card lists the queue's next three songs (Escape or the button closes it).
-    A speaker playing anything else has no queue Homeframe can read, and
-    shows no button.
+  - **At rest (#202):** a resting screen shows one quiet line instead of the
+    card, the track and who by, for as long as music plays in its room: at
+    the foot of the glass on a wall or tablet that rests as itself, under the
+    clock on the photo face, and on the ambient face as before. Words only,
+    nothing to press. Nothing when nothing plays or the music is paused, and
+    nothing at night on a screen that rests as itself. On a wall the line is
+    left out where it would stand over the clock or the day's lines.
+  - **Up next:** a button on the card lists the queue's next three songs
+    (Escape or the button closes it). While the room plays music mode's
+    session, the list is the session's. Outside a session (#202), a Music
+    Assistant speaker's own queue is read from Music Assistant
+    (`GET /api/music/up-next?entity=`, `music/upnext.py`): a screen asks when
+    the track changes and when somebody opens a list older than 20 seconds,
+    never on a timer and never while it rests; the server keeps one answer
+    per queue for 20 seconds, shares one read between the screens that ask
+    together, and drops the answer when Music Assistant says the queue
+    changed. Home Assistant is not asked. A speaker that is not Music
+    Assistant's has no queue Homeframe can read, and shows no button.
+  - **A switch per screen (#202):** a screen's page in the admin has "Show
+    Now Playing on this screen", on by default. Off, that screen shows no
+    card, no line at rest and no new-track chip; the music is untouched, and
+    the screen hears the change at once. A phone's mini player and a tablet's
+    media mode are not part of it.
   - **Permissions:** a screen with less than full control of the music
     ([PERMISSIONS.md](PERMISSIONS.md), queue only or no music) sees what plays
     and what is next, with no transport and no volume, as a TV does.

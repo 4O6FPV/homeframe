@@ -50,6 +50,7 @@ import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
 import { IgnoreTouch } from './IgnoreTouch';
+import { NowPlayingRow } from './NowPlayingRow';
 import { WallWatch } from './WallWatch';
 import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
@@ -641,6 +642,8 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
         </div>
 
         <StayOpenRow panel={panel} onSave={onSave} />
+        {/* Now Playing (#202): a wall's or a tablet's card; a phone has its mini player, a Frame no board. */}
+        {personal || panel.frame ? null : <NowPlayingRow panel={panel} onSave={onSave} />}
         {panel.use === 'personal' ? null : <PhotosFromRow panel={panel} rooms={rooms} onSave={onSave} />}
       </div>
 

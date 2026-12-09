@@ -133,12 +133,34 @@ const DAY_MS = 86_400_000;
  * it has.
  */
 function ruleRings(panelId, alarms, now) {
-  const zone = alarms.zone || undefined;
+  const { wall, instant } = zoneClock(alarms.zone);
+  const covered = coveredUntil(alarms);
+  // The zone's dates half an hour ago and now: all a ring still sounding can be on.
+  const dates = new Set([now - LOCAL_RING_WINDOW_MS, now].map((t) => Math.floor(wall(t) / DAY_MS)));
+  const out = [];
+  for (const alarm of alarms.alarms) {
+    const minutes = ruleMinutes(alarm, panelId);
+    if (minutes === null) continue;
+    const first = alarms.upcoming.find((entry) => entry.alarm_id === alarm.id);
+    const from = first ? Number(first.at) : covered;
+    for (const day of dates) {
+      if (!alarm.days.includes((new Date(day * DAY_MS).getUTCDay() + 6) % 7)) continue;
+      const real = instant(day * DAY_MS + minutes * 60_000);
+      if (real <= from) continue;
+      out.push({ alarm_id: alarm.id, at: real, panels: alarm.panels, sound: soundAt(alarm, real) });
+    }
+  }
+  return out;
+}
+
+/** The house's wall clock (`zone`; this screen's own when none is said, or one it does not know). */
+function zoneClock(zone) {
+  const options = { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' };
   let parts;
   try {
-    parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    parts = new Intl.DateTimeFormat('en-US', { timeZone: zone || undefined, ...options });
   } catch {
-    parts = new Intl.DateTimeFormat('en-US', { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    parts = new Intl.DateTimeFormat('en-US', options);
   }
   // The zone's wall clock at an instant, as if it were UTC.
   const wall = (t) => {
@@ -146,30 +168,72 @@ function ruleRings(panelId, alarms, now) {
     for (const { type, value } of parts.formatToParts(t)) p[type] = Number(value);
     return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
   };
-  const stamp = Number(alarms.now) || 0;
-  const covered = stamp + (alarms.covered_ms || COVERED_MS);
-  // The zone's dates half an hour ago and now: all a ring still sounding can be on.
-  const dates = new Set([now - LOCAL_RING_WINDOW_MS, now].map((t) => Math.floor(wall(t) / DAY_MS)));
-  const out = [];
+  const off = (t) => wall(t) - (t - (t % 60_000));
+  // The instant whose zone clock reads `local`; in a spring-forward gap, the one past the jump.
+  const instant = (local) => {
+    const guess = local - off(local);
+    const again = local - off(guess);
+    return wall(again) === local ? again : guess;
+  };
+  return { wall, instant };
+}
+
+/** Until when `upcoming` is the server's whole word on an alarm it named no ring for. */
+function coveredUntil(alarms) {
+  return (Number(alarms.now) || 0) + (alarms.covered_ms || COVERED_MS);
+}
+
+/** A repeating alarm's time as minutes past midnight, when it is on and rings on `panelId`; else null. */
+function ruleMinutes(alarm, panelId) {
+  const [hh, mm] = String(alarm.time).split(':').map(Number);
+  if (!alarm.enabled || !alarm.days?.length || !ringsOn(alarm, panelId) || !(hh >= 0 && mm >= 0)) return null;
+  return hh * 60 + mm;
+}
+
+/** The sound of the ring at `at`: an alarm with several takes them a day each. */
+function soundAt(alarm, at) {
+  const sounds = alarm.sounds ?? [];
+  return sounds.length ? sounds[Math.floor(at / DAY_MS) % sounds.length] : alarm.sound;
+}
+
+/**
+ * The next ring on this panel after now, for the line that names it (the
+ * bedside's "Alarm 6:30 AM"): `{ alarm_id, at }`, or null. While the server
+ * is heard this is `upcoming`'s first, as before. Once the ring it named has
+ * passed with no newer word, or `covered_ms` has run out on an alarm it named
+ * none for, a repeating alarm's next ring is worked out from its rule, as the
+ * ring itself is (`ruleRings`, #187): the line used to keep naming a morning
+ * that had gone, then nothing, on a screen that went on ringing (#217).
+ */
+export function nextRing(panelId, alarms = state, nowMs = Date.now()) {
+  if (!panelId) return nextUpcoming(panelId, alarms);
+  const now = nowMs + skew;
+  const named = alarms.upcoming.filter((entry) => ringsOn(entry, panelId));
+  const found = named.filter((entry) => Number(entry.at) > now).map((entry) => ({ alarm_id: entry.alarm_id, at: Number(entry.at) }));
+  const covered = coveredUntil(alarms);
+  let clock = null;
   for (const alarm of alarms.alarms) {
-    const [hh, mm] = String(alarm.time).split(':').map(Number);
-    if (!alarm.enabled || !alarm.days?.length || !ringsOn(alarm, panelId) || !(hh >= 0 && mm >= 0)) continue;
+    const minutes = ruleMinutes(alarm, panelId);
+    if (minutes === null) continue;
     const first = alarms.upcoming.find((entry) => entry.alarm_id === alarm.id);
-    const from = first ? Number(first.at) : covered;
-    for (const day of dates) {
+    // Named and still to come: the server's word. Not named: its word until `covered`.
+    if (first ? Number(first.at) > now : now <= covered) continue;
+    clock ??= zoneClock(alarms.zone);
+    const today = Math.floor(clock.wall(now) / DAY_MS);
+    for (let day = today; day <= today + 7; day += 1) {
       if (!alarm.days.includes((new Date(day * DAY_MS).getUTCDay() + 6) % 7)) continue;
-      const local = day * DAY_MS + (hh * 60 + mm) * 60_000;
-      // The instant whose zone clock reads `local`; in a spring-forward gap, the one past the jump.
-      const off = (t) => wall(t) - (t - (t % 60_000));
-      const guess = local - off(local);
-      const again = local - off(guess);
-      const real = wall(again) === local ? again : guess;
-      if (real <= from) continue;
-      const sounds = alarm.sounds ?? [];
-      out.push({ alarm_id: alarm.id, at: real, panels: alarm.panels, sound: sounds.length ? sounds[Math.floor(real / DAY_MS) % sounds.length] : alarm.sound });
+      const at = clock.instant(day * DAY_MS + minutes * 60_000);
+      if (at <= now) continue;
+      found.push({ alarm_id: alarm.id, at });
+      break;
     }
   }
-  return out;
+  if (!found.length) {
+    // Nothing to come that this screen can work out: a one-off whose time has
+    // passed unanswered stays named, as it always was.
+    return named.length ? nextUpcoming(panelId, alarms) : null;
+  }
+  return found.sort((a, b) => a.at - b.at)[0];
 }
 
 /**

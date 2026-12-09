@@ -209,6 +209,21 @@ async def players(
         raise _fail(exc) from exc
 
 
+@router.get("/up-next")
+async def up_next(
+    entity: str = Query(pattern=r"^media_player\.[a-z0-9_]+$", max_length=200),
+    limit: int = Query(default=3, ge=1, le=10),
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+) -> dict:
+    """The next few songs on a Music Assistant speaker's queue, for the Now
+    Playing card outside a music mode session (#202, music/upnext.py). Never
+    an error: a speaker with no queue to read answers `available: false`."""
+    from homeframe.music.upnext import up_next_of
+
+    return await up_next_of(ctx).read(entity, limit)
+
+
 @router.post("/play")
 async def play(
     payload: PlayRequest,

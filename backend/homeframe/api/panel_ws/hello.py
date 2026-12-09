@@ -179,6 +179,12 @@ class HelloMixin:
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
         return bool(getattr(panel, "ignore_touch", False))
 
+    def _now_playing(self) -> bool:
+        """Whether this screen shows Now Playing (#202): on unless its own
+        switch is off."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        return getattr(panel, "now_playing", True) is not False
+
     def _home_after_s(self) -> int | None:
         """Seconds without a touch before this screen goes back to its home
         board (runtime/home-return.js). None where the screen is a person's
@@ -311,6 +317,8 @@ class HelloMixin:
                 "home_stay_open": self._home_stay_open(),
                 # The screen takes no touch (#222, runtime/ignore-touch.js).
                 "ignore_touch": self._ignore_touch(),
+                # Now Playing on this screen (#202, core/now-playing-pref.js).
+                "now_playing": self._now_playing(),
                 # Watch on this screen (#234, runtime/wall-watch.js): null is no.
                 "watch": self._watch(),
                 "page_id": self._page_id,

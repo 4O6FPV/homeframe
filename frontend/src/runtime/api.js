@@ -398,6 +398,8 @@ export function createApi() {
     musicLibrary: ({ limit = 24 } = {}) => getJson('/api/music/library', { limit }, 30_000),
 
     musicPlayers: () => getJson('/api/music/players'),
+    /** The next few songs on a Music Assistant speaker's own queue (#202): never an error. */
+    musicUpNext: (entity, limit = 3) => getJson('/api/music/up-next', { entity, limit }, 10_000),
 
     /* Recipes, read from Mealie's API rather than its web UI.
      *

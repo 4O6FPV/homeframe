@@ -789,6 +789,8 @@ export interface PanelInfo {
   home_after_s?: number;
   /** The screen takes no touch (#222): the page and the Pi's agent both drop it. */
   ignore_touch?: boolean;
+  /** Now Playing on this screen (#202): the card and the resting line; on unless turned off. */
+  now_playing?: boolean;
   /** Video on this screen itself (#234): off by default; `youtube` is its own switch; `volume` 0 to 100. */
   wall_watch?: { enabled: boolean; youtube: boolean; volume: number };
   /** Whether its hardware may play video itself (the top tier), and when not, why (a reason code). */
@@ -967,6 +969,14 @@ export interface PanelInfo {
     touch_blocked?: TouchBlock[] | null;
     /** The kernel's name for the device kept away. */
     touch_blocked_device?: string | null;
+    /**
+     * Whether the kiosk's picture reaches the display, as the Pi's agent finds
+     * it (#189): `false` with `screen_why_not` ("desktop-session:user",
+     * "seatd-not-running") when it does not; `null` when it has not said. The
+     * house status says it in words.
+     */
+    screen_shown?: boolean | null;
+    screen_why_not?: string | null;
   };
   /**
    * The screen's browser clock minus the server's, in seconds (positive: the
@@ -1010,6 +1020,12 @@ export interface ScreenWaiting extends PairWaiting {
   waiting_s: number;
   /** Whether its kiosk is showing the code yet; null when it has not said. */
   shown: boolean | null;
+  /**
+   * A Pi whose browser has the code while its screen cannot show it: the
+   * agent's short reason ("desktop-session:user", "seatd-not-running",
+   * "desktop-at-boot"). Absent when there is none.
+   */
+  why_not?: string;
   /** "ACD-3FG", as the device shows it; never for a Pi. */
   code?: string;
 }

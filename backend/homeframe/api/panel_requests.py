@@ -106,6 +106,8 @@ class UpdatePanelRequest(BaseModel):
     ignore_touch: bool | None = None
     # Video on this screen itself (#234, models/panel.py `WallWatch`).
     wall_watch: WallWatch | None = None
+    # Now Playing on this screen (#202, models/panel.py): false turns it off.
+    now_playing: bool | None = None
     # What stays open through it (models/stay_open.py); null follows the house.
     home_stay_open: list[StayOpen] | None = Field(default=None, max_length=10)
     # Battery care: the tablet's own charge limit (`builtin`), a smart plug

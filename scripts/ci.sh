@@ -19,7 +19,8 @@
 #                                 full run; never a green record for the deploy gate
 #   scripts/ci.sh --lint          the cheap checks HERE, in seconds, no runner and no lane:
 #                                 check-private, US spelling, set-owner's list, the changelog
-#                                 fragments, ruff, eslint, tsc, secrets, actionlint, the tools'
+#                                 fragments, ruff, eslint, tsc, secrets, actionlint, shellcheck,
+#                                 the add-on linter, the tools'
 #                                 unit tests and the translation coverage, as the plan names them
 #                                 for this branch's changes. The same step functions a run uses.
 #                                 Run it before every ci.sh; no record
@@ -155,7 +156,7 @@ while [ $# -gt 0 ]; do
       if [ $# -gt 1 ] && [ "${2#-}" = "$2" ]; then shift; ref="$1"; fi
       cd "$(dirname "$0")/.."
       exec python3 scripts/ci_reuse.py check-publish --state "${HOMEFRAME_CI_STATE:-$HOME/.local/state/homeframe-ci}" --ref "$ref" ;;
-    -h|--help) sed -n '2,103p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,104p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "ci.sh: unknown argument $1" >&2; exit 2 ;;
   esac
   shift
@@ -164,7 +165,8 @@ done
 # A red ruff must not wait an hour for the crawls (a release did, 2026-12-05:
 # red in 2 s, said after an hour). That protection stays, as a gate between the
 # cheap checks and everything else: check-private, us-spelling, owner-files,
-# changelog, ruff, npm-deps, eslint, tsc, secrets, actionlint and the tools'
+# changelog, ruff, npm-deps, eslint, tsc, secrets, actionlint, shellcheck,
+# addon-lint and the tools'
 # tests all run (so one run names every cheap failure), and when one is red the
 # run stops there, in minutes. They are deterministic, fixed in a minute, and
 # the fix often edits the very files the suites and crawls read; secrets and
@@ -541,7 +543,7 @@ else
   if [ "$PREFLIGHT" -eq 1 ]; then
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
     KEYED_REUSED=()
-    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""; CI_HASSFEST=""
     [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
     CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
@@ -558,7 +560,7 @@ else
     echo "ci.sh: --lint: the cheap checks only, on this host (no runner, no record; then scripts/ci.sh --fast)"
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
-    CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none
+    CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_HASSFEST=""
   fi
   # --crawl-only: nothing but the named crawl jobs, on the set a run would crawl
   # (fast; CI_UIQA_SET=full for a job only the full set has).
@@ -570,17 +572,20 @@ else
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_FE_LINT_MODE=none; CI_FE_TSC=""
     CI_RUFF_MODE=none; CI_ACTIONLINT=""; CI_IMAGE_MODE=none; CI_TRANSLATION_COVERAGE=""; CI_TOOLS_SUITES=()
+    CI_SHELLCHECK=""; CI_ADDON_LINT=""; CI_HASSFEST=""
   fi
 
   # The plan as a file of assignments: what a runner sources (--exec), and what
   # `--steps-of` lists the steps of.
   CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
   CI_REUSED_STEPS=" "; CI_UNNEEDED_STEPS=" "; CI_UIQA_FIRST=""
+  CI_SHELLCHECK="${CI_SHELLCHECK:-}"; CI_ADDON_LINT="${CI_ADDON_LINT:-}"; CI_HASSFEST="${CI_HASSFEST:-}"
   plan_vars() {
     printf '%s\n' "$PLAN_SH"
     declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE ON_RED RED CI_DEB13 PREFLIGHT FULL \
       CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
       CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE CI_FE_LINT_MODE CI_FE_TSC CI_RUFF_MODE CI_ACTIONLINT CI_IMAGE_MODE \
+      CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST \
       CI_REUSED_STEPS CI_UNNEEDED_STEPS CI_UIQA_FIRST CRAWL_ONLY CRAWL_REPEAT CRAWL_LOAD
   }
   RED=0
@@ -656,6 +661,7 @@ else
      && [ -z "${CI_TRANSLATION_COVERAGE:-}" ] \
      && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
      && [ -z "${CI_ACTIONLINT:-}" ] && [ "${#CI_TOOLS_SUITES[@]}" -eq 0 ] \
+     && [ -z "${CI_SHELLCHECK:-}" ] && [ -z "${CI_ADDON_LINT:-}" ] && [ -z "${CI_HASSFEST:-}" ] \
      && [ "$CI_TV_MODE" = none ] && [ "$CI_TABLET_MODE" = none ]; then
     NO_WORK=1
     echo "  nothing to run on a runner: the always-run checks only"
@@ -957,7 +963,7 @@ step() {
   if [ "$STOP" -eq 1 ]; then
     printf 'STEP %-14s skipped (%s)\n' "$name" "$STOP_WHY"
     json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"$STOP_WHY\"}"
-  elif [ "$NPM_RED" -eq 1 ] && case " eslint tsc vitest vitest-clock uiqa-crawl admin-crawl demo-site android-tablet " in *" $name "*) true ;; *) false ;; esac; then
+  elif [ "$NPM_RED" -eq 1 ] && case "$name" in eslint | tsc | vitest | vitest-clock | uiqa-crawl | admin-crawl | demo-site | android-tablet) true ;; *) false ;; esac; then
     printf 'STEP %-14s skipped (npm-deps is red: no node_modules to run it with)\n' "$name"
     json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"npm-deps is red: no node_modules to run it with\"}"
   elif case "${CI_REUSED_STEPS:- }" in *" $name "*) true ;; *) false ;; esac; then
@@ -1354,6 +1360,92 @@ actionlint_run() {
   "${DOCKER_RUN[@]}" -v "$ROOT:/repo:ro" -w /repo "${image:-rhysd/actionlint:1.7.7}" -no-color "${files[@]}"
 }
 
+# An image a step runs, on this host: used as it is when it is here (so the step
+# works with no network), pulled once when it is not, and red with the reason
+# when neither works. Never a silent pass: five publishes went out red on
+# GitHub (2026-12-09) because no local step ran shellcheck at all.
+ci_image() {
+  local image="$1"
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "ci.sh: docker is not installed on $(hostname): $image cannot run, so this is NOT checked"
+    return 1
+  fi
+  docker image inspect "$image" >/dev/null 2>&1 && return 0
+  echo "ci.sh: $image is not on $(hostname) yet: pulling it"
+  docker pull -q "$image" >/dev/null && return 0
+  echo "ci.sh: $image is not on $(hostname) and could not be pulled (no network, or no Docker daemon): NOT checked."
+  echo "ci.sh: with a network, run: docker pull $image"
+  return 1
+}
+
+# The shell scripts, as ci.yml's `shell` job checks them: `bash -n`, then
+# `shellcheck -S warning`, over the same globs (tools/ci/tests keeps the two
+# lists the same). (No comment line here may begin with the tool's name: it
+# reads such a line as a directive to itself, and said so on its first run.) GitHub's job runs the shellcheck its hosted runner
+# ships (ubuntu-latest: 0.11.0, printed by the job's `shellcheck --version`);
+# no host here has one, so this is that release's image. THE PIN: when the
+# job's log prints another version, change this tag to it (docs/CI.md). Not
+# `:stable`: it is newer and reports SC2337, which GitHub's does not.
+SHELLCHECK_IMAGE="koalaman/shellcheck:v0.11.0"
+shellcheck_run() {
+  local f rc=0 files=()
+  for f in agent/*.sh deploy/*.sh tv-app/scripts/*.sh scripts/*.sh; do
+    [ -f "$f" ] && files+=("$f")
+  done
+  if [ "${#files[@]}" -eq 0 ]; then echo "ci.sh: no shell script found to check (run from the repository root)"; return 1; fi
+  for f in "${files[@]}"; do
+    bash -n "$f" || { echo "bash -n $f: syntax error"; rc=1; }
+  done
+  ci_image "$SHELLCHECK_IMAGE" || return 1
+  "${DOCKER_RUN[@]}" --network none -v "$ROOT:/repo:ro" -w /repo "$SHELLCHECK_IMAGE" --color=never -S warning "${files[@]}" || rc=1
+  echo "bash -n and shellcheck -S warning (${SHELLCHECK_IMAGE##*:}) over ${#files[@]} script(s): $([ "$rc" -eq 0 ] && echo clean || echo RED)"
+  return "$rc"
+}
+
+# The Home Assistant add-on's config (addon/config.yaml) against the
+# Supervisor's schema, with the linter ci.yml's `addon-lint` job uses. That
+# action has no published image: GitHub builds it from the action's own
+# Dockerfile at the pinned commit, and so does this, once per commit (the
+# commit is read from ci.yml, so the two never part). The first use on a host
+# needs a network; after that the built image is used.
+addon_lint() {
+  local ref tag
+  ref="$(grep -o 'frenck/action-addon-linter@[0-9a-f]\{40\}' "$ROOT/.github/workflows/ci.yml" | head -n 1)"
+  ref="${ref#*@}"
+  if [ -z "$ref" ]; then echo "ci.sh: ci.yml names no frenck/action-addon-linter@<commit>: NOT checked"; return 1; fi
+  tag="homeframe-ci/addon-linter:${ref:0:12}"
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "ci.sh: docker is not installed on $(hostname): the add-on linter cannot run, so this is NOT checked"
+    return 1
+  fi
+  if ! docker image inspect "$tag" >/dev/null 2>&1; then
+    echo "ci.sh: building the add-on linter at $ref (first use on $(hostname))"
+    if ! docker build -q -t "$tag" "https://github.com/frenck/action-addon-linter.git#$ref:src" >/dev/null; then
+      echo "ci.sh: the add-on linter ($tag) is not on $(hostname) and could not be built (no network, or no Docker daemon): NOT checked."
+      return 1
+    fi
+  fi
+  "${DOCKER_RUN[@]}" --network none -e INPUT_PATH=./addon -e INPUT_COMMUNITY=false \
+    -v "$ROOT:/github/workspace:ro" -w /github/workspace "$tag" || return 1
+  echo "add-on linter (${ref:0:12}) on addon/: clean"
+}
+
+# Home Assistant's validator on custom_components/homeframe, as ci.yml's
+# `hassfest` job runs it (home-assistant/actions/hassfest: this image, the
+# newest, over the checkout). GitHub pulls the image at every run; here it is
+# refreshed when the registry answers and used as it is when not, with its
+# build date printed: an older copy can pass what GitHub's newer one refuses.
+HASSFEST_IMAGE="ghcr.io/home-assistant/hassfest:latest"
+hassfest_run() {
+  if docker image inspect "$HASSFEST_IMAGE" >/dev/null 2>&1; then
+    timeout "${CI_HASSFEST_PULL_S:-120}" docker pull -q "$HASSFEST_IMAGE" >/dev/null 2>&1 \
+      || echo "ci.sh: could not refresh $HASSFEST_IMAGE: using the copy on $(hostname)"
+  fi
+  ci_image "$HASSFEST_IMAGE" || return 1
+  echo "hassfest image built $(docker image inspect --format '{{.Created}}' "$HASSFEST_IMAGE" | cut -c1-10)"
+  "${DOCKER_RUN[@]}" --network none -v "$ROOT:/github/workspace:ro" "$HASSFEST_IMAGE"
+}
+
 # The admin crawl serves from the backend venv: make sure it is this lockfile's
 # even when no backend test ran (a fresh runner lane).
 admin_crawl() {
@@ -1491,6 +1583,9 @@ run_steps() {
   # to a minute, so before the suites and long before a crawl (a red `tools`
   # came after 30 minutes of crawls before).
   [ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run
+  # GitHub's `shell` and `addon-lint` jobs (docs/CI.md, "On GitHub"): 12 s and 1 s.
+  [ -n "${CI_SHELLCHECK:-}" ] && step shellcheck shellcheck_run
+  [ -n "${CI_ADDON_LINT:-}" ] && step addon-lint addon_lint
   if [ "${LINT:-0}" -eq 1 ]; then
     # --lint: every tools suite but ci's own (lanes and locks run for real:
     # 334 s on the house server, measured 2026-12-09; the others take 0.2-8 s).
@@ -1583,6 +1678,7 @@ run_steps() {
   [ "${CI_OUTAGE:-}" = 1 ] && step outage env CI_CPU_SHARES="$CPU_SHARES" scripts/uiqa-outage.sh "$LOGDIR/outage"
   [ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
+  [ -n "${CI_HASSFEST:-}" ] && step hassfest hassfest_run
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
   # The device images' build files (image/, and the workflows image/tests reads):
   # their checks, no build. In the backend's venv (it has pytest).

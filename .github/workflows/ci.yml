@@ -366,6 +366,9 @@ jobs:
           done
       - name: shellcheck
         # Warnings and errors fail; style notes (SC2012 and the like) do not.
+        # scripts/ci.sh runs the same over the same files (its step `shellcheck`),
+        # with the image of the version printed here: when this runner's version
+        # changes, SHELLCHECK_IMAGE in scripts/ci.sh follows (docs/CI.md).
         run: |
           shellcheck --version
           shellcheck -S warning agent/*.sh deploy/*.sh tv-app/scripts/*.sh scripts/*.sh

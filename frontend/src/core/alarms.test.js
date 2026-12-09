@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  getAlarms, localRings, localTime, nextUpcoming, onAlarms, rawNextOccurrence, resetAlarms, ringingOn, serverNow, setAlarms,
+  getAlarms, localRings, localTime, nextRing, nextUpcoming, onAlarms, rawNextOccurrence, resetAlarms, ringingOn, serverNow, setAlarms,
 } from './alarms.js';
 
 const body = (revision, now, extra = {}) => ({ type: 'alarms', revision, now, alarms: [], upcoming: [], ringing: [], ...extra });
@@ -133,5 +133,43 @@ describe('ringing from the rules with the server away for days (#187)', () => {
     stamped([daily]);
     const resumed = new Map([['daily', at(3, 6, 40)]]);
     expect(localRings('bedside', getAlarms(), at(4, 6, 30, 30_000), resumed)).toHaveLength(1);
+  });
+
+  describe('the next ring to name (#217)', () => {
+    const next = (nowMs) => nextRing('bedside', getAlarms(), nowMs);
+
+    it('is the server\'s while the ring it named is still to come', () => {
+      stamped([daily]);
+      expect(next(T + 60_000)).toEqual({ alarm_id: 'daily', at: T + 90 * 60_000 });
+    });
+
+    it('is worked out from the rule once the ring the server named has passed', () => {
+      stamped([daily]);
+      expect(next(at(0, 6, 31))).toEqual({ alarm_id: 'daily', at: at(1, 6, 30) });
+      expect(next(at(4, 9, 0))).toEqual({ alarm_id: 'daily', at: at(5, 6, 30) });
+    });
+
+    it('keeps to the alarm\'s days and the house\'s zone', () => {
+      stamped([work]);
+      // Friday 6 November after its ring: Monday's is next.
+      expect(next(at(4, 7, 0)).at).toBe(at(7, 6, 30));
+      stamped([work], { zone: 'America/Los_Angeles', revision: 2 });
+      expect(next(at(4, 15, 0)).at).toBe(at(7, 14, 30));
+    });
+
+    it('takes the server\'s word within its reach for an alarm it did not name', () => {
+      stamped([daily], { upcoming: [] });
+      expect(next(at(1, 6, 0))).toBeNull();
+      expect(next(at(3, 6, 0))).toEqual({ alarm_id: 'daily', at: at(3, 6, 30) });
+    });
+
+    it('names the earliest of several, and leaves a one-off, an alarm that is off and another panel\'s', () => {
+      stamped([daily, { ...work, id: 'late', time: '09:00' }, { ...daily, id: 'off', time: '01:00', enabled: false },
+        { ...daily, id: 'hall', time: '02:00', panels: ['hall'] }]);
+      expect(next(at(4, 7, 0))).toEqual({ alarm_id: 'late', at: at(4, 9, 0) });
+      // A one-off whose time has passed unanswered stays named, as before.
+      stamped([gym], { revision: 3 });
+      expect(next(at(4, 7, 0))).toEqual(nextUpcoming('bedside'));
+    });
   });
 });

@@ -165,6 +165,8 @@ class House:
             "HADASH_HELPER_VOICE_ROOT": str(self.root / "opt" / "hadash-voice"),
             "HADASH_HELPER_USER_UNITS": str(self.root / "etc" / "systemd" / "user"),
             "HADASH_HELPER_SYS_USB": str(self.root / "no-usb"),
+            # ...nor its /usr/local/sbin (`sudo hadash-doctor`).
+            "HADASH_HELPER_SBIN": str(self.root / "no-sbin"),
             **extra,
         }
 
@@ -1092,6 +1094,73 @@ def test_the_time_zone_units_arrive_with_the_next_look_for_os_updates(house: Hou
     (house.root / "systemctl.log").write_text("")
     house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
     assert "hadash-timezone" not in (house.root / "systemctl.log").read_text()
+
+
+def _doctor_house(house: House, mode: int = 0o755) -> Path:
+    """A screen updated over the air: its bundle has `hadash-doctor`, its
+    /usr/local/sbin does not."""
+    _updated_by_an_older_helper(house)
+    kiosk = house.prefix / "slots" / "b" / "bundle" / "kiosk"
+    kiosk.mkdir()
+    (kiosk / "hadash-doctor").write_bytes((AGENT_DIR / "kiosk" / "hadash-doctor").read_bytes())
+    sbin = house.root / "usr" / "local" / "sbin"
+    sbin.mkdir(parents=True)
+    sbin.chmod(mode)
+    return sbin
+
+
+def test_a_screen_updated_over_the_air_gets_hadash_doctor(house: House) -> None:
+    """#196/#217: the installer puts `sudo hadash-doctor` in place, so a Pi
+    that only ever updated over the air was told to run a command it did not
+    have. The 15-minute job adds it, from the running version's bundle."""
+    sbin = _doctor_house(house)
+    done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_SBIN=str(sbin))
+    assert done.returncode == 0, done.stderr
+    doctor = sbin / "hadash-doctor"
+    assert doctor.read_bytes() == (AGENT_DIR / "kiosk" / "hadash-doctor").read_bytes()
+    assert (doctor.stat().st_mode & 0o777) == 0o755
+    # The units still arrive with it.
+    assert (house.units / "hadash-timezone.service").is_file()
+
+
+def test_a_hadash_doctor_that_is_there_is_left_alone(house: House) -> None:
+    sbin = _doctor_house(house)
+    (sbin / "hadash-doctor").write_text("the installer's\n")
+    house.helper("os-update", HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_SBIN=str(sbin))
+    assert (sbin / "hadash-doctor").read_text() == "the installer's\n"
+    # A symlink planted at the name is not written through either.
+    (sbin / "hadash-doctor").unlink()
+    target = house.root / "elsewhere"
+    (sbin / "hadash-doctor").symlink_to(target)
+    house.helper("os-update", HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_SBIN=str(sbin))
+    assert not target.exists()
+
+
+@pytest.mark.parametrize("mode", [0o775, 0o555])
+def test_hadash_doctor_is_not_written_where_root_is_not_alone_or_may_not_write(
+    house: House, mode: int
+) -> None:
+    """A directory others can write is not root's alone; one that cannot be
+    written (the update's own units see /usr read-only) is left for the
+    15-minute job. Either way the units are still added, and nothing fails."""
+    if mode == 0o555 and os.geteuid() == 0:
+        pytest.skip("root writes into a read-only directory")
+    sbin = _doctor_house(house, mode)
+    try:
+        done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_SBIN=str(sbin))
+    finally:
+        sbin.chmod(0o755)
+    assert done.returncode == 0, done.stderr
+    assert not (sbin / "hadash-doctor").exists()
+    assert (house.units / "hadash-timezone.service").is_file()
+
+
+def test_the_bundle_carries_hadash_doctor() -> None:
+    """What `_add_missing_doctor` copies is in every bundle (the whole agent
+    directory), and is the wrapper install.sh puts in /usr/local/sbin."""
+    assert (AGENT_DIR / "kiosk" / "hadash-doctor").is_file()
+    assert 'install -m 0755 "$SOURCE_DIR/kiosk/hadash-doctor" /usr/local/sbin/hadash-doctor' in (
+        AGENT_DIR / "install.sh").read_text()
 
 
 def test_units_are_not_added_beside_an_update(house: House) -> None:

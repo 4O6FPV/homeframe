@@ -46,6 +46,8 @@ import { formatTime } from '../core/format.js';
 import { motionProfile, settleRepaint } from '../core/motion.js';
 import { formatLocale } from '../core/i18n.js';
 import { photoLine } from '../core/photo-caption.js';
+import { onNowPlayingShown } from '../core/now-playing-pref.js';
+import { restPlaying } from './rest-playing.js';
 
 /** A crop point as the server writes it: two percentages. */
 const FOCUS = /^\d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/;
@@ -73,9 +75,12 @@ export class PhotoFrame {
   /**
    * @param {object} options
    * @param {{ getPhotoManifest: () => Promise<Array|null> }} options.api
+   * @param {() => object} [options.getStates] the screen's states, for the
+   *   line that says what is playing (#202); without it there is no line
    */
-  constructor({ api = null, doc = globalThis.document } = {}) {
+  constructor({ api = null, getStates = null, doc = globalThis.document } = {}) {
     this._api = api;
+    this._getStates = getStates;
     this._doc = doc;
     this._photos = [];
     this._index = -1;
@@ -116,7 +121,10 @@ export class PhotoFrame {
     // One of today's memories, and when and where the photo was taken when
     // the screensaver asks for captions (#122). Empty takes no room.
     const caption = el('div', { class: 'hd-photoframe__caption' });
-    const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date, caption] });
+    // What is playing, said once and quietly under the clock (#202), as the
+    // ambient face says it. It drifts with the clock, so it cannot etch.
+    const playing = el('div', { class: 'hd-photoframe__playing' });
+    const clock = el('div', { class: 'hd-photoframe__clock', children: [time, date, caption, playing] });
     /* A gradient under the corner furniture, not over the whole photograph.
      *
      * The clock carries a text shadow, which is enough over a busy image and
@@ -132,13 +140,15 @@ export class PhotoFrame {
       class: 'hd-photoframe',
       children: [...buffers, clip, scrim, clock, alerts],
     });
-    this._refs = { buffers, clip, time, date, caption, clock, scrim, alerts };
+    this._refs = { buffers, clip, time, date, caption, playing, clock, scrim, alerts };
 
     this._paintClock();
     this._paintAlerts();
     // Repainted when the server's alert set changes rather than on the tick: a
     // door unlocking at 3am belongs on the glass now, not in fifty seconds.
     this._offAlerts = onAlerts(() => this._paintAlerts());
+    // The screen's Now Playing switched in the admin (#202): the line goes or comes now.
+    this._offShown = onNowPlayingShown(() => this._paintPlaying());
     // "Next photo" from the server (an assistant, Home Assistant): the same
     // `frame` directive a Frame gets (core/frame-bus.js), heard while resting.
     this._offDirectives = onFrameDirective((directive) => {
@@ -171,6 +181,8 @@ export class PhotoFrame {
     this._offAlerts = null;
     this._offDirectives?.();
     this._offDirectives = null;
+    this._offShown?.();
+    this._offShown = null;
     for (const timer of this._timers) {
       if (typeof timer?.stop === 'function') timer.stop();
       else clearInterval(timer);
@@ -397,8 +409,21 @@ export class PhotoFrame {
       this._refs.date,
       now.toLocaleDateString(formatLocale(), { weekday: 'long', month: 'long', day: 'numeric' }),
     );
+    this._paintPlaying();
     // Over a turning photo the swapchain never rests: the minute into every buffer.
     settleRepaint(this._refs.clock);
+  }
+
+  /**
+   * What is playing, on the minute with the clock (#202): the resting faces'
+   * shared line (./rest-playing.js). Not where the now-playing bar rides this
+   * face (a board with the dock, chrome/dock.css): that already says it.
+   */
+  _paintPlaying() {
+    if (!this._refs) return;
+    const docked = this._doc?.querySelector?.('.hd-dock:not([hidden])');
+    const said = this._getStates && !docked ? restPlaying(this._getStates()) : null;
+    setText(this._refs.playing, said?.text ?? '');
   }
 
   _place() {

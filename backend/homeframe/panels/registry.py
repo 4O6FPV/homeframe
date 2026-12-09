@@ -480,6 +480,10 @@ def update(
             and updated.performance_tier != panel.performance_tier
             and updated.wall_watch.enabled):
         ctx.wall_watch.settings_changed(updated)
+    # Now Playing on this screen (#202): the page hears it now
+    # (frontend core/now-playing-pref.js) and shows or drops its card.
+    if "now_playing" in patch and updated.now_playing != panel.now_playing:
+        ctx.directives.send(panel_id, {"type": "now_playing", "on": updated.now_playing})
     if "photos_from" in patch or "room_id" in patch:
         # Its photos are somebody else's now (#122): a Frame fetches them again.
         ctx.directives.send(panel_id, {"type": "frame", "action": "photos"})

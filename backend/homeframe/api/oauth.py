@@ -219,7 +219,9 @@ async def register(
     try:
         made = ctx.oauth.clients.register(oauth.clean_name(body.get("client_name")), uris)
     except oauth.ClientError as exc:
-        return _problem("invalid_redirect_uri", str(exc))
+        # The reason stays in the log: an answer never carries an exception's words.
+        log.info("oauth_register_refused", why=str(exc))
+        return _problem("invalid_redirect_uri", "The redirect addresses were not accepted.")
     return JSONResponse(
         {
             "client_id": made.client_id,

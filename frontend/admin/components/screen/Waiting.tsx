@@ -17,7 +17,8 @@ import { useEffect, useState } from 'react';
 
 import { api, type ScreenWaiting } from '../../api';
 import { Section } from '../Shell';
-import { Button, Table } from '../ui/ad';
+import { t } from '../../../src/core/i18n.js';
+import { Button, StatusWord, Table } from '../ui/ad';
 
 /** Often enough that a device showing its code is offered within a second or two. */
 export const POLL_MS = 2000;
@@ -48,6 +49,20 @@ export function waitingLine(entry: ScreenWaiting): string {
   return 'Showing a code on its screen.';
 }
 
+/** The reasons a Pi gives for a code that is not on its screen (agent onscreen.py). */
+const NOT_SHOWN = ['desktop-session', 'seatd-not-running', 'desktop-at-boot'];
+
+/**
+ * Why the code is not on the Pi's screen though its browser has it, with what
+ * to do about it (#217); null when the Pi gives no reason. The part before a
+ * `:` names the kind; a reason this admin does not know still says where to look.
+ */
+export function notShownLine(entry: ScreenWaiting): string | null {
+  if (entry.shown !== false || !entry.why_not) return null;
+  const kind = entry.why_not.split(':')[0] ?? '';
+  return t(`admin.pi.notShown.${NOT_SHOWN.includes(kind) ? kind : 'other'}`);
+}
+
 export function WaitingToBeSetUp({ waiting: all, onAdopt }: {
   waiting: ScreenWaiting[];
   onAdopt: (entry: ScreenWaiting) => void;
@@ -70,7 +85,11 @@ export function WaitingToBeSetUp({ waiting: all, onAdopt }: {
             <tr key={`${entry.address}-${entry.label}`} data-waiting="">
               <td><b>{entry.label || entry.kind_label}</b></td>
               <td>{entry.address}</td>
-              <td className="hda-dim">{waitingLine(entry)}</td>
+              <td className="hda-dim">
+                {notShownLine(entry)
+                  ? <span data-not-shown=""><StatusWord tone="warn">{t('admin.pi.notShown.word')}</StatusWord> {notShownLine(entry)}</span>
+                  : waitingLine(entry)}
+              </td>
               <td>
                 <Button size="sm" variant="primary" onClick={() => onAdopt(entry)}>Adopt</Button>
               </td>

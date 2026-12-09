@@ -567,8 +567,9 @@ export class ScreensaverHost {
     }
     // The picture frame. Scenery like clock and ambient — the first touch
     // wakes, so it gets the same aria-hidden treatment — but it needs the
-    // API to fetch its album, nothing else.
-    this._photoframe = new PhotoFrame({ api: this._api });
+    // API to fetch its album, and the states for its one line about what
+    // is playing (#202).
+    this._photoframe = new PhotoFrame({ api: this._api, getStates: this._getStates });
     return this._photoframe.render();
   }
 

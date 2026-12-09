@@ -29,9 +29,8 @@
  */
 
 import { onAlerts, sinceText, visibleAlerts } from '../core/alerts.js';
-import { chooseActive, liveProgressOf, whereText as roomsText } from './nowplaying.js';
 import { NAME, el, icon as iconEl, resolvePicture, safeUrl, setText } from '../core/dom.js';
-import { loadIgnored, withoutIgnored } from '../core/ignored.js';
+import { loadIgnored } from '../core/ignored.js';
 import { formatState, friendlyName, isUnavailable, formatTime, firstChars, isolate } from '../core/format.js';
 import { everyMinute } from '../core/minute.js';
 import { settleRepaint } from '../core/motion.js';
@@ -39,6 +38,8 @@ import { ICONS, iconForEntity } from '../core/icons.js';
 import { conditionLabel, isNightNow } from '../core/weather.js';
 import { avatarStyle, loadPeople, onPeopleLoaded, personFor } from '../core/people.js';
 import { formatLocale } from '../core/i18n.js';
+import { onNowPlayingShown } from '../core/now-playing-pref.js';
+import { restPlaying } from './rest-playing.js';
 
 /** How often the whole block moves, for burn-in. */
 const DRIFT_MS = 5 * 60 * 1000;
@@ -149,6 +150,8 @@ export class AmbientScreen {
     // tick: a door unlocking at 3am should show up now, not in 59
     // seconds, and the tick is what everything else here runs on.
     this._offAlerts = onAlerts(() => this.paint());
+    // The screen's Now Playing switched in the admin (#202): the line goes or comes now.
+    this._offShown = onNowPlayingShown(() => this.paint());
 
     this.paint();
     this._place();
@@ -178,6 +181,8 @@ export class AmbientScreen {
     }
     this._offPeople?.();
     this._offAlerts?.();
+    this._offShown?.();
+    this._offShown = null;
     this._offPeople = null;
     this._tick?.();
     clearInterval(this._drift);
@@ -481,41 +486,21 @@ export class AmbientScreen {
    * same reason: it reports, it does not offer.
    */
   _paintPlaying(states) {
-    // The ignore list applies here as it does to the dock — filter before the
-    // pick, not after, or an ignored player (the car's) reaches the picker
-    // and gets surfaced. `withoutIgnored` reads the cache `loadIgnored` filled
-    // at mount; before it answers it is a pass-through, which is the same
-    // "show everything" the feature-off behavior is.
-    const visible = withoutIgnored(states);
-    // `chooseActive` returns an entity id, not the state — the same picker the
-    // dock uses, so the resting screen and the bar can never disagree about
-    // which player the house is listening to.
-    const activeId = chooseActive(visible, { includePaused: false });
-    const active = activeId ? visible[activeId] : null;
-    if (!active) {
+    // The pick, the ignore list and the screen's own switch (#202) are the
+    // resting faces' shared rule (./rest-playing.js).
+    const said = restPlaying(states);
+    if (!said) {
       this._refs.playing.replaceChildren();
       return;
     }
-    const attributes = active.attributes ?? {};
-    const title = attributes.media_title ?? '';
-    const artist = attributes.media_artist ?? attributes.media_series_title ?? '';
-    const rooms = roomsText(activeId, visible);
-    if (!title) {
-      this._refs.playing.replaceChildren();
-      return;
-    }
-    const progress = liveProgressOf(active);
     this._refs.playing.replaceChildren(...[
-      el('span', {
-        class: 'hd-ambient__nptext',
-        text: [artist ? `${isolate(title)} — ${isolate(artist)}` : isolate(title), rooms].filter(Boolean).join(' · '),
-      }),
+      el('span', { class: 'hd-ambient__nptext', text: said.text }),
       // Only where the player actually reports a position: a bar pinned at zero
       // for a radio stream is a bar that says the wrong thing all evening.
-      Number.isFinite(progress)
+      Number.isFinite(said.progress)
         ? el('span', {
           class: 'hd-ambient__npbar',
-          style: { '--np': `${Math.round(progress * 100)}%` },
+          style: { '--np': `${Math.round(said.progress * 100)}%` },
         })
         : null,
       // Filtered, and spread. `replaceChildren` is not `el({children})` — it

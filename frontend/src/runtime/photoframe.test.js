@@ -3,6 +3,7 @@ import { setClockFormat } from '../core/format.js';
 import { DWELL_MS, PhotoFrame } from './photoframe.js';
 import { sendToFrame } from '../core/frame-bus.js';
 import { resetAlerts, setAlerts, setSelfPanel } from '../core/alerts.js';
+import { setNowPlayingShown } from '../core/now-playing-pref.js';
 
 /** A manifest the frame can rotate through. */
 function album(...ids) {
@@ -50,6 +51,65 @@ describe('PhotoFrame', () => {
     const shown = root.querySelector('.hd-photoframe__img.is-shown');
     expect(shown.getAttribute('src')).toBe('/api/photos/ph_a/file?v=1');
     expect(root.querySelector('.hd-photoframe__time').textContent).not.toBe('');
+  });
+
+  describe('what is playing, under the clock (#202)', () => {
+    const playing = (title = 'Birdland') => ({
+      'media_player.kitchen': {
+        entity_id: 'media_player.kitchen',
+        state: 'playing',
+        attributes: { friendly_name: 'Kitchen', media_title: title, media_artist: 'Weather Report' },
+      },
+    });
+    const line = (root) => root.querySelector('.hd-photoframe__playing').textContent;
+
+    afterEach(() => {
+      setNowPlayingShown(true);
+      document.body.replaceChildren();
+    });
+
+    it('is one line of words, on the minute with the clock, and nothing when nothing plays', async () => {
+      let states = {};
+      frame = new PhotoFrame({ api: makeApi(album('ph_a')), getStates: () => states });
+      const root = frame.render();
+      await settle();
+      expect(line(root)).toBe('');
+      states = playing();
+      frame._paintClock();
+      expect(line(root)).toContain('Birdland');
+      expect(line(root)).toContain('Weather Report');
+      expect(root.querySelectorAll('.hd-photoframe__playing button')).toHaveLength(0);
+      states = {};
+      frame._paintClock();
+      expect(line(root)).toBe('');
+    });
+
+    it('goes at once when the screen’s Now Playing is switched off', async () => {
+      frame = new PhotoFrame({ api: makeApi(album('ph_a')), getStates: () => playing() });
+      const root = frame.render();
+      await settle();
+      expect(line(root)).toContain('Birdland');
+      setNowPlayingShown(false);
+      expect(line(root)).toBe('');
+      setNowPlayingShown(true);
+      expect(line(root)).toContain('Birdland');
+    });
+
+    it('leaves it to the now-playing bar where that rides the photos, and says nothing without states', async () => {
+      const dock = document.createElement('div');
+      dock.className = 'hd-dock';
+      document.body.append(dock);
+      frame = new PhotoFrame({ api: makeApi(album('ph_a')), getStates: () => playing() });
+      const root = frame.render();
+      await settle();
+      expect(line(root)).toBe('');
+      dock.hidden = true;
+      frame._paintClock();
+      expect(line(root)).toContain('Birdland');
+      frame.destroy();
+      frame = new PhotoFrame({ api: makeApi(album('ph_a')) });
+      expect(line(frame.render())).toBe('');
+    });
   });
 
   it('crops each photo around its focus point, and the middle without one', async () => {

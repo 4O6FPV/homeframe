@@ -25,7 +25,7 @@
  */
 
 import {
-  alarmById, getAlarms, getLocalSnoozes, localTime, nextUpcoming, onAlarms, onLocalSnoozes, rawNextOccurrence, ringsOn, serverNow,
+  alarmById, getAlarms, getLocalSnoozes, localTime, nextRing, onAlarms, onLocalSnoozes, rawNextOccurrence, ringsOn, serverNow,
 } from '../core/alarms.js';
 import { el, setText } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
@@ -74,7 +74,8 @@ export function nextAlarmLine(state, panelId, now = new Date(), local = getLocal
     const until = new Date(mine ? mine.until : localTime(snoozed.snoozed_until));
     return { text: `Snoozed until ${formatTime(until)}`, kind: 'snoozed' };
   }
-  const next = nextUpcoming(panelId, state);
+  // The server's next ring; with the server away past it, the alarm's own rule (#217).
+  const next = nextRing(panelId, state, now.getTime());
   const nextAt = next ? new Date(localTime(next.at)) : null;
   // An alarm whose next occurrence is skipped: said when that skipped one
   // would have come first, so "No alarm" is never shown over a skipped morning.

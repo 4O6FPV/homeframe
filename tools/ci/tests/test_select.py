@@ -1,5 +1,6 @@
-"""scripts/ci_select.py: which changes run actionlint over GitHub's workflows, and the
-screens' bundle budget."""
+"""scripts/ci_select.py: which changes run actionlint over GitHub's workflows, the
+other checks GitHub's ci.yml has a job for (shellcheck, the add-on linter,
+hassfest), and the screens' bundle budget."""
 
 from __future__ import annotations
 
@@ -55,6 +56,116 @@ class ActionlintTests(unittest.TestCase):
         self.assertIn('[ -n "${CI_ACTIONLINT:-}" ] && step actionlint actionlint_run', script)
         workflow = (REPO / ".github/workflows/ci.yml").read_text()
         self.assertRegex(workflow, r"rhysd/actionlint:\d+\.\d+\.\d+")
+
+
+class GitHubParityTests(unittest.TestCase):
+    """Steps that run what a ci.yml job runs (docs/CI.md, "What GitHub runs that we
+    run too"): main was red on GitHub for five publishes on a shellcheck warning
+    no local step looked for (2026-12-09)."""
+
+    def setUp(self) -> None:
+        self.script = (REPO / "scripts/ci.sh").read_text()
+        self.workflow = (REPO / ".github/workflows/ci.yml").read_text()
+
+    # The rules are asked directly, and the plan built once: a plan for a path with
+    # no tests of its own scans the whole Python tree (10 s each on the house server).
+    def test_a_shell_script_github_checks_runs_shellcheck(self) -> None:
+        for path in ("scripts/ci.sh", "agent/install.sh", "deploy/deploy.sh", "tv-app/scripts/build.sh",
+                     "scripts/gone.sh"):
+            with self.subTest(path=path):
+                self.assertTrue(ci_select.is_shell_trigger(path))
+
+    def test_only_the_files_of_github_s_globs_do(self) -> None:
+        # A shell glob's `*` stops at `/`: agent/lib/common.sh is not in GitHub's list.
+        for path in ("agent/lib/common.sh", "scripts/ci_select.py", "scripts/README.md", "image/pc/build.sh",
+                     "tools/signing/rotate-key.sh", "docs/CI.md", ".github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                self.assertFalse(ci_select.is_shell_trigger(path))
+
+    def test_the_plan_names_each_step_and_why(self) -> None:
+        data = plan_for("scripts/ci.sh", "addon/config.yaml", "custom_components/homeframe/manifest.json")
+        self.assertEqual((data["shellcheck"], data["addon_lint"], data["hassfest"]), ("1", "1", "1"))
+        self.assertEqual(data["ha_mode"], "full")          # hassfest beside the suite, not in its place
+        for line in ("shell scripts: bash -n and shellcheck (1 changed file(s))",
+                     "add-on config: the add-on linter (1 changed file(s))",
+                     "ha integration: hassfest (1 changed file(s))"):
+            self.assertIn(line, data["why"])
+        data = plan_for("docs/CI.md")
+        self.assertEqual((data["shellcheck"], data["addon_lint"], data["hassfest"]), ("", "", ""))
+
+    def test_ci_sh_checks_the_globs_ci_yml_checks(self) -> None:
+        globs = "agent/*.sh deploy/*.sh tv-app/scripts/*.sh scripts/*.sh"
+        self.assertIn(f"shellcheck -S warning {globs}\n", self.workflow)
+        self.assertIn(f"for script in {globs}; do", self.workflow)
+        self.assertIn(f"for f in {globs}; do", self.script)
+        self.assertEqual([g.rsplit("/", 1)[0] for g in globs.split()], list(ci_select.SHELL_DIRS))
+        self.assertIn('"$SHELLCHECK_IMAGE" --color=never -S warning "${files[@]}"', self.script)
+
+    def test_shellcheck_is_one_pinned_release(self) -> None:
+        # Never :stable or :latest: a newer one reports what GitHub's does not (SC2337).
+        self.assertRegex(self.script, r'\nSHELLCHECK_IMAGE="koalaman/shellcheck:v\d+\.\d+\.\d+"\n')
+
+    def test_a_missing_image_or_docker_is_red_not_a_pass(self) -> None:
+        self.assertIn('ci_image "$SHELLCHECK_IMAGE" || return 1', self.script)
+        self.assertIn('ci_image "$HASSFEST_IMAGE" || return 1', self.script)
+        start = self.script.index("ci_image() {")
+        body = self.script[start:self.script.index("\n}\n", start)]
+        self.assertIn("command -v docker", body)
+        self.assertIn("NOT checked", body)
+        self.assertTrue(body.rstrip().endswith("return 1"))
+
+    def test_the_addon_config_and_the_linter_s_pin_run_the_addon_linter(self) -> None:
+        for path in ("addon/config.yaml", "addon/build.yaml", ".github/workflows/ci.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(ci_select.is_addon_lint_trigger(path))
+        for path in ("addon/README.md", "addon/icon.png", ".github/workflows/release.yml", "scripts/ci.sh"):
+            with self.subTest(path=path):
+                self.assertFalse(ci_select.is_addon_lint_trigger(path))
+
+    def test_ci_sh_builds_the_linter_ci_yml_pins(self) -> None:
+        self.assertRegex(self.workflow, r"frenck/action-addon-linter@[0-9a-f]{40} ")
+        self.assertIn("grep -o 'frenck/action-addon-linter@[0-9a-f]\\{40\\}' \"$ROOT/.github/workflows/ci.yml\"", self.script)
+        self.assertIn("path: ./addon", self.workflow)
+        self.assertIn("-e INPUT_PATH=./addon -e INPUT_COMMUNITY=false", self.script)
+
+    def test_the_integration_runs_hassfest(self) -> None:
+        self.assertTrue(ci_select.is_hassfest_trigger("custom_components/homeframe/manifest.json"))
+        for path in ("ha_tests/test_init.py", "hacs.json", "backend/homeframe/app.py"):
+            with self.subTest(path=path):
+                self.assertFalse(ci_select.is_hassfest_trigger(path))
+        self.assertIn("home-assistant/actions/hassfest@", self.workflow)
+        self.assertIn('HASSFEST_IMAGE="ghcr.io/home-assistant/hassfest:latest"', self.script)
+
+    def test_full_runs_all_three(self) -> None:
+        data = plan_for(full=True)
+        self.assertEqual((data["shellcheck"], data["addon_lint"], data["hassfest"]), ("1", "1", "1"))
+        self.assertIn("shell scripts: bash -n and shellcheck (--full)", data["why"])
+
+    def test_the_sh_plan_carries_them_to_ci_sh(self) -> None:
+        import subprocess
+        out = subprocess.run(
+            ["python3", str(REPO / "scripts/ci_select.py"), "--format", "sh"],
+            input="scripts/ci.sh\naddon/config.yaml\ncustom_components/homeframe/sensor.py\n",
+            capture_output=True, text=True, check=True,
+        ).stdout.splitlines()
+        for line in ("CI_SHELLCHECK=1", "CI_ADDON_LINT=1", "CI_HASSFEST=1"):
+            self.assertIn(line, out)
+        self.assertIn("CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST", self.script)   # the runner's plan
+
+    def test_where_the_steps_run(self) -> None:
+        # The two quick ones with the cheap checks (so --lint runs them); hassfest
+        # (an image of 400 MB, 10 to 30 s) after the suites, and never in --lint.
+        order = [self.script.index(s) for s in (
+            "step actionlint actionlint_run",
+            '[ -n "${CI_SHELLCHECK:-}" ] && step shellcheck shellcheck_run',
+            '[ -n "${CI_ADDON_LINT:-}" ] && step addon-lint addon_lint',
+            "step tools tools_run", "\n  cheap_gate\n", "step pytest-backend pytest_in",
+            '[ -n "${CI_HASSFEST:-}" ] && step hassfest hassfest_run')]
+        self.assertEqual(order, sorted(order))
+        start = self.script.index('if [ "$LINT" -eq 1 ]; then\n    echo "ci.sh: --lint: the cheap checks only')
+        lint = self.script[start:self.script.index("\n  fi\n", start)]
+        self.assertIn('CI_HASSFEST=""', lint)
+        self.assertNotIn('CI_SHELLCHECK=""', lint)
 
 
 class ImageTests(unittest.TestCase):

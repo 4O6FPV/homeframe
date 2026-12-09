@@ -9,7 +9,7 @@ host is quiet.
 
 | When | Run | Where | How long |
 |---|---|---|---|
-| before every `ci.sh`, and after every fix | `scripts/ci.sh --lint --base shore-up` | here, no runner | 10 to 20 s |
+| before every `ci.sh`, and after every fix | `scripts/ci.sh --lint --base shore-up` | here, no runner | 10 to 20 s (a changed shell script adds shellcheck: 12 s) |
 | on a branch, as often as you like | `scripts/ci.sh --fast --base shore-up` | the runner | minutes (264 s measured, below) |
 | one failing crawl job | `scripts/ci.sh --crawl-only board@variant` | the runner | minutes |
 | the merged batch, before a deploy | `scripts/ci.sh` (the deploy gate) | the runner, lane 1 | about 40 min |
@@ -60,6 +60,9 @@ container uses. If neither is there, it uses `HEAD~1`.
 | `custom_components/`, `ha_tests/`, `hacs.json` | `scripts/test-ha-integration.sh`: the integration's suite on the current stable Home Assistant ([below](#the-home-assistant-every-push-is-tested-against)) |
 | `image/` (the Pi image, the mini PC setup stick in `image/pc/live`, its screens and boot pictures in `image/brand`, the text installer, the Imager list), `.github/workflows/` (image/tests checks the image workflow) | `pytest image/tests` (step `image-tests`, in the backend's test venv): the build files' checks, no build. The built ISO is tried by hand in the VM driver before a release ([RELEASING.md](RELEASING.md)) |
 | `.github/workflows/*.yml` | actionlint over every workflow (step `actionlint`), the same version as GitHub's `workflows` job: ci.sh reads the `rhysd/actionlint:<version>` tag from `ci.yml`. A workflow GitHub would refuse is red here first (one reached GitHub on 2026-12-02) |
+| a shell script GitHub's `shell` job checks: `agent/*.sh`, `deploy/*.sh`, `tv-app/scripts/*.sh`, `scripts/*.sh` (top level only, as the job's globs) | step `shellcheck`: `bash -n`, then `shellcheck -S warning` over all of those files, with the `koalaman/shellcheck` image of the release GitHub's runner ships ([the pin](#what-github-runs-that-we-run-too)). 12 s; also in `--lint` |
+| `addon/config.*`, `addon/build.*`, and `ci.yml` (it pins the linter) | step `addon-lint`: the add-on linter of GitHub's `addon-lint` job on `addon/`, built once per host from the commit `ci.yml` pins. 1 s; also in `--lint` |
+| `custom_components/` | step `hassfest`: Home Assistant's validator, the image GitHub's `hassfest` job runs, beside `ha-integration`. 10 to 30 s; not in `--lint` |
 | the docs site: `mkdocs.yml`, `docs/`, `tools/mkdocs/`, the root `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` | `mkdocs build --strict` (step `docs-site`, MkDocs from `docs/requirements.txt` in its own volume): a broken link or a nav entry with no page is red |
 | what a board draws (`frontend/src`, `frontend/runtime`, the crawl page and gate; not tests or docs) | the UI crawl gate's fast set (`scripts/uiqa-crawl.sh fast`). It also runs when that tree differs from the last committed tree the crawl passed on (`$HOMEFRAME_CI_STATE/uiqa-crawled-tree`), whatever the diff against the base: a merge whose own diff touched no board can still ship board code the crawl never passed together |
 | what shapes the server's answers to the demo house: the API routes (`backend/homeframe/api/`), the models, `*/model.py`, `*/models.py`, `*/admin.py`, `panels/`, `alerts/`, the lockfile, the mock Home Assistant, `demo/`, the capture and the drift check, the committed fixtures | the demo drift check (step `demo-drift`, below) |
@@ -162,8 +165,8 @@ tree or is covered by a result whose inputs are provably the same.
 **What a red step does.** The cheap, deterministic checks run first:
 check-private, us-spelling, owner-files, changelog, ruff, eslint, `tsc`,
 `secrets` (gitleaks with `.gitleaks.toml` over the changed files, as GitHub's
-job and `publish-public.sh` run it), `actionlint` and `tools` (the tools'
-stdlib unit tests, about 80 s). All of them run, so one run names every cheap
+job and `publish-public.sh` run it), `actionlint`, `shellcheck`, `addon-lint`
+and `tools` (the tools' stdlib unit tests, about 80 s). All of them run, so one run names every cheap
 failure, and when one is red **the run stops there**, before the suites: a
 release on 2026-12-05 failed ruff in 2 s and ran on for an hour before saying
 red, and that must not come back. They take seconds, their fix takes a minute
@@ -352,7 +355,8 @@ green for the deploy gate, and it never touches a real run's record or logs.
 **Lint.** `scripts/ci.sh --lint [--base REF]` runs the cheap checks on this
 host, with no runner, lane or lock, and writes no record: check-private,
 us-spelling, owner-files, changelog, ruff, eslint, `tsc`, secrets, actionlint,
-the tools' unit tests and the translation coverage, each only when the plan
+shellcheck, the add-on linter, the tools' unit tests and the translation
+coverage, each only when the plan
 names it for the branch's changes (the diff from the merge base with `--base`,
 plus anything uncommitted). They are the run's own step functions, not a copy,
 so what is green here is green there. All of them run, and the last line names
@@ -992,9 +996,11 @@ longer need a local host:
 | Job | Runs |
 |---|---|
 | Backend tests | the whole backend pytest suite, on Python 3.12 and 3.13, from the locked dependency set |
+| Gallery entries | every entry of `gallery/` through the server's own check, then the index built and its tests |
 | Frontend | `vitest run`, `tsc --noEmit`, `npm run lint`, both builds and the bundle budget |
 | Agent tests | the Pi agent's pytest suite |
-| Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs (also the local `pytest-bookworm` step) |
+| install.sh on Debian 13 | `agent/tests/container/install-debian13.sh` |
+| Root helper on Bookworm | `agent/tests/test_root_helper.py` on Python 3.11 and OpenSSL 3.0, what a Raspberry Pi OS Bookworm screen runs |
 | Home Assistant integration | `ha_tests/` on the current stable Home Assistant, after the check that the pin is current ([below](#the-home-assistant-every-push-is-tested-against)) |
 | hassfest | Home Assistant's validator on `custom_components/homeframe` |
 | HACS validation | `hacs/action` with no check ignored (the Marketplace catalog asks for a link to a passing run without `ignore`) |
@@ -1005,7 +1011,54 @@ longer need a local host:
 | Docker image builds | `deploy/Dockerfile`, not pushed |
 | Private words | `scripts/check-private.sh`, with the `HOMEFRAME_PRIVATE_WORDS` secret |
 | Secret scan | gitleaks over the whole history |
-| Third-party licenses | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy. The local `notices` step does the same except the Gradle side |
+| Third-party licenses | `THIRD_PARTY_NOTICES.md`, `licensing/android-deps.json` (from the TV app job's fresh Gradle classpaths) and the apps' `licences.json` regenerated and compared, and the policy |
+
+### What GitHub runs that we run too
+
+A job GitHub runs and nothing here runs goes red only after the publish: the
+`Shell scripts` job was red on main for five publishes (2026-12-09) on one
+shellcheck warning in `scripts/ci.sh`, because no local step ran shellcheck.
+So every job has a line here: the local step that runs the same check, or why
+none does. A new job in a workflow gets a line too.
+
+| GitHub job (`ci.yml`) | Local step | What differs, or why not |
+|---|---|---|
+| Backend tests (3.12, 3.13) | `pytest-backend`, `pytest-public` | Python 3.12 only. **Not covered: the 3.13 run** (a second venv and the suite a second time, minutes a run); the image the deploy builds is 3.13, so GitHub's 3.13 job is the first full suite on it |
+| Gallery entries | `pytest-backend` (`test_gallery.py` checks every entry of `gallery/`), `tools` (`tools/gallery`: the real index built) | when `gallery/` or the tool changes |
+| Frontend | `vitest`, `vitest-clock`, `tsc`, `eslint`, `bundle-budget` (both builds) | eslint on the changed files; `npm run lint` whole with `--full` |
+| Agent tests | `pytest-agent` | |
+| install.sh on Debian 13 | `install-debian13` | the same script; not in `--fast` |
+| Root helper on Bookworm | `pytest-bookworm` | |
+| Home Assistant integration | `ha-integration` | the same pin and the same check that it is current |
+| hassfest | `hassfest` | the same image, `ghcr.io/home-assistant/hassfest:latest`, with no network in the container. GitHub pulls it at every run; the step refreshes it when the registry answers and prints the build date of the copy it used, so an offline run can be one image behind |
+| HACS validation | **not covered** | `hacs/action` asks GitHub's API about the repository itself (its description, topics, default branch, releases) with a token: there is no repository to ask about a tree that is not published yet, and nothing of it runs offline |
+| Add-on config | `addon-lint` | the same linter at the commit `ci.yml` pins (ci.sh reads it there). The action has no published image, so the step builds it from the action's own Dockerfile as GitHub does, once per host and commit (the first time needs a network) |
+| TV and tablet apps | `android-tv`, `android-tablet` | the unit tests and both lints; `bundlePlayRelease` here where GitHub assembles the debug APKs |
+| Shell scripts | `shellcheck` | `bash -n` and `shellcheck -S warning` over the same globs (a test in `tools/ci/tests/test_select.py` compares the two lists). **The pin:** GitHub's job runs the shellcheck its hosted runner ships and prints its version first; ci.sh runs that release's image, `SHELLCHECK_IMAGE` in `scripts/ci.sh` (`koalaman/shellcheck:v0.11.0`). When the job's log on GitHub prints another version, change that tag to it. Never `:stable`: it is a newer release and reports warnings (SC2337) GitHub's does not |
+| Workflow files | `actionlint` | the same image tag, read from `ci.yml` |
+| Docker image builds | **not in ci.sh** | minutes of build for every change to anything the image copies. Each deploy builds the same `deploy/Dockerfile` (with the bundle budget inside it), so a Dockerfile that does not build stops there |
+| Private words | `check-private` | here with the real list, on every run |
+| Secret scan | `secrets` | the changed files (every tracked file with `--full`), the same gitleaks and `.gitleaks.toml`. **Not covered: the history**; `publish-public.sh` scans what it publishes |
+| Third-party licenses | `notices`, `tools` (`tools/licences`) | npm and pip regenerated and compared, and the policy. **Not covered: `licensing/android-deps.json` being current**: it comes from the Gradle release classpaths of GitHub's TV app job; when the Android libraries change, take the file from that run's artifact ([LICENSING.md](LICENSING.md)) |
+
+The other workflows that run on a push to main:
+
+| Workflow | Local step | What differs, or why not |
+|---|---|---|
+| `docs.yml`: the docs site built strict, the in-browser demo built and booted | `docs-site`, `demo-site` | publishing to GitHub Pages is GitHub's alone |
+| `codeql.yml`: CodeQL over the workflow, JavaScript and TypeScript, Python, C and Kotlin code | **not covered** | it needs GitHub's CodeQL bundle and a build of both apps for each analysis, and its findings go to the repository's code scanning page, not to a red or green step |
+
+`release.yml`, `images.yml` and `media.yml` run for a release tag, not for a
+push ([RELEASING.md](RELEASING.md)); `ha-nightly.yml` runs once a night (below).
+
+Where the three newest steps run: `shellcheck` (12 s) and `addon-lint` (1 s)
+are cheap checks, so they are in `--lint`, `--fast` and the gate whenever a
+file of theirs changed, and a red one stops a run before the suites.
+`hassfest` (10 to 30 s, an image of 400 MB) runs after the suites in `--fast`
+and the gate when `custom_components/` changed, and never in `--lint`.
+`--full` runs all three. Each needs Docker and its image: when either is
+missing and cannot be fetched the step is red and says so (`NOT checked`),
+never green.
 
 Playwright stays out of CI here too. A release (`v*` tag) runs
 `.github/workflows/release.yml` instead ([RELEASING.md](RELEASING.md)), and

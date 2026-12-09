@@ -41,7 +41,7 @@ A Pi from the Homeframe image looks for Homeframe the other way round: it listen
 
 ## Common problems
 
-- **The screen shows only `_` (or a login prompt) and no code**: the screen software is running, but the Pi also starts the Raspberry Pi OS desktop, and the desktop has the display. A desktop and a Homeframe screen cannot share one display.
+- **The screen shows only `_` (or a login prompt) and no code**: the screen software is running, but the Pi also starts the Raspberry Pi OS desktop, and the desktop has the display. A desktop and a Homeframe screen cannot share one display. **Add a screen** says so next to the Pi under **Waiting to be set up**, and a screen that is already set up says it on its page.
   - Paste the line from **Add a screen** again. It now sees the desktop, turns it off at boot (nothing is removed), says so, and restarts the Pi; then the code appears. `sudo hadash-restore-desktop` puts the desktop back.
   - If the installer stops and asks, add `--replace-desktop <user>` to make the Pi a Homeframe screen only, or `--desktop-user <user>` to keep the desktop.
   - Still no code? On the Pi, run `sudo hadash-doctor`. It prints what it finds, with your addresses, names and keys left out, and says what stands out. Paste it into an issue.
