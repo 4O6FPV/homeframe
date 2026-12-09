@@ -38,6 +38,8 @@ const VOLUMES = [20, 40, 60, 80, 100];
 /** The speaker's volume while none is chosen (agent av.py DEFAULT_SPEAKER_VOLUME). */
 const STANDARD_VOLUME = 80;
 /** The models the satellite carries; their names are in the catalog. */
+/** How readily the wake word wakes the screen (agent voice.py SENSITIVITY); '' is the wake word's own. */
+const SENSITIVITIES = ['less', '', 'more', 'most'];
 const WAKE_WORDS = ['okay_nabu', 'hey_jarvis', 'hey_mycroft', 'alexa'];
 const ESPHOME_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const KNOWN_WHY = ['unsupported', 'bad_settings', 'download_failed', 'install_failed'];
@@ -75,6 +77,11 @@ export function resultLine(test: AvTest): string {
   const device = test.device ? isolate(test.device) : '';
   if (code === 'no_answer' && test.test !== 'camera') return t('admin.sound.result.no_answer.audio');
   if (code === 'failed' && !device) return t('admin.sound.result.failed.none');
+  // Played as a voice reply is: at the assistant's own volume, then the speaker's.
+  if (code === 'played' && test.voice_volume === 0) return t('admin.sound.result.played.silent', { device });
+  if (code === 'played' && test.voice_volume != null && test.voice_volume < 100) {
+    return t('admin.sound.result.played.voice', { device, level: test.voice_volume });
+  }
   return t(`admin.sound.result.${code}`, { device });
 }
 
@@ -160,6 +167,7 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
     const picked = list.find((device) => device.id === pickedId);
     const auto = devices?.picked[`${kind}_auto`] ?? true;
     const last = tests[kind];
+    const voiceLevel = view.voice.status?.service === 'running' ? view.voice.status.volume : null;
     return (
       <div className="hda-frow" key={kind} data-sound-row={kind}>
         <label className="hda-frow__label" htmlFor={`sound-${kind}`}>{t(`admin.sound.${kind}`)}</label>
@@ -197,6 +205,29 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
               </Select>
             </label>
           )}
+          {kind === 'speaker' && voiceLevel != null && voiceLevel < 100 ? (
+            <p className="hda-frow__from m-0" data-sound-voice-level={voiceLevel}>
+              {t('admin.sound.voice.level', { level: voiceLevel })}
+            </p>
+          ) : null}
+          {kind === 'microphone' && view.voice.enabled ? (
+            <>
+              <label className="hda-row gap-xs text-sm">
+                <span>{t('admin.sound.sensitivity')}</span>
+                <Select
+                  aria-label={t('admin.sound.sensitivity')}
+                  value={view.settings.wake_sensitivity ?? ''}
+                  disabled={busy}
+                  onChange={(event) => save({ wake_sensitivity: (event.target.value || null) as AvSettings['wake_sensitivity'] })}
+                >
+                  {SENSITIVITIES.map((level) => (
+                    <option key={level} value={level}>{t(`admin.sound.sensitivity.${level || 'standard'}`)}</option>
+                  ))}
+                </Select>
+              </label>
+              <p className="hda-frow__from m-0">{t('admin.sound.sensitivity.hint')}</p>
+            </>
+          ) : null}
           <div className="hda-row flex-wrap gap-sm">
             <Button
               disabled={!view.connected || running}
@@ -268,7 +299,8 @@ function TestResult({ panelId, test }: { panelId: string; test?: AvTest }) {
   }
   // A request the server refused carries its own words.
   const line = test.result === 'error' ? test.device ?? '' : resultLine(test);
-  const tone = !test.ok ? 'alert' : test.result === 'low' || test.result === 'silent' ? 'warn' : 'ok';
+  const quiet = test.result === 'low' || test.result === 'silent' || test.voice_volume === 0;
+  const tone = !test.ok ? 'alert' : quiet ? 'warn' : 'ok';
   return (
     <div className="grid gap-2xs" role="status" data-sound-result={test.result}>
       <p className="m-0"><StatusWord tone={tone}>{line}</StatusWord></p>

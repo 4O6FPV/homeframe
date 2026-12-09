@@ -15,6 +15,8 @@ A wall screen on a mini PC or a Raspberry Pi can have a USB microphone, a speake
 
 - **Microphone, Speaker, Camera:** each is **Automatic** unless you pick one. Automatic takes a USB device before a built-in one, and HDMI sound last; the line under the picker says which is in use and that it was chosen automatically. A device you picked that is unplugged falls back to automatic until it returns.
 - **Volume:** the speaker's volume and the microphone's level. With no speaker volume chosen (**Standard**) the speaker is set to 80%; the microphone's level is left **As it is** until you choose one. The test sound plays at the same volume as everything else on the screen.
+- **The voice assistant's own volume:** with the voice assistant on, its replies have a second volume, the one on the assistant's media player in Home Assistant. A reply plays at that volume and then at the speaker's, so at 50% there a reply is quieter than the screen's other sounds. While it is below 100% the page says so under the speaker's volume, and **Play a test sound** plays at it too, so the test is as loud as a reply. To have one volume only, leave the media player at 100% and use the speaker's volume.
+- **Wake word sensitivity** (under the microphone, while the voice assistant is on): **Standard** is each wake word's own setting. **More sensitive** and **Most sensitive** hear the wake word from farther away and wake by mistake more often; **Less sensitive** is the other way. The voice assistant restarts when you change it. The same value is on the device in Home Assistant (Wake Word 1 Sensitivity): one set there later holds until you change this setting again.
 - **A microphone array** (Seeed's reSpeaker Flex) is listed once, under its own name: Homeframe listens to its voice channel only, the one the array has already cleaned up, and Automatic prefers it to any other microphone.
 - The choice applies to everything on the screen: the board's own sounds, camera Talk, the voice assistant, and a video playing on the screen itself ([Watch on a wall screen](watch-on-a-wall-screen.md)), whose volume slider is this speaker's volume.
 
@@ -24,9 +26,9 @@ A wall screen with a speaker or a microphone has **Volume** in its own menu: tap
 
 - **Speaker** and **Microphone** are sliders from 0 to 100%. Lift your finger and the level is set on the screen at once.
 - **Mute the microphone** is there while the voice assistant is on. Muted, the assistant stops listening until you turn it back on.
-- These are the same settings as on the screen's Device page: a level set on the wall shows in the admin, and one set in the admin is where the wall's sliders open.
+- These are the same settings as on the screen's Device page: a level set on the wall shows in the admin, and one set in the admin moves the wall's sliders within a few seconds, also while the sheet is open.
 - A row is shown only for what the screen has. A screen with no speaker and no microphone has no **Volume** in its menu.
-- The microphone's level is how much the screen hears. If the assistant misses the wake word from across the room, raise it; if it wakes too easily, the wake word's own sensitivity is a setting of the device in Home Assistant.
+- The microphone's level is how much the screen hears. If the assistant misses the wake word from across the room, raise it; if it wakes too easily or not easily enough, set **Wake word sensitivity** on the screen's Device page.
 
 ## The tests
 
@@ -35,8 +37,8 @@ Each test runs on the screen and answers in a sentence.
 | Test | What it does | What it says |
 |---|---|---|
 | **Test the microphone** | Listens for 3 seconds. | "Heard sound: the level is good", "…but it is quiet", "…is silent", "…is not sending sound", or "No microphone found". It shows the level over the 3 seconds. |
-| **Play a test sound** | Plays two short notes at the volume set. | "Played on" and the speaker's name, or "No speaker found". |
-| **Take one picture** | Takes one still with the camera. | The picture, or "The camera did not answer". |
+| **Play a test sound** | Plays two short notes at the volume set, and at the voice assistant's own volume while it runs. | "Played on" and the speaker's name (and the assistant's own volume when it is below 100%), or "No speaker found". |
+| **Take one picture** | Takes one still with the camera. While the camera is streaming as a house camera, the stream pauses for a few seconds for the picture and starts again. | The picture, or "The camera did not answer". |
 
 One test runs at a time, and a screen that is not connected cannot be tested.
 
@@ -44,7 +46,7 @@ One test runs at a time, and a screen that is not connected cannot be tested.
 
 - Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, [Who's looking with this screen's camera](face-recognition.md), the [house camera](go2rtc.md)). Listing the devices opens neither.
 - The microphone test sends back numbers (levels), never the sound. Nothing is recorded or kept.
-- The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart. While the screen's camera is streaming as a house camera, the test takes no picture and says so.
+- The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart. While the screen's camera is streaming as a house camera, the stream stops for the few seconds the picture takes (Frigate sees a short gap) and the green dot stays on the screen; a call on the screen is never interrupted for a test.
 - Only an admin can run a test. Each one is written to **Settings → Activity** ("tested the microphone of the screen …") and to the screen's own history.
 - The screen's browser may use the microphone and camera only on your Homeframe server's own address.
 

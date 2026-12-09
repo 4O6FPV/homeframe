@@ -14,17 +14,21 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { DashboardSummary } from '../api';
 import { tvHub, type TvInfo } from '../tvhub';
-import { Eink } from './Eink';
 import { isOn, useFeatures } from './features/useFeatures';
 import { DeviceHealthPage } from './health/DeviceHealthPage';
 import { ScreenList } from './Panels';
 import { AddScreen } from './screen/AddScreen';
-import { ScreenPage } from './screen/ScreenPage';
 import { Announce, Updates } from './Tvs';
-import { TvEditor } from './TvEditor';
 import { TvHealth } from './TvHealth';
 import { TvIcons } from './TvIcons';
 import { TvNotes } from './TvNotes';
+import { lazyPage } from '../lib/lazyPage';
+
+// One screen's own page, one TV's, and the e-ink displays: pages a person goes
+// to from the list, loaded on demand (lib/lazyPage.tsx).
+const Eink = lazyPage(() => import('./Eink').then((m) => m.Eink));
+const ScreenPage = lazyPage(() => import('./screen/ScreenPage').then((m) => m.ScreenPage));
+const TvEditor = lazyPage(() => import('./TvEditor').then((m) => m.TvEditor));
 
 /** The TVs, for the tabs that act on all of them. */
 function useTvs(): [TvInfo[], () => void] {

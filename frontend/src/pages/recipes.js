@@ -32,7 +32,7 @@ import { revealWhenDecoded } from '../core/picture-bg.js';
 import { hasNativeKeyboard, openKeyboardFor } from '../core/keyboard.js';
 import { searchBox } from '../core/searchbox.js';
 import { cookMethod } from './cook.js';
-import { ownsPage } from './music.js';
+import { ownsPage } from './music/model.js';
 import { RECIPES_WIDGET } from './kitchen.js';
 
 /**

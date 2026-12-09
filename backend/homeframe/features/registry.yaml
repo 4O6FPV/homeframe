@@ -1882,6 +1882,39 @@ features:
         user_explanation: Needs people in Home Assistant with home/away.
         when_missing: Unknown presence keeps the camera off.
 
+  - id: wall_camera
+    name: Wall screen as a security camera
+    tier: optional
+    # Beta: the stream ran on one real mini PC with a USB camera (2026-12-09)
+    # and was a camera in Frigate; no long run yet, and no Raspberry Pi.
+    maturity: beta
+    standalone: full
+    maturity_note: >-
+      The stream ran on one real mini PC with a USB camera and showed up in
+      Frigate, but has not yet run for weeks, or on a Raspberry Pi. If the
+      stream stops, stutters or slows the screen down, tell us on GitHub which
+      screen and camera it is.
+    summary: A Raspberry Pi or mini PC screen's USB camera streams to Frigate, always or only when nobody is home, with a green dot on the screen while it does.
+    devices: [wall]
+    builds_on: [wall_screens]
+    enable:
+      admin: "Screens → the screen → Security camera"
+    help_article: go2rtc
+    depends_on:
+      - id: go2rtc
+        required: true
+        user_explanation: The screen sends its camera to a go2rtc stream address you give it.
+        when_missing: The camera stays off and the screen's page says why.
+      - id: frigate
+        required: true
+        user_explanation: Add the stream to Frigate as a camera.
+        when_missing: The stream exists but nothing records it.
+      - id: ha_people
+        required: false
+        adds: '"Only when nobody is home" mode.'
+        user_explanation: Needs people in Home Assistant with home/away.
+        when_missing: Unknown presence keeps the camera off.
+
   - id: intercom
     name: Intercom
     tier: optional

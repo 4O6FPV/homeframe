@@ -61,7 +61,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from hadash_agent.camera import HOUSE_CAMERA, CameraUse
+from hadash_agent.camera import CAMERA_TEST, HOUSE_CAMERA, CameraUse
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -94,6 +94,9 @@ VOICE_LISTEN_S = 1.0
 VOICE_REPAIRS = 2
 #: How often the sound server is asked whether a voice source is still there.
 VOICE_CHECK_S = 60.0
+#: How often the camera test tries a camera the house camera's stream was
+#: asked to give up, half a second apart, until the stream has closed it.
+STREAM_LETS_GO_TRIES = 20
 #: Longest a tool may take before the test says so.
 TOOL_TIMEOUT = 10.0
 MAX_STILL_BYTES = 4 * 1024 * 1024
@@ -622,23 +625,32 @@ def test_tone(path: Path) -> Path:
 
 
 def speaker_test(device: dict | None, volume: int, tone: Path, *, run: Run = _run,
-                 env: dict | None = None) -> dict:
+                 env: dict | None = None, voice: int | None = None) -> dict:
     """Play the test tone on `device` at `volume` percent.
 
     The volume is the speaker's own (the sound server's volume for that
     device, the one `speaker_volume` sets), and the tone plays at full
     level into it: the test is as loud as everything else the screen plays.
     Turning the tone itself down as well made the test quieter than the
-    screen's real sounds."""
+    screen's real sounds.
+
+    `voice`: the voice satellite's own playback level, percent, while it
+    runs (voice.py `reply_level`). Its replies go through its player at
+    that level and then the speaker's, the two multiplied, so the tone is
+    played at that level too and the test is as loud as a reply. The
+    player's scale (mpv's `volume`) and the sound server's are the same
+    cubic one: N% here is the gain N% is there."""
     if device is None:
         return {"ok": False, "result": "no_speaker"}
     level = max(0, min(100, int(volume)))
+    own = None if voice is None else max(0, min(100, int(voice)))
+    stream = 65536 if own is None else round(65536 * own / 100)
     try:
         for argv in (["pactl", "set-sink-mute", device["id"], "0"],
                      ["pactl", "set-sink-volume", device["id"], f"{level}%"]):
             run(argv, timeout=5.0, env=env)
         done = run(
-            ["paplay", f"--device={device['id']}", "--volume=65536", str(test_tone(tone))],
+            ["paplay", f"--device={device['id']}", f"--volume={stream}", str(test_tone(tone))],
             timeout=TOOL_TIMEOUT, env=env,
         )
     except FileNotFoundError:
@@ -647,7 +659,8 @@ def speaker_test(device: dict | None, volume: int, tone: Path, *, run: Run = _ru
         return {"ok": False, "result": "failed", "device": device["name"]}
     if done.returncode != 0:
         return {"ok": False, "result": "failed", "device": device["name"]}
-    return {"ok": True, "result": "played", "device": device["name"], "volume": level}
+    played = {"ok": True, "result": "played", "device": device["name"], "volume": level}
+    return played if own is None else {**played, "voice_volume": own}
 
 
 # The Huffman tables of baseline JPEG (ITU T.81, Annex K.3). A USB camera's
@@ -785,7 +798,11 @@ class AvManager:
         repair: Callable[[], bool] | None = None,
         root_state: Path | None = None,
         sleep: Callable[[float], Any] | None = None,
+        voice_level: Callable[[], int | None] | None = None,
     ) -> None:
+        # The voice satellite's own playback level while it runs, so the
+        # speaker test is as loud as its replies (`speaker_test`).
+        self._voice_level = voice_level
         # Looked up now, not when the class was made, so the tests' pins on
         # this module (tests/conftest.py) hold for an agent built with none.
         self._state_dir = state_dir
@@ -1322,6 +1339,31 @@ class AvManager:
         self._sleep(1.0)
         return mic_test(again, env=env, popen=self._popen)
 
+    def _still_past_stream(self, camera: dict | None) -> tuple[dict, bytes | None]:
+        """The test's one still while the house camera's stream has the
+        camera: only one process can hold it, so the stream gives it up for
+        the still (camera.py: a claim that ranks above it; its dot stays
+        lit) and starts again when the claim is let go. The camera is tried
+        until the stream's process has closed it."""
+        if camera is None:
+            return camera_still(None)
+        if not self.camera_use.claim(CAMERA_TEST):
+            # Something that ranks higher (a call) has it.
+            self.camera_use.release(CAMERA_TEST)
+            return {"ok": False, "result": "busy", "device": camera["name"]}, None
+        try:
+            for _ in range(STREAM_LETS_GO_TRIES):
+                result, image = camera_still(camera, run=self._run)
+                if result["result"] != "busy":
+                    break
+                self._sleep(0.5)
+        finally:
+            self.camera_use.release(CAMERA_TEST)
+        if result["result"] == "busy":
+            # It never let go: said as before, with no picture.
+            return {"ok": False, "result": HOUSE_CAMERA}, None
+        return result, image
+
     def _answer(self, result: dict) -> None:
         if self._post_result is None:
             return
@@ -1344,15 +1386,14 @@ class AvManager:
             image = None
             if kind == "camera":
                 cameras = self._cameras()
+                camera = chosen(cameras, picked["camera"])
                 with self.camera_use.moment("test", wait=True) as holder:
                     if holder is None:
-                        result, image = camera_still(chosen(cameras, picked["camera"]),
-                                                     run=self._run)
+                        result, image = camera_still(camera, run=self._run)
+                    elif holder == HOUSE_CAMERA:
+                        result, image = self._still_past_stream(camera)
                     else:
-                        # The house camera's stream has it: no second opening
-                        # of a camera only one process can hold.
-                        result = {"ok": False, "result": holder
-                                  if holder == HOUSE_CAMERA else "busy"}
+                        result = {"ok": False, "result": "busy"}
             elif not audio["ok"]:
                 result = {"ok": False, "result": audio.get("why") or "no_service"}
             elif kind == "microphone":
@@ -1366,6 +1407,7 @@ class AvManager:
                     chosen(audio["outputs"], picked["speaker"]),
                     volume if isinstance(volume, int) else self.speaker_volume(),
                     self._state_dir / "av" / "test-tone.wav", run=self._run, env=env,
+                    voice=self._voice_level() if self._voice_level else None,
                 )
             log.info("av_test", test=kind, result=result.get("result"), ok=result.get("ok"))
             if image is not None and self._post_still is not None:

@@ -88,7 +88,12 @@ describe('the parts a screen fetches on demand (issue 201)', () => {
   it('names them, and the readers still read them where they are named', () => {
     expect(onDemand.map(name)).toEqual([
       'detail/entity-history.css',
+      'faces/photoframe.css',
+      'faces/ambient.css',
       'detail/entity-screen.css',
+      'pages/music-face.css',
+      'pages/media-center.css',
+      'pages/media-start.css',
       'pages/recipes.css',
       'pages/meals.css',
       'pages/music-mode-screen.css',
@@ -100,6 +105,11 @@ describe('the parts a screen fetches on demand (issue 201)', () => {
     expect(css).toContain('.hd-meals {');
     expect(css).toContain('.hd-entity {');
     expect(css).toContain('.hd-history {');
+    expect(css).toContain('.hd-photoframe {');
+    expect(css).toContain('.hd-ambient {');
+    expect(css).toContain('.hd-musicface {');
+    expect(css).toContain('.hd-musicstart {');
+    expect(css).toContain('.hd-mc {');
   });
 
   it('keeps them out of the sheet the build makes: the entry imports none of them', () => {
@@ -140,10 +150,17 @@ describe('the parts a screen fetches on demand (issue 201)', () => {
      * add it here. */
     const CHECKED = {
       'detail/states.css': ['hd-entity__figure', 'hd-entity__rangebtn'],
-      'pages/window.css': ['hd-recipeshost'],
-      'pages/phone.css': ['hd-recipe', 'hd-recipes', 'hd-recipes__browse', 'hd-recipes__grid', 'hd-recipeshost'],
+      // The music face's filters, rooms and artwork (the action bar's own art
+      // sits outside the results): other elements, or nothing the face's rule sets.
+      'pages/media-grammar.css': ['hd-musicface__extras', 'hd-musicface__filters', 'hd-musicface__rooms', 'hd-result__art'],
+      'pages/window.css': ['hd-mc__title', 'hd-recipeshost'],
+      'pages/phone.css': [
+        'hd-mc__list', 'hd-musicface__results', 'hd-musicface__side',
+        'hd-recipe', 'hd-recipes', 'hd-recipes__browse', 'hd-recipes__grid', 'hd-recipeshost',
+        'hd-results', 'hd-results__list', 'hd-results__list--wall',
+      ],
       'themes/board.css': ['hd-entity__rangebtn'],
-      'rtl.css': ['hd-mm__progress', 'hd-mm__transport'],
+      'rtl.css': ['hd-mc__back', 'hd-mm__progress', 'hd-mm__transport'],
     };
     const classesIn = (file) => new Set([...uncommented(file).matchAll(/\.(hd-[\w-]+)/g)].map((m) => m[1]));
     const later = new Set(onDemand);

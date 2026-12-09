@@ -1,3 +1,13 @@
+/* The ambient resting screen carries its own now-playing line, so the dock stands down
+   (here, in the start-up sheet, with the dock: the face's own rules are
+   faces/ambient.css, fetched with its code).
+   USER-REPORTED: "the bar at the bottom shouldn't be there… not the normal play
+   bar." A resting screen has no controls on it by design — the first touch
+   wakes the panel and is swallowed — so a row of transport buttons is a row of
+   buttons that cannot be pressed. `visibility`, not `display`: the dock keeps
+   its subscriptions and its reserved band, and comes straight back on wake. */
+.hd-has-idle .hd-dockwrap { visibility: hidden; }
+
 /* --- the rest gate ----------------------------------------------------------
  *
  * MEASURED on the kitchen at rest (2026-09-15): four weather-glyph animations

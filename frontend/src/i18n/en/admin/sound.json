@@ -57,6 +57,8 @@
   "admin.sound.result.silent": "{device} is silent: it heard nothing. Check it is not muted on the device itself.",
   "admin.sound.result.no_data": "{device} is not sending sound. Unplug it and plug it back in, or restart the screen.",
   "admin.sound.result.played": "Played on {device}.",
+  "admin.sound.result.played.voice": "Played on {device}, as loud as a voice reply: the voice assistant’s own volume is {level}%, on top of the speaker volume.",
+  "admin.sound.result.played.silent": "Nothing could be heard on {device}: the voice assistant’s own volume is at 0% or muted in Home Assistant, and the test plays the way its replies do.",
   "admin.sound.result.ok": "One picture from {device}.",
   "admin.sound.result.no_microphone": "No microphone found.",
   "admin.sound.result.no_speaker": "No speaker found.",
@@ -102,5 +104,12 @@
   "admin.sound.voice.word.hey_jarvis": "Hey Jarvis",
   "admin.sound.voice.word.hey_mycroft": "Hey Mycroft",
   "admin.sound.voice.word.alexa": "Alexa",
-  "admin.sound.result.house_camera": "The camera is in use as a house camera, so no picture was taken. Its picture is in Frigate."
+  "admin.sound.result.house_camera": "The camera is in use as a house camera, so no picture was taken. Its picture is in Frigate.",
+  "admin.sound.voice.level": "The voice assistant’s own volume is {level}%. Its replies play at that level and then at the speaker volume, so they are quieter than the screen’s other sounds. Change it on the assistant’s media player in Home Assistant.",
+  "admin.sound.sensitivity": "Wake word sensitivity",
+  "admin.sound.sensitivity.standard": "Standard",
+  "admin.sound.sensitivity.less": "Less sensitive",
+  "admin.sound.sensitivity.more": "More sensitive",
+  "admin.sound.sensitivity.most": "Most sensitive",
+  "admin.sound.sensitivity.hint": "More sensitive hears the wake word from farther away, and wakes by mistake more often. The voice assistant restarts when this changes. A value set later in Home Assistant holds until this is changed again."
 }

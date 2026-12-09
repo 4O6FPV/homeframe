@@ -30,6 +30,11 @@ const ADMIN_DIR = resolve(import.meta.dirname, '../../backend/homeframe/web/admi
 // sheets of their own, linked with that code (src/core/lazy.js lazySheet):
 // music mode's screen, the kitchen's Recipes and Meals pages, and the generic
 // detail screen's own layout and history graph. About 6 KB of headroom then.
+// Then more of what no screen needs for its first paint left start-up, code
+// and styles: the music page and the media center (stand-ins until they load,
+// widgets/on-demand.js), the ambient and photo resting faces, the bedside's
+// Alarms and Sleep sounds sheets, the menu's Timers and Wi-Fi sheets. About
+// 262 KB at start, 30 KB of headroom; the number stays where it was.
 const BUDGET_BYTES = 292 * 1024;
 
 // The admin's whole JS and CSS, gzipped: loaded at once by a browser on a
@@ -37,6 +42,9 @@ const BUDGET_BYTES = 292 * 1024;
 // dependency or an unbounded catalog cannot arrive unseen (issue 192). Set a
 // little above its size when the budget was added (586 KB gzipped, December
 // 2026); raise it in the change that needs more, with the reason.
+// The pages a person goes to for one errand (one screen's page, one TV's, a
+// theme's editor and others: admin/lib/lazyPage.tsx) are chunks fetched after
+// the admin shows, each under the on-demand cap below: about 470 KB at once.
 const ADMIN_BUDGET_BYTES = 600 * 1024;
 // One chunk the admin fetches later (a whole translated catalog is the big one).
 const ADMIN_ON_DEMAND_CAP_BYTES = 150 * 1024;

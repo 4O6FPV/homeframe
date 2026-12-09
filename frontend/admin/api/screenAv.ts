@@ -33,6 +33,8 @@ export interface AvSettings {
   speaker_volume: number | null;
   microphone_volume: number | null;
   voice_muted: boolean;
+  /** How readily the wake word wakes the screen; null is each wake word's own. */
+  wake_sensitivity?: 'less' | 'more' | 'most' | null;
 }
 export type AvTestKind = 'microphone' | 'speaker' | 'camera';
 export interface AvTest {
@@ -46,6 +48,8 @@ export interface AvTest {
   rms_db?: number | null;
   series?: number[];
   volume?: number | null;
+  /** The speaker test: the voice assistant's own level the sound was played at. */
+  voice_volume?: number | null;
   still?: boolean;
   at?: string;
   /** `fixing`: the microphone sent no data; the screen restarts it and tests again. */
@@ -64,6 +68,8 @@ export interface WallVoiceStatus {
   connected?: boolean | null;
   installed?: boolean | null;
   supported?: boolean | null;
+  /** The assistant's own playback level, percent, while it runs. */
+  volume?: number | null;
 }
 export type WallVoice = TabletVoice & {
   device_name?: string;

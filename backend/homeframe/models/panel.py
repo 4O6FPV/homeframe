@@ -559,6 +559,10 @@ class ScreenAv(BaseModel):
     # The wall's voice satellite hears nothing while this is on (its wake
     # words and name are `Panel.tablet_voice`, shared with the tablet app).
     voice_muted: bool = False
+    # How readily the wall's satellite wakes: `None` is each wake word
+    # model's own cutoff; "more" and "most" wake on less certain sounds,
+    # "less" on more certain ones (agent voice.py `SENSITIVITY`).
+    wake_sensitivity: Literal["less", "more", "most"] | None = None
 # --- end wall screen sound ---
 
 

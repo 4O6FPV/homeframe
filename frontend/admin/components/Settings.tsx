@@ -10,11 +10,9 @@ import { About } from './About';
 import type { DashboardSummary } from '../api';
 import { Account } from './Account';
 import { Alarms } from './Alarms';
-import { Alerts } from './Alerts';
 import { CalendarFeed } from './CalendarFeed';
 import { AuditTrail, Backup, DashboardTransfer } from './Backup';
 import { ApiTokens, FrigateAndCameras, HaHooks, HomeAssistant, Immich, Mealie, Mqtt, MusicAssistant, Overseerr, Plex, WatchTargets } from './Connections';
-import { Chores } from './Chores';
 import { CoverLimits } from './CoverLimits';
 import { Groups } from './Groups';
 import { Home } from './Home';
@@ -24,24 +22,18 @@ import { DependencyBadge } from './features/DependencyBadge';
 import { ConnectionsOverview } from './features/ConnectionsOverview';
 import { SECTIONS } from './Shell';
 import { HouseAppearance } from './HouseAppearance';
-import { ThemeEditor } from './themes/ThemeEditor';
 import { ThemeGallery } from './themes/ThemeGallery';
 import { Ignored } from './Ignored';
 import { Integrations } from './Integrations';
 import { FocusSection } from './FocusSection';
-import { Moments } from './Moments';
-import { MusicMode } from './MusicMode';
 import { NetworkAndSignIn, TvLink } from './Network';
 import { OidcSignInSection } from './OidcSignIn';
 import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
 import { CommunityGallery } from './gallery/CommunityGallery';
 import { People } from './People';
-import { Permissions } from './Permissions';
 import { Pictures } from './Pictures';
 import { Profiles } from './Profiles';
-import { Seasons } from './Seasons';
-import { MorningBrief } from './brief/MorningBrief';
 import { Activity } from './Activity';
 import { ApiAndAssistants } from './automation/ApiAndAssistants';
 import { Messages, TvApp } from './Screens';
@@ -50,7 +42,6 @@ import { ScreenSoftware } from './ScreenSoftware';
 import { ReportProblem } from './system/ReportProblem';
 import { UpdateCentre } from './system/UpdateCentre';
 import { Rooms } from './Rooms';
-import { Rules } from './Rules';
 import { Screens } from './Screens';
 import { Screensavers } from './Screensavers';
 import { RunSetupAgain } from './SetupGuide';
@@ -59,7 +50,20 @@ import { StandaloneSources } from './standalone/Sources';
 import { Countdowns } from './standalone/Countdowns';
 import { InboxPage } from './inbox/InboxPage';
 import { UnlockCard } from './standalone/UnlockCard';
-import { Where } from './Where';
+import { lazyPage } from '../lib/lazyPage';
+
+// The pages a person goes to for one errand, each loaded on demand
+// (lib/lazyPage.tsx): the first load carries the sections' everyday pages only.
+const Alerts = lazyPage(() => import('./Alerts').then((m) => m.Alerts));
+const Chores = lazyPage(() => import('./Chores').then((m) => m.Chores));
+const Moments = lazyPage(() => import('./Moments').then((m) => m.Moments));
+const MorningBrief = lazyPage(() => import('./brief/MorningBrief').then((m) => m.MorningBrief));
+const MusicMode = lazyPage(() => import('./MusicMode').then((m) => m.MusicMode));
+const Permissions = lazyPage(() => import('./Permissions').then((m) => m.Permissions));
+const Rules = lazyPage(() => import('./Rules').then((m) => m.Rules));
+const Seasons = lazyPage(() => import('./Seasons').then((m) => m.Seasons));
+const ThemeEditor = lazyPage(() => import('./themes/ThemeEditor').then((m) => m.ThemeEditor));
+const Where = lazyPage(() => import('./Where').then((m) => m.Where));
 
 // --- the screen ------------------------------------------------------------
 

@@ -13,6 +13,10 @@
  * Each row is there only where the screen has the thing: no microphone, no
  * microphone row; the mute only while the voice assistant is on. Each slider
  * is sent when the finger lifts, as the tablet's are.
+ *
+ * While the sheet is open it asks for the levels again every few seconds, so
+ * a level changed in the admin moves the slider here without the sheet being
+ * closed. This file loads on demand: none of it is in the start-up bundle.
  */
 
 import { el, setText } from '../core/dom.js';
@@ -23,6 +27,9 @@ import { levelCell, levelCells } from './window-volume.js';
 
 /** Said on the window when a level set here is saved: `detail` is the server's answer. */
 export const WALL_SOUND_EVENT = 'homeframe-wall-sound';
+
+/** How often an open sheet asks for the levels again (the admin may have changed one). */
+export const FOLLOW_MS = 3000;
 
 /** The sheet's sliders: the answer's part, the setting it changes, its words. */
 export const PARTS = [
@@ -44,9 +51,12 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
   const live = w.live;
   const panelId = live.panelId ?? null;
   let now = { speaker: null, microphone: null, voice: null, ...(sound || {}) };
-  // What a finger here set since the sheet opened: an answer asked before it
-  // (the one `start` waits for) does not take it back.
-  const touched = new Set();
+  // How often a finger here changed each part, and how many of those changes
+  // are still on their way: an answer asked before a change, or while one is
+  // being saved, does not take it back.
+  const edits = { speaker: 0, microphone: 0, voice: 0 };
+  const saving = { speaker: 0, microphone: 0, voice: 0 };
+  let follow = null;
 
   const sliders = PARTS.map(({ key, setting, words }) => {
     const text = t(words);
@@ -86,7 +96,8 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
   async function send(key, change, next) {
     const before = now[key];
     now = { ...now, [key]: next };
-    touched.add(key);
+    edits[key] += 1;
+    saving[key] += 1;
     paint();
     onChange({ ...now });
     try {
@@ -103,6 +114,7 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
       if (part && before?.volume != null) part.slider.setValue(before.volume);
       w.showNote?.(error?.message || t('window.note.failed'), 'warning');
     }
+    saving[key] -= 1;
     paint();
     onChange({ ...now });
   }
@@ -121,14 +133,21 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
     mute.classList.toggle('is-on', muted);
   }
 
-  function take(reply) {
-    if (!reply) return;
-    for (const key of ['speaker', 'microphone', 'voice']) {
-      if (touched.has(key)) continue;
-      now = { ...now, [key]: reply[key] ?? null };
-      const part = sliders.find((s) => s.key === key);
-      if (part && now[key]?.volume != null) part.slider.setValue(now[key].volume);
-    }
+  /** Ask for the levels as they are now; each part is taken unless a finger
+   * changed it since the question, is on it, or its change is being saved. */
+  function ask() {
+    const asked = { ...edits };
+    return live.api.wallSound(panelId).then((reply) => {
+      if (!reply) return;
+      for (const key of ['speaker', 'microphone', 'voice']) {
+        const part = sliders.find((s) => s.key === key);
+        if (edits[key] !== asked[key] || saving[key] > 0 || part?.slider.isDragging()) continue;
+        now = { ...now, [key]: reply[key] ?? null };
+        if (part && now[key]?.volume != null) part.slider.setValue(now[key].volume);
+      }
+      paint();
+      onChange({ ...now });
+    }, () => {});
   }
 
   return {
@@ -140,13 +159,11 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
       paint();
       // The levels saved now (the admin may have changed them), not the ones
       // this page read when it loaded.
-      if (!panelId) return;
-      live.api.wallSound?.(panelId).then((reply) => {
-        take(reply);
-        paint();
-        onChange({ ...now });
-      }, () => {});
+      if (!panelId || !live.api.wallSound) return;
+      ask();
+      // And while it is open: a level changed in the admin moves the slider here.
+      follow = setInterval(ask, FOLLOW_MS);
     },
-    destroy: () => {},
+    destroy: () => { clearInterval(follow); follow = null; },
   };
 }

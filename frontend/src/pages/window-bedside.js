@@ -30,12 +30,16 @@ import {
 import { el, setText } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
 import { getSleepSound, onSleepSound, setSleepSound } from '../core/sleep-sound.js';
-import { alarmsSheet } from './window-alarms.js';
-import { sleepSheet } from './window-sleep.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { wallSoundPart } from './window-menu.js';
 import { chip } from './window-parts.js';
-import { formatLocale } from '../core/i18n.js';
+import { formatLocale, t } from '../core/i18n.js';
+import { busyUntil, lazyPart } from '../core/lazy.js';
+
+/* The alarms sheet (with its editor) and the sleep sounds sheet
+ * (window-bedside-sheets.js): code loaded on demand, opened by a person at the
+ * bedside and fetched ahead in idle time (core/lazy.js). */
+export const bedsideSheets = lazyPart('alarms and sleep sounds', () => import('./window-bedside-sheets.js'));
 
 const DAY = 24 * 3600 * 1000;
 
@@ -104,12 +108,12 @@ export function installBedside(w) {
     class: 'hd-win__alarm',
     attrs: { type: 'button', 'data-control': '' },
     children: [lineText],
-    on: { click: () => openAlarms() },
+    on: { click: () => openAlarms(line) },
   });
-  const button = chip('Alarms', () => openAlarms(), { iconName: 'clockOutline' });
+  const button = chip('Alarms', () => openAlarms(button), { iconName: 'clockOutline' });
   button.classList.add('hd-win__alarms-btn');
   // Beside it, the sleep sounds: what the button says is what is playing.
-  const sleepButton = chip('Sleep sounds', () => w.openBuilt(sleepSheet(w)), { iconName: 'sleep' });
+  const sleepButton = chip('Sleep sounds', () => openSheet(({ sleepSheet }) => sleepSheet(w), sleepButton), { iconName: 'sleep' });
   sleepButton.classList.add('hd-win__alarms-btn', 'hd-win__sleep-btn');
   const sleepText = sleepButton.querySelector('span');
   const paintSleep = (state) => {
@@ -144,7 +148,7 @@ export function installBedside(w) {
       volumeButton.hidden = false;
     }, () => {});
   };
-  const volumeButton = chip('', openVolume, { iconName: 'volumeHigh', label: 'Volume' });
+  const volumeButton = chip('', openVolume, { iconName: 'volumeHigh', label: t('sound.title') });
   volumeButton.classList.add('hd-win__alarms-btn');
   volumeButton.hidden = true;
   if (w.live.panelId) {
@@ -167,8 +171,23 @@ export function installBedside(w) {
     line.setAttribute('aria-label', `${text}. Open the alarms`);
   }
 
-  function openAlarms() {
-    w.openBuilt(alarmsSheet(w));
+  /* The bedside's own sheets are code on demand (`bedsideSheets`), in memory
+   * by now unless the tap beat the fetch ahead: then the sheet opens once the
+   * code is here, the pressed control busy until then, unless the glass went
+   * elsewhere meanwhile. */
+  function openSheet(make, origin) {
+    if (bedsideSheets.loaded) {
+      w.openBuilt(make(bedsideSheets.loaded));
+      return;
+    }
+    const at = w.nav?.path?.();
+    busyUntil(origin, bedsideSheets.load().then((part) => {
+      if (w.nav?.path?.() === at) w.openBuilt(make(part));
+    }, (error) => console.error('homeframe: the sheet could not be loaded', error)));
+  }
+
+  function openAlarms(origin) {
+    openSheet(({ alarmsSheet }) => alarmsSheet(w), origin);
   }
 
   const stop = onAlarms(paintAlarm);

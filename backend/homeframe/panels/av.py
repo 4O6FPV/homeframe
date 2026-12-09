@@ -52,7 +52,9 @@ RESULTS = (
     "house_camera",
 )
 SETTINGS = ("microphone", "speaker", "camera", "speaker_volume", "microphone_volume",
-            "voice_muted")
+            "voice_muted", "wake_sensitivity")
+#: The settings that are the voice satellite's: served to the agent as `voice`.
+VOICE_SETTINGS = ("voice_muted", "wake_sensitivity")
 
 NOT_A_WALL = (
     "Only a screen with the Homeframe agent (a Raspberry Pi or a PC) has these settings. "
@@ -116,6 +118,10 @@ class VoiceReport(BaseModel):
     connected: bool | None = None
     installed: bool | None = None
     supported: bool | None = None
+    # The satellite's own playback level, percent (the media player Home
+    # Assistant shows), while it runs: its replies play at this level and
+    # then the speaker's, and so does the speaker test.
+    volume: int | None = Field(default=None, ge=0, le=100)
 
 
 class SoundSetup(BaseModel):
@@ -140,6 +146,8 @@ class TestResult(BaseModel):
     rms_db: float | None = Field(default=None, ge=-200, le=10)
     series: list[int] = Field(default_factory=list, max_length=64)
     volume: int | None = Field(default=None, ge=0, le=100)
+    # The speaker test: the satellite's own level the tone was played at.
+    voice_volume: int | None = Field(default=None, ge=0, le=100)
 
 
 def is_wall(panel: Panel) -> bool:
@@ -170,13 +178,15 @@ def _settings(panel: Panel) -> ScreenAv:
 
 def agent_settings(panel: Panel) -> dict[str, Any]:
     """`av` in the agent's config and report reply."""
-    return _settings(panel).model_dump(mode="json", exclude={"voice_muted"})
+    return _settings(panel).model_dump(mode="json", exclude=set(VOICE_SETTINGS))
 
 
 def agent_voice(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     """`voice` for a wall's agent: the tablet's shape (`android.voice_settings`,
-    its profile holds included) and the wall's mute."""
-    return {**android.voice_settings(panel, ctx), "muted": _settings(panel).voice_muted}
+    its profile holds included), the wall's mute and its wake sensitivity."""
+    settings = _settings(panel)
+    return {**android.voice_settings(panel, ctx), "muted": settings.voice_muted,
+            "sensitivity": settings.wake_sensitivity}
 
 
 def wanted(ctx: AppContext, panel: Panel) -> bool:
@@ -284,7 +294,7 @@ def set_settings(
     ctx.audit.record(actor=actor, action="panel.av.settings", target=panel_id,
                      detail=settings.model_dump(mode="json"), request=request)
     ctx.directives.send(panel_id, {"type": "av", "settings": agent_settings(updated)})
-    if "voice_muted" in sent:
+    if any(key in sent for key in VOICE_SETTINGS):
         ctx.directives.send(panel_id, {"type": "voice", "settings": agent_voice(ctx, updated)})
     if "speaker_volume" in sent and actor != f"panel:{panel_id}":
         # A video playing on the screen itself shows this level as its volume
@@ -463,7 +473,7 @@ def finish_test(ctx: AppContext, panel: Panel, body: TestResult) -> bool:
         state="done", ok=bool(body.ok) and result in ("good", "low", "silent", "played", "ok"),
         result=result, device=body.device, peak_db=body.peak_db, rms_db=body.rms_db,
         series=[max(0, min(100, int(v))) for v in body.series], volume=body.volume,
-        at=utcnow_iso(),
+        voice_volume=body.voice_volume, at=utcnow_iso(),
     )
     ctx.events.record(panel.id, "av_test_result", test=body.test, result=result)
     return True

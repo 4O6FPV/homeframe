@@ -9,9 +9,10 @@ Pinned:
   stream is told to end;
 - "only when nobody is home" streams on the server's word alone: unknown is
   not empty, and an answer not heard again for three minutes is forgotten;
-- one camera, one holder: while the stream has it, the admin's camera test
-  says so instead of taking a picture and the who's-looking watch stands down;
-  something that ranks higher (a call) takes it from the stream;
+- one camera, one holder: while the stream has it, the who's-looking watch
+  stands down, and the admin's camera test has the stream give the camera up
+  for its one still and start again (the dot stays lit); something that ranks
+  higher (a call) takes it from the stream, and is not interrupted by a test;
 - what the admin is told: starting, live, in use, failed and why;
 - the dot on the glass while the stream may have the camera open.
 
@@ -26,8 +27,14 @@ import stat
 import subprocess
 from pathlib import Path
 
-from hadash_agent import __version__, camera, looking
-from hadash_agent.camera import HOUSE_CAMERA, INTERCOM, CameraUse, HouseCamera
+from hadash_agent import __version__, av, camera, looking
+from hadash_agent.camera import (
+    CAMERA_TEST,
+    HOUSE_CAMERA,
+    INTERCOM,
+    CameraUse,
+    HouseCamera,
+)
 from tests.test_av import Tools, manager
 from tests.test_looking import CAMERA, Clock
 from tests.test_looking import Camera as LookingCamera
@@ -357,22 +364,82 @@ def test_the_stream_waits_for_a_still_that_is_being_taken(tmp_path) -> None:
     assert rig.flag.exists()
 
 
-def test_the_camera_test_says_the_house_camera_has_it_and_takes_no_picture(tmp_path) -> None:
-    answers: list[dict] = []
-    stills: list[tuple[str, bytes]] = []
-    tools = Tools()
-    tools.frame = b"\xff\xd8\xff\xc4\x00\x02\xff\xda\x00\x02x\xff\xd9"
-    m = manager(tmp_path, tools, cameras=lambda: [dict(CAMERA)], post_result=answers.append,
-                post_still=lambda rid, image: stills.append((rid, image)) or True)
-    m.poll()
-    m.camera_use.claim(HOUSE_CAMERA)
-    assert m.test({"type": "av_test", "test": "camera", "id": "t1"}) is True
-    assert answers[-1] == {"id": "t1", "test": "camera", "ok": False, "result": "house_camera"}
-    assert stills == [] and tools.ran("v4l2-ctl") == []      # the camera was not opened
-    # Released, the test takes its picture again.
-    m.camera_use.release(HOUSE_CAMERA)
-    assert m.test({"type": "av_test", "test": "camera", "id": "t2"}) is True
-    assert answers[-1]["result"] == "ok" and len(stills) == 1
+class Streaming:
+    """A live house camera stream and the admin's tests, on one arbiter, as
+    the agent wires them (service.py)."""
+
+    def __init__(self, tmp_path) -> None:
+        self.answers: list[dict] = []
+        self.stills: list[tuple[str, bytes]] = []
+        self.tools = Tools()
+        self.tools.frame = b"\xff\xd8\xff\xc4\x00\x02\xff\xda\x00\x02x\xff\xd9"
+        self.m = manager(tmp_path, self.tools, cameras=lambda: [dict(CAMERA)],
+                         post_result=self.answers.append,
+                         post_still=lambda rid, image: self.stills.append((rid, image)) or True)
+        self.m.poll()
+        self.rig = Rig(tmp_path)
+        self.rig.house._use = self.m.camera_use
+        self.m.camera_use.listen(self.rig.house.ensure)
+        self.rig.house.apply_settings(ALWAYS)
+        self.rig.pid = 4242
+        self.rig.stream_says(state="live")
+        self.rig.house.ensure()
+        assert self.rig.state() == ("live", None)
+
+
+def test_the_stream_gives_the_camera_up_for_the_tests_one_still_and_starts_again(tmp_path) -> None:
+    s = Streaming(tmp_path)
+    seen: list[tuple] = []
+
+    def run(argv, **kwargs):
+        if argv[0] == "v4l2-ctl":
+            # As the still is taken: the stream is told to end, its flag and
+            # its settings (the URL) are gone, and the test has the camera.
+            seen.append((s.rig.flag.exists(), s.rig.file.exists(), list(s.rig.killed),
+                         s.m.camera_use.holder()))
+        return s.tools(argv, **kwargs)
+
+    s.m._run = run
+    assert s.m.test({"type": "av_test", "test": "camera", "id": "t1"}) is True
+    assert seen == [(False, False, [(4242, signal.SIGTERM)], CAMERA_TEST)]
+    assert s.answers[-1]["result"] == "ok" and len(s.stills) == 1
+    # The test let go: the stream is on again, and the camera is its own.
+    assert s.rig.flag.exists() and s.rig.file.exists()
+    assert s.m.camera_use.holder() == HOUSE_CAMERA and s.rig.state() == ("starting", None)
+    # The dot never left the glass: the camera was in use all the while.
+    assert s.rig.drawn and not any(".remove()" in script for script in s.rig.drawn)
+
+
+def test_a_stream_that_never_lets_go_is_said_and_no_picture_is_taken(tmp_path) -> None:
+    s = Streaming(tmp_path)
+    s.tools.said = b"VIDIOC_STREAMON returned -1 (Device or resource busy)"
+    assert s.m.test({"type": "av_test", "test": "camera", "id": "t1"}) is True
+    assert s.answers[-1] == {"id": "t1", "test": "camera", "ok": False, "result": "house_camera"}
+    assert s.stills == [] and len(s.tools.ran("v4l2-ctl")) == av.STREAM_LETS_GO_TRIES
+    assert s.m.camera_use.holder() == HOUSE_CAMERA and s.rig.flag.exists()
+
+
+def test_a_camera_test_does_not_interrupt_a_call(tmp_path) -> None:
+    s = Streaming(tmp_path)
+    s.m.camera_use.claim(INTERCOM)
+    assert s.rig.state() == ("in_use", INTERCOM)
+    assert s.m.test({"type": "av_test", "test": "camera", "id": "t1"}) is True
+    assert s.answers[-1] == {"id": "t1", "test": "camera", "ok": False, "result": "busy"}
+    assert s.stills == [] and s.tools.ran("v4l2-ctl") == []      # the camera was not opened
+    assert s.m.camera_use.holder() == INTERCOM
+
+
+def test_the_whos_looking_watch_skips_a_round_while_the_test_borrows_the_camera() -> None:
+    tool = LookingCamera()
+    use = CameraUse()
+    watch = looking.LookingWatch(camera=lambda: CAMERA, post=lambda _image: None, run=tool,
+                                 clock=Clock(), camera_use=use, threaded=False)
+    watch.apply_settings({"own_camera": True, "interval": 3})
+    assert watch.step() == 3 and len(tool.calls) == 1
+    use.claim(HOUSE_CAMERA)
+    use.claim(CAMERA_TEST)
+    assert watch.step() == 3 and len(tool.calls) == 1               # not opened, nothing said
+    assert watch.state == "watching"
 
 
 def test_the_whos_looking_watch_stands_down_while_the_stream_has_the_camera() -> None:

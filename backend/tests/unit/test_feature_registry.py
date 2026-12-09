@@ -244,7 +244,8 @@ MATURITIES = {"stable", "beta"}
 # What docs/ROADMAP.md and the competitive analysis mark as built but not yet
 # run on a real device. A feature leaves this set only when it has, with the
 # docs (FEATURES.md, HARDWARE.md) changed in the same commit.
-BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns", "ai_assistants", "frames"}
+BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns", "ai_assistants", "frames",
+        "wall_camera"}
 
 
 def test_every_feature_declares_its_maturity() -> None:

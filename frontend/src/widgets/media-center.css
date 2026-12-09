@@ -1,0 +1,7 @@
+/*
+ * The media center's own rules, as media-center.js links them (`styles`):
+ * fetched with the card's code, not at start (NFR-2). The rules are filed with
+ * the rest of the runtime's, where the pins and lints read them
+ * (runtime/runtime.css, "ON DEMAND"); the build inlines them here.
+ */
+@import '../../runtime/css/pages/media-center.css';

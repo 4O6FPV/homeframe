@@ -1,0 +1,9 @@
+/*
+ * The ambient and the photo resting faces' own rules, as rest-faces.js links
+ * them (`styles`): fetched with the faces' code, not at start (NFR-2). The
+ * rules are filed with the rest of the runtime's, where the pins and lints
+ * read them (runtime/runtime.css, "ON DEMAND"); the build inlines them here,
+ * in the order they held there.
+ */
+@import '../../runtime/css/faces/photoframe.css';
+@import '../../runtime/css/faces/ambient.css';

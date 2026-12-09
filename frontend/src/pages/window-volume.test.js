@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import ar from '../i18n/ar/screens.json';
+import en from '../i18n/en/screens.json';
 import { KINDS, hasVolume, resetVolumeMemory, volumeSheet } from './window-volume.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -39,6 +41,14 @@ describe('the volume sheet', () => {
     expect(slider('calls').getAttribute('aria-valuenow')).toBe('80');
     expect(slider('calls').getAttribute('aria-label')).toBe('Intercom calls');
     expect(root.textContent).toContain('Sleep sounds have their own level in Sleep sounds.');
+  });
+
+  it('takes its words from the catalogs, in English and in Arabic', () => {
+    for (const key of [...KINDS.map((k) => k.words), 'volume.sleepNote', 'sound.title', 'window.note.failed']) {
+      expect(en[key], key).toBeTruthy();
+      expect(ar[key], key).toBeTruthy();
+      expect(ar[key], key).not.toBe(en[key]);
+    }
   });
 
   it('sends a level when the finger lifts, that kind only', async () => {

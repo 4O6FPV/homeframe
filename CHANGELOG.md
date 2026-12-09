@@ -10,6 +10,8 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Wall screen sound, voice and camera (#232):** the speaker test now plays as loud as a voice reply (the voice assistant's own volume in Home Assistant counts too, and the page says so when it is below 100%); wake word sensitivity can be set per screen under the microphone; a level changed in the admin moves the slider on a Volume sheet that is open on the screen; "Take one picture" works while the camera streams as a house camera (the stream pauses for a few seconds, the green dot stays); the tablet's Volume sheet is translated; and the wall screen's security camera is listed under Features (beta). Screen agent 0.7.9.
+
 ## [0.3.1]
 
 A mini PC as a full wall screen: its microphone, speaker and camera are

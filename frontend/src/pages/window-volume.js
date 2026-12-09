@@ -13,14 +13,16 @@
  */
 
 import { el, setText } from '../core/dom.js';
+import { t } from '../core/i18n.js';
 import { createSlider } from '../core/slider.js';
 import { label, levelReadout, sheetNote } from './window-parts.js';
 
+/** The sheet's levels: the setting, and its words in the catalog. */
 export const KINDS = [
-  { key: 'replies', text: 'Voice replies' },
-  { key: 'announcements', text: 'Announcements & messages' },
-  { key: 'calls', text: 'Intercom calls' },
-  { key: 'alarms', text: 'Alarms' },
+  { key: 'replies', words: 'volume.replies' },
+  { key: 'announcements', words: 'volume.announcements' },
+  { key: 'calls', words: 'volume.calls' },
+  { key: 'alarms', words: 'volume.alarms' },
 ];
 // The server answers with what it saved; for a while after a send, an answer
 // asked before it may still be the old level, and the sent one is the truth.
@@ -55,7 +57,8 @@ export function volumeSheet(w, { levels = null, onChange = () => {} } = {}) {
   const panelId = live.panelId ?? null;
   const now = { ...(levels || {}) };
   const touched = new Set();
-  const rows = KINDS.map(({ key, text }) => {
+  const rows = KINDS.map(({ key, words }) => {
+    const text = t(words);
     const shown = levelReadout();
     const slider = createSlider({
       value: level(key),
@@ -71,7 +74,7 @@ export function volumeSheet(w, { levels = null, onChange = () => {} } = {}) {
     class: 'hd-sleep hd-volume',
     children: [
       levelCells(rows.map((r) => r.node)),
-      sheetNote('Sleep sounds have their own level in Sleep sounds.'),
+      sheetNote(t('volume.sleepNote')),
     ],
   });
 
@@ -90,7 +93,7 @@ export function volumeSheet(w, { levels = null, onChange = () => {} } = {}) {
     try {
       await live.api.setVolume(panelId, { [key]: next });
     } catch (error) {
-      w.showNote?.(error?.message || 'That did not go through', 'warning');
+      w.showNote?.(error?.message || t('window.note.failed'), 'warning');
     }
   }
 
@@ -112,7 +115,7 @@ export function volumeSheet(w, { levels = null, onChange = () => {} } = {}) {
   }
 
   return {
-    title: 'Volume',
+    title: t('sound.title'),
     icon: 'volumeHigh',
     sections: [body],
     paint: () => {},

@@ -72,8 +72,12 @@ HOUSE_CAMERA = "house_camera"
 #: A wall's intercom, when it is built: the browser takes the camera for a
 #: call, and the house camera gives it up for that long.
 INTERCOM = "intercom"
+#: The admin's camera test, while the house camera's stream has the camera:
+#: the stream gives it up for the one still and starts again after (av.py
+#: `_still_past_stream`). A call is not interrupted for a test.
+CAMERA_TEST = "camera_test"
 #: Who wins when two want to keep the camera: the higher number.
-RANK = {HOUSE_CAMERA: 1, INTERCOM: 2}
+RANK = {HOUSE_CAMERA: 1, CAMERA_TEST: 2, INTERCOM: 3}
 
 
 class CameraUse:
@@ -250,6 +254,7 @@ class HouseCamera:
         self.detail: dict[str, Any] = {}
         self._sent: dict | None = None
         self._lock = threading.RLock()
+        self._ensuring = False
 
     # --- what the server says ---------------------------------------------------------
 
@@ -331,7 +336,14 @@ class HouseCamera:
         """Bring the stream to the settings: called on a change and every
         tick, and cheap when nothing is to be done."""
         with self._lock:
-            self._ensure()
+            if self._ensuring:
+                # Its own claim, telling whoever listens (`CameraUse.listen`).
+                return
+            self._ensuring = True
+            try:
+                self._ensure()
+            finally:
+                self._ensuring = False
 
     def _ensure(self) -> None:
         stream, state, why = self._decide()
@@ -348,9 +360,16 @@ class HouseCamera:
             self._off("failed", "not_installed")
             return
         if not self._use.claim(HOUSE_CAMERA):
+            holder = self._use.holder()
+            if holder == CAMERA_TEST:
+                # The admin's test takes one still: the stream closes the
+                # camera for it and starts again when the test lets go. The
+                # dot stays lit, since the camera is in use all the while.
+                self._stop_stream(dot=True)
+                return
             # Something that ranks higher has the camera (a call).
             self._stop_stream()
-            self._set("in_use", self._use.holder())
+            self._set("in_use", holder)
             return
         if not self._flag.exists() and not self._use.free_for(HOUSE_CAMERA):
             # A still is being taken: the stream starts at the next tick.
@@ -429,8 +448,9 @@ class HouseCamera:
         self._use.release(HOUSE_CAMERA)
         self._set(state, why)
 
-    def _stop_stream(self) -> None:
-        """The stream ended and its settings (the URL) gone from `/run`."""
+    def _stop_stream(self, *, dot: bool = False) -> None:
+        """The stream ended and its settings (the URL) gone from `/run`.
+        `dot`: the dot stays (a pause for the camera test's still)."""
         was_on = self._flag.exists() or (not self._swept and self.installed)
         for path in (self._flag, self._file, self._state_file):
             with contextlib.suppress(OSError):
@@ -441,7 +461,7 @@ class HouseCamera:
             self._signal()
             log.info("house_camera_off")
         self._swept = True
-        self._show_dot(False)
+        self._show_dot(dot)
 
     def _signal(self) -> None:
         """End the running stream: systemd starts it again when the flag

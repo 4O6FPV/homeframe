@@ -17,8 +17,8 @@ import { scopedBoard } from '../core/playing.js';
 import { isResting } from '../core/rest.js';
 import { heldStill } from '../core/snapshot.js';
 import cameraWidget from '../widgets/camera.js';
-import mediaCenterWidget from '../widgets/media-center.js';
-import musicWidget from './music.js';
+import mediaCenterWidget, { mediaCenterPart } from '../widgets/media-center-lazy.js';
+import musicWidget, { musicPart } from './music-lazy.js';
 import { idsOf, isTvTile, snapshotFor } from './window-common.js';
 import { mediaSheet, roomName } from './window-media.js';
 import { createKeep, currentTier, keepCap, parking, prebuilds } from './window-keep.js';
@@ -502,7 +502,8 @@ export function installOpen(w) {
    *  kept page per room: its board is scoped to that room's speaker. */
   function musicPage(here) {
     // Pinned: kept and parked outside the caps (window-keep.js, window-park.js).
-    return { key: 'music', className: 'hd-win__findmusic', title: 'Find music', icon: 'search', pinned: true, build: () => {
+    // Loaded on demand (pages/music-lazy.js): `part` makes an open wait for the chunk (openKept).
+    return { key: 'music', className: 'hd-win__findmusic', title: 'Find music', icon: 'search', pinned: true, part: musicPart, build: () => {
       const others = w.speakers().filter((id) => id !== here);
       const musicCtx = { ...w.live, dashboard: scopedBoard([here, ...others]), pageId: null, widgetId: null };
       const node = musicWidget.render(musicCtx);
@@ -530,7 +531,8 @@ export function installOpen(w) {
    *  play on a TV, and an Overseerr request for what is not on Plex yet. */
   function watchPage() {
     // Searching Plex and asking for a title are Homeframe's own; only playing on a TV goes through Home Assistant.
-    return { key: 'watch', className: 'hd-win__findmusic', title: 'Watch something', icon: 'mediaPlayer', notice: () => t('house.away.play'), build: () => {
+    // Loaded on demand (widgets/media-center-lazy.js), as Find music is.
+    return { key: 'watch', className: 'hd-win__findmusic', title: 'Watch something', icon: 'mediaPlayer', notice: () => t('house.away.play'), part: mediaCenterPart, build: () => {
       // Its Find music is the window's own page, pushed over Watch: one music
       // screen for one task, not a second full-screen one (uiqa crawl 2026-11-27).
       const watchCtx = { ...w.live, config: { name: 'Watch something' }, pageId: null, widgetId: null, openFindMusic: () => openFindMusic() };

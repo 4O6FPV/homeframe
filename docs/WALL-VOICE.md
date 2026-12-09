@@ -110,7 +110,10 @@ devices are in it.
     level buckets leave the screen, the samples do not.
   - Speaker: two notes synthesized by arithmetic (no sound file, nothing to
     license), played with `paplay` at full level into the speaker at the
-    asked volume.
+    asked volume. While the voice satellite runs, the tone is played at the
+    satellite's own playback level instead of full level (`paplay
+    --volume`), because that is how its replies reach the speaker: see
+    "How loud a reply is" below.
 - **Volume.** `speaker_volume` is the sound server's volume for the picked
   speaker (`pactl set-sink-volume`), set whenever the pick, the setting or
   the device list changes, and the speaker is unmuted. With none chosen it is
@@ -325,8 +328,16 @@ opens once. Everything in the agent that wants it goes through one object:
   ends, shows `in_use`, and starts again when the call releases.
 - a *moment* is one still: the admin's **Take one picture** and a
   who's-looking look. While a holder has the camera a moment is told who, and
-  does not open it: the test answers "in use as a house camera" (the picture
-  is in Frigate) and the watch stands down.
+  does not open it: the watch stands down.
+- the admin's test, while the house camera's stream has the camera, claims
+  it as `camera_test`, which ranks above the stream and below a call
+  (`AvManager._still_past_stream`): the stream's process is ended and its
+  settings file (the URL) removed, as for a call, but the state stays as it
+  was and **the dot stays lit**; the still is tried every half second until
+  the stream's process has closed the device (20 tries), then the claim is
+  let go and the stream starts again. The stream is a few seconds short in
+  Frigate. A stream that never lets go ends the test as before ("in use as a
+  house camera"); a call is never interrupted for a test (`busy`).
 
 The server agrees: while the mode is `always` it does not serve
 `looking.own_camera` at all. In `away` the camera changes hands with the
@@ -435,12 +446,51 @@ pinned source).**
 | Microphone volume, 0 to 100 | `--mic-volume`, the preferences file, a Home Assistant number entity. A software factor on the samples, 10% to 100%: it only turns down | No: left at 100, so the source's own volume is the one microphone level |
 | Automatic gain, 0 to 31 | `--mic-auto-gain`, preferences, a Home Assistant entity (WebRTC) | No |
 | Noise suppression, 0 to 4 | `--mic-noise-suppression`, preferences, a Home Assistant entity (WebRTC) | No |
-| Wake word sensitivity (first, second, stop word) | Preferences and Home Assistant number entities only. No command line flag, and no command on the peripheral socket | No: set it on the device in Home Assistant |
-| Playback volume | The Home Assistant media player; `volume_set`, `volume_up`, `volume_down` on the peripheral socket; preferences. Its own player's level, on top of the sink's | No: left alone, the sink's volume is the screen's level |
+| Wake word sensitivity (first, second, stop word) | Preferences and Home Assistant number entities only. No command line flag, and no command on the peripheral socket | Yes, the two wake words (`ScreenAv.wake_sensitivity`), through the preferences file: see below. The stop word's is left alone |
+| Playback volume | The Home Assistant media player; `volume_set`, `volume_up`, `volume_down` on the peripheral socket (and `volume_status` from it); preferences. Its own player's level, on top of the sink's | Read, not set: reported and used by the speaker test, see below |
 | Mute | `muted_on` / `muted_off` on the peripheral socket, the Home Assistant switch | Yes (`voice_muted`) |
 
-The peripheral socket (v2) has no microphone or sensitivity command, so a
-"sensitivity" control on the wall can only be the source's volume today.
+**How loud a reply is.** The satellite plays its replies, wake sound and
+announcements through its own mpv players, whose `volume` is the satellite's
+level (0 to 100; 100 until somebody changes it on the device's media player
+in Home Assistant, by voice or from the peripheral socket; kept in its
+preferences as `volume`). mpv's `volume` is a software gain on mpv's cubic
+scale, applied before the sound reaches the sink, and the sink's own volume
+(`speaker_volume`, the sound server's cubic scale) is applied after it. So a
+reply's gain is (satellite level)³ × (speaker level)³: the two multiply.
+Everything else on the screen (the board's sounds, a video, the old test
+tone) has only the second factor. With the satellite at 50% and the speaker
+at 80%, a reply is 18 dB quieter than a board sound at the same 80%.
+
+The speaker test is made honest by playing the way a reply plays: the
+satellite says its level on the peripheral socket (`volume_status`),
+`VoiceService.reply_level()` keeps it while the satellite runs, and
+`speaker_test` passes it to `paplay --volume` (the same cubic scale, so N%
+there is the gain N% is in mpv). The result carries `voice_volume`, the
+report's `voice.volume` carries the level, and the admin says both: a line
+under the speaker's volume while the satellite's level is below 100%, and
+the test's result. Nothing sets the satellite's level from Homeframe: Home
+Assistant's volume control and "set the volume" by voice keep working. With
+the satellite off, or at 100%, the test is what it was.
+
+**Wake word sensitivity.** The satellite's "sensitivity" is the probability a
+wake word model must reach (`wake_word_1_sensitivity`,
+`wake_word_2_sensitivity` in its preferences; lower wakes more easily), by
+default each model's own `probability_cutoff` (okay_nabu 0.85, hey_jarvis
+0.97, hey_mycroft 0.95, alexa 0.90). It reads them when it starts; there is
+no flag and no socket command. `ScreenAv.wake_sensitivity` (`less`, `more`,
+`most`, or unset for the model's own) is served as `voice.sensitivity`, and
+`VoiceService._sensitivity` turns it into a threshold per wake word, a factor
+on the model's own margin, 1 − (1 − cutoff) × factor with factors 0.5, 2 and
+4 (okay_nabu: 0.925, 0.70, 0.40; hey_jarvis: 0.985, 0.94, 0.88), writes the
+two values into the preferences file and ends the satellite, which systemd
+starts again. Rules: once per choice (a note file `voice/sensitivity` says
+what was written, for which words), so a value set in Home Assistant
+afterwards holds until the admin chooses again; not before the satellite has
+stored its `active_wake_words` (its first start replaces a stored sensitivity
+with the model's own); unset writes null, and the satellite goes back to
+each model's cutoff. The factors are a choice made at a desk, not measured in
+a room.
 
 ## Not verified
 
@@ -450,7 +500,8 @@ any of the three encoders, `rtsps://`, the dot, and the unit's sandbox. Check,
 on a mini PC and on a Pi 4, with go2rtc's stream page open: the stream appears
 within about 10 s of turning it on; `ps` shows no address on any command
 line; `top` agrees with the costs above; the dot is there and goes when the
-setting goes off; **Take one picture** says the camera is in use; pulling the
+setting goes off; **Take one picture** shows a picture and the stream is back
+within about 10 s, the dot lit throughout; pulling the
 network cable in away mode ends the stream within 3 minutes.
 
 No fake ESPHome peer exists in the repository, so nothing here has spoken to
@@ -518,6 +569,21 @@ face in its library:
 20. **Take one picture** still works while the watch runs, and a browser page
     holding the camera makes the watch say "in use".
 21. The agent's processor use with the watch on, on a Pi 4.
+22. With the satellite's media player at 50% in Home Assistant: the Device
+    page says so under the speaker's volume, **Play a test sound** says it
+    played at 50%, and by ear the tone is about as loud as a reply (not as
+    loud as a board sound); at 100% the line is gone.
+23. **Wake word sensitivity** set to More sensitive with Okay Nabu: the
+    satellite restarts once (`journalctl -u hadash-voice`),
+    `voice/preferences.json` has `wake_word_1_sensitivity` 0.7, the device's
+    Wake Word 1 Sensitivity in Home Assistant shows 0.7, and the wake word
+    is heard from farther away; Standard brings 0.85 back. After a wake word
+    change the value is written again once the satellite has started.
+24. **Take one picture** while the house camera streams: a picture, the dot
+    lit throughout, the stream live again within about 10 s, and Frigate
+    recovers on its own.
+25. The board's **Volume** sheet left open while the admin changes the
+    speaker's volume: the slider moves within about 3 s.
 
 ## Open questions
 
@@ -525,9 +591,12 @@ face in its library:
   Assistant) in its preferences file; which side wins after a restart needs a
   look on a device. Its playback volume set from Home Assistant multiplies
   with the screen's speaker level: a quiet answer at a high level is that.
-- The admin's **Play a test sound** plays its stream at the set level on a
-  sink that is already at that level (`paplay --volume` on top of the sink's
-  volume), so the test is quieter than the same level sounds in use.
+- The speaker test's tone peaks at about −6 dBFS and a spoken reply is
+  usually louder than that: the test and a reply now go through the same two
+  levels, but whether they sound equally loud to an ear is unmeasured.
+- A wake word chosen in Home Assistant's own select (not in the admin)
+  changes the satellite's slot under the admin's sensitivity, which was
+  worked out for the admin's wake word.
 - Mute is the satellite's. It does not mute the source itself; nothing else
   opens the microphone today, so the two are the same until the wall has a
   live intercom.

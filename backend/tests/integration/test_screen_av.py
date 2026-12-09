@@ -36,7 +36,9 @@ AV = {
                "camera": CAMERA["id"], "camera_auto": True},
 }
 DEFAULTS = {"microphone": None, "speaker": None, "camera": None, "speaker_volume": None,
-            "microphone_volume": None, "voice_muted": False}
+            "microphone_volume": None, "voice_muted": False, "wake_sensitivity": None}
+#: The settings that are the voice satellite's: served as `voice`, not `av`.
+VOICE_ONLY = ("voice_muted", "wake_sensitivity")
 JPEG = b"\xff\xd8\xff\xdb" + b"\x00" * 32 + b"\xff\xd9"
 
 
@@ -73,7 +75,7 @@ def test_the_device_list_is_asked_for_kept_and_shown(admin_client: AdminClient) 
     assert view["devices"] is None and view["settings"] == DEFAULTS
     reply = _report(admin_client, token, av=AV)
     assert "av_wanted" not in reply
-    assert reply["av"] == {k: v for k, v in DEFAULTS.items() if k != "voice_muted"}
+    assert reply["av"] == {k: v for k, v in DEFAULTS.items() if k not in VOICE_ONLY}
     view = admin_client.get("/api/panels/kitchen/av").json()
     assert view["devices"]["audio"]["inputs"] == [USB_MIC]
     assert view["devices"]["picked"]["speaker"] == USB_SPEAKER["id"]
@@ -181,7 +183,8 @@ def test_a_wall_is_a_voice_satellite_off_by_default(app, admin_client: AdminClie
     served = _report(admin_client, token)["voice"]
     assert served == {"enabled": False, "wake_word": "okay_nabu",
                       "second_wake_word": "hey_jarvis", "name": None,
-                      "device_name": "homeframe-kitchen", "muted": False}
+                      "device_name": "homeframe-kitchen", "muted": False,
+                      "sensitivity": None}
     on = admin_client.put("/api/panels/kitchen/voice", json={"enabled": True, "name": "kitchen"})
     assert on.status_code == 200, on.text
     assert sent[-1]["type"] == "voice"
@@ -191,12 +194,29 @@ def test_a_wall_is_a_voice_satellite_off_by_default(app, admin_client: AdminClie
     # Mute is the wall's own, and reaches the satellite at once.
     admin_client.put("/api/panels/kitchen/av", json={"voice_muted": True})
     assert sent[-1]["type"] == "voice" and sent[-1]["settings"]["muted"] is True
-    # The satellite's state, as the agent reports it.
+    # So is how readily it wakes: saved, sent as `voice`, never as `av`.
+    more = admin_client.put("/api/panels/kitchen/av", json={"wake_sensitivity": "more"})
+    assert more.json()["settings"]["wake_sensitivity"] == "more"
+    assert sent[-1]["type"] == "voice" and sent[-1]["settings"]["sensitivity"] == "more"
+    assert "wake_sensitivity" not in _report(admin_client, token)["av"]
+    assert admin_client.put("/api/panels/kitchen/av", json={"wake_sensitivity": "extreme"}
+                            ).status_code == 422
+    admin_client.put("/api/panels/kitchen/av", json={"wake_sensitivity": None})
+    assert sent[-1]["settings"]["sensitivity"] is None
+    # The satellite's state, as the agent reports it, with its own playback level.
     _report(admin_client, token, voice={"service": "running", "connected": True,
-                                        "installed": True, "supported": True})
+                                        "installed": True, "supported": True, "volume": 60})
     view = admin_client.get("/api/panels/kitchen/av").json()
     assert view["voice"]["status"]["service"] == "running"
+    assert view["voice"]["status"]["volume"] == 60
     assert view["voice"]["enabled"] is True
+    # The speaker test says the satellite's level the tone was played at.
+    admin_client.post("/api/panels/kitchen/av/test", json={"test": "speaker"})
+    _agent_post(admin_client, token, "/api/agent/av/result", json={
+        "id": sent[-1]["id"], "test": "speaker", "ok": True, "result": "played",
+        "device": "Acme Speaker", "volume": 80, "voice_volume": 60})
+    test = admin_client.get("/api/panels/kitchen/av/test").json()["test"]
+    assert (test["result"], test["volume"], test["voice_volume"]) == ("played", 80, 60)
 
 
 def test_a_32_bit_wall_is_told_why_not(admin_client: AdminClient) -> None:

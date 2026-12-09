@@ -5,8 +5,10 @@
  * and the runtime is one chunk on purpose: extra requests cost a Pi more than
  * the bytes they save. A feature that is only ever opened by a person (music
  * mode's screen, the kitchen's recipe book and meal plan, the generic detail
- * screen, the calendar and its event editor), or only once a camera goes live (its
- * player), is the exception: it is a dynamic `import()` of its own chunk, so
+ * screen, the calendar and its event editor, the music page, the media center,
+ * the bedside's and the menu's rarer sheets), only once a camera goes live (its
+ * player), or only once a screen rests (the ambient and photo faces), is the
+ * exception: it is a dynamic `import()` of its own chunk, so
  * the start-up bundle does not carry it. Its styles can stay out the same way
  * (`lazySheet`): music mode's and the kitchen pages' do (issue 201).
  *

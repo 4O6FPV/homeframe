@@ -2,10 +2,14 @@
 import { readFileSync } from 'node:fs';
 
 import { resolveWindowTokens, runtimeCssFiles } from '../../tools/runtime-css.mjs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { resetAlarms, setAlarms, setLocalSnoozes } from '../core/alarms.js';
-import { nextAlarmLine } from './window-bedside.js';
+import { bedsideSheets, nextAlarmLine } from './window-bedside.js';
+
+// The Alarms and Sleep sounds sheets are loaded on demand (./window-bedside-sheets.js);
+// a bedside has them by the time anybody opens one (core/lazy.js prefetchParts).
+beforeAll(() => bedsideSheets.load());
 
 // Monday 2 November 2026, 22:00.
 const NOW = new Date(2026, 10, 2, 22, 0);

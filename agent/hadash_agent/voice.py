@@ -21,6 +21,14 @@ This module is the agent's half:
   wall wears the same edge light and pill, and the browser's own sound is
   lowered while the satellite listens and speaks.
 - **Mute** is a command on the same socket.
+- **Its own volume.** The satellite has a playback level of its own (the
+  media player Home Assistant shows), on top of the speaker's: the socket
+  says it (`volume_status`), and the admin's speaker test plays at it, so
+  the test is as loud as a reply (av.py `speaker_test`).
+- **Wake word sensitivity.** The satellite has no argument and no socket
+  command for it: it reads it from its preferences file when it starts.
+  The admin's choice is written there and the satellite started again
+  (`_sensitivity`).
 
 Nothing is started, and the microphone is not opened, until the admin turns
 the satellite on for this screen.
@@ -113,6 +121,31 @@ def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[
     ]
 
 
+#: The admin's wake word sensitivity: how much further from certain a sound
+#: may be and still wake the screen, as a factor on the wake word model's own
+#: margin (1 - its `probability_cutoff`). "more" doubles the margin: okay_nabu
+#: wakes from 0.70 where its model says 0.85, hey_jarvis from 0.94 for 0.97.
+SENSITIVITY = {"less": 0.5, "more": 2.0, "most": 4.0}
+
+
+def threshold(cutoff: float, level: str) -> float:
+    """The probability a wake word must reach at this sensitivity."""
+    return round(max(0.05, min(0.995, 1.0 - (1.0 - cutoff) * SENSITIVITY[level])), 3)
+
+
+def model_cutoff(root: Path, word: str) -> float | None:
+    """A shipped wake word model's own cutoff, from its manifest; None when
+    the manifest is not there or says none."""
+    for manifest in sorted((root / "lva" / "wakewords").rglob(f"{word}.json")):
+        try:
+            cutoff = json.loads(manifest.read_text())["micro"]["probability_cutoff"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(cutoff, (int, float)) and not isinstance(cutoff, bool) and 0 < cutoff <= 1:
+            return float(cutoff)
+    return None
+
+
 #: The satellite waits for its wake sound to end before it sends what it
 #: hears, so the sound is not in the recording; whoever speaks straight on
 #: loses the first word or two (first real screen: 2 in 3 of 40 read
@@ -186,6 +219,9 @@ class VoiceService:
         self._on_change = on_change
         self._settings: dict[str, Any] = {}
         self._env: str | None = None
+        # The sensitivity last written to the satellite's preferences (and
+        # for which wake words); None until the note of it is read.
+        self._sensitivity_set: str | None = None
         self._asked_install = False
         self._stop = threading.Event()
         self._listener: threading.Thread | None = None
@@ -196,6 +232,8 @@ class VoiceService:
         self.service = "off"
         self.satellite = "idle"
         self.connected: bool | None = None
+        # The satellite's own playback level, percent, as it last said it.
+        self.volume: int | None = None
         self.why: str | None = None
         self._sent: dict | None = None
         self._ducked = False
@@ -215,7 +253,8 @@ class VoiceService:
         if not isinstance(served, dict):
             return
         settings = {key: served.get(key) for key in
-                    ("enabled", "wake_word", "second_wake_word", "device_name", "muted")}
+                    ("enabled", "wake_word", "second_wake_word", "device_name", "muted",
+                     "sensitivity")}
         if settings == self._settings:
             return
         was = self._settings
@@ -270,11 +309,85 @@ class VoiceService:
             log.error("voice_flag_failed", error=str(exc))
             self._set("error", "write_failed")
             return
-        if restart:
+        if self._sensitivity() or restart:
             self._signal()
         if self.service not in ("running", "starting"):
             self._set("starting")
         self._listen()
+
+    def _sensitivity(self) -> bool:
+        """Write the admin's wake word sensitivity where the satellite reads
+        it: `wake_word_1_sensitivity` and `wake_word_2_sensitivity` in its
+        preferences file, the probability each word must reach. True when
+        the file changed, so the satellite starts again and reads it.
+
+        Once per choice (a note beside the file says what was written, for
+        which words): a value set in Home Assistant afterwards is the
+        satellite's own and holds until the admin chooses again. Not before
+        the satellite has stored its wake words: its first start replaces a
+        stored sensitivity with the model's own. "Standard" takes the stored
+        values away, and the satellite goes back to each model's cutoff."""
+        level = self._settings.get("sensitivity")
+        level = level if level in SENSITIVITY else None
+        first = self._settings.get("wake_word")
+        second = self._settings.get("second_wake_word") or ""
+        want = f"{level}:{first}:{second}" if level else ""
+        note = self._dir / "sensitivity"
+        if self._sensitivity_set is None:
+            try:
+                self._sensitivity_set = note.read_text().strip()
+            except OSError:
+                self._sensitivity_set = ""
+        if want == self._sensitivity_set:
+            return False
+        path = self._dir / "preferences.json"
+        try:
+            stored = json.loads(path.read_text())
+        except (OSError, ValueError):
+            stored = None
+        if not isinstance(stored, dict) or (level and not stored.get("active_wake_words")):
+            if not level:
+                # Nothing of the satellite's to take a value back from.
+                self._note_sensitivity(note, want)
+            return False
+        values = []
+        for word in (first, second):
+            cutoff = model_cutoff(self._root, word) if level and word else None
+            values.append(threshold(cutoff, level) if level and cutoff is not None else None)
+        if level and values[0] is None:
+            # No manifest to work from: the satellite keeps its own, and
+            # this is not tried again every tick.
+            log.warning("voice_sensitivity_no_model", word=first)
+            self._note_sensitivity(note, want)
+            return False
+        stored["wake_word_1_sensitivity"], stored["wake_word_2_sensitivity"] = values
+        try:
+            temp = path.with_name(f".preferences.{os.getpid()}")
+            temp.write_text(json.dumps(stored, ensure_ascii=False, indent=4))
+            os.replace(temp, path)
+        except OSError as exc:
+            log.error("voice_sensitivity_write_failed", error=str(exc))
+            return False
+        self._note_sensitivity(note, want)
+        log.info("voice_sensitivity", choice=level or "standard", first=values[0],
+                 second=values[1])
+        return True
+
+    def _note_sensitivity(self, note: Path, want: str) -> None:
+        self._sensitivity_set = want
+        try:
+            if want:
+                note.write_text(want + "\n")
+            else:
+                note.unlink(missing_ok=True)
+        except OSError as exc:
+            log.warning("voice_sensitivity_note_failed", error=str(exc))
+
+    def reply_level(self) -> int | None:
+        """The satellite's own playback level, percent, while it runs and
+        has said one: what a reply is turned down by before the speaker's
+        level. None otherwise."""
+        return self.volume if self.service == "running" else None
 
     def _wait_for_install(self) -> None:
         result = self._install_result() if self._install_result else None
@@ -376,6 +489,8 @@ class VoiceService:
                 if sock is not None:
                     with contextlib.suppress(Exception):
                         sock.close()
+                # Not known while nothing says it.
+                self.volume = None
             if self._stop.is_set():
                 return
             if self.service == "running":
@@ -402,6 +517,15 @@ class VoiceService:
             connected = status == "connected" if status else None
             if connected != self.connected:
                 self.connected = connected
+                if self._on_change:
+                    self._on_change()
+        elif event == "volume_status":
+            # Its own playback level, 0 to 100 (0 while its player is muted).
+            volume = data.get("volume")
+            level = max(0, min(100, volume)) if isinstance(volume, int) and not isinstance(
+                volume, bool) else None
+            if level != self.volume:
+                self.volume = level
                 if self._on_change:
                     self._on_change()
 
@@ -439,7 +563,8 @@ class VoiceService:
         """`voice` for the report, when it changed: a steady screen sends
         nothing, and a screen whose satellite was never on says nothing."""
         now = {"service": self.service, "why": self.why, "connected": self.connected,
-               "installed": self.installed, "supported": self.supported()}
+               "installed": self.installed, "supported": self.supported(),
+               "volume": self.reply_level()}
         if now == self._sent or (self._sent is None and self.service == "off"
                                  and not now["installed"]):
             return {}

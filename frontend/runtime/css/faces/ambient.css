@@ -432,12 +432,3 @@
 
 /* The screensaver layer stops being a black box when it is hosting ambient. */
 .hd-screensaver--ambient { background: transparent; align-items: stretch; }
-
-/* The resting screen carries its own now-playing line, so the dock stands down.
-   USER-REPORTED: "the bar at the bottom shouldn't be there… not the normal play
-   bar." A resting screen has no controls on it by design — the first touch
-   wakes the panel and is swallowed — so a row of transport buttons is a row of
-   buttons that cannot be pressed. `visibility`, not `display`: the dock keeps
-   its subscriptions and its reserved band, and comes straight back on wake. */
-.hd-has-idle .hd-dockwrap { visibility: hidden; }
-

@@ -31,7 +31,7 @@ import { groupOf, playerPhase, speakersFor } from '../core/playing.js';
 // lines drift apart.
 import { liveProgressOf } from '../runtime/nowplaying.js';
 import { createSlider } from '../core/slider.js';
-import { openMusicSearch } from './music.js';
+import { openMusicSearch } from '../pages/music-lazy.js';
 import { detailSection, openDetail } from './screen.js';
 
 /** `supported_features` bits we care about. HA's MediaPlayerEntityFeature. */

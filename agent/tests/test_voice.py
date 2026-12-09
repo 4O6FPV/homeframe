@@ -227,6 +227,82 @@ def test_the_report_is_sent_on_a_change_only(tmp_path: Path) -> None:
     assert "voice" in world.service.report_fields()
 
 
+def test_the_satellites_own_level_is_heard_and_reported_while_it_runs(tmp_path: Path) -> None:
+    world = World(tmp_path)                             # no follower thread: nothing turned on
+    world.service.heard(json.dumps({"event": "volume_status", "data": {"volume": 60}}))
+    assert world.service.volume == 60
+    assert world.service.reply_level() is None          # not running yet: nothing to say
+    world.service._set("running")
+    assert world.service.reply_level() == 60
+    assert world.service.report_fields()["voice"]["volume"] == 60
+    world.service.heard(json.dumps({"event": "volume_status", "data": {"volume": "loud"}}))
+    assert world.service.reply_level() is None
+    world.service.heard(json.dumps({"event": "volume_status", "data": {"volume": 250}}))
+    assert world.service.reply_level() == 100
+
+
+def manifests(world: World) -> None:
+    folder = world.root / "lva" / "wakewords" / "internal" / "microwakeword"
+    folder.mkdir(parents=True)
+    for word, cutoff in (("okay_nabu", 0.85), ("hey_jarvis", 0.97)):
+        (folder / f"{word}.json").write_text(json.dumps(
+            {"type": "micro", "micro": {"probability_cutoff": cutoff}}))
+
+
+def test_the_sensitivity_is_a_factor_on_each_models_own_margin() -> None:
+    assert voice.threshold(0.85, "more") == 0.7 and voice.threshold(0.85, "most") == 0.4
+    assert voice.threshold(0.97, "more") == 0.94 and voice.threshold(0.97, "less") == 0.985
+    assert voice.threshold(0.5, "most") == 0.05         # never to nothing
+
+
+def test_the_admins_sensitivity_is_written_to_the_satellites_preferences(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    manifests(world)
+    assert voice.model_cutoff(world.root, "okay_nabu") == 0.85
+    assert voice.model_cutoff(world.root, "alexa") is None
+    world.service.apply_settings({**ON, "sensitivity": "more"})
+    preferences = world.state / "voice" / "preferences.json"
+    # The satellite has not started yet (it stores its wake words at its
+    # first start, and replaces a stored sensitivity then): nothing written.
+    assert not preferences.exists() and world.killed == []
+    preferences.write_text(json.dumps({"volume": 0.6, "active_wake_words": []}))
+    world.service.ensure()
+    assert world.killed == []
+    preferences.write_text(json.dumps({
+        "volume": 0.6, "active_wake_words": [{"id": "okay_nabu"}, {"id": "hey_jarvis"}],
+        "wake_word_1_sensitivity": 0.85, "wake_word_2_sensitivity": 0.97}))
+    world.service.ensure()
+    stored = json.loads(preferences.read_text())
+    assert (stored["wake_word_1_sensitivity"], stored["wake_word_2_sensitivity"]) == (0.7, 0.94)
+    assert stored["volume"] == 0.6                       # the rest is the satellite's own
+    assert world.killed == [(4242, signal.SIGTERM)]      # it starts again and reads it
+    # Once: a value set in Home Assistant afterwards holds, also past an agent restart.
+    stored["wake_word_1_sensitivity"] = 0.8
+    preferences.write_text(json.dumps(stored))
+    world.service.ensure()
+    world.service._sensitivity_set = None
+    world.service.ensure()
+    assert json.loads(preferences.read_text())["wake_word_1_sensitivity"] == 0.8
+    assert len(world.killed) == 1
+    # Standard again: the stored values go, and the satellite uses each model's own.
+    world.service.apply_settings({**ON, "sensitivity": None})
+    stored = json.loads(preferences.read_text())
+    assert stored["wake_word_1_sensitivity"] is None and stored["wake_word_2_sensitivity"] is None
+    assert len(world.killed) == 2 and not (world.state / "voice" / "sensitivity").exists()
+    world.service.stop()
+
+
+def test_a_sensitivity_this_agent_does_not_know_is_standard(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    manifests(world)
+    world.service.apply_settings({**ON, "sensitivity": "extreme"})
+    (world.state / "voice" / "preferences.json").write_text(json.dumps(
+        {"active_wake_words": [{"id": "okay_nabu"}], "wake_word_1_sensitivity": 0.85}))
+    world.service.ensure()
+    assert world.killed == []
+    world.service.stop()
+
+
 def test_asking_root_needs_the_helper(tmp_path: Path) -> None:
     assert voice.request_sound(tmp_path, voice=True, helper=tmp_path / "none") is False
     helper = tmp_path / "hadash-helper"

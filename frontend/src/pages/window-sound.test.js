@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { _resetLayers } from '../core/layer.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 import { wallSoundPart } from './window-menu.js';
-import { hasWallSound, WALL_SOUND_EVENT, wallSoundSheet } from './window-sound.js';
+import { FOLLOW_MS, hasWallSound, WALL_SOUND_EVENT, wallSoundSheet } from './window-sound.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const SOUND = { speaker: { volume: 40 }, microphone: { volume: 70 }, voice: { muted: false } };
@@ -16,6 +16,8 @@ const SOUND = { speaker: { volume: 40 }, microphone: { volume: 70 }, voice: { mu
 function open(api, opts = { sound: SOUND }, showNote = vi.fn()) {
   const sheet = wallSoundSheet({ live: { api, panelId: 'kitchen' }, showNote }, opts);
   sheet.start();
+  // Closed with the test: an open sheet keeps asking for the levels.
+  onTestFinished(() => sheet.destroy());
   const root = sheet.sections[0];
   const kind = (key) => root.querySelector(`[data-kind="${key}"]`);
   return {
@@ -145,6 +147,58 @@ describe('a wall screen\'s volume sheet', () => {
     await flush();
     expect(shown('speaker')).toBe('15%');
     expect(shown('microphone')).toBe('5%');
+  });
+
+  it('follows a level changed in the admin while it is open, and stops asking when closed', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    let saved = SOUND;
+    const api = { setWallSound: vi.fn(), wallSound: vi.fn(async () => saved) };
+    const changed = vi.fn();
+    const { sheet, shown, slider, mute } = open(api, { sound: SOUND, onChange: changed });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.wallSound).toHaveBeenCalledTimes(1);
+    // The admin moves the speaker and mutes the microphone: here within one round.
+    saved = { speaker: { volume: 65 }, microphone: { volume: 70 }, voice: { muted: true } };
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    expect(api.wallSound).toHaveBeenCalledTimes(2);
+    expect(shown('speaker')).toBe('65%');
+    expect(slider('speaker').getAttribute('aria-valuenow')).toBe('65');
+    expect(mute().getAttribute('aria-checked')).toBe('true');
+    expect(changed).toHaveBeenLastCalledWith(saved);
+    // A part that goes away (the voice assistant turned off) leaves the sheet.
+    saved = { ...saved, voice: null };
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    expect(mute().closest('[data-kind="voice"]').hidden).toBe(true);
+    sheet.destroy();
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS * 3);
+    expect(api.wallSound).toHaveBeenCalledTimes(3);
+  });
+
+  it('does not let a round asked before a change here, or during its saving, take it back', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => vi.useRealTimers());
+    let answer;
+    let save;
+    const api = {
+      wallSound: vi.fn(async () => SOUND),
+      setWallSound: vi.fn(() => new Promise((resolve) => { save = resolve; })),
+    };
+    const { slider, shown } = open(api);
+    await vi.advanceTimersByTimeAsync(0);
+    // A round is on its way when the finger changes the speaker.
+    api.wallSound.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    drag(slider('speaker'), 40, 15);
+    answer({ ...SOUND, microphone: { volume: 5 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect([shown('speaker'), shown('microphone')]).toEqual(['15%', '5%']);
+    // The next round answers while the change is still being saved: kept too.
+    await vi.advanceTimersByTimeAsync(FOLLOW_MS);
+    expect(shown('speaker')).toBe('15%');
+    save({ ...SOUND, speaker: { volume: 15 } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(shown('speaker')).toBe('15%');
   });
 
   it('knows a wall with something to set from one with nothing', () => {

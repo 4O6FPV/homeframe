@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from hadash_agent import av
-from hadash_agent.camera import CameraUse
+from hadash_agent.camera import CAMERA_TEST, CameraUse
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -272,7 +272,7 @@ class LookingWatch:
             self._set_state("no_camera")
             return WAIT_NO_CAMERA
         with self._use.moment("looking") as holder:
-            if holder == "busy":
+            if holder in ("busy", CAMERA_TEST):
                 # The admin's camera test has the camera: this round is skipped.
                 return self._interval
             if holder is not None:

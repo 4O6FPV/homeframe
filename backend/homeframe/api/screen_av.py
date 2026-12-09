@@ -44,6 +44,8 @@ class AvBody(BaseModel):
     speaker_volume: int | None = Field(default=None, ge=0, le=100)
     microphone_volume: int | None = Field(default=None, ge=0, le=100)
     voice_muted: bool | None = None
+    # null is each wake word's own (models/panel.py `ScreenAv`).
+    wake_sensitivity: Literal["less", "more", "most"] | None = None
 
 
 class LevelsBody(BaseModel):

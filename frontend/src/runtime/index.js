@@ -28,8 +28,10 @@ import floorplanWidget from '../widgets/picture-elements.js';
 import entityGroupWidget from '../widgets/entity-group.js';
 import glanceWidget from '../widgets/glance.js';
 import peopleWidget from '../widgets/people.js';
-import mediaCenterWidget from '../widgets/media-center.js';
-import musicWidget from '../pages/music.js';
+// The media center and the music page stand in for themselves until they are
+// loaded (widgets/media-center-lazy.js, pages/music-lazy.js).
+import mediaCenterWidget from '../widgets/media-center-lazy.js';
+import musicWidget from '../pages/music-lazy.js';
 import windowWidget from '../pages/window.js';
 import frameWidget from '../pages/frame-widget.js';
 // Recipes and Meals stand in for their pages until those are loaded (pages/kitchen.js).

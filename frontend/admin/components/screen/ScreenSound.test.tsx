@@ -204,4 +204,48 @@ describe('ScreenSound', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play a test sound' }));
     await waitFor(() => expect(mocks.startTest).toHaveBeenCalledWith('kitchen', { test: 'speaker', volume: undefined }));
   });
+
+  it('says the voice assistant\'s own volume where it makes replies quieter, and that the test played at it', async () => {
+    mocks.get.mockResolvedValue(view({
+      voice: { ...view().voice, enabled: true, status: { service: 'running', connected: true, volume: 60 } },
+    }));
+    mocks.startTest.mockResolvedValue({
+      id: 't5', test: 'speaker', state: 'done', ok: true, result: 'played', device: 'Acme Speaker', volume: 80, voice_volume: 60,
+    });
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    await waitFor(() => expect(container.querySelector('[data-sound-voice-level="60"]')).not.toBeNull());
+    expect(container.querySelector('[data-sound-row="speaker"]')!.textContent).toContain('own volume is 60%');
+    fireEvent.click(screen.getByRole('button', { name: 'Play a test sound' }));
+    await screen.findByText(/as loud as a voice reply: the voice assistant’s own volume is 60%/);
+    // At full level there is nothing to say; at none the test is silent too, and says so.
+    const said = (level: number) => resultLine({
+      id: 'x', test: 'speaker', state: 'done', result: 'played', device: 'Acme Speaker', voice_volume: level,
+    } as AvTest);
+    expect(said(100)).toContain('Played on');
+    expect(said(100)).not.toContain('voice');
+    expect(said(0)).toContain('Nothing could be heard');
+  });
+
+  it('sets how readily the wake word wakes the screen, only while the voice assistant is on', async () => {
+    render(<ScreenSound panel={kitchen} />);
+    await screen.findByLabelText('Microphone level');
+    expect(screen.queryByLabelText('Wake word sensitivity')).toBeNull();
+    mocks.get.mockResolvedValue(view({ voice: { ...view().voice, enabled: true } }));
+    mocks.save.mockResolvedValue(view({
+      settings: { ...view().settings, wake_sensitivity: 'more' }, voice: { ...view().voice, enabled: true },
+    }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    await waitFor(() => expect(container.querySelector('[aria-label="Wake word sensitivity"]')).not.toBeNull());
+    const select = container.querySelector('[aria-label="Wake word sensitivity"]') as HTMLSelectElement;
+    expect([...select.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+      'Less sensitive', 'Standard', 'More sensitive', 'Most sensitive',
+    ]);
+    expect(select.value).toBe('');
+    fireEvent.change(select, { target: { value: 'more' } });
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { wake_sensitivity: 'more' }));
+    await waitFor(() => expect(select.value).toBe('more'));
+    await waitFor(() => expect(select.disabled).toBe(false));
+    fireEvent.change(select, { target: { value: '' } });
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { wake_sensitivity: null }));
+  });
 });

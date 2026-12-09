@@ -343,6 +343,28 @@ def test_the_test_tone_is_made_here_and_played_on_the_chosen_speaker(tmp_path: P
     assert av.speaker_test(None, 50, tmp_path / "t.wav") == {"ok": False, "result": "no_speaker"}
 
 
+def test_the_test_tone_is_as_loud_as_a_voice_reply_while_the_satellite_runs(tmp_path: Path) -> None:
+    # A reply goes through the satellite's own player level and then the
+    # speaker's: the tone is played at that level too, and says so.
+    tools = Tools()
+    device = {"id": USB_SPEAKER["name"], "name": "Acme Speaker", "bus": "usb"}
+    result = av.speaker_test(device, 50, tmp_path / "tone.wav", run=tools, env={}, voice=60)
+    assert result == {"ok": True, "result": "played", "device": "Acme Speaker", "volume": 50,
+                      "voice_volume": 60}
+    assert "--volume=39322" in tools.ran("paplay")[0]           # 60% of 65536
+    assert tools.ran("pactl", "set-sink-volume")[0][-1] == "50%"  # the speaker's own, untouched
+    # The manager asks the satellite each time; none running is full level.
+    level: list[int | None] = [100]
+    answers: list[dict] = []
+    m = manager(tmp_path, tools, post_result=answers.append, voice_level=lambda: level[0])
+    m.poll()
+    m.test({"type": "av_test", "test": "speaker", "id": "s1"})
+    assert answers[-1]["voice_volume"] == 100 and "--volume=65536" in tools.ran("paplay")[-1]
+    level[0] = None
+    m.test({"type": "av_test", "test": "speaker", "id": "s2"})
+    assert "voice_volume" not in answers[-1] and "--volume=65536" in tools.ran("paplay")[-1]
+
+
 def test_the_standard_huffman_tables_are_whole() -> None:
     for _table, (bits, values) in av.HUFFMAN_TABLES:
         assert len(bits) == 16 and sum(bits) == len(values) == len(set(values))

@@ -19,9 +19,14 @@
  * order, which is a batch-1b question and not a move's.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { mediaWidget as media } from './media.js';
+import { musicPart } from '../pages/music-lazy.js';
 import { closeAllDetails } from '../detail/screen.js';
+
+// The music screen its Find music opens is loaded on demand (pages/music-lazy.js);
+// a panel has it by the time anybody presses (core/lazy.js prefetchParts).
+beforeAll(() => musicPart.load());
 
 // --- the media tile's idle face (v2 #2) --------------------------------------
 

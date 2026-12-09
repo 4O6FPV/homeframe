@@ -28,7 +28,7 @@ import { NAME, el, icon as iconEl, setText } from '../core/dom.js';
 import { isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
-import { ownsPage } from './music.js';
+import { ownsPage } from './music/model.js';
 import { MEALS_WIDGET } from './kitchen.js';
 import {
   createRecipesFace, fillRecipe, pictureAt, recipeDetailNode, recipeMeta, recipeSearchBox, revealWhenReady, SEARCH_DEBOUNCE_MS,

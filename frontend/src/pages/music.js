@@ -38,6 +38,7 @@
 import { createTile } from '../widgets/base.js';
 import { isResting, onWake } from '../core/rest.js';
 import { createMusicFace } from './music/face.js';
+import { MUSIC_WIDGET } from './music-lazy.js';
 import { ownsPage } from './music/model.js';
 
 export { createMusicFace } from './music/face.js';
@@ -55,27 +56,11 @@ export {
 } from './music/model.js';
 
 /**
- * The widget. `system` rather than `entity`: it is about the board's speakers
- * rather than about one entity somebody picked, so it has no place in the
- * entity picker and no `supportedDomains` to declare.
+ * The widget. Its entry in the registry is in ./music-lazy.js, which stands in
+ * until this page is loaded (NFR-2: the page is a chunk of its own).
  */
 const musicWidget = {
-  type: 'music',
-  displayName: 'Music',
-  category: 'system',
-  description: 'Search the library and choose where it plays. Fills the page when it is alone on one.',
-  // Wide and tall by default: this is a page, and authoring it at tile size is
-  // almost never what somebody means.
-  defaultSize: { w: 24, h: 14 },
-  minSize: { w: 6, h: 6 },
-  configSchema: [],
-  /* Its subject is the board's speakers, which its config (empty) never
-   * names — so the renderer's entity index had nothing to file it under and
-   * it was never in a state flush. The chips' "Playing" marks and the hero's
-   * eyebrow only ever moved on a remount. Same convention as the status
-   * strip (`DashboardRenderer.sweepers`): flushed on every batch, and
-   * `update` compares before it paints. */
-  watchesEverything: true,
+  ...MUSIC_WIDGET,
 
   render(ctx) {
     const face = createMusicFace(ctx);

@@ -349,6 +349,8 @@ class ScreenAgent:
             # A USB microphone that gives no data: root checks it against its
             # table of devices with a known fault (hadash-helper audio-quirks).
             repair=lambda: repair_microphone(self.software.run_dir),
+            # The satellite's own playback level: the speaker test plays at it.
+            voice_level=lambda: getattr(self.voice, "reply_level", lambda: None)(),
         )
         self._av_wanted = False
         # Who has the camera (camera.py `CameraUse`): one object for the
@@ -375,6 +377,10 @@ class ScreenAgent:
             resync=self._want_config,
             on_change=self._kick.set,
         )
+        # The camera test asks the stream to give the camera up for a still
+        # (av.py `_still_past_stream`): the stream hears it at once, not at
+        # the next tick.
+        self.camera_use.listen(self.house_camera.ensure)
         # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
         self._sound_server = False
         # The voice satellite (voice.py): its own unit, started only while

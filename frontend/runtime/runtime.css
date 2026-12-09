@@ -90,7 +90,7 @@
 @import './css/board/backgrounds.css';
 @import './css/widgets/floorplan.css';
 @import './css/faces/screensaver.css';
-@import './css/faces/photoframe.css';
+/* on demand: @import './css/faces/photoframe.css'; */
 @import './css/widgets/weather.css';
 @import './css/tokens/tiers.css';
 @import './css/widgets/group.css';
@@ -117,7 +117,7 @@
 
 /* The resting faces, then the delight pass: transitions, values that travel,
    touch, a light coming on, a state told by its glyph. */
-@import './css/faces/ambient.css';
+/* on demand: @import './css/faces/ambient.css'; */
 @import './css/faces/rest-gate.css';
 @import './css/widgets/weather-icons.css';
 @import './css/motion.css';
@@ -141,12 +141,13 @@
 
 /* The pages and faces that came later, in the order they were appended. */
 @import './css/pages/music.css';
+/* on demand: @import './css/pages/music-face.css'; */
 @import './css/faces/night.css';
-@import './css/pages/media-center.css';
+/* on demand: @import './css/pages/media-center.css'; */
 @import './css/widgets/glance.css';
 @import './css/legibility.css';
 @import './css/widgets/weather-readings.css';
-@import './css/pages/media-start.css';
+/* on demand: @import './css/pages/media-start.css'; */
 @import './css/widgets/timer-idle.css';
 /* on demand: @import './css/pages/recipes.css'; */
 /* on demand: @import './css/pages/meals.css'; */

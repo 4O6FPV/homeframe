@@ -25,9 +25,21 @@ import { settleRepaint } from '../core/motion.js';
 import { formatTime } from '../core/format.js';
 import { restFace, restsOnPhoto, setResting } from '../core/rest.js';
 import { rememberBootLook } from '../core/boot-look.js';
-import { AmbientScreen } from './ambient.js';
-import { PhotoFrame } from './photoframe.js';
 import { formatLocale } from '../core/i18n.js';
+import { lazyPart } from '../core/lazy.js';
+
+/**
+ * The two rich resting faces, ambient and photos (./rest-faces.js: their code
+ * and their styles), loaded on demand: no screen rests in the first moments of
+ * a boot, so the start-up bundle does not carry them (NFR-2, core/lazy.js).
+ * Fetched ahead in idle time after the first paint, so a rest finds them in
+ * memory and builds its face in the same task, as it always did. A rest that
+ * beats them (a screen told to rest the moment it boots) rests on the empty
+ * dark layer and gets its face the moment they are in.
+ */
+export const restFaces = lazyPart('rest faces', () => import('./rest-faces.js')
+  // Their stylesheet with them (rest-faces.css): in before the first face is drawn.
+  .then(async (module) => { await module.styles(); return module; }));
 
 /** Events that count as "someone is here". */
 const WAKE_EVENTS = ['pointerdown', 'mousedown', 'touchstart', 'keydown', 'wheel'];
@@ -541,11 +553,8 @@ export class ScreensaverHost {
     if (wasFocused && typeof wasFocused.blur === 'function') wasFocused.blur();
   }
 
-  /** The children of the resting layer, per mode. Black and window are empty
-   * layers: black over nothing, window a clear pane over the window page,
-   * there only to take the waking tap. */
-  _buildFace() {
-    const children = [];
+  /** The ambient or the photo face, built from the loaded part (`restFaces`). */
+  _richFace({ AmbientScreen, PhotoFrame }) {
     if (this._mode === 'ambient') {
       this._ambient = new AmbientScreen({
         getStates: this._getStates,
@@ -554,13 +563,52 @@ export class ScreensaverHost {
         // rather than each calendar's single own-next.
         api: this._api,
       });
-      children.push(this._ambient.render());
-    } else if (this._mode === 'photos') {
-      // The picture frame. Scenery like clock and ambient — the first touch
-      // wakes, so it gets the same aria-hidden treatment — but it needs the
-      // API to fetch its album, nothing else.
-      this._photoframe = new PhotoFrame({ api: this._api });
-      children.push(this._photoframe.render());
+      return this._ambient.render();
+    }
+    // The picture frame. Scenery like clock and ambient — the first touch
+    // wakes, so it gets the same aria-hidden treatment — but it needs the
+    // API to fetch its album, nothing else.
+    this._photoframe = new PhotoFrame({ api: this._api });
+    return this._photoframe.render();
+  }
+
+  /**
+   * A rest that came before the rich faces' code: the layer is up, dark and
+   * empty, and takes the face once the code is in, if the screen still rests
+   * in that mode and nothing has given it a face meanwhile. A face that throws
+   * then rests black, as one that throws in `_render` does.
+   */
+  _faceLater() {
+    const mode = this._mode;
+    restFaces.load().then((faces) => {
+      if (!this._layer || this._mode !== mode || this._ambient || this._photoframe) return;
+      try {
+        this._layer.append(this._richFace(faces));
+      } catch (error) {
+        this._ambient?.destroy();
+        this._ambient = null;
+        this._photoframe?.destroy();
+        this._photoframe = null;
+        noteIdleEvent('face-error', { mode: this._mode });
+        console.error('homeframe: screensaver face failed to render, resting black', error);
+        this._mode = 'black';
+        this._render();
+        this._markIdle();
+      }
+    }, (error) => console.error('homeframe: the resting face could not be loaded', error));
+  }
+
+  /** The children of the resting layer, per mode. Black and window are empty
+   * layers: black over nothing, window a clear pane over the window page,
+   * there only to take the waking tap. */
+  _buildFace() {
+    const children = [];
+    if (this._mode === 'ambient' || this._mode === 'photos') {
+      // Loaded on demand (`restFaces`): in memory by the time a screen rests,
+      // so this is the same synchronous build; a rest that beat the fetch
+      // gets its face when it lands (`_faceLater`).
+      if (restFaces.loaded) children.push(this._richFace(restFaces.loaded));
+      else this._faceLater();
     } else if (this._mode === 'night') {
       children.push(this._buildNight());
     } else if (this._mode === 'clock') {

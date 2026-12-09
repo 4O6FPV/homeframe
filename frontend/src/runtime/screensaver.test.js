@@ -1,7 +1,11 @@
 import { _resetBootLook } from '../core/boot-look.js';
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { isResting } from '../core/rest.js';
-import { ScreensaverHost } from './screensaver.js';
+import { ScreensaverHost, restFaces } from './screensaver.js';
+
+// The ambient and photo faces are loaded on demand (./rest-faces.js); a screen
+// has them by the time it rests (core/lazy.js prefetchParts).
+beforeAll(() => restFaces.load());
 
 function makeStreams() {
   return { asleep: [], setAsleep(value) { this.asleep.push(value); } };
@@ -864,5 +868,58 @@ describe('a backlight that is only dimmed', () => {
     expect(tapped).toHaveBeenCalledTimes(2);
     host.destroy();
     mount.remove();
+  });
+});
+
+describe('the rich faces are loaded on demand (core/lazy.js)', () => {
+  const frame = { api: { getPhotoManifest: async () => [] } };
+
+  it('a rest that beats their code rests on the empty layer, and takes its face once the code is in', async () => {
+    vi.resetModules();
+    const fresh = await import('./screensaver.js');
+    expect(fresh.restFaces.loaded).toBeNull();
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const host = new fresh.ScreensaverHost(mount, frame);
+    try {
+      host.enter({ mode: 'photos' });
+      // Resting already, in the mode it was asked for: only the face is to come.
+      expect(host.active).toBe(true);
+      expect(host.mode).toBe('photos');
+      expect(mount.dataset.saver).toBe('photos');
+      expect(mount.querySelector('.hd-screensaver--photos')).not.toBeNull();
+      expect(mount.querySelector('.hd-photoframe')).toBeNull();
+      await fresh.restFaces.load();
+      await Promise.resolve();
+      expect(mount.querySelectorAll('.hd-screensaver--photos .hd-photoframe')).toHaveLength(1);
+      // From then on a rest builds its face in the same task.
+      host.exit();
+      host.enter({ mode: 'photos' });
+      expect(mount.querySelectorAll('.hd-photoframe')).toHaveLength(1);
+    } finally {
+      host.destroy();
+      mount.remove();
+    }
+  });
+
+  it('a rest that ended, or changed its face, before the code came gets none of it', async () => {
+    vi.resetModules();
+    const fresh = await import('./screensaver.js');
+    const mount = document.createElement('div');
+    document.body.append(mount);
+    const host = new fresh.ScreensaverHost(mount, frame);
+    try {
+      host.enter({ mode: 'photos' });
+      host.enter({ mode: 'clock' });
+      await fresh.restFaces.load();
+      await Promise.resolve();
+      expect(host.mode).not.toBe('photos');
+      expect(mount.querySelector('.hd-photoframe')).toBeNull();
+      host.exit();
+      expect(mount.querySelector('.hd-screensaver')).toBeNull();
+    } finally {
+      host.destroy();
+      mount.remove();
+    }
   });
 });

@@ -55,7 +55,7 @@ Good to know:
 - The section appears only on a screen that reports a camera, and the screen needs screen software 0.7.4 or newer. A screen set up before this feature needs **Set up sound on this screen** on its Device page once, which also installs the camera software.
 - A green dot shows in the corner of the screen while the camera may be open for the stream.
 - The video and the login travel unencrypted on your home network, as most cameras' do. Keep port 8554 off the internet.
-- While the stream is on, **Take one picture** says the camera is in use, and [Who's looking with this screen's camera](face-recognition.md) pauses: choose the screen's Frigate camera as its face camera instead.
+- While the stream is on, **Take one picture** pauses the stream for the few seconds its picture takes (the green dot stays, and Frigate sees a short gap), and [Who's looking with this screen's camera](face-recognition.md) pauses: choose the screen's Frigate camera as its face camera instead.
 - The default is 1280x720 at 5 pictures a second, which is enough for detection and easy on a Pi.
 
 ## How Homeframe finds it

@@ -20,11 +20,9 @@ import { pictureFor } from '../widgets/people.js';
 import { todoListFace } from '../widgets/tier2.js';
 import { kitchen, mealsWidget, recipesWidget } from './kitchen.js';
 import { choresIo, choresSheet } from './window-chores.js';
-import { timersSheet } from './window-timers.js';
 import { t } from '../core/i18n.js';
 import { canOpenAppSettings, openAppSettings } from '../core/app-bridge.js';
 import { callDinner } from './window-dinner.js';
-import { wifiSheet } from './window-wifi.js';
 import { hasWifiCard } from '../core/wifi-card.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
@@ -40,6 +38,9 @@ export const intercomSheetPart = lazyPart('intercom sheet', () => import('./wind
 /* A wall screen's own Volume sheet (window-sound.js): only a Pi or PC screen
  * with a speaker or a microphone of its own ever opens it. */
 export const wallSoundPart = lazyPart('wall sound sheet', () => import('./window-sound.js'));
+/* The Timers and Wi-Fi sheets (window-menu-sheets.js): opened by a person from
+ * the menu, on few screens and seldom; fetched ahead in idle time like the rest. */
+export const menuSheetsPart = lazyPart('menu sheets', () => import('./window-menu-sheets.js'));
 /** How long an answer about the wall's sound stands before the menu asks again. */
 const WALL_SOUND_ASK_MS = 30_000;
 
@@ -424,7 +425,20 @@ export function installMenu(w) {
   const openChores = () => w.openBuilt(choresSheet(choresIo, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'chores' });
 
   // Kitchen timers with no recipe (window-timers.js): on every screen that has the menu.
-  const openTimers = () => w.openBuilt(timersSheet(w.live.api, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'timers' });
+  // Its code is on demand (`menuSheetsPart`), and in memory by now unless the
+  // tap beat the fetch ahead: then the sheet opens once the code is here, once.
+  let menuSheetWaiting = false;
+  const withMenuSheets = (open) => {
+    if (menuSheetsPart.loaded) {
+      open(menuSheetsPart.loaded);
+      return;
+    }
+    if (menuSheetWaiting) return;
+    menuSheetWaiting = true;
+    menuSheetsPart.load().then(open, (error) => console.error('homeframe: the sheet could not be loaded', error))
+      .finally(() => { menuSheetWaiting = false; });
+  };
+  const openTimers = () => withMenuSheets(({ timersSheet }) => w.openBuilt(timersSheet(w.live.api, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'timers' }));
 
   // Entries this board leaves out of the menu (window.js `menu_hide`).
   const hidden = new Set(config.menu_hide ?? []);
@@ -467,7 +481,7 @@ export function installMenu(w) {
     w.openBuilt(wallSoundPart.loaded.wallSoundSheet(w, { sound: wallSound, onChange: (s) => { wallSound = s; } }), { back: openHouse, route: 'volume' });
   }
   const hasWallSound = () => Boolean(wallSound && (wallSound.speaker || wallSound.microphone));
-  const openWifi = () => w.openBuilt(wifiSheet(w), { back: openHouse, route: 'wifi' });
+  const openWifi = () => withMenuSheets(({ wifiSheet }) => w.openBuilt(wifiSheet(w), { back: openHouse, route: 'wifi' }));
 
   const openVolume = () => w.openBuilt(
     volumeSheet(w, { levels: volumeNow, onChange: (l) => { volumeNow = l; } }), { back: openHouse, route: 'volume' });
@@ -500,7 +514,7 @@ export function installMenu(w) {
       // Where this screen has a microphone to call with (the tablet app, a phone), or missed the doorbell.
       (getIntercom().canCall || getIntercom().missed?.length) && entry(getIntercom().missed?.length ? t('intercom.menu.missed', { count: getIntercom().missed.length }) : t('intercom.title'), 'phone', openIntercom, 'intercom'),
       shown('dinner') && w.live.api?.dinnerReady && housePeople().length > 1 && entry(t('dinner.menu'), 'food', () => callDinner(w), 'dinner'),
-      volumeNow !== null && entry('Volume', 'volumeHigh', openVolume, 'volume'),
+      volumeNow !== null && entry(t('sound.title'), 'volumeHigh', openVolume, 'volume'),
       volumeNow === null && hasWallSound() && entry(t('sound.title'), 'volumeHigh', openWallSound, 'volume'),
       shown('shopping') && shoppingList() && entry('Shopping list', 'checkboxMarked', openShopping, 'shopping'),
       shown('recipes') && entry('Recipes', 'list', () => w.openKept(recipesPage()), 'recipes'),

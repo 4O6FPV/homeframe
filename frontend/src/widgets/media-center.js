@@ -34,6 +34,9 @@
  * fetches the internet, and the CSP keeps it that way.
  */
 
+// The card's own stylesheet, fetched with it: the start-up bundle carries
+// neither (NFR-2, core/lazy.js).
+import sheetUrl from './media-center.css?url';
 import { createTile } from './base.js';
 import { NAME, el, icon as iconEl } from '../core/dom.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
@@ -41,8 +44,10 @@ import { playTitleHere, watchHere } from '../runtime/wall-watch.js';
 import { friendlyName, firstChars, isolate } from '../core/format.js';
 import { t } from '../core/i18n.js';
 import { ICONS } from '../core/icons.js';
+import { lazySheet } from '../core/lazy.js';
 import { playerPhase } from '../core/playing.js';
-import { openMusicSearch } from '../detail/music.js';
+import { openMusicSearch } from '../pages/music-lazy.js';
+import { MEDIA_CENTER_WIDGET } from './media-center-lazy.js';
 import { createFavoritesRow } from './favorites.js';
 import { withBase } from '../core/base.js';
 
@@ -189,28 +194,13 @@ function targetName(states, entityId) {
   return states?.[entityId]?.attributes?.friendly_name ?? entityId.split('.').pop();
 }
 
+/** The card's stylesheet, linked once; settles when it applies (media-center-lazy.js waits for it). */
+export const styles = () => lazySheet(sheetUrl);
+
+// Its entry in the registry is in ./media-center-lazy.js, which stands in
+// until this card is loaded (NFR-2: the card is a chunk of its own).
 const mediaCenterWidget = {
-  type: 'media-center',
-  displayName: 'Media center',
-  category: 'system',
-  defaultSize: { w: 8, h: 6 },
-  minSize: { w: 4, h: 3 },
-  configSchema: [
-    { key: 'name', type: 'text', label: 'Title', default: 'Media' },
-    // The player whose browse tree is the Plex library. Any Plex media_player
-    // works; HA holds the credential, we only relay the tree.
-    { key: 'entity_id', type: 'entity', label: 'Browse Plex via',
-      domains: ['media_player'] },
-    // Where "play on…" may send things. The office TV goes here as its
-    // media_player; its power stays with the Harmony hub.
-    { key: 'cast_targets', type: 'entity-list', label: 'Play on (TVs & speakers)',
-      domains: ['media_player'] },
-    { key: 'show_recent', type: 'boolean', label: 'Show recently added', default: true },
-    // The cold-start face: Music Assistant favorites, one tap from rest. Same
-    // mechanism as the media tile's idle face — see widgets/favorites.js.
-    { key: 'favorites', type: 'text', label: 'Favorites (Name=MA uri, comma-separated)' },
-    { key: 'music_player', type: 'text', label: 'Music Assistant player (override)' },
-  ],
+  ...MEDIA_CENTER_WIDGET,
 
   render(ctx) {
     /* Through `createTile` (batch 2, D20): the card has no entity of its own
