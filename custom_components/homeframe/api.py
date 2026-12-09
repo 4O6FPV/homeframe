@@ -95,6 +95,10 @@ class HomeframeClient:
     async def frame(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/frame", payload)
 
+    # A wall screen's own video (media_player.py): a YouTube link, pause, stop, volume.
+    async def screen_watch(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return await self._request("POST", "/screen_watch", payload)
+
     # Kid and Guest tablets' scoped voice (#68, scoped_voice.py).
     async def voice_report(self, payload: dict[str, Any]) -> dict[str, Any]:
         return await self._request("POST", "/voice/report", payload)
@@ -122,6 +126,9 @@ def _detail(payload: Any) -> str | None:
     detail = payload.get("detail")
     if isinstance(detail, str):
         return detail
+    if isinstance(detail, dict) and isinstance(detail.get("error"), str):
+        # A refusal with its reason: {"error": "YouTube is off for this screen", "code": ...}.
+        return detail["error"]
     if isinstance(detail, list):
         parts = []
         for item in detail:

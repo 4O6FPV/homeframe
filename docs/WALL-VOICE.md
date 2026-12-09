@@ -157,12 +157,13 @@ enrollment (Frigate's face library and each person's face name), the same
 per-screen settings (`Panel.looking`: score, cooldown), the same rule and the
 same `greet` card. Only how the picture reaches Frigate differs.
 
-**Why not a stream.** A stream means the camera open and an H.264 encoder
-running all day: most of a Pi 4 core in software, and nothing else (the
-admin's test, the browser) can open a V4L2 camera while it runs. And no face
-recognizer runs on the screen: one that works on a Pi would be a second model,
-a second face library to enroll, and a heavy dependency in an agent that has
-none.
+**Why not a stream for this.** A stream means the camera open and, on most
+cameras, an H.264 encoder running all day, and nothing else (the admin's test,
+the browser) can open a V4L2 camera while it runs. That is right for a screen
+whose camera should be a house camera (the next section), and too much for a
+hello. And no face recognizer runs on the screen: one that works on a Pi would
+be a second model, a second face library to enroll, and a heavy dependency in
+an agent that has none.
 
 **What it does instead.** Only while Who's looking is on for the screen with
 **This screen's camera** (`looking.own_camera`, off by default, offered in the
@@ -203,10 +204,11 @@ something moved.
 
 **Sharing the camera.** The camera is open for a fraction of a second per
 look and never held. The admin's **Take one picture** and a look take turns
-(`AvManager.camera_lock`). A look that finds the camera busy (the browser has
-it) leaves it alone for 30 s. A page that opens the camera in the same instant
-as a look can be refused once; the wall's intercom, when it is built, should
-pause the watch first.
+(`CameraUse.moment`, below). A look that finds the camera busy (the browser has
+it) leaves it alone for 30 s. While the house camera's stream has the camera,
+the watch stands down (state `house_camera`) and Frigate recognizes faces from
+the stream instead: name the stream's Frigate camera as the screen's face
+camera.
 
 **Cost (expected, not measured).** One short `v4l2-ctl` run every 3 s and a
 thousand-sample comparison: a few percent of one Pi 4 core at most, and no
@@ -214,8 +216,121 @@ resident memory beyond the agent's. A camera with an activity light blinks it
 at each look.
 
 **State.** The agent reports `looking: {state}` when it changes: `watching`,
-`dark`, `no_camera`, `busy`, `no_tools`, `failed`, `off`. The admin's Who's
-looking shows it in a sentence.
+`dark`, `no_camera`, `busy`, `house_camera`, `no_tools`, `failed`, `off`. The
+admin's Who's looking shows it in a sentence.
+
+## The house camera (`camera.py`, `camstream.py`, `rtsp.py`)
+
+A tablet's front camera can be one more Frigate camera
+([TABLET-APP.md](TABLET-APP.md), Security camera). A wall screen's camera is
+the same feature with a second kind of device: the same per-screen setting
+(`Panel.camera_stream`: `mode` off / always / away, `resolution`, `fps`,
+`bitrate_kbps`), the same secret (the publish URL, in the server's encrypted
+secret store under the same key), the same "only when nobody is home", and the
+same editor in the admin (Screens → the screen → **Security camera**), offered
+only where the agent reports a camera. `PUT /api/panels/{id}/camera` is the
+tablet's route under a name that fits both. A wall has no battery and no
+motion sensor setting; those two are not offered.
+
+Off by default. While it is off the agent writes nothing, starts nothing and
+never opens the camera for it.
+
+**What the house must have** (Homeframe configures neither): a go2rtc stream
+to publish into (an empty stream, `streams: {kitchen_screen: }`), and that
+stream added to Frigate as a camera (`rtsp://127.0.0.1:8554/kitchen_screen`).
+The admin gives Homeframe the publish address,
+`rtsp://user:password@host:8554/kitchen_screen`.
+
+**How the picture leaves the screen.** The screen pushes out; nothing on it
+listens. The agent's own RTSP publisher (`rtsp.py`, the tablet's `Rtsp.kt` in
+Python: ANNOUNCE, SETUP, RECORD, H.264 in RTP over the same TCP connection)
+connects to the server and signs in before the camera is opened.
+
+- **Transport.** RTSP over TCP on the home network, **not encrypted**, as the
+  tablet's is: go2rtc has no RTSP-over-TLS listener. A wall also accepts an
+  `rtsps://` address (TLS, certificate checked against the system's
+  authorities) for a server that offers it, or a TLS proxy in front of go2rtc.
+- **Sign-in.** The user and password in the address, sent as Digest when the
+  server offers it and Basic otherwise. go2rtc has one RTSP login for the
+  whole server, not one per camera. Basic over plain RTSP is readable by
+  anything that can watch the network, as with the tablet.
+- **Where the address is kept.** On the server, in the encrypted secret store;
+  shown masked to an admin; in no log line, audit detail or report reply. It
+  reaches the screen only in its own config (`camera.url`, over the screen's
+  own connection to the server). On the screen it is in the agent's memory
+  and in `/run/hadash/camera.json`: mode 0600, the agent's user, on tmpfs, so
+  never on the disk and gone at a reboot, when off, and when the agent stops.
+  It is never on a command line or in an environment (which other users can
+  read): the capture tool below is given only the device and the picture
+  format, and writes video to a pipe. Logs carry state codes only.
+
+**Who makes the H.264.** `camstream.py` asks the camera what it offers
+(`v4l2-ctl --list-formats-ext`) and takes the cheapest path, with no
+per-device code:
+
+1. The camera's own H.264 (many UVC cameras): `v4l2-ctl` copies it. No encoder
+   runs, and ffmpeg is not needed.
+2. Otherwise ffmpeg reads raw frames (or Motion-JPEG when raw is too slow at
+   the size) and encodes with the first of: `h264_vaapi` (a mini PC's GPU,
+   when a render node exists), `h264_v4l2m2m` (a Pi 4's encoder; a Pi 5 has
+   none), `libx264` at `ultrafast`. An encoder that gives no picture is
+   dropped and the next is tried.
+
+Defaults are the tablet's: 1280x720, 5 frames a second, 1200 kbit/s. The
+nearest size the camera has is used.
+
+**Cost (expected, not measured).** A camera with its own H.264: close to
+nothing. VAAPI: a few percent of a core. Software x264 at 720p and 5 frames a
+second: perhaps a fifth to a half of one Pi core, more with a Motion-JPEG
+camera (the decode). The unit caps it whatever happens.
+
+**The unit.** `hadash-camera.service`, started by `hadash-camera.path` when
+the agent writes `/run/hadash/camera-on`, as the agent's user:
+`Restart=always`, `CPUQuota=100%` (one core at most), `Nice=10`,
+`MemoryMax=256M`, no new privileges, a read-only system, and
+`BindsTo=hadash-agent.service`: the stream never outlives the agent, which is
+what hears "somebody came home". Inside, a failed round is retried after 2 s,
+doubling to 60 s. Root installs the unit and ffmpeg with the sound stack
+(`hadash_ensure_camera` in `lib/sound.sh`): on a fresh install, in the
+images, and from **Set up sound on this screen** on a screen from before it.
+The agent never asks root for it on its own; a screen without it says
+`not_installed`.
+
+**Only when nobody is home.** As the tablet: the server decides
+(`panels/tablet_presence.py`), tells the screen in its config, in every
+report's reply and as a `camera_presence` directive on a change. Unknown is
+not empty, and an answer not heard again for 3 minutes is forgotten: a screen
+cut off from the server stops streaming.
+
+**On the glass.** While the stream may have the camera open, a small green dot
+is drawn in the screen's top corner, over whatever page is showing (the agent
+draws it through the browser's DevTools connection and redraws it every 15 s,
+for a page that reloaded). A tablet has Android's own camera dot; this is the
+wall's.
+
+**State.** The stream writes `/run/hadash/camera-state.json`; the agent
+reports `house_camera: {state, why, encoder, size}` when it changes: `off`,
+`waiting` (away mode: somebody is home, or presence unknown), `starting`,
+`live`, `in_use` (something else has the camera), `failed` with a code
+(`unreachable`, `needs_login`, `refused`, `no_camera`, `no_ffmpeg`,
+`encoder`, `not_installed`, ...). The admin shows it in a sentence under the
+setting, and turns of it go in the screen's history.
+
+**One camera, several users (`CameraUse` in `camera.py`).** A V4L2 camera
+opens once. Everything in the agent that wants it goes through one object:
+
+- a *holder* has the camera for as long as it wants it: the house camera
+  (`house_camera`) today, and a call from the browser (`intercom`) when the
+  wall's intercom is built. Holders rank; a call outranks the stream, which
+  ends, shows `in_use`, and starts again when the call releases.
+- a *moment* is one still: the admin's **Take one picture** and a
+  who's-looking look. While a holder has the camera a moment is told who, and
+  does not open it: the test answers "in use as a house camera" (the picture
+  is in Frigate) and the watch stands down.
+
+The server agrees: while the mode is `always` it does not serve
+`looking.own_camera` at all. In `away` the camera changes hands with the
+house, and the agent arbitrates.
 
 ## The browser's microphone and camera
 
@@ -328,6 +443,15 @@ The peripheral socket (v2) has no microphone or sensitivity command, so a
 "sensitivity" control on the wall can only be the source's volume today.
 
 ## Not verified
+
+The house camera has run only against the tests' fake server and fake capture
+tool. Not yet tried: a real go2rtc accepting the publisher, any real camera,
+any of the three encoders, `rtsps://`, the dot, and the unit's sandbox. Check,
+on a mini PC and on a Pi 4, with go2rtc's stream page open: the stream appears
+within about 10 s of turning it on; `ps` shows no address on any command
+line; `top` agrees with the costs above; the dot is there and goes when the
+setting goes off; **Take one picture** says the camera is in use; pulling the
+network cable in away mode ends the stream within 3 minutes.
 
 No fake ESPHome peer exists in the repository, so nothing here has spoken to
 Home Assistant, and no test has opened a real sound device. Check on a mini PC

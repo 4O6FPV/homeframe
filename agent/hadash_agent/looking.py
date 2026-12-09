@@ -19,9 +19,12 @@ never opened):
    minute, and a recognized person is not looked for again for two minutes.
 
 The camera is opened for a fraction of a second each time and never held: the
-admin's "Take one picture" waits for a look in progress (`camera_lock`), and a
-look that finds the camera in use (the browser has it) backs off for half a
-minute instead of trying again at once.
+admin's "Take one picture" waits for a look in progress, and a look that finds
+the camera in use (the browser has it) backs off for half a minute instead of
+trying again at once. Who has the camera is one object's business
+(`CameraUse`, camera.py): while the house camera's stream has it this watch
+stands down (`house_camera`), since Frigate then recognizes faces from the
+stream itself, as it does for a tablet.
 
 No recognition runs here, and this agent carries no model and no picture
 library: a frame is compared by arithmetic on its bytes.
@@ -40,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from hadash_agent import av
+from hadash_agent.camera import CameraUse
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -77,7 +81,9 @@ MAX_SERVED_WAIT = 3600.0
 MAX_STILL_BYTES = 1024 * 1024
 TOOL_TIMEOUT = 6.0
 
-STATES = ("off", "watching", "dark", "no_camera", "busy", "no_tools", "failed")
+STATES = ("off", "watching", "dark", "no_camera", "busy", "no_tools", "failed",
+          # The house camera's stream has the camera: this watch is not needed.
+          "house_camera")
 
 
 def sample(frame: bytes) -> tuple[str, Any]:
@@ -147,6 +153,7 @@ class LookingWatch:
         camera: Callable[[], dict | None],
         post: Callable[[bytes], dict | None] | None,
         camera_lock: threading.Lock | None = None,
+        camera_use: CameraUse | None = None,
         run: av.Run | None = None,
         clock: Callable[[], float] = time.monotonic,
         on_change: Callable[[], None] | None = None,
@@ -154,7 +161,7 @@ class LookingWatch:
     ) -> None:
         self._camera = camera
         self._post = post
-        self._camera_lock = camera_lock or threading.Lock()
+        self._use = camera_use or CameraUse(lock=camera_lock)
         # Looked up now, so the tests' pin on av._run holds (tests/conftest.py).
         self._run = run or av._run
         self._clock = clock
@@ -264,13 +271,16 @@ class LookingWatch:
             self._forget()
             self._set_state("no_camera")
             return WAIT_NO_CAMERA
-        # The admin's camera test has the camera: this round is skipped.
-        if not self._camera_lock.acquire(blocking=False):
-            return self._interval
-        try:
+        with self._use.moment("looking") as holder:
+            if holder == "busy":
+                # The admin's camera test has the camera: this round is skipped.
+                return self._interval
+            if holder is not None:
+                # Something keeps the camera (the house camera's stream).
+                self._forget()
+                self._set_state(holder if holder in STATES else "busy")
+                return WAIT_BUSY
             return self._round(camera)
-        finally:
-            self._camera_lock.release()
 
     def _round(self, camera: dict) -> float:
         how, frame = grab(camera, width=160, height=120, pixelformat="YUYV", skip=3,

@@ -21,6 +21,12 @@
  * - **Night and rest**: at night a paused track gives the card up at once
  *   rather than holding it, and the card is as dim as the rest of the glass;
  *   a resting screen shows no card.
+ * - **A video on this screen itself** (#234, pages/wall-watch/player.js): a
+ *   film or a YouTube video playing here is this screen's own playback and
+ *   takes the card before any music (core/watching.js): its title, "This
+ *   screen", how far through it is, play/pause and the volume, all asked of
+ *   the player on this glass and never of Home Assistant. No previous, next
+ *   or queue. A tap on the title brings the player back to full screen.
  * - **No Music Assistant**: no session and no queue, so no "up next"; the
  *   card still shows a Home Assistant speaker playing in the room. No
  *   speakers at all: nothing is drawn and nothing is asked of the server.
@@ -42,6 +48,7 @@ import { setBackground } from '../core/picture-bg.js';
 import { groupOf, isMusic, playerPhase } from '../core/playing.js';
 import { createProgressDriver } from '../core/progress.js';
 import { isResting, onRest, onWake } from '../core/rest.js';
+import { getWatching, onWatching } from '../core/watching.js';
 import { createSlider } from '../core/slider.js';
 import { dockTimeline } from '../runtime/nowplaying.js';
 import { createMusicModeController } from './music-mode/controller.js';
@@ -175,8 +182,37 @@ export function cardState({ followed = null, access = { level: 'full' }, away = 
   return { show, controls: 'live' };
 }
 
+/**
+ * This screen's own video (core/watching.js) as what the card follows, or
+ * null. It has no entity: `local` is the player's own account and its controls.
+ */
+export function followWatching(watching) {
+  if (!watching) return null;
+  return { entity: null, here: null, own: true, local: watching, playing: watching.state !== 'paused' };
+}
+
+/** The line for this screen's own video (core/progress.js), or null when its length is not known. */
+export function watchingTimeline(watching) {
+  if (!watching || !(watching.duration > 0)) return null;
+  return {
+    key: `here|${watching.kind ?? ''}|${watching.title ?? ''}`,
+    position: watching.position,
+    atMs: watching.atMs,
+    playing: Boolean(watching.playing),
+    duration: watching.duration,
+  };
+}
+
 /** What the card says: the track, who by, and where it plays. */
 export function cardWords(states, followed, session = null, bound = false) {
+  if (followed.local) {
+    return {
+      title: followed.local.title || t('nowPlaying.untitled'),
+      artist: '',
+      where: t('nowPlaying.thisScreen'),
+      picture: followed.local.poster || null,
+    };
+  }
   const st = states?.[followed.entity];
   const a = st?.attributes ?? {};
   const np = bound ? session?.now_playing : null;
@@ -211,7 +247,7 @@ export function createNowPlayingCard(w) {
     class: 'hd-win__now-open',
     attrs: { type: 'button', 'data-control': '', 'aria-haspopup': 'dialog' },
     children: [art, el('span', { class: 'hd-win__now-text', children: [title, sub, why, line] })],
-    on: { click: () => followed && w.openMedia?.(followed.here) },
+    on: { click: () => (followed?.local ? followed.local.expand?.() : followed && w.openMedia?.(followed.here)) },
   });
 
   const button = (name, iconPath, run) => el('button', {
@@ -272,7 +308,7 @@ export function createNowPlayingCard(w) {
   const gate = houseGate(root, {
     reason: why,
     say: (text) => w.showNote?.(text, 'info'),
-    needs: () => Boolean(followed) && !bound,
+    needs: () => Boolean(followed) && !bound && !followed.local,
     skip: '.hd-win__now-btn--queue',
   });
 
@@ -286,14 +322,16 @@ export function createNowPlayingCard(w) {
 
   function toggle() {
     if (!followed || state.controls !== 'live') return;
-    hold.press(!hold.shown(followed.playing));
+    const wasPlaying = hold.shown(followed.playing);
+    hold.press(!wasPlaying);
     paint();
-    if (bound && controller) controller.toggle();
+    if (followed.local) followed.local.command?.(wasPlaying ? 'pause' : 'resume');
+    else if (bound && controller) controller.toggle();
     else call('media_play_pause', followed.entity);
   }
 
   function skip(way) {
-    if (!followed || state.controls !== 'live') return;
+    if (!followed || followed.local || state.controls !== 'live') return;
     if (bound && controller) controller[way]();
     else call(way === 'next' ? 'media_next_track' : 'media_previous_track', followed.entity);
   }
@@ -301,6 +339,8 @@ export function createNowPlayingCard(w) {
   /** This room's own level: its row in the session, else its speaker. */
   function setVolume(value) {
     if (!followed || state.controls !== 'live') return;
+    // This screen's own video: its player's volume (the screen's speaker).
+    if (followed.local) { followed.local.command?.('volume', value); return; }
     const room = bound && controller ? sessionRoomFor(latest?.[followed.here], followed.here) : null;
     if (room?.in) controller.setVolume(value, room.id);
     else call('volume_set', followed.here, { volume_level: value / 100 });
@@ -332,8 +372,9 @@ export function createNowPlayingCard(w) {
     // Hello's `players` (backend api/panel_ws/hello.py): `own` is the tablet
     // itself where it is a speaker, `room` the media players in its room.
     const players = w.live?.players ?? {};
-    if (followed?.playing) kept = { entity: followed.entity, here: followed.here, own: followed.own, since: Date.now() };
-    followed = followPlayer(states, {
+    if (followed?.playing && !followed.local) kept = { entity: followed.entity, here: followed.here, own: followed.own, since: Date.now() };
+    // A video on this glass is this screen's own playback: before any music.
+    followed = followWatching(getWatching()) ?? followPlayer(states, {
       here: w.roomSpeaker?.() ?? null,
       speakers: w.speakers?.() ?? [],
       own: idsOf(players.own),
@@ -341,8 +382,10 @@ export function createNowPlayingCard(w) {
       kept,
       night: w.root.classList.contains('is-night'),
     });
-    bound = inSession(session, states, followed);
-    state = cardState({ followed, access: musicAccess(), away: haAway(), bound, resting: isResting() });
+    const local = followed?.local ?? null;
+    bound = local ? false : inSession(session, states, followed);
+    // The player on this glass answers by itself: Home Assistant away grays nothing.
+    state = cardState({ followed, access: musicAccess(), away: haAway(), bound: bound || Boolean(local), resting: isResting() });
 
     const shown = state.show !== 'nothing';
     if (anchor.hidden === shown) {
@@ -364,14 +407,14 @@ export function createNowPlayingCard(w) {
     const paused = state.show === 'paused' ? t('nowPlaying.paused') : '';
     setText(sub, [paused, isolate(said.artist), said.where].filter(Boolean).join(' · '));
     root.setAttribute('aria-label', t('nowPlaying.label'));
-    open.setAttribute('aria-label', said.where
+    open.setAttribute('aria-label', local ? t('nowPlaying.openVideo', { title: isolate(said.title) }) : said.where
       ? t('nowPlaying.openIn', { title: isolate(said.title), where: said.where })
       : t('nowPlaying.open', { title: isolate(said.title) }));
     setBackground(art, said.picture);
     art.classList.toggle('has-art', Boolean(said.picture));
 
-    const st = states[followed.entity];
-    const timeline = st ? dockTimeline(st, session) : null;
+    const st = local ? null : states[followed.entity];
+    const timeline = local ? watchingTimeline(local) : st ? dockTimeline(st, session) : null;
     line.hidden = timeline === null;
     driver.set(timeline);
 
@@ -389,9 +432,12 @@ export function createNowPlayingCard(w) {
       prevBtn.setAttribute('aria-label', t('nowPlaying.previous'));
       nextBtn.setAttribute('aria-label', t('nowPlaying.next'));
       transport.setAttribute('aria-label', t('nowPlaying.controls'));
-      const level = states[followed.here]?.attributes?.volume_level;
-      volume.root.hidden = typeof level !== 'number';
-      if (typeof level === 'number') volume.setValue(Math.round(level * 100));
+      // A video has no previous or next.
+      prevBtn.hidden = Boolean(local);
+      nextBtn.hidden = Boolean(local);
+      const level = local ? Number(local.volume) / 100 : states[followed.here]?.attributes?.volume_level;
+      volume.root.hidden = typeof level !== 'number' || !Number.isFinite(level);
+      if (!volume.root.hidden) volume.setValue(Math.round(level * 100));
       volume.root.setAttribute('aria-label', t('nowPlaying.volume'));
     }
     paintQueue(session);
@@ -409,7 +455,7 @@ export function createNowPlayingCard(w) {
   const repaint = () => paint();
   // The words of the language this screen speaks, when they are not English.
   loadCatalogs().then(repaint, () => {});
-  const stops = [onMusicMode(repaint), onMusicAccess(repaint), onRest(repaint), onWake(repaint)];
+  const stops = [onMusicMode(repaint), onMusicAccess(repaint), onRest(repaint), onWake(repaint), onWatching(repaint)];
   w.awayPainters?.add(repaint);
 
   return {

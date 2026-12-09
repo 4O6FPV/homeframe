@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   tabletApks: vi.fn(),
   tabletExitPin: vi.fn(),
   tabletCamera: vi.fn(),
+  screenCamera: vi.fn(),
   tabletDisplay: vi.fn(),
   tabletVoice: vi.fn(),
   tabletSpeaker: vi.fn(),
@@ -317,6 +318,71 @@ describe('the panel console', () => {
     render(<PanelConsole panel={PANEL} onClose={() => {}} />);
     await screen.findByAltText('What Kitchen is showing');
     expect(screen.queryByRole('region', { name: 'Security camera' })).toBeNull();
+  });
+
+  it('offers a wall screen its camera as a house camera only when it reports one', async () => {
+    registerCatalog('en', adminWords);
+    // No camera reported, nothing set up: not offered (the last assertion of the test above, too).
+    const { unmount } = render(<PanelConsole panel={PANEL} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    expect(screen.queryByRole('region', { name: 'Security camera' })).toBeNull();
+    unmount();
+
+    const masked = 'rtsp://***@192.0.2.10:8554/kitchen_screen';
+    mocks.screenCamera.mockResolvedValue({
+      enabled: true, mode: 'always', only_when_plugged: true, resolution: '1280x720', fps: 5, bitrate_kbps: 1200,
+      url: masked, has_url: true, status: { state: 'starting' },
+    });
+    const wall = { ...PANEL, has_camera: true } as unknown as PanelInfo;
+    render(<PanelConsole panel={wall} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    const section = screen.getByRole('region', { name: 'Security camera' });
+    // The wall's own words, and nothing that only a tablet has.
+    expect(section.textContent).toContain('Sends this screen’s camera to your go2rtc server');
+    expect(section.textContent).toContain('a small green dot');
+    expect(within(section).queryByLabelText('Only while plugged in')).toBeNull();
+    expect(within(section).queryByLabelText('Motion sensor')).toBeNull();
+    expect(within(section).queryByRole('status', { name: 'Camera stream' })).toBeNull();
+
+    fireEvent.click(within(section).getByRole('button', { name: 'Always' }));
+    const save = within(section).getByRole('button', { name: 'Save camera' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const field = within(section).getByPlaceholderText('rtsp://192.0.2.10:8554/hall_tablet') as HTMLInputElement;
+    fireEvent.change(field, { target: { value: 'rtsp://cam:pw@192.0.2.10:8554/kitchen_screen' } });
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    // The wall's route, and no battery or motion sensor setting in it.
+    await waitFor(() => expect(mocks.screenCamera).toHaveBeenCalledWith('kitchen', {
+      mode: 'always', resolution: '1280x720', fps: 5, bitrate_kbps: 1200,
+      url: 'rtsp://cam:pw@192.0.2.10:8554/kitchen_screen',
+    }));
+    expect(mocks.tabletCamera).not.toHaveBeenCalled();
+    expect(await screen.findByText(`Streaming to ${masked}.`)).toBeTruthy();
+    expect(document.body.innerHTML).not.toContain('cam:pw');
+    expect(within(section).getByRole('status', { name: 'Camera stream' }).textContent).toBe('Starting the stream…');
+  });
+
+  it('says what a wall screen’s house camera is doing, and why it is not live', async () => {
+    registerCatalog('en', adminWords);
+    const stream = {
+      enabled: true, mode: 'always', only_when_plugged: true, resolution: '1280x720', fps: 5, bitrate_kbps: 1200,
+      url: 'rtsp://192.0.2.10:8554/kitchen_screen', has_url: true,
+    };
+    const shown = async (status: unknown, has_camera = true) => {
+      const wall = { ...PANEL, has_camera, camera_stream: { ...stream, status } } as unknown as PanelInfo;
+      const { unmount } = render(<PanelConsole panel={wall} onClose={() => {}} />);
+      await screen.findByAltText('What Kitchen is showing');
+      const text = screen.getByRole('status', { name: 'Camera stream' }).textContent;
+      unmount();
+      return text;
+    };
+    expect(await shown({ state: 'live', encoder: 'h264_vaapi', size: '1280x720' })).toBe('Streaming now (1280x720).');
+    expect(await shown({ state: 'waiting', why: 'someone_home' })).toContain('someone is home');
+    expect(await shown({ state: 'in_use', why: 'camera_busy' })).toContain('in use by something else');
+    expect(await shown({ state: 'failed', why: 'refused' })).toContain('refused the user and password');
+    // A code from a newer screen is still a sentence; and a stream that is set up stays in
+    // view with the camera unplugged, so it can be turned off.
+    expect(await shown({ state: 'failed', why: 'something_new' }, false)).toBe('Not streaming. The screen tries again on its own.');
   });
 
   it('sets display care, and shows face wake and the room light', async () => {

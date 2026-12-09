@@ -500,6 +500,9 @@ go2rtc server; Frigate takes the stream from go2rtc for detection, recording
 and face recognition. Nothing is recorded or stored on the tablet, and the
 Homeframe server never touches the video.
 
+A wall screen with a camera has the same feature, with the same setting and
+the same editor: [WALL-VOICE.md](WALL-VOICE.md), The house camera.
+
 As built:
 
 - **The setting** (per panel, `camera_stream`): `mode` (`off`, the default;

@@ -9,6 +9,12 @@ what an agent reports about itself (provision/updates.py, api/agent.py).
   a wide margin. Atom-class CPUs and boards with under 3 GB are standard.
   `simpledrm` (or `efifb`) alone means the real driver never loaded, usually
   for want of firmware: the screen draws in software, so the light tier.
+- The top tier (`max`) is earned, never assumed: a full-tier PC whose agent
+  measured at least 4 logical processors and 7 GB of memory, and whose kiosk
+  browser reports GPU compositing on and hardware video decoding on with an
+  H.264 decoder actually offered (agent gpuaccel.py). Any fact missing or
+  short is the full tier, so an older agent, a PC without its VA-API driver,
+  and every Raspberry Pi stay where they were.
 
 Unknown hardware returns None; callers use the middle rung, never the top.
 """
@@ -42,6 +48,10 @@ _NO_DRIVER = frozenset({"simpledrm", "efifb", "vesafb", "bochs-drm", "cirrus"})
 #: Celeron/Pentium N3xxx/N4xxx/J1xxx-J4xxx families (Goldmont and older).
 _SLOW_CPU = re.compile(r"\bAtom\b|\b(Celeron|Pentium)\b.*\b[NJ][1-4]\d{3}\b", re.IGNORECASE)
 _LOW_MEMORY_MB = 3000
+#: The top tier's floor. 4 logical processors and 8 GB as sold (the kernel
+#: reports a little under: firmware and the integrated GPU take their share).
+_MAX_CPU_CORES = 4
+_MAX_MEMORY_MB = 7000
 
 
 def is_pc(arch: str | None) -> bool:
@@ -59,6 +69,10 @@ def tier_for(
     gpu: str | None = None,
     cpu: str | None = None,
     memory_mb: int | None = None,
+    cpu_cores: int | None = None,
+    gpu_compositing: str | None = None,
+    video_decode: str | None = None,
+    video_decode_profiles: list[str] | None = None,
 ) -> str | None:
     for needle, tier in PI_MODELS:
         if model and needle in model:
@@ -69,11 +83,55 @@ def tier_for(
     if drivers & _FULL_GPUS:
         slow = bool(cpu and _SLOW_CPU.search(cpu))
         small = bool(memory_mb and memory_mb < _LOW_MEMORY_MB)
-        return "standard" if slow or small else "high"
+        if slow or small:
+            return "standard"
+        earned = (
+            (cpu_cores or 0) >= _MAX_CPU_CORES
+            and (memory_mb or 0) >= _MAX_MEMORY_MB
+            and gpu_compositing == "enabled"
+            and video_decode == "enabled"
+            and "h264" in (video_decode_profiles or [])
+        )
+        return "max" if earned else "high"
     if drivers & _OLDER_GPUS:
         return "standard"
     if drivers and drivers <= _NO_DRIVER:
         return "low"
+    return None
+
+
+def max_tier_shortfall(
+    *,
+    arch: str | None,
+    gpu: str | None,
+    cpu: str | None = None,
+    memory_mb: int | None = None,
+    cpu_cores: int | None = None,
+    gpu_compositing: str | None = None,
+    video_decode: str | None = None,
+    video_decode_profiles: list[str] | None = None,
+) -> str | None:
+    """Why this hardware is not the top tier, as one plain reason code, or
+    None when it is (or when nothing is known about it at all).
+
+    The admin says it next to "Watch on this screen" when that is not offered.
+    """
+    if not is_pc(arch):
+        return "not-a-pc"
+    if not (_drivers(gpu) & _FULL_GPUS):
+        return "graphics-driver"
+    if cpu and _SLOW_CPU.search(cpu):
+        return "slow-cpu"
+    if cpu_cores is None and gpu_compositing is None and video_decode is None:
+        return "not-measured"
+    if (cpu_cores or 0) < _MAX_CPU_CORES:
+        return "few-cores"
+    if (memory_mb or 0) < _MAX_MEMORY_MB:
+        return "low-memory"
+    if gpu_compositing != "enabled":
+        return "no-gpu-compositing"
+    if video_decode != "enabled" or "h264" not in (video_decode_profiles or []):
+        return "no-video-decode"
     return None
 
 

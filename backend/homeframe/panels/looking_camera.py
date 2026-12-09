@@ -63,7 +63,9 @@ Outcome = Literal["seen", "nobody", "off", "soon", "unavailable"]
 class LookingReport(BaseModel):
     """`looking` in the agent's report: what its camera watch is doing."""
 
-    state: Literal["off", "watching", "dark", "no_camera", "busy", "no_tools", "failed"] = "off"
+    state: Literal["off", "watching", "dark", "no_camera", "busy", "no_tools", "failed",
+                   # The house camera's stream has the camera (agent camera.py).
+                   "house_camera"] = "off"
 
 
 def is_wall(panel: Panel) -> bool:
@@ -82,9 +84,17 @@ def has_camera(ctx: AppContext, panel: Panel) -> bool:
     return bool(devices.get("cameras"))
 
 
-def agent_settings(panel: Panel) -> dict[str, Any]:
-    """`looking` in a wall agent's config and report reply."""
-    return {"own_camera": looking_of(panel).uses_own_camera, "interval": INTERVAL_S}
+def agent_settings(panel: Panel, ctx: AppContext | None = None) -> dict[str, Any]:
+    """`looking` in a wall agent's config and report reply. While the house
+    camera's stream has the screen's camera at every hour, the watch is not
+    served: Frigate recognizes faces from the stream, as with a tablet, and
+    `face_camera` names that camera (panels/tablet_camera.py)."""
+    own = looking_of(panel).uses_own_camera
+    if own and ctx is not None:
+        from homeframe.panels import tablet_camera
+
+        own = not tablet_camera.holds_camera(ctx, panel)
+    return {"own_camera": own, "interval": INTERVAL_S}
 
 
 def public(ctx: AppContext, panel: Panel) -> dict[str, Any]:
@@ -92,9 +102,14 @@ def public(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     screen has a camera of its own, and what its watch last said."""
     if not is_wall(panel):
         return {}
+    from homeframe.panels import tablet_camera
+
     return {
         "has_camera": has_camera(ctx, panel),
-        "looking_state": ctx.av.get(panel.id, {}).get("looking"),
+        # The house camera's stream has the camera: the watch stands down,
+        # whatever the agent last said.
+        "looking_state": "house_camera" if tablet_camera.holds_camera(ctx, panel)
+        else ctx.av.get(panel.id, {}).get("looking"),
     }
 
 
@@ -115,8 +130,9 @@ async def still(ctx: AppContext, panel: Panel, image: bytes) -> dict[str, Any]:
 
 
 async def _look(ctx: AppContext, panel: Panel, image: bytes) -> tuple[Outcome, int]:
-    if not is_wall(panel) or not looking_of(panel).uses_own_camera:
-        # Switched off since the agent last heard: it stops at its next report.
+    if not is_wall(panel) or not agent_settings(panel, ctx)["own_camera"]:
+        # Switched off since the agent last heard (or the house camera's
+        # stream has the camera now): it stops at its next report.
         return "off", WAIT_UNAVAILABLE_S
     kept = ctx.av.setdefault(panel.id, {})
     now = time.monotonic()

@@ -48,6 +48,7 @@ import { wireTheme } from './boot-theme.js';
 import { wireSaver } from './boot-saver.js';
 import { wireServer } from './boot-connection.js';
 import { wireDirectives } from './boot-directives.js';
+import { wireWallWatch } from './wall-watch.js';
 import { wireStatus } from './boot-status.js';
 import { createVoiceIndicator } from './voice-indicator.js';
 import { wireIntercom } from './intercom-boot.js';
@@ -195,6 +196,8 @@ export function bootRuntime({
   rt.ignoreTouch();
   if (panelId) import('./home-return.js').then(({ wireHomeReturn }) => wireHomeReturn(rt)).catch(() => {});
   wireServer(rt);
+  // Watch on this screen (#234): the hello says whether it may.
+  wireWallWatch(rt);
   wireDirectives(rt);
   wireStatus(rt);
   // What the house is doing (voice, intercom): the edge light and one spot in

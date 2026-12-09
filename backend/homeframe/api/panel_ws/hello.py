@@ -167,6 +167,14 @@ class HelloMixin:
                 log.debug("hello_wifi_unknown", panel=self._panel_id)
         return access
 
+    def _watch(self) -> dict | None:
+        """Video on this screen itself (#234): its settings where the hardware
+        may and the screen's own switch is on; None everywhere else, and the
+        page then never fetches the player."""
+        panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
+        service = getattr(self._ctx, "wall_watch", None)
+        return service.served(panel) if service is not None and panel is not None else None
+
     def _ignore_touch(self) -> bool:
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
         return bool(getattr(panel, "ignore_touch", False))
@@ -210,9 +218,10 @@ class HelloMixin:
 
     def _resolved_tier(self, profile) -> str:
         """What this panel can render, machine first and screen second."""
+        from homeframe.panels.tiering import panel_tier
+
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
-        own = getattr(panel, "performance_tier", "auto") if panel else "auto"
-        return own if own != "auto" else profile.resolved_tier
+        return panel_tier(self._ctx, panel, profile)
 
     def _screensaver(self):
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
@@ -302,6 +311,8 @@ class HelloMixin:
                 "home_stay_open": self._home_stay_open(),
                 # The screen takes no touch (#222, runtime/ignore-touch.js).
                 "ignore_touch": self._ignore_touch(),
+                # Watch on this screen (#234, runtime/wall-watch.js): null is no.
+                "watch": self._watch(),
                 "page_id": self._page_id,
                 "ha_connected": self._ctx.house_answering,
                 # "standalone": no Home Assistant; the screen leaves out what needs it.

@@ -51,6 +51,7 @@ from homeframe.kiosk.mqtt import KioskMqtt
 from homeframe.kiosk.panel_assistant import HomeAssistantKiosks
 from homeframe.mealie.client import Mealie
 from homeframe.mealie.config import MealieConfigStore
+from homeframe.media.wallwatch import WallWatchService
 from homeframe.media.watch import WatchOrchestrator, WatchTargetStore
 from homeframe.models.dashboard import is_window_board
 from homeframe.mqtt.bridge import MqttBridge
@@ -232,6 +233,8 @@ class AppContext:
     plex_feeds: PlexFeeds = None  # type: ignore[assignment]
     # Who fills those rows, and Homeframe building them from Plex (seasons/rows_source.py).
     plex_rows: PlexRowsSource = None  # type: ignore[assignment]
+    # Video on a capable wall screen itself (#234, media/wallwatch.py).
+    wall_watch: WallWatchService = None  # type: ignore[assignment]
     where: WhereIsEveryone = None  # type: ignore[assignment]
     # Screens waiting to be paired by code (panels/pairing.py). In memory: a
     # restart costs a waiting screen one new code, which it asks for itself.
@@ -528,6 +531,20 @@ class AppContext:
         # Where is everyone (where/): which room each person is in, for Home
         # Assistant, the rules (`person_in_room`) and the admin.
         context.plex_feeds = PlexFeeds(settings.data_dir / "cache" / "plex-feed", seasons.library)
+
+        # Video on a capable wall screen itself (#234): its tier decides
+        # whether it may, the same answer its page is given (panels/tiering.py).
+        def _screen_tier(panel: Any) -> str:
+            from homeframe.panels.tiering import tier_for_panel
+
+            return tier_for_panel(context, panel)
+
+        context.wall_watch = WallWatchService(
+            panels=context.panels,
+            directives=context.directives,
+            plex=lambda: seasons.library,
+            tier_of=_screen_tier,
+        )
 
         # The same rows built here from that Plex (seasons/rows_source.py): a
         # publisher is optional. What is downloading comes from Overseerr.

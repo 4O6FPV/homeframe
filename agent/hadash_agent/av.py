@@ -35,7 +35,9 @@ them from the screen's Device page:
 
 Privacy: nothing here opens the microphone or the camera except a test an
 admin asked for. Listing devices opens neither. (Who's looking, when it is
-switched on for this screen's camera, is looking.py.)
+switched on for this screen's camera, is looking.py; the house camera, when it
+is switched on, is camera.py, and while it has the camera the test says so
+instead of taking a picture: `camera_use`.)
 
 Everything that touches the system goes through `run` (a subprocess runner)
 and a few paths, all injectable, so the tests run without sound hardware.
@@ -59,6 +61,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from hadash_agent.camera import HOUSE_CAMERA, CameraUse
 from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
@@ -797,6 +800,10 @@ class AvManager:
         self._again = False
         self._testing = False
         self._applied: tuple | None = None
+        # Who has the camera (camera.py): the camera test here and the
+        # who's-looking watch (looking.py) take it for a moment; the house
+        # camera's stream keeps it, and then both stand down.
+        self.camera_use = CameraUse()
         # Voice-channel sources this agent made: {name: the device's index
         # then}. `on_microphone`: one was (re)made, so whoever listens on the
         # default microphone (the voice satellite) starts again on it.
@@ -815,9 +822,6 @@ class AvManager:
         self._setup_local: dict | None = None
         self._setup_sent: dict | None = None
         self._levels_lock = threading.Lock()
-        # Held by whoever has the camera open for a moment: the camera test
-        # here, and the who's-looking watch (looking.py).
-        self.camera_lock = threading.Lock()
 
     # --- the list ---------------------------------------------------------------
 
@@ -1277,9 +1281,15 @@ class AvManager:
             image = None
             if kind == "camera":
                 cameras = self._cameras()
-                with self.camera_lock:
-                    result, image = camera_still(chosen(cameras, picked["camera"]),
-                                                 run=self._run)
+                with self.camera_use.moment("test", wait=True) as holder:
+                    if holder is None:
+                        result, image = camera_still(chosen(cameras, picked["camera"]),
+                                                     run=self._run)
+                    else:
+                        # The house camera's stream has it: no second opening
+                        # of a camera only one process can hold.
+                        result = {"ok": False, "result": holder
+                                  if holder == HOUSE_CAMERA else "busy"}
             elif not audio["ok"]:
                 result = {"ok": False, "result": audio.get("why") or "no_service"}
             elif kind == "microphone":

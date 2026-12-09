@@ -1981,6 +1981,17 @@ describe('the stream an expanded camera asks for', () => {
     expect(streamFor(CAM, false, { full_stream_on_expand: true })).toBe('frontdoor_sub');
   });
 
+  it('gives the full stream on expand to a screen whose GPU decodes video', async () => {
+    const { setCapabilities } = await import('../core/capabilities.js');
+    setCapabilities({ camera_full_stream: true });
+    try {
+      expect(streamFor(CAM, true, {})).toBe('frontdoor_main');
+      expect(streamFor(CAM, false, {})).toBe('frontdoor_sub');
+    } finally {
+      setCapabilities(null);
+    }
+  });
+
   it('falls back rather than asking for nothing', () => {
     expect(streamFor({ name: 'bare', default_stream: 'bare' }, true, {})).toBe('bare');
     expect(streamFor(null, true, {})).toBeNull();

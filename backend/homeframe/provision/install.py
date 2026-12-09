@@ -38,6 +38,7 @@ from pathlib import Path
 
 from homeframe.core.logging import get_logger
 from homeframe.provision.commands import devtools_command, install_command
+from homeframe.provision.hardware import is_pc
 from homeframe.provision.hostkeys import HOST_KEY_CHANGED_MESSAGE, is_host_key_mismatch
 from homeframe.provision.payload import AGENT_DIR, build_tarball
 from homeframe.provision.probe import CONNECT_TIMEOUT, Probe, ProbeError, _add_notes, probe_host
@@ -66,6 +67,8 @@ class InstallResult:
     panel_id: str
     kiosk_mode: str
     tier: str
+    #: A mini PC (x86-64), whose screen record stays on the `auto` tier.
+    pc: bool = False
     agent_active: bool = False
     rebooted: bool = False
     steps: list[str] = field(default_factory=list)
@@ -172,6 +175,7 @@ async def install_agent(
         panel_id=panel_id,
         kiosk_mode=probe.kiosk_mode,
         tier=probe.tier,
+        pc=is_pc(probe.arch),
         warnings=list(probe.notes),
     )
 
@@ -268,6 +272,7 @@ async def install_agent(
                     kiosk_url=kiosk_url,
                     desktop_user=probe.kiosk_user,
                     tier=probe.tier,
+                    pc=is_pc(probe.arch),
                     memory_mb=probe.memory_mb,
                     rotate=rotate,
                     timezone=timezone,

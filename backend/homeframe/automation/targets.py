@@ -113,6 +113,14 @@ def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
     return out or None
 
 
+def _watch(ctx: Any, panel: Any) -> dict[str, Any] | None:
+    service = getattr(ctx, "wall_watch", None)
+    served = service.served(panel) if service is not None else None
+    if served is None:
+        return None
+    return {**served, "playing": service.session(panel.id)}
+
+
 def screens_listing(ctx: Any) -> dict[str, Any]:
     """Every screen — walls, tablets and TVs — with its room and whether it is
     up, and the house's rooms."""
@@ -140,6 +148,10 @@ def screens_listing(ctx: Any) -> dict[str, Any]:
             # A tablet's own sensors (the Homeframe app's report): battery,
             # charging, the room's light, motion. None where there are none.
             "sensors": panel_sensors(ctx, panel),
+            # Video on the screen itself (#234): set only where the screen may
+            # play it; Home Assistant adds a media player there, with what
+            # it is playing now (`playing`, or None).
+            "watch": _watch(ctx, panel),
         })
     from homeframe.tv import activity, screen_watch
     from homeframe.tv.pubsub import hub

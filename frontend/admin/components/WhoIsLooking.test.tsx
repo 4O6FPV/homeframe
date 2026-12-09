@@ -59,6 +59,12 @@ describe("who's looking, on a screen", () => {
     expect(screen.getByText('This screen has no camera right now.')).toBeTruthy();
   });
 
+  it('says the watch stands down while the screen’s camera streams as a house camera', () => {
+    const looking = { enabled: true, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: true };
+    render(<WhoIsLooking panel={{ ...PANEL, has_camera: true, looking, looking_state: 'house_camera' } as PanelInfo} />);
+    expect(screen.getByText(/streaming as a house camera, so Frigate recognizes faces from the stream/)).toBeTruthy();
+  });
+
   it('refuses a camera name Frigate would not have', () => {
     render(<WhoIsLooking panel={{ ...PANEL, looking: { enabled: true, face_camera: 'hall', min_score: 0.9, cooldown_minutes: 5 } }} />);
     fireEvent.change(screen.getByPlaceholderText('frigate_camera'), { target: { value: 'hall/#' } });

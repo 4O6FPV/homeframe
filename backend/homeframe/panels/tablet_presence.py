@@ -58,12 +58,21 @@ def presence(ctx: AppContext) -> tuple[bool | None, str]:
 
 
 def heartbeat(ctx: AppContext, panel: Panel) -> dict[str, Any]:
-    """`camera_presence` for a heartbeat reply: only to a tablet in `away`."""
+    """`camera_presence` for a heartbeat reply: only to a tablet, or a wall
+    with a camera stream, in `away`."""
     from homeframe.panels import tablet_camera
 
-    if panel.platform != "android" or tablet_camera.mode_of(panel) != "away":
+    if not streams(panel) or tablet_camera.mode_of(panel) != "away":
         return {}
     return {"camera_presence": {"house_empty": presence(ctx)[0]}}
+
+
+def streams(panel: Panel) -> bool:
+    """A device with a camera stream: a tablet with the app, or a wall with
+    Homeframe's agent (its house camera)."""
+    from homeframe.panels import av
+
+    return panel.platform == "android" or av.is_wall(panel)
 
 
 class TabletCameraPresence:
@@ -85,7 +94,7 @@ class TabletCameraPresence:
 
         return [
             panel for panel in self._ctx.panels.list()
-            if panel.platform == "android" and tablet_camera.mode_of(panel) == "away"
+            if streams(panel) and tablet_camera.mode_of(panel) == "away"
         ]
 
     # --- running -----------------------------------------------------------

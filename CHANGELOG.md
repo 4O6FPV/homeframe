@@ -10,6 +10,43 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Watch on a wall screen (#234):** a capable mini PC wall screen can play
+  video on the screen itself. Titles that are in Plex get a **Play here**
+  button next to "Watch on" a TV, and a YouTube link can be sent to the screen
+  from its admin page or from Home Assistant. Off until you turn it on for a
+  screen (Screens → the screen → Device); YouTube is its own switch, and the
+  screen connects to YouTube only while a video plays. A call, the doorbell
+  or an alarm pauses the video, and so does the door's camera while it
+  stays up on the screen that answered. The video shows in the board's Now
+  Playing card, plays at the screen's own speaker volume (the one the
+  Volume sheet sets), and a film with a subtitle file in Plex gets a CC
+  button. A file that needs converting plays only where the screen's
+  browser plays HLS streams; elsewhere the screen says so. Paid streaming
+  services (Netflix and the like) are not supported. See the help page
+  "Watch on a wall screen".
+- **A top tier for capable mini PCs (#234):** a mini PC wall screen with a
+  recent AMD or Intel GPU, four or more processor threads and 8 GB of memory
+  now earns a tier above Full by itself, once its browser is measurably
+  decoding video on the GPU. It can show up to 12 live cameras at once (was
+  6) and an enlarged camera plays its full-quality stream. Mini PC screens now
+  start their browser with hardware video decoding on. Needs screen
+  software 0.7.4.
+- **Home Assistant (#234):** a wall screen that can watch is a media player
+  in the Homeframe integration: play a YouTube link on it, and pause, stop or
+  set the volume of what it plays.
+- **A wall screen's camera as a house camera:** a Raspberry Pi or mini PC
+  screen with a USB camera can send it to Frigate through go2rtc, like a
+  tablet's front camera: always, or only when nobody is home. Screens → the
+  screen → **Security camera**, offered only where the screen reports a camera
+  and off until you turn it on. The screen pushes the video out and signs in
+  with the address you give; nothing on the screen listens, and the address is
+  kept off the screen's disk and out of its logs. A green dot shows on the
+  screen while the camera may be open, and the setting says whether the stream
+  is live or why not. It uses the camera's own H.264 or the machine's video
+  hardware where it can. Needs a go2rtc stream and a Frigate camera you add
+  (docs/help/go2rtc.md), screen software 0.7.4, and on a screen set up
+  before this, **Set up sound on this screen** once. Not yet tried on real
+  hardware: see docs/WALL-VOICE.md.
 - **Wall voice: the first words are no longer lost on an echo-cancelling speakerphone:** the voice assistant waited for its wake sound to end before it listened, so whoever spoke straight after the wake word lost a word or two. With a microphone that cancels the screen's own speaker (such as a reSpeaker) it now listens from the wake word on, and the wake sound is still not recorded. Other microphones are unchanged.
 - **A misbehaving touchscreen on a mini PC gets its own advice (#222):** when
   a mini PC screen's touchscreen sends touches nobody made, its Device page

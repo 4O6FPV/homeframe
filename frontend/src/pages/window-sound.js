@@ -21,6 +21,9 @@ import { createSlider } from '../core/slider.js';
 import { levelReadout, row, rowLevel, rowName, switchButton } from './window-parts.js';
 import { levelCell, levelCells } from './window-volume.js';
 
+/** Said on the window when a level set here is saved: `detail` is the server's answer. */
+export const WALL_SOUND_EVENT = 'homeframe-wall-sound';
+
 /** The sheet's sliders: the answer's part, the setting it changes, its words. */
 export const PARTS = [
   { key: 'speaker', setting: 'speaker_volume', words: 'sound.speaker' },
@@ -91,6 +94,8 @@ export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
       // The server's word for what it saved, for this part only: the others
       // may be mid-drag.
       if (saved?.[key]) now = { ...now, [key]: saved[key] };
+      // What plays on this screen follows its speaker (pages/wall-watch/player.js).
+      if (saved) globalThis.dispatchEvent?.(new CustomEvent(WALL_SOUND_EVENT, { detail: saved }));
     } catch (error) {
       // Not saved: the sheet says so, and shows what still holds.
       now = { ...now, [key]: before };

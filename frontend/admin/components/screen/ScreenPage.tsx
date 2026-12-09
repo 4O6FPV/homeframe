@@ -50,6 +50,7 @@ import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { DeviceHealth } from './DeviceHealth';
 import { IgnoreTouch } from './IgnoreTouch';
+import { WallWatch } from './WallWatch';
 import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
 import { PhotosFromRow } from './PhotosFrom';
@@ -688,6 +689,8 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
       {(panel.kind ?? 'agent') === 'agent' && !tablet && panel.use !== 'personal' ? (
         <Suspense fallback={null}><ScreenSupport panel={panel} /></Suspense>
       ) : null}
+      {/* Video on the screen itself (#234): a wall's, never a tablet's or a phone's. */}
+      {panel.use === 'personal' || fully || tablet ? null : <WallWatch panel={panel} onChanged={onChanged} />}
       {installing ? (
         fully || tablet
           ? <TabletSetup panel={panel} onClose={() => { setInstalling(false); onChanged(); }} />

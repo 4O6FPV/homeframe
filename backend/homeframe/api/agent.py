@@ -44,8 +44,9 @@ from homeframe.models.panel import (
     utcnow_iso,
 )
 from homeframe.models.rotation import TRANSFORMS, Transform, page_rotation
-from homeframe.models.tiers import capabilities_for
+from homeframe.models.tiers import browser_flags_for, capabilities_for
 from homeframe.panels import personal
+from homeframe.provision.hardware import is_pc
 from homeframe.provision.updates import (
     Hardware,
     UpdateResult,
@@ -215,8 +216,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # a Pi has no exit, and the PIN is nobody else's business.
         **({"exit_pin": _exit_pin(ctx, panel)} if panel.android is not None else {}),
         # The security-camera stream (panels/tablet_camera.py), to a tablet
-        # only: the one place its URL, a secret, leaves the server.
-        **({"camera": _camera(ctx, panel)} if panel.platform == "android" else {}),
+        # or a wall's agent only: the one place its URL, a secret, leaves the
+        # server. Never in a heartbeat's reply (`_wall_av` carries its mark).
+        **({"camera": _camera(ctx, panel)} if _streams_camera(panel) else {}),
         # Tablet display care (models/panel.py `TabletDisplay`): face wake,
         # auto brightness and the burn-in shift, which the app runs itself.
         **({"display": _display(panel)} if panel.platform == "android" else {}),
@@ -364,15 +366,27 @@ def _wall_av(ctx: AppContext, panel: Panel) -> dict:
 
     if not av.is_wall(panel):
         return {}
-    from homeframe.panels import looking_camera
+    from homeframe.panels import looking_camera, tablet_camera
 
     return {
         "av": av.agent_settings(panel),
         "voice": av.agent_voice(ctx, panel),
         # Who's looking from the screen's own camera (panels/looking_camera.py).
-        "looking": looking_camera.agent_settings(panel),
+        "looking": looking_camera.agent_settings(panel, ctx),
+        # The house camera's settings ride the config only (the URL is a
+        # secret). This mark moves when they do: an agent whose socket was
+        # down when they changed reads its config again.
+        "camera_rev": tablet_camera.rev(ctx, panel),
         **({"av_wanted": True} if av.wanted(ctx, panel) else {}),
     }
+
+
+def _streams_camera(panel: Panel) -> bool:
+    """A device that can push its camera: a tablet with the app, or a wall
+    with Homeframe's agent."""
+    from homeframe.panels import av
+
+    return panel.platform == "android" or av.is_wall(panel)
 
 
 def _voice(ctx: AppContext, panel: Panel) -> dict:
@@ -412,13 +426,16 @@ def _tuning_for(panel: Panel, ctx: AppContext) -> dict:
     describes a screen and a tier describes the machine driving it — the desk is a
     `tablet`-shaped profile on a Pi 3 that needs `low`.
     """
+    hardware = software_of(ctx).get(panel.id).get("hardware")
+    # A mini PC's flags turn on hardware video decoding (models/tiers.py).
+    pc = is_pc((hardware or {}).get("arch"))
     tier = panel.performance_tier
     if tier == "auto":
         # A screen that said what it is: a Pi's model or a PC's graphics
         # decides, as the SSH probe's would (provision/hardware.py).
-        found = hardware_tier(software_of(ctx).get(panel.id).get("hardware"))
+        found = hardware_tier(hardware)
         if found:
-            return _tuning(found)
+            return _tuning(found, pc=pc)
         profile = None
         dashboard_id = ctx.presence.choose_for_panel(panel).entry_id
         if dashboard_id:
@@ -426,16 +443,16 @@ def _tuning_for(panel: Panel, ctx: AppContext) -> dict:
             if dashboard is not None:
                 profile = ctx.profiles.get(dashboard.profile_id)
         tier = profile.resolved_tier if profile else "standard"
-    return _tuning(tier)
+    return _tuning(tier, pc=pc)
 
 
-def _tuning(tier: str) -> dict:
+def _tuning(tier: str, *, pc: bool = False) -> dict:
     capabilities = capabilities_for(tier)
     return {
         "tier": capabilities.tier,
         "poll_seconds": capabilities.poll_seconds,
         "log_level": capabilities.log_level,
-        "browser_flags": capabilities.browser_flags,
+        "browser_flags": browser_flags_for(capabilities.tier, pc=pc),
     }
 
 
@@ -586,11 +603,14 @@ class AgentReport(BaseModel):
     # in panels/av.py, so a newer agent's shape never refuses a heartbeat.
     av: dict[str, Any] | None = None
     voice: dict[str, Any] | None = None
+    # A wall's camera watch for who's looking (panels/looking_camera.py).
+    looking: dict[str, Any] | None = None
+    # A wall's house camera: how its stream is going (panels/tablet_camera.py
+    # `heard`). Loose here, as `av` is; codes only, never an address.
+    house_camera: dict[str, Any] | None = None
     # How root's sound setup on the screen stands (agent 0.7.3): running,
     # done, or failed and why. Loose here, read in panels/av.py.
     sound_setup: dict[str, Any] | None = None
-    # A wall's camera watch for who's looking (panels/looking_camera.py).
-    looking: dict[str, Any] | None = None
     # Remote access (SSH) on the screen, as its root helper says it (agent
     # support.py; #235): off, installing, on until when, failed and why.
     # Loose here and read in panels/support.py, as `av` is.
@@ -918,6 +938,10 @@ async def agent_report(
 
         if wall_av.is_wall(updated):
             looking_camera.heard(ctx, updated, body.looking)
+    if body.house_camera is not None:
+        from homeframe.panels import tablet_camera
+
+        tablet_camera.heard(ctx, updated, body.house_camera)
     if body.remote_access is not None:
         from homeframe.panels import av as wall_av
         from homeframe.panels import support

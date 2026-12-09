@@ -35,6 +35,7 @@
 import { createTile } from './base.js';
 import { NAME, el, icon as iconEl } from '../core/dom.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
+import { playHereButton } from '../runtime/wall-watch.js';
 import { friendlyName, firstChars, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { playerPhase } from '../core/playing.js';
@@ -494,6 +495,14 @@ const mediaCenterWidget = {
         // it stays after the chain finishes — the log is the receipt.
         const chain = el('div', { class: 'hd-mc__chain', attrs: { role: 'status' } });
         const box = el('div', { class: 'hd-mc__watch' });
+        // On a screen that may play video itself (#234): "Play here", first.
+        playHereButton(item, { status: progress })
+          .then((here) => {
+            if (!here) return;
+            here.classList.add('hd-mc__watch-btn');
+            box.prepend(here);
+          })
+          .catch(() => {});
         watchTargets.then((targets) => {
           if (!targets.length) return;
           box.append(

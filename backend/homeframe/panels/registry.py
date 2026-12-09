@@ -137,6 +137,28 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         "charge_limit_percent": charge_limit.limit_for(panel),
         **_voice_held(ctx, panel),
         **looking_camera.public(ctx, panel),
+        **_watch(ctx, panel),
+    }
+
+
+def _watch(ctx: AppContext, panel: Panel) -> dict:
+    """Whether this screen's hardware may play video itself (#234), and when
+    not, why, as a reason code the admin puts into words; and what it plays."""
+    service = getattr(ctx, "wall_watch", None)
+    if service is None or panel.platform == "android":
+        return {"watch_capable": False, "watch_why_not": "not-a-pc"}
+    from homeframe.panels.tiering import top_tier_shortfall
+
+    capable = service.capable(panel)
+    why = None
+    if not capable:
+        # Earned and pinned lower, or not earned: the hardware's own shortfall
+        # first, else the tier somebody chose.
+        why = top_tier_shortfall(ctx, panel) or "tier-pinned"
+    return {
+        "watch_capable": capable,
+        "watch_why_not": why,
+        "watch_now": service.session(panel.id),
     }
 
 
@@ -397,7 +419,7 @@ def update(
     # the camera now, not at its next report.
     if "looking" in patch and looking_camera.is_wall(updated):
         ctx.directives.send(
-            panel_id, {"type": "looking", "settings": looking_camera.agent_settings(updated)}
+            panel_id, {"type": "looking", "settings": looking_camera.agent_settings(updated, ctx)}
         )
     # Who's looking switched off: its viewer sensor goes from Home Assistant.
     if "looking" in patch and not looking_of(updated).active:
@@ -444,6 +466,10 @@ def update(
     # the agent with its next report's reply (api/agent.py `served_screen`).
     if "ignore_touch" in patch and patch["ignore_touch"] != panel.ignore_touch:
         ctx.directives.send(panel_id, {"type": "ignore_touch", "on": updated.ignore_touch})
+    # Watch on this screen (#234): the page hears it now, and stops playing
+    # if it was switched off (media/wallwatch.py).
+    if "wall_watch" in patch and updated.wall_watch != panel.wall_watch:
+        ctx.wall_watch.settings_changed(updated)
     if "photos_from" in patch or "room_id" in patch:
         # Its photos are somebody else's now (#122): a Frame fetches them again.
         ctx.directives.send(panel_id, {"type": "frame", "action": "photos"})

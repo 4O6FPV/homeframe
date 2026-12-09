@@ -18,6 +18,11 @@ The numbers below are measured on this house, not guessed:
 - The desk is a Pi 3B with 1GB driving 1920x1080. It cannot composite blur across
   twenty tiles, and a dropped frame on a wall reads as a broken screen rather than
   a cheap one. So `low` is still, solid and single-stream.
+- A mini PC with a recent integrated GPU, four or more processors and 8 GB, whose
+  browser measurably decodes video on the GPU, has several times a Pi 5's room.
+  `max` is for that machine only (provision/hardware.py decides, from what the
+  agent measured): it may play video on its own screen and show a wall of live
+  cameras at their full-quality stream.
 - Unknown hardware gets the middle rung. Guessing `high` on something never seen
   is how a slow panel stutters; the runtime measures its own frame rate after
   mounting and steps down anyway, so the middle is a safe place to start.
@@ -33,7 +38,7 @@ from homeframe.core.logging import get_logger
 
 log = get_logger(__name__)
 
-Tier = Literal["high", "standard", "low"]
+Tier = Literal["max", "high", "standard", "low"]
 
 
 class TierCapabilities(BaseModel):
@@ -54,6 +59,19 @@ class TierCapabilities(BaseModel):
     # `False` does not mean no cameras — it means no *streams*, which is a very
     # different and much cheaper thing.
     live_streams: bool
+    # An enlarged camera tile plays the camera's full-quality stream instead of
+    # its substream. Only where the GPU decodes it: on a Pi 5 the full stream
+    # is software-decoded and ran at 1.8fps (widgets/camera/video.js), so
+    # there it stays a board's own opt-in (`full_stream_on_expand`).
+    camera_full_stream: bool = False
+
+    # --- video on its own screen ------------------------------------------
+    #
+    # Whether this machine may play a film or a video on the wall screen
+    # itself (docs/help/watch-on-a-wall-screen.md). The hardware half only:
+    # the screen's own "Watch on this screen" setting is the other, and it is
+    # off until somebody turns it on (models/panel.py `WallWatch`).
+    onscreen_video: bool = False
 
     # --- how rich it looks -----------------------------------------------
     blur: bool
@@ -143,6 +161,30 @@ _COMMON_FLAGS = [
 # soak it for days — it takes ~a day of runtime to melt down.
 
 TIERS: dict[str, TierCapabilities] = {
+    "max": TierCapabilities(
+        tier="max",
+        # A camera wall: every tile of a 3x4 grid live at once.
+        max_live_streams=12,
+        # The player's own ladder names (core/player.js): webrtc, then mse, then
+        # mjpeg. This said "hls", which no player attempts, so a failed WebRTC
+        # dropped straight to MJPEG's few frames a second and MSE never ran.
+        stream_transports=["webrtc", "mse", "mjpeg"],
+        live_streams=True,
+        camera_full_stream=True,
+        onscreen_video=True,
+        blur=True,
+        ambient_field=True,
+        transitions=True,
+        tweened_numbers=True,
+        staggered_arrival=True,
+        poll_seconds=30,
+        log_level="INFO",
+        browser_flags=[
+            *_COMMON_FLAGS,
+            "--enable-features=VaapiVideoDecoder",
+        ],
+        max_priority_band=3,
+    ),
     "high": TierCapabilities(
         tier="high",
         max_live_streams=6,
@@ -228,6 +270,54 @@ TIERS: dict[str, TierCapabilities] = {
         max_priority_band=3,
     ),
 }
+
+
+# Hardware video decoding on a mini PC (x86-64, Debian 13's Chromium under
+# Wayland, AMD or Intel graphics through VA-API). Served only to a PC: a Pi
+# has no VA-API, and a changed flags line restarts a kiosk, so the Pis' line
+# stays byte for byte what it was.
+#
+# - AcceleratedVideoDecodeLinuxGL: the switch since Chromium 131 (it was
+#   VaapiVideoDecodeLinuxGL before that, and VaapiVideoDecoder before 112;
+#   the older names are kept for a browser that still knows them, and an
+#   unknown feature name is ignored).
+# - AcceleratedVideoDecodeLinuxZeroCopyGL: the decoded frame goes to the
+#   compositor without a copy through system memory.
+# - VaapiIgnoreDriverChecks: Chromium only trusts Intel's driver by name;
+#   this lets Mesa's radeonsi (AMD) decoder be used.
+#
+# The decoder runs on ANGLE's GL backend, which is the default here. Vulkan is
+# the other route to it and stays out (the note above; the gate below).
+# One token: Chromium honors only the last `--enable-features=` it is given.
+PC_VIDEO_FEATURES = (
+    "AcceleratedVideoDecodeLinuxGL",
+    "AcceleratedVideoDecodeLinuxZeroCopyGL",
+    "VaapiVideoDecodeLinuxGL",
+    "VaapiVideoDecoder",
+    "VaapiIgnoreDriverChecks",
+)
+_ENABLE = "--enable-features="
+
+
+def browser_flags_for(tier: str | None, *, pc: bool = False) -> list[str]:
+    """The tier's browser flags for this kind of machine.
+
+    A Pi gets the table's line as it is. A PC that draws through its GPU (any
+    rung but `low`, which runs `--disable-gpu`) gets the table's features and
+    the VA-API ones merged into a single `--enable-features=` token.
+    """
+    flags = list(capabilities_for(tier).browser_flags)
+    if not pc or "--disable-gpu" in flags:
+        return flags
+    features: list[str] = []
+    for flag in flags:
+        if flag.startswith(_ENABLE):
+            features += [name for name in flag[len(_ENABLE):].split(",") if name]
+    for name in PC_VIDEO_FEATURES:
+        if name not in features:
+            features.append(name)
+    kept = [flag for flag in flags if not flag.startswith(_ENABLE)]
+    return [*kept, _ENABLE + ",".join(features)]
 
 
 # Flags that have physically wedged fleet hardware: the Vulkan backend, and

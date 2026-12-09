@@ -556,6 +556,25 @@ class ScreenAv(BaseModel):
 SENDSPIN_URL = r"^wss?://[^\s/?#]+(/[^\s?#]*)?$"
 
 
+class WallWatch(BaseModel):
+    """Watching on the wall screen itself (#234, docs/help/watch-on-a-wall-screen.md).
+
+    Off by default, and only ever on where the hardware has the capability
+    (`onscreen_video`, models/tiers.py: the top tier). The page is told only
+    when both hold (`watch` in the hello, media/wallwatch.py `served`).
+
+    `youtube` is its own switch because it is the one part that reaches
+    outside the house: the embedded player loads from YouTube's
+    privacy-enhanced host, and nothing does until this is on.
+    """
+
+    enabled: bool = False
+    youtube: bool = False
+    # What a video starts at, 0 to 100: a wall in a kitchen at the last
+    # person's volume is how a film starts at full blast at 6 a.m.
+    volume: int = Field(default=40, ge=0, le=100)
+
+
 class TabletSpeaker(BaseModel):
     """The tablet as a speaker, per tablet (#85): a Music Assistant player
     over Sendspin, in sync with the house's other speakers, and a
@@ -1005,6 +1024,8 @@ class Panel(BaseModel):
     # it as somebody there, so a panel that sends touches nobody made can
     # still be a display. A mouse and a keyboard still work.
     ignore_touch: bool = False
+    # Video on this screen itself (#234): off until somebody turns it on.
+    wall_watch: WallWatch = Field(default_factory=WallWatch)
     # Go back to the home board after a quiet spell (runtime/home-return.js):
     # this many seconds with no touch closes what is open and returns the
     # screen to its own board's first page. 0 is never. On by default at two
@@ -1218,6 +1239,7 @@ class Panel(BaseModel):
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
             "ignore_touch": self.ignore_touch,
+            "wall_watch": self.wall_watch.model_dump(),
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
             "photos_from": self.photos_from,

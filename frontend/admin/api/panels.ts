@@ -61,6 +61,11 @@ export const panelsApi = {
   /** `revision`: the one the page loaded; a save from an older copy is refused. */
   updatePanel: (id: string, patch: Partial<PanelInfo>, revision?: number) =>
     request<PanelInfo>('PATCH', `/api/panels/${id}`, patch, ifRevision(revision)),
+  /** Send a YouTube link to a screen that may play one (#234). */
+  sendToScreen: (id: string, url: string) =>
+    request<{ ok: boolean }>('POST', `/api/panels/${encodeURIComponent(id)}/watch`, { url }),
+  watchCommand: (id: string, action: 'pause' | 'resume' | 'stop' | 'seek' | 'volume' | 'mute', value?: number | boolean) =>
+    request<{ ok: boolean }>('POST', `/api/panels/${encodeURIComponent(id)}/watch/command`, { action, value }),
   rotatePanelToken: (id: string) =>
     request<{ panel?: PanelInfo; token: string; kiosk_url: string; note?: string }>(
       'POST', `/api/panels/${id}/token`,
@@ -296,6 +301,9 @@ export const tabletApi = {
    */
   tabletCamera: (id: string, body: CameraStreamUpdate) =>
     request<CameraStream>('PUT', `${panelPath(id)}/camera`, body),
+  /** The same for a wall screen with a camera (a Pi or PC with Homeframe's agent). */
+  screenCamera: (id: string, body: CameraStreamUpdate) =>
+    request<CameraStream>('PUT', `/api/panels/${encodeURIComponent(id)}/camera`, body),
   /** Face wake, auto brightness and the burn-in shift, run on the tablet. Omitted fields keep what is set. */
   tabletDisplay: (id: string, body: Partial<TabletDisplay>) =>
     request<TabletDisplay>('PUT', `${panelPath(id)}/display`, body),
@@ -648,6 +656,17 @@ export interface CameraStream {
   has_url?: boolean;
   /** Whether the house is empty as the server sees it now (what `away` streams on), and why. */
   presence?: { house_empty: boolean | null; reason: string } | null;
+  /** A wall screen's stream as its agent last said; absent for a tablet (its record says). */
+  status?: HouseCameraStatus | null;
+}
+
+/** How a wall screen's house camera is going (agent camera.py): a state and a short code for why. */
+export interface HouseCameraStatus {
+  state: 'off' | 'waiting' | 'starting' | 'live' | 'in_use' | 'failed';
+  why?: string | null;
+  /** How the picture is made: `camera` (its own H.264) or an encoder's name. */
+  encoder?: string | null;
+  size?: string | null;
 }
 
 /** When the camera streams: never, always, or only while every household person is known to be out. */
@@ -709,7 +728,8 @@ export interface LookingPolicy {
   own_camera?: boolean;
 }
 /** What a wall's camera watch last said (agent looking.py). */
-export type LookingState = 'off' | 'watching' | 'dark' | 'no_camera' | 'busy' | 'no_tools' | 'failed';
+export type LookingState = 'off' | 'watching' | 'dark' | 'no_camera' | 'busy' | 'no_tools' | 'failed'
+  | 'house_camera';
 // --- end Who's looking ---
 
 export interface PanelInfo {
@@ -767,6 +787,13 @@ export interface PanelInfo {
   home_after_s?: number;
   /** The screen takes no touch (#222): the page and the Pi's agent both drop it. */
   ignore_touch?: boolean;
+  /** Video on this screen itself (#234): off by default; `youtube` is its own switch; `volume` 0 to 100. */
+  wall_watch?: { enabled: boolean; youtube: boolean; volume: number };
+  /** Whether its hardware may play video itself (the top tier), and when not, why (a reason code). */
+  watch_capable?: boolean;
+  watch_why_not?: string | null;
+  /** What it is playing on itself now, or null. */
+  watch_now?: { kind: 'plex' | 'youtube'; state: string; title: string; position_s: number; duration_s: number; volume: number; muted: boolean } | null;
   /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
   home_stay_open?: StayOpen[] | null;
   /**

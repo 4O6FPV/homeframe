@@ -192,3 +192,41 @@ class TestGate:
                 apply_flags(["--no-sandbox"], env_path=path, restart=lambda: True)
             apply_flags(["--load-extension=/x"], env_path=path, restart=lambda: True)
         assert caplog.text.count("kiosk_flags_rejected") == 2
+
+
+class TestPcVideoFlags:
+    """A mini PC's served flags turn on hardware video decoding (#234): one
+    `--enable-features=` token naming several features, which the gate must
+    pass and the env line must hold as one word."""
+
+    PC = (
+        "--kiosk",
+        "--disable-renderer-accessibility",
+        (
+            "--enable-features=VaapiVideoDecoder,AcceleratedVideoDecodeLinuxGL,"
+            "AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks"
+        ),
+    )
+
+    def test_the_gate_passes_the_video_features_token(self):
+        assert flags_module.rejected_flags(list(self.PC)) == []
+
+    def test_it_lands_in_the_env_file_as_one_word_and_restarts_once(self, tmp_path):
+        restarts = []
+        path = env(tmp_path, 'HADASH_PANEL_URL=about:blank\nHADASH_KIOSK_FLAGS="--kiosk"\n')
+
+        def restart() -> bool:
+            restarts.append(1)
+            return True
+
+        assert apply_flags(list(self.PC), env_path=path, restart=restart) == "applied"
+        written = read_flags(path)
+        assert written.split(" ")[-1].startswith("--enable-features=VaapiVideoDecoder,Accelerated")
+        assert len(written.split(" ")) == 3
+        # The same flags again: nothing to do, no second restart.
+        assert apply_flags(list(self.PC), env_path=path, restart=restart) == "unchanged"
+        assert restarts == [1]
+
+    def test_a_debugging_flag_is_still_refused_beside_it(self):
+        served = [*self.PC, "--remote-debugging-address=0.0.0.0"]
+        assert flags_module.rejected_flags(served) == ["--remote-debugging-address=0.0.0.0"]

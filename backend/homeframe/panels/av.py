@@ -47,6 +47,9 @@ RESULTS = (
     "no_answer", "busy", "no_jpeg", "no_tools", "no_service", "busy_test", "failed",
     # A microphone that is there and sends no data at all.
     "no_data",
+    # The camera test, while the house camera's stream has the camera
+    # (panels/tablet_camera.py): no picture is taken.
+    "house_camera",
 )
 SETTINGS = ("microphone", "speaker", "camera", "speaker_volume", "microphone_volume",
             "voice_muted")

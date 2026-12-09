@@ -11,8 +11,10 @@ import { _resetHealth, setHaConnected } from '../core/health.js';
 import { setMusicAccess } from '../core/music-access.js';
 import { _resetMusicMode, setMusicMode } from '../core/music-mode.js';
 import { setResting } from '../core/rest.js';
+import { setWatching } from '../core/watching.js';
 import {
-  cardState, cardWords, createNowPlayingCard, followPlayer, inSession, PAUSED_HOLD_MS, upNext,
+  cardState, cardWords, createNowPlayingCard, followPlayer, followWatching, inSession, PAUSED_HOLD_MS, upNext,
+  watchingTimeline,
 } from './window-nowplaying.js';
 
 const DEN = 'media_player.den';
@@ -207,6 +209,7 @@ describe('the card on a wall or a tablet', () => {
   });
 
   afterEach(() => {
+    setWatching(null);
     card?.destroy();
     card = null;
     document.body.replaceChildren();
@@ -421,5 +424,94 @@ describe('the card on a wall or a tablet', () => {
     // And a house with no speakers at all draws nothing.
     expect(() => card.paint({})).not.toThrow();
     expect(card.root.hidden).toBe(true);
+  });
+
+  /* --- a video on this screen itself (#234, core/watching.js) --- */
+
+  const film = (over = {}) => ({
+    kind: 'plex', title: 'A Film', poster: null, state: 'playing', playing: true, position: 600, duration: 5400,
+    atMs: Date.now(), volume: 45, muted: false, mode: 'mini', command: vi.fn(), expand: vi.fn(), ...over,
+  });
+
+  it('shows a video playing on this screen like other playback, before the room’s music', () => {
+    mount();
+    card.paint(house({ den: 'playing' }));
+    expect(q('.hd-win__now-title').textContent).toBe('Blue Hour');
+
+    const watching = film();
+    setWatching(watching);
+    expect(card.root.hidden).toBe(false);
+    expect(card.followed).toEqual({ entity: null, here: null, own: true, local: watching, playing: true });
+    expect(q('.hd-win__now-title').textContent).toBe('A Film');
+    expect(q('.hd-win__now-sub').textContent).toBe('This screen');
+    expect(label('.hd-win__now-open')).toMatch(/^Show the video: .*A Film/);
+    expect(q('.hd-win__now-line').hidden).toBe(false);
+    // A video has no previous, next or queue.
+    expect(q('.hd-win__now-btn--previous').hidden).toBe(true);
+    expect(q('.hd-win__now-btn--next').hidden).toBe(true);
+    expect(q('.hd-win__now-btn--queue').hidden).toBe(true);
+    expect(q('.hd-win__now-volume').hidden).toBe(false);
+
+    // It ends: the room's music has the card again, with its own buttons.
+    setWatching(null);
+    expect(q('.hd-win__now-title').textContent).toBe('Blue Hour');
+    expect(q('.hd-win__now-btn--next').hidden).toBe(false);
+  });
+
+  it('asks the player on this glass, never Home Assistant', () => {
+    mount();
+    const watching = film();
+    setWatching(watching);
+    card.paint(house());
+    q('.hd-win__now-btn--play').click();
+    expect(watching.command).toHaveBeenLastCalledWith('pause');
+    expect(label('.hd-win__now-btn--play')).toBe('Play');
+    q('.hd-win__now-open').click();
+    expect(watching.expand).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]);
+    expect(opened).toEqual([]);
+
+    const paused = film({ state: 'paused', playing: false });
+    setWatching(paused);
+    expect(q('.hd-win__now-sub').textContent).toBe('Paused · This screen');
+    q('.hd-win__now-btn--play').click();
+    expect(paused.command).toHaveBeenLastCalledWith('resume');
+  });
+
+  it('keeps its controls live while Home Assistant is away, and leaves at rest', () => {
+    vi.useFakeTimers();
+    mount();
+    setHaConnected(true);
+    setHaConnected(false);
+    vi.advanceTimersByTime(60 * 60_000);
+    setWatching(film());
+    for (const paint of w.awayPainters) paint();
+    expect(card.state).toEqual({ show: 'playing', controls: 'live' });
+    expect(q('.hd-win__now-transport').hidden).toBe(false);
+    setResting(true);
+    expect(card.root.hidden).toBe(true);
+  });
+
+  it('leaves when the video stops and nothing else plays', () => {
+    mount();
+    setWatching(film());
+    expect(card.root.hidden).toBe(false);
+    setWatching(null);
+    expect(card.root.hidden).toBe(true);
+  });
+});
+
+describe('this screen’s own video, as what the card follows', () => {
+  it('is followed while it is there, playing unless paused', () => {
+    expect(followWatching(null)).toBeNull();
+    const loading = { state: 'loading', title: 'A Film' };
+    expect(followWatching(loading)).toEqual({ entity: null, here: null, own: true, local: loading, playing: true });
+    expect(followWatching({ state: 'paused' }).playing).toBe(false);
+  });
+
+  it('has a line only when its length is known', () => {
+    expect(watchingTimeline({ kind: 'youtube', title: 'Live', position: 5, duration: 0, playing: true, atMs: 1 })).toBeNull();
+    expect(watchingTimeline({ kind: 'plex', title: 'A Film', position: 600, duration: 5400, playing: true, atMs: 1000 }))
+      .toEqual({ key: 'here|plex|A Film', position: 600, atMs: 1000, playing: true, duration: 5400 });
   });
 });

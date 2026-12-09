@@ -3,12 +3,12 @@
 // the house menu (pages/window-menu.js): a Pi or PC screen with a speaker or
 // a microphone of its own sets its levels and its voice assistant's mute from
 // the glass, over the settings its admin page edits.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { _resetLayers } from '../core/layer.js';
 import { _resetSurfaceManager } from '../core/surface-manager.js';
 import { wallSoundPart } from './window-menu.js';
-import { hasWallSound, wallSoundSheet } from './window-sound.js';
+import { hasWallSound, WALL_SOUND_EVENT, wallSoundSheet } from './window-sound.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const SOUND = { speaker: { volume: 40 }, microphone: { volume: 70 }, voice: { muted: false } };
@@ -77,8 +77,14 @@ describe('a wall screen\'s volume sheet', () => {
     })) };
     const changed = vi.fn();
     const { slider, shown } = open(api, { sound: SOUND, onChange: changed });
+    const said = [];
+    const heard = (event) => said.push(event.detail);
+    window.addEventListener(WALL_SOUND_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(WALL_SOUND_EVENT, heard));
     drag(slider('speaker'), 40, 25);
     await flush();
+    // Said on the window: a video playing on this screen follows its speaker.
+    expect(said).toEqual([{ ...SOUND, speaker: { volume: 25 } }]);
     expect(api.setWallSound).toHaveBeenCalledTimes(1);
     expect(api.setWallSound).toHaveBeenLastCalledWith('kitchen', { speaker_volume: 25 });
     expect(shown('speaker')).toBe('25%');

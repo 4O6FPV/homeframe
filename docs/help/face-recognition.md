@@ -32,6 +32,8 @@ A Raspberry Pi or mini PC screen with a camera plugged in needs no Frigate camer
 - The greeting, the score, how often one person is greeted and the night rule are the same as with a Frigate camera.
 - A camera with an activity light blinks every few seconds while this is on.
 
+If the screen's camera is also a house camera ([go2rtc](go2rtc.md), a wall screen's camera), the stream has the camera: this choice pauses, and you name the screen's Frigate camera as the face camera instead, as for a tablet.
+
 It needs screen software with this feature (screens update themselves) and the screen's camera tools; if Who's looking says they are not installed, use **Set up sound on this screen** on its Device page.
 
 ## How Homeframe finds it

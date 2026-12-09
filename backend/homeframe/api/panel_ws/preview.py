@@ -27,9 +27,10 @@ class PreviewConnection(PanelConnection):
 
     def _resolved_tier(self, profile) -> str:
         """What this panel can render, machine first and screen second."""
+        from homeframe.panels.tiering import panel_tier
+
         panel = self._ctx.panels.get(self._panel_id) if self._panel_id else None
-        own = getattr(panel, "performance_tier", "auto") if panel else "auto"
-        return own if own != "auto" else profile.resolved_tier
+        return panel_tier(self._ctx, panel, profile)
 
     async def _send_hello(self) -> None:
         await self._send(

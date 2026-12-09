@@ -6,6 +6,7 @@ A small PC behind a monitor makes a strong wall screen. A Ryzen or Intel N100 mi
 
 | Mini PC | What you get |
 |---|---|
+| AMD Radeon or Intel graphics, about 2020 or newer, a processor with 4 or more threads and 8 GB of memory | Everything, plus video on the screen itself ([Watch on a wall screen](watch-on-a-wall-screen.md)), up to 12 live cameras, and full-quality video on an enlarged camera |
 | AMD Radeon or Intel graphics, about 2020 or newer, 4 GB of memory or more | Everything, with every effect and several live cameras |
 | Older or slower mini PCs | Everything, with lighter effects |
 | A mini PC whose graphics are not working | No live camera video, simpler motion. Install the graphics firmware to get more. |

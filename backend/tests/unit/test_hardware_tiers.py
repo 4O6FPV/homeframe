@@ -95,3 +95,77 @@ def test_an_agent_report_is_tiered_from_its_dict() -> None:
                           "extra": "ignored"}) == "high"
     assert hardware_tier({"model": "Raspberry Pi 3 Model B Rev 1.2"}) == "low"
     assert hardware_tier(None) is None
+
+
+# --- the top tier is earned from measured facts (#234) -----------------------
+
+MEASURED = {
+    "cpu_cores": 8,
+    "gpu_compositing": "enabled",
+    "video_decode": "enabled",
+    "video_decode_profiles": ["h264", "hevc", "vp9"],
+}
+
+
+def _pc(**changes) -> str | None:
+    facts = {"arch": "x86_64", "gpu": "amdgpu", "cpu": RYZEN, "memory_mb": 15400, **MEASURED}
+    facts.update(changes)
+    return tier_for("BOSGAME E5", **facts)
+
+
+def test_a_capable_pc_that_measured_hardware_video_is_the_top_tier() -> None:
+    assert _pc() == "max"
+    assert _pc(gpu="i915", cpu="Intel(R) N100", cpu_cores=4, memory_mb=7600) == "max"
+
+
+@pytest.mark.parametrize(
+    "short",
+    [
+        {"cpu_cores": None},
+        {"cpu_cores": 2},
+        {"memory_mb": 3800},
+        {"gpu_compositing": "disabled_software"},
+        {"gpu_compositing": None},
+        {"video_decode": "disabled_software"},
+        {"video_decode": None},
+        # The status says on, and the decoder offered nothing: VA-API is missing.
+        {"video_decode_profiles": []},
+        {"video_decode_profiles": ["vp9"]},
+        {"video_decode_profiles": None},
+    ],
+)
+def test_any_fact_missing_or_short_is_the_full_tier(short: dict) -> None:
+    assert _pc(**short) == "high"
+
+
+def test_being_a_pc_is_not_enough() -> None:
+    # What an agent older than 0.6.5 reports: nothing measured.
+    assert tier_for("BOSGAME E5", arch="x86_64", gpu="amdgpu", cpu=RYZEN, memory_mb=15400) == "high"
+
+
+def test_a_slow_cpu_is_never_the_top_tier() -> None:
+    assert _pc(cpu="Intel(R) Celeron(R) J4125 CPU @ 2.00GHz") == "standard"
+
+
+def test_a_pi_is_never_the_top_tier_whatever_it_reports() -> None:
+    assert (
+        tier_for("Raspberry Pi 5 Model B Rev 1.0", arch="aarch64", gpu="v3d,vc4",
+                 memory_mb=16000, **MEASURED)
+        == "high"
+    )
+
+
+def test_the_shortfall_says_the_first_thing_missing() -> None:
+    from homeframe.provision.hardware import max_tier_shortfall
+
+    base = {"arch": "x86_64", "gpu": "amdgpu", "cpu": RYZEN, "memory_mb": 15400, **MEASURED}
+    assert max_tier_shortfall(**base) is None
+    assert max_tier_shortfall(**{**base, "arch": "aarch64"}) == "not-a-pc"
+    assert max_tier_shortfall(**{**base, "gpu": "simpledrm"}) == "graphics-driver"
+    assert max_tier_shortfall(**{**base, "cpu_cores": 2}) == "few-cores"
+    assert max_tier_shortfall(**{**base, "memory_mb": 3800}) == "low-memory"
+    assert max_tier_shortfall(**{**base, "video_decode_profiles": []}) == "no-video-decode"
+    assert (
+        max_tier_shortfall(arch="x86_64", gpu="amdgpu", cpu=RYZEN, memory_mb=15400)
+        == "not-measured"
+    )

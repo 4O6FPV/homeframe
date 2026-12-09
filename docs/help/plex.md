@@ -7,6 +7,7 @@
 - **Seasons**: "For Halloween" and "Christmas films" rows on the TVs while each season is on, matched in your library by collection, label, genre and title.
 - **Plex rows**: the TVs' New, Continue watching, This week, Watchlist and Leaving soon, built by Homeframe; a [publisher](plex-rows-publisher.md) of your own is optional.
 - **Watch on TV**: pick a film on a tablet; it starts on the room's TV.
+- **Play here**: on a capable mini PC wall screen, the film plays on the screen itself. See [Watch on a wall screen](watch-on-a-wall-screen.md).
 - With Home Assistant's Plex integration: the media center tile, and Watch on TV for TVs without the Homeframe app.
 
 ## Do you need it?
@@ -23,7 +24,7 @@ The built-in seasons are US holidays. Re-date them, turn them off or add your ow
 
 ## How Homeframe finds it
 
-Homeframe checks the address and token when you save, and scans the library every 20 hours and when a season starts. TVs never hold the Plex token; artwork comes through Homeframe.
+Homeframe checks the address and token when you save, and scans the library every 20 hours and when a season starts. TVs never hold the Plex token; artwork comes through Homeframe. A wall screen that plays a film itself does not hold it either: the film reaches it through your Homeframe server.
 
 ## Common problems
 

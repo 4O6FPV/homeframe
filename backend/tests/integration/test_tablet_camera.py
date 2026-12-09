@@ -5,8 +5,8 @@ Pinned:
 - the settings are per panel, checked, and only for a tablet running the app;
 - the stream's URL is a secret: in no admin answer, no 422, no log line, no
   audit detail and no file on disk in the clear — the admin sees it masked;
-- it reaches the tablet in `GET /api/agent/config` as `camera`, and nothing
-  else (a Pi) is told anything about a camera;
+- it reaches the tablet in `GET /api/agent/config` as `camera`, and the
+  tablet's route changes nothing but a tablet (a wall: test_wall_camera.py);
 - the app's `camera_streaming` / `camera_error` are kept, scrubbed of any URL,
   and a change is a panel event.
 """
@@ -223,10 +223,10 @@ def test_only_a_tablet_has_a_camera(admin_client: AdminClient) -> None:
     token = _tablet(admin_client, android=False)
     refused = admin_client.put("/api/panels/hall/android/camera", json={"url": PLAIN_URL})
     assert refused.status_code == 422
-    # A Pi is told nothing about a camera.
-    assert "camera" not in _config(admin_client, token)
+    # A wall has its own setting (test_wall_camera.py), off, with no URL.
     _report(admin_client, token, screen_state="on", agent_version="0.2.4")
-    assert "camera" not in _config(admin_client, token)
+    camera = _config(admin_client, token)["camera"]
+    assert (camera["mode"], camera["enabled"], camera["url"]) == ("off", False, None)
     assert admin_client.put("/api/panels/nobody/android/camera", json={}).status_code == 404
 
 

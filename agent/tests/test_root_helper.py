@@ -1142,6 +1142,7 @@ NEW_FILES = {
     **{f"agent/systemd/{name}": (AGENT_DIR / "systemd" / name).read_bytes()
        for name in ("hadash-audio.service", "hadash-audio-session.service",
                     "hadash-audio-pulse.service", "hadash-voice.service", "hadash-voice.path",
+                    "hadash-camera.service", "hadash-camera.path",
                     "hadash-audio-quirks.path", "hadash-audio-quirks.service")},
 }
 

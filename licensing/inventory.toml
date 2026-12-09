@@ -352,6 +352,14 @@ where = "wall screen voice satellite (its own virtual environment, /opt/hadash-v
 notes = "aioesphomeapi, noiseprotocol, pulsectl, pulsectl-asyncio, getmac, netifaces2, ifaddr, tzlocal, async-interrupt (MIT); numpy, soundcard, protobuf, pycparser, webrtc-noise-gain (BSD-3-Clause); pymicro-wakeword, pymicro-features, pyopen-wakeword, types-protobuf, tzdata, aiohappyeyeballs (Apache-2.0 or PSF-2.0); cryptography, chacha20poly1305-reuseable (Apache-2.0 OR BSD-3-Clause); cffi (MIT-0); websockets, backports-zstd (BSD-3-Clause); zeroconf (LGPL-2.1-or-later); python-mpv (GPL-2.0-or-later OR LGPL-2.1-or-later, taken under the LGPL). From each project's own statement, by hand: scripts/third-party-notices.py does not read these wheels' metadata, because they are never installed where CI runs. Confirm against the installed metadata on a screen before a device image is released."
 
 [[item]]
+name = "Debian package for a wall screen's house camera (ffmpeg)"
+kind = "image"
+licence = "LicenseRef-Debian-Mixed"
+url = "https://packages.debian.org/trixie/ffmpeg"
+where = "wall screen (installed from Debian's archive by the screen; in Homeframe device images)"
+notes = "ffmpeg as Debian builds it: LGPL-2.1-or-later with GPL-2.0-or-later parts (libx264 among them). A separate program the house camera's streamer starts to encode a camera that gives no H.264 of its own (agent/hadash_agent/camstream.py); nothing of it is linked into Homeframe's code. Its libraries are already on the screen for libmpv2."
+
+[[item]]
 name = "Debian packages for a wall screen's sound (pipewire, pipewire-pulse, wireplumber, pulseaudio-utils, v4l-utils, alsa-utils, libmpv2)"
 kind = "image"
 licence = "LicenseRef-Debian-Mixed"

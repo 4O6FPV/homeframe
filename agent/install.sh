@@ -571,6 +571,8 @@ if [[ "$FRESH" -eq 1 || -f /etc/hadash-agent/sound ]]; then
   echo "==> sound"
   SOUND_OWN=1; [[ "$KIOSK_MODE" == "desktop" ]] && SOUND_OWN=0
   SOUND_LIVE=1; [[ "$IMAGE" -eq 1 ]] && SOUND_LIVE=0
+  # The house camera's unit runs the agent's own Python (written further down).
+  HADASH_AGENT_PYTHON="$PREFIX/venv/bin/python" \
   hadash_ensure_sound /usr/lib/hadash-agent "$AGENT_USER" "$SOUND_OWN" "$SOUND_LIVE" \
     || echo "    sound was not set up: the screen works without it (Set up sound on its Device page)"
   if [[ "$IMAGE" -eq 1 || -d /opt/hadash-voice/venv ]]; then

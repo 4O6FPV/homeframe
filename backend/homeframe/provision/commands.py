@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 
-from homeframe.models.tiers import capabilities_for
+from homeframe.models.tiers import browser_flags_for
 from homeframe.provision.remote import REMOTE_DIR
 
 
@@ -19,6 +19,7 @@ def install_command(
     kiosk_url: str | None,
     desktop_user: str,
     tier: str | None = None,
+    pc: bool = False,
     memory_mb: int = 0,
     rotate: int | str | None = None,
     timezone: str | None = None,
@@ -52,7 +53,7 @@ def install_command(
     # from what the server will later serve to the same panel (#78, and the
     # whole point of ENDPOINT-CONTRACT.md's "one table" rule).
     if tier:
-        argv += ["--kiosk-flags", " ".join(capabilities_for(tier).browser_flags)]
+        argv += ["--kiosk-flags", " ".join(browser_flags_for(tier, pc=pc))]
     if memory_mb:
         argv += ["--memory-mb", str(memory_mb)]
     # The guide's two questions. Each is passed only when asked, so a re-run

@@ -1,10 +1,20 @@
-"""A tablet's front camera as a security camera (docs/TABLET-APP.md).
+"""A screen's own camera as a security camera (docs/TABLET-APP.md).
 
 The Homeframe tablet app can push its front camera, H.264 over RTSP, to a
 go2rtc server; Frigate then takes that stream as one more camera, for
 detection, recording and face recognition. Nothing is recorded on the
 tablet, and this server never touches the video: it keeps the settings and
 hands them to the tablet.
+
+A wall screen with a camera (a Raspberry Pi or a PC with Homeframe's agent)
+is the same feature with a second kind of device (docs/WALL-VOICE.md, "The
+house camera"): the same setting (`Panel.camera_stream`), the same secret,
+the same modes and the same route. Its agent is served the same `camera`
+object and runs the stream as a unit of its own (agent camera.py). What
+differs is listed where it differs: `update` (a wall has no battery and no
+motion sensor setting, and needs a camera its agent reports), `heard` (a
+wall says how its stream is going in its report's `house_camera`), and
+`rtsps://`, which only a wall's streamer can speak.
 
 The publish URL (`rtsp://<go2rtc host>:8554/<stream name>`) may carry a user
 and password, so the whole URL is a secret:
@@ -13,7 +23,7 @@ and password, so the whole URL is a secret:
   never in the panel record, a log line or the audit detail;
 - the admin only ever sees it masked: host, port and path, credentials as
   `***`;
-- it leaves the server in one place, the tablet's own `GET /api/agent/config`
+- it leaves the server in one place, the device's own `GET /api/agent/config`
   (api/agent.py);
 - a URL that does not validate is refused with a reason that does not repeat
   it (the route takes it untyped, so FastAPI's 422 never echoes it either).
@@ -21,9 +31,12 @@ and password, so the whole URL is a secret:
 
 from __future__ import annotations
 
+import hashlib
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from urllib.parse import urlsplit
+
+from pydantic import BaseModel, Field, ValidationError
 
 from homeframe.core.errors import Invalid, NotFound
 from homeframe.core.logging import get_logger
@@ -48,9 +61,10 @@ def url_key(panel_id: str) -> str:
     return f"tablet.{panel_id}.camera_url"
 
 
-def check_url(url: Any) -> str:
+def check_url(url: Any, *, tls: bool = False) -> str:
     """The URL, if it is an RTSP publish URL this app can push to; otherwise
-    `Invalid`, saying what is wrong without saying the URL."""
+    `Invalid`, saying what is wrong without saying the URL. `tls`: the device
+    can also speak `rtsps://` (a wall's streamer; the tablet app cannot)."""
     if not isinstance(url, str):
         raise Invalid("The stream URL must be text, like rtsp://<go2rtc host>:8554/<name>")
     url = url.strip()
@@ -61,7 +75,7 @@ def check_url(url: Any) -> str:
         port = parts.port
     except ValueError:
         raise Invalid("The stream URL's port is not a number between 1 and 65535") from None
-    if parts.scheme.lower() != "rtsp":
+    if parts.scheme.lower() != "rtsp" and not (tls and parts.scheme.lower() == "rtsps"):
         raise Invalid("The stream URL must start with rtsp://")
     netloc = parts.netloc
     userinfo, _, hostport = netloc.rpartition("@")
@@ -88,7 +102,8 @@ def mask(url: str | None) -> str | None:
         parts = urlsplit(url)
         hostport = parts.netloc.rpartition("@")[2]
         creds = "***@" if "@" in parts.netloc else ""
-        return f"rtsp://{creds}{hostport}{parts.path}"
+        scheme = "rtsps" if parts.scheme.lower() == "rtsps" else "rtsp"
+        return f"{scheme}://{creds}{hostport}{parts.path}"
     except ValueError:
         return "rtsp://***"
 
@@ -119,7 +134,47 @@ def public(ctx: AppContext, panel: Panel) -> dict[str, Any]:
         "url": mask(url),
         "has_url": url is not None,
         "presence": {"house_empty": house_empty, "reason": reason},
+        # A wall's stream, as its agent last said (`heard`); a tablet's is in
+        # its record (`android.camera_streaming`, `camera_error`).
+        **({"status": ctx.av.get(panel.id, {}).get("house_camera")} if is_wall(panel) else {}),
     }
+
+
+def is_wall(panel: Panel) -> bool:
+    """A Pi or PC screen with Homeframe's own agent (panels/av.py)."""
+    from homeframe.panels import av
+
+    return av.is_wall(panel)
+
+
+def has_camera(ctx: AppContext, panel: Panel) -> bool:
+    """Whether the device can stream at all: a tablet with the app, or a wall
+    whose agent says it has a camera."""
+    if panel.platform == "android":
+        return True
+    from homeframe.panels import looking_camera
+
+    return looking_camera.has_camera(ctx, panel)
+
+
+def holds_camera(ctx: AppContext, panel: Panel) -> bool:
+    """Whether a wall's stream has its camera at every hour (`always` with a
+    URL): then nothing else on the screen opens it, and the who's-looking
+    watch is not served (panels/looking_camera.py). In `away` the camera
+    changes hands with the house, which the agent arbitrates itself."""
+    return (is_wall(panel) and mode_of(panel) == "always"
+            and stored_url(ctx, panel.id) is not None)
+
+
+def rev(ctx: AppContext, panel: Panel) -> str:
+    """A mark that moves when anything the device is served moves, the URL
+    included. It goes only where the URL itself goes (the device's own
+    config, and its own report's reply), so a wall whose socket was down when
+    the setting changed reads its config again."""
+    settings = _settings(panel)
+    text = "|".join([settings.mode, settings.resolution, str(settings.fps),
+                     str(settings.bitrate_kbps), stored_url(ctx, panel.id) or ""])
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
 def agent_config(ctx: AppContext, panel: Panel) -> dict[str, Any]:
@@ -139,6 +194,8 @@ def agent_config(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     mode = settings.mode if url else "off"
     house_empty = presence(ctx)[0] if mode == "away" else None
     return {
+        # A wall's agent only: a tablet's shape is as it always was.
+        **({"rev": rev(ctx, panel)} if is_wall(panel) else {}),
         "enabled": mode == "always" or (mode == "away" and house_empty is True),
         "mode": mode,
         "house_empty": house_empty,
@@ -161,21 +218,33 @@ def update(
     *,
     actor: str = "admin",
     request: Any = None,
+    tablet_only: bool = False,
 ) -> dict[str, Any]:
-    """Change a tablet's camera stream. `sent` holds only what the admin sent:
-    `url` absent keeps the stored one, `null` clears it."""
+    """Change a screen's camera stream, a tablet's or a wall's. `sent` holds
+    only what the admin sent: `url` absent keeps the stored one, `null`
+    clears it. `tablet_only` is the tablet's own route, which a wall is not
+    changed through."""
     panel = ctx.panels.get(panel_id)
     if panel is None:
         raise NotFound("Panel not found")
-    if panel.platform != "android":
+    wall = is_wall(panel)
+    if tablet_only and panel.platform != "android":
         raise Invalid("Only a tablet running the Homeframe app has a camera stream")
+    if panel.platform != "android" and not wall:
+        raise Invalid("Only a tablet running the Homeframe app, or a screen with the "
+                      "Homeframe agent and a camera, has a camera stream")
     url_sent = "url" in sent
     new_url = None
     if url_sent and sent["url"] not in (None, ""):
-        new_url = check_url(sent["url"])
+        new_url = check_url(sent["url"], tls=wall)
     before = _settings(panel)
     merged = before.model_dump(mode="json")
-    merged.update({key: sent[key] for key in SETTINGS if key in sent and sent[key] is not None})
+    # A wall has no battery to mind and no motion sensor setting: both stay
+    # as they are, whatever was sent.
+    settings_sent = [key for key in SETTINGS
+                     if not (wall and key in ("motion_sensor", "only_when_plugged"))]
+    merged.update({key: sent[key] for key in settings_sent
+                   if key in sent and sent[key] is not None})
     # `enabled` from a client that predates `mode`: off is off, and on keeps
     # the mode that is set, or is `always` from off.
     if sent.get("mode") is None and sent.get("enabled") is not None:
@@ -190,6 +259,9 @@ def update(
     has_url = new_url is not None if url_sent else stored_url(ctx, panel_id) is not None
     if settings.mode != "off" and not has_url:
         raise Invalid("Give the stream's RTSP URL before turning the camera on")
+    if wall and settings.mode != "off" and before.mode == "off" and not has_camera(ctx, panel):
+        raise Invalid("This screen does not report a camera. Plug one in, then turn the "
+                      "house camera on")
 
     try:
         ctx.panels.update(panel_id, {"camera_stream": settings.model_dump(mode="json")})
@@ -202,7 +274,8 @@ def update(
             ctx.secrets.set(url_key(panel_id), new_url)
     # Never the URL: whether it changed is the whole story for an audit.
     ctx.audit.record(
-        actor=actor, action="panel.android.camera", target=panel_id, request=request,
+        actor=actor, action="panel.camera" if wall else "panel.android.camera",
+        target=panel_id, request=request,
         detail={"mode": settings.mode, "motion_sensor": settings.motion_sensor,
                 "url_changed": url_sent},
     )
@@ -218,9 +291,55 @@ def update(
         watcher = getattr(ctx, "tablet_presence", None)
         if watcher is not None:
             watcher.request_refresh()
-    # binary_sensor.<tablet>_motion comes and goes with what can see motion.
-    ctx.mqtt.announce(updated)
+    if wall:
+        # Who's looking with this screen's camera stands down while the
+        # stream has it at every hour (panels/looking_camera.py): now.
+        from homeframe.panels import looking_camera
+
+        ctx.directives.send(
+            panel_id, {"type": "looking", "settings": looking_camera.agent_settings(updated, ctx)}
+        )
+        if settings.mode == "off":
+            ctx.av.get(panel_id, {}).pop("house_camera", None)
+    else:
+        # binary_sensor.<tablet>_motion comes and goes with what can see motion.
+        ctx.mqtt.announce(updated)
     return public(ctx, updated)
+
+
+# --- a wall's stream, as its agent says it ---------------------------------------
+
+
+class HouseCameraReport(BaseModel):
+    """`house_camera` in a wall agent's report (agent camera.py): codes only,
+    never an address."""
+
+    state: Literal["off", "waiting", "starting", "live", "in_use", "failed"] = "off"
+    why: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,32}$")
+    # How the picture is made: the camera's own H.264, or an encoder's name.
+    encoder: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,24}$")
+    size: str | None = Field(default=None, pattern=r"^[0-9]{3,4}x[0-9]{3,4}$")
+
+
+def heard(ctx: AppContext, panel: Panel, report: Any) -> None:
+    """A wall's `house_camera`. A shape this server does not know is not
+    kept, and never refuses the heartbeat. Kept in memory, as the device list
+    is; streaming starting, stopping or failing for another reason goes in
+    the screen's history, as a tablet's does."""
+    if not is_wall(panel):
+        return
+    try:
+        now = HouseCameraReport.model_validate(report).model_dump(mode="json", exclude_none=True)
+    except ValidationError:
+        return
+    kept = ctx.av.setdefault(panel.id, {})
+    was = kept.get("house_camera") or {}
+    kept["house_camera"] = now
+    live, was_live = now["state"] == "live", was.get("state") == "live"
+    if live != was_live or (not live and now["state"] == "failed"
+                            and was.get("why") != now.get("why")):
+        ctx.events.record(panel.id, "camera", streaming=live,
+                          error=None if live else now.get("why"))
 
 
 def forget(ctx: AppContext, panel_id: str) -> None:

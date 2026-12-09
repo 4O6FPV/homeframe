@@ -69,6 +69,15 @@ the panel measures its own frame rate after mounting and steps down if the
 hardware disagrees, and the panel's own probed tier beats the profile's. The desk
 is `low`, the kitchen `standard`, the bedroom `high` — from one board definition.
 
+The rung above `high`, `max`, is the same rule taken literally (#234): the device
+reports facts and the server decides. A mini PC's agent reports its logical
+processors and what its kiosk browser actually accelerates (GPU compositing,
+hardware video decoding and the codecs the decoder offered: agent `gpuaccel.py`),
+and `provision/hardware.py` gives `max` only when every fact is there. `max` looks
+exactly like `high`; what it adds are named capabilities in the served table
+(`onscreen_video`, `camera_full_stream`, 12 live streams) that the page checks by
+name (`core/capabilities.js`), never by comparing tiers.
+
 What is missing is the *install* half (#78): the probe derives a tier and nothing
 acts on it. Chromium flags, `gpu_mem`, zram on a 1GB board, and which widgets a
 board should refuse — a live camera stream on a Pi 3 — are all still hand-set. A

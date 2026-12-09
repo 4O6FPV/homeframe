@@ -271,7 +271,8 @@ def put_camera(
     """The tablet's front camera as a security camera: pushed over RTSP to
     go2rtc, for Frigate. The answer has the URL masked, never in full."""
     sent = {key: getattr(body, key) for key in body.model_fields_set}
-    return tablet_camera.update(ctx, panel_id, sent, actor=admin.id, request=request)
+    return tablet_camera.update(ctx, panel_id, sent, actor=admin.id, request=request,
+                                tablet_only=True)
 
 
 @router.put("/{panel_id}/android/display")

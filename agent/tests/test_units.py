@@ -171,6 +171,56 @@ def test_the_voice_satellite_dropin_only_rate_limits() -> None:
     }
 
 
+# --- the house camera: its own unit, bounded, never without the agent ----------
+
+
+def test_the_house_camera_unit_is_bounded_and_carries_no_address() -> None:
+    """The stream holds the camera and may run an encoder: it must never starve
+    the board, never outlive the agent that hears "somebody came home", and
+    never have the publish URL (a secret) on its command line."""
+    unit = directives("hadash-camera.service")
+    assert "User=__AGENT_USER__" in unit
+    # Limits, like the other units the agent starts.
+    assert "MemoryMax=256M" in unit and "CPUQuota=100%" in unit and "Nice=10" in unit
+    assert "Restart=always" in unit and "RestartSec=3" in unit
+    assert "NoNewPrivileges=true" in unit and "ProtectSystem=strict" in unit
+    assert "ReadWritePaths=/run/hadash" in unit and "UMask=0077" in unit
+    # Off again (the flag gone): the start is skipped, not failed.
+    assert "ExecCondition=/usr/bin/test -e /run/hadash/camera-on" in unit
+    # Stops when the agent stops.
+    assert "BindsTo=hadash-agent.service" in unit
+    assert any(d.startswith("After=") and "hadash-agent.service" in d for d in unit)
+    start = next(d for d in unit if d.startswith("ExecStart="))
+    assert start == ("ExecStart=__AGENT_PYTHON__ -m hadash_agent.camstream "
+                     "/run/hadash/camera.json /run/hadash/camera-state.json")
+    assert "rtsp" not in start and not any(d.startswith("Environment=") and "rtsp" in d.lower()
+                                           for d in unit)
+    assert not any(d.startswith("EnvironmentFile=") for d in unit)
+    path = directives("hadash-camera.path")
+    assert "PathExists=/run/hadash/camera-on" in path and "Unit=hadash-camera.service" in path
+
+
+def test_root_installs_the_house_camera_unit_with_the_agents_python_and_real_groups() -> None:
+    script = (AGENT_DIR / "lib" / "sound.sh").read_text()
+    assert "HADASH_CAMERA_PACKAGES=(ffmpeg)" in script
+    body = script[script.index("hadash_ensure_camera() {"):]
+    # A bundle from before it has nothing to install; that is not a failure.
+    assert '[[ -f "$source/hadash-camera.service" && -f "$source/hadash-camera.path" ]] || return 0' in body
+    # Nothing but a Python path reaches the unit.
+    assert '[[ "$python" =~ ^/[A-Za-z0-9._/-]+/bin/python$ ]] || return 1' in body
+    assert "__AGENT_PYTHON__" in body and "SupplementaryGroups=" in body
+    assert "systemctl enable --now hadash-camera.path" in body
+    # Sound never waits on it.
+    sound = script[script.index("hadash_ensure_sound() {"):script.index("hadash_ensure_camera() {")]
+    assert 'hadash_ensure_camera "$source" "$user" "$live" \\\n    || echo' in sound
+    # The helper keeps the templates current, and the updates library lays them out.
+    helper = (SYSTEMD / "hadash-helper").read_text()
+    for name in ("hadash-camera.service", "hadash-camera.path"):
+        assert f'("systemd/{name}", "lib", "{name}", 0o644),' in helper
+    assert "hadash-camera.service hadash-camera.path; do" in (
+        AGENT_DIR / "lib" / "updates.sh").read_text()
+
+
 # --- the kiosk command line, pinned ------------------------------------------
 
 

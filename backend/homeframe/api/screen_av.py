@@ -7,6 +7,7 @@
     GET  /api/panels/{id}/av/still        the camera test's one still (JPEG)
     POST /api/panels/{id}/av/setup        install the screen's sound server
     PUT  /api/panels/{id}/voice           the screen as a voice satellite (a wall or a tablet)
+    PUT  /api/panels/{id}/camera          the screen's camera as a house camera (a wall or a tablet)
     GET  /api/panels/{id}/av/levels       the board's own Volume sheet: levels and mute
     PUT  /api/panels/{id}/av/levels       ... changed from the screen itself
 
@@ -24,11 +25,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
-from homeframe.api.android import VoiceBody
+from homeframe.api.android import CameraBody, VoiceBody
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
-from homeframe.panels import av
+from homeframe.panels import av, tablet_camera
 
 router = APIRouter(prefix="/api/panels", tags=["screen-av"])
 
@@ -125,6 +126,18 @@ def put_voice(
     A tablet's `PUT .../android/voice` under a name that fits a wall too."""
     sent = {key: getattr(body, key) for key in body.model_fields_set}
     return av.set_voice(ctx, panel_id, sent, actor=admin.id, request=request)
+
+
+@router.put("/{panel_id}/camera")
+def put_camera(
+    panel_id: str, body: CameraBody, request: Request,
+    ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """The screen's own camera as a house camera: pushed over RTSP to go2rtc,
+    for Frigate. A tablet's `PUT .../android/camera` under a name that fits a
+    wall too. The answer has the URL masked, never in full."""
+    sent = {key: getattr(body, key) for key in body.model_fields_set}
+    return tablet_camera.update(ctx, panel_id, sent, actor=admin.id, request=request)
 
 
 def _own_screen(who: Any, panel_id: str) -> str:

@@ -59,5 +59,10 @@ reason = "The satellite is a separate program in its own virtual environment on 
 
 [[exception]]
 ecosystem = "image"
+name = "Debian package for a wall screen's house camera (ffmpeg)"
+reason = "A separate program installed from Debian's archive and started as its own process: it does not affect Homeframe's licence. In a Homeframe device image it falls under that image's source offer (docs/LICENSING.md, H2), with the rest of Debian."
+
+[[exception]]
+ecosystem = "image"
 name = "Debian packages for a wall screen's sound (pipewire, pipewire-pulse, wireplumber, pulseaudio-utils, v4l-utils, alsa-utils, libmpv2)"
 reason = "Separate programs installed from Debian's archive, aggregated on the device: they do not affect Homeframe's licence. In a Homeframe device image they fall under that image's source offer (docs/LICENSING.md, H2), with the rest of Debian."

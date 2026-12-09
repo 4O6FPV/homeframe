@@ -1,0 +1,47 @@
+[Unit]
+Description=Homeframe house camera (this screen's camera, pushed to the house's go2rtc)
+# Run only while the admin has the house camera on for this screen: the agent
+# keeps /run/hadash/camera-on while it is, and writes the settings (the
+# publish URL, a secret; the camera; size and rate) to /run/hadash/camera.json,
+# readable by its own user only (hadash_agent/camera.py). The agent runs as
+# the same user, so it stops or restarts this with a signal.
+ConditionPathExists=__AGENT_PYTHON__
+# Never without the agent: it is the agent that hears "somebody came home" and
+# "turned off". When the agent stops, this stops.
+BindsTo=hadash-agent.service
+After=hadash-agent.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+# video: the camera. render: the graphics chip's encoder, where there is one.
+SupplementaryGroups=video render
+Environment=PYTHONUNBUFFERED=1
+# Off again (the flag gone): the start is skipped, and that is not a failure
+# to restart from.
+ExecCondition=/usr/bin/test -e /run/hadash/camera-on
+# No address and no password here: the streamer reads them from the file.
+ExecStart=__AGENT_PYTHON__ -m hadash_agent.camstream /run/hadash/camera.json /run/hadash/camera-state.json
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+# The settings file holds the publish URL: nothing this writes is for others.
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Its state, for the agent to read. Nothing else is writable.
+ReadWritePaths=/run/hadash
+# An encoder must never starve the board the screen is for: one core's worth
+# at most, behind the browser, and a hard memory ceiling.
+CPUQuota=100%
+Nice=10
+MemoryMax=256M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100

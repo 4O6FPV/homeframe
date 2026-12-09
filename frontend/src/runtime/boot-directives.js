@@ -25,6 +25,7 @@ import { sendToFrame } from '../core/frame-bus.js';
 import { forgetWander } from './home-wander.js';
 import { applyRotation } from './rotation.js';
 import { requestOpen } from './open-request.js';
+import { onWatchDirective } from './wall-watch.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
 export function wireDirectives(rt) {
@@ -267,6 +268,12 @@ export function wireDirectives(rt) {
           if (screensaver?.active) screensaver.exit({ via: 'open' });
           connection.noteActivity?.();
         }
+        break;
+
+      case 'watch':
+        // Video on this screen itself (#234, runtime/wall-watch.js): play
+        // something here, or pause, stop, seek, set the volume of what plays.
+        onWatchDirective(directive);
         break;
 
       case 'preview':

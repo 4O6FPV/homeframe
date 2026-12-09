@@ -30,6 +30,7 @@ from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
 from hadash_agent.av import AUDIO_RUNTIME, AvManager, pulse_env, repair_microphone
 from hadash_agent.backlight import BacklightController, discover
+from hadash_agent.camera import CameraUse, HouseCamera
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
 from hadash_agent.discovery import (
@@ -41,6 +42,7 @@ from hadash_agent.discovery import (
 )
 from hadash_agent.display import Rotation
 from hadash_agent.flags import apply_flags, ensure_line
+from hadash_agent.gpuaccel import Accel
 from hadash_agent.housezone import ZONE_EXPRESSION, HouseZone, page_on_zone
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
@@ -163,6 +165,9 @@ class ScreenAgent:
         )
         self.software = Software(config.cache_dir)
         self._hardware = hardware()
+        # What the kiosk's browser really accelerates (gpuaccel.py): the
+        # server's top tier is decided from it, never from "is a PC".
+        self._accel = Accel(port=config.cdp_port)
         # Where the toml points — the address of last resort — kept apart
         # from whatever discovery adopts later.
         self._home_url = config.server_url
@@ -340,12 +345,28 @@ class ScreenAgent:
             repair=lambda: repair_microphone(self.software.run_dir),
         )
         self._av_wanted = False
+        # Who has the camera (camera.py `CameraUse`): one object for the
+        # admin's test, the who's-looking watch and the house camera.
+        self.camera_use = getattr(self.av, "camera_use", None) or CameraUse()
         # Who's looking from this screen's own camera (looking.py): off, and
         # the camera closed, until the server turns it on for this screen.
         self.looking = LookingWatch(
             camera=lambda: getattr(self.av, "picked_camera", lambda: None)(),
             post=getattr(self.server, "looking_still", None),
-            camera_lock=getattr(self.av, "camera_lock", None),
+            camera_use=self.camera_use,
+            on_change=self._kick.set,
+        )
+        # The house camera (camera.py): this screen's camera pushed to the
+        # house's go2rtc, as its own unit. Off, and nothing started, until the
+        # server says so. A changed setting the socket missed is read again
+        # off the loop (`_config_wanted`), never inside a reply.
+        self._config_wanted = False
+        self.house_camera = HouseCamera(
+            self.software.run_dir,
+            use=self.camera_use,
+            camera=lambda: getattr(self.av, "picked_camera", lambda: None)(),
+            emit=getattr(self.kiosk, "evaluate", None),
+            resync=self._want_config,
             on_change=self._kick.set,
         )
         # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
@@ -470,6 +491,11 @@ class ScreenAgent:
         self.voice.apply_settings(payload.get("voice"))
         self._av_wanted = bool(payload.get("av_wanted"))
         self.looking.apply_settings(payload.get("looking"))
+        # The house camera (camera.py): its settings ride the config only (the
+        # URL is a secret); a reply carries the house's presence and a mark
+        # that says the settings changed.
+        self.house_camera.apply_settings(payload.get("camera"))
+        self.house_camera.heard_reply(payload)
         # The house's time zone (housezone.py). Absent or null: an older
         # server, or a house that never chose one; the screen keeps its own.
         if payload.get("timezone"):
@@ -649,7 +675,7 @@ class ScreenAgent:
             # the server warns when a total grows, so a wall that keeps
             # healing itself is seen before the day it does not.
             **self._restart_fields(),
-            hardware=self._hardware,
+            hardware={**self._hardware, **self._accel.fields()},
             # Which way up the picture is, and whether it can be turned and
             # touch with it (display.py), for the admin's Rotation row.
             **self._display_fields(),
@@ -672,6 +698,7 @@ class ScreenAgent:
             self.av.not_heard()
             self.voice.not_heard()
             self.looking.not_heard()
+            self.house_camera.not_heard()
         if reply:
             self._apply_server_config(reply)
             self._software_after(reply)
@@ -757,11 +784,15 @@ class ScreenAgent:
             log.warning("touch_report_failed", error=str(exc))
             return {}
 
+    def _want_config(self) -> None:
+        self._config_wanted = True
+        self._kick.set()
+
     def _av_fields(self) -> dict:
         try:
             wanted, self._av_wanted = self._av_wanted, False
             return {**self.av.report_fields(wanted), **self.voice.report_fields(),
-                    **self.looking.report_fields()}
+                    **self.looking.report_fields(), **self.house_camera.report_fields()}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("av_report_failed", error=str(exc))
             return {}
@@ -923,6 +954,14 @@ class ScreenAgent:
         elif kind == "looking":
             # Who's looking switched to or from this screen's camera: now.
             self.looking.apply_settings(directive.get("settings"))
+        elif kind == "agent_config":
+            # A setting that rides the config only changed (the house camera):
+            # the config is read again on the loop.
+            self._want_config()
+        elif kind == "camera_presence":
+            # Whether the house is empty, for a house camera in "only when
+            # nobody is home" (camera.py).
+            self.house_camera.presence(directive.get("house_empty"))
         elif kind == "sound_setup":
             # The admin's "Set up sound on this screen": root installs the
             # sound server (hadash-helper `sound`), then the list is read again.
@@ -1238,6 +1277,15 @@ class ScreenAgent:
             self.voice.ensure()
         except Exception as exc:  # noqa: BLE001 - never lose a tick over it
             log.warning("av_tick_failed", error=str(exc))
+        # The house camera held to its settings and the house's presence (two
+        # small reads when nothing changed), and a config asked for again.
+        try:
+            if self._config_wanted:
+                self._config_wanted = False
+                self.sync()
+            self.house_camera.ensure()
+        except Exception as exc:  # noqa: BLE001 - never lose a tick over it
+            log.warning("house_camera_tick_failed", error=str(exc))
         # Remote access went on, off or past its deadline: said at once.
         self.support.poll()
 
@@ -1544,6 +1592,7 @@ class ScreenAgent:
             watcher.stop()
         self.voice.stop()
         self.looking.stop()
+        self.house_camera.stop()
 
 
 def disk_free_mb(path: str = "/") -> float | None:

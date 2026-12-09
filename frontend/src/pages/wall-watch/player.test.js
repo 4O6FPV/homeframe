@@ -1,0 +1,514 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetAlerts, setAlerts } from '../../core/alerts.js';
+import { setIntercomCall } from '../../core/intercom.js';
+import { getWatching } from '../../core/watching.js';
+import {
+  DOOR_WATCH_EVENT,
+  DUCK_MS,
+  FAILED_CLOSE_MS,
+  SPEAKER_SEND_MS,
+  WALL_SOUND_EVENT,
+  START_TIMEOUT_MS,
+  YOUTUBE_ORIGIN,
+  clock,
+  openPlayer as openOne,
+  playHereButton,
+  youtubeEmbedUrl,
+} from './player.js';
+
+const VIDEO = 'dQw4w9WgXcQ';
+const PLEX = {
+  kind: 'plex', ticket: 'tick', title: 'A Film', src: '/api/media/here/tick/file', hls: false,
+  fallback: '/api/media/here/tick/hls/start.m3u8', poster: null, duration_ms: 5_400_000, resume_ms: 0,
+};
+
+let api;
+const opened = [];
+/** Every player a test opens is closed after it: one left open would take the next test's keys. */
+const openPlayer = (...args) => {
+  const player = openOne(...args);
+  opened.push(player);
+  return player;
+};
+let hlsNative;
+
+/** jsdom's <video> does nothing: give it a state a test can set. */
+function media(video, state) {
+  for (const [key, value] of Object.entries(state)) {
+    Object.defineProperty(video, key, { configurable: true, writable: true, value });
+  }
+}
+const say = (video, name) => video.dispatchEvent(new Event(name));
+const videoOf = (player) => player.node.querySelector('video');
+const playing = (player) => {
+  media(videoOf(player), { paused: false, readyState: 4, ended: false });
+  say(videoOf(player), 'playing');
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  api = { mediaHereState: vi.fn(() => Promise.resolve({ ok: true })) };
+  hlsNative = true;
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockImplementation(() => (hlsNative ? 'maybe' : ''));
+});
+
+afterEach(() => {
+  for (const player of opened.splice(0)) player.close({ quiet: true });
+  document.body.replaceChildren();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe('the small things', () => {
+  it('writes a position as a clock', () => {
+    expect(clock(7)).toBe('0:07');
+    expect(clock(754)).toBe('12:34');
+    expect(clock(3723)).toBe('1:02:03');
+    expect(clock(-5)).toBe('0:00');
+  });
+
+  it('embeds from the privacy-enhanced host, by the id alone', () => {
+    const url = new URL(youtubeEmbedUrl(VIDEO, { start: 30, origin: 'http://homeframe.test' }));
+    expect(url.origin).toBe('https://www.youtube-nocookie.com');
+    expect(url.pathname).toBe(`/embed/${VIDEO}`);
+    expect(url.searchParams.get('enablejsapi')).toBe('1');
+    expect(url.searchParams.get('start')).toBe('30');
+    expect(youtubeEmbedUrl('not an id')).toBeNull();
+    expect(youtubeEmbedUrl(`${VIDEO}?autoplay=0&x=`)).toBeNull();
+  });
+});
+
+describe('a film from Plex', () => {
+  it('opens over the board at the screen’s volume and plays the ticket’s address', () => {
+    const player = openPlayer(PLEX, { api, volume: 35 });
+    const video = videoOf(player);
+    expect(player.node.isConnected).toBe(true);
+    expect(player.node.dataset.mode).toBe('full');
+    expect(video.getAttribute('src')).toBe('/api/media/here/tick/file');
+    expect(video.volume).toBeCloseTo(0.35);
+    expect(player.node.querySelector('.hd-watch__message').textContent).toBe('Starting…');
+    playing(player);
+    expect(player.node.dataset.state).toBe('playing');
+    expect(player.node.querySelector('.hd-watch__message').textContent).toBe('');
+  });
+
+  it('picks up where Plex says it was left', () => {
+    const player = openPlayer({ ...PLEX, resume_ms: 600_000 }, { api });
+    media(videoOf(player), { currentTime: 0 });
+    say(videoOf(player), 'loadedmetadata');
+    expect(videoOf(player).currentTime).toBe(600);
+  });
+
+  it('tells the house what it plays, and when it stops', () => {
+    const player = openPlayer(PLEX, { api, volume: 40 });
+    media(videoOf(player), { currentTime: 61 });
+    playing(player);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({
+      kind: 'plex', state: 'playing', title: 'A Film', position_s: 61, ticket: 'tick', ended: false,
+    }));
+    player.close();
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'idle', ended: false }));
+  });
+
+  it('closes itself when the film ends, and says it was watched to the end', () => {
+    const onClose = vi.fn();
+    const player = openPlayer(PLEX, { api, onClose });
+    playing(player);
+    say(videoOf(player), 'ended');
+    expect(player.node.isConnected).toBe(false);
+    expect(onClose).toHaveBeenCalledWith(player);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'idle', ended: true }));
+  });
+
+  it('falls back to Plex’s converted stream when the browser refuses the file', () => {
+    const player = openPlayer(PLEX, { api });
+    say(videoOf(player), 'error');
+    expect(videoOf(player).getAttribute('src')).toBe('/api/media/here/tick/hls/start.m3u8');
+    expect(player.node.dataset.state).not.toBe('failed');
+  });
+
+  it('says so and closes itself when nothing can play it: never a black screen', () => {
+    hlsNative = false;
+    const player = openPlayer(PLEX, { api });
+    say(videoOf(player), 'error');
+    expect(player.node.dataset.state).toBe('failed');
+    expect(player.node.querySelector('.hd-watch__message').textContent).toMatch(/needs converting/);
+    expect(player.node.querySelector('.hd-watch__stage').hidden).toBe(true);
+    vi.advanceTimersByTime(FAILED_CLOSE_MS);
+    expect(player.node.isConnected).toBe(false);
+  });
+
+  it('does not ask for a converted stream this browser cannot play', () => {
+    hlsNative = false;
+    const player = openPlayer({ ...PLEX, hls: true, src: PLEX.fallback, fallback: null }, { api });
+    expect(player.node.dataset.state).toBe('failed');
+    expect(videoOf(player).getAttribute('src')).toBeNull();
+  });
+
+  it('gives up on a playback that never starts', () => {
+    const player = openPlayer(PLEX, { api });
+    vi.advanceTimersByTime(START_TIMEOUT_MS);
+    expect(player.node.dataset.state).toBe('failed');
+    expect(player.node.querySelector('.hd-watch__message').textContent).toMatch(/did not start/);
+    vi.advanceTimersByTime(FAILED_CLOSE_MS);
+    expect(player.node.isConnected).toBe(false);
+  });
+
+  it('has big controls with names, and they work', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    const named = (name) => player.node.querySelector(`button[aria-label="${name}"]`);
+    for (const name of ['Pause', 'Back 10 seconds', 'Forward 30 seconds', 'Mute', 'Shrink to the corner', 'Close']) {
+      expect(named(name), name).not.toBeNull();
+    }
+    named('Pause').click();
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    named('Shrink to the corner').click();
+    expect(player.node.dataset.mode).toBe('mini');
+    expect(named('Full screen')).not.toBeNull();
+    named('Close').click();
+    expect(player.node.isConnected).toBe(false);
+  });
+
+  it('answers the keyboard', () => {
+    const player = openPlayer(PLEX, { api, volume: 40 });
+    playing(player);
+    media(videoOf(player), { currentTime: 100, duration: 5400 });
+    const key = (name) => document.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    key('ArrowRight');
+    expect(videoOf(player).currentTime).toBe(130);
+    key('ArrowLeft');
+    expect(videoOf(player).currentTime).toBe(120);
+    key('ArrowUp');
+    expect(videoOf(player).volume).toBeCloseTo(0.45);
+    key(' ');
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    key('Escape');
+    expect(player.node.isConnected).toBe(false);
+  });
+
+  it('takes pause, seek, volume and stop from elsewhere', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    media(videoOf(player), { duration: 5400 });
+    player.command('volume', 20);
+    expect(videoOf(player).volume).toBeCloseTo(0.2);
+    player.command('seek', 900);
+    expect(videoOf(player).currentTime).toBe(900);
+    player.command('pause');
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    player.command('stop');
+    expect(player.node.isConnected).toBe(false);
+  });
+});
+
+describe('the house’s moments', () => {
+  it('a call pauses it and moves it out of the way, and it carries on after', async () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    HTMLMediaElement.prototype.play.mockClear();
+
+    setIntercomCall({ id: 'c1', state: 'ringing' });
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(player.node.dataset.mode).toBe('mini');
+
+    setIntercomCall({ id: 'c1', state: 'ended', reason: 'hung_up' });
+    await Promise.resolve();
+    expect(player.node.dataset.mode).toBe('full');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('a ringing alarm does the same; one that was paused already stays paused', () => {
+    const player = openPlayer(PLEX, { api });
+    media(videoOf(player), { paused: true, readyState: 4, ended: false });
+    HTMLMediaElement.prototype.play.mockClear();
+    window.dispatchEvent(new CustomEvent('homeframe-alarm', { detail: { ringing: true } }));
+    expect(player.node.dataset.mode).toBe('mini');
+    window.dispatchEvent(new CustomEvent('homeframe-alarm', { detail: { ringing: false } }));
+    expect(player.node.dataset.mode).toBe('full');
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+});
+
+describe('the door answered on this screen', () => {
+  it('waits for the door’s camera to go, not only for the ring', async () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    HTMLMediaElement.prototype.play.mockClear();
+
+    setIntercomCall({ id: 'd1', mode: 'doorbell', state: 'ringing' });
+    expect(player.node.dataset.mode).toBe('mini');
+    // Answered here: the call is over, and its card says the camera stays up.
+    setIntercomCall({ id: 'd1', mode: 'doorbell', state: 'ended', reason: 'answered' });
+    window.dispatchEvent(new CustomEvent(DOOR_WATCH_EVENT, { detail: { watching: true } }));
+    await Promise.resolve();
+    expect(player.node.dataset.mode).toBe('mini');
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+
+    // Done.
+    window.dispatchEvent(new CustomEvent(DOOR_WATCH_EVENT, { detail: { watching: false } }));
+    expect(player.node.dataset.mode).toBe('full');
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('subtitles', () => {
+  const SUBS = [
+    { id: '11', src: '/api/media/here/tick/subtitles/11.vtt', label: 'English', lang: 'en', on: false },
+    { id: '15', src: '/api/media/here/tick/subtitles/15.vtt', label: 'Deutsch', lang: '', on: false },
+  ];
+  const cc = (player) => player.node.querySelector('.hd-watch__btn--cc');
+  const modes = (player) => [...player.node.querySelectorAll('track')].map((track) => track.dataset.mode);
+
+  it('has no button for a film without subtitle files', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    expect(cc(player).hidden).toBe(true);
+    expect(player.node.querySelectorAll('track')).toHaveLength(0);
+  });
+
+  it('offers the film’s subtitle files with one on/off button, off until asked', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    const tracks = [...player.node.querySelectorAll('track')];
+    expect(tracks.map((track) => [track.getAttribute('src'), track.getAttribute('kind'), track.getAttribute('label'), track.getAttribute('srclang')]))
+      .toEqual([[SUBS[0].src, 'subtitles', 'English', 'en'], [SUBS[1].src, 'subtitles', 'Deutsch', null]]);
+    expect(cc(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-label')).toBe('Subtitles');
+    expect(cc(player).getAttribute('aria-pressed')).toBe('false');
+    expect(modes(player)).toEqual(['disabled', 'disabled']);
+
+    cc(player).click();
+    expect(cc(player).getAttribute('aria-pressed')).toBe('true');
+    expect(modes(player)).toEqual(['showing', 'disabled']);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    expect(modes(player)).toEqual(['disabled', 'disabled']);
+  });
+
+  it('starts with the one Plex has selected', () => {
+    const player = openPlayer({ ...PLEX, subtitles: [SUBS[0], { ...SUBS[1], on: true }] }, { api });
+    playing(player);
+    expect(cc(player).getAttribute('aria-pressed')).toBe('true');
+    expect(modes(player)).toEqual(['disabled', 'showing']);
+  });
+});
+
+/** The promises a send goes through, settled. */
+const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+
+describe('the screen’s own speaker', () => {
+  const slider = (player) => player.node.querySelector('.hd-watch__volume');
+
+  it('is the player’s volume: read, set once the drag stands, and reported', async () => {
+    const set = vi.fn(() => Promise.resolve());
+    const player = openPlayer(PLEX, { api, volume: 35, speaker: { level: 60, set } });
+    playing(player);
+    // The player adds no level of its own on top of the speaker's.
+    expect(videoOf(player).volume).toBe(1);
+    expect(slider(player).value).toBe('60');
+
+    player.command('volume', 30);
+    player.command('volume', 25);
+    expect(slider(player).value).toBe('25');
+    expect(videoOf(player).volume).toBe(1);
+    expect(set).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(SPEAKER_SEND_MS);
+    await settle();
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(set).toHaveBeenLastCalledWith(25);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ volume: 25 }));
+  });
+
+  it('follows a level set in the board’s Volume sheet', () => {
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set: vi.fn() } });
+    playing(player);
+    window.dispatchEvent(new CustomEvent(WALL_SOUND_EVENT, { detail: { speaker: { volume: 45 }, microphone: null, voice: null } }));
+    expect(slider(player).value).toBe('45');
+    expect(videoOf(player).volume).toBe(1);
+  });
+
+  it('goes back to the speaker’s level when a new one could not be saved', async () => {
+    const set = vi.fn(() => Promise.reject(new Error('offline')));
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set } });
+    playing(player);
+    player.command('volume', 20);
+    await vi.advanceTimersByTimeAsync(SPEAKER_SEND_MS);
+    await settle();
+    expect(set).toHaveBeenCalledWith(20);
+    expect(slider(player).value).toBe('60');
+  });
+
+  it('without one the player keeps a volume of its own, and the sheet does not move it', () => {
+    const player = openPlayer(PLEX, { api, volume: 35 });
+    playing(player);
+    window.dispatchEvent(new CustomEvent(WALL_SOUND_EVENT, { detail: { speaker: { volume: 90 } } }));
+    expect(videoOf(player).volume).toBeCloseTo(0.35);
+    expect(slider(player).value).toBe('35');
+  });
+
+  it('an alert still ducks the film under the speaker’s level', () => {
+    resetAlerts();
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set: vi.fn() } });
+    playing(player);
+    setAlerts([]);
+    setAlerts([{ id: 'a1', entity_id: 'binary_sensor.side_door', rule_id: 'r1', text: 'Side door open' }]);
+    expect(videoOf(player).volume).toBeCloseTo(0.25);
+    expect(slider(player).value).toBe('60');
+    vi.advanceTimersByTime(DUCK_MS);
+    expect(videoOf(player).volume).toBe(1);
+    resetAlerts();
+  });
+});
+
+describe('what the board is told', () => {
+  it('publishes what plays here for the Now Playing card, and takes it back', () => {
+    expect(getWatching()).toBeNull();
+    const player = openPlayer({ ...PLEX, poster: '/api/media/here/tick/poster' }, { api, volume: 35 });
+    media(videoOf(player), { currentTime: 61, duration: 5400 });
+    playing(player);
+    expect(getWatching()).toEqual(expect.objectContaining({
+      kind: 'plex', title: 'A Film', poster: '/api/media/here/tick/poster', state: 'playing', playing: true,
+      position: 61, duration: 5400, volume: 35, muted: false, mode: 'full',
+    }));
+    const first = getWatching();
+    // Time passing is not news: the card moves its own line.
+    vi.advanceTimersByTime(1000);
+    media(videoOf(player), { currentTime: 62 });
+    say(videoOf(player), 'timeupdate');
+    expect(getWatching()).toBe(first);
+    // A seek is.
+    media(videoOf(player), { currentTime: 900 });
+    say(videoOf(player), 'seeked');
+    expect(getWatching().position).toBe(900);
+
+    getWatching().command('pause');
+    media(videoOf(player), { paused: true });
+    say(videoOf(player), 'pause');
+    expect(getWatching()).toEqual(expect.objectContaining({ state: 'paused', playing: false }));
+    player.setMode('mini');
+    expect(getWatching().mode).toBe('mini');
+    getWatching().expand();
+    expect(player.node.dataset.mode).toBe('full');
+
+    player.close();
+    expect(getWatching()).toBeNull();
+  });
+
+  it('a playback that failed is not playing', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    expect(getWatching()).not.toBeNull();
+    player.fail('file');
+    expect(getWatching()).toBeNull();
+  });
+});
+
+describe('a YouTube video', () => {
+  const open = () => {
+    const player = openPlayer({ kind: 'youtube', video_id: VIDEO, start_s: 0 }, { api, volume: 40 });
+    const frame = player.node.querySelector('iframe');
+    const posted = [];
+    Object.defineProperty(frame, 'contentWindow', {
+      configurable: true,
+      value: { postMessage: (data, origin) => posted.push({ data: JSON.parse(data), origin }) },
+    });
+    const hear = (data, { origin = YOUTUBE_ORIGIN, source = frame.contentWindow } = {}) =>
+      window.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(data), origin, source }));
+    return { player, frame, posted, hear };
+  };
+
+  it('is YouTube’s own embedded player, in a frame that cannot leave', () => {
+    const { frame } = open();
+    expect(frame.getAttribute('src').startsWith(`https://www.youtube-nocookie.com/embed/${VIDEO}?`)).toBe(true);
+    const sandbox = frame.getAttribute('sandbox').split(' ');
+    expect(sandbox).toEqual(['allow-scripts', 'allow-same-origin', 'allow-presentation']);
+    for (const leak of ['allow-top-navigation', 'allow-popups', 'allow-forms', 'allow-downloads']) {
+      expect(sandbox.some((token) => token.startsWith(leak))).toBe(false);
+    }
+  });
+
+  it('leaves YouTube’s controls alone: its own bar is below the frame', () => {
+    const { player, frame } = open();
+    expect(new URL(frame.src).searchParams.has('controls')).toBe(false);
+    expect(player.node.classList.contains('hd-watch--youtube')).toBe(true);
+  });
+
+  it('follows the player’s own reports, and only from YouTube’s frame', () => {
+    const { player, hear } = open();
+    hear({ event: 'infoDelivery', info: { playerState: 1, currentTime: 12, duration: 200 } }, { origin: 'https://evil.test' });
+    expect(player.node.dataset.state).toBe('loading');
+    hear({ event: 'infoDelivery', info: { playerState: 1, currentTime: 12, duration: 200, videoData: { title: 'A Clip' } } });
+    expect(player.node.dataset.state).toBe('playing');
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({
+      kind: 'youtube', state: 'playing', title: 'A Clip', ticket: null,
+    }));
+  });
+
+  it('is driven by the IFrame Player API’s commands', () => {
+    const { player, posted, hear } = open();
+    hear({ event: 'initialDelivery', info: { playerState: 1, duration: 200 } });
+    posted.length = 0;
+    player.command('pause');
+    player.command('seek', 90);
+    player.command('volume', 30);
+    expect(posted.map((p) => [p.data.func, p.data.args, p.origin])).toEqual([
+      ['pauseVideo', [], YOUTUBE_ORIGIN],
+      ['seekTo', [90, true], YOUTUBE_ORIGIN],
+      ['setVolume', [30], YOUTUBE_ORIGIN],
+    ]);
+  });
+
+  it('closes itself when the video ends, and says so when YouTube refuses it', () => {
+    const first = open();
+    first.hear({ event: 'infoDelivery', info: { playerState: 1 } });
+    first.hear({ event: 'onStateChange', info: 0 });
+    expect(first.player.node.isConnected).toBe(false);
+
+    const second = open();
+    second.hear({ event: 'onError', info: 150 });
+    expect(second.player.node.dataset.state).toBe('failed');
+    expect(second.player.node.querySelector('.hd-watch__message').textContent).toMatch(/YouTube could not play/);
+  });
+
+  it('gives up when YouTube never answers (no internet)', () => {
+    const { player } = open();
+    vi.advanceTimersByTime(START_TIMEOUT_MS);
+    expect(player.node.dataset.state).toBe('failed');
+    expect(player.node.querySelector('.hd-watch__message').textContent).toMatch(/did not answer/);
+  });
+});
+
+describe('“Play here” on a title', () => {
+  it('asks for the title’s ticket and plays it', async () => {
+    vi.useRealTimers();
+    const play = vi.fn(() => Promise.resolve(true));
+    const hooks = { api: { mediaPlayHere: vi.fn(() => Promise.resolve(PLEX)) }, play, status: document.createElement('div') };
+    const button = playHereButton({ title: 'A Film', year: '2020', media_type: 'movie' }, hooks);
+    expect(button.textContent).toBe('Play here');
+    button.click();
+    await vi.waitFor(() => expect(play).toHaveBeenCalledWith(PLEX));
+    expect(hooks.api.mediaPlayHere).toHaveBeenCalledWith('movie', 'A Film', 2020);
+  });
+
+  it('says a refusal in the screen’s own words, and a failure on the card', async () => {
+    vi.useRealTimers();
+    const notify = vi.fn();
+    const status = document.createElement('div');
+    const refuse = (error) => ({ mediaPlayHere: vi.fn(() => Promise.reject(error)) });
+    const kid = playHereButton({ title: 'A Film', media_type: 'movie' }, {
+      api: refuse(Object.assign(new Error('Not TV time right now'), { code: 'not_permitted' })), play: vi.fn(), status, notify,
+    });
+    kid.click();
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Not TV time right now', 'info'));
+
+    const missing = playHereButton({ title: 'A Film', media_type: 'movie' }, {
+      api: refuse(Object.assign(new Error('x'), { code: 'not_found' })), play: vi.fn(), status, notify,
+    });
+    missing.click();
+    await vi.waitFor(() => expect(status.textContent).toBe('A Film is not in the Plex library'));
+    expect(status.dataset.tone).toBe('error');
+  });
+});

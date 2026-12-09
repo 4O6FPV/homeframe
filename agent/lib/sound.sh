@@ -11,11 +11,16 @@
 #
 # Debian packages only (PipeWire and WirePlumber: MIT; pulseaudio-utils:
 # LGPL-2.1+; v4l-utils: GPL-2+, LGPL-2.1+; alsa-utils: GPL-2+; libmpv:
-# GPL-2+/LGPL-2.1+), run as separate programs. They are in the images'
+# GPL-2+/LGPL-2.1+; ffmpeg: LGPL-2.1+/GPL-2+), run as separate programs. They are in the images'
 # package lists. alsa-utils is for `arecord`: root's direct read of a
 # microphone that is listed and silent (hadash-helper `audio-quirks`).
 HADASH_SOUND_PACKAGES=(pipewire pipewire-pulse wireplumber pulseaudio-utils v4l-utils alsa-utils)
 HADASH_SOUND_UNITS=(hadash-audio.service hadash-audio-session.service hadash-audio-pulse.service)
+# The house camera (hadash_agent/camera.py): ffmpeg (LGPL-2.1+/GPL-2+ as
+# Debian builds it) encodes a camera that gives no H.264 of its own. Its
+# libraries are already on the screen for libmpv2; this adds the program. A
+# separate program, in the images' package lists.
+HADASH_CAMERA_PACKAGES=(ffmpeg)
 # The satellite: linux-voice-assistant (Apache-2.0), this commit and no other.
 HADASH_VOICE_VERSION=2.1.1
 HADASH_VOICE_COMMIT=7c793c2e85c59a69108eeb3889f27281228987a5
@@ -67,6 +72,51 @@ hadash_ensure_sound() {
   # microphone permission for the server's address only while it is).
   install -d -m 0755 /etc/hadash-agent
   install -m 0644 /dev/null /etc/hadash-agent/sound
+  # The house camera's unit comes with the camera tools. Sound does not wait
+  # on it: a screen works without.
+  hadash_ensure_camera "$source" "$user" "$live" \
+    || echo "    the house camera was not set up: the screen works without it" >&2
+}
+
+# hadash_ensure_camera <source-dir> <user> <live: 1|0>
+# The house camera's stream (hadash_agent/camstream.py) as a unit of its own,
+# off until the agent switches it on, and ffmpeg for a camera that needs an
+# encoder. The unit runs the agent's own Python, as the agent's user.
+hadash_ensure_camera() {
+  local source="$1" user="$2" live="${3:-1}" python groups="" group unit
+  # A bundle from before the house camera has no unit to install.
+  [[ -f "$source/hadash-camera.service" && -f "$source/hadash-camera.path" ]] || return 0
+  python="${HADASH_AGENT_PYTHON:-}"
+  if [[ -z "$python" ]]; then
+    python="$(sed -n 's|^ExecStart=\(/[^ ]*/bin/python\) -m hadash_agent .*|\1|p' \
+      /etc/systemd/system/hadash-agent.service 2>/dev/null | head -n 1)"
+  fi
+  [[ "$python" =~ ^/[A-Za-z0-9._/-]+/bin/python$ ]] || return 1
+  # A camera that gives H.264 itself streams without it, so a failed
+  # download is said and not fatal.
+  _hadash_sound_apt "${HADASH_CAMERA_PACKAGES[@]}" \
+    || echo "    ffmpeg was not installed: only a camera that gives H.264 itself can stream" >&2
+  # video: the camera. render: the graphics chip's encoder. Only the groups
+  # this system has: a unit naming a missing one does not start.
+  for group in video render; do
+    if getent group "$group" >/dev/null; then
+      usermod -aG "$group" "$user"
+      groups="$groups $group"
+    fi
+  done
+  for unit in hadash-camera.service hadash-camera.path; do
+    sed -e "s|__AGENT_USER__|$user|g" -e "s|__AGENT_PYTHON__|$python|g" \
+        -e "s|^SupplementaryGroups=.*|SupplementaryGroups=${groups# }|" \
+        "$source/$unit" > "/etc/systemd/system/$unit.new" || return 1
+    chmod 0644 "/etc/systemd/system/$unit.new"
+    mv -f "/etc/systemd/system/$unit.new" "/etc/systemd/system/$unit"
+  done
+  if [[ "$live" == 1 ]]; then
+    systemctl daemon-reload
+    systemctl enable --now hadash-camera.path || return 1
+  else
+    systemctl enable hadash-camera.path || return 1
+  fi
 }
 
 # hadash_voice_dirs <user> [root]

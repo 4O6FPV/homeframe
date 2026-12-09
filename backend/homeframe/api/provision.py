@@ -267,9 +267,14 @@ async def install(
                     if result.kiosk_mode == "desktop"
                     else KioskTopology()
                 )
+                # A mini PC stays on `auto`: its tier is what its agent
+                # measures (panels/tiering.py), and that can be the top tier,
+                # which no SSH probe can see (it is decided by what the
+                # running browser accelerates). A Pi's tier is its model.
+                tier = "auto" if result.pc else result.tier
                 ctx.panels.save(
                     panel_now.model_copy(
-                        update={"performance_tier": result.tier, "kiosk": topology}
+                        update={"performance_tier": tier, "kiosk": topology}
                     )
                 )
 

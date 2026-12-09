@@ -4,6 +4,8 @@
  * core/player.js: only a tile with a player asks.)
  */
 
+import { can } from '../../core/capabilities.js';
+
 /**
  * Which Frigate stream a tile should ask for.
  *
@@ -22,10 +24,13 @@
  * full-res on expand; this honors the intent — the best stream the panel can
  * actually play — rather than the letter, which was a stream at 1.8fps.
  *
- * Pure and exported so the choice can be tested without negotiating anything.
+ * A screen whose GPU decodes video (the server's `camera_full_stream`
+ * capability, the top tier) takes the full stream on expand without being asked.
+ *
+ * Exported so the choice can be tested without negotiating anything.
  */
 export function streamFor(camera, expanded, config = {}) {
   if (!camera) return null;
-  const full = expanded && config?.full_stream_on_expand === true;
+  const full = expanded && (config?.full_stream_on_expand === true || can('camera_full_stream'));
   return (full ? camera.default_stream : camera.substream) ?? camera.default_stream ?? null;
 }

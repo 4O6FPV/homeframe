@@ -67,6 +67,10 @@ pulseaudio-utils
 v4l-utils
 alsa-utils
 libmpv2
+# The house camera (agent/hadash_agent/camstream.py): ffmpeg encodes a camera
+# that gives no H.264 of its own. LGPL-2.1+/GPL-2+ as Debian builds it; a
+# separate program. Its libraries come with libmpv2 already.
+ffmpeg
 
 # Remote access on request (#235; docs/SCREEN-SUPPORT.md): the SSH server is
 # carried so a screen with no way out to a Debian mirror can still be looked

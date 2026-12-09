@@ -135,12 +135,16 @@ async def test_a_revoked_token_asks_for_a_new_one(
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{API}/info", json=INFO)
     aioclient_mock.get(f"{API}/screens", json=SCREENS)
+    aioclient_mock.post(f"{API}/voice/report", json={"screens": []})
     result = await hass.config_entries.flow.async_configure(
         flows[0]["flow_id"], {CONF_TOKEN: "hfm_new-token"}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert config_entry.data[CONF_TOKEN] == "hfm_new-token"
+    # The entry sets up again with the new token: let it finish. With the
+    # media player platform (#234) its set-up was still running at teardown.
+    await hass.async_block_till_done()
 
 
 def _addon(token: str = TOKEN) -> HassioServiceInfo:

@@ -29,7 +29,7 @@ function fakeRaf(fps) {
 
 describe('tier values', () => {
   it('orders low to high', () => {
-    expect(TIERS).toEqual(['low', 'standard', 'high']);
+    expect(TIERS).toEqual(['low', 'standard', 'high', 'max']);
   });
 
   it('falls back to standard for anything unrecognised', () => {
@@ -42,6 +42,8 @@ describe('tier values', () => {
 
   it('steps down one level and stops at low', () => {
     expect(stepDown('high')).toBe('standard');
+    // max draws as high, so one look plainer is standard.
+    expect(stepDown('max')).toBe('standard');
     expect(stepDown('standard')).toBe('low');
     expect(stepDown('low')).toBe('low');
   });
@@ -57,6 +59,17 @@ describe('applying a tier', () => {
     const onChange = vi.fn();
     new TierController({ onChange }).apply('low');
     expect(onChange).toHaveBeenCalledWith('low');
+  });
+});
+
+describe('the top tier', () => {
+  it('draws as high: the stylesheets see high, and a mark says max', () => {
+    const tier = new TierController();
+    expect(tier.apply('max')).toBe('max');
+    expect(document.documentElement.dataset.tier).toBe('high');
+    expect(document.documentElement.dataset.tierMax).toBe('');
+    tier.apply('high');
+    expect(document.documentElement.dataset.tierMax).toBeUndefined();
   });
 });
 

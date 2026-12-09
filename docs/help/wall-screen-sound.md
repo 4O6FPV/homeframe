@@ -16,7 +16,7 @@ A wall screen on a mini PC or a Raspberry Pi can have a USB microphone, a speake
 - **Microphone, Speaker, Camera:** each is **Automatic** unless you pick one. Automatic takes a USB device before a built-in one, and HDMI sound last; the line under the picker says which is in use and that it was chosen automatically. A device you picked that is unplugged falls back to automatic until it returns.
 - **Volume:** the speaker's volume and the microphone's level. With no speaker volume chosen (**Standard**) the speaker is set to 80%; the microphone's level is left **As it is** until you choose one. The test sound plays at the same volume as everything else on the screen.
 - **A microphone array** (Seeed's reSpeaker Flex) is listed once, under its own name: Homeframe listens to its voice channel only, the one the array has already cleaned up, and Automatic prefers it to any other microphone.
-- The choice applies to everything on the screen: the board's own sounds, camera Talk, and the voice assistant.
+- The choice applies to everything on the screen: the board's own sounds, camera Talk, the voice assistant, and a video playing on the screen itself ([Watch on a wall screen](watch-on-a-wall-screen.md)), whose volume slider is this speaker's volume.
 
 ## From the screen itself
 
@@ -42,9 +42,9 @@ One test runs at a time, and a screen that is not connected cannot be tested.
 
 ## Privacy
 
-- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, [Who's looking with this screen's camera](face-recognition.md)). Listing the devices opens neither.
+- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, [Who's looking with this screen's camera](face-recognition.md), the [house camera](go2rtc.md)). Listing the devices opens neither.
 - The microphone test sends back numbers (levels), never the sound. Nothing is recorded or kept.
-- The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart.
+- The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart. While the screen's camera is streaming as a house camera, the test takes no picture and says so.
 - Only an admin can run a test. Each one is written to **Settings → Activity** ("tested the microphone of the screen …") and to the screen's own history.
 - The screen's browser may use the microphone and camera only on your Homeframe server's own address.
 

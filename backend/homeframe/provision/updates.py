@@ -23,7 +23,7 @@ import re
 import threading
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
 
@@ -63,6 +63,15 @@ class Hardware(BaseModel):
     # A mini PC's tier comes from these (provision/hardware.py).
     cpu: str | None = Field(default=None, max_length=96)
     gpu: str | None = Field(default=None, max_length=64)
+    # The top tier's measured facts (agent gpuaccel.py, 0.7.4): logical
+    # processors, and what the kiosk's browser says it accelerates
+    # (chrome://gpu's feature status; the codecs its hardware decoder offers).
+    cpu_cores: int | None = Field(default=None, ge=1, le=4096)
+    gpu_compositing: str | None = Field(default=None, max_length=48)
+    video_decode: str | None = Field(default=None, max_length=48)
+    video_decode_profiles: list[Annotated[str, Field(max_length=16)]] | None = Field(
+        default=None, max_length=8
+    )
 
 
 class UpdateResult(BaseModel):
@@ -115,6 +124,10 @@ def hardware_tier(hardware: Hardware | dict | None) -> str | None:
         gpu=hardware.gpu,
         cpu=hardware.cpu,
         memory_mb=hardware.memory_mb,
+        cpu_cores=hardware.cpu_cores,
+        gpu_compositing=hardware.gpu_compositing,
+        video_decode=hardware.video_decode,
+        video_decode_profiles=hardware.video_decode_profiles,
     )
 
 
@@ -161,6 +174,11 @@ def support(hardware: Hardware) -> dict[str, Any]:
         sentence = f"{name}: works in the standard tier (everything, with lighter effects)."
     elif tier == "high":
         sentence = f"{name}: works in the full tier (everything, with every effect)."
+    elif tier == "max":
+        sentence = (
+            f"{name}: works in the top tier (everything, and it can play video "
+            "on its own screen)."
+        )
     elif pc:
         sentence = f"{name}: a PC Homeframe does not know yet. It runs in the standard tier."
     else:

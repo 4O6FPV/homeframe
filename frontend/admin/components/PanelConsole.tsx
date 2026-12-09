@@ -689,13 +689,33 @@ function houseWords(presence: CameraStream['presence']): string {
 
 /** An RTSP publish URL the server will take (backend panels/tablet_camera.py has the full check). */
 const RTSP_URL = /^rtsp:\/\/([^\s/?#@]+@)?[A-Za-z0-9.\-[\]:]+\/[A-Za-z0-9._~%/-]+$/i;
+/** A wall's streamer also speaks `rtsps://`, for an RTSP server that offers TLS. */
+const RTSP_URL_WALL = /^rtsps?:\/\/([^\s/?#@]+@)?[A-Za-z0-9.\-[\]:]+\/[A-Za-z0-9._~%/-]+$/i;
+
+/** Why a wall's stream is not live, for the codes its agent sends (agent camera.py, camstream.py). */
+const WALL_WHY = [
+  'someone_home', 'presence_unknown', 'unreachable', 'refused', 'needs_login', 'rejected', 'tls',
+  'no_answer', 'lost', 'no_camera', 'camera_busy', 'intercom', 'not_installed', 'no_tools', 'no_ffmpeg',
+  'no_format', 'encoder', 'no_picture', 'stalled', 'not_running',
+];
+
+/** What a wall screen's house camera is doing, in a sentence; nothing while it is off. */
+export function wallCameraWords(status: CameraStream['status']): string | null {
+  if (!status || status.state === 'off') return null;
+  if (status.state === 'live') return t('admin.houseCamera.state.live', { size: status.size ?? '' });
+  if (status.state === 'starting') return t('admin.houseCamera.state.starting');
+  return t(`admin.houseCamera.why.${WALL_WHY.includes(status.why ?? '') ? status.why : 'other'}`);
+}
 
 /**
- * The tablet's front camera as a security camera: H.264 pushed over RTSP to
+ * A screen's own camera as a security camera: H.264 pushed over RTSP to
  * go2rtc, which Frigate then takes as a camera. The URL may carry a password,
- * so it is write-only here: the server only ever shows it masked.
+ * so it is write-only here: the server only ever shows it masked. A tablet
+ * with the app, or (`wall`) a Pi or PC screen whose agent reports a camera:
+ * the same setting and the same server code, less what only a tablet has
+ * (a battery, the motion sensor setting).
  */
-export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
+export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; wall?: boolean }) {
   const [saved, setSaved] = useState<CameraStream>({ ...CAMERA_DEFAULTS, ...panel.camera_stream });
   const [mode, setMode] = useState<CameraMode>(cameraMode(saved));
   const [motion, setMotion] = useState(Boolean(saved.motion_sensor));
@@ -706,14 +726,14 @@ export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
   const [fps, setFps] = useState(String(saved.fps));
   const [bitrate, setBitrate] = useState(String(saved.bitrate_kbps));
   const { status, run } = useAction();
-  const urlOk = url === '' || RTSP_URL.test(url);
+  const urlOk = url === '' || (wall ? RTSP_URL_WALL : RTSP_URL).test(url);
   const sizeOk = /^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/.test(resolution);
   const fpsOk = Number(fps) >= 1 && Number(fps) <= 30;
   const rateOk = Number(bitrate) >= 100 && Number(bitrate) <= 8000;
   const hasUrl = url !== '' || Boolean(saved.has_url);
   const save = (body: CameraStreamUpdate, said: (now: CameraStream) => string) =>
     run('Saving…', async () => {
-      const now = await api.tabletCamera(panel.id, body);
+      const now = await (wall ? api.screenCamera : api.tabletCamera)(panel.id, body);
       setSaved(now);
       setUrl('');
       return said(now);
@@ -721,11 +741,15 @@ export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
   return (
     <section className="flex flex-col gap-xs" aria-label="Security camera">
       <h3 className="m-0 text-sm">Security camera</h3>
-      <p className="m-0 text-xs">
-        Sends this tablet&rsquo;s front camera to your go2rtc server as a live stream (H.264 over RTSP), even while the
-        screen is off. Nothing is recorded on the tablet. Frigate must then be given the stream as a camera
-        (<code>rtsp://&lt;host&gt;:8554/&lt;name&gt;</code>) to detect, record and recognise faces.
-      </p>
+      {wall ? (
+        <p className="m-0 text-xs">{t('admin.houseCamera.intro')}</p>
+      ) : (
+        <p className="m-0 text-xs">
+          Sends this tablet&rsquo;s front camera to your go2rtc server as a live stream (H.264 over RTSP), even while the
+          screen is off. Nothing is recorded on the tablet. Frigate must then be given the stream as a camera
+          (<code>rtsp://&lt;host&gt;:8554/&lt;name&gt;</code>) to detect, record and recognise faces.
+        </p>
+      )}
       <Segmented label="When to stream" value={mode} onChange={setMode} options={CAMERA_MODES} />
       {mode === 'away' && (
         <p className="m-0 text-xs" role="note" aria-label="House">
@@ -733,15 +757,20 @@ export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
           home. {houseWords(saved.presence)}
         </p>
       )}
-      <div className="hda-row flex-wrap items-end gap-sm">
-        <Check label="Only while plugged in" checked={plugged} onChange={(event) => setPlugged(event.target.checked)} />
-        <Check label="Motion sensor" checked={motion} onChange={(event) => setMotion(event.target.checked)} />
-      </div>
-      <p className="m-0 text-xs">
-        Motion is read from frames the camera already takes (face wake, the stream) and shown in Home Assistant as{' '}
-        <code>binary_sensor.&lt;tablet&gt;_motion</code>. The motion sensor setting also opens the camera for motion
-        when nothing else has it, which costs battery and warmth.
-      </p>
+      {wall && <p className="m-0 text-xs" role="note">{t('admin.houseCamera.sharing')}</p>}
+      {!wall && (
+        <div className="hda-row flex-wrap items-end gap-sm">
+          <Check label="Only while plugged in" checked={plugged} onChange={(event) => setPlugged(event.target.checked)} />
+          <Check label="Motion sensor" checked={motion} onChange={(event) => setMotion(event.target.checked)} />
+        </div>
+      )}
+      {!wall && (
+        <p className="m-0 text-xs">
+          Motion is read from frames the camera already takes (face wake, the stream) and shown in Home Assistant as{' '}
+          <code>binary_sensor.&lt;tablet&gt;_motion</code>. The motion sensor setting also opens the camera for motion
+          when nothing else has it, which costs battery and warmth.
+        </p>
+      )}
       <div className="hda-row flex-wrap items-end gap-sm">
         <label className="hda-field">
           <span className="hda-field__label">Stream URL</span>
@@ -781,8 +810,8 @@ export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
             save(
               {
                 mode,
-                motion_sensor: motion,
-                only_when_plugged: plugged,
+                // A wall has no battery and no motion sensor setting.
+                ...(wall ? {} : { motion_sensor: motion, only_when_plugged: plugged }),
                 resolution,
                 fps: Number(fps),
                 bitrate_kbps: Number(bitrate),
@@ -810,6 +839,11 @@ export function CameraStreamEditor({ panel }: { panel: PanelInfo }) {
         )}
         <Status status={status} />
       </div>
+      {wall && wallCameraWords(saved.status) && (
+        <p className="hda-field__hint m-0" role="status" aria-label={t('admin.houseCamera.statusLabel')}>
+          {wallCameraWords(saved.status)}
+        </p>
+      )}
     </section>
   );
 }
@@ -873,6 +907,10 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
   const fully = (panel.kind ?? 'agent') === 'fully';
   // The Homeframe tablet app: an agent with no Pi under it.
   const tablet = panel.platform === 'android';
+  // A Pi or PC screen as a house camera: offered only where its agent reports a camera; one
+  // already set up stays in view (the camera unplugged), so it can be turned off.
+  const wallCamera = !tablet && !fully && (Boolean(panel.has_camera)
+    || Boolean(panel.camera_stream?.has_url) || (panel.camera_stream?.mode ?? 'off') !== 'off');
   // The computer behind the screen, by name: a mini PC runs the Pi's agent.
   const computer = panel.platform === 'pc' ? 'PC' : 'Pi';
   /** The tablet app's guide, inline: a reinstall, or Fully switching to the app. */
@@ -1099,6 +1137,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
       {tablet && <BatteryCareEditor panel={panel} />}
       {tablet && <ExitPinEditor panel={panel} />}
       {tablet && <CameraStreamEditor panel={panel} />}
+      {wallCamera && <CameraStreamEditor panel={panel} wall />}
       {tablet && <DisplayCareEditor panel={panel} />}
       {tablet && <VoiceSatelliteEditor panel={panel} />}
       {!hideAudio && tablet && <SpeakerEditor panel={panel} />}

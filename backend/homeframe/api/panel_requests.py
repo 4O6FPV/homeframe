@@ -17,6 +17,7 @@ from homeframe.models.panel import (
     LookingPolicy,
     PanelUse,
     ScreenPolicy,
+    WallWatch,
 )
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import Transform
@@ -103,6 +104,8 @@ class UpdatePanelRequest(BaseModel):
     home_after_s: int | None = Field(default=None, ge=0, le=3600)
     # Take no touch at all (#222, models/panel.py).
     ignore_touch: bool | None = None
+    # Video on this screen itself (#234, models/panel.py `WallWatch`).
+    wall_watch: WallWatch | None = None
     # What stays open through it (models/stay_open.py); null follows the house.
     home_stay_open: list[StayOpen] | None = Field(default=None, max_length=10)
     # Battery care: the tablet's own charge limit (`builtin`), a smart plug

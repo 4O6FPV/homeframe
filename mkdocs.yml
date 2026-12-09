@@ -242,6 +242,7 @@ nav:
           - Sonos: help/sonos.md
           - Speakers: help/speakers.md
           - Plex and Seasons: help/plex.md
+          - Watch on a wall screen: help/watch-on-a-wall-screen.md
           - Plex rows publisher: help/plex-rows-publisher.md
           - Overseerr: help/overseerr.md
           - Immich: help/immich.md
@@ -259,6 +260,7 @@ nav:
   - Contributing:
       - Contributing: contributing.md
       - Roadmap: ROADMAP.md
+      - What the top tier enables next: WALL-TOP-TIER.md
       - Parity checklist: ROADMAP-PARITY.md
       - Competitors: COMPETITORS.md
       - Versioning: VERSIONING.md

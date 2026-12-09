@@ -4,6 +4,7 @@
  * batch, with the room's own light fed to the phase.
  */
 
+import { setCapabilities } from '../core/capabilities.js';
 import { setAlertScope, setSelfRoom } from '../core/alerts.js';
 import { applyHousePalette } from '../core/format.js';
 import { applyHouseLanguage } from '../core/locale.js';
@@ -119,6 +120,8 @@ export function wireServer(rt) {
     // Served rather than assumed: four is generous on a Pi 5 and more than a Pi 3
     // can decode while still answering touches.
     streams.applyCapabilities(message?.capabilities ?? {});
+    // The same table by name, for what only some screens may do (core/capabilities.js).
+    setCapabilities(message?.capabilities);
     // Verify once, after the first real render has settled. Measuring during
     // mount would judge the device on its worst frames.
     if (!tier._verified) {

@@ -20,6 +20,13 @@ The apps talk only to:
 Nothing goes anywhere else. Data the apps send to your server stays on your
 server, under your control.
 
+One optional feature is an exception, and it is off until you turn it on for a
+screen: **YouTube on a wall screen** (docs/help/watch-on-a-wall-screen.md).
+While a YouTube video plays there, that screen's browser loads YouTube's
+embedded player from `youtube-nocookie.com`, and Google receives what any
+embedded YouTube video sends it: the screen's internet address and the video
+played. Your Homeframe server sends YouTube nothing.
+
 ## Community gallery (server, optional)
 
 Off until you turn on **Community gallery** under Features. While it is on,
@@ -81,6 +88,25 @@ plugged in.
   the screen, and sends your server one picture when something moves. Your
   server asks your own Frigate whose face it is. No picture is stored, on the
   screen, in Homeframe or in Frigate.
+- **Camera stream** (off until you turn it on for that screen, under
+  Security camera): the screen sends its camera's video to the address you
+  set, your own go2rtc or recorder, in the mode you choose (always, or only
+  while everyone is out). Facts:
+  - The screen connects out to that address. Nothing on the screen listens
+    for connections.
+  - The video is **not encrypted** on your home network unless the address
+    you set starts with `rtsps://` (go2rtc itself does not offer that). The
+    tablet's stream is the same.
+  - The sign-in is the user and password in the address you set. Your server
+    keeps that address encrypted and shows it to admins masked. On the screen
+    it is held in memory and in one file only the screen's own software can
+    read, in memory-backed storage that is emptied at a restart and when the
+    stream is turned off. It is never written to a log.
+  - A green dot shows in the corner of the screen while the stream may have
+    the camera open.
+  - "Only while everyone is out" is decided by your server. A screen that
+    stops hearing from the server stops streaming within 3 minutes.
+  - Homeframe stores no video. What your recorder keeps is up to its settings.
 - The screen's browser is allowed the microphone and camera only for your own
   Homeframe server's address.
 

@@ -1,0 +1,335 @@
+"""Watching on the wall screen itself, over the routes (api/wallwatch.py): the
+screen's settings, who may ask for what, and Plex relayed with the token
+added by the server and seen by nobody else."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+
+from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
+from tests.conftest import AdminClient, without_session
+
+CSRF = "test-csrf-value"
+PLEX_TOKEN = "plex-secret-token"
+VIDEO = "dQw4w9WgXcQ"
+
+
+def as_panel(raw, token: str) -> dict:
+    raw.cookies.set(CSRF_COOKIE_NAME, CSRF)
+    return {"X-Panel-Token": token, CSRF_HEADER_NAME: CSRF}
+
+
+def screen(admin: AdminClient, panel_id: str, **fields) -> str:
+    made = admin.post("/api/panels", json={"id": panel_id, "name": panel_id.title(), **fields})
+    assert made.status_code == 201, made.text
+    return admin.post(f"/api/panels/{panel_id}/token").json()["token"]
+
+
+def patch(admin: AdminClient, panel_id: str, **fields) -> dict:
+    answer = admin.patch(f"/api/panels/{panel_id}", json=fields)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+@pytest.fixture
+def plex(admin_client: AdminClient):
+    """A Plex that answers one film, and writes down every request it got."""
+    seen: list[httpx.Request] = []
+    film = bytes(range(256)) * 4
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.headers.get("X-Plex-Token") != PLEX_TOKEN:
+            return httpx.Response(401)
+        path = request.url.path
+        if path == "/search":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [
+                {"type": "movie", "title": "A Film", "ratingKey": "42", "year": 2020}]}})
+        if path == "/library/metadata/42":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [{
+                "ratingKey": "42", "title": "A Film", "type": "movie", "duration": 5_400_000,
+                "viewOffset": 600_000,
+                "Media": [{"videoCodec": "h264", "audioCodec": "aac", "container": "mp4",
+                           "Part": [{"key": "/library/parts/7/1/file.mp4",
+                                     "container": "mp4",
+                                     "Stream": [
+                                         {"streamType": 3, "id": 11, "codec": "srt",
+                                          "key": "/library/streams/11",
+                                          "displayTitle": "English", "languageTag": "en"},
+                                         {"streamType": 3, "id": 12, "codec": "srt",
+                                          "displayTitle": "Inside the file"}]}]}]}]}})
+        if path == "/library/streams/11":
+            return httpx.Response(
+                200, content=b"1\r\n00:00:01,000 --> 00:00:02,000\r\nCaf\xe9\r\n",
+                headers={"Set-Cookie": "plex=1"})
+        if path == "/library/parts/7/1/file.mp4":
+            wanted = request.headers.get("range")
+            if wanted:
+                start, end = (int(n) for n in wanted.removeprefix("bytes=").split("-"))
+                return httpx.Response(
+                    206, content=film[start:end + 1],
+                    headers={"Content-Type": "video/mp4",
+                             "Content-Range": f"bytes {start}-{end}/{len(film)}",
+                             "Set-Cookie": "plex=1", "X-Plex-Protocol": "1.0"})
+            return httpx.Response(200, content=film, headers={"Content-Type": "video/mp4"})
+        if path == "/video/:/transcode/universal/start.m3u8":
+            return httpx.Response(200, text="#EXTM3U\nsession/abc/base/index.m3u8\n",
+                                  headers={"Content-Type": "application/vnd.apple.mpegurl"})
+        if path == "/video/:/transcode/universal/session/abc/base/index.m3u8":
+            return httpx.Response(200, text="#EXTM3U\n00000.ts\n")
+        if path in ("/:/timeline", "/:/scrobble", "/video/:/transcode/universal/stop"):
+            return httpx.Response(200, json={"MediaContainer": {}})
+        return httpx.Response(404)
+
+    library = admin_client.raw.app.state.ctx.seasons.library
+    library._base_url = lambda: "http://plex.test:32400"  # noqa: SLF001
+    library._token = lambda: PLEX_TOKEN  # noqa: SLF001
+    library._transport = httpx.MockTransport(handler)  # noqa: SLF001
+    return seen
+
+
+@pytest.fixture
+def kitchen(admin_client: AdminClient) -> str:
+    """A screen pinned to the top tier with Watch on this screen switched on."""
+    token = screen(admin_client, "kitchen", performance_tier="max")
+    patch(admin_client, "kitchen", wall_watch={"enabled": True, "youtube": True, "volume": 35})
+    return token
+
+
+# --- the setting ------------------------------------------------------------------
+
+
+def test_it_is_off_until_switched_on_and_says_why_a_screen_cannot(
+    admin_client: AdminClient,
+) -> None:
+    screen(admin_client, "hall")
+    seen = admin_client.get("/api/panels/hall").json()
+    assert seen["wall_watch"] == {"enabled": False, "youtube": False, "volume": 40}
+    assert seen["watch_capable"] is False
+    assert seen["watch_why_not"] == "not-measured"
+
+    screen(admin_client, "kitchen", performance_tier="max")
+    seen = admin_client.get("/api/panels/kitchen").json()
+    assert seen["watch_capable"] is True and seen["watch_why_not"] is None
+    assert seen["wall_watch"]["enabled"] is False  # capable is not on
+
+    saved = patch(admin_client, "kitchen", wall_watch={"enabled": True, "volume": 55})
+    assert saved["wall_watch"] == {"enabled": True, "youtube": False, "volume": 55}
+
+
+def test_home_assistant_sees_a_media_player_only_where_a_screen_may(
+    admin_client: AdminClient, kitchen: str
+) -> None:
+    screen(admin_client, "hall")
+    ctx = admin_client.raw.app.state.ctx
+    from homeframe.automation.targets import screens_listing
+
+    listed = {s["id"]: s for s in screens_listing(ctx)["screens"]}
+    assert listed["kitchen"]["watch"] == {"youtube": True, "volume": 35, "playing": None}
+    assert listed["hall"]["watch"] is None
+
+
+# --- sending a video to a screen ------------------------------------------------------
+
+
+def test_the_admin_sends_a_youtube_link_only_where_it_may_play(
+    admin_client: AdminClient, kitchen: str
+) -> None:
+    screen(admin_client, "hall")
+    ctx = admin_client.raw.app.state.ctx
+    got: list[dict] = []
+    ctx.directives.subscribe("kitchen", got.append)
+
+    sent = admin_client.post("/api/panels/kitchen/watch",
+                             json={"url": f"https://youtu.be/{VIDEO}?t=5"})
+    assert sent.status_code == 200, sent.text
+    assert got == [{"type": "watch", "action": "play",
+                    "item": {"kind": "youtube", "video_id": VIDEO, "start_s": 5}}]
+
+    refused = admin_client.post("/api/panels/hall/watch", json={"url": VIDEO})
+    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "not_capable"
+    refused = admin_client.post("/api/panels/kitchen/watch",
+                                json={"url": "https://example.com/v"})
+    assert refused.status_code == 422 and refused.json()["detail"]["code"] == "not_youtube"
+
+    patch(admin_client, "kitchen", wall_watch={"enabled": True, "youtube": False})
+    refused = admin_client.post("/api/panels/kitchen/watch", json={"url": VIDEO})
+    assert refused.json()["detail"]["code"] == "youtube_off"
+    # Switching it changed the page's settings at once.
+    assert got[-1] == {"type": "watch", "action": "settings",
+                       "settings": {"youtube": False, "volume": 40}}
+
+
+def test_commands_from_the_admin_reach_the_page(admin_client: AdminClient, kitchen: str) -> None:
+    ctx = admin_client.raw.app.state.ctx
+    got: list[dict] = []
+    ctx.directives.subscribe("kitchen", got.append)
+    answer = admin_client.post("/api/panels/kitchen/watch/command",
+                               json={"action": "volume", "value": 20})
+    assert answer.json() == {"ok": True}
+    assert got == [{"type": "watch", "action": "volume", "value": 20}]
+
+
+# --- Plex, played here ---------------------------------------------------------------
+
+
+def test_a_subtitle_file_is_served_as_webvtt_only_from_the_tickets_list(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    hall = screen(admin_client, "hall", performance_tier="max")
+    patch(admin_client, "hall", wall_watch={"enabled": True})
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        base = f"/api/media/here/{play['ticket']}"
+        assert play["subtitles"] == [
+            {"id": "11", "src": f"{base}/subtitles/11.vtt", "label": "English", "lang": "en",
+             "on": False}]
+
+        got = raw.get(play["subtitles"][0]["src"], headers=me)
+        assert got.status_code == 200
+        assert got.headers["content-type"].startswith("text/vtt")
+        # SubRip in an old code page, as WebVTT; Plex's cookie stays behind.
+        assert got.text == "WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nCaf\u00e9\n"
+        assert "set-cookie" not in got.headers
+        assert PLEX_TOKEN not in got.text
+
+        # A stream the ticket did not list (inside the file, or made up) is not fetched.
+        before = len(plex)
+        assert raw.get(f"{base}/subtitles/12.vtt", headers=me).status_code == 404
+        assert raw.get(f"{base}/subtitles/999.vtt", headers=me).status_code == 404
+        assert len(plex) == before
+        # Another screen has no use for this one's ticket.
+        assert raw.get(f"{base}/subtitles/11.vtt", headers=as_panel(raw, hall)).status_code == 404
+
+
+def test_play_here_relays_plex_and_the_token_never_reaches_the_page(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    hall = screen(admin_client, "hall", performance_tier="max")
+    patch(admin_client, "hall", wall_watch={"enabled": True})
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        answer = raw.post("/api/media/here/play", headers=me,
+                          json={"media_type": "movie", "title": "A Film", "year": 2020})
+        assert answer.status_code == 200, answer.text
+        play = answer.json()
+        assert play["src"].endswith("/file") and play["resume_ms"] == 600_000
+        assert PLEX_TOKEN not in answer.text and "plex.test" not in answer.text
+
+        part = raw.get(play["src"], headers={**me, "Range": "bytes=10-19"})
+        assert part.status_code == 206
+        assert part.content == bytes(range(10, 20))
+        assert part.headers["content-range"] == "bytes 10-19/1024"
+        assert part.headers["cache-control"] == "private, no-store"
+        # Plex's own cookies and headers stay behind.
+        assert "set-cookie" not in part.headers and "x-plex-protocol" not in part.headers
+        assert PLEX_TOKEN not in str(part.headers)
+
+        # Plex's converted stream, its playlists resolving under the same ticket.
+        playlist = raw.get(play["fallback"], headers=me)
+        assert playlist.status_code == 200 and "session/abc/base/index.m3u8" in playlist.text
+        inner = raw.get(play["fallback"].replace("start.m3u8", "session/abc/base/index.m3u8"),
+                        headers=me)
+        assert inner.status_code == 200
+        started = next(r for r in plex if r.url.path.endswith("start.m3u8"))
+        assert started.url.params["path"] == "/library/metadata/42"
+
+        # Only that stream's own parts: nothing else of Plex through a ticket.
+        base = play["fallback"].removesuffix("start.m3u8")
+        for elsewhere in ("../../../library/sections", "session/abc/../../../../identity",
+                          "decision", "session/abc"):
+            assert raw.get(base + elsewhere, headers=me).status_code == 404
+
+        # Another screen's token does not open this screen's ticket.
+        other = as_panel(raw, hall)
+        assert raw.get(play["src"], headers=other).status_code == 404
+        # And nobody without a screen's token at all.
+        raw.cookies.clear()
+        assert raw.get(play["src"]).status_code == 401
+    assert all(r.headers["X-Plex-Token"] == PLEX_TOKEN for r in plex)
+
+
+def test_the_screen_says_what_it_plays_and_plex_hears_the_position(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film"}).json()
+        said = raw.post("/api/media/here/state", headers=me, json={
+            "kind": "plex", "state": "playing", "title": "A Film", "position_s": 700,
+            "duration_s": 5400, "volume": 35, "ticket": play["ticket"]})
+        assert said.status_code == 200, said.text
+    timeline = next(r for r in plex if r.url.path == "/:/timeline")
+    assert timeline.url.params["state"] == "playing"
+    assert timeline.url.params["time"] == "700000"
+    assert timeline.url.params["ratingKey"] == "42"
+
+    now = admin_client.get("/api/panels/kitchen/watch").json()["playing"]
+    assert now["title"] == "A Film" and now["state"] == "playing" and now["kind"] == "plex"
+
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        raw.post("/api/media/here/state", headers=me, json={
+            "kind": "plex", "state": "idle", "position_s": 5390, "duration_s": 5400,
+            "ticket": play["ticket"], "ended": True})
+        # Played to its end: watched at Plex, the ticket spent.
+        assert any(r.url.path == "/:/scrobble" for r in plex)
+        assert raw.get(play["src"], headers=me).status_code == 404
+    assert admin_client.get("/api/panels/kitchen/watch").json()["playing"] is None
+
+
+def test_play_here_is_refused_on_a_screen_that_may_not(
+    admin_client: AdminClient, plex: list
+) -> None:
+    hall = screen(admin_client, "hall")
+    with without_session(admin_client) as raw:
+        answer = raw.post("/api/media/here/play", headers=as_panel(raw, hall),
+                          json={"media_type": "movie", "title": "A Film"})
+    assert answer.status_code == 409
+    assert answer.json()["detail"]["code"] == "not_capable"
+    assert plex == []  # Plex was never asked
+
+
+def test_a_persons_session_cannot_play_here(admin_client: AdminClient, kitchen: str) -> None:
+    answer = admin_client.post("/api/media/here/play",
+                               json={"media_type": "movie", "title": "A Film"})
+    assert answer.status_code == 401
+
+
+# --- Home Assistant -----------------------------------------------------------------
+
+
+def test_home_assistant_plays_and_pauses_through_the_integration_route(
+    admin_client: AdminClient, kitchen: str
+) -> None:
+    token = admin_client.post("/api/integration/tokens", json={"name": "ha"}).json()["token"]
+    ctx = admin_client.raw.app.state.ctx
+    got: list[dict] = []
+    ctx.directives.subscribe("kitchen", got.append)
+    headers = {"Authorization": f"Bearer {token}"}
+    with without_session(admin_client) as raw:
+        played = raw.post("/api/integration/v1/screen_watch", headers=headers, json={
+            "screen": "kitchen", "action": "play",
+            "url": f"https://www.youtube.com/watch?v={VIDEO}"})
+        assert played.status_code == 200, played.text
+        paused = raw.post("/api/integration/v1/screen_watch", headers=headers,
+                          json={"screen": "kitchen", "action": "pause"})
+        assert paused.json() == {"ok": True}
+        refused = raw.post("/api/integration/v1/screen_watch", headers=headers, json={
+            "screen": "kitchen", "action": "play", "url": "https://example.com/x"})
+        assert refused.status_code == 422
+    assert [d["action"] for d in got] == ["play", "pause"]
+
+
+def test_the_pages_loading_is_kept_as_buffering(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    with without_session(admin_client) as raw:
+        said = raw.post("/api/media/here/state", headers=as_panel(raw, kitchen), json={
+            "kind": "youtube", "state": "loading", "title": "A Clip"})
+    assert said.status_code == 200, said.text
+    assert said.json()["state"] == "buffering"

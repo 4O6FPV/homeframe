@@ -101,5 +101,6 @@
   "admin.sound.voice.word.okay_nabu": "Okay Nabu",
   "admin.sound.voice.word.hey_jarvis": "Hey Jarvis",
   "admin.sound.voice.word.hey_mycroft": "Hey Mycroft",
-  "admin.sound.voice.word.alexa": "Alexa"
+  "admin.sound.voice.word.alexa": "Alexa",
+  "admin.sound.result.house_camera": "The camera is in use as a house camera, so no picture was taken. Its picture is in Frigate."
 }

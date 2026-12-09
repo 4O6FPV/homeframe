@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
 import { eventAt, intercomSheet, missedLine } from '../pages/window-intercom.js';
 import { dingKey, doorLine, doorNote } from './doorbell.js';
-import { createIntercom } from './intercom.js';
+import { createIntercom, DOOR_WATCH_EVENT } from './intercom.js';
 
 /* The doorbell is a call from the door (#135, backend intercom/calls.py
  * `ring_door`): the intercom's card with the door's camera and who is there. */
@@ -131,7 +131,12 @@ describe('the doorbell rings on the glass', () => {
       intercomAction: vi.fn().mockResolvedValue(withDoor({ by: 'Kitchen' }, { state: 'ended', reason: 'answered' })),
     };
     mount({ api });
+    const watched = [];
+    const heard = (event) => watched.push(event.detail.watching);
+    window.addEventListener(DOOR_WATCH_EVENT, heard);
+    onTestFinished(() => window.removeEventListener(DOOR_WATCH_EVENT, heard));
     setIntercomCall(ring());
+    expect(watched).toEqual([]);
     ui.root.querySelector('button').click();
     await flush();
     expect(api.intercomAction).toHaveBeenCalledWith('d1', 'answer');
@@ -143,8 +148,11 @@ describe('the doorbell rings on the glass', () => {
     expect(ui.root.querySelector('.hd-intercom__door-who').textContent).toBe("You're getting the door");
     expect(buttons()).toEqual(['Done']);
     expect(getIntercom().call.state).toBe('ended');
+    // Said on the window, so a video playing on this screen waits for Done.
+    expect(watched).toEqual([true]);
     ui.root.querySelector('button').click();
     expect(ui.root.hidden).toBe(true);
+    expect(watched).toEqual([true, false]);
     // The stream is stopped with the card.
     expect(ui.root.querySelector('.hd-intercom__door-cam')).toBeNull();
     expect(cameras[0].stopped).toHaveBeenCalled();

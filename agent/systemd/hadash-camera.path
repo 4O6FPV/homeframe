@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the Homeframe house camera while it is switched on
+
+[Path]
+PathExists=/run/hadash/camera-on
+Unit=hadash-camera.service
+
+[Install]
+WantedBy=multi-user.target

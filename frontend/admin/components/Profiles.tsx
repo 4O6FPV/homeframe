@@ -47,6 +47,7 @@ const DEVICE_CLASSES: [DeviceProfile['device_class'], string][] = [
 
 const TIERS: [string, string][] = [
   ['auto', 'Auto — from the device class, verified by the panel'],
+  ['max', 'Max — full richness, plus video on the screen itself (a capable mini PC)'],
   ['high', 'High — full richness'],
   ['standard', 'Standard'],
   ['low', 'Low — plain surfaces, no animation'],

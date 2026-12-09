@@ -636,6 +636,22 @@ export function createApi() {
       }),
 
     /**
+     * Watch on this screen (#234): "Play here" answers with addresses under a
+     * ticket (backend api/wallwatch.py), never Plex's own; the screen then
+     * says what it is playing, so the house and Plex know.
+     */
+    mediaPlayHere: (mediaType, title, year = null) =>
+      postJson('/api/media/here/play', { media_type: mediaType, title, year }, 20_000),
+
+    async mediaHereState(state) {
+      try {
+        return await postJson('/api/media/here/state', state);
+      } catch {
+        return null;
+      }
+    },
+
+    /**
      * The chain's live step ladder, polled while `mediaWatch` is in flight so
      * the card can animate the artifact's chain from real progress (§02:
      * "each step reports honestly — a spinner is not"). Never fails: a poll

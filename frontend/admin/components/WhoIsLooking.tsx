@@ -22,7 +22,7 @@ import { useAction } from './action';
 
 const DEFAULTS: LookingPolicy = { enabled: false, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: false };
 /** What the screen's camera watch says that an admin can do something about. */
-const STATES = ['watching', 'dark', 'no_camera', 'busy', 'no_tools', 'failed'];
+const STATES = ['watching', 'dark', 'no_camera', 'busy', 'no_tools', 'failed', 'house_camera'];
 
 export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
   const start = { ...DEFAULTS, ...(panel.looking ?? {}) };

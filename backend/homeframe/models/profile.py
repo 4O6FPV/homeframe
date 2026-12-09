@@ -40,7 +40,7 @@ class SafeAreaInsets(BaseModel):
     left: int = Field(default=0, ge=0, le=400)
 
 
-PerformanceTier = Literal["auto", "high", "standard", "low"]
+PerformanceTier = Literal["auto", "max", "high", "standard", "low"]
 
 # The smallest control anyone should be asked to hit, in millimeters of glass.
 #

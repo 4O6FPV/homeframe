@@ -537,6 +537,37 @@ def screens(
     return {**screens_listing(ctx), "relay": relay}
 
 
+class ScreenWatchBody(BaseModel):
+    """A wall screen's own video (#234): play a YouTube link there, or pause,
+    resume, stop, seek (seconds), set the volume (0 to 100) or mute what it plays."""
+
+    screen: str = Field(min_length=1, max_length=64)
+    action: Literal["play", "pause", "resume", "stop", "seek", "volume", "mute"]
+    url: str | None = Field(default=None, max_length=500)
+    value: float | bool | None = None
+
+
+@v1.post("/screen_watch")
+def screen_watch(
+    body: ScreenWatchBody,
+    ctx: AppContext = Depends(get_context),
+    token: ApiToken = Depends(require_integration_token),
+) -> dict[str, Any]:
+    """Home Assistant's media player for a wall screen that plays video itself
+    (media/wallwatch.py). `play` takes a YouTube link and only that: the
+    screen must have both "Watch on this screen" and YouTube switched on."""
+    from homeframe.api.wallwatch import refused
+    from homeframe.media.wallwatch import WatchRefused
+
+    try:
+        if body.action == "play":
+            item = ctx.wall_watch.play_youtube(body.screen, body.url or "", by=f"api:{token.id}")
+            return {"ok": True, "item": item}
+        return {"ok": ctx.wall_watch.command(body.screen, body.action, body.value)}
+    except WatchRefused as exc:
+        raise refused(exc) from exc
+
+
 @v1.post("/frame")
 async def frame(
     body: FrameBody,

@@ -78,6 +78,8 @@ function button(text, onClick, extra = '') {
 
 /** A call ringing here: over alerts and popups, under a critical alert, a cook timer and an alarm. */
 export const CARD_PRIORITY = LAYER.alert + 5;
+/** Said on the window while the door's camera stays up on the screen that answered: `detail.watching`. */
+export const DOOR_WATCH_EVENT = 'homeframe-door-watch';
 
 export function createIntercom({
   host = document.body, api = null, win = window, notify = null, presence = null, manager = getSurfaceManager(),
@@ -208,7 +210,22 @@ export function createIntercom({
   // Missed calls already asked after, so each asks the server once.
   const missedAsked = new Set();
 
+  // The door's camera is up here, answered on this screen: said on the
+  // window so what plays on this screen waits for it (pages/wall-watch/player.js).
+  let doorWatching = false;
+  function sayDoorWatching() {
+    const on = !gone && !root.hidden && isWatching(getIntercom().call);
+    if (on === doorWatching) return;
+    doorWatching = on;
+    globalThis.dispatchEvent?.(new CustomEvent(DOOR_WATCH_EVENT, { detail: { watching: on } }));
+  }
+
   function paint() {
+    draw();
+    sayDoorWatching();
+  }
+
+  function draw() {
     const { call } = getIntercom();
     clearTimeout(hideTimer);
     // The doorbell dismissed here, or taken back: it just goes, with no note.
@@ -304,6 +321,7 @@ export function createIntercom({
           door.hide();
         }
         lay();
+        sayDoorWatching();
       }, call.reply ? REPLY_MS : watching ? DOOR_WATCH_MS : NOTE_MS);
       if (call.reply && getIntercom().audio === 'browser' && win.speechSynthesis) {
         try { win.speechSynthesis.speak(new win.SpeechSynthesisUtterance(call.reply)); } catch { /* text is shown */ }
@@ -326,6 +344,7 @@ export function createIntercom({
     paint,
     destroy() {
       gone = true;
+      sayDoorWatching();
       door.hide();
       unlisten();
       clearInterval(refreshTimer);

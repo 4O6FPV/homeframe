@@ -30,7 +30,7 @@ generated, checked by CI, copied into the server image as
 | Updater helper image OS (optional) | the updater helper image | | Alpine packages (BusyBox and apk-tools GPL-2.0, musl MIT, the Docker CLI and Compose Apache-2.0), CPython (PSF-2.0), cosign (Apache-2.0) |
 | Device images | Raspberry Pi image, mini PC image (the setup stick) and its text installer | | Raspberry Pi OS / Debian: GPL and LGPL, Chromium (BSD-3-Clause and others), plus redistributable firmware and processor microcode (Debian's `non-free-firmware`) |
 | Screen agent | Raspberry Pis | 0 | standard library only; the kiosk (Chromium, cage, labwc) is installed by the Pi from Debian's repositories, not redistributed by us |
-| Wall screen sound and voice (optional) | a Pi or mini PC screen; Homeframe device images | 28 pip + 6 Debian | PipeWire and its tools from Debian; the voice satellite linux-voice-assistant (Apache-2.0) in its own virtual environment with permissive packages plus **LGPL (zeroconf, python-mpv)**; Apache-2.0 wake word models, CC-BY-4.0 sounds. See *A wall screen's voice satellite* below |
+| Wall screen sound and voice (optional) | a Pi or mini PC screen; Homeframe device images | 28 pip + 7 Debian | PipeWire and its tools from Debian; ffmpeg from Debian (LGPL with GPL parts, a separate program) for a screen's camera as a house camera; the voice satellite linux-voice-assistant (Apache-2.0) in its own virtual environment with permissive packages plus **LGPL (zeroconf, python-mpv)**; Apache-2.0 wake word models, CC-BY-4.0 sounds. See *A wall screen's voice satellite* below |
 
 Nothing shipped is under AGPL, SSPL, a non-commercial license, or an unknown
 license, apart from the items flagged below.

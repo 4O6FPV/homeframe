@@ -14,7 +14,7 @@ from homeframe.models.tiers import TIERS, capabilities_for
 
 
 def test_every_rung_exists() -> None:
-    assert set(TIERS) == {"high", "standard", "low"}
+    assert set(TIERS) == {"max", "high", "standard", "low"}
 
 
 def test_the_ladder_actually_descends() -> None:
@@ -188,3 +188,48 @@ def test_no_rung_caps_the_browser_at_one_renderer():
     for tier in TIERS.values():
         capped = [f for f in tier.browser_flags if f.startswith("--renderer-process-limit")]
         assert not capped, tier.tier
+
+
+# --- the top tier and a mini PC's video flags (#234) -------------------------
+
+
+def test_the_top_tier_adds_capabilities_and_changes_no_look() -> None:
+    top, high = TIERS["max"], TIERS["high"]
+    assert top.onscreen_video and not high.onscreen_video
+    assert top.camera_full_stream and not high.camera_full_stream
+    assert (top.max_live_streams, high.max_live_streams) == (12, 6)
+    for look in ("blur", "ambient_field", "transitions", "tweened_numbers", "staggered_arrival"):
+        assert getattr(top, look) is getattr(high, look) is True
+    # Nothing below the top may play video on its own screen.
+    assert not any(TIERS[name].onscreen_video for name in ("high", "standard", "low"))
+
+
+def test_a_pi_keeps_its_flags_line_byte_for_byte() -> None:
+    from homeframe.models.tiers import browser_flags_for
+
+    for name in TIERS:
+        assert browser_flags_for(name) == capabilities_for(name).browser_flags
+
+
+def test_a_pc_gets_hardware_video_decoding_in_one_features_token() -> None:
+    from homeframe.models.tiers import PC_VIDEO_FEATURES, browser_flags_for
+
+    for name in ("max", "high", "standard"):
+        flags = browser_flags_for(name, pc=True)
+        enable = [flag for flag in flags if flag.startswith("--enable-features=")]
+        # Chromium honors only the last --enable-features it is given.
+        assert len(enable) == 1
+        features = enable[0].split("=", 1)[1].split(",")
+        assert len(features) == len(set(features))
+        for feature in PC_VIDEO_FEATURES:
+            assert feature in features
+        assert "AcceleratedVideoDecodeLinuxGL" in features
+        assert "VaapiIgnoreDriverChecks" in features  # AMD's Mesa decoder
+        assert not any("vulkan" in flag.lower() for flag in flags)
+        assert "--kiosk" in flags
+
+
+def test_a_pc_drawing_in_software_gets_no_video_flags() -> None:
+    from homeframe.models.tiers import browser_flags_for
+
+    assert browser_flags_for("low", pc=True) == capabilities_for("low").browser_flags

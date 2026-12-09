@@ -119,3 +119,79 @@ def test_the_heartbeat_reply_carries_the_same_tuning(admin_client: AdminClient) 
     reply = admin_client.raw.post("/api/agent/report", json={}, headers={"X-Panel-Token": token})
     assert reply.status_code == 200, reply.text
     assert reply.json()["tuning"] == config_for(admin_client, token)["tuning"]
+
+
+# --- a mini PC: hardware video flags, and the top tier it has to earn (#234) --
+
+PC = {
+    "model": "BOSGAME E5",
+    "arch": "x86_64",
+    "cpu": "AMD Ryzen 3 5300U with Radeon Graphics",
+    "gpu": "amdgpu",
+    "memory_mb": 15400,
+}
+MEASURED = {
+    "cpu_cores": 8,
+    "gpu_compositing": "enabled",
+    "video_decode": "enabled",
+    "video_decode_profiles": ["h264", "hevc", "vp9"],
+}
+
+
+def report(client: AdminClient, token: str, hardware: dict) -> dict:
+    reply = client.raw.post(
+        "/api/agent/report",
+        json={"agent_version": "0.6.5", "hardware": hardware},
+        headers={"X-Panel-Token": token},
+    )
+    assert reply.status_code == 200, reply.text
+    return reply.json()["tuning"]
+
+
+def features(tuning: dict) -> list[str]:
+    enable = [f for f in tuning["browser_flags"] if f.startswith("--enable-features=")]
+    assert len(enable) == 1
+    return enable[0].split("=", 1)[1].split(",")
+
+
+def test_a_pc_is_full_until_its_browser_measures_hardware_video(
+    admin_client: AdminClient,
+) -> None:
+    token = provision(admin_client, "kitchen", "pi-15in-1080p")
+
+    tuning = report(admin_client, token, PC)
+    assert tuning["tier"] == "high"
+    # The flags that turn the decoder on are served already, or it could
+    # never measure as on.
+    assert "AcceleratedVideoDecodeLinuxGL" in features(tuning)
+
+    tuning = report(admin_client, token, {**PC, **MEASURED})
+    assert tuning["tier"] == "max"
+    assert "AcceleratedVideoDecodeLinuxGL" in features(tuning)
+    assert config_for(admin_client, token)["tuning"] == tuning
+
+
+def test_a_pinned_tier_holds_on_a_pc_that_would_earn_more(admin_client: AdminClient) -> None:
+    token = provision(admin_client, "kitchen", "pi-15in-1080p", performance_tier="standard")
+
+    tuning = report(admin_client, token, {**PC, **MEASURED})
+
+    assert tuning["tier"] == "standard"
+    assert "VaapiIgnoreDriverChecks" in features(tuning)  # still a PC's flags
+
+
+def test_the_admin_can_pin_the_top_tier(admin_client: AdminClient) -> None:
+    token = provision(admin_client, "kitchen", "pi-15in-1080p", performance_tier="max")
+
+    assert config_for(admin_client, token)["tuning"]["tier"] == "max"
+
+
+def test_a_pi_never_gets_a_pcs_flags(admin_client: AdminClient) -> None:
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+    pi = {"model": "Raspberry Pi 5 Model B Rev 1.0", "arch": "aarch64", "gpu": "v3d,vc4",
+          "memory_mb": 8000, **MEASURED}
+
+    tuning = report(admin_client, token, pi)
+
+    assert tuning["tier"] == "high"
+    assert features(tuning) == ["VaapiVideoDecoder"]
