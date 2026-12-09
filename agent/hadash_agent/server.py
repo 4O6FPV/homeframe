@@ -176,6 +176,11 @@ class ServerClient:
             log.warning("av_still_upload_failed", error=str(exc))
             return False
 
+    def device_report(self, body: dict) -> bool:
+        """The device report the admin asked for (support.py), redacted and
+        bounded on the screen (POST /api/agent/support/report)."""
+        return self._request("POST", "/api/agent/support/report", body) is not None
+
     # --- directives -------------------------------------------------------
 
     def listen(

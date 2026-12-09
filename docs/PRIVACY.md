@@ -79,6 +79,22 @@ plugged in.
 - The screen's browser is allowed the microphone and camera only for your own
   Homeframe server's address.
 
+
+## Looking inside a screen (admin only)
+
+A Raspberry Pi or mini PC screen, from its Device page
+([help](help/look-inside-a-screen.md)).
+
+- **The device report** is made only when an admin asks. The screen leaves
+  out its key, Wi-Fi names and passwords, your server's address, network and
+  hardware addresses, its network name and account names; the server then
+  replaces the names of your people, rooms and screens. The latest report per
+  screen is kept in the server's memory only, until it restarts. It goes
+  nowhere else unless you copy or download it.
+- **Remote access (SSH)** is off unless an admin turns it on, for a set time.
+  The server keeps neither the one-time password nor the public key. Who
+  turned it on and off is written to the activity log.
+
 ## Special access
 
 The apps may ask for Android's usage access (to know which app is in front, so

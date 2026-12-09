@@ -530,7 +530,9 @@ for unit in hadash-update.path hadash-update.service hadash-update-recover.servi
             hadash-os-update.timer hadash-os-update.service hadash-pin.path hadash-pin.service \
             hadash-wifi.path hadash-wifi.service hadash-locate.path hadash-locate.service \
             hadash-timezone.path hadash-timezone.service \
-            hadash-sound.path hadash-sound.service; do
+            hadash-sound.path hadash-sound.service \
+            hadash-support-logs.path hadash-support-logs.service \
+            hadash-ssh.path hadash-ssh.service hadash-ssh-expire.timer hadash-ssh-expire.service; do
   render_unit "$SOURCE_DIR/systemd/$unit" "/etc/systemd/system/$unit"
 done
 live systemctl daemon-reload
@@ -542,8 +544,12 @@ live systemctl daemon-reload
 # turns its voice satellite on; root installs it (hadash-helper sound).
 # hadash-timezone: the server says which time zone the house is in; root sets
 # it (a screen from an image starts in UTC).
+# hadash-support-logs, hadash-ssh: the admin's "Look inside a screen" (#235):
+# the device report's system messages, and remote access (SSH) for a while.
+# SSH is turned on only by a grant the server signed (hadash-helper ssh); its
+# deadline timer (hadash-ssh-expire) is switched on with it, never here.
 enable_now hadash-update.path hadash-os-update.timer hadash-pin.path hadash-wifi.path hadash-locate.path \
-           hadash-timezone.path hadash-sound.path
+           hadash-timezone.path hadash-sound.path hadash-support-logs.path hadash-ssh.path
 # At boot only: finishes an update a power cut stopped (nothing to do otherwise).
 systemctl enable hadash-update-recover.service
 

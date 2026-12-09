@@ -231,6 +231,17 @@ def restarts(item: dict[str, Any]) -> Check | None:
     return _check("restarts", "warn" if week >= 3 else "ok", "week", count=week)
 
 
+def remote_access(live: dict[str, Any]) -> Check | None:
+    """Remote access (SSH) is on for this screen: a line an owner should see
+    when looking at its health, and never a fault (they turned it on)."""
+    on = live.get("remote_access")
+    if not on:
+        return None
+    if on.get("minutes") is None:
+        return _check("remote_access", "ok", "on")
+    return _check("remote_access", "ok", "on_timed", minutes=on["minutes"])
+
+
 ORDER = ("fail", "warn")
 
 
@@ -245,7 +256,8 @@ def run(item: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
         storage(item),
         update(item),
     ]
-    checks += [c for c in (battery(item), wifi(item), temperature(item), restarts(item)) if c]
+    checks += [c for c in (battery(item), wifi(item), temperature(item), restarts(item),
+                           remote_access(live)) if c]
     verdict = next(
         (c for result in ORDER for c in checks if c["result"] == result),
         None,

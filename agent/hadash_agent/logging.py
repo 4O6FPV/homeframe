@@ -34,6 +34,14 @@ class _KeywordLogger:
     def error(self, event: str, **fields: object) -> None:
         self._emit(logging.ERROR, event, **fields)
 
+    def exception(self, event: str, **fields: object) -> None:
+        """An error with the traceback of the exception being handled."""
+        rendered = " ".join(f"{key}={value!r}" for key, value in sorted(fields.items()))
+        # Called from inside an `except`, which is where the traceback comes from.
+        self._logger.error(
+            "%s %s" if rendered else "%s%s", event, rendered, exc_info=sys.exc_info()
+        )
+
 
 def configure(level: str = "INFO") -> None:
     logging.basicConfig(

@@ -1,0 +1,14 @@
+[Unit]
+Description=Turn remote access (SSH) on this Homeframe screen on or off
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root, because it installs openssh-server when it is missing, makes the
+# support user and writes sshd's and sudo's rules (hadash-helper `ssh`). The
+# agent's request file is not trusted: turning SSH on takes a grant signed
+# with the server's pinned update key. Turning it off takes nothing.
+ExecStart=/usr/lib/hadash-agent/hadash-helper ssh
+TimeoutStartSec=20min
+UMask=0022

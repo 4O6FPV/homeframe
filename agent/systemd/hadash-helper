@@ -17,6 +17,14 @@
                             asked) from the running bundle's own fixed list
   hadash-helper media-policy  let the kiosk browser use the microphone and
                             camera on the server's own address, and nowhere else
+  hadash-helper support-logs  the admin asked for a device report: the last
+                            kernel messages and the agent's and kiosk's last
+                            journal lines, and nothing else
+  hadash-helper ssh         the admin turned remote access (SSH) on or off:
+                            only a grant signed with the server's pinned key
+                            turns it on, for one dedicated user, until a deadline
+  hadash-helper ssh-expire  every minute while remote access is on: turn it
+                            off at its deadline (after a restart too)
 
 It runs as root. The agent runs as an unprivileged user, and so does the kiosk
 browser, so everything that user can write is hostile input here:
@@ -147,19 +155,30 @@ _SELF_FILES = (
     ("systemd/hadash-voice.path", "lib", "hadash-voice.path", 0o644),
     ("systemd/hadash-sound.path", "units", "hadash-sound.path", 0o644),
     ("systemd/hadash-sound.service", "units", "hadash-sound.service", 0o644),
+    ("systemd/hadash-support-logs.path", "units", "hadash-support-logs.path", 0o644),
+    ("systemd/hadash-support-logs.service", "units", "hadash-support-logs.service", 0o644),
+    ("systemd/hadash-ssh.path", "units", "hadash-ssh.path", 0o644),
+    ("systemd/hadash-ssh.service", "units", "hadash-ssh.service", 0o644),
+    ("systemd/hadash-ssh-expire.timer", "units", "hadash-ssh-expire.timer", 0o644),
+    ("systemd/hadash-ssh-expire.service", "units", "hadash-ssh-expire.service", 0o644),
 )
 
 
 #: Units a helper update installs for the first time and switches on.
 _ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path",
-                    "hadash-sound.path")
+                    "hadash-sound.path", "hadash-support-logs.path", "hadash-ssh.path")
 #: Of those, the ones that start now too (a path unit watches from the moment
 #: it starts; the recovery service runs at boot only).
-_START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path", "hadash-sound.path")
+_START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path", "hadash-sound.path",
+                   "hadash-support-logs.path", "hadash-ssh.path")
 #: Units a screen gets at boot when it has none by that name (_add_missing_units).
 _ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service",
                      "hadash-timezone.path", "hadash-timezone.service",
-                     "hadash-sound.path", "hadash-sound.service")
+                     "hadash-sound.path", "hadash-sound.service",
+                     "hadash-support-logs.path", "hadash-support-logs.service",
+                     "hadash-ssh.path", "hadash-ssh.service",
+                     # The timer is switched on only while remote access is on (`ssh`).
+                     "hadash-ssh-expire.timer", "hadash-ssh-expire.service")
 
 
 def say(message: str) -> None:
@@ -974,6 +993,15 @@ def update() -> int:
     try:
         # An update a crash or a timeout cut short is finished first.
         _recover(state)
+        # A screen an older helper updated has this helper and not its new
+        # units (that one did not know their names). They arrive at the next
+        # boot (`recover`), and here: the agent nudges with a request that
+        # carries no request id when it needs one of them, so nobody has to
+        # restart the screen first. Only missing files are written.
+        try:
+            _add_missing_units()
+        except (OSError, Refused) as exc:
+            say(f"new units not added: {exc}")
         raw = read_agent(RUN, "update-request")
         try:
             os.unlink(os.path.join(RUN, "update-request"))  # a link or file goes; a target never
@@ -1712,13 +1740,476 @@ def timezone() -> int:
     return 0
 
 
+# --- look inside a screen: its logs, and remote access (#235) -------------------------------
+#
+# A screen from a Homeframe image has no login. Its owner looks inside it from
+# the admin: a device report (the agent gathers it, unprivileged; the kernel's
+# messages and the journals are root's to read, so they come from here), and
+# SSH for a while, on request.
+
+LOG_KERNEL_LINES = 200
+LOG_UNIT_LINES = 80
+LOG_LINE_CHARS = 400
+LOG_UNITS = (("agent", "hadash-agent.service"), ("kiosk", "hadash-kiosk.service"))
+
+
+def _tail(argv: list[str], lines: int, timeout: int = 20) -> str | None:
+    """The last `lines` lines a fixed listing command prints; None when it
+    is missing, stuck or failed."""
+    try:
+        done = subprocess.run(argv, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout,
+                              check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if done.returncode != 0:
+        return None
+    text = done.stdout.decode("utf-8", "replace")
+    return "\n".join(line[:LOG_LINE_CHARS] for line in text.splitlines()[-lines:])
+
+
+def support_logs() -> int:
+    """What the device report cannot read as the agent's user, and only that:
+    the last 200 kernel messages (`dmesg`) and the last 80 journal lines of
+    the agent's unit and of the kiosk's. The request carries an id (echoed, so
+    the agent knows the answer is to its question) and nothing that chooses
+    what is read. The agent redacts the text before it leaves the screen, and
+    asks for the file to be removed once it has read it (`clear`)."""
+    raw = read_agent_json(RUN, "logs-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "logs-request"))
+    if raw is None:
+        return 0
+    state = own_dir(STATE, create=True)
+    try:
+        if raw.get("clear") is True:
+            with contextlib.suppress(OSError):
+                os.unlink("support-logs.json", dir_fd=state)
+            return 0
+        request = raw.get("request")
+        if not isinstance(request, str) or not _REQUEST_ID.match(request):
+            say("support logs: a request without an id; ignored")
+            return 0
+        body: dict[str, object] = {
+            "request": request, "at": _utc_iso(),
+            "kernel": _tail(_cmd("DMESG", "dmesg"), LOG_KERNEL_LINES),
+        }
+        journalctl = _cmd("JOURNALCTL", "journalctl")
+        for name, unit in LOG_UNITS:
+            body[name] = _tail(
+                [*journalctl, "-u", unit, "-n", str(LOG_UNIT_LINES), "--no-pager", "-o", "short-iso"],
+                LOG_UNIT_LINES,
+            )
+        write_own(state, "support-logs.json", json.dumps(body).encode())
+        say("support logs: written for the device report")
+        return 0
+    finally:
+        os.close(state)
+
+
+# Remote access. The agent's user (and the kiosk browser, the same user) can
+# write the request file, so the request is not what is trusted: turning SSH
+# on takes a grant signed with the server's pinned update key, the key every
+# over-the-air update is checked against. A grant names the public key or the
+# password HASH to let in (never a password), how long, and when it was made;
+# one older than 15 minutes, or not newer than the last one used, is refused,
+# so a recorded grant cannot be played again. Turning it off needs no
+# signature: anybody may close the door.
+
+SSH_USER = "homeframe-support"
+SSH_DROPIN = "10-homeframe-support.conf"
+SSH_DROPIN_DIR = _env("SSH_DROPIN_DIR", "/etc/ssh/sshd_config.d")
+SSH_KEYS_DIR = _env("SSH_KEYS_DIR", "/etc/ssh/homeframe-support")
+SUDOERS_DIR = _env("SUDOERS_DIR", "/etc/sudoers.d")
+SSHD = _env("SSHD", "/usr/sbin/sshd")
+SSHD_RUN = _env("SSHD_RUN", "/run/sshd")
+SUDO = _env("SUDO", "/usr/bin/sudo")
+#: The longest a timed grant lasts, and the shortest.
+SSH_MAX_S = 24 * 3600
+SSH_MIN_S = 300
+#: How far a grant's time may be from this screen's clock.
+SSH_FRESH_S = 900
+#: An install that has said nothing for this long was cut short.
+SSH_STUCK_S = 45 * 60
+#: What the server signs: never a tarball and never an identity proof.
+_SSH_GRANT = b"homeframe-ssh-grant-v1\0"
+_SSH_KEY = re.compile(
+    r"^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|"
+    r"sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]{40,1500}={0,2}\Z"
+)
+#: A SHA-512 crypt hash with the default rounds, as the server makes it.
+_SSH_HASH = re.compile(r"^\$6\$[./A-Za-z0-9]{8,16}\$[./A-Za-z0-9]{86}\Z")
+
+
+def _ok(argv: list[str], *, data: bytes | None = None, timeout: int = 120) -> bool:
+    try:
+        done = subprocess.run(
+            argv, input=data, stdin=None if data is not None else subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return done.returncode == 0
+
+
+def _ssh_lock() -> tuple[int, int]:
+    """Root's state directory and remote access's own lock in it (an update
+    holds the directory's lock for minutes; a deadline must not wait on it)."""
+    state = own_dir(STATE, create=True)
+    try:
+        lock = os.open(".ssh.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600,
+                       dir_fd=state)
+    except OSError as exc:
+        os.close(state)
+        raise Refused(f"{STATE}/.ssh.lock: {exc.strerror}") from exc
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return state, lock
+
+
+def _ssh_state() -> dict:
+    found = _open_regular(STATE, "ssh-state.json", 4096)
+    if found is None:
+        return {}
+    try:
+        data = json.loads(found[0].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _ssh_write(state: int, body: dict) -> None:
+    """What the agent reports to the admin: the state, never a key or a hash."""
+    write_own(state, "ssh-state.json", json.dumps({**body, "at": _utc_iso()}).encode())
+
+
+def _grant_signed(text: str, signature: str, key_pem: bytes) -> bool:
+    try:
+        raw = bytes.fromhex(signature)
+    except ValueError:
+        return False
+    if len(raw) != 64:
+        return False
+    work = tempfile.mkdtemp(prefix="hadash-ssh-")
+    try:
+        message, sigfile = os.path.join(work, "grant"), os.path.join(work, "sig")
+        with open(message, "wb") as handle:
+            handle.write(_SSH_GRANT + text.encode("utf-8"))
+        with open(sigfile, "wb") as handle:
+            handle.write(raw)
+        return _signed(message, sigfile, key_pem, work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _support_user_exists() -> bool:
+    return _ok(_cmd("GETENT", "getent") + ["passwd", SSH_USER], timeout=20)
+
+
+def _support_user_ours() -> bool:
+    """Root's own note that it made the account: one by the same name that
+    was there before is somebody's, and is never touched."""
+    marker = _open_regular(STATE, "ssh-user", 256)
+    return marker is not None and marker[1].st_uid == OWNER
+
+
+def _sshd_was_on() -> bool:
+    """Whether this machine runs an SSH server of its owner's (a Raspberry Pi
+    adopted over SSH): then only our user and our drop-in come and go."""
+    if not os.path.exists(SSHD):
+        return False
+    systemctl = _cmd("SYSTEMCTL", "systemctl")
+    return any(_ok([*systemctl, verb, "--quiet", unit], timeout=20)
+               for unit in ("ssh.service", "ssh.socket") for verb in ("is-enabled", "is-active"))
+
+
+def ssh_dropin(method: str, ours: bool) -> bytes:
+    """sshd's rules for remote access. With an SSH server of our own, nobody
+    but the support user signs in, root never, and passwords only when a
+    password was chosen. Beside somebody's own server, only the support
+    user's lines are added and the rest is theirs."""
+    lines = ["# Homeframe remote access (hadash-helper ssh). Removed when it is turned off."]
+    if ours:
+        lines += ["PermitRootLogin no", "PasswordAuthentication no",
+                  "KbdInteractiveAuthentication no", f"AllowUsers {SSH_USER}"]
+    lines.append(f"Match User {SSH_USER}")
+    if method == "password":
+        lines += ["    PasswordAuthentication yes", "    AuthenticationMethods password",
+                  "    AuthorizedKeysFile none"]
+    else:
+        lines += ["    PasswordAuthentication no", "    AuthenticationMethods publickey",
+                  f"    AuthorizedKeysFile {SSH_KEYS_DIR}/authorized_keys"]
+    lines += ["Match all", ""]
+    return "\n".join(lines).encode()
+
+
+def _sshd_says(method: str, ours: bool) -> bool:
+    """Whether sshd itself reads the rules as written (`sshd -T` for the
+    support user): a config that never includes the drop-in directory would
+    otherwise leave the rules unread without a word."""
+    try:
+        done = subprocess.run(
+            _cmd("SSHD_CHECK", SSHD) + ["-T", "-C", f"user={SSH_USER},host=localhost,addr=127.0.0.1"],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if done.returncode != 0:
+        return False
+    said = {line.strip().lower() for line in done.stdout.splitlines()}
+    wanted = (["passwordauthentication yes"] if method == "password" else
+              ["passwordauthentication no", f"authorizedkeysfile {SSH_KEYS_DIR}/authorized_keys".lower()])
+    if ours:
+        wanted += ["permitrootlogin no", f"allowusers {SSH_USER}"]
+    return all(line in said for line in wanted)
+
+
+def _ssh_teardown(sshd_ours: bool) -> None:
+    """Close the door: the rules, the key, sudo and the password go, sessions
+    still open end, and an SSH server we switched on is switched off."""
+    for directory, name in ((SSH_DROPIN_DIR, SSH_DROPIN), (SSH_KEYS_DIR, "authorized_keys"),
+                            (SUDOERS_DIR, SSH_USER)):
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(directory, name))
+    systemctl = _cmd("SYSTEMCTL", "systemctl")
+    if sshd_ours:
+        _ok([*systemctl, "disable", "--now", "ssh.service", "ssh.socket"])
+    else:
+        _ok([*systemctl, "try-reload-or-restart", "ssh.service"])
+    if _support_user_ours() and _support_user_exists():
+        usermod = _cmd("USERMOD", "usermod")
+        _ok([*usermod, "-p", "!", SSH_USER])
+        _ok([*usermod, "--expiredate", "1", SSH_USER])
+        _ok(_cmd("LOGINCTL", "loginctl") + ["terminate-user", SSH_USER], timeout=30)
+        _ok(_cmd("PKILL", "pkill") + ["-KILL", "-u", SSH_USER], timeout=30)
+    _ok([*systemctl, "disable", "--now", "hadash-ssh-expire.timer"])
+
+
+def _ssh_off(state: int, why: str) -> int:
+    _ssh_teardown(_ssh_state().get("sshd") == "ours")
+    _ssh_write(state, {"state": "off", "reason": why})
+    say(f"remote access: off ({why})")
+    return 0
+
+
+def _read_grant(raw: dict) -> tuple[dict | None, str]:
+    """The request's grant, when the pinned key signed it and it says one
+    whole thing: (grant, "") or (None, why not)."""
+    text, signature = raw.get("grant"), raw.get("signature")
+    if not isinstance(text, str) or not isinstance(signature, str) or len(text) > 4096:
+        return None, "invalid"
+    trust = _trust()
+    if trust is None:
+        return None, "no_key"
+    if not _grant_signed(text, signature, trust["key"]):
+        return None, "not_signed"
+    try:
+        grant = json.loads(text)
+    except ValueError:
+        return None, "invalid"
+    if not isinstance(grant, dict):
+        return None, "invalid"
+    nonce, issued, seconds = grant.get("nonce"), grant.get("issued_ms"), grant.get("seconds")
+    key, crypt = grant.get("key"), grant.get("hash")
+    by_key = isinstance(key, str) and _SSH_KEY.match(key) is not None and crypt is None
+    # "Until I turn it off" (0 seconds) only with a key.
+    by_password = (isinstance(crypt, str) and _SSH_HASH.match(crypt) is not None and key is None
+                   and seconds != 0)
+    if not (grant.get("v") == 1 and grant.get("action") == "on"
+            and isinstance(nonce, str) and _REQUEST_ID.match(nonce)
+            and type(issued) is int and type(seconds) is int
+            and (seconds == 0 or SSH_MIN_S <= seconds <= SSH_MAX_S)
+            and (by_key or by_password)):
+        return None, "invalid"
+    return grant, ""
+
+
+def _ssh_on(state: int, raw: dict) -> int:
+    prior = _ssh_state()
+    was_on = prior.get("state") == "on"
+
+    def refuse(reason: str) -> int:
+        # Nothing was changed: access that is on stays as it is.
+        say(f"remote access: refused ({reason})")
+        _ssh_write(state, {**prior, "refused": reason} if was_on
+                   else {"state": "failed", "reason": reason})
+        return 0
+
+    grant, why = _read_grant(raw)
+    if grant is None:
+        return refuse(why)
+    now = time.time()
+    issued, nonce, seconds = grant["issued_ms"], grant["nonce"], grant["seconds"]
+    if abs(now * 1000 - issued) > SSH_FRESH_S * 1000:
+        return refuse("clock")
+    last = _open_regular(STATE, "ssh-last.json", 256)
+    try:
+        newest = json.loads(last[0].decode("utf-8")).get("issued_ms") if last else 0
+    except (UnicodeDecodeError, ValueError, AttributeError):
+        newest = 0
+    if isinstance(newest, int) and issued <= newest:
+        return refuse("replayed")
+    write_own(state, "ssh-last.json", json.dumps({"issued_ms": issued}).encode())
+
+    method = "key" if grant.get("key") else "password"
+    if prior.get("state") in ("on", "installing") and prior.get("sshd") in ("ours", "theirs"):
+        # Ours stays ours: by now it is enabled, and looks like anybody's.
+        ours = prior["sshd"] == "ours"
+    else:
+        ours = not _sshd_was_on()
+    if _support_user_exists() and not _support_user_ours():
+        return refuse("user_exists")
+    said = {"method": method, "nonce": nonce, "sshd": "ours" if ours else "theirs",
+            "granted": int(now)}
+    _ssh_write(state, {"state": "installing", **said})
+    systemctl = _cmd("SYSTEMCTL", "systemctl")
+    # From now on the deadline's timer watches: an install cut short is undone.
+    _ok([*systemctl, "enable", "--now", "hadash-ssh-expire.timer"])
+
+    def fail(reason: str) -> int:
+        _ssh_teardown(ours)
+        _ssh_write(state, {"state": "failed", "reason": reason, "nonce": nonce})
+        say(f"remote access: failed ({reason})")
+        return 0
+
+    try:
+        need = [package for package, path in (("openssh-server", SSHD), ("sudo", SUDO))
+                if not os.path.exists(path)]
+        if need:
+            os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+            apt = _cmd("APT", APT)
+            subprocess.run([*apt, "update", "-qq"], check=False, stdin=subprocess.DEVNULL)
+            done = subprocess.run([*apt, "install", "-y", "--no-install-recommends", *need],
+                                  check=False, stdin=subprocess.DEVNULL)
+            if done.returncode != 0 or not (os.path.exists(SSHD) and os.path.exists(SUDO)):
+                return fail("offline" if _offline() else "install_failed")
+        if not _support_user_exists():
+            if not _ok(_cmd("USERADD", "useradd") + ["--create-home", "--shell", "/bin/bash",
+                                                    "--comment", "Homeframe support", SSH_USER]):
+                return fail("user_failed")
+            write_own(state, "ssh-user", b"made by hadash-helper ssh\n")
+        usermod = _cmd("USERMOD", "usermod")
+        os.makedirs(SSH_KEYS_DIR, mode=0o755, exist_ok=True)
+        keys = own_dir(SSH_KEYS_DIR)
+        try:
+            if method == "key":
+                write_own(keys, "authorized_keys", (grant["key"] + "\n").encode())
+                # No password at all ('*', not '!': the account is not locked).
+                made = _ok([*usermod, "-p", "*", SSH_USER])
+            else:
+                with contextlib.suppress(OSError):
+                    os.unlink("authorized_keys", dir_fd=keys)
+                # The hash on stdin: never on a command line, never in a log.
+                made = _ok(_cmd("CHPASSWD", "chpasswd") + ["-e"],
+                           data=f"{SSH_USER}:{grant['hash']}\n".encode())
+        finally:
+            os.close(keys)
+        if not (made and _ok([*usermod, "--expiredate", "", SSH_USER])):
+            return fail("user_failed")
+        # sudo, so the owner can really look around; the account exists only
+        # while remote access is on.
+        os.makedirs(SUDOERS_DIR, mode=0o750, exist_ok=True)
+        sudoers = own_dir(SUDOERS_DIR)
+        try:
+            write_own(sudoers, SSH_USER, f"{SSH_USER} ALL=(ALL:ALL) NOPASSWD: ALL\n".encode(), 0o440)
+        finally:
+            os.close(sudoers)
+        os.makedirs(SSH_DROPIN_DIR, mode=0o755, exist_ok=True)
+        dropins = own_dir(SSH_DROPIN_DIR)
+        try:
+            write_own(dropins, SSH_DROPIN, ssh_dropin(method, ours))
+        finally:
+            os.close(dropins)
+        if ours:
+            # An image carries the server switched off and without host keys:
+            # they are made here, on this machine, the first time.
+            _ok(_cmd("SSH_KEYGEN", "ssh-keygen") + ["-A"])
+            os.makedirs(SSHD_RUN, mode=0o755, exist_ok=True)
+        if not _sshd_says(method, ours):
+            return fail("sshd_config")
+        if ours:
+            started = (_ok([*systemctl, "enable", "--now", "ssh.service"])
+                       and _ok([*systemctl, "reload-or-restart", "ssh.service"]))
+        else:
+            _ok([*systemctl, "try-reload-or-restart", "ssh.service"])
+            started = True
+        if not started:
+            return fail("sshd_start")
+    except (OSError, Refused) as exc:
+        say(f"remote access: {exc}")
+        return fail("install_failed")
+    until = int(now) + seconds if seconds else None
+    _ssh_write(state, {"state": "on", **said, "until": until})
+    say("remote access: on " + (f"for {seconds} s" if seconds else "until it is turned off")
+        + f" ({method}; sshd {'ours' if ours else 'was already on'})")
+    return 0
+
+
+def ssh() -> int:
+    """Turn remote access on (a signed grant) or off (anybody)."""
+    found = _open_regular(RUN, "ssh-request", 8192)
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "ssh-request"))
+    if found is None or found[1].st_nlink != 1:
+        return 0
+    try:
+        raw = json.loads(found[0].decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return 0
+    if not isinstance(raw, dict):
+        return 0
+    state, lock = _ssh_lock()
+    try:
+        if raw.get("off") is True:
+            return _ssh_off(state, "asked")
+        return _ssh_on(state, raw)
+    finally:
+        os.close(lock)
+        os.close(state)
+
+
+def ssh_expire() -> int:
+    """The deadline, kept on the screen so a restart does not lose it: off
+    when the time is up, off when the clock went backwards under a timed
+    grant (no clock battery), and an install cut short is undone."""
+    state, lock = _ssh_lock()
+    try:
+        current = _ssh_state()
+        now = time.time()
+        kind, granted = current.get("state"), current.get("granted")
+        known = isinstance(granted, (int, float))
+        if kind == "on":
+            until = current.get("until")
+            if isinstance(until, (int, float)):
+                if now >= until:
+                    return _ssh_off(state, "expired")
+                if known and now < granted - SSH_FRESH_S:
+                    return _ssh_off(state, "clock")
+                return 0
+            # "Until I turn it off": no deadline to watch.
+            _ok(_cmd("SYSTEMCTL", "systemctl") + ["disable", "--now", "hadash-ssh-expire.timer"])
+            return 0
+        if kind == "installing":
+            if not known or abs(now - granted) > SSH_STUCK_S:
+                _ssh_teardown(current.get("sshd") == "ours")
+                _ssh_write(state, {"state": "failed", "reason": "interrupted",
+                                   "nonce": current.get("nonce")})
+                say("remote access: an install that was cut short is undone")
+            return 0
+        # Off, failed or never asked: nothing to watch.
+        _ok(_cmd("SYSTEMCTL", "systemctl") + ["disable", "--now", "hadash-ssh-expire.timer"])
+        return 0
+    finally:
+        os.close(lock)
+        os.close(state)
+
+
 def main(argv: list[str]) -> int:
     os.umask(0o022)
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
-            "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy}
+            "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy,
+            "support-logs": support_logs, "ssh": ssh, "ssh-expire": ssh_expire}
     if len(argv) != 2 or argv[1] not in jobs:
-        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy",
-              file=sys.stderr)
+        print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy"
+              "|support-logs|ssh|ssh-expire", file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

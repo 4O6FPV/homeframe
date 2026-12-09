@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Homeframe agent passing on a remote access (SSH) request
+
+[Path]
+PathExists=/run/hadash/ssh-request
+Unit=hadash-ssh.service
+
+[Install]
+WantedBy=multi-user.target

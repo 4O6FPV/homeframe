@@ -208,5 +208,9 @@
   "admin.health.fix.temperature.hot_battery": "Take the tablet off its charger for a while, and out of the sun. Heat wears a battery out fast.",
   "admin.health.fix.temperature.warm_battery": "Check that it isn’t in the sun or above a heater.",
   "admin.health.check.restarts.week": "{count, plural, one {It restarted itself once this week.} other {It restarted itself # times this week.}}",
+  "admin.health.fact.remote": "Remote access",
+  "admin.health.remote.on": "On (SSH). Turn it off on the screen’s Device tab.",
+  "admin.health.check.remote_access.on": "Remote access (SSH) is on, until somebody turns it off.",
+  "admin.health.check.remote_access.on_timed": "Remote access (SSH) is on. It turns itself off in {since}.",
   "admin.health.fix.restarts.week": "Something keeps stopping it. Look at its last problem, and send a problem report if it goes on."
 }

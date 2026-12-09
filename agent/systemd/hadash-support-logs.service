@@ -1,0 +1,21 @@
+[Unit]
+Description=Read the last kernel messages and the Homeframe journals for a device report
+
+[Service]
+Type=oneshot
+# Root, because the kernel's messages and the system journal are root's to
+# read (hadash-helper `support-logs`). It reads those and nothing else, the
+# request chooses nothing, and it writes one file in root's own directory.
+ExecStart=/usr/lib/hadash-agent/hadash-helper support-logs
+TimeoutStartSec=2min
+UMask=0022
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/hadash-update -/run/hadash
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes

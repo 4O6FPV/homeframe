@@ -579,6 +579,10 @@ class AgentReport(BaseModel):
     # in panels/av.py, so a newer agent's shape never refuses a heartbeat.
     av: dict[str, Any] | None = None
     voice: dict[str, Any] | None = None
+    # Remote access (SSH) on the screen, as its root helper says it (agent
+    # support.py; #235): off, installing, on until when, failed and why.
+    # Loose here and read in panels/support.py, as `av` is.
+    remote_access: dict[str, Any] | None = None
 
     # The tablet app's own crashes since it was installed, and the last one's
     # stack trace (newer apps): kept on the server (system/crashes.py).
@@ -729,6 +733,32 @@ async def agent_av_still(
     return {"ok": True}
 
 
+@router.post("/support/report")
+async def agent_support_report(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """The device report an admin asked for (panels/support.py): redacted and
+    bounded on the screen, redacted again here with the house's own words."""
+    from starlette.concurrency import run_in_threadpool
+
+    from homeframe.panels import support
+
+    panel = await _require_panel_async(request, ctx)
+    raw = await request.body()
+    if len(raw) > 2 * support.MAX_REPORT_BYTES:
+        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                            detail="The report is too large")
+    try:
+        body = support.ReportResult.model_validate_json(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Not a device report") from exc
+    if not support.waiting_for_report(ctx, panel, body.id):
+        # Nobody is waiting for it: a report no admin asked for is not kept.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No report waiting")
+    # Off the event loop: a quarter of a megabyte through the redactor.
+    sections = await run_in_threadpool(support.redacted, ctx, body.sections)
+    return {"ok": support.finish_report(ctx, panel, body, sections)}
+
+
 async def _android_report(ctx: AppContext, before: Panel, updated: Panel) -> Panel:
     """What a tablet app's report means beyond the heartbeat.
 
@@ -853,6 +883,12 @@ async def agent_report(
 
         if wall_av.is_wall(updated):
             wall_av.heard(ctx, updated, body.av, body.voice)
+    if body.remote_access is not None:
+        from homeframe.panels import av as wall_av
+        from homeframe.panels import support
+
+        if wall_av.is_wall(updated):
+            support.heard(ctx, updated, body.remote_access)
 
     if body.safe_mode is not None and bool(body.safe_mode) != bool(panel.health.safe_mode):
         ctx.events.record(panel.id, "safe_mode", on=bool(body.safe_mode))

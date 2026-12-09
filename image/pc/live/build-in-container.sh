@@ -201,10 +201,18 @@ rm -f "$R/usr/sbin/policy-rc.d" "$R/etc/resolv.conf"
 in_root apt-get clean
 rm -rf "$R"/var/lib/apt/lists/* "$R"/var/cache/apt/*.bin "$R"/tmp/* "$R"/var/tmp/* "$R"/root/.cache
 find "$R/var/log" -type f -exec truncate -s 0 {} +
+# The SSH server is carried but off (#235): only the root helper turns it on,
+# for a request the server signed (agent/systemd/hadash-helper `ssh`).
+in_root systemctl disable ssh.service ssh.socket >/dev/null 2>&1 || true
 # Its own identity is made on each PC: empty here (the stick runs with a
 # passing one), written by the setup on the disk.
 : > "$R/etc/machine-id"; rm -f "$R/var/lib/dbus/machine-id" "$R"/etc/ssh/ssh_host_*
 # Checks on what is about to ship.
+[[ -x "$R/usr/sbin/sshd" ]] || { echo "the SSH server is not in the image"; exit 1; }
+for unit in ssh.service ssh.socket sshd.service; do
+  [ -z "$(find "$R/etc/systemd/system" -name "$unit" -print -quit)" ] || { echo "the SSH server is switched on: $unit"; exit 1; }
+done
+[ -z "$(find "$R/etc/ssh" -maxdepth 1 -name 'ssh_host_*' -print -quit)" ] || { echo "an SSH host key is in the image"; exit 1; }
 grep -q '^root:[!*]' "$R/etc/shadow" || [[ "$HF_TEST" == 1 ]] || { echo "root has a password"; exit 1; }
 grep -q '^homeframe:!' "$R/etc/shadow" || { echo "the homeframe user is not locked"; exit 1; }
 [ -z "$(ls -A "$R/etc/NetworkManager/system-connections")" ] || { echo "a network connection is in the image"; exit 1; }

@@ -148,6 +148,21 @@ export function demoAv(panel) {
 }
 
 /**
+ * What a screen's "Look inside this screen" section is told in the demo
+ * (backend panels/support.py `view`): no report yet, remote access off, and
+ * not connected, since the demo has no screen to ask.
+ */
+export function demoSupport() {
+  return {
+    connected: false,
+    supported: true,
+    report: null,
+    ssh: { state: 'off', until: null, user: 'homeframe-support' },
+    max_hours: 24,
+  };
+}
+
+/**
  * A room's board from the room editor's pick (backend api/window.py
  * compose_board, the parts a visitor can change): each picked candidate
  * becomes a tile with its label, the scenes chosen become the board's
@@ -832,6 +847,12 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       const panel = http[`/api/panels/${m[1]}`]?.body;
       if (!panel) return json({ detail: 'Not found' }, 404);
       return json(demoAv(panel));
+    }],
+    // Look inside a screen (admin Screens → a screen → Device, #235): nothing
+    // to ask in a browser, so the section shows its resting state.
+    ['GET', /^\/api\/panels\/([\w-]+)\/support$/, (u, b, m) => {
+      if (!http[`/api/panels/${m[1]}`]?.body) return json({ detail: 'Not found' }, 404);
+      return json(demoSupport());
     }],
     ['POST', /^\/api\/panels\/keyboard$/, () => json({ ok: true })],
   ];

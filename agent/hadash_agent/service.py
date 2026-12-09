@@ -28,7 +28,7 @@ from pathlib import Path
 from hadash_agent import __version__, screen_cycle, vitals
 from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
-from hadash_agent.av import AUDIO_RUNTIME, AvManager
+from hadash_agent.av import AUDIO_RUNTIME, AvManager, pulse_env
 from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
@@ -54,6 +54,7 @@ from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
+from hadash_agent.support import Support
 from hadash_agent.touch import TouchWatcher, device_name, find_touch_devices
 from hadash_agent.touchhealth import TouchHealth
 from hadash_agent.voice import VoiceService, install_result, request_sound
@@ -135,6 +136,7 @@ class ScreenAgent:
         rotation: Rotation | None = None,
         av: AvManager | None = None,
         voice: VoiceService | None = None,
+        support: Support | None = None,
         relay: Relay | None = None,
         zone: HouseZone | None = None,
         clock: Callable[[], datetime] = datetime.now,
@@ -338,6 +340,15 @@ class ScreenAgent:
             request_install=lambda: request_sound(self.software.run_dir, voice=True),
             install_result=install_result,
             on_change=self._kick.set,
+        )
+        # Look inside this screen (support.py, #235): the admin's device
+        # report, gathered off this loop, and remote access (SSH), which the
+        # root helper turns on only for a grant the server signed.
+        self.support = support or Support(
+            self.software.run_dir,
+            post_report=getattr(self.server, "device_report", None),
+            on_change=self._kick.set,
+            env=pulse_env,
         )
         self._watchers: list[TouchWatcher] = []
         self._touch_faults_said: list[str] = []
@@ -613,6 +624,8 @@ class ScreenAgent:
             # Its microphone, speaker and camera, and its voice satellite:
             # said when they change, not on every report (av.py, voice.py).
             **(av_fields := self._av_fields()),
+            # Remote access (SSH): off, installing, on until when, or failed.
+            **self._support_fields(),
         )
         if reply is None and av_fields:
             # The report that carried them was lost: they go again.
@@ -709,6 +722,13 @@ class ScreenAgent:
             return {**self.av.report_fields(wanted), **self.voice.report_fields()}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("av_report_failed", error=str(exc))
+            return {}
+
+    def _support_fields(self) -> dict:
+        try:
+            return self.support.report_fields()
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("support_report_failed", error=str(exc))
             return {}
 
     def _display_fields(self) -> dict:
@@ -863,6 +883,14 @@ class ScreenAgent:
             # sound server (hadash-helper `sound`), then the list is read again.
             asked = request_sound(self.software.run_dir, voice=False)
             log.info("directive_sound_setup", asked=asked)
+        elif kind == "device_report":
+            # The admin's "Device report" (support.py): on its own thread,
+            # posted to the server when it is done.
+            self.support.report(directive)
+        elif kind == "support_ssh":
+            # Remote access on or off: passed to root, which checks the
+            # server's signature itself (hadash-helper `ssh`).
+            self.support.ssh(directive)
         elif kind == "leave_safe_mode":
             # An admin says the fault is fixed: back to the served flags.
             self.leave_safe_mode()
@@ -1148,6 +1176,8 @@ class ScreenAgent:
             self.voice.ensure()
         except Exception as exc:  # noqa: BLE001 - never lose a tick over it
             log.warning("av_tick_failed", error=str(exc))
+        # Remote access went on, off or past its deadline: said at once.
+        self.support.poll()
 
         # New browser flags written while the wall was in use (`_restart_for_flags`).
         if self._flags_restart_pending and self._resting():

@@ -76,6 +76,7 @@ NAMES: tuple[str, ...] = (
     "proxy_signin",
     "rules",
     "screen_av",
+    "screen_support",
     "screen_updates",
     "screensavers",
     "setup",

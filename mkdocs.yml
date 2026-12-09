@@ -33,6 +33,7 @@ exclude_docs: |
   MUSIC-MODE-QA.md
   REQUIREMENTS.md
   WALL-VOICE.md
+  SCREEN-SUPPORT.md
   CI.md
   LAUNCH.md
   admin-ux/
@@ -152,6 +153,7 @@ nav:
       - Device health: help/device-health.md
       - Turning a screen: help/screen-rotation.md
       - Microphone, speaker and camera on a wall screen: help/wall-screen-sound.md
+      - "Look inside a screen: device report and remote access": help/look-inside-a-screen.md
       - Raspberry Pi:
           - Raspberry Pi wall screens: help/raspberry-pi.md
           - Setting up a Pi: PI-SETUP.md

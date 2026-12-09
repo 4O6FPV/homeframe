@@ -221,6 +221,10 @@ class AppContext:
     # its voice satellite's state, and the admin's last test with its still
     # (panels/av.py): panel id -> {devices, voice, test, still}. In memory.
     av: dict = field(default_factory=dict)
+    # Look inside a screen (panels/support.py): its last device report, the
+    # state of remote access (SSH) as its agent reports it, and who asked:
+    # panel id -> {report, ssh, asked}. In memory; never a key or a password.
+    support: dict = field(default_factory=dict)
     # Where is everyone (where/service.py) and its house-wide settings.
     where_settings: WhereStore = None  # type: ignore[assignment]
     # The TVs' Plex rows from the house's publisher and the Plex artwork they show

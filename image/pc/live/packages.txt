@@ -66,6 +66,12 @@ pulseaudio-utils
 v4l-utils
 libmpv2
 
+# Remote access on request (#235; docs/SCREEN-SUPPORT.md): the SSH server is
+# carried so a screen with no way out to a Debian mirror can still be looked
+# into, and it is switched off: build-in-container.sh disables it and refuses
+# to ship it enabled or with host keys. openssh is BSD-licensed.
+openssh-server
+
 # Firmware (Debian's non-free-firmware): graphics, Wi-Fi, Bluetooth, sound.
 firmware-linux-free
 firmware-linux-nonfree

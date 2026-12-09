@@ -162,3 +162,15 @@ describe('a wall\'s microphone, speaker and camera in the demo', () => {
     expect(view.connected).toBe(false);
   });
 });
+
+describe('look inside a screen in the demo (#235)', () => {
+  it('has the shape the admin\'s support section reads (backend panels/support.py)', async () => {
+    const { demoSupport } = await import('./server.js');
+    const view = demoSupport();
+    expect(Object.keys(view).sort()).toEqual(['connected', 'max_hours', 'report', 'ssh', 'supported']);
+    expect(view.ssh).toEqual({ state: 'off', until: null, user: 'homeframe-support' });
+    // No screen to ask in a browser.
+    expect(view.connected).toBe(false);
+    expect(view.report).toBeNull();
+  });
+});

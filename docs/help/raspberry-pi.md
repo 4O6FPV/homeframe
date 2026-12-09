@@ -45,6 +45,7 @@ A Pi from the Homeframe image looks for Homeframe the other way round: it listen
   - Paste the line from **Add a screen** again. It now sees the desktop, turns it off at boot (nothing is removed), says so, and restarts the Pi; then the code appears. `sudo hadash-restore-desktop` puts the desktop back.
   - If the installer stops and asks, add `--replace-desktop <user>` to make the Pi a Homeframe screen only, or `--desktop-user <user>` to keep the desktop.
   - Still no code? On the Pi, run `sudo hadash-doctor`. It prints what it finds, with your addresses, names and keys left out, and says what stands out. Paste it into an issue.
+- **You need to see what the Pi detected (USB devices, sound, touch, displays)**: Screens → the screen → Device → **Look inside this screen** has a device report, and remote access (SSH) you can turn on for a while. No keyboard on the Pi needed. [Look inside a screen](look-inside-a-screen.md)
 - **"No graphics driver"**: the card was flashed with a non-standard image. Write the card again with the Homeframe image.
 - **The screen goes black but stays lit**: some HDMI monitors keep their backlight on. A USB-C portable touch monitor, or the official touch display, turns fully off.
 - **The picture is sideways or upside down**: Screens → the screen → Rotation. No reinstall needed. [Turning a screen](screen-rotation.md)

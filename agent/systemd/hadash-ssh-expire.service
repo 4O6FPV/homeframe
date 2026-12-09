@@ -1,0 +1,11 @@
+[Unit]
+Description=Turn remote access (SSH) off at its deadline
+
+[Service]
+Type=oneshot
+# Root: it removes the support user's key or password, sudo's and sshd's
+# rules, and stops an SSH server Homeframe switched on (hadash-helper
+# `ssh-expire`). It reads only root's own state file.
+ExecStart=/usr/lib/hadash-agent/hadash-helper ssh-expire
+TimeoutStartSec=5min
+UMask=0022

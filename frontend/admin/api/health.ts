@@ -78,6 +78,8 @@ export interface ScreenHealth {
   software: HealthSoftware;
   vitals: HealthVitals;
   safe_mode: boolean;
+  /** Remote access (SSH) is on for this screen; absent otherwise. */
+  remote_access?: boolean;
   ha_connected?: boolean | null;
   last_error: HealthError | null;
   restarts: HealthRestarts | null;

@@ -57,6 +57,8 @@ import { ShowPhotoNow } from './ShowPhotoNow';
 
 /** A wall's microphone, speaker and camera (#232): fetched when its Device tab opens. */
 const ScreenSound = lazy(() => import('./ScreenSound'));
+/** Look inside a screen (#235): its device report and remote access, fetched the same way. */
+const ScreenSupport = lazy(() => import('./ScreenSupport'));
 
 /** The built-in board every Frame shows (backend models/frame.py FRAME_BOARD_ID). */
 const FRAME_BOARD = 'frame';
@@ -682,6 +684,9 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
       {panel.use === 'personal' ? null : <IgnoreTouch panel={panel} onChanged={onChanged} />}
       {!fully && !tablet && panel.use !== 'personal' ? (
         <Suspense fallback={null}><ScreenSound panel={panel} /></Suspense>
+      ) : null}
+      {(panel.kind ?? 'agent') === 'agent' && !tablet && panel.use !== 'personal' ? (
+        <Suspense fallback={null}><ScreenSupport panel={panel} /></Suspense>
       ) : null}
       {installing ? (
         fully || tablet

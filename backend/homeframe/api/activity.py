@@ -52,6 +52,13 @@ _SAID: dict[str, str] = {
     "panel.av.test.camera": "took one picture with the camera of the screen “{target}”",
     "panel.av.settings": "changed the microphone, speaker or camera of the screen “{target}”",
     "panel.av.setup": "set up sound on the screen “{target}”",
+    # Look inside a screen (panels/support.py): who asked for what, and when.
+    "panel.support.report": "asked the screen “{target}” for a device report",
+    "panel.support.ssh.on.key":
+        "turned on remote access (SSH) to the screen “{target}”, with a key",
+    "panel.support.ssh.on.password":
+        "turned on remote access (SSH) to the screen “{target}”, with a one-time password",
+    "panel.support.ssh.off": "turned off remote access (SSH) to the screen “{target}”",
     "eink.add": "added an e-ink display",
     "rule.save": "saved the rule “{target}”",
     "feature.switched": "switched {target} {state}",
@@ -98,6 +105,10 @@ _HAPPENED: dict[str, str] = {
     "screens.test_build_failed": "The screen “{target}” did not install the test build. {message}",
     "server.auto_update": "Homeframe started installing {version}, a security fix, by itself.",
     "device.crash": "The {kind} “{name}” crashed.",
+    "panel.support.ssh.ended":
+        "Remote access (SSH) to the screen “{target}” ended at its time limit.",
+    "panel.support.ssh.failed":
+        "Remote access (SSH) could not be turned on for the screen “{target}”.",
 }
 
 #: How a crash names the device's kind (system/crashes.py).

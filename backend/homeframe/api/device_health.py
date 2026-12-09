@@ -143,7 +143,7 @@ def _panel_item(
         updated_at=dh.last_update(events),
     )
     board_id = ((panel.get("board") or {}).get("board_id")) or panel.get("dashboard_id")
-    return dh.panel_entry(
+    item = dh.panel_entry(
         entry,
         panel,
         now=now,
@@ -152,6 +152,12 @@ def _panel_item(
         software=software,
         board_name=boards.get(board_id or ""),
     )
+    from homeframe.panels import support
+
+    if support.is_on(ctx, panel["id"]):
+        # Said only while it is on: remote access (SSH) to this screen.
+        item["remote_access"] = True
+    return item
 
 
 def items(request: Any, ctx: AppContext, now: datetime | None = None) -> list[dict[str, Any]]:
@@ -266,6 +272,10 @@ async def _live(ctx: AppContext, item: dict[str, Any]) -> dict[str, Any]:
     panel_id = item["id"]
     live["agent"] = ctx.directives.has_agent(panel_id)
     live["browser"] = ctx.directives.has_browser(panel_id)
+    # Remote access (SSH) is on for this screen (panels/support.py): said, never a fault.
+    from homeframe.panels import support
+
+    live["remote_access"] = support.health(ctx, panel_id)
     panel = ctx.panels.get(panel_id)
     if (
         panel is not None

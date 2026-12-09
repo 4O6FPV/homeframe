@@ -10,6 +10,23 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Look inside a screen: device report (#235):** a screen from the Homeframe
+  image has no sign-in, so its Device page now has **Get the device report**:
+  what the screen's computer has and detected (USB devices with the driver
+  each got, sound, cameras, touch and keyboards, displays, network, recent
+  system messages), in a box with Copy and Download. Keys, passwords, Wi-Fi
+  names and addresses are left out on the screen. Admins only, written to
+  Activity.
+- **Remote access (SSH) on request (#235):** off by default. An admin turns
+  it on for a screen with a public key or a one-time password shown once,
+  for 1 to 24 hours (or until turned off, with a key). The screen signs you
+  in as `homeframe-support`, shows the command and the time left, and turns
+  itself off at the deadline, after a restart too. The screen only obeys a
+  request signed by your server; the server never stores the password. A
+  screen that already had its own SSH server keeps it as it was. Screen
+  software 0.7.1; screens already installed get both with the update. The
+  mini PC image now carries the SSH server, switched off. Not yet tried on
+  real hardware: see docs/SCREEN-SUPPORT.md.
 - **Microphone, speaker and camera on a wall screen (#232):** a Pi or mini PC
   screen lists its sound devices and cameras on its Device page, picks a USB
   device before a built-in one unless you choose, and has three tests: a

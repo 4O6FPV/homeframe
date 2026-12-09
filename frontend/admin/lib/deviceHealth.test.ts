@@ -148,6 +148,7 @@ describe("Diagnose's checks", () => {
       wifi: ['wired', 'very_weak', 'weak', 'good'],
       temperature: ['hot_cpu', 'warm_cpu', 'hot_battery', 'warm_battery', 'fine'],
       restarts: ['week'],
+      remote_access: ['on', 'on_timed'],
     };
     for (const [id, list] of Object.entries(reasons)) {
       for (const reason of list) {

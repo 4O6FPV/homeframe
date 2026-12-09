@@ -97,6 +97,20 @@ it; each point names where.
   provenance and SBOM. How to check them: [docs/RELEASING.md](docs/RELEASING.md),
   "Verifying a release".
 
+**Looking inside a screen.**
+
+- A screen from a Homeframe image has no login and runs no SSH server. An
+  admin (and only an admin) can ask a screen for a device report, which the
+  screen redacts before it leaves, or turn on SSH for a dedicated user for a
+  set time, an hour unless chosen and a day at most.
+- The screen's root helper turns SSH on only for a request signed with the
+  server's update key, the key it checks updates against. The screen's own
+  key, the screen's software and anything on the network path cannot ask for
+  it. The server sends a public key or the hash of a one-time password, and
+  stores neither the password nor its hash. The time limit is kept and
+  enforced on the screen, through restarts
+  ([docs/SCREEN-SUPPORT.md](docs/SCREEN-SUPPORT.md)).
+
 **What is out of scope.**
 
 - Homeframe trusts your home network about as much as Home Assistant does.

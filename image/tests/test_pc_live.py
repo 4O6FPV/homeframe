@@ -381,6 +381,11 @@ def test_the_image_carries_firmware_and_lists_its_packages() -> None:
     # As the preseed: no root password, a locked user, the agent in image mode, no key.
     assert "usermod -p '!' root" in build and "usermod -p '!' homeframe" in build
     assert "install.sh --image --pair" in build and "update-key.pem" in build
+    # The SSH server is carried switched off, with no host keys (#235).
+    assert "openssh-server" in wanted
+    assert "systemctl disable ssh.service ssh.socket" in build
+    assert "the SSH server is switched on" in build and "an SSH host key is in the image" in build
+    assert build.index("systemctl disable ssh.service") < build.index("the SSH server is switched on")
     # Only a TEST build has the serial root shell.
     assert build.index('if [[ "$HF_TEST" == 1 ]]; then') < build.index("--autologin root")
 

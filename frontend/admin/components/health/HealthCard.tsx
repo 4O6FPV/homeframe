@@ -51,6 +51,7 @@ function facts(screen: ScreenHealth): Array<[string, string, ReactNode]> {
     ['uptime', t('admin.health.fact.uptime'), uptimeWords(vitals)],
     ['error', t('admin.health.fact.error'), errorWords(screen.last_error)],
     ['restarts', t('admin.health.fact.restarts'), restartsWords(screen.restarts)],
+    ['remote', t('admin.health.fact.remote'), screen.remote_access ? t('admin.health.remote.on') : null],
   ];
   return rows.filter((row): row is [string, string, ReactNode] => row[2] !== null && row[2] !== '');
 }
