@@ -735,6 +735,17 @@ export interface LookingPolicy {
 /** What a wall's camera watch last said (agent looking.py). */
 export type LookingState = 'off' | 'watching' | 'dark' | 'no_camera' | 'busy' | 'no_tools' | 'failed'
   | 'house_camera';
+/** How a wall camera's last still went (backend panels/looking_camera.py `_note`): why nobody was greeted. */
+export interface LastLook {
+  /** When, ISO 8601. */
+  at: string;
+  outcome: 'no_face' | 'unknown_face' | 'low_score' | 'not_household' | 'greeted' | 'seen' | 'unavailable';
+  /** How sure Frigate was, 0 to 1, and what this screen asks for. */
+  score: number | null;
+  needed: number | null;
+  /** Frigate's name for a face that is nobody's here; never a household member's. */
+  name: string | null;
+}
 // --- end Who's looking ---
 
 export interface PanelInfo {
@@ -835,6 +846,7 @@ export interface PanelInfo {
   /** A wall screen whose agent says it has a camera of its own. */
   has_camera?: boolean;
   looking_state?: LookingState | null;
+  last_look?: LastLook | null;
   // --- end Who's looking ---
   /** The tablet's security-camera stream, its URL masked. */
   camera_stream?: CameraStream;
@@ -917,6 +929,11 @@ export interface PanelInfo {
      * backlight. `null`: not probed.
      */
     power_ok?: boolean | null;
+    /**
+     * A write to this display's backlight timed out, so the agent leaves it
+     * alone and the screen rests on a black page (#189). `null`: not said.
+     */
+    backlight_unanswered?: boolean | null;
     /**
      * The glass check the Aug-15 postmortem asked for: the agent's paint-probe
      * verdict on whether the page's renderer answers. `false` is a frozen page

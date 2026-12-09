@@ -1,3 +1,6 @@
 {
-  "admin.alarms.snoozedUntil": "snoozed until {time}"
+  "admin.alarms.snoozedUntil": "snoozed until {time}",
+  "admin.alarms.wake.screen.label": "Screen",
+  "admin.alarms.wake.screen.check": "Brighten the alarm’s screens too",
+  "admin.alarms.wake.screen.hint": "Each screen the alarm rings on lights up and gets brighter over the minutes before the alarm, with a warm glow. Set the minutes above 0."
 }

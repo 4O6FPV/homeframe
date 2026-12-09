@@ -9,8 +9,11 @@ Pinned:
   a directive on a change;
 - a still is handed to Frigate's recognizer and to the same rule a Frigate
   camera's faces go through, and nothing of it is kept;
+- the still of a camera mounted upside down is turned first;
 - the reply tells the agent how long to wait; Frigate being away is a long wait;
-- the admin is told whether the screen has a camera, and what its watch says;
+- the admin is told whether the screen has a camera, what its watch says, and
+  how the last still went (why nobody was greeted), without a picture and
+  without a household member's name;
 - only a wall's own agent may send one.
 
 Frigate is a stub here: no picture in this file is of anybody.
@@ -59,12 +62,16 @@ class Recognizer:
     """Frigate's recognizer and the looking rule, both stubbed: what was asked."""
 
     def __init__(self, app, monkeypatch, found=("alex", 0.93), household=True) -> None:
+        # `found`: a (name, score), None for no face, a dict for Frigate's
+        # own three parts, an exception for a Frigate that cannot be asked.
         self.found, self.household = found, household
+        # How the rule says it went for a household member.
+        self.outcome = "greeted"
         self.pictures: list[bytes] = []
         self.handled: list[tuple[str, str, float]] = []
         ctx = app.state.ctx
-        monkeypatch.setattr(ctx.frigate, "recognize_face", self.recognize)
-        monkeypatch.setattr(ctx.looking, "handle_own", self.handle)
+        monkeypatch.setattr(ctx.frigate, "read_face", self.recognize)
+        monkeypatch.setattr(ctx.looking, "look_own", self.handle)
         # Two stills in one test are not "too soon".
         monkeypatch.setattr(looking_camera, "MIN_GAP_S", 0.0)
 
@@ -72,11 +79,15 @@ class Recognizer:
         self.pictures.append(image)
         if isinstance(self.found, Exception):
             raise self.found
-        return self.found
+        if isinstance(self.found, dict):
+            return self.found
+        if self.found is None:
+            return {"face": False, "name": None, "score": None}
+        return {"face": True, "name": self.found[0], "score": self.found[1]}
 
-    async def handle(self, panel, name, score) -> bool:
+    async def handle(self, panel, name, score) -> str:
         self.handled.append((panel.id, name, score))
-        return self.household
+        return self.outcome if self.household else "not_household"
 
 
 def test_off_by_default_and_a_still_is_not_looked_at(app, admin_client, monkeypatch) -> None:
@@ -136,6 +147,25 @@ def test_a_still_is_asked_of_frigate_and_goes_through_the_same_rule(
     assert len(stub.handled) == 2
 
 
+def test_a_camera_mounted_upside_down_is_looked_at_the_right_way_up(
+    app, admin_client, monkeypatch
+) -> None:
+    """#232: a face on its head is nobody. The still is turned before Frigate
+    is asked; the right way up it goes on as it came."""
+    from tests.integration.test_screen_av import _picture, _top_is_red
+
+    token = _wall(admin_client)
+    admin_client.patch("/api/panels/kitchen", json=ON)
+    stub = Recognizer(app, monkeypatch, found=None)
+    picture = _picture()
+    assert _still(admin_client, token, image=picture).json()["ok"] is True
+    assert stub.pictures == [picture]
+    assert admin_client.put("/api/panels/kitchen/camera", json={"upside_down": True}
+                            ).status_code == 200
+    assert _still(admin_client, token, image=picture).json()["ok"] is True
+    assert _top_is_red(stub.pictures[0]) and not _top_is_red(stub.pictures[1])
+
+
 def test_frigate_away_is_a_long_wait_and_stills_cannot_flood_it(
     app, admin_client, monkeypatch
 ) -> None:
@@ -175,6 +205,79 @@ def test_the_admin_is_told_about_the_camera_and_the_watch(admin_client: AdminCli
     # A state this server does not know is not kept, and never refuses the heartbeat.
     _report(admin_client, token, looking={"state": "dancing"})
     assert admin_client.get("/api/panels/kitchen").json()["looking_state"] == "watching"
+
+
+def test_the_admin_is_told_how_the_last_still_went(app, admin_client, monkeypatch) -> None:
+    token = _wall(admin_client)
+    admin_client.patch("/api/panels/kitchen", json=ON)
+    stub = Recognizer(app, monkeypatch, found=None)
+
+    def last():
+        return admin_client.get("/api/panels/kitchen").json()["last_look"]
+
+    assert last() is None
+    _still(admin_client, token)
+    first = last()
+    assert first["outcome"] == "no_face" and first["score"] is None and first["name"] is None
+    assert first["at"].endswith("+00:00")
+    # A face Frigate has no name for.
+    stub.found = {"face": True, "name": None, "score": 0.2}
+    _still(admin_client, token)
+    assert last()["outcome"] == "unknown_face"
+    # A household member, greeted and then only seen: the score, never the name.
+    stub.found = ("alex", 0.934)
+    _still(admin_client, token)
+    assert {k: last()[k] for k in ("outcome", "score", "name")} == {
+        "outcome": "greeted", "score": 0.93, "name": None}
+    stub.outcome = "seen"
+    _still(admin_client, token)
+    assert last()["outcome"] == "seen" and last()["name"] is None
+    # Under the screen's score: both numbers, no name.
+    stub.outcome = "low_score"
+    stub.found = ("alex", 0.61)
+    _still(admin_client, token)
+    assert {k: last()[k] for k in ("outcome", "score", "needed", "name")} == {
+        "outcome": "low_score", "score": 0.61, "needed": 0.85, "name": None}
+    # A name that is nobody's here: said, so the admin can put it on a person.
+    stub.household = False
+    stub.found = ("lodger", 0.9)
+    _still(admin_client, token)
+    assert last()["outcome"] == "not_household" and last()["name"] == "lodger"
+    # Frigate away.
+    stub.found = FrigateError("Frigate is not configured")
+    _still(admin_client, token)
+    assert last()["outcome"] == "unavailable"
+    # Nothing of any picture, and not in the screen's history.
+    assert JPEG.hex() not in json.dumps(last())
+    assert "last_look" not in json.dumps(app.state.ctx.events.recent("kitchen"))
+    listed = next(p for p in admin_client.get("/api/panels").json()["panels"]
+                  if p["id"] == "kitchen")
+    assert listed["last_look"]["outcome"] == "unavailable"
+
+
+@pytest.mark.parametrize(
+    ("status_code", "body", "expected"),
+    [
+        (200, {"success": True, "score": 0.93, "face_name": "alex"},
+         {"face": True, "name": "alex", "score": 0.93}),
+        (200, {"success": True, "score": 0.2, "face_name": "unknown"},
+         {"face": True, "name": None, "score": 0.2}),
+        (400, {"success": False, "message": "No face was detected."},
+         {"face": False, "name": None, "score": None}),
+        (400, {"success": False, "message": "No face was recognized."},
+         {"face": True, "name": None, "score": None}),
+        (200, {"success": True, "score": "high", "face_name": "alex"},
+         {"face": True, "name": None, "score": None}),
+    ],
+)
+async def test_frigates_answer_in_three_parts(monkeypatch, status_code, body, expected) -> None:
+    frigate = FrigateClient(None)  # type: ignore[arg-type]
+
+    async def request(*_args, **_kwargs):
+        return Answer(status_code, body)
+
+    monkeypatch.setattr(frigate, "_request", request)
+    assert await frigate.read_face(JPEG) == expected
 
 
 # --- Frigate's recognizer, as this server asks it -------------------------------------

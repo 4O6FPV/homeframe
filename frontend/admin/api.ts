@@ -198,6 +198,7 @@ export type {
   ScreensaverBody,
   Screensaver,
   PanelInfo,
+  LastLook,
   LookingPolicy,
   BrowserReport,
   PanelEvent,

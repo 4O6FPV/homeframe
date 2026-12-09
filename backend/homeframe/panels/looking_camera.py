@@ -12,17 +12,24 @@ and shares its camera with the admin's test and the browser, so it does less:
    (`POST /api/agent/looking/still`), at most one every few seconds and backing
    off while nobody is recognized.
 3. **Here** the still is handed to Frigate's own recognizer
-   (`FrigateClient.recognize_face`), the one that names faces on a tablet's
+   (`FrigateClient.read_face`), the one that names faces on a tablet's
    stream, with the same face library: no second enrollment. The name and
-   score go to `WhoIsLooking.handle_own`, which applies the screen's score,
+   score go to `WhoIsLooking.look_own`, which applies the screen's score,
    the household rule, the greeting and its cooldown, the viewer and the night
    rule unchanged.
 
-What is kept: nothing. The still is held in memory for the one request to
+What is kept: no picture. The still is held in memory for the one request to
 Frigate and dropped; it is not written to disk, not logged, not shown to an
 admin, and Frigate does not store an uploaded picture either. A recognized
 person leaves the same line in the screen's history as on a tablet (who, the
 score), and nobody else leaves any.
+
+**Why nobody was greeted** (`last_look`): how the last still went is kept in
+memory, for the admin's Who's looking and nothing else: when, and one of
+`no_face`, `unknown_face`, `low_score` (with the score and the score the
+screen asks for), `not_household` (with the name Frigate gave, so the admin
+can put it on a person), `greeted`, `seen`, `unavailable`. Never a household
+member's name (the history has that), never a picture, gone at a restart.
 
 The reply tells the agent how long to wait before its next still (`wait`,
 seconds): longer once somebody is recognized (they stay the viewer for ten
@@ -32,6 +39,7 @@ minutes), and long when Frigate cannot be asked at all.
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ValidationError
@@ -110,6 +118,8 @@ def public(ctx: AppContext, panel: Panel) -> dict[str, Any]:
         # whatever the agent last said.
         "looking_state": "house_camera" if tablet_camera.holds_camera(ctx, panel)
         else ctx.av.get(panel.id, {}).get("looking"),
+        # How the last still went (`_note`), or None: why nobody was greeted.
+        "last_look": ctx.av.get(panel.id, {}).get("last_look"),
     }
 
 
@@ -134,19 +144,45 @@ async def _look(ctx: AppContext, panel: Panel, image: bytes) -> tuple[Outcome, i
         # Switched off since the agent last heard (or the house camera's
         # stream has the camera now): it stops at its next report.
         return "off", WAIT_UNAVAILABLE_S
+    from homeframe.panels import tablet_camera
+
     kept = ctx.av.setdefault(panel.id, {})
     now = time.monotonic()
     if now - kept.get("looked_at", -MIN_GAP_S) < MIN_GAP_S:
         return "soon", WAIT_NOBODY_S
     kept["looked_at"] = now
     try:
-        found = await ctx.frigate.recognize_face(image)
+        # A camera mounted upside down: a face is not found on its head.
+        read = await ctx.frigate.read_face(tablet_camera.upright(panel, image))
     except FrigateError as exc:
         log.info("looking_own_unavailable", panel=panel.id, error=str(exc))
+        _note(kept, "unavailable")
         return "unavailable", WAIT_UNAVAILABLE_S
-    if found is None:
+    name, score = read.get("name"), read.get("score")
+    if name is None or score is None:
+        _note(kept, "unknown_face" if read.get("face") else "no_face")
         return "nobody", WAIT_NOBODY_S
-    name, score = found
-    if await ctx.looking.handle_own(panel, name, score):
+    outcome = await ctx.looking.look_own(panel, name, score)
+    if outcome in ("greeted", "seen"):
+        _note(kept, outcome, score=score)
         return "seen", WAIT_SEEN_S
+    if outcome == "low_score":
+        _note(kept, outcome, score=score, needed=looking_of(panel).min_score)
+    elif outcome == "not_household":
+        _note(kept, outcome, score=score, name=name)
     return "nobody", WAIT_NOBODY_S
+
+
+def _note(
+    kept: dict[str, Any], outcome: str, *, score: float | None = None,
+    needed: float | None = None, name: str | None = None,
+) -> None:
+    """Remember how the last still went, for the admin (`public`). In memory
+    only; the name only for a face that is nobody's here."""
+    kept["last_look"] = {
+        "at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "outcome": outcome,
+        "score": None if score is None else round(score, 2),
+        "needed": None if needed is None else round(needed, 2),
+        "name": None if name is None else name[:64],
+    }

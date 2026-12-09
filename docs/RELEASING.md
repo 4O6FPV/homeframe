@@ -103,8 +103,15 @@ smallest version that fixes the advisory, and say so when closing.
 
 ## Releases after the first push
 
-1. Set the version, without the `v`, in all four places — the release refuses
-   a tag they do not all match:
+A release is made on a branch, `release-X.Y.Z`, and `main` gets its commit
+only once the images exist. Home Assistant reads `addon/config.yaml` on `main`
+and offers the add-on update at once; the Supervisor then pulls
+`<image>:<version>`. A version set on `main` before the release workflow has
+pushed that image is an update that fails for everybody until it has.
+
+1. On a branch `release-X.Y.Z` cut from a green `main`, set the version,
+   without the `v`, in all four places — the release refuses a tag they do
+   not all match:
    - `backend/homeframe/__init__.py` (`__version__`) and `backend/pyproject.toml`
    - `custom_components/homeframe/manifest.json` (`version`: HACS offers the
      GitHub release by its tag, and Home Assistant reads the manifest)
@@ -117,9 +124,28 @@ smallest version that fixes the advisory, and say so when closing.
    admin marks it, and an install set to "Install security fixes" with the
    updater helper takes a PATCH release that has one by itself
    (backend/homeframe/system/server_update.py).
-3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+3. Push the branch (`git push origin release-X.Y.Z`) and wait for CI on it:
+   CI runs on every branch, and this commit is the one that gets the tag.
+4. Tag that commit and push the tag:
+   `git tag vX.Y.Z release-X.Y.Z && git push origin vX.Y.Z`. The release and
+   images workflows build from the tag. Nothing else is pushed to `main`
+   until step 5: it must still fast-forward.
+5. When both images exist, move `main` to the tagged commit and delete the
+   branch:
 
-`.github/workflows/release.yml` then:
+   ```bash
+   docker manifest inspect ghcr.io/<owner>/homeframe:X.Y.Z > /dev/null
+   docker manifest inspect ghcr.io/<owner>/homeframe-addon:X.Y.Z > /dev/null
+   git push origin vX.Y.Z^{commit}:refs/heads/main     # a fast-forward, or it is refused
+   git push origin --delete release-X.Y.Z
+   ```
+
+Two workflows run on `main` only, so they run at step 5, not at the tag: the
+docs site (`docs.yml`) and CodeQL (`codeql.yml`; its weekly run and pull
+requests to `main` cover the time between). HACS offers the integration from
+the GitHub release, by its tag, and does not wait for `main`.
+
+`.github/workflows/release.yml`, on the tag:
 
 - **preflight**: the versions, the changelog section, no placeholder left, and
   the add-on's `image:` naming the image this repository publishes;
@@ -399,17 +425,20 @@ release. The submission itself is in docs/HOME-ASSISTANT.md.
 ## Release checklist
 
 Copy this into the release's tracking issue and tick it off. A release is cut
-from `main` when CI on that commit is green.
+from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
+`main` itself does not move until the images exist (above).
 
 **Before the tag**
 
-- [ ] `main` is green in CI, including the private-words and secret-scan jobs.
+- [ ] `main` is green in CI, including the private-words and secret-scan jobs,
+      and `release-X.Y.Z` is cut from that commit. The changelog and version
+      commits below go to the branch, not to `main`.
 - [ ] `scripts/changelog.py assemble` has run (`scripts/changelog.py check
       --assembled` passes: no fragment is left in `changelog.d/`).
 - [ ] Everything under **Unreleased** in `CHANGELOG.md` is moved to a new
       `## [X.Y.Z]` section. Breaking changes come first, under **Breaking**,
       each with what to do ([VERSIONING.md](VERSIONING.md)).
-- [ ] The version is set in all four places (above).
+- [ ] The version is set in all four places (above), on `release-X.Y.Z`.
 - [ ] Docs match the release: new settings and features have a help article,
       changed admin wording is changed in `docs/` too, screenshots still match.
 - [ ] Anything still beta is labeled beta, in the admin and in
@@ -443,9 +472,12 @@ from `main` when CI on that commit is green.
       `TV_SIGNING_CERT_SHA256` set), and the published image-key fingerprint matches the
       key that will sign (a rotation follows "Rotating the image-signing key").
 
+- [ ] `release-X.Y.Z` is pushed and green in CI at the commit to be tagged.
+
 **Tag and watch**
 
-- [ ] `git tag vX.Y.Z && git push origin vX.Y.Z`.
+- [ ] `git tag vX.Y.Z release-X.Y.Z && git push origin vX.Y.Z`. Nothing is
+      pushed to `main` from here until it is moved (below).
 - [ ] The release workflow is green: preflight, signed apps, images, release.
 - [ ] The GitHub release has the notes, both APKs and `SHA256SUMS.txt`.
 - [ ] The images workflow attached every install image: the Raspberry Pi
@@ -459,6 +491,12 @@ from `main` when CI on that commit is green.
 
 **After the workflow**
 
+- [ ] `docker manifest inspect ghcr.io/<owner>/homeframe:X.Y.Z` and
+      `…/homeframe-addon:X.Y.Z` both answer. Only then:
+      `git push origin vX.Y.Z^{commit}:refs/heads/main` (a fast-forward), and
+      `git push origin --delete release-X.Y.Z`.
+- [ ] CI, CodeQL and the docs workflow are green on `main` at the tagged
+      commit.
 - [ ] `docker pull ghcr.io/<owner>/homeframe:X.Y.Z` and `…-addon:X.Y.Z` work
       while signed out of GitHub (the packages are public), on amd64 and arm64.
 - [ ] Home Assistant offers the add-on update (Settings → Apps → Homeframe;
@@ -470,6 +508,9 @@ from `main` when CI on that commit is green.
 
 **If it goes wrong**
 
+- A release workflow that fails before `main` has moved has reached nobody
+  through Home Assistant: leave `main` where it is, and make the PATCH release
+  on a new branch cut from the failed one, so `main` takes both when it moves.
 - A broken release is fixed forward with a PATCH release; a tag is never
   moved or reused. If the images are broken, re-point `:latest` at the last
   good version

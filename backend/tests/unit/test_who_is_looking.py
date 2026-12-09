@@ -367,6 +367,17 @@ async def test_a_stranger_or_a_low_score_at_the_own_camera_is_nobody(world, name
     assert world.bus.sent == [] and world.ctx.screens.forced == []
 
 
+async def test_the_own_camera_says_how_a_look_went(world) -> None:
+    panel = own(world)
+    assert await world.looking.look_own(panel, "alex", 0.95) == "greeted"
+    world.clock.t += 120
+    assert await world.looking.look_own(panel, "alex", 0.95) == "seen"
+    assert await world.looking.look_own(panel, "alex", 0.84) == "low_score"
+    assert await world.looking.look_own(panel, "visitor", 0.99) == "not_household"
+    assert len(world.bus.of("study", "greet")) == 1
+    assert await world.looking.look_own(own(world, enabled=False), "alex", 0.95) == "off"
+
+
 async def test_the_own_camera_is_ignored_while_its_setting_is_off(world) -> None:
     study = world.ctx.panels.get("study")
     assert await world.looking.handle_own(study, "alex", 0.95) is False

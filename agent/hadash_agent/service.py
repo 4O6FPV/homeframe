@@ -668,6 +668,10 @@ class ScreenAgent:
             # CEC listener) while the agent kept "sleeping" the panel — black
             # pixels over a lit backlight. The server deserves the truth.
             power_ok=self.backlight.power_ok,
+            # A write to this display's backlight timed out, now or before
+            # this start, so it is left alone (backlight.py `unanswered`,
+            # #189): the admin says so, and that the power wants cutting once.
+            backlight_unanswered=self.backlight.unanswered,
             # Whether the browser is answering on the DevTools port at all.
             #
             # Every CDP-backed feature — navigate, reload, and the on-screen

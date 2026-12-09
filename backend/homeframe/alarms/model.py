@@ -57,13 +57,17 @@ def _entities(value: list[str], domain: str) -> list[str]:
 
 
 class Wake(BaseModel):
-    """The optional wake routine: lights that rise before the alarm, covers that open at it."""
+    """The optional wake routine: lights (and the alarm's own screens) that rise
+    before the alarm, covers that open at it."""
 
     lights: list[str] = Field(default_factory=list, max_length=MAX_ENTITIES)
     brightness: int = Field(default=80, ge=1, le=100)
     #: 0 means no light ramp at all, whatever `lights` says.
     lead_minutes: int = Field(default=0, ge=0, le=60)
     covers: list[str] = Field(default_factory=list, max_length=MAX_ENTITIES)
+    #: The alarm's own screens are a wake light too (#85): lit and brightened
+    #: over the same `lead_minutes`, under a warm glow the page draws.
+    screen: bool = False
 
     @field_validator("lights")
     @classmethod
@@ -78,6 +82,10 @@ class Wake(BaseModel):
     @property
     def ramps(self) -> bool:
         return bool(self.lights) and self.lead_minutes > 0
+
+    @property
+    def screen_rises(self) -> bool:
+        return self.screen and self.lead_minutes > 0
 
 
 class AlarmAnswer(BaseModel):

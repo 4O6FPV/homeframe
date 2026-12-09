@@ -206,3 +206,39 @@ def test_blocked_touch_is_not_the_screens_way_to_be_woken(provisioned, app, monk
     assert heard == []
     _report(client, token, {"touch_ok": True, "touch_blocked": []})
     assert heard == [True]
+
+
+def test_a_backlight_that_did_not_answer_is_said_and_never_carried(provisioned) -> None:
+    """#189: the agent leaves such a backlight alone; the screen's record
+    keeps this report's word and the house status says what to do."""
+    from datetime import UTC, datetime, timedelta
+
+    from homeframe.core import screen_status as ss
+
+    client, token = provisioned
+
+    def panel() -> dict:
+        return client.get("/api/panels/hall").json()
+
+    _report(client, token, {"agent_version": "0.7.14", "backlight_unanswered": False})
+    assert panel()["health"]["backlight_unanswered"] is False
+    _report(client, token, {"agent_version": "0.7.14", "backlight_unanswered": True,
+                            "power_ok": False})
+    assert panel()["health"]["backlight_unanswered"] is True
+    now = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
+    seen = (now - timedelta(seconds=5)).isoformat()
+    record = {
+        "id": "hall", "name": "Hallway", "kind": "agent", "has_token": True,
+        "dashboard_id": "hallway", "board": {"board_id": "hallway"},
+        "last_seen": seen, "agent_last_seen": seen, "browser_last_seen": seen,
+        "screen_connected": True, "health": {"backlight_unanswered": True, "power_ok": False},
+    }
+    said = ss.panel_status(record, now)
+    assert (said.state, said.tone) == ("attention", "warn")
+    assert "backlight did not answer" in said.detail
+    assert "unplug the screen once" in said.detail
+    assert ss.panel_status(
+        {**record, "health": {"backlight_unanswered": False}}, now).state == "working"
+    # An older agent says nothing: not said, not the last word.
+    _report(client, token, {"screen_state": "on"})
+    assert panel()["health"]["backlight_unanswered"] is None

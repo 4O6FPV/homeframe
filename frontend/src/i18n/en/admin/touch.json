@@ -25,5 +25,8 @@
   "admin.touch.blocked.check": "To get touch back: reseat the display’s ribbon cable at both ends, or try the other Raspberry Pi OS release (the newer one or the one before it). Until then, use a mouse.",
   "admin.touch.blocked.check.pc": "To get touch back: unplug the touchscreen’s USB cable and plug it in again, or try another USB port or cable. Until then, use a mouse.",
   "admin.touch.blocked.asked": "Touch is also switched off on the screen’s computer itself, below the page, so nothing a broken touchscreen sends reaches the screen.",
-  "admin.touch.blocked.pending": "Touch is switched off on the screen’s computer itself the next time the screen starts."
+  "admin.touch.blocked.pending": "Touch is switched off on the screen’s computer itself the next time the screen starts.",
+  "admin.touch.backlight.title": "This screen’s backlight is left alone",
+  "admin.touch.backlight.why": "This screen’s backlight did not answer when Homeframe tried to dim it or switch it off. On a display like this, asking again can upset the touchscreen, so Homeframe leaves the backlight alone. The screen stays lit and rests on a black page instead of switching off.",
+  "admin.touch.backlight.unplug": "The screen needs one full power cycle after the first time this happened: unplug it from power, wait a few seconds, and plug it back in. A restart is not enough. If taps have done nothing or things have opened by themselves since then, that brings touch back."
 }

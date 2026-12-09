@@ -247,6 +247,10 @@ VOICE_SOURCES = (
 )
 
 
+#: In `voice_plan`'s `made_for`: no device's index, so the source is remade.
+_NOT_THIS_ONE = object()
+
+
 def source_cancels_echo(source: str | None) -> bool:
     """Whether a microphone (a source name) is a voice channel that has its
     own device's speaker canceled out of it."""
@@ -840,6 +844,9 @@ class AvManager:
         self._voice_repairs = 0
         self._voice_checked = 0.0
         self._voice_reset = False
+        # Whether this run of the agent has looked for a second copy of a
+        # voice source left by an earlier one (`_voice_sources`).
+        self._voice_deduped = False
         self._last_details: dict[str, dict] = {}
         self._on_microphone = on_microphone
         # Asks root to put a silent microphone right; True when it did.
@@ -925,6 +932,22 @@ class AvManager:
         """Carry out `voice_plan` and hand back the list as it is after."""
         self._voice_checked = time.monotonic()
         steps = voice_plan(audio["inputs"], details, self._voice_made)
+        if not steps and not self._voice_deduped:
+            # Once per run, when the source is there and nothing is to be
+            # done: an agent before 0.7.8 could leave two modules making one
+            # name, and the plan (which reads names) sees nothing wrong.
+            # Made again as one: every module of the name goes first.
+            try:
+                twice = {rule["source"] for rule in VOICE_SOURCES
+                         if len(self._voice_modules(rule["source"], env)) > 1}
+            except (OSError, subprocess.SubprocessError):
+                twice = set()
+            if twice:
+                log.info("av_voice_source_twice", sources=sorted(twice))
+                steps = [step for step in voice_plan(audio["inputs"], details,
+                                                     dict.fromkeys(twice, _NOT_THIS_ONE))
+                         if step["do"] == "reload" and step["source"] in twice]
+        self._voice_deduped = True
         if not steps:
             return audio
         made = False
@@ -996,19 +1019,26 @@ class AvManager:
             with self._lock:
                 self._testing = False
 
-    def _unload_voice(self, source: str, env: dict) -> None:
-        """Unload every remap module that makes `source`. From the short
-        listing (number, name, arguments, tab-separated): the JSON listing of
-        the sound server on Debian 13 carries no module number, so nothing
-        was ever unloaded there and a second source of one name stayed."""
+    def _voice_modules(self, source: str, env: dict) -> list[str]:
+        """The numbers of every remap module that makes `source`. From the
+        short listing (number, name, arguments, tab-separated): the JSON
+        listing of the sound server on Debian 13 carries no module number, so
+        nothing was ever unloaded there and a second source of one name stayed."""
         done = self._run(["pactl", "list", "short", "modules"], timeout=5.0, env=env)
         text = (done.stdout or b"").decode("utf-8", "replace") if done.returncode == 0 else ""
+        found = []
         for line in text.splitlines():
             index, _, rest = line.partition("\t")
             name, _, argument = rest.partition("\t")
             if name == "module-remap-source" and index.isdigit() \
                     and f"source_name={source}" in argument.split():
-                self._run(["pactl", "unload-module", index], timeout=5.0, env=env)
+                found.append(index)
+        return found
+
+    def _unload_voice(self, source: str, env: dict) -> None:
+        """Unload every remap module that makes `source`."""
+        for index in self._voice_modules(source, env):
+            self._run(["pactl", "unload-module", index], timeout=5.0, env=env)
 
     def _look(self) -> dict:
         env = self._env()

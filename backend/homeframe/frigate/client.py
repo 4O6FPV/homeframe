@@ -330,6 +330,26 @@ class FrigateClient:
         face library's read, the outcome is not Frigate's state: `last_error`
         is left alone.
         """
+        read = await self.read_face(image)
+        if read["name"] is None or read["score"] is None:
+            return None
+        return read["name"], read["score"]
+
+    async def read_face(self, image: bytes) -> dict[str, Any]:
+        """What Frigate's recognizer makes of one picture, in three parts, for
+        a caller that says why nobody was greeted (panels/looking_camera.py):
+
+        - `face`: whether it found a face at all;
+        - `name`: the face library's name for it, or None (no face, a face it
+          has no name for, an answer that makes no sense);
+        - `score`: how sure it is, 0 to 1, or None.
+
+        Frigate says "No face was detected." (no face) or "No face was
+        recognized." (a face, nobody's) with `success: false`, and a face
+        under its own unknown score as `face_name: "unknown"`.
+
+        Raises `FrigateError` when Frigate cannot be asked at all.
+        """
         response = await self._request(
             "POST", "/api/faces/recognize", track_error=False,
             files={"file": ("face.jpg", image, "image/jpeg")},
@@ -341,13 +361,14 @@ class FrigateClient:
         if response.status_code not in (200, 400) or not isinstance(data, dict):
             raise FrigateError(f"Frigate returned {response.status_code}")
         if not data.get("success"):
-            return None
+            said = str(data.get("message") or "").casefold()
+            return {"face": "recognized" in said, "name": None, "score": None}
         name, score = data.get("face_name"), data.get("score")
-        if not isinstance(name, str) or not name.strip() or name.strip().casefold() == "unknown":
-            return None
         if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
-            return None
-        return name.strip(), float(score)
+            return {"face": True, "name": None, "score": None}
+        if not isinstance(name, str) or not name.strip() or name.strip().casefold() == "unknown":
+            return {"face": True, "name": None, "score": float(score)}
+        return {"face": True, "name": name.strip(), "score": float(score)}
 
     async def camera(self, name: str) -> Camera | None:
         return next((c for c in await self.cameras() if c.name == name), None)

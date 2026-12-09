@@ -158,6 +158,12 @@ class PanelHealth(BaseModel):
     # Whether software can actually power the display, from the agent's own
     # verified attempts. `False` = "off" is black pixels over a lit backlight.
     power_ok: bool | None = None
+    # A write to this display's backlight timed out, now or before the
+    # agent's start, so the agent leaves the backlight alone and the screen
+    # rests on a black page (agent backlight.py `unanswered`, #189). On such
+    # a display the touchscreen can misbehave until the power is cut once.
+    # `None`: not said (an older agent). This report's word.
+    backlight_unanswered: bool | None = None
     # The glass check — the subject every field above misses. The desk sat on
     # its near-black night face all day with power_ok, cdp_ok and screen_state
     # all honestly green. page_painting is the agent's paint-probe verdict on

@@ -1,5 +1,5 @@
 {
- "total": 3541,
+ "total": 3540,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -197,7 +197,6 @@
   "src/runtime/renderer.js": 6,
   "src/runtime/reroute.js": 5,
   "src/runtime/screensaver.js": 1,
-  "src/runtime/voice-indicator.js": 1,
   "src/widgets/alerts.js": 4,
   "src/widgets/calendar.js": 9,
   "src/widgets/camera.js": 9,

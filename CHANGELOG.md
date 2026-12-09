@@ -10,6 +10,18 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A screen whose backlight does not answer says so (#189):** the screen's Device page and the house status now say when Homeframe leaves a display's backlight alone and rests the screen on a black page, and that the screen needs one full power cycle (unplug it) for touch to recover (screen software 0.7.14).
+- **An upside-down camera's stills are turned too (#232):** with "The camera is mounted upside down" set, the admin's "Take one picture" and the picture Who's looking takes from the screen's own camera are turned the right way up, not only the stream to your camera system.
+- **Why a wall screen's camera greeted nobody (#232):** Who's looking on a screen that uses its own camera now says how the last picture went (no face, a face with no name, a score under the one the screen asks for, a name that is on nobody in People), and keeps it up to date while the page is open. Somebody who walks up and then stands still is looked at twice more, so a first picture taken too early no longer means no hello (screen software 0.7.13).
+- **A wall screen's voice pill shows the words (#232):** on a Pi or mini PC screen that is a voice assistant, the pill now shows what was heard and the answer, as a tablet's does, in the screen's language, and an error stays up long enough to read. A microphone that an older screen software had set up twice is put right at the next start (screen software 0.7.13).
+- **Sunrise on the alarm's own screens (#85):** an alarm can brighten the
+  screens it rings on over the minutes before it rings, under a warm glow that
+  goes from deep red to warm white. Turn on "Brighten the alarm's screens too"
+  in the alarm's wake routine (or in the alarm defaults) and set the minutes
+  above 0. It is silent, a tap hides the glow, and the alarm rings the same
+  with or without it. A screen whose backlight cannot be set shows the glow
+  only.
+
 ## [0.3.2]
 
 A Raspberry Pi display whose backlight does not answer no longer has its

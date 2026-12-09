@@ -14,6 +14,10 @@
  * screen from starting at all), and so is all touch after three stops in a
  * row. Said here with what brings touch back. "Ignore touch" reaches the same
  * place: said once it has, and until then that it will at the next start.
+ *
+ * And a backlight that did not answer (#189): on some displays a write to the
+ * backlight times out and upsets the touchscreen until the power is cut. The
+ * agent leaves such a backlight alone; said here, with the one thing to do.
  */
 
 import { api, type PanelInfo } from '../../api';
@@ -47,6 +51,15 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
 
   return (
     <div className="hda-stack" data-touch="">
+      {panel.health?.backlight_unanswered ? (
+        <div className="grid gap-2xs" data-backlight-unanswered="">
+          <p className="m-0">
+            <StatusWord tone="warn">{t('admin.touch.backlight.title')}</StatusWord>
+          </p>
+          <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.backlight.why')}</p>
+          <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.backlight.unplug')}</p>
+        </div>
+      ) : null}
       {taken.length > 0 ? (
         <div className="grid gap-2xs" data-touch-blocked={taken.join(' ')}>
           <p className="m-0">

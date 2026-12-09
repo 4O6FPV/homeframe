@@ -485,7 +485,10 @@ def keep_still(ctx: AppContext, panel: Panel, request_id: str, image: bytes) -> 
     running = kept.get("test")
     if not running or running.get("id") != request_id or running.get("test") != "camera":
         return False
-    kept["still"] = (image, utcnow_iso())
+    from homeframe.panels import tablet_camera
+
+    # A camera mounted upside down: the admin sees it the right way up.
+    kept["still"] = (tablet_camera.upright(panel, image), utcnow_iso())
     return True
 
 

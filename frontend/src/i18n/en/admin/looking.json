@@ -8,5 +8,12 @@
   "admin.looking.state.busy": "This screen’s camera is in use by something else. It tries again in a moment.",
   "admin.looking.state.no_tools": "The screen’s camera tools are not installed. Use “Set up sound on this screen” on its Device page.",
   "admin.looking.state.failed": "This screen’s camera did not give a picture. “Take one picture” on its Device page says why.",
+  "admin.looking.last.no_face": "Last picture, {time}: no face in it. Face the screen, in good light.",
+  "admin.looking.last.unknown_face": "Last picture, {time}: a face Frigate has no name for.",
+  "admin.looking.last.low_score": "Last picture, {time}: Frigate was {score}% sure of the face. This screen asks for {needed}%.",
+  "admin.looking.last.not_household": "Last picture, {time}: Frigate said “{name}”, which is not the face name of anyone in the household.",
+  "admin.looking.last.greeted": "Last picture, {time}: recognized and greeted.",
+  "admin.looking.last.seen": "Last picture, {time}: recognized. No new greeting: one was shown a short while ago, or it is night.",
+  "admin.looking.last.unavailable": "Last picture, {time}: Frigate could not be asked. Check that Frigate is running and that its face recognition is on (Frigate 0.16 or later).",
   "admin.looking.state.house_camera": "This screen’s camera is streaming as a house camera, so Frigate recognizes faces from the stream. Name its Frigate camera as the face camera."
 }

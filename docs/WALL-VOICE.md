@@ -182,7 +182,7 @@ admin only where the agent reports a camera):
    640x480 Motion-JPEG still, from the tool's output straight into memory (no
    file), and posts it to `POST /api/agent/looking/still`.
 3. The server hands it to Frigate's `POST /api/faces/recognize` (Frigate 0.16
-   and later), gets a name and a score, and calls `WhoIsLooking.handle_own`.
+   and later), gets a name and a score, and calls `WhoIsLooking.look_own`.
    From there on it is the tablet's path: household members only, the screen's
    `min_score`, one greeting per `cooldown_minutes`, the viewer for ten
    minutes, nothing shown at night.
@@ -191,6 +191,19 @@ admin only where the agent reports a camera):
    and starting over after a quiet minute; 300 s when Frigate cannot be asked.
    The server takes at most one still per screen every 2 s whatever the agent
    does.
+
+5. Whoever walks up moves and then stands still to read: when the still for
+   a movement named nobody, the next two rounds send a still without waiting
+   for movement, 5 s apart and within 30 s of the movement. They do not
+   lengthen the wait for the next movement.
+
+**Why nobody was greeted.** The server keeps how the last still went, in
+memory only (`last_look` on the panel, for admins): when, and one of
+`no_face`, `unknown_face`, `low_score` (with the score and the score the
+screen asks for), `not_household` (with the name Frigate gave), `greeted`,
+`seen`, `unavailable`. Never a picture and never a household member's name.
+The admin's Who's looking shows it as a sentence and asks again every 5 s
+while the page is open.
 
 **Where recognition runs:** in Frigate, on the house's own server. Nothing is
 recognized on the screen or in Homeframe.
@@ -405,7 +418,11 @@ permissions profile the same way. A wall adds `av.voice_muted`.
 idle, listening, thinking, responding, muted or error. The agent maps it to the
 tablet's words and hands it to the page through the kiosk's DevTools socket, as
 a `homeframe-voice` event and `window.__hfVoice`, so the page shows the same
-edge light and pill. Mute is sent to the same socket. While the satellite is
+edge light and pill. Mute is sent to the same socket. What was heard and the
+answer (`stt_text`, `tts_text`) are only on version 1 of that API, so the
+agent holds a second, listening-only connection to `/v1` for those two
+messages and hands them to the page with the state. They go to the pill and
+nowhere else: not to the log, the report or the server. While the satellite is
 not idle the kiosk's own streams are turned down to 25%.
 
 **Home Assistant.** The satellite advertises `_esphomelib._tcp` on port 6053

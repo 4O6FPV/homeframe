@@ -19,6 +19,7 @@ import { setNotes } from '../core/notes.js';
 import { createMessageWake, onMessages, setMessages } from '../core/messages.js';
 import { resolve as resolveWidget } from '../widgets/registry.js';
 import { createAlarmRing } from './alarm-ring.js';
+import { wireAlarmSunrise } from './alarm-sunrise-boot.js';
 import { OverlayHost } from './overlays.js';
 import { showIdentify } from './identify.js';
 import { withBase } from '../core/base.js';
@@ -71,17 +72,16 @@ export function wireDirectives(rt) {
   // An alarm ringing on this panel (runtime/alarm-ring.js): over everything,
   // the saver included, and the glass woken for it — the saver off, and the
   // server told somebody is here so its idle rule does not darken it again.
-  const alarmRing = createAlarmRing({
-    panelId,
-    api,
-    notify,
-    wake: () => {
-      activity?.touch?.();
-      if (screensaver?.active) screensaver.exit({ via: 'alarm' });
-      connection.noteActivity?.();
-    },
-  });
+  const wakeForAlarm = () => {
+    activity?.touch?.();
+    if (screensaver?.active) screensaver.exit({ via: 'alarm' });
+    connection.noteActivity?.();
+  };
+  const alarmRing = createAlarmRing({ panelId, api, notify, wake: wakeForAlarm });
   onAlarms(alarmRing.update);
+  // The screen's own sunrise before an alarm (#85): fetched on demand, on a
+  // screen with an alarm that asks for it (runtime/alarm-sunrise-boot.js).
+  wireAlarmSunrise({ panelId, wake: wakeForAlarm, busy: () => activity?.inTask?.() === true });
   // The cold load, as the alerts' and the notes' are: what rings before the first push.
   api?.alarmsState?.().then((body) => setAlarms(body)).catch(() => {});
 

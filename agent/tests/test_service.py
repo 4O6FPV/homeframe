@@ -1661,6 +1661,18 @@ def test_the_report_carries_power_ok(tmp_path, sysfs) -> None:
     assert "power_ok" in server.reports[0]
 
 
+def test_the_report_says_a_backlight_that_did_not_answer(tmp_path, sysfs) -> None:
+    """#189: a backlight left alone because a write once timed out is said in
+    every report, so the admin can tell the person (and that the screen wants
+    its power cut once)."""
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.report()
+    assert server.reports[-1]["backlight_unanswered"] is False
+    agent.backlight = BacklightController(None, leave_lit=True)
+    agent.report()
+    assert server.reports[-1]["backlight_unanswered"] is True
+
+
 def test_the_served_recovery_decision_reaches_the_kiosk(tmp_path, sysfs) -> None:
     """#130: how to restart the browser is served, not read from a file on
     each machine. Absent from a reply = unchanged."""

@@ -43,4 +43,4 @@ From Frigate's config and face list. It is working when at least one Frigate fac
 ## Common problems
 
 - **No greeting**: the face's score is below the screen's threshold (0.85 by default), the name in Frigate does not match the person, or MQTT is not connected.
-- **No greeting from a screen's own camera**: the line under Who's looking says what the camera is doing (watching, too dark, in use, no camera). One picture is one try: stand facing the screen in good light. Frigate must be reachable from Homeframe.
+- **No greeting from a screen's own camera**: the line under Who's looking says what the camera is doing (watching, too dark, in use, no camera). A second line says how the last picture went (no face in it, a face Frigate has no name for, a score under the one this screen asks for, a name that is on nobody in People) and updates while the page is open, so you can stand at the screen and watch it. Stand facing the screen in good light. Frigate must be reachable from Homeframe.

@@ -12,17 +12,36 @@
  * (backend panels/looking_camera.py).
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { t } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 import { api } from '../api';
-import type { LookingPolicy, PanelInfo } from '../api';
+import type { LastLook, LookingPolicy, PanelInfo } from '../api';
 import { Button, Input, Status } from './ui/ad';
 import { useAction } from './action';
 
 const DEFAULTS: LookingPolicy = { enabled: false, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: false };
 /** What the screen's camera watch says that an admin can do something about. */
 const STATES = ['watching', 'dark', 'no_camera', 'busy', 'no_tools', 'failed', 'house_camera'];
+/** How a still can have gone (backend panels/looking_camera.py `_note`). */
+const OUTCOMES = ['no_face', 'unknown_face', 'low_score', 'not_household', 'greeted', 'seen', 'unavailable'];
+
+/** How often the last still is asked for again while its line is in view. */
+const LAST_LOOK_MS = 5000;
+
+/** The last still, in a sentence: when, and why somebody was or was not greeted. */
+function lastLookLine(last: LastLook | null | undefined): string | null {
+  if (!last || !OUTCOMES.includes(last.outcome)) return null;
+  const at = new Date(last.at);
+  if (Number.isNaN(at.getTime())) return null;
+  const percent = (value: number | null) => Math.round((value ?? 0) * 100);
+  return t(`admin.looking.last.${last.outcome}`, {
+    time: at.toLocaleTimeString(formatLocale(), { timeStyle: 'short' }),
+    score: percent(last.score),
+    needed: percent(last.needed),
+    name: last.name ?? '',
+  });
+}
 
 export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
   const start = { ...DEFAULTS, ...(panel.looking ?? {}) };
@@ -36,6 +55,22 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
   const offerOwn = Boolean(panel.has_camera) || Boolean(start.own_camera);
   const watching = start.enabled && start.own_camera && STATES.includes(panel.looking_state ?? '')
     ? panel.looking_state : null;
+  // Only while the screen's own camera is the one in use: an old look says nothing of today.
+  const looksItself = start.enabled && Boolean(start.own_camera);
+  // The page's panel is as old as the page: somebody stands at the screen to
+  // see why there is no hello, so the last still is asked for again while
+  // this is open. An answer that fails leaves the line as it was.
+  const [fresh, setFresh] = useState<LastLook | null | undefined>(undefined);
+  useEffect(() => {
+    if (!looksItself) return undefined;
+    let live = true;
+    const load = () => {
+      api.getPanel(panel.id).then((now) => { if (live) setFresh(now.last_look ?? null); }, () => undefined);
+    };
+    const timer = window.setInterval(load, LAST_LOOK_MS);
+    return () => { live = false; window.clearInterval(timer); };
+  }, [looksItself, panel.id]);
+  const lastLook = looksItself ? lastLookLine(fresh === undefined ? panel.last_look : fresh) : null;
   const { status, run } = useAction();
   const cameraOk = camera === '' || /^[A-Za-z0-9_-]{1,64}$/.test(camera);
   const scoreOk = Number(score) >= 0.5 && Number(score) <= 1;
@@ -95,6 +130,7 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
         <Status status={status} />
       </div>
       {watching && <p className="hda-field__hint m-0">{t(`admin.looking.state.${watching}`)}</p>}
+      {lastLook && <p className="hda-field__hint m-0" role="status">{lastLook}</p>}
     </section>
   );
 }

@@ -165,6 +165,10 @@
   "access.guest_music": "يمكن للضيوف إضافة أغانٍ إلى قائمة الانتظار",
   "voice.scope.kid": "الصوت: آمن للأطفال",
   "voice.scope.guest": "الصوت: ضيف",
+  "voice.listening": "أستمع…",
+  "voice.thinking": "أفكّر…",
+  "voice.speaking": "أتحدّث…",
+  "voice.error": "عذراً، لم ينجح ذلك",
   "music.guest.note": "ضيف · يمكنك إضافة أغانٍ",
   "music.guest.noMusic": "الموسيقى غير متاحة على هذه الشاشة",
   "music.guest.notPlaying": "لا تعمل الموسيقى الآن. يمكن لمضيفك تشغيلها.",
@@ -202,5 +206,8 @@
   "photo.library.show": "عرض",
   "photo.library.showing": "جارٍ عرضها على الشاشات…",
   "photo.failed.tooMany": "هذه صور كثيرة دفعة واحدة؛ انتظر بضع دقائق",
-  "photo.failed.other": "لم يتم الإرسال"
+  "photo.failed.other": "لم يتم الإرسال",
+  "alarm.sunrise.name": "ضوء الاستيقاظ",
+  "alarm.sunrise.next": "المنبه الساعة {time}",
+  "alarm.sunrise.hide": "اضغط للإخفاء"
 }

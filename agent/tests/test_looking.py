@@ -176,6 +176,58 @@ def test_movement_sends_one_still_and_backs_off_while_nobody_is_known() -> None:
     assert made.step() == 5
 
 
+def test_somebody_who_walked_up_and_stands_still_is_looked_at_twice_more() -> None:
+    camera = Camera()
+    # Walks up (movement), then stands reading the screen: nothing moves.
+    camera.frames = [raw(120), raw(120, patch=40)]
+    made, posted, clock = watch(camera)
+    on(made)
+    made.step()
+    clock.t += 3
+    assert made.step() == 5 and len(posted) == 1      # the still for the movement
+    clock.t += 5
+    assert made.step() == 5 and len(posted) == 2      # nothing moved: looked at again
+    clock.t += 5
+    assert made.step() == 5 and len(posted) == 3      # and once more
+    for _ in range(3):
+        clock.t += 5
+        assert made.step() == 3                       # then it is movement's turn again
+    assert len(posted) == 3 and camera.stills == 3
+    # The two looks did not lengthen the wait for the next movement: one
+    # doubling, for the first still.
+    camera.frames = [raw(120)]
+    clock.t += 3
+    assert made.step() == 10 and len(posted) == 4
+
+
+def test_a_second_look_that_knows_them_ends_the_looking_and_an_old_movement_gets_none() -> None:
+    camera = Camera()
+    camera.frames = [raw(120), raw(120, patch=40)]
+    made, posted, clock = watch(camera, reply=[{"ok": True, "seen": False, "wait": 5},
+                                               {"ok": True, "seen": True, "wait": 120}])
+    on(made)
+    made.step()
+    clock.t += 3
+    assert made.step() == 5
+    clock.t += 5
+    assert made.step() == 120 and len(posted) == 2    # recognized at the second look
+    clock.t += 120
+    assert made.step() == 3 and len(posted) == 2      # no third: they were greeted
+    # A movement long ago (the camera was busy since) earns no look without movement.
+    camera2 = Camera()
+    camera2.frames = [raw(120), raw(120, patch=40)]
+    made2, posted2, clock2 = watch(camera2)
+    on(made2)
+    made2.step()
+    clock2.t += 3
+    made2.step()
+    clock2.t += looking.FOLLOW_WITHIN + 1
+    assert made2.step() == 3 and len(posted2) == 1
+    # Switched off and on again: nothing is carried over.
+    made2.apply_settings({"own_camera": False})
+    assert made2._follow_ups == 0
+
+
 def test_a_recognized_person_is_left_alone_as_long_as_the_server_says() -> None:
     camera = Camera()
     camera.frames = [raw(120), raw(120, patch=40)]

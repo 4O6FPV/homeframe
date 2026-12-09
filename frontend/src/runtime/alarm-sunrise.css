@@ -1,0 +1,26 @@
+/* The screen's own sunrise before an alarm (#85, runtime/alarm-sunrise.js).
+   Its own stylesheet, fetched with the glow and never at start: not in
+   runtime.css, so the screens' start-up budget does not carry it (NFR-2).
+   The two colors are set by the code, a step at a time (sunriseLight): a
+   light, not a theme's surface, so it wears no theme's tokens. Over the board,
+   its sheets and the saver (z 9000); under the ring (z 20000). */
+.hd-sunrise {
+  position: fixed; inset: 0; z-index: 19000;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: min(3vh, 2em); padding: 4vh 5vw;
+  background: radial-gradient(circle at 50% 115%, var(--hd-sunrise-core, #1d0802) 0%, var(--hd-sunrise-edge, #090201) 75%);
+  color: #ffe6d0;
+  font-family: var(--hd-font-family); font-weight: 300; font-variant-numeric: tabular-nums;
+  touch-action: none; user-select: none; cursor: pointer;
+}
+/* Past the middle of the rise the sky is light: the type turns dark on it. */
+.hd-sunrise.is-bright { color: #3b1d06; }
+.hd-sunrise__time { font-size: min(24vh, 16vw); font-weight: 200; line-height: .9; letter-spacing: -.03em; }
+.hd-sunrise__time small { font-size: .25em; margin-inline-start: .2em; opacity: .75; }
+.hd-sunrise__next { font-size: min(5vh, 3.4vw); opacity: .85; }
+.hd-sunrise__hide {
+  min-height: var(--hd-touch-min, 48px); padding: 0 1.4em; margin-top: 2vh;
+  border-radius: 999px; border: 1px solid currentColor; background: transparent;
+  font: inherit; font-size: min(3.2vh, 2.4vw); color: inherit; opacity: .7; cursor: pointer;
+}
+.hd-sunrise__hide:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; opacity: 1; }

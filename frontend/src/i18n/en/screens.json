@@ -8,6 +8,10 @@
   "access.guest_music": "Guests can add songs to the queue",
   "voice.scope.kid": "Voice: kid-safe",
   "voice.scope.guest": "Voice: guest",
+  "voice.listening": "Listening…",
+  "voice.thinking": "Thinking…",
+  "voice.speaking": "Speaking…",
+  "voice.error": "Sorry, that didn't work",
   "window.note.thingSlow": "{what} did not respond: try again",
   "window.note.thingFailed": "{what} did not change: try again",
   "window.note.houseSlow": "The house did not answer: try again",
@@ -202,5 +206,8 @@
   "photo.library.show": "Show",
   "photo.library.showing": "Putting it on the screens…",
   "photo.failed.tooMany": "That is a lot of photos at once; wait a few minutes",
-  "photo.failed.other": "That did not go through"
+  "photo.failed.other": "That did not go through",
+  "alarm.sunrise.name": "Wake light",
+  "alarm.sunrise.next": "Alarm at {time}",
+  "alarm.sunrise.hide": "Tap to hide"
 }

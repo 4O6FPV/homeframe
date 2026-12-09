@@ -449,3 +449,58 @@ def test_a_tablet_has_no_wall_levels(admin_client: AdminClient) -> None:
     assert admin_client.put("/api/panels/hall/av/levels", json={"speaker_volume": 10}
                             ).status_code == 422
     assert admin_client.get("/api/panels/nobody/av/levels").status_code == 404
+
+
+def _picture() -> bytes:
+    """A real JPEG, red over blue: which way up it is can be read back."""
+    import io
+
+    from PIL import Image
+
+    image = Image.new("RGB", (64, 48), (220, 20, 20))
+    image.paste((20, 20, 220), (0, 24, 64, 48))
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=95)
+    return out.getvalue()
+
+
+def _top_is_red(jpeg: bytes) -> bool:
+    import io
+
+    from PIL import Image
+
+    with Image.open(io.BytesIO(jpeg)) as image:
+        red, _green, blue = image.convert("RGB").getpixel((32, 6))
+    return red > blue
+
+
+def test_the_still_of_a_camera_mounted_upside_down_is_turned(
+    app, admin_client: AdminClient
+) -> None:
+    """#232: the stream is turned by the agent's encoder; the test's one still
+    comes straight from the camera, so the server turns its pixels."""
+    token = _wall(admin_client)
+    sent = _attach(app)
+    picture = _picture()
+
+    def taken(sent_picture: bytes) -> bytes:
+        asked = admin_client.post("/api/panels/kitchen/av/test", json={"test": "camera"})
+        assert asked.status_code < 300, asked.text
+        request_id = sent[-1]["id"]
+        assert _agent_post(admin_client, token, f"/api/agent/av/still?id={request_id}",
+                           headers={"Content-Type": "image/jpeg"}, content=sent_picture
+                           ).status_code == 200
+        _agent_post(admin_client, token, "/api/agent/av/result", json={
+            "id": request_id, "test": "camera", "ok": True, "result": "ok",
+            "device": "Acme Webcam"})
+        return admin_client.get("/api/panels/kitchen/av/still").content
+
+    # The right way up: the picture as the camera sent it, byte for byte.
+    assert taken(picture) == picture
+    assert admin_client.put("/api/panels/kitchen/camera", json={"upside_down": True}
+                            ).status_code == 200
+    turned = taken(picture)
+    assert turned.startswith(b"\xff\xd8") and turned != picture
+    assert _top_is_red(picture) and not _top_is_red(turned)
+    # A picture nobody can read is kept as it came, not lost.
+    assert taken(JPEG) == JPEG

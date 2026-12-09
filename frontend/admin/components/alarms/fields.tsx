@@ -6,9 +6,10 @@
  * with. Each is a controlled control; the forms keep the draft.
  */
 
+import { t } from '../../../src/core/i18n.js';
 import type { AlarmWake, SoundInfo } from '../../api/alarms';
 import { EntityPicker } from '../EntityPicker';
-import { ChipButton, Field, FIELD_FLOW, FieldGroup, Input, Select } from '../ui/ad';
+import { Check, ChipButton, Field, FIELD_FLOW, FieldGroup, Input, Select } from '../ui/ad';
 import { PreviewButton } from './preview';
 
 /** A whole number within bounds, from whatever was typed. */
@@ -171,6 +172,10 @@ export function WakeFields({ value, onChange }: { value: AlarmWake; onChange: (p
             onChange={(e) => onChange({ lead_minutes: bounded(e.target.value, 0, 60) })} />
         </Field>
       </div>
+      <Field as="div" label={t('admin.alarms.wake.screen.label')} hint={t('admin.alarms.wake.screen.hint')}>
+        <Check label={t('admin.alarms.wake.screen.check')} checked={Boolean(value.screen)}
+          onChange={(event) => onChange({ screen: event.target.checked })} />
+      </Field>
       <EntityList label="Blinds" hint="Opened at alarm time." domain="cover"
         value={value.covers} onChange={(covers) => onChange({ covers })} />
     </FieldGroup>

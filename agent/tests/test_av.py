@@ -874,3 +874,50 @@ def test_a_stale_voice_source_module_is_removed_before_a_new_one_is_made(tmp_pat
     m.poll()
     assert tools.ran("pactl", "unload-module") == [["pactl", "unload-module", "7"]]
     assert len(tools.ran("pactl", "load-module")) == 1
+
+
+def test_two_modules_of_one_voice_source_left_by_an_older_agent_become_one(tmp_path: Path) -> None:
+    """An agent before 0.7.8 could not unload on Debian 13 and left a second
+    module making the same name. The source is listed, so the plan has
+    nothing to do: the agent looks at the modules once, and makes it again
+    as one."""
+    tools = Tools(sources=[ARRAY, {"name": VOICE, "index": 41, "description": "Remapped source",
+                                   "channel_map": "mono", "properties": {}}])
+    tools.modules = [
+        {"index": 7, "name": "module-remap-source",
+         "argument": f"master=gone source_name={VOICE}"},
+        {"index": 9, "name": "module-remap-source",
+         "argument": f"master={ARRAY['name']} source_name={VOICE}"},
+        {"index": 3, "name": "module-remap-source", "argument": "source_name=somebody_elses"},
+    ]
+    restarted: list[int] = []
+    sig = ["one"]
+    m = manager(tmp_path, tools, sign=lambda: sig[0], on_microphone=lambda: restarted.append(1))
+    m.poll()
+    assert tools.ran("pactl", "unload-module") == [["pactl", "unload-module", "7"],
+                                                   ["pactl", "unload-module", "9"]]
+    assert len(tools.ran("pactl", "load-module")) == 1 and restarted == [1]
+    assert [module["index"] for module in tools.modules if VOICE in module["argument"]] != [7, 9]
+    assert len([module for module in tools.modules if VOICE in module["argument"]]) == 1
+    assert m.snapshot["picked"]["microphone"] == VOICE
+    # Looked at once in a run of the agent, not at every look.
+    asked = len(tools.ran("pactl", "list", "short", "modules"))
+    sig[0] = "two"
+    m.poll()
+    assert len(tools.ran("pactl", "list", "short", "modules")) == asked
+    assert len(tools.ran("pactl", "load-module")) == 1
+
+
+def test_one_module_of_a_voice_source_that_lived_on_is_left_alone(tmp_path: Path) -> None:
+    """The agent restarted and the source is as it should be: looked at, not
+    remade, the satellite not restarted."""
+    tools = Tools(sources=[ARRAY, {"name": VOICE, "index": 41, "description": "Remapped source",
+                                   "channel_map": "mono", "properties": {}}])
+    tools.modules = [{"index": 9, "name": "module-remap-source",
+                      "argument": f"master={ARRAY['name']} source_name={VOICE}"}]
+    restarted: list[int] = []
+    m = manager(tmp_path, tools, on_microphone=lambda: restarted.append(1))
+    m.poll()
+    assert len(tools.ran("pactl", "list", "short", "modules")) == 1
+    assert tools.ran("pactl", "unload-module") == [] and tools.ran("pactl", "load-module") == []
+    assert restarted == []

@@ -12,7 +12,8 @@ name: CI
 
 on:
   push:
-    # Branches only: a release tag points at a commit main already ran in full.
+    # Branches only: a release tag points at a commit its release branch
+    # (release-X.Y.Z, docs/RELEASING.md) already ran in full.
     branches: ["**"]
   pull_request:
   workflow_dispatch:

@@ -174,17 +174,27 @@ class WhoIsLooking:
         named by Frigate from one still: the same person rule, score, greeting
         and viewer as a face on a Frigate camera. True when it is a household
         member at or above the screen's score (greeted now or not)."""
+        return await self.look_own(panel, name, score) in ("greeted", "seen")
+
+    async def look_own(self, panel: Panel, name: str, score: float) -> str:
+        """`handle_own`, saying how it went: `off` (the screen's own camera
+        is not in use), `low_score` (under the screen's score),
+        `not_household` (a name that is no household member's face),
+        `greeted` (the hello card went out), or `seen` (a household member,
+        not greeted: greeted a short while ago, or it is night)."""
         policy = looking_of(panel)
-        if not policy.uses_own_camera or score < policy.min_score:
-            return False
+        if not policy.uses_own_camera:
+            return "off"
+        if score < policy.min_score:
+            return "low_score"
         match = self.person_for(name)
         if match is None:
             log.debug("looking_unknown_face", camera=OWN_CAMERA)
-            return False
+            return "not_household"
         entity_id, record, display = match
         sighting = FaceSighting(OWN_CAMERA, name, score, None, "own_camera")
-        await self._seen(panel, policy, sighting, entity_id, record, display)
-        return True
+        greeted = await self._seen(panel, policy, sighting, entity_id, record, display)
+        return "greeted" if greeted else "seen"
 
     async def _seen(
         self,

@@ -245,6 +245,66 @@ class HouseEffects:
                 # media stream to full for the page's ring (the app's MediaVolume).
                 directives.send(panel_id, {"type": "agent_config"})
 
+    def rise_screens(self, panels: list[str]) -> list[str]:
+        """The screen's own sunrise begins (wake.py ScreenRises): light the
+        screens, and say which ones took it.
+
+        A screen that is awake by day is in somebody's hands (an afternoon
+        nap's alarm on the kitchen tablet): dropping it to 1 % would be the
+        reading lamp again (wake.py), so it is left out of the rise.
+
+        Through the scheduler, then power, as `wake_screens` does and for its
+        reasons, but with no level: the rise sets that next (`screens_to`), from
+        1 %, and no `agent_config`, since nothing rings yet.
+        """
+        screens = getattr(self._ctx, "screens", None)
+        directives = getattr(self._ctx, "directives", None)
+        took: list[str] = []
+        for panel_id in panels:
+            if self._in_use_by_day(panel_id):
+                log.info("alarm_screen_rise_left", panel=panel_id, reason="awake by day")
+                continue
+            took.append(panel_id)
+            if screens is not None and hasattr(screens, "force"):
+                try:
+                    screens.force(panel_id, "awake", source="alarm")
+                except Exception:  # noqa: BLE001 - the power-on below still goes
+                    log.exception("alarm_screen_rise_failed", panel=panel_id)
+            if directives is not None:
+                directives.screen_power(panel_id, True)
+        return took
+
+    def _in_use_by_day(self, panel_id: str) -> bool:
+        screens = getattr(self._ctx, "screens", None)
+        panels = getattr(self._ctx, "panels", None)
+        if not (hasattr(screens, "applied") and hasattr(screens, "is_night")) or panels is None:
+            return False
+        try:
+            panel = panels.get(panel_id)
+            return (panel is not None and screens.applied(panel_id) == "awake"
+                    and not screens.is_night(panel))
+        except Exception:  # noqa: BLE001 - not knowing is not "in use"
+            log.exception("alarm_screen_rise_check_failed", panel=panel_id)
+            return False
+
+    def screens_to(self, panels: list[str], percent: int) -> None:
+        """One step of the screens' rise: this brightness, on each."""
+        directives = getattr(self._ctx, "directives", None)
+        for panel_id in panels if directives is not None else []:
+            directives.brightness(panel_id, percent)
+
+    def rise_over(self, panels: list[str]) -> None:
+        """A rise that ended before its alarm (skipped, switched off): the
+        scheduler says the screen's state again, its level for the hour with it,
+        and its idle rule takes the screen back from there."""
+        screens = getattr(self._ctx, "screens", None)
+        for panel_id in panels:
+            if screens is not None and hasattr(screens, "resend"):
+                try:
+                    screens.resend(panel_id)
+                except Exception:  # noqa: BLE001 - the next change of face puts it right
+                    log.exception("alarm_screen_rise_over_failed", panel=panel_id)
+
     def ring_over(self, panels: list[str]) -> None:
         """Snoozed, dismissed or timed out: the tablets give their stream back now,
         not at their next heartbeat."""

@@ -22,11 +22,16 @@ vi.mock('../EntityPicker', () => ({
   ),
 }));
 
+import { registerCatalog } from '../../../src/core/i18n.js';
+import adminWords from '../../../src/i18n/en/admin';
 import type { AlarmDefaults as Defaults, SoundInfo } from '../../api/alarms';
 import { choose } from '../menu.testutil';
 import { AlarmDefaults } from './AlarmDefaults';
 import { AlarmSounds } from './AlarmSounds';
 import { lengthWords, riseWords } from './fields';
+
+// The admin's words, as the Shell registers them in the app.
+registerCatalog('en', adminWords);
 
 const sound = (id: string, name: string, extra: Partial<SoundInfo> = {}): SoundInfo => ({
   id, name, description: '', kind: 'alarm', source: 'builtin', seconds: 32, credit: null, url: `/api/alarms/sounds/${id}/file`, ...extra,
@@ -124,6 +129,15 @@ describe('AlarmDefaults', () => {
       speakers: ['media_player.bedroom'], person_by_panel: { kitchen: 'person_sam' },
     });
     expect(await screen.findByText(/^Saved\. New alarms set on a screen start from these/)).toBeTruthy();
+  });
+
+  it('makes the alarm’s own screens a wake light', async () => {
+    const onSave = renderDefaults();
+    fireEvent.click(screen.getByLabelText('Brighten the alarm’s screens too'));
+    fireEvent.change(screen.getByLabelText(/^Start the lights/), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save defaults' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0]![0].wake).toEqual({ ...wake, lead_minutes: 20, screen: true });
   });
 
   it('says what the server refused and keeps the changes', async () => {

@@ -215,6 +215,79 @@ def test_the_socket_is_followed_and_mute_is_sent_on_connect(tmp_path: Path) -> N
     assert world.service.satellite == "thinking"
 
 
+def details(world: World) -> list[dict]:
+    return [json.loads(script.split("const d=", 1)[1].split(";window", 1)[0])
+            for script in world.scripts]
+
+
+def test_what_was_heard_and_the_answer_go_to_the_page_with_their_state(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    state = lambda name: world.service.heard(json.dumps({"event": "state", "data": {"state": name}}))
+    words = lambda event, text: world.service.heard_words(
+        json.dumps({"event": event, "data": {"text": text}}))
+    state("listening")
+    words("stt_text", "  what time\n is it ")      # before the state it belongs to: kept
+    state("thinking")
+    words("tts_text", "It is 7:30.")               # the answer waits for the reply to start
+    state("tts")
+    assert details(world) == [
+        {"state": "listening", "source": "wall"},
+        {"state": "thinking", "source": "wall", "text": "what time is it"},
+        {"state": "replying", "source": "wall", "text": "It is 7:30."},
+    ]
+    # A follow-up question: the next run does not wear this one's words.
+    state("listening")
+    state("thinking")
+    assert details(world)[-1] == {"state": "thinking", "source": "wall"}
+    # Words that come after their state: the state is said again with them.
+    words("stt_text", "and tomorrow")
+    assert details(world)[-1] == {"state": "thinking", "source": "wall", "text": "and tomorrow"}
+    state("tts")
+    words("tts_text", "x" * 1000)
+    assert details(world)[-1]["text"] == "x" * voice.MAX_WORDS
+    state("idle")
+    # An announcement after it says no words of the run before.
+    state("announce")
+    assert details(world)[-1] == {"state": "replying", "source": "wall"}
+    assert world.ducked == [True, False, True]
+
+
+def test_words_that_are_not_words_change_nothing_and_any_script_is_a_literal(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.heard(json.dumps({"event": "state", "data": {"state": "thinking"}}))
+    for noise in ("not json", json.dumps(["stt_text"]), json.dumps({"event": "stt_text"}),
+                  json.dumps({"event": "stt_text", "data": {"text": 7}}),
+                  json.dumps({"event": "stt_text", "data": {"text": "   "}}),
+                  json.dumps({"event": "snapshot", "data": {"last_stt_text": "old words"}}),
+                  json.dumps({"event": "idle"})):
+        world.service.heard_words(noise)
+    assert len(world.scripts) == 1 and world.service.satellite == "thinking"
+    said = 'أطفئ الأنوار "now"</script>\u2028'
+    world.service.heard_words(json.dumps({"event": "stt_text", "data": {"text": said}}))
+    script = world.scripts[-1]
+    assert script.isascii() and details(world)[-1]["text"] == 'أطفئ الأنوار "now"</script>'
+
+
+def test_the_words_are_read_from_the_satellites_first_address(tmp_path: Path) -> None:
+    world = World(tmp_path)
+    world.service.heard(json.dumps({"event": "state", "data": {"state": "thinking"}}))
+    socket = Socket([json.dumps({"event": "snapshot", "data": {"muted": False}}),
+                     json.dumps({"event": "stt_text", "data": {"text": "lights on"}})])
+    opened: list[str] = []
+
+    def connect(url):
+        opened.append(url)
+        return socket
+
+    socket.on_empty = world.service._stop.set
+    world.service._connect = connect
+    world.service._follow_words()
+    assert opened == ["ws://127.0.0.1:6055/v1"]
+    assert socket.sent == [] and socket.closed            # it only listens there
+    assert details(world)[-1] == {"state": "thinking", "source": "wall", "text": "lights on"}
+    assert world.service.service != "running"             # the state's connection says that
+
+
 def test_the_report_is_sent_on_a_change_only(tmp_path: Path) -> None:
     world = World(tmp_path, installed=False)
     # Never on and not installed: a wall with no satellite says nothing.

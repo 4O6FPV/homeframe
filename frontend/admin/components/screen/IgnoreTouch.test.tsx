@@ -57,6 +57,23 @@ describe('IgnoreTouch', () => {
     expect(said).toContain('a touch panel');
   });
 
+  it('says a backlight that did not answer is left alone, and to unplug the screen once', () => {
+    const quiet = render(<IgnoreTouch panel={hall({ health: { backlight_unanswered: false } })} onChanged={() => undefined} />);
+    expect(quiet.container.querySelector('[data-backlight-unanswered]')).toBeNull();
+    quiet.unmount();
+    const { container } = render(
+      <IgnoreTouch panel={hall({ health: { backlight_unanswered: true } })} onChanged={() => undefined} />,
+    );
+    const said = container.querySelector('[data-backlight-unanswered]')!.textContent ?? '';
+    expect(said).toContain('This screen\u2019s backlight is left alone');
+    expect(said).toContain('did not answer');
+    expect(said).toContain('rests on a black page');
+    expect(said).toContain('one full power cycle');
+    expect(said).toContain('unplug it from power');
+    // The switch is still there: this is said above it, not in its place.
+    expect(screen.getByRole('switch', { name: 'Ignore touch on this screen' })).toBeTruthy();
+  });
+
   it('gives a mini PC its own cause and what to check, not a Pi\u2019s', () => {
     const { container } = render(
       <IgnoreTouch

@@ -20,11 +20,18 @@ reading lamp to 1 % would be the opposite of waking them gently.
 All lights still under the ramp share one call per step, so a bedroom with
 four bulbs costs two service calls a minute, well inside the per-caller rate
 limit (ha/service.py).
+
+The alarm's own screens can rise the same way (`ScreenRises`, #85): a bedside
+tablet with no smart bulb near it is the wake light. The screen is lit at 1 %
+when the lead time begins and brought to full by the alarm time, in the same
+thirty-second steps; the page draws a warm glow over the board for as long
+(frontend runtime/alarm-sunrise.js), since a dark face at full backlight lights
+nothing.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -154,3 +161,83 @@ class WakeRamps:
                 why = "changed"
             ramp.released.add(light)
             log.info("wake_light_released", alarm_id=ramp.alarm_id, light=light, reason=why)
+
+
+#: (panel ids) -> the ones that took it (None: all): light the screens.
+#: (panel ids, brightness) -> None: set their level. (panel ids) -> None: the
+#: rise is off, give them back.
+ScreenBegin = Callable[[list[str]], list[str] | None]
+ScreenLevel = Callable[[list[str], int], None]
+ScreenOver = Callable[[list[str]], None]
+#: What the screens end at: the ring itself puts them at full (effects.wake_screens).
+SCREEN_FULL = 100
+
+
+@dataclass
+class ScreenRise:
+    alarm_id: str
+    at_ms: int
+    start_ms: int
+    panels: list[str]
+    next_step_ms: int = 0
+
+
+class ScreenRises:
+    """The screens rising now, at most one rise per alarm."""
+
+    def __init__(self, begin: ScreenBegin, level_to: ScreenLevel, over: ScreenOver) -> None:
+        self._begin = begin
+        self._level_to = level_to
+        self._over = over
+        self._rises: dict[str, ScreenRise] = {}
+
+    def active(self) -> list[ScreenRise]:
+        return list(self._rises.values())
+
+    def running(self, alarm_id: str, at_ms: int) -> bool:
+        rise = self._rises.get(alarm_id)
+        return rise is not None and rise.at_ms == at_ms
+
+    def begin(self, alarm_id: str, *, at_ms: int, start_ms: int, panels: list[str]) -> None:
+        took = self._begin(list(panels))
+        # A screen already in somebody's hands is left out (effects.rise_screens).
+        rising = list(panels) if took is None else [p for p in panels if p in took]
+        self._rises[alarm_id] = ScreenRise(alarm_id=alarm_id, at_ms=at_ms, start_ms=start_ms,
+                                           panels=rising)
+        log.info("screen_rise_started", alarm_id=alarm_id, panels=rising)
+
+    def keep_only(self, wanted: set[tuple[str, int]], now_ms: int) -> None:
+        """End every rise whose (alarm, occurrence) is no longer going to ring.
+
+        One that ends before its alarm time (skipped, switched off, somebody
+        left) gives its screens back to their schedule; at the alarm time the
+        ring has them.
+        """
+        for alarm_id, rise in list(self._rises.items()):
+            if (alarm_id, rise.at_ms) in wanted and now_ms < rise.at_ms:
+                continue
+            del self._rises[alarm_id]
+            if now_ms < rise.at_ms:
+                self._over(list(rise.panels))
+                log.info("screen_rise_cancelled", alarm_id=alarm_id)
+            else:
+                log.info("screen_rise_finished", alarm_id=alarm_id)
+
+    def step(self, now_ms: int, leave: Collection[str] = ()) -> list[str]:
+        """Move every due rise on a step. Returns every panel under a rise, for
+        the service to count as in use (an idle rule must not darken it).
+
+        `leave`: panels that get no level this step. Another alarm is ringing
+        there, at full, and a screen that is shouting is not dimmed for a
+        later alarm's rise.
+        """
+        held: list[str] = []
+        for rise in self._rises.values():
+            held.extend(rise.panels)
+            if not rise.panels or now_ms < rise.next_step_ms:
+                continue
+            rise.next_step_ms = now_ms + STEP_MS
+            panels = [p for p in rise.panels if p not in leave]
+            if panels:
+                self._level_to(panels, level(rise.start_ms, rise.at_ms, now_ms, SCREEN_FULL))
+        return held

@@ -88,7 +88,7 @@ export function AlarmForm({ initial, isNew, panels, people, sounds, saving, onSa
   const [draft, setDraft] = useState<AlarmFields>(initial);
   // Open when the alarm already uses something in there, so nothing it does is hidden.
   const [moreOpen] = useState(() => initial.sounds.length > 0 || initial.speakers.length > 0
-    || initial.wake.lights.length > 0 || initial.wake.covers.length > 0);
+    || initial.wake.lights.length > 0 || initial.wake.covers.length > 0 || Boolean(initial.wake.screen));
   const set = (patch: Partial<AlarmFields>) => setDraft((current) => ({ ...current, ...patch }));
   const setWake = (patch: Partial<AlarmFields['wake']>) => setDraft((current) => ({ ...current, wake: { ...current.wake, ...patch } }));
   const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);

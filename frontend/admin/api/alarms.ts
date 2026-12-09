@@ -64,10 +64,12 @@ export interface AlarmWake {
   lights: string[];
   /** 1..100, the final percentage. */
   brightness: number;
-  /** 0: no light ramp; 1..60: the ramp starts this long before the alarm. */
+  /** 0: no ramp; 1..60: the lights (and the screens, with `screen`) start this long before the alarm. */
   lead_minutes: number;
   /** cover.* ids, opened at alarm time. */
   covers: string[];
+  /** The alarm's own screens brighten over `lead_minutes` too, under a warm glow. Absent from an older server. */
+  screen?: boolean;
 }
 
 export interface Alarm {

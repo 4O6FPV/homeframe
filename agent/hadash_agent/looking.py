@@ -17,6 +17,12 @@ never opened):
    Frigate's recognizer whose face it is and keeps nothing. The server answers
    with how long to wait; while nobody is recognized the wait doubles, up to a
    minute, and a recognized person is not looked for again for two minutes.
+3. **Two more looks when nobody was recognized.** Whoever walks up moves, and
+   then stands still to read the screen: the still for the movement can show
+   a face too far away or turned aside, and nothing moves after it. So the
+   next two rounds send a still without waiting for movement, a few seconds
+   apart and within half a minute of the movement, and then it is movement's
+   turn again. They do not lengthen the wait for the next movement.
 
 The camera is opened for a fraction of a second each time and never held: the
 admin's "Take one picture" waits for a look in progress, and a look that finds
@@ -69,6 +75,11 @@ DARK = 24
 WAIT_NOBODY, WAIT_NOBODY_MAX = 5.0, 60.0
 #: With no movement for this long the doubling starts over.
 QUIET = 60.0
+#: After a still for movement in which nobody was recognized: this many more
+#: stills without movement (somebody who walked up and now stands still),
+#: none later than this long after the movement.
+FOLLOW_UPS = 2
+FOLLOW_WITHIN = 30.0
 #: The camera is in use by something else: leave it alone this long.
 WAIT_BUSY = 30.0
 #: The server did not answer the still.
@@ -180,6 +191,7 @@ class LookingWatch:
         self._before_at = 0.0
         self._moved_at: float | None = None
         self._nobody_wait = WAIT_NOBODY
+        self._follow_ups = 0
         self._failures = 0
 
     # --- settings and the report ---------------------------------------------------
@@ -247,6 +259,7 @@ class LookingWatch:
         self._before = None
         self._moved_at = None
         self._nobody_wait = WAIT_NOBODY
+        self._follow_ups = 0
         self._failures = 0
 
     # --- the watch -------------------------------------------------------------------
@@ -301,9 +314,21 @@ class LookingWatch:
             self._set_state("dark")
             return 3 * self._interval
         self._set_state("watching")
-        if not moved(before, after) or not self._on:
+        if not self._on:
             return self._interval
-        self._moved_at = now
+        moving = moved(before, after)
+        # Nothing moves, and the still for the last movement named nobody:
+        # they may be standing in front of it by now.
+        follow_up = (not moving and self._follow_ups > 0 and self._moved_at is not None
+                     and now - self._moved_at <= FOLLOW_WITHIN)
+        if not moving and not follow_up:
+            self._follow_ups = 0
+            return self._interval
+        if moving:
+            self._moved_at = now
+            self._follow_ups = FOLLOW_UPS
+        else:
+            self._follow_ups -= 1
         how, still = grab(camera, width=640, height=480, pixelformat="MJPG", skip=4,
                           run=self._run)
         if how != "ok":
@@ -318,6 +343,9 @@ class LookingWatch:
             return WAIT_NOT_HEARD
         if reply.get("seen") is True:
             self._nobody_wait = WAIT_NOBODY
+            self._follow_ups = 0
+            wait = WAIT_NOBODY
+        elif follow_up:
             wait = WAIT_NOBODY
         else:
             wait, self._nobody_wait = self._nobody_wait, min(WAIT_NOBODY_MAX,

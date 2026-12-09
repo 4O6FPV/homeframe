@@ -858,6 +858,7 @@ def test_a_backlight_that_timed_out_once_is_remembered_and_left_alone(
         discover(sysfs), sysfs_write=refused, retry_delays=(60.0,), memory=memory)
     try:
         assert controller.set_power(False) is False
+        assert controller.unanswered is False
     finally:
         controller.close()
     assert not memory.exists()
@@ -870,6 +871,8 @@ def test_a_backlight_that_timed_out_once_is_remembered_and_left_alone(
     try:
         assert controller.set_power(False) is False
         assert _until(lambda: module.unanswered(memory) == {device.name})
+        # Said at once, for the report: the person is told on this start too.
+        assert controller.unanswered is True
     finally:
         controller.close()
 
@@ -878,6 +881,7 @@ def test_a_backlight_that_timed_out_once_is_remembered_and_left_alone(
     config = AgentConfig(server_url="http://192.0.2.1", device_token="t", cache_dir=tmp_path)
     left = ScreenAgent._backlight(config)
     assert left.mechanism is module.Mechanism.NONE
+    assert left.unanswered is True
     before = (device / "bl_power").read_text()
     left.set_power(False)
     left.set_brightness(5)

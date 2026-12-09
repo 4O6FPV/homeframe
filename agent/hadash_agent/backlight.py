@@ -344,6 +344,9 @@ class BacklightController:
         self._failures = 0
         self._unreliable = False
         self._held_lit = False
+        # Whether this display's backlight did not answer a write: once
+        # before this start (`leave_lit`), or on this one (`_write`).
+        self._unanswered = leave_lit
         # Whether the last pass of the writer left the device somewhere
         # unknown (see `state_unknown`).
         self._unknown = False
@@ -487,6 +490,14 @@ class BacklightController:
         in a row). Then it is left lit: no dimming and no switching off
         through it until the agent starts again."""
         return self._unreliable
+
+    @property
+    def unanswered(self) -> bool:
+        """Whether a write to this display's backlight timed out, now or
+        before this start (`unanswered`, the module's): the report says so,
+        for the admin to tell the person why the screen is left lit and that
+        its touch wants the power cut once."""
+        return self._unanswered
 
     # --- control ----------------------------------------------------------
 
@@ -811,6 +822,7 @@ class BacklightController:
             # say which file, and how long the driver took to say no.
             self.write_errors.append(f"{name}: {exc}")
             if exc.errno == errno.ETIMEDOUT:
+                self._unanswered = True
                 remember_unanswered(self._memory, self._device.path.name)
             log.error(
                 "backlight_write_failed",

@@ -103,6 +103,17 @@ class Effects:
     def keep_awake(self, panels):
         self.kept.extend(panels)
 
+    # The screens' own rise (#85): what was lit, each level, what was given back.
+    def rise_screens(self, panels):
+        self.rose = [*getattr(self, "rose", []), list(panels)]
+        return [p for p in panels if p not in getattr(self, "in_use", ())]
+
+    def screens_to(self, panels, percent):
+        self.levels = [*getattr(self, "levels", []), (list(panels), percent)]
+
+    def rise_over(self, panels):
+        self.given_back = [*getattr(self, "given_back", []), list(panels)]
+
 
 class States:
     def __init__(self) -> None:
@@ -200,7 +211,7 @@ def test_patch_merges_and_moves_the_anchor_only_for_a_new_time(tmp_path) -> None
     body = service.update(alarm_id, {"wake": {"brightness": 50}, "label": "  Early "})
     alarm = body["alarms"][0]
     assert alarm["wake"] == {"lights": ["light.bed"], "brightness": 50, "lead_minutes": 10,
-                             "covers": []}
+                             "covers": [], "screen": False}
     assert alarm["label"] == "Early"
     # 06:40, then set to 06:35: that is tomorrow's, not a ring right now.
     clock.to(ms(2026, 11, 2, 6, 40))

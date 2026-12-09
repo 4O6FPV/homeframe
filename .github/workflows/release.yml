@@ -1,4 +1,7 @@
-# A release: tag `vX.Y.Z` and push the tag (docs/RELEASING.md).
+# A release: tag `vX.Y.Z` and push the tag (docs/RELEASING.md). The tagged
+# commit is on a branch `release-X.Y.Z`, not yet on main: main is moved to it
+# once the images below exist, since Home Assistant offers the add-on update
+# the moment main's addon/config.yaml names a version.
 #
 # 0. Preflight: the tag, the server's version, the integration's manifest and
 #    the add-on's config.yaml all say the same version; CHANGELOG.md has a
@@ -25,9 +28,10 @@
 #    this release's own server (scripts/demo-capture.sh) and compared, by shape,
 #    with the committed frontend/demo/fixtures/capture.json (tools/demo/drift.py).
 #    A difference stops the release before any image is pushed: the docs site
-#    publishes the demo from main, so the fix is a commit (the fresh capture is
-#    kept as the `demo-capture` artifact), not a demo rebuilt here that main
-#    would not have.
+#    publishes the demo from main (which is moved to this commit after the
+#    release), so the fix is a commit (the fresh capture is kept as the
+#    `demo-capture` artifact), not a demo rebuilt here that main would not
+#    have.
 #
 # 4. The Google Play builds (`play` flavor, docs/store/README.md): an AAB of
 #    each app signed with the Play UPLOAD key, kept as a workflow artifact for

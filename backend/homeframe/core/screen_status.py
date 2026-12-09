@@ -386,6 +386,18 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
         return _status(
             "attention", "warn", "Homeframe can’t reload this screen until it restarts.", agent_seen
         )
+    if not tablet and _get(health, "backlight_unanswered"):
+        # A display whose backlight did not answer a write (agent
+        # backlight.py `unanswered`, #189): the agent leaves it alone from
+        # then on, and the touchscreen on the same bus wants the power cut.
+        return _status(
+            "attention",
+            "warn",
+            "This screen’s backlight did not answer, so Homeframe leaves it alone and the "
+            "screen rests on a black page. If touch acts up, unplug the screen once. "
+            "See the screen’s Device page.",
+            agent_seen,
+        )
     if (
         not tablet
         and _get(health, "power_ok") is False

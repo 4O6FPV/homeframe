@@ -20,6 +20,12 @@ This module is the agent's half:
   to the page as the `homeframe-voice` event the tablet app sends, so the
   wall wears the same edge light and pill, and the browser's own sound is
   lowered while the satellite listens and speaks.
+- **What was heard, and the answer.** The words Home Assistant understood
+  and the words of its reply are on the same server's other address
+  (version 1 of the peripheral API; version 2 has the state and no words),
+  so a second connection is held there for those two messages alone. They go
+  to the page with the state, for the pill, and nowhere else: not to the
+  log, not to the report, not to the server.
 - **Mute** is a command on the same socket.
 - **Its own volume.** The satellite has a playback level of its own (the
   media player Home Assistant shows), on top of the speaker's: the socket
@@ -83,10 +89,20 @@ def page_state(satellite: str) -> str | None:
     return STATES.get(satellite)
 
 
-def page_script(state: str) -> str:
+#: The longest run of words handed to the page: the pill shows two lines.
+MAX_WORDS = 300
+
+
+def page_script(state: str, text: str = "") -> str:
     """The script that tells the page: the tablet app's `homeframe-voice`
-    event, and `__hfVoice` for a page that loads mid-run."""
-    detail = json.dumps({"state": state, "source": "wall"})
+    event, and `__hfVoice` for a page that loads mid-run. `text` is what was
+    heard (while it thinks) or the answer (while it replies), as the tablet
+    app sends it. JSON with every character outside ASCII escaped is a
+    JavaScript literal, whatever was said."""
+    said: dict[str, Any] = {"state": state, "source": "wall"}
+    if text:
+        said["text"] = text
+    detail = json.dumps(said)
     return (
         f"(()=>{{const d={detail};window.__hfVoice=d;"
         "window.dispatchEvent(new CustomEvent('homeframe-voice',{detail:d}));return 'ok'})()"
@@ -225,8 +241,15 @@ class VoiceService:
         self._asked_install = False
         self._stop = threading.Event()
         self._listener: threading.Thread | None = None
+        self._words_listener: threading.Thread | None = None
         self._socket: Any = None
+        self._words_socket: Any = None
         self._lock = threading.Lock()
+        # What was heard and the answer in the run under way, for the page
+        # only; and one teller of the page at a time (two sockets, two threads).
+        self._heard_words = ""
+        self._reply_words = ""
+        self._saying = threading.RLock()
         # What is reported: `service` is the unit as the agent has it, and
         # `satellite` what the satellite last said it is doing.
         self.service = "off"
@@ -452,9 +475,13 @@ class VoiceService:
         self._stop.clear()
         self._listener = threading.Thread(target=self._follow, name="voice-state", daemon=True)
         self._listener.start()
+        if self._words_listener is None or not self._words_listener.is_alive():
+            self._words_listener = threading.Thread(
+                target=self._follow_words, name="voice-words", daemon=True)
+            self._words_listener.start()
 
-    def _open(self) -> Any:
-        url = f"ws://127.0.0.1:{PERIPHERAL_PORT}/v2"
+    def _open(self, version: str = "v2") -> Any:
+        url = f"ws://127.0.0.1:{PERIPHERAL_PORT}/{version}"
         if self._connect is not None:
             return self._connect(url)
         import websocket  # type: ignore[import-untyped]
@@ -498,6 +525,66 @@ class VoiceService:
                 self._say("idle")
             self._stop.wait(3.0)
 
+    def _follow_words(self) -> None:
+        """Hold the satellite's version 1 address for the words of a run:
+        what Home Assistant understood and what it answers. Everything else
+        said there is the other connection's business. A satellite without
+        this address still works: the pill then shows the state alone."""
+        while not self._stop.is_set():
+            sock = None
+            try:
+                sock = self._open("v1")
+                with self._lock:
+                    self._words_socket = sock
+                while not self._stop.is_set():
+                    try:
+                        raw = sock.recv()
+                    except Exception as exc:
+                        if type(exc).__name__ == "WebSocketTimeoutException":
+                            continue
+                        raise
+                    if not raw:
+                        break
+                    self.heard_words(raw)
+            except Exception as exc:  # noqa: BLE001 - not up yet, or gone: try again
+                log.debug("voice_words_socket", error=str(exc)[:120])
+            finally:
+                with self._lock:
+                    self._words_socket = None
+                if sock is not None:
+                    with contextlib.suppress(Exception):
+                        sock.close()
+            if self._stop.is_set():
+                return
+            self._stop.wait(3.0)
+
+    def heard_words(self, raw: Any) -> None:
+        """One message from the satellite's version 1 address: `stt_text`
+        (what was heard) and `tts_text` (the answer) are kept for the page;
+        the rest is ignored. The words can come before or after the state
+        they belong to, so a state already on the page is said again with
+        them. Never logged."""
+        try:
+            message = json.loads(raw)
+        except (TypeError, ValueError):
+            return
+        if not isinstance(message, dict) or message.get("event") not in ("stt_text", "tts_text"):
+            return
+        data = message.get("data")
+        text = data.get("text") if isinstance(data, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            return
+        text = " ".join(text.split())[:MAX_WORDS]
+        with self._saying:
+            if message["event"] == "stt_text":
+                self._heard_words = text
+                if self.satellite == "thinking":
+                    self._say("thinking", again=True)
+            else:
+                self._reply_words = text
+                if self.satellite == "replying":
+                    self._say("replying", again=True)
+
     def heard(self, raw: Any) -> None:
         """One message from the satellite's peripheral API."""
         try:
@@ -529,22 +616,28 @@ class VoiceService:
                 if self._on_change:
                     self._on_change()
 
-    def _say(self, state: str) -> None:
-        if state == self.satellite and state != "error":
-            return
-        self.satellite = state
-        active = state not in ("idle", "error")
-        if self._duck is not None and active != self._ducked:
-            self._ducked = active
-            try:
-                self._duck(active)
-            except Exception:
-                log.exception("voice_duck_failed")
-        if self._emit is not None:
-            try:
-                self._emit(page_script(state))
-            except Exception:  # noqa: BLE001 - the page is not there: nothing to show it on
-                log.debug("voice_emit_failed")
+    def _say(self, state: str, *, again: bool = False) -> None:
+        with self._saying:
+            if state == self.satellite and state != "error" and not again:
+                return
+            if state in ("idle", "listening"):
+                # A run is over, or a new one (a follow-up question too)
+                # starts: its words are not the last run's.
+                self._heard_words = self._reply_words = ""
+            self.satellite = state
+            active = state not in ("idle", "error")
+            if self._duck is not None and active != self._ducked:
+                self._ducked = active
+                try:
+                    self._duck(active)
+                except Exception:
+                    log.exception("voice_duck_failed")
+            if self._emit is not None:
+                text = {"thinking": self._heard_words, "replying": self._reply_words}.get(state, "")
+                try:
+                    self._emit(page_script(state, text))
+                except Exception:  # noqa: BLE001 - the page is not there: nothing to show it on
+                    log.debug("voice_emit_failed")
 
     def _send_mute(self) -> None:
         with self._lock:
@@ -577,10 +670,11 @@ class VoiceService:
     def _close(self) -> None:
         self._stop.set()
         with self._lock:
-            sock = self._socket
-        if sock is not None:
-            with contextlib.suppress(Exception):
-                sock.close()
+            socks = [self._socket, self._words_socket]
+        for sock in socks:
+            if sock is not None:
+                with contextlib.suppress(Exception):
+                    sock.close()
 
     def stop(self) -> None:
         """The agent is stopping: the satellite keeps running (it is its own

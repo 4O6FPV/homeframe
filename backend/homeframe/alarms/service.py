@@ -66,7 +66,7 @@ from homeframe.alarms.sleep_mqtt import SleepSoundEntities
 from homeframe.alarms.sleep_sounds import SleepSounds
 from homeframe.alarms.sounds import SoundLibrary
 from homeframe.alarms.voice_bridge import VoiceBridge
-from homeframe.alarms.wake import WakeRamps
+from homeframe.alarms.wake import ScreenRises, WakeRamps
 from homeframe.core.logging import get_logger
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
 
@@ -106,6 +106,13 @@ class AlarmService:
         self.effects = effects if effects is not None else HouseEffects(ctx)
         self.house = HousePresence(ctx, self.now_ms)
         self.ramps = WakeRamps(self.effects.lights_to, self.house.state_of)
+        # The alarm's own screens as a wake light (#85). An effects double
+        # without the three calls (an older test's) simply has no screens.
+        self.rises = ScreenRises(
+            getattr(self.effects, "rise_screens", lambda panels: None),
+            getattr(self.effects, "screens_to", lambda panels, percent: None),
+            getattr(self.effects, "rise_over", lambda panels: None),
+        )
         self._task: asyncio.Task | None = None
         record = self._read()
         self._alarms: dict[str, Alarm] = {}
@@ -697,23 +704,49 @@ class AlarmService:
 
     def _run_ramps(self, now: int, zone: tzinfo, presence: dict) -> None:
         wanted: set[tuple[str, int]] = set()
+        rising: dict[tuple[str, int], tuple[int, list[str]]] = {}
         for alarm in self._schedulable():
-            if not alarm.wake.ramps:
+            wake = alarm.wake
+            screens = wake.screen_rises and bool(alarm.panels)
+            if not wake.ramps and not screens:
                 continue
             at = schedule.first_after(alarm, self._anchors[alarm.id], zone)
-            start = (at or 0) - alarm.wake.lead_minutes * schedule.MINUTE_MS
+            start = (at or 0) - wake.lead_minutes * schedule.MINUTE_MS
             if at is None or now < start or now - at > RING_TIMEOUT_MS:
                 continue
             if schedule.would_skip(alarm, presence) is not None:
                 continue
-            wanted.add((alarm.id, at))
-            if not self.ramps.running(alarm.id, at) and now < at:
-                self.ramps.begin(alarm.id, at_ms=at, start_ms=start,
-                                 brightness=alarm.wake.brightness,
-                                 lights=alarm.wake.lights, now_ms=now)
-                self.effects.hook("wake_routine_started", alarm.id, alarm.label, alarm.person)
+            if wake.ramps:
+                wanted.add((alarm.id, at))
+                if not self.ramps.running(alarm.id, at) and now < at:
+                    self.ramps.begin(alarm.id, at_ms=at, start_ms=start,
+                                     brightness=wake.brightness,
+                                     lights=wake.lights, now_ms=now)
+                    self.effects.hook("wake_routine_started", alarm.id, alarm.label, alarm.person)
+            if screens and now < at:
+                rising[(alarm.id, at)] = (start, list(alarm.panels))
         self.ramps.keep_only(wanted)
         self.ramps.step(now)
+        try:
+            self._run_rises(now, rising)
+        except Exception:  # noqa: BLE001 - a light; the alarm below must still ring
+            log.exception("screen_rise_failed")
+
+    def _run_rises(self, now: int, rising: dict[tuple[str, int], tuple[int, list[str]]]) -> None:
+        """The screens' own rise (#85). Apart from `_run_ramps`, and guarded
+        there: whatever goes wrong with a screen's light, the tick goes on to
+        ring the alarm."""
+        for (alarm_id, at), (start, panels) in rising.items():
+            if not self.rises.running(alarm_id, at):
+                self.rises.begin(alarm_id, at_ms=at, start_ms=start, panels=panels)
+        self.rises.keep_only(set(rising), now)
+        # A screen another alarm is ringing on stays at the ring's full level.
+        ringing = {panel for ring in self._ringing if not ring.get("snoozed_until")
+                   for panel in ring["panels"]}
+        held = self.rises.step(now, leave=ringing)
+        if held:
+            # Every tick, as while it rings: one dict write per panel.
+            self.effects.keep_awake(held)
 
     # --- the loop ------------------------------------------------------------------
 

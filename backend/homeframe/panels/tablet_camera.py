@@ -166,6 +166,31 @@ def holds_camera(ctx: AppContext, panel: Panel) -> bool:
             and stored_url(ctx, panel.id) is not None)
 
 
+def upright(panel: Panel, image: bytes) -> bytes:
+    """A still from a wall screen's own camera, the right way up (#232).
+
+    The stream of a camera mounted upside down is turned by the agent's
+    encoder. A still (the admin's "Take one picture", the who's-looking
+    watch) comes straight from the camera, and the agent carries no picture
+    library, so it is turned here: the pixels, half a turn, as a new JPEG. A
+    picture this cannot read goes on as it came."""
+    if not is_wall(panel) or not _settings(panel).upside_down:
+        return image
+    import io
+
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(image)) as source:
+            turned = source.convert("RGB").transpose(Image.Transpose.ROTATE_180)
+        out = io.BytesIO()
+        turned.save(out, format="JPEG", quality=90)
+    except Exception as exc:  # noqa: BLE001 - whatever Pillow says of a bad picture
+        log.info("camera_still_not_turned", panel=panel.id, error=str(exc))
+        return image
+    return out.getvalue()
+
+
 def rev(ctx: AppContext, panel: Panel) -> str:
     """A mark that moves when anything the device is served moves, the URL
     included. It goes only where the URL itself goes (the device's own

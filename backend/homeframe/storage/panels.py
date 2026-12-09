@@ -251,6 +251,7 @@ class PanelStore:
         agent_version: str | None = None,
         cdp_ok: bool | None = None,
         power_ok: bool | None = None,
+        backlight_unanswered: bool | None = None,
         page_painting: bool | None = None,
         screensaver_shown: str | None = None,
         display_recoveries: int | None = None,
@@ -312,6 +313,9 @@ class PanelStore:
                     agent_version=agent_version or panel.health.agent_version,
                     cdp_ok=panel.health.cdp_ok if cdp_ok is None else cdp_ok,
                     power_ok=panel.health.power_ok if power_ok is None else power_ok,
+                    # This report's word (#189), never carried forward: the
+                    # agent says it every time, and an older one never does.
+                    backlight_unanswered=backlight_unanswered,
                     # Not carried forward: `None` here means the probe could
                     # not run this tick, and a stale "painting" from before a
                     # freeze is exactly the lie this field exists to end.

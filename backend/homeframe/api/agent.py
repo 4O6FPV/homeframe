@@ -499,6 +499,10 @@ class AgentReport(BaseModel):
     # cage topology until the compositor grows a power protocol. `None` from
     # an older agent, or before the first real attempt.
     power_ok: bool | None = None
+    # A write to this display's backlight timed out, now or before the
+    # agent's start, so the agent leaves it alone (agent >= 0.7.14,
+    # backlight.py `unanswered`, #189). Absent from an older agent.
+    backlight_unanswered: bool | None = None
     # The glass check (agent ≥0.2.0). Whether the page's main thread is
     # demonstrably advancing frames, per the kiosk paint probe — `None` is
     # "could not be probed", never "broken" — and the resting face the
@@ -878,6 +882,7 @@ async def agent_report(
             agent_version=body.agent_version,
             cdp_ok=body.cdp_ok,
             power_ok=body.power_ok,
+            backlight_unanswered=body.backlight_unanswered,
             page_painting=body.page_painting,
             screensaver_shown=body.screensaver_shown,
             display_recoveries=body.display_recoveries,
@@ -959,6 +964,18 @@ async def agent_report(
     if body.page_painting is not None and body.page_painting != panel.health.page_painting:
         ctx.events.record(panel.id, "page_painting", ok=body.page_painting)
     _note_screen_shown(ctx, panel.id, body)
+    if body.backlight_unanswered and not panel.health.backlight_unanswered:
+        # Once, on the way in (#189): the admin's page for the screen says it
+        # in plain words (screen/IgnoreTouch.tsx), and so does the status.
+        log.warning(
+            "panel_backlight_unanswered",
+            panel=panel.id,
+            hint="a write to this display's backlight timed out, so the agent leaves "
+                 "it alone and the screen rests on a black page. On such a display the "
+                 "touchscreen can misbehave until the power is cut once "
+                 "(docs/help/raspberry-pi.md)",
+        )
+        ctx.events.record(panel.id, "backlight_unanswered")
     if body.touch_faults and not panel.health.touch_faults:
         # Once, on the way in (#222): below Homeframe, but nothing else on
         # the screen's computer (a Pi or a mini PC) says it, and the symptom
