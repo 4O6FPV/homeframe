@@ -150,7 +150,7 @@ def test_on_writes_the_settings_where_only_this_user_reads_them(tmp_path) -> Non
     assert stat.S_IMODE(rig.file.stat().st_mode) == 0o600
     written = json.loads(rig.file.read_text())
     assert written == {"url": URL, "device": "/dev/video0", "resolution": "1280x720",
-                       "fps": 5, "bitrate_kbps": 1200}
+                       "fps": 5, "bitrate_kbps": 1200, "upside_down": False}
     # Nothing else in the run directory holds it, and no temporary copy is left.
     assert sorted(p.name for p in rig.run_dir.iterdir()) == ["camera-on", "camera.json"]
     assert SECRET not in rig.flag.read_text()

@@ -10,6 +10,7 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A wall screen's camera mounted upside down (#232):** a setting on the screen's camera turns the picture the right way up before it is sent to your camera system (screen software 0.7.11).
 - **Mini PC text installer and WPA3-only Wi-Fi (#233):** the text installer cannot join a network that accepts only WPA3. It used to leave such a network off its list without a word; now it lists it, marked "WPA3 only", and choosing it says what to do: plug in a network cable for the install, or set the router to WPA2/WPA3. Networks set to WPA2/WPA3 together are joined as before. The setup stick joins WPA3-only networks.
 - **TV and tablet apps, follow-ups:** Device health now shows a TV's restarts: how many this week, and when and why it last restarted. The TV app's setup, Home, settings, cameras, weather, music, search, morning and night screens, and the tablet app's setup, access and code-scanning screens, now show in the screen's language, with Arabic added (machine-written, to be checked by a native speaker). A screen reader names the two groups of choices when you share to a screen.
 - **Now Playing follow-ups (#202):** each screen has its own switch for Now Playing on its page in the admin (on by default), the card lists what is up next for a Music Assistant speaker outside music mode too, and a resting screen says what plays in one quiet line.

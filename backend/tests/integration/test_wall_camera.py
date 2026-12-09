@@ -205,6 +205,12 @@ def test_the_mark_in_every_reply_moves_with_the_setting_and_matches_the_config(
     assert _config(admin_client, token)["camera"]["rev"] == now
     # Steady while nothing changes.
     assert _report(admin_client, token)["camera_rev"] == now
+    # An upside-down camera is told to the agent, and moves the mark too.
+    assert _config(admin_client, token)["camera"]["upside_down"] is False
+    _put(admin_client, upside_down=True)
+    turned = _report(admin_client, token)["camera_rev"]
+    assert turned != now
+    assert _config(admin_client, token)["camera"]["upside_down"] is True
 
 
 def test_away_is_the_servers_word_to_a_wall_as_to_a_tablet(

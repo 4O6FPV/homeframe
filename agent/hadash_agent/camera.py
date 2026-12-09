@@ -265,7 +265,7 @@ class HouseCamera:
             return
         with self._lock:
             settings = {key: served.get(key) for key in
-                        ("mode", "url", "resolution", "fps", "bitrate_kbps")}
+                        ("mode", "url", "resolution", "fps", "bitrate_kbps", "upside_down")}
             self._rev = served.get("rev")
             if "house_empty" in served:
                 self.presence(served.get("house_empty"), ensure=False)
@@ -382,6 +382,7 @@ class HouseCamera:
             if parse_size(self._settings.get("resolution")) else None,
             "fps": self._settings.get("fps"),
             "bitrate_kbps": self._settings.get("bitrate_kbps"),
+            "upside_down": self._settings.get("upside_down") is True,
         }, sort_keys=True)
         try:
             restart = False

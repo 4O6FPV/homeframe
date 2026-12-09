@@ -430,3 +430,24 @@ def test_stopping_ends_the_capture(tmp_path) -> None:
     house.streamer.loop()
     assert child.terminated
     assert house.state()["state"] == "stopped"
+
+
+def test_an_upside_down_camera_is_turned_by_the_encoder(tmp_path) -> None:
+    raw = {"url": f"rtsp://viewer:{SECRET}@192.0.2.10:8554/hall", "device": "/dev/video0"}
+    assert camstream.settings_from(raw).upside_down is False
+    assert camstream.settings_from({**raw, "upside_down": "yes"}).upside_down is False
+    turned = camstream.settings_from({**raw, "upside_down": True})
+    assert turned.upside_down is True
+    for encoder in ("libx264", "h264_v4l2m2m"):
+        argv = camstream.command(Plan("encode", "MJPG", (1280, 720), 15), turned, encoder)
+        assert argv[argv.index("-vf") + 1] == "hflip,vflip"
+        plain = camstream.command(
+            Plan("encode", "MJPG", (1280, 720), 15), camstream.settings_from(raw), encoder)
+        assert "-vf" not in plain
+    vaapi = camstream.command(Plan("encode", "YUYV", (1280, 720), 5), turned, "h264_vaapi")
+    assert vaapi[vaapi.index("-vf") + 1] == "hflip,vflip,format=nv12,hwupload"
+    # The camera's own H.264 is sent as it comes and cannot be turned: an
+    # encoder is taken when the screen has one, the camera's own otherwise.
+    own = camstream.formats(H264_CAMERA)
+    assert camstream.plan(own, (1280, 720), 5, ffmpeg=True, turn=True).kind == "encode"
+    assert camstream.plan(own, (1280, 720), 5, ffmpeg=False, turn=True).kind == "copy"

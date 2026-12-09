@@ -129,8 +129,8 @@ def test_the_stream_url_is_a_secret_the_admin_sees_masked(
     unknown = {"house_empty": None, "reason": "no household people are set up"}
     assert before == {"enabled": False, "mode": "off", "motion_sensor": False,
                       "only_when_plugged": True, "resolution": "1280x720",
-                      "fps": 5, "bitrate_kbps": 1200, "url": None, "has_url": False,
-                      "presence": unknown}
+                      "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
+                      "url": None, "has_url": False, "presence": unknown}
 
     r = admin_client.put(
         "/api/panels/hall/android/camera", json={"enabled": True, "url": SECRET_URL}
@@ -138,7 +138,7 @@ def test_the_stream_url_is_a_secret_the_admin_sees_masked(
     assert r.status_code == 200, r.text
     assert r.json() == {"enabled": True, "mode": "always", "motion_sensor": False,
                         "only_when_plugged": True, "resolution": "1280x720",
-                        "fps": 5, "bitrate_kbps": 1200,
+                        "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
                         "url": "rtsp://***@192.0.2.10:8554/hall_tablet", "has_url": True,
                         "presence": unknown}
 

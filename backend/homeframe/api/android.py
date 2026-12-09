@@ -78,6 +78,8 @@ class CameraBody(BaseModel):
     resolution: str | None = Field(default=None, max_length=16)
     fps: int | None = None
     bitrate_kbps: int | None = None
+    # A wall screen's camera mounted upside down (a tablet's app ignores it).
+    upside_down: bool | None = None
 
 
 class DisplayBody(BaseModel):

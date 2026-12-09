@@ -106,6 +106,8 @@ class Settings:
     size: tuple[int, int] = DEFAULT_SIZE
     fps: int = DEFAULT_FPS
     kbps: int = DEFAULT_KBPS
+    # A camera mounted upside down: the picture is turned half a turn.
+    upside_down: bool = False
 
     def __repr__(self) -> str:  # never the URL's credentials
         return (f"Settings({self.url!r}, {self.device}, {self.size[0]}x{self.size[1]}"
@@ -138,6 +140,7 @@ def settings_from(raw: object) -> Settings | None:
         else DEFAULT_FPS,
         kbps=kbps if isinstance(kbps, int) and not isinstance(kbps, bool) and 100 <= kbps <= 8000
         else DEFAULT_KBPS,
+        upside_down=raw.get("upside_down") is True,
     )
 
 
@@ -222,8 +225,11 @@ class Plan:
     rate: int
 
 
-def plan(offered: Formats, wanted: tuple[int, int], fps: int, *, ffmpeg: bool) -> Plan | None:
-    """The cheapest way this camera gives the picture asked for, or None."""
+def plan(offered: Formats, wanted: tuple[int, int], fps: int, *, ffmpeg: bool,
+         turn: bool = False) -> Plan | None:
+    """The cheapest way this camera gives the picture asked for, or None.
+    `turn`: the picture is to be turned, which the camera's own H.264 cannot
+    be (it is sent as it comes), so an encoder is taken when there is one."""
 
     def best(fourcc: str) -> Plan | None:
         sizes = offered.get(fourcc) or {}
@@ -250,6 +256,8 @@ def plan(offered: Formats, wanted: tuple[int, int], fps: int, *, ffmpeg: bool) -
             or nearest_size([mjpeg.size, found.size], wanted) == found.size)]
         encode = fit[0] if fit else mjpeg or (raw[0] if raw else None)
     own = best("H264")
+    if turn and encode is not None:
+        return encode
     # The camera's own H.264, unless it only gives it bigger than asked and
     # an encoder could give the size asked for.
     if own is not None and (
@@ -321,15 +329,18 @@ def command(chosen: Plan, settings: Settings, encoder: str | None,
         "-video_size", f"{width}x{height}", "-framerate", str(chosen.rate),
         "-i", settings.device, "-an", "-r", str(settings.fps),
     ]
+    turn = ["hflip", "vflip"] if settings.upside_down else []
     if encoder == "h264_vaapi":
-        argv += ["-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi", "-bf", "0",
+        argv += ["-vf", ",".join([*turn, "format=nv12", "hwupload"]),
+                 "-c:v", "h264_vaapi", "-bf", "0",
                  "-b:v", rate, "-maxrate", rate, "-g", gop,
                  "-bsf:v", "dump_extra=freq=keyframe"]
     elif encoder == "h264_v4l2m2m":
-        argv += ["-pix_fmt", "yuv420p", "-c:v", "h264_v4l2m2m", "-bf", "0",
+        argv += [*(["-vf", ",".join(turn)] if turn else []), "-pix_fmt", "yuv420p", "-c:v", "h264_v4l2m2m", "-bf", "0",
                  "-b:v", rate, "-g", gop, "-bsf:v", "dump_extra=freq=keyframe"]
     else:
-        argv += ["-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast",
+        argv += [*(["-vf", ",".join(turn)] if turn else []),
+                 "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast",
                  "-tune", "zerolatency", "-threads", "2",
                  "-b:v", rate, "-maxrate", rate, "-bufsize", f"{settings.kbps * 2}k", "-g", gop]
     return argv + ["-f", "h264", "-flush_packets", "1", "pipe:1"]
@@ -443,7 +454,8 @@ class Streamer:
             raise RoundFailed("no_camera")
         offered = self._formats()
         ffmpeg = self._which("ffmpeg")
-        chosen = plan(offered, settings.size, settings.fps, ffmpeg=ffmpeg)
+        chosen = plan(offered, settings.size, settings.fps, ffmpeg=ffmpeg,
+                      turn=settings.upside_down)
         if chosen is None:
             # Frames an encoder could take, and no encoder: say that.
             needs = any(f in offered and offered[f] for f in ("MJPG", *RAW))

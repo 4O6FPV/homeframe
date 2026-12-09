@@ -473,6 +473,9 @@ class CameraStream(BaseModel):
     resolution: str = Field(default="1280x720", pattern=CAMERA_RESOLUTION)
     fps: int = Field(default=5, ge=1, le=30)
     bitrate_kbps: int = Field(default=1200, ge=100, le=8000)
+    # A wall screen's camera mounted upside down: its agent turns the picture
+    # half a turn before sending it. A tablet's app does not read this.
+    upside_down: bool = False
 
     @field_validator("resolution")
     @classmethod

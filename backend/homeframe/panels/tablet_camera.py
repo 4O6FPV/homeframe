@@ -173,7 +173,8 @@ def rev(ctx: AppContext, panel: Panel) -> str:
     the setting changed reads its config again."""
     settings = _settings(panel)
     text = "|".join([settings.mode, settings.resolution, str(settings.fps),
-                     str(settings.bitrate_kbps), stored_url(ctx, panel.id) or ""])
+                     str(settings.bitrate_kbps), "turned" if settings.upside_down else "",
+                     stored_url(ctx, panel.id) or ""])
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
@@ -205,10 +206,12 @@ def agent_config(ctx: AppContext, panel: Panel) -> dict[str, Any]:
         "resolution": settings.resolution,
         "fps": settings.fps,
         "bitrate_kbps": settings.bitrate_kbps,
+        **({"upside_down": settings.upside_down} if is_wall(panel) else {}),
     }
 
 
-SETTINGS = ("mode", "motion_sensor", "only_when_plugged", "resolution", "fps", "bitrate_kbps")
+SETTINGS = ("mode", "motion_sensor", "only_when_plugged", "resolution", "fps", "bitrate_kbps",
+            "upside_down")
 
 
 def update(

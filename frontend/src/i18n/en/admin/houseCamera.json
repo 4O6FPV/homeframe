@@ -1,5 +1,6 @@
 {
   "admin.houseCamera.intro": "Sends this screen’s camera to your go2rtc server as a live stream (H.264 over RTSP), so Frigate can use it as one more camera in the house: detection, recordings and face recognition. Nothing is recorded on the screen. Give Frigate the stream as a camera (rtsp://<host>:8554/<name>). Off until you turn it on here.",
+  "admin.houseCamera.upsideDown": "The camera is mounted upside down (turn the picture)",
   "admin.houseCamera.sharing": "While it streams, a small green dot shows in the top corner of the screen. A camera can be used by one thing at a time: “Take one picture” on the Device page pauses the stream for a few seconds for its picture, and Who’s looking with this screen’s camera stands down. For greetings, name this stream’s Frigate camera as the face camera under Who’s looking.",
   "admin.houseCamera.statusLabel": "Camera stream",
   "admin.houseCamera.state.live": "Streaming now ({size}).",

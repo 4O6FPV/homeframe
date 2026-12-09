@@ -725,6 +725,7 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
   const [resolution, setResolution] = useState(saved.resolution);
   const [fps, setFps] = useState(String(saved.fps));
   const [bitrate, setBitrate] = useState(String(saved.bitrate_kbps));
+  const [turned, setTurned] = useState(Boolean(saved.upside_down));
   const { status, run } = useAction();
   const urlOk = url === '' || (wall ? RTSP_URL_WALL : RTSP_URL).test(url);
   const sizeOk = /^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/.test(resolution);
@@ -758,6 +759,13 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
         </p>
       )}
       {wall && <p className="m-0 text-xs" role="note">{t('admin.houseCamera.sharing')}</p>}
+      {wall && (
+        <Check
+          label={t('admin.houseCamera.upsideDown')}
+          checked={turned}
+          onChange={(event) => setTurned(event.target.checked)}
+        />
+      )}
       {!wall && (
         <div className="hda-row flex-wrap items-end gap-sm">
           <Check label="Only while plugged in" checked={plugged} onChange={(event) => setPlugged(event.target.checked)} />
@@ -811,7 +819,7 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
               {
                 mode,
                 // A wall has no battery and no motion sensor setting.
-                ...(wall ? {} : { motion_sensor: motion, only_when_plugged: plugged }),
+                ...(wall ? { upside_down: turned } : { motion_sensor: motion, only_when_plugged: plugged }),
                 resolution,
                 fps: Number(fps),
                 bitrate_kbps: Number(bitrate),

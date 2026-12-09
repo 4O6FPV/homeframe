@@ -654,6 +654,8 @@ export interface CameraStream {
   resolution: string;
   fps: number;
   bitrate_kbps: number;
+  /** A wall screen's camera mounted upside down: its picture is turned half a turn. */
+  upside_down?: boolean;
   url?: string | null;
   has_url?: boolean;
   /** Whether the house is empty as the server sees it now (what `away` streams on), and why. */
@@ -684,6 +686,7 @@ export interface CameraStreamUpdate {
   resolution?: string;
   fps?: number;
   bitrate_kbps?: number;
+  upside_down?: boolean;
 }
 
 /** A screensaver profile: what every resting screen using it shows. */
