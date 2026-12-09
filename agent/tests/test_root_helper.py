@@ -1059,6 +1059,52 @@ def test_a_zone_request_through_a_symlink_is_not_read(house: House) -> None:
     assert real.exists()
 
 
+def _updated_by_an_older_helper(house: House) -> None:
+    """The running version's bundle has the time zone units; the unit
+    directory does not (the helper that installed it did not know them)."""
+    slot = house.prefix / "slots" / "b"
+    (slot / "venv").mkdir(parents=True)
+    (slot / "venv" / "VERSION").write_text("0.7.1\n")
+    (slot / "bundle" / "systemd").mkdir(parents=True)
+    for name in ("hadash-timezone.path", "hadash-timezone.service"):
+        (slot / "bundle" / "systemd" / name).write_bytes((AGENT_DIR / "systemd" / name).read_bytes())
+    venv = house.prefix / "venv"
+    (house.prefix / "slots" / "a").mkdir(parents=True)
+    venv.rename(house.prefix / "slots" / "a" / "venv")
+    venv.symlink_to(slot / "venv")
+
+
+def test_the_time_zone_units_arrive_with_the_next_look_for_os_updates(house: House) -> None:
+    """#231: a mini PC is not restarted for months. The job that looks for OS
+    updates every 15 minutes adds the units, and the path unit, started,
+    takes the request the agent left at its start."""
+    _updated_by_an_older_helper(house)
+    done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
+    assert done.returncode == 0, done.stderr
+    assert (house.units / "hadash-timezone.service").is_file()
+    assert "enable --now hadash-timezone.path" in (house.root / "systemctl.log").read_text()
+    # Once: the next look finds them there.
+    (house.root / "systemctl.log").write_text("")
+    house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
+    assert "hadash-timezone" not in (house.root / "systemctl.log").read_text()
+
+
+def test_units_are_not_added_beside_an_update(house: House) -> None:
+    """A version on trial holds root's state directory: its units wait."""
+    import fcntl
+
+    _updated_by_an_older_helper(house)
+    house.state.mkdir(parents=True, exist_ok=True)
+    held = os.open(house.state, os.O_RDONLY)
+    try:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
+    finally:
+        os.close(held)
+    assert done.returncode == 0, done.stderr
+    assert not (house.units / "hadash-timezone.service").exists()
+
+
 def test_a_screen_updated_by_an_older_helper_gets_the_time_zone_units_at_boot(house: House) -> None:
     slot = house.prefix / "slots" / "b"
     (slot / "venv").mkdir(parents=True)

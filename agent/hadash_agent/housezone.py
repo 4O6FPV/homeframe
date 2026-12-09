@@ -9,17 +9,34 @@ system updates ran on UTC too. The server knows the house's zone (its own
 
 1. **this process** (`TZ` and `tzset`), at once: the night window is local
    time (policy.py);
-2. **the browser**: a `TZ=` line in the kiosk's environment file, which the
-   kiosk unit already reads (flags.py owns the flags line of the same file).
-   Chromium reads its zone when it starts, so the kiosk is restarted by the
-   same rule as for new browser flags: at once when the agent has just
-   started, otherwise when the screen next rests;
-3. **the system** (`timedatectl set-timezone`), through root: the agent
+2. **the system** (`timedatectl set-timezone`), through root: the agent
    leaves `/run/hadash/timezone-request` and `hadash-timezone.path` starts
    hadash-helper `timezone`, which checks the name again. The system-update
-   window and the journal are then the house's time as well. A screen updated
-   over the air gets that unit at its next boot (hadash-helper
-   `_add_missing_units`); 1 and 2 need nothing from root and work at once.
+   window and the journal are then the house's time as well, and so is a
+   browser that is running: Chromium watches the system's zone and follows
+   it on the page that is up, with no restart (measured on a mini PC from the
+   setup stick, #231). A screen updated over the air gets that unit at its
+   next boot (hadash-helper `_add_missing_units`);
+3. **the browser**, when it does not follow the system: a `TZ=` line in the
+   kiosk's environment file, which the kiosk unit already reads (flags.py
+   owns the flags line of the same file). A browser reads that line only
+   when it starts, so it is restarted, by the same rule as for new browser
+   flags: at once when the agent has just started, otherwise when the screen
+   next rests. This is the way for a screen whose root cannot be asked yet
+   (the unit arrives at the next boot). A browser started with the line
+   keeps to it and no longer follows the system, so the line is written only
+   when it is needed, and kept right once it is there.
+
+Whether the browser needs the line and the restart is not assumed, it is
+asked: the page itself says which zone it is in (`on_zone`: kiosk.py
+`ask_page` with `ZONE_EXPRESSION`, read by `page_on_zone`). Already the
+house's (root set the system and the browser followed): nothing more.
+Another zone: the line, and one restart for that zone, not a second one, so
+a browser that will not take it cannot bounce the wall. The page is compared
+by what its clock does (its offsets from UTC in January and July), not only
+by name: a browser answers `America/Los_Angeles` for a house on `US/Pacific`.
+The first version wrote the line, restarted and believed it; nothing looked
+at the glass (#231).
 
 A name is used only when this machine has it (/usr/share/zoneinfo) and it is
 shaped like one; anything else changes nothing. The same zone again is a
@@ -29,10 +46,12 @@ screen installed with `--timezone` follows the house like the others.
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import re
 import time
+import zoneinfo as tzdb
 from collections.abc import Callable
 from pathlib import Path
 
@@ -65,6 +84,39 @@ def system_zone(localtime: Path = Path("/etc/localtime"), zoneinfo: Path = ZONEI
     if not target.startswith(base + os.sep):
         return None
     return target[len(base) + 1 :] or None
+
+
+#: Asked of the page (kiosk.py `ask_page`): the zone its clock runs on, and
+#: that clock's offsets from UTC, in minutes east, at noon on January 1 and
+#: July 1 of this year.
+ZONE_EXPRESSION = (
+    "(()=>{const y=new Date().getFullYear();return JSON.stringify({"
+    "zone:Intl.DateTimeFormat().resolvedOptions().timeZone,year:y,"
+    "jan:-new Date(y,0,1,12).getTimezoneOffset(),"
+    "jul:-new Date(y,6,1,12).getTimezoneOffset()})})()"
+)
+
+
+def page_on_zone(said: object, zone: str, zoneinfo: Path = ZONEINFO) -> bool | None:
+    """Whether a page that answered `said` to ZONE_EXPRESSION keeps `zone`'s
+    time; None when that cannot be told (no answer, or no rules for `zone`
+    on this machine)."""
+    if not isinstance(said, dict):
+        return None
+    if said.get("zone") == zone:
+        return True
+    try:
+        year = int(said["year"])
+        page = (int(said["jan"]), int(said["jul"]))
+        with open(zoneinfo / zone, "rb") as handle:
+            rules = tzdb.ZoneInfo.from_file(handle)
+        ours = tuple(
+            int(datetime.datetime(year, month, 1, 12, tzinfo=rules).utcoffset().total_seconds() // 60)
+            for month in (1, 7)
+        )
+    except Exception:  # noqa: BLE001 - an answer or a rules file that cannot be read
+        return None
+    return page == ours
 
 
 def _set_process(zone: str) -> None:
@@ -107,6 +159,15 @@ def write_env_zone(env_path: Path, zone: str) -> bool:
 class HouseZone:
     """Keeps this screen on the zone the server serves."""
 
+    #: How long a running browser is given to follow the system's zone once
+    #: root has been asked, before a restart is decided on. Root's unit and
+    #: Chromium's own watch take about a second together.
+    FOLLOW_SECONDS = 6.0
+    #: A restart that could not be asked for (the screen started less than
+    #: ten minutes ago and has spent its one quick restart) is tried again
+    #: after this long.
+    RETRY_SECONDS = 600.0
+
     def __init__(
         self,
         *,
@@ -116,6 +177,9 @@ class HouseZone:
         zoneinfo: Path = ZONEINFO,
         current: Callable[[], str | None] = system_zone,
         set_process: Callable[[str], None] = _set_process,
+        on_zone: Callable[[str], bool | None] | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._env_path = env_path
         self._restart = restart
@@ -123,9 +187,18 @@ class HouseZone:
         self._zoneinfo = zoneinfo
         self._current = current
         self._set_process = set_process
+        #: Whether the page that is up keeps this zone's time; None when it
+        #: cannot be asked. Without one (an agent with no browser to ask) the
+        #: first rule stands: a new line is a restart.
+        self._on_zone = on_zone
+        self._sleep = sleep
+        self._clock = clock
         self._applied: str | None = None
         self._asked_root: str | None = None
         self._refused: str | None = None
+        self._restarted_for: str | None = None
+        self._restart_failed_at: float | None = None
+        self._said_wrong: str | None = None
 
     def apply(self, zone: object) -> str:
         """Bring this screen to `zone`. Returns what happened, for the tests
@@ -141,20 +214,95 @@ class HouseZone:
         if zone != self._applied:
             self._set_process(zone)
             self._applied = zone
-        # The browser: only where an env file is (flags.py's rule).
-        stale = self._env_path is not None and read_env_zone(self._env_path) not in (None, zone)
-        if stale and write_env_zone(self._env_path, zone):
-            changed = True
-            log.warning("kiosk_zone_applied", zone=zone)
-            if not self._restart():
-                log.error("kiosk_zone_needs_restart",
-                          hint="written; the browser shows it after its next start")
         # The system: asked of root once per zone, and only when it differs.
+        # First, and waited for: a running browser follows the system's zone.
+        asked = False
         if self._asked_root != zone and self._current() != zone:
             self._asked_root = zone
-            if self._ask_root(zone):
-                changed = True
+            asked = self._ask_root(zone)
+            changed = changed or asked
+        if self._settle_browser(zone, asked=asked):
+            changed = True
         return "applied" if changed else "unchanged"
+
+    def _page_right(self, zone: str, *, asked: bool) -> bool | None:
+        """Whether the page keeps `zone`'s time: None when it cannot be asked.
+        Root, just asked, gets a moment first, and the browser one to follow."""
+        if self._on_zone is None:
+            return None
+        right = self._on_zone(zone)
+        # By the clock, not by the count: a page that is slow to answer must
+        # not stretch this past the moment it is meant to be.
+        until = self._clock() + self.FOLLOW_SECONDS
+        while asked and not right and self._clock() < until:
+            if right is None and self._current() == zone:
+                break  # the system is right and no browser is up to follow it
+            self._sleep(0.5)
+            right = self._on_zone(zone)
+        return right
+
+    def _settle_browser(self, zone: str, *, asked: bool) -> bool:
+        """The browser's line and its restart, where they are needed; whether
+        anything was written or asked for."""
+        # Only where an env file is (flags.py's rule).
+        line = read_env_zone(self._env_path) if self._env_path is not None else None
+        if line is None:
+            return False
+        right = self._page_right(zone, asked=asked)
+        if line == zone:
+            needs_line = False
+        elif line or self._on_zone is None:
+            # Another zone's line (the next start would be wrong), or nothing
+            # to ask the page with: the first rule, a line and a restart.
+            needs_line = True
+        elif right is None:
+            # No page to ask: a browser with no line starts on the system's zone.
+            needs_line = self._current() != zone
+        else:
+            needs_line = not right
+        wrote = bool(needs_line and write_env_zone(self._env_path, zone))
+        if wrote:
+            log.warning("kiosk_zone_applied", zone=zone)
+        if right:
+            if asked or wrote or self._said_wrong == zone:
+                log.info("kiosk_zone_shown", zone=zone)
+            self._said_wrong = None
+            return wrote
+        if right is None:
+            # Not answering (starting, or restarting for new flags in this
+            # same reply): a browser that starts now reads the line; one that
+            # was running when the line changed is restarted, as before.
+            if wrote:
+                self._restart_browser(zone)
+            return wrote
+        if self._restarted_for == zone and not self._may_retry():
+            # Asked for already: it waits for the screen to rest, or it is
+            # done and the page still says otherwise. Said once, not looped on.
+            if self._said_wrong != zone and not wrote:
+                self._said_wrong = zone
+                log.warning("kiosk_zone_not_shown", zone=zone,
+                            hint="its one restart for this zone is asked for or done; "
+                                 "the page still keeps another zone")
+            return wrote
+        self._restarted_for = None
+        self._restart_browser(zone)
+        return True
+
+    def _may_retry(self) -> bool:
+        failed = self._restart_failed_at
+        return failed is not None and self._clock() - failed >= self.RETRY_SECONDS
+
+    def _restart_browser(self, zone: str) -> bool:
+        if self._restarted_for == zone:
+            return False
+        self._restarted_for = zone
+        self._restart_failed_at = None
+        log.warning("kiosk_zone_restart", zone=zone)
+        if not self._restart():
+            self._restart_failed_at = self._clock()
+            log.error("kiosk_zone_needs_restart",
+                      hint="written; the browser shows it after its next start")
+        return True
 
     def _ask_root(self, zone: str) -> bool:
         try:

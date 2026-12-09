@@ -1133,3 +1133,27 @@ def test_new_flags_past_the_floor_use_the_ordinary_restart(tmp_path) -> None:
     kiosk.restart_for_flags()
     assert not any(call[0] == "pkill" for call in runner.calls)
     assert request.exists()
+
+
+def test_the_page_can_be_asked_a_question_of_its_own() -> None:
+    """housezone.py asks the page which time zone its clock is on (#231)."""
+    seen = []
+
+    def evaluator(ws, expression):
+        seen.append((ws, expression))
+        return json.dumps({"zone": "America/Los_Angeles"})
+
+    kiosk, _runner, _clock = controller(targets=[PROBE_PAGE], evaluator=evaluator)
+    assert kiosk.ask_page("q()") == {"zone": "America/Los_Angeles"}
+    assert seen == [(PROBE_PAGE["webSocketDebuggerUrl"], "q()")]
+
+
+def test_a_page_that_cannot_be_asked_answers_nothing() -> None:
+    silent, _r, _c = controller(targets=[PROBE_PAGE], evaluator=lambda _ws, _e: None)
+    assert silent.ask_page("q()") is None
+    garbled, _r, _c = controller(targets=[PROBE_PAGE], evaluator=lambda _ws, _e: "<html>")
+    assert garbled.ask_page("q()") is None
+    no_page, _r, _c = controller(targets=[], evaluator=lambda _ws, _e: "{}")
+    assert no_page.ask_page("q()") is None
+    down, _r, _c = controller(fail=True, evaluator=lambda _ws, _e: "{}")
+    assert down.ask_page("q()") is None

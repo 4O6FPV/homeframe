@@ -420,6 +420,24 @@ def test_a_screen_is_told_the_houses_time_zone(admin_client: AdminClient, monkey
     assert _report(admin_client, token)["timezone"] == "America/Chicago"
 
 
+def test_a_mini_pc_is_told_the_houses_time_zone_too(admin_client: AdminClient, monkeypatch) -> None:
+    """#231: a mini PC from the setup stick is the screen that starts in UTC,
+    and its platform is `pc`, not `pi`: the zone and the relay switch were
+    served to Pis alone, so it was never told. Seen on a virtual PC: its
+    config had neither key."""
+    token = _panel(admin_client, "office")
+    pc = {"model": "Example NUC", "arch": "x86_64", "gpu": "i915"}
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    told = _report(admin_client, token, hardware=pc)
+    assert _rows(admin_client)["office"]["hardware"]["arch"] == "x86_64"
+    assert told["timezone"] == "America/Los_Angeles"
+    assert told["discovery"] == {"relay": True}
+    config = _config(admin_client, token)
+    assert config["timezone"] == "America/Los_Angeles"
+    assert config["discovery"] == {"relay": True}
+    assert "rotation" in config
+
+
 @pytest.mark.parametrize("unchosen", ["", "UTC", "Etc/UTC", "Not/AZone", "../etc/passwd"])
 def test_a_house_with_no_zone_chosen_leaves_the_screens_zone_alone(
     admin_client: AdminClient, monkeypatch, unchosen: str

@@ -930,7 +930,8 @@ def _add_missing_units() -> None:
     """Units this helper knows that the screen lacks, from the running
     version's own bundle. A screen updated by an older helper got this helper
     but not its new units (the older one did not know their names): at the
-    next boot they arrive. Only files that are not there at all are written;
+    next boot they arrive, or with the next look for OS updates if that is
+    sooner (`_add_units_when_idle`). Only files that are not there at all are written;
     nothing is replaced, so a rolled-back slot never takes a unit backwards."""
     venv = os.path.realpath(os.path.join(PREFIX, "venv"))
     source = os.path.join(os.path.dirname(venv), "bundle")
@@ -1355,7 +1356,30 @@ def _window_start(now: datetime.datetime, at: str) -> datetime.datetime | None:
     return start if (now - start).total_seconds() < WINDOW_S else None
 
 
+def _add_units_when_idle() -> None:
+    """`_add_missing_units` outside the boot: this job runs every 15 minutes,
+    as root, with the unit directory writable, so a screen updated over the
+    air gets its new units (the time zone's, #231) the same hour, not at a
+    restart it may not see for months. Never beside an update: a version
+    still on trial may be rolled back, and its units with it."""
+    try:
+        state = own_dir(STATE, create=True)
+    except Refused:
+        return
+    try:
+        try:
+            fcntl.flock(state, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        _add_missing_units()
+    except (OSError, Refused) as exc:
+        say(f"new units not added: {exc}")
+    finally:
+        os.close(state)
+
+
 def os_update() -> int:
+    _add_units_when_idle()
     state = own_dir(STATE, create=True)
     apt = _cmd("APT", APT)
     os.environ["DEBIAN_FRONTEND"] = "noninteractive"

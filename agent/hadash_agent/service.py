@@ -41,7 +41,7 @@ from hadash_agent.discovery import (
 )
 from hadash_agent.display import Rotation
 from hadash_agent.flags import apply_flags, ensure_line
-from hadash_agent.housezone import HouseZone
+from hadash_agent.housezone import ZONE_EXPRESSION, HouseZone, page_on_zone
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
@@ -273,8 +273,13 @@ class ScreenAgent:
         self._relay_wanted = False
         # The house's time zone, as the server serves it (housezone.py).
         self.zone = zone or HouseZone(
-            env_path=config.kiosk_env, restart=self._restart_for_flags
+            env_path=config.kiosk_env, restart=self._restart_for_flags,
+            on_zone=self._page_on_zone,
         )
+        # One browser restart covers everything one server reply changed
+        # (`_restart_for_flags`): None outside a reply and until it is asked.
+        self._reply_restart: bool | None = None
+        self._in_reply = False
 
         self._last_activity = monotonic()
         self._applied: str | None = None
@@ -374,7 +379,25 @@ class ScreenAgent:
         self._synced_once = True
         return True
 
+    def _page_on_zone(self, zone: str) -> bool | None:
+        """Whether the page that is up keeps `zone`'s time (housezone.py)."""
+        ask = getattr(self.kiosk, "ask_page", None)
+        if not callable(ask):
+            return None
+        try:
+            return page_on_zone(ask(ZONE_EXPRESSION), zone)
+        except Exception as exc:  # noqa: BLE001 - "cannot tell" is an answer
+            log.debug("page_zone_unknown", error=str(exc))
+            return None
+
     def _apply_server_config(self, payload: dict) -> None:
+        self._reply_restart, self._in_reply = None, True
+        try:
+            self._apply_reply(payload)
+        finally:
+            self._reply_restart, self._in_reply = None, False
+
+    def _apply_reply(self, payload: dict) -> None:
         panel = payload.get("panel") or {}
         if panel.get("id"):
             self.panel_id = panel["id"]
@@ -1147,14 +1170,26 @@ class ScreenAgent:
         screen to rest — a screensaver face or the backlight off — and `tick`
         does it then. The env file is already written, so a reboot in between
         applies it anyway."""
+        if self._reply_restart is not None:
+            # New flags and a new time zone line in one reply (a screen just
+            # adopted gets both): one restart. The browser comes back seconds
+            # after it is stopped and reads the file then, so it has what
+            # this reply wrote after asking as well. A second request spent
+            # the young screen's one quick restart on the first and then
+            # asked for a reboot (#231).
+            return self._reply_restart
         restart = getattr(self.kiosk, "restart_for_flags", self.kiosk.restart)
         if not self._synced_once or self._resting():
-            return restart()
-        if not self._flags_restart_pending:
-            log.info("kiosk_flags_restart_deferred", panel=self.panel_id,
-                     hint="restarts when the screen next rests")
-        self._flags_restart_pending = True
-        return True
+            done = restart()
+        else:
+            if not self._flags_restart_pending:
+                log.info("kiosk_flags_restart_deferred", panel=self.panel_id,
+                         hint="restarts when the screen next rests")
+            self._flags_restart_pending = True
+            done = True
+        if self._in_reply:
+            self._reply_restart = done
+        return done
 
     def _resting(self) -> bool:
         return self._applied in PAGE_MODES or not self.backlight.is_on

@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Fixed: a mini PC screen still showed UTC time (#231).** The server told
+  only Raspberry Pi screens the home's time zone, so a mini PC set up from
+  the setup stick never heard it; it also never heard **Help new screens find
+  Homeframe**. Mini PCs are told both now. The screen then checks what its
+  page shows: a screen from a current image changes its clock within a minute
+  with no restart, and one updated over the air restarts its browser once.
+- Screen software 0.7.1. A mini PC installed from a setup stick made before
+  this release needs this update to take the time zone: Settings → System →
+  Raspberry Pi screens → **Update**.
 - **Look inside a screen: device report (#235):** a screen from the Homeframe
   image has no sign-in, so its Device page now has **Get the device report**:
   what the screen's computer has and detected (USB devices with the driver

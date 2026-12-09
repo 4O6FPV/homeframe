@@ -20,12 +20,14 @@
 #                 partial screen updates, so they can show a stale picture)
 # KEEP=1          `live` keeps the disk that is there (start the stick again)
 # NET=user        `boot` only: QEMU's user network (the installed PC online)
+# HF_VM_NAME=...  the VM's container name (default homeframe-test-vm-live), so two
+#                 people's VMs on one machine do not stop each other
 #
 # Niced, CI_CPUS cores, 4 GB. Never on the CI runner.
 set -euo pipefail
 cd "$(dirname "$0")"
 VM="$PWD/out/vm"; mkdir -p "$VM"
-C=homeframe-test-vm-live
+C="${HF_VM_NAME:-homeframe-test-vm-live}"
 mode="${1:?live|boot|shot|click|key|type|sh|stop}"
 hmp() { docker exec "$C" sh -c "echo '$1' | socat - UNIX-CONNECT:/vm/monitor.sock >/dev/null"; }
 keyname() { # one character -> QEMU's sendkey name

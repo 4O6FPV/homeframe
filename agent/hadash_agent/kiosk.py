@@ -322,6 +322,23 @@ class KioskController:
             ),
         }
 
+    def ask_page(self, expression: str) -> Any | None:
+        """What the page that is up answers to `expression`, which must
+        return a JSON string; None when no page answered one. For a question
+        about the page itself (housezone.py: which time zone its clock is
+        on), never for the watchdog: it changes no evidence of aliveness."""
+        ws_url = self._page_socket()
+        evaluate = self._resolve_evaluator()
+        if ws_url is None or evaluate is None:
+            return None
+        raw = evaluate(ws_url, expression)
+        if not isinstance(raw, str):
+            return None
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return None
+
     def _resolve_evaluator(self) -> Callable[[str, str], str | None] | None:
         if not self._evaluator_resolved:
             self._evaluator_resolved = True

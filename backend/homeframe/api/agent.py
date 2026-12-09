@@ -264,8 +264,11 @@ def _house(ctx: AppContext, panel: Panel) -> dict:
       network for new screens that cannot hear the server (agent relay.py).
 
     Nothing for the tablet app: Android keeps its own zone, and it does not relay.
+
+    A mini PC is `pc`, not `pi` (`Panel.platform`): this once asked for `pi`
+    alone, so the screens that start in UTC were the ones never told (#231).
     """
-    if panel.platform != "pi":
+    if panel.platform not in ("pi", "pc"):
         return {}
     try:
         relay = software_of(ctx).relay_policy().enabled
