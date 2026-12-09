@@ -47,6 +47,13 @@ before it lets go of the disk, and the next try discards the whole disk
 where the disk can (TRIM) before formatting it. The passphrase is never on a command line
 and never in a log.
 
+A network that accepts only WPA3 is joined too: NetworkManager offers WPA3
+(SAE) with the same `key-mgmt=wpa-psk` keyfile (tried in the VM against a
+WPA3-only access point with protected management frames required:
+NetworkManager 1.52.1, wpa_supplicant 2.10). The text installer cannot: its
+wpa_supplicant (Debian's installer build) has no WPA3, so it lists such a
+network as "WPA3 only" and says to use a cable (`files/hf-net.sh`).
+
 ## The disk
 
 `setup/hf_disks.py` is `files/hf-disk.sh`'s rules, never weaker: internal,

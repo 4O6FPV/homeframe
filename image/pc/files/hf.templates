@@ -61,7 +61,8 @@ Description: Choose your Wi-Fi network
  .
  If yours is not on the list, move the PC closer to the router and choose
  "Search again". If your network hides its name, choose "Type the name of
- a hidden network".
+ a hidden network". A hidden network must accept WPA2: this installer
+ cannot join a network that only accepts WPA3.
 
 Template: homeframe/wifi_name
 Type: string
@@ -94,6 +95,23 @@ Default: pass
 Description: The Wi-Fi password was not accepted
  "${SSID}" did not accept the password. Check it (capital letters
  matter) and type it again.
+
+Template: homeframe/wifi_wpa3
+Type: select
+Choices-C: pick, cable
+Choices: Search again, I plugged in a network cable
+Default: pick
+Description: This installer cannot join "${SSID}"
+ "${SSID}" only accepts the newest kind of Wi-Fi security (WPA3). This
+ text installer can only join WPA2 networks.
+ .
+ Plug a network cable from your router into this PC for the install, wait
+ a few seconds, then choose "I plugged in a network cable". Once Homeframe
+ is installed, start the PC without the cable: the screen then shows its
+ own Wi-Fi setup, and that one can join this network.
+ .
+ Or change the security to "WPA2/WPA3" in your router's Wi-Fi settings,
+ then choose "Search again" and pick the network.
 
 Template: homeframe/wifi_noconnect
 Type: select

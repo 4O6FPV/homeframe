@@ -8,6 +8,9 @@
 #   and the PC joins and gets its address here. A wrong password, a network
 #   out of reach or no address each say so and lead back. netcfg is then
 #   told the network is done (netcfg/enable=false: it only sets the name).
+#   A WPA3-only network is listed and marked; choosing it says that this
+#   installer cannot join it and what to do (the installer's wpa_supplicant
+#   is built without WPA3). WPA2/WPA3 mixed networks are joined as WPA2.
 # - No link and no Wi-Fi card: "Plug in a network cable", and again.
 #
 # Why not netcfg's own Wi-Fi questions: netcfg finds and sets up Wi-Fi with
@@ -133,7 +136,8 @@ wifi_scan() {
 }
 
 # wifi_pick: the list; sets ssid (escaped), sec, hidden. Returns 1 for
-# "search again", 2 for "a cable instead".
+# "search again", 2 for "a cable instead". A WPA3-only network is never
+# returned: it is explained (homeframe/wifi_wpa3), then 1 or 2.
 wifi_pick() {
   keys=""; choices=""; n=0
   while IFS="$TAB" read -r s name; do
@@ -141,6 +145,7 @@ wifi_pick() {
     # ", " separates the choices: a comma in a name is written "\,".
     label=$(hf_ssid_show "$name" | sed 's/,/\\,/g')
     [ "$s" = open ] && label="$label (no password)"
+    [ "$s" = sae ] && label="$label (WPA3 only: cannot be joined here)"
     keys="${keys}n$n, "; choices="${choices}$label, "
   done < "$LIST"
   db_subst homeframe/wifi_pick KEYS "${keys}rescan, hidden, cable"
@@ -159,7 +164,15 @@ wifi_pick() {
     n[0-9]*)
       line=$(sed -n "${RET#n}p" "$LIST")
       [ -n "$line" ] || return 1
-      sec=${line%%"$TAB"*}; ssid=${line#*"$TAB"} ;;
+      sec=${line%%"$TAB"*}; ssid=${line#*"$TAB"}
+      if [ "$sec" = sae ]; then
+        log "a WPA3-only network was chosen: not joined"
+        db_subst homeframe/wifi_wpa3 SSID "$(hf_ssid_show "$ssid")"
+        db_set homeframe/wifi_wpa3 pick
+        ask homeframe/wifi_wpa3
+        [ "$RET" = cable ] && return 2
+        return 1
+      fi ;;
     *) return 1 ;;
   esac
   return 0

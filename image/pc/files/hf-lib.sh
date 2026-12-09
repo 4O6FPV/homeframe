@@ -73,21 +73,33 @@ hf_ssid_show() { _hf_ssid_decode text "$1"; }
 
 # hf_wifi_list: stdin, wpa_cli scan_results -> stdout, one network per line,
 # strongest first: "SECURITY<TAB>ESCAPED-NAME". SECURITY is open, psk (a
-# password: WPA/WPA2, or WPA2/WPA3 mixed) or sae (WPA3 only). Left out:
-# hidden names, and what a password alone cannot join (work sign-in, WEP).
+# password: WPA/WPA2, or WPA2/WPA3 mixed, joined as WPA2) or sae (WPA3
+# only: listed, but the installer cannot join it, hf-net.sh says so). Left
+# out: hidden names, and what a password alone cannot join (work sign-in, WEP).
+#
+# WPA3 only, as the installer's own wpa_supplicant prints it (Debian's
+# wpasupplicant-udeb, built without WPA3): "[WPA2--CCMP]", a protected
+# network with no kind of key it knows. A full build prints "[WPA2-SAE-CCMP]".
+# A name sent both ways (two access points) counts as psk.
 hf_wifi_list() {
   LC_ALL=C awk -F '\t' '
     $1 !~ /^..:..:..:..:..:..$/ || $3 !~ /^-?[0-9]+$/ { next }
     {
       name = $5; flags = $4
       if (name == "" || name ~ /^(\\x00)+$/) next
-      if (flags ~ /PSK/) sec = "psk"
-      else if (flags ~ /SAE/) sec = "sae"
-      else if (flags ~ /WPA|RSN|WEP|OWE|EAP|DPP/) next
+      if (flags ~ /PSK/) { sec = "psk"; psk[name] = 1 }
+      else if (flags ~ /EAP|WEP/) next
+      else if (flags ~ /SAE/ || flags ~ /\[(WPA2|RSN)--/) sec = "sae"
+      else if (flags ~ /WPA|RSN|OWE|DPP/) next
       else sec = "open"
       if (!(name in best) || $3 + 0 > best[name]) { best[name] = $3 + 0; kind[name] = sec }
     }
-    END { for (name in best) printf "%d\t%s\t%s\n", best[name], kind[name], name }' |
+    END {
+      for (name in best) {
+        if (kind[name] == "sae" && name in psk) kind[name] = "psk"
+        printf "%d\t%s\t%s\n", best[name], kind[name], name
+      }
+    }' |
     sort -t "$(printf '\t')" -k1,1nr -k3 | cut -f2- | head -n 40
 }
 

@@ -316,6 +316,49 @@ def test_the_wifi_list_is_strongest_first_one_line_per_name(tmp_path: Path) -> N
         "open\tTest Open", "psk\tTest Net, 5G", "sae\tTest Three", "psk\tTest Mixed"]
 
 
+# What the installer's own wpa_cli printed in the VM (image/pc/test-wifi.sh,
+# the pretend access point of image/pc/test/hostapd.conf): Debian's
+# wpasupplicant-udeb is built without WPA3, so a WPA3-only network has no
+# kind of key it can name ("[WPA2--CCMP]"), and a WPA2/WPA3 one shows as WPA2.
+SCAN_INSTALLER = (
+    "bssid / frequency / signal level / flags / ssid\n"
+    "02:00:00:00:00:00\t2412\t-30\t[WPA2-PSK-CCMP][ESS]\tTest Net, 5G\n"
+    "02:00:00:00:00:03\t2412\t-30\t[WPA2-PSK-CCMP][ESS]\tTest WPA2 or 3\n"
+    "02:00:00:00:00:04\t2412\t-30\t[WPA2--CCMP][ESS]\tTest WPA3 Only\n"
+    "02:00:00:00:00:01\t2412\t-30\t[ESS]\tTest Open\n"
+)
+
+
+def test_a_wpa3_only_network_is_told_apart_in_the_installers_own_scan(tmp_path: Path) -> None:
+    (tmp_path / "scan").write_text(SCAN_INSTALLER)
+    done = _lib("hf_wifi_list < scan", tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.splitlines() == [
+        "psk\tTest Net, 5G", "open\tTest Open", "psk\tTest WPA2 or 3", "sae\tTest WPA3 Only"]
+    # One name from a WPA3-only access point (the stronger) and a WPA2 one: WPA2 joins it.
+    (tmp_path / "scan").write_text(
+        "02:00:00:00:00:04\t2412\t-30\t[WPA2--CCMP][ESS]\tHome\n"
+        "02:00:00:00:00:05\t2412\t-60\t[WPA2-PSK-CCMP][ESS]\tHome\n"
+        "02:00:00:00:00:06\t2412\t-50\t[WPA2-EAP-CCMP][ESS]\tWork\n")
+    assert _lib("hf_wifi_list < scan", tmp_path).stdout == "psk\tHome\n"
+
+
+def test_a_wpa3_only_network_is_marked_and_never_joined() -> None:
+    """Choosing it leads to homeframe/wifi_wpa3 (what to do instead) and back:
+    wifi_pick never returns 0 with sec=sae, so no password is asked and no
+    join is tried (the installer's wpa_supplicant refuses an SAE network)."""
+    net = (FILES / "hf-net.sh").read_text()
+    assert '[ "$s" = sae ] && label="$label (WPA3 only: cannot be joined here)"' in net
+    branch = net.split('if [ "$sec" = sae ]; then', 1)[1].split("fi ;;", 1)[0]
+    assert "ask homeframe/wifi_wpa3" in branch
+    assert branch.rstrip().endswith("return 1") and "return 0" not in branch
+    wpa3 = _templates()["homeframe/wifi_wpa3"]
+    assert wpa3["Type"] == "select" and wpa3["Choices-C"] == "pick, cable" and wpa3["Default"] == "pick"
+    text = (FILES / "hf.templates").read_text().split("Template: homeframe/wifi_wpa3", 1)[1].split("Template:", 1)[0]
+    for words in ("WPA3", "network cable", "WPA2/WPA3", "own Wi-Fi setup"):
+        assert words in " ".join(text.split())
+
+
 def test_the_wpa_supplicant_network(tmp_path: Path) -> None:
     psk = _lib("hf_wpa_conf /run/c 'Test Net, 5G' psk", tmp_path).stdout
     assert "ctrl_interface=/run/c\n" in psk and '  ssid=P"Test Net, 5G"\n' in psk

@@ -13,7 +13,12 @@
 #   open    picks "Test Open": no password is asked
 #   hidden  chooses "Type the name of a hidden network", types "Test Hidden"
 #           and its password
-# and lets the install finish over Wi-Fi. Then, on the installed disk:
+#   mixed   picks "Test WPA2 or 3" (WPA2 and WPA3 together): joined as WPA2
+#   wpa3only  picks "Test WPA3 Only (WPA3 only: cannot be joined here)": the
+#           installer says it cannot join it and what to do, asks no
+#           password, tries no join, and "Search again" leads back to the
+#           list. The test stops there (WIFI-WPA3-ONLY-OK, about 3 minutes).
+# and (all but wpa3only) lets the install finish over Wi-Fi. Then, on the installed disk:
 # NetworkManager's keyfile is root's alone and names that network and its
 # password, and the password is nowhere else on the whole disk.
 # Screenshots of each step: out/vm/wifi-CASE-*.png. About 10 minutes.
@@ -27,7 +32,9 @@ case "$CASE" in
   listed) SSID='Test Net, 5G'; PASS='test pass 12345' ;;
   open) SSID='Test Open'; PASS='' ;;
   hidden) SSID='Test Hidden'; PASS='hidden pass 123' ;;
-  *) echo "HF_WIFI_CASE: listed, open or hidden" >&2; exit 2 ;;
+  mixed) SSID='Test WPA2 or 3'; PASS='mixed pass 12345' ;;
+  wpa3only) SSID='Test WPA3 Only'; PASS='' ;;
+  *) echo "HF_WIFI_CASE: listed, open, hidden, mixed or wpa3only" >&2; exit 2 ;;
 esac
 log="$VM/serial-install.log"
 shot() { ./test-vm.sh shot "wifi-$CASE-$1" >/dev/null; }
@@ -60,6 +67,25 @@ if [[ "${1:-}" != check ]]; then
       ./test-vm.sh type "$SSID"; ./test-vm.sh key ret
       asked homeframe/wifi_pass_hidden 1; shot 3-password
       ./test-vm.sh type "$PASS"; ./test-vm.sh key ret ;;
+    mixed)
+      ./test-vm.sh key down down ret             # the third: "Test WPA2 or 3"
+      asked homeframe/wifi_pass 1; shot 2-password
+      ./test-vm.sh type "$PASS"; ./test-vm.sh key ret ;;
+    wpa3only)
+      grep -q 'homeframe-net: Wi-Fi networks found: 4' "$log" || { echo "FAIL: not four networks on the list" >&2; exit 1; }
+      ./test-vm.sh key down down down ret        # the fourth: "Test WPA3 Only (WPA3 only: ...)"
+      asked homeframe/wifi_wpa3 1; shot 2-cannot-join
+      ./test-vm.sh key ret                       # "Search again"
+      asked homeframe/wifi_pick 2; shot 3-list-again
+      fail=0
+      grep -q 'homeframe-net: a WPA3-only network was chosen: not joined' "$log" || { echo "FAIL: the installer did not say it was WPA3 only" >&2; fail=1; }
+      if grep -q -E 'homeframe-net: (asking homeframe/wifi_(pass|noconnect|wrongpass)|joined the Wi-Fi|could not join|Wi-Fi is up)' "$log"; then
+        echo "FAIL: a password was asked or a join was tried for a WPA3-only network" >&2; fail=1
+      fi
+      docker rm -f homeframe-test-vm >/dev/null 2>&1 || true
+      [[ "$fail" == 0 ]] || { echo "WIFI-WPA3-ONLY-FAILED"; exit 1; }
+      echo "ok: \"$SSID\" is on the list, marked; choosing it says why it cannot be joined; no password asked, no join tried"
+      echo "WIFI-WPA3-ONLY-OK"; exit 0 ;;
   esac
   ./test-vm.sh wait 'homeframe-net: Wi-Fi is up on wlan1' 120
   grep -q 'udhcpc: Got IP' "$log" || { echo "FAIL: no address over Wi-Fi" >&2; exit 1; }
