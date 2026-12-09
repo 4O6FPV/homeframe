@@ -2,7 +2,7 @@
   // FIT / TCH / TXT audit of what is on the glass now (parked, covered, inert layers excluded).
   const vw = innerWidth, vh = innerHeight;
   const out = { vw, vh, sideways: document.documentElement.scrollWidth > vw + 1 ? document.documentElement.scrollWidth : false,
-    hardCut: [], ellipsis: [], inputs: [], dimByDesign: [], offscreen: [], overlap: [], small: [], tinyText: [], lowContrast: [], raw: [], scrolls: [], covered: [], cut: [] };
+    hardCut: [], ellipsis: [], inputs: [], dimByDesign: [], offscreen: [], overlap: [], small: [], tinyText: [], lowContrast: [], raw: [], scrolls: [], covered: [], cut: [], dropped: [] };
   const touchMin = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hd-touch-min')) || 44;
   out.touchMin = touchMin;
   const hiddenUp = (e) => e.closest('[hidden], [inert], .is-parked, .is-covered, [aria-hidden=true], .is-closing');
@@ -29,6 +29,14 @@
     if (/(auto|scroll)/.test(x)) return null;
     if (/(hidden|clip)/.test(x)) return p.getBoundingClientRect(); }
     return null; };
+  const droppedLine = (e) => {
+    const row = e.closest('.hd-win__line'), box = row?.parentElement;
+    if (!box || !box.classList.contains('hd-win__lines')) return false;
+    // inset(<block> 0px): the box's own sides are where it cuts.
+    if (!/^inset\(\S+ 0(px)?\)$/.test(getComputedStyle(box).clipPath)) return false;
+    const r = row.getBoundingClientRect(), b = box.getBoundingClientRect();
+    return r.right <= b.left + 1 || r.left >= b.right - 1;
+  };
   // Only the top layer: the open detail screen, else the top sheet, else the board.
   const hu = (e) => e.closest('[hidden], [inert], .is-parked, .is-covered, .is-closing');
   const det = [...document.querySelectorAll('.hd-detail')].filter((d) => d.getBoundingClientRect().width && !hu(d)).pop();
@@ -57,6 +65,16 @@
     // name wider than the tile, its edge cutting it mid-word ("Bedroom Spea", #89).
     const box = clipBox(e);
     if (box && (r.right > box.right + 1 || r.left < box.left - 1)) out.cut.push([cls(e), label(e), Math.round(Math.max(r.right - box.right, box.left - r.left))]);
+    // A line of the day the glance had no room for (#206, pages/window.css
+    // `.hd-win__lines`): it goes whole into a wrapped column beside the lines'
+    // box, which clips it away (clip-path). Its box can still touch the glass's
+    // edge (x -407..30 on the family board in larger text, 05:00 on: the morning
+    // brief's longer lines), so it read as "off the glass" though nobody sees
+    // it. Not a thing run off the glass: a line given up by design, listed apart
+    // (`dropped`, a warning in gate.py). Only while the clip is in force and the
+    // whole line is outside it sideways: a line half out, or the clip gone, is
+    // judged as before.
+    if (droppedLine(e)) { out.dropped.push([cls(e), label(e), Math.round(r.left), Math.round(r.right)]); continue; }
     if (!inScroller(e) && (r.right > vw + 1 || r.left < -1 || r.bottom > vh + 1)) out.offscreen.push([cls(e), label(e), Math.round(r.left), Math.round(r.right), Math.round(r.bottom)]);
     const fs = parseFloat(cs.fontSize);
     if (fs < 16) out.tinyText.push([cls(e), label(e), fs]);

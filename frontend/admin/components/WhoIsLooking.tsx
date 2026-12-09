@@ -5,16 +5,24 @@
  * wakes the screen, is greeted ("Hello Alex"), and is its viewer for ten
  * minutes — board rules naming them apply, and Home Assistant reads
  * `sensor.<screen>_viewer`.
+ *
+ * A wall screen that reports a camera of its own (a Pi or PC with Homeframe's
+ * agent) can use that instead of a Frigate camera: **This screen's camera**,
+ * off until it is ticked, and not offered where there is no camera
+ * (backend panels/looking_camera.py).
  */
 
 import { useState } from 'react';
 
+import { t } from '../../src/core/i18n.js';
 import { api } from '../api';
 import type { LookingPolicy, PanelInfo } from '../api';
 import { Button, Input, Status } from './ui/ad';
 import { useAction } from './action';
 
-const DEFAULTS: LookingPolicy = { enabled: false, face_camera: null, min_score: 0.85, cooldown_minutes: 10 };
+const DEFAULTS: LookingPolicy = { enabled: false, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: false };
+/** What the screen's camera watch says that an admin can do something about. */
+const STATES = ['watching', 'dark', 'no_camera', 'busy', 'no_tools', 'failed'];
 
 export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
   const start = { ...DEFAULTS, ...(panel.looking ?? {}) };
@@ -22,11 +30,17 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
   const [camera, setCamera] = useState(start.face_camera ?? '');
   const [score, setScore] = useState(String(start.min_score));
   const [cooldown, setCooldown] = useState(String(start.cooldown_minutes));
+  const [ownCamera, setOwnCamera] = useState(Boolean(start.own_camera));
+  // Offered only where the screen says it has a camera; one already on stays
+  // in view (the camera unplugged), so it can be turned off.
+  const offerOwn = Boolean(panel.has_camera) || Boolean(start.own_camera);
+  const watching = start.enabled && start.own_camera && STATES.includes(panel.looking_state ?? '')
+    ? panel.looking_state : null;
   const { status, run } = useAction();
   const cameraOk = camera === '' || /^[A-Za-z0-9_-]{1,64}$/.test(camera);
   const scoreOk = Number(score) >= 0.5 && Number(score) <= 1;
   const cooldownOk = Number.isInteger(Number(cooldown)) && Number(cooldown) >= 1 && Number(cooldown) <= 240;
-  const ready = cameraOk && scoreOk && cooldownOk && !(enabled && !camera);
+  const ready = cameraOk && scoreOk && cooldownOk && !(enabled && !camera && !ownCamera);
   return (
     <section className="grid gap-xs" aria-label="Who's looking">
       <h3 className="m-0 text-sm">Who's looking</h3>
@@ -40,6 +54,13 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
           <Input mono size="sm" value={camera} placeholder="frigate_camera" onChange={(event) => setCamera(event.target.value.trim())} />
           <span className="hda-field__hint">The Frigate camera that sees whoever is at this screen.</span>
         </label>
+        {offerOwn && (
+          <label className="hda-field">
+            <span className="hda-field__label">{t('admin.looking.ownCamera')}</span>
+            <input type="checkbox" checked={ownCamera} onChange={(event) => setOwnCamera(event.target.checked)} />
+            <span className="hda-field__hint">{t('admin.looking.ownCamera.hint')}</span>
+          </label>
+        )}
         <label className="hda-field">
           <span className="hda-field__label">Min score</span>
           <Input size="sm" type="number" min={0.5} max={1} step={0.01} value={score} onChange={(event) => setScore(event.target.value)} />
@@ -53,7 +74,7 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
           variant="primary"
           aria-label="Save who's looking"
           disabled={!ready}
-          title={enabled && !camera ? 'Pick the camera first' : undefined}
+          title={enabled && !camera && !ownCamera ? 'Pick the camera first' : undefined}
           onClick={() =>
             run('Saving…', async () => {
               await api.updatePanel(panel.id, {
@@ -62,8 +83,10 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
                   face_camera: camera || null,
                   min_score: Number(score),
                   cooldown_minutes: Number(cooldown),
+                  own_camera: ownCamera,
                 },
               });
+              if (enabled && ownCamera && !camera) return t('admin.looking.ownCamera.saved');
               return enabled ? `Faces on ${camera} greet people here.` : "Who's looking is off.";
             })}
         >
@@ -71,6 +94,7 @@ export function WhoIsLooking({ panel }: { panel: PanelInfo }) {
         </Button>
         <Status status={status} />
       </div>
+      {watching && <p className="hda-field__hint m-0">{t(`admin.looking.state.${watching}`)}</p>}
     </section>
   );
 }

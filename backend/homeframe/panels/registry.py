@@ -20,7 +20,7 @@ from homeframe.fully.client import FullyError
 from homeframe.models.panel import Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
-from homeframe.panels import charge_limit, personal
+from homeframe.panels import charge_limit, looking_camera, personal
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
 
@@ -101,6 +101,7 @@ def listing(ctx: AppContext) -> list[dict]:
             "camera_stream": _camera(ctx, panel),
             "charge_limit_percent": charge_limit.limit_for(panel),
             **_voice_held(ctx, panel),
+            **looking_camera.public(ctx, panel),
         }
         for panel in ctx.panels.list()
     ]
@@ -135,6 +136,7 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         "camera_stream": _camera(ctx, panel),
         "charge_limit_percent": charge_limit.limit_for(panel),
         **_voice_held(ctx, panel),
+        **looking_camera.public(ctx, panel),
     }
 
 
@@ -391,6 +393,12 @@ def update(
     # tablet's next report, not within the hour (panels/charge_limit.py).
     if patch.get("battery_care") == "builtin" and panel.battery_care != "builtin":
         charge_limit.ask(panel_id)
+    # Who's looking from a wall's own camera: its agent opens or lets go of
+    # the camera now, not at its next report.
+    if "looking" in patch and looking_camera.is_wall(updated):
+        ctx.directives.send(
+            panel_id, {"type": "looking", "settings": looking_camera.agent_settings(updated)}
+        )
     # Who's looking switched off: its viewer sensor goes from Home Assistant.
     if "looking" in patch and not looking_of(updated).active:
         ctx.mqtt.retire_viewer(panel_id)

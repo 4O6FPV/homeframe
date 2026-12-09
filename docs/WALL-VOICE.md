@@ -4,8 +4,10 @@ How a Pi or mini PC screen with Homeframe's agent gets a microphone, a
 speaker and a camera, and becomes a voice satellite. The owner's page is
 [help/wall-screen-sound.md](help/wall-screen-sound.md).
 
-**Status: written and unit-tested, not yet run on real hardware.** The list
-under *Not verified* is what to check on a mini PC, in order.
+**Status: first run on a mini PC with a USB microphone array and a USB
+camera (Debian 13); 0.7.3 carries the fixes from it.** The fixes themselves
+are unit-tested with fakes and not yet run on the device. The list under
+*Not verified* is what to check on a mini PC, in order.
 
 ## The sound path
 
@@ -35,6 +37,60 @@ marker `/etc/hadash-agent/sound` says the screen has it. Updates carry the
 helper, `lib/sound.sh` and the unit templates (`/usr/lib/hadash-agent`), but
 never Debian packages on their own.
 
+**How the setup went.** The helper writes `sound-result.json` when it starts
+(`state: running`) and when it ends (`done`, or `failed` with a `reason`:
+`no_bundle`, `no_agent_user`, `not_64_bit`, `download_failed`,
+`wrong_download`, `packages_failed`, `install_failed`). The agent reports it
+as `sound_setup` whenever it changes, whether or not the voice assistant is
+on; the server keeps the last one in memory and the Device page shows it. A
+screen with no helper to ask reports `failed`, `no_helper`.
+
+**An update carried out by an older helper.** The helper that installs an
+update is the one from before it, and copies only the files its own list
+names. A file new in that version stayed behind until the update after
+(`lib/sound.sh` and the unit templates once: the setup said `no_bundle`).
+Since 0.7.3 the helper brings the rest of its own list from the running
+bundle itself (`_sync`): started by the helper that just replaced it, and at
+its own first run otherwise (boot, the look for OS updates every 15 minutes,
+a sound setup). Only when it is the running bundle's own helper, never beside
+a version on trial, once per version (`helper-synced`). The same run puts
+right what earlier versions left wrong (`_settle_in`).
+
+## Sound devices with a known fault (`hadash-helper audio-quirks`)
+
+Some USB sound devices need a push only their maker's own control command
+gives. The helper has a small table, `_AUDIO_QUIRKS`, one row per device and
+fault: the USB vendor (and product, when it matters), the fault, a `probe`
+that proves the device speaks the protocol, and the `fix`. Another device is
+another row.
+
+| Row | Device | Fault | Fix |
+|---|---|---|---|
+| `xvf3800-no-capture` | XMOS XVF3800 boards from Seeed (USB vendor `2886`; seen on the reSpeaker Flex, `2886:001e`) | After every start of the computer the microphone is listed and gives no data (`arecord`: "Input/output error"; kernel: `retire_capture_urb ... -75`). Playback works; a USB reset does not help. | The chip's REBOOT command (Seeed's `xvf_host.py`: resid 48, cmdid 7), a USB control transfer through usbfs. It re-enumerates in about 8 seconds and records. |
+
+`hadash-audio-quirks.service` runs the check at every start, ordered before
+the sound server, and `hadash-audio-quirks.path` runs it when the agent asks
+(`/run/hadash/audio-quirks-request`, an id and nothing else). For each
+matching device with a capture stream root reads it directly for a moment
+(`arecord`, in the device's own format from `/proc/asound/cardN/stream0`).
+Data: nothing is sent. Held open by the sound server: the kernel's own
+stream position says whether data arrives. No data: the probe, then the fix,
+then a wait for the device to come back and one more read. The result is in
+`/var/lib/hadash-update/audio-quirks.json`.
+
+It cannot loop: the command goes to one port at most once in 10 minutes and
+3 times between two starts of the computer, and the send is written down
+before it is made. A device that will not open for another reason is never
+taken for silent. `arecord` (Debian's `alsa-utils`) is in the sound packages
+since 0.7.3; on a screen set up before, it is installed when the agent asks
+for a check, never at boot.
+
+The agent asks when its own microphone test gets no data at all from a USB
+microphone (`no_data`, as distinct from `silent`, which is zeros): it tells
+the admin (`fixing`), asks root, and when root says a device was put right
+it tests once more. The table stays root's: the agent does not know which
+devices are in it.
+
 ## Devices, choices and tests (`agent/hadash_agent/av.py`)
 
 - **Listing** opens nothing: sinks and sources from `pactl`, cameras from
@@ -53,11 +109,113 @@ never Debian packages on their own.
   - Microphone: 3 s of 16 kHz mono from `parec`; peak and RMS in dBFS and 30
     level buckets leave the screen, the samples do not.
   - Speaker: two notes synthesized by arithmetic (no sound file, nothing to
-    license), played with `paplay` at the asked volume.
+    license), played with `paplay` at full level into the speaker at the
+    asked volume.
+- **Volume.** `speaker_volume` is the sound server's volume for the picked
+  speaker (`pactl set-sink-volume`), set whenever the pick, the setting or
+  the device list changes, and the speaker is unmuted. With none chosen it is
+  80% (`DEFAULT_SPEAKER_VOLUME`): WirePlumber brings a new device up at 40%.
+  The browser and the satellite play at full level into it, so that one
+  number is how loud the screen is.
   - Camera: one MJPG frame with `v4l2-ctl`, with the standard Huffman tables
     added when the camera leaves them out.
 - The server keeps the report, the last test and the still in memory only
   (`backend/homeframe/panels/av.py`), and writes each test to the audit log.
+
+## A microphone array's voice channel (`VOICE_SOURCES` in `av.py`)
+
+Some USB microphone arrays send several channels, of which one is the voice.
+The table `VOICE_SOURCES` has a row per device: its USB ids, the channel that
+carries the voice, and the name of the one-channel source made of it.
+
+| Row | Device | What was wrong | What the agent does |
+|---|---|---|---|
+| `xvf3800-voice-channel` | Seeed reSpeaker Flex, XVF3800 (`2886:001e`) | Six capture channels: 0 is the processed, beamformed voice, 1 and 4 are silent, 2, 3 and 5 are raw microphones. The sound server's profile is `analog-surround-21` (front-left, front-right, lfe), and a one-channel listener got the voice mixed with a silent channel and a raw microphone: 10 to 13 dB quieter than other satellites, worse transcripts, speaker identification failed. | `pactl load-module module-remap-source master=<its source> master_channel_map=front-left channel_map=mono remix=false source_name=hf_voice_mic` |
+
+The agent runs as the sound server's user, so it makes the source itself
+(`voice_plan`): when the device is there and the source is not; again when
+the device is a new one under the same name (it restarted itself, or was
+plugged in again); and it removes the source when the device is gone. The
+sound server is asked once a minute on a screen that has such a device, so a
+sound server that restarted gets the source back. In the device list the
+source reads as the device's own microphone (its name, USB) and the
+many-channel source is left out; Automatic picks it before any other
+microphone; a microphone chosen before (the many-channel source's id) means
+the same device. It becomes the default source, so the microphone test and
+the satellite use it, and a running satellite is restarted when the source
+is made (it chooses its microphone at start). If the sound server refuses
+the module, the device is listed and used as it was.
+
+## Who's looking, from the screen's own camera (`agent/hadash_agent/looking.py`)
+
+A tablet says "Hello" to whoever walks up because its camera is a Frigate
+camera: the app streams it, Frigate's face recognition names the face, and the
+server greets (`rules/looking.py`, [TABLET-APP.md](TABLET-APP.md)). The tablet
+itself only detects that *a* face is there, to wake; it never recognizes
+anybody. A wall screen gets the same hello from its own camera with the same
+enrollment (Frigate's face library and each person's face name), the same
+per-screen settings (`Panel.looking`: score, cooldown), the same rule and the
+same `greet` card. Only how the picture reaches Frigate differs.
+
+**Why not a stream.** A stream means the camera open and an H.264 encoder
+running all day: most of a Pi 4 core in software, and nothing else (the
+admin's test, the browser) can open a V4L2 camera while it runs. And no face
+recognizer runs on the screen: one that works on a Pi would be a second model,
+a second face library to enroll, and a heavy dependency in an agent that has
+none.
+
+**What it does instead.** Only while Who's looking is on for the screen with
+**This screen's camera** (`looking.own_camera`, off by default, offered in the
+admin only where the agent reports a camera):
+
+1. Every 3 s the agent takes one 160x120 raw frame with `v4l2-ctl` (the
+   camera is opened, gives a frame, and is closed), keeps about a thousand
+   brightness samples of it in memory and compares them with the frame before
+   (each frame's own mean taken out, so the exposure settling is not
+   movement). A camera with no raw mode is compared by its JPEG's size. This is
+   the cheap presence check: arithmetic on bytes, no model.
+2. When enough of the picture changed, and the room is not dark, it takes one
+   640x480 Motion-JPEG still, from the tool's output straight into memory (no
+   file), and posts it to `POST /api/agent/looking/still`.
+3. The server hands it to Frigate's `POST /api/faces/recognize` (Frigate 0.16
+   and later), gets a name and a score, and calls `WhoIsLooking.handle_own`.
+   From there on it is the tablet's path: household members only, the screen's
+   `min_score`, one greeting per `cooldown_minutes`, the viewer for ten
+   minutes, nothing shown at night.
+4. The reply's `wait` paces the agent: 120 s after somebody was recognized,
+   5 s after nobody was, doubling on the agent up to 60 s while that goes on
+   and starting over after a quiet minute; 300 s when Frigate cannot be asked.
+   The server takes at most one still per screen every 2 s whatever the agent
+   does.
+
+**Where recognition runs:** in Frigate, on the house's own server. Nothing is
+recognized on the screen or in Homeframe.
+
+**What is kept: nothing.** The small frames never leave the agent's memory.
+The still is in memory on the agent, on the Homeframe server for the one
+request, and in Frigate while it is classified; none of them writes it to
+disk (Frigate's handler was read in 0.16.0 and in its development branch).
+It is not logged and no admin route returns it. A recognized person leaves
+the line a tablet leaves in the screen's history (who, the score); anybody
+else leaves none. Compared with a tablet, whose stream goes to Frigate all
+day and may be recorded there, a wall sends single stills, and only when
+something moved.
+
+**Sharing the camera.** The camera is open for a fraction of a second per
+look and never held. The admin's **Take one picture** and a look take turns
+(`AvManager.camera_lock`). A look that finds the camera busy (the browser has
+it) leaves it alone for 30 s. A page that opens the camera in the same instant
+as a look can be refused once; the wall's intercom, when it is built, should
+pause the watch first.
+
+**Cost (expected, not measured).** One short `v4l2-ctl` run every 3 s and a
+thousand-sample comparison: a few percent of one Pi 4 core at most, and no
+resident memory beyond the agent's. A camera with an activity light blinks it
+at each look.
+
+**State.** The agent reports `looking: {state}` when it changes: `watching`,
+`dark`, `no_camera`, `busy`, `no_tools`, `failed`, `off`. The admin's Who's
+looking shows it in a sentence.
 
 ## The browser's microphone and camera
 
@@ -90,8 +248,16 @@ on Linux x86_64 and aarch64 in `agent/voice/requirements.txt` (from
 installed with `pip --require-hashes --only-binary :all:`. It needs Debian's
 `libmpv2`. 32-bit systems are refused.
 
+**Its two names.** `--name` is the name Home Assistant shows, and the agent
+passes the screen's (`homeframe-kitchen`). The satellite also logs "Device
+name: lva-<mac>": in 2.1.1 that is built from the network card's address in
+its `__main__.py` and no argument sets it.
+
 **Install.** `hadash_ensure_voice` builds `/opt/hadash-voice` (`venv/`, `lva/`)
-as root: at image build, or on a wall when the voice assistant is first turned
+as root, except `lva/wakewords/downloaded` and `lva/wakewords/custom`, which
+belong to the user the satellite runs as (`hadash_voice_dirs`: it stops at
+every start when it cannot write to `downloaded/microwakeword`; 0.7.0 to
+0.7.2 left them root's, and the next setup or update hands them over): at image build, or on a wall when the voice assistant is first turned
 on (the agent asks through the same `sound` job; the page shows *Installing*,
 then the outcome or the reason it failed). Only the microWakeWord models
 okay_nabu, hey_jarvis, hey_mycroft, alexa and stop are kept
@@ -118,6 +284,48 @@ not idle the kiosk's own streams are turned down to 25%.
 
 **Home Assistant.** The satellite advertises `_esphomelib._tcp` on port 6053
 itself; Home Assistant discovers it under Settings → Devices & services.
+
+## Levels, from the admin and from the screen
+
+One setting per screen, `ScreenAv.speaker_volume`, `microphone_volume` (0 to
+100, or unset: leave the device as it is) and `voice_muted`, with two editors:
+
+| Editor | Route | Who |
+|---|---|---|
+| The admin's Device page | `PUT /api/panels/{id}/av` | admins; devices, levels, mute |
+| The board's own **Volume** sheet (`frontend/src/pages/window-sound.js`: house menu, bedside row) | `GET`/`PUT /api/panels/{id}/av/levels` | the screen itself with its own key (never another screen's), or a signed-in person; levels and mute only |
+
+Both end in `panels/av.py set_settings`: saved, written to the audit log
+(`panel:<id>` when the screen did it), and sent to the agent as the `av`
+directive (and `voice` for the mute). The sheet shows a row only for what the
+agent reports: a speaker or a microphone that was picked on a working sound
+server, and the mute while the voice assistant is on.
+
+**What the number means.** The percent is the sound server's own volume for the
+picked sink and source (`pactl set-sink-volume <sink> N%`,
+`set-source-volume <source> N%`), on its usual (cubic) scale: 0 is silent, 100
+is the device's full level with no software gain. Everything on the screen
+plays through that sink, so the level holds for the board's sounds, camera
+Talk and the satellite alike. A level-only change is set at once on the
+devices already picked (`AvManager._set_levels`), without the list being read
+again; any other change takes the full refresh. Where no level is saved, the
+sheet opens at the device's own level as the agent last read it
+(`levels` in the report), or shows a dash.
+
+**The satellite's own knobs (linux-voice-assistant v2.1.1, read from the
+pinned source).**
+
+| What | Where it exists | Used by Homeframe |
+|---|---|---|
+| Microphone volume, 0 to 100 | `--mic-volume`, the preferences file, a Home Assistant number entity. A software factor on the samples, 10% to 100%: it only turns down | No: left at 100, so the source's own volume is the one microphone level |
+| Automatic gain, 0 to 31 | `--mic-auto-gain`, preferences, a Home Assistant entity (WebRTC) | No |
+| Noise suppression, 0 to 4 | `--mic-noise-suppression`, preferences, a Home Assistant entity (WebRTC) | No |
+| Wake word sensitivity (first, second, stop word) | Preferences and Home Assistant number entities only. No command line flag, and no command on the peripheral socket | No: set it on the device in Home Assistant |
+| Playback volume | The Home Assistant media player; `volume_set`, `volume_up`, `volume_down` on the peripheral socket; preferences. Its own player's level, on top of the sink's | No: left alone, the sink's volume is the screen's level |
+| Mute | `muted_on` / `muted_off` on the peripheral socket, the Home Assistant switch | Yes (`voice_muted`) |
+
+The peripheral socket (v2) has no microphone or sensitivity command, so a
+"sensitivity" control on the wall can only be the source's volume today.
 
 ## Not verified
 
@@ -148,12 +356,57 @@ order:
 13. Mute from Homeframe and from Home Assistant; a timer and an announcement.
 14. Turn it off: the unit stops and `pactl list source-outputs` is empty.
 15. Agent memory stays under its limit; the satellite's own use on a Pi 4.
+16. With an XVF3800 microphone: after a restart `journalctl -u
+    hadash-audio-quirks` says `fixed`, and the microphone test says good with
+    no "restarting" step. Unplug and replug it: the test still passes.
+17. Update a screen from 0.7.2: within 15 minutes `/usr/lib/hadash-agent`
+    has every file of the new version and `hadash-audio-quirks.path` runs;
+    the satellite no longer stops on its download directory.
+18. The speaker plays at 80% with no volume chosen (`pactl list sinks`), and
+    at the chosen volume after a restart and after a replug.
+19. With the reSpeaker Flex: `pactl list short sources` has `hf_voice_mic`,
+    it is the default source, the Device page lists one microphone under the
+    reSpeaker's name, the satellite records from it (`pactl list
+    source-outputs`), and Home Assistant hears it at the level of other
+    satellites. After the chip restarts itself and after `systemctl restart
+    hadash-audio`, the same within a minute.
+
+16. The board's **Volume** sheet: the speaker slider changes how loud a test
+    sound and the assistant's answer are, at once; the microphone slider
+    changes the level **Test the microphone** reports; the admin's page shows
+    both after a reload; `pactl -f json list sinks` carries `volume` per
+    channel with a `value` (what the sheet opens at when nothing is saved).
+17. A USB speakerphone with its own hardware volume keys: whether the keys
+    move the sink's volume (then the saved level and the device disagree
+    until the next change).
+
+Who's looking from the screen's own camera, with Frigate 0.16 or later and a
+face in its library:
+
+16. Who's looking → **This screen's camera** is offered only with a camera
+    plugged in. Off: `v4l2-ctl` never runs (`journalctl`, the camera's light).
+17. On: the camera gives a 160x120 YUYV frame through `--stream-to=-`; the
+    admin says "watching"; an empty room sends no still for minutes (the
+    movement threshold against a real camera's noise and exposure).
+18. Walking up gets the hello within a few seconds; a stranger gets none, and
+    stills stop while the person stays (the server's `wait`).
+19. Frigate answers `/api/faces/recognize` with the account Homeframe uses.
+20. **Take one picture** still works while the watch runs, and a browser page
+    holding the camera makes the watch say "in use".
+21. The agent's processor use with the watch on, on a Pi 4.
 
 ## Open questions
 
 - linux-voice-assistant keeps some choices (volume, wake words set from Home
   Assistant) in its preferences file; which side wins after a restart needs a
-  look on a device.
+  look on a device. Its playback volume set from Home Assistant multiplies
+  with the screen's speaker level: a quiet answer at a high level is that.
+- The admin's **Play a test sound** plays its stream at the set level on a
+  sink that is already at that level (`paplay --volume` on top of the sink's
+  volume), so the test is quieter than the same level sounds in use.
+- Mute is the satellite's. It does not mute the source itself; nothing else
+  opens the microphone today, so the two are the same until the wall has a
+  live intercom.
 - GitHub's generated source archives have been byte-stable for years but are
   not promised to be; if the hash ever fails, mirror the archive in a release.
 - The wall's live intercom (calling from a wall) is not built: the page's

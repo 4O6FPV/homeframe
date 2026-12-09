@@ -78,7 +78,7 @@ def _no_sound_hardware(monkeypatch, tmp_path_factory) -> None:
     """No test asks this machine's sound server or reads its cameras (av.py),
     and none starts a thread for it: an agent built without an `av` of its
     own sees a screen with no devices and no sound tools."""
-    from hadash_agent import av, support, voice
+    from hadash_agent import av, looking, support, voice
 
     def no_tool(*_a, **_k):
         raise FileNotFoundError("pactl")
@@ -91,6 +91,11 @@ def _no_sound_hardware(monkeypatch, tmp_path_factory) -> None:
     monkeypatch.setattr(av, "list_cameras", lambda *a, **k: cameras(*a, **k) if a or k else [])
     monkeypatch.setattr(av, "alsa_cards", lambda *a, **k: cards(*a, **k) if a or k else [])
     monkeypatch.setattr(av, "THREADED", False)
+    # Nor root's results on this machine, nor its helper.
+    monkeypatch.setattr(av, "ROOT_STATE", tmp_path_factory.mktemp("no-root-state"))
+    monkeypatch.setattr(av, "HELPER", tmp_path_factory.mktemp("no-helper") / "hadash-helper")
+    # Nor does the who's-looking watch start a thread or open a camera.
+    monkeypatch.setattr(looking, "THREADED", False)
     monkeypatch.setattr(voice, "VOICE_ROOT", tmp_path_factory.mktemp("no-voice"))
     # Nor does a test read this machine for a device report, or ask its root
     # helper for anything (support.py).

@@ -21,7 +21,7 @@ vi.mock('../../api/screenAv', async (importOriginal) => ({
   screenAvApi: { ...mocks, stillUrl: (id: string, testId: string) => `/api/panels/${id}/av/still?t=${testId}` },
 }));
 
-import ScreenSound, { resultLine } from './ScreenSound';
+import ScreenSound, { resultLine, setupLine } from './ScreenSound';
 
 registerCatalog('en', adminWords);
 
@@ -104,7 +104,8 @@ describe('ScreenSound', () => {
     expect(said({ test: 'speaker', result: 'played', device: 'Acme Speaker' })).toContain('Played on');
     expect(said({ test: 'camera', result: 'no_answer' })).toBe('The camera did not answer.');
     expect(said({ test: 'speaker', result: 'no_answer' })).toBe('The screen did not answer in time.');
-    for (const result of ['no_speaker', 'no_camera', 'busy', 'no_jpeg', 'no_tools', 'no_service', 'busy_test', 'failed']) {
+    expect(said({ result: 'no_data', device: 'Acme Mic' })).toContain('is not sending sound');
+    for (const result of ['no_speaker', 'no_camera', 'busy', 'no_jpeg', 'no_tools', 'no_service', 'busy_test', 'failed', 'no_data']) {
       expect(said({ result })).not.toContain('admin.sound');
     }
   });
@@ -153,5 +154,54 @@ describe('ScreenSound', () => {
     }));
     render(<ScreenSound panel={kitchen} />);
     await screen.findByText(/Not running: this screen’s computer is 32-bit/);
+  });
+  it('says how sound setup went, and why when it failed', async () => {
+    mocks.get.mockResolvedValue(view({
+      setup: { state: 'failed', reason: 'no_bundle', voice: false, at: '2026-12-09T05:00:02+00:00' },
+    }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    await waitFor(() => expect(container.querySelector('[data-sound-setup-state="failed"]')).not.toBeNull());
+    const line = container.querySelector('[data-sound-setup-state="failed"]')!.textContent ?? '';
+    expect(line).toContain('Sound setup did not finish');
+    expect(line).toContain('missing its sound files. Update the screen’s software, then try again.');
+  });
+
+  it('words every state and reason of a sound setup', () => {
+    const at = '2026-12-09T05:00:02+00:00';
+    expect(setupLine({ state: 'asked', at })).toContain('was asked to set up sound');
+    expect(setupLine({ state: 'running', at })).toContain('is setting up sound');
+    expect(setupLine({ state: 'done', at })).toContain('Sound was set up on this screen');
+    for (const reason of ['no_bundle', 'no_agent_user', 'not_64_bit', 'download_failed', 'wrong_download',
+      'packages_failed', 'install_failed', 'no_helper']) {
+      expect(setupLine({ state: 'failed', reason, at })).not.toContain('admin.sound');
+    }
+    // A reason this page does not know is quoted, never dropped.
+    expect(setupLine({ state: 'failed', reason: 'disk_full', at })).toContain('the screen says “disk_full”');
+  });
+
+  it('says the screen is restarting a microphone that sends nothing, then the result', async () => {
+    const running: AvTest = { id: 't3', test: 'microphone', state: 'running' };
+    mocks.startTest.mockResolvedValue(running);
+    mocks.test
+      .mockResolvedValueOnce({ test: { ...running, stage: 'fixing', device: 'Acme Mic' } })
+      .mockResolvedValue({ test: { ...running, state: 'done', ok: false, result: 'no_data', device: 'Acme Mic' } });
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Test the microphone' }));
+    await waitFor(() => expect(container.querySelector('[data-sound-running="fixing"]')).not.toBeNull(), { timeout: 3000 });
+    expect(container.querySelector('[data-sound-running="fixing"]')!.textContent)
+      .toContain('The screen is restarting it and will test again');
+    await waitFor(() => expect(container.querySelector('[data-sound-result="no_data"]')).not.toBeNull(), { timeout: 3000 });
+    expect(container.querySelector('[data-sound-result="no_data"]')!.textContent).toContain('is not sending sound');
+  });
+
+  it('plays the test sound at the standard volume while none is chosen', async () => {
+    mocks.startTest.mockResolvedValue({ id: 't4', test: 'speaker', state: 'done', ok: true, result: 'played', device: 'Acme Speaker', volume: 80 });
+    render(<ScreenSound panel={kitchen} />);
+    const volume = await screen.findByLabelText('Speaker volume');
+    expect(volume.querySelector('option')!.textContent).toBe('Standard (80%)');
+    // The microphone's own level is left as the device has it.
+    expect(screen.getByLabelText('Microphone level').querySelector('option')!.textContent).toBe('As it is');
+    fireEvent.click(screen.getByRole('button', { name: 'Play a test sound' }));
+    await waitFor(() => expect(mocks.startTest).toHaveBeenCalledWith('kitchen', { test: 'speaker', volume: undefined }));
   });
 });

@@ -705,7 +705,11 @@ export interface LookingPolicy {
   face_camera: string | null;
   min_score: number;
   cooldown_minutes: number;
+  /** A wall screen's own camera, instead of (or beside) a Frigate camera; absent from an older server. */
+  own_camera?: boolean;
 }
+/** What a wall's camera watch last said (agent looking.py). */
+export type LookingState = 'off' | 'watching' | 'dark' | 'no_camera' | 'busy' | 'no_tools' | 'failed';
 // --- end Who's looking ---
 
 export interface PanelInfo {
@@ -792,6 +796,9 @@ export interface PanelInfo {
   charge_high?: number;
   // --- Who's looking ---
   looking?: LookingPolicy;
+  /** A wall screen whose agent says it has a camera of its own. */
+  has_camera?: boolean;
+  looking_state?: LookingState | null;
   // --- end Who's looking ---
   /** The tablet's security-camera stream, its URL masked. */
   camera_stream?: CameraStream;

@@ -14,8 +14,19 @@ A wall screen on a mini PC or a Raspberry Pi can have a USB microphone, a speake
 **Screens**, the screen, **Device**, the section **Microphone, speaker and camera**.
 
 - **Microphone, Speaker, Camera:** each is **Automatic** unless you pick one. Automatic takes a USB device before a built-in one, and HDMI sound last; the line under the picker says which is in use and that it was chosen automatically. A device you picked that is unplugged falls back to automatic until it returns.
-- **Volume:** the speaker's volume and the microphone's level, or **As it is** to leave them alone.
+- **Volume:** the speaker's volume and the microphone's level. With no speaker volume chosen (**Standard**) the speaker is set to 80%; the microphone's level is left **As it is** until you choose one. The test sound plays at the same volume as everything else on the screen.
+- **A microphone array** (Seeed's reSpeaker Flex) is listed once, under its own name: Homeframe listens to its voice channel only, the one the array has already cleaned up, and Automatic prefers it to any other microphone.
 - The choice applies to everything on the screen: the board's own sounds, camera Talk, and the voice assistant.
+
+## From the screen itself
+
+A wall screen with a speaker or a microphone has **Volume** in its own menu: tap the menu button on the board, then **Volume**. A bedside board has it as the round speaker button beside its alarms.
+
+- **Speaker** and **Microphone** are sliders from 0 to 100%. Lift your finger and the level is set on the screen at once.
+- **Mute the microphone** is there while the voice assistant is on. Muted, the assistant stops listening until you turn it back on.
+- These are the same settings as on the screen's Device page: a level set on the wall shows in the admin, and one set in the admin is where the wall's sliders open.
+- A row is shown only for what the screen has. A screen with no speaker and no microphone has no **Volume** in its menu.
+- The microphone's level is how much the screen hears. If the assistant misses the wake word from across the room, raise it; if it wakes too easily, the wake word's own sensitivity is a setting of the device in Home Assistant.
 
 ## The tests
 
@@ -23,7 +34,7 @@ Each test runs on the screen and answers in a sentence.
 
 | Test | What it does | What it says |
 |---|---|---|
-| **Test the microphone** | Listens for 3 seconds. | "Heard sound: the level is good", "…but it is quiet", "…is silent", or "No microphone found". It shows the level over the 3 seconds. |
+| **Test the microphone** | Listens for 3 seconds. | "Heard sound: the level is good", "…but it is quiet", "…is silent", "…is not sending sound", or "No microphone found". It shows the level over the 3 seconds. |
 | **Play a test sound** | Plays two short notes at the volume set. | "Played on" and the speaker's name, or "No speaker found". |
 | **Take one picture** | Takes one still with the camera. | The picture, or "The camera did not answer". |
 
@@ -31,7 +42,7 @@ One test runs at a time, and a screen that is not connected cannot be tested.
 
 ## Privacy
 
-- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk). Listing the devices opens neither.
+- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, [Who's looking with this screen's camera](face-recognition.md)). Listing the devices opens neither.
 - The microphone test sends back numbers (levels), never the sound. Nothing is recorded or kept.
 - The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart.
 - Only an admin can run a test. Each one is written to **Settings → Activity** ("tested the microphone of the screen …") and to the screen's own history.
@@ -56,10 +67,14 @@ Turning the voice assistant off stops it and closes the microphone.
 
 A screen already on a wall keeps the sound it had. If the section says its sound is not set up, press **Set up sound on this screen**: the screen installs its sound software (a few minutes, from Debian's own package archive), and the list appears. The browser on the screen restarts once, the next time the screen rests.
 
+The section says how the setup is going: that the screen is setting up sound, then that it was set up and when, or that it did not finish and why (screen software 0.7.3 or newer).
+
 ## Common problems
 
 - **"The screen has not said what it has yet."** It runs older screen software, or it is not connected. Check **Screen updates**.
 - **The microphone test says "silent".** Many USB microphones have a mute button; check it. Then raise the microphone's level here.
+- **The microphone test says "is not sending sound".** The microphone is there and gives the screen nothing at all. For the microphones Homeframe knows this fault of (boards with the XMOS XVF3800 chip, such as Seeed's reSpeaker, after the computer starts), the screen restarts the microphone itself and tests once more; the test then takes about half a minute. For any other, unplug it and plug it back in, or restart the screen.
+- **"Sound setup did not finish: the screen's software is missing its sound files."** Update the screen's software (**Screen updates**), then press **Set up sound on this screen** again.
 - **Sound comes out of the monitor, not the USB speaker.** Pick the USB speaker in the picker; automatic prefers USB, but only when the speaker is plugged in when it looks.
 - **"This camera can't send a picture Homeframe can show."** The camera has no Motion-JPEG mode. It can still work in the browser for camera features; only the test cannot show it.
 - **"The camera is in use by something else."** The board is using it. Close what uses it and try again.

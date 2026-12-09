@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for the Homeframe agent asking for its sound devices to be checked
+
+[Path]
+PathExists=/run/hadash/audio-quirks-request
+Unit=hadash-audio-quirks.service
+
+[Install]
+WantedBy=multi-user.target

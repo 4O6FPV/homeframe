@@ -1,0 +1,21 @@
+[Unit]
+Description=Check this Homeframe screen's sound devices for a known fault
+# A few USB sound devices need a push after every start (hadash-helper
+# `audio-quirks`, its table `_AUDIO_QUIRKS`): a microphone that is listed and
+# sends no sound. Checked before the kiosk's sound server opens the devices,
+# and again when the agent asks (hadash-audio-quirks.path). On a screen with
+# no such device this ends at once.
+After=sound.target
+Before=hadash-audio.service
+
+[Service]
+Type=oneshot
+# Root, because the device's own control command goes through usbfs, and the
+# direct read needs the sound device itself. The agent's request is only a
+# nudge: what is checked and what is sent is fixed in the helper.
+ExecStart=/usr/lib/hadash-agent/hadash-helper audio-quirks
+TimeoutStartSec=10min
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

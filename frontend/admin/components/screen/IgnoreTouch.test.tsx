@@ -57,6 +57,22 @@ describe('IgnoreTouch', () => {
     expect(said).toContain('a touch panel');
   });
 
+  it('gives a mini PC its own cause and what to check, not a Pi\u2019s', () => {
+    const { container } = render(
+      <IgnoreTouch
+        panel={hall({ platform: 'pc', health: { touch_faults: ['stream'], touch_downs_per_s: 20 } })}
+        onChanged={() => undefined}
+      />,
+    );
+    const said = container.querySelector('[data-touch-fault]')!.textContent ?? '';
+    expect(said).toContain('about 20 touches a second');
+    expect(said).toContain('not from Homeframe');
+    expect(said).toContain('USB cable');
+    expect(said).not.toContain('config.txt');
+    expect(said).not.toContain('Raspberry Pi');
+    expect(said).toContain('turn on Ignore touch');
+  });
+
   it('names touches off the screen on their own', () => {
     const { container } = render(
       <IgnoreTouch panel={hall({ health: { touch_faults: ['off_screen'] } })} onChanged={() => undefined} />,

@@ -10,6 +10,55 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Wall voice: the first words are no longer lost on an echo-cancelling speakerphone:** the voice assistant waited for its wake sound to end before it listened, so whoever spoke straight after the wake word lost a word or two. With a microphone that cancels the screen's own speaker (such as a reSpeaker) it now listens from the wake word on, and the wake sound is still not recorded. Other microphones are unchanged.
+- **A misbehaving touchscreen on a mini PC gets its own advice (#222):** when
+  a mini PC screen's touchscreen sends touches nobody made, its Device page
+  now says what to check on a PC (the USB cable and port) instead of a
+  Raspberry Pi's ribbon cable and setup file. The touch reading and the
+  Ignore touch switch are in Arabic too, and the mini PC and Device health
+  help pages have a line each.
+- **Hello from a wall screen's own camera:** a Raspberry Pi or mini PC screen
+  with a camera can greet whoever walks up, like a tablet. Screens → the
+  screen → Who's looking → **This screen's camera**, offered only where the
+  screen reports a camera and off until you tick it. The screen compares small
+  pictures on its own and sends one still when something moves; your Frigate
+  names the face, with the faces already in its library, and the same
+  greeting, score and cooldown apply. No picture is stored anywhere. Needs
+  Frigate 0.16 or later and a screen software update. Not yet tried on real
+  hardware: see docs/WALL-VOICE.md.
+- **Volume on the wall screen itself:** a wall screen with its own speaker or
+  microphone (a mini PC or Raspberry Pi with a USB speakerphone) now has
+  **Volume** in its menu, and as the round speaker button on a bedside board:
+  a slider for the speaker, one for the microphone, and **Mute the
+  microphone** while the voice assistant is on. They are the same settings as
+  on the screen's Device page, so a change on the wall shows in the admin and
+  the other way around. A screen changes only its own levels.
+- A level changed from the wall or the admin is set on the screen's speaker
+  or microphone at once; it used to take a couple of seconds. Needs the next
+  screen software update.
+- **Wall screen sound: fixes from the first run on a mini PC (screen
+  software 0.7.3):**
+  - A microphone that is listed and sends no sound is now said so ("is not
+    sending sound") instead of "the test did not work". For microphones with
+    a known fault of this kind (boards with the XMOS XVF3800 chip, such as
+    Seeed's reSpeaker, after every start of the computer) the screen restarts
+    the microphone itself, at every start and when a test finds it silent.
+  - A reSpeaker Flex microphone array is heard properly: the screen listens
+    to its voice channel alone instead of a mix with a raw and a silent
+    channel (the voice assistant heard it 10 to 13 dB too quiet). It is
+    listed once, under its own name, and Automatic picks it first.
+  - The voice assistant no longer stops over and over on a screen where the
+    sound setup installed it: its download folder now belongs to the user it
+    runs as. Screens installed before put themselves right after the update.
+  - **Set up sound on this screen** now says how it went on the Device page:
+    setting up, set up and when, or not finished and why.
+  - An update no longer leaves new files behind until the update after it
+    (this is why a sound setup could fail with nothing said).
+  - The speaker is at 80% when no volume is chosen (it came up at 40%), the
+    chosen volume is set again when a speaker is plugged back in, and the
+    test sound is as loud as everything else the screen plays.
+  - Signing in with remote access no longer starts a second sound server
+    that took the screen's microphone and speaker.
 - **Fixed: a mini PC screen still showed UTC time (#231).** The server told
   only Raspberry Pi screens the home's time zone, so a mini PC set up from
   the setup stick never heard it; it also never heard **Help new screens find

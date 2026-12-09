@@ -12,6 +12,8 @@
   "admin.touch.fault.offScreen": "The touchscreen reports touches at positions outside the screen, so a tap does nothing.",
   "admin.touch.fault.cause": "This comes from the display’s touchscreen or its driver, not from Homeframe. It is common with clone displays after a Raspberry Pi OS or kernel update.",
   "admin.touch.fault.check": "To check: reseat the display’s ribbon cable, look up the setup lines the display’s maker gives for /boot/firmware/config.txt, or try the previous Raspberry Pi OS release.",
+  "admin.touch.fault.cause.pc": "This comes from the touchscreen, its cable or its driver, not from Homeframe.",
+  "admin.touch.fault.check.pc": "To check: unplug the touchscreen’s USB cable and plug it in again, try another USB port or cable, and make sure nothing rests on the glass.",
   "admin.touch.fault.device": "Touch device: {device}",
   "admin.touch.fault.offer": "Until it is fixed, turn on Ignore touch so the screen is still a display.",
   "admin.touch.fault.ignored": "This screen ignores touch, so none of it reaches the board."

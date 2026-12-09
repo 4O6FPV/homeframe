@@ -160,6 +160,11 @@ class House:
             "HADASH_HELPER_REBOOT": str(self.reboot),
             "HADASH_HELPER_REBOOT_REQUIRED": str(self.root / "reboot-required"),
             "HADASH_HELPER_SAFE_POLL_S": "0",
+            # Never this machine's own: its voice satellite, its users' units,
+            # its USB devices.
+            "HADASH_HELPER_VOICE_ROOT": str(self.root / "opt" / "hadash-voice"),
+            "HADASH_HELPER_USER_UNITS": str(self.root / "etc" / "systemd" / "user"),
+            "HADASH_HELPER_SYS_USB": str(self.root / "no-usb"),
             **extra,
         }
 
@@ -1121,3 +1126,146 @@ def test_a_screen_updated_by_an_older_helper_gets_the_time_zone_units_at_boot(ho
     assert "ExecStart=/usr/lib/hadash-agent/hadash-helper timezone" in (
         house.units / "hadash-timezone.service").read_text()
     assert "enable --now hadash-timezone.path" in (house.root / "systemctl.log").read_text()
+
+
+# --- an update carried out by an older helper ------------------------------------------------
+#
+# The helper that carries an update out is the one from before it, and it
+# copies only the files its own list names. A file new in the version it
+# installed (lib/sound.sh once, the sound unit templates) stayed behind, and
+# the job that needed it said `no_bundle` until the update after. The new
+# helper brings the rest of its own list itself, the first time it runs.
+
+NEW_FILES = {
+    "agent/lib/sound.sh": (AGENT_DIR / "lib" / "sound.sh").read_bytes(),
+    "agent/voice/requirements.txt": b"# the lock file\n",
+    **{f"agent/systemd/{name}": (AGENT_DIR / "systemd" / name).read_bytes()
+       for name in ("hadash-audio.service", "hadash-audio-session.service",
+                    "hadash-audio-pulse.service", "hadash-voice.service", "hadash-voice.path",
+                    "hadash-audio-quirks.path", "hadash-audio-quirks.service")},
+}
+
+
+def _older_helper(house: House) -> Path:
+    """This helper as it was before it knew the sound files or how to bring
+    its own list: what carried out the update on a screen in the field."""
+    text = SCRIPT.read_text()
+    for line in ('    ("lib/sound.sh", "lib", "sound.sh", 0o644),\n',
+                 '    ("systemd/hadash-audio.service", "lib", "hadash-audio.service", 0o644),\n',
+                 '    ("systemd/hadash-audio-quirks.path", "units", "hadash-audio-quirks.path", 0o644),\n',
+                 "            _UPDATED = True\n"):
+        assert line in text, line
+        text = text.replace(line, "")
+    older = house.root / "older-helper"
+    older.write_text(text)
+    return older
+
+
+def _updated_by(house: House, helper: Path) -> None:
+    house.serve(_tarball("0.4.0", NEW_FILES))
+    house.request()
+    done = subprocess.run([sys.executable, "-I", str(helper), "update"], env=house.env(),
+                          capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    assert house.result()["ok"] is True
+
+
+def test_what_an_older_helper_left_behind_arrives_with_the_new_helpers_first_run(
+        house: House) -> None:
+    _updated_by(house, _older_helper(house))
+    # The gap, as it was in the field: the new helper is there, its files are not.
+    assert (house.lib / "hadash-helper").read_bytes() == SCRIPT.read_bytes()
+    assert not (house.lib / "sound.sh").exists()
+    assert not (house.lib / "hadash-audio.service").exists()
+    assert not (house.units / "hadash-audio-quirks.path").exists()
+    (house.root / "systemctl.log").write_text("")
+    # The look for OS updates, every 15 minutes, is the new helper's first run.
+    done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
+    assert done.returncode == 0, done.stderr
+    assert (house.lib / "sound.sh").read_bytes() == NEW_FILES["agent/lib/sound.sh"]
+    assert (house.lib / "hadash-audio.service").is_file()
+    assert (house.units / "hadash-audio-quirks.path").is_file()
+    log = (house.root / "systemctl.log").read_text()
+    assert "daemon-reload" in log and "enable --now hadash-audio-quirks.path" in log
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+    # Once per version: the next run finds it done.
+    (house.root / "systemctl.log").write_text("")
+    (house.lib / "sound.sh").unlink()
+    house.helper("os-update", HADASH_HELPER_APT_COUNT="true")
+    assert not (house.lib / "sound.sh").exists()
+    assert (house.root / "systemctl.log").read_text() == ""
+
+
+def test_the_new_helper_is_started_after_an_update_to_bring_its_own_list(house: House) -> None:
+    """From this version on the wait is over at once: the helper that carried
+    the update out starts the one it put in place."""
+    _updated_by(house, SCRIPT)
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+    assert (house.lib / "sound.sh").is_file()
+
+
+def test_sound_setup_brings_its_library_instead_of_saying_no_bundle(house: House) -> None:
+    _updated_by(house, _older_helper(house))
+    bash = house._script(house.root / "bin" / "fake-bash", f'echo "$*" >> {house.root}/bash.log')
+    user = house._script(house.root / "bin" / "show-user", "echo hadash")
+    (house.run / "sound-request").write_text(json.dumps({"voice": False}))
+    done = house.helper("sound", HADASH_HELPER_BASH=str(bash), HADASH_HELPER_SHOW_USER=str(user),
+                        HADASH_HELPER_POLICY_DIR=str(house.root / "policies"),
+                        HADASH_HELPER_AGENT_CONFIG=str(house.root / "agent.toml"))
+    assert done.returncode == 0, done.stderr
+    said = json.loads((house.state / "sound-result.json").read_text())
+    assert said["state"] == "done" and said["ok"] is True, said
+    assert "hadash_ensure_sound" in (house.root / "bash.log").read_text()
+
+
+def test_a_slot_rolled_back_to_never_overwrites_the_newer_helpers_files(house: House) -> None:
+    """The running bundle's helper is not this file: its files are not this
+    helper's to copy (they are older)."""
+    _updated_by(house, _older_helper(house))
+    bundle = house.prefix / "slots" / "b" / "bundle"
+    (bundle / "systemd" / "hadash-helper").write_text("#!/usr/bin/python3\n# another version\n")
+    done = house.helper("sync")
+    assert done.returncode == 0, done.stderr
+    assert not (house.lib / "sound.sh").exists()
+    assert not (house.state / "helper-synced").exists()
+
+
+def test_nothing_is_brought_beside_a_version_on_trial(house: House) -> None:
+    _updated_by(house, _older_helper(house))
+    (house.state / "pending.json").write_text("{}")
+    house.helper("sync")
+    assert not (house.lib / "sound.sh").exists()
+
+
+def test_the_new_helper_puts_right_what_earlier_versions_left_wrong(house: House) -> None:
+    """With its files, once: the voice satellite's download directories go to
+    the user it runs as, and a support account from before gets no sound
+    session of its own."""
+    _updated_by(house, _older_helper(house))
+    voice = house.root / "opt" / "hadash-voice" / "lva" / "wakewords"
+    voice.mkdir(parents=True)
+    (house.state / "ssh-user").write_text("made by hadash-helper ssh\n")
+    bash = house._script(house.root / "bin" / "fake-bash", f'echo "$*" >> {house.root}/bash.log')
+    user = house._script(house.root / "bin" / "show-user", "echo hadash")
+    done = house.helper("sync", HADASH_HELPER_BASH=str(bash), HADASH_HELPER_SHOW_USER=str(user))
+    assert done.returncode == 0, done.stderr
+    line = (house.root / "bash.log").read_text().strip()
+    assert 'hadash_voice_dirs "$2" "$3"' in line
+    assert line.endswith(f"sound {house.lib}/sound.sh hadash {house.root}/opt/hadash-voice")
+    dropin = house.root / "etc" / "systemd" / "user" / "pipewire.socket.d" / "10-homeframe-support.conf"
+    assert "ConditionUser=!homeframe-support" in dropin.read_text()
+
+
+def test_a_step_that_could_not_run_is_tried_again(house: House) -> None:
+    """The update's own units may write only a few directories: what they
+    could not put right is left for the next job that can."""
+    _updated_by(house, _older_helper(house))
+    (house.root / "opt" / "hadash-voice" / "lva" / "wakewords").mkdir(parents=True)
+    failing = house._script(house.root / "bin" / "fake-bash", "exit 1")
+    user = house._script(house.root / "bin" / "show-user", "echo hadash")
+    house.helper("sync", HADASH_HELPER_BASH=str(failing), HADASH_HELPER_SHOW_USER=str(user))
+    assert (house.lib / "sound.sh").is_file()
+    assert not (house.state / "helper-synced").exists()
+    working = house._script(house.root / "bin" / "fake-bash", "exit 0")
+    house.helper("sync", HADASH_HELPER_BASH=str(working), HADASH_HELPER_SHOW_USER=str(user))
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"

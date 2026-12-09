@@ -532,7 +532,8 @@ for unit in hadash-update.path hadash-update.service hadash-update-recover.servi
             hadash-timezone.path hadash-timezone.service \
             hadash-sound.path hadash-sound.service \
             hadash-support-logs.path hadash-support-logs.service \
-            hadash-ssh.path hadash-ssh.service hadash-ssh-expire.timer hadash-ssh-expire.service; do
+            hadash-ssh.path hadash-ssh.service hadash-ssh-expire.timer hadash-ssh-expire.service \
+            hadash-audio-quirks.path hadash-audio-quirks.service; do
   render_unit "$SOURCE_DIR/systemd/$unit" "/etc/systemd/system/$unit"
 done
 live systemctl daemon-reload
@@ -548,10 +549,16 @@ live systemctl daemon-reload
 # the device report's system messages, and remote access (SSH) for a while.
 # SSH is turned on only by a grant the server signed (hadash-helper ssh); its
 # deadline timer (hadash-ssh-expire) is switched on with it, never here.
+# hadash-audio-quirks: a USB sound device with a known fault (a microphone
+# that is listed and sends no sound after a start) is checked at every start,
+# before the sound server, and when the agent asks (hadash-helper audio-quirks).
 enable_now hadash-update.path hadash-os-update.timer hadash-pin.path hadash-wifi.path hadash-locate.path \
-           hadash-timezone.path hadash-sound.path hadash-support-logs.path hadash-ssh.path
+           hadash-timezone.path hadash-sound.path hadash-support-logs.path hadash-ssh.path \
+           hadash-audio-quirks.path
 # At boot only: finishes an update a power cut stopped (nothing to do otherwise).
 systemctl enable hadash-update-recover.service
+# At boot (and when the path above asks): ends at once where no such device is.
+systemctl enable hadash-audio-quirks.service
 
 # Sound (#232): a microphone, a speaker and the voice satellite share one sound
 # server (lib/sound.sh). A new screen gets it; one already on a wall keeps the

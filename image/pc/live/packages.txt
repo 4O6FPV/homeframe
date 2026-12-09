@@ -58,12 +58,14 @@ intel-media-va-driver
 
 # Sound: the microphone, speaker and voice satellite (agent/lib/sound.sh).
 # PipeWire and WirePlumber are MIT; pulseaudio-utils LGPL-2.1+; v4l-utils
-# GPL-2+ and LGPL-2.1+; libmpv2 (the satellite's player) GPL-2+/LGPL-2.1+.
+# GPL-2+ and LGPL-2.1+; alsa-utils GPL-2+; libmpv2 (the satellite's player)
+# GPL-2+/LGPL-2.1+.
 pipewire
 pipewire-pulse
 wireplumber
 pulseaudio-utils
 v4l-utils
+alsa-utils
 libmpv2
 
 # Remote access on request (#235; docs/SCREEN-SUPPORT.md): the SSH server is

@@ -30,6 +30,22 @@ let lastSent = {};
 /** For the tests. */
 export function resetVolumeMemory() { lastSent = {}; }
 
+/** One level of a Volume sheet: its name and readout over its slider. The
+ * tablet's sheet and a wall screen's (window-sound.js) are built of these. */
+export function levelCell(key, text, shown, slider) {
+  slider.root.classList.add('hd-win__master', 'hd-volume__slider');
+  return el('div', {
+    class: 'hd-volume__kind',
+    attrs: { 'data-kind': key },
+    children: [el('div', { class: 'hd-volume__head', children: [label(text), shown] }), slider.root],
+  });
+}
+
+/** A Volume sheet's levels, side by side where the glass is wide. */
+export function levelCells(nodes) {
+  return el('div', { class: 'hd-volume__kinds', children: nodes });
+}
+
 /**
  * `levels`: what the opener last heard ({replies, announcements, calls,
  * alarms}). `onChange(levels)`: each change, so the opener opens at it next time.
@@ -48,18 +64,13 @@ export function volumeSheet(w, { levels = null, onChange = () => {} } = {}) {
       onInput: (value) => { now[key] = Math.round(value); paint(key); },
       onCommit: (value) => send(key, value),
     });
-    slider.root.classList.add('hd-win__master', 'hd-volume__slider');
-    const node = el('div', {
-      class: 'hd-volume__kind',
-      attrs: { 'data-kind': key },
-      children: [el('div', { class: 'hd-volume__head', children: [label(text), shown] }), slider.root],
-    });
+    const node = levelCell(key, text, shown, slider);
     return { key, node, shown, slider };
   });
   const body = el('div', {
     class: 'hd-sleep hd-volume',
     children: [
-      el('div', { class: 'hd-volume__kinds', children: rows.map((r) => r.node) }),
+      levelCells(rows.map((r) => r.node)),
       sheetNote('Sleep sounds have their own level in Sleep sounds.'),
     ],
   });

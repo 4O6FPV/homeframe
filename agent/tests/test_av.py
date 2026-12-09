@@ -45,8 +45,28 @@ class Tools:
         if argv[0] in self.missing:
             raise FileNotFoundError(argv[0])
         if argv[:4] == ["pactl", "-f", "json", "list"]:
-            what = {"sinks": self.sinks, "sources": self.sources, "sink-inputs": []}[argv[4]]
+            what = {"sinks": self.sinks, "sources": self.sources, "sink-inputs": [],
+                    "modules": getattr(self, "modules", [])}[argv[4]]
             return done(json.dumps(what).encode())
+        if argv[:3] == ["pactl", "load-module", "module-remap-source"]:
+            # The sound server makes the one-channel source the module names.
+            if getattr(self, "refuses_modules", False):
+                return done(code=1)
+            words = dict(word.split("=", 1) for word in argv[3:])
+            self.modules = [*getattr(self, "modules", []), {
+                "index": 500 + len(self.calls), "name": "module-remap-source",
+                "argument": " ".join(argv[3:])}]
+            self.sources.append({"name": words["source_name"], "index": 600 + len(self.calls),
+                                 "description": "Remapped source", "channel_map": "mono",
+                                 "properties": {}})
+            return done()
+        if argv[:2] == ["pactl", "unload-module"]:
+            gone = [m for m in self.modules if str(m["index"]) == argv[2]]
+            self.modules = [m for m in self.modules if m not in gone]
+            for module in gone:
+                name = module["argument"].split("source_name=")[1].split()[0]
+                self.sources = [s for s in self.sources if s["name"] != name]
+            return done()
         if argv[0] == "v4l2-ctl":
             target = next(a for a in argv if a.startswith("--stream-to=")).split("=", 1)[1]
             Path(target).write_bytes(getattr(self, "frame", b""))
@@ -161,6 +181,7 @@ def test_the_choice_becomes_the_sound_servers_default_at_the_set_volume(tmp_path
     m.apply_settings({"speaker": HDMI["name"], "speaker_volume": 70, "microphone": None})
     assert ["pactl", "set-default-sink", HDMI["name"]] in tools.calls
     assert ["pactl", "set-sink-volume", HDMI["name"], "70%"] in tools.calls
+    assert ["pactl", "set-sink-mute", HDMI["name"], "0"] in tools.calls
     assert ["pactl", "set-default-source", USB_MIC["name"]] in tools.calls
     assert not tools.ran("pactl", "set-source-volume")
     assert m.snapshot["picked"]["speaker_auto"] is False
@@ -168,6 +189,64 @@ def test_the_choice_becomes_the_sound_servers_default_at_the_set_volume(tmp_path
     asked = len(tools.calls)
     m.apply_settings({"speaker": HDMI["name"], "speaker_volume": 70, "microphone": None})
     assert len(tools.calls) == asked
+
+
+def test_a_level_alone_is_set_at_once_without_reading_the_list_again(tmp_path: Path) -> None:
+    tools = Tools()
+    m = manager(tmp_path, tools)
+    m.apply_settings({"speaker": None, "speaker_volume": 70, "microphone_volume": None})
+    listed = len(tools.ran("pactl", "-f", "json", "list"))
+    tools.calls.clear()
+    # The screen's own slider (or the admin's choice): only the level moved.
+    m.apply_settings({"speaker": None, "speaker_volume": 35, "microphone_volume": None})
+    assert tools.calls == [["pactl", "set-sink-volume", USB_SPEAKER["name"], "35%"]]
+    m.apply_settings({"speaker": None, "speaker_volume": 35, "microphone_volume": 0})
+    assert tools.calls[1:] == [
+        ["pactl", "set-sink-volume", USB_SPEAKER["name"], "35%"],
+        ["pactl", "set-source-volume", USB_MIC["name"], "0%"],
+    ]
+    # The next full look finds nothing left to do.
+    tools.calls.clear()
+    m.refresh()
+    assert len(tools.ran("pactl", "-f", "json", "list")) == listed
+    assert not tools.ran("pactl", "set-sink-volume") and not tools.ran("pactl", "set-default-sink")
+    # Another speaker is a new look, not a level.
+    m.apply_settings({"speaker": HDMI["name"], "speaker_volume": 35, "microphone_volume": 0})
+    assert ["pactl", "set-default-sink", HDMI["name"]] in tools.calls
+    assert ["pactl", "set-sink-volume", HDMI["name"], "35%"] in tools.calls
+
+
+def test_a_level_that_could_not_be_set_is_tried_again_at_the_next_look(tmp_path: Path) -> None:
+    tools = Tools()
+    m = manager(tmp_path, tools)
+    m.apply_settings({"speaker_volume": 70})
+    tools.missing = {"pactl"}
+    m.apply_settings({"speaker_volume": 20})
+    tools.missing = set()
+    tools.calls.clear()
+    m.refresh()
+    assert ["pactl", "set-sink-volume", USB_SPEAKER["name"], "20%"] in tools.calls
+
+
+def test_the_picked_devices_own_levels_are_said_with_the_list(tmp_path: Path) -> None:
+    loud = {"front-left": {"value": 48497, "value_percent": "74%", "db": "-7.84 dB"},
+            "front-right": {"value": 39322, "value_percent": "60%", "db": "-13.31 dB"}}
+    tools = Tools(sinks=(HDMI, {**USB_SPEAKER, "volume": loud}),
+                  sources=(MONITOR, {**USB_MIC, "volume": {"mono": {"value": 65536}}}))
+    assert av.device_levels(json.dumps(tools.sinks).encode()) == {USB_SPEAKER["name"]: 74}
+    assert av.device_levels(b"not json") == {}
+    m = manager(tmp_path, tools)
+    m.poll()
+    sent = m.report_fields()["av"]
+    assert sent["levels"] == {"speaker": 74, "microphone": 100}
+    # The list itself is as it was: ids, names and where each is plugged.
+    assert "volumes" not in sent["audio"]
+    assert sent["audio"]["inputs"] == [{"id": USB_MIC["name"], "name": "Acme Mic Mono",
+                                        "bus": "usb"}]
+    # A sound server that does not say them: not known, never a guess.
+    quiet = manager(tmp_path, Tools())
+    quiet.poll()
+    assert quiet.report_fields()["av"]["levels"] == {"speaker": None, "microphone": None}
 
 
 def test_without_a_sound_server_the_kernels_cards_are_said(tmp_path: Path) -> None:
@@ -232,8 +311,9 @@ def test_the_microphone_test_reads_three_seconds_and_stops_the_recorder() -> Non
 def test_the_microphone_test_says_when_there_is_none_or_it_gives_nothing() -> None:
     assert av.mic_test(None) == {"ok": False, "result": "no_microphone"}
     device = {"id": "x", "name": "Mic", "bus": "usb"}
+    # There, and no data at all: not "quiet" (that is zeros), nothing.
     assert av.mic_test(device, popen=lambda *_a, **_k: Recorder(b""), seconds=0.2) == {
-        "ok": False, "result": "failed", "device": "Mic"}
+        "ok": False, "result": "no_data", "device": "Mic"}
 
     def missing(*_a, **_k):
         raise FileNotFoundError("parec")
@@ -246,8 +326,13 @@ def test_the_test_tone_is_made_here_and_played_on_the_chosen_speaker(tmp_path: P
     device = {"id": USB_SPEAKER["name"], "name": "Acme Speaker", "bus": "usb"}
     result = av.speaker_test(device, 50, tmp_path / "av" / "tone.wav", run=tools, env={})
     assert result == {"ok": True, "result": "played", "device": "Acme Speaker", "volume": 50}
+    # The volume is the speaker's own, the one the setting sets; the tone
+    # plays into it at full level, as loud as the screen's real sounds.
+    assert tools.ran("pactl", "set-sink-volume") == [
+        ["pactl", "set-sink-volume", USB_SPEAKER["name"], "50%"]]
     call = tools.ran("paplay")[0]
-    assert f"--device={USB_SPEAKER['name']}" in call and "--volume=32768" in call
+    assert f"--device={USB_SPEAKER['name']}" in call and "--volume=65536" in call
+    assert tools.calls.index(tools.ran("pactl", "set-sink-volume")[0]) < tools.calls.index(call)
     with wave.open(str(tmp_path / "av" / "tone.wav")) as made:
         assert made.getnchannels() == 1 and 0.5 < made.getnframes() / made.getframerate() < 1.5
     assert av.speaker_test(None, 50, tmp_path / "t.wav") == {"ok": False, "result": "no_speaker"}
@@ -331,3 +416,370 @@ def test_the_browsers_sound_is_lowered_and_restored(tmp_path: Path) -> None:
         ["pactl", "set-sink-input-volume", "7", "25%"],
         ["pactl", "set-sink-input-volume", "7", "100%"],
     ]
+
+
+# --- how loud ------------------------------------------------------------------------
+
+
+def test_a_speaker_nobody_set_a_volume_for_is_at_homeframes_default(tmp_path: Path) -> None:
+    """The sound server brings a new device up at 40%: quiet. With no volume
+    chosen the picked speaker is set to the default, unmuted."""
+    tools = Tools()
+    m = manager(tmp_path, tools)
+    m.poll()
+    assert ["pactl", "set-sink-volume", USB_SPEAKER["name"], f"{av.DEFAULT_SPEAKER_VOLUME}%"] \
+        in tools.calls
+    assert ["pactl", "set-sink-mute", USB_SPEAKER["name"], "0"] in tools.calls
+    assert av.DEFAULT_SPEAKER_VOLUME == 80
+    # The admin's volume replaces it; taking it away is the default again.
+    m.apply_settings({"speaker_volume": 35})
+    assert tools.ran("pactl", "set-sink-volume")[-1][-1] == "35%"
+    m.apply_settings({"speaker_volume": None})
+    assert tools.ran("pactl", "set-sink-volume")[-1][-1] == "80%"
+    # The test sound with no volume asked is at the same one.
+    m.test({"type": "av_test", "test": "speaker", "id": "s1"})
+    assert tools.ran("pactl", "set-sink-volume")[-1] == [
+        "pactl", "set-sink-volume", USB_SPEAKER["name"], "80%"]
+
+
+def test_a_speaker_that_comes_back_is_set_again(tmp_path: Path) -> None:
+    """Unplugged and plugged in, or restarted by itself: the sound server may
+    bring it back at its own volume."""
+    tools = Tools()
+    sig = ["one"]
+    m = manager(tmp_path, tools, sign=lambda: sig[0])
+    m.apply_settings({"speaker_volume": 60})
+    assert len(tools.ran("pactl", "set-sink-volume")) == 1
+    tools.sinks = [HDMI]
+    sig[0] = "two"
+    m.poll()
+    tools.sinks = [HDMI, USB_SPEAKER]
+    sig[0] = "three"
+    m.poll()
+    assert tools.ran("pactl", "set-sink-volume")[-1] == [
+        "pactl", "set-sink-volume", USB_SPEAKER["name"], "60%"]
+    assert len(tools.ran("pactl", "set-sink-volume")) == 3
+
+
+# --- a microphone that sends nothing ---------------------------------------------------
+
+
+def _mics(recorders: list) -> tuple:
+    started: list[list[str]] = []
+
+    def popen(argv, **_kwargs):
+        started.append(argv)
+        return recorders.pop(0)
+
+    return popen, started
+
+
+def test_a_usb_microphone_that_sends_nothing_is_put_right_by_root_and_tested_once_more(
+        tmp_path: Path) -> None:
+    answers: list[dict] = []
+    asked: list[int] = []
+    popen, started = _mics([Recorder(b""), Recorder(tone(8000, 1.0))])
+    m = manager(tmp_path, Tools(), popen=popen, post_result=answers.append,
+                repair=lambda: asked.append(1) or True)
+    m.poll()
+    assert m.test({"type": "av_test", "test": "microphone", "id": "m1"}) is True
+    assert asked == [1] and len(started) == 2
+    # The admin is told why it takes longer, then how it ended.
+    assert answers[0] == {"id": "m1", "test": "microphone", "ok": False, "result": "fixing",
+                          "device": "Acme Mic Mono"}
+    assert answers[-1]["result"] == "good" and answers[-1]["ok"] is True and len(answers) == 2
+
+
+def test_root_is_asked_once_and_a_microphone_still_silent_says_so(tmp_path: Path) -> None:
+    answers: list[dict] = []
+    asked: list[int] = []
+    popen, started = _mics([Recorder(b""), Recorder(b"")])
+    m = manager(tmp_path, Tools(), popen=popen, post_result=answers.append,
+                repair=lambda: asked.append(1) or True)
+    m.poll()
+    m.test({"type": "av_test", "test": "microphone", "id": "m2"})
+    assert asked == [1] and len(started) == 2
+    assert answers[-1] == {"id": "m2", "test": "microphone", "ok": False, "result": "no_data",
+                           "device": "Acme Mic Mono"}
+    # Root put nothing right (no device it knows, or it works): no second test.
+    answers.clear()
+    popen, started = _mics([Recorder(b"")])
+    m = manager(tmp_path, Tools(), popen=popen, post_result=answers.append, repair=lambda: False)
+    m.poll()
+    m.test({"type": "av_test", "test": "microphone", "id": "m3"})
+    assert len(started) == 1 and answers[-1]["result"] == "no_data"
+
+
+def test_root_is_not_asked_for_a_built_in_microphone_or_one_that_is_only_quiet(
+        tmp_path: Path) -> None:
+    asked: list[int] = []
+    answers: list[dict] = []
+    onboard = {"name": "alsa_input.pci-0000_00_1f.3.analog-stereo", "description": "Built-in Mic",
+               "properties": {"device.bus": "pci"}}
+    popen, _started = _mics([Recorder(b"")])
+    m = manager(tmp_path, Tools(sources=(onboard,)), popen=popen, post_result=answers.append,
+                repair=lambda: asked.append(1) or True)
+    m.poll()
+    m.test({"type": "av_test", "test": "microphone", "id": "m4"})
+    assert asked == [] and answers[-1]["result"] == "no_data"
+    # Digital silence is data: the microphone answers, it hears nothing.
+    popen, _started = _mics([Recorder(bytes(av.RATE * 2))])
+    m = manager(tmp_path, Tools(), popen=popen, post_result=answers.append,
+                repair=lambda: asked.append(1) or True)
+    m.poll()
+    m.test({"type": "av_test", "test": "microphone", "id": "m5"})
+    assert asked == [] and answers[-1]["result"] == "silent"
+
+
+def test_asking_root_is_a_file_with_an_id_and_the_answer_is_roots(tmp_path: Path) -> None:
+    run_dir, state, helper = tmp_path / "run", tmp_path / "state", tmp_path / "helper"
+    state.mkdir()
+    # No helper to ask: nothing is written.
+    assert av.repair_microphone(run_dir, root_state=state, helper=helper, wait=0.0) is False
+    assert not run_dir.exists()
+    helper.write_text("")
+    clock = iter(range(100))
+
+    def root_answers(outcome: str):
+        def sleep(_seconds: float) -> None:
+            request = json.loads((run_dir / "audio-quirks-request").read_text())
+            assert set(request) == {"request", "at"} and len(request["request"]) == 32
+            (state / "audio-quirks.json").write_text(json.dumps(
+                {"request": request["request"], "devices": [{"outcome": outcome}]}))
+        return sleep
+
+    for outcome, fixed in (("fixed", True), ("ok", False), ("tried_already", False)):
+        # An answer to an earlier request is not this one's.
+        (state / "audio-quirks.json").write_text(json.dumps(
+            {"request": "0" * 32, "devices": [{"outcome": "fixed"}]}))
+        assert av.repair_microphone(run_dir, root_state=state, helper=helper, wait=10.0,
+                                    sleep=root_answers(outcome),
+                                    clock=lambda: next(clock)) is fixed
+    # Root never answers: the wait ends.
+    (state / "audio-quirks.json").unlink()
+    assert av.repair_microphone(run_dir, root_state=state, helper=helper, wait=3.0,
+                                sleep=lambda _s: None, clock=lambda: next(clock)) is False
+
+
+# --- sound setup, as root says it went -------------------------------------------------
+
+
+def test_roots_sound_setup_rides_the_report_whether_or_not_voice_is_on(tmp_path: Path) -> None:
+    state = tmp_path / "root-state"
+    state.mkdir()
+    changed: list[int] = []
+    m = manager(tmp_path, Tools(), root_state=state, on_change=lambda: changed.append(1))
+    m.poll()
+    assert "sound_setup" not in m.report_fields()
+    # Root starts: said at once (the tick sees the file), then how it ended.
+    (state / "sound-result.json").write_text(json.dumps(
+        {"state": "running", "reason": None, "voice": False, "at": "2026-12-09T05:00:00+00:00"}))
+    before = len(changed)
+    m.poll()
+    assert len(changed) == before + 1
+    assert m.report_fields() == {"sound_setup": {
+        "state": "running", "reason": None, "voice": False, "at": "2026-12-09T05:00:00+00:00"}}
+    assert m.report_fields() == {}
+    (state / "sound-result.json").write_text(json.dumps(
+        {"state": "failed", "ok": False, "reason": "no_bundle", "voice": False,
+         "at": "2026-12-09T05:00:02+00:00"}))
+    sent = m.report_fields()["sound_setup"]
+    assert (sent["state"], sent["reason"]) == ("failed", "no_bundle")
+    # Lost, or the server restarted: said again.
+    m.not_heard()
+    assert m.report_fields()["sound_setup"] == sent
+    assert m.report_fields(wanted=True)["sound_setup"] == sent
+
+
+def test_a_result_from_an_older_helper_reads_as_done_or_failed() -> None:
+    assert av.sound_setup_state({"ok": False, "reason": "no_bundle", "voice": True,
+                                 "at": "2026-12-08T04:00:00+00:00"}) == {
+        "state": "failed", "reason": "no_bundle", "voice": True,
+        "at": "2026-12-08T04:00:00+00:00"}
+    assert av.sound_setup_state({"ok": True, "reason": None})["state"] == "done"
+    for nothing in (None, [], {}, {"state": "exploded"}):
+        assert av.sound_setup_state(nothing) is None
+
+
+def test_a_screen_with_no_helper_to_ask_says_that(tmp_path: Path) -> None:
+    m = manager(tmp_path, Tools(), root_state=tmp_path / "none")
+    m.setup_asked(False)
+    said = m.report_fields()["sound_setup"]
+    assert (said["state"], said["reason"]) == ("failed", "no_helper")
+    m.setup_asked(True)
+    assert "sound_setup" not in m.report_fields()
+
+
+# --- a microphone array's voice channel -------------------------------------------------
+
+ARRAY = {"name": "alsa_input.usb-Acme_Array-00.analog-surround-21", "index": 71,
+         "description": "Acme Array", "channel_map": "front-left,front-right,lfe",
+         "properties": {"device.bus": "usb", "device.vendor.id": "0x2886",
+                        "device.product.id": "0x001e"}}
+CAMERA_MIC = {"name": "alsa_input.usb-Acme_Webcam-02.mono-fallback", "index": 60,
+              "description": "Acme Webcam Mono", "channel_map": "mono",
+              "properties": {"device.bus": "usb", "device.vendor.id": "0x046d",
+                             "device.product.id": "0x0825"}}
+VOICE = "hf_voice_mic"
+
+
+def _listed(*sources: dict) -> tuple[list[dict], dict]:
+    raw = json.dumps(list(sources)).encode()
+    return av._devices(raw, sources=True), av.source_details(raw)
+
+
+def test_the_rule_is_for_that_device_with_that_channel_among_several() -> None:
+    _inputs, details = _listed(ARRAY, CAMERA_MIC)
+    rule = av.voice_rule(details[ARRAY["name"]])
+    assert rule["source"] == VOICE and rule["channel"] == "front-left"
+    assert av.voice_rule(details[CAMERA_MIC["name"]]) is None and av.voice_rule(None) is None
+    # The same maker's other product, the device with one channel, and ids
+    # said without "0x" (PulseAudio's way).
+    other = {**ARRAY, "properties": {**ARRAY["properties"], "device.product.id": "0x0018"}}
+    mono = {**ARRAY, "channel_map": "mono"}
+    plain = {**ARRAY, "properties": {**ARRAY["properties"], "device.vendor.id": "2886",
+                                     "device.product.id": "001e"}}
+    assert av.voice_rule(av.source_details(json.dumps([other]).encode())[ARRAY["name"]]) is None
+    assert av.voice_rule(av.source_details(json.dumps([mono]).encode())[ARRAY["name"]]) is None
+    assert av.voice_rule(av.source_details(json.dumps([plain]).encode())[ARRAY["name"]]) == rule
+    for row in av.VOICE_SOURCES:
+        assert set(row) - {"cancels_echo"} == {"id", "vendor", "products", "channel", "source"}
+
+
+def test_the_plan_makes_remakes_and_removes_the_voice_source() -> None:
+    made = {"name": VOICE, "index": 90, "description": "Remapped", "channel_map": "mono",
+            "properties": {}}
+    step = {"source": VOICE, "master": ARRAY["name"], "channel": "front-left", "index": 71}
+    # The device and no voice source: made.
+    assert av.voice_plan(*_listed(CAMERA_MIC, ARRAY), {}) == [{"do": "load", **step}]
+    # Both, made for this device: nothing.
+    assert av.voice_plan(*_listed(ARRAY, made), {VOICE: 71}) == []
+    # Both, and the device is a new one (it restarted itself): made again.
+    assert av.voice_plan(*_listed(ARRAY, made), {VOICE: 55}) == [{"do": "reload", **step}]
+    # Both, and this agent did not make it (the agent restarted): kept.
+    assert av.voice_plan(*_listed(ARRAY, made), {}) == []
+    # The device is gone: its voice source goes too.
+    assert av.voice_plan(*_listed(CAMERA_MIC, made), {VOICE: 71}) == [
+        {"do": "unload", "source": VOICE}]
+    # No such device, no such source: nothing, on nearly every screen.
+    assert av.voice_plan(*_listed(CAMERA_MIC), {}) == []
+
+
+def test_the_voice_source_reads_as_the_devices_microphone_and_the_raw_one_is_left_out() -> None:
+    made = {"name": VOICE, "index": 90, "description": "Remapped", "properties": {}}
+    inputs, details = _listed(CAMERA_MIC, ARRAY, made)
+    shown, first = av.with_voice_sources(inputs, details)
+    assert shown == [
+        {"id": CAMERA_MIC["name"], "name": "Acme Webcam Mono", "bus": "usb"},
+        {"id": VOICE, "name": "Acme Array", "bus": "usb"},
+    ]
+    assert first == {VOICE}
+    # Automatic takes it before another USB microphone listed earlier.
+    assert av.pick(shown, None, first) == (shown[1], True)
+    assert av.pick(shown, CAMERA_MIC["name"], first) == (shown[0], False)
+    # It could not be made: the device is listed as it is.
+    inputs, details = _listed(CAMERA_MIC, ARRAY)
+    assert av.with_voice_sources(inputs, details) == (inputs, set())
+
+
+def test_the_agent_makes_the_voice_source_picks_it_and_restarts_the_satellite(
+        tmp_path: Path) -> None:
+    tools = Tools(sources=[MONITOR, CAMERA_MIC, ARRAY])
+    restarted: list[int] = []
+    sig = ["one"]
+    m = manager(tmp_path, tools, sign=lambda: sig[0], on_microphone=lambda: restarted.append(1))
+    m.poll()
+    # The module, as it was proven by hand on the device.
+    assert tools.ran("pactl", "load-module") == [[
+        "pactl", "load-module", "module-remap-source", f"master={ARRAY['name']}",
+        "master_channel_map=front-left", "channel_map=mono", "remix=false",
+        f"source_name={VOICE}"]]
+    assert ["pactl", "set-default-source", VOICE] in tools.calls
+    assert restarted == [1]
+    said = m.report_fields()["av"]
+    assert said["audio"]["inputs"] == [
+        {"id": CAMERA_MIC["name"], "name": "Acme Webcam Mono", "bus": "usb"},
+        {"id": VOICE, "name": "Acme Array", "bus": "usb"}]
+    assert said["picked"]["microphone"] == VOICE and said["picked"]["microphone_auto"] is True
+    # Steady: not made twice, the satellite not restarted again.
+    sig[0] = "two"
+    m.poll()
+    assert len(tools.ran("pactl", "load-module")) == 1 and restarted == [1]
+    # The microphone test listens on it.
+    answers: list[dict] = []
+    started: list[list[str]] = []
+    m._post_result = answers.append
+    m._popen = lambda argv, **_k: started.append(argv) or Recorder(tone(8000, 1.0))
+    m.test({"type": "av_test", "test": "microphone", "id": "v1"})
+    assert f"--device={VOICE}" in started[0] and answers[-1]["device"] == "Acme Array"
+
+
+def test_a_device_that_comes_back_gets_its_voice_source_again(tmp_path: Path) -> None:
+    tools = Tools(sources=[ARRAY])
+    restarted: list[int] = []
+    sig = ["one"]
+    m = manager(tmp_path, tools, sign=lambda: sig[0], on_microphone=lambda: restarted.append(1))
+    m.poll()
+    # Pulled (or restarting itself): the voice source goes with it.
+    tools.sources = [s for s in tools.sources if s["name"] != ARRAY["name"]]
+    sig[0] = "two"
+    m.poll()
+    assert len(tools.ran("pactl", "unload-module")) == 1
+    assert m.snapshot["audio"]["inputs"] == []
+    # Back, as a new device: made again, default again, the satellite again.
+    tools.sources.append({**ARRAY, "index": 99})
+    sig[0] = "three"
+    m.poll()
+    assert len(tools.ran("pactl", "load-module")) == 2 and restarted == [1, 1]
+    assert m.snapshot["picked"]["microphone"] == VOICE
+    # Back so fast that it was never seen gone: the same name, a new device.
+    tools.sources = [{**s, "index": 120} if s["name"] == ARRAY["name"] else s for s in tools.sources]
+    sig[0] = "four"
+    m.poll()
+    assert len(tools.ran("pactl", "load-module")) == 3 and len(tools.ran("pactl", "unload-module")) == 2
+
+
+def test_a_sound_server_that_restarted_gets_the_voice_source_back(tmp_path: Path,
+                                                                 monkeypatch) -> None:
+    """No card came or went, so nothing says "look again": the agent asks
+    once a minute, only on a screen that has such a device."""
+    tools = Tools(sources=[ARRAY])
+    m = manager(tmp_path, tools)
+    m.poll()
+    asked = len(tools.calls)
+    m.poll()
+    assert len(tools.calls) == asked
+    tools.sources, tools.modules = [ARRAY], []
+    monkeypatch.setattr(av, "VOICE_CHECK_S", -1.0)
+    m.poll()
+    assert len(tools.ran("pactl", "load-module")) == 2
+    # A screen with no such device never asks.
+    plain = Tools()
+    m = manager(tmp_path, plain)
+    m.poll()
+    asked = len(plain.calls)
+    m.poll()
+    assert len(plain.calls) == asked
+
+
+def test_a_microphone_chosen_before_means_the_device_and_a_refusal_lists_it_raw(
+        tmp_path: Path) -> None:
+    tools = Tools(sources=[CAMERA_MIC, ARRAY])
+    m = manager(tmp_path, tools)
+    m.apply_settings({"microphone": ARRAY["name"]})
+    picked = m.snapshot["picked"]
+    assert picked["microphone"] == VOICE and picked["microphone_auto"] is False
+    # The sound server will not make it: the device is used as it is.
+    tools = Tools(sources=[ARRAY])
+    tools.refuses_modules = True
+    m = manager(tmp_path, tools)
+    m.poll()
+    assert m.snapshot["audio"]["inputs"] == [
+        {"id": ARRAY["name"], "name": "Acme Array", "bus": "usb"}]
+    assert m.snapshot["picked"]["microphone"] == ARRAY["name"]
+
+
+def test_only_a_voice_channel_source_cancels_the_speaker() -> None:
+    assert av.source_cancels_echo("hf_voice_mic") is True
+    assert av.source_cancels_echo("alsa_input.usb-Acme_Mic-00.mono-fallback") is False
+    assert av.source_cancels_echo(None) is False

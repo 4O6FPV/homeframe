@@ -265,7 +265,12 @@ FAMILY_MONTH = {"name": "family-month", "query": "photo=1&calendar=month"}
 # all-day band, a school feed's lane, the day's meal, the repeat mark and the
 # event editor's repeat, mirrored and grown.
 FAMILY_RTL = {"name": "family-rtl", "query": "photo=1&calendar=side&locale=ar", "dir": "rtl"}
-FAMILY_LARGE = {"name": "family-larger", "query": "photo=1&calendar=side&text=larger"}
+# In larger text the clock is pinned to the morning (`clock`, clock_script): the
+# fixture's events are set from the hour the crawl runs at, and from 05:00 the
+# morning brief's longer lines no longer all fit beside the status row, so one
+# is given up (audit.js `dropped`). A run at 05:13 UTC was the first to see it
+# (2026-12-09); runs at other hours never did. The fullest glance, every run.
+FAMILY_LARGE = {"name": "family-larger", "query": "photo=1&calendar=side&text=larger", "clock": "05:15"}
 # A board its household arranged (#121, `?arrange=1`, crawl-harness.js
 # arrangedLayer): tiles reordered, one pinned and small, one large, one shown
 # by a rule that cannot say and one hidden by its hours. The sized row's
@@ -457,6 +462,26 @@ def timing(check: str, where: str, value: float, budget: float, hard: float | No
     return [f"{check} {where}: {say(value)}{frames}{seen}"]
 
 
+def clock_script(hhmm: str) -> str:
+    """The page's clock started at `hhmm` today (the context's zone is UTC) and running on.
+
+    Only Date is moved, by a fixed offset: timers, frames and performance.now
+    are the browser's own, so what the crawl times is untouched. The fixture
+    house reads the same clock (crawl-fixtures.js `at`), so "in an hour" stays
+    an hour from what the board shows.
+    """
+    h, m = (int(x) for x in hhmm.split(":"))
+    return """(() => {
+  const Real = Date, start = new Real();
+  const off = Real.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate(), %d, %d) - start.getTime();
+  class Shifted extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); }
+    static now() { return Real.now() + off; }
+  }
+  window.Date = Shifted;
+})();""" % (h, m)
+
+
 def edge_p50(e: dict, back: bool = False):
     """The median frame interval of an edge's tries (or its one try): what the browser achieved."""
     key = "back_frame_p50" if back else "frame_p50"
@@ -496,6 +521,10 @@ def judge(board: str, result: dict) -> list[str]:
         across = [x for x in a.get("scrolls", []) if str(x[0]).startswith("X hd-win__sheet") and x[2] - x[1] > 24]
         if across:
             fails.append(f"FIT {key}: the sheet scrolls sideways {json.dumps(across)[:160]}")
+        # A line of the day the glance had no room for, clipped away whole (#206):
+        # by design, and said, so a house's lines going missing is seen.
+        if a.get("dropped"):
+            fails.append(f"WARN-DROPPED {board} {key}: no room for {json.dumps(a['dropped'])[:160]}")
         if a.get("cut"):
             cut = f"{key}: cut by its box {json.dumps(a['cut'])[:160]}"
             fails.append(f"FIT {cut}" if PROFILES.get(board, {}).get("cut") else f"WARN-CUT {board} {cut}")
@@ -688,6 +717,8 @@ def crawl_board(pw, port: int, board: str, cfg: dict, out: str, log, variant: di
         ctx = browser.new_context(viewport={"width": prof["w"], "height": prof["h"]}, device_scale_factor=prof["dpr"],
                                   has_touch=True, is_mobile=bool(prof.get("mobile")), timezone_id="UTC",
                                   reduced_motion="reduce" if variant.get("reduced") else "no-preference", **ua)
+        if variant.get("clock"):
+            ctx.add_init_script(clock_script(variant["clock"]))
         page = ctx.new_page()
         q = f"&{variant['query']}" if variant.get("query") else ""
         page.goto(f"http://127.0.0.1:{port}/crawl/index.html?board={board}&touch={prof['touch']}{q}")

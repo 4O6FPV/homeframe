@@ -140,3 +140,22 @@ def test_the_sound_servers_line_is_kept_in_the_kiosks_env(tmp_path: Path) -> Non
     assert flags.ensure_line(env, "PULSE_SERVER", "unix:/run/y") == "written"
     assert env.read_text().count("PULSE_SERVER=") == 1 and '"--a --b"' in env.read_text()
     assert flags.read_flags(env) == "--a --b"
+
+
+def test_sound_setup_that_cannot_be_asked_for_is_said_not_swallowed(tmp_path, sysfs,
+                                                                    monkeypatch) -> None:
+    """The admin pressed "Set up sound" on a screen with no helper to ask:
+    the report says so (root's own result rides the same field)."""
+    from hadash_agent import service
+
+    asked: list[bool] = []
+    monkeypatch.setattr(service, "request_sound", lambda *_a, **k: asked.append(k["voice"]) or False)
+    agent, server, _clock = build(tmp_path, sysfs)
+    server.reply = {"ok": True}
+    agent.on_directive({"type": "sound_setup"})
+    agent.report()
+    assert asked == [False]
+    said = server.reports[-1]["sound_setup"]
+    assert (said["state"], said["reason"]) == ("failed", "no_helper")
+    agent.report()
+    assert "sound_setup" not in server.reports[-1]

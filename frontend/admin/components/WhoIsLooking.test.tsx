@@ -6,6 +6,10 @@ vi.mock('../api', async (original) => ({ ...(await original<typeof import('../ap
 
 import { WhoIsLooking } from './WhoIsLooking';
 import type { PanelInfo } from '../api';
+import { registerCatalog } from '../../src/core/i18n.js';
+import adminWords from '../../src/i18n/en/admin';
+
+registerCatalog('en', adminWords);
 
 const PANEL = { id: 'hall', name: 'Hall', dashboard_id: null, has_token: true } as unknown as PanelInfo;
 
@@ -25,8 +29,34 @@ describe("who's looking, on a screen", () => {
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('hall', {
-      looking: { enabled: true, face_camera: 'hall_tablet', min_score: 0.85, cooldown_minutes: 10 },
+      looking: { enabled: true, face_camera: 'hall_tablet', min_score: 0.85, cooldown_minutes: 10, own_camera: false },
     }));
+    // No camera of its own, so its own camera is not offered.
+    expect(screen.queryByLabelText(/This screen’s camera/)).toBeNull();
+  });
+
+  it('offers a wall screen its own camera only when it has one, off until ticked', async () => {
+    render(<WhoIsLooking panel={{ ...PANEL, kind: 'agent', has_camera: true } as PanelInfo} />);
+    const own = screen.getByLabelText(/This screen’s camera/) as HTMLInputElement;
+    expect(own.checked).toBe(false);
+    const save = screen.getByRole('button', { name: "Save who's looking" }) as HTMLButtonElement;
+    fireEvent.click(screen.getAllByRole('checkbox')[0] as HTMLElement);
+    expect(save.disabled).toBe(true);
+    // Its own camera is a camera: no Frigate camera needs naming.
+    fireEvent.click(own);
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('hall', {
+      looking: { enabled: true, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: true },
+    }));
+    expect(await screen.findByText('This screen’s camera greets people here.')).toBeTruthy();
+  });
+
+  it('keeps the choice in view when the camera is unplugged, and says what the watch is doing', () => {
+    const looking = { enabled: true, face_camera: null, min_score: 0.85, cooldown_minutes: 10, own_camera: true };
+    render(<WhoIsLooking panel={{ ...PANEL, has_camera: false, looking, looking_state: 'no_camera' } as PanelInfo} />);
+    expect((screen.getByLabelText(/This screen’s camera/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('This screen has no camera right now.')).toBeTruthy();
   });
 
   it('refuses a camera name Frigate would not have', () => {

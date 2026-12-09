@@ -500,6 +500,14 @@ export function createApi() {
     volume: (panelId) => getJson(`/api/panels/${encodeURIComponent(panelId)}/android/volume`, {}, 10_000),
     setVolume: (panelId, levels) => sendJson('PUT', `/api/panels/${encodeURIComponent(panelId)}/android/volume`,
       typeof levels === 'number' ? { percent: levels } : levels),
+    /*
+     * A wall screen's own speaker and microphone levels and its voice
+     * assistant's mute (backend api/screen_av.py): `{speaker, microphone,
+     * voice}`, each null where the screen has none; an error on a tablet.
+     * `setWallSound` takes some of {speaker_volume, microphone_volume, voice_muted}.
+     */
+    wallSound: (panelId) => getJson(`/api/panels/${encodeURIComponent(panelId)}/av/levels`, {}, 10_000),
+    setWallSound: (panelId, change) => sendJson('PUT', `/api/panels/${encodeURIComponent(panelId)}/av/levels`, change),
 
     /**
      * `playerId` is one Music Assistant player id, or an array of them. The

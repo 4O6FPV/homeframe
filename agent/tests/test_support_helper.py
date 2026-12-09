@@ -443,3 +443,47 @@ def test_or_at_once_when_the_agent_nudges_with_a_request_that_installs_nothing(h
     # No request id: nothing was fetched, installed or answered.
     assert not (house.state / "update-result.json").exists()
     assert house.link().endswith("slots/b/venv")
+
+
+# --- the support user has no sound session of its own ----------------------------------------
+
+
+def test_the_support_user_gets_no_sound_server_of_its_own(screen: Screen) -> None:
+    """Signing in over SSH starts that user's own PipeWire (socket
+    activation), which takes the screen's USB microphone and speaker from
+    the kiosk's sound server. Root's drop-ins say: not for this user."""
+    screen.installed()
+    screen.ask(screen.grant())
+    assert screen.said()["state"] == "on"
+    units = screen.root / "etc" / "systemd" / "user"
+    for unit in ("pipewire.socket", "pipewire.service", "pipewire-pulse.socket",
+                 "pipewire-pulse.service", "wireplumber.service", "pulseaudio.socket",
+                 "pulseaudio.service"):
+        dropin = units / f"{unit}.d" / "10-homeframe-support.conf"
+        lines = dropin.read_text().splitlines()
+        assert lines[-2:] == ["[Unit]", f"ConditionUser=!{USER}"], unit
+        assert dropin.stat().st_mode & 0o777 == 0o644
+    # Before anybody can sign in.
+    assert "enable --now ssh.service" in screen.systemctl_log()
+
+
+def test_an_account_that_was_there_before_is_given_the_same_at_the_next_turn_on(
+        screen: Screen) -> None:
+    screen.installed()
+    (screen.users / USER).write_text("")
+    screen.state.mkdir(parents=True, exist_ok=True)
+    (screen.state / "ssh-user").write_text("made by hadash-helper ssh\n")
+    screen.ask(screen.grant())
+    assert screen.said()["state"] == "on"
+    assert "useradd" not in screen.commands()
+    assert (screen.root / "etc" / "systemd" / "user" / "pipewire.socket.d"
+            / "10-homeframe-support.conf").is_file()
+
+
+def test_somebody_elses_account_of_that_name_changes_nothing_for_other_users(
+        screen: Screen) -> None:
+    screen.installed()
+    (screen.users / USER).write_text("")
+    screen.ask(screen.grant())
+    assert screen.said()["reason"] == "user_exists"
+    assert not (screen.root / "etc" / "systemd" / "user").exists()

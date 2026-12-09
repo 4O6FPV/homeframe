@@ -176,6 +176,26 @@ class ServerClient:
             log.warning("av_still_upload_failed", error=str(exc))
             return False
 
+    def looking_still(self, image: bytes) -> dict | None:
+        """One still for who's looking (looking.py; POST /api/agent/looking/still):
+        the server's answer (`seen`, `wait`), or None when it did not answer."""
+        request = urllib.request.Request(
+            f"{self.base_url}/api/agent/looking/still",
+            data=image,
+            method="POST",
+            headers={"Content-Type": "image/jpeg", "X-Panel-Token": self._token},
+        )
+        try:
+            kwargs = {"timeout": self._timeout}
+            if self._ctx is not None:
+                kwargs["context"] = self._ctx
+            with self._opener(request, **kwargs) as response:
+                reply = json.loads(response.read() or b"{}")
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            log.warning("looking_still_upload_failed", error=str(exc))
+            return None
+        return reply if isinstance(reply, dict) else None
+
     def device_report(self, body: dict) -> bool:
         """The device report the admin asked for (support.py), redacted and
         bounded on the screen (POST /api/agent/support/report)."""

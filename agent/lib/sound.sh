@@ -10,9 +10,11 @@
 # one speaker instead of fighting over the ALSA device.
 #
 # Debian packages only (PipeWire and WirePlumber: MIT; pulseaudio-utils:
-# LGPL-2.1+; v4l-utils: GPL-2+, LGPL-2.1+; libmpv: GPL-2+/LGPL-2.1+), run as
-# separate programs. They are in the images' package lists.
-HADASH_SOUND_PACKAGES=(pipewire pipewire-pulse wireplumber pulseaudio-utils v4l-utils)
+# LGPL-2.1+; v4l-utils: GPL-2+, LGPL-2.1+; alsa-utils: GPL-2+; libmpv:
+# GPL-2+/LGPL-2.1+), run as separate programs. They are in the images'
+# package lists. alsa-utils is for `arecord`: root's direct read of a
+# microphone that is listed and silent (hadash-helper `audio-quirks`).
+HADASH_SOUND_PACKAGES=(pipewire pipewire-pulse wireplumber pulseaudio-utils v4l-utils alsa-utils)
 HADASH_SOUND_UNITS=(hadash-audio.service hadash-audio-session.service hadash-audio-pulse.service)
 # The satellite: linux-voice-assistant (Apache-2.0), this commit and no other.
 HADASH_VOICE_VERSION=2.1.1
@@ -67,6 +69,31 @@ hadash_ensure_sound() {
   install -m 0644 /dev/null /etc/hadash-agent/sound
 }
 
+# hadash_voice_dirs <user> [root]
+# The satellite's tree is root's and read-only to the user it runs as, except
+# where it keeps what Home Assistant sends it: wakewords/downloaded (it stops
+# at every start when it cannot write there) and wakewords/custom. Those two
+# belong to that user. Run at every setup and after an update, so an install
+# from before (0.7.0 to 0.7.2 left them root's) puts itself right.
+#
+# Only a directory that is still root's is handed over, with what root put in
+# it: once it is the user's, what is in it is the user's to arrange and root
+# does not walk it again.
+hadash_voice_dirs() {
+  local user="$1" root="${2:-$HADASH_VOICE_ROOT}" dir owner
+  [[ -d "$root/lva/wakewords" ]] || return 0
+  for dir in "$root/lva/wakewords/downloaded" "$root/lva/wakewords/custom"; do
+    [[ -L "$dir" ]] && return 1
+    if [[ ! -e "$dir" ]]; then install -d -m 0755 "$dir" || return 1; fi
+    [[ -d "$dir" ]] || return 1
+    owner="$(stat -c %U "$dir")" || return 1
+    [[ "$owner" == "$user" ]] && continue
+    [[ "$owner" == root ]] || return 1
+    install -d -m 0755 "$dir/microwakeword" "$dir/openwakeword" || return 1
+    chown -hR "$user:" "$dir" || return 1
+  done
+}
+
 # hadash_ensure_voice <source-dir> <user> <live: 1|0>
 # The satellite, pinned: its Python packages by hash from the lock file, its
 # source by the archive's hash. Root's, read-only to the user that runs it.
@@ -115,6 +142,7 @@ hadash_ensure_voice() {
     # say so, and only `python -m` is used, which does not read them.
     echo "$HADASH_VOICE_COMMIT" > "$root/VERSION"
   fi
+  hadash_voice_dirs "$user" "$root" || return 1
   for unit in hadash-voice.service hadash-voice.path; do
     _hadash_sound_unit "$source" "$unit" "$user" || return 1
   done

@@ -7,9 +7,14 @@
     GET  /api/panels/{id}/av/still        the camera test's one still (JPEG)
     POST /api/panels/{id}/av/setup        install the screen's sound server
     PUT  /api/panels/{id}/voice           the screen as a voice satellite (a wall or a tablet)
+    GET  /api/panels/{id}/av/levels       the board's own Volume sheet: levels and mute
+    PUT  /api/panels/{id}/av/levels       ... changed from the screen itself
 
-Admins only, every one of them. A test is written to the audit trail and the
-screen's history; only levels and one still leave the screen (panels/av.py).
+Admins only, every one of them but the last two: a screen reads and sets its
+own levels and mute (never another screen's, never which device is used), as
+a tablet does its volume (api/android.py). A test is written to the audit
+trail and the screen's history; only levels and one still leave the screen
+(panels/av.py).
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 
 from homeframe.api.android import VoiceBody
-from homeframe.auth.deps import get_context, require_admin
+from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.panels import av
@@ -35,6 +40,15 @@ class AvBody(BaseModel):
     microphone: str | None = Field(default=None, min_length=1, max_length=200)
     speaker: str | None = Field(default=None, min_length=1, max_length=200)
     camera: str | None = Field(default=None, min_length=1, max_length=200)
+    speaker_volume: int | None = Field(default=None, ge=0, le=100)
+    microphone_volume: int | None = Field(default=None, ge=0, le=100)
+    voice_muted: bool | None = None
+
+
+class LevelsBody(BaseModel):
+    """What the board's Volume sheet sends: any of the three; absent ones keep
+    what is set. The same fields, with the same 0-100, as `AvBody`."""
+
     speaker_volume: int | None = Field(default=None, ge=0, le=100)
     microphone_volume: int | None = Field(default=None, ge=0, le=100)
     voice_muted: bool | None = None
@@ -111,3 +125,36 @@ def put_voice(
     A tablet's `PUT .../android/voice` under a name that fits a wall too."""
     sent = {key: getattr(body, key) for key in body.model_fields_set}
     return av.set_voice(ctx, panel_id, sent, actor=admin.id, request=request)
+
+
+def _own_screen(who: Any, panel_id: str) -> str:
+    """A screen reads and sets only its own sound; a signed-in person any
+    wall's (the tablet's rule, api/android.py `_own_tablet`). The actor."""
+    if isinstance(who, User):
+        return who.id
+    if getattr(who, "id", None) != panel_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="A screen sets only its own volume")
+    return f"panel:{panel_id}"
+
+
+@router.get("/{panel_id}/av/levels")
+def get_levels(
+    panel_id: str, ctx: AppContext = Depends(get_context), who: Any = Depends(require_viewer),
+) -> dict[str, Any]:
+    """The speaker and microphone this wall uses, their levels, and the voice
+    assistant's mute, for the board's own Volume sheet (panels/av.py)."""
+    _own_screen(who, panel_id)
+    return av.levels(ctx, panel_id)
+
+
+@router.put("/{panel_id}/av/levels")
+def put_levels(
+    panel_id: str, body: LevelsBody, request: Request,
+    ctx: AppContext = Depends(get_context), who: Any = Depends(require_viewer),
+) -> dict[str, Any]:
+    """Saved in the screen's own settings (the ones its admin page edits) and
+    sent to its agent at once."""
+    actor = _own_screen(who, panel_id)
+    sent = {key: getattr(body, key) for key in body.model_fields_set}
+    return av.set_levels(ctx, panel_id, sent, actor=actor, request=request)

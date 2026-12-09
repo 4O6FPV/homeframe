@@ -17,22 +17,48 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { PanelInfo } from '../../api';
 import {
-  screenAvApi, type AvDevice, type AvSettings, type AvTest, type AvTestKind, type AvView, type WallVoice,
+  screenAvApi, type AvDevice, type AvSettings, type AvSetup, type AvTest, type AvTestKind, type AvView,
+  type WallVoice,
 } from '../../api/screenAv';
 import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
+import { whenWords } from '../../lib/deviceHealth';
 import { useAction } from '../action';
 import { HelpLink } from '../help/HelpSheet';
 import { Button, Input, Select, Status, StatusWord, Switch } from '../ui/ad';
 
 /** How often a running test is asked after, and for how long at most. */
 export const POLL_MS = 700;
-const POLL_TRIES = 45;
+/** The server ends a test that got no answer; this only bounds the asking
+ * (a microphone the screen restarts first takes about half a minute). */
+const POLL_TRIES = 160;
+/** How often the page asks how a sound setup that is running is going. */
+export const SETUP_POLL_MS = 4000;
 const VOLUMES = [20, 40, 60, 80, 100];
+/** The speaker's volume while none is chosen (agent av.py DEFAULT_SPEAKER_VOLUME). */
+const STANDARD_VOLUME = 80;
 /** The models the satellite carries; their names are in the catalog. */
 const WAKE_WORDS = ['okay_nabu', 'hey_jarvis', 'hey_mycroft', 'alexa'];
 const ESPHOME_NAME = /^[a-z0-9][a-z0-9-]{0,30}$/;
 const KNOWN_WHY = ['unsupported', 'bad_settings', 'download_failed', 'install_failed'];
+/** Why a sound setup did not finish (hadash-helper `sound`, agent av.py). */
+const SETUP_WHY = [
+  'no_bundle', 'no_agent_user', 'not_64_bit', 'download_failed', 'wrong_download', 'packages_failed',
+  'install_failed', 'no_helper',
+];
+
+/** Why sound setup failed, in words; a reason this page does not know is quoted. */
+function setupWhy(why: string | null | undefined): string {
+  return SETUP_WHY.includes(why ?? '')
+    ? t(`admin.sound.setup.why.${why}`) : t('admin.sound.setup.why.other', { why: why ?? '?' });
+}
+
+/** How the screen's sound setup stands, in a sentence. */
+export function setupLine(setup: AvSetup): string {
+  const when = whenWords(setup.at) ?? '';
+  if (setup.state === 'failed') return t('admin.sound.setup.state.failed', { when, why: setupWhy(setup.reason) });
+  return t(`admin.sound.setup.state.${setup.state}`, { when });
+}
 
 type Kind = AvTestKind;
 const SETTING: Record<Kind, 'microphone' | 'speaker' | 'camera'> = {
@@ -74,6 +100,14 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
     void load();
     return () => { alive.current = false; };
   }, [load]);
+  // While the screen is setting up sound, ask how it is going: the result
+  // (and then the device list) appears without a reload.
+  const settingUp = view?.setup?.state === 'asked' || view?.setup?.state === 'running';
+  useEffect(() => {
+    if (!settingUp) return undefined;
+    const timer = setInterval(() => { void load(); }, SETUP_POLL_MS);
+    return () => clearInterval(timer);
+  }, [settingUp, load]);
 
   if (failed) return <Section><Status status={{ tone: 'error', message: failed }} /></Section>;
   if (!view) return <Section><p className="hda-dim m-0">{t('admin.sound.loading')}</p></Section>;
@@ -92,7 +126,8 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
   };
 
   const test = async (kind: Kind) => {
-    const volume = kind === 'speaker' ? view.settings.speaker_volume ?? 60 : undefined;
+    // No volume chosen: the screen plays at its standard one.
+    const volume = kind === 'speaker' ? view.settings.speaker_volume ?? undefined : undefined;
     try {
       let now: AvTest | null = await screenAvApi.startTest(panel.id, { test: kind, volume });
       setTests((all) => ({ ...all, [kind]: now ?? undefined }));
@@ -113,6 +148,7 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
   const setup = () => {
     void run(t('admin.sound.setup.busy'), async () => {
       const { delivered } = await screenAvApi.setup(panel.id);
+      void load();
       return t(delivered ? 'admin.sound.setup.done' : 'admin.sound.setup.undelivered');
     });
   };
@@ -153,7 +189,9 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
                 disabled={busy}
                 onChange={(event) => save({ [`${kind}_volume`]: event.target.value ? Number(event.target.value) : null })}
               >
-                <option value="">{t('admin.sound.volume.keep')}</option>
+                <option value="">
+                  {kind === 'speaker' ? t('admin.sound.volume.standard', { level: STANDARD_VOLUME }) : t('admin.sound.volume.keep')}
+                </option>
                 {[...new Set([...VOLUMES, view.settings[`${kind}_volume`] ?? 60])].sort((a, b) => a - b)
                   .map((level) => <option key={level} value={level}>{level}%</option>)}
               </Select>
@@ -189,8 +227,17 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
               })
               : ''}
           </p>
-          <div className="hda-row"><Button disabled={busy || !view.connected} onClick={setup}>{t('admin.sound.setup')}</Button></div>
+          <div className="hda-row">
+            <Button disabled={busy || !view.connected || settingUp} onClick={setup}>{t('admin.sound.setup')}</Button>
+          </div>
         </div>
+      ) : null}
+      {view.setup ? (
+        <p className="m-0 max-w-(--measure)" role="status" data-sound-setup-state={view.setup.state}>
+          <StatusWord tone={view.setup.state === 'failed' ? 'alert' : view.setup.state === 'done' ? 'ok' : 'warn'}>
+            {setupLine(view.setup)}
+          </StatusWord>
+        </p>
       ) : null}
       {devices ? (['microphone', 'speaker', 'camera'] as Kind[])
         .filter((kind) => kind === 'camera' || audio?.ok).map(row) : null}
@@ -213,7 +260,11 @@ function Section({ children }: { children: React.ReactNode }) {
 function TestResult({ panelId, test }: { panelId: string; test?: AvTest }) {
   if (!test) return null;
   if (test.state === 'running') {
-    return <p className="hda-dim m-0" role="status">{t(`admin.sound.test.running.${test.test}`)}</p>;
+    return (
+      <p className="hda-dim m-0" role="status" data-sound-running={test.stage ?? 'test'}>
+        {test.stage === 'fixing' ? t('admin.sound.test.fixing') : t(`admin.sound.test.running.${test.test}`)}
+      </p>
+    );
   }
   // A request the server refused carries its own words.
   const line = test.result === 'error' ? test.device ?? '' : resultLine(test);
@@ -252,7 +303,8 @@ function voiceStatus(voice: WallVoice): string {
   if (status.service === 'error') {
     const why = status.why ?? '';
     return t('admin.sound.voice.status.error', {
-      why: KNOWN_WHY.includes(why) ? t(`admin.sound.voice.why.${why}`) : t('admin.sound.voice.why.other', { why }),
+      // The satellite is installed by the sound setup: its reasons are that job's.
+      why: KNOWN_WHY.includes(why) ? t(`admin.sound.voice.why.${why}`) : setupWhy(why),
     });
   }
   return t(`admin.sound.voice.status.${status.service}`);

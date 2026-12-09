@@ -35,11 +35,18 @@ if TYPE_CHECKING:  # pragma: no cover
 TESTS = ("microphone", "speaker", "camera")
 #: A test older than this with no answer did not get one.
 TEST_TIMEOUT_S = 25
+#: How long "asked" stands with no word from the screen about its setup.
+SETUP_ASKED_S = 300
+#: A microphone test whose screen said it is putting the microphone right
+#: first (`fixing`: the device restarts itself, then the test runs again).
+FIXING_TIMEOUT_S = 100
 MAX_STILL_BYTES = 4 * 1024 * 1024
 #: What a test can end in (agent av.py), as the admin words them.
 RESULTS = (
     "good", "low", "silent", "played", "ok", "no_microphone", "no_speaker", "no_camera",
     "no_answer", "busy", "no_jpeg", "no_tools", "no_service", "busy_test", "failed",
+    # A microphone that is there and sends no data at all.
+    "no_data",
 )
 SETTINGS = ("microphone", "speaker", "camera", "speaker_volume", "microphone_volume",
             "voice_muted")
@@ -80,12 +87,22 @@ class Picked(BaseModel):
     camera_auto: bool = True
 
 
+class DeviceLevels(BaseModel):
+    """The picked speaker's and microphone's own levels when the list was
+    read, percent (a device can stand above 100); absent from an agent that
+    does not say them."""
+
+    speaker: int | None = Field(default=None, ge=0, le=1000)
+    microphone: int | None = Field(default=None, ge=0, le=1000)
+
+
 class AvReport(BaseModel):
     """`av` in the agent's report: what the screen has and what it uses."""
 
     audio: Audio = Field(default_factory=Audio)
     cameras: list[Device] = Field(default_factory=list, max_length=16)
     picked: Picked = Field(default_factory=Picked)
+    levels: DeviceLevels = Field(default_factory=DeviceLevels)
 
 
 class VoiceReport(BaseModel):
@@ -96,6 +113,16 @@ class VoiceReport(BaseModel):
     connected: bool | None = None
     installed: bool | None = None
     supported: bool | None = None
+
+
+class SoundSetup(BaseModel):
+    """`sound_setup` in the agent's report: how root's sound setup on the
+    screen stands (its `sound-result.json`), or that it could not be asked."""
+
+    state: Literal["running", "done", "failed"]
+    reason: str | None = Field(default=None, max_length=64, pattern=r"^[a-z0-9_]*$")
+    voice: bool = False
+    at: str | None = Field(default=None, max_length=40)
 
 
 class TestResult(BaseModel):
@@ -155,9 +182,24 @@ def wanted(ctx: AppContext, panel: Panel) -> bool:
     return is_wall(panel) and "devices" not in ctx.av.get(panel.id, {})
 
 
-def heard(ctx: AppContext, panel: Panel, av: Any, voice: Any) -> None:
-    """A report's `av` and `voice`. A shape this server does not know is not
-    kept, and never refuses the heartbeat."""
+def heard(ctx: AppContext, panel: Panel, av: Any, voice: Any, sound_setup: Any = None) -> None:
+    """A report's `av`, `voice` and `sound_setup`. A shape this server does
+    not know is not kept, and never refuses the heartbeat."""
+    if sound_setup is not None:
+        try:
+            setup = SoundSetup.model_validate(sound_setup).model_dump(mode="json")
+        except ValidationError:
+            setup = None
+        if setup is not None:
+            kept = _kept(ctx, panel.id)
+            before = kept.get("setup") or {}
+            kept["setup"] = setup
+            if setup["state"] != "running" and (before.get("state"), before.get("at")) != (
+                    setup["state"], setup["at"]) and before:
+                # How it ended, in the screen's history (once per run; not
+                # for the old result a restarted server is told again).
+                ctx.events.record(panel.id, "av_setup_result", state=setup["state"],
+                                  why=setup["reason"])
     if av is not None:
         try:
             devices = AvReport.model_validate(av).model_dump(mode="json")
@@ -212,6 +254,8 @@ def view(ctx: AppContext, panel_id: str) -> dict[str, Any]:
         "connected": ctx.directives.has_agent(panel_id),
         "voice": {**android.voice_settings(panel, ctx), "status": kept.get("voice")},
         "test": test_view(ctx, panel_id),
+        # Sound setup on the screen: asked, running, done, or failed and why.
+        "setup": _setup_view(kept),
     }
 
 
@@ -266,6 +310,56 @@ def set_voice(
     return {**out, "status": status or None}
 
 
+# --- the screen's own control (the board's Volume sheet) ---------------------------
+
+#: What a board may change about its own sound: how loud, and the mute.
+#: Which device is used stays the admin's.
+LEVELS = ("speaker_volume", "microphone_volume", "voice_muted")
+
+
+def levels(ctx: AppContext, panel_id: str) -> dict[str, Any]:
+    """What the board's own Volume sheet shows: the speaker and the microphone
+    this wall uses, each with its level (0-100), and the voice assistant's
+    mute. A part the screen does not have (no sound server, no such device,
+    the assistant off) is null, and the sheet leaves it out.
+
+    A level is the one saved (`ScreenAv`, the admin's own setting); where
+    none is saved yet, the device's as the agent last read it, else null."""
+    panel = _wall(ctx, panel_id)
+    settings = _settings(panel)
+    devices = ctx.av.get(panel_id, {}).get("devices") or {}
+    audio = devices.get("audio") or {}
+    picked = devices.get("picked") or {}
+
+    def part(kind: str, saved: int | None) -> dict[str, Any] | None:
+        if not audio.get("ok") or not picked.get(kind):
+            return None
+        if saved is None:
+            saved = (devices.get("levels") or {}).get(kind)
+        return {"volume": None if saved is None else max(0, min(100, int(saved)))}
+
+    microphone = part("microphone", settings.microphone_volume)
+    listening = microphone is not None and bool(android.voice_settings(panel, ctx).get("enabled"))
+    return {
+        "speaker": part("speaker", settings.speaker_volume),
+        "microphone": microphone,
+        "voice": {"muted": settings.voice_muted} if listening else None,
+    }
+
+
+def set_levels(
+    ctx: AppContext, panel_id: str, sent: dict[str, Any], *, actor: str, request: Any = None,
+) -> dict[str, Any]:
+    """The board's own change: the same settings the admin edits, by the same
+    path (`set_settings`: saved, audited, sent to the agent at once), levels
+    and mute only."""
+    change = {key: sent[key] for key in LEVELS if sent.get(key) is not None}
+    if not change:
+        raise Invalid("No level to set")
+    set_settings(ctx, panel_id, change, actor=actor, request=request)
+    return levels(ctx, panel_id)
+
+
 def setup_sound(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> dict[str, Any]:
     """Ask the screen to install its sound server (agent `sound_setup`): for
     a screen set up before sound was part of the install."""
@@ -274,7 +368,24 @@ def setup_sound(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> 
         raise Conflict(NOT_CONNECTED)
     ctx.audit.record(actor=actor, action="panel.av.setup", target=panel_id, request=request)
     ctx.events.record(panel_id, "av_setup")
-    return {"delivered": bool(ctx.directives.send(panel_id, {"type": "sound_setup"}))}
+    delivered = bool(ctx.directives.send(panel_id, {"type": "sound_setup"}))
+    if delivered:
+        # Until the screen says how it goes (`sound_setup` in its report).
+        kept = _kept(ctx, panel_id)
+        kept["setup"] = {"state": "asked", "reason": None, "voice": False, "at": utcnow_iso()}
+        kept["setup_asked"] = time.monotonic()
+    return {"delivered": delivered, "setup": _setup_view(ctx.av.get(panel_id, {}))}
+
+
+def _setup_view(kept: dict[str, Any]) -> dict[str, Any] | None:
+    """Sound setup as the admin sees it. `asked` is the server's own word
+    until the screen reports; a screen that never does (software before
+    0.7.3 says nothing about setup) is not left "asked" for ever."""
+    setup = kept.get("setup")
+    if setup and setup.get("state") == "asked" and \
+            time.monotonic() - kept.get("setup_asked", 0.0) > SETUP_ASKED_S:
+        return None
+    return setup
 
 
 # --- the tests -----------------------------------------------------------------------
@@ -319,6 +430,13 @@ def finish_test(ctx: AppContext, panel: Panel, body: TestResult) -> bool:
     running = ctx.av.get(panel.id, {}).get("test")
     if not running or running.get("id") != body.id or running.get("test") != body.test:
         return False
+    if body.result == "fixing":
+        # Not the answer yet: the microphone sent no data, the screen is
+        # putting it right and tests again. Once, and only while it runs.
+        if running.get("state") != "running" or running.get("stage") == "fixing":
+            return False
+        running.update(stage="fixing", started=time.monotonic(), device=body.device)
+        return True
     result = body.result if body.result in RESULTS else "failed"
     running.update(
         state="done", ok=bool(body.ok) and result in ("good", "low", "silent", "played", "ok"),
@@ -347,7 +465,8 @@ def test_view(ctx: AppContext, panel_id: str) -> dict[str, Any] | None:
     test = kept.get("test")
     if not test:
         return None
-    if test["state"] == "running" and time.monotonic() - test["started"] >= TEST_TIMEOUT_S:
+    limit = FIXING_TIMEOUT_S if test.get("stage") == "fixing" else TEST_TIMEOUT_S
+    if test["state"] == "running" and time.monotonic() - test["started"] >= limit:
         test.update(state="done", ok=False, result="no_answer")
     out = {key: value for key, value in test.items() if key != "started"}
     out["still"] = test["test"] == "camera" and "still" in kept and bool(test.get("ok"))

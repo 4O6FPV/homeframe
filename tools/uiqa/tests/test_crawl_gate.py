@@ -335,6 +335,28 @@ class Invariants(unittest.TestCase):
                          ['FIT board: below the glass, out of reach [["hd-win__tile-label", "Fan", 30, 120, 470]]'])
         self.assertEqual(gate.judge("kitchen", result), [])
 
+    def test_larger_text_is_crawled_in_the_morning_and_a_line_given_up_is_said(self):
+        # 2026-12-09, 05:13 UTC: the fixture's events follow the real clock, and
+        # from 05:00 the morning brief's lines no longer all fit in larger text.
+        # The crawl of that board is pinned there, whatever hour it runs at.
+        self.assertEqual(gate.FAMILY_LARGE["clock"], "05:15")
+        script = gate.clock_script(gate.FAMILY_LARGE["clock"])
+        self.assertIn("5, 15)", script)
+        self.assertIn("window.Date = Shifted", script)
+        self.assertNotIn("performance", script)
+        # The line with no room, clipped away whole (audit.js `dropped`): a warning.
+        audit = {"vw": 1280, "vh": 800, "offscreen": [], "dropped": [["", "6:15 AM · Team offsite in the city", -407, 30]]}
+        result = {"surfaces": {"board": {"audit": audit}}, "edges": []}
+        warned = gate.judge("standalone", result)
+        self.assertEqual(len(warned), 1)
+        self.assertTrue(warned[0].startswith("WARN-DROPPED standalone board"))
+        red, xfail, _ = gate.triage(warned, strict_set=False)
+        self.assertEqual((red, len(xfail)), ([], 1))
+        # The same line where the audit still sees it on the glass's edge: red as before.
+        audit = {"vw": 1280, "vh": 800, "offscreen": [["", "6:15 AM · Team offsite in the city", -407, 30, 400]]}
+        result = {"surfaces": {"board": {"audit": audit}}, "edges": []}
+        self.assertEqual(len([f for f in gate.judge("standalone", result) if f.startswith("FIT board: off the glass")]), 1)
+
     def test_the_smallest_wall_glass_keeps_its_tiles_under_a_finger(self):
         # #206: a 5-inch 800 x 480 panel, music playing (the Now Playing card up),
         # in the stylesheet's look, under a header-strip theme and a hero theme:

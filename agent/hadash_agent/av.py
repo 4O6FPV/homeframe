@@ -20,9 +20,22 @@ them from the screen's Device page:
   leave this process, never the sound), speaker (a short tone this module
   makes from arithmetic, `paplay`), camera (one still, `v4l2-ctl`). Each runs
   on a worker thread, one at a time, and ends in a plain result code.
+- **A microphone that sends nothing.** A USB microphone that is listed and
+  gives no data at all (`no_data`) may be one with a known fault that only
+  root can put right (hadash-helper `audio-quirks`, which holds the table of
+  such devices): the agent asks root once and tests once more.
+- **A microphone array's voice channel.** A few USB microphones send several
+  channels of which one is the voice (`VOICE_SOURCES`); the sound server
+  would mix that one with raw and silent ones. The agent keeps a one-channel
+  source made of the voice channel alone (`hf_voice_mic`), lists it as that
+  device's microphone in place of the many-channel one, and picks it first.
+- **Sound setup.** What root's `sound` job last said (`sound-result.json`:
+  running, done, or failed and why) rides the report, so the admin sees it
+  whether or not the voice assistant is on.
 
 Privacy: nothing here opens the microphone or the camera except a test an
-admin asked for. Listing devices opens neither.
+admin asked for. Listing devices opens neither. (Who's looking, when it is
+switched on for this screen's camera, is looking.py.)
 
 Everything that touches the system goes through `run` (a subprocess runner)
 and a few paths, all injectable, so the tests run without sound hardware.
@@ -35,6 +48,7 @@ import json
 import math
 import os
 import re
+import secrets
 import struct
 import subprocess
 import tempfile
@@ -61,6 +75,18 @@ LEVEL_BUCKETS = 30
 #: Peak, dBFS: below the first nothing was heard, below the second it is low.
 SILENT_DB = -60.0
 LOW_DB = -30.0
+#: How loud the chosen speaker is when the admin has set no volume: the sound
+#: server brings a new device up at 40%, which is quiet on a small USB
+#: speaker. The per-screen `speaker_volume` replaces it.
+DEFAULT_SPEAKER_VOLUME = 80
+#: Root's results (hadash-helper): sound setup, and the sound device check.
+ROOT_STATE = Path("/var/lib/hadash-update")
+HELPER = Path("/usr/lib/hadash-agent/hadash-helper")
+#: How long root may take to check a silent microphone and put it right (a
+#: device that restarts itself is back in about 8 s).
+REPAIR_WAIT_S = 60.0
+#: How often the sound server is asked whether a voice source is still there.
+VOICE_CHECK_S = 60.0
 #: Longest a tool may take before the test says so.
 TOOL_TIMEOUT = 10.0
 MAX_STILL_BYTES = 4 * 1024 * 1024
@@ -129,9 +155,171 @@ def _devices(raw: bytes, *, sources: bool) -> list[dict]:
     return found
 
 
-def list_audio(run: Run = _run, env: dict | None = None) -> dict:
+def _percent(entry: Any) -> int | None:
+    """A sink's or source's own level as `pactl -f json` says it (its loudest
+    channel), percent; None when it does not say."""
+    volume = entry.get("volume") if isinstance(entry, dict) else None
+    found = []
+    for channel in volume.values() if isinstance(volume, dict) else []:
+        try:
+            found.append(round(int(channel["value"]) * 100 / 65536))
+        except (KeyError, TypeError, ValueError):
+            continue
+    return max(found) if found else None
+
+
+def device_levels(raw: bytes) -> dict[str, int]:
+    """Each listed device's level by its id, for the screen's own Volume
+    sheet to open at when no level is saved for it."""
+    try:
+        entries = json.loads(raw or b"[]")
+    except ValueError:
+        return {}
+    levels = {}
+    for entry in entries if isinstance(entries, list) else []:
+        level = _percent(entry)
+        if level is not None and isinstance(entry.get("name"), str):
+            levels[entry["name"][:200]] = level
+    return levels
+
+
+def _hex_id(value: Any) -> int | None:
+    """A USB id as the sound server says it: "0x2886" or "2886"."""
+    try:
+        return int(str(value).strip().lower().removeprefix("0x"), 16)
+    except ValueError:
+        return None
+
+
+def source_details(raw: bytes) -> dict[str, dict]:
+    """What `pick` and the report do not need and the voice-channel rule
+    does, per source name: USB ids, the channel map, the server's index (new
+    each time a device comes back)."""
+    try:
+        entries = json.loads(raw or b"[]")
+    except ValueError:
+        return {}
+    found: dict[str, dict] = {}
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or not entry.get("name"):
+            continue
+        properties = entry.get("properties") if isinstance(entry.get("properties"), dict) else {}
+        channels = entry.get("channel_map")
+        found[str(entry["name"])] = {
+            "vendor": _hex_id(properties.get("device.vendor.id")),
+            "product": _hex_id(properties.get("device.product.id")),
+            "channels": [c.strip() for c in channels.split(",")] if isinstance(channels, str)
+                        else [str(c) for c in channels] if isinstance(channels, list) else [],
+            "index": entry.get("index"),
+        }
+    return found
+
+
+#: USB microphone arrays whose voice is one channel of several. Another
+#: device is another row: its ids, the channel that carries the voice, and
+#: the name of the one-channel source made of it.
+#:
+#: xvf3800-voice-channel: the XMOS XVF3800 on Seeed's reSpeaker Flex sends 6
+#: channels (0: the processed, beamformed voice; 1 and 4 silent; 2, 3, 5 raw
+#: microphones). The sound server's profile takes three of them as
+#: front-left, front-right and lfe, and a one-channel listener (the voice
+#: satellite, the microphone test) got the voice mixed with a silent channel
+#: and a raw microphone: 10 to 13 dB quieter than other satellites, worse
+#: transcripts, and speaker identification failed for everybody.
+VOICE_SOURCES = (
+    {"id": "xvf3800-voice-channel", "vendor": 0x2886, "products": (0x001E,),
+     "channel": "front-left", "source": "hf_voice_mic",
+     # The voice channel has the device's own speaker canceled out of it
+     # (measured on the first one: the satellite's wake sound, loud on a raw
+     # microphone channel, did not show above the room's silence on this
+     # one). So the satellite may listen while its wake sound plays.
+     "cancels_echo": True},
+)
+
+
+def source_cancels_echo(source: str | None) -> bool:
+    """Whether a microphone (a source name) is a voice channel that has its
+    own device's speaker canceled out of it."""
+    return any(rule["source"] == source and rule.get("cancels_echo") for rule in VOICE_SOURCES)
+
+
+def voice_rule(detail: dict | None) -> dict | None:
+    """The `VOICE_SOURCES` row for a source, when it is such a device and
+    really has the channel among several."""
+    if not detail:
+        return None
+    for rule in VOICE_SOURCES:
+        if detail.get("vendor") == rule["vendor"] and detail.get("product") in rule["products"] \
+                and len(detail.get("channels") or []) > 1 and rule["channel"] in detail["channels"]:
+            return rule
+    return None
+
+
+def voice_plan(inputs: list[dict], details: dict[str, dict], made_for: dict[str, Any]) -> list[dict]:
+    """What to do about voice-channel sources, as a list of steps:
+
+    - `load`: the device is there and its voice source is not;
+    - `reload`: both are there, and the device is not the one the source was
+      made for (it restarted itself or was plugged in again: the source made
+      before may be joined to nothing);
+    - `unload`: the voice source is there and its device is not.
+
+    `made_for` is {voice source name: the device's server index when this
+    agent made it}. A voice source this agent did not make (it restarted, the
+    source lived on) is kept as it is: remaking it would stop the satellite
+    for nothing."""
+    names = {d["id"] for d in inputs}
+    steps: list[dict] = []
+    wanted: dict[str, dict] = {}
+    for device in inputs:
+        rule = voice_rule(details.get(device["id"]))
+        if rule is not None and rule["source"] not in wanted:
+            wanted[rule["source"]] = {"rule": rule, "master": device,
+                                      "index": details[device["id"]].get("index")}
+    for rule in VOICE_SOURCES:
+        source = rule["source"]
+        want = wanted.get(source)
+        if want is None:
+            if source in names:
+                steps.append({"do": "unload", "source": source})
+            continue
+        step = {"source": source, "master": want["master"]["id"], "channel": rule["channel"],
+                "index": want["index"]}
+        if source not in names:
+            steps.append({"do": "load", **step})
+        elif source in made_for and made_for[source] != want["index"]:
+            steps.append({"do": "reload", **step})
+    return steps
+
+
+def with_voice_sources(inputs: list[dict], details: dict[str, dict]) -> tuple[list[dict], set[str]]:
+    """The microphones as people should see them, and the ones to pick first:
+    a voice source reads as its device's microphone (its name, USB), and the
+    many-channel source it is made of is left out. A device whose voice
+    source is not there (it could not be made) is listed as it is."""
+    names = {d["id"] for d in inputs}
+    shown: list[dict] = []
+    hidden: dict[str, dict] = {}
+    for device in inputs:
+        rule = voice_rule(details.get(device["id"]))
+        if rule is not None and rule["source"] in names:
+            hidden.setdefault(rule["source"], device)
+    masters = {d["id"] for d in hidden.values()}
+    for device in inputs:
+        if device["id"] in masters:
+            continue
+        if device["id"] in hidden:
+            shown.append({"id": device["id"], "name": hidden[device["id"]]["name"], "bus": "usb"})
+        else:
+            shown.append(device)
+    return shown, set(hidden)
+
+
+def list_audio(run: Run = _run, env: dict | None = None,
+               details: dict[str, dict] | None = None) -> dict:
     """The sound server's outputs and inputs, or why they cannot be asked:
-    `no_tools` (pactl is not installed) or `no_service` (nothing answers)."""
+    `no_tools` (pactl is not installed) or `no_service` (nothing answers).
+    `details`, when given, is filled with `source_details`."""
     out: dict[str, Any] = {"ok": False, "inputs": [], "outputs": []}
     for key, what in (("outputs", "sinks"), ("inputs", "sources")):
         try:
@@ -143,6 +331,9 @@ def list_audio(run: Run = _run, env: dict | None = None) -> dict:
         if done.returncode != 0:
             return {**out, "why": "no_service"}
         out[key] = _devices(done.stdout, sources=key == "inputs")
+        if key == "inputs" and details is not None:
+            details.update(source_details(done.stdout))
+        out.setdefault("volumes", {}).update(device_levels(done.stdout))
     out["ok"] = True
     return out
 
@@ -229,15 +420,18 @@ def signature(proc: Path = Path("/proc/asound"),
 _RANK = {"usb": 0, "bluetooth": 1, "built_in": 2, "hdmi": 3}
 
 
-def pick(devices: list[dict], wanted: str | None) -> tuple[dict | None, bool]:
+def pick(devices: list[dict], wanted: str | None,
+         first: set[str] | frozenset[str] = frozenset()) -> tuple[dict | None, bool]:
     """The device to use and whether it was chosen automatically: the admin's
-    when it is there, else a USB device before a built-in one, HDMI last."""
+    when it is there, else one of `first` (a microphone array's voice
+    source), else a USB device before a built-in one, HDMI last."""
     for device in devices:
         if wanted and device.get("id") == wanted:
             return device, False
     if not devices:
         return None, True
-    return min(devices, key=lambda d: _RANK.get(str(d.get("bus")), 2)), True
+    return min(devices, key=lambda d: (d.get("id") not in first,
+                                       _RANK.get(str(d.get("bus")), 2))), True
 
 
 # --- the tests ------------------------------------------------------------------
@@ -309,9 +503,85 @@ def mic_test(device: dict | None, *, env: dict | None = None, seconds: float = M
         pass
     pcm = b"".join(chunks)
     if len(pcm) < wanted // 4:
-        # The microphone gave (almost) nothing in the time: it did not answer.
-        return {"ok": False, "result": "failed", "device": device["name"]}
+        # The microphone is there and gave (almost) no data in the time: not
+        # quiet, which is zeros, but nothing. It is not sending sound.
+        return {"ok": False, "result": "no_data", "device": device["name"]}
     return {"ok": True, "device": device["name"], **levels(pcm)}
+
+
+# --- a microphone that sends nothing: ask root ----------------------------------------
+
+
+def request_repair(run_dir: Path, request: str, helper: Path | None = None) -> bool:
+    """Ask root to check the sound devices it knows a fault of (hadash-helper
+    `audio-quirks`): a small file `hadash-audio-quirks.path` watches. The
+    request says nothing but its id; root decides what, if anything, is done.
+    False when there is no helper to ask."""
+    if not (helper or HELPER).exists():
+        return False
+    try:
+        run_dir.mkdir(parents=True, exist_ok=True)
+        temp = run_dir / f".audio-quirks-request.{os.getpid()}"
+        temp.write_text(json.dumps({"request": request, "at": int(time.time())}))
+        os.replace(temp, run_dir / "audio-quirks-request")
+    except OSError as exc:
+        log.warning("audio_repair_request_failed", error=str(exc))
+        return False
+    return True
+
+
+def repair_result(request: str, root_state: Path | None = None) -> dict | None:
+    """Root's answer to `request`, once it is there."""
+    try:
+        data = json.loads(((root_state or ROOT_STATE) / "audio-quirks.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and data.get("request") == request else None
+
+
+def repair_microphone(run_dir: Path, *, root_state: Path | None = None, helper: Path | None = None,
+                      wait: float | None = None, sleep: Callable[[float], Any] = time.sleep,
+                      clock: Callable[[], float] = time.monotonic) -> bool:
+    """Ask root to put a silent microphone right and wait for its answer.
+    True only when root says a device was silent and now gives data."""
+    request = secrets.token_hex(16)
+    if not request_repair(run_dir, request, helper):
+        return False
+    deadline = clock() + (REPAIR_WAIT_S if wait is None else wait)
+    while clock() < deadline:
+        result = repair_result(request, root_state)
+        if result is not None:
+            devices = result.get("devices")
+            outcomes = [d.get("outcome") for d in devices if isinstance(d, dict)] \
+                if isinstance(devices, list) else []
+            log.info("audio_repair", outcomes=outcomes)
+            return "fixed" in outcomes
+        sleep(0.5)
+    log.warning("audio_repair_no_answer")
+    return False
+
+
+def sound_setup_state(raw: Any) -> dict | None:
+    """Root's `sound-result.json` as the report carries it: `running`, `done`
+    or `failed`, why, and when. A file from a helper before 0.7.3 has only
+    `ok`; it reads as done or failed."""
+    if not isinstance(raw, dict):
+        return None
+    state = raw.get("state")
+    if state not in ("running", "done", "failed"):
+        if raw.get("ok") is True:
+            state = "done"
+        elif raw.get("ok") is False:
+            state = "failed"
+        else:
+            return None
+    reason, at = raw.get("reason"), raw.get("at")
+    return {
+        "state": state,
+        "reason": reason[:64] if isinstance(reason, str) and state == "failed" else None,
+        "voice": raw.get("voice") is True,
+        "at": at[:40] if isinstance(at, str) else None,
+    }
 
 
 def test_tone(path: Path) -> Path:
@@ -342,14 +612,22 @@ def test_tone(path: Path) -> Path:
 
 def speaker_test(device: dict | None, volume: int, tone: Path, *, run: Run = _run,
                  env: dict | None = None) -> dict:
-    """Play the test tone on `device` at `volume` percent."""
+    """Play the test tone on `device` at `volume` percent.
+
+    The volume is the speaker's own (the sound server's volume for that
+    device, the one `speaker_volume` sets), and the tone plays at full
+    level into it: the test is as loud as everything else the screen plays.
+    Turning the tone itself down as well made the test quieter than the
+    screen's real sounds."""
     if device is None:
         return {"ok": False, "result": "no_speaker"}
     level = max(0, min(100, int(volume)))
     try:
+        for argv in (["pactl", "set-sink-mute", device["id"], "0"],
+                     ["pactl", "set-sink-volume", device["id"], f"{level}%"]):
+            run(argv, timeout=5.0, env=env)
         done = run(
-            ["paplay", f"--device={device['id']}", f"--volume={round(65536 * level / 100)}",
-             str(test_tone(tone))],
+            ["paplay", f"--device={device['id']}", "--volume=65536", str(test_tone(tone))],
             timeout=TOOL_TIMEOUT, env=env,
         )
     except FileNotFoundError:
@@ -492,6 +770,10 @@ class AvManager:
         post_still: Callable[[str, bytes], Any] | None = None,
         on_change: Callable[[], None] | None = None,
         threaded: bool | None = None,
+        on_microphone: Callable[[], None] | None = None,
+        repair: Callable[[], bool] | None = None,
+        root_state: Path | None = None,
+        sleep: Callable[[float], Any] | None = None,
     ) -> None:
         # Looked up now, not when the class was made, so the tests' pins on
         # this module (tests/conftest.py) hold for an agent built with none.
@@ -515,6 +797,27 @@ class AvManager:
         self._again = False
         self._testing = False
         self._applied: tuple | None = None
+        # Voice-channel sources this agent made: {name: the device's index
+        # then}. `on_microphone`: one was (re)made, so whoever listens on the
+        # default microphone (the voice satellite) starts again on it.
+        self._voice_made: dict[str, Any] = {}
+        self._voice_first: set[str] = set()
+        self._voice_checked = 0.0
+        self._voice_reset = False
+        self._last_details: dict[str, dict] = {}
+        self._on_microphone = on_microphone
+        # Asks root to put a silent microphone right; True when it did.
+        self._repair = repair
+        self._sleep = sleep or (time.sleep if self._threaded else (lambda _s: None))
+        # Root's sound setup, as it was last seen and last sent.
+        self._root_state = root_state or ROOT_STATE
+        self._setup_stamp: tuple | None = None
+        self._setup_local: dict | None = None
+        self._setup_sent: dict | None = None
+        self._levels_lock = threading.Lock()
+        # Held by whoever has the camera open for a moment: the camera test
+        # here, and the who's-looking watch (looking.py).
+        self.camera_lock = threading.Lock()
 
     # --- the list ---------------------------------------------------------------
 
@@ -527,6 +830,11 @@ class AvManager:
         if now != self._signature:
             self._signature = now
             self.refresh()
+        elif self._voice_first and time.monotonic() - self._voice_checked > VOICE_CHECK_S:
+            # A voice source lives in the sound server, not in the kernel: a
+            # sound server that restarted has lost it and no card changed.
+            self.refresh()
+        self._watch_setup()
 
     def refresh(self) -> None:
         """Ask the sound server what is there, off the main loop."""
@@ -556,6 +864,10 @@ class AvManager:
                     self._snapshot = snapshot
                     self._unsent = self._unsent or changed
                     again, self._again = self._again, False
+                if changed:
+                    # A device that came (back) starts at the sound server's
+                    # own volume: the defaults and volumes are set again.
+                    self._applied = None
                 self._apply(snapshot)
                 if changed:
                     log.info(
@@ -575,15 +887,68 @@ class AvManager:
             with self._lock:
                 self._refreshing = False
 
+    def _voice_sources(self, audio: dict, details: dict[str, dict], env: dict) -> dict:
+        """Carry out `voice_plan` and hand back the list as it is after."""
+        self._voice_checked = time.monotonic()
+        steps = voice_plan(audio["inputs"], details, self._voice_made)
+        if not steps:
+            return audio
+        made = False
+        for step in steps:
+            source = step["source"]
+            try:
+                if step["do"] in ("unload", "reload"):
+                    self._unload_voice(source, env)
+                    self._voice_made.pop(source, None)
+                if step["do"] in ("load", "reload"):
+                    done = self._run(
+                        ["pactl", "load-module", "module-remap-source", f"master={step['master']}",
+                         f"master_channel_map={step['channel']}", "channel_map=mono",
+                         "remix=false", f"source_name={source}"], timeout=5.0, env=env)
+                    if done.returncode == 0:
+                        self._voice_made[source] = step["index"]
+                        made = True
+                    log.info("av_voice_source", source=source, did=step["do"],
+                             ok=done.returncode == 0)
+            except (OSError, subprocess.SubprocessError) as exc:
+                log.warning("av_voice_source_failed", source=source, error=str(exc)[:120])
+        details.clear()
+        audio = list_audio(self._run, env, details)
+        if made:
+            # The default goes to it again, and the satellite starts on it.
+            self._applied = None
+            self._voice_reset = True
+        return audio
+
+    def _unload_voice(self, source: str, env: dict) -> None:
+        done = self._run(["pactl", "-f", "json", "list", "modules"], timeout=5.0, env=env)
+        try:
+            modules = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
+        except ValueError:
+            modules = []
+        for module in modules if isinstance(modules, list) else []:
+            if isinstance(module, dict) and module.get("name") == "module-remap-source" \
+                    and f"source_name={source}" in str(module.get("argument") or "").split():
+                self._run(["pactl", "unload-module", str(module.get("index"))], timeout=5.0, env=env)
+
     def _look(self) -> dict:
-        audio = list_audio(self._run, self._env())
+        env = self._env()
+        details: dict[str, dict] = {}
+        audio = list_audio(self._run, env, details)
+        if audio["ok"]:
+            audio = self._voice_sources(audio, details, env)
+            self._last_details = details
+            if audio["ok"]:
+                audio["inputs"], self._voice_first = with_voice_sources(audio["inputs"], details)
+        volumes = audio.pop("volumes", {})
         if not audio["ok"]:
             # No sound server: say what the kernel sees, so the admin knows
             # there is something to set up.
             audio["hardware"] = self._cards()
         cameras = self._cameras()
         settings = dict(self._settings)
-        microphone, mic_auto = pick(audio["inputs"], settings.get("microphone"))
+        microphone, mic_auto = pick(audio["inputs"], self._microphone_wanted(audio["inputs"]),
+                                    self._voice_first)
         speaker, speaker_auto = pick(audio["outputs"], settings.get("speaker"))
         camera, camera_auto = pick(cameras, settings.get("camera"))
         return {
@@ -597,7 +962,35 @@ class AvManager:
                 "camera": camera and camera["id"],
                 "camera_auto": camera_auto,
             },
+            # The picked devices' own levels as they were read (percent).
+            "levels": {
+                "speaker": volumes.get(speaker["id"]) if speaker else None,
+                "microphone": volumes.get(microphone["id"]) if microphone else None,
+            },
         }
+
+    def _microphone_wanted(self, inputs: list[dict]) -> str | None:
+        """The admin's microphone. One chosen before its voice source
+        existed names the many-channel source, which is no longer listed:
+        that choice means the device, so its voice source."""
+        wanted = self._settings.get("microphone")
+        if wanted and not any(d["id"] == wanted for d in inputs):
+            rule = voice_rule(self._details_of(wanted))
+            if rule is not None and any(d["id"] == rule["source"] for d in inputs):
+                return rule["source"]
+        return wanted
+
+    def _details_of(self, name: str) -> dict | None:
+        return self._last_details.get(name)
+
+    def _said_microphone(self) -> None:
+        if self._voice_reset:
+            self._voice_reset = False
+            if self._on_microphone is not None:
+                try:
+                    self._on_microphone()
+                except Exception:
+                    log.exception("av_on_microphone_failed")
 
     def _apply(self, snapshot: dict) -> None:
         """Make the picked devices the sound server's defaults, at the set
@@ -614,9 +1007,11 @@ class AvManager:
         commands = []
         if picked["speaker"]:
             commands.append(["pactl", "set-default-sink", picked["speaker"]])
-            if isinstance(settings.get("speaker_volume"), int):
-                commands.append(["pactl", "set-sink-volume", picked["speaker"],
-                                 f"{settings['speaker_volume']}%"])
+            # Always set, and never left muted: a speaker nobody chose a
+            # volume for is at Homeframe's default, not the sound server's.
+            commands.append(["pactl", "set-sink-mute", picked["speaker"], "0"])
+            commands.append(["pactl", "set-sink-volume", picked["speaker"],
+                             f"{self.speaker_volume()}%"])
         if picked["microphone"]:
             commands.append(["pactl", "set-default-source", picked["microphone"]])
             if isinstance(settings.get("microphone_volume"), int):
@@ -630,6 +1025,7 @@ class AvManager:
                 ok = False
         if ok:
             self._applied = wanted
+            self._said_microphone()
         else:
             log.warning("av_defaults_failed", speaker=picked["speaker"],
                         microphone=picked["microphone"])
@@ -643,28 +1039,143 @@ class AvManager:
             return
         settings = {key: served.get(key) for key in SETTINGS}
         if settings != self._settings:
-            self._settings = settings
-            self.refresh()
+            was, self._settings = self._settings, settings
+            if not self._levels_now(was):
+                self.refresh()
+
+    # --- a level alone changed (the screen's Volume sheet, the admin): at once ---
+
+    def _levels_now(self, was: dict) -> bool:
+        """When only a volume changed and the devices are known, set it on
+        the picked devices now: reading the list again waits for a USB card
+        to settle, which a finger on a slider should not. False when the
+        whole refresh is needed instead."""
+        snapshot = self._snapshot
+        if snapshot is None or not snapshot["audio"]["ok"] or self._refreshing:
+            return False
+        if any(was.get(key) != self._settings.get(key)
+               for key in ("microphone", "speaker", "camera")):
+            return False
+        self._spawn(lambda: self._set_levels(snapshot["picked"]), "av-levels")
+        return True
+
+    def _set_levels(self, picked: dict) -> None:
+        # One at a time, each with the settings as they are when it runs: two
+        # quick changes end at the later one whichever thread is last.
+        with self._levels_lock:
+            settings = dict(self._settings)
+            env = self._env()
+            ok = True
+            for device, key, verb in (
+                (picked["speaker"], "speaker_volume", "set-sink-volume"),
+                (picked["microphone"], "microphone_volume", "set-source-volume"),
+            ):
+                if not device:
+                    continue
+                if key == "speaker_volume":
+                    # Nobody chose one (or took the choice away): the default.
+                    level = self.speaker_volume()
+                elif isinstance(settings.get(key), int):
+                    level = settings[key]
+                else:
+                    continue
+                try:
+                    ok = self._run(["pactl", verb, device, f"{level}%"],
+                                   timeout=5.0, env=env).returncode == 0 and ok
+                except (OSError, subprocess.SubprocessError):
+                    ok = False
+            # What `_apply` compares with: a failure here is tried again there.
+            self._applied = (picked["speaker"], picked["microphone"],
+                             settings.get("speaker_volume"),
+                             settings.get("microphone_volume")) if ok else None
+            if not ok:
+                log.warning("av_levels_failed", speaker=picked["speaker"],
+                            microphone=picked["microphone"])
+
+    def speaker_volume(self) -> int:
+        """The chosen speaker's volume, percent: the admin's, else the default."""
+        volume = self._settings.get("speaker_volume")
+        if isinstance(volume, int) and not isinstance(volume, bool):
+            return max(0, min(100, volume))
+        return DEFAULT_SPEAKER_VOLUME
 
     def report_fields(self, wanted: bool = False) -> dict:
-        """`av` for the report, when it changed since it was last sent (or the
-        server asked for it again): a steady screen sends nothing."""
+        """`av` (and `sound_setup`) for the report, each when it changed since
+        it was last sent (or the server asked again): a steady screen sends
+        nothing."""
+        fields: dict[str, Any] = {}
         with self._lock:
-            if self._snapshot is None or not (self._unsent or wanted):
-                return {}
-            self._unsent = False
-            return {"av": self._snapshot}
+            if self._snapshot is not None and (self._unsent or wanted):
+                self._unsent = False
+                fields["av"] = self._snapshot
+        setup = self.setup_state()
+        if setup is not None and (setup != self._setup_sent or wanted):
+            self._setup_sent = setup
+            fields["sound_setup"] = setup
+        return fields
 
     def not_heard(self) -> None:
         """The report that carried the list did not arrive: send it again."""
         with self._lock:
             self._unsent = True
+        self._setup_sent = None
 
     @property
     def snapshot(self) -> dict | None:
         return self._snapshot
 
+    def cancels_echo(self) -> bool:
+        """Whether the microphone in use cancels this screen's own speaker
+        (`VOICE_SOURCES`), and that speaker is the one in use: what plays
+        there is then not heard back."""
+        snapshot = self._snapshot
+        if snapshot is None or not snapshot["audio"]["ok"]:
+            return False
+        picked = snapshot["picked"]
+        return source_cancels_echo(picked.get("microphone")) and bool(picked.get("speaker")) \
+            and "usb" in str(picked.get("speaker")).lower()
+
+    def picked_camera(self) -> dict | None:
+        """The camera this screen uses, with its device node (looking.py)."""
+        cameras = self._cameras()
+        camera, _auto = pick(cameras, self._settings.get("camera"))
+        return camera
+
     # --- sound setup state -------------------------------------------------------
+
+    def setup_state(self) -> dict | None:
+        """How root's sound setup stands (`sound_setup_state`), or that it
+        could not even be asked for."""
+        if self._setup_local is not None:
+            return self._setup_local
+        try:
+            raw = json.loads((self._root_state / "sound-result.json").read_text())
+        except (OSError, ValueError):
+            return None
+        return sound_setup_state(raw)
+
+    def setup_asked(self, asked: bool) -> None:
+        """The admin asked for sound to be set up; `asked` is whether root
+        could be asked at all (a screen installed without the helper cannot)."""
+        self._setup_local = None if asked else {
+            "state": "failed", "reason": "no_helper", "voice": False,
+            "at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+        }
+        if self._on_change:
+            self._on_change()
+
+    def _watch_setup(self) -> None:
+        """Every tick, one stat: root's result changed, so the report goes now
+        (running, then done or failed), not at the next heartbeat."""
+        try:
+            info = os.stat(self._root_state / "sound-result.json")
+            stamp: tuple | None = (info.st_mtime_ns, info.st_ino)
+        except OSError:
+            stamp = None
+        if stamp != self._setup_stamp:
+            self._setup_stamp = stamp
+            if self._on_change:
+                self._on_change()
 
     def duck(self, on: bool) -> None:
         """Lower (or restore) what the kiosk browser is playing while the
@@ -708,6 +1219,42 @@ class AvManager:
         self._spawn(lambda: self._test(kind, request, directive), f"av-test-{kind}")
         return True
 
+    def _repaired(self, request: str, microphone: dict, env: dict) -> dict | None:
+        """A USB microphone gave no data: ask root, which knows the devices
+        with such a fault, to check it and put it right, then test once more.
+        None when nothing was put right (the first result stands). Once: the
+        second result is the answer whatever it is."""
+        if self._repair is None or microphone.get("bus") != "usb":
+            return None
+        # The admin is told why this test takes longer than three seconds.
+        self._answer({"id": request, "test": "microphone", "ok": False, "result": "fixing",
+                      "device": microphone["name"]})
+        try:
+            fixed = bool(self._repair())
+        except Exception:
+            log.exception("av_repair_failed")
+            fixed = False
+        log.info("av_microphone_repair", fixed=fixed)
+        if not fixed:
+            return None
+        # The device restarted itself: the sound server lists it again a
+        # moment later, under the same name. A voice source made of it was
+        # made for the device as it was: it is made again (`voice_plan`).
+        self._voice_made = dict.fromkeys(self._voice_first)
+        again = None
+        for _ in range(15):
+            snapshot = self._look()
+            inputs = snapshot["audio"]["inputs"]
+            again = next((d for d in inputs if d["id"] == microphone["id"]), None)
+            if again is not None:
+                self._apply(snapshot)
+                break
+            self._sleep(1.0)
+        if again is None:
+            return None
+        self._sleep(1.0)
+        return mic_test(again, env=env, popen=self._popen)
+
     def _answer(self, result: dict) -> None:
         if self._post_result is None:
             return
@@ -730,17 +1277,21 @@ class AvManager:
             image = None
             if kind == "camera":
                 cameras = self._cameras()
-                result, image = camera_still(chosen(cameras, picked["camera"]), run=self._run)
+                with self.camera_lock:
+                    result, image = camera_still(chosen(cameras, picked["camera"]),
+                                                 run=self._run)
             elif not audio["ok"]:
                 result = {"ok": False, "result": audio.get("why") or "no_service"}
             elif kind == "microphone":
-                result = mic_test(chosen(audio["inputs"], picked["microphone"]), env=env,
-                                  popen=self._popen)
+                microphone = chosen(audio["inputs"], picked["microphone"])
+                result = mic_test(microphone, env=env, popen=self._popen)
+                if result.get("result") == "no_data" and microphone is not None:
+                    result = self._repaired(request, microphone, env) or result
             else:
                 volume = directive.get("volume")
                 result = speaker_test(
                     chosen(audio["outputs"], picked["speaker"]),
-                    volume if isinstance(volume, int) else 60,
+                    volume if isinstance(volume, int) else self.speaker_volume(),
                     self._state_dir / "av" / "test-tone.wav", run=self._run, env=env,
                 )
             log.info("av_test", test=kind, result=result.get("result"), ok=result.get("ok"))

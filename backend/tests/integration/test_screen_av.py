@@ -13,12 +13,15 @@ Pinned:
   camera's still is kept only for a test that is waiting for it;
 - a wall is a voice satellite under the tablet's settings and rules, off by
   default; a tablet and an adopted kiosk have none of the wall's settings;
-- every route is an admin's.
+- every route is an admin's, but the board's own Volume sheet: a wall reads
+  and sets its own levels and mute (the admin's settings, one source), never
+  another screen's and never which device is used.
 """
 
 from __future__ import annotations
 
 from tests.conftest import AdminClient, without_session
+from tests.integration.test_alarms_api import as_panel
 
 USB_MIC = {"id": "alsa_input.usb-Acme_Mic-00.mono-fallback", "name": "Acme Mic Mono", "bus": "usb"}
 USB_SPEAKER = {"id": "alsa_output.usb-Acme_Speaker-00.analog-stereo", "name": "Acme Speaker",
@@ -226,3 +229,175 @@ def test_every_route_is_an_admins(admin_client: AdminClient) -> None:
         assert anon.put("/api/panels/kitchen/voice", json={}).status_code in (401, 403)
         # And the agent's own routes need the screen's key.
         assert anon.post("/api/agent/av/result", json={}).status_code in (401, 403)
+
+
+def test_sound_setup_is_shown_as_the_screen_says_it_goes(app, admin_client: AdminClient) -> None:
+    """Asked, running, then done or failed and why: whether or not the voice
+    assistant is on (a setup that failed used to say nothing)."""
+    token = _wall(admin_client)
+    assert admin_client.get("/api/panels/kitchen/av").json()["setup"] is None
+    _attach(app)
+    asked = admin_client.post("/api/panels/kitchen/av/setup").json()
+    assert asked["delivered"] is True and asked["setup"]["state"] == "asked"
+    _report(admin_client, token, sound_setup={
+        "state": "running", "reason": None, "voice": False, "at": "2026-12-09T05:00:00+00:00"})
+    assert admin_client.get("/api/panels/kitchen/av").json()["setup"]["state"] == "running"
+    _report(admin_client, token, sound_setup={
+        "state": "failed", "reason": "no_bundle", "voice": False,
+        "at": "2026-12-09T05:00:02+00:00"})
+    setup = admin_client.get("/api/panels/kitchen/av").json()["setup"]
+    assert setup == {"state": "failed", "reason": "no_bundle", "voice": False,
+                     "at": "2026-12-09T05:00:02+00:00"}
+    events = admin_client.get("/api/panels/kitchen/events").json()["events"]
+    ended = [event for event in events if event["kind"] == "av_setup_result"]
+    assert len(ended) == 1
+    # Said again (a lost report): no second line in the history.
+    _report(admin_client, token, sound_setup=setup)
+    events = admin_client.get("/api/panels/kitchen/events").json()["events"]
+    assert len([event for event in events if event["kind"] == "av_setup_result"]) == 1
+    # A shape this server cannot read is not kept and refuses no heartbeat.
+    _report(admin_client, token, sound_setup={"state": "exploded", "reason": "<script>"})
+    assert admin_client.get("/api/panels/kitchen/av").json()["setup"] == setup
+
+
+def test_asked_does_not_stand_for_ever_on_a_screen_that_never_says(
+    app, admin_client: AdminClient, monkeypatch,
+) -> None:
+    """Screen software before 0.7.3 says nothing about its setup."""
+    from homeframe.panels import av
+
+    _wall(admin_client)
+    _attach(app)
+    admin_client.post("/api/panels/kitchen/av/setup")
+    assert admin_client.get("/api/panels/kitchen/av").json()["setup"]["state"] == "asked"
+    monkeypatch.setattr(av, "SETUP_ASKED_S", -1)
+    assert admin_client.get("/api/panels/kitchen/av").json()["setup"] is None
+
+
+def test_a_microphone_the_screen_restarts_first_keeps_its_test_running(
+    app, admin_client: AdminClient,
+) -> None:
+    """The microphone sent no data: the screen says it is putting it right
+    (`fixing`), which is not the answer; the answer comes after."""
+    token = _wall(admin_client)
+    sent = _attach(app)
+    admin_client.post("/api/panels/kitchen/av/test", json={"test": "microphone"})
+    test_id = sent[-1]["id"]
+    first = _agent_post(admin_client, token, "/api/agent/av/result", json={
+        "id": test_id, "test": "microphone", "ok": False, "result": "fixing",
+        "device": "Acme Mic Mono"})
+    assert first.json() == {"ok": True}
+    test = admin_client.get("/api/panels/kitchen/av/test").json()["test"]
+    assert (test["state"], test["stage"]) == ("running", "fixing")
+    # Once: a second "fixing" is not taken.
+    again = _agent_post(admin_client, token, "/api/agent/av/result", json={
+        "id": test_id, "test": "microphone", "ok": False, "result": "fixing"})
+    assert again.json() == {"ok": False}
+    _agent_post(admin_client, token, "/api/agent/av/result", json={
+        "id": test_id, "test": "microphone", "ok": False, "result": "no_data",
+        "device": "Acme Mic Mono"})
+    test = admin_client.get("/api/panels/kitchen/av/test").json()["test"]
+    assert (test["state"], test["result"], test["ok"]) == ("done", "no_data", False)
+
+
+# --- the board's own Volume sheet (GET/PUT /api/panels/{id}/av/levels) ---------------
+
+LEVELS = "/api/panels/kitchen/av/levels"
+
+
+def test_the_boards_sheet_shows_only_what_the_screen_has(admin_client: AdminClient) -> None:
+    token = _wall(admin_client)
+    nothing = {"speaker": None, "microphone": None, "voice": None}
+    # No device list yet, then a screen with no sound server: nothing to offer.
+    assert admin_client.get(LEVELS).json() == nothing
+    _report(admin_client, token, av={"audio": {"ok": False, "why": "no_service"}})
+    assert admin_client.get(LEVELS).json() == nothing
+    # A speaker alone (HDMI), its level as the agent read it on the device.
+    _report(admin_client, token, av={
+        "audio": {"ok": True, "inputs": [], "outputs": [HDMI]},
+        "picked": {"speaker": HDMI["id"]}, "levels": {"speaker": 74, "microphone": None}})
+    assert admin_client.get(LEVELS).json() == {**nothing, "speaker": {"volume": 74}}
+    # An agent that does not say the level: offered, the level not known.
+    _report(admin_client, token, av=AV)
+    assert admin_client.get(LEVELS).json() == {
+        "speaker": {"volume": None}, "microphone": {"volume": None}, "voice": None}
+    # The mute is offered once the voice assistant is on.
+    admin_client.put("/api/panels/kitchen/voice", json={"enabled": True})
+    assert admin_client.get(LEVELS).json()["voice"] == {"muted": False}
+
+
+def test_the_board_and_the_admin_change_the_same_settings(
+    app, admin_client: AdminClient,
+) -> None:
+    token = _wall(admin_client)
+    _report(admin_client, token, av=AV)
+    admin_client.put("/api/panels/kitchen/voice", json={"enabled": True})
+    admin_client.put("/api/panels/kitchen/av", json={"speaker": USB_SPEAKER["id"],
+                                                     "speaker_volume": 80})
+    sent = _attach(app)
+    with without_session(admin_client) as anon:
+        mine = as_panel(anon, token)
+        # The admin's level is the one the board opens at.
+        assert anon.get(LEVELS, headers=mine).json()["speaker"] == {"volume": 80}
+        put = anon.put(LEVELS, json={"speaker_volume": 35}, headers=mine)
+        assert put.status_code == 200, put.text
+        assert put.json()["speaker"] == {"volume": 35}
+        # At the agent at once, with the rest as it was.
+        assert sent[-1]["type"] == "av"
+        assert sent[-1]["settings"]["speaker_volume"] == 35
+        assert sent[-1]["settings"]["speaker"] == USB_SPEAKER["id"]
+        put = anon.put(LEVELS, json={"microphone_volume": 0, "voice_muted": True}, headers=mine)
+        assert put.json() == {"speaker": {"volume": 35}, "microphone": {"volume": 0},
+                              "voice": {"muted": True}}
+        assert [d["type"] for d in sent[-2:]] == ["av", "voice"]
+        assert sent[-1]["settings"]["muted"] is True
+        # Checked as the admin's are, and an empty change is refused.
+        assert anon.put(LEVELS, json={"speaker_volume": 101}, headers=mine).status_code == 422
+        assert anon.put(LEVELS, json={"speaker_volume": None}, headers=mine).status_code == 422
+        assert anon.put(LEVELS, json={}, headers=mine).status_code == 422
+    # The admin's page reads what the board set, and its next change is the board's.
+    settings = admin_client.get("/api/panels/kitchen/av").json()["settings"]
+    assert settings == {**DEFAULTS, "speaker": USB_SPEAKER["id"], "speaker_volume": 35,
+                        "microphone_volume": 0, "voice_muted": True}
+    admin_client.put("/api/panels/kitchen/av", json={"speaker_volume": 60})
+    assert admin_client.get(LEVELS).json()["speaker"] == {"volume": 60}
+    # Who changed it is in the audit trail.
+    by_panel = [row for row in app.state.ctx.audit.tail()
+                if row.get("action") == "panel.av.settings" and row.get("actor") == "panel:kitchen"]
+    assert len(by_panel) == 2
+
+
+def test_a_screen_sets_only_its_own_levels_and_never_its_devices(
+    admin_client: AdminClient,
+) -> None:
+    token = _wall(admin_client)
+    other = _wall(admin_client, "hall")
+    _report(admin_client, token, av=AV)
+    _report(admin_client, other, av=AV)
+    with without_session(admin_client) as anon:
+        # No key at all.
+        assert anon.get(LEVELS).status_code in (401, 403)
+        assert anon.put(LEVELS, json={"speaker_volume": 5}).status_code in (401, 403)
+        theirs = as_panel(anon, other)
+        assert anon.get(LEVELS, headers=theirs).status_code == 403
+        assert anon.put(LEVELS, json={"speaker_volume": 5}, headers=theirs).status_code == 403
+        mine = as_panel(anon, token)
+        # Which device is used is not the board's: the field is not taken ...
+        put = anon.put(LEVELS, json={"speaker": HDMI["id"], "speaker_volume": 5}, headers=mine)
+        assert put.status_code == 200
+        # ... and the admin's routes stay the admin's with a screen's key.
+        assert anon.put("/api/panels/kitchen/av", json={"speaker": HDMI["id"]},
+                        headers=mine).status_code in (401, 403)
+        assert anon.get("/api/panels/kitchen/av", headers=mine).status_code in (401, 403)
+    settings = admin_client.get("/api/panels/kitchen/av").json()["settings"]
+    assert settings["speaker"] is None and settings["speaker_volume"] == 5
+    assert admin_client.get("/api/panels/hall/av").json()["settings"] == DEFAULTS
+
+
+def test_a_tablet_has_no_wall_levels(admin_client: AdminClient) -> None:
+    token = _wall(admin_client, "hall")
+    _report(admin_client, token, platform="android", plugged=True)
+    assert admin_client.get("/api/panels/hall/av/levels").status_code == 422
+    assert admin_client.put("/api/panels/hall/av/levels", json={"speaker_volume": 10}
+                            ).status_code == 422
+    assert admin_client.get("/api/panels/nobody/av/levels").status_code == 404

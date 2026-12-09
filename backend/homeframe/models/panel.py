@@ -889,10 +889,18 @@ class LookingPolicy(BaseModel):
     face_camera: str | None = Field(default=None, pattern=FRIGATE_CAMERA)
     min_score: float = Field(default=0.85, ge=0.5, le=1.0)
     cooldown_minutes: int = Field(default=10, ge=1, le=240)
+    # A wall screen's own camera (panels/looking_camera.py): its agent sends
+    # one small still when something moves in front of it, and Frigate is
+    # asked whose face it is. Off, the agent never opens the camera for this.
+    own_camera: bool = False
 
     @property
     def active(self) -> bool:
-        return self.enabled and bool(self.face_camera)
+        return self.enabled and (bool(self.face_camera) or self.own_camera)
+
+    @property
+    def uses_own_camera(self) -> bool:
+        return self.enabled and self.own_camera
 
 
 def looking_of(panel: Any) -> LookingPolicy:

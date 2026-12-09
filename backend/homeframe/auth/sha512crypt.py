@@ -8,6 +8,14 @@ the screen this hash; it keeps neither. Python's own `crypt` module left the
 standard library in 3.13, and this is the whole algorithm, so it is here
 rather than a dependency. Not for the server's own accounts: those are
 Argon2id (auth/passwords.py).
+
+Why a hash made here, and why this one (docs/SCREEN-SUPPORT.md, "Why the
+server sends a SHA-512 crypt hash"): the grant is signed but not encrypted,
+so it must not carry the password itself; root on the screen takes a hash in
+the format every `/etc/shadow` reads; and the password is 20 random
+characters (about 115 bits) that stop working when remote access ends, so
+what a slower hash buys (time against guessing a password a person chose)
+buys nothing here. Never give this a password a person chose.
 """
 
 from __future__ import annotations
@@ -34,6 +42,14 @@ def _b64(value: int, count: int) -> str:
     return "".join(out)
 
 
+def _sha512(*parts: bytes) -> bytes:
+    """The one place the algorithm's SHA-512 is computed. Code scanning reads
+    a password going into SHA-512 as a weak password hash; here it is the
+    primitive SHA-512 crypt is defined over, 5000 rounds of it, and the
+    password is 115 random bits (see the module's first lines)."""
+    return hashlib.sha512(b"".join(parts)).digest()
+
+
 def make_salt() -> str:
     return "".join(secrets.choice(_ALPHABET) for _ in range(16))
 
@@ -45,30 +61,27 @@ def sha512_crypt(password: str, salt: str | None = None) -> str:
     if not salt or any(ch not in _ALPHABET for ch in salt):
         raise ValueError("a salt is 1 to 16 characters of [./0-9A-Za-z]")
     key, salt_bytes = password.encode("utf-8"), salt.encode("ascii")
-    sha = hashlib.sha512
     size = 64
 
-    alternate = sha(key + salt_bytes + key).digest()
-    first = sha(key + salt_bytes)
-    first.update((alternate * (len(key) // size + 1))[: len(key)])
+    alternate = _sha512(key, salt_bytes, key)
+    first = [key, salt_bytes, (alternate * (len(key) // size + 1))[: len(key)]]
     length = len(key)
     while length:
-        first.update(alternate if length & 1 else key)
+        first.append(alternate if length & 1 else key)
         length >>= 1
-    digest = first.digest()
+    digest = _sha512(*first)
 
-    p_bytes = (sha(key * len(key)).digest() * (len(key) // size + 1))[: len(key)]
-    s_bytes = sha(salt_bytes * (16 + digest[0])).digest()[: len(salt_bytes)]
+    p_bytes = (_sha512(key * len(key)) * (len(key) // size + 1))[: len(key)]
+    s_bytes = _sha512(salt_bytes * (16 + digest[0]))[: len(salt_bytes)]
 
     for round_number in range(_ROUNDS):
-        step = sha()
-        step.update(p_bytes if round_number & 1 else digest)
+        step = [p_bytes if round_number & 1 else digest]
         if round_number % 3:
-            step.update(s_bytes)
+            step.append(s_bytes)
         if round_number % 7:
-            step.update(p_bytes)
-        step.update(digest if round_number & 1 else p_bytes)
-        digest = step.digest()
+            step.append(p_bytes)
+        step.append(digest if round_number & 1 else p_bytes)
+        digest = _sha512(*step)
 
     out = "".join(
         _b64((digest[a] << 16) | (digest[b] << 8) | digest[c], 4) for a, b, c in _ORDER

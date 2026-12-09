@@ -97,6 +97,10 @@ def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[
     if first not in WAKE_WORDS or (second and second not in WAKE_WORDS):
         return None
     return [
+        # The name Home Assistant shows. linux-voice-assistant 2.1.1 has no
+        # argument for the other name it logs ("Device name: lva-<mac>"): that
+        # one is made from the network card's address in its __main__.py and
+        # is only the ESPHome node name; `--name` is the one people see.
         "--name", name,
         "--wake-model", first,
         "--wake-model-2", second if second != first else "",
@@ -109,6 +113,15 @@ def arguments(settings: dict, state_dir: Path, root: Path = VOICE_ROOT) -> list[
     ]
 
 
+#: The satellite waits for its wake sound to end before it sends what it
+#: hears, so the sound is not in the recording; whoever speaks straight on
+#: loses the first word or two (first real screen: 2 in 3 of 40 read
+#: sentences). With this it listens from the wake word on. Passed only where
+#: the microphone cancels the screen's own speaker, so the wake sound is not
+#: recorded either way.
+LISTEN_DURING_WAKE_SOUND = "--listen-during-wake-sound"
+
+
 def env_text(args: list[str]) -> str:
     """`voice.env`: one line systemd splits on spaces. Every value passed a
     pattern with no space, quote or `$` in it; an empty one is left out with
@@ -116,6 +129,9 @@ def env_text(args: list[str]) -> str:
     words = []
     pairs = iter(args)
     for flag in pairs:
+        if flag == LISTEN_DURING_WAKE_SOUND:      # a switch: no value follows
+            words.append(flag)
+            continue
         value = next(pairs)
         if value == "":
             continue
@@ -151,7 +167,11 @@ class VoiceService:
         connect: Callable[[str], Any] | None = None,
         machine: Callable[[], str] = platform.machine,
         on_change: Callable[[], None] | None = None,
+        cancels_echo: Callable[[], bool] | None = None,
     ) -> None:
+        # Whether the microphone in use has the screen's speaker canceled
+        # out of it (av.py `VOICE_SOURCES`).
+        self._cancels_echo = cancels_echo
         self._dir = state_dir / "voice"
         self._flag = run_dir / "voice-on"
         self._root = root or VOICE_ROOT
@@ -220,6 +240,8 @@ class VoiceService:
         if args is None:
             self._off("bad_settings")
             return
+        if self._listens_during_wake_sound():
+            args = [*args, LISTEN_DURING_WAKE_SOUND]
         text = env_text(args)
         restart = False
         if text != self._env:
@@ -275,6 +297,20 @@ class VoiceService:
         self._close()
         self._say("idle")
         self._set("off" if why is None else "error", why)
+
+    def _listens_during_wake_sound(self) -> bool:
+        try:
+            return bool(self._cancels_echo and self._cancels_echo())
+        except Exception:  # noqa: BLE001 - a question about devices never stops the satellite
+            return False
+
+    def restart(self) -> None:
+        """The default microphone is another source now (av.py made a
+        microphone array's voice source): the satellite chooses its
+        microphone when it starts, so a running one starts again."""
+        if self._flag.exists():
+            log.info("voice_restart_for_microphone")
+            self._signal()
 
     def _signal(self) -> None:
         """End the running satellite: systemd starts it again when the flag

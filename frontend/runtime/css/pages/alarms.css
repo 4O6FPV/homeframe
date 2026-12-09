@@ -224,3 +224,7 @@ html.hd-win-night.hd-bedside:not(.hd-rest-window) .hd-backdrop { opacity: .4; tr
 @media (min-aspect-ratio: 4/3) {
   .hd-volume__kinds { grid-template-columns: 1fr 1fr; }
 }
+/* A wall screen's own sheet (pages/window-sound.js): the same sliders, and
+   under them the microphone's mute as a row of its own, text then switch. */
+.hd-sound__mute-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hd-sound__mute .hd-win__row-level { text-align: start; }

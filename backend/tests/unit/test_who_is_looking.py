@@ -336,6 +336,56 @@ async def test_nobody_is_greeted_for(world, sighting) -> None:
     assert world.ctx.screens.forced == []
 
 
+# --- a wall screen's own camera (panels/looking_camera.py) ---------------------
+
+
+def own(world, **policy) -> Panel:
+    world.ctx.panels.update("study", {"looking": {"enabled": True, "own_camera": True, **policy}})
+    return world.ctx.panels.get("study")
+
+
+async def test_a_face_at_the_screens_own_camera_is_greeted_the_same_way(world) -> None:
+    panel = own(world)
+    assert await world.looking.handle_own(panel, "alex", 0.95) is True
+    assert world.ctx.screens.forced == [("study", "awake", "face:person.alex")]
+    [greet] = world.bus.of("study", "greet")
+    assert (greet["name"], greet["seconds"]) == ("Alex", GREET_SECONDS)
+    assert world.ctx.presence.panel_viewer("study") == ALEX
+    [event] = [e for e in world.ctx.events.recent("study") if e["kind"] == "viewer"]
+    assert (event["person"], event["camera"], event["greeted"]) == (ALEX, "own", True)
+    # Still there two minutes later: the viewer runs on, nobody is greeted twice.
+    world.clock.t += 120
+    assert await world.looking.handle_own(panel, "alex", 0.95) is True
+    assert len(world.bus.of("study", "greet")) == 1
+    # No Frigate camera was named, and the hall's screen heard nothing.
+    assert world.bus.of("hall", "greet") == []
+
+
+@pytest.mark.parametrize(("name", "score"), [("visitor", 0.99), ("alex", 0.84)])
+async def test_a_stranger_or_a_low_score_at_the_own_camera_is_nobody(world, name, score) -> None:
+    assert await world.looking.handle_own(own(world), name, score) is False
+    assert world.bus.sent == [] and world.ctx.screens.forced == []
+
+
+async def test_the_own_camera_is_ignored_while_its_setting_is_off(world) -> None:
+    study = world.ctx.panels.get("study")
+    assert await world.looking.handle_own(study, "alex", 0.95) is False
+    off = own(world, enabled=False)
+    assert await world.looking.handle_own(off, "alex", 0.95) is False
+    assert world.bus.sent == []
+    # On, it needs no Frigate camera to be active.
+    assert LookingPolicy(enabled=True, own_camera=True).active
+    assert not LookingPolicy(enabled=False, own_camera=True).active
+    assert not LookingPolicy(enabled=True).active
+
+
+async def test_at_night_the_own_camera_only_records_the_viewer(world) -> None:
+    world.ctx.screens.night = True
+    assert await world.looking.handle_own(own(world), "alex", 0.95) is True
+    assert world.bus.of("study", "greet") == [] and world.ctx.screens.forced == []
+    assert world.ctx.presence.panel_viewer("study") == ALEX
+
+
 async def test_a_screen_that_is_switched_off_is_not_looked_at(world) -> None:
     world.ctx.panels.update("hall", {"looking": {"enabled": False, "face_camera": CAMERA}})
     assert await world.looking.handle(seen()) == []

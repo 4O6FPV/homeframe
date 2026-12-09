@@ -28,7 +28,7 @@ from pathlib import Path
 from hadash_agent import __version__, screen_cycle, vitals
 from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
-from hadash_agent.av import AUDIO_RUNTIME, AvManager, pulse_env
+from hadash_agent.av import AUDIO_RUNTIME, AvManager, pulse_env, repair_microphone
 from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
@@ -45,6 +45,7 @@ from hadash_agent.housezone import ZONE_EXPRESSION, HouseZone, page_on_zone
 from hadash_agent.keys import KeyInjector
 from hadash_agent.kiosk import KioskController, ensure_kiosk_home
 from hadash_agent.logging import get_logger, set_level
+from hadash_agent.looking import LookingWatch
 from hadash_agent.offline import OfflinePage
 from hadash_agent.onscreen import BACKLIGHT_UNKNOWN, Watch
 from hadash_agent.policy import AWAKE, ScreenPolicy, load_cached, save_cached
@@ -331,8 +332,22 @@ class ScreenAgent:
             post_result=getattr(self.server, "av_result", None),
             post_still=getattr(self.server, "av_still", None),
             on_change=self._kick.set,
+            # The default microphone became a microphone array's voice
+            # source: a running satellite starts again on it.
+            on_microphone=lambda: self.voice.restart(),
+            # A USB microphone that gives no data: root checks it against its
+            # table of devices with a known fault (hadash-helper audio-quirks).
+            repair=lambda: repair_microphone(self.software.run_dir),
         )
         self._av_wanted = False
+        # Who's looking from this screen's own camera (looking.py): off, and
+        # the camera closed, until the server turns it on for this screen.
+        self.looking = LookingWatch(
+            camera=lambda: getattr(self.av, "picked_camera", lambda: None)(),
+            post=getattr(self.server, "looking_still", None),
+            camera_lock=getattr(self.av, "camera_lock", None),
+            on_change=self._kick.set,
+        )
         # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
         self._sound_server = False
         # The voice satellite (voice.py): its own unit, started only while
@@ -345,6 +360,7 @@ class ScreenAgent:
             request_install=lambda: request_sound(self.software.run_dir, voice=True),
             install_result=install_result,
             on_change=self._kick.set,
+            cancels_echo=lambda: self.av.cancels_echo(),
         )
         # Look inside this screen (support.py, #235): the admin's device
         # report, gathered off this loop, and remote access (SSH), which the
@@ -453,6 +469,7 @@ class ScreenAgent:
         self.av.apply_settings(payload.get("av"))
         self.voice.apply_settings(payload.get("voice"))
         self._av_wanted = bool(payload.get("av_wanted"))
+        self.looking.apply_settings(payload.get("looking"))
         # The house's time zone (housezone.py). Absent or null: an older
         # server, or a house that never chose one; the screen keeps its own.
         if payload.get("timezone"):
@@ -654,6 +671,7 @@ class ScreenAgent:
             # The report that carried them was lost: they go again.
             self.av.not_heard()
             self.voice.not_heard()
+            self.looking.not_heard()
         if reply:
             self._apply_server_config(reply)
             self._software_after(reply)
@@ -742,7 +760,8 @@ class ScreenAgent:
     def _av_fields(self) -> dict:
         try:
             wanted, self._av_wanted = self._av_wanted, False
-            return {**self.av.report_fields(wanted), **self.voice.report_fields()}
+            return {**self.av.report_fields(wanted), **self.voice.report_fields(),
+                    **self.looking.report_fields()}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("av_report_failed", error=str(exc))
             return {}
@@ -901,11 +920,19 @@ class ScreenAgent:
             self.av.apply_settings(directive.get("settings"))
         elif kind == "voice":
             self.voice.apply_settings(directive.get("settings"))
+        elif kind == "looking":
+            # Who's looking switched to or from this screen's camera: now.
+            self.looking.apply_settings(directive.get("settings"))
         elif kind == "sound_setup":
             # The admin's "Set up sound on this screen": root installs the
             # sound server (hadash-helper `sound`), then the list is read again.
             asked = request_sound(self.software.run_dir, voice=False)
             log.info("directive_sound_setup", asked=asked)
+            # How it goes rides the report (root's sound-result.json); a
+            # screen with no helper to ask says that instead of nothing.
+            said = getattr(self.av, "setup_asked", None)
+            if said is not None:
+                said(asked)
         elif kind == "device_report":
             # The admin's "Device report" (support.py): on its own thread,
             # posted to the server when it is done.
@@ -1516,6 +1543,7 @@ class ScreenAgent:
         for watcher in self._watchers:
             watcher.stop()
         self.voice.stop()
+        self.looking.stop()
 
 
 def disk_free_mb(path: str = "/") -> float | None:

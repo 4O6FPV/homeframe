@@ -1,0 +1,11 @@
+{
+  "admin.looking.ownCamera": "This screen’s camera",
+  "admin.looking.ownCamera.hint": "Use the camera plugged into this screen. It takes one small picture when something moves in front of it, asks Frigate whose face it is, and keeps nothing.",
+  "admin.looking.ownCamera.saved": "This screen’s camera greets people here.",
+  "admin.looking.state.watching": "This screen’s camera is watching for movement.",
+  "admin.looking.state.dark": "The room is too dark for this screen’s camera to see a face.",
+  "admin.looking.state.no_camera": "This screen has no camera right now.",
+  "admin.looking.state.busy": "This screen’s camera is in use by something else. It tries again in a moment.",
+  "admin.looking.state.no_tools": "The screen’s camera tools are not installed. Use “Set up sound on this screen” on its Device page.",
+  "admin.looking.state.failed": "This screen’s camera did not give a picture. “Take one picture” on its Device page says why."
+}

@@ -314,6 +314,41 @@ class FrigateClient:
             )
         return self.face_names
 
+    async def recognize_face(self, image: bytes) -> tuple[str, float] | None:
+        """Whose face is in this one picture, by Frigate's own recognizer:
+        (name, score), or None for no face and for a face it has no name for.
+
+        `POST /api/faces/recognize` (Frigate 0.16 and later; read in 0.16.0 and
+        in the development branch, `frigate/api/classification.py` and
+        `frigate/data_processing/real_time/face.py`): the picture is decoded
+        in memory, the largest face classified against the face library, and
+        the answer is `{"success": true, "score": 0.93, "face_name": "alex"}`;
+        Frigate writes nothing to its disk for it. No face, or face
+        recognition off, is a 400 with `success: false`.
+
+        Raises `FrigateError` when Frigate cannot be asked at all. Like the
+        face library's read, the outcome is not Frigate's state: `last_error`
+        is left alone.
+        """
+        response = await self._request(
+            "POST", "/api/faces/recognize", track_error=False,
+            files={"file": ("face.jpg", image, "image/jpeg")},
+        )
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        if response.status_code not in (200, 400) or not isinstance(data, dict):
+            raise FrigateError(f"Frigate returned {response.status_code}")
+        if not data.get("success"):
+            return None
+        name, score = data.get("face_name"), data.get("score")
+        if not isinstance(name, str) or not name.strip() or name.strip().casefold() == "unknown":
+            return None
+        if isinstance(score, bool) or not isinstance(score, (int, float)) or not 0 <= score <= 1:
+            return None
+        return name.strip(), float(score)
+
     async def camera(self, name: str) -> Camera | None:
         return next((c for c in await self.cameras() if c.name == name), None)
 

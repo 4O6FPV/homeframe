@@ -1,0 +1,147 @@
+/**
+ * A wall screen's own Volume sheet (the house menu and the bedside row open
+ * it): how loud its speaker is, how much its microphone hears, and the voice
+ * assistant's mute, on a Pi or a PC screen with a microphone and a speaker of
+ * its own. The tablet's is window-volume.js; this one looks and works the
+ * same (the same rows, sliders and readouts), over the wall's settings.
+ *
+ * The levels are the screen's own settings on the server, the ones its admin
+ * page edits (backend api/screen_av.py `…/av/levels`, models/panel.py
+ * `ScreenAv`): a level set here shows there, and the other way around. The
+ * screen's agent sets it on the real device at once (agent av.py).
+ *
+ * Each row is there only where the screen has the thing: no microphone, no
+ * microphone row; the mute only while the voice assistant is on. Each slider
+ * is sent when the finger lifts, as the tablet's are.
+ */
+
+import { el, setText } from '../core/dom.js';
+import { t } from '../core/i18n.js';
+import { createSlider } from '../core/slider.js';
+import { levelReadout, row, rowLevel, rowName, switchButton } from './window-parts.js';
+import { levelCell, levelCells } from './window-volume.js';
+
+/** The sheet's sliders: the answer's part, the setting it changes, its words. */
+export const PARTS = [
+  { key: 'speaker', setting: 'speaker_volume', words: 'sound.speaker' },
+  { key: 'microphone', setting: 'microphone_volume', words: 'sound.microphone' },
+];
+
+/** Whether a `GET …/av/levels` answer is a wall with something to set. */
+export function hasWallSound(reply) {
+  return Boolean(reply && (reply.speaker || reply.microphone));
+}
+
+/**
+ * `sound`: what the opener last heard (`{speaker, microphone, voice}`, each
+ * `{volume}` / `{muted}` or null). `onChange(sound)`: each change, so the
+ * opener opens at it next time.
+ */
+export function wallSoundSheet(w, { sound = null, onChange = () => {} } = {}) {
+  const live = w.live;
+  const panelId = live.panelId ?? null;
+  let now = { speaker: null, microphone: null, voice: null, ...(sound || {}) };
+  // What a finger here set since the sheet opened: an answer asked before it
+  // (the one `start` waits for) does not take it back.
+  const touched = new Set();
+
+  const sliders = PARTS.map(({ key, setting, words }) => {
+    const text = t(words);
+    const shown = levelReadout();
+    const slider = createSlider({
+      value: now[key]?.volume ?? 0,
+      label: text,
+      stream: false,
+      onInput: (value) => { now = { ...now, [key]: { volume: Math.round(value) } }; paint(); },
+      onCommit: (value) => send(key, { [setting]: clampLevel(value) }, { volume: clampLevel(value) }),
+    });
+    return { key, node: levelCell(key, text, shown, slider), shown, slider };
+  });
+
+  const mute = switchButton(t('sound.mute'), () => {
+    const muted = !now.voice?.muted;
+    send('voice', { voice_muted: muted }, { muted });
+  });
+  mute.setAttribute('role', 'switch');
+  const muteHint = rowLevel();
+  setText(muteHint, t('sound.mute.hint'));
+  const muteRow = row([
+    el('span', { class: 'hd-sound__mute-text', children: [rowName(t('sound.mute')), muteHint] }),
+    mute,
+  ], ['hd-sound__mute']);
+  muteRow.dataset.kind = 'voice';
+
+  const body = el('div', {
+    class: 'hd-sleep hd-volume hd-sound',
+    children: [levelCells(sliders.map((s) => s.node)), muteRow],
+  });
+
+  function clampLevel(value) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+  }
+
+  async function send(key, change, next) {
+    const before = now[key];
+    now = { ...now, [key]: next };
+    touched.add(key);
+    paint();
+    onChange({ ...now });
+    try {
+      const saved = await live.api.setWallSound(panelId, change);
+      // The server's word for what it saved, for this part only: the others
+      // may be mid-drag.
+      if (saved?.[key]) now = { ...now, [key]: saved[key] };
+    } catch (error) {
+      // Not saved: the sheet says so, and shows what still holds.
+      now = { ...now, [key]: before };
+      const part = sliders.find((s) => s.key === key);
+      if (part && before?.volume != null) part.slider.setValue(before.volume);
+      w.showNote?.(error?.message || t('window.note.failed'), 'warning');
+    }
+    paint();
+    onChange({ ...now });
+  }
+
+  function paint() {
+    for (const part of sliders) {
+      const have = now[part.key];
+      part.node.hidden = !have;
+      // Not known yet (nothing saved, and the device has not said): a dash,
+      // never a made-up number.
+      setText(part.shown, have?.volume == null ? '–' : `${have.volume}%`);
+    }
+    muteRow.hidden = !now.voice;
+    const muted = Boolean(now.voice?.muted);
+    mute.setAttribute('aria-checked', String(muted));
+    mute.classList.toggle('is-on', muted);
+  }
+
+  function take(reply) {
+    if (!reply) return;
+    for (const key of ['speaker', 'microphone', 'voice']) {
+      if (touched.has(key)) continue;
+      now = { ...now, [key]: reply[key] ?? null };
+      const part = sliders.find((s) => s.key === key);
+      if (part && now[key]?.volume != null) part.slider.setValue(now[key].volume);
+    }
+  }
+
+  return {
+    title: t('sound.title'),
+    icon: 'volumeHigh',
+    sections: [body],
+    paint: () => {},
+    start() {
+      paint();
+      // The levels saved now (the admin may have changed them), not the ones
+      // this page read when it loaded.
+      if (!panelId) return;
+      live.api.wallSound?.(panelId).then((reply) => {
+        take(reply);
+        paint();
+        onChange({ ...now });
+      }, () => {});
+    },
+    destroy: () => {},
+  };
+}

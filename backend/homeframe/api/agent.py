@@ -364,9 +364,13 @@ def _wall_av(ctx: AppContext, panel: Panel) -> dict:
 
     if not av.is_wall(panel):
         return {}
+    from homeframe.panels import looking_camera
+
     return {
         "av": av.agent_settings(panel),
         "voice": av.agent_voice(ctx, panel),
+        # Who's looking from the screen's own camera (panels/looking_camera.py).
+        "looking": looking_camera.agent_settings(panel),
         **({"av_wanted": True} if av.wanted(ctx, panel) else {}),
     }
 
@@ -582,6 +586,11 @@ class AgentReport(BaseModel):
     # in panels/av.py, so a newer agent's shape never refuses a heartbeat.
     av: dict[str, Any] | None = None
     voice: dict[str, Any] | None = None
+    # How root's sound setup on the screen stands (agent 0.7.3): running,
+    # done, or failed and why. Loose here, read in panels/av.py.
+    sound_setup: dict[str, Any] | None = None
+    # A wall's camera watch for who's looking (panels/looking_camera.py).
+    looking: dict[str, Any] | None = None
     # Remote access (SSH) on the screen, as its root helper says it (agent
     # support.py; #235): off, installing, on until when, failed and why.
     # Loose here and read in panels/support.py, as `av` is.
@@ -736,6 +745,23 @@ async def agent_av_still(
     return {"ok": True}
 
 
+@router.post("/looking/still")
+async def agent_looking_still(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """One still from a wall screen's own camera, for who's looking
+    (panels/looking_camera.py): asked of Frigate's recognizer and dropped."""
+    from homeframe.panels import looking_camera
+
+    panel = await _require_panel_async(request, ctx)
+    if not request.headers.get("content-type", "").startswith("image/jpeg"):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                            detail="JPEG only")
+    body = await request.body()
+    if (not body or len(body) > looking_camera.MAX_STILL_BYTES
+            or not body.startswith(b"\xff\xd8")):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Not a JPEG")
+    return await looking_camera.still(ctx, panel, body)
+
+
 @router.post("/support/report")
 async def agent_support_report(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
     """The device report an admin asked for (panels/support.py): redacted and
@@ -881,11 +907,17 @@ async def agent_report(
             panel.id, {"type": "page_rotation", "transform": page_rotation(updated)}
         )
     _sleep_report(ctx, updated, body)
-    if body.av is not None or body.voice is not None:
+    if body.av is not None or body.voice is not None or body.sound_setup is not None:
         from homeframe.panels import av as wall_av
 
         if wall_av.is_wall(updated):
-            wall_av.heard(ctx, updated, body.av, body.voice)
+            wall_av.heard(ctx, updated, body.av, body.voice, body.sound_setup)
+    if body.looking is not None:
+        from homeframe.panels import av as wall_av
+        from homeframe.panels import looking_camera
+
+        if wall_av.is_wall(updated):
+            looking_camera.heard(ctx, updated, body.looking)
     if body.remote_access is not None:
         from homeframe.panels import av as wall_av
         from homeframe.panels import support
@@ -903,7 +935,8 @@ async def agent_report(
     _note_screen_shown(ctx, panel.id, body)
     if body.touch_faults and not panel.health.touch_faults:
         # Once, on the way in (#222): below Homeframe, but nothing else on
-        # the Pi says it, and the symptom is "taps do nothing".
+        # the screen's computer (a Pi or a mini PC) says it, and the symptom
+        # is "taps do nothing".
         log.warning(
             "panel_touch_faulty",
             panel=panel.id,
@@ -911,8 +944,9 @@ async def agent_report(
             device=body.touch_device,
             downs_per_s=body.touch_downs_per_s,
             hint="the touch panel or its driver sends touches nobody made, or positions "
-                 "off the screen; on the Pi: sudo libinput debug-events. The screen's "
-                 "Device page can set it to ignore touch (docs/help/raspberry-pi.md)",
+                 "off the screen; on the screen's computer: sudo libinput debug-events. "
+                 "The screen's Device page can set it to ignore touch "
+                 "(docs/help/raspberry-pi.md, docs/help/mini-pc.md)",
         )
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
     if body.disk_free_mb is not None and body.disk_free_mb < DISK_LOW_MB and not was_low:

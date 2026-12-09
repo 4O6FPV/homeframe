@@ -5,7 +5,9 @@
  * screen ignore touch so a broken panel can still be a display.
  *
  * The switch is there for every screen that shows Homeframe's page; the
- * explanation only once the agent has found a fault.
+ * explanation only once the agent has found a fault. The agent judges touch
+ * on every Linux screen it runs on: a mini PC (`platform` "pc") gets its own
+ * cause and what-to-check, since ribbon cables and config.txt are a Pi's.
  */
 
 import { api, type PanelInfo } from '../../api';
@@ -21,6 +23,7 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
   const off = faults.includes('off_screen');
   const rate = panel.health?.touch_downs_per_s;
   const ignored = Boolean(panel.ignore_touch);
+  const pc = panel.platform === 'pc' ? '.pc' : '';
 
   const flip = (next: boolean) => {
     void run(t('admin.touch.saving'), async () => {
@@ -46,10 +49,10 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
                 : t('admin.touch.fault.stream')} `
               : ''}
             {off ? `${t('admin.touch.fault.offScreen')} ` : ''}
-            {t('admin.touch.fault.cause')}
+            {t(`admin.touch.fault.cause${pc}`)}
           </p>
           <p className="hda-dim m-0 max-w-(--measure)">
-            {t('admin.touch.fault.check')}{' '}
+            {t(`admin.touch.fault.check${pc}`)}{' '}
             {t(ignored ? 'admin.touch.fault.ignored' : 'admin.touch.fault.offer')}
           </p>
           {panel.health?.touch_device ? (

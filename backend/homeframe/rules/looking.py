@@ -28,6 +28,11 @@ at it:
 At night (the screen scheduler's `is_night` for that screen) nobody is woken
 or greeted, and the view does not move: the viewer is only recorded.
 
+A wall screen with a camera of its own needs no Frigate camera: its agent
+sends one small still when something moves in front of it, Frigate's recognizer
+is asked whose face it is, and the answer comes in here (`handle_own`;
+panels/looking_camera.py has the path and what is kept: nothing).
+
 A greeting whose person also moves the screen to another board would be lost
 in the reload, so it waits for the new board's page to connect
 (`deliver_pending`) for up to `PENDING_SECONDS`.
@@ -61,6 +66,8 @@ GREET_SECONDS = 8
 PENDING_SECONDS = 120.0
 MAX_LINES = 2
 LISTENER_KEY = "frigate-faces"
+# What a screen's history says for a face seen by the screen's own camera.
+OWN_CAMERA = "own"
 
 CalendarFetch = Callable[[list[str], datetime, datetime], Awaitable[list[dict[str, Any]]]]
 
@@ -161,6 +168,23 @@ class WhoIsLooking:
             if await self._seen(panel, policy, sighting, entity_id, record, display):
                 greeted.append(panel.id)
         return greeted
+
+    async def handle_own(self, panel: Panel, name: str, score: float) -> bool:
+        """A face at a wall screen's own camera (panels/looking_camera.py),
+        named by Frigate from one still: the same person rule, score, greeting
+        and viewer as a face on a Frigate camera. True when it is a household
+        member at or above the screen's score (greeted now or not)."""
+        policy = looking_of(panel)
+        if not policy.uses_own_camera or score < policy.min_score:
+            return False
+        match = self.person_for(name)
+        if match is None:
+            log.debug("looking_unknown_face", camera=OWN_CAMERA)
+            return False
+        entity_id, record, display = match
+        sighting = FaceSighting(OWN_CAMERA, name, score, None, "own_camera")
+        await self._seen(panel, policy, sighting, entity_id, record, display)
+        return True
 
     async def _seen(
         self,

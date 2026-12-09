@@ -325,6 +325,15 @@ describe('the mock', () => {
     ]);
   });
 
+  it('takes a name that is not a state as the live flow, also one every object has', async () => {
+    const live = await mock.create('flow', new URLSearchParams()).backend.getState();
+    for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'no-such-state', '', null]) {
+      const demo = mock.create(name, new URLSearchParams());
+      expect(await demo.backend.getState()).toEqual(live);
+      expect(demo.ui).toBeNull();
+    }
+  });
+
   it('refuses to install without the erase being confirmed', async () => {
     const demo = mock.create('disk-one', new URLSearchParams());
     await expect(demo.backend.install({ disk: 'disk-a' })).rejects.toThrow();

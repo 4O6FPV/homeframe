@@ -25,6 +25,11 @@
                             turns it on, for one dedicated user, until a deadline
   hadash-helper ssh-expire  every minute while remote access is on: turn it
                             off at its deadline (after a restart too)
+  hadash-helper audio-quirks  at boot and when the agent asks: a sound device
+                            with a known fault (the table `_AUDIO_QUIRKS`) is
+                            checked, and put right once when it shows the fault
+  hadash-helper sync        this helper just replaced an older one: copy the
+                            rest of its own file list from the running bundle
 
 It runs as root. The agent runs as an unprivileged user, and so does the kiosk
 browser, so everything that user can write is hostile input here:
@@ -112,6 +117,10 @@ NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
 #: Where Debian's (and Raspberry Pi OS's) Chromium reads its managed policies.
 POLICY_DIR = _env("POLICY_DIR", "/etc/chromium/policies/managed")
 AGENT_CONFIG = _env("AGENT_CONFIG", "/etc/hadash-agent.toml")
+#: The voice satellite (lib/sound.sh).
+VOICE_ROOT = _env("VOICE_ROOT", "/opt/hadash-voice")
+#: Units for every user's own systemd, root's to write.
+USER_UNITS = _env("USER_UNITS", "/etc/systemd/user")
 ROUTES = _env("ROUTES", "/proc/net/route")
 ZONEINFO = _env("ZONEINFO", "/usr/share/zoneinfo")
 REBOOT_REQUIRED = _env("REBOOT_REQUIRED", "/var/run/reboot-required")
@@ -161,16 +170,22 @@ _SELF_FILES = (
     ("systemd/hadash-ssh.service", "units", "hadash-ssh.service", 0o644),
     ("systemd/hadash-ssh-expire.timer", "units", "hadash-ssh-expire.timer", 0o644),
     ("systemd/hadash-ssh-expire.service", "units", "hadash-ssh-expire.service", 0o644),
+    ("systemd/hadash-audio-quirks.path", "units", "hadash-audio-quirks.path", 0o644),
+    ("systemd/hadash-audio-quirks.service", "units", "hadash-audio-quirks.service", 0o644),
 )
 
 
 #: Units a helper update installs for the first time and switches on.
 _ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path",
-                    "hadash-sound.path", "hadash-support-logs.path", "hadash-ssh.path")
+                    "hadash-sound.path", "hadash-support-logs.path", "hadash-ssh.path",
+                    "hadash-audio-quirks.path", "hadash-audio-quirks.service")
 #: Of those, the ones that start now too (a path unit watches from the moment
 #: it starts; the recovery service runs at boot only).
 _START_WHEN_NEW = ("hadash-locate.path", "hadash-timezone.path", "hadash-sound.path",
-                   "hadash-support-logs.path", "hadash-ssh.path")
+                   "hadash-support-logs.path", "hadash-ssh.path",
+                   # The check itself runs once now, too: a microphone that is
+                   # silent today is put right today, not at the next start.
+                   "hadash-audio-quirks.path", "hadash-audio-quirks.service")
 #: Units a screen gets at boot when it has none by that name (_add_missing_units).
 _ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service",
                      "hadash-timezone.path", "hadash-timezone.service",
@@ -178,7 +193,8 @@ _ADD_WHEN_MISSING = ("hadash-locate.path", "hadash-locate.service",
                      "hadash-support-logs.path", "hadash-support-logs.service",
                      "hadash-ssh.path", "hadash-ssh.service",
                      # The timer is switched on only while remote access is on (`ssh`).
-                     "hadash-ssh-expire.timer", "hadash-ssh-expire.service")
+                     "hadash-ssh-expire.timer", "hadash-ssh-expire.service",
+                     "hadash-audio-quirks.path", "hadash-audio-quirks.service")
 
 
 def say(message: str) -> None:
@@ -962,6 +978,130 @@ def _add_missing_units() -> None:
     say(f"added {', '.join(added)}")
 
 
+#: Set when this run finished an update: the helper on the disk is a newer
+#: one now, and it is asked to bring the rest of its own list (`_sync_after`).
+_UPDATED = False
+
+
+def _running_bundle() -> str | None:
+    """The bundle the running version came from, kept beside its slot."""
+    venv = os.path.realpath(os.path.join(PREFIX, "venv"))
+    source = os.path.join(os.path.dirname(venv), "bundle")
+    return source if os.path.isdir(source) else None
+
+
+def _sync(state: int) -> bool:
+    """Everything in this helper's own list, from the running version's bundle.
+
+    An update is carried out by the helper that was there before it, which
+    copies only the files its own list names: a file new in this version (a
+    library, a unit template) stayed behind until the update after, and the
+    job that needed it said `no_bundle`. So the first time this helper runs
+    as the running bundle's own helper it copies its whole list from that
+    bundle (`_self_update`: only what differs is written, new units are
+    switched on) and puts right what earlier versions left wrong
+    (`_settle_in`). Once per version: `helper-synced` in root's state says
+    which. Never beside a version on trial (it may be rolled back), and never
+    from a bundle whose helper is not this file (a slot rolled back to).
+
+    `state` is root's state directory, locked by the caller."""
+    if _UPDATED or _open_regular(STATE, "pending.json", 8192) is not None:
+        # After an update this process is the helper from before, whatever
+        # the file on the disk now says: the new one does this itself.
+        return False
+    source = _running_bundle()
+    if source is None or not _same_file(os.path.abspath(__file__),
+                                        os.path.join(source, "systemd", "hadash-helper")):
+        return False
+    version = _running()
+    done = _open_regular(STATE, "helper-synced", 64)
+    if version == "unknown" or (done is not None and done[0].decode("utf-8", "replace").strip() == version):
+        return False
+    _self_update(source)
+    if _settle_in():
+        write_own(state, "helper-synced", (version + "\n").encode())
+    say(f"brought the rest of {version} from its bundle")
+    return True
+
+
+def _sync_when_idle() -> None:
+    """`_sync` from a job that does not hold root's state directory: skipped
+    while an update holds it."""
+    try:
+        state = own_dir(STATE, create=True)
+    except Refused:
+        return
+    try:
+        try:
+            fcntl.flock(state, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        _sync(state)
+    except (OSError, Refused) as exc:
+        say(f"the helper's own files were not all brought: {exc}")
+    finally:
+        os.close(state)
+
+
+def _sync_after() -> None:
+    """This run replaced the helper on the disk: start that one, once, to
+    copy the rest of its list. Called with root's state directory released."""
+    if not _UPDATED:
+        return
+    helper = os.path.join(LIB, "hadash-helper")
+    if not os.path.isfile(helper):
+        return
+    try:
+        subprocess.run([sys.executable, "-I", helper, "sync"], stdin=subprocess.DEVNULL,
+                       timeout=300, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        say(f"the new helper did not bring its files: {exc}")
+
+
+def sync() -> int:
+    state = _locked(STATE)
+    try:
+        _sync(state)
+    except OSError as exc:
+        say(f"the helper's own files were not all brought: {exc}")
+    finally:
+        os.close(state)
+    return 0
+
+
+def _settle_in() -> bool:
+    """What an earlier version left wrong on a screen, put right; each step
+    does nothing where there is nothing to do. False when a step could not
+    run here (the update's own units may write only a few directories): it is
+    tried again by the next job that can (`os-update`, every 15 minutes)."""
+    ok = True
+    for step in (_voice_dirs, _quiet_support_sound):
+        try:
+            ok = step() and ok
+        except (OSError, Refused, subprocess.SubprocessError) as exc:
+            say(f"{step.__name__.strip('_')}: {exc}")
+            ok = False
+    return ok
+
+
+def _voice_dirs() -> bool:
+    """The voice satellite's download directories belong to the user it runs
+    as (lib/sound.sh `hadash_voice_dirs`): installed root's by 0.7.0-0.7.2,
+    the satellite stopped at every start."""
+    lib = os.path.join(LIB, "sound.sh")
+    if not (os.path.isdir(os.path.join(VOICE_ROOT, "lva", "wakewords")) and os.path.isfile(lib)):
+        return True
+    user = _agent_user()
+    if user is None:
+        return True
+    done = subprocess.run(
+        _cmd("BASH", "bash") + ["-c", '. "$1" && hadash_voice_dirs "$2" "$3"', "sound", lib, user,
+                                VOICE_ROOT],
+        check=False, stdin=subprocess.DEVNULL, timeout=120,
+    )
+    return done.returncode == 0
+
+
 def _result(state: int, request: str, ok: bool, reason: str | None, version: str | None,
             kept: str | None = None) -> int:
     body = {"request": request, "version": version, "ok": ok, "kept": kept,
@@ -1001,6 +1141,7 @@ def update() -> int:
         # restart the screen first. Only missing files are written.
         try:
             _add_missing_units()
+            _sync(state)
         except (OSError, Refused) as exc:
             say(f"new units not added: {exc}")
         raw = read_agent(RUN, "update-request")
@@ -1027,6 +1168,7 @@ def update() -> int:
                            None, _running())
     finally:
         os.close(state)
+        _sync_after()
 
 
 def _update(state: int, request: str, channel: str = "stable", hint: str | None = None,
@@ -1191,6 +1333,10 @@ def _settle(state: int, pending: dict) -> int:
                 _self_update(os.path.join(pending["slot"], "bundle"))
             except (OSError, Refused) as exc:
                 say(f"the helper itself was not updated: {exc}")
+            # This process is still the helper from before: the one it just
+            # put in place knows files this one does not (`_sync_after`).
+            global _UPDATED
+            _UPDATED = True
             return 0
         if attempt + 1 < WAIT_S:
             time.sleep(1)
@@ -1286,11 +1432,13 @@ def recover() -> int:
         _check_launcher(state)
         try:
             _add_missing_units()
+            _sync(state)
         except (OSError, Refused) as exc:
             say(f"new units not added: {exc}")
         return 0
     finally:
         os.close(state)
+        _sync_after()
 
 
 # --- OS updates --------------------------------------------------------------------------------
@@ -1372,6 +1520,7 @@ def _add_units_when_idle() -> None:
         except BlockingIOError:
             return
         _add_missing_units()
+        _sync(state)
     except (OSError, Refused) as exc:
         say(f"new units not added: {exc}")
     finally:
@@ -1575,15 +1724,22 @@ def sound() -> int:
     if raw is None:
         return 0
     voice = raw.get("voice") is True
+    # A helper an older one put in place may not have its library yet.
+    _sync_when_idle()
     state = own_dir(STATE, create=True)
 
     def result(ok: bool, reason: str | None) -> int:
         write_own(state, "sound-result.json", json.dumps(
-            {"ok": ok, "reason": reason, "voice": voice, "at": _utc_iso()}).encode())
+            {"state": "done" if ok else "failed", "ok": ok, "reason": reason, "voice": voice,
+             "at": _utc_iso()}).encode())
         say(f"sound: {'done' if ok else reason}")
         return 0
 
     try:
+        # Said before anything slow, so the admin sees it started (the agent
+        # reports this file as it changes): no `ok` yet.
+        write_own(state, "sound-result.json", json.dumps(
+            {"state": "running", "reason": None, "voice": voice, "at": _utc_iso()}).encode())
         lib = os.path.join(LIB, "sound.sh")
         # The unit templates and the satellite's lock file sit beside it,
         # root's, from the signed bundle (_SELF_FILES) or the install.
@@ -1609,9 +1765,335 @@ def sound() -> int:
             return result(False, {3: "not_64_bit", 4: "download_failed", 5: "wrong_download",
                                   6: "packages_failed"}.get(done.returncode, "install_failed"))
         media_policy()
+        with contextlib.suppress(OSError, Refused, subprocess.SubprocessError):
+            # A microphone with a known fault is put right now, not at the
+            # next start.
+            _audio_quirks(None, install=False)
         return result(True, None)
     finally:
         os.close(state)
+
+
+# --- sound devices with a known fault --------------------------------------------------------
+#
+# Some USB sound devices need a push only their maker's own control command
+# gives. Each is one row of `_AUDIO_QUIRKS`: which device, which fault, how to
+# be sure the device speaks the protocol (`probe`), and the command (`fix`).
+# Nothing is sent to a device that works, to one that does not answer the
+# probe, or more often than the limits below.
+#
+# xvf3800-no-capture: the XMOS XVF3800 on Seeed's reSpeaker boards (seen on
+# the reSpeaker Flex, 2886:001e, Debian 13). After every start of the
+# computer the microphone is listed and gives no data: a direct read ends in
+# "Input/output error" and the kernel says `retire_capture_urb ... -75`.
+# Playback works. Re-authorizing the device and a USB reset do not help; the
+# chip's own REBOOT command (Seeed's xvf_host.py: resid 48, cmdid 7, one
+# byte) does, every time: it comes back in about 8 seconds and records.
+
+_AUDIO_QUIRKS = (
+    {
+        "id": "xvf3800-no-capture",
+        "vendor": 0x2886,
+        "product": None,  # any: the probe below says whether it is this chip
+        "fault": "capture_silent",
+        # VERSION: 4 bytes, the first a status that is 0.
+        "probe": {"type": 0xC0, "request": 0, "value": 0x80, "index": 48, "length": 4,
+                  "status": 0},
+        # REBOOT.
+        "fix": {"type": 0x40, "request": 0, "value": 7, "index": 48, "data": b"\x01"},
+    },
+)
+
+SYS_USB = _env("SYS_USB", "/sys/bus/usb/devices")
+ASOUND = _env("ASOUND", "/proc/asound")
+USB_NODES = _env("USB_NODES", "/dev/bus/usb")
+#: How long a device may take to come back after its command.
+QUIRK_SETTLE_S = float(_env("QUIRK_SETTLE_S", "25"))
+#: How long a direct read may give nothing before the microphone is silent.
+QUIRK_LISTEN_S = float(_env("QUIRK_LISTEN_S", "4"))
+#: The command goes to one device at most this often, and this many times
+#: between two starts of the computer: it can never loop.
+QUIRK_EVERY_S = 600
+QUIRK_MAX_PER_BOOT = 3
+
+
+def _kernel_text(path: str, limit: int = 16384) -> str:
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return handle.read(limit)
+    except OSError:
+        return ""
+
+
+def _usb_sound_devices() -> list[dict]:
+    """USB devices that are sound cards with a capture stream: where they are
+    plugged in (`port`, the same after a re-enumeration), their ids, their
+    usbfs node, and the card and capture device numbers."""
+    found = []
+    try:
+        names = sorted(os.listdir(SYS_USB))
+    except OSError:
+        return []
+    for name in names:
+        if ":" in name or name.startswith("usb"):
+            continue  # an interface, or a root hub
+        base = os.path.join(SYS_USB, name)
+        try:
+            vendor = int(_kernel_text(os.path.join(base, "idVendor"), 16).strip(), 16)
+            product = int(_kernel_text(os.path.join(base, "idProduct"), 16).strip(), 16)
+            bus = int(_kernel_text(os.path.join(base, "busnum"), 16).strip())
+            number = int(_kernel_text(os.path.join(base, "devnum"), 16).strip())
+        except ValueError:
+            continue
+        capture = []
+        for card_dir in sorted(glob.glob(os.path.join(base, name + ":*", "sound", "card*"))):
+            match = re.fullmatch(r"card(\d+)", os.path.basename(card_dir))
+            if not match:
+                continue
+            card = int(match.group(1))
+            for pcm in sorted(glob.glob(os.path.join(ASOUND, f"card{card}", "pcm*c"))):
+                device = re.fullmatch(r"pcm(\d+)c", os.path.basename(pcm))
+                if device:
+                    capture.append((card, int(device.group(1))))
+        if capture:
+            found.append({"port": name, "vendor": vendor, "product": product, "bus": bus,
+                          "number": number, "capture": capture})
+    return found
+
+
+def _usb_control(device: dict, spec: dict) -> bytes | None:
+    """One USB control transfer to `device`, through usbfs: what it answered
+    (empty for a write), or None when it refused or is gone."""
+    data = spec.get("data", b"")
+    length = spec.get("length", len(data))
+    override = _env("USB_CONTROL", "")
+    if override:
+        # The tests' device: the transfer as words, the answer as hex.
+        done = subprocess.run(
+            shlex.split(override) + [device["port"], f"{spec['type']:#04x}", str(spec["request"]),
+                                     str(spec["value"]), str(spec["index"]), data.hex() or "-",
+                                     str(length)],
+            capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=20, check=False)
+        try:
+            return bytes.fromhex(done.stdout.strip()) if done.returncode == 0 else None
+        except ValueError:
+            return None
+    import ctypes
+    import struct
+
+    buffer = ctypes.create_string_buffer(data, max(1, length))
+    # struct usbdevfs_ctrltransfer, in this machine's own layout (24 bytes on
+    # a 64-bit system, which makes the number USBDEVFS_CONTROL 0xC0185500).
+    packed = bytearray(struct.pack("BBHHHIP", spec["type"], spec["request"], spec["value"],
+                                   spec["index"], length, 1000, ctypes.addressof(buffer)))
+    number = 0xC0000000 | (len(packed) << 16) | (ord("U") << 8)
+    try:
+        fd = os.open(os.path.join(USB_NODES, f"{device['bus']:03d}", f"{device['number']:03d}"),
+                     os.O_RDWR | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        got = fcntl.ioctl(fd, number, packed, True)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    return buffer.raw[:max(0, min(got, length))] if spec["type"] & 0x80 else b""
+
+
+def _capture_format(card: int) -> tuple[str, str, str] | None:
+    """The first capture format the kernel lists for a USB sound card:
+    (sample format, channels, rate), as `arecord` takes them."""
+    text = _kernel_text(os.path.join(ASOUND, f"card{card}", "stream0"))
+    _, found, capture = text.partition("Capture:")
+    if not found:
+        return None
+    sample = re.search(r"^\s*Format:\s*(\S+)", capture, re.MULTILINE)
+    channels = re.search(r"^\s*Channels:\s*(\d+)", capture, re.MULTILINE)
+    rate = re.search(r"^\s*Rates:\s*(\d+)", capture, re.MULTILINE)
+    if not (sample and channels and rate):
+        return None
+    return sample.group(1), channels.group(1), rate.group(1)
+
+
+def _stream_moves(card: int, device: int) -> str:
+    """A capture device something else holds open (the sound server, for the
+    voice satellite): whether the kernel's own count of delivered sound moves.
+    `ok` when it does, `silent` when the stream runs and the count stands
+    still, `busy` when it is open and not running, so nothing can be said."""
+    path = os.path.join(ASOUND, f"card{card}", f"pcm{device}c", "sub0", "status")
+
+    def read() -> tuple[bool, int | None]:
+        text = _kernel_text(path)
+        pointer = re.search(r"^hw_ptr\s*:\s*(\d+)", text, re.MULTILINE)
+        return "state: RUNNING" in text, int(pointer.group(1)) if pointer else None
+
+    before = read()
+    time.sleep(min(1.0, QUIRK_LISTEN_S / 4))
+    after = read()
+    if not (before[0] and after[0]) or before[1] is None or after[1] is None:
+        return "busy"
+    return "ok" if after[1] != before[1] else "silent"
+
+
+def _capture_state(card: int, device: int) -> str:
+    """Whether a capture device delivers data, by reading it directly for a
+    moment: `ok`, `silent` (it opens and nothing comes), `busy` (held open
+    and not running), `no_tool` (no arecord here) or `unknown` (it would not
+    open for another reason: never taken for silence)."""
+    known = _capture_format(card)
+    argv = _cmd("ARECORD", "arecord") + ["-q", "-t", "raw", "-d", "1"]
+    if known:
+        argv += ["-D", f"hw:{card},{device}", "-f", known[0], "-c", known[1], "-r", known[2]]
+    else:
+        argv += ["-D", f"plughw:{card},{device}", "-f", "S16_LE", "-c", "1", "-r", "16000"]
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+    except OSError:
+        return "no_tool"
+    timed_out = False
+    try:
+        out, err = proc.communicate(timeout=QUIRK_LISTEN_S)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        proc.kill()
+        out, err = proc.communicate()
+    if out:
+        return "ok"
+    said = err.decode("utf-8", "replace").lower()
+    if "busy" in said:
+        return _stream_moves(card, device)
+    if timed_out or "input/output error" in said:
+        return "silent"
+    return "unknown"
+
+
+def _quirk_for(device: dict) -> dict | None:
+    for quirk in _AUDIO_QUIRKS:
+        if quirk["vendor"] == device["vendor"] and quirk["product"] in (None, device["product"]):
+            return quirk
+    return None
+
+
+def _wait_back(device: dict) -> dict | None:
+    """The device on the same port again, as a new USB device with a capture
+    stream, within the time a re-enumeration may take."""
+    deadline = time.monotonic() + QUIRK_SETTLE_S
+    while time.monotonic() < deadline:
+        for now in _usb_sound_devices():
+            if (now["port"], now["vendor"]) == (device["port"], device["vendor"]) \
+                    and now["number"] != device["number"]:
+                return now
+        time.sleep(min(0.5, QUIRK_SETTLE_S / 10))
+    return None
+
+
+def _quirk_sends(state: int) -> dict[str, list[float]]:
+    """When the command went to each port since this start of the computer."""
+    found = _open_regular(STATE, "audio-quirks.json", 16384)
+    try:
+        kept = json.loads(found[0].decode("utf-8")) if found else {}
+    except (UnicodeDecodeError, ValueError):
+        kept = {}
+    if not isinstance(kept, dict) or kept.get("boot") != _boot_id():
+        return {}
+    sends = kept.get("sends")
+    if not isinstance(sends, dict):
+        return {}
+    return {port: [t for t in times if isinstance(t, (int, float))]
+            for port, times in sends.items() if isinstance(port, str) and isinstance(times, list)}
+
+
+def _audio_quirks(request: str | None, *, install: bool) -> list[dict]:
+    """Check every sound device that has a row in `_AUDIO_QUIRKS`, put right
+    the ones that show their fault, and write what happened to root's state
+    (`audio-quirks.json`: the agent reads it). `install`: fetch the tool the
+    check needs when it is missing (only when the agent asked: never at boot).
+    """
+    matched = [(device, quirk) for device in _usb_sound_devices()
+               if (quirk := _quirk_for(device)) is not None]
+    if not matched and request is None:
+        return []  # nearly every screen: nothing to check, nothing written
+    state = own_dir(STATE, create=True)
+    try:
+        lock = os.open(".audio-quirks.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+                       0o600, dir_fd=state)
+    except OSError:
+        os.close(state)
+        raise
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        sends = _quirk_sends(state)
+        devices: list[dict] = []
+
+        def write() -> None:
+            write_own(state, "audio-quirks.json", json.dumps(
+                {"boot": _boot_id(), "request": request, "at": _utc_iso(), "devices": devices,
+                 "sends": sends}).encode())
+
+        for device, quirk in matched:
+            said = {"quirk": quirk["id"], "usb": f"{device['vendor']:04x}:{device['product']:04x}",
+                    "port": device["port"]}
+            devices.append(said)
+            said["outcome"] = _one_quirk(device, quirk, sends, write, install=install)
+            say(f"sound device {said['usb']} ({quirk['id']}): {said['outcome']}")
+        write()
+        return devices
+    finally:
+        os.close(lock)
+        os.close(state)
+
+
+def _one_quirk(device: dict, quirk: dict, sends: dict[str, list[float]], write, *,
+               install: bool) -> str:
+    card, pcm = device["capture"][0]
+    heard = _capture_state(card, pcm)
+    if heard == "no_tool" and install:
+        os.environ["DEBIAN_FRONTEND"] = "noninteractive"
+        apt = _cmd("APT", APT)
+        subprocess.run([*apt, "update", "-qq"], check=False, stdin=subprocess.DEVNULL)
+        subprocess.run([*apt, "install", "-y", "--no-install-recommends", "alsa-utils"],
+                       check=False, stdin=subprocess.DEVNULL)
+        heard = _capture_state(card, pcm)
+    if heard != "silent":
+        # It works, or nothing can be said: either way nothing is sent.
+        return {"ok": "ok", "busy": "busy"}.get(heard, "cannot_check")
+    now = time.time()
+    before = sends.get(device["port"], [])
+    if len(before) >= QUIRK_MAX_PER_BOOT or (before and abs(now - before[-1]) < QUIRK_EVERY_S):
+        return "tried_already"
+    probe = quirk["probe"]
+    answer = _usb_control(device, probe)
+    if not answer or answer[0] != probe["status"]:
+        return "not_this_device"
+    # Written before the command goes: whatever happens next, it counts.
+    sends[device["port"]] = [*before, now]
+    write()
+    _usb_control(device, quirk["fix"])
+    back = _wait_back(device)
+    if back is None:
+        return "did_not_return"
+    time.sleep(min(1.0, QUIRK_SETTLE_S / 10))  # its sound card, a moment after the device
+    return "fixed" if _capture_state(*back["capture"][0]) == "ok" else "still_silent"
+
+
+def audio_quirks() -> int:
+    """At every start of the computer (before the sound server opens the
+    devices) and when the agent asks (its microphone test got no data): the
+    request carries an id to echo and nothing that chooses what is done."""
+    raw = read_agent_json(RUN, "audio-quirks-request")
+    with contextlib.suppress(OSError):
+        os.unlink(os.path.join(RUN, "audio-quirks-request"))
+    request = raw.get("request") if raw is not None else None
+    if raw is not None and not (isinstance(request, str) and _REQUEST_ID.match(request)):
+        say("sound devices: a request without an id; ignored")
+        return 0
+    try:
+        _audio_quirks(request, install=request is not None)
+    except OSError as exc:
+        say(f"sound devices: {exc}")
+    return 0
 
 
 # --- wifi ----------------------------------------------------------------------------------
@@ -1924,6 +2406,41 @@ def _grant_signed(text: str, signature: str, key_pem: bytes) -> bool:
         shutil.rmtree(work, ignore_errors=True)
 
 
+#: The units Debian starts for every user who signs in (socket activation):
+#: a second PipeWire, WirePlumber and PulseAudio socket, which opens the same
+#: USB sound devices the kiosk's own sound server uses.
+SUPPORT_QUIET_UNITS = ("pipewire.socket", "pipewire.service", "pipewire-pulse.socket",
+                       "pipewire-pulse.service", "wireplumber.service",
+                       "pulseaudio.socket", "pulseaudio.service")
+SUPPORT_QUIET_NAME = "10-homeframe-support.conf"
+
+
+def _quiet_support_sound() -> bool:
+    """Signing in as the support user starts no sound server of its own.
+
+    A drop-in per unit in root's /etc/systemd/user, `ConditionUser=` naming
+    that one user: every other user's session (a desktop screen's own) is as
+    it was, and nothing is written into anybody's home. Only for the account
+    this helper made."""
+    if not _support_user_ours():
+        return True
+    body = ("# Homeframe (hadash-helper): the support user has no sound session of its own;\n"
+            "# the screen's sound devices are the kiosk's.\n"
+            f"[Unit]\nConditionUser=!{SSH_USER}\n").encode()
+    os.makedirs(USER_UNITS, mode=0o755, exist_ok=True)
+    for unit in SUPPORT_QUIET_UNITS:
+        directory = os.path.join(USER_UNITS, unit + ".d")
+        existing = _open_regular(directory, SUPPORT_QUIET_NAME, 4096)
+        if existing is not None and existing[0] == body:
+            continue
+        fd = own_dir(directory, create=True)
+        try:
+            write_own(fd, SUPPORT_QUIET_NAME, body)
+        finally:
+            os.close(fd)
+    return True
+
+
 def _support_user_exists() -> bool:
     return _ok(_cmd("GETENT", "getent") + ["passwd", SSH_USER], timeout=20)
 
@@ -2110,6 +2627,10 @@ def _ssh_on(state: int, raw: dict) -> int:
                                                     "--comment", "Homeframe support", SSH_USER]):
                 return fail("user_failed")
             write_own(state, "ssh-user", b"made by hadash-helper ssh\n")
+        # Before anybody signs in, for a new account and one from before: no
+        # sound session of its own (it would take the screen's USB microphone
+        # and speaker from the kiosk's).
+        _quiet_support_sound()
         usermod = _cmd("USERMOD", "usermod")
         os.makedirs(SSH_KEYS_DIR, mode=0o755, exist_ok=True)
         keys = own_dir(SSH_KEYS_DIR)
@@ -2230,10 +2751,11 @@ def main(argv: list[str]) -> int:
     os.umask(0o022)
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
             "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy,
-            "support-logs": support_logs, "ssh": ssh, "ssh-expire": ssh_expire}
+            "support-logs": support_logs, "ssh": ssh, "ssh-expire": ssh_expire,
+            "audio-quirks": audio_quirks, "sync": sync}
     if len(argv) != 2 or argv[1] not in jobs:
         print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy"
-              "|support-logs|ssh|ssh-expire", file=sys.stderr)
+              "|support-logs|ssh|ssh-expire|audio-quirks|sync", file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

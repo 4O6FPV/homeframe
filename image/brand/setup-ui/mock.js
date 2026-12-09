@@ -113,6 +113,8 @@
     'lost-contact': function () { return { server: base(), ui: uiAt('network'), dead: true }; },
   };
 
+  var BY_NAME = new Map(Object.keys(STATES).map(function (key) { return [key, STATES[key]]; }));
+
   function copy(value) { return JSON.parse(JSON.stringify(value)); }
 
   /** Longer words, to see what a wordier language does to the layout. */
@@ -128,9 +130,11 @@
   }
 
   function create(name, params) {
-    var known = Object.prototype.hasOwnProperty.call(STATES, name) && typeof STATES[name] === 'function';
-    var live = name === 'flow' || !known;
-    var made = live ? { server: base() } : STATES[name]();
+    // `name` comes from the page's address: looked up in a Map, it can only
+    // find one of the states above, never something an object inherits.
+    var state = name === 'flow' ? undefined : BY_NAME.get(name);
+    var live = !state;
+    var made = state ? state() : { server: base() };
     var server = made.server;
     var answered = false;
     var timers = [];

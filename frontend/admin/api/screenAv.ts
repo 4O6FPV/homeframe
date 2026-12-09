@@ -48,6 +48,15 @@ export interface AvTest {
   volume?: number | null;
   still?: boolean;
   at?: string;
+  /** `fixing`: the microphone sent no data; the screen restarts it and tests again. */
+  stage?: 'fixing';
+}
+/** How the screen's sound setup stands (the root helper's `sound` job). */
+export interface AvSetup {
+  state: 'asked' | 'running' | 'done' | 'failed';
+  reason?: string | null;
+  voice?: boolean;
+  at?: string | null;
 }
 export interface WallVoiceStatus {
   service: 'off' | 'not_installed' | 'installing' | 'starting' | 'running' | 'error';
@@ -70,6 +79,7 @@ export interface AvView {
   connected: boolean;
   voice: WallVoice;
   test: AvTest | null;
+  setup?: AvSetup | null;
 }
 
 const path = (id: string) => `/api/panels/${encodeURIComponent(id)}`;
@@ -82,6 +92,6 @@ export const screenAvApi = {
   test: (id: string) => request<{ test: AvTest | null }>('GET', `${path(id)}/av/test`),
   /** The camera test's still, by the test's id so a new one is never a cached one. */
   stillUrl: (id: string, testId: string) => withBase(`${path(id)}/av/still?t=${encodeURIComponent(testId)}`),
-  setup: (id: string) => request<{ delivered: boolean }>('POST', `${path(id)}/av/setup`),
+  setup: (id: string) => request<{ delivered: boolean; setup?: AvSetup | null }>('POST', `${path(id)}/av/setup`),
   setVoice: (id: string, body: Partial<TabletVoice>) => request<WallVoice>('PUT', `${path(id)}/voice`, body),
 };

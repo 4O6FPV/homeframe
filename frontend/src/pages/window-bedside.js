@@ -33,6 +33,7 @@ import { getSleepSound, onSleepSound, setSleepSound } from '../core/sleep-sound.
 import { alarmsSheet } from './window-alarms.js';
 import { sleepSheet } from './window-sleep.js';
 import { hasVolume, volumeSheet } from './window-volume.js';
+import { wallSoundPart } from './window-menu.js';
 import { chip } from './window-parts.js';
 import { formatLocale } from '../core/i18n.js';
 
@@ -123,7 +124,26 @@ export function installBedside(w) {
   let volumeNow = null;
   // Round, an icon only: with its words the row wrapped on the bedside tablet and
   // pushed the tiles off the bottom of the glass (2026-11-03).
-  const openVolume = () => w.openBuilt(volumeSheet(w, { levels: volumeNow, onChange: (l) => { volumeNow = l; } }));
+  // A wall screen with a speaker or a microphone of its own (a Pi or a PC)
+  // has the button too, over its own levels (window-sound.js, loaded on demand).
+  let wallSound = null;
+  const openVolume = () => {
+    if (!wallSound) {
+      w.openBuilt(volumeSheet(w, { levels: volumeNow, onChange: (l) => { volumeNow = l; } }));
+      return;
+    }
+    wallSoundPart.load().then(
+      (part) => w.openBuilt(part.wallSoundSheet(w, { sound: wallSound, onChange: (s) => { wallSound = s; } })),
+      (error) => console.error('homeframe: the volume sheet could not be loaded', error),
+    );
+  };
+  const askWallSound = () => {
+    w.live.api?.wallSound?.(w.live.panelId).then((reply) => {
+      if (!reply?.speaker && !reply?.microphone) return;
+      wallSound = reply;
+      volumeButton.hidden = false;
+    }, () => {});
+  };
   const volumeButton = chip('', openVolume, { iconName: 'volumeHigh', label: 'Volume' });
   volumeButton.classList.add('hd-win__alarms-btn');
   volumeButton.hidden = true;
@@ -131,7 +151,8 @@ export function installBedside(w) {
     w.live.api?.volume?.(w.live.panelId).then((reply) => {
       volumeNow = reply?.levels ?? null;
       volumeButton.hidden = !hasVolume(reply);
-    }, () => {});
+      if (!hasVolume(reply)) askWallSound();
+    }, askWallSound);
   }
   const row = el('div', { class: 'hd-win__alarm-row', children: [line, button, sleepButton, volumeButton] });
   // Straight under the time, above the date: the line a bedside clock is read for.

@@ -233,3 +233,31 @@ def test_asking_root_needs_the_helper(tmp_path: Path) -> None:
     helper.write_text("")
     assert voice.request_sound(tmp_path, voice=True, helper=helper) is True
     assert json.loads((tmp_path / "sound-request").read_text())["voice"] is True
+
+
+def test_it_listens_during_its_wake_sound_only_on_a_microphone_that_cancels_the_speaker(
+    tmp_path: Path,
+) -> None:
+    """Otherwise the wake sound would be in every recording."""
+    world = World(tmp_path)
+    world.service.apply_settings(ON)
+    world.service.stop()
+    assert voice.LISTEN_DURING_WAKE_SOUND not in world.env.split()
+    (tmp_path / "b").mkdir()
+    cancelling = World(tmp_path / "b")
+    cancelling.service._cancels_echo = lambda: True
+    cancelling.service.apply_settings(ON)
+    cancelling.service.stop()
+    words = cancelling.env.split()
+    assert words[-1] == voice.LISTEN_DURING_WAKE_SOUND
+    assert words[words.index("--peripheral-host") + 1] == "127.0.0.1"
+
+    def broken() -> bool:
+        raise RuntimeError("no devices yet")
+
+    (tmp_path / "c").mkdir()
+    failing = World(tmp_path / "c")
+    failing.service._cancels_echo = broken
+    failing.service.apply_settings(ON)
+    failing.service.stop()
+    assert voice.LISTEN_DURING_WAKE_SOUND not in failing.env.split()

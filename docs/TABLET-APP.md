@@ -474,7 +474,9 @@ As built on the server (`backend/homeframe/panels/android.py`, routes under
   source are in `frigate/faces.py`). A screen's `looking.face_camera` names
   the Frigate camera whose faces count as at the screen: the tablet's own
   stream once it is a Frigate camera, or a room camera that sees the screen's
-  viewer. A household person (by `Person.frigate_face`, default the entity's
+  viewer; a Pi or PC screen can use its own camera instead
+  (`looking.own_camera`: single stills asked of Frigate's recognizer,
+  [WALL-VOICE.md](WALL-VOICE.md)). A household person (by `Person.frigate_face`, default the entity's
   own name) at or above the screen's `min_score` (0.85) is greeted at most once
   per `cooldown_minutes` (10): the screen wakes as a touch wakes it and gets a
   `greet` directive, `{person_id, entity_id, name, photo_url?, lines, seconds}`,

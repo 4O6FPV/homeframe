@@ -243,6 +243,17 @@ def test_the_reference_hashes() -> None:
     assert sha512_crypt("Hello world!", "saltstring") == (
         "$6$saltstring$svn8UoSVapNtMuq1ukKS4tPQd8iKwSMHWjl/O817G3uBnIFNjnQJuesI68u4OTLiBFdcbYEdFCoEO"
         "faS35inz1")
+    # From `openssl passwd -6`: a password of exactly one SHA-512 block, one
+    # longer than a block with a letter outside ASCII, and the shortest salt.
+    assert sha512_crypt("p" * 64, "ab./CD01efGH23ij") == (
+        "$6$ab./CD01efGH23ij$MCTORb6Sdsh46zVR3rkDP6hyKwVjM0MtTOXHisDjTtEFoEf4xNzWZP3TLi8c/krghI"
+        "D/ehVZUAu7mvgIp3oYG.")
+    assert sha512_crypt("long pass \u00e9 " * 12, "Zz9.") == (
+        "$6$Zz9.$UApM1fjB4h3WvpM3bF/bS.UodU/PC/nQfRrBJCJ0JxO6/dLLFU2yijEyCRM8p9KrGKZPOKmniP60Jv"
+        "GRARIkL0")
+    assert sha512_crypt("abcdefghjkmnpqrstuvw", "q") == (
+        "$6$q$bxLd6R1bl9ZnxYJEQ7uBXms1mCcgE8EQOCmCueHVm2/IqMu0lZusvDx8zLCGvYkzx8oekpRvCYhIPeNvKu"
+        "Dbp/")
     made = sha512_crypt("x")
     assert made.startswith("$6$") and len(made.split("$")[2]) == 16
     assert len(made.split("$")[3]) == 86

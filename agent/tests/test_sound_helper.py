@@ -99,7 +99,78 @@ def test_a_failed_setup_says_why(house: House, code: str, reason: str) -> None:
     laid_out(house)
     (house.run / "sound-request").write_text(json.dumps({"voice": True}))
     assert run(house, "sound", FAKE_BASH_EXIT=code).returncode == 0
-    assert result(house) == {"ok": False, "reason": reason, "voice": True, "at": result(house)["at"]}
+    assert result(house) == {"state": "failed", "ok": False, "reason": reason, "voice": True,
+                             "at": result(house)["at"]}
+
+
+def test_it_says_it_is_running_before_anything_slow(house: House) -> None:
+    """The agent reports this file as it changes: the admin sees the setup
+    start, not only how it ended."""
+    laid_out(house)
+    during = house.root / "during.json"
+    house.bash = house._script(house.root / "bin" / "slow-bash",
+                               f"cat {house.state}/sound-result.json > {during}")
+    (house.run / "sound-request").write_text(json.dumps({"voice": True}))
+    assert run(house, "sound").returncode == 0
+    said = json.loads(during.read_text())
+    assert said["state"] == "running" and said["voice"] is True and "ok" not in said
+    assert result(house)["state"] == "done" and result(house)["ok"] is True
+
+
+def _voice_dirs(root: Path, owner: str) -> subprocess.CompletedProcess:
+    """lib/sound.sh's `hadash_voice_dirs` with `stat` and `chown` as the test
+    says them (the tests are not root)."""
+    script = (f'stat() {{ echo {owner}; }}; chown() {{ echo "chown $*" >> "{root}/chown.log"; }}; '
+              f'. "{AGENT_DIR}/lib/sound.sh"; hadash_voice_dirs kiosk "{root}"')
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+
+
+def test_the_satellites_download_directories_go_to_the_user_it_runs_as(tmp_path: Path) -> None:
+    """linux-voice-assistant stops at every start when it cannot write to
+    wakewords/downloaded/microwakeword: root's tree, the user's two corners."""
+    words = tmp_path / "lva" / "wakewords"
+    (words / "internal" / "microwakeword").mkdir(parents=True)
+    (words / "downloaded").mkdir()
+    done = _voice_dirs(tmp_path, "root")
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "chown.log").read_text().splitlines() == [
+        f"chown -hR kiosk: {words}/downloaded", f"chown -hR kiosk: {words}/custom"]
+    for corner in ("downloaded", "custom"):
+        assert (words / corner / "microwakeword").is_dir() and (words / corner / "openwakeword").is_dir()
+    # Never the models themselves.
+    assert "internal" not in (tmp_path / "chown.log").read_text()
+
+
+def test_directories_that_are_the_users_already_are_not_walked_again(tmp_path: Path) -> None:
+    """Once they are the user's, what is in them is the user's to arrange:
+    root changes nothing there, and makes nothing there."""
+    words = tmp_path / "lva" / "wakewords"
+    (words / "downloaded").mkdir(parents=True)
+    (words / "custom").mkdir()
+    done = _voice_dirs(tmp_path, "kiosk")
+    assert done.returncode == 0, done.stderr
+    assert not (tmp_path / "chown.log").exists()
+    assert list((words / "downloaded").iterdir()) == []
+
+
+def test_a_link_where_a_directory_goes_is_refused_and_no_satellite_is_nothing_to_do(
+        tmp_path: Path) -> None:
+    assert _voice_dirs(tmp_path, "root").returncode == 0  # not installed
+    words = tmp_path / "lva" / "wakewords"
+    words.mkdir(parents=True)
+    (words / "downloaded").symlink_to(tmp_path)
+    assert _voice_dirs(tmp_path, "root").returncode != 0
+    assert not (tmp_path / "chown.log").exists()
+
+
+def test_every_setup_of_the_satellite_ends_with_its_directories_right() -> None:
+    """Outside the "already this version" test: an install from before puts
+    itself right at the next setup."""
+    text = (AGENT_DIR / "lib" / "sound.sh").read_text()
+    ensure = text[text.index("hadash_ensure_voice() {"):]
+    assert ensure.index('echo "$HADASH_VOICE_COMMIT" > "$root/VERSION"\n  fi') < ensure.index(
+        'hadash_voice_dirs "$user" "$root" || return 1')
+    assert "alsa-utils" in text.split("HADASH_SOUND_PACKAGES=(")[1].split(")")[0]
 
 
 def test_without_the_library_nothing_is_run(house: House) -> None:

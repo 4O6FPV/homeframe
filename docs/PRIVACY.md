@@ -76,6 +76,11 @@ plugged in.
 - **Voice assistant**: the wake word is recognized on the screen. What you say
   after it is streamed to your own Home Assistant. Homeframe does not record
   or keep it.
+- **Who's looking with the screen's own camera** (off until you turn it on
+  for that screen): the screen compares small pictures with each other, on
+  the screen, and sends your server one picture when something moves. Your
+  server asks your own Frigate whose face it is. No picture is stored, on the
+  screen, in Homeframe or in Frigate.
 - The screen's browser is allowed the microphone and camera only for your own
   Homeframe server's address.
 

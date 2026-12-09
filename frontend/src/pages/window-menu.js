@@ -37,6 +37,11 @@ import { chip, optimistic, row, rowLevel, rowName, rows, section as partSection,
 /* The Intercom sheet (window-intercom.js: rooms, people, missed calls) is code
  * loaded on demand: opened by a person, fetched ahead in idle time (core/lazy.js). */
 export const intercomSheetPart = lazyPart('intercom sheet', () => import('./window-intercom.js'));
+/* A wall screen's own Volume sheet (window-sound.js): only a Pi or PC screen
+ * with a speaker or a microphone of its own ever opens it. */
+export const wallSoundPart = lazyPart('wall sound sheet', () => import('./window-sound.js'));
+/** How long an answer about the wall's sound stands before the menu asks again. */
+const WALL_SOUND_ASK_MS = 30_000;
 
 /** The house-menu part of a window face: `w` is the face's shared state (pages/window.js). */
 export function installMenu(w) {
@@ -429,11 +434,39 @@ export function installMenu(w) {
   // A screen with a volume (the tablet app; a Pi's answer is a 409) gets it in
   // the menu: in an enclosure its own buttons are out of reach (2026-11-03).
   let volumeNow = null;
+  // A wall screen with a speaker or a microphone of its own (a Pi or a PC
+  // with a USB speakerphone) gets the same entry, over its own levels and its
+  // voice assistant's mute (window-sound.js). Asked once the tablet's answer
+  // says this is not one, and again as the menu opens: a speaker can be
+  // plugged in, and the admin can change a level, while the board runs.
+  let wallSound = null;
+  let wallAsked = 0;
+  const askWallSound = () => {
+    if (volumeNow !== null || !w.live.panelId || !w.live.api?.wallSound || Date.now() - wallAsked < WALL_SOUND_ASK_MS) return;
+    wallAsked = Date.now();
+    w.live.api.wallSound(w.live.panelId).then((reply) => { wallSound = reply ?? null; }, () => {});
+  };
   if (w.live.panelId) {
-    w.live.api?.volume?.(w.live.panelId).then((reply) => {
-      if (hasVolume(reply)) volumeNow = reply.levels ?? {};
-    }, () => {});
+    const asked = w.live.api?.volume?.(w.live.panelId);
+    if (asked) {
+      asked.then((reply) => {
+        if (hasVolume(reply)) volumeNow = reply.levels ?? {};
+        else askWallSound();
+      }, askWallSound);
+    } else askWallSound();
   }
+  let wallSoundWaiting = false;
+  function openWallSound() {
+    if (!wallSoundPart.loaded) {
+      if (wallSoundWaiting) return;
+      wallSoundWaiting = true;
+      wallSoundPart.load().then(() => openWallSound(), (error) => console.error('homeframe: the volume sheet could not be loaded', error))
+        .finally(() => { wallSoundWaiting = false; });
+      return;
+    }
+    w.openBuilt(wallSoundPart.loaded.wallSoundSheet(w, { sound: wallSound, onChange: (s) => { wallSound = s; } }), { back: openHouse, route: 'volume' });
+  }
+  const hasWallSound = () => Boolean(wallSound && (wallSound.speaker || wallSound.microphone));
   const openWifi = () => w.openBuilt(wifiSheet(w), { back: openHouse, route: 'wifi' });
 
   const openVolume = () => w.openBuilt(
@@ -441,6 +474,7 @@ export function installMenu(w) {
 
   /** What the house menu offers now, in order: `[label, icon, open, key]`. */
   function houseEntries() {
+    askWallSound();
     const entry = (label, iconName, open, key = null, extra = {}) => ({ label, iconName, open, key: key ?? label.toLowerCase().replace(/[^a-z]+/g, '-'), ...extra });
     // What music mode's entry opens: asked on the press (built ahead) and on the click.
     const musicModeRequest = () => {
@@ -467,6 +501,7 @@ export function installMenu(w) {
       (getIntercom().canCall || getIntercom().missed?.length) && entry(getIntercom().missed?.length ? t('intercom.menu.missed', { count: getIntercom().missed.length }) : 'Intercom', 'phone', openIntercom, 'intercom'),
       shown('dinner') && w.live.api?.dinnerReady && housePeople().length > 1 && entry(t('dinner.menu'), 'food', () => callDinner(w), 'dinner'),
       volumeNow !== null && entry('Volume', 'volumeHigh', openVolume, 'volume'),
+      volumeNow === null && hasWallSound() && entry(t('sound.title'), 'volumeHigh', openWallSound, 'volume'),
       shown('shopping') && shoppingList() && entry('Shopping list', 'checkboxMarked', openShopping, 'shopping'),
       shown('recipes') && entry('Recipes', 'list', () => w.openKept(recipesPage()), 'recipes'),
       // The week's meals; its shopping button feeds this board's list.
