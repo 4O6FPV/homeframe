@@ -10,6 +10,7 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A display whose backlight does not answer is left alone (#189):** when a write to a screen's backlight times out, the screen software remembers it and from then on leaves that backlight lit instead of writing to it again, since on one kind of DSI panel each such write left the touchscreen sending touches nobody made (screen software 0.7.12).
 - **Signing in with your own provider, in Arabic (#190):** the OpenID Connect page speaks Arabic now: the provider's address, the client ID and secret, the redirect addresses, the test and what it reports, and the groups that decide who is an admin, an adult or a kid.
 - **A wall screen's camera mounted upside down (#232):** a setting on the screen's camera turns the picture the right way up before it is sent to your camera system (screen software 0.7.11).
 - **Mini PC text installer and WPA3-only Wi-Fi (#233):** the text installer cannot join a network that accepts only WPA3. It used to leave such a network off its list without a word; now it lists it, marked "WPA3 only", and choosing it says what to do: plug in a network cable for the install, or set the router to WPA2/WPA3. Networks set to WPA2/WPA3 together are joined as before. The setup stick joins WPA3-only networks.

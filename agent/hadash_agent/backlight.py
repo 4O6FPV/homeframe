@@ -23,7 +23,9 @@ did not go dark.
 
 from __future__ import annotations
 
+import errno
 import glob
+import json
 import os
 import shutil
 import subprocess
@@ -227,6 +229,42 @@ def wayland_compositor(proc: Path = Path("/proc")) -> str | None:
     return None
 
 
+#: Where the backlights whose controller did not answer a write are kept (in
+#: the agent's state directory), so they are left alone from the next start on.
+UNANSWERED_FILE = "backlight-unanswered.json"
+
+
+def unanswered(memory: Path | None) -> set[str]:
+    """The backlight devices (their sysfs names) a write to which once timed
+    out on this screen.
+
+    One display's controller (#189, a 5" DSI panel the Pi takes for the
+    official 7" one) answers a write with ETIMEDOUT, and after it its touch
+    chip, on the same I2C bus, reports touches nobody made until the power is
+    cut. Every further write is another such jab, so a backlight that has
+    timed out once is not written to again: not on this start (it is only
+    asked to be lit, see `UNRELIABLE_AFTER`) and not on any later one, where
+    it is not opened at all and the screen is left lit."""
+    if memory is None:
+        return set()
+    try:
+        names = json.loads(memory.read_text())
+    except (OSError, ValueError):
+        return set()
+    return {name for name in names if isinstance(name, str)} if isinstance(names, list) else set()
+
+
+def remember_unanswered(memory: Path | None, name: str) -> None:
+    if memory is None or name in unanswered(memory):
+        return
+    try:
+        temp = memory.with_name(f".{memory.name}.{os.getpid()}")
+        temp.write_text(json.dumps(sorted({*unanswered(memory), name})))
+        os.replace(temp, memory)
+    except OSError as exc:
+        log.warning("backlight_unanswered_not_kept", error=str(exc))
+
+
 class Mechanism(str, Enum):
     BL_POWER = "bl_power"
     BRIGHTNESS = "brightness"
@@ -283,8 +321,12 @@ class BacklightController:
         write_deadline: float = WRITE_DEADLINE_S,
         retry_delays: tuple[float, ...] = RETRY_DELAYS_S,
         monotonic: Callable[[], float] = time.monotonic,
+        memory: Path | None = None,
+        leave_lit: bool = False,
     ) -> None:
         self._device = device
+        # Where a write that timed out is remembered (`unanswered`).
+        self._memory = memory
         # The sysfs writer (see `_request`): one thread, the latest wanted
         # state, a short wait for the caller.
         self._sysfs_write = sysfs_write
@@ -329,6 +371,11 @@ class BacklightController:
                 pair for pair in default_candidates() if shutil.which(pair.on[0])
             ]
         else:
+            self._candidates = []
+        if leave_lit:
+            # A display whose backlight once did not answer (`unanswered`):
+            # nothing switches it off, not the output's power either, which
+            # on such a panel goes through the same controller.
             self._candidates = []
         self._dpms: DpmsPair | None = None
         self._state_reader = state_reader
@@ -763,6 +810,8 @@ class BacklightController:
             # ships; a timeout is the display's controller not answering. So
             # say which file, and how long the driver took to say no.
             self.write_errors.append(f"{name}: {exc}")
+            if exc.errno == errno.ETIMEDOUT:
+                remember_unanswered(self._memory, self._device.path.name)
             log.error(
                 "backlight_write_failed",
                 path=str(target),

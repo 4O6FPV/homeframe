@@ -834,3 +834,56 @@ def test_sysfs_reading_on_is_not_believed_after_a_failed_write(sysfs: Path) -> N
         assert controller.is_on is True
     finally:
         controller.close()
+
+
+def test_a_backlight_that_timed_out_once_is_remembered_and_left_alone(
+    sysfs: Path, tmp_path: Path, monkeypatch
+) -> None:
+    """#189: on one display a write that times out leaves its touchscreen
+    sending touches nobody made until the power is cut. So the first timeout
+    is kept on disk, and from the next start the backlight is not opened."""
+    from hadash_agent import backlight as module
+    from hadash_agent.config import AgentConfig
+    from hadash_agent.service import ScreenAgent
+
+    device = make_backlight_sysfs(sysfs)
+    memory = tmp_path / module.UNANSWERED_FILE
+    assert module.unanswered(memory) == set()
+
+    def refused(path: Path, text: str) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    # A write refused for another reason is not this: nothing is kept.
+    controller = BacklightController(
+        discover(sysfs), sysfs_write=refused, retry_delays=(60.0,), memory=memory)
+    try:
+        assert controller.set_power(False) is False
+    finally:
+        controller.close()
+    assert not memory.exists()
+
+    def silent(path: Path, text: str) -> None:
+        raise TimeoutError(110, "Connection timed out")
+
+    controller = BacklightController(
+        discover(sysfs), sysfs_write=silent, retry_delays=(60.0,), memory=memory)
+    try:
+        assert controller.set_power(False) is False
+        assert _until(lambda: module.unanswered(memory) == {device.name})
+    finally:
+        controller.close()
+
+    # The next start: not opened, nothing that switches the screen off.
+    monkeypatch.setattr("hadash_agent.service.discover", lambda: discover(sysfs))
+    config = AgentConfig(server_url="http://192.0.2.1", device_token="t", cache_dir=tmp_path)
+    left = ScreenAgent._backlight(config)
+    assert left.mechanism is module.Mechanism.NONE
+    before = (device / "bl_power").read_text()
+    left.set_power(False)
+    left.set_brightness(5)
+    left.close()
+    assert (device / "bl_power").read_text() == before
+    # A file that cannot be read is no memory, not a crash.
+    memory.write_text("{not json")
+    assert module.unanswered(memory) == set()
+    assert ScreenAgent._backlight(config).mechanism is not module.Mechanism.NONE

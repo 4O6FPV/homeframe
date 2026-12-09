@@ -204,9 +204,7 @@ class ScreenAgent:
         adopted = None if server else load_adopted(config.cache_dir)
         if adopted:
             self.server.repoint(adopted)
-        self.backlight = backlight or BacklightController(
-            discover(), dpms_command=config.dpms_command or None
-        )
+        self.backlight = backlight or self._backlight(config)
         # The on-disk end of the recovery ladder (safemode.py). Beside the
         # policy cache, so it survives the reboots it is counting.
         self.ledger = RecoveryLedger(config.cache_dir / "recovery.json")
@@ -417,6 +415,27 @@ class ScreenAgent:
         self._screen_target: str | None = None
         self._shown_misses = 0
         self._shown_reloaded = False
+
+    @staticmethod
+    def _backlight(config: AgentConfig) -> BacklightController:
+        """The display's backlight, unless a write to it once timed out
+        (backlight.py `unanswered`): then it is not opened and nothing
+        switches the screen off, which stays lit behind a black page."""
+        memory = config.cache_dir / backlight_module.UNANSWERED_FILE
+        device = discover()
+        if device is not None and device.path.name in backlight_module.unanswered(memory):
+            log.warning(
+                "backlight_left_alone",
+                device=device.path.name,
+                hint="a write to this display's backlight once timed out, and on such "
+                "a display that can leave its touchscreen sending touches nobody made "
+                "until the power is cut. It is not dimmed or switched off any more. "
+                f"To try it again, delete {memory} and restart hadash-agent.",
+            )
+            return BacklightController(None, leave_lit=True)
+        return BacklightController(
+            device, dpms_command=config.dpms_command or None, memory=memory
+        )
 
     # --- server ------------------------------------------------------------
 
