@@ -4,10 +4,10 @@ A capable mini PC behind a wall screen can play video on the screen itself: a fi
 
 ## What it adds
 
-- **Play here**: on the Watch page, a title that is in Plex gets a **Play here** button next to **Watch on** a TV. It picks up where Plex says you left it, and Plex marks it watched when it ends.
+- **Play on this screen**: on the Watch page, press **Play** on a title that is in Plex and choose **This screen**; the TVs are listed under it. With nowhere else to play, it starts on the screen at once. It picks up where Plex says you left it, and Plex marks it watched when it ends.
 - **YouTube**: send a YouTube link to the screen from its admin page, or from Home Assistant. It plays in YouTube's own embedded player.
 - **A player made for a wall**: large play, pause, seek and volume controls; a keyboard works too (Space, the arrow keys, M, Esc). It can shrink to a corner while you use the board, and it closes itself when the video ends.
-- **It gives way**: a call, the doorbell or a ringing alarm pauses the video and moves it to the corner, and it carries on afterward. When you answer the door on this screen, the video waits until you press **Done** on the door's camera. A new alert lowers the sound for a few seconds, and so does the screen's own voice assistant while it listens and answers. A resting screen pauses it.
+- **It gives way**: a call, the doorbell or a ringing alarm pauses the video and moves it to the corner, and it carries on afterward. When you answer the door on this screen, the video waits until you press **Done** on the door's camera. Talking to a camera from this screen pauses it until you stop talking. A new alert lowers the sound for a few seconds, and so does the screen's own voice assistant while it listens and answers. A resting screen pauses it.
 - **It shows in Now Playing**: while the video is in its corner, the board's Now Playing card shows its title, how far through it is, play and pause, and the volume, as it does for music. Tap the title to bring the video back to full screen.
 - **Subtitles**: a film with a subtitle file next to it in Plex gets a **CC** button (or press C). See [What plays, and what does not](#what-plays-and-what-does-not).
 
@@ -19,14 +19,14 @@ No. It is off until you turn it on, for each screen.
 
 - **A mini PC in the top tier.** Homeframe gives a mini PC the top tier by itself once it has measured all of these: an AMD or Intel graphics driver running, a processor with 4 or more threads, 8 GB of memory, and its browser decoding video on the graphics card. A Raspberry Pi and a tablet do not qualify: a Pi 5 has no hardware decoder for the most common video format.
 - **The Homeframe mini PC image**, or Debian 13 set up by Homeframe's installer. Both install the video drivers (`mesa-va-drivers` for AMD, `intel-media-va-driver` for Intel).
-- **Plex connected** for Play here: [Plex and Seasons](plex.md). And [Overseerr](overseerr.md) for the Watch page's search.
+- **Plex connected** to play films here: [Plex and Seasons](plex.md). And [Overseerr](overseerr.md) for the Watch page's search.
 - **An internet connection on the screen** for YouTube only.
 
 ## Turn it on
 
 1. Open **Screens**, pick the screen, then **Device**.
 2. Turn on **Play video on this screen itself**. If the row says **Not available on this screen**, the sentence under it says what is missing.
-3. Set the **Starting volume**. It is used only on a screen without a speaker volume of its own; see [Sound](#sound).
+3. Set the **Starting volume**, where it is asked for. A screen with a speaker volume of its own plays video at that volume, and says so here instead; see [Sound](#sound).
 4. For YouTube, also turn on **Allow YouTube videos**.
 
 ## What plays, and what does not
@@ -42,7 +42,7 @@ No. It is off until you turn it on, for each screen.
 
 The video plays through the speaker the screen uses for everything else ([Microphone, speaker and camera on a wall screen](wall-screen-sound.md)).
 
-- **A screen with a speaker volume of its own**: the player's volume is that volume. The slider in the player, the **Volume** sheet in the board's menu, the screen's Device page and Home Assistant's volume all set the same level, and a video starts at whatever it is. **Starting volume** is not used.
+- **A screen with a speaker volume of its own**: the player's volume is that volume. The slider in the player, the **Volume** sheet in the board's menu, the screen's Device page and Home Assistant's volume all set the same level, and a video starts at whatever it is. A change made anywhere else while a video plays moves the player's slider too. **Starting volume** is not used, and the screen's Device page does not ask for it.
 - **A screen without one** (its sound is not set up, or it has not reported a speaker): the player has a volume of its own, and each video starts at the **Starting volume**.
 - **Mute** in the player silences the video only.
 
@@ -56,7 +56,7 @@ With the [Homeframe integration](homeframe-integration.md), a screen that can wa
 
 ## Kid and guest screens
 
-Play here follows the same rule as Watch on TV: a Kid screen outside its TV hours, or a screen whose profile has no media, is told so and nothing plays. See [Kid, guest and simple screens](../PERMISSIONS.md).
+Playing on this screen follows the same rule as Watch on TV: a Kid screen outside its TV hours, or a screen whose profile has no media, is told so and nothing plays. See [Kid, guest and simple screens](../PERMISSIONS.md).
 
 ## Common problems
 

@@ -109,6 +109,12 @@ class LastRestart(BaseModel):
 
 
 TouchFault = Literal["stream", "off_screen"]
+#: Why touch is kept from the kiosk's window system on a Pi or mini PC
+#: (agent touchguard.py, the root helper's `kiosk-guard`, #189): the device
+#: sent touches nobody made (`stream`) or positions off the screen
+#: (`off_screen`) as the kiosk started, the kiosk kept dying (`crash_loop`),
+#: or the screen is set to ignore touch (`asked`).
+TouchBlock = Literal["stream", "off_screen", "crash_loop", "asked"]
 
 
 class PanelHealth(BaseModel):
@@ -155,6 +161,12 @@ class PanelHealth(BaseModel):
     touch_faults: list[TouchFault] | None = None
     touch_device: str | None = None
     touch_downs_per_s: float | None = None
+    # Touch kept from the kiosk's window system before it started, and why
+    # (agent touchguard.py, #189). Empty: the guard ran and let touch through.
+    # `None`: no guard on this screen (an older agent, a Pi on its own
+    # desktop). With it: the device kept away. This report's word.
+    touch_blocked: list[TouchBlock] | None = None
+    touch_blocked_device: str | None = None
     # How many times the agent has found the display powered down without
     # asking for it and put it back — a running total, so the server can
     # tell "the same fault, reported again" from "it happened again", and

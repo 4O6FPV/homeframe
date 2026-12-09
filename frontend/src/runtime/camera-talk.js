@@ -146,6 +146,9 @@ export async function startTalk(api, stream, { win = window, options = {} } = {}
  * @param {Window} [options.win]
  * @returns {{ show: (camera: string) => Promise<void>, destroy: () => void }}
  */
+/** Said on the window while somebody talks to a camera from this screen: `detail.talking`. */
+export const TALK_EVENT = 'homeframe-camera-talk';
+
 export function mountTalk({ row, api, win = window, probe = canTalkThrough, start = startTalk }) {
   let current = '';
   let talking = null;
@@ -158,10 +161,16 @@ export function mountTalk({ row, api, win = window, probe = canTalkThrough, star
   row.append(chips([button]), status);
   row.hidden = true;
 
+  let said = false;
   const paint = (on) => {
     button.setAttribute('aria-pressed', String(on));
     button.classList.toggle('is-solid', on);
     if (label) setText(label, on ? t('camera.talk.stop') : t('camera.talk.start'));
+    if (on === said) return;
+    // A video playing on this screen waits while the microphone is open
+    // (pages/wall-watch/player.js): the camera would hear the film.
+    said = on;
+    globalThis.dispatchEvent?.(new CustomEvent(TALK_EVENT, { detail: { talking: on } }));
   };
 
   function hangUp() {

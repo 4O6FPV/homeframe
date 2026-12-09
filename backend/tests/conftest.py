@@ -6,6 +6,7 @@ import os
 # production loop, and a slow CI box or a debugger pause must not end it.
 os.environ.setdefault("HOMEFRAME_LOOP_WATCHDOG", "0")
 
+import copy as _copy
 import errno
 import ipaddress
 import socket
@@ -16,6 +17,7 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
+from fastapi import routing as _fastapi_routing
 from fastapi.testclient import TestClient
 
 from homeframe.app import create_app
@@ -76,6 +78,113 @@ def _no_connection_leaves_the_box() -> Iterator[None]:
         _left_the_box.clear()
         pytest.fail(f"the test tried to reach {len(seen)} address(es) off this machine: "
                     + ", ".join(seen[:5]))
+
+
+# --- cheap password hashing and no disk flushes, in tests only -----------------
+# After the routes (below), half of what was left of an integration test's setup was two
+# things (runner profile, 2026-12-09): one Argon2 hash at production strength
+# for the admin every test creates (64 MiB and three passes: 140 ms beside
+# three other workers), and 41 fsyncs for the records a first start writes
+# (another 140 ms). Neither is what any test is about.
+#
+# Hashing stays real Argon2id through the same functions, with the smallest
+# parameters the library takes. Production's hasher is untouched code
+# (auth/passwords.py builds it from the library's defaults); it is kept here
+# and tests/unit/test_password_hasher_defaults.py holds it to them.
+#
+# fsync makes a write survive a power cut, which no test can observe: the
+# write, the rename over the old file and every read behave the same. A test
+# that wants to see the flush patches os.fsync itself, over this.
+from homeframe.auth import passwords as _passwords  # noqa: E402
+
+if getattr(_passwords, "_tests_production_hasher", None) is None:
+    from argon2 import PasswordHasher as _PasswordHasher
+
+    _passwords._tests_production_hasher = _passwords._hasher  # type: ignore[attr-defined]
+    _passwords._hasher = _PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+if getattr(os, "_tests_real_fsync", None) is None:
+    os._tests_real_fsync = os.fsync  # type: ignore[attr-defined]
+    os.fsync = lambda fd: None  # type: ignore[assignment]
+
+
+# --- where the time went -------------------------------------------------------
+# pytest's --durations names the slowest tests; it cannot say what the suite
+# spends on fixtures against the tests themselves. One line at the end of every
+# run does: setup, call and teardown, summed over the workers.
+_PHASES = {"setup": 0.0, "call": 0.0, "teardown": 0.0}
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    if report.when in _PHASES:
+        _PHASES[report.when] += report.duration
+
+
+def pytest_terminal_summary(terminalreporter: Any, config: pytest.Config) -> None:
+    if hasattr(config, "workerinput") or not any(_PHASES.values()):
+        return
+    terminalreporter.write_line(
+        "time in tests, summed over the workers: "
+        + ", ".join(f"{name} {seconds:.0f} s" for name, seconds in _PHASES.items())
+    )
+
+
+# --- each route's request state is built once per worker ----------------------
+# FastAPI builds a route's request state (its dependency tree and the pydantic
+# validators for every parameter and body) the first time a request reaches the
+# router that holds it, and keeps it on the app. Production pays that once. A
+# test suite pays it for every app: measured on the runner 2026-12-09, a fresh
+# app's first two requests spent 1.35 s of 1.6 s building 709 routes, and that
+# was the 2 to 4 s of `setup` in front of every integration test under load.
+#
+# What is built depends only on the route (a module-level object, the same one
+# in every app) and on how its router was included (prefix, tags,
+# dependencies and so on). So it is kept per (route, how it was included) and
+# each app gets its own shallow copy carrying its own
+# `dependency_overrides_provider`: the one field that names the app. Nothing
+# in the copy holds a store, a session, a context or any other state of an
+# app; FastAPI reads these objects at request time and never writes them.
+# A route or an include that is not the same as last time is built by FastAPI
+# as before. tests/unit/test_shared_route_state.py holds this to FastAPI's own
+# answer, route by route.
+_ROUTES = getattr(_fastapi_routing, "_tests_shared_route_state", None)
+if _ROUTES is None:
+    _ROUTES = {"built": {}, "hits": 0, "misses": 0, "installed": False,
+               "fastapi": getattr(_fastapi_routing._EffectiveRouteContext, "from_api_route", None)
+               if hasattr(_fastapi_routing, "_EffectiveRouteContext") else None}
+    _fastapi_routing._tests_shared_route_state = _ROUTES  # type: ignore[attr-defined]
+    # Routes made per app (none today) would pile up here; past this, start over.
+    _ROUTES_KEPT = 20_000
+
+    def _included_how(include_context: Any) -> tuple[Any, ...]:
+        """Everything FastAPI reads from an include to build a route, but the app."""
+        c = include_context
+        return (c.included_router, c.prefix, tuple(c.tags), tuple(c.dependencies),
+                c.default_response_class, c.responses, tuple(c.callbacks), c.deprecated,
+                c.include_in_schema, c.generate_unique_id_function, c.strict_content_type)
+
+    def _shared_from_api_route(cls, *, original_route, include_context):
+        built = _ROUTES["built"]
+        how = _included_how(include_context)
+        for route, seen_how, template in built.get(id(original_route), ()):
+            if route is original_route and seen_how == how:
+                _ROUTES["hits"] += 1
+                context = _copy.copy(template)
+                context.dependency_overrides_provider = (
+                    include_context.dependency_overrides_provider)
+                return context
+        _ROUTES["misses"] += 1
+        context = _ROUTES["fastapi"].__func__(
+            cls, original_route=original_route, include_context=include_context)
+        if len(built) >= _ROUTES_KEPT:
+            built.clear()
+        # The route itself is kept beside its id, so the id cannot be reused.
+        built.setdefault(id(original_route), []).append((original_route, how, context))
+        return context
+
+    if _ROUTES["fastapi"] is not None:
+        _fastapi_routing._EffectiveRouteContext.from_api_route = classmethod(  # type: ignore[method-assign]
+            _shared_from_api_route)
+        _ROUTES["installed"] = True
 
 
 ADMIN_USER = "admin"

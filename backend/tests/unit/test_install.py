@@ -430,13 +430,19 @@ async def test_a_nonzero_exit_is_read_from_the_status_file(
 
 @pytest.mark.asyncio
 async def test_a_timeout_says_the_install_may_still_be_running(
-    agent_source: Path,
+    agent_source: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Because it is. That is the point of detaching it.
 
     Telling somebody it failed when it is still working would have them re-run
     it against a machine mid-install.
     """
+    # The wait counts a poll of 0 as a millisecond, so the half hour it allows
+    # was 1.8 million polls: 50 to 60 s of one worker, the slowest test in the
+    # suite. Twenty polls time out the same way.
+    from homeframe.provision import remote
+
+    monkeypatch.setattr(remote, "INSTALL_TIMEOUT", 0.02)
     connection = FakeConnection({**a_pi(), "hadash-install.rc": ""})
 
     with pytest.raises(InstallError) as caught:

@@ -45,9 +45,14 @@ class Tools:
         if argv[0] in self.missing:
             raise FileNotFoundError(argv[0])
         if argv[:4] == ["pactl", "-f", "json", "list"]:
+            # As on Debian 13: the JSON listing of modules has no numbers.
             what = {"sinks": self.sinks, "sources": self.sources, "sink-inputs": [],
-                    "modules": getattr(self, "modules", [])}[argv[4]]
+                    "modules": [{k: v for k, v in m.items() if k != "index"}
+                                for m in getattr(self, "modules", [])]}[argv[4]]
             return done(json.dumps(what).encode())
+        if argv == ["pactl", "list", "short", "modules"]:
+            return done("".join(f"{m['index']}\t{m['name']}\t{m['argument']}\t\n"
+                                for m in getattr(self, "modules", [])).encode())
         if argv[:3] == ["pactl", "load-module", "module-remap-source"]:
             # The sound server makes the one-channel source the module names.
             if getattr(self, "refuses_modules", False):

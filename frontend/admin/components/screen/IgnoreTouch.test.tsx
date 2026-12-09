@@ -103,4 +103,61 @@ describe('IgnoreTouch', () => {
     expect(container.textContent).toContain('This screen ignores touch');
     expect(container.textContent).not.toContain('turn on Ignore touch');
   });
+
+  it('says the Pi turned a faulty touchscreen off to keep the screen up, and what brings touch back (#189)', () => {
+    const { container } = render(
+      <IgnoreTouch
+        panel={hall({ health: { touch_faults: [], touch_blocked: ['stream'], touch_blocked_device: 'a touch panel' } })}
+        onChanged={() => undefined}
+      />,
+    );
+    const said = container.querySelector('[data-touch-blocked]')!.textContent ?? '';
+    expect(said).toContain('Touch is off on this screen');
+    expect(said).toContain('sending touches with nobody near it');
+    expect(said).toContain('a mouse and a keyboard still work');
+    expect(said).toContain('each time the screen starts');
+    expect(said).toContain('reseat the display\u2019s ribbon cable');
+    expect(said).toContain('the other Raspberry Pi OS release');
+    expect(said).toContain('use a mouse');
+    expect(said).toContain('a touch panel');
+    // Not the person's choice: nothing is said about the switch having reached the Pi.
+    expect(container.querySelector('[data-touch-below]')).toBeNull();
+  });
+
+  it('says a screen that kept stopping runs without touch, and a mini PC gets its own advice', () => {
+    const { container } = render(
+      <IgnoreTouch
+        panel={hall({ platform: 'pc', health: { touch_blocked: ['crash_loop'] } })}
+        onChanged={() => undefined}
+      />,
+    );
+    const said = container.querySelector('[data-touch-blocked]')!.textContent ?? '';
+    expect(said).toContain('stopped three times in a row');
+    expect(said).toContain('USB cable');
+    expect(said).not.toContain('ribbon');
+    expect(said).not.toContain('nobody near it');
+  });
+
+  it('names touches off the screen when that is why touch is off', () => {
+    const { container } = render(
+      <IgnoreTouch panel={hall({ health: { touch_blocked: ['off_screen'] } })} onChanged={() => undefined} />,
+    );
+    expect(container.querySelector('[data-touch-blocked]')!.textContent).toContain('positions outside the screen');
+  });
+
+  it('says whether Ignore touch has reached the screen\u2019s computer itself', () => {
+    const below = (health: PanelInfo['health'], ignore = true) => {
+      const view = render(<IgnoreTouch panel={hall({ ignore_touch: ignore, health })} onChanged={() => undefined} />);
+      const said = view.container.querySelector('[data-touch-below]')?.textContent ?? null;
+      // The person's own choice is never dressed as a fault.
+      expect(view.container.querySelector('[data-touch-blocked]')).toBeNull();
+      view.unmount();
+      return said;
+    };
+    expect(below({ touch_blocked: ['asked'] })).toContain('also switched off on the screen\u2019s computer itself');
+    expect(below({ touch_blocked: [] })).toContain('the next time the screen starts');
+    // No guard on this screen (an older agent): nothing is promised.
+    expect(below({})).toBeNull();
+    expect(below({ touch_blocked: [] }, false)).toBeNull();
+  });
 });

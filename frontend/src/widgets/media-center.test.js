@@ -10,12 +10,20 @@
  * picker's states are actually subscribed.
  */
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import mediaCenterWidget, {
   chainModel, posterUrl, stepTrail,
 } from './media-center.js';
 import { collectEntityIds } from '../runtime/renderer.js';
+
+// Whether this screen may play video itself (#234), and its "This screen" play.
+const wall = vi.hoisted(() => ({ may: false, play: null }));
+vi.mock('../runtime/wall-watch.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  watchHere: () => (wall.may ? { youtube: false, volume: 40 } : null),
+  playTitleHere: (...args) => wall.play(...args),
+}));
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -448,18 +456,96 @@ describe('watch on TV (the orchestrated chain)', () => {
   }
 
   const cards = (refs) => [...refs.resultsRail.querySelectorAll('.hd-mc__card')];
+  /** Press a poster's Play, then a place in the sheet it opens. */
+  const playOn = (root, card, index = 0) => {
+    card.querySelector('.hd-mc__watch-btn').click();
+    root.querySelectorAll('.hd-mc__picker .hd-mc__target')[index].click();
+  };
+  const places = (root) =>
+    [...root.querySelectorAll('.hd-mc__picker .hd-mc__target-name')].map((n) => n.textContent);
 
-  it('available titles grow one button per server-configured target', async () => {
-    const { refs } = await mountWatchable();
-    const [available, unrequested] = cards(refs);
-    expect(
-      [...available.querySelectorAll('.hd-mc__watch-btn')].map((b) => b.textContent),
-    ).toEqual(['Watch on Living Room TV', 'Watch on Office TV']);
-    // A title that is not on Plex has nothing to watch.
-    expect(unrequested.querySelector('.hd-mc__watch-btn')).toBeNull();
+  beforeEach(() => {
+    wall.may = false;
+    wall.play = vi.fn(() => Promise.resolve(true));
   });
 
-  it('a house with no targets grows no buttons', async () => {
+  it('an available title has one Play button, however many TVs there are', async () => {
+    const { root, refs } = await mountWatchable();
+    const [available, unrequested] = cards(refs);
+    const buttons = [...available.querySelectorAll('.hd-mc__watch-btn')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Play']);
+    // Named for its title, and said to open a choice.
+    expect(buttons[0].getAttribute('aria-label')).toBe('Play Dune: Part Two');
+    expect(buttons[0].getAttribute('aria-haspopup')).toBe('dialog');
+    // A title that is not on Plex has nothing to watch.
+    expect(unrequested.querySelector('.hd-mc__watch-btn')).toBeNull();
+
+    buttons[0].click();
+    expect(root.querySelector('.hd-mc__picker').getAttribute('role')).toBe('dialog');
+    expect(root.querySelector('.hd-mc__picker-title').textContent).toBe('Play “Dune: Part Two” on…');
+    expect(places(root)).toEqual(['Living Room TV', 'Office TV']);
+  });
+
+  it('with one place it plays there at once, with no question', async () => {
+    const { ctx, root, refs } = await mountWatchable({ targets: [{ name: 'Living Room TV' }] });
+    const button = cards(refs)[0].querySelector('.hd-mc__watch-btn');
+    expect(button.hasAttribute('aria-haspopup')).toBe(false);
+    button.click();
+    await flush();
+    expect(root.querySelector('.hd-mc__picker')).toBeNull();
+    expect(ctx.api.mediaWatch).toHaveBeenCalledWith('Living Room TV', 'movie', 'Dune: Part Two', 2024);
+  });
+
+  it('offers this screen first where it may play video itself', async () => {
+    wall.may = true;
+    let done;
+    wall.play = vi.fn(() => new Promise((resolve) => { done = resolve; }));
+    const { ctx, root, refs } = await mountWatchable();
+    const card = cards(refs)[0];
+    const button = card.querySelector('.hd-mc__watch-btn');
+    button.click();
+    expect(places(root)).toEqual(['This screen', 'Living Room TV', 'Office TV']);
+
+    playOn(root, card, 0);
+    expect(root.querySelector('.hd-mc__picker')).toBeNull();
+    expect(wall.play).toHaveBeenCalledWith(AVAILABLE, { status: card.querySelector('.hd-mc__watch-status') });
+    // Busy until it is on the glass: no second press.
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    done(true);
+    await flush();
+    expect(button.disabled).toBe(false);
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    expect(ctx.api.mediaWatch).not.toHaveBeenCalled();
+  });
+
+  it('a screen that may watch, in a house with no TVs set up, plays here at once', async () => {
+    wall.may = true;
+    const { root, refs } = await mountWatchable({ targets: [] });
+    cards(refs)[0].querySelector('.hd-mc__watch-btn').click();
+    await flush();
+    expect(root.querySelector('.hd-mc__picker')).toBeNull();
+    expect(wall.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sheet takes the keyboard, and Escape gives it back to Play', async () => {
+    const { root, refs } = await mountWatchable();
+    document.body.append(root);
+    try {
+      const button = cards(refs)[0].querySelector('.hd-mc__watch-btn');
+      button.focus();
+      button.click();
+      const first = root.querySelector('.hd-mc__picker .hd-mc__target');
+      expect(document.activeElement).toBe(first);
+      first.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(root.querySelector('.hd-mc__picker')).toBeNull();
+      expect(document.activeElement).toBe(button);
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('a house with no TVs set up, on a screen that may not watch, grows no button', async () => {
     const { refs } = await mountWatchable({ targets: [] });
     expect(cards(refs)[0].querySelector('.hd-mc__watch-btn')).toBeNull();
   });
@@ -470,10 +556,10 @@ describe('watch on TV (the orchestrated chain)', () => {
     ]);
 
   it('pressing runs the server chain — target, type, title, numeric year', async () => {
-    const { ctx, refs } = await mountWatchable();
+    const { ctx, root, refs } = await mountWatchable();
     const card = cards(refs)[0];
 
-    card.querySelector('.hd-mc__watch-btn').click();
+    playOn(root, card);
     // The ladder appears at once, first rung doing — the §02 chain, not a
     // spinner and not a sentence.
     expect(rungs(card)).toEqual([
@@ -505,7 +591,7 @@ describe('watch on TV (the orchestrated chain)', () => {
     // clock goes fake only for the poll itself, and is restored whatever
     // happens — a leaked fake clock strands every later test.
     let resolveWatch;
-    const { ctx, refs } = await mountWatchable({
+    const { ctx, root, refs } = await mountWatchable({
       mediaWatch: vi.fn(() => new Promise((resolve) => { resolveWatch = resolve; })),
     });
     ctx.api.mediaWatchProgress = vi.fn().mockResolvedValue({
@@ -516,7 +602,7 @@ describe('watch on TV (the orchestrated chain)', () => {
 
     vi.useFakeTimers();
     try {
-      card.querySelector('.hd-mc__watch-btn').click();
+      playOn(root, card);
       await vi.advanceTimersByTimeAsync(1100);
 
       expect(ctx.api.mediaWatchProgress).toHaveBeenCalledWith('Living Room TV');
@@ -536,13 +622,13 @@ describe('watch on TV (the orchestrated chain)', () => {
   });
 
   it('a failed chain shows WHERE it broke, and re-enables the buttons', async () => {
-    const { refs } = await mountWatchable({
+    const { root, refs } = await mountWatchable({
       mediaWatch: vi.fn().mockResolvedValue({ ok: false, steps: TIMEOUT_STEPS }),
     });
     const card = cards(refs)[0];
     const button = card.querySelector('.hd-mc__watch-btn');
 
-    button.click();
+    playOn(root, card);
     expect(button.disabled).toBe(true); // no double-press from this side either
     await flush();
 
@@ -558,11 +644,11 @@ describe('watch on TV (the orchestrated chain)', () => {
   });
 
   it('a transport failure clears the ladder and notifies', async () => {
-    const { ctx, refs } = await mountWatchable({
+    const { ctx, root, refs } = await mountWatchable({
       mediaWatch: vi.fn().mockRejectedValue(new Error('502 Bad Gateway')),
     });
     const card = cards(refs)[0];
-    card.querySelector('.hd-mc__watch-btn').click();
+    playOn(root, card);
     await flush();
 
     expect(card.querySelector('.hd-mc__watch-status').textContent).toBe('');
@@ -572,11 +658,11 @@ describe('watch on TV (the orchestrated chain)', () => {
   });
 
   it('a 409 means a chain is already running — say so, do not roll back', async () => {
-    const { refs } = await mountWatchable({
+    const { root, refs } = await mountWatchable({
       mediaWatch: vi.fn().mockRejectedValue(new Error('409 Conflict')),
     });
     const card = cards(refs)[0];
-    card.querySelector('.hd-mc__watch-btn').click();
+    playOn(root, card);
     await flush();
     expect(card.querySelector('.hd-mc__watch-status').textContent)
       .toBe('Already starting something on Living Room TV');

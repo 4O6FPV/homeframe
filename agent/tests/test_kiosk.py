@@ -1128,6 +1128,21 @@ def test_new_flags_on_a_young_pi_restart_only_the_browser(tmp_path) -> None:
     assert not any(call[0] == "pkill" for call in runner.calls)
 
 
+def test_the_browser_alone_is_restarted_for_the_kiosks_guard(tmp_path) -> None:
+    """#189: the guard runs before each kiosk start, so the agent stops the
+    browser and systemd starts the kiosk again. Never a reboot for it: a
+    board whose way to restart is a reboot (#130) keeps its browser."""
+    kiosk, _runner, _clock, request = own_mode_controller(tmp_path, uptime=lambda: 3600.0)
+    kiosk._runner = runner = _PkillOkRunner()
+    assert kiosk.restart_browser_only() is True
+    assert runner.calls == [["pkill", "--oldest", "--exact", "chromium-browser"]]
+    assert not request.exists()
+    runner.calls.clear()
+    kiosk._restart_strategy = "reboot"
+    assert kiosk.restart_browser_only() is False
+    assert runner.calls == [] and not request.exists()
+
+
 def test_new_flags_past_the_floor_use_the_ordinary_restart(tmp_path) -> None:
     kiosk, runner, _clock, request = own_mode_controller(tmp_path, uptime=lambda: 3600.0)
     kiosk.restart_for_flags()

@@ -359,3 +359,17 @@ def test_a_kiosk_put_under_cage_by_the_agent_is_said_with_the_way_back(tmp_path:
     text = report(tmp_path, Runner(desktop=False))
     assert "fallback: the kiosk is started under cage (labwc was killed by SIGSEGV" in text
     assert "sudo rm /var/lib/hadash-agent/display/compositor-fallback" in text
+
+
+def test_a_touchscreen_kept_from_the_kiosk_is_said_with_why(tmp_path: Path) -> None:
+    """#189: the kiosk's guard keeps a touchscreen that sends touches nobody
+    made from the window system; the report says which and why."""
+    pi(tmp_path, desktop=False)
+    assert "touch guard" not in report(tmp_path, Runner(desktop=False)), "no guard installed"
+    put(tmp_path, "etc/systemd/system/hadash-kiosk.service.d/25-hadash-kiosk-guard.conf", "[Service]\n")
+    assert "touch guard: no touchscreen is kept from the kiosk" in report(tmp_path, Runner(desktop=False))
+    put(tmp_path, "run/hadash-kiosk-guard/state.json", json.dumps(
+        {"reasons": ["stream"], "blocked": [{"name": "a touch panel", "why": "stream"}]}))
+    text = report(tmp_path, Runner(desktop=False))
+    assert "touch guard: the touchscreen 'a touch panel' is kept from the kiosk " \
+        "(it sent touches with nobody there)" in text

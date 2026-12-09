@@ -79,6 +79,17 @@ describe('WallWatch', () => {
     expect(await screen.findByText('Playing on Kitchen.')).toBeTruthy();
   });
 
+  it('asks for a starting volume only where the screen’s speaker has no level of its own', () => {
+    const on = { enabled: true, youtube: false, volume: 40 };
+    const view = render(<WallWatch panel={kitchen({ wall_watch: on })} onChanged={() => undefined} />);
+    expect(screen.getByLabelText('Starting volume')).toBeTruthy();
+    view.unmount();
+
+    render(<WallWatch panel={kitchen({ wall_watch: on, watch_own_volume: true })} onChanged={() => undefined} />);
+    expect(screen.queryByLabelText('Starting volume')).toBeNull();
+    expect(screen.getByText(/plays at this screen’s speaker volume/)).toBeTruthy();
+  });
+
   it('shows what is playing with a Stop', async () => {
     mocks.watchCommand.mockResolvedValue({ ok: true });
     render(<WallWatch

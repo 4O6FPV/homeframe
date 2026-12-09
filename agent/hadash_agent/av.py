@@ -980,15 +980,18 @@ class AvManager:
                 self._testing = False
 
     def _unload_voice(self, source: str, env: dict) -> None:
-        done = self._run(["pactl", "-f", "json", "list", "modules"], timeout=5.0, env=env)
-        try:
-            modules = json.loads(done.stdout or b"[]") if done.returncode == 0 else []
-        except ValueError:
-            modules = []
-        for module in modules if isinstance(modules, list) else []:
-            if isinstance(module, dict) and module.get("name") == "module-remap-source" \
-                    and f"source_name={source}" in str(module.get("argument") or "").split():
-                self._run(["pactl", "unload-module", str(module.get("index"))], timeout=5.0, env=env)
+        """Unload every remap module that makes `source`. From the short
+        listing (number, name, arguments, tab-separated): the JSON listing of
+        the sound server on Debian 13 carries no module number, so nothing
+        was ever unloaded there and a second source of one name stayed."""
+        done = self._run(["pactl", "list", "short", "modules"], timeout=5.0, env=env)
+        text = (done.stdout or b"").decode("utf-8", "replace") if done.returncode == 0 else ""
+        for line in text.splitlines():
+            index, _, rest = line.partition("\t")
+            name, _, argument = rest.partition("\t")
+            if name == "module-remap-source" and index.isdigit() \
+                    and f"source_name={source}" in argument.split():
+                self._run(["pactl", "unload-module", index], timeout=5.0, env=env)
 
     def _look(self) -> dict:
         env = self._env()

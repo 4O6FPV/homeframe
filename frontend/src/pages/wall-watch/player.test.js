@@ -9,10 +9,11 @@ import {
   SPEAKER_SEND_MS,
   WALL_SOUND_EVENT,
   START_TIMEOUT_MS,
+  TALK_EVENT,
   YOUTUBE_ORIGIN,
   clock,
   openPlayer as openOne,
-  playHereButton,
+  playTitle,
   youtubeEmbedUrl,
 } from './player.js';
 
@@ -130,6 +131,65 @@ describe('a film from Plex', () => {
     expect(player.node.dataset.state).not.toBe('failed');
   });
 
+  describe('a title Plex converts (HLS)', () => {
+    const HLS = { ...PLEX, hls: true, src: PLEX.fallback, fallback: null };
+    const last = () => api.mediaHereState.mock.calls.at(-1)[0];
+
+    it('is as long as the film, whatever the stream says while it is still being converted', () => {
+      const player = openPlayer(HLS, { api });
+      playing(player);
+      // Ten minutes converted so far, of a 90 minute film.
+      media(videoOf(player), { currentTime: 60, duration: 600 });
+      say(videoOf(player), 'timeupdate');
+      expect(player.node.querySelector('.hd-watch__time').textContent).toBe('1:00 / 1:30:00');
+      expect(last()).toEqual(expect.objectContaining({ duration_s: 5400 }));
+    });
+
+    it('a seek past what is converted asks for that place in the film, and reports it', () => {
+      const player = openPlayer(HLS, { api });
+      playing(player);
+      media(videoOf(player), { currentTime: 60, duration: 600 });
+      player.command('seek', 3000);
+      // The film's own time: the stream starts at the film's start, so the
+      // browser asks Plex for that part and Plex converts from there.
+      expect(videoOf(player).currentTime).toBe(3000);
+      expect(last()).toEqual(expect.objectContaining({ position_s: 3000, duration_s: 5400 }));
+      // While that part is fetched it is loading, at the same place.
+      media(videoOf(player), { readyState: 1 });
+      say(videoOf(player), 'waiting');
+      expect(last()).toEqual(expect.objectContaining({ state: 'loading', position_s: 3000 }));
+      // Past the film's end is its last second, never beyond.
+      player.command('seek', 99_999);
+      expect(videoOf(player).currentTime).toBe(5399);
+    });
+
+    it('the seek bar spans the film', () => {
+      const player = openPlayer(HLS, { api });
+      playing(player);
+      media(videoOf(player), { currentTime: 0, duration: 600 });
+      const bar = player.node.querySelector('.hd-watch__seek');
+      bar.value = '500';
+      bar.dispatchEvent(new Event('change'));
+      expect(videoOf(player).currentTime).toBe(2700);
+    });
+
+    it('a file that fell back to the converted stream is still the film’s length', () => {
+      const player = openPlayer(PLEX, { api });
+      say(videoOf(player), 'error');
+      media(videoOf(player), { currentTime: 30, duration: 120 });
+      playing(player);
+      expect(last()).toEqual(expect.objectContaining({ position_s: 30, duration_s: 5400 }));
+    });
+  });
+
+  it('a seek asked for before the video has loaded is where it starts, not the resume point', () => {
+    const player = openPlayer({ ...PLEX, resume_ms: 600_000 }, { api });
+    media(videoOf(player), { readyState: 0, currentTime: 0 });
+    player.command('seek', 1200);
+    say(videoOf(player), 'loadedmetadata');
+    expect(videoOf(player).currentTime).toBe(1200);
+  });
+
   it('says so and closes itself when nothing can play it: never a black screen', () => {
     hlsNative = false;
     const player = openPlayer(PLEX, { api });
@@ -234,6 +294,32 @@ describe('the house’s moments', () => {
 });
 
 describe('the door answered on this screen', () => {
+  it('waits in its corner while somebody talks to a camera from this screen, then carries on', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    player.setMode('mini');
+    HTMLMediaElement.prototype.play.mockClear();
+    HTMLMediaElement.prototype.pause.mockClear();
+
+    window.dispatchEvent(new CustomEvent(TALK_EVENT, { detail: { talking: true } }));
+    expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+    window.dispatchEvent(new CustomEvent(TALK_EVENT, { detail: { talking: false } }));
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(player.node.dataset.mode).toBe('mini');
+  });
+
+  it('a film somebody paused stays paused after the talking', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    media(videoOf(player), { paused: true });
+    say(videoOf(player), 'pause');
+    HTMLMediaElement.prototype.play.mockClear();
+    window.dispatchEvent(new CustomEvent(TALK_EVENT, { detail: { talking: true } }));
+    window.dispatchEvent(new CustomEvent(TALK_EVENT, { detail: { talking: false } }));
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
   it('waits for the door’s camera to go, not only for the ring', async () => {
     const player = openPlayer(PLEX, { api });
     playing(player);
@@ -328,6 +414,42 @@ describe('the screen’s own speaker', () => {
     window.dispatchEvent(new CustomEvent(WALL_SOUND_EVENT, { detail: { speaker: { volume: 45 }, microphone: null, voice: null } }));
     expect(slider(player).value).toBe('45');
     expect(videoOf(player).volume).toBe(1);
+  });
+
+  it('follows a level set in the admin mid-film, and says the new volume at once', () => {
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set: vi.fn() } });
+    playing(player);
+    api.mediaHereState.mockClear();
+    player.command('speaker', 30);
+    expect(slider(player).value).toBe('30');
+    expect(videoOf(player).volume).toBe(1);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ volume: 30 }));
+    // A level nobody knows is not a level of zero.
+    player.command('speaker', null);
+    window.dispatchEvent(new CustomEvent(WALL_SOUND_EVENT, { detail: { speaker: { volume: null } } }));
+    expect(slider(player).value).toBe('30');
+  });
+
+  it('a level from elsewhere does not pull the slider out of a drag of its own', async () => {
+    const set = vi.fn(() => Promise.resolve());
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set } });
+    playing(player);
+    player.command('volume', 20);
+    player.command('speaker', 80);
+    expect(slider(player).value).toBe('20');
+    await vi.advanceTimersByTimeAsync(SPEAKER_SEND_MS);
+    expect(set).toHaveBeenCalledWith(20);
+  });
+
+  it('a mute from elsewhere shows on the mute button', () => {
+    const player = openPlayer(PLEX, { api, speaker: { level: 60, set: vi.fn() } });
+    playing(player);
+    player.command('mute', true);
+    expect(videoOf(player).muted).toBe(true);
+    expect(player.node.querySelector('[aria-label="Unmute"]')).not.toBeNull();
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ muted: true }));
+    player.command('mute', false);
+    expect(player.node.querySelector('[aria-label="Mute"]')).not.toBeNull();
   });
 
   it('goes back to the speaker’s level when a new one could not be saved', async () => {
@@ -481,15 +603,13 @@ describe('a YouTube video', () => {
   });
 });
 
-describe('“Play here” on a title', () => {
+describe('playing a title here', () => {
   it('asks for the title’s ticket and plays it', async () => {
     vi.useRealTimers();
     const play = vi.fn(() => Promise.resolve(true));
     const hooks = { api: { mediaPlayHere: vi.fn(() => Promise.resolve(PLEX)) }, play, status: document.createElement('div') };
-    const button = playHereButton({ title: 'A Film', year: '2020', media_type: 'movie' }, hooks);
-    expect(button.textContent).toBe('Play here');
-    button.click();
-    await vi.waitFor(() => expect(play).toHaveBeenCalledWith(PLEX));
+    expect(await playTitle({ title: 'A Film', year: '2020', media_type: 'movie' }, hooks)).toBe(true);
+    expect(play).toHaveBeenCalledWith(PLEX);
     expect(hooks.api.mediaPlayHere).toHaveBeenCalledWith('movie', 'A Film', 2020);
   });
 
@@ -498,17 +618,15 @@ describe('“Play here” on a title', () => {
     const notify = vi.fn();
     const status = document.createElement('div');
     const refuse = (error) => ({ mediaPlayHere: vi.fn(() => Promise.reject(error)) });
-    const kid = playHereButton({ title: 'A Film', media_type: 'movie' }, {
+    expect(await playTitle({ title: 'A Film', media_type: 'movie' }, {
       api: refuse(Object.assign(new Error('Not TV time right now'), { code: 'not_permitted' })), play: vi.fn(), status, notify,
-    });
-    kid.click();
-    await vi.waitFor(() => expect(notify).toHaveBeenCalledWith('Not TV time right now', 'info'));
+    })).toBe(false);
+    expect(notify).toHaveBeenCalledWith('Not TV time right now', 'info');
 
-    const missing = playHereButton({ title: 'A Film', media_type: 'movie' }, {
+    await playTitle({ title: 'A Film', media_type: 'movie' }, {
       api: refuse(Object.assign(new Error('x'), { code: 'not_found' })), play: vi.fn(), status, notify,
     });
-    missing.click();
-    await vi.waitFor(() => expect(status.textContent).toBe('A Film is not in the Plex library'));
+    expect(status.textContent).toBe('A Film is not in the Plex library');
     expect(status.dataset.tone).toBe('error');
   });
 });

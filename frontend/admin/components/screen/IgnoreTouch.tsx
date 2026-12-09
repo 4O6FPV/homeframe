@@ -8,6 +8,12 @@
  * explanation only once the agent has found a fault. The agent judges touch
  * on every Linux screen it runs on: a mini PC (`platform` "pc") gets its own
  * cause and what-to-check, since ribbon cables and config.txt are a Pi's.
+ *
+ * And what the Pi did about it by itself (#189): before the kiosk starts, a
+ * touchscreen sending touches nobody made is kept from it (they stopped the
+ * screen from starting at all), and so is all touch after three stops in a
+ * row. Said here with what brings touch back. "Ignore touch" reaches the same
+ * place: said once it has, and until then that it will at the next start.
  */
 
 import { api, type PanelInfo } from '../../api';
@@ -24,6 +30,12 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
   const rate = panel.health?.touch_downs_per_s;
   const ignored = Boolean(panel.ignore_touch);
   const pc = panel.platform === 'pc' ? '.pc' : '';
+  // `null`: no guard on this screen (an older agent, a Pi on its own desktop).
+  const blocked = panel.health?.touch_blocked;
+  const taken = (blocked ?? []).filter((why) => why !== 'asked');
+  const below = Array.isArray(blocked) && ignored
+    ? t(blocked.includes('asked') ? 'admin.touch.blocked.asked' : 'admin.touch.blocked.pending')
+    : null;
 
   const flip = (next: boolean) => {
     void run(t('admin.touch.saving'), async () => {
@@ -35,6 +47,25 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
 
   return (
     <div className="hda-stack" data-touch="">
+      {taken.length > 0 ? (
+        <div className="grid gap-2xs" data-touch-blocked={taken.join(' ')}>
+          <p className="m-0">
+            <StatusWord tone="warn">{t('admin.touch.blocked.title')}</StatusWord>
+          </p>
+          <p className="hda-dim m-0 max-w-(--measure)">
+            {taken.includes('stream') ? `${t('admin.touch.blocked.stream')} ` : ''}
+            {!taken.includes('stream') && taken.includes('off_screen') ? `${t('admin.touch.blocked.offScreen')} ` : ''}
+            {taken.includes('crash_loop') ? `${t('admin.touch.blocked.crashLoop')} ` : ''}
+            {t('admin.touch.blocked.now')}
+          </p>
+          <p className="hda-dim m-0 max-w-(--measure)">{t(`admin.touch.blocked.check${pc}`)}</p>
+          {panel.health?.touch_blocked_device ? (
+            <p className="hda-dim m-0" dir="auto">
+              {t('admin.touch.fault.device', { device: isolate(panel.health.touch_blocked_device) })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {stream || off ? (
         <div className="grid gap-2xs" data-touch-fault={faults.join(' ')}>
           <p className="m-0">
@@ -67,6 +98,7 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
         <div className="hda-frow__control">
           <Switch checked={ignored} disabled={busy} label={t('admin.touch.switch')} onChange={flip} />
           <p className="hda-frow__from">{t('admin.touch.hint')}</p>
+          {below ? <p className="hda-frow__from" data-touch-below="">{below}</p> : null}
           <Status status={status} />
         </div>
       </div>

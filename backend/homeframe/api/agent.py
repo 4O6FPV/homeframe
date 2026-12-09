@@ -37,6 +37,7 @@ from homeframe.models.panel import (
     AndroidHealth,
     LastRestart,
     Panel,
+    TouchBlock,
     TouchFault,
     clean_restarts,
     sane_vital,
@@ -542,6 +543,12 @@ class AgentReport(BaseModel):
     touch_faults: list[TouchFault] | None = Field(default=None, max_length=4)
     touch_device: str | None = Field(default=None, max_length=80)
     touch_downs_per_s: float | None = Field(default=None, ge=0, le=10_000)
+    # Touch kept from the kiosk's window system before it started, and why
+    # (agent >= 0.7.8, touchguard.py, #189): the device sent touches nobody
+    # made as the kiosk started, the kiosk kept dying, or the screen is set
+    # to ignore touch. Empty is "let through"; absent is "no guard here".
+    touch_blocked: list[TouchBlock] | None = Field(default=None, max_length=4)
+    touch_blocked_device: str | None = Field(default=None, max_length=80)
     # Running, but can it be seen (agent onscreen.py, #189): False when the
     # browser is up and something says it cannot be on the glass (a desktop
     # session has the display, seatd is not running, a desktop is set to
@@ -900,6 +907,8 @@ async def agent_report(
                 "touch_faults": body.touch_faults,
                 "touch_device": body.touch_device,
                 "touch_downs_per_s": body.touch_downs_per_s,
+                "touch_blocked": body.touch_blocked,
+                "touch_blocked_device": body.touch_blocked_device,
             },
             backlight=body.mechanism,
             display=(
@@ -971,6 +980,19 @@ async def agent_report(
                  "off the screen; on the screen's computer: sudo libinput debug-events. "
                  "The screen's Device page can set it to ignore touch "
                  "(docs/help/raspberry-pi.md, docs/help/mini-pc.md)",
+        )
+    if _touch_taken(body.touch_blocked) and not _touch_taken(panel.health.touch_blocked):
+        # Once, on the way in (#189): the screen is up because its touch is
+        # off, and nothing on the wall says so.
+        log.warning(
+            "panel_touch_blocked",
+            panel=panel.id,
+            why=body.touch_blocked,
+            device=body.touch_blocked_device,
+            hint="the screen's computer keeps its touchscreen from the kiosk: it sent "
+                 "touches nobody made as the kiosk started, or the kiosk kept stopping. "
+                 "The screen is a display; a mouse and a keyboard still work. Checked "
+                 "again at each kiosk start (docs/help/raspberry-pi.md)",
         )
     was_low = panel.health.disk_free_mb is not None and panel.health.disk_free_mb < DISK_LOW_MB
     if body.disk_free_mb is not None and body.disk_free_mb < DISK_LOW_MB and not was_low:
@@ -1072,6 +1094,9 @@ async def agent_report(
         body.touch_ok is not None
         and getattr(panel, "frame", None) is None
         and not getattr(panel, "ignore_touch", False)
+        # Nor one whose touch is kept from the kiosk (#189): the agent drops
+        # its touches, and what it sends is not somebody at the screen.
+        and not body.touch_blocked
     ):
         ctx.screens.set_wake_health(panel.id, body.touch_ok)
 
@@ -1183,6 +1208,12 @@ async def agent_report(
         **_wall_av(ctx, updated),
         **software,
     }
+
+
+def _touch_taken(blocked: list[TouchBlock] | None) -> bool:
+    """Whether touch is kept from the kiosk for something nobody chose (#189):
+    any reason but the screen's own "Ignore touch"."""
+    return any(why != "asked" for why in blocked or ())
 
 
 def _note_screen_shown(ctx: AppContext, panel_id: str, body: AgentReport) -> None:

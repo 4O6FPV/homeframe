@@ -326,7 +326,11 @@ class Publisher:
         url = self._url
         sock.settimeout(self._timeout)
         if url.tls:
-            context = self._context or ssl.create_default_context()
+            context = self._context
+            if context is None:
+                context = ssl.create_default_context()
+                # Said outright, not left to the platform's default.
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
             try:
                 sock = context.wrap_socket(sock, server_hostname=url.host)
             except ssl.SSLError:

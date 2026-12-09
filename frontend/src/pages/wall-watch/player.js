@@ -18,14 +18,15 @@
  * - **House moments.** A call or the doorbell (core/intercom.js), the door's
  *   camera while it stays up on the screen that answered (runtime/intercom.js)
  *   and a ringing alarm pause it and shrink it to its corner so their card is
- *   seen, and it carries on after; a new alert ducks the sound for a few
+ *   seen, and it carries on after; talking to a camera from this screen
+ *   (runtime/camera-talk.js) pauses it; a new alert ducks the sound for a few
  *   seconds; a resting screen pauses it. The wall's voice assistant lowers
  *   everything the browser plays while it listens (agent av.py `duck`), this
  *   included.
  * - **One volume.** Where the screen has a speaker of its own
  *   (docs/help/wall-screen-sound.md), the player's volume is that speaker's
  *   level, the one the board's Volume sheet and the admin set: it reads it,
- *   sets it, and follows a change made in the sheet. Elsewhere it is the
+ *   sets it, and follows a change made in the sheet or the admin. Elsewhere it is the
  *   player's own, starting at the screen's "Starting volume".
  * - **Subtitles.** A film's subtitle files that the server passes on
  *   (backend media/wallwatch.py `subtitle_tracks`) are `<track>`s, with one
@@ -69,6 +70,8 @@ const FORWARD_S = 30;
 const ALARM_EVENT = 'homeframe-alarm';
 /** The door's camera is up on this screen, answered here (runtime/intercom.js). */
 export const DOOR_WATCH_EVENT = 'homeframe-door-watch';
+/** Somebody is talking to a camera from this screen (runtime/camera-talk.js). */
+export const TALK_EVENT = 'homeframe-camera-talk';
 /** The board's Volume sheet set the wall's levels (pages/window-sound.js). */
 export const WALL_SOUND_EVENT = 'homeframe-wall-sound';
 /** A dragged volume is sent to the screen's speaker once it has stood this long. */
@@ -104,45 +107,31 @@ export function youtubeEmbedUrl(videoId, { start = 0, origin = globalThis.locati
 }
 
 /**
- * "Play here" for a title that is on Plex (widgets/media-center.js): asks the
- * server for the title's ticket and opens the player on it.
+ * Play a title that is on Plex here (the Watch page's "This screen",
+ * widgets/media-center.js): asks the server for the title's ticket and opens
+ * the player on it. Resolves true once it is on the glass.
  *
  * @param {object} item the card's title (`title`, `year`, `media_type`)
  * @param {object} hooks `api`, `play(answer)`, `status` (the card's status line), `notify`
  */
-export function playHereButton(item, { api, play, status, notify }) {
-  const button = el('button', {
-    class: 'hd-watch-here',
-    attrs: { type: 'button' },
-    text: t('wallWatch.playHere'),
-  });
-  button.addEventListener('pointerdown', (event) => event.stopPropagation());
-  button.addEventListener('click', async (event) => {
-    event.stopPropagation();
-    if (button.disabled) return;
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    if (status) { delete status.dataset.tone; status.textContent = ''; }
-    try {
-      const year = Number.parseInt(item.year, 10);
-      const answer = await api.mediaPlayHere(item.media_type, item.title, Number.isFinite(year) ? year : null);
-      await play(answer);
-    } catch (error) {
-      // A Kid or Guest screen is refused in its own words ("Ask an adult",
-      // "Not TV time right now"): said calmly, as "Watch on" says it.
-      if (error?.code === 'not_permitted') notify?.(error.message, 'info');
-      else if (status) {
-        status.dataset.tone = 'error';
-        status.textContent = error?.code === 'not_found'
-          ? t('wallWatch.notInPlex', { title: item.title })
-          : t('wallWatch.couldNotStart');
-      }
-    } finally {
-      button.disabled = false;
-      button.removeAttribute('aria-busy');
+export async function playTitle(item, { api, play, status, notify }) {
+  if (status) { delete status.dataset.tone; status.textContent = ''; }
+  try {
+    const year = Number.parseInt(item.year, 10);
+    const answer = await api.mediaPlayHere(item.media_type, item.title, Number.isFinite(year) ? year : null);
+    return await play(answer);
+  } catch (error) {
+    // A Kid or Guest screen is refused in its own words ("Ask an adult",
+    // "Not TV time right now"): said calmly, as a TV's refusal is.
+    if (error?.code === 'not_permitted') notify?.(error.message, 'info');
+    else if (status) {
+      status.dataset.tone = 'error';
+      status.textContent = error?.code === 'not_found'
+        ? t('wallWatch.notInPlex', { title: item.title })
+        : t('wallWatch.couldNotStart');
     }
-  });
-  return button;
+    return false;
+  }
 }
 
 /* --- the two engines: one small interface over <video> and the embed ------- */
@@ -176,6 +165,13 @@ function videoEngine(item, { onChange, onEnded, onFailed }) {
   setCaptions(tracks.some((track) => track.on));
   let usedFallback = false;
   let resumeAt = (Number(item.resume_ms) || 0) / 1000;
+  // The film's own length, as the server read it from Plex.
+  const filmLength = (Number(item.duration_ms) || 0) / 1000;
+  // Plex's converted stream (HLS) is the whole film from its start, so the
+  // video's own time is the film's time. Its length is the film's, not what
+  // the stream says: while Plex is still converting, a stream can report
+  // only as much as is converted so far.
+  const converted = () => Boolean(item.hls) || usedFallback;
 
   const start = (src) => {
     video.src = src;
@@ -208,11 +204,15 @@ function videoEngine(item, { onChange, onEnded, onFailed }) {
     },
     state: () => (video.ended ? 'idle' : video.paused ? 'paused' : video.readyState < 3 ? LOADING : PLAYING),
     position: () => video.currentTime || 0,
-    duration: () => (Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (Number(item.duration_ms) || 0) / 1000),
+    duration: () => (!(converted() && filmLength) && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : filmLength),
     title: () => item.title ?? '',
     play: () => video.play?.()?.catch?.(() => {}),
     pause: () => video.pause?.(),
-    seek: (seconds) => { video.currentTime = seconds; },
+    seek: (seconds) => {
+      // Before the video knows its length, where to start is the seek.
+      if (!video.readyState) resumeAt = seconds;
+      video.currentTime = seconds;
+    },
     volume: () => video.volume,
     setVolume: (level) => { video.volume = level; },
     muted: () => video.muted,
@@ -422,6 +422,14 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
         paint();
       });
   }
+  /** The screen's speaker was set somewhere else (the board's Volume sheet,
+   *  the admin): the slider is that level. Not under a drag of its own. */
+  function followSpeaker(level) {
+    if (house === null || level == null || !Number.isFinite(Number(level)) || houseTimer !== null) return;
+    house = clampLevel(level);
+    houseSaved = house;
+    paint();
+  }
   function setMuted(muted) { engine.setMuted(muted); paint(); }
   function setCaptions(on) { engine.setCaptions?.(on); paint(); }
 
@@ -576,22 +584,17 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     // not start and stop again in between.
     queueMicrotask(() => { if (!closed && !isActive(getIntercom().call)) release('call'); });
   }));
-  const onAlarm = (event) => (event?.detail?.ringing ? hold('alarm') : release('alarm'));
-  globalThis.addEventListener?.(ALARM_EVENT, onAlarm);
-  cleanups.push(() => globalThis.removeEventListener?.(ALARM_EVENT, onAlarm));
-  // The door answered here: its camera (and Talk) stays up until Done, and
-  // the film waits for that too, not only for the ring.
-  const onDoor = (event) => (event?.detail?.watching ? hold('door') : release('door'));
-  globalThis.addEventListener?.(DOOR_WATCH_EVENT, onDoor);
-  cleanups.push(() => globalThis.removeEventListener?.(DOOR_WATCH_EVENT, onDoor));
+  // A ringing alarm. The door answered here: its camera (and Talk) stays up
+  // until Done, and the film waits for that too, not only for the ring.
+  // Somebody talking to a camera from this screen (runtime/camera-talk.js):
+  // the microphone is open, and the camera would hear the film.
+  for (const [name, key] of [[ALARM_EVENT, 'ringing'], [DOOR_WATCH_EVENT, 'watching'], [TALK_EVENT, 'talking']]) {
+    const heard = (event) => (event?.detail?.[key] ? hold(name) : release(name));
+    globalThis.addEventListener?.(name, heard);
+    cleanups.push(() => globalThis.removeEventListener?.(name, heard));
+  }
   // The Volume sheet moved the screen's speaker: the player's volume is that.
-  const onWallSound = (event) => {
-    const set = Number(event?.detail?.speaker?.volume);
-    if (house === null || !Number.isFinite(set) || houseTimer !== null) return;
-    house = clampLevel(set);
-    houseSaved = house;
-    paint();
-  };
+  const onWallSound = (event) => followSpeaker(event?.detail?.speaker?.volume);
   globalThis.addEventListener?.(WALL_SOUND_EVENT, onWallSound);
   cleanups.push(() => globalThis.removeEventListener?.(WALL_SOUND_EVENT, onWallSound));
   // A resting screen is nobody watching: it stops there, and does not start
@@ -650,12 +653,14 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
       case 'seek': seekTo(Number(value) || 0); break;
       case 'volume': setVolume((Number(value) || 0) / 100); break;
       case 'mute': setMuted(Boolean(value)); break;
+      // The screen's speaker level, set in the admin (backend panels/av.py).
+      case 'speaker': followSpeaker(value); break;
       default: break;
     }
     paint();
     // Whoever asked (Home Assistant, the admin) hears the new volume now, not
     // at the next report.
-    if (!closed && (action === 'volume' || action === 'mute')) report();
+    if (!closed && ['volume', 'mute', 'speaker'].includes(action)) report();
   }
 
   function close({ quiet = false } = {}) {

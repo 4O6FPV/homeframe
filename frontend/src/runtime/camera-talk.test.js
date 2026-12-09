@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { addTalk, audioAccepted, canTalkThrough, forgetTalk, mountTalk, startTalk } from './camera-talk.js';
+import { TALK_EVENT, addTalk, audioAccepted, canTalkThrough, forgetTalk, mountTalk, startTalk } from './camera-talk.js';
 
 const sdp = (direction, port = 9) => `v=0\r\nm=audio ${port} UDP/TLS/RTP/SAVPF 111\r\na=${direction}\r\n`;
 
@@ -129,6 +129,27 @@ describe('the Talk row', () => {
     button.click();
     expect(stop).toHaveBeenCalled();
     expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('says on the window when talking starts and stops, once each, so a video here can wait', async () => {
+    const heard = [];
+    const listen = (event) => heard.push(event.detail.talking);
+    window.addEventListener(TALK_EVENT, listen);
+    try {
+      const row = document.createElement('div');
+      const talk = mountTalk({ row, api, win: secure(), probe: async () => true, start: async () => ({ stop: vi.fn() }) });
+      await talk.show('door');
+      expect(heard).toEqual([]);
+      const button = row.querySelector('button');
+      button.click();
+      await vi.waitFor(() => expect(heard).toEqual([true]));
+      // The sheet closing hangs up, and says so.
+      talk.destroy();
+      talk.destroy();
+      expect(heard).toEqual([true, false]);
+    } finally {
+      window.removeEventListener(TALK_EVENT, listen);
+    }
   });
 
   it('says so, in words, when the microphone is refused', async () => {

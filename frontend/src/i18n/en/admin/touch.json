@@ -16,5 +16,14 @@
   "admin.touch.fault.check.pc": "To check: unplug the touchscreen’s USB cable and plug it in again, try another USB port or cable, and make sure nothing rests on the glass.",
   "admin.touch.fault.device": "Touch device: {device}",
   "admin.touch.fault.offer": "Until it is fixed, turn on Ignore touch so the screen is still a display.",
-  "admin.touch.fault.ignored": "This screen ignores touch, so none of it reaches the board."
+  "admin.touch.fault.ignored": "This screen ignores touch, so none of it reaches the board.",
+  "admin.touch.blocked.title": "Touch is off on this screen",
+  "admin.touch.blocked.stream": "As the screen started, its touchscreen was sending touches with nobody near it. Touches like that were stopping the screen from starting, so Homeframe started it without that touchscreen.",
+  "admin.touch.blocked.offScreen": "As the screen started, its touchscreen was reporting touches at positions outside the screen. Touches like that were stopping the screen from starting, so Homeframe started it without that touchscreen.",
+  "admin.touch.blocked.crashLoop": "The screen stopped three times in a row as it started, so Homeframe started it without touch. The touchscreen is the likely cause, but it could be something else.",
+  "admin.touch.blocked.now": "The screen works as a display, and a mouse and a keyboard still work. Homeframe listens to the touchscreen again each time the screen starts, and restarts the screen’s browser once by itself to try again after ten minutes without a fault.",
+  "admin.touch.blocked.check": "To get touch back: reseat the display’s ribbon cable at both ends, or try the other Raspberry Pi OS release (the newer one or the one before it). Until then, use a mouse.",
+  "admin.touch.blocked.check.pc": "To get touch back: unplug the touchscreen’s USB cable and plug it in again, or try another USB port or cable. Until then, use a mouse.",
+  "admin.touch.blocked.asked": "Touch is also switched off on the screen’s computer itself, below the page, so nothing a broken touchscreen sends reaches the screen.",
+  "admin.touch.blocked.pending": "Touch is switched off on the screen’s computer itself the next time the screen starts."
 }

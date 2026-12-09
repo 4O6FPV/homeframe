@@ -67,6 +67,8 @@
   "admin.health.touch.stream": "phantom touches",
   "admin.health.touch.offScreen": "touches off screen",
   "admin.health.touch.both": "phantom touches, off screen",
+  "admin.health.touch.blocked": "touch off, faulty touchscreen",
+  "admin.health.touch.blockedCrash": "touch off, screen kept stopping",
   "admin.health.compositor.fallback": "Runs under cage (fallback)",
   "admin.health.compositor.fallback.hint": "The screen’s display program kept crashing as it started, so this Pi switched to a simpler one by itself. It tries the usual one again after the next update.",
   "admin.health.storage.free": "{amount} free",

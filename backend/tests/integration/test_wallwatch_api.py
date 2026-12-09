@@ -118,6 +118,32 @@ def test_it_is_off_until_switched_on_and_says_why_a_screen_cannot(
     assert saved["wall_watch"] == {"enabled": True, "youtube": False, "volume": 55}
 
 
+def test_the_admin_is_told_when_the_screen_has_a_speaker_level_of_its_own(
+    admin_client: AdminClient,
+) -> None:
+    """Video plays at the speaker's level there, so "Starting volume" is not used."""
+    token = screen(admin_client, "kitchen", performance_tier="max")
+    assert admin_client.get("/api/panels/kitchen").json()["watch_own_volume"] is False
+    speaker = {"id": "alsa_output.usb-Acme", "name": "Acme", "bus": "usb"}
+    with without_session(admin_client) as anon:
+        said = anon.post(
+            "/api/agent/report", headers={"X-Panel-Token": token},
+            json={"screen_state": "on", "agent_version": "0.7.6", "av": {
+                "audio": {"ok": True, "inputs": [], "outputs": [speaker]}, "cameras": [],
+                "picked": {"speaker": speaker["id"]}, "levels": {"speaker": 60}}})
+    assert said.status_code == 200, said.text
+    assert admin_client.get("/api/panels/kitchen").json()["watch_own_volume"] is True
+    # A speaker whose level nobody knows yet is not one a video can follow.
+    hall = screen(admin_client, "hall", performance_tier="max")
+    with without_session(admin_client) as anon:
+        anon.post(
+            "/api/agent/report", headers={"X-Panel-Token": hall},
+            json={"screen_state": "on", "agent_version": "0.7.6", "av": {
+                "audio": {"ok": True, "inputs": [], "outputs": [speaker]}, "cameras": [],
+                "picked": {"speaker": speaker["id"]}}})
+    assert admin_client.get("/api/panels/hall").json()["watch_own_volume"] is False
+
+
 def test_home_assistant_sees_a_media_player_only_where_a_screen_may(
     admin_client: AdminClient, kitchen: str
 ) -> None:
@@ -177,6 +203,9 @@ def test_commands_from_the_admin_reach_the_page(admin_client: AdminClient, kitch
                                json={"action": "volume", "value": 20})
     assert answer.json() == {"ok": True}
     assert got == [{"type": "watch", "action": "volume", "value": 20}]
+    # A seek is to a place in the film, in seconds, however it is played.
+    admin_client.post("/api/panels/kitchen/watch/command", json={"action": "seek", "value": 3000})
+    assert got[-1] == {"type": "watch", "action": "seek", "value": 3000.0}
 
 
 # --- Plex, played here ---------------------------------------------------------------
@@ -278,6 +307,19 @@ def test_the_screen_says_what_it_plays_and_plex_hears_the_position(
 
     now = admin_client.get("/api/panels/kitchen/watch").json()["playing"]
     assert now["title"] == "A Film" and now["state"] == "playing" and now["kind"] == "plex"
+
+    # After a seek the page is loading that part: Plex hears the new place at
+    # once (only "playing" is held to one report in ten seconds), and so does
+    # whoever reads what the screen plays.
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        raw.post("/api/media/here/state", headers=me, json={
+            "kind": "plex", "state": "loading", "title": "A Film", "position_s": 3000,
+            "duration_s": 5400, "volume": 35, "ticket": play["ticket"]})
+    sought = [r for r in plex if r.url.path == "/:/timeline"][-1]
+    assert sought.url.params["state"] == "buffering" and sought.url.params["time"] == "3000000"
+    now = admin_client.get("/api/panels/kitchen/watch").json()["playing"]
+    assert now["state"] == "buffering" and now["position_s"] == 3000
 
     with without_session(admin_client) as raw:
         me = as_panel(raw, kitchen)

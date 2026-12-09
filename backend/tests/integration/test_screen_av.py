@@ -367,6 +367,34 @@ def test_the_board_and_the_admin_change_the_same_settings(
     assert len(by_panel) == 2
 
 
+def test_a_level_set_from_elsewhere_reaches_the_screens_page(
+    app, admin_client: AdminClient,
+) -> None:
+    """A video playing on the screen itself shows the speaker's level as its
+    volume (#234): the admin's change reaches the page; the screen's own
+    change is not sent back to it."""
+    token = _wall(admin_client)
+    page: list[dict] = []
+    app.state.ctx.directives.subscribe("kitchen", page.append, kind="browser")
+    # No speaker of its own yet: nothing a video could follow.
+    admin_client.put("/api/panels/kitchen/av", json={"speaker_volume": 50})
+    assert [d for d in page if d["type"] == "watch"] == []
+    _report(admin_client, token, av=AV)
+    admin_client.put("/api/panels/kitchen/av", json={"speaker_volume": 70})
+    assert page[-1] == {"type": "watch", "action": "speaker", "value": 70}
+    # Another level leaves the speaker's alone, and says nothing.
+    admin_client.put("/api/panels/kitchen/av", json={"microphone_volume": 20})
+    told = len([d for d in page if d["type"] == "watch"])
+    assert told == 1
+    with without_session(admin_client) as anon:
+        mine = as_panel(anon, token)
+        assert anon.put(LEVELS, json={"speaker_volume": 35}, headers=mine).status_code == 200
+    assert len([d for d in page if d["type"] == "watch"]) == told
+    # A signed-in person's change from elsewhere, by the board's own route.
+    assert admin_client.put(LEVELS, json={"speaker_volume": 45}).status_code == 200
+    assert [d for d in page if d["type"] == "watch"][-1]["value"] == 45
+
+
 def test_a_screen_sets_only_its_own_levels_and_never_its_devices(
     admin_client: AdminClient,
 ) -> None:

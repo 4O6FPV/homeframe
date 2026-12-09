@@ -286,6 +286,13 @@ def set_settings(
     ctx.directives.send(panel_id, {"type": "av", "settings": agent_settings(updated)})
     if "voice_muted" in sent:
         ctx.directives.send(panel_id, {"type": "voice", "settings": agent_voice(ctx, updated)})
+    if "speaker_volume" in sent and actor != f"panel:{panel_id}":
+        # A video playing on the screen itself shows this level as its volume
+        # (#234, pages/wall-watch/player.js): its page hears the change now.
+        # Not the screen's own change: it knows, and an echo could arrive late.
+        level = speaker_level(ctx, panel_id)
+        if level is not None:
+            ctx.directives.send(panel_id, {"type": "watch", "action": "speaker", "value": level})
     return view(ctx, panel_id)
 
 
@@ -348,6 +355,17 @@ def levels(ctx: AppContext, panel_id: str) -> dict[str, Any]:
         "microphone": microphone,
         "voice": {"muted": settings.voice_muted} if listening else None,
     }
+
+
+def speaker_level(ctx: AppContext, panel_id: str) -> int | None:
+    """The level of the speaker this screen uses (0-100): the one a video on
+    the screen itself plays at. None where it has no speaker level of its own
+    (not a wall, no sound server, no speaker, or a level nobody knows yet)."""
+    try:
+        speaker = levels(ctx, panel_id)["speaker"]
+    except (Invalid, NotFound):
+        return None
+    return None if speaker is None else speaker["volume"]
 
 
 def set_levels(

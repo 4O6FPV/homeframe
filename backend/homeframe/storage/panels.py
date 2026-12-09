@@ -69,7 +69,10 @@ def _vitals_of(vitals: dict | None) -> dict:
     return {name: (vitals or {}).get(name) for name in _VITALS}
 
 
-_TOUCH = ("touch_faults", "touch_device", "touch_downs_per_s")
+_TOUCH = (
+    "touch_faults", "touch_device", "touch_downs_per_s",
+    "touch_blocked", "touch_blocked_device",
+)
 
 
 def _touch_of(touch: dict | None) -> dict:

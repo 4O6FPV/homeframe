@@ -167,6 +167,8 @@ export interface KioskRemoteAdmin {
 }
 
 export type TouchFault = 'stream' | 'off_screen';
+/** Why touch is kept from the kiosk's window system before it starts (#189). */
+export type TouchBlock = 'stream' | 'off_screen' | 'crash_loop' | 'asked';
 
 export type KioskAppId = 'fully' | 'freekiosk' | 'kiosk_satellite' | 'panel_assistant' | 'touchkio' | 'wallpanel';
 export type AdoptedKioskApp = Exclude<KioskAppId, 'fully'>;
@@ -792,6 +794,8 @@ export interface PanelInfo {
   /** Whether its hardware may play video itself (the top tier), and when not, why (a reason code). */
   watch_capable?: boolean;
   watch_why_not?: string | null;
+  /** Its speaker has a level of its own: video plays at that, and "Starting volume" is not used. */
+  watch_own_volume?: boolean;
   /** What it is playing on itself now, or null. */
   watch_now?: { kind: 'plex' | 'youtube'; state: string; title: string; position_s: number; duration_s: number; volume: number; muted: boolean } | null;
   /** What stays open through that spell (backend models/stay_open.py); null follows the house's choice. */
@@ -953,6 +957,16 @@ export interface PanelInfo {
     /** The kernel's name for the touch device, and its touches a second, when it is at fault. */
     touch_device?: string | null;
     touch_downs_per_s?: number | null;
+    /**
+     * Touch kept from the kiosk's window system before it started, and why
+     * (#189): the touchscreen sent touches nobody made (`stream`) or
+     * positions off the screen (`off_screen`) as the kiosk started, the kiosk
+     * kept stopping (`crash_loop`), or the screen is set to ignore touch
+     * (`asked`). Empty: let through; `null`: no guard on this screen.
+     */
+    touch_blocked?: TouchBlock[] | null;
+    /** The kernel's name for the device kept away. */
+    touch_blocked_device?: string | null;
   };
   /**
    * The screen's browser clock minus the server's, in seconds (positive: the

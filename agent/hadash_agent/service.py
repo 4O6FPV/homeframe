@@ -59,6 +59,7 @@ from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
 from hadash_agent.support import Support
 from hadash_agent.touch import TouchWatcher, device_name, find_touch_devices
+from hadash_agent.touchguard import TouchGuard
 from hadash_agent.touchhealth import TouchHealth
 from hadash_agent.voice import VoiceService, install_result, request_sound
 
@@ -140,6 +141,7 @@ class ScreenAgent:
         av: AvManager | None = None,
         voice: VoiceService | None = None,
         support: Support | None = None,
+        touch_guard: TouchGuard | None = None,
         relay: Relay | None = None,
         zone: HouseZone | None = None,
         clock: Callable[[], datetime] = datetime.now,
@@ -254,6 +256,10 @@ class ScreenAgent:
         # instead (compositor.py, #189). An update gets labwc another try.
         self.compositor = Fallback(config.cache_dir)
         self.compositor.expire()
+        # Touch kept from the kiosk's window system by root's guard, before
+        # the kiosk starts, and what this agent asks of it (touchguard.py).
+        self.touch_guard = touch_guard or TouchGuard(config.cache_dir)
+        self._touch_blocked = False
         # Set when the backlight comes back on: the picture's way up is read
         # back at once rather than at the next half-minute check.
         self._woke = False
@@ -394,6 +400,7 @@ class ScreenAgent:
         )
         self._watchers: list[TouchWatcher] = []
         self._touch_faults_said: list[str] = []
+        self._touch_blocked_said: list[str] = []
         self._pending_touch = False
 
         # The server's applied screen target, from the report reply — held so
@@ -686,6 +693,7 @@ class ScreenAgent:
             # Whether the touchscreen is telling the truth (touchhealth.py,
             # #222): touches nobody made, or positions off the screen.
             **self._touch_fields(),
+            **self._touch_guard_fields(),
             **self.software.report_fields(),
             # Its microphone, speaker and camera, and its voice satellite:
             # said when they change, not on every report (av.py, voice.py).
@@ -783,6 +791,57 @@ class ScreenAgent:
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("touch_report_failed", error=str(exc))
             return {}
+
+    def _touch_guard_fields(self) -> dict:
+        """`touch_blocked` and its device: touch kept from the kiosk's window
+        system before it started (touchguard.py, #189). Also where the agent
+        does its half: "Ignore touch" left for the guard, and the browser
+        restarted when the guard has to look again."""
+        try:
+            guard = self.touch_guard
+            ignore = bool(self.policy.ignore_touch)
+            guard.ask(ignore)
+            state = guard.read()
+            fields = guard.report_fields(state)
+            blocked = fields.get("touch_blocked") or []
+            if blocked != self._touch_blocked_said:
+                self._touch_blocked_said = blocked
+                if blocked:
+                    log.warning(
+                        "touch_blocked", panel=self.panel_id, why=blocked,
+                        device=fields.get("touch_blocked_device"),
+                        hint="kept from the kiosk's window system at its last start "
+                        "(hadash-helper kiosk-guard): the screen is a display, a mouse "
+                        "and a keyboard still work",
+                    )
+            self._touch_blocked = bool(blocked)
+            restart = getattr(self.kiosk, "restart_browser_only", None)
+            if not callable(restart):
+                return fields
+            if guard.wants_restart(ignore, state):
+                log.warning("touch_guard_restart", panel=self.panel_id, why="ignore_touch", on=ignore)
+                restart()
+            elif guard.give_back_due(state, self._touch_quiet_seconds()) and guard.request_recheck():
+                log.warning("touch_guard_restart", panel=self.panel_id, why="quiet",
+                            hint="no touch fault for ten minutes: the kiosk starts again "
+                            "and its guard listens to the touchscreen once more")
+                restart()
+            return fields
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("touch_guard_report_failed", error=str(exc))
+            return {}
+
+    def _touch_quiet_seconds(self) -> float | None:
+        """The shortest time any watched touchscreen has gone without a
+        fault; None when none is being watched (nothing to vouch with)."""
+        judged = [
+            watcher.observer
+            for watcher in self._watchers
+            if watcher.connected and isinstance(watcher.observer, TouchHealth)
+        ]
+        if not judged or any(health.faults for health in judged):
+            return None
+        return min(health.quiet_seconds for health in judged)
 
     def _want_config(self) -> None:
         self._config_wanted = True
@@ -1032,9 +1091,10 @@ class ScreenAgent:
 
     def on_touch(self) -> None:
         """FR-P-2: wake locally first, tell the server after."""
-        if self.policy.ignore_touch:
-            # This screen takes no touch (#222): a panel that sends touches
-            # nobody made must not keep itself awake with them either.
+        if self.policy.ignore_touch or self._touch_blocked:
+            # This screen takes no touch (#222), or its touch is kept from
+            # the kiosk (#189): a panel that sends touches nobody made must
+            # not keep itself awake with them either.
             return
         self._pending_touch = True
         # Local before network: the <500ms budget is measured to the backlight,

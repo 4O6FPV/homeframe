@@ -132,8 +132,8 @@
   opacity: 1;
 }
 
-/* "Watch on <room>": the orchestrated chain (#111 follow-on). One button per
-   server-configured target, with the chain's step log inline below. */
+/* "Play": one button on a title that is on Plex; where it plays is asked in
+   the sheet below (.hd-mc__picker). A TV's chain logs its steps inline. */
 .hd-mc__watch { display: flex; flex-direction: column; gap: calc(4px * var(--hd-scale)); }
 .hd-mc__watch:empty { display: none; }
 .hd-mc__watch-btn {

@@ -491,6 +491,40 @@ so the whole suite's own list is in the next deploy gate's log. Not measured:
 `--fast` on a branch that changes a shared module (the plan for last night's
 1237 s branch names 58 of 360 backend test files instead of all of them).
 
+**The backend suite's setup, measured and cut (2026-12-09).** Three whole-suite
+`--fast` runs on lane 2, one after another, the lanes beside them busy:
+
+| | pytest-backend step | pytest's own time | setup | call | teardown |
+|---|---|---|---|---|---|
+| before | 993 s | 962 s | 2727 s | 985 s | 30 s |
+| routes built once per worker | 552 s | 530 s | 1116 s | 715 s | 31 s |
+| and cheap hashing, no fsync, three slow tests fixed | 218 s | 208 s | 247 s | 421 s | 28 s |
+
+The last three columns are summed over the four workers; every pytest log now
+ends with that line (`time in tests, summed over the workers`), beside its
+slowest 20. What it was, all in `backend/tests/conftest.py` unless named:
+
+- **Routes.** FastAPI builds each route's dependency tree and validators the
+  first time a request reaches its router, per app: 1.35 s of a fresh app's
+  first two requests, for every test that builds an app. Now built once per
+  worker for each (route, how its router was included), and each app gets its
+  own shallow copy with its own `dependency_overrides_provider`. Nothing of an
+  app (store, context, session) is in it. `tests/unit/test_shared_route_state.py`
+  compares every route's copy with what FastAPI builds itself and fails if a
+  FastAPI release moves the hook (the suite would then be green and slow).
+- **Password hashing.** Tests hash with Argon2id's smallest parameters through
+  the same functions. Production's hasher is not changed, and
+  `tests/unit/test_password_hasher_defaults.py` holds it to the library's
+  defaults.
+- **fsync** is a no-op in tests: it is about power cuts, which no test sees.
+- **Three tests.** One spun 1.8 million polls to reach a timeout (50 to 60 s);
+  the grants tests called the service funnel from a second event loop, where
+  each allowed call sat out a 10 s timeout (90 s); the feature registry was
+  parsed 33 times in one test (21 s).
+
+Each test still builds its own app, context and stores in its own `tmp_path`.
+A slow test now shows in the last lines of the log: look there first.
+
 ### Where the time went (measured 2026-12-05)
 
 From the 391 runs on the runner from 2026-12-01 to 12-05 (records in

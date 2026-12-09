@@ -301,6 +301,27 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
             "The screen has frozen on its last picture. Restart the screen from its page.",
             agent_seen,
         )
+    blocked = [why for why in _get(health, "touch_blocked") or () if why != "asked" and not tablet]
+    if blocked and not panel.get("ignore_touch"):
+        # The screen is up because its touch is off (the Pi's kiosk guard,
+        # agent touchguard.py, #189): said until touch is back or the screen
+        # is set to ignore touch.
+        if blocked == ["crash_loop"]:
+            return _status(
+                "attention",
+                "warn",
+                "This screen kept stopping as it started, so it now runs without touch. "
+                "A mouse and a keyboard still work. See the screen’s Device page.",
+                agent_seen,
+            )
+        return _status(
+            "attention",
+            "warn",
+            "This screen’s touch panel is sending touches nobody made, so the screen runs "
+            "without touch to stay up. A mouse and a keyboard still work. See the "
+            "screen’s Device page.",
+            agent_seen,
+        )
     if not tablet and _get(health, "touch_faults") and not panel.get("ignore_touch"):
         # The touch panel or its driver, not Homeframe (agent touchhealth.py,
         # #222): said until it stops or the screen is set to ignore touch.

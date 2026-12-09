@@ -280,6 +280,9 @@ class TouchHealth:
         self.path: str | None = None
         #: Touch-downs a second in the last window that showed a fault.
         self.downs_per_second: float | None = None
+        #: When a window last showed a fault (the clock's time), or when
+        #: this began: `quiet_seconds` counts from it (touchguard.py).
+        self._quiet_since = clock()
 
     def attach(self, path: str | Path) -> None:
         """The watcher opened a device. The verdict so far is kept: a panel
@@ -303,9 +306,15 @@ class TouchHealth:
         found = classify(window)
         if found:
             self.downs_per_second = round(window.downs_per_second, 1)
+            self._quiet_since = now
         for name, latch in self._latches.items():
             latch.step(name in found, window.seconds)
 
     @property
     def faults(self) -> list[str]:
         return sorted(name for name, latch in self._latches.items() if latch.on)
+
+    @property
+    def quiet_seconds(self) -> float:
+        """How long since a window showed any fault (or since this began)."""
+        return self._clock() - self._quiet_since

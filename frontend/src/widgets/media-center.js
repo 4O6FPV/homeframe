@@ -19,8 +19,10 @@
  * (see the media widget's power_entity). Casting starts playback on a player;
  * waking a room stays the media tile's job.
  *
- * The exception that proves the rule: "Watch on <room>" (#111 follow-on).
- * Available titles grow one button per server-configured watch target, and
+ * The exception that proves the rule: watching on a room's TV (#111
+ * follow-on). An available title has one button, "Play", and it asks where:
+ * this screen first, where it may play video itself (#234), then each
+ * server-configured watch target. With one place it plays at once. For a TV
  * the *server* runs the whole power → app → wait → play chain — through the
  * room's Harmony activity, never `media_player.turn_on`. The card renders
  * the returned step log inline, so a failure says where the chain broke
@@ -35,8 +37,9 @@
 import { createTile } from './base.js';
 import { NAME, el, icon as iconEl } from '../core/dom.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
-import { playHereButton } from '../runtime/wall-watch.js';
+import { playTitleHere, watchHere } from '../runtime/wall-watch.js';
 import { friendlyName, firstChars, isolate } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from '../core/icons.js';
 import { playerPhase } from '../core/playing.js';
 import { openMusicSearch } from '../detail/music.js';
@@ -484,8 +487,9 @@ const mediaCenterWidget = {
 
       const cardEl = el('div', { class: 'hd-mc__card', children });
 
-      // "Watch on <room>" — only titles actually on Plex ('partial' counts:
-      // some seasons is still watchable tonight).
+      // "Play" — only titles actually on Plex ('partial' counts: some
+      // seasons is still watchable tonight). One button; where it plays is
+      // asked after the press, so a poster is not a column of rooms.
       if (item.status === 'available' || item.status === 'partial') {
         const progress = el('div', {
           class: 'hd-mc__watch-status',
@@ -495,19 +499,34 @@ const mediaCenterWidget = {
         // it stays after the chain finishes — the log is the receipt.
         const chain = el('div', { class: 'hd-mc__chain', attrs: { role: 'status' } });
         const box = el('div', { class: 'hd-mc__watch' });
-        // On a screen that may play video itself (#234): "Play here", first.
-        playHereButton(item, { status: progress })
-          .then((here) => {
-            if (!here) return;
-            here.classList.add('hd-mc__watch-btn');
-            box.prepend(here);
-          })
-          .catch(() => {});
         watchTargets.then((targets) => {
-          if (!targets.length) return;
-          box.append(
-            ...targets.map((target) => watchButton(item, target, box, chain, progress)),
-          );
+          // This screen first, where it may play video itself (#234).
+          const places = () => [...(watchHere() ? [null] : []), ...targets];
+          const count = places().length;
+          if (!count) return;
+          const play = el('button', {
+            class: 'hd-mc__watch-btn',
+            attrs: { type: 'button', 'aria-label': t('watch.playTitle', { title: item.title }) },
+            text: t('watch.play'),
+          });
+          if (count > 1) play.setAttribute('aria-haspopup', 'dialog');
+          const go = (target) => (target
+            ? watchOnTv(item, target, play, chain, progress)
+            : playOnThisScreen(item, play, progress));
+          play.addEventListener('pointerdown', (event) => event.stopPropagation());
+          play.addEventListener('click', (event) => {
+            event.stopPropagation();
+            const now = places();
+            // One place: it plays there. More: the same sheet "play on…" uses.
+            if (now.length === 1) go(now[0]);
+            else if (now.length) {
+              openSheet(t('watch.where', { title: item.title }), now.map((target) => ({
+                name: target ? target.name : t('watch.here'),
+                run: () => go(target),
+              })));
+            }
+          });
+          box.append(play);
         });
         cardEl.append(box, chain, progress);
       }
@@ -518,73 +537,74 @@ const mediaCenterWidget = {
     /** How often the running chain's ladder repaints from the server. */
     const CHAIN_POLL_MS = 1000;
 
-    function watchButton(item, target, box, chain, progress) {
-      const button = el('button', {
-        class: 'hd-mc__watch-btn',
-        attrs: { type: 'button' },
-        text: `Watch on ${isolate(target.name)}`,
-      });
-      button.addEventListener('pointerdown', (event) => event.stopPropagation());
-      button.addEventListener('click', async (event) => {
-        event.stopPropagation();
-        const buttons = [...box.querySelectorAll('.hd-mc__watch-btn')];
-        for (const b of buttons) b.disabled = true;
-        delete progress.dataset.tone;
-        progress.textContent = '';
+    /** On this screen itself (runtime/wall-watch.js): a failure is said on the card. */
+    async function playOnThisScreen(item, play, progress) {
+      play.disabled = true;
+      play.setAttribute('aria-busy', 'true');
+      try {
+        await playTitleHere(item, { status: progress });
+      } finally {
+        play.disabled = false;
+        play.removeAttribute('aria-busy');
+      }
+    }
 
-        // The ladder appears at once, first rung doing, and repaints from the
-        // server's real steps while the POST is in flight. Every rung is the
-        // orchestrator's own report — the poll only asks sooner than the
-        // single answer would arrive (§02: "each step reports honestly — a
-        // spinner is not").
-        renderChain(chain, chainModel([], { running: true, title: item.title }));
-        const poll = setInterval(async () => {
-          const record = await live().api?.mediaWatchProgress?.(target.name);
-          if (!record || !chain.isConnected) return;
-          // Only a live chain repaints from the poll: the POST's final answer
-          // below is the authority for the finished ladder, and a stale idle
-          // poll must not blank a strip the response already painted.
-          if (record.running) {
-            renderChain(
-              chain,
-              chainModel(record.steps, { running: true, title: item.title }),
-            );
-          }
-        }, CHAIN_POLL_MS);
+    async function watchOnTv(item, target, play, chain, progress) {
+      play.disabled = true;
+      delete progress.dataset.tone;
+      progress.textContent = '';
 
-        try {
-          const year = Number.parseInt(item.year, 10);
-          const body = await live().api?.mediaWatch?.(
-            target.name, item.media_type, item.title,
-            Number.isFinite(year) ? year : null,
+      // The ladder appears at once, first rung doing, and repaints from the
+      // server's real steps while the POST is in flight. Every rung is the
+      // orchestrator's own report — the poll only asks sooner than the
+      // single answer would arrive (§02: "each step reports honestly — a
+      // spinner is not").
+      renderChain(chain, chainModel([], { running: true, title: item.title }));
+      const poll = setInterval(async () => {
+        const record = await live().api?.mediaWatchProgress?.(target.name);
+        if (!record || !chain.isConnected) return;
+        // Only a live chain repaints from the poll: the POST's final answer
+        // below is the authority for the finished ladder, and a stale idle
+        // poll must not blank a strip the response already painted.
+        if (record.running) {
+          renderChain(
+            chain,
+            chainModel(record.steps, { running: true, title: item.title }),
           );
-          const steps = body?.steps ?? [];
-          // The finished ladder stays on the card: success keeps its ✓s (the
-          // step log is the receipt, not debris), and failure shows exactly
-          // which rung broke with the server's own sentence under it — "TV
-          // woke but Plex never appeared" is actionable, an apology is not.
-          renderChain(chain, chainModel(steps, { running: false, title: item.title }));
-          if (body?.ok) {
-            notify(`Playing ${isolate(item.title)} on ${isolate(target.name)}`, 'info');
-          } else {
-            progress.dataset.tone = 'error';
-            progress.textContent = 'Could not start playback';
-          }
-        } catch (error) {
-          renderChain(chain, []);
-          if ((error?.status === 409 || String(error?.message ?? '').startsWith('409'))) {
-            // The server refused because a chain is already running for that
-            // room — someone else's press is mid-flight. Not a rollback.
-            progress.textContent = `Already starting something on ${isolate(target.name)}`;
-          } else {
-            notify(error?.message ?? 'Could not start playback', 'error');
-          }
-        } finally {
-          clearInterval(poll);
-          for (const b of buttons) b.disabled = false;
         }
-      });
-      return button;
+      }, CHAIN_POLL_MS);
+
+      try {
+        const year = Number.parseInt(item.year, 10);
+        const body = await live().api?.mediaWatch?.(
+          target.name, item.media_type, item.title,
+          Number.isFinite(year) ? year : null,
+        );
+        const steps = body?.steps ?? [];
+        // The finished ladder stays on the card: success keeps its ✓s (the
+        // step log is the receipt, not debris), and failure shows exactly
+        // which rung broke with the server's own sentence under it — "TV
+        // woke but Plex never appeared" is actionable, an apology is not.
+        renderChain(chain, chainModel(steps, { running: false, title: item.title }));
+        if (body?.ok) {
+          notify(`Playing ${isolate(item.title)} on ${isolate(target.name)}`, 'info');
+        } else {
+          progress.dataset.tone = 'error';
+          progress.textContent = 'Could not start playback';
+        }
+      } catch (error) {
+        renderChain(chain, []);
+        if ((error?.status === 409 || String(error?.message ?? '').startsWith('409'))) {
+          // The server refused because a chain is already running for that
+          // room — someone else's press is mid-flight. Not a rollback.
+          progress.textContent = `Already starting something on ${isolate(target.name)}`;
+        } else {
+          notify(error?.message ?? 'Could not start playback', 'error');
+        }
+      } finally {
+        clearInterval(poll);
+        play.disabled = false;
+      }
     }
 
     // --- search flow -------------------------------------------------------
@@ -731,13 +751,67 @@ const mediaCenterWidget = {
 
     if (ctx.config?.entity_id) loadBrowse(null);
 
-    // --- the "play on…" picker ---------------------------------------------
+    // --- the "play on…" sheet -----------------------------------------------
+    // One sheet for both questions: where a title plays (a poster's Play),
+    // and which player a browsed item is cast to.
 
     let picker = null;
+    let pickerOrigin = null;
     const closePicker = () => {
-      picker?.remove();
+      if (!picker) return;
+      // The keyboard goes back to the button that asked.
+      const back = picker.contains(document.activeElement) && pickerOrigin?.isConnected;
+      picker.remove();
       picker = null;
+      if (back) pickerOrigin.focus();
+      pickerOrigin = null;
     };
+
+    /** @param {string} heading the question; @param {{name, state?, run}[]} choices */
+    function openSheet(heading, choices) {
+      closePicker();
+      pickerOrigin = document.activeElement;
+      const press = (run) => ({
+        click: (event) => {
+          event.stopPropagation();
+          closePicker();
+          run?.();
+        },
+        pointerdown: (event) => event.stopPropagation(),
+      });
+      const rows = choices.map(({ name, state, run }) => el('button', {
+        class: 'hd-mc__target',
+        attrs: { type: 'button' },
+        children: [
+          el('span', { class: 'hd-mc__target-name', text: name, attrs: { ...NAME } }),
+          state ? el('span', { class: 'hd-mc__target-state', text: state }) : null,
+        ],
+        on: press(run),
+      }));
+      picker = el('div', {
+        class: 'hd-mc__picker',
+        attrs: { role: 'dialog', 'aria-label': heading },
+        children: [
+          el('div', { class: 'hd-mc__picker-title', text: heading }),
+          ...rows,
+          el('button', {
+            class: 'hd-mc__target hd-mc__target--cancel',
+            attrs: { type: 'button' },
+            text: t('watch.cancel'),
+            on: press(),
+          }),
+        ],
+        on: {
+          keydown: (event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            closePicker();
+          },
+        },
+      });
+      root.appendChild(picker);
+      rows[0]?.focus();
+    }
 
     function openPicker(item) {
       closePicker();
@@ -749,21 +823,10 @@ const mediaCenterWidget = {
         notify('No “play on” targets configured for this card', 'error');
         return;
       }
-
-      const choices = targets.map((entityId) => {
-        const state = now.states?.[entityId]?.state ?? 'unknown';
-        const button = el('button', {
-          class: 'hd-mc__target',
-          attrs: { type: 'button' },
-          children: [
-            el('span', { class: 'hd-mc__target-name', text: targetName(now.states, entityId), attrs: { ...NAME } }),
-            el('span', { class: 'hd-mc__target-state', text: state }),
-          ],
-        });
-        button.addEventListener('pointerdown', (event) => event.stopPropagation());
-        button.addEventListener('click', async (event) => {
-          event.stopPropagation();
-          closePicker();
+      openSheet(t('watch.where', { title: item.title }), targets.map((entityId) => ({
+        name: targetName(now.states, entityId),
+        state: now.states?.[entityId]?.state ?? 'unknown',
+        run: async () => {
           try {
             // play_media only — never turn_on. A Harmony-managed TV is woken
             // by its hub (the media tile's power path), not by us.
@@ -778,31 +841,8 @@ const mediaCenterWidget = {
           } catch (error) {
             notify(error?.message ?? 'Could not start playback', 'error');
           }
-        });
-        return button;
-      });
-
-      picker = el('div', {
-        class: 'hd-mc__picker',
-        attrs: { role: 'dialog', 'aria-label': `Play ${isolate(item.title)} on` },
-        children: [
-          el('div', { class: 'hd-mc__picker-title', text: `Play “${isolate(item.title)}” on…` }),
-          ...choices,
-          el('button', {
-            class: 'hd-mc__target hd-mc__target--cancel',
-            attrs: { type: 'button' },
-            text: 'Cancel',
-            on: {
-              click: (event) => {
-                event.stopPropagation();
-                closePicker();
-              },
-              pointerdown: (event) => event.stopPropagation(),
-            },
-          }),
-        ],
-      });
-      root.appendChild(picker);
+        },
+      })));
     }
 
     // Kept between opens by the window (pages/window-keep.js): "New on Plex"

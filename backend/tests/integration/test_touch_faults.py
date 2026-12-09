@@ -133,3 +133,76 @@ def test_hello_tells_the_page_to_take_no_touch() -> None:
     assert _Hello(ctx, panel_id="hall")._ignore_touch() is True
     assert _Hello(ctx, panel_id="den")._ignore_touch() is False
     assert _Hello(ctx)._ignore_touch() is False
+
+
+# --- touch kept from the kiosk before it starts (#189) ------------------------
+
+
+def test_touch_kept_from_the_kiosk_is_this_reports_word(provisioned) -> None:
+    """The Pi's kiosk guard keeps a touchscreen that sends touches nobody made
+    from the window system; the agent says which and why."""
+    client, token = provisioned
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    _report(client, token, {"touch_blocked": []})
+    assert health()["touch_blocked"] == []
+    _report(client, token, {"touch_blocked": ["stream"], "touch_blocked_device": "a touch panel"})
+    said = health()
+    assert said["touch_blocked"] == ["stream"] and said["touch_blocked_device"] == "a touch panel"
+    # An agent that says nothing (older, or a screen without the guard).
+    _report(client, token, {"screen_state": "on"})
+    said = health()
+    assert said["touch_blocked"] is None and said["touch_blocked_device"] is None
+
+
+def test_a_reason_the_server_does_not_know_is_refused(provisioned) -> None:
+    client, token = provisioned
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", json={"touch_blocked": ["storm"]},
+                           headers={"X-Panel-Token": token})
+    assert answer.status_code == 422
+
+
+def test_a_screen_running_without_touch_says_so_until_it_is_the_persons_choice() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from homeframe.core import screen_status as ss
+
+    now = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
+    seen = (now - timedelta(seconds=5)).isoformat()
+    panel = {
+        "id": "hall", "name": "Hallway", "kind": "agent", "has_token": True,
+        "dashboard_id": "hallway", "board": {"board_id": "hallway"},
+        "last_seen": seen, "agent_last_seen": seen, "browser_last_seen": seen,
+        "screen_connected": True, "health": {"touch_blocked": ["stream"]},
+    }
+    status = ss.panel_status(panel, now)
+    assert (status.state, status.tone) == ("attention", "warn")
+    assert "without touch to stay up" in status.detail and "mouse" in status.detail
+    crashed = ss.panel_status({**panel, "health": {"touch_blocked": ["crash_loop"]}}, now)
+    assert crashed.state == "attention" and "kept stopping as it started" in crashed.detail
+    # The person's own "Ignore touch", applied below the page too: nothing to say.
+    asked = {**panel, "ignore_touch": True, "health": {"touch_blocked": ["asked"]}}
+    assert ss.panel_status(asked, now).state == "working"
+    only_asked = {**panel, "health": {"touch_blocked": ["asked"]}}
+    assert ss.panel_status(only_asked, now).state == "working"
+    assert ss.panel_status({**panel, "health": {"touch_blocked": []}}, now).state == "working"
+    # Said before the fault itself: it is why the screen is up at all.
+    both = {**panel, "health": {"touch_blocked": ["off_screen"], "touch_faults": ["off_screen"]}}
+    assert "without touch" in ss.panel_status(both, now).detail
+
+
+def test_blocked_touch_is_not_the_screens_way_to_be_woken(provisioned, app, monkeypatch) -> None:
+    """The agent drops the touches of a device kept from the kiosk: "a tap
+    can wake it" is not recorded from such a report, either way."""
+    client, token = provisioned
+    heard: list[bool] = []
+    monkeypatch.setattr(
+        app.state.ctx.screens, "set_wake_health", lambda panel_id, ok: heard.append(ok)
+    )
+    _report(client, token, {"touch_ok": True, "touch_blocked": ["stream"]})
+    assert heard == []
+    _report(client, token, {"touch_ok": True, "touch_blocked": []})
+    assert heard == [True]

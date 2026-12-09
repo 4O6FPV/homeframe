@@ -1,7 +1,7 @@
 {
   "admin.watch.label": "Watch on this screen",
   "admin.watch.switch": "Play video on this screen itself",
-  "admin.watch.hint": "Films and shows from Plex get a “Play here” button on this screen, next to “Watch on” a TV. Off until you turn it on.",
+  "admin.watch.hint": "On the Watch page, Play on a film or show from Plex offers “This screen” before the TVs. Off until you turn it on.",
   "admin.watch.unavailable": "Not available on this screen.",
   "admin.watch.why.not-a-pc": "Playing video on the screen itself needs a mini PC. A Raspberry Pi or a tablet hands films to a TV instead.",
   "admin.watch.why.not-measured": "This screen has not reported what its hardware can do yet. It needs screen software 0.7.4 or newer (see Screen updates), and a minute after its browser starts.",
@@ -19,7 +19,8 @@
   "admin.watch.youtube.switch": "Allow YouTube videos",
   "admin.watch.youtube.hint": "Plays YouTube’s own embedded player, with YouTube’s ads. While a video plays, this screen connects to YouTube (Google), which sees its internet address. Nothing connects to YouTube until a video is sent to the screen.",
   "admin.watch.volume.label": "Starting volume",
-  "admin.watch.volume.hint": "What a video starts at, from 0 to 100, on a screen without a speaker volume of its own. Where the screen has one (Microphone, speaker and camera), video plays at that volume.",
+  "admin.watch.volume.hint": "What a video starts at, from 0 to 100.",
+  "admin.watch.volume.speaker": "Video plays at this screen’s speaker volume. Set it under Microphone, speaker and camera, or in the Volume sheet on the screen.",
   "admin.watch.send.label": "YouTube link",
   "admin.watch.send.placeholder": "https://www.youtube.com/watch?v=…",
   "admin.watch.send.button": "Play on this screen",

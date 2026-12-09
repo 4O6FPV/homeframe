@@ -143,6 +143,18 @@ describe('the glass rungs', () => {
     expect(glassRungs(healthy({ platform: 'android' }), NOW).map((rung) => rung.name)).not.toContain('Touch');
   });
 
+  it('says touch is off when the Pi keeps a faulty touchscreen from the kiosk (#189)', () => {
+    const touch = (health: PanelInfo['health'], over: Partial<PanelInfo> = {}) => touchRung(healthy({ health, ...over }));
+    expect(touch({ touch_faults: ['stream'], touch_blocked: ['stream'] }))
+      .toMatchObject({ text: 'touch off, faulty touchscreen', level: 'warn' });
+    expect(touch({ touch_blocked: ['off_screen'] })).toMatchObject({ text: 'touch off, faulty touchscreen', level: 'warn' });
+    expect(touch({ touch_blocked: ['crash_loop'] })).toMatchObject({ text: 'touch off, screen kept stopping', level: 'warn' });
+    // Let through, or off because the person said so: the reading is as before.
+    expect(touch({ touch_faults: [], touch_blocked: [] })).toMatchObject({ text: 'touch', level: 'ok' });
+    expect(touch({ touch_faults: [], touch_blocked: ['asked'] }, { ignore_touch: true }))
+      .toMatchObject({ text: 'touch ignored', level: 'ok' });
+  });
+
   it('is the tablet\'s own rungs for a tablet, and nothing for one that has not reported', () => {
     expect(rungsFor(tablet(wellDevice()), NOW).map((rung) => rung.name)).toEqual([
       'Device', 'App', 'Battery', 'Screen', 'Page',

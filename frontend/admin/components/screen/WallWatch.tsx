@@ -1,7 +1,8 @@
 /**
  * "Watch on this screen" on a screen's Device tab (#234): whether a capable
  * mini PC plays video on its own glass, whether YouTube is allowed there, the
- * volume a video starts at, and a box to send it a YouTube link.
+ * volume a video starts at (only where the screen's speaker has no level of
+ * its own: `watch_own_volume`), and a box to send it a YouTube link.
  *
  * Offered only where the hardware can (the server's `watch_capable`); where it
  * cannot, one plain sentence says why (`watch_why_not`).
@@ -75,14 +76,21 @@ export function WallWatch({ panel, onChanged }: { panel: PanelInfo; onChanged: (
           <p className="hda-frow__from">{t('admin.watch.hint')}</p>
           {watch.enabled ? (
             <>
-              <label className="grid gap-2xs max-w-[12rem]">
-                <span>{t('admin.watch.volume.label')}</span>
-                <Input
-                  type="number" min={0} max={100} value={volume} disabled={busy}
-                  onChange={(event) => setVolume(event.target.value)} onBlur={saveVolume}
-                />
-              </label>
-              <p className="hda-frow__from">{t('admin.watch.volume.hint')}</p>
+              {panel.watch_own_volume ? (
+                // The screen's speaker has a level of its own, and video plays at that.
+                <p className="hda-frow__from" data-watch-volume="speaker">{t('admin.watch.volume.speaker')}</p>
+              ) : (
+                <>
+                  <label className="grid gap-2xs max-w-[12rem]">
+                    <span>{t('admin.watch.volume.label')}</span>
+                    <Input
+                      type="number" min={0} max={100} value={volume} disabled={busy}
+                      onChange={(event) => setVolume(event.target.value)} onBlur={saveVolume}
+                    />
+                  </label>
+                  <p className="hda-frow__from">{t('admin.watch.volume.hint')}</p>
+                </>
+              )}
               <Switch
                 checked={watch.youtube}
                 disabled={busy}

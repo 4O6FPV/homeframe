@@ -10,6 +10,10 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A faulty touchscreen no longer keeps a screen from starting:** some touch panels send a stream of touches nobody made, and that could stop a Raspberry Pi or mini PC screen as it started, over and over, so it flashed a login prompt instead of its board. Homeframe now listens to the touchscreen for a second before each start and leaves a faulty one out, so the screen comes up as a display; a mouse and a keyboard still work. It does the same when the screen stopped three times in a row for any reason. The screen's Device page and Device health say touch is off and why, with what to try (reseat the ribbon cable, try the other Raspberry Pi OS release). Touch is checked again at every start. **Ignore touch** now also switches touch off on the screen's computer itself, not only in the page. Screen agent 0.7.8. (#189)
+- **Integrations in Arabic (#190):** the integrations page speaks Arabic now: what each service is doing and since when, its version and whether that version is supported, what it powers in the house, and the test button.
+- **Wall voice:** a screen on Debian 13 no longer keeps a second, stale copy of its voice microphone after the microphone is put right.
+- **Watch page, one Play button (#234):** a title on the Watch page has one Play button that asks where to play (this screen first, then each TV) and plays at once when there is only one place. A speaker volume set in the admin while a video plays on a wall screen now moves the player's slider, the admin asks for a Starting volume only on a screen whose speaker has no volume of its own, and a Plex title that is being converted shows the film's full length while you seek. Talking to a camera from the screen pauses the video until you stop.
 - **Scoped voice: a warning for sentence automations (#109):** Home Assistant
   runs an automation with a "Sentence" trigger before any assistant, so one
   that unlocks a door also works from a Kid or Guest tablet. Permissions →

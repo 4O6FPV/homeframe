@@ -10,7 +10,9 @@ the registry and in docs/FEATURES.md.
 
 from __future__ import annotations
 
+import copy
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import pytest
@@ -67,8 +69,15 @@ IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
+@lru_cache(maxsize=1)
+def _parsed(text: str) -> dict:
+    return yaml.safe_load(text)
+
+
 def _registry() -> dict:
-    return yaml.safe_load(REGISTRY.read_text())
+    # Parsing it takes 0.6 s and one test asks 33 times (21 s on the runner):
+    # parsed once per text, and each caller gets a copy of its own to change.
+    return copy.deepcopy(_parsed(REGISTRY.read_text()))
 
 
 def _features() -> list[dict]:

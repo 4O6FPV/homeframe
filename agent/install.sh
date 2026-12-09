@@ -821,6 +821,15 @@ if [[ "$KIOSK_MODE" != "desktop" ]]; then
     echo "kiosk compositor: cage"
   fi
 fi
+# The kiosk's guard (hadash-helper kiosk-guard, #189): before every start of
+# the kiosk, under cage or labwc, a touchscreen that sends touches nobody made
+# is kept from the window system, and all touch when the kiosk keeps dying or
+# the screen is set to "Ignore touch". A screen installed before this gets the
+# same file over the air (the helper's own list).
+if [[ "$KIOSK_MODE" != "desktop" ]]; then
+  install -d -m 0755 /etc/systemd/system/hadash-kiosk.service.d
+  install -m 0644 "$SOURCE_DIR/systemd/25-hadash-kiosk-guard.conf" /etc/systemd/system/hadash-kiosk.service.d/
+fi
 install -m 0644 "$SOURCE_DIR/systemd/99-hadash-backlight.rules" /etc/udev/rules.d/
 
 echo "==> cursor"

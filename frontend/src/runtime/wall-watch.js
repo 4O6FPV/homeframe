@@ -81,14 +81,14 @@ export async function playHere(item) {
 }
 
 /**
- * The "Play here" button for a title on Plex, or null where this screen may
- * not watch (so the card grows nothing). Resolves once the player's code,
- * and with it the button's words, are in.
+ * Play a title that is on Plex on this screen (the Watch page's "This
+ * screen", widgets/media-center.js). False where this screen may not watch.
+ * A failure is said in `hooks.status`, the card's own status line.
  */
-export async function playHereButton(item, hooks = {}) {
-  if (!watchHere()) return null;
+export async function playTitleHere(item, hooks = {}) {
+  if (!watchHere()) return false;
   const module = await load();
-  return module.playHereButton(item, { api: rt?.api, notify: rt?.notify, ...hooks, play: playHere });
+  return module.playTitle(item, { api: rt?.api, notify: rt?.notify, ...hooks, play: playHere });
 }
 
 /** A `watch` directive (backend media/wallwatch.py): play, a command, or new settings. */

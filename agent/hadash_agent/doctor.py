@@ -415,6 +415,39 @@ def _processes(root: Path, names: Iterable[str]) -> list[str]:
     return found
 
 
+_GUARD_WHY = {
+    "stream": "it sent touches with nobody there",
+    "off_screen": "it sent touches at positions off the screen",
+    "crash_loop": "the kiosk kept stopping as it started",
+    "asked": "the screen is set to Ignore touch in the admin",
+}
+
+
+def _touch_guard(root: Path) -> list[str]:
+    """What the kiosk's guard decided at its last start (hadash-helper
+    kiosk-guard, #189): touchscreens kept from the window system, and why."""
+    if not (root / "etc/systemd/system/hadash-kiosk.service.d/25-hadash-kiosk-guard.conf").is_file():
+        return []
+    try:
+        state = json.loads(_read(root, "run/hadash-kiosk-guard/state.json") or "{}")
+    except ValueError:
+        state = {}
+    blocked = state.get("blocked") if isinstance(state, dict) else None
+    if not isinstance(blocked, list) or not blocked:
+        return ["touch guard: no touchscreen is kept from the kiosk"]
+    lines = []
+    for device in blocked:
+        if not isinstance(device, dict):
+            continue
+        why = _GUARD_WHY.get(str(device.get("why")), "unknown reason")
+        lines.append(
+            f"touch guard: the touchscreen {str(device.get('name'))[:80]!r} is kept from the "
+            f"kiosk ({why}); checked again at each kiosk start. The screen is a display; a "
+            "mouse and a keyboard still work"
+        )
+    return lines
+
+
 def _compositor(root: Path) -> list[str]:
     lines = [
         "kiosk compositor: "
@@ -433,6 +466,7 @@ def _compositor(root: Path) -> list[str]:
             "To try labwc again: sudo rm /var/lib/hadash-agent/display/compositor-fallback "
             "&& sudo systemctl restart hadash-kiosk"
         )
+    lines.extend(_touch_guard(root))
     running = _processes(root, ("labwc", "cage", "Xorg", "X", "wayfire", "chromium"))
     # One chromium is enough to say the browser is up.
     seen: set[str] = set()

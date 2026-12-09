@@ -11,12 +11,12 @@ vi.mock('../pages/wall-watch/player.js', () => {
       players.push(player);
       return player;
     }),
-    playHereButton: vi.fn(() => document.createElement('button')),
+    playTitle: vi.fn(() => Promise.resolve(true)),
   };
 });
 
 import * as playerModule from '../pages/wall-watch/player.js';
-import { SPEAKER_ASK_MS, _resetWallWatch, onWatchDirective, playHere, playHereButton, watchHere, wireWallWatch } from './wall-watch.js';
+import { SPEAKER_ASK_MS, _resetWallWatch, onWatchDirective, playHere, playTitleHere, watchHere, wireWallWatch } from './wall-watch.js';
 
 const YOUTUBE = { kind: 'youtube', video_id: 'dQw4w9WgXcQ', start_s: 0 };
 
@@ -55,7 +55,7 @@ describe('whether this screen may watch', () => {
   it('a screen that may not never fetches the player', async () => {
     boot(null);
     expect(await playHere(YOUTUBE)).toBe(false);
-    expect(await playHereButton({ title: 'A Film' })).toBeNull();
+    expect(await playTitleHere({ title: 'A Film' })).toBe(false);
     onWatchDirective({ type: 'watch', action: 'play', item: YOUTUBE });
     await Promise.resolve();
     expect(playerModule.styles).not.toHaveBeenCalled();

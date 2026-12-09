@@ -1,6 +1,5 @@
 {
   "wallWatch.label": "Watching on this screen",
-  "wallWatch.playHere": "Play here",
   "wallWatch.couldNotStart": "Could not start playback on this screen",
   "wallWatch.notInPlex": "{title} is not in the Plex library",
   "wallWatch.starting": "Starting…",

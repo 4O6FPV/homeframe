@@ -535,6 +535,15 @@ class KioskController:
                 return True
         return self.restart()
 
+    def restart_browser_only(self) -> bool:
+        """Stop the browser so systemd starts the kiosk again (compositor and
+        browser), and with it the kiosk's guard (touchguard.py, #189). Never
+        a reboot: False where a bare kiosk restart is not this screen's way
+        (the reboot strategy, #130; a browser that is not a system unit)."""
+        if self._restart_strategy != "unit" or self._user_service:
+            return False
+        return self._restart_by_signal()
+
     def restart(self) -> bool:
         if self._restart_strategy == "reboot":
             # Served for boards whose GPU wedges on a bare kiosk restart

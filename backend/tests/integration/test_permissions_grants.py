@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import datetime, timedelta
+from functools import partial
 
 import pytest
 
@@ -69,9 +70,13 @@ def phone_calls(admin: AdminClient, calls: list[tuple]) -> list[dict]:
 def funnel(admin: AdminClient, caller: str, domain: str, service: str, entity: str) -> str:
     """'ok', or the refusal's reason, through the service funnel."""
     services = ctx_of(admin).services
+    # On the app's own loop, where its Home Assistant connection lives. From a
+    # loop of its own (asyncio.run) an allowed call sat out the whole 10 s
+    # request timeout: the answer arrived on the app's loop, which cannot wake
+    # another one, and that was 90 s of this file.
     try:
-        asyncio.run(services.call(domain, service, target={"entity_id": entity},
-                                  caller=caller))
+        admin.raw.portal.call(partial(services.call, domain, service,
+                                      target={"entity_id": entity}, caller=caller))
     except NotPermitted as refused:
         return refused.reason
     return "ok"

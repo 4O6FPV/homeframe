@@ -30,6 +30,11 @@
                             checked, and put right once when it shows the fault
   hadash-helper sync        this helper just replaced an older one: copy the
                             rest of its own file list from the running bundle
+  hadash-helper kiosk-guard  before every start of the kiosk: a touchscreen
+                            that sends touches nobody made is kept from the
+                            kiosk's window system for this start, and so is
+                            all touch when the kiosk keeps dying or the admin
+                            said "Ignore touch" (#189)
 
 It runs as root. The agent runs as an unprivileged user, and so does the kiosk
 browser, so everything that user can write is hostile input here:
@@ -82,8 +87,11 @@ import json
 import os
 import re
 import shlex
+import select
 import shutil
+import signal
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -113,6 +121,9 @@ PREFIX = _env("PREFIX", "/opt/hadash-agent")
 LIB = _env("LIB", "/usr/lib/hadash-agent")
 UNITS = _env("UNITS", "/etc/systemd/system")
 KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
+KIOSK_UNIT = "hadash-kiosk.service"
+#: The kiosk unit's drop-ins (the guard's is one, `_SELF_FILES`).
+KIOSK_DROPINS = os.path.join(UNITS, KIOSK_UNIT + ".d")
 NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
 #: Where Debian's (and Raspberry Pi OS's) Chromium reads its managed policies.
 POLICY_DIR = _env("POLICY_DIR", "/etc/chromium/policies/managed")
@@ -175,6 +186,9 @@ _SELF_FILES = (
     ("systemd/hadash-ssh-expire.service", "units", "hadash-ssh-expire.service", 0o644),
     ("systemd/hadash-audio-quirks.path", "units", "hadash-audio-quirks.path", 0o644),
     ("systemd/hadash-audio-quirks.service", "units", "hadash-audio-quirks.service", 0o644),
+    # The kiosk's guard (`kiosk-guard`, #189): a drop-in of the kiosk's unit,
+    # written only on a screen that has that unit (not a Pi on its own desktop).
+    ("systemd/25-hadash-kiosk-guard.conf", "kiosk", "25-hadash-kiosk-guard.conf", 0o644),
 )
 
 
@@ -917,20 +931,26 @@ def _healthy_since(version: str, since: float) -> bool:
 def _self_update(source: str) -> None:
     """The helper and its units, from the bundle that just proved healthy."""
     targets = {"lib": own_dir(LIB, create=True), "units": own_dir(UNITS)}
+    dirs = {"lib": LIB, "units": UNITS, "kiosk": KIOSK_DROPINS}
     reload = False
     enable: list[str] = []
     try:
+        if os.path.isfile(os.path.join(UNITS, KIOSK_UNIT)):
+            try:
+                targets["kiosk"] = own_dir(KIOSK_DROPINS, create=True)
+            except Refused as exc:  # the rest of the list is still brought
+                say(f"the kiosk's drop-ins are not written: {exc}")
         for rel, where, name, mode in _SELF_FILES:
             path = os.path.join(source, rel)
-            if not os.path.isfile(path):
+            if not os.path.isfile(path) or where not in targets:
                 continue
             with open(path, "rb") as handle:
                 data = handle.read()
-            existing = _open_regular(LIB if where == "lib" else UNITS, name, 1 << 20)
+            existing = _open_regular(dirs[where], name, 1 << 20)
             if existing is not None and existing[0] == data:
                 continue
             write_own(targets[where], name, data, mode)
-            reload = reload or where == "units"
+            reload = reload or where != "lib"
             if existing is None and name in _ENABLE_WHEN_NEW:
                 enable.append(name)
     finally:
@@ -2750,15 +2770,391 @@ def ssh_expire() -> int:
         os.close(state)
 
 
+# --- the kiosk's guard -----------------------------------------------------------------------
+#
+# Before every start of the kiosk (the unit's drop-in 25-hadash-kiosk-guard.conf,
+# ExecStartPre, as root). A clone touch panel sent about twenty touches a
+# second with nobody near it, at positions outside its own range, and labwc
+# died of SIGSEGV within a second of every start: the screen flashed the
+# console's login prompt, and "Ignore touch" could not help, because it acts
+# in the page and there was no page (#189).
+#
+# So a touchscreen can be kept from the window system before it starts, with
+# the one switch both cage and labwc honor because libinput itself reads it:
+# the udev property LIBINPUT_IGNORE_DEVICE (libinput's evdev.c,
+# `udev_device_should_be_ignored`: any value but "0", looked at when the
+# device is added to a libinput context; the same in 1.22 and 1.28, Debian 12
+# and 13). The rule is in /run/udev/rules.d, so it is gone after a restart of
+# the computer, and the kernel's device is untouched: the agent still reads
+# it, and still says what it does wrong.
+#
+# Who is kept away, decided anew at every start of the kiosk:
+#
+# - a touchscreen that, listened to for a second, sends touch-downs faster
+#   than `GUARD_STORM_PER_S` or `GUARD_OFF_MIN` positions outside its own
+#   axis range: that one device, for this start;
+# - every touchscreen, when the kiosk died `GUARD_CRASH_RESTARTS` times
+#   within `GUARD_CRASH_WINDOW_S` (systemd's restart count), whatever the
+#   cause, until the computer restarts or the agent asks for one more try
+#   (`GUARD_RECHECKS` a boot);
+# - every touchscreen, while the admin's "Ignore touch" is on (the agent
+#   leaves `touch-ask.json` in its state directory).
+#
+# Never a keyboard or a mouse: the rule names only devices udev itself calls
+# a touchscreen. What was decided is left in /run/hadash-kiosk-guard/state.json
+# for the agent to report. Bounded: a second of listening, a few short
+# commands, and an alarm that ends the guard whatever it is doing.
+
+GUARD_RUN = _env("GUARD_RUN", "/run/hadash-kiosk-guard")
+UDEV_RULES = _env("UDEV_RULES", "/run/udev/rules.d")
+#: After the rules that say what a device is (50-udev-default, 60-*).
+GUARD_RULES = "90-hadash-touch-guard.rules"
+INPUT_PROC = _env("INPUT_PROC", "/proc/bus/input/devices")
+INPUT_DEV = _env("INPUT_DEV", "/dev/input")
+GUARD_LISTEN_S = float(_env("GUARD_LISTEN_S", "1.0"))
+#: Touch-downs a second, over the one second listened, that nobody makes at
+#: a screen that is only starting. Lower than the agent's own 12 (it has
+#: whole windows and looks for repeats; this has a second): the reported
+#: panel sent 13 to 28. A hand slapped on the glass can do it once; that
+#: screen has its touch back at the kiosk's next start.
+GUARD_STORM_PER_S = 8.0
+#: The agent's numbers (touchhealth.py): how far outside its range a position
+#: is, as a share of the range, and how many of them.
+GUARD_OFF_MARGIN = 0.05
+GUARD_OFF_MIN = 3
+GUARD_CRASH_RESTARTS = 3
+GUARD_CRASH_WINDOW_S = 120.0
+#: Times in one boot the agent may ask for touch to be tried again.
+GUARD_RECHECKS = 1
+#: The guard is over by then, whatever it was doing.
+GUARD_HARD_STOP_S = 6
+
+_EV_KEY, _EV_REL, _EV_ABS = 0x01, 0x02, 0x03
+_BTN_LEFT, _BTN_TOOL_PEN, _BTN_TOOL_FINGER, _BTN_TOUCH, _KEY_A = 0x110, 0x140, 0x145, 0x14A, 30
+_ABS_X, _ABS_Y, _ABS_MT_X, _ABS_MT_Y, _ABS_MT_ID = 0x00, 0x01, 0x35, 0x36, 0x39
+_INPUT_EVENT = "llHHi"
+
+
+def _guard_bit(bitmap: str, bit: int) -> bool:
+    # The kernel prints 64-bit words, the highest first.
+    words = bitmap.split()
+    index = bit // 64
+    if index >= len(words):
+        return False
+    try:
+        return bool(int(words[len(words) - 1 - index], 16) >> (bit % 64) & 1)
+    except ValueError:
+        return False
+
+
+def _guard_touchscreens(table: str) -> list[dict]:
+    """The touchscreens in /proc/bus/input/devices: `{"name", "node"}` each.
+    Strict: it has positions and says it is touched directly (or has
+    BTN_TOUCH), and nothing about it is a mouse, a touchpad, a pen tablet or
+    a keyboard."""
+    found = []
+    for block in table.split("\n\n"):
+        name, node, bits = "", None, {}
+        for line in block.splitlines():
+            line = line.strip()
+            if line.startswith("N: Name="):
+                name = line.split("=", 1)[1].strip('"')
+            elif line.startswith("H: Handlers="):
+                node = next((h for h in line.split("=", 1)[1].split()
+                             if re.fullmatch(r"event\d{1,4}", h)), None)
+            elif line.startswith("B: "):
+                key, _, value = line[3:].partition("=")
+                bits[key] = value
+        prop, keys, axes = bits.get("PROP", ""), bits.get("KEY", ""), bits.get("ABS", "")
+        positions = _guard_bit(axes, _ABS_MT_X) or (_guard_bit(axes, _ABS_X) and _guard_bit(axes, _ABS_Y))
+        touched = _guard_bit(prop, 1) or _guard_bit(keys, _BTN_TOUCH)
+        other = (_guard_bit(prop, 0) or _guard_bit(bits.get("EV", ""), _EV_REL)
+                 or any(_guard_bit(keys, k) for k in (_BTN_LEFT, _BTN_TOOL_PEN, _BTN_TOOL_FINGER, _KEY_A)))
+        if node and positions and touched and not other:
+            found.append({"name": name[:80], "node": node})
+    return found
+
+
+def _guard_ranges(fd: int) -> dict[int, tuple[int, int]]:
+    """The device's own word on its position axes (EVIOCGABS); none where it
+    cannot be asked, and then nothing is called off the screen."""
+    ranges = {}
+    for axis in (_ABS_X, _ABS_Y, _ABS_MT_X, _ABS_MT_Y):
+        try:
+            raw = fcntl.ioctl(fd, (2 << 30) | (24 << 16) | (ord("E") << 8) | (0x40 + axis), bytes(24))
+        except OSError:
+            continue
+        _value, low, high, _fuzz, _flat, _res = struct.unpack("6i", raw)
+        if high > low:
+            ranges[axis] = (low, high)
+    return ranges
+
+
+def _guard_count(counts: dict, ranges: dict, ev_type: int, code: int, value: int) -> None:
+    """One event of a touchscreen, counted: touch-downs and positions outside
+    the device's range, the multitouch ones and the single-touch ones apart
+    (a multitouch device sends both for the same finger)."""
+    if ev_type == _EV_ABS:
+        if code == _ABS_MT_ID:
+            counts["mt"] = True
+            if value != -1:
+                counts["downs_mt"] = counts.get("downs_mt", 0) + 1
+        elif code in ranges:
+            low, high = ranges[code]
+            slack = (high - low) * GUARD_OFF_MARGIN
+            if value < low - slack or value > high + slack:
+                key = "off_mt" if code in (_ABS_MT_X, _ABS_MT_Y) else "off_st"
+                counts[key] = counts.get(key, 0) + 1
+    elif ev_type == _EV_KEY and code == _BTN_TOUCH and value == 1:
+        counts["downs_st"] = counts.get("downs_st", 0) + 1
+
+
+def _guard_verdict(counts: dict, seconds: float) -> tuple[str | None, float]:
+    """`(why, touch-downs a second)`: "stream", "off_screen" or None."""
+    kind = "mt" if counts.get("mt") else "st"
+    rate = counts.get("downs_" + kind, 0) / seconds if seconds > 0 else 0.0
+    if rate >= GUARD_STORM_PER_S:
+        return "stream", rate
+    if counts.get("off_" + kind, 0) >= GUARD_OFF_MIN:
+        return "off_screen", rate
+    return None, rate
+
+
+def _guard_listen(devices: list[dict], seconds: float) -> None:
+    """Listen to every touchscreen at once for `seconds`; each device gets
+    its `why` and `downs_per_s`. One that cannot be opened is not judged."""
+    size = struct.calcsize(_INPUT_EVENT)
+    open_fds: dict[int, tuple[dict, dict, dict]] = {}
+    for device in devices:
+        try:
+            fd = os.open(os.path.join(INPUT_DEV, device["node"]),
+                         os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_NOCTTY | os.O_CLOEXEC)
+        except OSError:
+            continue
+        open_fds[fd] = (device, {}, _guard_ranges(fd))
+    try:
+        watched = set(open_fds)
+        end = time.monotonic() + seconds
+        while watched:
+            left = end - time.monotonic()
+            if left <= 0:
+                break
+            ready, _, _ = select.select(list(watched), [], [], left)
+            for fd in ready:
+                try:
+                    data = os.read(fd, size * 256)
+                except BlockingIOError:
+                    continue
+                except OSError:
+                    data = b""
+                if not data:  # the device went away (or a test's file ended)
+                    watched.discard(fd)
+                    continue
+                _device, counts, ranges = open_fds[fd]
+                for at in range(0, len(data) - size + 1, size):
+                    _sec, _usec, ev_type, code, value = struct.unpack_from(_INPUT_EVENT, data, at)
+                    _guard_count(counts, ranges, ev_type, code, value)
+        for device, counts, _ranges in open_fds.values():
+            why, rate = _guard_verdict(counts, seconds)
+            if why:
+                device["why"] = why
+                device["downs_per_s"] = round(rate, 1)
+    finally:
+        for fd in open_fds:
+            os.close(fd)
+
+
+def _guard_rules(devices: list[dict], everything: bool) -> str:
+    """The udev rules for this start: every touchscreen, or the named ones.
+    A device's name comes from the device itself, so nothing of it is trusted
+    in a rule: any character outside a short list becomes udev's `?`."""
+    head = ('ACTION!="remove", SUBSYSTEM=="input", KERNEL=="event[0-9]*", '
+            'ENV{ID_INPUT_TOUCHSCREEN}=="1", ')
+    tail = 'ENV{LIBINPUT_IGNORE_DEVICE}="1"\n'
+    if everything:
+        return "# Homeframe's kiosk guard: no touch for this start.\n" + head + tail
+    lines = []
+    for device in devices:
+        if not device.get("why"):
+            continue
+        name = re.sub(r"[^A-Za-z0-9 _.:()+,/#=@-]", "?", device["name"]).strip()
+        match = f'ATTRS{{name}}=="{name}", ' if name else f'KERNEL=="{device["node"]}", '
+        lines.append(head + match + tail)
+    if not lines:
+        return ""
+    return "# Homeframe's kiosk guard: touchscreens kept from the window system.\n" + "".join(lines)
+
+
+def _guard_ignored(node: str) -> bool | None:
+    """Whether udev has the property on the device now; None when it cannot say."""
+    try:
+        done = subprocess.run(
+            _cmd("UDEVADM", "udevadm") + ["info", "--query=property", "--name",
+                                         os.path.join(INPUT_DEV, node)],
+            capture_output=True, text=True, timeout=1.5, check=False, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    for line in done.stdout.splitlines():
+        if line.startswith("LIBINPUT_IGNORE_DEVICE="):
+            return line.partition("=")[2].strip() != "0"
+    return False
+
+
+def _guard_apply(text: str, devices: list[dict]) -> None:
+    """Make the rules file say `text` and udev act on it; each device gets
+    `applied`: udev's own answer after."""
+    existing = _open_regular(UDEV_RULES, GUARD_RULES, 1 << 16)
+    current = existing[0].decode("utf-8", "replace") if existing is not None else ""
+    changed = current != text
+    if changed:
+        if text:
+            rules = own_dir(UDEV_RULES, create=True)
+            try:
+                write_own(rules, GUARD_RULES, text.encode())
+            finally:
+                os.close(rules)
+        else:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(os.path.join(UDEV_RULES, GUARD_RULES))
+
+    def settled() -> bool:
+        ok = True
+        for device in devices:
+            device["applied"] = _guard_ignored(device["node"])
+            ok = ok and device["applied"] in (None, bool(device.get("why")))
+        return ok
+
+    if not changed and settled():
+        return
+    udevadm = _cmd("UDEVADM", "udevadm")
+    for args, limit in ((["control", "--reload"], 1.5),
+                        (["trigger", "--action=change", "--settle", "--subsystem-match=input",
+                          "--sysname-match=event*"], 2.0)):
+        try:
+            subprocess.run(udevadm + args, timeout=limit, check=False, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as exc:
+            say(f"kiosk guard: udevadm {args[0]}: {exc}")
+    settled()
+
+
+def _guard_restarts() -> int | None:
+    """systemd's count of the kiosk's restarts by itself (it starts again at
+    0 when somebody starts the kiosk)."""
+    try:
+        done = subprocess.run(
+            _cmd("SYSTEMCTL", "systemctl") + ["show", "-p", "NRestarts", "--value", KIOSK_UNIT],
+            capture_output=True, text=True, timeout=2, check=False, stdin=subprocess.DEVNULL)
+        return int(done.stdout.strip())
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _guard_crash(before: dict, restarts: int | None, now: float, token: str | None) -> dict:
+    """The crash-loop half of the state after this start: `starts` (when,
+    and systemd's restart count then), `crash_loop`, `recheck`, `rechecks`.
+
+    A crash loop is `GUARD_CRASH_RESTARTS` restarts by systemd inside
+    `GUARD_CRASH_WINDOW_S`. Once said it stays for this boot (the state is in
+    /run), so a kiosk that is up without touch is not given the touch that
+    killed it at its next start; the agent may ask for one more try
+    (`token`, new and of this boot), `GUARD_RECHECKS` times."""
+    starts = []
+    for entry in before.get("starts") if isinstance(before.get("starts"), list) else []:
+        if (isinstance(entry, list) and len(entry) == 2
+                and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in entry)
+                and 0 <= now - entry[0] <= GUARD_CRASH_WINDOW_S):
+            starts.append([float(entry[0]), int(entry[1])])
+    if restarts is None or (starts and restarts <= starts[-1][1]):
+        starts = []  # not known, or started by somebody: a new run
+    if restarts is not None:
+        starts.append([round(now, 2), restarts])
+    crash = before.get("crash_loop") is True
+    rechecks = before.get("rechecks") if isinstance(before.get("rechecks"), int) else 0
+    recheck = before.get("recheck") if isinstance(before.get("recheck"), str) else None
+    if token and token != recheck:
+        recheck = token
+        if rechecks < GUARD_RECHECKS:
+            crash, starts = False, starts[-1:]
+        rechecks += 1
+    if not crash and len(starts) >= 2 and starts[-1][1] - starts[0][1] >= GUARD_CRASH_RESTARTS:
+        crash = True
+    return {"starts": starts[-8:], "crash_loop": crash, "recheck": recheck, "rechecks": rechecks}
+
+
+def kiosk_guard() -> int:
+    signal.alarm(GUARD_HARD_STOP_S)
+    try:
+        run = own_dir(GUARD_RUN, create=True)
+    except Refused as exc:
+        say(f"kiosk guard: {exc}")
+        return 0
+    try:
+        found = _open_regular(GUARD_RUN, "state.json", 1 << 16)
+        try:
+            before = json.loads(found[0].decode("utf-8")) if found is not None else {}
+        except (UnicodeDecodeError, ValueError):
+            before = {}
+        if not isinstance(before, dict) or before.get("boot") != _boot_id():
+            before = {}
+        ask = read_agent_json(AGENT_STATE, "touch-ask.json") or {}
+        asked = ask.get("ignore") is True
+        token = ask.get("recheck")
+        if not (isinstance(token, str) and len(token) <= 80 and _boot_id()
+                and token.startswith(_boot_id() + ":")):
+            token = None
+        state = _guard_crash(before, _guard_restarts(), time.monotonic(), token)
+        try:
+            with open(INPUT_PROC, encoding="utf-8", errors="replace") as handle:
+                devices = _guard_touchscreens(handle.read(1 << 20))
+        except OSError:
+            devices = []
+        everything = asked or state["crash_loop"]
+        if everything:
+            for device in devices:
+                device["why"] = "asked" if asked else "crash_loop"
+        elif devices:
+            _guard_listen(devices, GUARD_LISTEN_S)
+        try:
+            _guard_apply(_guard_rules(devices, everything), devices)
+        except (OSError, Refused) as exc:
+            say(f"kiosk guard: the udev rule was not written: {exc}")
+        blocked = [device for device in devices if device.get("why")]
+        reasons = sorted({device["why"] for device in blocked}
+                         | ({"asked"} if asked else set())
+                         | ({"crash_loop"} if state["crash_loop"] else set()))
+        state.update({"v": 1, "boot": _boot_id(), "at": int(time.time()), "asked": asked,
+                      "reasons": reasons, "touchscreens": len(devices),
+                      "blocked": [{key: device[key] for key in ("name", "why", "downs_per_s", "applied")
+                                   if key in device} for device in blocked][:8]})
+        write_own(run, "state.json", (json.dumps(state) + "\n").encode())
+        if state["crash_loop"] and not before.get("crash_loop"):
+            say(f"kiosk guard: the kiosk stopped {GUARD_CRASH_RESTARTS} times in a row as it "
+                "started: it starts without touch until this computer restarts")
+        for device in blocked:
+            if device["why"] in ("stream", "off_screen"):
+                say(f"kiosk guard: the touchscreen {device['name']!r} is kept from the kiosk for "
+                    f"this start ({device['why']}, {device.get('downs_per_s', 0)} touches a second "
+                    "with nobody there); it is listened to again at the next start")
+    except (OSError, Refused, subprocess.SubprocessError, ValueError) as exc:
+        say(f"kiosk guard: {exc}")
+    finally:
+        os.close(run)
+        signal.alarm(0)
+    return 0
+
+
 def main(argv: list[str]) -> int:
     os.umask(0o022)
     jobs = {"update": update, "recover": recover, "os-update": os_update, "pin": pin, "wifi": wifi,
             "locate": locate, "timezone": timezone, "sound": sound, "media-policy": media_policy,
             "support-logs": support_logs, "ssh": ssh, "ssh-expire": ssh_expire,
-            "audio-quirks": audio_quirks, "sync": sync}
+            "audio-quirks": audio_quirks, "sync": sync, "kiosk-guard": kiosk_guard}
     if len(argv) != 2 or argv[1] not in jobs:
         print("usage: hadash-helper update|recover|os-update|pin|wifi|locate|timezone|sound|media-policy"
-              "|support-logs|ssh|ssh-expire|audio-quirks|sync", file=sys.stderr)
+              "|support-logs|ssh|ssh-expire|audio-quirks|sync|kiosk-guard", file=sys.stderr)
         return 2
     try:
         return jobs[argv[1]]()

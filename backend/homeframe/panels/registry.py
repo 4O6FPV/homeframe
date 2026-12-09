@@ -155,10 +155,15 @@ def _watch(ctx: AppContext, panel: Panel) -> dict:
         # Earned and pinned lower, or not earned: the hardware's own shortfall
         # first, else the tier somebody chose.
         why = top_tier_shortfall(ctx, panel) or "tier-pinned"
+    from homeframe.panels import av
+
     return {
         "watch_capable": capable,
         "watch_why_not": why,
         "watch_now": service.session(panel.id),
+        # Its speaker has a level of its own: video plays at that, and the
+        # screen's "Starting volume" is not used (the admin hides it).
+        "watch_own_volume": capable and av.speaker_level(ctx, panel.id) is not None,
     }
 
 

@@ -221,11 +221,19 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
 /**
  * The touchscreen, as the Pi's agent judges it (#222): fine, sending touches
  * nobody made, reporting them off the screen, or not measured (no
- * touchscreen, an older agent). A screen set to ignore touch says so.
+ * touchscreen, an older agent). A screen set to ignore touch says so, and so
+ * does one whose touch the Pi itself keeps from the kiosk (#189).
  */
 export function touchRung(panel: PanelInfo): Rung {
   const faults = panel.health?.touch_faults;
   if (panel.ignore_touch) return { name: 'Touch', text: t('admin.health.touch.ignored'), level: 'ok' };
+  // Kept from the kiosk before it started, for something nobody chose (#189):
+  // the screen is up because its touch is off.
+  const taken = (panel.health?.touch_blocked ?? []).filter((why) => why !== 'asked');
+  if (taken.length > 0) {
+    const id = taken.every((why) => why === 'crash_loop') ? 'blockedCrash' : 'blocked';
+    return { name: 'Touch', text: t(`admin.health.touch.${id}`), level: 'warn' };
+  }
   if (!Array.isArray(faults)) return { name: 'Touch', text: t('admin.health.touch.unknown'), level: 'unknown' };
   if (faults.length === 0) return { name: 'Touch', text: t('admin.health.touch.ok'), level: 'ok' };
   const stream = faults.includes('stream');

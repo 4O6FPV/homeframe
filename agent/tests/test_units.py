@@ -552,3 +552,50 @@ def test_install_enables_starts_and_checks_seatd() -> None:
     assert 'if [[ "$KIOSK_MODE" != "desktop" && "$IMAGE" -eq 0 ]]; then\n  seatd_check\nfi' in script
     assert script.index("\n  seatd_check\n") < script.index("systemctl enable hadash-kiosk.service")
     assert "WARNING: seatd is not running" in script
+
+
+# --- the kiosk's guard (#189) -------------------------------------------------
+
+
+def test_the_guard_runs_as_root_before_every_kiosk_start_and_never_stops_it() -> None:
+    """A touchscreen sending touches nobody made killed labwc at every start.
+    The guard is a drop-in of the kiosk's unit, so it runs under cage and
+    labwc alike: as root ("+", the kiosk itself is its own user) and with a
+    failure ignored ("-"): a guard that breaks must never be why a screen
+    does not start."""
+    dropin = directives("25-hadash-kiosk-guard.conf")
+    assert dropin == {
+        "[Service]",
+        "ExecStartPre=-+/usr/lib/hadash-agent/hadash-helper kiosk-guard",
+    }
+    helper = (SYSTEMD / "hadash-helper").read_text()
+    assert '"kiosk-guard": kiosk_guard' in helper
+    # It sorts after the labwc drop-in (which only replaces ExecStart) and
+    # holds nothing a render step fills in: it is copied as it is, over the air too.
+    assert "__" not in (SYSTEMD / "25-hadash-kiosk-guard.conf").read_text()
+    # Bounded: a second of listening, an alarm that ends it.
+    assert 'GUARD_LISTEN_S = float(_env("GUARD_LISTEN_S", "1.0"))' in helper
+    assert "signal.alarm(GUARD_HARD_STOP_S)" in helper
+
+
+def test_install_puts_the_guard_on_every_kiosk_and_not_on_a_desktop_pi() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    lines = script.splitlines()
+    at = next(i for i, line in enumerate(lines) if "systemd/25-hadash-kiosk-guard.conf" in line)
+    assert 'if [[ "$KIOSK_MODE" != "desktop" ]]; then' in lines[at - 2 : at]
+    assert lines[at].strip().endswith("/etc/systemd/system/hadash-kiosk.service.d/")
+
+
+def test_the_guards_rule_is_gone_after_a_restart_of_the_computer() -> None:
+    """In /run, after the rules that say what a device is: a touchscreen kept
+    away today is listened to afresh after a reboot, and nothing is left in
+    /etc for somebody to find a year later."""
+    helper = (SYSTEMD / "hadash-helper").read_text()
+    assert 'UDEV_RULES = _env("UDEV_RULES", "/run/udev/rules.d")' in helper
+    assert 'GUARD_RULES = "90-hadash-touch-guard.rules"' in helper
+    assert 'GUARD_RUN = _env("GUARD_RUN", "/run/hadash-kiosk-guard")' in helper
+    from hadash_agent import touchguard
+
+    assert str(touchguard.STATE) == "/run/hadash-kiosk-guard/state.json"
+    assert f'"{touchguard.ASK}"' in helper, "the file the agent leaves is the one the guard reads"
+    assert f"GUARD_RECHECKS = {touchguard.RECHECKS}\n" in helper

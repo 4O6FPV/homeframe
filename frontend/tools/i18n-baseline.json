@@ -1,5 +1,5 @@
 {
- "total": 3547,
+ "total": 3545,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -213,7 +213,7 @@
   "src/widgets/glance.js": 3,
   "src/widgets/graph.js": 5,
   "src/widgets/light.js": 4,
-  "src/widgets/media-center.js": 36,
+  "src/widgets/media-center.js": 34,
   "src/widgets/media.js": 14,
   "src/widgets/people.js": 2,
   "src/widgets/picture-elements.js": 3,
