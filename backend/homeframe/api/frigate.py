@@ -430,6 +430,17 @@ async def mse_stream(websocket: WebSocket, stream: str = Query(..., max_length=1
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Unauthorized")
         return
 
+    # The cameras are a profile's to see or not (permissions/http.py names
+    # every `/api/frigate/` route). That check reads HTTP requests only, and
+    # this is a socket: a Guest screen refused the list, the snapshot and the
+    # WebRTC offer could still open the picture here (#135).
+    permissions = getattr(ctx, "permissions", None)
+    if permissions is not None and permissions.get().restricts_anything:
+        caller = user if user.startswith("panel:") else f"user:{user}"
+        if permissions.check_route(caller, ["cameras"], "/api/frigate/mse") is not None:
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Not permitted")
+            return
+
     try:
         if stream not in await ctx.frigate.known_streams():
             await websocket.close(

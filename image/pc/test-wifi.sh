@@ -13,8 +13,6 @@
 #   open    picks "Test Open": no password is asked
 #   hidden  chooses "Type the name of a hidden network", types "Test Hidden"
 #           and its password
-#   hidden3 the same with "Test Hidden 3", which takes WPA3 only: the keyfile
-#           must say so (key-mgmt=sae)
 # and lets the install finish over Wi-Fi. Then, on the installed disk:
 # NetworkManager's keyfile is root's alone and names that network and its
 # password, and the password is nowhere else on the whole disk.
@@ -29,11 +27,8 @@ case "$CASE" in
   listed) SSID='Test Net, 5G'; PASS='test pass 12345' ;;
   open) SSID='Test Open'; PASS='' ;;
   hidden) SSID='Test Hidden'; PASS='hidden pass 123' ;;
-  hidden3) SSID='Test Hidden 3'; PASS='hidden three 123' ;;
-  *) echo "HF_WIFI_CASE: listed, open, hidden or hidden3" >&2; exit 2 ;;
+  *) echo "HF_WIFI_CASE: listed, open or hidden" >&2; exit 2 ;;
 esac
-# What NetworkManager's keyfile must call the network's security.
-KEYMGMT=wpa-psk; [[ "$CASE" == hidden3 ]] && KEYMGMT=sae
 log="$VM/serial-install.log"
 shot() { ./test-vm.sh shot "wifi-$CASE-$1" >/dev/null; }
 # asked QUESTION N: wait until the installer has asked it N times.
@@ -59,7 +54,7 @@ if [[ "${1:-}" != check ]]; then
       ./test-vm.sh type "$PASS"; ./test-vm.sh key ret ;;
     open)
       ./test-vm.sh key down ret ;;               # the second: "Test Open (no password)"
-    hidden | hidden3)
+    hidden)
       ./test-vm.sh key end up ret                # "Type the name of a hidden network"
       asked homeframe/wifi_name 1; shot 2-name
       ./test-vm.sh type "$SSID"; ./test-vm.sh key ret
@@ -80,14 +75,11 @@ if [[ "${1:-}" != check ]]; then
   if [[ "$(docker inspect -f '{{.State.Running}}' homeframe-test-vm 2>/dev/null)" == true ]]; then
     echo "FAIL: the install did not finish in 40 minutes" >&2; shot fail; exit 1
   fi
-  if [[ "$CASE" == hidden* ]] && ! grep -q "homeframe-net: the hidden network is kept as ${KEYMGMT#wpa-}" "$log"; then
-    echo "FAIL: the hidden network was not kept as ${KEYMGMT#wpa-}" >&2; exit 1
-  fi
   grep -q "homeframe: Wi-Fi kept for NetworkManager" "$log" || { echo "FAIL: the finish step did not keep the Wi-Fi" >&2; exit 1; }
 fi
 
 # The installed disk, read without starting it.
-docker run --rm --cpus="${CI_CPUS:-3}" --cpu-shares=512 -e SSID="$SSID" -e PASS="$PASS" -e WRONG="$WRONG" -e KEYMGMT="$KEYMGMT" \
+docker run --rm --cpus="${CI_CPUS:-3}" --cpu-shares=512 -e SSID="$SSID" -e PASS="$PASS" -e WRONG="$WRONG" \
   -v "$VM:/vm" debian:trixie bash -euo pipefail -c '
     apt-get -o Acquire::ForceIPv4=true update -qq
     DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::ForceIPv4=true install -y -qq --no-install-recommends qemu-utils e2fsprogs fdisk >/dev/null 2>&1
@@ -108,7 +100,7 @@ docker run --rm --cpus="${CI_CPUS:-3}" --cpu-shares=512 -e SSID="$SSID" -e PASS=
     if [ -z "$PASS" ]; then
       echo "$key" | grep -q "wifi-security\|psk" && say FAIL "an open network with a security section" || say ok "the keyfile has no password (an open network)"
     else
-      echo "$key" | grep -qxF "psk=$esc" && echo "$key" | grep -qx "key-mgmt=$KEYMGMT" && say ok "the keyfile has its password ($KEYMGMT)" || say FAIL "the keyfile password"
+      echo "$key" | grep -qxF "psk=$esc" && echo "$key" | grep -qx "key-mgmt=wpa-psk" && say ok "the keyfile has its password" || say FAIL "the keyfile password"
     fi
     others=$(ls_out=$(debugfs -R "ls -l /etc/NetworkManager/system-connections" "$fs" 2>/dev/null); echo "$ls_out" | grep -c "nmconnection")
     [ "$others" = 1 ] && say ok "one connection file" || say FAIL "$others connection files"

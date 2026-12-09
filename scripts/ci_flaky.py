@@ -8,7 +8,8 @@ step is not retried (its failure is not the kind a second try can tell apart
 from a real one, or there are so many failures that it is broken, not flaky).
 
   pytest-backend, pytest-agent: the failed test ids (`FAILED x::y`), at most 25.
-  vitest, vitest-clock: the failed test files (`FAIL  src/x.test.js > ...`), at most 10.
+  vitest, vitest-clock: the failed test files (`FAIL  src/x.test.js > ...`, with its
+    project's name before the file: `FAIL  |vm| src/x.test.js > ...`), at most 10.
   uiqa-crawl: the board whose state failed (`== pocket@arranged: ... 1 failures`;
     phone-music is the phone's), at most 3; never a theme, the board check or the
     theme check (colors, not timings), and never a crawl that stopped after the
@@ -49,7 +50,8 @@ def pytest_ids(text: str) -> list[str] | None:
 def vitest_files(text: str) -> list[str] | None:
     files = []
     for line in text.splitlines():
-        m = re.match(r"^\s*FAIL\s+(\S+\.test\.\S+?)(?:\s|$)", line)
+        # `FAIL  |vm| src/x.test.js > ...`: the project's name, when the config has projects.
+        m = re.match(r"^\s*FAIL\s+(?:\|[^|]+\|\s+)?(\S+\.test\.\S+?)(?:\s|$)", line)
         if m and m.group(1) not in files:
             files.append(m.group(1))
     return files if 0 < len(files) <= MAX_FILES else None

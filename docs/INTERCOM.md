@@ -106,7 +106,7 @@ By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a ph
   - `GET /api/intercom`: `{can_call, can_answer, audio, rooms, calls, missed}`.
     - `rooms`: who this end can call. Each entry has `target`, `kind` (`everyone`, `room`, `person`), `name`, `how` (`live` or `walkie`), `busy` and `asleep`; a person also has `via` (`room`, `phone`, `speaker`), `room` and `where` (the room's name).
     - `calls`: this end's calls in flight, each as its own view (below).
-    - `missed`: newest first, each `{id, from, target, why, urgent, at_ms}`. `why` is `no_answer`, `withdrawn` or `quiet`; `target` is what to call back.
+    - `missed`: newest first, each `{id, from, target, why, urgent, at_ms}`. `why` is `no_answer`, `withdrawn`, `quiet` or (a doorbell that found the screen in a call) `busy`; `target` is what to call back.
   - `POST /api/intercom/calls {target, urgent}`: place a call. The target is `room:<area>`, `person:<person entity id>` (`person:sam` is short for `person:person.sam`), `everyone`, `user:<id>` (that account's phone only) or `panel:<id>` (one screen).
     - Refusals carry `detail: {error, code}`: `403 not_permitted`; `404 nobody`, `away`, `unplaced`; `409 busy`, `asleep`, `caller_busy`. A screen says a refusal in its own language by the `code`; `error` is the same in English. `name` is who it is about, where there is one, and `notified: true` says a missed call was sent to that person's phone.
   - `POST /api/intercom/calls/<id>/answer|decline|hangup|send`. `answer` on a call another screen took: `409 answered_elsewhere`.
@@ -140,7 +140,8 @@ The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#th
 - **Missed**: after 60 s with no answer, each screen that rang says "Missed doorbell at the front door" and keeps it with its missed calls ("Doorbell at the front door · 7:42 AM"). A door cannot be called back, so the line does not call anyone; with Frigate and a camera, tapping it opens Frigate's picture of that moment (a plain line otherwise). A screen with no microphone has the Intercom entry in its menu while it has missed calls.
 - **Quiet hours**: a screen in its night, a room that is asleep and a person in a room that is asleep (their phone included) are not rung and not lit, and keep the missed ring, marked "during quiet hours". A doorbell is never urgent.
 - **Profiles**: a screen whose access has ended is not rung. A Guest or Kid screen rings and may take it. A profile without **Cameras** gets the words alone: no picture, and no names.
-- **Busy**: a screen in a call, or with an alarm ringing, is skipped.
+- **Busy**: a screen in a call, with an alarm ringing, or with another door ringing on it, is not rung; it keeps the ring as a missed doorbell, with its picture. A real press takes a test ring down first.
+- **Calling out while it rings**: a screen may place an intercom call while the door rings on it. The ring stops on that screen alone, as Dismiss would there, and goes on elsewhere.
 - **No microphone opens.** Taking the door is not a live call: the visitor is not heard and cannot hear you. See "Not yet".
 
 On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorbell"` and a `door` object:

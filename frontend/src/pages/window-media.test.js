@@ -102,7 +102,7 @@ describe('the tablet stage', () => {
 });
 
 describe('music that cannot move', () => {
-  it('a speaker playing the TV offers no Play here, Join or Everywhere, and says why', () => {
+  it('a speaker playing the TV offers no Play here, Join or Everywhere, and says why', async () => {
     const live = { callService: () => {}, states: {
       [LR]: { state: 'playing', attributes: { friendly_name: 'Living Room Speaker', app_id: 'tv', media_title: 'TV Audio', group_members: [] } },
       [K]: { state: 'idle', attributes: { friendly_name: 'Kitchen' } },
@@ -117,7 +117,9 @@ describe('music that cannot move', () => {
     // From the living room itself: it says why it cannot be shared.
     const own = mediaSheet(live, LR, SPEAKERS);
     own.paint(live.states);
-    expect(own.root.querySelector('.hd-win__np-hint').textContent).toMatch(/playing the TV/);
+    // The sentence is in the speaker words (i18n/<tag>/speaker.json), which arrive after the first paint.
+    await vi.waitFor(() => expect(own.root.querySelector('.hd-win__np-hint').textContent)
+      .toBe("Living room is playing the TV, which can't be shared to other rooms."));
     expect([...own.root.querySelectorAll('.hd-win__chip')].filter((c) => !c.closest('[hidden]')).map((c) => c.textContent))
       .not.toContain('Everywhere');
   });

@@ -48,9 +48,8 @@ const COVERAGE_RESOLVED_ID = `\0${COVERAGE_VIRTUAL_ID}`;
 /**
  * The least share of the screens' words a language must have to be listed
  * (offered in the pickers and accepted by the server). Arabic, the one listed
- * language, holds 84% of them today (everything but the doorbell's and the
- * meals page's words); 75% leaves room for English to grow by a few dozen
- * words before a listed language must catch up.
+ * language, holds all of them today; 75% leaves room for English to grow
+ * before a listed language must catch up.
  */
 export const MIN_SCREENS = 0.75;
 /** Catalog files in a language's folder that are not a screen's words. */
@@ -80,7 +79,10 @@ export function catalogFiles(dir, locale, surface) {
 
 /**
  * The screens' words: screens.json, and the files beside it that a page or a
- * card loads on demand (calendar, now playing, doorbell, meals), by name.
+ * card loads on demand (calendar, now playing, doorbell, meals), by name. Each
+ * needs a loader beside the code that says its words (`registerCatalogLoaders`
+ * over each language's copy of the file), or a translation of it is counted and
+ * never shown.
  */
 function screenFiles(dir, locale) {
   const folder = join(dir, locale);

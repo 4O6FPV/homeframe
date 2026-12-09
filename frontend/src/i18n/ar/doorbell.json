@@ -1,0 +1,19 @@
+{
+  "doorbell.ring.someone": "شخص ما عند {place}",
+  "doorbell.ring.named": "{name} عند {place}",
+  "doorbell.ring.namedMany": "{names} عند {place}",
+  "doorbell.who.package": "طرد عند الباب",
+  "doorbell.test": "رنّة تجريبية",
+  "doorbell.missed.none": "لا توجد صورة لتلك اللحظة",
+  "doorbell.missed.close": "إغلاق",
+  "doorbell.missed.photo": "الكاميرا عند {place}، نحو {time}",
+  "doorbell.answer": "سأفتح الباب",
+  "doorbell.dismiss": "تجاهل",
+  "doorbell.done": "تم",
+  "doorbell.answered": "أنت ذاهب لفتح الباب",
+  "doorbell.camera": "الكاميرا عند {place}",
+  "doorbell.ended.elsewhere": "{name} ذاهب لفتح الباب",
+  "doorbell.ended.missed": "جرس باب فائت عند {place}",
+  "doorbell.missed.entry": "جرس الباب عند {place} · {time}",
+  "doorbell.missed.quiet": "جرس الباب عند {place} · {time} · أثناء ساعات الهدوء"
+}

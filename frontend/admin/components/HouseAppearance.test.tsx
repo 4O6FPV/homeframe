@@ -76,9 +76,9 @@ describe('HouseAppearance', () => {
     expect(values).toEqual(['en-US', 'en-GB', 'ar', 'ar-u-nu-arab', 'auto']);
     const arabic = [...select.options].find((option) => option.value === 'ar')!;
     expect(arabic.textContent).toMatch(/العربية/);
-    // The screens' words count the on-demand files too (doorbell, meals), which
-    // Arabic does not have yet, so the option carries its percentage.
-    expect(arabic.textContent).toMatch(/\d+% translated/);
+    // The option carries a percentage only while the screens' words (the
+    // on-demand files too) are not all there: Arabic has them all today, and
+    // loses some each time English grows, so neither is held here.
     expect([...select.options].find((option) => option.value === 'ar-u-nu-arab')!.textContent).toMatch(/١٢٣/);
 
     fireEvent.change(select, { target: { value: 'ar' } });

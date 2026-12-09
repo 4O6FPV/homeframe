@@ -4,12 +4,25 @@
  * start-up path (window-media.js).
  */
 
-import { registerCatalog, t } from '../core/i18n.js';
+import { loadCatalogs, registerCatalog, registerCatalogLoaders, t } from '../core/i18n.js';
 import { isolate } from '../core/format.js';
 import { playerPhase } from '../core/playing.js';
 import words from '../i18n/en/speaker.json';
 
 registerCatalog('en', words);
+registerCatalogLoaders(import.meta.glob(['../i18n/*/speaker.json', '!../i18n/en/**'], { import: 'default' }));
+
+/** The words of the language this screen speaks, fetched once (English is here already). */
+export function speakerWords() {
+  return loadCatalogs().catch(() => {});
+}
+
+/** Why the music playing in `room` cannot move: its app does not share. */
+export function hintText(room, attributes) {
+  const app = attributes?.app_name;
+  const key = attributes?.app_id === 'tv' ? 'tv' : app ? 'app' : 'other';
+  return t(`rooms.hint.${key}`, { room: isolate(room), app: isolate(app) });
+}
 
 /** The group as one line: "Playing together in 3 rooms". */
 export const groupText = (count) => t('rooms.group', { count });

@@ -336,49 +336,14 @@ def test_a_wifi_password_has_8_to_63_characters(tmp_path: Path, secret: str, ok:
     assert (_lib("hf_wifi_pass_ok", tmp_path, secret=secret).returncode == 0) is ok
 
 
-def test_a_hidden_network_is_joined_as_wpa2_or_wpa3(tmp_path: Path) -> None:
-    """No scan lists a hidden network, so its kind is not known before it
-    answers: the join offers both, and never more than the password allows."""
-    both = _lib("hf_wpa_conf /run/c 'Test Hidden' any", tmp_path).stdout
-    assert "  key_mgmt=WPA-PSK SAE\n" in both and "  ieee80211w=1\n" in both and "scan_ssid=1" in both
-    assert f'  psk="{SECRET}"\n' in both and f'  sae_password="{SECRET}"\n' in both
-    # The 64 hex digits of a key only fit WPA2.
-    raw = "0f" * 32
-    key = _lib("hf_wpa_conf /run/c 'Test Hidden' any", tmp_path, secret=raw).stdout
-    assert "  key_mgmt=WPA-PSK\n" in key and f"  psk={raw}\n" in key and "SAE" not in key and "sae_password" not in key
-    # The kinds a scan does name are joined as before.
-    assert "key_mgmt=WPA-PSK\n" in _lib("hf_wpa_conf /run/c Net psk", tmp_path).stdout
-    assert "key_mgmt=SAE\n" in _lib("hf_wpa_conf /run/c Net sae", tmp_path).stdout
-
-
-@pytest.mark.parametrize(("bssid", "key_mgmt", "kind"), [
-    ("02:00:00:00:00:00", "WPA2-PSK", "psk"),      # WPA2
-    ("02:00:00:00:00:06", "SAE", "sae"),           # WPA3 only
-    ("02:00:00:00:00:07", "SAE", "psk"),           # WPA2 and WPA3: kept as the listed ones are
-    ("02:00:00:00:00:07".upper(), "SAE", "psk"),
-    ("02:00:00:00:00:99", "SAE", "sae"),           # not in the results: what the join ended on
-    ("02:00:00:00:00:99", "FT-SAE", "sae"),
-    ("02:00:00:00:00:99", "WPA2-PSK", "psk"),
-    ("", "", "psk"),
-])
-def test_a_joined_hidden_network_is_kept_as_its_access_point_is(tmp_path: Path, bssid: str, key_mgmt: str,
-                                                                kind: str) -> None:
-    (tmp_path / "scan").write_text(SCAN)
-    done = _lib(f"hf_wifi_kind '{bssid}' '{key_mgmt}' < scan", tmp_path)
-    assert done.returncode == 0, done.stderr
-    assert done.stdout == kind + "\n"
-
-
-def test_the_network_step_resolves_a_hidden_networks_kind_before_it_is_kept() -> None:
+def test_a_hidden_network_is_joined_as_wpa2() -> None:
+    """The installer's own wpa_supplicant (Debian's wpasupplicant-udeb 2.10) is
+    built without WPA3: it refuses a network block that names SAE ("invalid
+    key_mgmt 'SAE'"), and then joins nothing. A typed (hidden) name is
+    therefore joined as WPA2 and nothing else (#233: tried, failed in the VM)."""
     net = (FILES / "hf-net.sh").read_text()
-    # A typed (hidden) name is joined as either kind, and the kind is settled
-    # by the join, before hf-finish.sh reads it.
     code = "\n".join(line for line in net.splitlines() if not line.lstrip().startswith("#"))
-    assert code.count("sec=any; hidden=1") == 1 and code.count('[ "$hidden" = 1 ] && sec=any') == 1
-    assert "sec=psk; hidden=1" not in code and "hf_wifi_kind" in code
-    assert net.index("hf_wifi_kind") < net.index('db_set homeframe/wifi_sec "$sec"')
-    finish = (FILES / "hf-finish.sh").read_text()
-    assert 'hf_nm_wifi "$nm/homeframe-wifi.nmconnection" "$essid" "$sec"' in finish
+    assert code.count("sec=psk; hidden=1") == 1 and "sec=any" not in code and "sec=sae" not in code
 
 
 def test_a_wpa3_only_network_keeps_its_kind(tmp_path: Path) -> None:

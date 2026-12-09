@@ -278,7 +278,8 @@ a hand-written request is refused the same way a tap is. The checks sit at:
 - the TV's own Home Assistant proxy, including the calls that wait for an answer;
 - the screens' other HTTP routes: TV and music (music mode, Play on the TV, the
   TV's remote), asking Seerr for a title from the media tile
-  (`/api/media/request`), deleting things, screen settings and cameras;
+  (`/api/media/request`), deleting things, screen settings and cameras
+  (the cameras' stream socket, `/api/frigate/mse`, included);
 - music mode's routes on the TVs' own listener, by the TV's device token, and
   each music route's own check of what a "queue only" caller adds
   (`backend/homeframe/api/music_mode.py`, `api/music.py`, `music/guest.py`).

@@ -362,14 +362,14 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
       if (group && together >= 2) setText(groupLine, group.groupText(together));
       // Everywhere and Pause all need music that can move; an empty row is no row.
       actions.hidden = !source || !movable;
-      setText(hint, source && !movable ? `${isolate(roomName(st, source))} is playing ${a.app_id === 'tv' ? 'the TV' : isolate(a.app_name) || 'another app'} — it can't be shared to other rooms.` : '');
+      setText(hint, group && source && !movable ? group.hintText(roomName(st, source), a) : '');
     },
   };
   // A session starting, ending or changing rooms repaints the sheet at once,
   // not at the next state batch.
   if (controller) stopMode = onMusicMode(() => api.paint(latest));
-  // The group words arrive after the first paint; paint again with them.
-  import('./window-media-group.js').then((m) => { group = m; api.paint(latest); }, () => {});
+  // The group words (in this screen's language) arrive after the first paint; paint again with them.
+  import('./window-media-group.js').then(async (m) => { await m.speakerWords(); group = m; api.paint(latest); }).catch(() => {});
   return api;
 }
 

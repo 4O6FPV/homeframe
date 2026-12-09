@@ -330,6 +330,33 @@ def test_somebody_taking_the_door_clears_the_message_to_those_out(monkeypatch) -
     assert cleared == ["m-person.sam"]
 
 
+def test_a_press_while_it_still_rings_tells_the_phones_once(monkeypatch) -> None:
+    """Past the cooldown the door may still be ringing (a ring lasts a minute):
+    the same call. Whoever is out was sent a second message, and the first was
+    never cleared when somebody took the door."""
+    from homeframe.messages import service as service_mod
+
+    sent: list[str] = []
+    cleared: list[str] = []
+
+    class Service:
+        def send(self, **kwargs):
+            sent.append(kwargs["person"])
+            return SimpleNamespace(id=f"m{len(sent)}")
+
+        def cancel(self, message_id):
+            cleared.append(message_id)
+
+    monkeypatch.setattr(service_mod, "messages_of", lambda _ctx: Service())
+    people = [PersonView("person.sam", "Sam", False, True)]
+    moment, ctx = moment_with(monkeypatch, gathered=([], people))
+    moment.ring(BELL)
+    moment.ring(BELL)
+    assert len(ctx.calls.doors) == 2 and sent == ["person.sam"]
+    ctx.calls.doors[0]["on_end"](SimpleNamespace(reason="answered"))
+    assert cleared == ["m1"]
+
+
 def test_a_test_ring_is_marked_and_tells_no_phone_and_no_tv_unless_asked(monkeypatch) -> None:
     people = [PersonView("person.sam", "Sam", False, True)]
     moment, ctx = moment_with(monkeypatch, gathered=([TvView("living", "living_room")], people))

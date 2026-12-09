@@ -4,7 +4,7 @@
  * gives each language its direction, and the plugin serves exactly that to
  * src/core/i18n.js.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -110,6 +110,24 @@ describe('the languages core/i18n.js lists', () => {
 
   it('list US English first, whole', () => {
     expect(LANGUAGES[0]).toMatchObject({ tag: 'en-US', dir: 'ltr', screens: 1, admin: 1 });
+  });
+});
+
+describe('the screens\' words that load on demand', () => {
+  it('each have a loader for the other languages, so a counted translation is shown', () => {
+    const SRC = join(I18N, '..');
+    const sources = [];
+    const walk = (dir) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) { if (entry.name !== 'i18n') walk(join(dir, entry.name)); } else if (entry.name.endsWith('.js') && !entry.name.endsWith('.test.js')) sources.push(readFileSync(join(dir, entry.name), 'utf8'));
+      }
+    };
+    walk(SRC);
+    const code = sources.join('\n');
+    const names = readdirSync(join(I18N, 'en')).filter((name) => name.endsWith('.json') && name !== 'demo.json').map((name) => name.slice(0, -5));
+    expect(names).toContain('speaker');
+    const unloaded = names.filter((name) => !new RegExp(`import\\.meta\\.glob\\(\\['(\\.\\./)+i18n/\\*/${name}\\.json'`).test(code));
+    expect(unloaded).toEqual([]);
   });
 });
 

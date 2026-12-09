@@ -107,8 +107,9 @@ step's full log is in `logs/<sha>/`, with the run's report (`report.txt`,
 green for the sha, because the tests didn't run on that commit's tree.
 
 **In parallel.** The backend and agent suites run under pytest-xdist
-(`-n <workers> --dist worksteal`), and vitest forks that many workers. The
-worker count is the number of cores the run may use: `CI_CPUS` when it is
+(`-n <workers> --dist worksteal`), and vitest forks that many workers (each
+runs one test file after another, every file in a vm context of its own; see
+"The frontend suite" under Speed). The worker count is the number of cores the run may use: `CI_CPUS` when it is
 capped (3 on the house server), every core on a runner. `CI_WORKERS` overrides
 it, and `CI_WORKERS=1` runs pytest in one process, as it did before. A test
 must be safe beside itself in another process: ports from the OS (`bind(0)`),
@@ -524,6 +525,89 @@ slowest 20. What it was, all in `backend/tests/conftest.py` unless named:
 
 Each test still builds its own app, context and stores in its own `tmp_path`.
 A slow test now shows in the last lines of the log: look there first.
+
+### The frontend suite: a context per file, not a process (measured 2026-12-09)
+
+The suite (352 test files, 5804 tests, jsdom) runs twice in a run (`vitest`,
+`vitest-clock`). Until 2026-12-09 every file had a forked process and a jsdom
+of its own. Where that time went, from the gate of `daa2ca8c` (11 workers,
+66.9 s and 69.2 s) and a `--fast` run on a shared lane (4 workers, 127 s):
+environment 42 to 44% (loading jsdom in each new process, ~0.7 s a file),
+tests 31 to 34%, import 12%, setup 8 to 9%, transform 3 to 4%, starting the
+worker 1%. vitest's own note under the summary: "351 workers spawned, ~723 ms
+startup each".
+
+Now `frontend/vitest.config.js` has two projects:
+
+- **`vm`** (343 files): `pool: 'vmForks'`. The workers are still forked
+  processes, but each is reused, and every test file gets a new vm context: its
+  own global object (the jsdom window itself), its own document, its own copy
+  of every module (the sources, `node_modules`, vitest's `vi` and `expect`),
+  its own timers. No test can see another file's globals, DOM, mocks, fake
+  timers or module state. What the files of one worker share is the process:
+  Node's built-in modules, `process` (its environment, its time zone), and the
+  loaded jsdom package. A worker is replaced when its heap passes
+  `vmMemoryLimit` (256 MB): a context is not given back whole when its file
+  ends, and without a limit each worker may take total memory / workers.
+- **`own-process`** (9 files, the `OWN_PROCESS` list): `pool: 'forks'`, a
+  process per file as before. Five replace `window.location` (possible on
+  Node's global with jsdom's properties copied on, not on a real jsdom window,
+  as in a browser), `window-keep` counts microtask turns across a lazy import,
+  `retention` measures the heap, and two assign `process.env.TZ`. A file that
+  fails in `vm` for such a reason is added to the list with its reason, never
+  skipped. `tools/vitest-projects.test.js` holds the list to files that exist.
+
+`ci.sh` no longer passes `--pool`: the config owns it. `vitest related`
+(`--fast`) and a retry's file list go to whichever project holds each file;
+a failure is written `FAIL  |vm| src/x.test.js > ...` (`ci_flaky.py` reads it).
+
+Measured on the runner, a shared lane with 4 workers, other runs in the other
+lanes (load 10 to 12 on 11 cores), each row one run of `scripts/ci.sh --fast`
+and vitest's own "Duration":
+
+| Run | `vitest` | `vitest-clock` |
+|---|---|---|
+| before: a process per file | 127.0 s | (below) |
+| the same, with Node's compile cache (`NODE_COMPILE_CACHE`) | | 137.6 s: no gain (startup 693 ms a file against 723 ms), not kept |
+| before again, as the control of the next row | | 154.8 s |
+| every file in `vmForks` | 82.2 s (6 files red: the reasons above) | |
+| two projects, files shuffled (seed 11), limit 384 MB / 256 MB | 61.6 s | 49.5 s |
+| two projects as committed (256 MB), files shuffled (seed 23), load 12 | 73.9 s | 69.0 s |
+
+So about half: 127 to 155 s a step before, 50 to 74 s after, at 4 workers.
+The share of "environment" went from 38 to 44% to 9 to 10%, and the tests'
+own time did not grow (157 to 241 s summed over workers before, 125 to
+177 s after). Not measured: the priority lane's 11 workers (67 s before).
+
+Order: the files of `vm` share no JavaScript state by construction, and the
+whole suite ran green with the files in a random order
+(`CI_VITEST_ARGS="--sequence.shuffle.files --sequence.seed=N"`, both steps).
+
+What was looked at and left:
+
+- **`isolate: false`** (vitest's own hint, "at least ~63 s faster"): the files
+  of a worker then share one window, one document and one module graph. 110
+  test files use `vi.mock`, and a module another file already loaded keeps the
+  real dependency it was bound to; 92 use fake timers, 110 write to
+  `document.body`, 20 assign globals. Every one would lean on cleanup that
+  nothing enforces, and a leak shows as a failure in some other file, in some
+  orders. `vmForks` takes most of the same time back and shares none of that.
+- **`pool: 'threads'`**: a thread per file still loads jsdom per file (starting
+  the worker was 1% of the run), `--expose-gc` cannot be given to a thread, and
+  `process.env.TZ` is one per process, which two test files assign.
+- **happy-dom**: another DOM, not a faster jsdom. The tests assert against
+  jsdom's behavior (what it implements, what it leaves out, how it parses the
+  runtime's CSS), so each would mean something else. Not installed, not tried.
+- **A `node` project for DOM-free tests**: by the import graph, 21 of 351 files
+  reach nothing of the DOM (860 ms of tests). Worth 2 to 4 s before, and next
+  to nothing now that a context costs little.
+- **`vitest-clock` on the files that depend on the clock only**: by the import
+  graph, 64 of 351 files reach no `Date`, `Intl` or locale formatting, and they
+  are 2% of the tests' time. The other 287 can lean on the default hour, which
+  is what the step is for; it stays the whole selection.
+- **`deps.optimizer`**: import is 15% of what is left and transform 4% (the
+  transformed modules are already cached on disk between runs,
+  `node_modules/.vitest-cache`). Not tried.
 
 ### Where the time went (measured 2026-12-05)
 

@@ -22,7 +22,7 @@ How much of English each language has, per surface, is counted in one place: `fr
 
 | Surface | Counted from | Against |
 | --- | --- | --- |
-| Screens | `i18n/<tag>/screens.json` and the files beside it that load on demand (`calendar`, `nowplaying`, `doorbell`, `meals`, `wallwatch`; not `demo`) | the same files in `i18n/en/` |
+| Screens | `i18n/<tag>/screens.json` and the files beside it that load on demand (`calendar`, `nowplaying`, `doorbell`, `meals`, `wallwatch`, `intercom`, `speaker`, `talk`; not `demo`) | the same files in `i18n/en/` |
 | Admin | `i18n/<tag>/admin.json` | `i18n/en/admin/*.json` |
 | TV app, tablet app | `values-<lang>/strings.xml` (`values-pt-rBR` for `pt-BR`; a region falls back to its language), `string`, `plurals` and `string-array` names that are not `translatable="false"` | `values/strings.xml` |
 | E-ink | the language's entry in `WORDS` | the `en` entry |
@@ -34,6 +34,8 @@ US English and British English hold every word (British is made from US English)
 - **CI:** `scripts/ci.sh` runs the check (step `translation-coverage`, no browser) whenever a catalog, an app's `strings.xml`, `eink/words.py`, `core/languages.py` or the tool itself changes (`scripts/ci_select.py`, `is_i18n_trigger`).
 - **Admin:** Design → Look → Language and units shows each language's share per surface, from a module the admin fetches when the card opens (`virtual:homeframe/coverage`), so the admin's bundle does not carry it. The deploy's Docker build copies the apps' resources and the e-ink words in for it.
 - The screens' share in the pickers (`partial`) now counts the on-demand files too, so a language that lacks the doorbell's words reads as partly translated.
+- Each on-demand file needs a loader beside the code that says its words (`registerCatalogLoaders(import.meta.glob(['../i18n/*/<name>.json', '!../i18n/en/**'], ...))`): without one a translation is counted and never shown. A test in `frontend/tools/i18n-languages.test.js` holds every file in `i18n/en/` to this.
+- The shares are of the words in the catalogs. Words still hard-coded in the code are not in them: `tools/i18n-scan.js` counts those apart (below).
 
 ## US English, and British English
 

@@ -57,8 +57,10 @@ input {
   border: 1px solid var(--line); border-radius: 10px;
 }
 input:hover { border-color: rgba(128,128,128,.45); }
+/* The rings are box shadows; the transparent outline is what a forced-colors
+   mode (Windows High Contrast) paints in their place. */
 input:focus {
-  outline: none; border-color: var(--accent);
+  outline: 2px solid transparent; border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent); background: var(--card);
 }
 button {
@@ -70,7 +72,8 @@ button {
 button:hover { filter: brightness(.96); }
 button:active { transform: scale(.98); }
 button:focus-visible {
-  outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
+  outline: 2px solid transparent; outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
 }
 button[disabled] {
   background: var(--field); border-color: var(--line); color: var(--dim);
@@ -92,10 +95,15 @@ button[disabled] {
 }
 .sso-link:hover { border-color: rgba(128,128,128,.45); }
 .sso-link:focus-visible {
-  outline: none; box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
+  outline: 2px solid transparent; outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent);
 }
 .hint { margin: 16px 0 0; font-size: 13px; color: var(--dim); line-height: 1.6; }
 form .hint + button { margin-top: 14px; }
 code { font-family: var(--mono); font-size: 12px; color: var(--dim);
        background: var(--field); padding: 1px 5px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+/* More contrast, when the device asks: full-strength secondary text, solid rules. */
+@media (prefers-contrast: more) {
+  :root { --dim: var(--ink); --line: var(--ink); --accent-text: var(--ink); }
+}

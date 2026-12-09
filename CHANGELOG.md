@@ -10,8 +10,19 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.1]
+
+A mini PC as a full wall screen: its microphone, speaker and camera are
+checked from the admin, it is a Home Assistant voice satellite, its camera can
+be a house camera, and it plays YouTube and Plex. A Raspberry Pi whose
+touchscreen sends touches by itself no longer stops its screen from starting.
+AI assistants sign in by themselves, official US weather alerts, intercom and
+doorbell follow-ups, and more of the product in Arabic.
+
+- **Arabic and accessibility follow-ups:** Screens in Arabic now have the doorbell, meal plan, camera talk and speaker group words (machine-written, waiting for a native speaker's review); the speaker sheet's group words and its "can't be shared" line were never shown in another language and now are. On the sign-in, enroll and pairing pages a screen reader hears errors, keyboard focus stays visible in Windows High Contrast, and the pages follow the device's more-contrast setting.
+- **Cameras and the doorbell, tightened (#135, #212):** a Guest screen could still open a camera's stream through its fallback socket, and no longer can. A screen can place an intercom call while the doorbell rings on it. A real ring takes a test ring down first, a second door that finds the screens busy is kept as a missed doorbell with its picture, and someone who is out gets one phone message per ring, cleared when the door is taken. The doorbell and Talk are in Arabic.
 - **Morning, first motion (#155):** a bedroom's first motion now also reads the sensors you gave the room under Rooms & people → Rooms, not only the ones in its Home Assistant area, and a presence sensor that has seen the sleeper all night no longer counts as getting up at 5 AM.
-- **Mini PC setup, when no disk can be used:** the setup stick's "No disk to install on" screen now lists each disk the PC shows and why it is not used (a USB disk, the stick itself, part of a RAID or LVM set, smaller than 8 GB), or says the PC shows no disk at all and where to look in its settings. The text installer joins a hidden Wi-Fi network that takes WPA3 only. A mini PC's page no longer calls it a Pi when its display program fell back or its screen cannot be turned.
+- **Mini PC setup, when no disk can be used:** the setup stick's "No disk to install on" screen now lists each disk the PC shows and why it is not used (a USB disk, the stick itself, part of a RAID or LVM set, smaller than 8 GB), or says the PC shows no disk at all and where to look in its settings. A mini PC's page no longer calls it a Pi when its display program fell back or its screen cannot be turned.
 - **Official weather alerts (#62):** with the US National Weather Service chosen for the forecast, its watches, warnings and advisories for your town show on the weather tile and the window's weather line, with the full text in the weather sheet. Severe and Extreme alerts can also raise the attention card (off until you turn it on under Calendars & weather).
 - **AI assistants sign in by themselves (#71):** an assistant that speaks MCP no longer needs a pasted key. Give it Homeframe's address (Settings → API and assistants), and it opens Homeframe in your browser: sign in as an admin, check who is asking, tick what it may do, and connect. Connected assistants are listed there with Disconnect, and what they change is in Activity under their name. Keys still work for assistants that cannot sign in this way. An assistant on the web needs your Homeframe's public https name; nothing here is reachable until AI assistants is turned on in Features.
 - **A faulty touchscreen no longer keeps a screen from starting:** some touch panels send a stream of touches nobody made, and that could stop a Raspberry Pi or mini PC screen as it started, over and over, so it flashed a login prompt instead of its board. Homeframe now listens to the touchscreen for a second before each start and leaves a faulty one out, so the screen comes up as a display; a mouse and a keyboard still work. It does the same when the screen stopped three times in a row for any reason. The screen's Device page and Device health say touch is off and why, with what to try (reseat the ribbon cable, try the other Raspberry Pi OS release). Touch is checked again at every start. **Ignore touch** now also switches touch off on the screen's computer itself, not only in the page. Screen agent 0.7.8. (#189)
@@ -364,6 +375,14 @@ would notice adds a line here; the release moves them under a new version.
 - **Arrange mode warns when a wall row is full (#181):** a wall's row holds six tiles. When a duplicated tile pushes the last one off it, Arrange mode now says which tiles are not shown there, instead of dropping them silently.
 - **The admin crawl opens Arrange mode (#182):** the crawl now walks into a board's Arrange mode at laptop and phone widths, so layout problems there are caught.
 - **Board editor status messages wrap (#183):** a long status message in the board editor now wraps to a second line at laptop width, so the whole message can be read.
+
+### Security
+
+- A Guest screen, or one whose access had ended, could still open a camera's
+  live picture through the stream's fallback socket, which skipped the cameras
+  permission. It is checked there now, and a refusal is written to the audit
+  trail.
+- RTSP over TLS from a wall screen's camera names TLS 1.2 as its floor.
 
 ## [0.3.0]
 

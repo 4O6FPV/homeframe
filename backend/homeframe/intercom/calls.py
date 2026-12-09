@@ -465,15 +465,10 @@ class Intercom:
         return out
 
     def _room_asleep(self, room_id: str | None) -> bool:
-        if not room_id:
-            return False
-        try:
-            from homeframe.sleep.service import sleep_of
+        """A room's quiet hours, read where the messages read theirs (#212)."""
+        from homeframe.messages.world import room_asleep
 
-            view = sleep_of(self._ctx).room_view(room_id)
-            return (view.get("sleep") or {}).get("state") == "asleep"
-        except Exception:  # noqa: BLE001 - no sleep model says nothing
-            return False
+        return room_asleep(self._ctx, room_id)
 
     def _reach_person(self, entity_id: str, besides: str | None) -> Reach | None:
         """A person, wherever they are. In order:
@@ -662,7 +657,11 @@ class Intercom:
             raise IntercomError(403, "This profile doesn't place calls", "not_permitted")
         if target == EVERYONE and not rights["everyone"]:
             raise IntercomError(403, "This profile doesn't call everyone", "not_permitted")
-        if self._active_for(caller.key) is not None:
+        # A doorbell ringing here does not hold the screen (#212): placing a
+        # call is Dismiss on this one, once the call is known to go through.
+        engaged = self._active_for(caller.key)
+        door = engaged if engaged is not None and self._door_rings_on(engaged, caller.key) else None
+        if engaged is not None and door is None:
             raise IntercomError(409, "You're already on a call", "caller_busy")
         reach = self.reach(target, caller)
         now = self._clock()
@@ -725,6 +724,8 @@ class Intercom:
                 id=call_id, caller=caller, callee=callee, mode="walkie", state="recording",
                 urgent=urgent, created=now, started_ms=started_ms, target=target, shown=callee,
             )
+        if door is not None:
+            self._step_away(door, caller.key)
         self._calls[call.id] = call
         log.info(
             "intercom_call_placed",
@@ -799,6 +800,22 @@ class Intercom:
             return self.view(call, end.key)
         self._end(call, "declined")
         return self.view(call, end.key)
+
+    @staticmethod
+    def _door_rings_on(call: Call, end_key: str) -> bool:
+        return call.mode == "doorbell" and call.state == "ringing" and end_key in call.ringing
+
+    def _step_away(self, call: Call, end_key: str) -> None:
+        """This one end stops ringing (not its room, as Dismiss does): the
+        ring goes on everywhere else, and is over when this was the last."""
+        if len(call.ringing) <= 1:
+            self._end(call, "declined")
+            return
+        gone = call.ringing.pop(end_key)
+        call.left[end_key] = (gone, "declined")
+        if call.callee.key not in call.ringing:
+            call.callee = next(iter(call.ringing.values()))
+        self._push(call, also=[gone])
 
     def hangup(self, call_id: str, end: End) -> dict[str, Any]:
         call = self._get(call_id, end.key)
@@ -887,8 +904,9 @@ class Intercom:
     ) -> Call | None:
         """The doorbell rang: ring every end that may answer, at once. The
         rules are a call's own: an end whose access has ended is not rung, a
-        busy one (in a call, an alarm ringing) is skipped, a quiet one is not
-        rung or lit and keeps a missed call. None when nothing rang. A door
+        busy one (in a call, an alarm ringing, another door ringing there) and
+        a quiet one are not rung or lit and keep a missed call. A test ring
+        still up is taken back first. None when nothing rang. A door
         already ringing keeps its one call, and chimes again (`rechime`).
 
         `test` (the admin's "Try it"): the same ring and the same rules, but
@@ -905,19 +923,31 @@ class Intercom:
                 ringing.silent = silent
             self.rechime(ringing.id)
             return ringing
+        if not test:
+            # A real visitor is not kept waiting by the admin's "Try it" (#212).
+            for trial in [c for c in self._calls.values()
+                          if c.active and c.mode == "doorbell" and c.test]:
+                self._end(trial, "cancelled")
         ends = self._door_ends()
         if only:
             ends = [e for e in ends if e.key == f"panel:{only}"]
-        free = [e for e in self._answers(ends, None) if not self._busy(e.key)]
+        able = self._answers(ends, None)
+        free = [e for e in able if not self._busy(e.key)]
         call_id = secrets.token_hex(8)
         started_ms = int(self._wall() * 1000)
         anyway = anyway and test
         rung = free if anyway else [e for e in free if not self._door_quiet(e)]
         if skipped is not None:
             skipped.extend(self._door_skips(only, {e.key for e in rung}))
-        for end in free:
-            if end not in rung and not test:
-                self._miss(end, door, "quiet", call_id, started_ms, False)
+        if not test:
+            # Not rung: in quiet hours, or busy (in a call, another door
+            # ringing there, #212). Each keeps a missed doorbell, with the
+            # door's camera where its profile may see one.
+            for end in able:
+                if end not in rung:
+                    self._miss(end, door, "quiet" if end in free else "busy", call_id,
+                               started_ms, False,
+                               camera=camera if self._sees_cameras(end) else "")
         if not rung:
             log.info("intercom_door_rang_nowhere", door=door.key, quiet=len(free))
             return None
@@ -1010,8 +1040,9 @@ class Intercom:
     def _miss(self, end: End, caller: End, why: str, call_id: str, at_ms: int,
               urgent: bool, camera: str = "") -> dict[str, Any] | None:
         """A call this end did not get: nobody answered (`no_answer`), the
-        caller gave up (`withdrawn`), or it was not rung in quiet hours
-        (`quiet`). Kept for a day, in the store."""
+        caller gave up (`withdrawn`), it was not rung in quiet hours
+        (`quiet`), or (a doorbell) it was in a call (`busy`). Kept for a day,
+        in the store."""
         if end.kind == "puck":
             return None
         back = caller.key

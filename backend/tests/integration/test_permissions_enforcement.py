@@ -440,6 +440,29 @@ def test_a_guest_screen_cannot_use_music_or_cameras(house) -> None:
 
 
 @pytest.mark.adversarial
+def test_a_guest_screen_cannot_open_a_cameras_stream_socket(house) -> None:
+    """The cameras' rule is read from HTTP requests (permissions/http.py); the
+    MSE stream is a socket, and went around it: a Guest screen refused the
+    camera list could still open the picture (#135)."""
+    from starlette.websockets import WebSocketDisconnect
+
+    admin, token = house
+
+    def refused() -> str:
+        with without_session(admin) as anon, pytest.raises(WebSocketDisconnect) as closed:
+            with anon.websocket_connect(f"/api/frigate/mse?stream=front_door&token={token}"):
+                pass
+        return closed.value.reason
+
+    # No profile: as far as Frigate, which this house does not have.
+    assert refused() in ("Unknown stream", "Frigate unavailable")
+    assign(admin, screens={"panel:kitchen": {"profile": "guest"}})
+    assert refused() == "Not permitted"
+    trail = [e for e in ctx_of(admin).audit.tail(200) if e["action"] == "permissions.refused"]
+    assert trail[0]["actor"] == "panel:kitchen" and trail[0]["detail"]["what"] == "cameras"
+
+
+@pytest.mark.adversarial
 def test_a_kid_screen_cannot_request_from_the_media_tile(house, ha) -> None:
     """#103: the Kid profile allows TV and music (`media`), but asking Seerr for
     a title is an adult's, as on the TVs: refused, and written down."""

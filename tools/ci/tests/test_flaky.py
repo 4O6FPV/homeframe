@@ -57,6 +57,13 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(ci_flaky.retry("vitest-clock", VITEST),
                          ["src/component-names.test.js", "src/pages/window-event.test.js"])
 
+    def test_a_vitest_failure_named_with_its_project_is_the_file(self) -> None:
+        # frontend/vitest.config.js has two projects, so vitest writes which one.
+        log = (" FAIL  |vm| src/a.test.js > a > b\n"
+               " \x1b[31mFAIL\x1b[39m  |own-process| runtime/main.test.js > boots\n"
+               " FAIL  |vm| src/a.test.js > a > c\n")
+        self.assertEqual(ci_flaky.retry("vitest", log), ["src/a.test.js", "runtime/main.test.js"])
+
     def test_the_crawl_retries_the_boards_that_failed(self) -> None:
         self.assertEqual(ci_flaky.retry("uiqa-crawl", CRAWL), ["pocket", "phone"])
 

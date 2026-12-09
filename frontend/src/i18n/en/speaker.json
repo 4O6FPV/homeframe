@@ -6,5 +6,8 @@
   "rooms.cant.tv": "TV sound, which can't be shared",
   "rooms.cant.app": "Playing {app}, which can't be shared",
   "rooms.cant.gone": "Not available right now",
-  "rooms.cant.source": "The TV's sound can't be shared"
+  "rooms.cant.source": "The TV's sound can't be shared",
+  "rooms.hint.tv": "{room} is playing the TV, which can't be shared to other rooms.",
+  "rooms.hint.app": "{room} is playing {app}, which can't be shared to other rooms.",
+  "rooms.hint.other": "{room} is playing another app, which can't be shared to other rooms."
 }

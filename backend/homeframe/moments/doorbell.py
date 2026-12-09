@@ -638,6 +638,10 @@ class DoorbellMoment:
             log.exception("doorbell_call_failed", entity=bell.entity_id)
             call = None
         rung = list(call.ringing.values()) if call is not None else []
+        # Pressed again while this door still rings (past the cooldown): the
+        # same ring, chimed again. Whoever is out has its message already; a
+        # second list here would also leave the first never cleared (#135).
+        again = call is not None and self.calls.get(bell.entity_id) == call.id
         if call is not None and bell.camera and settings.doorbell_warm:
             self._warm_camera(bell.camera)
         if call is not None:
@@ -649,7 +653,8 @@ class DoorbellMoment:
             tv_views = []
         ringing = {person for person in (intercom.person_of(end) for end in rung) if person}
         decided = plan(tv_views, people, camera=bell.camera,
-                       phones=settings.doorbell_phones and not test, ringing=ringing)
+                       phones=settings.doorbell_phones and not test and not again,
+                       ringing=ringing)
         self.rings.append((bell, decided))
         house = getattr(self._ctx, "house", None)
         if house is not None:

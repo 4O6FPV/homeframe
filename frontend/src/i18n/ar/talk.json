@@ -1,0 +1,8 @@
+{
+  "camera.talk.start": "تحدّث",
+  "camera.talk.stop": "إيقاف التحدث",
+  "camera.talk.starting": "جارٍ البدء…",
+  "camera.talk.on": "يمكنهم سماعك",
+  "camera.talk.denied": "اسمح باستخدام الميكروفون للتحدث عبر هذه الكاميرا",
+  "camera.talk.failed": "تعذّر التحدث عبر هذه الكاميرا"
+}

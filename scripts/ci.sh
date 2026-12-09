@@ -1209,9 +1209,12 @@ fe_deps() {
 }
 vitest_run() {
   local s=0 log="$LOGDIR/${VITEST_LOG:-vitest}.out"
-  # vitest's default is one fork per visible core less one: every core of the host.
+  # vitest's default is one worker per visible core less one: every core of the host.
   # (Vitest 4 replaced --poolOptions.forks.maxForks/minForks with --maxWorkers.)
-  local par=(--pool=forks --maxWorkers="$WORKERS")
+  # No --pool here: frontend/vitest.config.js gives each of its two projects its
+  # own (vmForks, and forks for the files that need a process each), and a pool
+  # on the command line would put every file in one (docs/CI.md, "In parallel").
+  local par=(--maxWorkers="$WORKERS")
   if [ -n "${VITEST_FILES:-}" ]; then
     # shellcheck disable=SC2086  # a retry's test files, one word each
     node_in npx vitest run "${par[@]}" ${CI_VITEST_ARGS:-} $VITEST_FILES >"$log" 2>&1 || s=$?
