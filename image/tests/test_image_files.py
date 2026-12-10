@@ -252,6 +252,7 @@ def test_checks_cover_the_first_start_on_a_touch_panel() -> None:
         "wifi.powersave = 2",
         "/usr/bin/nmcli",
         "HADASH_PANEL_URL=data:text/html,",
+        "HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html",
         "HADASH_PANEL_URL=about:blank",
     ]:
         assert needle in text, needle

@@ -69,7 +69,13 @@ else
 	[ -x "$R/usr/bin/nmcli" ] || bad "nmcli missing (the screen's own Wi-Fi setup needs it)"
 	# The browser starts on the dark "Starting Homeframe" page, and the file is
 	# still the agent user's (it keeps the flags line).
-	grep -q '^HADASH_PANEL_URL=data:text/html,' "$R/etc/hadash-kiosk.env" || bad "the kiosk does not start on the starting page"
+	# Either the installer's own page (install.sh --pair, kiosk/starting.html)
+	# or the one-line page the splash stage writes over about:blank.
+	if grep -qx 'HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html' "$R/etc/hadash-kiosk.env"; then
+		[ -s "$R/usr/lib/hadash-kiosk/starting.html" ] || bad "the kiosk's starting page is missing"
+	else
+		grep -q '^HADASH_PANEL_URL=data:text/html,' "$R/etc/hadash-kiosk.env" || bad "the kiosk does not start on the starting page"
+	fi
 	grep -qx 'HADASH_PANEL_URL=about:blank' "$R/etc/hadash-kiosk.env" && bad "the kiosk starts on a white page (about:blank)"
 	[ "$(stat -c %u "$R/etc/hadash-kiosk.env")" != 0 ] || bad "the kiosk's environment file is root's (the agent could not keep its flags)"
 	[ "$(wc -l < "$R/etc/hadash-kiosk.env")" -ge 2 ] || bad "the kiosk's environment file lost its flags line"
