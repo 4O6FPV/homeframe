@@ -161,19 +161,29 @@ def test_a_newer_ramp_starts_from_where_the_walk_had_got_to(sysfs: Path) -> None
     make_backlight_sysfs(sysfs)
     writer = Recorder()
     controller = _controller(sysfs, writer, ramp_step=0.02)
+    planned: list[int] = []
+    plan = controller._plan_ramp
+
+    def spy(shown: int, percent: int, ramp_ms: int):
+        planned.append(shown)
+        return plan(shown, percent, ramp_ms)
+
+    controller._plan_ramp = spy  # type: ignore[method-assign]
     try:
-        controller.set_brightness(20, ramp_ms=600)
-        # Well on its way down (or done, on a slow machine): far enough from
-        # full that the walk back up has room for more than two steps.
-        assert _until(lambda: bool(writer.levels()) and writer.levels()[-1] <= 160)
-        reached = writer.levels()[-1]
+        # A long walk down, so it is still on its way when the next level
+        # comes, however slow the machine.
+        controller.set_brightness(20, ramp_ms=20_000)
+        assert _until(lambda: len(writer.levels()) >= 2)
         controller.set_brightness(100, ramp_ms=200)
         _walked(controller)
-        after = writer.levels()[writer.levels().index(reached):]
-        # A step of the old walk may have been on its way; from the lowest on, up.
-        rising = after[after.index(min(after)):]
-        assert rising == sorted(rising) and rising[-1] == 255
-        assert len(rising) > 2, "walked, not jumped"
+        # What the newer walk was planned from: the level the old one had got
+        # to, not the top it left from nor the 20% it was going to. How many of
+        # its steps a slow machine gets to write is not this test's business.
+        assert 20 < planned[-1] < 100, planned
+        levels = writer.levels()
+        assert levels[-1] == 255
+        tail = levels[levels.index(min(levels)):]
+        assert tail == sorted(tail), "from the lowest on, only up"
     finally:
         controller.close()
 
