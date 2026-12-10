@@ -1,0 +1,12 @@
+# 09:40 UTC: the middle of the night on the US west coast, after the house
+# server's own nightly jobs and before the runner's prune (11:17 UTC).
+[Unit]
+Description=Homeframe Pi lab, nightly
+
+[Timer]
+OnCalendar=*-*-* 09:40:00 UTC
+# A night the machine was off is not made up for in the working day.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

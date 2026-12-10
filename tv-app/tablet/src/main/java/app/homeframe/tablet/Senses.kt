@@ -17,7 +17,9 @@ import android.os.SystemClock
  *   ([watchFaces], decided by the kiosk with [FaceWakePolicy]).
  * - `touch`: sent by the kiosk itself, not by a sensor.
  *
- * And the room's light, for [AutoBrightness] (`onLight`, in lux).
+ * And the room's light, for [AutoBrightness] (`onLight`, in lux), and whether something
+ * is close to the proximity sensor (`onNear`, each change and the first reading), for
+ * Home Assistant's proximity entity.
  *
  * Runs while the kiosk is resumed. A device-owner tablet that is really off (lockNow)
  * is woken by the server, not by these.
@@ -26,12 +28,15 @@ class Senses(
     ctx: Context,
     private val faceWake: FaceWake = FaceWake.None,
     private val onLight: (Float) -> Unit = {},
+    private val onNear: (Boolean) -> Unit = {},
     private val onSensed: (String) -> Unit,
 ) : SensorEventListener {
     private val sm = ctx.getSystemService(SensorManager::class.java)
     private val movement = MovementDetector()
     private val proximity = ProximityEdge()
     private var watching = false
+    /** The proximity reading has been said since [start] (the first one always is). */
+    private var nearSaid = false
 
     /** The tablet has a light sensor (auto brightness has something to go on). */
     val hasLight: Boolean get() = sm?.getDefaultSensor(Sensor.TYPE_LIGHT) != null
@@ -44,6 +49,7 @@ class Senses(
 
     fun stop() {
         sm?.unregisterListener(this)
+        nearSaid = false
         watchFaces(false)
     }
 
@@ -57,7 +63,15 @@ class Senses(
     override fun onSensorChanged(e: SensorEvent) {
         val now = SystemClock.elapsedRealtime()
         when (e.sensor.type) {
-            Sensor.TYPE_PROXIMITY -> if (proximity.sample(e.values[0], e.sensor.maximumRange, now)) onSensed(KIND_PROXIMITY)
+            Sensor.TYPE_PROXIMITY -> {
+                val was = proximity.near
+                val wake = proximity.sample(e.values[0], e.sensor.maximumRange, now)
+                if (proximity.near != was || !nearSaid) {
+                    nearSaid = true
+                    onNear(proximity.near)
+                }
+                if (wake) onSensed(KIND_PROXIMITY)
+            }
             Sensor.TYPE_ACCELEROMETER -> if (movement.sample(e.values[0], e.values[1], e.values[2], now)) onSensed(KIND_MOVEMENT)
             Sensor.TYPE_LIGHT -> onLight(e.values[0])
         }

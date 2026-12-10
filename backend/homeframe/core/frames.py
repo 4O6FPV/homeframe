@@ -36,8 +36,9 @@ Action = Literal["next", "previous", "pause", "resume", "photos"]
 ACTIONS: tuple[str, ...] = ("next", "previous", "pause", "resume", "photos")
 
 #: Backlight mechanisms the agent can set a level on (agent backlight.py).
-#: Anything else (an HDMI monitor's DPMS, no agent at all) dims on the page.
-DIMMABLE_BACKLIGHTS = frozenset({"bl_power", "brightness"})
+#: `ddc` is a monitor dimmed over its cable (#59). Anything else (an HDMI
+#: monitor's DPMS, no agent at all) dims on the page.
+DIMMABLE_BACKLIGHTS = frozenset({"bl_power", "brightness", "ddc"})
 
 #: The profile the frame board is drawn against when the house has it.
 _PROFILE = "pi-15in-1080p"

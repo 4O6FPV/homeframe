@@ -1674,6 +1674,29 @@ def test_the_report_says_a_backlight_that_did_not_answer(tmp_path, sysfs) -> Non
     assert server.reports[-1]["backlight_unanswered"] is True
 
 
+def test_the_report_says_whether_the_monitor_is_dimmed_over_its_cable(tmp_path, sysfs) -> None:
+    """#59: `ddc` is the monitor's word, and `mechanism` is `ddc` while its
+    brightness goes over the cable, so the server stops drawing the dim."""
+
+    class Monitor:
+        usable = True
+        status = "ok"
+
+        def request(self, _percent: int) -> bool:
+            return True
+
+        def close(self) -> None:
+            pass
+
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.report()
+    assert server.reports[-1]["ddc"] is None
+    agent.backlight = BacklightController(None, ddc=Monitor())
+    agent.report()
+    assert server.reports[-1]["ddc"] == "ok"
+    assert server.reports[-1]["mechanism"] == "ddc"
+
+
 def _own_backlight(tmp_path, sysfs, monkeypatch, screen: dict | None = None):
     """An agent that opens its backlight itself (the fixture's sysfs), as on
     a Pi, and a server that serves `screen` on top of the kitchen's."""

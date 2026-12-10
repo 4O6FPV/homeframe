@@ -509,6 +509,8 @@ data class DeviceState(
     val restarts: Map<String, Int>? = null,
     /** The last of them ([RestartLog]). */
     val lastRestart: LastRestart? = null,
+    /** The proximity sensor reads near; null without one, or while the kiosk is behind something. */
+    val proximity: Boolean? = null,
 ) {
     fun toJson(): JsonObject = buildJsonObject {
         put("screen_state", screenState)
@@ -531,6 +533,7 @@ data class DeviceState(
         faceWake?.let { put("face_wake", it.take(64)) }
         lightLux?.let { put("light_lux", Math.round(it.coerceIn(0.0, 100_000.0) * 10) / 10.0) }
         glassBrightness?.let { put("glass_brightness", it.coerceIn(0, 100)) }
+        proximity?.let { put("proximity", it) }
         mediaVolume?.let { put("media_volume", it.coerceIn(0, 100)) }
         callVolume?.let { put("call_volume", it.coerceIn(0, 100)) }
         intercom?.let { put("intercom", it) }
@@ -592,7 +595,8 @@ class MovementDetector(private val threshold: Float = 1.5f, private val cooldown
 
 /** Proximity: a wake on the far→near edge only, so a hand held over the sensor is one event. */
 class ProximityEdge(private val cooldownMs: Long = 3_000) {
-    private var near = false
+    /** Something is close now, as of the last sample (binary_sensor.<tablet>_proximity). */
+    var near = false; private set
     private var lastFired = Long.MIN_VALUE / 2
 
     fun sample(distance: Float, maxRange: Float, atMs: Long): Boolean {

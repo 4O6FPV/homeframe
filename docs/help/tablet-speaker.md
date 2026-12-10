@@ -8,7 +8,7 @@ A Homeframe tablet can join your house's audio: Music Assistant plays music on i
 - **A media player in Home Assistant**: `media_player.homeframe_<screen>_media_player`, for text-to-speech, chimes, doorbell sounds and links from your automations.
 - **AirPlay from an iPhone**, through Music Assistant: turn on its AirPlay Receiver plugin, play to Music Assistant from the phone, and send that to the tablet.
 
-The music gets quieter while the tablet's voice assistant listens or speaks, while Home Assistant plays something on it and while the screen chimes for a new message, and goes silent during an intercom call or an alarm. It keeps its place, so it stays in time with the other rooms.
+The music gets quieter while the tablet's voice assistant listens or speaks, while Home Assistant plays something on it and while the screen chimes for a new message, a kitchen timer or the doorbell, and goes silent during an intercom call or an alarm. It keeps its place, so it stays in time with the other rooms.
 
 ## Do you need it?
 
@@ -17,7 +17,7 @@ Only if you want sound from the tablet. A wall tablet's speaker is small: fine f
 ## What to install, and where
 
 1. [Music Assistant](music-assistant.md) 2.11 or later, connected to Homeframe under Settings → Connections. Its Sendspin player provider is on by default.
-2. Screens → the tablet → **Speaker** → **Use as a speaker** → Save. The tablet appears in Music Assistant within a few seconds.
+2. Screens → the tablet → **Speaker** → **Use as a speaker** → Save. The tablet appears in Music Assistant within a few seconds, and the Speaker section says what it is doing: looking for Music Assistant, connected, or playing.
 3. For the media player: Home Assistant shows the tablet as a discovered ESPHome device. Add it (or Settings → Devices & services → Add integration → ESPHome, host = the tablet's address, port 6053, no encryption key). If the tablet is already a voice assistant, it is the same device and the media player is already there.
 
 How loud it is: Music Assistant's volume for the player, under the tablet's own volume (the screen's Volume sheet).

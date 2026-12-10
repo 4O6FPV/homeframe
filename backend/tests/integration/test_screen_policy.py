@@ -2115,6 +2115,26 @@ def test_a_jittering_sensor_does_not_chatter(panels) -> None:
     assert _levels(bus, "hall")[sent:] == [20, 90]
 
 
+def test_a_followed_level_is_walked_to_not_jumped_to(panels) -> None:
+    """The first level is at once; a change from it carries `ramp_ms` (#112)."""
+    sched, bus, states, clock = _follower(panels, android=True)
+    states.lux(300)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    states.lux(1)
+    clock.advance(20)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    # The same level said again (the five-minute resend) is at once too.
+    clock.advance(310)
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    sent = [d for d in bus.for_panel("hall") if d["type"] == "brightness"]
+    assert [(d["percent"], d.get("ramp_ms")) for d in sent[-3:]] == [
+        (90, None), (20, 3000), (20, None),
+    ]
+
+
 def test_an_unchanged_level_is_said_again_now_and_then(panels) -> None:
     """A Pi that woke on a tap put its own full level back; the next resend
     puts the followed one back without waiting for the room to change."""

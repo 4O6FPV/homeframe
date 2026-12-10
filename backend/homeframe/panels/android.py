@@ -52,6 +52,7 @@ from homeframe.models.panel import (
     TabletVoice,
     TabletVolume,
     issue_token,
+    utcnow_iso,
 )
 from homeframe.panels import charge_limit
 from homeframe.storage.json_store import RecordNotFound
@@ -336,6 +337,53 @@ def speaker_settings(panel: Panel, ctx: Any = None) -> dict[str, Any]:
         "player_name": panel.name[:64],
         "server_url": settings.server_url or _music_sendspin_url(ctx),
     }
+
+
+#: What the app says its player is doing (`speaker.state` in its report).
+SPEAKER_STATES = ("connecting", "connected", "playing")
+
+
+def heard_speaker(ctx: Any, panel: Panel, said: Any) -> None:
+    """The app's report: what its Sendspin player is doing (`{state, server?,
+    error?}`), or nothing while the speaker is off on the tablet. Kept for the
+    console's Speaker section (`speaker_status`), in memory only: the next
+    report says it again."""
+    kept = ctx.av.setdefault(panel.id, {})
+    state = said.get("state") if isinstance(said, dict) else None
+    if state not in SPEAKER_STATES:
+        kept.pop("tablet_speaker", None)
+        return
+
+    def text(key: str, limit: int) -> str | None:
+        value = said.get(key)
+        return value.strip()[:limit] or None if isinstance(value, str) else None
+
+    before = (kept.get("tablet_speaker") or {}).get("state")
+    kept["tablet_speaker"] = {
+        "state": state,
+        "server": text("server", 64),
+        # Only while it cannot connect; an address in it is not passed on.
+        "error": _plain_error(text("error", 120)) if state == "connecting" else None,
+        "at": utcnow_iso(),
+    }
+    if before != state:
+        log.info("tablet_speaker_state", panel=panel.id, state=state)
+
+
+def _plain_error(text: str | None) -> str | None:
+    """A connection error without the address it names."""
+    if not text:
+        return None
+    return re.sub(r"\b(?:wss?|https?)://\S+", "the address", text)
+
+
+def speaker_status(ctx: Any, panel: Panel) -> dict[str, Any] | None:
+    """What a tablet's speaker is doing, for the admin: `None` when it is not
+    a speaker (or the app has not said yet), else `{state, server, error, at}`
+    with `state` one of `SPEAKER_STATES`."""
+    if panel.platform != "android" or not _speaker(panel).enabled:
+        return None
+    return (getattr(ctx, "av", None) or {}).get(panel.id, {}).get("tablet_speaker")
 
 
 def set_speaker(

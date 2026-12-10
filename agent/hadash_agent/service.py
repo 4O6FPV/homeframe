@@ -33,6 +33,7 @@ from hadash_agent.backlight import BacklightController, discover
 from hadash_agent.camera import CameraUse, HouseCamera
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
+from hadash_agent.ddc import DdcMonitor
 from hadash_agent.discovery import (
     UNREACHABLE_BEFORE_DISCOVERY,
     clear_adopted,
@@ -458,7 +459,13 @@ class ScreenAgent:
             )
             return BacklightController(None, leave_lit=True)
         return BacklightController(
-            device, dpms_command=config.dpms_command or None, memory=memory
+            device,
+            dpms_command=config.dpms_command or None,
+            memory=memory,
+            # A monitor on HDMI or DisplayPort: its brightness over the cable
+            # (ddc.py, #59). Looked for on a thread of its own; the start
+            # does not wait for it.
+            ddc=DdcMonitor(state_dir=config.cache_dir) if device is None else None,
         )
 
     def _set_backlight_mode(self, mode: object) -> None:
@@ -702,7 +709,13 @@ class ScreenAgent:
         reply = self.server.report(
             screen_state=self._last_reported_state,
             brightness=self.backlight.brightness_percent,
-            mechanism=self.backlight.mechanism.value,
+            mechanism=getattr(
+                self.backlight, "reported_mechanism", self.backlight.mechanism.value
+            ),
+            # Whether this screen's monitor takes its brightness over the
+            # cable (ddc.py `STATUSES`); None for a display with a backlight
+            # of its own, one that is left alone, and while still looking.
+            ddc=getattr(self.backlight, "ddc_status", None),
             agent_version=__version__,
             touched=touched,
             display_recoveries=self._recovered_displays,

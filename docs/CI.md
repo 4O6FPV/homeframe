@@ -14,6 +14,7 @@ host is quiet.
 | one failing crawl job | `scripts/ci.sh --crawl-only board@variant` | the runner | minutes |
 | the merged batch, before a deploy | `scripts/ci.sh` (the deploy gate) | the runner, lane 1 | about 40 min |
 | weekly, and before a publish | `scripts/ci.sh --full` | the runner | hours |
+| every night (a timer) | `scripts/pilab-nightly.sh`: the Pi lab, a backstop | the runner, all of it | about an hour |
 
 `--lint` first: on 2026-12-08 the branch runs went red three and four times
 each on a British spelling, a ruff line and an import order, and each cost a
@@ -929,21 +930,32 @@ where `docker volume prune` would take the named caches too, it leaves volumes
 alone and says so. `--dry-run` shows what Docker holds and removes nothing.
 
 Nothing installs it for you. Once, from the machine you run `ci.sh` on, copy
-the script to the runner and add one line to the runner user's crontab (daily,
-at an hour when nobody is working; the time is the runner's clock):
+the script to the runner and give the runner user a systemd timer for it
+(daily, at an hour when nobody is working; a user timer, so it needs no root
+and no cron on the runner):
 
 ```
 R="$(sed -n '/^[^#[:space:]][^=]*$/{p;q}' ~/.config/homeframe-ci/runner)"
 scp scripts/ci-runner-prune.sh "$R:ci/ci-runner-prune.sh"
-ssh "$R" '(crontab -l 2>/dev/null | grep -v ci-runner-prune; echo "17 11 * * * flock -n \$HOME/ci/prune.lock bash \$HOME/ci/ci-runner-prune.sh >> \$HOME/ci/prune.log 2>&1") | crontab -'
+ssh "$R" 'mkdir -p ~/.config/systemd/user && cd ~/.config/systemd/user &&
+printf "%s\n" "[Unit]" "Description=Prune Docker build cache and unused volumes on the CI runner" \
+  "[Service]" "Type=oneshot" "ExecStart=/usr/bin/flock -n %h/ci/prune.lock /bin/bash %h/ci/ci-runner-prune.sh" \
+  "StandardOutput=append:%h/ci/prune.log" "StandardError=append:%h/ci/prune.log" > ci-runner-prune.service &&
+printf "%s\n" "[Unit]" "Description=Daily CI runner prune" "[Timer]" "OnCalendar=*-*-* 11:17:00 UTC" \
+  "Persistent=true" "[Install]" "WantedBy=timers.target" > ci-runner-prune.timer &&
+systemctl --user daemon-reload && systemctl --user enable --now ci-runner-prune.timer &&
+sudo loginctl enable-linger "$USER"'
 ```
 
-The runner user already runs Docker for the lanes, so it needs nothing more.
-The copy under `~/ci/` is its own file, not a lane's tree, so whichever branch
-a lane holds does not change what the schedule runs: copy it again when the
-script changes. `~/ci/prune.log` gets a few lines a day. To take it out again:
-`ssh "$R" 'crontab -l | grep -v ci-runner-prune | crontab -'`. On a runner
-without cron, a systemd user timer that runs the same command does the same.
+`enable-linger` keeps the user's timers running with nobody logged in.
+`ssh "$R" systemctl --user list-timers` shows the next run. The runner user
+already runs Docker for the lanes, so it needs nothing more. The copy under
+`~/ci/` is its own file, not a lane's tree, so whichever branch a lane holds
+does not change what the schedule runs: copy it again when the script changes.
+`~/ci/prune.log` gets a few lines a day. To take it out again:
+`ssh "$R" systemctl --user disable --now ci-runner-prune.timer`. On a runner
+that has cron and no systemd user session, one crontab line does the same:
+`17 11 * * * flock -n $HOME/ci/prune.lock bash $HOME/ci/ci-runner-prune.sh >> $HOME/ci/prune.log 2>&1`.
 
 ### An example runner
 
@@ -1043,6 +1055,95 @@ line that fires at both UTC hours and runs only when it is 03:00 local. Replace
 ```
 0 10,11 * * 0 [ "$(TZ=<Area/City> date +\%H)" = 03 ] && /path/to/checkout/scripts/ci-nightly.sh >/dev/null 2>&1
 ```
+
+## Pi lab, nightly: `scripts/pilab-nightly.sh`
+
+`tools/pilab` is the Raspberry Pi kiosk without a Pi (its README says what
+each part proves): the kiosk matrix on Raspberry Pi OS's userland, the tap
+check, and a whole Pi under KVM (install, pairing, themes, touch, rest and
+wake by touch, a backlight that hangs, the labwc fallback, the touch guard's
+give-back). None of it is a `ci.sh` step: it takes a quarter of an hour to
+most of an hour, and it cannot share a machine with anything timed. It runs
+every night instead, in a slot of its own on the runner.
+
+**The slot.** The lab and CI share the runner and never run together.
+`scripts/pilab-nightly.sh` runs on the machine `ci.sh` runs on, where the lane
+locks are, and takes the runner the way a CI run takes a lane, only all of
+it: every lane's lock (`lane-<host>-<n>.lock`) and the demo capture's
+(`capture-<host>.lock`).
+
+- CI runs that are going finish first: the lab takes each lane as it frees and
+  waits for the rest, up to `--wait` minutes (60).
+- A CI run that starts meanwhile queues, as behind any busy lane, and says why:
+  `ci.sh: the Pi lab has <runner> to itself (scripts/pilab-nightly.sh, since
+  09:41, at most 120 min); this run waits for it`. It starts when the lab ends.
+- When the runner is not free within the wait, the night is skipped, with
+  `result: skipped` and the lanes CI still had as the reason. So is a night
+  when the runner does not answer, or another lab run has it.
+- The lab holds the runner for `--limit` minutes at most (120); past that it is
+  stopped and the night is red.
+- The locks are held by a keeper process, as `ci.sh`'s are: stopping the
+  script (^C, a TERM, a killed tool call) first stops the lab on the runner
+  (its containers and its VM), then frees the lanes. The lab's ssh session has
+  a terminal, so the runner side also stops itself when the connection ends.
+
+**What runs.** HEAD as committed is copied to `~/pilab/nightly/repo` on the
+runner (`git archive`), and `tools/pilab/nightly.sh` runs there:
+
+| Stage | What | About |
+|---|---|---|
+| `matrix` | `matrix.sh`: 20 kiosk starts, labwc and cage, emulated arm64 | 12 min |
+| `taps` | `taps.py --skip-window` against this tree's demo server | 7 min |
+| `vm-boot` | the lab disk under KVM, `boot-check.sh`: the installer's one line, a restart | 5 min |
+| `vm-devices` ... `vm-relisten` | `panel_check.py`, a stage at a time: `devices pair themes touch rest backlight fallback relisten` | 25 min |
+
+The Pi OS image and the lab disk are built on the first night and when their
+recipes change (`Dockerfile.pios`, `vm/build-rootfs.sh`; about 10 minutes
+each); every night's VM starts from a fresh copy of the disk. A failed pairing
+skips the VM stages after it. `--stages "matrix taps"` runs some of them.
+
+**The record.** Under `pilab/` in the state directory:
+
+- `<date>.json` (and `last.json`): `{"date", "sha", "ref", "result":
+  green|red|skipped, "reason", "waited_seconds", "seconds", "stages": [{"name",
+  "status": ok|fail|skipped, "seconds", "detail"}], "runner", "log"}`.
+- `SUMMARY`: the last night in one line, for example `2026-12-10T10:31:07+00:00
+  pilab 1a2b3c4d RED: failed: vm-rest. vm-rest: FAIL screen off: the waking
+  touch pressed nothing ... (11 of 12 stages ok, 49 min, waited 3 min for the
+  runner)`. `summary.log` keeps every night's line.
+- `logs/<date>/`: the run's output (`run.log`) and each stage's own log from
+  the runner, kept for two weeks.
+
+**A backstop, not a gate.** A red night writes no `runs/<sha>.json` and no
+`NIGHTLY-RED`, so it never stops a deploy or a publish; the script exits 1 and
+`SUMMARY` says what failed. `HOMEFRAME_CI_NOTIFY`, when set, is run with the
+record's path on a red night, as for the weekly full run.
+
+**Schedule.** Nothing installs it for you. It is a systemd user timer on the
+machine `ci.sh` runs on (`tools/pilab/systemd/`: 09:40 UTC every night), with a
+checkout of its own that it moves to the production branch each night:
+
+```
+git worktree add --detach ~/hf-wt-pilab-nightly shore-up
+mkdir -p ~/.config/systemd/user
+cp tools/pilab/systemd/homeframe-pilab-nightly.service tools/pilab/systemd/homeframe-pilab-nightly.timer ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now homeframe-pilab-nightly.timer
+sudo loginctl enable-linger "$USER"      # once: user timers run with nobody logged in
+```
+
+The unit names the checkout (`%h/hf-wt-pilab-nightly`) and the branch
+(`shore-up`): edit the copy for another path or branch. One night by hand:
+`systemctl --user start homeframe-pilab-nightly.service`, or
+`scripts/pilab-nightly.sh` from any checkout (its HEAD is what runs). To take
+it out: `systemctl --user disable --now homeframe-pilab-nightly.timer`.
+
+**On the runner.** The lab needs what `tools/pilab/README.md` lists: Docker
+with arm64 emulation (`qemu-user-static`, `binfmt-support`), `qemu-system-x86`
+and `/dev/kvm` for the runner user, `e2fsprogs`, and `sudo` without a password
+for the loop mount when the lab disk is built. It keeps about 4 GB under
+`~/pilab/nightly` (the disk, the night's copy, the logs). The tests of the slot
+itself are in `tools/ci/tests/test_pilab_nightly.py`.
 
 ## On GitHub: `.github/workflows/ci.yml`
 

@@ -55,6 +55,9 @@
       },
       "plugged": {
         "name": "Plugged in"
+      },
+      "proximity": {
+        "name": "Proximity"
       }
     },
     "button": {

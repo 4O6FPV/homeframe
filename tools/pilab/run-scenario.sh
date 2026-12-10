@@ -13,6 +13,7 @@
 #   BROWSER_BIN    the browser inside BROWSER_IMAGE
 #   WORK           scratch directory (default ./work)
 #   AGENT_DIR      the agent/ directory to install from (default: this repo's)
+#   PILAB_DOCKER_LABEL  a label for the two containers (nightly.sh's cleanup)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 PIOS_IMAGE=${PIOS_IMAGE:-pilab-pios:trixie}
@@ -24,6 +25,7 @@ SERVED="--kiosk --noerrdialogs --disable-infobars --disable-session-crashed-bubb
 last=$(( $(nproc) - 1 ))
 CORES=${PILAB_CORES:-$(( last - 1 )),$last}
 quiet=(--cpuset-cpus "$CORES" --cpu-shares 2)
+[ -n "${PILAB_DOCKER_LABEL:-}" ] && quiet+=(--label "$PILAB_DOCKER_LABEL")
 n=$$
 mkdir -p "$WORK/out" "$WORK/run"
 docker run --rm --platform linux/arm64 -v "$WORK:/w" "$PIOS_IMAGE" sh -c 'chown 990:990 /w/out /w/run; chmod 700 /w/run; rm -f /w/run/wayland-*'

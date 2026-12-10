@@ -617,6 +617,16 @@ export type TabletVoiceUpdate = Partial<TabletVoice>;
  * Assistant player over Sendspin, in sync with the other speakers, and a media
  * player in Home Assistant for announcements, chimes and URLs.
  */
+/** What a tablet's speaker is doing (backend panels/android.py `speaker_status`). */
+export interface SpeakerStatus {
+  state: 'connecting' | 'connected' | 'playing';
+  /** The Music Assistant server's own name, once connected. */
+  server: string | null;
+  /** Why it cannot connect, while it is connecting. */
+  error: string | null;
+  at: string;
+}
+
 export interface TabletSpeaker {
   enabled: boolean;
   /** Music Assistant's Sendspin server (`ws://host:8927/sendspin`); null is Music Assistant's own host. */
@@ -865,6 +875,8 @@ export interface PanelInfo {
   tablet_voice?: TabletVoice;
   /** The tablet as a speaker (#85); absent from an older server. */
   tablet_speaker?: TabletSpeaker;
+  /** What that speaker is doing, as the app last said; null when it is off or has not said yet (#112). */
+  speaker_status?: SpeakerStatus | null;
   /** The Kid or Guest profile keeping this tablet's voice assistant off (docs/PERMISSIONS.md). */
   voice_held_by?: 'kid' | 'guest';
   /** Why: the profile's voice is off, the guest's stay ended, or Home Assistant has not routed it yet (#68). */
@@ -945,6 +957,12 @@ export interface PanelInfo {
     backlight_unanswered?: boolean | null;
     /** The backlight setting the Pi's agent works from (0.7.15 and later); `null`: not said. */
     backlight_mode?: BacklightControl | null;
+    /**
+     * Whether this screen's HDMI or DisplayPort monitor takes its brightness
+     * over the cable (DDC/CI, #59; screen software 0.7.16 and later). `null`:
+     * not said (a display with a backlight of its own, or one left alone).
+     */
+    ddc?: 'ok' | 'unsupported' | 'unavailable' | 'unanswered' | null;
     /**
      * The glass check the Aug-15 postmortem asked for: the agent's paint-probe
      * verdict on whether the page's renderer answers. `false` is a frozen page

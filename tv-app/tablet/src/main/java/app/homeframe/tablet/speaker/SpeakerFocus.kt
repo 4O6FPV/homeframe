@@ -8,11 +8,11 @@ package app.homeframe.tablet.speaker
  *
  * - the voice satellite listening, thinking or replying, Home Assistant playing
  *   something on the media player (an announcement, a chime, a link), and the page's
- *   message chime (the server says when: [duckFor]): [DUCKED];
+ *   own chimes, a message's, a kitchen timer's and the doorbell's (the server says
+ *   when: [duckFor]): [DUCKED];
  * - an intercom call or message, and an alarm ringing: silent.
  *
- * The sleep sound, the wake sound and the page's other sounds (a kitchen timer's
- * chime) play over it as they are.
+ * The sleep sound and the wake sound play over it as they are.
  */
 object SpeakerFocus {
     const val DUCKED = 0.2f
@@ -26,7 +26,7 @@ object SpeakerFocus {
         if (on) holds.add(what) else holds.remove(what)
     }
 
-    /** Ducked for a while: the page's message chime (the server's `speaker_duck`). */
+    /** Ducked for a while: one of the page's chimes (the server's `speaker_duck`). */
     fun duckFor(ms: Long) {
         duckedUntilNs = System.nanoTime() + ms * 1_000_000L
     }

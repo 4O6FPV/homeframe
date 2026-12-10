@@ -4,7 +4,8 @@ package app.homeframe.tablet
 sealed interface Action {
     data object PowerOn : Action
     data object PowerOff : Action
-    data class SetBrightness(val percent: Int) : Action
+    /** [rampMs]: walk there over that long, not at once (a followed level, [BrightnessRamp]). */
+    data class SetBrightness(val percent: Int, val rampMs: Int = 0) : Action
     /** The levels when the server sent them ([MediaVolume.follow]), else the media stream alone. */
     data class SetVolume(val percent: Int?, val levels: SoundLevels? = null) : Action
     data class Navigate(val url: String) : Action
@@ -36,7 +37,7 @@ class ScreenController(private val serverUrl: () -> String) {
             else -> apply(AWAKE)
         }
         is Directive.Screensaver -> if (!d.on) apply(AWAKE) else apply(if (d.mode in PAGE_MODES) d.mode!! else "black")
-        is Directive.Brightness -> { brightness = d.percent; listOf(Action.SetBrightness(d.percent)) }
+        is Directive.Brightness -> { brightness = d.percent; listOf(Action.SetBrightness(d.percent, d.rampMs)) }
         is Directive.Volume -> listOf(Action.SetVolume(d.percent, d.levels))
         is Directive.Navigate -> listOf(Action.Navigate(Urls.absolute(serverUrl(), d.url)))
         Directive.Reload -> listOf(Action.Reload)

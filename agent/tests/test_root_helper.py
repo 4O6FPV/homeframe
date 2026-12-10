@@ -1096,6 +1096,72 @@ def test_the_time_zone_units_arrive_with_the_next_look_for_os_updates(house: Hou
     assert "hadash-timezone" not in (house.root / "systemctl.log").read_text()
 
 
+def _hdmi_house(house: House, **over: str) -> dict[str, str]:
+    """A screen with the agent's unit, no backlight device, no ddcutil yet,
+    and an apt that installs it (#59)."""
+    (house.units / "hadash-agent.service").write_text("[Service]\nUser=kiosk\n")
+    tool = house.root / "usr" / "bin" / "ddcutil"
+    tool.parent.mkdir(parents=True)
+    modules = house.root / "etc" / "modules-load.d"
+    modules.mkdir(parents=True)
+    log = house.root / "ddc.log"
+    apt = house._script(house.root / "bin" / "apt-ddc",
+                        f'echo "$@" >> {house.root}/apt.log\n'
+                        f'case "$*" in *install*ddcutil*) touch {tool} ;; esac')
+    return {
+        "HADASH_HELPER_APT_COUNT": "true",
+        "HADASH_HELPER_APT": str(apt),
+        "HADASH_HELPER_DDCUTIL": str(tool),
+        "HADASH_HELPER_BACKLIGHTS": str(house.root / "no-backlights"),
+        "HADASH_HELPER_MODULES_LOAD": str(modules),
+        "HADASH_HELPER_SHOW_USER": "echo kiosk",
+        "HADASH_HELPER_GETENT": "true",
+        "HADASH_HELPER_GROUPS_OF": "echo kiosk video input",
+        "HADASH_HELPER_MODPROBE": f"sh -c 'echo modprobe >> {log}'",
+        "HADASH_HELPER_USERMOD": f"sh -c 'echo usermod \"$@\" >> {log}' usermod",
+        **over,
+    }
+
+
+def test_a_screen_on_a_monitor_gets_ddcutil_with_the_next_look_for_os_updates(house: House) -> None:
+    """#59: the tool, i2c-dev at every start, the agent in the i2c group, and
+    one restart of the agent, which is how it gets the group."""
+    env = _hdmi_house(house)
+    done = house.helper("os-update", **env)
+    assert done.returncode == 0, done.stderr
+    assert "install -y --no-install-recommends ddcutil i2c-tools" in (house.root / "apt.log").read_text()
+    assert (house.root / "etc" / "modules-load.d" / "hadash-i2c.conf").read_text() == "i2c-dev\n"
+    assert (house.root / "ddc.log").read_text().splitlines() == ["modprobe", "usermod -aG i2c kiosk"]
+    assert "try-restart hadash-agent.service" in (house.root / "systemctl.log").read_text()
+    # The next look finds it all there: nothing installed, nobody restarted.
+    (house.root / "apt.log").write_text("")
+    (house.root / "systemctl.log").write_text("")
+    (house.root / "ddc.log").write_text("")
+    house.helper("os-update", **{**env, "HADASH_HELPER_GROUPS_OF": "echo kiosk video i2c"})
+    assert "ddcutil" not in (house.root / "apt.log").read_text()
+    assert "try-restart" not in (house.root / "systemctl.log").read_text()
+    assert (house.root / "ddc.log").read_text() == ""
+
+
+def test_ddcutil_that_will_not_install_is_tried_once_a_day_and_fails_nothing(house: House) -> None:
+    env = _hdmi_house(house, HADASH_HELPER_APT=str(house.apt))
+    assert house.helper("os-update", **env).returncode == 0
+    assert "ddcutil" in (house.root / "apt.log").read_text()
+    assert not (house.root / "ddc.log").exists()
+    (house.root / "apt.log").write_text("")
+    assert house.helper("os-update", **env).returncode == 0
+    assert "ddcutil" not in (house.root / "apt.log").read_text()
+
+
+def test_a_display_with_its_own_backlight_gets_no_ddcutil(house: House) -> None:
+    backlights = house.root / "backlights"
+    (backlights / "10-0045").mkdir(parents=True)
+    env = _hdmi_house(house, HADASH_HELPER_BACKLIGHTS=str(backlights))
+    assert house.helper("os-update", **env).returncode == 0
+    apt = house.root / "apt.log"
+    assert not apt.exists() or "ddcutil" not in apt.read_text()
+
+
 def _doctor_house(house: House, mode: int = 0o755) -> Path:
     """A screen updated over the air: its bundle has `hadash-doctor`, its
     /usr/local/sbin does not."""

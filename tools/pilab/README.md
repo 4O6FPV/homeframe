@@ -111,16 +111,19 @@ the pairing code page is on the browser.
 | Stage | What it does | What it proves | What it does not |
 |---|---|---|---|
 | `devices` | `guest/setup-devices.sh`: a uinput multitouch screen (`touchscreen.py`), and a FUSE directory shown to the agent in place of `/sys/class/backlight` (`fake-backlight.py`) | libinput, the compositor and the agent's touch watcher see a touchscreen; the agent finds a backlight | nothing about a real panel's controller or its driver |
-| `pair` | reads the code off the screen, adopts it through the server's API, times the board's arrival | the whole pairing path, and that the board follows adoption at once | the setup key typed by a person |
+| `pair` | reads the code off the screen, adopts it through the server's API, times the board's arrival | the whole pairing path, and that the board follows adoption at once | the setup key typed by a person; the reboot a just-adopted Pi does at ten minutes of uptime (the agent's second restart, for the sound server's line): the stage restarts the agent and the kiosk itself and says so, so that no later stage is cut in two |
 | `themes` | five themes in a row | each is worn by the page, the reload limit notwithstanding | how a theme looks |
 | `touch` | a finger on the virtual touchscreen: tile, switch in the sheet, close | a tap travels evdev, libinput, cage or labwc, Chromium, the page, and the agent's watcher sees the same finger | a real panel's calibration, rotation or a dead digitizer |
+| `rest` | switches the screen off from the server (the fake backlight goes off), then one finger on the lights tile; then gives the screen a screensaver that starts after a minute, lets it rest (its ambient face, the backlight lit) and does the same | the agent's touch watcher lights the backlight on the first touch (timed from the finger to the agent's wake); that touch presses nothing (no sheet, no service call); the next tap does the errand | how fast a real panel's backlight comes up; a panel whose touch chip is asleep with the backlight |
 | `backlight` | sets the fake to `hang` (a write blocks 40 s, then ETIMEDOUT) and switches the screen off and on | the agent keeps reporting while writes hang, and the server is told `backlight-write-failed` | why a real controller stops answering |
 | `fallback` | swaps labwc for a program that dies of SIGSEGV at every start | the agent leaves its fallback file and the kiosk comes up under cage, with systemd doing the restarts | why labwc died on the reporter's Pi |
 | `relisten` | under labwc and then under cage: a new touchscreen that streams for its first 9 s (`/etc/pilab-touch-storm`), the kiosk started 3 s in; then one that never stops. Uses this tree's `hadash-helper` | the kiosk guard keeps the streaming touchscreen from the kiosk at its start, its own timer gives it back once quiet (about 10 s on) with the compositor and browser still running, the compositor opens the device, and a finger reaches the tile; an endless storm stays kept away and the kiosk stays up, never restarted | a real panel's storm or its driver; the installed agent is the lab server's, so its report of the notice is whatever that version does |
 
 Run nothing here beside a CI run or anything else that is timed: `run-vm.sh`
 and `run-scenario.sh` keep to two cores at the lowest priority
-(`PILAB_CORES`), but an emulated guest still takes those two whole.
+(`PILAB_CORES`), but an emulated guest still takes those two whole. On the CI
+runner, `scripts/pilab-nightly.sh --stages "..."` takes the runner from CI for
+the length of the run ("Every night", below).
 
 ## What only the hardware can say
 
@@ -130,12 +133,24 @@ and `run-scenario.sh` keep to two cores at the lowest priority
 - Where a finger lands on the real digitizer (calibration, rotation).
 - The GPU: video decode, the compositor's GL renderer.
 
-## As a nightly check
+## Every night
 
-`matrix.sh` and `taps.py --skip-window` are deterministic and need no
-hardware: about ten minutes and five minutes on four cores. Both could run
-nightly on a runner with Docker and qemu-user (build the image once, keep it
-cached), in a slot of their own, never beside the test lanes; a red `RESULT`
-line or a tap that is not `ok` fails the job. The VM checks under KVM take
-about a quarter of an hour and suit the same slot, or a run by hand before a
-release that touches `agent/install.sh`.
+`scripts/pilab-nightly.sh` (on the machine `scripts/ci.sh` runs on) takes the
+whole CI runner, runs `nightly.sh` there and writes a small record: docs/CI.md,
+"Pi lab, nightly" has the slot, the record, and the timer to install
+(`systemd/`). On the runner, or any box with Docker and KVM, the same stages by
+hand:
+
+```sh
+./nightly.sh                  # matrix, taps, vm; each prints ::pilab-stage:: <name> <ok|fail|skipped> <seconds> <detail>
+./nightly.sh taps             # one of them
+PILAB_KEEP=1 ./nightly.sh vm  # leave the VM and the lab server up afterwards, for a look
+./nightly.sh --cleanup        # stop what a run left
+```
+
+It builds what is missing (the Pi OS image, the lab disk, this tree's demo
+server), keeps the disk and the logs under `~/pilab/nightly` (`PILAB_HOME`),
+and starts every VM from a fresh copy of the disk. `matrix` fails on a
+`RESULT` line that is not `alive`, `taps` on an errand that is not `ok`, each
+VM stage on a `FAIL` line. By hand it takes no lock: run it only while no CI
+run is on the machine.

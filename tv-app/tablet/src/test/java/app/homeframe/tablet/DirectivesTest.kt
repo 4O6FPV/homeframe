@@ -33,6 +33,10 @@ class DirectivesTest {
         assertEquals(Directive.Ignored("navigate"), Directive.parse("""{"type":"navigate"}"""))
         assertEquals(Directive.Ignored("brightness"), Directive.parse("""{"type":"brightness"}"""))
         assertEquals(Directive.Brightness(100), Directive.parse("""{"type":"brightness","percent":250}"""))
+        // A followed level is walked to (#112): the ramp is carried, within bounds.
+        assertEquals(Directive.Brightness(40, 3000), Directive.parse("""{"type":"brightness","percent":40,"ramp_ms":3000}"""))
+        assertEquals(Directive.Brightness(40, 30_000), Directive.parse("""{"type":"brightness","percent":40,"ramp_ms":999999}"""))
+        assertEquals(Directive.Brightness(40, 0), Directive.parse("""{"type":"brightness","percent":40,"ramp_ms":-5}"""))
     }
 
     private fun controller() = ScreenController { "http://192.0.2.1:8080" }
@@ -67,6 +71,8 @@ class DirectivesTest {
         val c = controller()
         c.handle(Directive.Screensaver(false, null))
         c.handle(Directive.ScreenPower(true))
+        // A followed level carries its ramp to the glass (#112).
+        assertEquals(listOf(Action.SetBrightness(60, 3000)), c.handle(Directive.Brightness(60, 3000)))
         assertEquals(listOf(Action.SetBrightness(12)), c.handle(Directive.Brightness(12)))
         assertEquals(emptyList<Action>(), c.onTouch())
         assertEquals(12, c.brightness)

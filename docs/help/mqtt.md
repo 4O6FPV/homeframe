@@ -4,7 +4,7 @@ An MQTT broker is a small message server that Home Assistant, Frigate and other 
 
 ## What it adds
 
-- Each wall screen and tablet appears in Home Assistant with a screen switch, brightness, a screensaver switch, a touch sensor, battery and status. A tablet running the Homeframe app also has charging, the room's light level (if it has a light sensor) and motion.
+- Each wall screen and tablet appears in Home Assistant with a screen switch, brightness, a screensaver switch, a touch sensor, battery and status. A tablet running the Homeframe app also has charging, the room's light level (if it has a light sensor), motion (as a sensor, and as an event each time it starts) and proximity (if it has a proximity sensor).
 - **Camera popups and greetings by name**: Homeframe hears what Frigate sees over MQTT. Without it, those rules never fire.
 - Each person's room, each room's occupancy and sleep, alarms, chore points and a TV's on/off state as Home Assistant sensors.
 

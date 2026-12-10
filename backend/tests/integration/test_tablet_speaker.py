@@ -122,3 +122,50 @@ def test_the_route_is_admin_only(admin_client: AdminClient) -> None:
     _tablet(admin_client)
     with without_session(admin_client) as anon:
         assert anon.put(URL, json={"enabled": True}).status_code in (401, 403)
+
+
+# --- what the speaker is doing, for the admin (#112) --------------------------------
+
+
+def _status(admin: AdminClient) -> dict | None:
+    one = admin.get("/api/panels/hall").json()
+    listed = next(p for p in admin.get("/api/panels").json()["panels"] if p["id"] == "hall")
+    assert listed["speaker_status"] == one["speaker_status"]
+    return one["speaker_status"]
+
+
+def test_the_admin_sees_what_the_speaker_is_doing(admin_client: AdminClient) -> None:
+    token = _tablet(admin_client)
+    assert _status(admin_client) is None, "not a speaker"
+    assert admin_client.put(URL, json={"enabled": True}).status_code == 200
+    assert _status(admin_client) is None, "on, and the app has not said yet"
+
+    _report(admin_client, token, **ANDROID, speaker={
+        "state": "connecting", "error": "failed to connect to ws://192.0.2.7:8927/sendspin",
+    })
+    status = _status(admin_client)
+    assert (status["state"], status["server"]) == ("connecting", None)
+    assert status["error"] == "failed to connect to the address"
+    assert status["at"]
+
+    _report(admin_client, token, **ANDROID, speaker={"state": "playing", "server": "Home music"})
+    status = _status(admin_client)
+    assert (status["state"], status["server"], status["error"]) == ("playing", "Home music", None)
+
+    # A state this server does not know, or none: not said, never a refused report.
+    _report(admin_client, token, **ANDROID, speaker={"state": "dancing"})
+    assert _status(admin_client) is None
+    _report(admin_client, token, **ANDROID, speaker={"state": "connected", "server": "Home music"})
+    assert _status(admin_client)["state"] == "connected"
+    _report(admin_client, token, **ANDROID)
+    assert _status(admin_client) is None, "the app stopped its player"
+
+    # Turned off in the admin: nothing shown, whatever the app last said.
+    _report(admin_client, token, **ANDROID, speaker={"state": "playing"})
+    assert admin_client.put(URL, json={"enabled": False}).status_code == 200
+    assert _status(admin_client) is None
+
+
+def test_a_pi_has_no_speaker_status(admin_client: AdminClient) -> None:
+    _tablet(admin_client, android=False)
+    assert "speaker_status" not in admin_client.get("/api/panels/hall").json()

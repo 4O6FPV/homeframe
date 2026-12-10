@@ -38,6 +38,7 @@ from homeframe.models.panel import (
     AndroidHealth,
     BacklightControl,
     LastRestart,
+    MonitorDdc,
     Panel,
     TouchBlock,
     TouchFault,
@@ -507,6 +508,9 @@ class AgentReport(BaseModel):
     backlight_unanswered: bool | None = None
     # The backlight setting the agent works from (agent >= 0.7.15).
     backlight_mode: BacklightControl | None = None
+    # Whether the monitor's brightness is set over its cable (agent >=
+    # 0.7.16, ddc.py). Absent from an older agent.
+    ddc: MonitorDdc | None = None
     # The glass check (agent ≥0.2.0). Whether the page's main thread is
     # demonstrably advancing frames, per the kiosk paint probe — `None` is
     # "could not be probed", never "broken" — and the resting face the
@@ -600,6 +604,8 @@ class AgentReport(BaseModel):
     # brightness shows under `brightness` (models/panel.py `AndroidHealth`).
     face_wake: str | None = Field(default=None, max_length=64)
     light_lux: float | None = Field(default=None, ge=0, le=200_000)
+    # The proximity sensor reads near (app >=0.23.0, a tablet that has one).
+    proximity: bool | None = None
     glass_brightness: int | None = Field(default=None, ge=0, le=100)
     media_volume: int | None = Field(default=None, ge=0, le=100)
     call_volume: int | None = Field(default=None, ge=0, le=100)
@@ -619,6 +625,9 @@ class AgentReport(BaseModel):
     # in panels/av.py, so a newer agent's shape never refuses a heartbeat.
     av: dict[str, Any] | None = None
     voice: dict[str, Any] | None = None
+    # A tablet used as a speaker (#85): what the app's Sendspin player is
+    # doing, sent while it is on. Loose here, read in panels/android.py.
+    speaker: dict[str, Any] | None = None
     # A wall's camera watch for who's looking (panels/looking_camera.py).
     looking: dict[str, Any] | None = None
     # A wall's house camera: how its stream is going (panels/tablet_camera.py
@@ -703,6 +712,7 @@ class AgentReport(BaseModel):
             charging=self.charging,
             face_wake=self.face_wake,
             light_lux=self.light_lux,
+            proximity=self.proximity,
             glass_brightness=self.glass_brightness,
             media_volume=self.media_volume,
             call_volume=self.call_volume,
@@ -890,6 +900,7 @@ async def agent_report(
             power_ok=body.power_ok,
             backlight_unanswered=body.backlight_unanswered,
             backlight_mode=body.backlight_mode,
+            ddc=body.ddc,
             page_painting=body.page_painting,
             screensaver_shown=body.screensaver_shown,
             display_recoveries=body.display_recoveries,
@@ -937,6 +948,9 @@ async def agent_report(
 
     if body.platform == "android":
         updated = await _android_report(ctx, panel, updated)
+        from homeframe.panels import android as tablet
+
+        tablet.heard_speaker(ctx, updated, body.speaker)
     # A browser screen that just got its agent: the agent turns the display
     # now, so the page stops turning itself (models/rotation.py).
     if page_rotation(panel) != page_rotation(updated):
@@ -1462,6 +1476,22 @@ async def agent_alarm(
     except AlarmError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     raise HTTPException(status_code=404, detail="Not an alarm action")
+
+
+class ProximityReport(BaseModel):
+    near: bool
+
+
+@router.post("/proximity")
+async def agent_proximity(
+    body: ProximityReport, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """The tablet's proximity sensor went near or far (docs/TABLET-APP.md):
+    straight to binary_sensor.<tablet>_proximity, as motion is. The app sends
+    only changes; the report carries the same value every heartbeat."""
+    panel = await _require_panel_async(request, ctx)
+    ctx.mqtt.publish_proximity(panel, body.near)
+    return {"ok": True}
 
 
 class MotionReport(BaseModel):

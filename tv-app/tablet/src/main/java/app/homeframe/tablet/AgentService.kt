@@ -93,6 +93,8 @@ class AgentService : LifecycleService() {
         FaceSense.onMotion = { on ->
             lifecycleScope.launch { client.reportMotion(on, FaceSense.motionReport().second) }
         }
+        // The proximity sensor went near or far: to the server at once, as motion is.
+        Panel.onProximity = { near -> lifecycleScope.launch { client.reportProximity(near) } }
         // People and dogs changed: the next report now rather than at the heartbeat.
         PresenceSense.onChange = { reportWake.trySend(Unit) }
         // The satellite turned on or off, or its microphone was muted: the types change.
@@ -157,6 +159,7 @@ class AgentService : LifecycleService() {
 
     override fun onDestroy() {
         FaceSense.onMotion = null
+        Panel.onProximity = null
         PresenceSense.onChange = null
         VoiceSatellite.onMicChange = null
         netWatch?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
@@ -487,6 +490,7 @@ class AgentService : LifecycleService() {
             crashes = crashCount,
             lastCrash = if (crashCount != sentCrashes) CrashLog.last(this).also { sentCrashes = crashCount } else null,
             lightLux = if (foreground) Panel.lightLux else null,
+            proximity = if (foreground) Panel.proximityNear else null,
             glassBrightness = if (Panel.screen.powered && foreground) Panel.glassBrightness else null,
             mediaVolume = MediaVolume.percent(this),
             callVolume = MediaVolume.callPercent(this),

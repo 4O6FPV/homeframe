@@ -40,5 +40,9 @@
   "admin.touch.backlight.hint.control": "Homeframe dims this screen and switches it off, even if its backlight once did not answer. Use this when Homeframe has left the backlight alone and the display is fine.",
   "admin.touch.backlight.after": "A change reaches the screen within a minute, with nothing to reinstall. If touch had already stopped working on this screen, unplug it from power once after changing this: a restart is not enough.",
   "admin.touch.backlight.pending": "The screen has not confirmed this setting yet. It needs screen software 0.7.15 or newer.",
-  "admin.touch.backlight.saved": "Backlight setting saved for {name}."
+  "admin.touch.backlight.saved": "Backlight setting saved for {name}.",
+  "admin.touch.backlight.ddc.ok": "This monitor takes its brightness over its cable, so night dim really dims it. Full brightness is the level the monitor was set to with its own buttons.",
+  "admin.touch.backlight.ddc.unsupported": "This monitor does not answer brightness commands over its cable (DDC/CI), so Homeframe can’t dim it. Many monitors have a DDC/CI switch in their own menu.",
+  "admin.touch.backlight.ddc.unavailable": "This screen is missing what it needs to set a monitor’s brightness over the cable. It is added by itself, usually within an hour of the screen software updating.",
+  "admin.touch.backlight.ddc.unanswered": "This monitor stopped answering brightness commands over its cable, so Homeframe leaves its brightness alone. It may be switched off at its own button. Homeframe looks again the next time the brightness should change."
 }

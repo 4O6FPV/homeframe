@@ -58,6 +58,9 @@ _ACTION_LABEL_MAX = 40
 _ACTION_DATA_MAX = 2048
 # A second tap this soon after an action ran is the same tap, not a second run.
 ACTION_REPEAT_SECONDS = 30.0
+# The alerts a page rings for by itself (frontend core/chime.js): a kitchen
+# timer's chime and the doorbell's ding-dong.
+CHIME_KINDS = frozenset({"timer", "doorbell"})
 
 
 class HouseActionError(Exception):
@@ -236,7 +239,10 @@ class HouseContracts:
                 log.info("house_alert_cleared", key=key)
                 self._push()
             return
+        fresh = key not in self.alerts
         alert = self._hold(key, data, local=False)
+        if fresh:
+            self._duck_speakers(alert)
         # Raised again: a new alert, whose button may be pressed again.
         self._actioned.pop(key, None)
         log.info("house_alert_raised", key=key, severity=data.get("severity"),
@@ -265,8 +271,11 @@ class HouseContracts:
         never reaches them there either)."""
         data = {"title": title, "message": message, "kind": kind, "camera": camera,
                 "rooms": list(rooms) or ["all"], "seconds": seconds, "severity": severity}
+        fresh = key.strip()[:120] not in self.alerts
         alert = self._hold(key.strip()[:120], data, local=True)
         alert.group = group[:120]
+        if fresh:
+            self._duck_speakers(alert)
         log.info("house_alert_raised_here", key=alert.key, rooms=alert.rooms, kind=alert.kind)
         self._push()
         if not tvs:
@@ -280,6 +289,31 @@ class HouseContracts:
             None if alert.rooms == "all" else alert.rooms.split(","),
         )
         return alert
+
+    def _duck_speakers(self, alert: HouseAlert) -> None:
+        """A kitchen timer or the doorbell is about to chime on the pages that
+        show this alert (frontend core/chime.js): a tablet used as a speaker
+        (#85) dips its music for it. The page cannot tell the app, so the
+        server does, as it does for a message's chime (messages/chime.py).
+        Once per alert: a re-raise does not chime, so it does not dip."""
+        if alert.kind not in CHIME_KINDS:
+            return
+        from homeframe.messages.chime import SPEAKER_DUCK_SECONDS
+
+        rooms = {r for r in alert.rooms.split(",") if r}
+        try:
+            panels = list(self._ctx.panels.list())
+        except Exception:  # noqa: BLE001 - no dip, never a lost alert
+            return
+        for panel in panels:
+            speaker = getattr(panel, "tablet_speaker", None)
+            if not (getattr(speaker, "enabled", False) and getattr(speaker, "duck", True)):
+                continue
+            if "all" not in rooms and (getattr(panel, "room_id", None) or "").lower() not in rooms:
+                continue
+            self._ctx.directives.send(
+                panel.id, {"type": "speaker_duck", "seconds": SPEAKER_DUCK_SECONDS}
+            )
 
     def _hold(self, key: str, data: dict[str, Any], *, local: bool) -> HouseAlert:
         now = self._clock()

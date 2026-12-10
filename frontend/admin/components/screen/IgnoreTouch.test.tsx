@@ -94,6 +94,22 @@ describe('IgnoreTouch', () => {
     expect(row().textContent).toContain('even if its backlight once did not answer');
   });
 
+  it('says whether a monitor takes its brightness over the cable (#59)', () => {
+    const view = render(<IgnoreTouch panel={hall()} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc]')).toBeNull();
+    view.rerender(<IgnoreTouch panel={hall({ health: { ddc: 'ok' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc="ok"]')!.textContent).toContain('night dim really dims it');
+    view.rerender(<IgnoreTouch panel={hall({ health: { ddc: 'unsupported' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc]')!.textContent).toContain('can\u2019t dim it');
+    view.rerender(<IgnoreTouch panel={hall({ health: { ddc: 'unavailable' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc]')!.textContent).toContain('added by itself');
+    view.rerender(<IgnoreTouch panel={hall({ health: { ddc: 'unanswered' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc]')!.textContent).toContain('stopped answering');
+    // Left alone: nothing is asked of the monitor, so nothing is said of it.
+    view.rerender(<IgnoreTouch panel={hall({ backlight_control: 'leave', health: { ddc: 'ok' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-monitor-ddc]')).toBeNull();
+  });
+
   it('saves the backlight choice, and says while the screen has not confirmed it', async () => {
     mocks.updatePanel.mockResolvedValue(hall({ backlight_control: 'leave' }));
     const onChanged = vi.fn();

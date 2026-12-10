@@ -805,7 +805,11 @@ class ScreenScheduler:
             moved = abs(level - sent[0]) >= brightness.STEP
             if not (moved and age >= brightness.MIN_SECONDS) and age < brightness.RESEND_SECONDS:
                 return
-        if self._directives.brightness(panel.id, level):
+        # A change from the level it already wears is walked to (the screen
+        # ramps; one that cannot jumps). The first level, and the same level
+        # said again, are at once: a Pi that woke at full is put right now.
+        ramp = brightness.RAMP_MS if sent is not None and level != sent[0] else 0
+        if self._directives.brightness(panel.id, level, ramp_ms=ramp):
             self._followed[panel.id] = (level, now)
 
     def _lit(self, panel: Panel) -> bool:

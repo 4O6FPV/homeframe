@@ -324,11 +324,16 @@ class DirectiveBus:
         """
         return self.send(panel_id, {"type": "screen_power", "on": bool(on)})
 
-    def brightness(self, panel_id: str, percent: int) -> int:
-        return self.send(
-            panel_id,
-            {"type": "brightness", "percent": max(1, min(100, int(percent)))},
-        )
+    def brightness(self, panel_id: str, percent: int, *, ramp_ms: int = 0) -> int:
+        """Set the backlight. `ramp_ms`: walk to the level over that long
+        rather than jump (a level that follows the room, rules/screen.py). A
+        screen that does not know the field jumps, as before."""
+        directive: dict[str, Any] = {
+            "type": "brightness", "percent": max(1, min(100, int(percent))),
+        }
+        if ramp_ms > 0:
+            directive["ramp_ms"] = min(int(ramp_ms), 30_000)
+        return self.send(panel_id, directive)
 
     def navigate(self, panel_id: str, url: str) -> int:
         """Point the kiosk somewhere else.

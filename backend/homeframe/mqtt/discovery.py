@@ -69,6 +69,10 @@ class Topics:
         self.charging_state = f"{self.base}/charging/state"
         # The room's light off the tablet's own light sensor, in lux.
         self.light_state = f"{self.base}/illuminance/state"
+        # Something close to the tablet's proximity sensor (the Homeframe app).
+        self.proximity_state = f"{self.base}/proximity/state"
+        # Each time motion starts, as an event (not retained).
+        self.motion_event = f"{self.base}/motion/event"
         # Who is looking at it (rules/looking.py): a person's name or "none".
         self.viewer_state = f"{self.base}/viewer/state"
         self.viewer_attributes = f"{self.base}/viewer/attributes"
@@ -247,6 +251,50 @@ def motion_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
                 "device_class": "motion",
             },
         ),
+        # event.<panel>_motion: each time motion starts, for an automation
+        # that should run once per arrival rather than read a state (#112).
+        (
+            topics.discovery("event", "motion"),
+            {
+                **common,
+                "name": "Motion detected",
+                "unique_id": f"hadash_{topics.panel}_motion_event",
+                "object_id": f"{topics.panel}_motion_detected",
+                "state_topic": topics.motion_event,
+                "event_types": [MOTION_EVENT],
+                "device_class": "motion",
+            },
+        ),
+    ]
+
+
+#: The one event type `event.<panel>_motion_detected` fires.
+MOTION_EVENT = "motion"
+
+
+def proximity_messages(topics: Topics, common: dict) -> list[tuple[str, dict]]:
+    """binary_sensor.<panel>_proximity: something is close to the tablet's
+    proximity sensor (a hand, a person leaning in), as the Homeframe app reads
+    it while its kiosk is in front (docs/TABLET-APP.md, "Sensors in Home
+    Assistant").
+
+    Only for a tablet that has reported it, so a tablet with no proximity
+    sensor does not grow an entity that never reads.
+    """
+    return [
+        (
+            topics.discovery("binary_sensor", "proximity"),
+            {
+                **common,
+                "name": "Proximity",
+                "unique_id": f"hadash_{topics.panel}_proximity",
+                "object_id": f"{topics.panel}_proximity",
+                "state_topic": topics.proximity_state,
+                "payload_on": "ON",
+                "payload_off": "OFF",
+                "device_class": "occupancy",
+            },
+        ),
     ]
 
 
@@ -306,6 +354,7 @@ def discovery_messages(
     restart_screen: bool = False,
     charging: bool = False,
     light: bool = False,
+    proximity: bool = False,
 ) -> list[tuple[str, dict]]:
     """(topic, payload) pairs for every entity one panel publishes."""
     device = device_block(topics.panel, name=name, version=version, url=url)
@@ -327,6 +376,7 @@ def discovery_messages(
         + (motion_messages(topics, common) if motion else [])
         + (charging_messages(topics, common) if charging else [])
         + (light_messages(topics, common) if light else [])
+        + (proximity_messages(topics, common) if proximity else [])
     )
     messages = optional + [
         (

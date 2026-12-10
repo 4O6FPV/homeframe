@@ -281,6 +281,38 @@ def test_the_backlight_setting_is_automatic_until_set_and_rides_every_reply(
     assert client.get("/api/panels/hall").json()["backlight_control"] == "control"
 
 
+def test_the_agent_says_whether_its_monitor_is_dimmed_over_the_cable(provisioned) -> None:
+    """#59: `ddc` is each report's word (0.7.16 and later), never carried,
+    and a monitor dimmed that way is one the page need not dim itself."""
+    from homeframe.core.frames import page_dims
+
+    client, token = provisioned
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    _report(client, token, {"agent_version": "0.7.16", "mechanism": "dpms", "ddc": "unsupported"})
+    assert health()["ddc"] == "unsupported"
+    assert health()["backlight"] == "dpms"
+    _report(client, token, {"agent_version": "0.7.16", "mechanism": "ddc", "ddc": "ok"})
+    assert (health()["ddc"], health()["backlight"]) == ("ok", "ddc")
+    _report(client, token, {"agent_version": "0.7.15", "mechanism": "dpms"})
+    assert health()["ddc"] is None
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", headers={"X-Panel-Token": token},
+                           json={"ddc": "maybe"})
+    assert answer.status_code == 422
+
+    class Screen:
+        platform = None
+
+        def __init__(self, backlight: str) -> None:
+            self.health = type("Health", (), {"backlight": backlight})()
+
+    assert page_dims(Screen("dpms")) is True
+    assert page_dims(Screen("ddc")) is False
+
+
 def test_the_agent_says_which_backlight_setting_it_works_from(provisioned) -> None:
     """0.7.15 and later say it in every report; an older agent says nothing,
     and nothing is carried, so the admin can tell a change has not arrived."""

@@ -206,6 +206,38 @@ class PixelShift(private val px: Int) {
 }
 
 /**
+ * The server's level walked to, not jumped to (the directive's `ramp_ms`, #112): a
+ * screen whose brightness follows the room moves a point at a time over the ramp, so a
+ * lamp switched on does not make the glass flash. Linear in the level, on the caller's
+ * clock; [at] is the level to wear now.
+ */
+class BrightnessRamp {
+    private var from = 0
+    private var to = 0
+    private var startMs = 0L
+    private var durationMs = 0L
+    /** Still on its way; false once [at] has given the last level, or after [stop]. */
+    var running = false; private set
+
+    fun start(from: Int, to: Int, durationMs: Long, nowMs: Long) {
+        this.from = from
+        this.to = to
+        this.startMs = nowMs
+        this.durationMs = durationMs
+        running = from != to && durationMs > 0
+    }
+
+    fun stop() { running = false }
+
+    fun at(nowMs: Long): Int {
+        if (!running) return to
+        val t = ((nowMs - startMs).toDouble() / durationMs).coerceIn(0.0, 1.0)
+        if (t >= 1.0) running = false
+        return (from + (to - from) * t).roundToInt()
+    }
+}
+
+/**
  * Brightness from the light sensor, under the server's word. The server's brightness
  * (day, or the night level when it dims) is the ceiling; a dark room takes the screen
  * down to [floor] of it, a lit one ([fullLux] and up) to all of it, on a log curve

@@ -867,6 +867,10 @@ else
           else
             why="ci.sh: all $LANES lanes on $RUNNER are busy; waiting for one"
           fi
+          # The Pi lab's slot (scripts/pilab-nightly.sh) holds every lane at once.
+          if [ -s "$STATE/pilab-$lockname.lock" ] && ! flock -n "$STATE/pilab-$lockname.lock" true 2>/dev/null; then
+            why="ci.sh: the Pi lab has $RUNNER to itself (scripts/pilab-nightly.sh, since $(sed -n 's/^since=//p' "$STATE/pilab-$lockname.lock"), at most $(sed -n 's/^limit_min=//p' "$STATE/pilab-$lockname.lock") min); this run waits for it"
+          fi
         fi
         # Said when it changes, with the queue's length then.
         [ "$why" = "$said" ] || echo "$why ($QUEUED queued)"

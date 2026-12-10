@@ -84,8 +84,9 @@ def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
     `illuminance` and a Pi has no sensors at all.
 
     `battery` (%), `plugged`, `charging`, `battery_temperature` (°C),
-    `illuminance` (lux; whole lux, a tenth under ten) and `motion` (only for a
-    tablet whose camera is ever open)."""
+    `illuminance` (lux; whole lux, a tenth under ten), `motion` (only for a
+    tablet whose camera is ever open) and `proximity` (only for a tablet that
+    has said what its proximity sensor reads)."""
     android = panel.android
     if android is None or panel.platform != "android":
         return None
@@ -110,6 +111,10 @@ def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
     motion = heard(panel) if callable(heard) else None
     if motion is not None:
         out["motion"] = bool(motion)
+    heard = getattr(ctx.mqtt, "proximity", None)
+    near = heard(panel) if callable(heard) else None
+    if near is not None:
+        out["proximity"] = bool(near)
     return out or None
 
 

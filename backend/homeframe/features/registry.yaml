@@ -2349,6 +2349,36 @@ features:
         user_explanation: Needs a voice assistant pipeline in Home Assistant (local Whisper and Piper, or Home Assistant Cloud).
         when_missing: The wake word works but nothing understands the request.
 
+  - id: tablet_speaker
+    name: Tablet as a speaker
+    tier: optional
+    # Beta: played in sync on one real tablet (Samsung Tab A9+) against Music
+    # Assistant 2.11 (2026-12-03); no long run in a home yet.
+    maturity: beta
+    standalone: full
+    maturity_note: >-
+      Music played in sync on one real tablet against Music Assistant, but it
+      has not yet run for weeks in a home, or on other tablets. If the music
+      drops out, drifts from the other speakers or does not come back after a
+      chime, turn the speaker off on the tablet's page under Screens, and tell
+      us on GitHub which tablet it is.
+    summary: A Homeframe tablet plays Music Assistant's music in sync with the house's other speakers, and dips it under chimes and messages.
+    devices: [tablet]
+    builds_on: [tablet_app]
+    enable:
+      admin: "Screens → the tablet → Speaker"
+    help_article: tablet-speaker
+    depends_on:
+      - id: music_assistant
+        required: true
+        user_explanation: Needs Music Assistant 2.11 or later, which the tablet joins as a player.
+        when_missing: The tablet keeps looking for Music Assistant and plays nothing.
+      - id: esphome
+        required: false
+        adds: A media player in Home Assistant, for announcements and chimes on the tablet.
+        user_explanation: Home Assistant adds the tablet through its ESPHome integration.
+        when_missing: Music still plays; Home Assistant has no media player for the tablet.
+
   - id: your_own_scripts
     name: Your own scripts
     tier: optional

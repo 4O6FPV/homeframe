@@ -236,7 +236,8 @@ class PruneScriptTests(unittest.TestCase):
     def test_the_docs_say_how_it_is_scheduled(self) -> None:
         docs = (REPO / "docs/CI.md").read_text()
         self.assertIn("scripts/ci-runner-prune.sh", docs)
-        self.assertIn("crontab", docs)
+        self.assertIn("ci-runner-prune.timer", docs)     # a systemd user timer; the runner has no cron
+        self.assertIn("enable-linger", docs)
         self.assertIn("CI_MIN_FREE_GB", docs)
 
 

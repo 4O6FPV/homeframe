@@ -369,3 +369,46 @@ def test_a_tv_chip_for_the_alert_offers_its_action_first():
     assert got[1]["label"] == "Later"
     assert house.tv_actions_for("car", got) == got, "not twice"
     assert house.tv_actions_for("other", None) == []
+
+
+# --- a tablet used as a speaker dips its music for a timer's chime (#112) -----------
+
+
+def _with_speakers(ctx, **speakers):
+    """Give panels a `tablet_speaker`; `name=(enabled, duck)`."""
+    for panel in ctx.panels.list():
+        enabled, duck = speakers.get(panel.id, (False, True))
+        panel.tablet_speaker = SimpleNamespace(enabled=enabled, duck=duck)
+
+
+def _ducks(ctx) -> list[str]:
+    return [panel for panel, d in ctx.directives.sent if d["type"] == "speaker_duck"]
+
+
+def test_a_timer_going_off_dips_the_music_on_the_speaker_tablets_that_ring():
+    house, ctx, *_ = make()
+    _with_speakers(ctx, kitchen=(True, True), bedroom=(True, True), desk=(False, True))
+    house.raise_alert(key="cook-timer-1", title="Pasta timer done", kind="timer",
+                      rooms=["kitchen"], tvs=False)
+    assert _ducks(ctx) == ["kitchen"], "only the room that rings, only a speaker"
+    assert ctx.directives.sent[0][1] == {"type": "speaker_duck", "seconds": 3}
+    # Raised again (a repeat keeps its age and does not chime): no second dip.
+    house.raise_alert(key="cook-timer-1", title="Pasta timer done", kind="timer",
+                      rooms=["kitchen"], tvs=False)
+    assert _ducks(ctx) == ["kitchen"]
+
+
+def test_a_timer_from_home_assistant_and_the_doorbell_dip_it_everywhere_they_ring():
+    house, ctx, *_ = make()
+    _with_speakers(ctx, kitchen=(True, True), bedroom=(True, False))
+    house.on_house_alert(event(key="ha-timer-pasta", title="Pasta", kind="timer"))
+    house.raise_alert(key="doorbell", title="Front door", kind="doorbell", tvs=False)
+    assert _ducks(ctx) == ["kitchen", "kitchen"], "the bedroom turned the dip off"
+
+
+def test_other_alerts_leave_the_music_alone():
+    house, ctx, *_ = make()
+    _with_speakers(ctx, kitchen=(True, True))
+    house.raise_alert(key="washer", title="Washer is done", kind="laundry", tvs=False)
+    house.on_house_alert(event(key="door", title="Door open", severity="warn"))
+    assert _ducks(ctx) == []

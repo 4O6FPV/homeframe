@@ -37,6 +37,7 @@ from homeframe.models.panel import Panel, looking_of
 from homeframe.mqtt.config import MqttConnection
 from homeframe.mqtt.discovery import (
     MANUFACTURER,
+    MOTION_EVENT,
     PersonRoomTopics,
     Topics,
     discovery_messages,
@@ -90,6 +91,12 @@ class MqttBridge:
         self._light_announced: set[str] = set()
         self._light_seen: set[str] = set()
         self._light: dict[str, float] = {}
+        # Tablets whose proximity sensor has been announced, and what each
+        # last said (the app's `/api/agent/proximity`, or its report). A
+        # tablet in here has a proximity sensor: its entity stays while the
+        # app says nothing (its kiosk behind something).
+        self._proximity_announced: set[str] = set()
+        self._proximity: dict[str, bool] = {}
         # The screen scheduler, attached after construction (it is built
         # later in the context). Without it screen commands go straight on
         # the bus — which is how an HA automation's screen-off left the
@@ -146,6 +153,7 @@ class MqttBridge:
             self._motion_announced.clear()
             self._charging_announced.clear()
             self._light_announced.clear()
+            self._proximity_announced.clear()
         # A broker that lost its retained store gets every level again.
         self._light.clear()
         for panel in self._panels.list():
@@ -209,6 +217,7 @@ class MqttBridge:
         motion = _motion_capable(panel)
         charging = _charging(panel) is not None
         light = self._has_light(panel)
+        proximity = self._has_proximity(panel)
         for topic, payload in discovery_messages(
             topics,
             name=panel.name,
@@ -220,6 +229,7 @@ class MqttBridge:
             restart_screen=bool(panel.screen_usb_port) and panel.kind == "agent",
             charging=charging,
             light=light,
+            proximity=proximity,
         ):
             self._transport.publish(topic, dumps(payload), retain=True)
         if looking_of(panel).active:
@@ -229,6 +239,7 @@ class MqttBridge:
             # A tablet that no longer looks through its camera: its motion
             # sensor goes from Home Assistant rather than reading stale.
             self._transport.publish(topics.discovery("binary_sensor", "motion"), "", retain=True)
+            self._transport.publish(topics.discovery("event", "motion"), "", retain=True)
             self._motion.pop(panel.id, None)
 
         for topic in topics.commands:
@@ -246,6 +257,8 @@ class MqttBridge:
                 self._charging_announced.add(panel.id)
             if light:
                 self._light_announced.add(panel.id)
+            if proximity:
+                self._proximity_announced.add(panel.id)
         # The entities may be new to Home Assistant: the level again, not
         # only once it has moved.
         self._light.pop(panel.id, None)
@@ -362,7 +375,7 @@ class MqttBridge:
         # so a new entity can never be left behind (screen_mode once was).
         for topic, _payload in discovery_messages(
             topics, name="", version="", battery=True, viewer=True, motion=True,
-            restart_screen=True, charging=True, light=True,
+            restart_screen=True, charging=True, light=True, proximity=True,
         ):
             self._transport.publish(topic, "", retain=True)
         with self._lock:
@@ -370,8 +383,10 @@ class MqttBridge:
             self._motion_announced.discard(panel_id)
             self._charging_announced.discard(panel_id)
             self._light_announced.discard(panel_id)
+            self._proximity_announced.discard(panel_id)
         self._light_seen.discard(panel_id)
         self._light.pop(panel_id, None)
+        self._proximity.pop(panel_id, None)
         self._viewers.pop(panel_id, None)
         self._motion.pop(panel_id, None)
 
@@ -398,8 +413,16 @@ class MqttBridge:
         # Remembered with or without a broker: the integration's screens
         # listing reads it too (`motion`).
         reported = _said(panel.android, "motion")
+        # Motion that began between two reports, with no word from the app's
+        # own `/api/agent/motion` (it was lost): still one event. Only after
+        # a heard "no motion", so a server restart is not somebody arriving.
+        began = False
         if reported is not None and _motion_capable(panel):
+            began = bool(reported) and self._motion.get(panel.id) is False
             self._motion[panel.id] = reported
+        near = _said(panel.android, "proximity")
+        if near is not None and panel.platform == "android":
+            self._proximity[panel.id] = bool(near)
         if self._transport is None:
             return
         topics = self.topics_for(panel.id)
@@ -417,12 +440,14 @@ class MqttBridge:
         motion = _motion_capable(panel)
         charging = _charging(panel)
         light = self._has_light(panel)
+        proximity = self._has_proximity(panel)
         with self._lock:
             fresh = (
                 (charge is not None and panel.id not in self._battery_announced)
                 or (motion and panel.id not in self._motion_announced)
                 or (charging is not None and panel.id not in self._charging_announced)
                 or (light and panel.id not in self._light_announced)
+                or (proximity and panel.id not in self._proximity_announced)
             )
             if charge is not None:
                 self._battery_announced.add(panel.id)
@@ -432,6 +457,8 @@ class MqttBridge:
                 self._charging_announced.add(panel.id)
             if light:
                 self._light_announced.add(panel.id)
+            if proximity:
+                self._proximity_announced.add(panel.id)
         if fresh:
             # A panel that became a tablet after it was announced (a Fully
             # tablet switched to the app), a tablet whose camera started
@@ -454,6 +481,12 @@ class MqttBridge:
                 self._transport.publish(
                     topics.motion_state, "ON" if self._motion[panel.id] else "OFF", retain=True
                 )
+            if began:
+                self._motion_began(topics)
+        if proximity:
+            self._transport.publish(
+                topics.proximity_state, "ON" if self._proximity[panel.id] else "OFF", retain=True
+            )
         if charge is not None:
             level, plugged, temp = charge
             if level is not None:
@@ -482,6 +515,43 @@ class MqttBridge:
         if _lux(panel) is not None:
             self._light_seen.add(panel.id)
         return panel.id in self._light_seen
+
+    def _has_proximity(self, panel: Panel) -> bool:
+        """Whether this tablet has ever said what its proximity sensor reads
+        (this run): the app's own change, or its report."""
+        return panel.platform == "android" and panel.id in self._proximity
+
+    def proximity(self, panel: Panel) -> bool | None:
+        """Whether something is close to the tablet, as last heard; `None`
+        for a tablet that never said (no proximity sensor, or an older app)."""
+        if panel.platform != "android":
+            return None
+        return self._proximity.get(panel.id)
+
+    def publish_proximity(self, panel: Panel, near: bool) -> None:
+        """binary_sensor.<tablet>_proximity, the moment the app says it
+        changed. Retained, as motion is: the app ends it itself (it says "far"
+        when its kiosk leaves the front), and the panel's availability covers
+        a tablet that died."""
+        if panel.platform != "android":
+            return
+        self._proximity[panel.id] = near
+        if self._transport is None:
+            return
+        with self._lock:
+            fresh = panel.id not in self._proximity_announced
+        if fresh:
+            self.announce(panel)
+            return
+        self._transport.publish(
+            self.topics_for(panel.id).proximity_state, "ON" if near else "OFF", retain=True
+        )
+
+    def _motion_began(self, topics: Topics) -> None:
+        """event.<tablet>_motion_detected: one event each time motion starts.
+        Not retained: an event is not a state, and a retained one would fire
+        again at every Home Assistant restart."""
+        self._transport.publish(topics.motion_event, dumps({"event_type": MOTION_EVENT}))
 
     def motion(self, panel: Panel) -> bool | None:
         """The tablet's motion as last heard: the app's own change
@@ -572,17 +642,19 @@ class MqttBridge:
         """
         if not _motion_capable(panel):
             return
+        began = on and self._motion.get(panel.id) is not True
         self._motion[panel.id] = on
         if self._transport is None:
             return
+        topics = self.topics_for(panel.id)
         with self._lock:
             fresh = panel.id not in self._motion_announced
         if fresh:
             self.announce(panel)
-            return
-        self._transport.publish(
-            self.topics_for(panel.id).motion_state, "ON" if on else "OFF", retain=True
-        )
+        else:
+            self._transport.publish(topics.motion_state, "ON" if on else "OFF", retain=True)
+        if began:
+            self._motion_began(topics)
 
     def publish_touch(self, panel_id: str) -> None:
         if self._transport is None:

@@ -1592,6 +1592,72 @@ def _add_units_when_idle() -> None:
         os.close(state)
 
 
+#: What a monitor's brightness over its cable needs (#59, the agent's
+#: ddc.py): the tool, the kernel's I2C devices, and the agent in their group.
+DDCUTIL = _env("DDCUTIL", "/usr/bin/ddcutil")
+BACKLIGHTS = _env("BACKLIGHTS", "/sys/class/backlight")
+MODULES_LOAD = _env("MODULES_LOAD", "/etc/modules-load.d")
+I2C_GROUP = "i2c"
+#: How long after an install that failed before the next one.
+DDC_RETRY_S = 24 * 3600
+
+
+def _add_missing_ddc(state: int) -> None:
+    """ddcutil for a screen that came by its agent over the air (#59): the
+    installer brings it, an update cannot (it may not run apt), so this job,
+    which may, does. Only on a screen with the agent's unit and no backlight
+    device of its own (a monitor on HDMI or DisplayPort), and never beside a
+    version on trial. Each part only when it is missing: the package (tried
+    once a day), `i2c-dev` loaded at every start, the agent's user in the
+    `i2c` group. The agent is restarted once, when its groups changed: it is
+    the only way it gets them. Whatever fails, the screen works as before and
+    the admin says the monitor cannot be asked."""
+    if not os.path.isfile(os.path.join(UNITS, "hadash-agent.service")):
+        return
+    if _open_regular(STATE, "pending.json", 8192) is not None:
+        return
+    try:
+        if any(os.scandir(BACKLIGHTS)):
+            return
+    except OSError:
+        pass
+    if not os.path.exists(DDCUTIL):
+        age = _stamp_age(state, "ddc-tried")
+        if age is not None and age < DDC_RETRY_S:
+            return
+        write_own(state, "ddc-tried", _utc_iso().encode())
+        subprocess.run(
+            [*_cmd("APT", APT), "install", "-y", "--no-install-recommends", "ddcutil", "i2c-tools"],
+            check=False, stdin=subprocess.DEVNULL,
+        )
+        if not os.path.exists(DDCUTIL):
+            say("ddcutil not installed; trying again tomorrow")
+            return
+        say("ddcutil installed")
+    if not os.path.lexists(os.path.join(MODULES_LOAD, "hadash-i2c.conf")):
+        try:
+            modules = own_dir(MODULES_LOAD)
+            try:
+                write_own(modules, "hadash-i2c.conf", b"i2c-dev\n")
+            finally:
+                os.close(modules)
+            _ok(_cmd("MODPROBE", "modprobe i2c-dev"))
+        except (OSError, Refused) as exc:
+            say(f"i2c-dev not set to load: {exc}")
+    user = _agent_user()
+    if user is None or not _ok([*_cmd("GETENT", "getent"), "group", I2C_GROUP]):
+        return
+    groups = subprocess.run(
+        [*_cmd("GROUPS_OF", "id -nG"), user],
+        capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )
+    if groups.returncode != 0 or I2C_GROUP in groups.stdout.split():
+        return
+    if _ok([*_cmd("USERMOD", "usermod"), "-aG", I2C_GROUP, user]):
+        say(f"{user} may use the monitor's I2C bus; restarting the agent")
+        _ok([*_cmd("SYSTEMCTL", "systemctl"), "try-restart", "hadash-agent.service"])
+
+
 def os_update() -> int:
     _add_units_when_idle()
     state = own_dir(STATE, create=True)
@@ -1604,6 +1670,10 @@ def os_update() -> int:
                 write_own(state, "lists-refreshed", _utc_iso().encode())
         count, kernel = _waiting()
         _write_count(state, count)
+        try:
+            _add_missing_ddc(state)
+        except (OSError, Refused, subprocess.SubprocessError) as exc:
+            say(f"ddcutil not added: {exc}")
 
         enabled, at = _policy()
         start = _window_start(_now(), at)

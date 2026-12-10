@@ -338,6 +338,7 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
     <section className="flex flex-col gap-xs" aria-label={t('admin.speaker.title')}>
       <h3 className="m-0 text-sm">{t('admin.speaker.title')}</h3>
       <p className="m-0 text-xs">{t('admin.speaker.about', { player: panel.name, device })}</p>
+      {saved.enabled && <p className="m-0 text-xs"><strong>{speakerStatusText(panel.speaker_status)}</strong></p>}
       <div className="hda-row flex-wrap items-end gap-sm">
         <Check label={t('admin.speaker.use')} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
         <label className="hda-field">
@@ -384,6 +385,17 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
       </div>
     </section>
   );
+}
+
+/** What the tablet's speaker is doing, in words (`speaker_status`, #112). */
+export function speakerStatusText(status: PanelInfo['speaker_status']): string {
+  if (!status) return t('admin.speaker.status.waiting');
+  const server = status.server || t('admin.speaker.status.server');
+  if (status.state === 'playing') return t('admin.speaker.status.playing', { server });
+  if (status.state === 'connected') return t('admin.speaker.status.connected', { server });
+  return status.error
+    ? t('admin.speaker.status.cannotConnect', { error: status.error })
+    : t('admin.speaker.status.connecting');
 }
 
 const VOLUME_KINDS: Array<{ key: keyof TabletVolume; label: string }> = [

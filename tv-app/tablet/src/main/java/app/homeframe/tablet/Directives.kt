@@ -19,8 +19,11 @@ sealed interface Directive {
     data class ScreenPower(val on: Boolean) : Directive
     /** `{"type":"screensaver","state":"on"|"off","mode":...}`: the page rests itself; we track it. */
     data class Screensaver(val on: Boolean, val mode: String?) : Directive
-    /** `{"type":"brightness","percent":1..100}`. */
-    data class Brightness(val percent: Int) : Directive
+    /**
+     * `{"type":"brightness","percent":1..100,"ramp_ms":n}`. With `ramp_ms` the glass walks
+     * to the level over that long ([BrightnessRamp]): a level that follows the room (#112).
+     */
+    data class Brightness(val percent: Int, val rampMs: Int = 0) : Directive
     /**
      * `{"type":"volume","percent":0..100,"levels":{…}}`: the media stream (replies, sleep
      * sounds, the page), and each kind of sound's level ([SoundLevels]) from a server that
@@ -63,7 +66,9 @@ sealed interface Directive {
             return when (type) {
                 "screen_power" -> ScreenPower(obj.bool("on") ?: false)
                 "screensaver" -> Screensaver(obj.str("state") != "off", obj.str("mode"))
-                "brightness" -> obj.num("percent")?.let { Brightness(it.toInt().coerceIn(0, 100)) } ?: Ignored(type)
+                "brightness" -> obj.num("percent")?.let {
+                    Brightness(it.toInt().coerceIn(0, 100), (obj.num("ramp_ms") ?: 0.0).toInt().coerceIn(0, 30_000))
+                } ?: Ignored(type)
                 "volume" -> {
                     val percent = obj.num("percent")?.toInt()?.coerceIn(0, 100)
                     val levels = obj.obj("levels")?.let { SoundLevels.from(it) }

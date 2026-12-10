@@ -253,6 +253,7 @@ class PanelStore:
         power_ok: bool | None = None,
         backlight_unanswered: bool | None = None,
         backlight_mode: str | None = None,
+        ddc: str | None = None,
         page_painting: bool | None = None,
         screensaver_shown: str | None = None,
         display_recoveries: int | None = None,
@@ -321,6 +322,7 @@ class PanelStore:
                     # agent says it every time, and an older one never does.
                     backlight_unanswered=backlight_unanswered,
                     backlight_mode=backlight_mode,
+                    ddc=ddc,
                     # Not carried forward: `None` here means the probe could
                     # not run this tick, and a stale "painting" from before a
                     # freeze is exactly the lie this field exists to end.

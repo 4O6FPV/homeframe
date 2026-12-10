@@ -12,6 +12,11 @@ Each stage prints `ok` or `FAIL` lines; run one, several or all:
     touch      a finger on the virtual touchscreen: libinput, the compositor,
                Chromium, the tile (taps.py --attach --touch-cmd), and the
                agent's own touch watcher seeing the same finger
+    rest       switch the screen off from the server (the backlight goes off),
+               then one finger on the tile: the agent's touch watcher must
+               light the backlight, that touch must press nothing, and the
+               next one must do the errand; then the same after the screen
+               rested by its screensaver's timer (a minute)
     backlight  make backlight writes hang 40 s and fail; the agent must keep
                reporting, and the server must be told `backlight-write-failed`
     fallback   make labwc die at every start; the agent must leave its fallback
@@ -103,16 +108,33 @@ def shot(conn: cdp.Conn, path: Path) -> None:
         print(f"      no screenshot: {exc}", flush=True)
 
 
+def _agent_paired(g: Guest) -> bool:
+    return "backlight_mechanism" in g.run("journalctl -b -u hadash-agent --no-pager | grep -E 'backlight_mechanism' | tail -n 1")
+
+
+def _agent_devices(g: Guest) -> None:
+    """The paired agent's own words on the two devices (since its last start)."""
+    last = "journalctl -b -u hadash-agent --no-pager | grep -E {} | tail -n 1"
+    found = g.run(last.format("backlight_mechanism"))
+    say("mechanism='bl_power'" in found or "mechanism='brightness'" in found, "the agent found the backlight",
+        found[-140:] or "no backlight_mechanism line")
+    found = g.run(last.format("touch_devices"))
+    say("mode='capability'" in found, "the agent watches the touchscreen", found[-140:] or "no touch_devices line")
+
+
 def devices(g: Guest, _a: taps.Admin, _args) -> None:
     g.run("rm -rf /root/pilab-guest")
     g.push(HERE / "guest", "/root/pilab-guest")
     out = g.run("bash /root/pilab-guest/setup-devices.sh 2>&1 | tail -n 8", timeout=1200)
     say("pilab touchscreen" in out, "virtual touchscreen is an input device", out.replace("\n", " | ")[:300])
     say("brightness" in out, "fake backlight is mounted", "")
-    out = g.run("systemctl restart hadash-agent hadash-kiosk; sleep 45; "
-                "sudo -u hadash ls /sys/class/backlight 2>&1; "
-                "journalctl -b -u hadash-agent --no-pager | grep -E 'backlight_mechanism|touch' | tail -n 4")
-    say("10-0045" in out or "backlight_mechanism" in out, "the agent found the backlight and the touchscreen", out[-400:])
+    g.run("systemctl restart hadash-agent hadash-kiosk; sleep 45")
+    if _agent_paired(g):
+        _agent_devices(g)
+    else:
+        # An agent still showing its pairing code has not looked for a
+        # backlight or a touchscreen yet: `pair` asks once it has a board.
+        print("      (not paired yet: whether the agent finds them is checked after pairing)", flush=True)
     out = g.run("journalctl -b -u hadash-kiosk --no-pager | grep -iE 'pilab touchscreen|touch' | tail -n 3; "
                 "systemctl show -p NRestarts --value hadash-kiosk")
     print("      kiosk on the touchscreen:", out.replace("\n", " | ")[-300:], flush=True)
@@ -172,6 +194,44 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
     out = g.run("systemctl show -p NRestarts --value hadash-kiosk; systemctl is-active hadash-kiosk; "
                 "ps -o comm= -C labwc,cage | sort -u | tr '\\n' ' '; grep -c . /etc/hadash-kiosk.env")
     print("      kiosk after pairing (restarts, state, compositor):", out.replace("\n", " | "), flush=True)
+    if board:
+        _second_restart(g)
+    if board and "pilab touchscreen" in g.run("cat /proc/bus/input/devices"):
+        # With the lab's devices installed (`devices`): the paired agent's view of them.
+        end = time.time() + 90
+        while time.time() < end and not _agent_paired(g):
+            time.sleep(5)
+        _agent_devices(g)
+
+
+def _second_restart(g: Guest) -> None:
+    """The restart a just-adopted Pi still owes, done here and now.
+
+    Adoption sends the browser's flags (one quick restart of the browser), and
+    a tick later the agent writes the sound server's line to the kiosk's env
+    file and wants a second restart, kept for when the screen next rests. On
+    this fleet that one is a reboot, held until ten minutes of uptime
+    (agent kiosk.py, REBOOT_MIN_UPTIME_SECONDS): left alone, the lab's Pi
+    restarts itself in the middle of whichever stage is running then. The lab
+    restarts the agent and the kiosk itself instead, which reads the same env
+    file and leaves nothing owed."""
+    owed = ""
+    end = time.time() + 20
+    while time.time() < end and not owed:
+        owed = g.run("journalctl -b -u hadash-agent --no-pager | grep -oE 'kiosk_flags_restart_deferred|kiosk_reboot_deferred' | tail -n 1")
+        if not owed:
+            time.sleep(5)
+    if not owed:
+        return
+    print(f"      the agent owes a second restart ({owed}: a reboot at ten minutes of uptime); "
+          "the lab restarts the agent and the kiosk now instead", flush=True)
+    g.run("systemctl restart hadash-agent hadash-kiosk")
+    if g.tunnel:
+        g.tunnel.terminate()
+        g.tunnel = None
+    time.sleep(30)
+    conn = g.page(wait=240)
+    say(conn is not None, "the kiosk's browser answers after the restart")
 
 
 def themes(g: Guest, admin: taps.Admin, args) -> None:
@@ -196,18 +256,214 @@ def themes(g: Guest, admin: taps.Admin, args) -> None:
 def touch(g: Guest, _a: taps.Admin, args) -> None:
     g.open_tunnel()
     before = g.run("journalctl -b -u hadash-agent --no-pager | grep -ciE 'touch'")
-    try:
-        panel = taps.Panel(f"127.0.0.1:{CDP_PORT}", None, args.tile, (800, 480), touch_cmd=g.touch_cmd())
-    except Exception as exc:  # noqa: BLE001
-        say(False, "the board's page answers", exc)
+    results: list[dict] = []
+    for attempt in (1, 2, 3):
+        # Just after pairing the browser is started again with the flags the
+        # server sends: a page that goes away under the first try is that.
+        try:
+            g.page(wait=120)
+            panel = taps.Panel(f"127.0.0.1:{CDP_PORT}", None, args.tile, (800, 480), touch_cmd=g.touch_cmd())
+            print("      window:", panel.ev("[innerWidth, innerHeight, devicePixelRatio]"), flush=True)
+            results = [panel.tap(f"finger on the virtual touchscreen, errand {n}") for n in (1, 2)]
+            break
+        except Exception as exc:  # noqa: BLE001
+            print(f"      (try {attempt}: the page went away: {exc})", flush=True)
+            time.sleep(15)
+    if not say(bool(results), "the board's page answers"):
         return
-    print("      window:", panel.ev("[innerWidth, innerHeight, devicePixelRatio]"), flush=True)
-    results = [panel.tap(f"finger on the virtual touchscreen, errand {n}") for n in (1, 2)]
     for r in results:
         say(r["verdict"].startswith("ok"), r["label"], r["verdict"])
     after = g.run("journalctl -b -u hadash-agent --no-pager | grep -ciE 'touch'; "
                   "journalctl -b -u hadash-agent --no-pager | grep -iE 'touch' | tail -n 3")
     say(after.split("\n")[0] != before, "the agent's touch watcher saw the finger", after.replace("\n", " | ")[-300:])
+
+
+BACKLIGHT = "/run/pilab-backlight"
+
+
+def _power(g: Guest) -> str:
+    """The fake backlight's bl_power: "0" is lit, anything else is off."""
+    return g.run(f"cat {BACKLIGHT}/*/bl_power 2>/dev/null | head -n 1")
+
+
+def _journal_time(g: Guest, since: float, unit: str, pattern: str, last: bool = False) -> float | None:
+    """When (epoch seconds) a unit's journal first (or last) had a line since `since`."""
+    out = g.run(f"journalctl -u {unit} --since @{int(since)} -o short-unix --no-pager | grep -E {pattern!r} "
+                f"| {'tail' if last else 'head'} -n 1 | cut -d' ' -f1")
+    try:
+        return float(out)
+    except ValueError:
+        return None
+
+
+# The page's resting face, read as the agent's own probe reads it (kiosk.py):
+# screensaver.js names the face it follows on its mount.
+SAVER = "document.querySelector('[data-saver]')?.dataset.saver || 'awake'"
+
+
+def _board(g: Guest, args) -> taps.Panel:
+    return taps.Panel(f"127.0.0.1:{CDP_PORT}", None, args.tile, (800, 480), touch_cmd=g.touch_cmd())
+
+
+def _wait_face(panel: taps.Panel, want: str, seconds: float) -> tuple[str, float]:
+    """The page's resting face (as the agent's own probe reads it), once it
+    is `want` or the time is up; and how long that took."""
+    t0 = time.time()
+    face = ""
+    while time.time() - t0 < seconds:
+        face = panel.ev(SAVER)
+        if face == want:
+            break
+        time.sleep(1)
+    return face, time.time() - t0
+
+
+AWAKE_FACES = ("awake", "off", "")
+
+
+def _wait_resting(panel: taps.Panel, seconds: float) -> tuple[str, float]:
+    """The page's face once it rests (any face), or what it was when the time ran out."""
+    t0 = time.time()
+    face = ""
+    while time.time() - t0 < seconds:
+        face = panel.ev(SAVER)
+        if face not in AWAKE_FACES:
+            break
+        time.sleep(1)
+    return face, time.time() - t0
+
+
+def _wake_with_one_touch(g: Guest, panel: taps.Panel, args, label: str, x: int, y: int, lit_before: bool) -> taps.Panel:
+    """One finger at the tile on a resting screen, then the errand.
+
+    The first touch belongs to the wake: the agent's watcher lights the
+    backlight (when it was off), and the page must take that touch as "someone
+    is here" and no more. On a dark panel nobody can see what is under their
+    finger. Returns the page to go on with (a new one when it was reloaded)."""
+    t0 = float(g.run("date +%s.%N"))
+    t = None
+    try:
+        t = panel.touch(x, y)
+        face = panel.ev(SAVER)
+    except Exception as exc:  # noqa: BLE001 - the page went away under the touch
+        say(False, f"{label}: the page stays up through the wake (not reloaded, not closed)", exc)
+    if not lit_before:
+        lit = None
+        end = time.time() + 20
+        while time.time() < end and lit is None:
+            if _power(g) == "0":
+                lit = True
+            else:
+                time.sleep(1)
+        tapped = _journal_time(g, t0, "pilab-touch", "down ", last=True)
+        target = _journal_time(g, t0, "hadash-agent", "screen_target.*awake")
+        took = f"{round((target - tapped) * 1000)} ms from the finger to the agent's wake" if tapped and target else "no time read"
+        say(bool(lit), f"{label}: one touch lights the backlight (the agent's touch watcher)", took)
+        if tapped and target:
+            say(target - tapped < 2.0, f"{label}: the wake is prompt (under 2 s)", took)
+    if t is None:
+        time.sleep(10)
+        panel = _board(g, args)
+    else:
+        say(face in AWAKE_FACES, f"{label}: one touch wakes the page", f"face after it: {face}")
+        sheet = panel.dialog()
+        say(not t["sent"] and not sheet, f"{label}: the waking touch pressed nothing",
+            f"page saw {t['capture'] or 'no event'}; {len(t['sent'])} service call(s); sheet {sheet['name'] if sheet else 'none'}")
+        if sheet:        # leave the board as it was for what follows
+            panel.ev("document.querySelector('[role=dialog] [aria-label=Close]')?.click(); 0")
+        time.sleep(3)    # past the waking gesture's tail (screensaver.js, 2 s)
+    r = panel.tap(f"{label}: the next tap")
+    say(r["verdict"].startswith("ok") and "woke" not in r, f"{label}: the next tap does the errand", r["verdict"])
+    return panel
+
+
+def _idle_log(panel: taps.Panel) -> str:
+    """The page's own account of its resting (screensaver.js keeps a timeline)."""
+    try:
+        return panel.ev("JSON.stringify((window.__hdIdleLog || []).slice(-12))")[:1500]
+    except Exception as exc:  # noqa: BLE001
+        return f"not read: {exc}"
+
+
+def rest(g: Guest, admin: taps.Admin, args) -> None:
+    started = int(float(g.run("date +%s")))
+    try:
+        _rest(g, admin, args)
+    finally:
+        print("      agent:", g.run(f"journalctl -u hadash-agent --since @{started} --no-pager -o short-precise | cut -c8- "
+                                    "| grep -E 'screen_target|glass|kiosk_|touch|backlight|WARNING|ERROR' | tail -n 40"
+                                    ).replace("\n", "\n             ")[-5000:], flush=True)
+
+
+def _rest(g: Guest, admin: taps.Admin, args) -> None:
+    g.open_tunnel()
+    try:
+        panel = _board(g, args)
+    except Exception as exc:  # noqa: BLE001
+        say(False, "the board's page answers", exc)
+        return
+    first = panel.tap("awake, before any rest")
+    if not say(first["verdict"].startswith("ok"), "awake: a tap does the errand", first["verdict"]):
+        return
+    tile = panel.ev(f"{taps.FIND_TILE}({json.dumps(args.tile)})")
+    x, y = tile["x"], tile["y"]
+    g.run(f"echo ok > {BACKLIGHT}/mode")
+
+    # 1. Switched off from the server, as the admin's and Home Assistant's
+    # screen switch do: the agent cuts the backlight, the page goes black.
+    t0 = float(g.run("date +%s.%N"))
+    try:
+        admin.call("POST", f"/api/panels/{args.screen}/screen", {"on": False})
+        off = None
+        end = time.time() + 90
+        while time.time() < end and not off:
+            if _power(g) not in ("0", ""):
+                off = time.time()
+            else:
+                time.sleep(2)
+        say(bool(off), "screen off: the agent switched the backlight off",
+            (g.run(f"tail -n 1 {BACKLIGHT}/writes") + " | " + g.run(
+                f"journalctl -u hadash-agent --since @{int(t0)} --no-pager | grep screen_target | tail -n 1")[-60:]))
+        face, took = _wait_face(panel, "black", 40)
+        say(face == "black", "screen off: the page rests on its black face", f"{face} after {round(took)} s")
+        if off:
+            # Not at once: a person comes back later, and the agent has
+            # looked at the glass a few times by then.
+            time.sleep(args.rest_seconds)
+            face = panel.ev(SAVER)
+            say(_power(g) not in ("0", "") and face == "black", "screen off: still off and black before the touch",
+                f"bl_power {_power(g)}, face {face}")
+            print("      page's idle log:", _idle_log(panel), flush=True)
+            panel = _wake_with_one_touch(g, panel, args, "screen off", x, y, lit_before=False)
+            time.sleep(10)  # past the server's next look at the screen
+            say(_power(g) == "0", "screen off: it stays lit after the wake", g.run(f"tail -n 1 {BACKLIGHT}/writes"))
+    finally:
+        try:
+            admin.call("POST", f"/api/panels/{args.screen}/screen", {"on": True})
+        except RuntimeError as exc:
+            print(f"      (screen on: {str(exc)[:120]})", flush=True)
+
+    # 2. Rested by its own idle timer. A wall's comes from its screensaver
+    # (core/screensavers.py; its own `screen.idle_seconds` is overwritten), so
+    # the lab gives it one that starts after a minute, the shortest there is.
+    # It rests as its ambient face with the backlight lit, and the page
+    # swallows the waking touch itself.
+    made = admin.call("POST", "/api/screensavers", {"name": "Pi lab rest", "start_after_minutes": 1})
+    try:
+        admin.call("PATCH", f"/api/panels/{args.screen}", {"screensaver_id": made["id"]})
+        time.sleep(3)
+        panel.touch(5, 5)
+        # The minute starts when the page stops saying it is in use, which it
+        # does for 90 s after a touch (core/activity.js), on a heartbeat every
+        # 15 s: about two and a half minutes from this touch, never under two.
+        face, took = _wait_resting(panel, 240)
+        say(face not in AWAKE_FACES, "idle: the page rests after its minute", f"{face} after {round(took)} s")
+        if face not in AWAKE_FACES:
+            time.sleep(5)
+            _wake_with_one_touch(g, panel, args, "idle", x, y, lit_before=_power(g) == "0")
+    finally:
+        admin.call("PATCH", f"/api/panels/{args.screen}", {"screensaver_id": "default"})
+        admin.call("DELETE", f"/api/screensavers/{made['id']}")
 
 
 def backlight(g: Guest, admin: taps.Admin, args) -> None:
@@ -394,8 +650,8 @@ def relisten(g: Guest, _a: taps.Admin, args) -> None:
               "systemctl restart pilab-touch hadash-kiosk")
 
 
-STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "backlight": backlight, "fallback": fallback,
-          "relisten": relisten}
+STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "rest": rest, "backlight": backlight,
+          "fallback": fallback, "relisten": relisten}
 
 
 def main() -> int:
@@ -408,6 +664,7 @@ def main() -> int:
     ap.add_argument("--board", default="livingroom-window")
     ap.add_argument("--tile", default="lights")
     ap.add_argument("--themes", default="bloom,mono,paper,cinema,artifact")
+    ap.add_argument("--rest-seconds", type=int, default=45, help="how long the screen stays off before the waking touch")
     ap.add_argument("--server-container", help="the lab server's Docker container, to read its log")
     ap.add_argument("--user", default="demo")
     ap.add_argument("--password", default="homeframe-demo")

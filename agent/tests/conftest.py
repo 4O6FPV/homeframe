@@ -248,3 +248,14 @@ def _no_test_asks_this_networks_dns(monkeypatch):
     own resolver."""
     monkeypatch.setattr("hadash_agent.discovery.named_servers", lambda **_k: [])
     monkeypatch.setattr("hadash_agent.setup.named_servers", lambda **_k: [])
+
+
+@pytest.fixture(autouse=True)
+def _no_test_asks_this_machines_monitor(monkeypatch):
+    """The agent looks for a monitor that answers DDC/CI (ddc.py) wherever it
+    finds no backlight device: never the monitor of the machine the tests run
+    on. A test of ddc.py gives its own `which` and `buses`."""
+    from hadash_agent import ddc
+
+    monkeypatch.setattr(ddc, "_which", lambda _name: None)
+    monkeypatch.setattr(ddc, "_buses", lambda *_a: (0, 0))

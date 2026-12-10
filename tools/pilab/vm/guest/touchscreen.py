@@ -108,6 +108,9 @@ def serve(width: int, height: int) -> None:
                 parts = line.split()
                 if len(parts) >= 3 and parts[0] == "tap":
                     serial += 1
+                    # Said before the finger lands: the journal's time for
+                    # this line is when the touch began (panel_check.py, rest).
+                    print(f"down {parts[1]} {parts[2]}", flush=True)
                     tap(fd, int(parts[1]), int(parts[2]), int(parts[3]) if len(parts) > 3 else 70, serial)
                     print(f"tap {parts[1]} {parts[2]}", flush=True)
 

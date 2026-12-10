@@ -1,6 +1,6 @@
 {
   "admin.speaker.title": "Speaker",
-  "admin.speaker.about": "Music Assistant can play on this tablet in sync with your other speakers: it shows up there as “{player}”. Home Assistant gets a media player for announcements, chimes and links: add the tablet under the ESPHome integration as {device} if it is not there yet. Music gets quieter while the voice assistant listens or speaks, during an announcement and when a message chimes, and is silent during an intercom call or an alarm.",
+  "admin.speaker.about": "Music Assistant can play on this tablet in sync with your other speakers: it shows up there as “{player}”. Home Assistant gets a media player for announcements, chimes and links: add the tablet under the ESPHome integration as {device} if it is not there yet. Music gets quieter while the voice assistant listens or speaks, during an announcement and when a message, a kitchen timer or the doorbell chimes, and is silent during an intercom call or an alarm.",
   "admin.speaker.use": "Use as a speaker",
   "admin.speaker.address": "Music Assistant address (optional)",
   "admin.speaker.addressHint": "Leave the address empty to use the Music Assistant connected under Settings, or to let the tablet find it on your network.",
@@ -10,5 +10,11 @@
   "admin.speaker.save": "Save speaker",
   "admin.speaker.duck": "Lower the music for chimes and messages",
   "admin.speaker.duckOn": "The music dips for a few seconds under a chime.",
-  "admin.speaker.duckOff": "The music keeps playing at its level under a chime."
+  "admin.speaker.duckOff": "The music keeps playing at its level under a chime.",
+  "admin.speaker.status.waiting": "Nothing from the tablet yet. It says what its speaker is doing within a minute of being on and connected.",
+  "admin.speaker.status.connecting": "Looking for Music Assistant…",
+  "admin.speaker.status.cannotConnect": "Can’t reach Music Assistant yet: {error}",
+  "admin.speaker.status.connected": "Connected to {server}. Nothing is playing.",
+  "admin.speaker.status.playing": "Playing music from {server}.",
+  "admin.speaker.status.server": "Music Assistant"
 }

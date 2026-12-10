@@ -16,6 +16,10 @@ Three mechanisms, tried in order of how real they are:
    backlight node at all, so this is the only lever. It blanks the output, and
    on most monitors that does cut the backlight.
 
+An HDMI or DisplayPort monitor that takes its brightness over the cable
+(DDC/CI, ddc.py, #59) is dimmed that way: its power is still mechanism 3, and
+the report calls the pair `ddc`.
+
 Detection happens once at startup and is *reported*, because "which mechanism is
 this panel actually using" is the first question when someone says the screen
 did not go dark.
@@ -324,6 +328,9 @@ class Mechanism(str, Enum):
     BRIGHTNESS = "brightness"
     DPMS = "dpms"
     NONE = "none"
+    #: Reported, never chosen at construction: an HDMI or DisplayPort monitor
+    #: whose brightness is set over its cable (ddc.py), its power by DPMS.
+    DDC = "ddc"
 
 
 @dataclass
@@ -377,8 +384,13 @@ class BacklightController:
         monotonic: Callable[[], float] = time.monotonic,
         memory: Path | None = None,
         leave_lit: bool = False,
+        ddc=None,
     ) -> None:
         self._device = device
+        # The monitor's own brightness over its cable (ddc.DdcMonitor), for a
+        # display with no backlight device. Never beside one, and never on a
+        # display that is left alone.
+        self._ddc = ddc if device is None and not leave_lit else None
         # Where a write that timed out is remembered (`unanswered`).
         self._memory = memory
         # The sysfs writer (see `_request`): one thread, the latest wanted
@@ -512,6 +524,22 @@ class BacklightController:
         return self._brightness_percent
 
     @property
+    def reported_mechanism(self) -> str:
+        """`mechanism`, or `ddc` while the monitor's brightness is being set
+        over its cable: the server draws a dim on the page for a display
+        that cannot be dimmed, and must stop when this one can."""
+        if self._ddc is not None and self._ddc.usable:
+            return Mechanism.DDC.value
+        return self.mechanism.value
+
+    @property
+    def ddc_status(self) -> str | None:
+        """What the monitor said about DDC/CI (ddc.py `STATUSES`). None: not
+        asked (a display with a backlight of its own, or one left alone), or
+        not known yet."""
+        return self._ddc.status if self._ddc is not None else None
+
+    @property
     def power_ok(self) -> bool | None:
         """Whether software can actually change this display's power.
 
@@ -638,9 +666,13 @@ class BacklightController:
 
         if sysfs:
             return self._request()
-        if self.mechanism is Mechanism.DPMS:
-            return self._run_dpms(on)
-        return False
+        done = self._run_dpms(on) if self.mechanism is Mechanism.DPMS else False
+        if on and self._ddc is not None:
+            # The level it should wear while lit. Nothing is written when it
+            # is there already, and never while the screen is off: a monitor
+            # that is asleep does not answer.
+            self._ddc.request(self._brightness_percent)
+        return done
 
     def set_brightness(self, percent: int) -> bool:
         """Set brightness 1-100.
@@ -659,7 +691,7 @@ class BacklightController:
             # a side effect of a brightness change.
             return True
         if self._device is None:
-            return False
+            return self._ddc.request(percent) if self._ddc is not None else False
         return self._request()
 
     def close(self) -> None:
@@ -667,6 +699,8 @@ class BacklightController:
         with self._cond:
             self._closed = True
             self._cond.notify_all()
+        if self._ddc is not None:
+            self._ddc.close()
 
     # --- mechanisms -------------------------------------------------------
 

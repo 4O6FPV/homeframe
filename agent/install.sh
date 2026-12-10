@@ -376,6 +376,22 @@ for group in video input render seat; do
 done
 install -d -o "$AGENT_USER" -g "$AGENT_USER" -m 0755 /var/lib/hadash-kiosk
 
+# A monitor on HDMI or DisplayPort has no backlight device, and most take
+# their brightness over the cable (DDC/CI, #59): ddcutil asks, on the
+# display's I2C bus, which wants i2c-dev loaded and the agent in the i2c group
+# (i2c-tools makes the group and its udev rule where the OS has neither).
+# Not on a display with a backlight of its own. A screen where any of this
+# fails works as before: the agent says the monitor cannot be asked. Screens
+# updated over the air get the same from the helper (`_add_missing_ddc`).
+if ! compgen -G "/sys/class/backlight/*" >/dev/null; then
+  command -v ddcutil >/dev/null \
+    || "${APT[@]}" install -y -q --no-install-recommends ddcutil i2c-tools >/dev/null 2>&1 \
+    || echo "    ddcutil not installed: a monitor's brightness will not be set over its cable"
+  echo i2c-dev > /etc/modules-load.d/hadash-i2c.conf
+  live modprobe i2c-dev 2>/dev/null || true
+  if getent group i2c >/dev/null; then usermod -aG i2c "$AGENT_USER"; fi
+fi
+
 echo "==> recovery ladder (request-file watcher + hw watchdog)"
 # The agent asks for recovery by touching /run/hadash/kiosk-restart — it
 # cannot act itself: it runs with NoNewPrivileges=true, under which sudo is

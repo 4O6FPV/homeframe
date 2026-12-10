@@ -116,6 +116,16 @@ class KioskActivity : Activity(), KioskHost {
     private var shiftPx = DisplayCare().burnInPx
     private var shiftedAt = SystemClock.uptimeMillis()
     private var touchedAt = SystemClock.uptimeMillis()
+    /** The server's level on its way to a new one ([BrightnessRamp]); [cap] walks with it. */
+    private val ramp = BrightnessRamp()
+    private val rampStep = object : Runnable {
+        override fun run() {
+            if (!ramp.running) return
+            cap = ramp.at(SystemClock.uptimeMillis())
+            applyBrightness()
+            if (ramp.running) ui.postDelayed(this, RAMP_STEP_MS)
+        }
+    }
     private val tick = object : Runnable {
         override fun run() {
             care()
@@ -187,7 +197,7 @@ class KioskActivity : Activity(), KioskHost {
         if (demoWeb == null) senses = Senses(this, FaceSense, onLight = { lux ->
             auto.sample(lux, SystemClock.elapsedRealtime())
             Panel.lightLux = auto.lux
-        }) { kind -> sensed(kind) }
+        }, onNear = { near -> saidNear(near) }) { kind -> sensed(kind) }
         registerReceiver(power, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(
@@ -326,6 +336,10 @@ class KioskActivity : Activity(), KioskHost {
         Panel.foreground = false
         ui.removeCallbacks(tick)
         senses?.stop()
+        endRamp()
+        // The proximity sensor is not read from here on: not "near" for as long as that lasts.
+        if (Panel.proximityNear == true) saidNear(false)
+        Panel.proximityNear = null
         // Behind another app, or the screen really off: presence stops (FaceSense.presence).
         FaceSense.presence(false)
         Panel.presencePaused = false
@@ -711,6 +725,7 @@ class KioskActivity : Activity(), KioskHost {
         if (on) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         setTurnScreenOn(!on)
+        endRamp()
         cap = Panel.screen.brightness
         if (on) {
             shownBrightness = 0
@@ -720,10 +735,30 @@ class KioskActivity : Activity(), KioskHost {
         }
     }
 
-    override fun setBrightness(percent: Int) {
+    override fun setBrightness(percent: Int, rampMs: Int) {
+        endRamp()
+        // A ramp only between two levels on a lit glass; anything else is at once.
+        if (rampMs > 0 && !blackedOut && shownBrightness > 0) {
+            ramp.start(cap, percent, rampMs.toLong(), SystemClock.uptimeMillis())
+            if (ramp.running) {
+                ui.post(rampStep)
+                return
+            }
+        }
         cap = percent
         if (blackedOut) return
         applyBrightness()
+    }
+
+    private fun endRamp() {
+        ui.removeCallbacks(rampStep)
+        ramp.stop()
+    }
+
+    /** The proximity sensor's reading changed: kept for the report, and told to the server now. */
+    private fun saidNear(near: Boolean) {
+        Panel.proximityNear = near
+        Panel.onProximity?.invoke(near)
     }
 
     private fun brightnessOf(percent: Int) = percent.coerceIn(1, 100) / 100f
@@ -866,6 +901,7 @@ class KioskActivity : Activity(), KioskHost {
         private const val TAG = "HfKiosk"
         private const val CORNER_DP = 96f
         private const val TICK_MS = 500L
+        private const val RAMP_STEP_MS = 50L
         const val EXTRA_HOME = "home"
         /** Show the access screen (what the tablet may use) over the panel. */
         const val EXTRA_ACCESS = "access"

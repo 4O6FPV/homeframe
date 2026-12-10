@@ -34,6 +34,11 @@ MIN_SECONDS = 15.0
 # (a tap on a Pi restores its full day level) is put right without a change.
 RESEND_SECONDS = 300.0
 
+# A new level from the entity is walked to over this long, not jumped to: a
+# cloud passing or a lamp switched on should not make the glass flash. Only
+# between two followed levels; the first one after a wake or a night is at once.
+RAMP_MS = 3000
+
 _LUX_UNITS = frozenset({"lx", "lux"})
 _NO_READING = frozenset({"", "unknown", "unavailable", "none"})
 

@@ -10,6 +10,16 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Tablet speaker, sensors and brightness, the rest (#112):** a kitchen
+  timer's chime and the doorbell now dip the music on a tablet used as a
+  speaker, as a message's chime does. The tablet's Speaker section says what
+  the speaker is doing: looking for Music Assistant, connected, or playing.
+  Brightness that follows a Home Assistant entity glides to a new level over
+  three seconds on a tablet (app 0.23.0) instead of jumping.
+  - Home Assistant gets an event each time a tablet's motion starts
+    (`event.<tablet>_motion_detected`, over MQTT) and a **Proximity** sensor
+    for tablets that have one (app 0.23.0).
+  - "Tablet as a speaker" is in the Features list (`tablet_speaker`, beta).
 - **Home counts a service that is not working (#156):** a broken integration (Immich rejecting its key, Plex not answering) is now a row in Home's "Needs attention" list and in its count, so Home no longer says "Everything's working" above a red banner. It is a problem when screens rely on the service and a "check" when none does, and opens Settings → Integrations.
 - **Settings' tabs all show at laptop width (#156):** a page's tabs wrap onto a second row when they do not fit, where the last ones used to be cut off with nothing to say there were more.
 - **Sign-in with your own provider, two things tightened (#159):** an ID token is only believed in the algorithm its signing key is published for (a key published for RS256 no longer vouches for a PS384 token; a key that names none takes what its key type can do). And two people signing in for the first time at the same moment who would get the same new username each get an account (the second one's name gets a number), or a plain "try again", where one could get an error page.
@@ -29,6 +39,14 @@ would notice adds a line here; the release moves them under a new version.
 - **An upside-down camera's stills are turned too (#232):** with "The camera is mounted upside down" set, the admin's "Take one picture" and the picture Who's looking takes from the screen's own camera are turned the right way up, not only the stream to your camera system.
 - **Why a wall screen's camera greeted nobody (#232):** Who's looking on a screen that uses its own camera now says how the last picture went (no face, a face with no name, a score under the one the screen asks for, a name that is on nobody in People), and keeps it up to date while the page is open. Somebody who walks up and then stands still is looked at twice more, so a first picture taken too early no longer means no hello (screen software 0.7.13).
 - **A wall screen's voice pill shows the words (#232):** on a Pi or mini PC screen that is a voice assistant, the pill now shows what was heard and the answer, as a tablet's does, in the screen's language, and an error stays up long enough to read. A microphone that an older screen software had set up twice is put right at the next start (screen software 0.7.13).
+- **Monitors dim over their cable (#59):** a Raspberry Pi or mini PC screen on
+  an HDMI or DisplayPort monitor now sets the monitor's own brightness
+  (DDC/CI), so night dim is a real dim and brightness that follows Home
+  Assistant works there too. Full brightness is the level the monitor was set
+  to with its own buttons. The screen's Device page says when a monitor does
+  not answer, and "Leave it alone" under Backlight still means Homeframe
+  writes nothing. Needs screen software 0.7.16; screens updated over the air
+  get what they need by themselves within the hour.
 - **AI assistants, four things tightened (#71):** **Sign out everywhere** under Account now also disconnects every assistant you connected. When an assistant asks to connect, the page lists only what it asked for: you can untick any of it, and nothing more can be granted than it asked for (to give it more, connect it again from the assistant with more asked for). An assistant that renews its sign-in with an empty list of permissions is refused, where it used to get a sign-in that could do nothing. And over plain `http://` an assistant can only connect at an address on your home network or the same machine; a public address, by name or by number, needs `https://`.
 - **Sunrise on the alarm's own screens (#85):** an alarm can brighten the
   screens it rings on over the minutes before it rings, under a warm glow that

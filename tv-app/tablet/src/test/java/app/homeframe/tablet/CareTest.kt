@@ -177,6 +177,35 @@ class CareTest {
 
     // --- brightness --------------------------------------------------------------
 
+    @Test fun a_ramp_walks_to_the_level_and_ends_on_it() {
+        val r = BrightnessRamp()
+        assertFalse(r.running)
+        r.start(from = 90, to = 30, durationMs = 3_000, nowMs = 1_000)
+        assertTrue(r.running)
+        assertEquals(90, r.at(1_000))
+        assertEquals(60, r.at(2_500))
+        assertTrue(r.running)
+        assertEquals(30, r.at(4_000))
+        assertFalse(r.running)
+        assertEquals(30, r.at(9_000))
+        // Upward too, and never past the level when the clock ran on.
+        r.start(from = 10, to = 20, durationMs = 1_000, nowMs = 0)
+        assertEquals(15, r.at(500))
+        assertEquals(20, r.at(60_000))
+    }
+
+    @Test fun a_ramp_to_the_same_level_or_of_no_length_is_not_one() {
+        val r = BrightnessRamp()
+        r.start(from = 50, to = 50, durationMs = 3_000, nowMs = 0)
+        assertFalse(r.running)
+        r.start(from = 50, to = 80, durationMs = 0, nowMs = 0)
+        assertFalse(r.running)
+        assertEquals(80, r.at(0))
+        r.start(from = 50, to = 80, durationMs = 3_000, nowMs = 0)
+        r.stop()
+        assertFalse(r.running)
+    }
+
     @Test fun no_light_sensor_is_the_servers_level() {
         val a = AutoBrightness()
         assertEquals(80, a.step(80, night = false))

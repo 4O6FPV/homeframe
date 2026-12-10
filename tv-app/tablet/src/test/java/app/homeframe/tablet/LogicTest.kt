@@ -383,4 +383,15 @@ class LogicTest {
         assertFalse(p.sample(5f, 5f, 30))
         assertTrue(p.sample(0f, 5f, 40))
     }
+
+    @Test fun proximity_says_whether_something_is_near_inside_the_cooldown_too() {
+        val p = ProximityEdge(cooldownMs = 3_000)
+        assertFalse(p.near)
+        p.sample(0f, 5f, 0)
+        assertTrue(p.near)
+        p.sample(5f, 5f, 100)
+        assertFalse(p.near)
+        assertFalse(p.sample(0f, 5f, 200))  // no second wake yet
+        assertTrue(p.near)                   // but near all the same
+    }
 }

@@ -9,7 +9,14 @@ set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 export HOLD=${HOLD:-4} EXTERNAL_WAIT=${EXTERNAL_WAIT:-22}
 died=0
-run() { env "$@" "$HERE/run-scenario.sh" | grep -A80 '^RESULT' || died=$((died + 1)); }
+# Dead: the scenario said so (its exit status), or it printed no RESULT at all.
+# (grep's status alone counted only the second, so a matrix with a dead
+# compositor still exited 0.)
+run() {
+  env "$@" "$HERE/run-scenario.sh" | grep -A80 '^RESULT'
+  local st=("${PIPESTATUS[@]}")
+  [ "${st[0]}" -eq 0 ] && [ "${st[1]}" -eq 0 ] || died=$((died + 1))
+}
 
 for rc in ours "/pilab/fixtures/v0.2.0-labwc" none; do
   for flags in empty served; do

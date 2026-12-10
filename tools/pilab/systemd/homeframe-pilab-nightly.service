@@ -1,0 +1,21 @@
+# The Pi lab, every night (scripts/pilab-nightly.sh; docs/CI.md, "Pi lab, nightly").
+# A systemd USER unit on the machine scripts/ci.sh runs on (it holds the lane
+# locks), not on the runner. %h/hf-wt-pilab-nightly is a checkout of its own:
+#   git worktree add --detach ~/hf-wt-pilab-nightly shore-up
+[Unit]
+Description=Homeframe Pi lab, nightly (waits for CI, then holds the runner)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/hf-wt-pilab-nightly
+# The production branch as it is tonight, and its own copy of the script.
+ExecStart=/bin/sh -c 'git checkout -q --detach shore-up && exec scripts/pilab-nightly.sh'
+# A red night is a record (pilab/SUMMARY), not a failed unit.
+SuccessExitStatus=1
+# A stop reaches the script first: it stops the lab on the runner, then lets
+# go of the lanes.
+KillMode=mixed
+TimeoutStopSec=240
+# The wait for the runner (60 min) and the lab's own limit (120 min), and some.
+TimeoutStartSec=200min
+Nice=10

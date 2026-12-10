@@ -25,7 +25,7 @@ Screens → Add a screen → **Android tablet**, and follow the steps: turn on W
 
 ## The tablet in Home Assistant
 
-The tablet's battery, whether it is plugged in and charging, the room's light level (if the tablet has a light sensor) and motion in front of it (if its camera is in use for face wake, the security camera or the motion sensor setting) appear as sensors on the tablet's device in Home Assistant. They come over [MQTT](mqtt.md) when a broker is set up, otherwise through the Homeframe integration. Nothing needs turning on.
+The tablet's battery, whether it is plugged in and charging, the room's light level (if the tablet has a light sensor) motion in front of it (if its camera is in use for face wake, the security camera or the motion sensor setting) and whether something is close to it (if it has a proximity sensor) appear as sensors on the tablet's device in Home Assistant. They come over [MQTT](mqtt.md) when a broker is set up, otherwise through the Homeframe integration. Nothing needs turning on.
 
 ## Brightness from a Home Assistant sensor
 

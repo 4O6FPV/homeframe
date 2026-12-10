@@ -101,6 +101,7 @@ def listing(ctx: AppContext) -> list[dict]:
             "camera_stream": _camera(ctx, panel),
             "charge_limit_percent": charge_limit.limit_for(panel),
             **_voice_held(ctx, panel),
+            **_speaker_status(ctx, panel),
             **looking_camera.public(ctx, panel),
         }
         for panel in ctx.panels.list()
@@ -136,9 +137,20 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         "camera_stream": _camera(ctx, panel),
         "charge_limit_percent": charge_limit.limit_for(panel),
         **_voice_held(ctx, panel),
+        **_speaker_status(ctx, panel),
         **looking_camera.public(ctx, panel),
         **_watch(ctx, panel),
     }
+
+
+def _speaker_status(ctx: AppContext, panel: Panel) -> dict:
+    """`speaker_status`: what a tablet used as a speaker is doing, as its app
+    last said (panels/android.py `speaker_status`). Absent for other screens."""
+    if panel.platform != "android":
+        return {}
+    from homeframe.panels import android
+
+    return {"speaker_status": android.speaker_status(ctx, panel)}
 
 
 def _watch(ctx: AppContext, panel: Panel) -> dict:

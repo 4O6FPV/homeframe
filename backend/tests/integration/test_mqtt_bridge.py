@@ -127,7 +127,7 @@ def test_deleting_a_panel_removes_its_entities(bridge) -> None:
     # and battery temperature, who is looking (the viewer) and its motion
     # sensor, charging and illuminance, and a Pi's Restart screen button:
     # clearing one never announced costs nothing.
-    assert len(tombstones) == 15
+    assert len(tombstones) == 17
     assert ("homeassistant/sensor/bedroom/viewer/config", "") in tombstones
 
 
@@ -401,7 +401,7 @@ def test_deleting_a_panel_through_the_api_tombstones_it(admin_client) -> None:
     # and battery temperature, who is looking (the viewer), its motion
     # sensor, charging and illuminance: clearing one never announced costs
     # nothing.
-    assert len(tombstones) == 15
+    assert len(tombstones) == 17
     assert "homeassistant/sensor/spare/viewer/config" in tombstones
 
 
@@ -605,6 +605,79 @@ def test_a_tablet_whose_camera_looks_gets_a_motion_sensor(bridge, panels) -> Non
     transport.published.clear()
     br.on_connect()
     assert transport.last("hadash/hall/motion/state") == "ON"
+
+
+def test_motion_starting_is_an_event_too(bridge, panels) -> None:
+    """#112: event.<tablet>_motion_detected fires once each time motion
+    starts, not retained, beside the binary sensor's state."""
+    from homeframe.models.panel import AndroidHealth
+
+    panels.save(Panel(id="hall", name="Hall Tablet", android=AndroidHealth(platform="android")))
+    br, transport, _bus = bridge
+    br.on_connect()
+    config = json.loads(transport.last("homeassistant/event/hall/motion/config"))
+    assert config["object_id"] == "hall_motion_detected"
+    assert config["event_types"] == ["motion"]
+    assert config["state_topic"] == "hadash/hall/motion/event"
+    assert config["availability_topic"] == "hadash/hall/availability"
+    assert transport.last("homeassistant/event/kitchen/motion/config") is None
+
+    def events() -> list[str]:
+        return [p for t, p, _r in transport.published if t == "hadash/hall/motion/event"]
+
+    assert events() == [], "nothing at the announce: a restart is nobody arriving"
+    hall = panels.get("hall")
+    br.publish_motion(hall, True)
+    assert [json.loads(p) for p in events()] == [{"event_type": "motion"}]
+    assert transport.retained("hadash/hall/motion/event") is False
+    br.publish_motion(hall, True)
+    assert len(events()) == 1, "still moving: no second event"
+    br.publish_motion(hall, False)
+    assert len(events()) == 1
+    # Motion that began between two reports, the app's own word lost.
+    br.publish_state(hall.model_copy(
+        update={"android": AndroidHealth(platform="android", motion=True)}))
+    assert len(events()) == 2
+    br.publish_state(hall.model_copy(
+        update={"android": AndroidHealth(platform="android", motion=True)}))
+    assert len(events()) == 2
+
+
+def test_a_tablet_that_reads_proximity_gets_a_proximity_sensor(bridge, panels) -> None:
+    """#112: binary_sensor.<tablet>_proximity, once the app has said what its
+    proximity sensor reads; at once on a change, and kept while it says nothing."""
+    from homeframe.models.panel import AndroidHealth
+
+    panels.save(Panel(id="hall", name="Hall Tablet", android=AndroidHealth(platform="android")))
+    br, transport, _bus = bridge
+    br.on_connect()
+    topic = "homeassistant/binary_sensor/hall/proximity/config"
+    assert transport.last(topic) is None, "no proximity sensor, no entity"
+    hall = panels.get("hall")
+    assert br.proximity(hall) is None
+
+    br.publish_proximity(hall, True)
+    config = json.loads(transport.last(topic))
+    assert (config["object_id"], config["device_class"]) == ("hall_proximity", "occupancy")
+    assert config["state_topic"] == "hadash/hall/proximity/state"
+    assert transport.last("hadash/hall/proximity/state") == "ON"
+    assert transport.retained("hadash/hall/proximity/state") is True
+    assert br.proximity(hall) is True
+    br.publish_proximity(hall, False)
+    assert transport.last("hadash/hall/proximity/state") == "OFF"
+    # The report's value is heard too; a report that says nothing keeps the last.
+    br.publish_state(hall.model_copy(
+        update={"android": AndroidHealth(platform="android", proximity=True)}))
+    assert transport.last("hadash/hall/proximity/state") == "ON"
+    br.publish_state(hall)
+    assert transport.last("hadash/hall/proximity/state") == "ON"
+    # A Pi never has one.
+    br.publish_proximity(panels.get("kitchen"), True)
+    assert transport.last("homeassistant/binary_sensor/kitchen/proximity/config") is None
+    # Removed with the screen.
+    br.forget("hall")
+    assert transport.last(topic) == ""
+    assert transport.last("homeassistant/event/hall/motion/config") == ""
 
 
 def test_the_screen_switch_says_when_a_night_on_is_held(bridge, panels) -> None:

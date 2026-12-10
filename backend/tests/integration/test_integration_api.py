@@ -196,6 +196,13 @@ def test_screens_carries_a_tablets_own_sensors(admin_client, app, tv_sent) -> No
         anon.post("/api/agent/motion", headers={"X-Panel-Token": panel_token},
                   json={"motion": False, "source": "face_wake"})
     assert sensors("hall")["motion"] is False
+    # The proximity sensor, once the app has said what it reads (#112).
+    assert "proximity" not in sensors("hall")
+    with without_session(admin_client) as anon:
+        response = anon.post("/api/agent/proximity", headers={"X-Panel-Token": panel_token},
+                             json={"near": True})
+    assert response.status_code == 200
+    assert sensors("hall")["proximity"] is True
 
 
 # --- alert --------------------------------------------------------------------------

@@ -103,6 +103,12 @@ class AgentClient(
         return call(request("/api/agent/motion").post(body.toString().toRequestBody(JSON)).build())
     }
 
+    /** The proximity sensor went near or far (`POST /api/agent/proximity`), as [reportMotion] does for motion. */
+    suspend fun reportProximity(near: Boolean): JsonObject? {
+        val body = buildJsonObject { put("near", near) }
+        return call(request("/api/agent/proximity").post(body.toString().toRequestBody(JSON)).build())
+    }
+
     /**
      * Snooze or Dismiss from the native alarm ring (`POST /api/agent/alarms/{id}/{kind}`).
      * The status code, or null when the server could not be reached; the caller's queue

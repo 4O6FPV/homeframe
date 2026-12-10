@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** What the kiosk activity can do, for the service. All calls on the main thread. */
 interface KioskHost {
     fun blackout(on: Boolean)
-    fun setBrightness(percent: Int)
+    /** The server's level; with [rampMs] the glass walks to it over that long. */
+    fun setBrightness(percent: Int, rampMs: Int = 0)
     fun navigate(url: String)
     fun reload()
     fun goHome()
@@ -50,6 +51,10 @@ object Panel {
     /** The room's light and what auto brightness shows, as the kiosk last had them; for the report. */
     @Volatile var lightLux: Double? = null
     @Volatile var glassBrightness: Int? = null
+    /** The proximity sensor reads near, as the kiosk last had it; null without one, or behind another app. */
+    @Volatile var proximityNear: Boolean? = null
+    /** [proximityNear] changed: the service tells the server at once (binary_sensor.<tablet>_proximity). */
+    @Volatile var onProximity: ((Boolean) -> Unit)? = null
     /** The camera is too hot for anything ([CameraPolicy.hot], the service's): presence waits too. */
     @Volatile var cameraHot = false
     /** Presence would look but rests in the dark ([DarkPause]), as the kiosk last decided; for the report. */
@@ -87,7 +92,7 @@ object Panel {
                 // brightness are the off, and the screen times out as normal.
                 Lockdown.lockNow(ctx)
             }
-            is Action.SetBrightness -> if (screen.powered) h?.setBrightness(a.percent)
+            is Action.SetBrightness -> if (screen.powered) h?.setBrightness(a.percent, a.rampMs)
             is Action.SetVolume -> when {
                 a.levels != null -> MediaVolume.follow(ctx, a.levels, force = true)
                 a.percent != null -> MediaVolume.set(ctx, a.percent)

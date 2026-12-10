@@ -664,6 +664,8 @@ them, and no camera is opened for them.
 | **Battery temperature** | `temperature`, °C (diagnostic) | `battery_temp_c` | once reported |
 | **Illuminance** | `illuminance`, lx | `light_lux` | a tablet with a light sensor, once it has reported a level |
 | **Motion** | `motion` | `motion` | a tablet whose camera ever looks (see *Motion sensor* above) |
+| **Motion detected** | an `event` entity, device class `motion`, one event type `motion` | each time `motion` goes from off to on | over MQTT only, with **Motion** |
+| **Proximity** | `occupancy` | `proximity` | a tablet with a proximity sensor, once the app (0.23.0 and later) has said what it reads |
 | **Screen** | switch (MQTT), or on / off / screensaver (the integration) | `screen_state` | always |
 
 - **Two ways in, never both.** With an MQTT broker set up they are published
@@ -686,9 +688,23 @@ them, and no camera is opened for them.
   the entity keeps its last value over MQTT (it reads unknown through the
   integration) until the kiosk is back. A tablet with no light sensor never
   has the entity.
-- **Not published.** The proximity sensor and the accelerometer wake the
-  screen (see *Senses*) and are not reported to the server, so they are not
-  entities.
+- **Motion as an event** (#112). `event.<tablet>_motion_detected` fires once
+  each time motion starts (`hadash/<panel>/motion/event`, not retained), for
+  an automation that should run once per arrival rather than watch a state.
+  Nothing fires when Home Assistant or Homeframe restarts with motion already
+  on. It is published over MQTT only: the integration polls, and a poll
+  cannot carry an event; without a broker, trigger on **Motion** turning on.
+- **Proximity** (#112). On when something is close to the tablet's proximity
+  sensor (a hand, somebody leaning in), off when it has gone. The app tells
+  the server each change at once (`POST /api/agent/proximity` `{near}`) and
+  repeats the reading in its report (`proximity`); over MQTT it is
+  `hadash/<panel>/proximity/state`, through the integration `sensors.proximity`.
+  The sensor is read only while the kiosk is in front: when another app comes
+  to the front the app says "not near" and reports nothing until it is back.
+  Many tablets have no proximity sensor, or one that only tells near from
+  far at a few centimeters; a tablet without one never has the entity.
+- **Not published.** The accelerometer wakes the screen (see *Senses*) and is
+  not reported to the server, so it is not an entity.
 
 ## Presence (people and dogs)
 
@@ -818,7 +834,12 @@ The kiosk runs all three on a half-second tick while it is in front
   tablet dims under. Night wins: inside its night the screen wears its night
   brightness whatever the entity says, and gets the entity's level again in
   the morning. A level is sent when it has moved 3 points and at most every
-  15 seconds, and repeated every 5 minutes; an entity that is unavailable
+  15 seconds, and repeated every 5 minutes. A new level is walked to, not
+  jumped to (#112): the directive carries `ramp_ms` (3000) and the tablet app
+  (0.23.0 and later, `BrightnessRamp`) moves the glass there a point at a
+  time over those three seconds; the first level after a wake or a night, and
+  a repeat of the same level, are at once. A Pi agent and an older app ignore
+  `ramp_ms` and jump, as before. An entity that is unavailable
   keeps the last level it gave (the screen's day level if it never gave one).
   The same setting works on a Pi wall screen with a backlight the agent can
   set; a Pi's own night dimming is unchanged. Screens driven by Fully Kiosk
@@ -992,13 +1013,20 @@ room (`players.room`), and the card follows the tablet first.
   | the voice satellite listens, thinks or replies | 20% |
   | Home Assistant plays on the media player (an announcement, a chime, a link) | 20% |
   | the page chimes for a new message (the server sends the app `speaker_duck`, three seconds, beside the page's `message_chime`) | 20% |
+  | the page chimes for a kitchen timer that went off, or the doorbell (the server sends `speaker_duck` when it raises that alert, to the speaker tablets in the alert's rooms; `alerts/house.py`, #112) | 20% |
   | an intercom call or message | silent |
   | an alarm rings (the server's ring, or the app's own) | silent |
 
-  The sleep sound, the wake sound and the page's other sounds (a kitchen
-  timer's chime) play over it as they are.
+  The sleep sound and the wake sound play over it as they are. "Lower the
+  music for chimes and messages" off (`duck: false`) stops the server's
+  `speaker_duck` for every one of the page's chimes.
 - **The report** carries `speaker: {state, server?, error?}` while it is on
-  (`connecting`, `connected`, `playing`; the server keeps nothing of it yet).
+  (`connecting`, `connected`, `playing`). The server keeps the last one in
+  memory and serves it to the admin as `speaker_status` on the screen
+  (`{state, server, error, at}`, null while the speaker is off or the app has
+  not said yet; an address in `error` is taken out), and the Speaker section
+  says it in words: looking for Music Assistant, connected and idle, or
+  playing (#112). It is as fresh as the last report, 30 seconds at most.
 - **On trial before the server knows `speaker`**, as for voice:
   `am start -n app.homeframe.tablet/.ProvisionActivity --es speaker_trial on`
   (look on the network), `--es speaker_trial ws://<host>:8927/sendspin`, or `off`.

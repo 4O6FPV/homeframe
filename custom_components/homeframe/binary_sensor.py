@@ -6,10 +6,10 @@ and screen entities from there, so a second "online" here would be the same
 fact twice. A TV's app connection is never published over MQTT (only whether
 the TV set is on), so every TV gets one.
 
-A tablet running the Homeframe app also gets **Plugged in**, **Charging** and
-**Motion** (the last only when its camera is ever open: face wake, the
-security camera or its motion sensor setting), each once the tablet has
-reported it and, again, only where MQTT discovery does not already publish
+A tablet running the Homeframe app also gets **Plugged in**, **Charging**,
+**Motion** (only when its camera is ever open: face wake, the security camera
+or its motion sensor setting) and **Proximity** (only a tablet with a
+proximity sensor), each once the tablet has reported it and, again, only where MQTT discovery does not already publish
 them. They follow the 30-second poll; over MQTT, motion arrives at once.
 """
 
@@ -38,6 +38,11 @@ TABLET_BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
         key="charging", device_class=BinarySensorDeviceClass.BATTERY_CHARGING
     ),
     BinarySensorEntityDescription(key="motion", device_class=BinarySensorDeviceClass.MOTION),
+    BinarySensorEntityDescription(
+        key="proximity",
+        translation_key="proximity",
+        device_class=BinarySensorDeviceClass.OCCUPANCY,
+    ),
 )
 
 

@@ -525,6 +525,30 @@ describe('the panel console', () => {
     await waitFor(() => expect(mocks.tabletSpeaker).toHaveBeenCalledWith('living_room', { enabled: true, server_url: '' }));
   });
 
+  it('says what the speaker is doing, once it is on (#112)', async () => {
+    registerCatalog('en', adminWords);
+    const tablet = { ...PANEL, id: 'living_room', platform: 'android' } as unknown as PanelInfo;
+    const on = { enabled: true, server_url: null, duck: true };
+    const cases: Array<[PanelInfo['speaker_status'], string]> = [
+      [null, 'Nothing from the tablet yet.'],
+      [{ state: 'connecting', server: null, error: null, at: '' }, 'Looking for Music Assistant…'],
+      [{ state: 'connecting', server: null, error: 'timeout', at: '' }, 'Can’t reach Music Assistant yet: timeout'],
+      [{ state: 'connected', server: 'Home music', error: null, at: '' }, 'Connected to Home music. Nothing is playing.'],
+      [{ state: 'playing', server: null, error: null, at: '' }, 'Playing music from Music Assistant.'],
+    ];
+    for (const [speaker_status, words] of cases) {
+      const view = render(<PanelConsole panel={{ ...tablet, tablet_speaker: on, speaker_status }} onClose={() => {}} />);
+      await screen.findByAltText('What Kitchen is showing');
+      const speaker = screen.getByRole('region', { name: 'Speaker' });
+      expect(speaker.textContent).toContain(words);
+      view.unmount();
+    }
+    // Off: no line about what it is doing.
+    render(<PanelConsole panel={{ ...tablet, speaker_status: null }} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    expect(screen.getByRole('region', { name: 'Speaker' }).textContent).not.toContain('Nothing from the tablet yet.');
+  });
+
   it('shows no speaker on a screen that is not a tablet', async () => {
     registerCatalog('en', adminWords);
     render(<PanelConsole panel={PANEL} onClose={() => {}} />);

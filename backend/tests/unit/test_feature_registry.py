@@ -245,7 +245,7 @@ MATURITIES = {"stable", "beta"}
 # run on a real device. A feature leaves this set only when it has, with the
 # docs (FEATURES.md, HARDWARE.md) changed in the same commit.
 BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns", "ai_assistants", "frames",
-        "wall_camera"}
+        "wall_camera", "tablet_speaker"}
 
 
 def test_every_feature_declares_its_maturity() -> None:

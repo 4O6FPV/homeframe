@@ -48,7 +48,13 @@ echo "== install: the admin's one line (--pair)"
 G "rm -f /root/install.rc; f=\$(mktemp) && curl -fsSL '$SERVER/agent/install.sh' -o \"\$f\" && (nohup sh -c \"bash \$f --pair --url '$SERVER' $EXTRA; echo \\\$? > /root/install.rc; rm -f \$f\" > /root/install.log 2>&1 &)"
 until G 'test -s /root/install.rc' 2>/dev/null; do sleep 10; done
 rc=$(G 'cat /root/install.rc')
-G 'cat /root/install.log' > "$WORK/install.log" 2>&1
+# (Read again when it comes back empty: the session can drop just as the
+# installer ends, and an empty log read as "no restart asked for".)
+for _ in 1 2 3 4 5; do
+  G 'cat /root/install.log' > "$WORK/install.log" 2>&1
+  [ -s "$WORK/install.log" ] && break
+  sleep 5
+done
 check "installer exit status" test "$rc" -eq 0
 grep -E '^==> |desktop|restart|reboot' "$WORK/install.log" | head -40 | sed 's/^/      /'
 asked=$(grep -ciE 'restart|reboot' "$WORK/install.log")

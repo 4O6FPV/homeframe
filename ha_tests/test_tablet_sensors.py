@@ -17,6 +17,7 @@ TABLET = "hall-tablet"
 READINGS = (
     ("sensor", "battery"), ("sensor", "battery_temperature"), ("sensor", "illuminance"),
     ("binary_sensor", "plugged"), ("binary_sensor", "charging"), ("binary_sensor", "motion"),
+    ("binary_sensor", "proximity"),
 )
 
 
@@ -53,7 +54,7 @@ async def test_a_tablets_readings_are_entities_on_its_device(
 ) -> None:
     await _setup(hass, aioclient_mock, config_entry, _screens({
         "battery": 82, "plugged": True, "charging": False, "battery_temperature": 31.5,
-        "illuminance": 142, "motion": True,
+        "illuminance": 142, "motion": True, "proximity": False,
     }))
     entities = er.async_get(hass)
     devices = {entities.async_get(_entity_id(hass, platform, key)).device_id
@@ -80,6 +81,8 @@ async def test_a_tablets_readings_are_entities_on_its_device(
     assert (charging.state, charging.attributes["device_class"]) == ("off", "battery_charging")
     motion = hass.states.get(_entity_id(hass, "binary_sensor", "motion"))
     assert (motion.state, motion.attributes["device_class"]) == ("on", "motion")
+    proximity = hass.states.get(_entity_id(hass, "binary_sensor", "proximity"))
+    assert (proximity.state, proximity.attributes["device_class"]) == ("off", "occupancy")
 
     # Nothing of the kind on a wall screen or a TV.
     for other in ("kitchen", "tv:lounge-tv"):

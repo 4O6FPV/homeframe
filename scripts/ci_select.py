@@ -280,7 +280,7 @@ def is_deb13_trigger(path: str) -> bool:
 #: The CI machinery (scripts/ci_reuse.py MACHINERY) and what its tests also cover.
 CI_SUITE_FILES = ("scripts/ci.sh", "scripts/ci_select.py", "scripts/ci_reuse.py", "scripts/ci_flaky.py",
                   "scripts/ci_report.py", "scripts/ci-nightly.sh", "scripts/set-owner.sh", "scripts/changelog.py",
-                  "scripts/ci-runner-prune.sh")
+                  "scripts/ci-runner-prune.sh", "scripts/pilab-nightly.sh")
 
 
 def is_bundle_trigger(path: str) -> bool:

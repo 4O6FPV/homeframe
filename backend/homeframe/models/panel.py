@@ -141,6 +141,13 @@ TouchBlock = Literal["stream", "off_screen", "crash_loop", "asked"]
 #: Homeframe, whatever happened before (`control`).
 BacklightControl = Literal["auto", "leave", "control"]
 
+#: Whether a wall screen's HDMI or DisplayPort monitor takes its brightness
+#: over the cable (DDC/CI, #59; agent ddc.py `STATUSES`): it does (`ok`); no
+#: monitor answered (`unsupported`); the screen lacks the tool or the access
+#: to ask (`unavailable`); it answered and then stopped, and is left alone
+#: (`unanswered`).
+MonitorDdc = Literal["ok", "unsupported", "unavailable", "unanswered"]
+
 
 class PanelHealth(BaseModel):
     """What the panel reports about itself ("panel heartbeat can
@@ -173,6 +180,10 @@ class PanelHealth(BaseModel):
     # >= 0.7.15): the admin says when a change has arrived. `None`: not said
     # (an older agent, which knows no setting). This report's word.
     backlight_mode: BacklightControl | None = None
+    # Whether the monitor's brightness is set over its cable (`MonitorDdc`;
+    # agent >= 0.7.16). `None`: not said (an older agent, a display with a
+    # backlight of its own, one that is left alone). This report's word.
+    ddc: MonitorDdc | None = None
     # The glass check — the subject every field above misses. The desk sat on
     # its near-black night face all day with power_ok, cdp_ok and screen_state
     # all honestly green. page_painting is the agent's paint-probe verdict on
@@ -252,9 +263,10 @@ class PanelHealth(BaseModel):
     # a short uptime long before anyone notices the reboots.
     uptime_s: int | None = Field(default=None, ge=0)
     # How the agent dims and darkens this display (agent backlight.py):
-    # `bl_power` and `brightness` are a real backlight; `dpms` can only power
-    # the output down (an HDMI monitor), so a dim level is the page's to draw
-    # (a Frame's dim, core/frames.py). `None`: not said (no agent, an old one).
+    # `bl_power` and `brightness` are a real backlight; `ddc` is a monitor
+    # dimmed over its cable (#59); `dpms` can only power the output down (an
+    # HDMI monitor that does not answer DDC/CI), so a dim level is the page's
+    # to draw (a Frame's dim, core/frames.py). `None`: not said (no agent, an old one).
     backlight: str | None = Field(default=None, max_length=32)
     # Which way up the picture is, as the agent read it back from the
     # compositor (agent display.py), whether the agent can turn it, why not
@@ -442,6 +454,9 @@ class AndroidHealth(BaseModel):
     # brightness put on the glass under the server's `brightness`.
     face_wake: str | None = Field(default=None, max_length=64)
     light_lux: float | None = Field(default=None, ge=0, le=200_000)
+    # Something is close to the tablet's proximity sensor; `None` without one,
+    # from an older app, and while the kiosk is behind something.
+    proximity: bool | None = None
     glass_brightness: int | None = Field(default=None, ge=0, le=100)
     # The tablet's media stream, 0..100: replies, sleep sounds, the page's sounds.
     media_volume: int | None = Field(default=None, ge=0, le=100)
