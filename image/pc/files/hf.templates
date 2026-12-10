@@ -51,6 +51,61 @@ Description: Plug in a network cable
  Plug a network cable from your router into this PC, wait a few seconds,
  then choose "Try again".
 
+Template: homeframe/net_address
+Type: text
+Description: Getting an address from your network...
+
+Template: homeframe/net_check
+Type: text
+Description: Checking the internet connection...
+
+Template: homeframe/net_noaddress
+Type: select
+Choices-C: ${KEYS}
+Choices: ${CHOICES}
+Description: Your network did not give this PC an address
+ A network cable is plugged in, but nothing at its other end gave this PC
+ an address (DHCP), so it cannot reach the internet. Nothing on the PC's
+ disk has been changed.
+ .
+ Check that the cable runs from this PC to your router, or to a switch or
+ wall socket that leads to it, and that the router is switched on.
+ Restarting the router often helps. Then choose "Try again".
+ .
+ Only if your network has no automatic addresses and you know its
+ settings: "Type the network settings by hand" opens Debian's own
+ questions for them.
+
+Template: homeframe/net_offline
+Type: select
+Choices-C: ${KEYS}
+Choices: ${CHOICES}
+Description: This PC cannot reach the internet
+ This PC is on your network, but the internet does not answer. The
+ installer downloads the system from Debian's servers (${HOST}) and
+ cannot go on without them. Nothing on the PC's disk has been changed.
+ .
+ Check that a phone or computer on the same network can open a website.
+ If it cannot, restart the router, or wait until your internet connection
+ is back. If it can, this PC may be plugged into a guest network or
+ behind a filter that blocks new devices: plug it into the router itself.
+ Then choose "Try again".
+
+Template: homeframe/wifi_offline
+Type: select
+Choices-C: again, pick, cable
+Choices: Try again, Choose another network, I plugged in a network cable
+Default: again
+Description: "${SSID}" does not reach the internet
+ This PC joined the Wi-Fi network, but the internet does not answer. The
+ installer downloads the system from Debian's servers (${HOST}) and
+ cannot go on without them. Nothing on the PC's disk has been changed.
+ .
+ Check that a phone on the same Wi-Fi network can open a website. If it
+ cannot, restart the router, or wait until your internet connection is
+ back. A guest network may ask each device to sign in first, which this
+ installer cannot do: choose another network or use a cable.
+
 Template: homeframe/wifi_pick
 Type: select
 Choices-C: ${KEYS}

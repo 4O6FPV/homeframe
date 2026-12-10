@@ -12,7 +12,7 @@
 
   function initialUi() {
     return {
-      step: 'welcome',                     // welcome | network | disk | confirm
+      step: 'welcome',                     // welcome | language | keyboard | network | disk | confirm
       net: { mode: null, ssid: '', hidden: false }, // mode: null | 'list' | 'name' | 'password'
       disk: null,                          // the chosen disk's id
       agreed: false,                       // ticked "erase everything"
@@ -37,6 +37,27 @@
       connecting: wifi.connecting || null,
       connected: wifi.connected || null,
       error: wifi.error || null,
+    };
+  }
+
+  /**
+   * The languages the screens carry and the layouts of a plugged-in keyboard,
+   * with the one chosen of each. A list of one is no choice: nothing is offered.
+   */
+  function localeOf(server) {
+    var locale = (server && server.locale) || {};
+    function list(items) {
+      return (items || []).filter(function (c) { return c && c.id && c.name; })
+        .map(function (c) { return { id: String(c.id), name: String(c.name) }; });
+    }
+    function chosen(items, id) {
+      var hit = items.filter(function (c) { return c.id === id; })[0];
+      return items.length > 1 && hit ? hit : null;
+    }
+    var languages = list(locale.languages), keyboards = list(locale.keyboards);
+    return {
+      languages: languages, language: chosen(languages, locale.language),
+      keyboards: keyboards, keyboard: chosen(keyboards, locale.keyboard),
     };
   }
 
@@ -151,6 +172,13 @@
       };
     }
     if (ui.step === 'network') return networkView(ui, server);
+    var locale = localeOf(server);
+    if (ui.step === 'language' && locale.language) {
+      return { screen: 'language', choices: locale.languages, selected: locale.language.id };
+    }
+    if (ui.step === 'keyboard' && locale.keyboard) {
+      return { screen: 'keyboard-layout', choices: locale.keyboards, selected: locale.keyboard.id };
+    }
     var disks = usableDisks(server);
     if (ui.step === 'confirm') {
       var chosen = disks.filter(function (d) { return d.id === ui.disk; })[0];
@@ -162,12 +190,17 @@
       var known = disks.some(function (d) { return d.id === ui.disk; });
       return { screen: 'disk-many', disks: disks, selected: known ? ui.disk : null };
     }
-    return { screen: 'welcome' };
+    return {
+      screen: 'welcome',
+      language: locale.language ? locale.language.name : null,
+      keyboard: locale.keyboard ? locale.keyboard.name : null,
+    };
   }
 
   /** 1 to 3 while choosing, null outside the numbered steps. */
   function stepNumber(screen) {
     if (screen === 'welcome' || screen === 'loading' || screen === 'done' || screen === 'failed') return null;
+    if (screen === 'language' || screen === 'keyboard-layout') return null;
     if (screen === 'installing') return 3;
     if (screen.indexOf('disk') === 0 || screen === 'confirm') return 2;
     return 1;
@@ -178,7 +211,14 @@
     switch (action.type) {
       case 'start':
         return assign(ui, { step: 'network' });
+      case 'choose-language':
+        return assign(ui, { step: 'language' });
+      case 'choose-keyboard':
+        return assign(ui, { step: 'keyboard' });
+      case 'locale-done':
+        return ui.step === 'language' || ui.step === 'keyboard' ? assign(ui, { step: 'welcome' }) : ui;
       case 'back':
+        if (ui.step === 'language' || ui.step === 'keyboard') return assign(ui, { step: 'welcome' });
         if (ui.step === 'confirm') return assign(ui, { step: 'disk', agreed: false });
         if (ui.step === 'disk') return assign(ui, { step: 'network' });
         if (ui.step === 'network' && ui.net.mode === 'password' && ui.net.hidden) {

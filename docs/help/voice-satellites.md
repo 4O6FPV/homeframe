@@ -21,10 +21,6 @@ Optional.
 
 Every `assist_satellite` entity with an area. A Homeframe tablet that is also a voice speaker is used only when the room has no other. A wall screen with a microphone and a speaker can be one too: [Microphone, speaker and camera on a wall screen](wall-screen-sound.md).
 
-## A wall screen's repair in Home Assistant
-
-A wall screen that is a voice speaker asks Home Assistant for its timer list each time it connects. Home Assistant blocks that by default and shows the repair "<screen name> is not permitted to perform Home Assistant actions". To allow it: Settings → Devices & services → ESPHome → the screen's entry → Configure → tick **Allow the device to perform Home Assistant actions**. The repair goes away. More in [Microphone, speaker and camera on a wall screen](wall-screen-sound.md). A Homeframe tablet does not ask, so it shows no repair.
-
 ## Common problems
 
 - **No microphone button**: the room has no voice speaker in Home Assistant, or the speaker has no area.

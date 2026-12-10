@@ -15,5 +15,6 @@
   "nowPlaying.showQueue": "Show what is up next",
   "nowPlaying.hideQueue": "Hide what is up next",
   "nowPlaying.thisScreen": "This screen",
-  "nowPlaying.openVideo": "Show the video: {title}"
+  "nowPlaying.openVideo": "Show the video: {title}",
+  "nowPlaying.stopVideo": "Stop the video"
 }

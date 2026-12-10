@@ -13,6 +13,7 @@ import { _resetIgnored, loadIgnored, withoutIgnored } from '../core/ignored.js';
 import { setResting } from '../core/rest.js';
 import { _resetMusicMode, setMusicMode } from '../core/music-mode.js';
 import { _resetProgressLoop } from '../core/progress.js';
+import { setWatching } from '../core/watching.js';
 import { isMusic } from '../core/playing.js';
 import { chooseActive, createNowPlaying, liveProgressOf, whereText } from './nowplaying.js';
 
@@ -277,7 +278,7 @@ describe('the bar', () => {
    * was the full-height accent slab, not the existence of pause. */
   it('carries a transport, because a bar you cannot pause is not a play bar', () => {
     dock.update({ 'media_player.a': speaker('playing') });
-    const buttons = [...dock.root.querySelectorAll('.hd-dock__transport button')];
+    const buttons = [...dock.root.querySelectorAll('.hd-dock__transport button:not([hidden])')];
     expect(buttons.map((node) => node.getAttribute('aria-label'))).toEqual([
       'Previous track', 'Pause', 'Next track',
     ]);
@@ -1414,5 +1415,68 @@ describe('the where-chips (the D bar)', () => {
     next['media_player.kitchen'].attributes.media_title = 'Another song';
     bar.update(next);
     expect(bar.docked).toBe(false);
+  });
+});
+
+describe('a video playing on this screen', () => {
+  let root;
+  let dock;
+  let video;
+  const make = (extra = {}) => ({
+    kind: 'plex', title: 'A film', poster: null, state: 'playing', playing: true, position: 10,
+    duration: 600, atMs: Date.now(), volume: 40, muted: false, mode: 'mini',
+    command: vi.fn(), expand: vi.fn(), ...extra,
+  });
+
+  beforeEach(() => {
+    document.body.replaceChildren();
+    root = document.createElement('div');
+    root.className = 'hd-root';
+    document.body.append(root);
+    dock = createNowPlaying({ root, callService: vi.fn(), onOpen: vi.fn(), notify: vi.fn() });
+    root.append(dock.root);
+    video = make();
+  });
+  afterEach(() => setWatching(null));
+
+  it('shows the bar with its title, stop in place of previous and next', () => {
+    setWatching(video);
+    expect(dock.docked).toBe(true);
+    expect(root.classList.contains('has-dock')).toBe(true);
+    expect(dock.root.querySelector('.hd-dock__text b').textContent).toBe('A film');
+    expect(dock.root.querySelector('.hd-dock__stop').hidden).toBe(false);
+    expect(dock.root.querySelector('.hd-dock__prev').hidden).toBe(true);
+    expect(dock.root.querySelector('.hd-dock__next').hidden).toBe(true);
+    expect(dock.root.querySelector('.hd-dock__dismiss').hidden).toBe(true);
+  });
+
+  it('pauses, resumes and stops the player, and a tap opens it', () => {
+    setWatching(video);
+    dock.root.querySelector('.hd-dock__play').click();
+    expect(video.command).toHaveBeenLastCalledWith('pause');
+    const paused = make({ state: 'paused', playing: false });
+    setWatching(paused);
+    dock.root.querySelector('.hd-dock__play').click();
+    expect(paused.command).toHaveBeenLastCalledWith('resume');
+    expect(dock.root.querySelector('.hd-dock__stop').getAttribute('aria-label')).toBeTruthy();
+  });
+
+  it('opens the full player on a tap, and leaves when the video ends', () => {
+    setWatching(video);
+    dock.root.querySelector('.hd-dock__open').click();
+    expect(video.expand).toHaveBeenCalled();
+    dock.root.querySelector('.hd-dock__stop').click();
+    expect(video.command).toHaveBeenLastCalledWith('stop');
+    setWatching(null);
+    expect(dock.docked).toBe(false);
+  });
+
+  it('gives the music bar its own controls back afterwards', () => {
+    setWatching(video);
+    setWatching(null);
+    dock.update({ 'media_player.a': speaker('playing', { media_title: 'Birdland' }) });
+    expect(dock.root.querySelector('.hd-dock__stop').hidden).toBe(true);
+    expect(dock.root.querySelector('.hd-dock__next').hidden).toBe(false);
+    expect(dock.root.querySelector('.hd-dock__dismiss').hidden).toBe(false);
   });
 });

@@ -7,6 +7,8 @@ and a small JSON API they drive (README.md lists it):
     GET  /api/state            everything the screens show, polled every second
     POST /api/wifi/scan        look for Wi-Fi networks again
     POST /api/wifi/connect     {"ssid", "password", "hidden"}: join; the result is in the state
+    POST /api/locale           {"language": "<id>"} and/or {"keyboard": "<id>"}: the screens'
+                               language, a plugged-in keyboard's layout (hf_locale.py)
     POST /api/install          {"disk": "<id>", "erase": true}
     POST /api/retry            after a failure: back to choosing
     POST /api/restart | /api/poweroff
@@ -46,12 +48,15 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import hf_disks  # noqa: E402
+import hf_locale  # noqa: E402
 import hf_net  # noqa: E402
 
 RUN = Path(os.environ.get("HF_SETUP_RUN", "/run/homeframe-setup"))
 UI = Path(os.environ.get("HF_SETUP_UI", str(HERE / "ui")))
 INSTALL = os.environ.get("HF_SETUP_INSTALL", str(HERE / "hf-install.sh"))
 PORT = int(os.environ.get("HF_SETUP_PORT", "8765"))
+#: labwc's environment file (the setup screen's keyboard layout, hf_locale.py).
+LABWC_ENV = Path(os.environ.get("HF_SETUP_LABWC_ENV", str(HERE / "labwc" / "environment")))
 LOG_TAIL = 14
 #: The steps hf-install.sh names, in order, and the step the screens show for
 #: each (image/brand/setup-ui/API.md has words for these four).
@@ -64,8 +69,9 @@ SHOWN_STEPS = ("erase", "copy", "settings", "finish")
 class Install:
     """One run of hf-install.sh, and what it has said so far."""
 
-    def __init__(self, net: hf_net.Net) -> None:
+    def __init__(self, net: hf_net.Net, locale: hf_locale.Locale | None = None) -> None:
         self.net = net
+        self.locale = locale
         self.lock = threading.Lock()
         self.state = "idle"  # idle | running | done | failed
         self.step = ""
@@ -90,6 +96,8 @@ class Install:
         RUN.mkdir(parents=True, exist_ok=True)
         log_path = RUN / "install.log"
         env = dict(os.environ, HF_LOG=str(log_path))
+        if self.locale is not None:
+            env.update(self.locale.env())
         keyfile = self.net.keyfile()
         if keyfile:
             env["HF_WIFI_KEYFILE"] = keyfile
@@ -156,7 +164,8 @@ class App:
     def __init__(self) -> None:
         self.token = secrets.token_urlsafe(24)
         self.net = hf_net.Net()
-        self.install = Install(self.net)
+        self.locale = hf_locale.Locale(UI, RUN, LABWC_ENV)
+        self.install = Install(self.net, self.locale)
         self.version = (HERE / "VERSION").read_text().strip() if (HERE / "VERSION").exists() else ""
         self.test = (HERE / "TEST").exists()
         self.scan_wanted = threading.Event()
@@ -197,6 +206,7 @@ class App:
                         "percent": inst["percent"]},
             # The person takes the stick out first: no countdown, the button restarts.
             "done": {"restart_in": None},
+            "locale": self.locale.state(),
         }
         if phase == "setup" and not out["disks"]:
             # "No disk to install on": what the computer does show, and the
@@ -267,6 +277,11 @@ class App:
         self.net.wifi = {"state": "connecting", "ssid": ssid, "error": ""}
         threading.Thread(target=run, daemon=True).start()
         return 202, {"ok": True}
+
+    def choose_locale(self, body: dict) -> tuple[int, dict]:
+        if self.install.state == "running":
+            return 409, {"error": "installing"}
+        return self.locale.choose(body)
 
     def start_install(self, body: dict) -> tuple[int, dict]:
         name = body.get("disk")
@@ -385,6 +400,8 @@ def make_handler(app: App):
                 code, data = 202, {"ok": True}
             elif path == "/api/wifi/connect":
                 code, data = app.connect(body)
+            elif path == "/api/locale":
+                code, data = app.choose_locale(body)
             elif path == "/api/install":
                 code, data = app.start_install(body)
             elif path == "/api/retry":
@@ -430,6 +447,8 @@ def main() -> None:
         os.chown(url, 0, grp.getgrnam(os.environ.get("HF_SETUP_GROUP", "hadash")).gr_gid)
     except (KeyError, OSError):
         pass
+    # The keyboard layout chosen before a restart of this program or its screen.
+    app.locale.apply_keyboard(reconfigure=False)
     threading.Thread(target=app.scanner, daemon=True).start()
     app.scan_wanted.set()
     notify_ready()

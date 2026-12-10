@@ -23,6 +23,7 @@ SETUP = LIVE / "setup"
 sys.path.insert(0, str(SETUP))
 
 import hf_disks  # noqa: E402
+import hf_locale  # noqa: E402
 import hf_net  # noqa: E402
 import hf_setup  # noqa: E402
 
@@ -299,6 +300,11 @@ def test_state_is_the_screens_contract(monkeypatch: pytest.MonkeyPatch) -> None:
     assert wifi["connecting"] is None and wifi["connected"] is None and wifi["error"] is None
     assert state["install"]["steps"] == ["erase", "copy", "settings", "finish"]
     assert state["done"] == {"restart_in": None} and "failure" not in state
+    # The language and keyboard lists, and the one chosen of each (US English until chosen).
+    locale = state["locale"]
+    assert locale["language"] == "en" and locale["keyboard"] == "us"
+    assert {"id": "en", "name": "English"} in locale["languages"]
+    assert locale["keyboards"][0] == {"id": "us", "name": "English (US)"}
     # A disk to offer: the list of disks kept out is not sent.
     assert "disks_seen" not in state
 
@@ -478,3 +484,128 @@ def test_api_needs_the_token_and_a_loopback_host() -> None:
         assert get("/api/log", {"X-Setup-Token": app.token}) == 200
     finally:
         server.shutdown()
+
+
+# --- language and keyboard -----------------------------------------------------------
+UI = ROOT / "image" / "brand" / "setup-ui"
+
+
+def _locale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[hf_locale.Locale, list[str]]:
+    told: list[str] = []
+    monkeypatch.setattr(hf_locale, "reconfigure_labwc", lambda: told.append("reconfigure"))
+    return hf_locale.Locale(UI, tmp_path / "run", tmp_path / "environment"), told
+
+
+def test_the_languages_are_the_catalogs_the_screens_carry(tmp_path: Path) -> None:
+    assert hf_locale.languages(UI) == [{"id": "en", "name": "English"}, {"id": "ar", "name": "العربية"}]
+    # A catalog with no name of its own, a file that is not a catalog and a
+    # name that is no language tag are not offered; English always is.
+    (tmp_path / "strings.de.json").write_text('{"_name": "Deutsch"}')
+    (tmp_path / "strings.xx.json").write_text('{"common.back": "Back"}')
+    (tmp_path / "strings.fr.json").write_text("not json")
+    (tmp_path / "strings.a b.json").write_text('{"_name": "Odd"}')
+    assert hf_locale.languages(tmp_path) == [{"id": "en", "name": "English"}, {"id": "de", "name": "Deutsch"}]
+    assert hf_locale.languages(tmp_path / "missing") == [{"id": "en", "name": "English"}]
+
+
+def test_every_keyboard_is_one_the_install_script_accepts() -> None:
+    import re
+    script = (SETUP / "hf-install.sh").read_text()
+    layout = re.search(r'"\$KB" =~ \^(\S+)\$ \]\]', script)
+    variant = re.search(r'"\$KV" =~ \^(\S+)\$ \]\]', script)
+    assert layout and variant
+    ids = [k[0] for k in hf_locale.KEYBOARDS]
+    assert ids[0] == "us" and len(ids) == len(set(ids)) and 10 <= len(ids) <= 30
+    for _id, xkb_layout, xkb_variant, name in hf_locale.KEYBOARDS:
+        assert re.fullmatch(layout.group(1), xkb_layout), xkb_layout
+        assert re.fullmatch(variant.group(1), xkb_variant) is not None, xkb_variant
+        assert name.strip() == name and name
+    # Each language's usual layout is on the list.
+    assert set(hf_locale.LANGUAGE_KEYBOARD.values()) <= set(ids)
+    assert hf_locale.keyboard_for("de") == "de" and hf_locale.keyboard_for("pt-BR") == "br"
+    assert hf_locale.keyboard_for("de-AT") == "de" and hf_locale.keyboard_for("ar") == "us"
+
+
+def test_choosing_a_keyboard_sets_the_setup_screens_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    locale, told = _locale(tmp_path, monkeypatch)
+    assert locale.choose({"keyboard": "ch-fr"}) == (200, {"ok": True})
+    assert (tmp_path / "environment").read_text() == "XKB_DEFAULT_LAYOUT=ch\nXKB_DEFAULT_VARIANT=fr\n"
+    assert told == ["reconfigure"]
+    assert locale.env() == {"HF_KEYBOARD_LAYOUT": "ch", "HF_KEYBOARD_VARIANT": "fr", "HF_LANGUAGE": "en"}
+    # The same one again changes nothing; one that is not on the list is refused.
+    assert locale.choose({"keyboard": "ch-fr"})[0] == 200 and told == ["reconfigure"]
+    for bad in ({"keyboard": "us; reboot"}, {"keyboard": 7}, {"language": "xx"}, {"language": ["en"]}, {}):
+        assert locale.choose(bad)[0] == 400, bad
+    assert locale.state()["keyboard"] == "ch-fr"
+    # Kept while the stick runs: a restarted setup program has it, and gives
+    # it to the screen before the screen starts.
+    again, told = _locale(tmp_path, monkeypatch)
+    assert again.keyboard == "ch-fr" and again.keyboard_chosen
+    (tmp_path / "environment").unlink()
+    again.apply_keyboard(reconfigure=False)
+    assert "XKB_DEFAULT_LAYOUT=ch" in (tmp_path / "environment").read_text() and told == []
+
+
+def test_a_language_brings_its_keyboard_until_one_is_chosen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(hf_locale.LANGUAGE_KEYBOARD, "ar", "fr")
+    locale, told = _locale(tmp_path, monkeypatch)
+    assert locale.choose({"language": "ar"})[0] == 200
+    assert (locale.language, locale.keyboard, told) == ("ar", "fr", ["reconfigure"])
+    assert locale.choose({"keyboard": "de"})[0] == 200
+    assert locale.choose({"language": "en"})[0] == 200
+    assert (locale.language, locale.keyboard) == ("en", "de")
+    assert locale.env()["HF_LANGUAGE"] == "en"
+
+
+def test_the_locale_is_not_changed_during_an_install(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = hf_setup.App()
+    app.locale, _ = _locale(tmp_path, monkeypatch)
+    app.install.locale = app.locale
+    app.install.state = "running"
+    assert app.choose_locale({"keyboard": "de"}) == (409, {"error": "installing"})
+    app.install.state = "idle"
+    assert app.choose_locale({"keyboard": "de"})[0] == 200 and app.state()["locale"]["keyboard"] == "de"
+
+
+def _carry(tmp_path: Path, **env: str) -> tuple[str, Path]:
+    """Runs the install script's own lines that carry the choice to the disk."""
+    script = (SETUP / "hf-install.sh").read_text()
+    start = script.index("# The keyboard and the language chosen on the first screen")
+    block = script[start:script.index("# A server named on the stick's command line")]
+    target = tmp_path / "target"
+    (target / "etc" / "default").mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(["bash", "-euo", "pipefail", "-c", block], env={**os.environ, "T": str(target), **env},
+                          capture_output=True, text=True, check=True)
+    return done.stdout, target
+
+
+def test_the_choice_is_carried_to_the_installed_screen(tmp_path: Path) -> None:
+    out, target = _carry(tmp_path, HF_KEYBOARD_LAYOUT="ch", HF_KEYBOARD_VARIANT="fr", HF_LANGUAGE="ar")
+    dropin = (target / "etc/systemd/system/hadash-kiosk.service.d/30-homeframe-setup.conf").read_text()
+    assert dropin.splitlines()[1:] == ["[Service]", "Environment=XKB_DEFAULT_LAYOUT=ch",
+                                       "Environment=XKB_DEFAULT_VARIANT=fr", "Environment=LANGUAGE=ar"]
+    keyboard = (target / "etc/default/keyboard").read_text()
+    assert 'XKBLAYOUT="ch"\n' in keyboard and 'XKBVARIANT="fr"\n' in keyboard and 'XKBMODEL="pc105"\n' in keyboard
+    assert "keyboard: ch (fr); language: ar" in out
+    script = (SETUP / "hf-install.sh").read_text()
+    # The console's keymap is made in the new system, and only its loader is
+    # switched back on: the font (and a repaint under the splash) stays off.
+    assert script.index('> "$T/etc/default/keyboard"') < script.index("setupcon --save-only") < script.index("grub-install")
+    assert 'rm -f "$T/etc/systemd/system/keyboard-setup.service"' in script
+    assert 'rm -f "$T/etc/systemd/system/console-setup.service"' not in script
+
+
+def test_us_english_writes_nothing_and_odd_values_are_not_trusted(tmp_path: Path) -> None:
+    out, target = _carry(tmp_path)
+    assert out == "" and not (target / "etc/systemd").exists() and not (target / "etc/default/keyboard").exists()
+    out, target = _carry(tmp_path, HF_KEYBOARD_LAYOUT='us"; reboot', HF_KEYBOARD_VARIANT="$(id)", HF_LANGUAGE="../../x")
+    assert out == "" and not (target / "etc/systemd").exists()
+    out, target = _carry(tmp_path, HF_KEYBOARD_LAYOUT="de", HF_LANGUAGE="en-US")
+    dropin = (target / "etc/systemd/system/hadash-kiosk.service.d/30-homeframe-setup.conf").read_text()
+    assert "XKB_DEFAULT_LAYOUT=de" in dropin and "LANGUAGE" not in dropin
+
+
+def test_the_setup_program_is_built_in_whole() -> None:
+    build = (LIVE / "build-in-container.sh").read_text()
+    for module in ("hf_setup.py", "hf_disks.py", "hf_net.py", "hf_locale.py"):
+        assert f"/src/live/setup/{module}" in build, module

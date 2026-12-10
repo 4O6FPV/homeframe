@@ -68,6 +68,30 @@ def test_strings_are_plain_words() -> None:
     assert "USB stick" in strings["done.usb"]
 
 
+def test_every_language_is_a_whole_catalog() -> None:
+    """Another language says everything English says, with the same slots, and
+    names itself (the first screen's list shows that name)."""
+    english = _strings()
+    assert english["_name"] == "English"
+    catalogs = sorted(UI.glob("strings.*.json"))
+    assert [p.name for p in catalogs] == ["strings.ar.json", "strings.en.json"]
+    for path in catalogs:
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        assert catalog.get("_name"), path.name
+        assert set(catalog) - {"_dir"} == set(english), path.name
+        for key, value in english.items():
+            mine = catalog[key]
+            pairs = [(value["other"], text) for text in mine.values()] if isinstance(value, dict) else [(value, mine)]
+            assert not isinstance(value, dict) or "other" in mine, key
+            for source, text in pairs:
+                assert isinstance(text, str) and text.strip() == text and text, f"{path.name}: {key}"
+                assert set(re.findall(r"\{\w+\}", text)) <= set(re.findall(r"\{\w+\}", source)), f"{path.name}: {key}"
+                assert "!" not in text, f"{path.name}: {key}"
+    # The face that draws Arabic rides along: the stick has no system font for it.
+    css = (UI / "setup.css").read_text(encoding="utf-8")
+    assert "noto-sans-arabic-arabic.woff2" in css and "unicode-range" in css
+
+
 def test_the_page_follows_the_design_language() -> None:
     css = (UI / "setup.css").read_text(encoding="utf-8")
     # The dark palette, verbatim (DESIGN-LANGUAGE.md, "Palette").
@@ -89,7 +113,7 @@ def test_api_doc_names_every_call_the_page_makes() -> None:
     doc = (UI / "API.md").read_text(encoding="utf-8")
     backend = (UI / "js" / "backend.js").read_text(encoding="utf-8")
     calls = re.findall(r"call\('(GET|POST)', '([^']+)'", backend)
-    assert len(calls) == 7
+    assert len(calls) == 8
     for method, path in calls:
         assert f"{method} /api{path}" in doc, f"{method} /api{path}"
     for name in re.findall(r"^      (\w+): function", backend, re.M):

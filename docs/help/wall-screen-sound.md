@@ -57,8 +57,9 @@ Turn on **Voice assistant on this screen**. The screen then listens for its wake
 1. Turn it on, and choose the wake word (Okay Nabu, Hey Jarvis, Hey Mycroft or Alexa), an optional second one, and the name it has in Home Assistant.
 2. A screen from a Homeframe image has the voice software already. Any other screen downloads it now, which takes a few minutes and needs the internet; the line under the switch says "Installing" and then "Running".
 3. In Home Assistant, open **Settings → Devices & services**. The screen appears under **Discovered** as an ESPHome device with the name you chose. Press **Add**, and put it in its room's area.
-4. Allow the screen's timer list. In Home Assistant open **Settings → Devices & services → ESPHome**, choose the screen's entry, press **Configure**, tick **Allow the device to perform Home Assistant actions** and submit. Each time the screen connects it asks Home Assistant for its timer list (the action `timer_list.get_timers`), so timers survive a restart of the screen. Home Assistant blocks a device's actions by default and shows a repair, "<screen name> is not permitted to perform Home Assistant actions". Ticking the box makes the repair go away. Homeframe does not change this for you, because it lets the device run actions in your Home Assistant.
-5. Say the wake word. The wall shows the same edge light and "Listening…" pill a tablet shows.
+4. Say the wake word. The wall shows the same edge light and "Listening…" pill a tablet shows.
+
+Nothing else needs setting in Home Assistant: the screen runs no Home Assistant actions, so the ESPHome option **Allow the device to perform Home Assistant actions** stays off. Timers you set by voice still ring on the screen, because Home Assistant sends them to it.
 
 It is the same kind of device as a tablet's satellite: Home Assistant gives it a mute switch, a media player and timers, and announcements play on it. **Mute the microphone for the voice assistant** on the screen's Device page mutes it from Homeframe.
 
@@ -82,7 +83,7 @@ The section says how the setup is going: that the screen is setting up sound, th
 - **"This camera can't send a picture Homeframe can show."** The camera has no Motion-JPEG mode. It can still work in the browser for camera features; only the test cannot show it.
 - **"The camera is in use by something else."** The board is using it. Close what uses it and try again.
 - **Home Assistant does not discover the voice assistant.** The screen and Home Assistant must be on the same network for discovery. Otherwise add it by hand: **Add integration → ESPHome**, the screen's address, port 6053.
-- **Home Assistant shows a repair: "<screen name> is not permitted to perform Home Assistant actions".** Do step 4 above. If you leave it off, voice still works. Timers you set by voice run, but a timer that started or ended while the screen was off, restarting or disconnected can be missed, because Home Assistant's timer list is not read back.
+- **Home Assistant shows a repair: "<screen name> is not permitted to perform Home Assistant actions".** Screens with agent 0.7.22 or older asked Home Assistant for a timer list each time they connected, and Home Assistant refused. A screen stops asking once it has updated itself to 0.7.23 (the screen's Device page shows its version). You do not need to tick **Allow the device to perform Home Assistant actions**, and can untick it if you did. A repair that is already there goes away when Home Assistant restarts, or choose **Ignore** on it.
 - **"Not running: this screen's computer is 32-bit."** The voice assistant needs a 64-bit system.
 
 More: [Voice speakers](voice-satellites.md) · [Mini PC screens](mini-pc.md) · [Raspberry Pi wall screens](raspberry-pi.md) · [Android tablets](android-tablet.md)

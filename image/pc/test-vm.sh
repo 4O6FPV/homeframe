@@ -15,6 +15,10 @@
 # HF_VM_NET, for install and boot, is the PC's network:
 #   user    (default) one network card, cable in
 #   nolink  one network card, no cable (`link on` plugs it in)
+#   nodhcp  one network card, cable in, nothing at its other end that gives
+#           an address ("Your network did not give this PC an address")
+#   offline one network card, cable in, an address, no way out to the
+#           internet ("This PC cannot reach the internet")
 #   wifi    for an ISO built with HF_TEST_WIFI=1 (build.sh): two cards, one
 #           with no cable, the other taken by the ISO's pretend access point
 #           as its uplink, so the installer has Wi-Fi only. Such an ISO also
@@ -67,9 +71,11 @@ fi
 case "${HF_VM_NET:-user}" in
   user) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug="" ;;
   nolink) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug="n0" ;;
+  nodhcp) net="-netdev hubport,id=n0,hubid=1 -device virtio-net-pci,netdev=n0"; unplug="" ;;
+  offline) net="-netdev user,id=n0,restrict=on -device virtio-net-pci,netdev=n0"; unplug="" ;;
   wifi) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0,mac=52:54:00:aa:bb:02"
         net+=" -netdev user,id=n1 -device virtio-net-pci,netdev=n1,mac=52:54:00:aa:bb:01"; unplug="n0" ;;
-  *) echo "HF_VM_NET: user, nolink or wifi" >&2; exit 2 ;;
+  *) echo "HF_VM_NET: user, nolink, nodhcp, offline or wifi" >&2; exit 2 ;;
 esac
 docker rm -f homeframe-test-vm >/dev/null 2>&1 || true
 rm -f "$VM/monitor.sock" "$VM/serial-$mode.log"

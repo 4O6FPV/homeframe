@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 const UI = resolve(import.meta.dirname, '../../image/brand/setup-ui');
 const strings = JSON.parse(readFileSync(resolve(UI, 'strings.en.json'), 'utf8'));
+const arabic = JSON.parse(readFileSync(resolve(UI, 'strings.ar.json'), 'utf8'));
 let i18n, keyboard, flow, mock;
 
 beforeAll(async () => {
@@ -63,6 +64,28 @@ describe('t()', () => {
     const t = await i18n.load('fr-CA', get);
     expect(t.lang).toBe('en');
     expect(t('welcome.start')).toBe('Get started');
+  });
+
+  it('Arabic has every sentence, with its slots, and reads right to left', async () => {
+    const slots = (text) => (text.match(/\{\w+\}/g) || []).sort();
+    expect(Object.keys(arabic).sort()).toEqual(Object.keys(strings).sort());
+    for (const [key, value] of Object.entries(strings)) {
+      if (key === '_name') continue;
+      if (typeof value === 'object') {
+        // Arabic counts in six ways; each says the number its English does.
+        expect(Object.keys(arabic[key]).sort()).toEqual(['few', 'many', 'one', 'other', 'two', 'zero']);
+        expect(slots(arabic[key].other)).toEqual(slots(value.other));
+      } else {
+        expect(slots(arabic[key]), key).toEqual(slots(value));
+        if (!/^[\d{}%\w]*$/.test(value)) expect(arabic[key], key).toMatch(/[\u0600-\u06FF]/);
+      }
+    }
+    const get = (path) => Promise.resolve(path === 'strings.ar.json' ? arabic : strings);
+    const t = await i18n.load('ar', get);
+    expect([t.lang, t.dir]).toEqual(['ar', 'rtl']);
+    expect(t('password.title', { name: 'Example Home' })).toContain('Example Home');
+    expect(t('done.countdown', { count: 2 })).toBe(arabic['done.countdown'].two);
+    expect(t('done.countdown', { count: 5 })).toContain('5');
   });
 
   it('has every string the screens ask for', () => {
@@ -179,6 +202,37 @@ describe('which screen', () => {
   it('waits for the computer, then welcomes', () => {
     expect(screen(flow.initialUi(), null)).toBe('loading');
     expect(screen(flow.initialUi(), server())).toBe('welcome');
+  });
+
+  const LOCALE = {
+    language: 'en', languages: [{ id: 'en', name: 'English' }, { id: 'ar', name: 'العربية' }],
+    keyboard: 'de', keyboards: [{ id: 'us', name: 'English (US)' }, { id: 'de', name: 'Deutsch' }],
+  };
+
+  it('the first screen says the language and the keyboard, and each opens its list', () => {
+    const s = server({ locale: LOCALE });
+    expect(flow.viewModel(at('welcome'), s)).toEqual({ screen: 'welcome', language: 'English', keyboard: 'Deutsch' });
+    let ui = flow.reduce(at('welcome'), { type: 'choose-language' }, s);
+    expect(flow.viewModel(ui, s)).toEqual({ screen: 'language', choices: LOCALE.languages, selected: 'en' });
+    expect(flow.reduce(ui, { type: 'back' }, s).step).toBe('welcome');
+    ui = flow.reduce(at('welcome'), { type: 'choose-keyboard' }, s);
+    expect(flow.viewModel(ui, s)).toEqual({ screen: 'keyboard-layout', choices: LOCALE.keyboards, selected: 'de' });
+    expect(flow.reduce(ui, { type: 'locale-done' }, s).step).toBe('welcome');
+    // Chosen elsewhere in the flow, "done" moves nothing.
+    expect(flow.reduce(at('disk'), { type: 'locale-done' }, s).step).toBe('disk');
+    expect(['language', 'keyboard-layout'].map(flow.stepNumber)).toEqual([null, null]);
+  });
+
+  it('a list of one, or none, is no choice: nothing is offered', () => {
+    const one = server({ locale: { ...LOCALE, languages: [LOCALE.languages[0]], keyboards: [] } });
+    expect(flow.viewModel(at('welcome'), one)).toEqual({ screen: 'welcome', language: null, keyboard: null });
+    expect(screen(at('language'), one)).toBe('welcome');
+    expect(screen(at('keyboard'), one)).toBe('welcome');
+    // A computer that says nothing about it (an older setup program).
+    expect(flow.viewModel(at('welcome'), server())).toEqual({ screen: 'welcome', language: null, keyboard: null });
+    // A choice the lists do not hold is not shown as chosen.
+    const odd = server({ locale: { ...LOCALE, keyboard: 'xx' } });
+    expect(flow.viewModel(at('welcome'), odd).keyboard).toBeNull();
   });
 
   it('the network step follows what is plugged in', () => {
@@ -330,8 +384,8 @@ describe('the mock', () => {
       for (const d of [...state.disks, ...(state.disks_seen || [])]) expect(d.name).toMatch(/Example|Sample|Demo/);
     }
     expect([...seen].sort()).toEqual([
-      'cable', 'confirm', 'disk-many', 'disk-none', 'disk-one', 'done', 'failed', 'installing', 'no-network',
-      'welcome', 'wifi-connected', 'wifi-connecting', 'wifi-list', 'wifi-name', 'wifi-password',
+      'cable', 'confirm', 'disk-many', 'disk-none', 'disk-one', 'done', 'failed', 'installing', 'keyboard-layout',
+      'language', 'no-network', 'welcome', 'wifi-connected', 'wifi-connecting', 'wifi-list', 'wifi-name', 'wifi-password',
     ]);
   });
 
@@ -342,6 +396,16 @@ describe('the mock', () => {
       expect(await demo.backend.getState()).toEqual(live);
       expect(demo.ui).toBeNull();
     }
+  });
+
+  it('takes a language and a keyboard from its lists, and no other', async () => {
+    const demo = mock.create('flow', new URLSearchParams());
+    await demo.backend.setLocale({ language: 'ar' });
+    await demo.backend.setLocale({ keyboard: 'de' });
+    await demo.backend.setLocale({ language: 'xx', keyboard: 'constructor' });
+    const { locale } = await demo.backend.getState();
+    expect([locale.language, locale.keyboard]).toEqual(['ar', 'de']);
+    expect(locale.languages.map((l) => l.id)).toEqual(['en', 'ar']);
   });
 
   it('refuses to install without the erase being confirmed', async () => {

@@ -50,9 +50,9 @@ import cardCssUrl from './window-nowplaying.css?url';
 import { el, icon as iconEl, NAME, resolvePicture, setText } from '../core/dom.js';
 import { isolate } from '../core/format.js';
 import { haAway } from '../core/health.js';
-import { loadCatalogs, registerCatalog, registerCatalogLoaders, t } from '../core/i18n.js';
+import { loadCatalogs, t } from '../core/i18n.js';
 import { ICONS } from '../core/icons.js';
-import words from '../i18n/en/nowplaying.json';
+import '../core/nowplaying-words.js';
 import { motionProfile } from '../core/motion.js';
 import { musicAccess, onMusicAccess } from '../core/music-access.js';
 import { nowPlayingShown, onNowPlayingShown } from '../core/now-playing-pref.js';
@@ -61,7 +61,7 @@ import { setBackground } from '../core/picture-bg.js';
 import { groupOf, isMusic, playerPhase } from '../core/playing.js';
 import { createProgressDriver } from '../core/progress.js';
 import { isResting, onRest, onWake } from '../core/rest.js';
-import { getWatching, onWatching } from '../core/watching.js';
+import { getWatching, onWatching, watchingTimeline } from '../core/watching.js';
 import { createSlider } from '../core/slider.js';
 import { dockTimeline } from '../runtime/nowplaying.js';
 import { createMusicModeController } from './music-mode/controller.js';
@@ -69,10 +69,6 @@ import { awayReason, houseGate } from './window-away.js';
 import { roomName, sessionRoomFor, sourceFor } from './window-media.js';
 import { optimistic } from './window-parts.js';
 
-// The card's words (i18n/<tag>/nowplaying.json): with the card, not in
-// screens.json, which every screen loads at start (NFR-2).
-registerCatalog('en', words);
-registerCatalogLoaders(import.meta.glob(['../i18n/*/nowplaying.json', '!../i18n/en/**'], { import: 'default' }));
 
 let styles = null;
 
@@ -205,17 +201,7 @@ export function followWatching(watching) {
   return { entity: null, here: null, own: true, local: watching, playing: watching.state !== 'paused' };
 }
 
-/** The line for this screen's own video (core/progress.js), or null when its length is not known. */
-export function watchingTimeline(watching) {
-  if (!watching || !(watching.duration > 0)) return null;
-  return {
-    key: `here|${watching.kind ?? ''}|${watching.title ?? ''}`,
-    position: watching.position,
-    atMs: watching.atMs,
-    playing: Boolean(watching.playing),
-    duration: watching.duration,
-  };
-}
+export { watchingTimeline };
 
 /** The least time between two asks for one speaker's queue. */
 export const QUEUE_ASK_GAP_MS = 5000;

@@ -18,6 +18,9 @@
  */
 
 import { refreshGlass } from '../core/glass.js';
+import { loadCatalogs, t } from '../core/i18n.js';
+import '../core/nowplaying-words.js';
+import { getWatching, onWatching, watchingTimeline } from '../core/watching.js';
 import { NAME, el, icon as iconEl, resolvePicture } from '../core/dom.js';
 import { friendlyName, isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
@@ -290,6 +293,11 @@ export function createNowPlaying({
   const fill = el('i');
   const bar = el('div', { class: 'hd-dock__bar', children: [fill] });
   let current = null;
+  /* A video playing on this very screen (core/watching.js): the bar tells it
+   * the way it tells music, and the player's own account is the only source.
+   * It has no entity, so `current` stays null and every control asks the
+   * player instead of a speaker. */
+  let video = null;
   // The play/pause state the glyph and the transport labels were last rendered
   // for. `update` runs on every 50ms state batch, most of which change nothing
   // media-relevant; remounting the SVG icon and rewriting the labels on each is
@@ -306,7 +314,8 @@ export function createNowPlaying({
     children: [art, el('div', { class: 'hd-dock__text', children: [title, where] }), bar],
     on: {
       click: () => {
-        if (onOpenMusicMode && getMusicMode().active) onOpenMusicMode();
+        if (video) video.expand?.();
+        else if (onOpenMusicMode && getMusicMode().active) onOpenMusicMode();
         else if (current) onOpen?.(current);
       },
     },
@@ -384,6 +393,19 @@ export function createNowPlaying({
         },
       },
     });
+
+  const stopBtn = el('button', {
+    class: ['hd-iconbtn', 'hd-dock__stop'],
+    attrs: { type: 'button' },
+    children: [iconEl(ICONS.stop, { size: 24 })],
+    on: {
+      click: (event) => {
+        event.stopPropagation();
+        video?.command?.('stop');
+      },
+    },
+  });
+  stopBtn.hidden = true;
 
   /* The wire shape is `{ target, serviceData }` — connection.js destructures
    * exactly those two keys and nothing else. A flat `{ entity_id }` here was
@@ -472,7 +494,8 @@ export function createNowPlaying({
     on: {
       click: (event) => {
         event.stopPropagation();
-        if (current) call('media_play_pause')(current);
+        if (video) video.command?.(video.state === 'paused' ? 'resume' : 'pause');
+        else if (current) call('media_play_pause')(current);
       },
     },
   });
@@ -497,6 +520,7 @@ export function createNowPlaying({
     label: 'Group volume',
     stream: false,
     onCommit: (value) => {
+      if (video) { video.command?.('volume', value); return; }
       const pairs = volumePairs(lastStates ? withoutIgnored(lastStates) : {});
       if (!pairs.length) return;
       const byValue = new Map();
@@ -519,7 +543,7 @@ export function createNowPlaying({
 
   const transport = el('div', {
     class: 'hd-dock__transport',
-    children: [prevBtn, playBtn, nextBtn, volume.root],
+    children: [prevBtn, playBtn, nextBtn, stopBtn, volume.root],
   });
 
   const dock = el('div', {
@@ -574,7 +598,7 @@ export function createNowPlaying({
   const driver = createProgressDriver({ fill, smooth: motionProfile().transforms });
   let moving = true;
   const paintProgress = (state) => {
-    const timeline = dockTimeline(state, getMusicMode());
+    const timeline = video ? watchingTimeline(video) : dockTimeline(state, getMusicMode());
     bar.hidden = timeline === null;
     driver.set(timeline);
   };
@@ -588,7 +612,7 @@ export function createNowPlaying({
   // Once per dock, and a dock lives as long as the runtime: the wake picks the
   // line up where the music is now.
   onWake(() => {
-    const shown = current && lastStates ? withoutIgnored(lastStates)[current] : null;
+    const shown = video ?? (current && lastStates ? withoutIgnored(lastStates)[current] : null);
     if (!shown) return;
     paintProgress(shown);
     syncTicker(shown);
@@ -659,7 +683,7 @@ export function createNowPlaying({
     // Dismissing names what was dismissed. There is nothing to name when the
     // bar is not about anything, so a dismissal with no player is a no-op
     // rather than a preference that outlives the silence.
-    if (value && !current) return;
+    if (value && (!current || video)) return;
     // The token also names the group's size at dismissal: "this music, in
     // these rooms". This room being ADDED to a group afterwards is a new
     // listening event and brings the bar back (the D bar's contract — never
@@ -706,19 +730,54 @@ export function createNowPlaying({
   const wrap = el('div', { class: 'hd-dockwrap', children: [dock, start] });
   wrap.hidden = true;
 
+  /** The bar for a video on this screen: what it is, play/pause, stop, volume; a tap opens the player. */
+  function paintVideo() {
+    stopBtn.hidden = false;
+    dismiss.hidden = true;
+    prevBtn.hidden = true;
+    nextBtn.hidden = true;
+    rooms.hidden = true;
+    roomsSignature = '';
+    const titleText = video.title || t('nowPlaying.untitled');
+    if (title.textContent !== titleText) title.textContent = titleText;
+    const whereStr = t('nowPlaying.thisScreen');
+    if (where.textContent !== whereStr) where.textContent = whereStr;
+    paintArt(video.poster || null);
+    paintProgress(video);
+    syncTicker(video);
+    const level = Number(video.volume);
+    volume.root.hidden = !Number.isFinite(level);
+    if (!volume.root.hidden) volume.setValue(Math.round(level));
+    const playing = video.state !== 'paused';
+    const openLabel = t('nowPlaying.openVideo', { title: isolate(titleText) });
+    if (open.getAttribute('aria-label') !== openLabel) open.setAttribute('aria-label', openLabel);
+    if (playing !== lastPlaying) {
+      lastPlaying = playing;
+      playIcon.replaceWith((playIcon = iconEl(playing ? ICONS.pause : ICONS.play, { size: 26 })));
+    }
+    const verb = t(playing ? 'nowPlaying.pause' : 'nowPlaying.play');
+    playBtn.setAttribute('aria-label', verb);
+    playBtn.setAttribute('title', verb);
+    const stopWord = t('nowPlaying.stopVideo');
+    stopBtn.setAttribute('aria-label', stopWord);
+    stopBtn.setAttribute('title', stopWord);
+  }
+
   function update(allStates) {
     // The dock derives its own contents, so the ignore list applies here — a
     // Tesla playing a podcast on the driveway is not what the kitchen panel is
     // for. A speaker you deliberately put a tile on is untouched.
     lastStates = allStates;
     const states = withoutIgnored(allStates);
-    const entityId = enabled() === false
+    video = enabled() === false ? null : getWatching();
+    const entityId = enabled() === false || video
       ? null
       : chooseActive(states, {
           includePaused: showWhilePaused() !== false,
           preferred: preferredPlayers() ?? [],
         });
     current = entityId;
+    const subject = video ? 'video' : entityId;
 
     /* Silence ends the dismissed session. The bar the person slid away was
      * about *that* music; when it stops, the next thing to play is a new
@@ -728,7 +787,7 @@ export function createNowPlaying({
     let collapsed = false;
     // Silence ends the dismissed session outright — the next thing to start
     // is a new one and gets the bar back (the pre-existing contract).
-    if (!entityId && dismissedSession) remember(null);
+    if (!subject && dismissedSession) remember(null);
     if (entityId && dismissedSession) {
       const [dismissedId, sizeThen] = String(dismissedSession).split('::');
       const sizeNow = groupOf(states[entityId], entityId).length;
@@ -755,7 +814,8 @@ export function createNowPlaying({
     // of live controls was measured closing six blinds on the kitchen from a
     // 3px miss; the pill is gone and the strip's chip is the way back, so
     // there is nothing left to hold room for.
-    const docked = Boolean(entityId) && !collapsed;
+    // A video is never folded away: nothing on the strip would bring it back.
+    const docked = Boolean(subject) && !collapsed;
     isDocked = docked;
     isCollapsed = Boolean(entityId) && collapsed;
     if (docked) {
@@ -800,13 +860,13 @@ export function createNowPlaying({
      * this loses that argument. Kept as a single flag rather than deleted, so
      * turning it back on is one word if the judgment changes. */
     const COLD_START_CHIP = false;
-    const cold = COLD_START_CHIP && !entityId && scopedIds.length > 0
+    const cold = COLD_START_CHIP && !subject && scopedIds.length > 0
       && !scopedIds.some((id) => ['playing', 'paused'].includes(playerPhase(states[id])));
     start.hidden = !cold;
     // No eligible player and no cold-start face, no trace at all — the wrapper
     // itself leaves; while the bar is animating out it stays for exactly that
     // long.
-    wrap.hidden = !entityId && dock.hidden && !cold;
+    wrap.hidden = !subject && dock.hidden && !cold;
     // The *layout* answer is immediate either way: the grid takes its row
     // back while the bar fades, not 140ms later. The bar's edge is the only
     // one raised here: the chip coming and going used to raise it too, as a
@@ -817,9 +877,21 @@ export function createNowPlaying({
       root.classList.toggle('has-dock', docked);
       onDockChange?.(docked);
     }
-    if (!entityId) {
+    if (!subject) {
       syncTicker(null);
       return;
+    }
+    if (video) {
+      paintVideo();
+      return;
+    }
+    if (!stopBtn.hidden) {
+      // Back from a video: the music bar's own controls and words again.
+      stopBtn.hidden = true;
+      dismiss.hidden = false;
+      prevBtn.hidden = false;
+      nextBtn.hidden = false;
+      lastPlaying = null;
     }
 
     const state = states[entityId];
@@ -866,6 +938,12 @@ export function createNowPlaying({
       playBtn.setAttribute('title', playing ? 'Pause' : 'Play');
     }
   }
+
+  // A video starting, moving on or ending on this screen repaints the bar now,
+  // not at the next state batch; the words of the screen's language follow.
+  const repaint = () => update(lastStates ?? {});
+  onWatching(repaint);
+  loadCatalogs().then(repaint, () => {});
 
   return {
     root: wrap,

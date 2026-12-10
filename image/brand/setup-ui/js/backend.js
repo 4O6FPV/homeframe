@@ -21,6 +21,7 @@
     }
     return {
       getState: function () { return call('GET', '/state'); },
+      setLocale: function (request) { return call('POST', '/locale', request); },
       scanWifi: function () { return call('POST', '/wifi/scan', {}); },
       connectWifi: function (request) { return call('POST', '/wifi/connect', request); },
       install: function (request) { return call('POST', '/install', request); },

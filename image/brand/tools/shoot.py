@@ -22,10 +22,10 @@ from playwright.sync_api import sync_playwright
 SIZES = [(800, 480), (1280, 800), (1920, 1080)]
 #: A few states at other glass: a panel on its side, and 4K.
 EXTRA_SIZES = [(480, 800), (1080, 1920), (3840, 2160)]
-EXTRA_STATES = ["welcome", "wifi-list", "wifi-password", "disk-many", "confirm-erase", "installing", "done", "failed"]
-#: Right-to-left and wordier strings, at the smallest and a middle glass.
-VARIANTS = [("rtl", "dir=rtl"), ("long", "long=1")]
-VARIANT_STATES = ["welcome", "wifi-list", "wifi-wrong-password", "disk-many", "confirm-erase", "installing", "done", "failed"]
+EXTRA_STATES = ["welcome", "language", "keyboard-layout", "wifi-list", "wifi-password", "disk-many", "confirm-erase", "installing", "done", "failed"]
+#: Right-to-left, wordier strings and Arabic, at the smallest and a middle glass.
+VARIANTS = [("rtl", "dir=rtl"), ("long", "long=1"), ("ar", "lang=ar")]
+VARIANT_STATES = ["welcome", "language", "keyboard-layout", "wifi-list", "wifi-wrong-password", "disk-many", "confirm-erase", "installing", "done", "failed"]
 VARIANT_SIZES = [(800, 480), (480, 800), (1280, 800)]
 
 #: Things a finger is asked to hit, and how small they may be (CSS px).
@@ -141,8 +141,9 @@ def screens(brand: Path, out: Path) -> int:
 
 
 def walk(browser, port: int, out: Path) -> list[str]:
-    """The whole flow against the mock, by tapping: the keyboard, a refused
-    password, the erase tick, the install through to Done."""
+    """The whole flow against the mock, by tapping: the keyboard layout by
+    touch, the language by keys alone (into Arabic and back), the keyboard, a
+    refused password, the erase tick, the install through to Done."""
     page = browser.new_page(viewport={"width": 800, "height": 480}, has_touch=True)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(f"script error: {e}"))
@@ -162,6 +163,40 @@ def walk(browser, port: int, out: Path) -> list[str]:
     try:
         page.goto(f"http://127.0.0.1:{port}/index.html?mock=flow")
         on("welcome")
+        # A plugged-in keyboard's layout, by touch alone.
+        page.tap(".chip[data-focus=keyboard]")
+        on("keyboard-layout")
+        page.tap(".row--choice >> text=Deutsch")
+        on("welcome")
+        page.wait_for_selector(".chip[data-focus=keyboard] >> text=Deutsch")
+
+        # The language, by keys alone: Tab to it, Enter, an arrow, Enter.
+        def tab_to(focus: str) -> None:
+            for _ in range(6):
+                page.keyboard.press("Tab")
+                if page.evaluate("document.activeElement.getAttribute('data-focus')") == focus:
+                    return
+            raise AssertionError(f"Tab never reached {focus}")
+
+        tab_to("language")
+        page.keyboard.press("Enter")
+        on("language")
+        assert page.evaluate("document.activeElement.getAttribute('data-focus')") == "choice:en", "the chosen language is not where the keys start"
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        on("welcome")
+        page.wait_for_selector("html[lang=ar][dir=rtl]")
+        page.wait_for_selector(".chip[data-focus=language] >> text=العربية")
+        page.evaluate("document.fonts.ready")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(out / "walk-arabic.png"))
+        tab_to("language")
+        page.keyboard.press("Enter")
+        on("language")
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("Enter")
+        on("welcome")
+        page.wait_for_selector("html[lang=en][dir=ltr]")
         page.tap("text=Get started")
         on("wifi-list")
         page.tap(".row >> nth=0")

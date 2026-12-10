@@ -144,6 +144,39 @@ hadash_voice_dirs() {
   done
 }
 
+# hadash_voice_no_actions [root] [live: 1|0]
+# The satellite asks Home Assistant for nothing (#258). linux-voice-assistant
+# 2.1.1 sends one Home Assistant action, `timer_list.get_timers`, each time
+# Home Assistant connects (satellite.py, where it answers
+# SubscribeHomeassistantServicesRequest), and has no argument to leave it out.
+# Home Assistant refuses a device's actions until the owner allows them on the
+# device's ESPHome entry, and shows a repair each time it refuses. That one
+# call is taken out of the pinned source here: timers still come as the timer
+# events Home Assistant sends by itself, and the satellite keeps its own list.
+#
+# Run at every setup and after an update, so a satellite installed before
+# gets it too; `live` 1 starts a running satellite again when its source
+# changed. Nothing to do where no satellite is; an error where the source is
+# not the one this knows (a new pin must look at this again).
+hadash_voice_no_actions() {
+  local root="${1:-$HADASH_VOICE_ROOT}" live="${2:-0}" file new
+  local ask='            self._request_timer_list()'
+  local quiet='            pass  # Homeframe: no Home Assistant action here (#258)'
+  [[ -e "$root/lva" ]] || return 0
+  file="$root/lva/linux_voice_assistant/satellite.py"
+  [[ -f "$file" && ! -L "$file" ]] || return 1
+  if grep -qxF -- "$ask" "$file"; then
+    new="$(mktemp "$file.XXXXXX")" || return 1
+    if ! ASK="$ask" QUIET="$quiet" awk '$0 == ENVIRON["ASK"] { print ENVIRON["QUIET"]; next } { print }' \
+        "$file" > "$new" || ! chmod 0644 "$new" || ! mv -f "$new" "$file"; then
+      rm -f "$new"; return 1
+    fi
+    echo "    the voice satellite no longer asks Home Assistant for its timer list"
+    [[ "$live" == 1 ]] && systemctl try-restart hadash-voice.service
+  fi
+  grep -qxF -- "$quiet" "$file"
+}
+
 # hadash_ensure_voice <source-dir> <user> <live: 1|0>
 # The satellite, pinned: its Python packages by hash from the lock file, its
 # source by the archive's hash. Root's, read-only to the user that runs it.
@@ -193,6 +226,7 @@ hadash_ensure_voice() {
     echo "$HADASH_VOICE_COMMIT" > "$root/VERSION"
   fi
   hadash_voice_dirs "$user" "$root" || return 1
+  hadash_voice_no_actions "$root" "$live" || return 1
   for unit in hadash-voice.service hadash-voice.path; do
     _hadash_sound_unit "$source" "$unit" "$user" || return 1
   done

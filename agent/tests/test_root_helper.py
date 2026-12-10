@@ -1744,9 +1744,12 @@ def test_the_new_helper_puts_right_what_earlier_versions_left_wrong(house: House
     user = house._script(house.root / "bin" / "show-user", "echo hadash")
     done = house.helper("sync", HADASH_HELPER_BASH=str(bash), HADASH_HELPER_SHOW_USER=str(user))
     assert done.returncode == 0, done.stderr
-    line = (house.root / "bash.log").read_text().strip()
+    line, quiet = (house.root / "bash.log").read_text().strip().splitlines()
     assert 'hadash_voice_dirs "$2" "$3"' in line
     assert line.endswith(f"sound {house.lib}/sound.sh hadash {house.root}/opt/hadash-voice")
+    # And the satellite stops asking Home Assistant for its timer list (#258).
+    assert 'hadash_voice_no_actions "$2" 1' in quiet
+    assert quiet.endswith(f"sound {house.lib}/sound.sh {house.root}/opt/hadash-voice")
     dropin = house.root / "etc" / "systemd" / "user" / "pipewire.socket.d" / "10-homeframe-support.conf"
     assert "ConditionUser=!homeframe-support" in dropin.read_text()
 

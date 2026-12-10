@@ -72,8 +72,8 @@ version = "2.013 (e-ink: unhinted Regular and Bold); Google Fonts v33 Arabic sub
 licence = "OFL-1.1"
 copyright = "Copyright 2022 The Noto Project Authors"
 url = "https://github.com/notofonts/arabic"
-where = "screen runtime and admin (Arabic letters, fetched only when shown), server image (e-ink rendering of Arabic)"
-paths = ["frontend/runtime/fonts/noto-sans-arabic-*.woff2", "backend/homeframe/eink/fonts/NotoSansArabic-*.ttf", "backend/homeframe/eink/fonts/NotoSansArabic-OFL.txt"]
+where = "screen runtime and admin (Arabic letters, fetched only when shown), server image (e-ink rendering of Arabic), mini PC setup screens (Arabic)"
+paths = ["frontend/runtime/fonts/noto-sans-arabic-*.woff2", "backend/homeframe/eink/fonts/NotoSansArabic-*.ttf", "backend/homeframe/eink/fonts/NotoSansArabic-OFL.txt", "image/brand/setup-ui/fonts/noto-sans-arabic-*.woff2"]
 
 [[item]]
 name = "Geist and Geist Mono"

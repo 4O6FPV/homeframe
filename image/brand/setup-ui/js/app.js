@@ -8,7 +8,7 @@
   var doc = root.document;
 
   var t = null;            // the translator
-  var backend = null;      // API.md's seven calls
+  var backend = null;      // API.md's eight calls
   var ui = flow.initialUi();
   var server = null;       // the last state heard
   var typed = { name: '', password: '' };
@@ -18,6 +18,9 @@
   var misses = 0;          // polls in a row with no answer
   var current = { screen: null, signature: '', update: null, cleanup: null };
   var usingKeys = false;   // the last thing touched was a key, not the glass
+  var langFixed = false;   // the address names the language (?lang=): the computer's choice is not followed
+  var langAsked = '';      // the language last loaded, or being loaded
+  var dress = null;        // the mock's way of making every word longer
   var stage, stepLabel, lostBar;
 
   // --- small builders -----------------------------------------------------------
@@ -49,6 +52,8 @@
     wifi: ['M2.5 9.5a14 14 0 0119 0', 'M5.5 13a9.5 9.5 0 0113 0', 'M8.5 16.3a5 5 0 017 0', 'M12 19.5h.01'],
     usb: ['M9 3h6v6H9z', 'M7 9h10v7a5 5 0 01-10 0z', 'M11 5.5h.01M13 5.5h.01'],
     warn: ['M12 4l9.5 16h-19z', 'M12 10v4.5', 'M12 17.5h.01'],
+    globe: ['M12 3a9 9 0 100 18 9 9 0 000-18z', 'M3 12h18', 'M12 3c2.6 2.4 3.9 5.4 3.9 9s-1.3 6.6-3.9 9c-2.6-2.4-3.9-5.4-3.9-9S9.4 5.4 12 3z'],
+    keys: ['M3 6.5h18v11H3z', 'M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M6.5 13.5h.01M17.5 13.5h.01M9.5 13.5h5'],
   };
 
   function icon(name, cls) {
@@ -139,9 +144,31 @@
     return backend.getState().then(function (state) {
       misses = 0;
       server = state;
+      followLanguage();
     }, function () {
       misses += 1;
     }).then(render);
+  }
+
+  /** Every word and the page's direction, from a translator. */
+  function wear(translator) {
+    t = dress ? dress(translator) : translator;
+    doc.documentElement.lang = t.lang;
+    doc.documentElement.dir = new URLSearchParams(root.location.search).get('dir') || t.dir;
+    doc.title = t('app.title');
+    lostBar.textContent = t('common.lost');
+  }
+
+  /** The screens speak the language the computer says was chosen. */
+  function followLanguage() {
+    var wanted = server && server.locale && server.locale.language;
+    if (langFixed || !wanted || typeof wanted !== 'string' || wanted === langAsked) return;
+    langAsked = wanted;
+    ns.i18n.load(wanted, getJson).then(function (translator) {
+      if (langAsked !== wanted) return;
+      wear(translator);
+      redraw();
+    }, function () { /* the words stay as they are */ });
   }
 
   function act(action) {
@@ -166,7 +193,7 @@
     ]) };
   };
 
-  screens.welcome = function () {
+  screens.welcome = function (vm) {
     return { el: h('section', { class: 'view view--welcome', 'aria-labelledby': 'view-title' }, [
       h('img', { class: 'lockup', src: 'img/lockup-dark.svg', alt: 'Homeframe' }),
       h('div', { class: 'view__titles' }, [
@@ -176,7 +203,68 @@
       h('div', { class: 'view__actions' }, [
         button(t('welcome.start'), 'primary', function () { act({ type: 'start' }); }, { 'data-focus': 'go', 'data-autofocus': true }),
       ]),
+      vm.language || vm.keyboard ? h('div', { class: 'chips' }, [
+        vm.language ? chip('globe', t('locale.language', { name: vm.language }), 'language', function () { act({ type: 'choose-language' }); }) : null,
+        vm.keyboard ? chip('keys', t('locale.keyboard', { name: vm.keyboard }), 'keyboard', function () { act({ type: 'choose-keyboard' }); }) : null,
+      ]) : null,
     ]) };
+  };
+
+  /** A small button with a picture: what is chosen now, and the way to change it. */
+  function chip(picture, label, id, onPress) {
+    return h('button', { type: 'button', class: 'chip', 'data-focus': id, onclick: onPress }, [
+      icon(picture), h('span', { dir: 'auto', text: label }),
+    ]);
+  }
+
+  /** One of a list, chosen with a tap or with the arrow keys and Enter. */
+  function chooser(opts) {
+    var rows = opts.vm.choices.map(function (choice) {
+      var on = choice.id === opts.vm.selected;
+      return h('button', {
+        type: 'button', class: 'row row--choice' + (on ? ' is-on' : ''), role: 'radio',
+        'aria-checked': on ? 'true' : 'false', 'data-focus': 'choice:' + choice.id, 'data-autofocus': on,
+        onclick: function () {
+          if (on) { act({ type: 'locale-done' }); return; }
+          send(function () { return backend.setLocale(opts.request(choice.id)); }).then(function () {
+            if (!notice) act({ type: 'locale-done' });
+          });
+        },
+      }, [
+        h('span', { class: 'radio', 'aria-hidden': 'true' }),
+        h('span', { class: 'row__name', dir: 'auto', text: choice.name }),
+      ]);
+    });
+    var list = h('div', {
+      class: 'list', role: 'radiogroup', 'aria-labelledby': 'view-title',
+      onkeydown: function (event) {
+        var step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+        var at = rows.indexOf(doc.activeElement);
+        if (!step || at < 0) return;
+        event.preventDefault();
+        rows[Math.max(0, Math.min(rows.length - 1, at + step))].focus();
+      },
+    }, rows);
+    // The one chosen now is in sight when the list opens.
+    root.setTimeout(function () {
+      var now = list.querySelector('.is-on');
+      if (now && now.scrollIntoView) now.scrollIntoView({ block: 'nearest' });
+    }, 0);
+    return { el: view({ name: 'choose', back: true, art: art(opts.picture), title: opts.title, body: opts.body, content: [list] }) };
+  }
+
+  screens.language = function (vm) {
+    return chooser({
+      vm: vm, picture: 'globe', title: t('locale.language.title'),
+      request: function (id) { return { language: id }; },
+    });
+  };
+
+  screens['keyboard-layout'] = function (vm) {
+    return chooser({
+      vm: vm, picture: 'keys', title: t('locale.keyboard.title'), body: t('locale.keyboard.body'),
+      request: function (id) { return { keyboard: id }; },
+    });
   };
 
   screens.cable = function () {
@@ -620,23 +708,21 @@
     var mock = params.get('mock');
     var ready = mock != null ? loadScript('mock.js') : Promise.resolve();
     var lang = params.get('lang') || (root.navigator && root.navigator.language) || 'en';
+    langFixed = !!params.get('lang');
     return ready.then(function () {
       return ns.i18n.load(lang, getJson);
     }).then(function (translator) {
-      t = translator;
+      langAsked = translator.lang;
       if (mock != null && ns.mock) {
         var demo = ns.mock.create(mock || 'flow', params);
         root.hfSetup = demo.backend;
         if (demo.ui) ui = demo.ui;
         if (demo.typed) typed = demo.typed;
         if (demo.showPassword) showPassword = true;
-        if (demo.translate) t = demo.translate(t);
+        if (demo.translate) dress = demo.translate;
       }
       backend = root.hfSetup || ns.createHttpBackend('/api', root.location.hash.slice(1));
-      doc.documentElement.lang = t.lang;
-      doc.documentElement.dir = params.get('dir') || t.dir;
-      doc.title = t('app.title');
-      lostBar.textContent = t('common.lost');
+      wear(translator);
       render();
       poll();
       root.setInterval(poll, 1000);

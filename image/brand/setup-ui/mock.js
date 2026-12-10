@@ -3,7 +3,8 @@
  *
  *   index.html?mock=flow          the whole flow, clickable, with made-up timing
  *   index.html?mock=<state>       one screen, held still (the list is STATES below)
- *   &dir=rtl  &lang=xx  &long=1   right-to-left, another catalog, longer words
+ *   &dir=rtl  &lang=xx  &long=1   right-to-left, another catalog (held: the
+ *                                 language chosen on the screen is not followed), longer words
  *
  * In the flow, the password "wrongpass" is refused and any other is accepted.
  * Every name here is invented. The live image does not need this file. */
@@ -23,6 +24,12 @@
   var DISK_B = { id: 'disk-b', name: 'Sample Drive', size_bytes: 1000204886016, holds: ['files'] };
   var DISK_C = { id: 'disk-c', name: 'Demo Flash Module', size_bytes: 64023257088, holds: ['empty'] };
   var STEPS = ['erase', 'copy', 'settings', 'finish'];
+  var LANGUAGES = [{ id: 'en', name: 'English' }, { id: 'ar', name: 'العربية' }];
+  var KEYBOARDS = [
+    { id: 'us', name: 'English (US)' }, { id: 'gb', name: 'English (UK)' }, { id: 'de', name: 'Deutsch' },
+    { id: 'es', name: 'Español' }, { id: 'fr', name: 'Français' }, { id: 'it', name: 'Italiano' },
+    { id: 'pt', name: 'Português' }, { id: 'se', name: 'Svenska' },
+  ];
   var LOG = [
     'copy: 1840 of 4212 files',
     'copy: write error on the disk (input/output error)',
@@ -38,6 +45,7 @@
       install: { steps: STEPS.slice(), step: 'erase', percent: 0 },
       done: null,
       failure: null,
+      locale: { language: 'en', languages: LANGUAGES.slice(), keyboard: 'us', keyboards: KEYBOARDS.slice() },
     };
   }
 
@@ -60,6 +68,11 @@
   /** name -> {server, ui, typed, showPassword} */
   var STATES = {
     'welcome': function () { return { server: base(), ui: uiAt('welcome') }; },
+    'language': function () { return { server: base(), ui: uiAt('language') }; },
+    'keyboard-layout': function () {
+      var s = base(); s.locale.keyboard = 'de';
+      return { server: s, ui: uiAt('keyboard') };
+    },
     'network-cable': function () { var s = base(); s.network.cable = true; return { server: s, ui: uiAt('network') }; },
     'wifi-list': function () { return { server: base(), ui: uiAt('network') }; },
     'wifi-scanning': function () { return { server: wifi({ scanning: true, networks: [] }), ui: uiAt('network') }; },
@@ -177,6 +190,13 @@
         if (made.dead && answered) return Promise.reject(new Error('mock: no answer'));
         answered = true;
         return Promise.resolve(copy(server));
+      },
+      setLocale: function (request) {
+        var locale = server.locale;
+        function known(list, id) { return list.some(function (c) { return c.id === id; }); }
+        if (request && known(locale.languages, request.language)) locale.language = request.language;
+        if (request && known(locale.keyboards, request.keyboard)) locale.keyboard = request.keyboard;
+        return ok();
       },
       scanWifi: function () {
         server.network.wifi.scanning = true;

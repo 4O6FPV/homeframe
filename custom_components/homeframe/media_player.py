@@ -98,6 +98,12 @@ class HomeframeScreenPlayer(HomeframeScreenEntity, MediaPlayerEntity):
         return {**(found if isinstance(found, dict) else {}), **self._optimistic}
 
     @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        # Tells a Homeframe screen from a TV: the phone's mini player offers a
+        # wall screen's video (it is `tv`-class, which music surfaces skip).
+        return {"homeframe_screen": self.screen_id}
+
+    @property
     def available(self) -> bool:
         # "Watch on this screen" switched off: the entity stays, unavailable.
         return super().available and self.watch is not None and bool(self.screen.get("online"))

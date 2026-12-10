@@ -135,4 +135,25 @@ describe('the mini player', () => {
     expect(miniSource(null, states, { kept: { id: 'media_player.k', since: now - 1000 }, now })).toMatchObject({ playing: false });
     expect(miniSource(null, states, { kept: { id: 'media_player.k', since: now - PAUSED_KEEP_MS - 1 }, now })).toBeNull();
   });
+
+  describe('a video on a wall screen', () => {
+    const wall = (state, extra = {}) => ({ state, attributes: { media_title: 'A film', friendly_name: 'Den Player', homeframe_screen: 'den', device_class: 'tv', media_content_type: 'video', ...extra } });
+
+    it('takes the bar when no music plays, with stop in place of next', () => {
+      const s = miniSource(null, { 'media_player.den': wall('playing') });
+      expect(s).toMatchObject({ kind: 'wall', entity: 'media_player.den', title: 'A film', where: 'Den', playing: true });
+    });
+
+    it('lets music that plays win, and shows a paused video only with nothing else', () => {
+      const states = { 'media_player.k': speaker('playing'), 'media_player.den': wall('playing') };
+      expect(miniSource(null, states)).toMatchObject({ kind: 'speaker' });
+      expect(miniSource(null, { 'media_player.den': wall('paused') })).toMatchObject({ kind: 'wall', playing: false });
+      expect(miniSource(null, { 'media_player.den': wall('idle', { media_title: undefined }) })).toBeNull();
+    });
+
+    it('does not take a television that is not a Homeframe screen', () => {
+      const tv = { state: 'playing', attributes: { media_title: 'Show', device_class: 'tv', media_content_type: 'video', friendly_name: 'Shield' } };
+      expect(miniSource(null, { 'media_player.shield': tv })).toBeNull();
+    });
+  });
 });

@@ -477,3 +477,233 @@ def test_the_mini_pc_starts_its_browser_on_the_dark_page_too() -> None:
     for script in [*pc.rglob("*.sh"), *pc.rglob("*.py")]:
         text = script.read_text()
         assert "about:blank" not in text and "HADASH_PANEL_URL=" not in text, script
+
+
+# --- the network step (hf-net.sh), run with pretend tools --------------------------
+NET = FILES / "hf-net.sh"
+
+#: A stub debconf for hf-net.sh. Every question asked takes the next line of
+#: $HF_ANSWERS ("question answer"); a question nobody answered stops the
+#: script (exit 97) rather than letting it ask for ever.
+NET_CONFMODULE = r"""
+note() { echo "$*" >> "$HF_LOG"; }
+db_capb() { :; }
+db_settitle() { :; }
+db_fset() { :; }
+db_go() { :; }
+db_progress() { :; }
+db_input() { note "INPUT $2"; }
+db_subst() { note "SUBST $1 $2 $3"; }
+db_set() { note "SET $1 $2"; }
+db_get() {
+  RET=""
+  case "$1" in mirror/*) return 10 ;; esac
+  line=$(head -n 1 "$HF_ANSWERS")
+  if [ "${line%% *}" != "$1" ]; then note "NOANSWER $1"; exit 97; fi
+  RET=${line#* }
+  sed -i 1d "$HF_ANSWERS"
+}
+"""
+
+#: next FILE: prints the first word of FILE and drops it, keeping the last.
+NET_TOOLS = {
+    "next": r"""#!/bin/sh
+set -- $(cat "$1" 2>/dev/null) "$1"
+[ $# -gt 1 ] || exit 0
+echo "$1"
+eval "f=\${$#}"
+[ $# -gt 2 ] && { shift; rest=""; while [ $# -gt 1 ]; do rest="$rest $1"; shift; done; echo "$rest" > "$f"; }
+exit 0
+""",
+    "logger": '#!/bin/sh\nshift 2\necho "LOG $*" >> "$HF_LOG"\n',
+    # A second is a fifth of one: the waits are counted, not skipped.
+    "sleep": "#!/bin/sh\nexec /bin/sleep 0.2\n",
+    "poweroff": '#!/bin/sh\necho POWEROFF >> "$HF_LOG"\n',
+    "ip": r"""#!/bin/sh
+case "$*" in
+  "-4 route") [ -f "$HF_ROOT/state/lease" ] && echo "default via 192.0.2.1 dev $(cat "$HF_ROOT/state/lease")" ;;
+  "-4 addr flush dev "*) echo "FLUSH $5" >> "$HF_LOG"; rm -f "$HF_ROOT/state/lease" "$HF_ROOT/etc/resolv.conf" ;;
+esac
+exit 0
+""",
+    "udhcpc": r"""#!/bin/sh
+while [ $# -gt 0 ]; do
+  case "$1" in -i) card=$2; shift ;; -p) pidfile=$2; shift ;; esac
+  shift
+done
+how=$(next "$HF_ROOT/state/dhcp")
+echo "DHCP $card $how" >> "$HF_LOG"
+[ "$how" = ok ] || exit 1
+echo "$card" > "$HF_ROOT/state/lease"
+echo "nameserver 192.0.2.1" > "$HF_ROOT/etc/resolv.conf"
+echo 999999999 > "$pidfile"
+""",
+    "wget": r"""#!/bin/sh
+[ "$1 $2" = "-q -O" ] || exit 2
+how=$(next "$HF_ROOT/state/web")
+echo "WGET $4 $how" >> "$HF_LOG"
+case "$how" in
+  ok) echo "-----BEGIN PGP SIGNATURE-----" > "$3" ;;
+  portal) echo "<html>Sign in to this network</html>" > "$3" ;;
+  hang) exec /bin/sleep 60 ;;
+  *) exit 4 ;;
+esac
+""",
+    "wpa_supplicant": r"""#!/bin/sh
+while [ $# -gt 0 ]; do case "$1" in -P) echo 999999999 > "$2"; shift ;; esac; shift; done
+echo "WPA start" >> "$HF_LOG"
+""",
+}
+
+WPA_CLI = r"""#!/bin/sh
+shift 4
+case "$1" in
+  ping) echo PONG ;;
+  scan_results)
+    printf 'bssid / frequency / signal level / flags / ssid\n'
+    printf '02:00:00:00:00:01\t2437\t-40\t[WPA2-PSK-CCMP][ESS]\tExample Home\n' ;;
+  status) echo "wpa_state=COMPLETED" ;;
+  *) echo OK ;;
+esac
+"""
+
+
+def _net(tmp_path: Path, *, cards: dict[str, str], dhcp: str = "ok", web: str = "ok", answers: tuple[str, ...] = (),
+         args: tuple[str, ...] = ()) -> tuple[int, list[str], Path]:
+    """Runs the network step. `cards`: name -> "cable", "nocable" or "wifi".
+    `dhcp` and `web`: what each try gets, in order (the last one repeats)."""
+    root = tmp_path / "r"
+    if not root.exists():
+        for d in ("usr/share/debconf", "hf", "sys/class/net", "etc", "tmp", "var/run", "state"):
+            (root / d).mkdir(parents=True)
+        (root / "usr/share/debconf/confmodule").write_text(NET_CONFMODULE)
+        shutil.copy(LIB, root / "hf" / "hf-lib.sh")
+        shutil.copy(FILES / "hf.templates", root / "hf" / "hf.templates")
+        (root / "hf" / "wpa_cli").write_text(WPA_CLI)
+        (root / "hf" / "wpa_cli").chmod(0o755)
+        for name, kind in cards.items():
+            card = root / "sys/class/net" / name
+            card.mkdir()
+            (card / "type").write_text("1\n")
+            (card / "carrier").write_text("1\n" if kind == "cable" else "0\n")
+            if kind == "wifi":
+                (card / "phy80211").mkdir()
+        stubs = tmp_path / "bin"
+        stubs.mkdir()
+        (stubs / "debconf-loadtemplate").write_text("#!/bin/sh\nexit 0\n")
+        for name, text in NET_TOOLS.items():
+            (stubs / name).write_text(text)
+        for s in stubs.iterdir():
+            s.chmod(0o755)
+        (root / "state/dhcp").write_text(dhcp + "\n")
+        (root / "state/web").write_text(web + "\n")
+        (tmp_path / "answers").write_text("".join(a + "\n" for a in answers))
+        (tmp_path / "log").write_text("")
+    done = subprocess.run(
+        ["sh", str(NET), *args],
+        env={**os.environ, "HF_ROOT": str(root), "HF_LOG": str(tmp_path / "log"), "HF_ANSWERS": str(tmp_path / "answers"),
+             "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}"},
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    return done.returncode, (tmp_path / "log").read_text().splitlines(), root
+
+
+def _asked(lines: list[str]) -> list[str]:
+    return [line.split()[1] for line in lines if line.startswith("INPUT ")]
+
+
+def test_a_cable_with_an_address_and_the_internet_asks_nothing(tmp_path: Path) -> None:
+    code, lines, root = _net(tmp_path, cards={"eth0": "cable"})
+    assert code == 0 and _asked(lines) == []
+    assert "DHCP eth0 ok" in lines
+    assert "WGET http://deb.debian.org/debian/dists/trixie/Release.gpg ok" in lines
+    # Debian's network setup is told the network is done: it shows no screen of its own.
+    assert "SET netcfg/enable false" in lines
+    # netcfg deletes the name servers; the step after it puts them back.
+    (root / "etc/resolv.conf").unlink()
+    assert _net(tmp_path, cards={}, args=("done",))[0] == 0
+    assert (root / "etc/resolv.conf").read_text() == "nameserver 192.0.2.1\n"
+
+
+def test_no_address_on_the_cable_says_so_and_tries_again_cleanly(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, dhcp="none ok", answers=("homeframe/net_noaddress again",))
+    assert code == 0 and _asked(lines) == ["homeframe/net_noaddress"]
+    # No Wi-Fi card: Wi-Fi is not offered. Debian's own questions are, for fixed addresses.
+    assert "SUBST homeframe/net_noaddress KEYS again, debian, off" in lines
+    assert "SUBST homeframe/net_noaddress CHOICES Try again, Type the network settings by hand, Switch the PC off" in lines
+    # Nothing of the failed try is left before the next one starts.
+    first, second = lines.index("DHCP eth0 none"), lines.index("DHCP eth0 ok")
+    assert "FLUSH eth0" in lines[first:second]
+    assert lines.index("INPUT homeframe/net_noaddress") < second
+    assert "SET netcfg/enable false" in lines[second:]
+
+
+def test_no_internet_on_the_cable_says_so_and_tries_again(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, web="no no no ok", answers=("homeframe/net_offline again",))
+    assert code == 0 and _asked(lines) == ["homeframe/net_offline"]
+    # Three tries before the message; the message names where the install downloads from.
+    assert sum(line.startswith("WGET ") for line in lines[:lines.index("INPUT homeframe/net_offline")]) == 3
+    assert "SUBST homeframe/net_offline HOST deb.debian.org" in lines
+    assert "SUBST homeframe/net_offline KEYS again, off" in lines
+    # "Try again" is the whole step again: the address is given back and asked for anew.
+    assert [line for line in lines if line.startswith("DHCP ")] == ["DHCP eth0 ok", "DHCP eth0 ok"]
+    assert lines[-1].startswith("LOG the network is up on eth0") and "SET netcfg/enable false" in lines
+
+
+def test_a_sign_in_page_is_not_the_internet_and_off_switches_off(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, web="portal", answers=("homeframe/net_offline off",))
+    assert code == 1 and "POWEROFF" in lines
+    assert "SET netcfg/enable false" not in lines
+
+
+def test_a_download_that_never_answers_is_stopped(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, web="hang ok")
+    assert code == 0 and _asked(lines) == []
+    assert sum(line.startswith("WGET ") for line in lines) == 2
+
+
+def test_fixed_addresses_are_left_to_debians_own_questions(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, dhcp="none", answers=("homeframe/net_noaddress debian",))
+    assert code == 0 and "SET netcfg/enable false" not in lines
+    assert "FLUSH eth0" in lines
+
+
+def test_with_a_wifi_card_a_dead_cable_offers_wifi(tmp_path: Path) -> None:
+    code, lines, _ = _net(
+        tmp_path, cards={"eth0": "cable", "wlan0": "wifi"}, dhcp="none ok",
+        answers=("homeframe/net_noaddress wifi", "homeframe/wifi_pick n1", "homeframe/wifi_pass not-a-real-password"))
+    assert code == 0
+    assert "SUBST homeframe/net_noaddress KEYS again, wifi, debian, off" in lines
+    assert _asked(lines) == ["homeframe/net_noaddress", "homeframe/wifi_pick", "homeframe/wifi_pass"]
+    assert "DHCP wlan0 ok" in lines and "SET homeframe/wifi_ssid Example Home" in lines
+    assert "SET netcfg/enable false" in lines and lines[-1] == "LOG Wi-Fi is up on wlan0"
+
+
+def test_wifi_without_internet_says_so(tmp_path: Path) -> None:
+    code, lines, _ = _net(
+        tmp_path, cards={"wlan0": "wifi"}, web="no no no ok",
+        answers=("homeframe/wifi_pick n1", "homeframe/wifi_pass not-a-real-password", "homeframe/wifi_offline again"))
+    assert code == 0
+    assert _asked(lines) == ["homeframe/wifi_pick", "homeframe/wifi_pass", "homeframe/wifi_offline"]
+    assert "SUBST homeframe/wifi_offline SSID Example Home" in lines
+    # The same network, checked again: not joined a second time.
+    assert [line for line in lines if line.startswith("DHCP ")] == ["DHCP wlan0 ok"]
+    assert lines[-1] == "LOG Wi-Fi is up on wlan0"
+
+
+def test_no_cable_and_no_wifi_card_still_asks_for_a_cable(tmp_path: Path) -> None:
+    code, lines, _ = _net(tmp_path, cards={"eth0": "nocable"}, answers=("homeframe/net_none off",))
+    assert code == 1 and _asked(lines) == ["homeframe/net_none"] and "POWEROFF" in lines
+
+
+def test_the_network_messages_are_plain_and_say_what_to_do() -> None:
+    templates = (FILES / "hf.templates").read_text()
+    for name in ("homeframe/net_noaddress", "homeframe/net_offline", "homeframe/wifi_offline"):
+        block = templates.split(f"Template: {name}\n")[1].split("\n\nTemplate: ")[0]
+        assert "Type: select" in block and "router" in block and "Nothing on the PC's" in block, name
+        for line in block.splitlines():
+            assert len(line) <= 76, line
+    # Debian's own failure screens are not where a home network's trouble ends up.
+    net = NET.read_text()
+    assert net.index("wired_setup\n") < net.index("exit 0 ;;")
+    assert "Debian's network setup takes over" in net and net.count("net_done\n") == 2

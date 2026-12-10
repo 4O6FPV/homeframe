@@ -30,3 +30,18 @@ export function onWatching(fn) {
   listeners.add(fn);
   return () => listeners.delete(fn);
 }
+
+/**
+ * The line for a video (core/progress.js), or null when its length is not
+ * known. One answer for the Now Playing card and the classic dock.
+ */
+export function watchingTimeline(watching) {
+  if (!watching || !(watching.duration > 0)) return null;
+  return {
+    key: `here|${watching.kind ?? ''}|${watching.title ?? ''}`,
+    position: watching.position,
+    atMs: watching.atMs,
+    playing: Boolean(watching.playing),
+    duration: watching.duration,
+  };
+}

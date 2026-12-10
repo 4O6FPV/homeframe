@@ -54,6 +54,33 @@ NetworkManager 1.52.1, wpa_supplicant 2.10). The text installer cannot: its
 wpa_supplicant (Debian's installer build) has no WPA3, so it lists such a
 network as "WPA3 only" and says to use a cable (`files/hf-net.sh`).
 
+## Language and keyboard
+
+The first screen offers the screens' language and the layout of a keyboard
+plugged into the PC (`setup/hf_locale.py`; `POST /api/locale`). The languages
+are the catalogs the screens carry (`image/brand/setup-ui/strings.<tag>.json`:
+English and Arabic); the layouts are a short list, each with its XKB name. A
+language brings its usual layout until the person picks one.
+
+- **On the stick** the layout is labwc's: `XKB_DEFAULT_LAYOUT` and
+  `XKB_DEFAULT_VARIANT` in `/usr/lib/homeframe-setup/labwc/environment`, then
+  SIGHUP (what `labwc --reconfigure` sends), which reads that file again and
+  gives every keyboard the new layout. The keyboard on the screen does not
+  change: a Wi-Fi password is printable ASCII in every layout.
+- **On the installed screen** (`setup/hf-install.sh`) the kiosk gets a
+  drop-in, `hadash-kiosk.service.d/30-homeframe-setup.conf`, with the same two
+  variables (labwc and cage both read them) and `LANGUAGE` for the browser.
+  The console gets `/etc/default/keyboard` and a keymap made with `setupcon
+  --save-only`; `keyboard-setup.service` (which only loads that keymap) is
+  switched back on, `console-setup.service` (the font) stays off. US English
+  with a US keyboard writes none of this: the image as it is.
+
+What the installed screen says is the house's language, chosen in Homeframe
+(docs/TRANSLATING.md). `LANGUAGE` only matters for a house set to "each
+device's own", and only where the browser carries that language: Debian's
+Chromium has English alone unless `chromium-l10n` is installed, which the
+image does not carry.
+
 ## The disk
 
 `setup/hf_disks.py` is `files/hf-disk.sh`'s rules, never weaker: internal,
@@ -75,7 +102,7 @@ The setup screens are `image/brand/setup-ui` (copied to
 `/usr/lib/homeframe-setup/ui` without its mock), and the start menu and the
 splash are `image/brand/boot`. `setup/hf_setup.py` serves the screens and
 answers their interface, `image/brand/setup-ui/API.md`, exactly: one `GET
-/api/state` and six `POST`s under `http://127.0.0.1:8765/`. Every `/api`
+/api/state` and seven `POST`s under `http://127.0.0.1:8765/`. Every `/api`
 request needs the header `X-Setup-Token` (the page's URL fragment) and a
 loopback `Host`. `GET /api/log` (the whole install log, text) is the one
 addition; the screens do not use it.

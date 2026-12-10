@@ -1,4 +1,5 @@
 {
+  "_name": "English",
   "app.title": "Set up Homeframe",
   "step.label": "Step {n} of {total}",
   "step.network": "Network",
@@ -15,6 +16,12 @@
   "welcome.title": "Welcome to Homeframe",
   "welcome.body": "Let's turn this computer into a Homeframe screen. It takes a few minutes.",
   "welcome.start": "Get started",
+
+  "locale.language": "Language: {name}",
+  "locale.keyboard": "Keyboard: {name}",
+  "locale.language.title": "Language",
+  "locale.keyboard.title": "Keyboard layout",
+  "locale.keyboard.body": "For a keyboard plugged into this computer. The keyboard on the screen stays the same.",
 
   "network.skip": "Skip for now",
 

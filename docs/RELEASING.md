@@ -458,9 +458,18 @@ from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
       confirmation and "Homeframe is installed"; `test-vm-live.sh boot` must
       then show the pairing code from the disk. Once with the default UEFI,
       once with `FIRMWARE=secure` (Secure Boot) and once with `FIRMWARE=bios`.
+      When the setup's language or keyboard code changed
+      (`image/pc/live/setup/hf_locale.py`, `hf-install.sh`): on Welcome choose
+      a keyboard layout, type `z` and `y` into the hidden network's name with
+      `key` (German swaps them), install, and read
+      `/etc/systemd/system/hadash-kiosk.service.d/30-homeframe-setup.conf` and
+      `/etc/default/keyboard` on the installed disk.
       On this machine only, never on the CI runner; `test-vm-live.sh stop`
       when done. When `image/pc/files` or `image/pc/build.sh` changed, install
-      the text installer too (`image/pc/test-vm.sh`).
+      the text installer too (`image/pc/test-vm.sh`), and start it once with
+      `HF_VM_NET=nodhcp` and once with `HF_VM_NET=offline`: each must stop at
+      Homeframe's own message, never at Debian's "Network autoconfiguration
+      failed" or "Bad archive mirror".
 - [ ] When `deploy/updater`, `backend/homeframe/system/helper.py` or
       `deploy/compose.release.yml` changed: `tools/updater-e2e/run.sh` is green
       (the real updater image and release compose file: update, rollback, a

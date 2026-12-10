@@ -1169,7 +1169,7 @@ def _settle_in() -> bool:
     run here (the update's own units may write only a few directories): it is
     tried again by the next job that can (`os-update`, every 15 minutes)."""
     ok = True
-    for step in (_voice_dirs, _quiet_support_sound, _dark_start, _quiet_console):
+    for step in (_voice_dirs, _voice_no_actions, _quiet_support_sound, _dark_start, _quiet_console):
         try:
             ok = step() and ok
         except (OSError, Refused, subprocess.SubprocessError) as exc:
@@ -1274,6 +1274,23 @@ def _voice_dirs() -> bool:
         return True
     done = subprocess.run(
         _cmd("BASH", "bash") + ["-c", '. "$1" && hadash_voice_dirs "$2" "$3"', "sound", lib, user,
+                                VOICE_ROOT],
+        check=False, stdin=subprocess.DEVNULL, timeout=120,
+    )
+    return done.returncode == 0
+
+
+def _voice_no_actions() -> bool:
+    """A voice satellite installed before 0.7.23 stops asking Home Assistant
+    for its timer list (lib/sound.sh `hadash_voice_no_actions`, #258): Home
+    Assistant refused that and showed a repair at every connect. The satellite
+    is started again once, when its source changed. False where this unit may
+    not write there: tried again by the next job that can (`_settle_in`)."""
+    lib = os.path.join(LIB, "sound.sh")
+    if not (os.path.isdir(os.path.join(VOICE_ROOT, "lva")) and os.path.isfile(lib)):
+        return True
+    done = subprocess.run(
+        _cmd("BASH", "bash") + ["-c", '. "$1" && hadash_voice_no_actions "$2" 1', "sound", lib,
                                 VOICE_ROOT],
         check=False, stdin=subprocess.DEVNULL, timeout=120,
     )

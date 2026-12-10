@@ -11,6 +11,14 @@
   font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: block;
   src: url("fonts/plus-jakarta-sans-latin.woff2") format("woff2");
 }
+/* Arabic letters (the screens in Arabic, a network named in Arabic): fetched
+   only when one is on the glass. The stick has no other face that draws them. */
+@font-face {
+  font-family: "Noto Sans Arabic"; font-style: normal; font-weight: 100 900; font-display: block;
+  src: url("fonts/noto-sans-arabic-arabic.woff2") format("woff2");
+  unicode-range: U+0600-06FF, U+0750-077F, U+0870-0891, U+0897-08E1, U+08E3-08FF,
+    U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;
+}
 :root {
   color-scheme: dark;
   --paper: #0b0e13; --card: #131920; --ink: #eaeef4; --dim: #8e9aa8;
@@ -18,7 +26,7 @@
   --accent: #eda63f; --accent-ink: #16110a;
   --alert: #e58272; --alert-wash: rgba(229,130,114,.14);
   --ok: #58c295; --ok-wash: rgba(88,194,149,.14);
-  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font: "Plus Jakarta Sans", "Noto Sans Arabic", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, "DejaVu Sans Mono", "SF Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(.2,.7,.3,1);
   --touch: 3rem;
@@ -48,6 +56,8 @@ body[data-screen="welcome"] .top__mark, body[data-screen="loading"] .top__mark {
   margin: 0; font-size: .75rem; font-weight: 750; letter-spacing: .14em; text-transform: uppercase;
   color: var(--dim); line-height: 1.3;
 }
+/* Arabic letters join: spacing them apart breaks the word. */
+:lang(ar) .cap { letter-spacing: 0; }
 .stage { flex: 1; min-height: 0; display: flex; justify-content: center; }
 .lost {
   flex: none; margin: .5rem 0 0; padding: .6rem .9rem; font-size: .875rem;
@@ -121,6 +131,15 @@ h1:focus-visible { outline: none; }
 .view--welcome .view__actions { justify-content: center; }
 .view--welcome .btn { min-width: 12rem; }
 .lockup { width: min(17rem, 70%); height: auto; flex: none; }
+/* The language and the keyboard: what is chosen, and the way to change it. */
+.chips { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; max-width: 100%; }
+.chip {
+  min-height: var(--touch); max-width: 100%; padding: .375rem 1rem; display: flex; align-items: center; gap: .5rem;
+  background: none; border: 1px solid var(--line-strong); border-radius: 1.5rem; color: var(--dim);
+  font-size: .9375rem; font-weight: 600; line-height: 1.25; text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+.chip:active { background: var(--field); }
+.chip .icon { width: 1.25rem; height: 1.25rem; }
 .view--loading { align-items: center; }
 
 /* --- lists: Wi-Fi networks, disks --------------------------------------------- */
@@ -136,6 +155,7 @@ h1:focus-visible { outline: none; }
 }
 .row:last-child { border-bottom: 0; }
 .row:active { background: var(--field); }
+.row--choice.is-on .row__name { color: var(--accent); }
 .row:focus-visible, .disk--choice:focus-visible { outline-offset: -.1875rem; border-radius: 1rem; }
 .row__name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .row__note { flex: none; color: var(--ok); font-size: .875rem; font-weight: 650; }

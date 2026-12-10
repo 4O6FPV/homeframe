@@ -15,5 +15,6 @@
   "nowPlaying.showQueue": "عرض ما سيُشغَّل تاليًا",
   "nowPlaying.hideQueue": "إخفاء ما سيُشغَّل تاليًا",
   "nowPlaying.thisScreen": "هذه الشاشة",
-  "nowPlaying.openVideo": "عرض الفيديو: {title}"
+  "nowPlaying.openVideo": "عرض الفيديو: {title}",
+  "nowPlaying.stopVideo": "إيقاف الفيديو"
 }

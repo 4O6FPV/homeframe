@@ -12,7 +12,9 @@
 # (with the removable path, which some mini PCs' firmware starts when it has
 # forgotten its boot entry) and for legacy BIOS. The Wi-Fi joined during
 # setup is carried over as one root-only NetworkManager keyfile
-# ($HF_WIFI_KEYFILE); the passphrase is never printed here.
+# ($HF_WIFI_KEYFILE); the passphrase is never printed here. The keyboard
+# layout and the language chosen on the first screen come along too
+# ($HF_KEYBOARD_LAYOUT, $HF_KEYBOARD_VARIANT, $HF_LANGUAGE; hf_locale.py).
 #
 # Lines for the setup screen: "@step NAME" and "@pct N" (a real percentage:
 # the copy is measured in bytes written). Everything else is the log.
@@ -170,6 +172,39 @@ if [[ -n "${HF_WIFI_KEYFILE:-}" && -f "$HF_WIFI_KEYFILE" ]]; then
   install -m 600 -o root -g root "$HF_WIFI_KEYFILE" "$T/etc/NetworkManager/system-connections/homeframe-wifi.nmconnection"
   echo "Wi-Fi kept for NetworkManager (homeframe-wifi)"
 fi
+# The keyboard and the language chosen on the first screen (hf_locale.py),
+# checked again here. The kiosk gets them as its environment (labwc and cage
+# read XKB_DEFAULT_*; the browser prefers LANGUAGE where it has that
+# language), in a drop-in of its own beside the agent's. US English with a US
+# keyboard is the image as it is: nothing is written.
+KB="${HF_KEYBOARD_LAYOUT:-us}"; KV="${HF_KEYBOARD_VARIANT:-}"; UI_LANG="${HF_LANGUAGE:-en}"
+[[ "$KB" =~ ^[a-z]{2,8}$ ]] || { KB=us; KV=""; }
+[[ "$KV" =~ ^[a-z0-9_-]{0,16}$ ]] || KV=""
+[[ "$UI_LANG" =~ ^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$ ]] || UI_LANG=en
+KEYBOARD_SET=0; [[ "$KB" == us && -z "$KV" ]] || KEYBOARD_SET=1
+LANGUAGE_SET=0; [[ "$UI_LANG" == en || "$UI_LANG" == en-US ]] || LANGUAGE_SET=1
+if [[ "$KEYBOARD_SET" -eq 1 || "$LANGUAGE_SET" -eq 1 ]]; then
+  DROPIN="$T/etc/systemd/system/hadash-kiosk.service.d/30-homeframe-setup.conf"
+  install -d -m 755 "$(dirname "$DROPIN")"
+  {
+    echo "# Homeframe setup: the keyboard layout and language chosen on the setup stick."
+    echo "[Service]"
+    if [[ "$KEYBOARD_SET" -eq 1 ]]; then
+      echo "Environment=XKB_DEFAULT_LAYOUT=$KB"
+      echo "Environment=XKB_DEFAULT_VARIANT=$KV"
+    fi
+    [[ "$LANGUAGE_SET" -eq 0 ]] || echo "Environment=LANGUAGE=${UI_LANG//-/_}"
+  } > "$DROPIN"
+  chmod 644 "$DROPIN"
+  echo "keyboard: $KB${KV:+ ($KV)}; language: $UI_LANG"
+fi
+if [[ "$KEYBOARD_SET" -eq 1 ]]; then
+  # The console's keyboard (keyboard(5)); its keymap is made further down,
+  # once the new system can run its own tools.
+  printf '%s\n' "# KEYBOARD CONFIGURATION FILE (keyboard(5)). Homeframe: chosen during setup." \
+    'XKBMODEL="pc105"' "XKBLAYOUT=\"$KB\"" "XKBVARIANT=\"$KV\"" 'XKBOPTIONS=""' 'BACKSPACE="guess"' \
+    > "$T/etc/default/keyboard"
+fi
 # A server named on the stick's command line (homeframe.server=URL): used
 # instead of looking on the network. For a test machine or an unusual network;
 # the key is still pinned at adoption, after the code and its check.
@@ -191,6 +226,19 @@ UEFI=0
 if [[ -d /sys/firmware/efi ]]; then
   UEFI=1
   mount -t efivarfs efivarfs "$T/sys/firmware/efi/efivars" 2>/dev/null || true
+fi
+if [[ "$KEYBOARD_SET" -eq 1 ]]; then
+  # The console (tty2) types in the chosen layout: its keymap is made now and
+  # loaded at each start. Only the keymap: the console's font and the splash
+  # are left alone (console-setup.service stays off). A PC where this fails
+  # keeps the US layout at the console and installs all the same.
+  if chroot "$T" setupcon --save-only 2>&1; then
+    if [[ "$(readlink "$T/etc/systemd/system/keyboard-setup.service" 2>/dev/null)" == /dev/null ]]; then
+      rm -f "$T/etc/systemd/system/keyboard-setup.service"
+    fi
+  else
+    echo "the console keeps the US keyboard layout (its keymap could not be made)"
+  fi
 fi
 # Later GRUB updates keep the removable path too.
 echo "grub-efi-amd64 grub2/force_efi_extra_removable boolean true" | chroot "$T" debconf-set-selections

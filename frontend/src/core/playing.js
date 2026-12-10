@@ -79,6 +79,15 @@ export const LEGACY_PHASES = Object.freeze({
   strictPlaying: Object.freeze(['playing']),
 });
 
+/**
+ * Is this player one of Homeframe's own wall screens playing video on itself
+ * (the integration's screen player, custom_components/homeframe/media_player.py)?
+ * It is `tv`-class, so music surfaces skip it; the phone's mini player offers it.
+ */
+export function isWallScreen(state) {
+  return typeof state?.attributes?.homeframe_screen === 'string';
+}
+
 const VIDEO_CONTENT = ['video', 'movie', 'tvshow', 'episode', 'channel'];
 
 /**

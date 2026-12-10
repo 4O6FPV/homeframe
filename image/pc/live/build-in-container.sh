@@ -158,7 +158,7 @@ echo "==> system: the setup program"
 S="$R/usr/lib/homeframe-setup"
 install -d "$S" "$S/ui"
 install -m 755 /src/live/setup/hf_setup.py /src/live/setup/hf-install.sh /src/live/setup/browser "$S/"
-install -m 644 /src/live/setup/hf_disks.py /src/live/setup/hf_net.py "$S/"
+install -m 644 /src/live/setup/hf_disks.py /src/live/setup/hf_net.py /src/live/setup/hf_locale.py "$S/"
 cp -r /src/live/setup/labwc "$S/labwc"
 # The setup screens (image/brand/setup-ui), without the stand-in computer.
 cp -r /src/brand/setup-ui/. "$S/ui/"

@@ -10,6 +10,11 @@
  * is music mode itself. Music outside a session opens music mode's start view
  * with the rooms that are playing picked, so a tap carries it on as a session.
  *
+ * A video playing on a wall screen (the integration's screen player, `tv`-class
+ * so music skips it) takes the bar when no music plays: its title and where, play/pause and
+ * stop, and a tap opens that player's own sheet (media_player.* calls, the same
+ * state the Now Playing card and the dock follow).
+ *
  * The page keeps the bar's height at its foot always (window.css), so the bar
  * arriving moves nothing and never covers the last row.
  */
@@ -18,7 +23,9 @@ import { el, icon as iconEl, NAME, resolvePicture, setText } from '../core/dom.j
 import { isolate } from '../core/format.js';
 import { ICONS } from '../core/icons.js';
 import { coverAt, getMusicMode, onMusicMode, roomsIn, sessionPhase } from '../core/music-mode.js';
-import { groupOf, playerPhase } from '../core/playing.js';
+import { loadCatalogs, t } from '../core/i18n.js';
+import '../core/nowplaying-words.js';
+import { groupOf, isWallScreen, playerPhase } from '../core/playing.js';
 import { chooseActive } from '../runtime/nowplaying.js';
 import { createMusicModeController } from './music-mode/controller.js';
 import { musicModePress, openMusicMode } from './music-mode/index.js';
@@ -49,11 +56,28 @@ export function miniSource(session, states, { speakers = [], kept = null, now = 
     };
   }
   const playing = chooseActive(states, { includePaused: false, preferred: speakers });
-  const id = playing && shareable(states?.[playing]) ? playing
-    : kept && now - kept.since < PAUSED_KEEP_MS && ['paused', 'playing'].includes(playerPhase(states?.[kept.id])) ? kept.id
-      : null;
+  const wall = wallVideoIn(states);
+  const music = playing && shareable(states?.[playing]) ? playing : null;
+  const keptId = kept && now - kept.since < PAUSED_KEEP_MS && ['paused', 'playing'].includes(playerPhase(states?.[kept.id])) ? kept.id : null;
+  // Music that plays wins; then a video that plays; then what was showing; then a paused video.
+  const id = music ?? (wall?.playing ? wall.id : null) ?? keptId ?? wall?.id ?? null;
   const st = id ? states?.[id] : null;
   if (!st) return null;
+  if (isWallScreen(st)) {
+    const title = st.attributes?.media_title;
+    if (!title && playerPhase(st) !== 'playing') return null;
+    return {
+      kind: 'wall',
+      key: id,
+      entity: id,
+      title: title || t('nowPlaying.untitled'),
+      artist: '',
+      where: isolate(roomName(st, id)),
+      playing: playerPhase(st) === 'playing',
+      image: null,
+      rooms: [],
+    };
+  }
   const a = st.attributes ?? {};
   if (!a.media_title && playerPhase(st) !== 'playing') return null;
   const members = groupOf(st, id);
@@ -68,6 +92,15 @@ export function miniSource(session, states, { speakers = [], kept = null, now = 
     image: a.entity_picture ? resolvePicture(id, a.entity_picture) : null,
     rooms: members.map((m) => roomName(states?.[m], m)),
   };
+}
+
+/** The wall screens playing or holding a video: playing first, then by id. */
+function wallVideoIn(states) {
+  const found = Object.entries(states ?? {})
+    .filter(([, st]) => isWallScreen(st) && ['playing', 'paused'].includes(playerPhase(st)))
+    .map(([id, st]) => ({ id, playing: playerPhase(st) === 'playing' }))
+    .sort((x, y) => (x.playing === y.playing ? x.id.localeCompare(y.id) : x.playing ? -1 : 1));
+  return found[0] ?? null;
 }
 
 /** @param {object} w the window face's shared state (pages/window.js) */
@@ -97,15 +130,23 @@ export function createMiniPlayer(w) {
     children: [iconEl(ICONS.next, { size: 26 })],
     on: { click: () => next() },
   });
+  // A wall video has no next track: it has stop.
+  const stopBtn = el('button', {
+    class: 'hd-ph-mini__btn',
+    attrs: { type: 'button', 'data-control': '', 'aria-label': 'Stop' },
+    children: [iconEl(ICONS.stop, { size: 26 })],
+    on: { click: () => stopVideo() },
+  });
+  stopBtn.hidden = true;
   const root = el('div', {
     class: 'hd-ph-mini',
     attrs: { role: 'region', 'aria-label': 'Now playing', hidden: '' },
-    children: [open, toggleBtn, nextBtn],
+    children: [open, toggleBtn, nextBtn, stopBtn],
   });
 
   // Only a speaker's bar: a music mode session is Homeframe's own (it talks to
   // the music server itself) and stays live.
-  const gate = houseGate(root, { reason: why, say: (text) => w.showNote?.(text, 'info'), needs: () => source?.kind === 'speaker' });
+  const gate = houseGate(root, { reason: why, say: (text) => w.showNote?.(text, 'info'), needs: () => source?.kind !== 'session' && Boolean(source) });
 
   let source = null;
   let kept = null;
@@ -114,7 +155,7 @@ export function createMiniPlayer(w) {
 
   function paint(states = w.live.states) {
     // A speaker that was showing and is now paused stays (to press play again), for a while.
-    if (source?.kind === 'speaker' && source.playing) kept = { id: source.entity, since: Date.now() };
+    if (source && source.kind !== 'session' && source.playing) kept = { id: source.entity, since: Date.now() };
     source = miniSource(getMusicMode(), states, { speakers: w.speakers?.() ?? [], kept });
     if (!source) {
       root.hidden = true;
@@ -122,9 +163,19 @@ export function createMiniPlayer(w) {
     }
     root.hidden = false;
     gate.paint();
+    const wall = source.kind === 'wall';
+    nextBtn.hidden = wall;
+    stopBtn.hidden = !wall;
+    stopBtn.setAttribute('aria-label', t('nowPlaying.stopVideo'));
+    if (art.dataset.wall !== String(wall)) {
+      art.dataset.wall = String(wall);
+      art.replaceChildren(iconEl(wall ? ICONS.mediaPlayer : (ICONS.music ?? ICONS.sensor)));
+    }
     setText(title, source.title);
     setText(sub, [isolate(source.artist), source.where].filter(Boolean).join(' · '));
-    open.setAttribute('aria-label', `Open the player: ${isolate(source.title)}${source.where ? `, in ${source.where}` : ''}`);
+    open.setAttribute('aria-label', wall
+      ? t('nowPlaying.openVideo', { title: isolate(source.title) })
+      : `Open the player: ${isolate(source.title)}${source.where ? `, in ${source.where}` : ''}`);
     if (source.image !== lastArt) {
       lastArt = source.image;
       if (source.image) {
@@ -145,7 +196,7 @@ export function createMiniPlayer(w) {
       playIcon.replaceWith((playIcon = iconEl(want, { size: 26 })));
       playIcon.dataset.want = String(playing);
     }
-    toggleBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    toggleBtn.setAttribute('aria-label', wall ? t(playing ? 'nowPlaying.pause' : 'nowPlaying.play') : (playing ? 'Pause' : 'Play'));
   }
 
   function toggle() {
@@ -160,23 +211,33 @@ export function createMiniPlayer(w) {
     w.live.callService?.('media_player', 'media_play_pause', { target: { entity_id: source.entity } });
   }
 
+  function stopVideo() {
+    if (source?.kind !== 'wall') return;
+    w.live.callService?.('media_player', 'media_stop', { target: { entity_id: source.entity } });
+  }
+
   function next() {
     if (!source) return;
     if (source.kind === 'session') {
       controller.next();
       return;
     }
+    if (source.kind === 'wall') return;
     w.live.callService?.('media_player', 'media_next_track', { target: { entity_id: source.entity } });
   }
 
   const playerRequest = () => [w.live, { preferRooms: source?.rooms ?? [], origin: open }];
   function openPlayer() {
+    // A wall video's own sheet (title, seek, volume), not the music player.
+    if (source?.kind === 'wall') { w.openMedia?.(source.entity); return; }
     openMusicMode(...playerRequest());
   }
   // Built ahead while the finger is still on the bar (./music-mode/intent.js).
-  musicModePress(open, playerRequest);
+  musicModePress(open, () => (source?.kind === 'wall' ? null : playerRequest()));
 
   const stop = onMusicMode(() => paint());
+  // The words of the screen's language, when they are not English.
+  loadCatalogs().then(() => paint(), () => {});
   paint();
 
   return {

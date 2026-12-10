@@ -173,6 +173,86 @@ def test_every_setup_of_the_satellite_ends_with_its_directories_right() -> None:
     assert "alsa-utils" in text.split("HADASH_SOUND_PACKAGES=(")[1].split(")")[0]
 
 
+# --- the satellite asks Home Assistant for nothing (#258) ----------------------------
+
+#: The lines of linux-voice-assistant 2.1.1's satellite.py this is about, as
+#: the pinned commit has them.
+SATELLITE = '''\
+        elif isinstance(msg, SubscribeHomeassistantServicesRequest):
+            # Home Assistant accepts actions from now on, so the timer list it kept while LVA was away can be read
+            self._request_timer_list()
+
+        elif isinstance(msg, HomeassistantActionResponse):
+            pass
+
+    def _request_timer_list(self) -> None:
+        call_id = self.state.timer_sync.start_request()
+        self.send_messages([TimerSync.get_timers_request(call_id)])
+'''
+
+
+def _no_actions(root: Path, live: str = "1") -> subprocess.CompletedProcess:
+    script = (f'systemctl() {{ echo "$*" >> "{root}/systemctl.log"; }}; '
+              f'. "{AGENT_DIR}/lib/sound.sh"; hadash_voice_no_actions "{root}" {live}')
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+
+
+def _satellite(root: Path, text: str = SATELLITE) -> Path:
+    source = root / "lva" / "linux_voice_assistant" / "satellite.py"
+    source.parent.mkdir(parents=True)
+    source.write_text(text)
+    return source
+
+
+def test_the_satellite_no_longer_asks_home_assistant_for_its_timer_list(tmp_path: Path) -> None:
+    """The one Home Assistant action it sends, at every connect, is what Home
+    Assistant refuses with a repair: the call goes, the rest stays, and a
+    running satellite is started again once."""
+    source = _satellite(tmp_path)
+    done = _no_actions(tmp_path)
+    assert done.returncode == 0, done.stderr
+    text = source.read_text()
+    assert "            self._request_timer_list()\n" not in text
+    assert text == SATELLITE.replace(
+        "            self._request_timer_list()",
+        "            pass  # Homeframe: no Home Assistant action here (#258)")
+    assert "def _request_timer_list(self)" in text  # only the call
+    assert (tmp_path / "systemctl.log").read_text().split() == ["try-restart", "hadash-voice.service"]
+    assert list(source.parent.iterdir()) == [source]
+    # Again: nothing changes, and nothing is started again.
+    (tmp_path / "systemctl.log").unlink()
+    assert _no_actions(tmp_path).returncode == 0
+    assert source.read_text() == text
+    assert not (tmp_path / "systemctl.log").exists()
+
+
+def test_an_image_being_built_starts_nothing_and_no_satellite_is_nothing_to_do(
+        tmp_path: Path) -> None:
+    assert _no_actions(tmp_path).returncode == 0  # not installed
+    source = _satellite(tmp_path)
+    assert _no_actions(tmp_path, live="0").returncode == 0
+    assert "self._request_timer_list()" not in source.read_text()
+    assert not (tmp_path / "systemctl.log").exists()
+
+
+def test_a_source_this_does_not_know_is_an_error_not_a_guess(tmp_path: Path) -> None:
+    """A new pin whose satellite.py reads otherwise must be looked at again:
+    the setup says it failed instead of running a satellite that may ask."""
+    source = _satellite(tmp_path, "def other():\n    return 1\n")
+    assert _no_actions(tmp_path).returncode != 0
+    assert source.read_text() == "def other():\n    return 1\n"
+    assert not (tmp_path / "systemctl.log").exists()
+
+
+def test_every_setup_of_the_satellite_takes_the_call_out() -> None:
+    """Outside the "already this version" test, and before the unit starts."""
+    text = (AGENT_DIR / "lib" / "sound.sh").read_text()
+    ensure = text[text.index("hadash_ensure_voice() {"):]
+    assert ensure.index('echo "$HADASH_VOICE_COMMIT" > "$root/VERSION"\n  fi') < ensure.index(
+        'hadash_voice_no_actions "$root" "$live" || return 1') < ensure.index(
+        "systemctl enable --now hadash-voice.path")
+
+
 def test_without_the_library_nothing_is_run(house: House) -> None:
     (house.run / "sound-request").write_text(json.dumps({"voice": False}))
     run(house, "sound")

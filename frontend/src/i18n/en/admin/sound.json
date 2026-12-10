@@ -76,7 +76,6 @@
   "admin.sound.still.alt": "The picture the camera test took",
   "admin.sound.voice.title": "Voice assistant",
   "admin.sound.voice.intro": "The screen listens for its wake word itself and sends nothing until it hears it. Home Assistant then finds it as an ESPHome device, like a tablet’s.",
-  "admin.sound.voice.actions": "One setting in Home Assistant: after you add the screen, open Settings → Devices & services → ESPHome, then this screen’s entry → Configure, and tick “Allow the device to perform Home Assistant actions”. Without it, Home Assistant shows a repair saying the screen “is not permitted to perform Home Assistant actions”. The screen asks for its timer list each time it connects, so timers survive a restart. Voice works either way. The repair goes away after you tick it.",
   "admin.sound.voice.on": "Voice assistant on this screen",
   "admin.sound.voice.word": "Wake word",
   "admin.sound.voice.second": "Second wake word",

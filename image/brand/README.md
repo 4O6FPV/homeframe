@@ -10,7 +10,7 @@ small interface.
 | --- | --- |
 | `setup-ui/` | The setup screens: a static page, no build step, nothing fetched from outside its folder. Welcome, network, disk, the erase confirmation, installing, done, failed. |
 | `setup-ui/API.md` | The interface between the screens and the computer, and the list of mock states. |
-| `setup-ui/strings.en.json` | Every word on the screens. Another language is another file. |
+| `setup-ui/strings.en.json` | Every word on the screens. Another language is another file (`strings.ar.json`: Arabic, written by the project and waiting for a native speaker's review). |
 | `setup-ui/mock.js` | A stand-in computer, so each screen opens in a browser (`?mock=<state>`). Not needed in the image. |
 | `boot/grub/` | The start menu's theme, built by `build-theme.sh` (it makes the fonts). |
 | `boot/plymouth/homeframe/` | The splash: the lockup and a thin line, no words. |
@@ -21,7 +21,7 @@ small interface.
 
 1. Copy `setup-ui/` (without `mock.js`, or with it for a demo build) into the
    image and serve it on localhost from the same small server that answers
-   `/api` (`setup-ui/API.md`: one `GET`, six `POST`). Or inject
+   `/api` (`setup-ui/API.md`: one `GET`, seven `POST`). Or inject
    `window.hfSetup` and serve only the files.
 2. Start the kiosk browser on `http://127.0.0.1:<port>/index.html`, full
    screen, with a dark default background. The page sizes itself to the glass
@@ -39,6 +39,9 @@ as well.
 ## What the kit decides, so the image does not have to
 
 - The words, in US English, with no jargon. A test holds the catalog to that.
+- The language and the layout of a plugged-in keyboard are chosen on the
+  first screen, each from a list (a tap, or the arrow keys and Enter). The
+  lists come from the computer (`locale` in the state).
 - Touch first: nothing under 48px, a keyboard on the screen for the two text
   fields (every printable ASCII character, since a Wi-Fi password may hold
   any), a physical keyboard works too (Tab, Enter, a visible focus ring once a
