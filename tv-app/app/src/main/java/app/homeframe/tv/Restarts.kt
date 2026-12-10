@@ -75,15 +75,26 @@ object RestartLog {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("restarts", Context.MODE_PRIVATE)
 
+    /**
+     * The app is about to end its own process because it was asked to (the Restart command):
+     * the next start says so ("after asked") rather than "after signaled", which the server
+     * would count as the app failing (#217). Written before the process dies.
+     */
+    fun asked(ctx: Context) {
+        runCatching { prefs(ctx).edit().putBoolean(ASKED, true).commit() }
+    }
+
     @Synchronized
     fun processStarted(ctx: Context) {
         if (processCounted) return
         processCounted = true
         runCatching {
             val p = prefs(ctx)
+            val wasAsked = p.getBoolean(ASKED, false)
             p.edit()
                 .putInt(Restarts.APP, p.getInt(Restarts.APP, 0) + 1)
-                .putString(LAST_REASON, lastExit(ctx))
+                .putString(LAST_REASON, if (wasAsked) "after asked: restart" else lastExit(ctx))
+                .putBoolean(ASKED, false)
                 .putLong(LAST_AT, System.currentTimeMillis() / 1000)
                 .apply()
         }
@@ -100,6 +111,7 @@ object RestartLog {
         return Restarts(p.getInt(Restarts.APP, 0), p.getString(LAST_REASON, "").orEmpty(), p.getLong(LAST_AT, 0))
     }
 
+    private const val ASKED = "asked"
     private const val LAST_REASON = "last_reason"
     private const val LAST_AT = "last_at"
 }

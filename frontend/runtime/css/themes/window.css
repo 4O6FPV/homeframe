@@ -827,6 +827,18 @@
   }
   :root[data-th-window='theme'][data-text-size][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-label { flex: 1 1 auto; }
   :root[data-th-window='theme'][data-text-size][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-value { flex: 0 1 auto; max-width: 55%; }
+  /* The hero layout's tiles (Paper, Playroom) in larger text on a short glass (#250): two lines of the
+     scaled name and the value did not fit three rows of 74 px, and the value was squeezed to no height.
+     The value in the plain look's size, on its own line that is not shrunk, and a tighter tile. */
+  :root[data-th-window='theme'][data-text-size][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) { padding-block: .2em .1em; gap: 0; }
+  :root[data-th-window='theme'][data-text-size][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-value { flex: none; line-height: 1.1; font-size: calc(1.45em / var(--hd-text-scale, 1)); }
+  /* Playroom's icon disc is as tall as two lines of the scaled name, and its ring sits on the name: a
+     smaller disc, and no ring (the value says the same) in this size. */
+  :root[data-th-window='theme'][data-text-size][data-th-layout='hero'][data-th-icon-disc='1'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-label svg { padding: .2em; }
+  :root[data-th-window='theme'][data-text-size][data-th-layout='hero'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:not(.hd-win__tile--camera) .hd-win__viz { display: none; }
+  /* The dense layout's four narrow columns (#250): in larger text a mono "1 open" was cut to "1 op..." at
+     the plain look's size times the text scale; the plain look's size there, the scale already in the box. */
+  :root[data-th-window='theme'][data-text-size][data-th-layout='dense'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: calc(1.8em / var(--hd-text-scale, 1)); }
 }
 /* Five tiles in an even grid: the last one spans what is left of its row. */
 :root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(odd) { grid-column: span 2; }

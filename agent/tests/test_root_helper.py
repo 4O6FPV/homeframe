@@ -169,6 +169,8 @@ class House:
             "HADASH_HELPER_SYS_USB": str(self.root / "no-usb"),
             # ...nor its /usr/local/sbin (`sudo hadash-doctor`).
             "HADASH_HELPER_SBIN": str(self.root / "no-sbin"),
+            # ...nor what install.sh's quiet boot kept on it.
+            "HADASH_HELPER_QUIETBOOT_STATE": str(self.root / "var" / "backups" / "hadash-boot"),
             **extra,
         }
 
@@ -1147,6 +1149,128 @@ def test_without_iw_the_join_is_as_before(house: House) -> None:
     assert not _country_file(house).exists()
 
 
+# --- the Wi-Fi country, picked on the screen (#254) -------------------------------
+
+
+def _country_ask(house: House, country: str = "", *, ask_id: str = "ab12", online: bool = False,
+                 **iw) -> subprocess.CompletedProcess:
+    env = {**_wifi_house(house, online=online), **_iw_house(house, **iw)}
+    _wifi_request(house, country=country, id=ask_id)
+    done = house.helper("wifi", **env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not (house.run / "wifi-request").exists()
+    return done
+
+
+def _country_told(house: House) -> dict:
+    told = json.loads((house.state / "wifi-country.json").read_text())
+    assert told.pop("at")
+    return told
+
+
+NO_COUNTRY_SCAN = "BSS 02:00:00:00:00:04(on wlan0)\n\tSSID: Home\n"
+
+
+def test_the_screen_is_told_there_is_no_country_and_none_announced(house: House) -> None:
+    """The agent may not ask the kernel itself: root says what the country is
+    and whether the networks in range announce one. Nothing is set by asking."""
+    _country_ask(house, scan=NO_COUNTRY_SCAN)
+    assert _country_told(house) == {"id": "ab12", "known": True, "country": "", "ours": False, "heard": ""}
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not _country_file(house).exists()
+    assert not (house.root / "nmcli.log").exists()
+
+
+def test_the_screen_is_told_what_the_networks_announce(house: House) -> None:
+    _country_ask(house)  # SCAN: two say DE, one says US
+    assert _country_told(house) == {"id": "ab12", "known": True, "country": "", "ours": False, "heard": "DE"}
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+
+
+def test_a_country_set_elsewhere_is_told_and_is_not_ours(house: House) -> None:
+    _country_ask(house, reg="GB")
+    assert _country_told(house) == {"id": "ab12", "known": True, "country": "GB", "ours": False, "heard": ""}
+
+
+def test_the_country_picked_on_the_screen_is_set_the_way_an_announced_one_is(house: House) -> None:
+    """One mechanism: `iw reg set`, the same file for the next start, and the
+    radio looks again at once."""
+    done = _country_ask(house, "US", scan=NO_COUNTRY_SCAN)
+    assert "iw reg set US" in _iw_log(house)
+    kept = _country_file(house).read_text()
+    assert kept.splitlines()[-1] == "options cfg80211 ieee80211_regdom=US"
+    assert _country_file(house).stat().st_mode & 0o777 == 0o644
+    assert "country set to US, as chosen on the screen" in done.stdout
+    assert "device wifi rescan" in (house.root / "nmcli.log").read_text()
+    assert _country_told(house) == {"id": "ab12", "known": True, "country": "US", "ours": True, "heard": ""}
+    # A join after it leaves the person's choice alone, whatever is announced.
+    (house.root / "iw.log").unlink()
+    (house.root / "scan.txt").write_text(SCAN)
+    _wifi_request(house, ssid="Neighbor One", psk="password1")
+    env = {"HADASH_HELPER_NM_DIR": str(house.root / "etc" / "NetworkManager" / "system-connections"),
+           "HADASH_HELPER_ROUTES": str(house.root / "route"),
+           "HADASH_HELPER_NMCLI": str(house.root / "bin" / "nmcli"),
+           "HADASH_HELPER_IW": str(house.root / "bin" / "iw"),
+           "HADASH_HELPER_MODPROBE_DIR": str(house.root / "etc" / "modprobe.d"),
+           "HADASH_HELPER_ISO3166": str(house.root / "iso3166.tab")}
+    assert house.helper("wifi", **env).returncode == 0
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert "ieee80211_regdom=US" in _country_file(house).read_text()
+
+
+def test_a_country_picked_here_can_be_picked_again(house: House) -> None:
+    """The file is this helper's own, so the country in force is its to change."""
+    _country_ask(house, "US", scan=NO_COUNTRY_SCAN)
+    _wifi_request(house, country="DE", id="cd34")
+    env = {"HADASH_HELPER_ROUTES": str(house.root / "route"),
+           "HADASH_HELPER_NMCLI": str(house.root / "bin" / "nmcli"),
+           **_iw_house(house, reg="US", scan=NO_COUNTRY_SCAN)}
+    assert house.helper("wifi", **env).returncode == 0
+    assert "iw reg set DE" in _iw_log(house)
+    assert "ieee80211_regdom=DE" in _country_file(house).read_text()
+    # (This iw goes on answering US: the answer is read back from the radio.)
+    assert _country_told(house) == {"id": "cd34", "known": True, "country": "US", "ours": True, "heard": ""}
+
+
+def test_a_country_set_by_imager_is_not_changed_from_the_screen(house: House) -> None:
+    done = _country_ask(house, "US", reg="GB")
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not _country_file(house).exists()
+    assert "it was not set here" in done.stdout
+    assert _country_told(house)["country"] == "GB" and _country_told(house)["ours"] is False
+
+
+@pytest.mark.parametrize("country", ["us", "USA", "ZZ", "U$", "$(reboot)", "00", 5, ["US"]])
+def test_what_is_not_a_country_is_never_set(house: House, country: object) -> None:
+    """Two capital letters tzdata lists, or nothing reaches `iw`."""
+    _country_ask(house, country, scan=NO_COUNTRY_SCAN)  # type: ignore[arg-type]
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not _country_file(house).exists()
+    assert _country_told(house)["country"] == ""
+
+
+def test_an_adopted_screen_online_keeps_its_country(house: House) -> None:
+    done = _country_ask(house, "US", online=True, scan=NO_COUNTRY_SCAN)  # no discover marker: adopted
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not _country_file(house).exists()
+    assert "adopted and online" in done.stdout
+
+
+def test_a_country_the_radio_would_not_take_is_not_kept(house: House) -> None:
+    _country_ask(house, "US", scan=NO_COUNTRY_SCAN, sets=False)
+    assert not _country_file(house).exists()
+    assert _country_told(house) == {"id": "ab12", "known": True, "country": "", "ours": False, "heard": ""}
+
+
+def test_without_iw_the_screen_is_told_the_country_cannot_be_known(house: House) -> None:
+    env = {**_wifi_house(house), "HADASH_HELPER_IW": str(house.root / "bin" / "no-such-iw"),
+           "HADASH_HELPER_MODPROBE_DIR": str(house.root / "etc" / "modprobe.d")}
+    _wifi_request(house, country="US", id="ab12")
+    assert house.helper("wifi", **env).returncode == 0
+    assert _country_told(house)["known"] is False
+    assert not _country_file(house).exists()
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -1700,6 +1824,76 @@ def test_the_dark_start_is_done_once_and_a_second_run_changes_nothing(house: Hou
     done = house.helper("sync", HADASH_HELPER_KIOSK_DIR=str(house.root / "usr" / "lib" / "hadash-kiosk"))
     assert done.returncode == 0, done.stderr
     assert env.read_text() == first and env.stat().st_ino == before
+
+
+QUIETBOOT = (AGENT_DIR / "lib" / "quietboot.sh").read_bytes()
+
+
+def _update_on_a_quiet_boot(house: House, *, splash: bool = True, installed: bool = True) -> Path:
+    """An update to this version on a screen that starts with the splash
+    (its drop-in of the kiosk's unit), set up by install.sh (`installed`:
+    what it changed is kept, and its way back is on the Pi) or from the
+    image. The console's getty, masked or not, is what comes back."""
+    if splash:
+        dropins = house.units / "hadash-kiosk.service.d"
+        dropins.mkdir(exist_ok=True)
+        (dropins / "05-homeframe-splash.conf").write_text("[Unit]\nAfter=plymouth-quit.service\n")
+    if installed:
+        kept = house.root / "var" / "backups" / "hadash-boot"
+        kept.mkdir(parents=True)
+        kept.chmod(0o700)  # as lib/quietboot.sh makes it
+        (house.lib / "quietboot.sh").write_text("# as 0.7.20 installed it\n")
+    house.serve(_tarball("0.4.0", {**NEW_FILES, "agent/lib/quietboot.sh": QUIETBOOT}))
+    house.request()
+    done = house.helper("update")
+    assert done.returncode == 0, done.stderr
+    assert house.result()["ok"] is True
+    return house.units / "getty@tty1.service"
+
+
+def test_an_update_takes_the_login_prompt_off_a_screen_that_starts_with_the_splash(
+        house: House) -> None:
+    """#255: the prompt flashed between the splash and the kiosk. Masked, and
+    noted where `hadash-quiet-boot off` looks, by a lib that knows the note."""
+    getty = _update_on_a_quiet_boot(house)
+    assert getty.is_symlink() and os.readlink(getty) == "/dev/null"
+    assert (house.root / "var" / "backups" / "hadash-boot" / "added-getty-mask").is_file()
+    assert (house.lib / "quietboot.sh").read_bytes() == QUIETBOOT
+    # No other console is touched, and nothing is stopped or restarted for it.
+    assert sorted(p.name for p in house.units.glob("*getty*")) == ["getty@tty1.service"]
+    log = house.root / "systemctl.log"
+    assert "getty" not in (log.read_text() if log.exists() else "")
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+    # What install.sh's own way back then does with it: the prompt returns.
+    root = house.root
+    done = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", f'. "{house.lib}/quietboot.sh" && hadash_quietboot_restore'],
+        env={**os.environ, "HADASH_ROOT": str(root)}, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert not getty.is_symlink() and not getty.exists()
+
+
+def test_a_screen_from_the_image_loses_the_prompt_and_gets_no_lib(house: House) -> None:
+    getty = _update_on_a_quiet_boot(house, installed=False)
+    assert os.readlink(getty) == "/dev/null"
+    assert not (house.root / "var" / "backups" / "hadash-boot").exists()
+    assert not (house.lib / "quietboot.sh").exists()
+
+
+def test_a_screen_with_boot_text_keeps_its_login_prompt(house: House) -> None:
+    """No splash (a mini PC, a Pi told --no-quiet-boot or on its own desktop):
+    the console is its owner's."""
+    getty = _update_on_a_quiet_boot(house, splash=False)
+    assert not getty.is_symlink() and not getty.exists()
+    assert not (house.root / "var" / "backups" / "hadash-boot" / "added-getty-mask").exists()
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+
+
+def test_a_getty_unit_of_the_owners_is_left_as_it_is(house: House) -> None:
+    (house.units / "getty@tty1.service").write_text("[Service]\nExecStart=/sbin/agetty tty1\n")
+    getty = _update_on_a_quiet_boot(house)
+    assert not getty.is_symlink() and "agetty" in getty.read_text()
+    assert not (house.root / "var" / "backups" / "hadash-boot" / "added-getty-mask").exists()
 
 
 def test_a_step_that_could_not_run_is_tried_again(house: House) -> None:

@@ -33,6 +33,11 @@
   .wide { grid-column: span 2; }
   .keys .go { background: var(--accent); border-color: var(--accent); color: #14181d; font-weight: 600; }
   .keys .go:active { background: #f3b862; }
+  /* The countries under one letter: three across, twelve to a page. */
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .4em; width: min(44em, 90vw); margin: 0 auto; }
+  .grid button { font-size: .9em; padding: .2em .5em; line-height: 1.15; overflow-wrap: anywhere; }
+  .row { display: flex; gap: .4em; justify-content: center; }
+  .row button { min-width: 8em; }
   /* A small panel (800x480, the 7-inch touchscreen): everything fits without scrolling. */
   @media (max-height: 520px) {
     main { padding: 2vh 4vw; gap: .6em; }
@@ -41,6 +46,7 @@
     .code { font-size: clamp(48px, 9vw, 160px); }
     .keys { max-width: 40em; }
     .keys button { min-height: 2.3em; }
+    .grid button { min-height: 2.9em; }
     .small { font-size: .88em; }
   }
   .err { color: #e58272; }
@@ -73,12 +79,23 @@
       <p id="wifiStatus" aria-live="polite"></p>
       <p class="err" id="wifiErr" role="alert"></p>
       <div class="list" id="networks"></div>
+      <button type="button" class="quiet" id="countryOpen" hidden></button>
     </section>
     <section id="wifiForm" hidden>
       <p>Password for <strong id="wifiName"></strong></p>
       <div class="field" id="psk" aria-live="polite" aria-label="Wi-Fi password"></div>
       <div class="keys" id="pskKeys"></div>
       <p class="err" id="pskErr" role="alert"></p>
+    </section>
+    <!-- Only where the radio has no Wi-Fi country and no network in range
+         announces one (#254): a letter, then the country. No typing. -->
+    <section id="wifiCountry" hidden>
+      <h1 id="countryTitle">Where is this screen?</h1>
+      <p id="countryIntro">Wi-Fi uses different channels in each country. Pick the country this screen is in.</p>
+      <div class="list" id="countrySuggested"></div>
+      <div class="grid" id="countryList"></div>
+      <div class="keys" id="countryKeys"></div>
+      <p class="err" id="countryErr" role="alert"></p>
     </section>
   </section>
 
@@ -165,15 +182,63 @@
   ], join, 'Connect', { shown: true, press: () => wifiStep(false) });
   let network = null, asked = 0;
   // The list of networks, or the password for the one picked: never both.
-  function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('pskErr').textContent = ''; }
+  function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('wifiCountry').hidden = true; $('pskErr').textContent = ''; }
   async function join() {
     if (!network) return;
     const r = await post('/wifi', { ssid: network, psk: psk.value() });
-    if (!r || !r.ok) { $('pskErr').textContent = 'A Wi-Fi password has 8 to 63 characters.'; return; }
+    if (!r || !r.ok) { $('pskErr').textContent = 'Wi-Fi passwords have at least 8 characters.'; return; }
     psk.clear(); wifiStep(false); connecting(network);
   }
   // Said at once: the agent's own word for it follows within a couple of seconds.
-  function connecting(name) { asked = Date.now(); $('wifiErr').textContent = ''; $('wifiStatus').textContent = 'Connecting to ' + name + '…'; }
+  function saying(words) { asked = Date.now(); $('wifiErr').textContent = ''; $('wifiStatus').textContent = words; }
+  function connecting(name) { saying('Connecting to ' + name + '… This can take up to a minute.'); }
+
+  // The Wi-Fi country: a letter, then the countries under it, twelve to a
+  // page. The list is the screen's own (GET /countries), asked for once.
+  let countries = null, letter = '', countryPage = 0;
+  const COUNTRIES_A_PAGE = 12;
+  function button(box, label, onPress, cls) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
+    b.addEventListener('click', onPress); $(box).appendChild(b);
+    return b;
+  }
+  async function openCountry() {
+    $('wifiPick').hidden = true; $('wifiForm').hidden = true; $('wifiCountry').hidden = false;
+    letter = ''; countryPage = 0; drawCountry();
+    if (countries) return;
+    const r = await fetch('/countries', { cache: 'no-store', headers: { 'X-Setup-Token': token } }).catch(() => null);
+    countries = r && r.ok ? await r.json() : { countries: [], suggested: [] };
+    drawCountry();
+  }
+  async function pickCountry(country) {
+    const r = await post('/country', { country: country[0] });
+    if (!r || !r.ok) { $('countryErr').textContent = 'That did not work. Try again.'; return; }
+    wifiStep(false); saying('Setting the Wi-Fi country to ' + country[1] + '…');
+  }
+  function drawCountry() {
+    for (const id of ['countrySuggested', 'countryList', 'countryKeys']) $(id).textContent = '';
+    $('countryErr').textContent = '';
+    const all = countries ? countries.countries : [];
+    $('countryTitle').textContent = letter ? 'Countries: ' + letter : 'Where is this screen?';
+    $('countryIntro').hidden = !!letter;
+    $('countryKeys').className = letter ? 'row' : 'keys';
+    if (countries && !all.length) $('countryErr').textContent = 'This screen has no list of countries.';
+    if (!letter) {
+      for (const code of (countries ? countries.suggested : [])) {
+        const found = all.find((c) => c[0] === code);
+        if (found) button('countrySuggested', found[1], () => pickCountry(found));
+      }
+      for (const l of [...new Set(all.map((c) => c[2]))].sort()) button('countryKeys', l, () => { letter = l; countryPage = 0; drawCountry(); });
+      button('countryKeys', 'Back', () => wifiStep(false), 'wide');
+      return;
+    }
+    const these = all.filter((c) => c[2] === letter), pages = Math.ceil(these.length / COUNTRIES_A_PAGE);
+    for (const c of these.slice(countryPage * COUNTRIES_A_PAGE, (countryPage + 1) * COUNTRIES_A_PAGE)) button('countryList', c[1], () => pickCountry(c));
+    button('countryKeys', 'Back', () => { letter = ''; drawCountry(); }, 'wide');
+    if (pages > 1) button('countryKeys', 'More (' + (countryPage + 1) + ' of ' + pages + ')', () => { countryPage = (countryPage + 1) % pages; drawCountry(); }, 'wide');
+  }
+  $('countryOpen').addEventListener('click', openCountry);
   $('notThis').addEventListener('click', () => { post('/forget', {}); });
 
   async function choose(url) {
@@ -185,10 +250,15 @@
   function show(stage) { for (const s of ['waiting', 'wifi', 'searching', 'choose', 'code']) $(s).hidden = s !== stage; }
   // The server this screen was installed for does not answer (or has no code
   // for it): said in words, with what the screen is doing about it.
-  function waiting(s) {
+  function waiting(s, cable) {
     const at = s.server ? ' at ' + s.server : '';
     const retry = 'This screen keeps trying, and shows its code as soon as Homeframe answers.';
-    if (s.stage === 'unreachable') {
+    if (cable) {
+      // No network and no Wi-Fi to set up: said, where the page looked for Homeframe for good.
+      $('waitTitle').textContent = 'Plug in a network cable';
+      $('waitText').textContent = 'This screen is not on a network, and it has no Wi-Fi it can use. Run a network cable from it to your router.';
+      $('waitMore').textContent = 'This screen continues by itself.';
+    } else if (s.stage === 'unreachable') {
       $('waitTitle').textContent = "Can't reach Homeframe" + at;
       $('waitText').textContent = s.no_network
         ? 'This screen is not connected to a network. Check its Wi-Fi, or plug in a network cable.'
@@ -231,8 +301,9 @@
     else if (searchingSince === null) searchingSince = Date.now();
     const manual = searching && typing;
     const wait = WAITING.includes(s.stage);
-    show(s.offline && s.stage !== 'code' ? 'wifi' : manual ? 'choose' : wait ? 'waiting' : s.stage);
-    if (wait) waiting(s);
+    const cable = !!s.no_wifi && !s.offline && (s.stage === 'searching' || s.stage === 'choose');
+    show(s.offline && s.stage !== 'code' ? 'wifi' : cable ? 'waiting' : manual ? 'choose' : wait ? 'waiting' : s.stage);
+    if (wait || cable) waiting(s, cable);
     if (s.offline) {
       // Drawn again only when the list changed: a button replaced under a finger loses the tap.
       const networks = s.networks || [], now = JSON.stringify(networks);
@@ -248,7 +319,7 @@
       // Wi-Fi given when the card was written (Raspberry Pi Imager) is still being joined:
       // say so, rather than ask for a network the screen already has.
       // For a few seconds after Connect, an older attempt's words are not shown over this one's.
-      if (asked && (Date.now() - asked > 5000 || (s.wifi_status || '').startsWith('Connecting'))) asked = 0;
+      if (asked && (Date.now() - asked > 5000 || /^(Connecting|Setting|Wi-Fi country)/.test(s.wifi_status || ''))) asked = 0;
       const joining = !asked && !s.wifi_status && !s.wifi_error && s.wifi_joining;
       $('wifiTitle').textContent = joining ? 'Joining ' + s.wifi_joining + '…' : 'Connect to Wi-Fi';
       $('wifiIntro').textContent = joining
@@ -256,10 +327,18 @@
         : 'This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.';
       if (!asked) {
         $('wifiStatus').textContent = s.wifi_status || (networks.length ? '' : s.wifi_off
-          ? 'Turning Wi-Fi on…' : 'Looking for Wi-Fi networks…');
+          ? 'Turning Wi-Fi on…' : s.wifi_none
+          ? 'No Wi-Fi networks found yet. Move this screen closer to your router. It keeps looking.'
+          : 'Looking for Wi-Fi networks…');
         $('wifiErr').textContent = s.wifi_error || '';
       }
-    } else if (!$('wifiForm').hidden) wifiStep(false);
+      // The list of countries: offered where no country is set and no network
+      // here announces one, and to change one picked here.
+      $('countryOpen').hidden = !(s.wifi_country_ask || s.wifi_country_ours);
+      $('countryOpen').textContent = s.wifi_country_ours
+        ? 'Wi-Fi country: ' + (s.wifi_country_name || s.wifi_country) + '. Change'
+        : 'Network not listed? Choose your country';
+    } else if (!$('wifiForm').hidden || !$('wifiCountry').hidden) wifiStep(false);
     if (searching && !manual) {
       // Said plainly once a search has finished empty and about ten seconds have gone by.
       const waited = (Date.now() - searchingSince) / 1000;

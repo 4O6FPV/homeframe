@@ -778,6 +778,14 @@ class KioskController:
             if getattr(result, "returncode", 1) == 0:
                 log.info("kiosk_signalled", name=name)
                 self._last_alive = self._clock()
+                if self._restarts is not None and not self._recovering:
+                    # Asked of us (new flags, the touch guard, an admin), not
+                    # the watchdog healing: the unit starting the browser
+                    # again is not it failing (restarts.py `expect_restart`).
+                    try:
+                        self._restarts.expect_restart("the browser was restarted on request")
+                    except Exception as exc:  # noqa: BLE001 - never stop a restart over it
+                        log.warning("restart_expect_failed", error=str(exc))
                 return True
         log.error("kiosk_signal_no_match", tried=list(self._BROWSER_NAMES))
         return False

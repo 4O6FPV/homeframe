@@ -2259,5 +2259,7 @@
   "admin.sound.volume.keep": "كما هو",
   "admin.sound.volume.microphone": "مستوى الميكروفون",
   "admin.sound.volume.speaker": "مستوى صوت المكبّر",
-  "admin.sound.volume.standard": "قياسي ({level}%)"
+  "admin.sound.volume.standard": "قياسي ({level}%)",
+  "admin.tvHealth.event.restart": "أعاد Homeframe تشغيل نفسه",
+  "admin.tvHealth.event.askedRestart": "أُعيد تشغيل Homeframe (بسبب تحديث، أو لأنه طُلب منه ذلك)"
 }

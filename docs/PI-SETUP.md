@@ -152,6 +152,7 @@ and starts at boot; not with `--desktop-user`, not in an image build
 | `disable_splash=1` under `[all]`, once | `config.txt` beside it |
 | The `homeframe` Plymouth theme, set as the default | `/usr/share/plymouth/themes/homeframe`; the wordmark is drawn on the Pi (Pillow and DejaVu Sans, installed for the drawing and removed again if they were not there) |
 | `05-homeframe-splash.conf` | `/etc/systemd/system/hadash-kiosk.service.d/` |
+| No login prompt on the screen's own console: `getty@tty1.service` masked (a link to `/dev/null`), only when nothing is at that name already | `/etc/systemd/system/getty@tty1.service` |
 | First copies of both boot files, and a note of what was added | `/var/backups/hadash-boot/` |
 | The choice (`on` or `off`) | `/etc/hadash-agent/quiet-boot` |
 
@@ -165,6 +166,15 @@ look at the boot files. On the Pi, `sudo hadash-quiet-boot off` (or `on`,
 installer added, so a line changed by hand since is kept.
 `sudo hadash-restore-desktop` undoes it too. Each takes effect at the next
 restart.
+
+The mask is there because the console shows for a moment between the splash
+and the kiosk, and with a getty on it that moment was a login prompt (#255).
+Now it is black. The other consoles are not touched: Ctrl+Alt+F2 on a
+keyboard gives a login prompt, with the kiosk running or not, and SSH is as it
+was. A kiosk that cannot start therefore shows a black screen, not a prompt.
+Screens that already start with the splash get the mask with screen software
+0.7.21, over the air (`hadash-helper`, `_quiet_console`); that is the one part
+of the quiet boot an update touches.
 
 ## The manual way (fallback)
 

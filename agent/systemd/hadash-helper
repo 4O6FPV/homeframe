@@ -172,6 +172,10 @@ MAX_DOWNLOAD = 64 * 1024 * 1024
 _SELF_FILES = (
     ("systemd/hadash-helper", "lib", "hadash-helper", 0o755),
     ("lib/mesa.sh", "lib", "mesa.sh", 0o644),
+    # The quiet boot's way back (`sudo hadash-quiet-boot off`), only where
+    # install.sh put it (`_ONLY_WHERE_INSTALLED`): it must know what
+    # `_quiet_console` did.
+    ("lib/quietboot.sh", "lib", "quietboot.sh", 0o644),
     ("systemd/hadash-update.path", "units", "hadash-update.path", 0o644),
     ("systemd/hadash-update.service", "units", "hadash-update.service", 0o644),
     ("systemd/hadash-os-update.service", "units", "hadash-os-update.service", 0o644),
@@ -210,6 +214,8 @@ _SELF_FILES = (
 )
 
 
+#: Of those, the ones replaced where they are and never brought new.
+_ONLY_WHERE_INSTALLED = ("quietboot.sh",)
 #: Units a helper update installs for the first time and switches on.
 _ENABLE_WHEN_NEW = ("hadash-update-recover.service", "hadash-locate.path", "hadash-timezone.path",
                     "hadash-sound.path", "hadash-support-logs.path", "hadash-ssh.path",
@@ -976,6 +982,8 @@ def _self_update(source: str) -> None:
             existing = _open_regular(dirs[where], name, 1 << 20)
             if existing is not None and existing[0] == data:
                 continue
+            if existing is None and name in _ONLY_WHERE_INSTALLED:
+                continue
             write_own(targets[where], name, data, mode)
             reload = reload or where in ("units", "kiosk")
             if existing is None and name in _ENABLE_WHEN_NEW:
@@ -1161,7 +1169,7 @@ def _settle_in() -> bool:
     run here (the update's own units may write only a few directories): it is
     tried again by the next job that can (`os-update`, every 15 minutes)."""
     ok = True
-    for step in (_voice_dirs, _quiet_support_sound, _dark_start):
+    for step in (_voice_dirs, _quiet_support_sound, _dark_start, _quiet_console):
         try:
             ok = step() and ok
         except (OSError, Refused, subprocess.SubprocessError) as exc:
@@ -1209,6 +1217,48 @@ def _dark_start() -> bool:
     finally:
         os.close(fd)
     say("the browser now starts on the dark starting page, not a blank one")
+    return True
+
+
+#: The quiet boot's drop-in of the kiosk's unit (lib/quietboot.sh): where it
+#: is, this screen starts with the splash.
+QUIETBOOT_DROPIN = "05-homeframe-splash.conf"
+#: What install.sh's quiet boot changed, for `sudo hadash-quiet-boot off`.
+QUIETBOOT_STATE = _env("QUIETBOOT_STATE", "/var/backups/hadash-boot")
+CONSOLE_GETTY = "getty@tty1.service"
+
+
+def _quiet_console() -> bool:
+    """A screen that starts with the splash shows no login prompt between
+    the splash and the kiosk (#255).
+
+    The screen's own console (tty1) asks nobody to log in: its getty is
+    masked, as lib/quietboot.sh does on a new install and in the Pi
+    image. Only on a screen with the quiet boot's
+    drop-in (a Pi from the image, or set up by install.sh with the splash),
+    and only where nothing is at that name already: a mask or a unit of the
+    owner's is theirs. Where install.sh keeps what it changed, the mask is
+    noted there first, so `sudo hadash-quiet-boot off` and
+    hadash-restore-desktop take it away again. Nothing is stopped: the prompt
+    is gone from the next start. The other consoles (Ctrl+Alt+F2) and SSH
+    are not touched. An error (this unit may not write there) is tried again
+    by the next job that can (`_settle_in`)."""
+    if _open_regular(KIOSK_DROPINS, QUIETBOOT_DROPIN, 1 << 16) is None:
+        return True
+    unit = os.path.join(UNITS, CONSOLE_GETTY)
+    if os.path.lexists(unit):
+        return True
+    if os.path.isdir(QUIETBOOT_STATE):
+        state = own_dir(QUIETBOOT_STATE)
+        try:
+            write_own(state, "added-getty-mask", b"")
+        finally:
+            os.close(state)
+    try:
+        os.symlink("/dev/null", unit)
+    except FileExistsError:
+        return True
+    say("no login prompt on the screen after the splash, from the next start")
     return True
 
 
@@ -2345,8 +2395,10 @@ def wifi_keyfile(ssid: str, psk: str, uuid: str) -> bytes:
 # The Wi-Fi country (#254). A card written without Imager's settings has none:
 # the radio then keeps to the channels allowed everywhere, so a network on
 # 2.4 GHz channel 12 or 13, or on much of 5 GHz, is found late or not at all.
-# Nobody is asked: access points say which country they are in (802.11d, in
-# every beacon), and the kernel already has what NetworkManager's scan heard.
+# Nobody is asked where the answer is in the air: access points say which
+# country they are in (802.11d, in every beacon), and the kernel already has
+# what NetworkManager's scan heard. Where none in range says, the screen
+# offers the list of countries and the person picks (`wifi_country`).
 
 WIFI_COUNTRY_FILE = "hadash-wifi-country.conf"
 _COUNTRY = re.compile(r"[A-Z]{2}\Z")
@@ -2402,10 +2454,11 @@ def _known_countries() -> set[str] | None:
 def country_from(heard: list[tuple[str, str]], ssid: str, known: set[str] | None) -> str | None:
     """The country to set: what the picked network's own access points
     announce when they agree, else what most networks here announce (a tie is
-    no answer). Only a real country code counts."""
+    no answer). Only a real country code counts. With no network picked
+    (`ssid` empty) it is what most announce."""
     real = [(name, code) for name, code in heard
             if _COUNTRY.match(code) and (known is None or code in known)]
-    own = {code for name, code in real if name == _iw_ssid(ssid)}
+    own = {code for name, code in real if name == _iw_ssid(ssid)} if ssid else set()
     if len(own) == 1:
         return own.pop()
     counts: dict[str, int] = {}
@@ -2419,6 +2472,8 @@ def country_from(heard: list[tuple[str, str]], ssid: str, known: set[str] | None
 
 def _iw(*args: str) -> str | None:
     """What `iw` prints, or None when it cannot be run or fails."""
+    if os.geteuid() != 0 and "HADASH_HELPER_IW" not in os.environ:
+        return None  # a test that names no iw of its own runs none
     iw = _cmd("IW", "iw")
     try:
         done = subprocess.run([*iw, *args], check=False, timeout=15, text=True, errors="replace",
@@ -2428,38 +2483,48 @@ def _iw(*args: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def _wifi_country(ssid: str) -> None:
-    """Set the Wi-Fi country before joining, on a screen that has none.
-
-    A country that is set (Imager's settings, raspi-config, an earlier run of
-    this) is never changed. The code is one the access points announced and
-    tzdata lists: it goes to `iw reg set` as one argument, for now, and into
-    a modprobe option of cfg80211 (the module parameter the kernel reads the
-    country from at its next start). Where nothing announces a country the
-    screen is as before: the kernel follows the access point it joins."""
-    if os.geteuid() != 0 and "HADASH_HELPER_IW" not in os.environ:
-        return  # a test that names no iw of its own runs none
+def _reg_country() -> str | None:
+    """The Wi-Fi country in force: "" while none is set, None when `iw`
+    cannot say."""
     said = _iw("reg", "get")
     if said is None:
-        return
+        return None
     current = re.search(r"^country (\S\S):", said, re.MULTILINE)
-    if current is None or current.group(1) not in _NO_COUNTRY:
-        return
-    if _open_regular(MODPROBE_DIR, WIFI_COUNTRY_FILE, 4096) is not None:
-        return  # set by an earlier run; the kernel has not taken it up yet
+    if current is None:
+        return None
+    return "" if current.group(1) in _NO_COUNTRY else current.group(1)
+
+
+def _kept_country() -> str | None:
+    """The country in this helper's own file ("" when the file says none it
+    can read), or None when there is no such file."""
+    found = _open_regular(MODPROBE_DIR, WIFI_COUNTRY_FILE, 4096)
+    if found is None:
+        return None
+    kept = re.search(rb"^options cfg80211 ieee80211_regdom=([A-Z]{2})$", found[0], re.MULTILINE)
+    return kept.group(1).decode() if kept else ""
+
+
+def _heard_countries() -> list[tuple[str, str]]:
+    """What the access points in the kernel's last scan announce."""
     heard: list[tuple[str, str]] = []
     for line in (_iw("dev") or "").splitlines():
         words = line.split()
         if len(words) == 2 and words[0] == "Interface" and re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", words[1]):
             heard += scan_countries(_iw("dev", words[1], "scan", "dump") or "")
-    country = country_from(heard, ssid, _known_countries())
-    if country is None:
-        say("wifi: no country set, and the networks here announce none (or disagree)")
-        return
+    return heard
+
+
+def _keep_country(country: str, why: str) -> bool:
+    """Set the Wi-Fi country now and keep it for the next start: `iw reg set`
+    with the code as one argument, and a modprobe option of cfg80211 (the
+    module parameter the kernel reads the country from when it starts). One
+    way for both: the country the networks announce, and the one picked on
+    the screen."""
     if _iw("reg", "set", country) is None:
         say(f"wifi: the country ({country}) could not be set")
-        return
-    body = ("# Homeframe (hadash-helper wifi): the Wi-Fi country the networks here announce,\n"
+        return False
+    body = (f"# Homeframe (hadash-helper wifi): the Wi-Fi country, {why},\n"
             "# set because this screen had none. Remove this file to set another\n"
             "# (raspi-config, or Raspberry Pi Imager's settings).\n"
             f"options cfg80211 ieee80211_regdom={country}\n").encode()
@@ -2471,8 +2536,29 @@ def _wifi_country(ssid: str) -> None:
             os.close(fd)
     except (OSError, Refused) as exc:
         say(f"wifi: country set to {country} until the next restart only ({exc})")
+        return True
+    say(f"wifi: country set to {country}, {why}")
+    return True
+
+
+def _wifi_country(ssid: str) -> None:
+    """Set the Wi-Fi country before joining, on a screen that has none.
+
+    A country that is set (Imager's settings, raspi-config, an earlier run of
+    this, the person's own choice on the screen) is never changed. The code
+    is one the access points announced and tzdata lists (`_keep_country`).
+    Where nothing announces a country the screen is as before: the kernel
+    follows the access point it joins, and the screen's Wi-Fi setup offers
+    the list of countries (`wifi_country`)."""
+    if _reg_country() != "":
         return
-    say(f"wifi: country set to {country}, as the networks here announce")
+    if _kept_country() is not None:
+        return  # set by an earlier run; the kernel has not taken it up yet
+    country = country_from(_heard_countries(), ssid, _known_countries())
+    if country is None:
+        say("wifi: no country set, and the networks here announce none (or disagree)")
+        return
+    _keep_country(country, "as the networks here announce")
 
 
 def _offline() -> bool:
@@ -2517,6 +2603,56 @@ def wifi_radio_on() -> int:
     return 0
 
 
+def wifi_country(request: dict) -> int:
+    """The Wi-Fi country, for the screen's own Wi-Fi setup (#254).
+
+    The agent cannot ask the kernel itself, so it asks here, and is told in
+    `wifi-country.json`: the country in force, whether it is this helper's
+    own to change, and the one the networks in range announce. Where they
+    announce none the screen offers the list of countries, and the one the
+    person picks comes here too (`{"country": "US"}`): a real country code,
+    only on a screen not adopted yet or with no network, and only where no
+    country is set or the one set is this helper's own. It is set and kept
+    the same way as an announced one (`_keep_country`), and the radio looks
+    again at once: channels it kept off are open now.
+    """
+    wanted = request.get("country")
+    ask_id = request.get("id")
+    if isinstance(wanted, str) and wanted:
+        known = _known_countries()
+        current = _reg_country()
+        if not _COUNTRY.match(wanted) or (known is not None and wanted not in known):
+            say("wifi: refused, not a country code")
+        elif not (_discovering() or _offline()):
+            say("wifi: country left alone, this screen is adopted and online")
+        elif current is None:
+            say("wifi: country not set, iw cannot say what it is now")
+        elif current and _kept_country() is None:
+            say(f"wifi: country left as it is ({current}), it was not set here")
+        elif _keep_country(wanted, "as chosen on the screen"):
+            subprocess.run([*_cmd("NMCLI", "nmcli"), "device", "wifi", "rescan"], check=False, timeout=30,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    current = _reg_country()
+    kept = _kept_country()
+    heard = None
+    if current == "" and kept is None:
+        heard = country_from(_heard_countries(), "", _known_countries())
+    body = {
+        "id": ask_id if isinstance(ask_id, str) and re.fullmatch(r"[0-9a-f]{1,64}", ask_id) else None,
+        "known": current is not None,
+        "country": current or kept or "",
+        "ours": kept is not None,
+        "heard": heard or "",
+        "at": _utc_iso(),
+    }
+    state = own_dir(STATE, create=True)
+    try:
+        write_own(state, "wifi-country.json", json.dumps(body).encode())
+    finally:
+        os.close(state)
+    return 0
+
+
 def wifi() -> int:
     """Join the Wi-Fi network the person picked on the screen.
 
@@ -2533,6 +2669,8 @@ def wifi() -> int:
         return 0
     if raw.get("radio") == "on":
         return wifi_radio_on()
+    if "country" in raw:
+        return wifi_country(raw)
     ssid, psk = raw.get("ssid"), raw.get("psk", "")
     state = own_dir(STATE, create=True)
     try:
@@ -2692,6 +2830,16 @@ SUDOERS_DIR = _env("SUDOERS_DIR", "/etc/sudoers.d")
 SSHD = _env("SSHD", "/usr/sbin/sshd")
 SSHD_RUN = _env("SSHD_RUN", "/run/sshd")
 SUDO = _env("SUDO", "/usr/bin/sudo")
+#: What lets the support user read without `sudo` (#256): the journal and
+#: /var/log (adm, systemd-journal) and the firmware's `vcgencmd` (video).
+#: Reading only: none of them writes anything of the agent's or the system's,
+#: and the user has `sudo` while remote access is on anyway.
+SUPPORT_GROUPS = ("adm", "systemd-journal", "video")
+#: Where the system's own tools are (`iw`, `ip`, `rfkill`, `vcgencmd`): a
+#: user that is not root gets no sbin on its PATH from sshd or /etc/profile.
+SUPPORT_PATH = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+PROFILE_DIR = _env("PROFILE_DIR", "/etc/profile.d")
+SUPPORT_PROFILE = "homeframe-support.sh"
 #: The longest a timed grant lasts, and the shortest.
 SSH_MAX_S = 24 * 3600
 SSH_MIN_S = 300
@@ -2804,6 +2952,51 @@ def _quiet_support_sound() -> bool:
     return True
 
 
+def support_profile() -> bytes:
+    """/etc/profile.d for the support user's shell: the system's tools on its
+    PATH, and one line that says where to look. Every other user's shell
+    reads past it."""
+    return (
+        "# Homeframe remote access (hadash-helper ssh). Removed when it is turned off.\n"
+        f'if [ "$(id -un 2>/dev/null)" = "{SSH_USER}" ]; then\n'
+        '  case ":$PATH:" in\n'
+        "    *:/usr/sbin:*) ;;\n"
+        '    *) PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin" ;;\n'
+        "  esac\n"
+        "  export PATH\n"
+        '  case "$-" in\n'
+        '    *i*) echo "Homeframe support. Logs: journalctl -b -u hadash-agent -u hadash-kiosk."\n'
+        '         echo "A check of this screen: sudo hadash-doctor. This user can use sudo." ;;\n'
+        "  esac\n"
+        "fi\n"
+    ).encode()
+
+
+def _support_reads() -> None:
+    """The support user reads what its owner signed in to see, without
+    `sudo` (#256): the journal, `vcgencmd`, and the tools in sbin (`iw`).
+
+    Groups that exist on this system, added to the ones it has; and its
+    shell's PATH. For the account this helper made, at every turn-on, so one
+    from before gets them too. None of it is needed to sign in: a step that
+    fails is said and nothing else."""
+    getent, wanted = _cmd("GETENT", "getent"), []
+    for group in SUPPORT_GROUPS:
+        if _ok([*getent, "group", group], timeout=20):
+            wanted.append(group)
+    if wanted and not _ok(_cmd("USERMOD", "usermod") + ["-aG", ",".join(wanted), SSH_USER]):
+        say("remote access: the support user was not added to " + ", ".join(wanted))
+    try:
+        os.makedirs(PROFILE_DIR, mode=0o755, exist_ok=True)
+        profile = own_dir(PROFILE_DIR)
+        try:
+            write_own(profile, SUPPORT_PROFILE, support_profile())
+        finally:
+            os.close(profile)
+    except (OSError, Refused) as exc:
+        say(f"remote access: the support user's PATH was not set: {exc}")
+
+
 def _support_user_exists() -> bool:
     return _ok(_cmd("GETENT", "getent") + ["passwd", SSH_USER], timeout=20)
 
@@ -2834,7 +3027,9 @@ def ssh_dropin(method: str, ours: bool) -> bytes:
     if ours:
         lines += ["PermitRootLogin no", "PasswordAuthentication no",
                   "KbdInteractiveAuthentication no", f"AllowUsers {SSH_USER}"]
-    lines.append(f"Match User {SSH_USER}")
+    # The PATH of a command given on the ssh line (`ssh ... iw dev`); a shell
+    # that signs in gets it from /etc/profile.d (`_support_reads`).
+    lines += [f"Match User {SSH_USER}", f"    SetEnv PATH={SUPPORT_PATH}"]
     if method == "password":
         lines += ["    PasswordAuthentication yes", "    AuthenticationMethods password",
                   "    AuthorizedKeysFile none"]
@@ -2870,7 +3065,7 @@ def _ssh_teardown(sshd_ours: bool) -> None:
     """Close the door: the rules, the key, sudo and the password go, sessions
     still open end, and an SSH server we switched on is switched off."""
     for directory, name in ((SSH_DROPIN_DIR, SSH_DROPIN), (SSH_KEYS_DIR, "authorized_keys"),
-                            (SUDOERS_DIR, SSH_USER)):
+                            (SUDOERS_DIR, SSH_USER), (PROFILE_DIR, SUPPORT_PROFILE)):
         with contextlib.suppress(OSError):
             os.unlink(os.path.join(directory, name))
     systemctl = _cmd("SYSTEMCTL", "systemctl")
@@ -2994,6 +3189,7 @@ def _ssh_on(state: int, raw: dict) -> int:
         # sound session of its own (it would take the screen's USB microphone
         # and speaker from the kiosk's).
         _quiet_support_sound()
+        _support_reads()
         usermod = _cmd("USERMOD", "usermod")
         os.makedirs(SSH_KEYS_DIR, mode=0o755, exist_ok=True)
         keys = own_dir(SSH_KEYS_DIR)

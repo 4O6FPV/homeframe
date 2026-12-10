@@ -45,8 +45,10 @@ WINDOW_S = 15 * 60.0
 ASKABLE = frozenset({"app", "kiosk", "agent", "reboot"})
 
 #: How the Android apps begin the reason of a start somebody asked for (tv-app
-#: Restarts.kt / tablet RestartLog.kt: "after <why>[: more]", "first start").
+#: Restarts.kt / tablet RestartLog.kt: "after <why>[: more]", "first start"),
+#: and the Pi agent's "after asked: <why>" for a browser it stopped on request.
 _ASKED_REASONS = (
+    "after asked",
     "after updated",
     "after stopped by the user",
     "after package state changed",

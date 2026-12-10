@@ -12,6 +12,7 @@ and is undone at its deadline, after a restart too.
 from __future__ import annotations
 
 import json
+import subprocess
 import time
 from pathlib import Path
 
@@ -36,7 +37,17 @@ class Screen(House):
         (root / "sbin").mkdir()
         self.log = root / "commands.log"
         logged = f'echo "$(basename "$0") $*" >> {self.log}'
-        self.getent = self._script(bin_dir / "getent", f'test -e {self.users}/"$2"')
+        # getent passwd NAME: an account there is; getent group NAME: a group
+        # this system has (video is a Raspberry Pi's and a PC's; a test may
+        # take one away).
+        self.groups = root / "groups"
+        self.groups.mkdir()
+        for group in ("adm", "systemd-journal", "video"):
+            (self.groups / group).write_text("")
+        self.profile = root / "profile.d"
+        self.getent = self._script(
+            bin_dir / "getent",
+            f'case "$1" in group) test -e {self.groups}/"$2" ;; *) test -e {self.users}/"$2" ;; esac')
         self.useradd = self._script(bin_dir / "useradd", f'{logged}; touch {self.users}/"${{@: -1}}"')
         self.usermod = self._script(bin_dir / "usermod", logged)
         self.chpasswd = self._script(bin_dir / "chpasswd", f'{logged}; cat > {root}/chpasswd.stdin')
@@ -77,6 +88,7 @@ class Screen(House):
             HADASH_HELPER_SSH_KEYGEN=str(self.keygen), HADASH_HELPER_SSHD_CHECK=str(self.check),
             HADASH_HELPER_LOGINCTL=str(self.loginctl), HADASH_HELPER_PKILL=str(self.pkill),
             HADASH_HELPER_DMESG=str(self.dmesg), HADASH_HELPER_JOURNALCTL=str(self.journalctl),
+            HADASH_HELPER_PROFILE_DIR=str(self.profile),
             **{"HADASH_HELPER_SYSTEMCTL": str(self.systemctl), "HADASH_HELPER_APT": str(self.apt), **extra},
         )
 
@@ -329,7 +341,7 @@ def test_off_removes_everything_and_stops_the_server_we_started(screen: Screen) 
     screen.ask({"off": True})
     assert screen.said() == {"state": "off", "reason": "asked", "at": screen.said()["at"]}
     for gone in (screen.dropins / "10-homeframe-support.conf", screen.keys / "authorized_keys",
-                 screen.sudoers / USER):
+                 screen.sudoers / USER, screen.profile / "homeframe-support.sh"):
         assert not gone.exists(), gone
     commands = screen.commands()
     assert f"usermod -p ! {USER}" in commands and f"usermod --expiredate 1 {USER}" in commands
@@ -487,3 +499,85 @@ def test_somebody_elses_account_of_that_name_changes_nothing_for_other_users(
     screen.ask(screen.grant())
     assert screen.said()["reason"] == "user_exists"
     assert not (screen.root / "etc" / "systemd" / "user").exists()
+
+
+# --- the support user can read what it signed in to see (#256) ------------------------
+
+
+def test_the_support_user_reads_the_journal_and_finds_the_tools(screen: Screen) -> None:
+    """On the Pi image the login worked and showed nothing: no journal (not
+    in adm), `vcgencmd` refused (not in video), `iw` not found (sbin)."""
+    screen.installed()
+    screen.ask(screen.grant())
+    assert screen.said()["state"] == "on"
+    commands = screen.commands().splitlines()
+    assert f"usermod -aG adm,systemd-journal,video {USER}" in commands
+    # Added to its groups (-a), before the server is started.
+    assert not any(line.startswith("usermod -G") for line in commands)
+    dropin = (screen.dropins / "10-homeframe-support.conf").read_text().splitlines()
+    path = "    SetEnv PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    assert dropin.index(path) == dropin.index(f"Match User {USER}") + 1
+    assert dropin.index(path) < dropin.index("Match all")
+    profile = screen.profile / "homeframe-support.sh"
+    assert profile.stat().st_mode & 0o777 == 0o644
+    assert f'= "{USER}" ]' in profile.read_text()
+
+
+def test_the_profile_changes_the_support_users_shell_and_nobody_elses(screen: Screen, tmp_path: Path) -> None:
+    screen.installed()
+    screen.ask(screen.grant())
+    profile = screen.profile / "homeframe-support.sh"
+    bin_dir = tmp_path / "idbin"
+    bin_dir.mkdir()
+
+    def shell(user: str, path: str, flags: str = "") -> subprocess.CompletedProcess:
+        (bin_dir / "id").write_text(f"#!/bin/sh\necho {user}\n")
+        (bin_dir / "id").chmod(0o755)
+        return subprocess.run(
+            ["sh", *([flags] if flags else []), "-c", f'. "{profile}"; echo "PATH=$PATH"'],
+            env={"PATH": f"{bin_dir}:{path}"}, capture_output=True, text=True, check=True)
+
+    plain = "/usr/local/bin:/usr/bin:/bin"
+    ours = shell(USER, plain)
+    assert ours.stdout.strip() == f"PATH={bin_dir}:{plain}:/usr/local/sbin:/usr/sbin:/sbin"
+    # A command, not a person: nothing is printed into its output.
+    assert ours.stdout.count("\n") == 1
+    # Already there (sshd's SetEnv): not twice.
+    assert shell(USER, "/usr/sbin:/usr/bin:/bin").stdout.strip() == f"PATH={bin_dir}:/usr/sbin:/usr/bin:/bin"
+    # Somebody else's shell reads past it.
+    assert shell("pf", plain).stdout.strip() == f"PATH={bin_dir}:{plain}"
+    # A person signing in is told where to look, and that sudo is there.
+    said = shell(USER, plain, "-i").stdout
+    assert "journalctl -b -u hadash-agent -u hadash-kiosk" in said and "sudo hadash-doctor" in said
+
+
+def test_only_groups_this_system_has_and_a_refusal_does_not_close_the_door(screen: Screen) -> None:
+    screen.installed()
+    (screen.groups / "video").unlink()
+    (screen.groups / "systemd-journal").unlink()
+    screen.usermod.write_text(
+        f'#!/bin/bash\necho "$(basename "$0") $*" >> {screen.log}\n'
+        'case "$1" in -aG) exit 6 ;; esac\n')
+    done = screen.ask(screen.grant())
+    assert f"usermod -aG adm {USER}" in screen.commands()
+    assert "the support user was not added to adm" in done.stdout
+    assert screen.said()["state"] == "on"
+
+
+def test_an_account_from_before_gets_the_groups_at_the_next_turn_on(screen: Screen) -> None:
+    screen.installed()
+    (screen.users / USER).write_text("")
+    screen.state.mkdir(parents=True, exist_ok=True)
+    (screen.state / "ssh-user").write_text("made by hadash-helper ssh\n")
+    screen.ask(screen.grant())
+    assert "useradd" not in screen.commands()
+    assert f"usermod -aG adm,systemd-journal,video {USER}" in screen.commands()
+    assert (screen.profile / "homeframe-support.sh").is_file()
+
+
+def test_somebody_elses_account_of_that_name_gets_no_groups(screen: Screen) -> None:
+    screen.installed()
+    (screen.users / USER).write_text("")
+    screen.ask(screen.grant())
+    assert screen.said()["reason"] == "user_exists"
+    assert "usermod" not in screen.commands() and not screen.profile.exists()

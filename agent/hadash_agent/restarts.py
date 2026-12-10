@@ -55,6 +55,9 @@ WIFI_RESETS = Path("/var/lib/hadash-wifi/resets")
 #: report is cheap, but not free on a Pi 3, and a crash seen five minutes late
 #: is still seen.
 NRESTARTS_EVERY_SECONDS = 300.0
+#: How long a restart the agent asked for is expected to show up in the
+#: kiosk unit's count: the count is read every five minutes.
+EXPECTED_WINDOW_SECONDS = 900.0
 
 
 def boot_id() -> str | None:
@@ -91,6 +94,10 @@ class RestartLedger:
         # (service.py, from the kiosk's topology). None: not counted here.
         self._unit_restarts = unit_restarts
         self._unit_checked_at = float("-inf")
+        # When the agent itself stopped the browser because it was asked to
+        # (new flags, a touch-guard restart, an admin's Restart): the unit's
+        # next restart is that, not the browser failing (`expect_restart`).
+        self._expected: list[tuple[float, str]] = []
         self.counts: dict[str, int] = {}
         self.last: dict[str, Any] | None = None
         # What the root counter and the kiosk unit said last time, so only
@@ -204,6 +211,25 @@ class RestartLedger:
         except OSError as exc:
             log.warning("agent_marker_remove_failed", path=str(marker), error=str(exc))
 
+    def expect_restart(self, why: str) -> None:
+        """The agent just stopped the browser on purpose, so systemd starting
+        it again is a restart that was asked for. The next count of the
+        kiosk unit says so in its reason ("after asked: ...", which the
+        server forgives, core/asked_restarts.py) and not as the browser
+        failing (#217)."""
+        self._expected.append((self._monotonic(), why))
+        del self._expected[:-10]
+
+    def _take_expected(self, count: int) -> list[str]:
+        """The reasons of up to `count` expected restarts still inside
+        `EXPECTED_WINDOW_SECONDS`; they are used up."""
+        now = self._monotonic()
+        self._expected = [
+            (at, why) for at, why in self._expected if 0 <= now - at <= EXPECTED_WINDOW_SECONDS
+        ]
+        taken, self._expected = self._expected[:count], self._expected[count:]
+        return [why for _, why in taken]
+
     def refresh(self) -> None:
         """Pick up the restarts counted outside this process: the Wi-Fi
         keeper's radio resets and systemd's restarts of a crashed browser."""
@@ -267,6 +293,13 @@ class RestartLedger:
             self._unit_seen = 0
         grown = restarts - self._unit_seen if restarts >= self._unit_seen else restarts
         self._unit_seen = restarts
+        if grown > 0:
+            # The ones the agent asked for first, so that when the browser
+            # also failed on its own the last reason kept is the failure.
+            asked = self._take_expected(grown)
+            if asked:
+                self.note("app", f"after asked: {asked[-1]}"[:REASON_MAX], count=len(asked))
+                grown -= len(asked)
         if grown > 0:
             how = None
             if self._unit_exit is not None:

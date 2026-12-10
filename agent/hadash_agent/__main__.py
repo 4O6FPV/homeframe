@@ -136,6 +136,8 @@ def _adopt_configured(config: AgentConfig, screen, notify, stop, adoption) -> di
             notify=notify,
             stop=stop,
             adoption=adoption,
+            # No network at all: the same Wi-Fi pages as a screen from an image.
+            wifi=setup.WifiDesk(state),
         )
     finally:
         page.shutdown()

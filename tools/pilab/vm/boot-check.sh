@@ -9,8 +9,9 @@
 #      browser (read over its debugging port); and the quiet boot (#249):
 #      the kernel line is still one line with each word once, config.txt has
 #      its line once, the first copies are kept, the splash theme is set, the
-#      kiosk is ordered after the splash, and `hadash-quiet-boot off` puts
-#      the line back. The lab boots Debian's kernel, which reads no
+#      kiosk is ordered after the splash, the console's login prompt is
+#      masked (#255) while another console still takes one, and
+#      `hadash-quiet-boot off` puts the line and the prompt back. The lab boots Debian's kernel, which reads no
 #      cmdline.txt: the two files are stand-ins written before the install,
 #      so what is checked is the installer's work and that a real boot with
 #      the drop-in still brings the kiosk up, not what the screen shows.
@@ -97,7 +98,12 @@ check "quiet boot: config.txt has its line once" is 'grep -c "^disable_splash=1\
 check "quiet boot: first copies kept" G 'test -s /var/backups/hadash-boot/cmdline.txt && test -s /var/backups/hadash-boot/config.txt'
 check "quiet boot: splash theme set, wordmark drawn" G 'grep -qx "Theme=homeframe" /etc/plymouth/plymouthd.conf && test -s /usr/share/plymouth/themes/homeframe/wordmark.png'
 check "quiet boot: the kiosk starts after the splash" G 'systemctl show -p After --value hadash-kiosk | tr " " "\n" | grep -x plymouth-quit.service'
-check "quiet boot: off puts the kernel line back, on sets it again" G 'f=/boot/firmware/cmdline.txt; /usr/local/sbin/hadash-quiet-boot off >/dev/null && [ "$(cat $f)" = "$(cat /var/backups/hadash-boot/cmdline.txt)" ] && ! grep -q disable_splash /boot/firmware/config.txt && /usr/local/sbin/hadash-quiet-boot on >/dev/null && grep -qw logo.nologo $f'
+# No login prompt between the splash and the kiosk (#255): after this real
+# restart the console's getty is masked and not running, the kiosk is up all
+# the same (checked above), and another console still takes a getty.
+check "quiet boot: no getty on the screen's own console" G 'g=/etc/systemd/system/getty@tty1.service; [ "$(readlink $g)" = /dev/null ] && ! systemctl is-active --quiet getty@tty1.service'
+check "quiet boot: another console still gets a login prompt" G 'systemctl start getty@tty2.service && sleep 2 && systemctl is-active --quiet getty@tty2.service; rc=$?; systemctl stop getty@tty2.service; exit $rc'
+check "quiet boot: off puts the kernel line and the login prompt back, on sets them again" G 'f=/boot/firmware/cmdline.txt; g=/etc/systemd/system/getty@tty1.service; /usr/local/sbin/hadash-quiet-boot off >/dev/null && [ "$(cat $f)" = "$(cat /var/backups/hadash-boot/cmdline.txt)" ] && ! grep -q disable_splash /boot/firmware/config.txt && [ ! -L $g ] && /usr/local/sbin/hadash-quiet-boot on >/dev/null && grep -qw logo.nologo $f && [ "$(readlink $g)" = /dev/null ]'
 echo "-- kiosk journal (errors)"; G 'journalctl -b -u hadash-kiosk -p warning --no-pager | tail -n 8' | sed 's/^/      /'
 echo "-- doctor"; G 'command -v hadash-doctor >/dev/null && hadash-doctor 2>&1 | tail -n 25' | sed 's/^/      /'
 echo "== $([ "$fails" -eq 0 ] && echo PASS || echo "FAIL ($fails)")"

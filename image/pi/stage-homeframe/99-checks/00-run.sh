@@ -92,6 +92,23 @@ grep -q 'Mechanism=zram' "$R/etc/rpi/swap.conf.d/95-homeframe-image.conf" || bad
 [ -s "$R/usr/share/plymouth/themes/homeframe/wordmark.png" ] || bad "splash wordmark missing"
 grep -qw splash "$R/boot/firmware/cmdline.txt" || bad "splash not on the kernel line"
 [ "$(wc -l < "$R/boot/firmware/cmdline.txt")" -le 1 ] || bad "cmdline.txt is more than one line"
+# No login prompt on the screen between the splash and the kiosk (#255); the
+# other consoles keep theirs (logind starts one when a console is switched to).
+[ "$(readlink "$R/etc/systemd/system/getty@tty1.service" 2>/dev/null)" = /dev/null ] || bad "getty@tty1 is not masked (a login prompt would flash after the splash)"
+[ ! -e "$R/etc/systemd/system/getty@.service" ] && [ ! -L "$R/etc/systemd/system/getty@.service" ] || bad "getty@.service is overridden (no console could be logged in on)"
+[ ! -e "$R/etc/systemd/system/autovt@.service" ] && [ ! -L "$R/etc/systemd/system/autovt@.service" ] || bad "autovt@.service is overridden (Ctrl+Alt+F2 would give no console)"
+
+# The first start is not made longer than it has to be (#257): no trim of the
+# whole card in the middle of it, and systemd's "after an update" jobs find
+# the work done (a stamp not older than /usr).
+grep -qx 'ConditionFirstBoot=no' "$R/etc/systemd/system/fstrim.service.d/10-homeframe-first-boot.conf" 2>/dev/null \
+	|| bad "fstrim would run at the first start"
+{ [ -L "$R/etc/systemd/system/timers.target.wants/fstrim.timer" ] || [ -e "$R/etc/systemd/system/timers.target.wants/fstrim.timer" ]; } || bad "fstrim.timer is not enabled (the card would never be trimmed)"
+for dir in etc var; do
+	{ [ -f "$R/$dir/.updated" ] && grep -q '^TIMESTAMP_NSEC=[0-9]' "$R/$dir/.updated" \
+		&& [ "$(stat -c %Y "$R/$dir/.updated")" -ge "$(stat -c %Y "$R/usr")" ]; } \
+		|| bad "/$dir/.updated is missing or older than /usr (ldconfig and friends would run at the first start)"
+done
 
 [ "$fail" -eq 0 ]
 

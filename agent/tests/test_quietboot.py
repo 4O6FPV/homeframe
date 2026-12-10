@@ -27,6 +27,7 @@ LITE = "console=serial0,115200 console=tty1 root=PARTUUID=bc619c0b-02 rootfstype
 DESKTOP_LINE = LITE + " quiet splash plymouth.ignore-serial-consoles cfg80211.ieee80211_regdom=US"
 CONFIG = "# For more options see http://rptl.io/configtxt\ndtparam=audio=on\ndtoverlay=vc4-kms-v3d\n\n[cm5]\ndtoverlay=dwc2,dr_mode=host\n\n[all]\n"
 STATE = "var/backups/hadash-boot"
+GETTY = "etc/systemd/system/getty@tty1.service"
 DROPIN = "etc/systemd/system/hadash-kiosk.service.d/05-homeframe-splash.conf"
 THEME = "usr/share/plymouth/themes/homeframe"
 
@@ -100,6 +101,12 @@ def test_a_fresh_pi_gets_the_words_the_line_the_theme_and_the_drop_in(tmp_path: 
     assert (tmp_path / DROPIN).read_bytes() == (AGENT_DIR / "splash" / "05-homeframe-splash.conf").read_bytes()
     assert (tmp_path / "etc/hadash-agent/quiet-boot").read_text().strip() == "on"
     assert "from the next restart" in out.stdout
+    # No login prompt between the splash and the kiosk (#255): the screen's
+    # own console is masked, and no other console is touched.
+    assert os.readlink(tmp_path / GETTY) == "/dev/null"
+    assert (tmp_path / STATE / "added-getty-mask").is_file()
+    assert sorted(p.name for p in (tmp_path / "etc/systemd/system").iterdir()) == [
+        "getty@tty1.service", "hadash-kiosk.service.d"]
 
 
 def test_a_second_run_adds_nothing_and_keeps_the_first_copies(tmp_path: Path) -> None:
@@ -126,6 +133,7 @@ def test_told_no_nothing_is_touched_and_it_is_remembered(tmp_path: Path) -> None
     assert (boot / "cmdline.txt").read_text() == LITE + "\n"
     assert (boot / "config.txt").read_text() == CONFIG
     assert not (tmp_path / DROPIN).exists() and not (tmp_path / STATE).exists()
+    assert not (tmp_path / GETTY).is_symlink()
     assert _commands(tmp_path) == []
     # The next install, with no flag, and an update's re-run: still no.
     choice = _run(tmp_path, 'hadash_quietboot_choice ""')
@@ -381,14 +389,62 @@ def test_the_early_splash_is_rebuilt_only_where_the_initramfs_carries_one(tmp_pa
     assert _commands(early)[-2:] == ["/usr/sbin/plymouth-set-default-theme pix", "update-initramfs -u"]
 
 
+def test_the_login_prompt_comes_back_with_off_and_goes_again_with_on(tmp_path: Path) -> None:
+    """#255: `hadash-quiet-boot off` undoes the mask it made, a second "on"
+    makes it again, and neither loses track of whose mask it is."""
+    _pi(tmp_path)
+    getty = tmp_path / GETTY
+    for _ in range(2):
+        _setup(tmp_path)
+        assert os.readlink(getty) == "/dev/null"
+        _setup(tmp_path)  # an install run again: still one mask, still ours
+        assert os.readlink(getty) == "/dev/null" and (tmp_path / STATE / "added-getty-mask").is_file()
+        _setup(tmp_path, "off")
+        assert not getty.is_symlink() and not getty.exists()
+        assert not (tmp_path / STATE / "added-getty-mask").exists()
+
+
+@pytest.mark.parametrize("theirs", ["mask", "unit"])
+def test_a_console_the_owner_set_up_is_never_changed(tmp_path: Path, theirs: str) -> None:
+    """A mask or a unit of the owner's at that name was there first: it is
+    not noted as ours, and "off" leaves it exactly as it was."""
+    _pi(tmp_path)
+    getty = tmp_path / GETTY
+    getty.parent.mkdir(parents=True)
+    if theirs == "mask":
+        getty.symlink_to("/dev/null")
+    else:
+        getty.write_text("[Service]\nExecStart=/sbin/agetty --autologin pf tty1\n")
+    assert _result(_setup(tmp_path)) == "applied"
+    assert not (tmp_path / STATE / "added-getty-mask").exists()
+    _setup(tmp_path, "off")
+    if theirs == "mask":
+        assert os.readlink(getty) == "/dev/null"
+    else:
+        assert "autologin" in getty.read_text()
+
+
+def test_the_prompt_coming_back_never_removes_a_unit_file(tmp_path: Path) -> None:
+    _pi(tmp_path)
+    _setup(tmp_path)
+    getty = tmp_path / GETTY
+    getty.unlink()
+    getty.write_text("[Service]\nExecStart=/sbin/agetty tty1\n")  # the owner's, since
+    _setup(tmp_path, "off")
+    assert "agetty" in getty.read_text()
+
+
 def test_the_command_on_the_pi(tmp_path: Path) -> None:
     boot = _pi(tmp_path)
     on = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" on')
     assert on.returncode == 0 and "sudo reboot" in on.stdout
     status = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" status')
     assert "choice: on" in status.stdout and "vt.global_cursor_default=0" in status.stdout
+    assert "login prompt on the screen: off (other consoles: Ctrl+Alt+F2)" in status.stdout
     off = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" off')
     assert off.returncode == 0 and (boot / "cmdline.txt").read_text() == LITE + "\n"
+    status = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" status')
+    assert "login prompt on the screen: on" in status.stdout
     assert _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" sideways').returncode == 2
     # "on" that cannot be done says so with its exit status.
     (tmp_path / "usr/sbin/plymouth-set-default-theme").unlink()
@@ -409,6 +465,8 @@ def test_restore_desktop_puts_the_boot_text_back(tmp_path: Path) -> None:
     assert out.returncode == 0, out.stderr
     assert (boot / "cmdline.txt").read_text() == LITE + "\n" and (boot / "config.txt").read_text() == CONFIG
     assert not (tmp_path / DROPIN).exists()
+    # The console's login prompt too: a desktop that starts from it needs it.
+    assert not (tmp_path / GETTY).is_symlink()
     assert "enable lightdm.service" in (tmp_path / "systemctl.log").read_text()
 
 
@@ -436,10 +494,15 @@ def test_install_sets_it_for_its_own_kiosk_on_a_running_pi_only() -> None:
 
 def test_the_helper_never_touches_the_boot() -> None:
     """Over-the-air updates keep the choice by not looking: the root helper
-    has no part in the splash or the boot files."""
+    has no part in the splash or the boot files. Its one part in a quiet
+    boot is the console's login prompt (#255), on a screen that already
+    starts with the splash, and the lib that undoes it, where it is
+    installed already (agent/tests/test_root_helper.py)."""
     helper = (AGENT_DIR / "systemd" / "hadash-helper").read_text()
-    for needle in ("quietboot", "quiet-boot", "cmdline.txt", "plymouth"):
+    for needle in ("cmdline.txt", "config.txt", "plymouth", "disable_splash", "update-initramfs",
+                   "hadash_quietboot_", "/etc/hadash-agent/quiet-boot"):
         assert needle not in helper, needle
+    assert '_ONLY_WHERE_INSTALLED = ("quietboot.sh",)' in helper
 
 
 def test_the_image_and_the_installer_share_one_copy() -> None:
@@ -448,10 +511,14 @@ def test_the_image_and_the_installer_share_one_copy() -> None:
     assert not (stage / "files").exists()
     assert '. "${AGENT}/lib/quietboot.sh"' in script
     for call in ("hadash_quietboot_install_theme", "hadash_quietboot_render_wordmark",
-                 "hadash_quietboot_cmdline_add", "hadash_quietboot_config_add"):
+                 "hadash_quietboot_cmdline_add", "hadash_quietboot_config_add",
+                 "hadash_quietboot_console_off"):
         assert call in script, call
     for needle in ("logo.nologo", "disable_splash=1", "apt-get"):
         assert needle not in script, needle
     lib = LIB.read_text()
     assert f'HADASH_QUIETBOOT_WORDS="{" ".join(WORDS)}"' in lib
     assert "After=plymouth-quit.service plymouth-quit-wait.service" in (AGENT_DIR / "splash" / "05-homeframe-splash.conf").read_text()
+    # ...and the image is held to the mask.
+    checks = (REPO / "image" / "pi" / "stage-homeframe" / "99-checks" / "00-run.sh").read_text()
+    assert 'readlink "$R/etc/systemd/system/getty@tty1.service"' in checks

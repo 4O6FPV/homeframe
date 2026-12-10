@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # A quiet boot with the Homeframe splash on a Raspberry Pi (#249): no kernel
-# text, no firmware rainbow, the wordmark until the kiosk has the display.
+# text, no firmware rainbow, the wordmark until the kiosk has the display, and
+# no login prompt on the screen between the two (#255).
 #
 # One source for two users. The Pi image's splash stage
 # (image/pi/stage-homeframe/02-splash) calls the pieces against the root it
@@ -21,7 +22,9 @@
 #     place, and their first copies are kept once in /var/backups/hadash-boot;
 #   - no Plymouth, or no wordmark: nothing on the boot partition is touched;
 #   - undoing takes away only what was added here, word by word, so anything
-#     changed on the line since stays.
+#     changed on the line since stays;
+#   - the login prompt goes from the screen's own console (tty1) only: the
+#     other consoles (Ctrl+Alt+F2) and SSH are as they were.
 
 # The kernel line: splash on, boot text and the console cursor off.
 HADASH_QUIETBOOT_WORDS="quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0"
@@ -235,6 +238,45 @@ _hadash_quietboot_set_theme() { # name, or "" for the system's own default
   fi
 }
 
+# --- the console ---------------------------------------------------------------
+
+# The screen's own console (tty1) asks nobody to log in (#255). When the
+# splash quits, the kiosk's compositor has not drawn yet; the console shows
+# for a moment, and with a getty on it that moment is a login prompt. Masked,
+# not disabled: systemd's presets (a first boot) and a package's postinst
+# enable units again, and neither touches a mask. Without a getty the console
+# is black: the kernel line above took its text and its cursor.
+#
+# A way in stays: logind starts a getty on any other console the moment it is
+# switched to (Ctrl+Alt+F2, with the kiosk running or not), and SSH is not
+# touched. A broken kiosk shows a black screen, not a prompt.
+#
+# 0 when the mask was made here; 1 when something is already at that name (a
+# mask or a unit of the owner's): it is theirs, and is left.
+_hadash_quietboot_getty() { echo "$(_hadash_quietboot_root)/etc/systemd/system/getty@tty1.service"; }
+
+hadash_quietboot_console_off() {
+  local unit
+  unit="$(_hadash_quietboot_getty)"
+  if [[ -e "$unit" || -L "$unit" ]]; then return 1; fi
+  install -d -m 0755 "${unit%/*}" && ln -s /dev/null "$unit"
+}
+
+# ...and the prompt back: only a mask is taken away, never a unit file.
+hadash_quietboot_console_on() {
+  local unit
+  unit="$(_hadash_quietboot_getty)"
+  [[ -L "$unit" && "$(readlink "$unit")" == /dev/null ]] || return 0
+  rm -f "$unit"
+}
+
+# masked, or shown.
+hadash_quietboot_console_state() {
+  local unit
+  unit="$(_hadash_quietboot_getty)"
+  if [[ -L "$unit" && "$(readlink "$unit")" == /dev/null ]]; then echo masked; else echo shown; fi
+}
+
 # --- the choice ----------------------------------------------------------------
 
 # on or off: what this run was told (--quiet-boot / --no-quiet-boot), else
@@ -353,6 +395,10 @@ hadash_quietboot_setup() { # source-dir choice
   fi
   install -d -m 0755 "$dropins"
   install -m 0644 "$src/splash/$HADASH_QUIETBOOT_DROPIN" "$dropins/$HADASH_QUIETBOOT_DROPIN"
+  # ...and in between, the console asks nobody to log in.
+  if hadash_quietboot_console_off; then
+    : > "$state/added-getty-mask"
+  fi
   _hadash_quietboot_run systemctl daemon-reload >/dev/null 2>&1 || true
 
   _hadash_quietboot_remember on
@@ -363,7 +409,8 @@ hadash_quietboot_setup() { # source-dir choice
 }
 
 # Put back what hadash_quietboot_setup changed, and only that: the words it
-# added, its config.txt lines, its drop-in, its theme. The first copies stay
+# added, its config.txt lines, its drop-in, its mask of the console's login
+# prompt, its theme. The first copies stay
 # where they are. Nothing to undo is not an error. The choice is not touched.
 hadash_quietboot_restore() {
   local root state boot words=() word previous did=0
@@ -392,6 +439,12 @@ hadash_quietboot_restore() {
   fi
   if [[ -f "$state/added-dropin" ]]; then
     rm -f "$root/etc/systemd/system/hadash-kiosk.service.d/$HADASH_QUIETBOOT_DROPIN" "$state/added-dropin"
+    _hadash_quietboot_run systemctl daemon-reload >/dev/null 2>&1 || true
+    did=1
+  fi
+  if [[ -f "$state/added-getty-mask" ]]; then
+    hadash_quietboot_console_on
+    rm -f "$state/added-getty-mask"
     _hadash_quietboot_run systemctl daemon-reload >/dev/null 2>&1 || true
     did=1
   fi
@@ -431,7 +484,11 @@ hadash_quietboot_command() { # lib-dir on|off|status
       if boot="$(hadash_quietboot_boot_dir)"; then
         echo "kernel line: $(_hadash_quietboot_line "$boot/cmdline.txt")"
       fi
-      echo "splash theme: $(hadash_quietboot_current_theme)" ;;
+      echo "splash theme: $(hadash_quietboot_current_theme)"
+      case "$(hadash_quietboot_console_state)" in
+        masked) echo "login prompt on the screen: off (other consoles: Ctrl+Alt+F2)" ;;
+        *) echo "login prompt on the screen: on" ;;
+      esac ;;
     *)
       echo "usage: hadash-quiet-boot on|off|status" >&2
       return 2 ;;

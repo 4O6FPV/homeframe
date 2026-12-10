@@ -5,7 +5,9 @@ first start the agent:
 
 1. **gets online.** With no network and a Wi-Fi radio, the screen lists the
    networks it sees and asks for the password with its own on-screen keyboard;
-   root writes the connection (hadash-helper `wifi`).
+   root writes the connection (hadash-helper `wifi`). Where the radio has no
+   Wi-Fi country and no network in range announces one, the page offers the
+   list of countries (#254).
 2. **finds the server.** It browses `_homeframe._tcp` (the server announces
    itself, backend announce.py; on another network an adopted screen or Home
    Assistant announces it for it, relay.py) and asks DNS for the names a
@@ -33,7 +35,9 @@ server's address) shows its code on the same page (`adopt_configured`, #252):
 no search, no setup key, and when that server does not answer the page says
 so in words and keeps trying, where the server's own code page was a blank
 one for as long as it could not load. On a screen from an image the same
-words go up when the server it found stops answering.
+words go up when the server it found stops answering. With no network at all
+it gets online the same way as a screen from an image: the same Wi-Fi pages,
+the same desk (`WifiDesk`), the same request to root (#254).
 
 The page is the agent's own, served on 127.0.0.1 on a port of its own, and
 every request but the bare page needs a per-start token (in the page's URL
@@ -59,6 +63,7 @@ import socket
 import subprocess  # nosec B404 - fixed argv
 import threading
 import time
+import unicodedata
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -87,6 +92,23 @@ SERVER_HINT = Path("/etc/hadash-agent/server-hint.json")
 PIN_REQUEST = Path("/run/hadash/pin-request")
 WIFI_REQUEST = Path("/run/hadash/wifi-request")
 WIFI_RESULT = Path("/var/lib/hadash-update/wifi-result.json")
+#: What root says about the Wi-Fi country (hadash-helper `wifi_country`).
+WIFI_COUNTRY = Path("/var/lib/hadash-update/wifi-country.json")
+#: The countries there are and their names (tzdata), the ones the radio has
+#: rules for (wireless-regdb), and what says where this screen may be.
+ISO3166 = Path("/usr/share/zoneinfo/iso3166.tab")
+REGDB = Path("/lib/firmware/regulatory.db")
+ZONE_TAB = Path("/usr/share/zoneinfo/zone.tab")
+LOCALTIME = Path("/etc/localtime")
+LOCALE_FILE = Path("/etc/default/locale")
+#: How often root is asked what the Wi-Fi country is, while none is set.
+COUNTRY_ASK_EVERY_S = 30
+#: How many looks in a row must find no Wi-Fi before the page says "plug in a
+#: network cable" (one look that timed out is not a screen without Wi-Fi).
+NO_WIFI_LOOKS = 3
+#: How long the list stays empty, radio on, before the page says no networks
+#: were found (NetworkManager's first scan takes a few seconds).
+NO_NETWORKS_AFTER_S = 20
 BROWSE_EVERY_S = 10
 #: How long one server found on its own is taken without asking.
 SEARCH_ALONE_S = 60
@@ -459,6 +481,145 @@ def wifi_result(path: Path = WIFI_RESULT) -> dict[str, Any] | None:
     return data if isinstance(data, dict) else None
 
 
+# The Wi-Fi country (#254). The radio of a card written without Imager's
+# settings has none, and keeps to the channels allowed everywhere. Root sets
+# it from what the networks announce when one is joined; where none in range
+# announces a country (or the person's network is on a channel the radio
+# keeps off until it has one), the page offers the list and root sets the one
+# picked, the same way (hadash-helper `_keep_country`). The agent may not ask
+# the kernel itself (no netlink in its unit): root answers in a file.
+
+#: Names a person looks for, where tzdata's differ.
+_COUNTRY_NAMES = {"GB": "United Kingdom"}
+#: An installer's own defaults say nothing about where the screen is.
+_DEFAULT_LOCALES = ("en_GB", "en_US", "C", "POSIX")
+_DEFAULT_ZONE = ("Europe/London", "en_GB")
+
+
+def valid_country(code: object) -> bool:
+    return isinstance(code, str) and re.fullmatch(r"[A-Z]{2}", code) is not None
+
+
+def country_names(path: Path | None = None) -> dict[str, str]:
+    """{code: name} from tzdata's list of countries; {} when it cannot be read."""
+    names: dict[str, str] = {}
+    try:
+        lines = (path or ISO3166).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return names
+    for line in lines:
+        code, _, name = line.partition("\t")
+        name = " ".join(name.split())
+        if valid_country(code) and name and all(ch.isprintable() for ch in name):
+            names[code] = _COUNTRY_NAMES.get(code, name[:40])
+    return names
+
+
+def regdb_countries(path: Path | None = None) -> set[str] | None:
+    """The countries the radio has rules for (wireless-regdb's regulatory.db:
+    a header of two 32-bit words, then one record a country, its code and a
+    pointer, until a pointer of zero). None when the file is not that."""
+    try:
+        with (path or REGDB).open("rb") as handle:
+            data = handle.read(64 * 1024)
+    except OSError:
+        return None
+    if len(data) < 12 or data[:4] != b"RGDB":
+        return None
+    found: set[str] = set()
+    for at in range(8, len(data) - 3, 4):
+        if data[at + 2 : at + 4] == b"\x00\x00":
+            break
+        code = data[at : at + 2].decode("ascii", "replace")
+        if valid_country(code):
+            found.add(code)
+    return found or None
+
+
+def _letter(name: str) -> str:
+    """The letter a name is filed under: its first, without its accent."""
+    for ch in unicodedata.normalize("NFKD", name).upper():
+        if "A" <= ch <= "Z":
+            return ch
+    return "#"
+
+
+def zone_country(localtime: Path | None = None, zone_tab: Path | None = None) -> tuple[str, str]:
+    """(time zone, the country that zone is in), each "" when unknown."""
+    try:
+        target = os.readlink(localtime or LOCALTIME)
+    except OSError:
+        return "", ""
+    zone = target.split("zoneinfo/", 1)[-1] if "zoneinfo/" in target else ""
+    if not zone:
+        return "", ""
+    try:
+        lines = (zone_tab or ZONE_TAB).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return zone, ""
+    for line in lines:
+        fields = line.split("\t")
+        if len(fields) >= 3 and fields[2] == zone and valid_country(fields[0]):
+            return zone, fields[0]
+    return zone, ""
+
+
+def locale_country(path: Path | None = None) -> tuple[str, str]:
+    """(locale, its country) from the system's language setting, as
+    ("de_DE", "DE"); each "" when unknown."""
+    try:
+        lines = (path or LOCALE_FILE).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return "", ""
+    for line in lines:
+        found = re.fullmatch(r'\s*LANG="?([A-Za-z]{2,3}(?:_([A-Z]{2}))?)(?:[.@"].*)?', line)
+        if found:
+            return found.group(1), found.group(2) or ""
+    return "", ""
+
+
+def suggested_countries(zone: tuple[str, str], locale: tuple[str, str]) -> list[str]:
+    """The countries this screen is probably in, likeliest first: where its
+    time zone is, then its language's. A setting still at an installer's
+    default (Raspberry Pi OS starts as Europe/London and en_GB whoever writes
+    the card) is no hint."""
+    out: list[str] = []
+    if zone[1] and (zone[0], locale[0]) != _DEFAULT_ZONE:
+        out.append(zone[1])
+    if locale[1] and locale[0] not in _DEFAULT_LOCALES and locale[1] not in out:
+        out.append(locale[1])
+    return out
+
+
+def country_choices() -> dict[str, Any]:
+    """What the page's list of countries is drawn from: [code, name, letter]
+    by name, only those the radio has rules for (all of tzdata's when that
+    cannot be read), and the suggested ones first."""
+    names = country_names()
+    ruled = regdb_countries()
+    listed = sorted(
+        ([code, name, _letter(name)] for code, name in names.items() if ruled is None or code in ruled),
+        key=lambda c: unicodedata.normalize("NFKD", c[1]).casefold(),
+    )
+    offered = {c[0] for c in listed}
+    suggested = [c for c in suggested_countries(zone_country(), locale_country()) if c in offered]
+    return {"countries": listed, "suggested": suggested}
+
+
+def request_country(country: str = "", path: Path = WIFI_REQUEST) -> str:
+    """Ask root what the Wi-Fi country is, and with `country` to set it
+    (hadash-helper `wifi_country`). The request's id, or "" when it could not
+    be written: root's answer carries it."""
+    if country and not valid_country(country):
+        return ""
+    ask_id = secrets.token_hex(16)
+    return ask_id if _write_private(path, {"country": country, "id": ask_id}) else ""
+
+
+def wifi_country(path: Path = WIFI_COUNTRY) -> dict[str, Any] | None:
+    return wifi_result(path)
+
+
 # --- the page -------------------------------------------------------------------
 
 
@@ -473,6 +634,7 @@ class SetupState:
         self._choice: str | None = None
         self._forget = False
         self._wifi: tuple[str, str] | None = None
+        self._country: str | None = None
         self.token = secrets.token_urlsafe(16)
         self.port = 0
 
@@ -519,6 +681,15 @@ class SetupState:
             wifi, self._wifi = self._wifi, None
             return wifi
 
+    def ask_country(self, country: str) -> None:
+        with self._lock:
+            self._country = country
+
+    def take_country(self) -> str | None:
+        with self._lock:
+            country, self._country = self._country, None
+            return country
+
 
 _PAGE = (Path(__file__).with_name("setup.html")).read_text
 _BODY_LIMIT = 2048
@@ -557,7 +728,9 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, _PAGE().encode(), "text/html; charset=utf-8")
         elif self.path == "/state" and self._allowed():
             self._send(200, json.dumps(self.state.snapshot()).encode(), "application/json")
-        elif self.path == "/state":
+        elif self.path == "/countries" and self._allowed():
+            self._send(200, json.dumps(country_choices()).encode(), "application/json")
+        elif self.path in ("/state", "/countries"):
             self._send(403, b"", "text/plain")
         else:
             self._send(404, b"", "text/plain")
@@ -588,6 +761,11 @@ class _Handler(BaseHTTPRequestHandler):
             ssid, psk = body.get("ssid"), body.get("psk", "")
             if valid_ssid(ssid) and valid_psk(psk):
                 self.state.ask_wifi(ssid, psk)
+                ok = True
+        elif body is not None and self.path == "/country":
+            country = body.get("country")
+            if valid_country(country) and country in country_names():
+                self.state.ask_country(country)
                 ok = True
         else:
             self._send(404, b"", "text/plain")
@@ -623,6 +801,9 @@ class WifiDesk:
         radio_on: Callable[[], bool] = request_radio,
         joining: Callable[[], str] = wifi_joining,
         clock: Callable[[], float] = time.monotonic,
+        country: Callable[[], dict[str, Any] | None] = wifi_country,
+        ask_country: Callable[[str], str] = request_country,
+        names: Callable[[], dict[str, str]] = country_names,
     ) -> None:
         self._state = state
         self._networks = networks
@@ -633,19 +814,79 @@ class WifiDesk:
         self._radio_on = radio_on
         self._joining = joining
         self._clock = clock
+        self._country = country
+        self._ask_country = ask_country
+        self._names = names
         self._asked: str | None = None
         self._radio_asked: float | None = None
+        self._empty_since: float | None = None
+        self._no_wifi = 0
+        #: The Wi-Fi country: the requests root has not answered yet (only an
+        #: answer to one of this start's counts: the file outlives a restart),
+        #: the country being set and its request, and when root was last asked.
+        self._country_ids: set[str] = set()
+        self._country_wanted: tuple[str, str] | None = None
+        self._country_asked: float | None = None
+        self._country_settled = False
+
+    def _country_tick(self, busy: bool) -> None:
+        """Ask root what the Wi-Fi country is (now, and again while none is
+        set: the networks in range change), and tell the page: the country,
+        whether to offer the list (`wifi_country_ask`: none set, none
+        announced) and whether the one set may be changed here
+        (`wifi_country_ours`). `busy`: root has another request this second."""
+        told = self._country() or {}
+        if told.get("id") in self._country_ids:
+            self._country_ids.clear()
+            code = told.get("country") if valid_country(told.get("country")) else ""
+            known = told.get("known") is True
+            ours = known and told.get("ours") is True
+            name = self._names().get(code, code) if code else ""
+            self._state.update(
+                wifi_country=code, wifi_country_name=name, wifi_country_ours=bool(code) and ours,
+                wifi_country_ask=known and not code and not told.get("heard"),
+            )
+            # Set by Imager or raspi-config: nothing more to ask about.
+            self._country_settled = known and bool(code) and not ours
+            if self._country_wanted and told.get("id") == self._country_wanted[1]:
+                if code == self._country_wanted[0]:
+                    self._state.update(wifi_status=f"Wi-Fi country set to {name}.", wifi_error="")
+                else:
+                    self._state.update(wifi_status="", wifi_error="The Wi-Fi country could not be set.")
+                self._country_wanted = None
+        now = self._clock()
+        due = self._country_asked is None or now - self._country_asked >= COUNTRY_ASK_EVERY_S
+        if busy or self._country_settled or self._country_wanted or not due:
+            return
+        self._country_asked = now
+        ask_id = self._ask_country("")
+        if ask_id:
+            self._country_ids.add(ask_id)
 
     def tick(self) -> None:
         wanted = self._state.take_wifi()
+        busy = bool(wanted)
         if wanted:
             ssid, psk = wanted
             if self._ask(ssid, psk):
                 self._asked = ssid
-                self._state.update(wifi_status=f"Connecting to {ssid}…", wifi_error="")
+                self._state.update(
+                    wifi_status=f"Connecting to {ssid}… This can take up to a minute.", wifi_error=""
+                )
                 log.info("setup_wifi_asked")
             else:
                 self._state.update(wifi_error="That network name or password is not one Wi-Fi accepts.")
+        picked = None if wanted else self._state.take_country()
+        if picked:
+            busy = True
+            ask_id = self._ask_country(picked)
+            if ask_id:
+                self._country_ids.add(ask_id)
+                self._country_wanted = (picked, ask_id)
+                self._state.update(wifi_status="Setting the Wi-Fi country…", wifi_error="")
+                log.info("setup_wifi_country_asked", country=picked)
+            else:
+                self._state.update(wifi_error="The Wi-Fi country could not be set.")
         if self._asked:
             done = self._result() or {}
             if done.get("ssid") == self._asked and "ok" in done:
@@ -654,11 +895,15 @@ class WifiDesk:
                 else:
                     self._state.update(
                         wifi_status="",
-                        wifi_error=f"Could not join {self._asked}. Check the password and try again.",
+                        wifi_error=(
+                            f"Could not connect to {self._asked}. Check the password, "
+                            "or move this screen closer to your router."
+                        ),
                     )
                 self._asked = None
         if self._online():
-            self._state.update(offline=False)
+            self._no_wifi = 0
+            self._state.update(offline=False, no_wifi=False)
             return
         found = self._networks()
         off = False
@@ -667,13 +912,29 @@ class WifiDesk:
             # settings): root turns it on. Asked again if it has not taken.
             off = True
             now = self._clock()
-            if self._radio_asked is None or now - self._radio_asked >= RADIO_ASK_EVERY_S:
+            if not busy and (self._radio_asked is None or now - self._radio_asked >= RADIO_ASK_EVERY_S):
                 self._radio_asked = now
+                busy = True
                 if self._radio_on():
                     log.info("setup_wifi_radio_asked")
+        if found is None:
+            self._no_wifi += 1
+        else:
+            self._no_wifi = 0
+            if not off:
+                self._country_tick(busy)
+        if found or off or found is None:
+            self._empty_since = None
+        elif self._empty_since is None:
+            self._empty_since = self._clock()
         self._state.update(
             offline=found is not None, networks=found or [], wifi_off=off,
             wifi_joining=self._joining() if found is not None else "",
+            # The radio is on and has heard nothing for a while.
+            wifi_none=self._empty_since is not None
+            and self._clock() - self._empty_since >= NO_NETWORKS_AFTER_S,
+            # No network and no Wi-Fi to set: a cable is the only way on.
+            no_wifi=self._no_wifi >= NO_WIFI_LOOKS,
         )
 
 
@@ -848,12 +1109,28 @@ def adopt_configured(
     notify: Callable[[str], None],
     stop: Callable[[], bool],
     adoption: Callable[..., Any],
+    wifi: WifiDesk | None = None,
 ) -> dict[str, Any] | None:
     """A screen installed for `server`: the agent's page goes up at once
     ("Connecting to Homeframe at ..."), then the code when the server gives
-    one, and plain words whenever it does not answer."""
+    one, and plain words whenever it does not answer. With `wifi`, a screen
+    with no network at all lists the Wi-Fi networks it sees on the same page,
+    as a screen from an image does (#254): the desk is looked at once a
+    second, beside the adoption."""
     address = _address(server)
     state.update(stage="connecting", server=address, fixed=True)
+    done = threading.Event()
+
+    def desk(wifi: WifiDesk) -> None:
+        while not (done.is_set() or stop()):
+            try:
+                wifi.tick()
+            except Exception as exc:  # noqa: BLE001 - the desk's trouble is not the adoption's
+                log.debug("setup_wifi_desk_failed", error=str(exc)[:120])
+            done.wait(1)
+
+    if wifi is not None:
+        threading.Thread(target=desk, args=(wifi,), name="setup-wifi", daemon=True).start()
 
     def code_page(started: dict[str, Any]) -> str:
         state.update(
@@ -866,14 +1143,17 @@ def adopt_configured(
         )
         return page_url(state)
 
-    return adoption(
-        server,
-        show=show,
-        notify=notify,
-        code_page=code_page,
-        waiting_page=lambda: page_url(state),
-        server_state=page_teller(state, server),
-    ).run(stop=stop)
+    try:
+        return adoption(
+            server,
+            show=show,
+            notify=notify,
+            code_page=code_page,
+            waiting_page=lambda: page_url(state),
+            server_state=page_teller(state, server),
+        ).run(stop=stop)
+    finally:
+        done.set()
 
 
 def adopt_from_image(

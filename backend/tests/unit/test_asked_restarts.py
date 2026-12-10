@@ -134,3 +134,9 @@ def test_a_tv_updated_four_times_did_not_restart_itself() -> None:
     events = [{"at": at, "kind": "asked_restart"}] * 4
     counted = dh._tv_restarts(events, NOW, state)
     assert counted == {"week": 0, "total": 2, "last": None}
+
+
+def test_a_pi_agents_own_reason_for_a_browser_it_stopped_on_request_is_forgiven() -> None:
+    assert asked.said_asked("after asked: the browser was restarted on request")
+    found = judge(last_kind="app", last_reason="after asked: the browser was restarted on request")
+    assert found.own == {} and found.asked == {"app": 1}

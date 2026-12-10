@@ -46,7 +46,7 @@ For looking around yourself. It is off unless you turn it on, and it turns itsel
 2. Choose how long it stays on: 1 hour unless you pick more, 24 hours at most. **Until I turn it off** is offered only with a key.
 3. Press **Turn on remote access**.
 
-The section then shows the command to use, `ssh homeframe-support@` and the screen's address, and the time left. `homeframe-support` is a user made for this; it can use `sudo`. **Turn off** ends it at once, closes any session still open and removes the key or password.
+The section then shows the command to use, `ssh homeframe-support@` and the screen's address, and the time left. `homeframe-support` is a user made for this. It can read the screen's logs (`journalctl -b -u hadash-agent -u hadash-kiosk`) and run the usual tools (`iw dev`, `vcgencmd get_throttled` on a Raspberry Pi) as it is, and it can use `sudo` for everything else, for example `sudo hadash-doctor` or `sudo ls /boot/firmware`. **Turn off** ends it at once, closes any session still open and removes the key or password.
 
 Good to know:
 

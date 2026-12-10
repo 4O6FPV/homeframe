@@ -213,3 +213,43 @@ def test_an_app_restart_says_how_the_kiosk_ended(tmp_path) -> None:
     book.refresh()
     assert book.counts == {"app": 4}
     assert book.last["reason"] == "the kiosk was killed by SIGSEGV and systemd started it again"
+
+
+def test_a_browser_stopped_on_request_is_counted_as_asked(tmp_path) -> None:
+    seen = {"n": 0}
+    mono = {"t": 0.0}
+    book = ledger(tmp_path, unit_restarts=lambda: seen["n"], monotonic=lambda: mono["t"])
+    book.refresh()
+    ok = lambda *_a, **_k: types.SimpleNamespace(returncode=0)
+    kiosk = KioskController(runner=ok, restarts=book, uptime=lambda: 60.0, user_service=False)
+    assert kiosk.restart_for_flags() is True
+    seen["n"] = 1
+    mono["t"] += 301
+    book.refresh()
+    assert book.counts == {"app": 1}
+    assert book.last["reason"].startswith("after asked")
+
+
+def test_a_failure_beside_an_asked_restart_stays_a_failure(tmp_path) -> None:
+    seen = {"n": 0}
+    mono = {"t": 0.0}
+    book = ledger(tmp_path, unit_restarts=lambda: seen["n"], monotonic=lambda: mono["t"])
+    book.refresh()
+    book.expect_restart("flags")
+    seen["n"] = 2
+    mono["t"] += 301
+    book.refresh()
+    assert book.counts == {"app": 2}
+    assert not book.last["reason"].startswith("after asked")
+
+
+def test_an_old_request_is_not_taken_for_a_later_crash(tmp_path) -> None:
+    seen = {"n": 0}
+    mono = {"t": 0.0}
+    book = ledger(tmp_path, unit_restarts=lambda: seen["n"], monotonic=lambda: mono["t"])
+    book.refresh()
+    book.expect_restart("flags")
+    seen["n"] = 1
+    mono["t"] += 3600
+    book.refresh()
+    assert not book.last["reason"].startswith("after asked")

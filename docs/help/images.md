@@ -32,7 +32,7 @@ Homeframe's **Add a screen** links to the images that match your server's versio
 - **Raspberry Pi OS Lite (64-bit)**, the current release (Trixie), built with Raspberry Pi's own tools in the same way Raspberry Pi builds theirs.
 - **The screen software**, waiting to be adopted. On first start it looks for your Homeframe server on your home network, and shows a code, a setup key and the name of the server it found. Without a network it first shows its own Wi-Fi setup, with keys on the screen to type the password: a touchscreen needs no keyboard.
 - **A newer graphics driver** (Mesa 24.2 or later) from Raspberry Pi. Older versions left the last moments of each animation off the screen on a Pi 5.
-- **A Homeframe start-up screen** instead of scrolling text, and a dark "Starting Homeframe" page until the first screen is ready.
+- **A Homeframe start-up screen** instead of scrolling text, and a dark "Starting Homeframe" page until the first screen is ready. No login prompt shows on the screen. If you made a user in Imager and want to log in with a keyboard, press Ctrl+Alt+F2.
 - **Settings that spare the SD card**, which is how most Pis on a wall eventually fail. The screen's log and its temporary files stay in memory, and when memory runs short it is compressed in memory instead of written to the card. The card is still written normally for updates.
 
 What is not in it:

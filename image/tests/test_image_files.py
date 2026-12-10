@@ -240,6 +240,45 @@ def test_checks_cover_the_image_promises() -> None:
         assert needle in text, needle
 
 
+def test_the_first_start_leaves_out_what_can_wait(tmp_path: Path) -> None:
+    """#257: no trim of the whole card in the middle of the first start (the
+    weekly timer does it), and no "after an update" jobs for what the build
+    did; the checks hold the image to both."""
+    run = (FIRST_BOOT / "00-run.sh").read_text()
+    dropin = FIRST_BOOT / "files" / "fstrim-10-homeframe-first-boot.conf"
+    lines = [line for line in dropin.read_text().splitlines() if line and not line.startswith("#")]
+    assert lines == ["[Unit]", "ConditionFirstBoot=no"]
+    assert f"fstrim.service.d/{dropin.name.removeprefix('fstrim-')}" in run
+    # The stamps: only after the work is seen to be done, and in the form
+    # systemd reads (seconds first, then TIMESTAMP_NSEC).
+    stamps = run[run.index("systemd-sysusers\n"):]
+    for needle in ("test -s /etc/ld.so.cache", "test -s /var/lib/systemd/catalog/database",
+                   "for dir in etc var; do", '"${ROOTFS_DIR}/${dir}/.updated"', "TIMESTAMP_NSEC=%s"):
+        assert needle in stamps, needle
+    # ...as the build writes them: /usr's own time in nanoseconds, one stamp
+    # each, not older than /usr.
+    (tmp_path / "usr").mkdir()
+    for name in ("etc", "var"):
+        (tmp_path / name).mkdir()
+    tail = run[run.index('usr_ns="$(stat'):]
+    subprocess.run(["bash", "-euc", tail], env={**os.environ, "ROOTFS_DIR": str(tmp_path)}, check=True)
+    usr = (tmp_path / "usr").stat()
+    for name in ("etc", "var"):
+        stamp = tmp_path / name / ".updated"
+        assert stamp.read_text().splitlines()[1] == f"TIMESTAMP_NSEC={usr.st_mtime_ns}"
+        assert stamp.stat().st_mtime >= usr.st_mtime and stamp.stat().st_mode & 0o777 == 0o644
+    checks = CHECKS.read_text()
+    for needle in ("fstrim.service.d/10-homeframe-first-boot.conf", "timers.target.wants/fstrim.timer",
+                   '"$R/$dir/.updated"', 'readlink "$R/etc/systemd/system/getty@tty1.service"'):
+        assert needle in checks, needle
+    # Still made on the screen, at its first start: nothing here turns off
+    # the host keys, the filesystem's growth or cloud-init (Imager's settings).
+    for stage in sorted(STAGE.rglob("*.sh")):
+        text = stage.read_text()
+        for unit in ("regenerate_ssh_host_keys", "rpi-resize", "systemd-growfs"):
+            assert unit not in text, (stage, unit)
+
+
 def test_checks_cover_the_first_start_on_a_touch_panel() -> None:
     """A Pi with a DSI touchscreen and no keyboard: the display overlay stays
     automatic, and the screen's own Wi-Fi setup has what it needs."""

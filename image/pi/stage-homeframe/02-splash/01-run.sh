@@ -33,6 +33,12 @@ test -s "${ROOTFS_DIR}${THEME}/wordmark.png"
 install -d -m 0755 "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d"
 install -m 0644 "${AGENT}/splash/${HADASH_QUIETBOOT_DROPIN}" "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d/"
 
+# Between the splash and the kiosk the console shows for a moment: no login
+# prompt on it (#255). Nobody can log in on an image screen's console anyway
+# (every account is locked until Imager's customisation makes one), and the
+# other consoles (Ctrl+Alt+F2) and the admin's remote access are as they were.
+hadash_quietboot_console_off
+
 # After the splash the browser starts on the dark "Starting" page, not
 # about:blank (white), until the agent puts the first screen on it: that is
 # the installer's doing (agent/install.sh --pair, kiosk/starting.html), and
