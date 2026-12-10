@@ -129,6 +129,74 @@ def test_the_only_server_found_is_used() -> None:
     assert state.snapshot()["server_name"] == "hub"
 
 
+def test_the_page_goes_up_as_soon_as_the_browser_takes_it() -> None:
+    """A browser that is not up yet (a Pi 3) is asked again every second
+    between searches, not once a search."""
+    state = setup.SetupState()
+    tries: list[str] = []
+    found = iter([[], [{"name": "hub", "url": "http://192.0.2.7:8080"}]])
+
+    def show(url: str) -> bool:
+        tries.append(url)
+        return len(tries) >= 4
+
+    server = setup.find_server(
+        state, show=show, notify=lambda _m: None, stop=lambda: False, browse=lambda: next(found),
+        healthy=lambda _u: True, sleep=lambda _s: None, clock=lambda: 0,
+    )
+    assert server == "http://192.0.2.7:8080"
+    assert len(tries) == 4, "three refusals within the first search's wait, then shown and left alone"
+
+
+def test_a_kiosk_whose_labwc_dies_at_every_start_gets_cage_before_adoption(tmp_path, monkeypatch) -> None:
+    """Not adopted yet, nothing else is watching: without a compositor there
+    is no setup page, so the search itself switches the kiosk to cage (#189)."""
+    from hadash_agent import compositor
+
+    dropin = tmp_path / "20-hadash-kiosk-labwc.conf"
+    dropin.write_text("ExecStart=... display/compositor-fallback ...")
+    monkeypatch.setattr(compositor, "LABWC_DROPIN", dropin)
+    real = compositor.Fallback
+    monkeypatch.setattr(
+        compositor, "Fallback",
+        lambda state_dir: real(state_dir, dropin=dropin, labwc=tmp_path / "labwc", boot=lambda: "boot-1"),
+    )
+
+    class Kiosk:
+        alive = False
+
+        def is_alive(self) -> bool:
+            return self.alive
+
+        def crash_loop(self) -> str | None:
+            return "kiosk-crashing:SIGSEGV"
+
+    kiosk = Kiosk()
+    watch = setup.kiosk_watch(kiosk, tmp_path)
+    marker = tmp_path / "display" / "compositor-fallback"
+    for _ in range(compositor.LOOKS - 1):
+        watch()
+    assert not marker.exists()
+    watch()
+    assert json.loads(marker.read_text())["compositor"] == "cage"
+
+    # Called once a search, and never in the way of one.
+    state = setup.SetupState()
+    looks: list[int] = []
+    found = iter([[], [], [{"name": "hub", "url": "http://192.0.2.7:8080"}]])
+    server = setup.find_server(
+        state, show=lambda _u: True, notify=lambda _m: None, stop=lambda: False, browse=lambda: next(found),
+        healthy=lambda _u: True, sleep=lambda _s: None, clock=lambda: 0, watch=lambda: looks.append(1),
+    )
+    assert server == "http://192.0.2.7:8080" and len(looks) == 3
+
+    def broken() -> None:
+        raise RuntimeError("no systemd here")
+
+    kiosk.crash_loop = broken  # type: ignore[method-assign]
+    watch()  # said in the log, never raised
+
+
 def test_several_servers_wait_for_the_person() -> None:
     state = setup.SetupState()
     two = [{"name": "a", "url": "http://192.0.2.1:8080"}, {"name": "b", "url": "http://192.0.2.2:8080"}]
@@ -546,6 +614,100 @@ def test_the_wifi_desk_asks_root_and_reports_back(tmp_path) -> None:
     assert state.snapshot()["offline"] is False
 
 
+def test_wifi_that_is_switched_off_is_turned_on_by_root() -> None:
+    """A card written without Imager's settings: the radio is off (no country
+    set), so nothing is listed. Root is asked to turn it on, and asked again
+    only after a while."""
+    state = setup.SetupState()
+    radio = {"on": False}
+    asks: list[float] = []
+    now = {"t": 100.0}
+    found: list[dict] = []
+    desk = setup.WifiDesk(
+        state, networks=lambda: list(found), is_online=lambda: False, result=lambda: None,
+        radio=lambda: radio["on"], radio_on=lambda: asks.append(now["t"]) or True,
+        joining=lambda: "", clock=lambda: now["t"],
+    )
+    desk.tick()
+    desk.tick()
+    assert asks == [100.0] and state.snapshot()["wifi_off"] is True
+    now["t"] += setup.RADIO_ASK_EVERY_S
+    desk.tick()
+    assert asks == [100.0, 120.0]
+    radio["on"] = True
+    found.append({"ssid": "Home", "secure": True, "signal": 60})
+    now["t"] += 60
+    desk.tick()
+    assert len(asks) == 2 and state.snapshot()["wifi_off"] is False
+    # No Wi-Fi at all (a wired PC): nothing to turn on.
+    none = setup.WifiDesk(
+        setup.SetupState(), networks=lambda: None, is_online=lambda: False, result=lambda: None,
+        radio=lambda: False, radio_on=lambda: asks.append(-1) or True, joining=lambda: "",
+    )
+    none.tick()
+    assert -1 not in asks
+
+
+def test_a_radio_request_is_what_root_reads(tmp_path) -> None:
+    path = tmp_path / "run" / "wifi-request"
+    assert setup.request_radio(path=path)
+    assert path.stat().st_mode & 0o777 == 0o600
+    body = json.loads(path.read_text())
+    assert body["radio"] == "on" and "ssid" not in body
+
+
+def test_the_radio_and_the_network_being_joined_are_read_from_nmcli() -> None:
+    class Ran:
+        def __init__(self, out: str) -> None:
+            self.stdout = out
+
+    assert setup.wifi_radio(run=lambda *a, **k: Ran("enabled\n")) is True
+    assert setup.wifi_radio(run=lambda *a, **k: Ran("disabled\n")) is False
+    assert setup.wifi_radio(run=lambda *a, **k: Ran("")) is None
+    devices = "ethernet:unavailable:\nwifi:connecting (getting IP configuration):netplan-wlan0-Home\\: 2.4\nloopback:connected (externally):lo\n"
+    assert setup.wifi_joining(run=lambda *a, **k: Ran(devices)) == "Home: 2.4"
+    assert setup.wifi_joining(run=lambda *a, **k: Ran("wifi:disconnected:\n")) == ""
+    assert setup.wifi_joining(run=lambda *a, **k: Ran("wifi:connected:Home\n")) == ""
+
+    def missing(*_a, **_k):
+        raise FileNotFoundError("nmcli")
+
+    assert setup.wifi_radio(run=missing) is None and setup.wifi_joining(run=missing) == ""
+
+
+def test_the_wifi_desk_says_which_network_is_being_joined() -> None:
+    """Wi-Fi given in Raspberry Pi Imager is still coming up when the screen
+    first asks: the page says "Joining <name>" instead of asking for one."""
+    state = setup.SetupState()
+    desk = setup.WifiDesk(
+        state, networks=lambda: [{"ssid": "Home", "secure": True, "signal": 40}],
+        is_online=lambda: False, result=lambda: None, joining=lambda: "Home",
+    )
+    desk.tick()
+    assert state.snapshot()["wifi_joining"] == "Home" and state.snapshot()["wifi_off"] is False
+
+
+def test_the_setup_page_fits_a_small_touch_panel() -> None:
+    """The 7-inch 800x480 touchscreen has no keyboard: the password is typed on
+    the page's own keys, with the list of networks out of the way."""
+    page = (Path(setup.__file__).with_name("setup.html")).read_text()
+    wifi = page.split('<section id="wifi"', 1)[1].split('<section id="searching"', 1)[0]
+    assert 'id="wifiPick"' in wifi and 'id="wifiForm" hidden' in wifi and 'id="pskKeys"' in wifi
+    # One step at a time, and Back and Connect are keys beside the letters.
+    assert "function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form;" in page
+    assert "], join, 'Connect', () => wifiStep(false));" in page
+    assert "if (onBack) add('Back', onBack, 'wide');" in page
+    # Small letters, capitals and every symbol a Wi-Fi password can hold.
+    keys = page.split("const psk = keyboard('psk', [", 1)[1].split("], join", 1)[0]
+    typed = set(keys.replace("\\'", "'").replace("\\\\", "\\"))
+    assert all(chr(c) in typed for c in range(0x20, 0x7F)), sorted(set(map(chr, range(0x20, 0x7F))) - typed)
+    assert "@media (max-height: 520px)" in page
+    assert "'Joining ' + s.wifi_joining" in page and "Turning Wi-Fi on…" in page
+    code = page.split('<section id="code"', 1)[1].split("</section>", 1)[0]
+    assert "<h1>Set up this screen</h1>" in code
+    assert "Choose Adopt and type the code and the setup key." in code
+
+
 def test_a_wifi_request_is_private(tmp_path) -> None:
     path = tmp_path / "run" / "wifi-request"
     assert setup.request_wifi("Home", "password1", path=path)
@@ -761,3 +923,88 @@ def test_the_setup_page_offers_the_address_from_the_first_moment() -> None:
     assert "prefers-reduced-motion" in page
     # Nothing is loaded from anywhere: the page is the agent's own, whole.
     assert "src=" not in page and "@import" not in page and "url(" not in page
+
+
+# --- a screen installed for one server: its own page, never a blank one (#252) ---
+
+
+class _Down:
+    """Answers nothing `down` times, then gives a code and pairs."""
+
+    refused = False
+
+    def __init__(self, down: int) -> None:
+        self.down = down
+        self.states: list[dict] = []
+        self.state: setup.SetupState | None = None
+
+    def __call__(self, url, body, timeout):
+        if self.state is not None:
+            self.states.append(self.state.snapshot())
+        if self.down > 0:
+            self.down -= 1
+            return None
+        if url.endswith("/start"):
+            return {"pair_id": "p", "secret": "s", "code": "K7P-4QX", "expires_in": 600}
+        return {"status": "paired", "token": "tok", "panel_id": "hall"}
+
+
+def test_a_screen_installed_for_a_server_says_when_it_cannot_reach_it(monkeypatch) -> None:
+    from hadash_agent.adopt import Adoption
+
+    monkeypatch.setattr(setup, "online", lambda: False)
+    state = setup.SetupState()
+    state.port = 4711
+    server = _Down(2)
+    server.state = state
+    shown: list[tuple[str, str]] = []
+
+    def adoption(url, **kw):
+        return Adoption(url, post=server, advertiser=_NoAdvert(), sleep=lambda _s: None,
+                        name="test", **kw)
+
+    delivered = setup.adopt_configured(
+        "http://192.0.2.10:8080/",
+        state=state,
+        show=lambda url: shown.append((url, state.snapshot()["stage"])) or True,
+        notify=lambda _m: None,
+        stop=lambda: False,
+        adoption=adoption,
+    )
+    assert delivered and delivered["device_token"] == "tok"
+    # The page went up before the first call, saying where it is connecting.
+    assert shown[0] == (setup.page_url(state), "connecting")
+    first, second, third, fourth = server.states[:4]
+    assert first["stage"] == "connecting" and first["server"] == "192.0.2.10:8080" and first["fixed"]
+    assert second["stage"] == "unreachable" and second["no_network"] is True
+    assert third["stage"] == "unreachable" and not third.get("code")
+    # The code, on the same page: no setup key, nothing else to choose.
+    assert fourth["stage"] == "code" and fourth["code"] == "K7P-4QX"
+    assert fourth["setup_key"] == "" and fourth["server_name"] == "192.0.2.10:8080"
+    assert all(url == setup.page_url(state) for url, _stage in shown)
+
+
+def test_the_page_is_told_what_the_server_did() -> None:
+    state = setup.SetupState()
+    state.update(stage="code", code="K7P-4QX", setup_key="ABCD-EFGH")
+    tell = setup.page_teller(state, "http://192.0.2.10:8080", is_online=lambda: True)
+    tell("unreachable", True)
+    lost = state.snapshot()
+    assert lost["stage"] == "code" and lost["code"] == "K7P-4QX" and lost["unreachable"] is True
+    tell("ok", True)
+    assert state.snapshot()["unreachable"] is False
+    tell("refused", False)
+    gone = state.snapshot()
+    assert gone["stage"] == "refused" and gone["code"] == "" and gone["setup_key"] == ""
+    assert gone["no_network"] is False
+
+
+def test_the_page_says_something_before_the_agent_does_and_is_dark_from_the_first_byte() -> None:
+    page = (Path(setup.__file__).with_name("setup.html")).read_text()
+    assert '<html lang="en" style="background:#0b0e13">' in page
+    waiting = page[page.index('<section id="waiting">'):]
+    assert "hidden" not in waiting[: waiting.index(">") + 1]
+    assert "Starting…" in waiting[: waiting.index("</section>")]
+    assert "Can't reach Homeframe" in page and "Check this screen's network." in page
+    # Nothing from anywhere else: no network is needed to draw it.
+    assert "https://" not in page and "@import" not in page and "url(" not in page

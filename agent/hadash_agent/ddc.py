@@ -18,6 +18,8 @@ The rules, which come from a display that was hurt by writes (#189):
   again. A later request for a different level may look once more (a read,
   never a write, and not more often than `RECHECK_S`); so may one on a screen
   whose monitor was not found at the agent's start (it was asleep).
+- **Writes are spaced.** Never two less than `WRITE_GAP_S` apart: a level
+  asked for too soon waits, and a newer one that arrives meanwhile replaces it.
 - **A screen without the tool is not a fault**: `unavailable`, and the agent
   carries on exactly as before.
 
@@ -80,6 +82,11 @@ LEVEL_FILE = "ddc-level.json"
 #: one included, and never two less than `RAMP_GAP_S` apart.
 RAMP_WRITES = 3
 RAMP_GAP_S = 1.0
+#: No two writes closer than this, whatever asks (#246). A level that follows
+#: a Home Assistant entity can change every few seconds; the monitor is
+#: written to at most this often, with the newest level asked for in the
+#: meantime (the ones between are dropped, not queued).
+WRITE_GAP_S = 2.0
 
 I2C_DEVICES = "/dev/i2c-*"
 
@@ -152,6 +159,7 @@ class DdcMonitor:
         buses: Callable[[], tuple[int, int]] | None = None,
         retry_delays: tuple[float, ...] = RETRY_DELAYS_S,
         recheck_s: float = RECHECK_S,
+        write_gap_s: float = WRITE_GAP_S,
         monotonic: Callable[[], float] = time.monotonic,
         threaded: bool = True,
     ) -> None:
@@ -163,6 +171,8 @@ class DdcMonitor:
         self._buses = buses or _buses
         self._retry_delays = retry_delays
         self._recheck_s = recheck_s
+        self._write_gap_s = write_gap_s
+        self._wrote_at: float | None = None
         self._monotonic = monotonic
         self._threaded = threaded
         self._cond = threading.Condition()
@@ -329,6 +339,8 @@ class DdcMonitor:
         tried = 0
         way = ramp_levels(self._current, raw, ramp_s) if self._current is not None else []
         for level in way:
+            if not self._spaced(percent):
+                return
             if not self._write(level):
                 # The walk ends at the first write that failed. It was this
                 # request's first try: the level it was going to waits as
@@ -343,6 +355,8 @@ class DdcMonitor:
         for attempt in range(tried, len(self._retry_delays) + 1):
             if attempt and not self._pause(self._retry_delays[attempt - 1]):
                 return  # closed, or a newer level is wanted: that one is served
+            if not self._spaced(percent):
+                return
             if self._write(raw):
                 self._current = raw
                 self._keep(self._ceiling, raw)
@@ -383,7 +397,21 @@ class DdcMonitor:
         said = self._run(["--bus", str(bus), "--brief", "getvcp", BRIGHTNESS], CALL_TIMEOUT_S)
         return parse_level(said) if said is not None else None
 
+    def _spaced(self, percent: int) -> bool:
+        """Wait until a write may be made (`write_gap_s` after the last).
+        False when the wait was cut short: closed, or a level other than
+        `percent` is wanted now, and that one is served instead."""
+        if self._wrote_at is None:
+            return True
+        left = self._wrote_at + self._write_gap_s - self._monotonic()
+        if left <= 0 or self._pause(left, percent):
+            return True
+        # A close is no reason to drop the level being served (the screen is
+        # let go of at its full level): it is written at once.
+        return self._closed and self._wanted == percent
+
     def _write(self, raw: int) -> bool:
+        self._wrote_at = self._monotonic()
         return self._run(
             ["--bus", str(self._bus), "setvcp", BRIGHTNESS, str(raw)], CALL_TIMEOUT_S
         ) is not None

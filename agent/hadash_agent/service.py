@@ -592,6 +592,7 @@ class ScreenAgent:
         # The house camera (camera.py): its settings ride the config only (the
         # URL is a secret); a reply carries the house's presence and a mark
         # that says the settings changed.
+        self.house_camera.set_zone(payload.get("timezone"))
         self.house_camera.apply_settings(payload.get("camera"))
         self.house_camera.heard_reply(payload)
         # The house's time zone (housezone.py). Absent or null: an older

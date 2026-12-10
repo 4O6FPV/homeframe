@@ -22,7 +22,7 @@ let posts;
 let keydown;
 
 const $ = (id) => document.getElementById(id);
-const visible = () => ['wifi', 'searching', 'choose', 'code'].filter((id) => !$(id).hidden);
+const visible = () => ['waiting', 'wifi', 'searching', 'choose', 'code'].filter((id) => !$(id).hidden);
 const press = (label) => [...$('addrKeys').querySelectorAll('button')].find((b) => b.textContent === label).click();
 const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
 const poll = async () => { await vi.advanceTimersByTimeAsync(2000); await settle(); };
@@ -155,5 +155,65 @@ describe('the first-run page while it looks for the server', () => {
     offered[0].click();
     await settle();
     expect(posts).toEqual([['/choose', { url: 'http://192.0.2.20:8080' }, 'tok']]);
+  });
+});
+
+describe('a screen that cannot reach its server (#252)', () => {
+  it('says it is starting before the agent has said anything', () => {
+    document.body.innerHTML = parsed.body.innerHTML;
+    expect(visible()).toEqual(['waiting']);
+    expect($('waitText').textContent).toBe('Starting…');
+  });
+
+  it('says where it is connecting', async () => {
+    state = { stage: 'connecting', server: '192.0.2.10:8080', fixed: true };
+    await poll();
+    expect(visible()).toEqual(['waiting']);
+    expect($('waitTitle').textContent).toBe('Set up this screen');
+    expect($('waitText').textContent).toBe('Connecting to Homeframe at 192.0.2.10:8080…');
+  });
+
+  it('says in plain words that the server cannot be reached, and what it is doing', async () => {
+    state = { stage: 'unreachable', server: '192.0.2.10:8080', fixed: true };
+    await poll();
+    expect(visible()).toEqual(['waiting']);
+    expect($('waitTitle').textContent).toBe("Can't reach Homeframe at 192.0.2.10:8080");
+    expect($('waitText').textContent).toBe("Check this screen's network.");
+    expect($('waitMore').textContent).toBe('This screen keeps trying, and shows its code as soon as Homeframe answers.');
+    state = { ...state, no_network: true };
+    await poll();
+    expect($('waitText').textContent).toBe('This screen is not connected to a network. Check its Wi-Fi, or plug in a network cable.');
+  });
+
+  it('says when the server answered without a code', async () => {
+    state = { stage: 'refused', server: '192.0.2.10:8080', fixed: true };
+    await poll();
+    expect($('waitText').textContent).toBe('Homeframe at 192.0.2.10:8080 answered, but did not give this screen a code.');
+  });
+
+  it('shows the code alone on a screen installed for one server', async () => {
+    state = { stage: 'code', code: 'K7P-4QX', setup_key: '', server_name: '192.0.2.10:8080', fixed: true };
+    await poll();
+    expect(visible()).toEqual(['code']);
+    expect($('codeText').textContent).toBe('K7P-4QX');
+    for (const id of ['setupLabel', 'setupText', 'keyNote', 'notThis', 'lost']) expect($(id).hidden).toBe(true);
+    expect($('how').textContent).toContain('Choose Adopt and type the code shown here.');
+    expect($('at').textContent).toBe('Homeframe at 192.0.2.10:8080');
+  });
+
+  it('keeps the code and the setup key up, and says so, when the server stops answering', async () => {
+    state = { stage: 'code', code: 'ACD-3FG', setup_key: 'ABCD-EFGH', server_name: 'hub', server: '192.0.2.7:8080', unreachable: true };
+    await poll();
+    expect(visible()).toEqual(['code']);
+    expect($('setupText').textContent).toBe('ABCD-EFGH');
+    expect($('setupText').hidden).toBe(false);
+    expect($('notThis').hidden).toBe(false);
+    expect($('keyNote').hidden).toBe(true);
+    expect($('lost').hidden).toBe(false);
+    expect($('lost').textContent).toBe("Can't reach Homeframe at 192.0.2.7:8080 right now. Check this screen's network. This screen keeps trying.");
+    state = { ...state, unreachable: false };
+    await poll();
+    expect($('lost').hidden).toBe(true);
+    expect($('keyNote').hidden).toBe(false);
   });
 });

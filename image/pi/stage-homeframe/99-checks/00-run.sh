@@ -60,7 +60,25 @@ else
 	grep -qE '^pair\s*=\s*true' "$R/etc/hadash-agent.toml" || bad "the agent is not in pairing mode"
 	grep -qE '^url\s*=\s*""' "$R/etc/hadash-agent.toml" || bad "a server address is in the image"
 	[ -f "$R/etc/hadash-agent/discover" ] || bad "the discover marker is missing (the server's key could never be pinned)"
+	# The screen's own Wi-Fi setup (a card written without Imager's settings):
+	# root's unit that turns the radio on and joins the network picked.
+	{ [ -L "$R/etc/systemd/system/multi-user.target.wants/hadash-wifi.path" ] || [ -e "$R/etc/systemd/system/multi-user.target.wants/hadash-wifi.path" ]; } || bad "hadash-wifi.path is not enabled (the screen's own Wi-Fi setup needs it)"
+	{ [ -L "$R/etc/systemd/system/timers.target.wants/hadash-wifi-keeper.timer" ] || [ -e "$R/etc/systemd/system/timers.target.wants/hadash-wifi-keeper.timer" ]; } || bad "the Wi-Fi keeper is not enabled"
+	grep -q '^wifi.powersave = 2' "$R/etc/NetworkManager/conf.d/90-hadash-wifi-powersave.conf" 2>/dev/null || bad "Wi-Fi power saving is not off"
+	grep -q 'radio.*==.*"on"' "$R/usr/lib/hadash-agent/hadash-helper" 2>/dev/null || bad "the root helper cannot turn the Wi-Fi radio on"
+	[ -x "$R/usr/bin/nmcli" ] || bad "nmcli missing (the screen's own Wi-Fi setup needs it)"
+	# The browser starts on the dark "Starting Homeframe" page, and the file is
+	# still the agent user's (it keeps the flags line).
+	grep -q '^HADASH_PANEL_URL=data:text/html,' "$R/etc/hadash-kiosk.env" || bad "the kiosk does not start on the starting page"
+	grep -qx 'HADASH_PANEL_URL=about:blank' "$R/etc/hadash-kiosk.env" && bad "the kiosk starts on a white page (about:blank)"
+	[ "$(stat -c %u "$R/etc/hadash-kiosk.env")" != 0 ] || bad "the kiosk's environment file is root's (the agent could not keep its flags)"
+	[ "$(wc -l < "$R/etc/hadash-kiosk.env")" -ge 2 ] || bad "the kiosk's environment file lost its flags line"
 fi
+
+# The displays Raspberry Pi's firmware detects by itself (the 7-inch DSI
+# touchscreens and their clones), and KMS: as Raspberry Pi OS ships them.
+grep -q '^display_auto_detect=1' "$R/boot/firmware/config.txt" || bad "display_auto_detect=1 is not in config.txt (DSI touchscreens would stay dark)"
+grep -q '^dtoverlay=vc4-kms-v3d' "$R/boot/firmware/config.txt" || bad "dtoverlay=vc4-kms-v3d is not in config.txt"
 
 # SD card and splash.
 [ -f "$R/etc/systemd/journald.conf.d/95-homeframe-image.conf" ] || bad "journal drop-in missing"

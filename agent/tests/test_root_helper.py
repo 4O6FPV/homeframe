@@ -947,6 +947,29 @@ def test_a_screen_with_no_network_joins_the_wifi_picked_on_it(house: House) -> N
     assert not (house.run / "wifi-request").exists()
 
 
+def test_a_screen_with_its_wifi_switched_off_has_it_turned_on(house: House) -> None:
+    """A card written without Imager's settings starts with Wi-Fi off (no
+    country set): the screen's own Wi-Fi setup asks root to turn it on."""
+    env = _wifi_house(house)
+    rfkill = House._script(house.root / "bin" / "rfkill", f'echo "rfkill $@" >> {house.root}/nmcli.log')
+    _wifi_request(house, radio="on", id="x")
+    done = house.helper("wifi", **env, HADASH_HELPER_RFKILL=str(rfkill))
+    assert done.returncode == 0, done.stderr
+    log = (house.root / "nmcli.log").read_text()
+    assert "rfkill unblock wlan" in log and "radio wifi on" in log
+    assert "connection up" not in log
+    assert not (house.run / "wifi-request").exists()
+    assert not (house.state / "wifi-result.json").exists()
+
+
+def test_an_adopted_screen_online_keeps_its_radio_as_it_is(house: House) -> None:
+    env = _wifi_house(house, online=True)  # no discover marker: adopted
+    _wifi_request(house, radio="on", id="x")
+    done = house.helper("wifi", **env)
+    assert done.returncode == 0, done.stderr
+    assert not (house.root / "nmcli.log").exists()
+
+
 def test_an_open_network_has_no_security_section(house: House) -> None:
     env = _wifi_house(house)
     _wifi_request(house, ssid="Cafe", psk="")

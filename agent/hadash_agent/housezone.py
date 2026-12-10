@@ -67,6 +67,34 @@ KEY = "TZ"
 ZONE_SHAPE = re.compile(r"^[A-Za-z][A-Za-z0-9_+-]{0,31}(/[A-Za-z0-9][A-Za-z0-9_+-]{0,31}){0,2}\Z")
 
 
+#: Where the mains is 60 Hz, by time zone (#242): the Americas and the other
+#: 60 Hz places. A zone that is not here is 50 Hz, as most of the world is.
+_HZ60_PREFIXES = ("America/", "US/", "Canada/")
+_HZ60_ZONES = frozenset({
+    "Pacific/Honolulu", "Pacific/Guam", "Pacific/Saipan", "Pacific/Pago_Pago",
+    "Pacific/Palau", "Pacific/Majuro", "Pacific/Kwajalein", "Pacific/Pohnpei",
+    "Pacific/Chuuk", "Pacific/Kosrae", "Atlantic/Bermuda", "Asia/Seoul",
+    "Asia/Taipei", "Asia/Manila", "Asia/Riyadh", "Africa/Monrovia",
+    "Mexico/General", "Brazil/East", "Cuba", "Jamaica", "Navajo",
+})
+#: Inside the Americas, the 50 Hz ones (the southern cone).
+_HZ50_ZONES = frozenset({
+    "America/Santiago", "America/Punta_Arenas", "America/Asuncion",
+    "America/Montevideo", "America/Buenos_Aires",
+})
+
+
+def mains_hz(zone: object) -> int | None:
+    """The mains frequency of the house's region, from its time zone: 60 for
+    the Americas and the other 60 Hz places, 50 elsewhere. None: no zone."""
+    if not isinstance(zone, str) or not zone.strip():
+        return None
+    name = zone.strip()
+    if name.startswith("America/Argentina/") or name in _HZ50_ZONES:
+        return 50
+    return 60 if name.startswith(_HZ60_PREFIXES) or name in _HZ60_ZONES else 50
+
+
 def valid_zone(name: object, zoneinfo: Path = ZONEINFO) -> bool:
     """A zone this machine knows by that exact name."""
     if not isinstance(name, str) or not ZONE_SHAPE.match(name):

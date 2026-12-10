@@ -599,3 +599,20 @@ def test_the_guards_rule_is_gone_after_a_restart_of_the_computer() -> None:
     assert str(touchguard.STATE) == "/run/hadash-kiosk-guard/state.json"
     assert f'"{touchguard.ASK}"' in helper, "the file the agent leaves is the one the guard reads"
     assert f"GUARD_RECHECKS = {touchguard.RECHECKS}\n" in helper
+
+
+def test_a_screen_adopted_by_a_code_boots_to_a_dark_page_not_a_blank_one() -> None:
+    """#252: `about:blank` was the boot page of every screen adopted by a
+    code: white glass until the agent got to the browser, at every boot."""
+    install = (AGENT_DIR / "install.sh").read_text()
+    assert 'PANEL_URL="file:///usr/lib/hadash-kiosk/starting.html"' in install
+    assert 'PANEL_URL="about:blank"' not in install
+    put = install.index('install -m 0644 "$SOURCE_DIR/kiosk/starting.html" /usr/lib/hadash-kiosk/starting.html')
+    assert install.index("install -d -m 0755 /usr/lib/hadash-kiosk\n") < put
+    # In place before the kiosk's environment names it.
+    assert put < install.index('hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "$PANEL_URL"')
+    page = (AGENT_DIR / "kiosk" / "starting.html").read_text()
+    assert '<html lang="en" style="background:#0b0e13">' in page and "Starting…" in page
+    # Drawn with nothing from anywhere else, and nothing that runs.
+    assert "<script" not in page and "http://" not in page and "https://" not in page
+    assert "url(" not in page and "@import" not in page

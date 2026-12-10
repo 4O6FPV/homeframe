@@ -612,6 +612,78 @@ def _journal(run: Run, unit: str, lines: int = JOURNAL_LINES) -> list[str]:
 # --- what stands out --------------------------------------------------------------
 
 
+def ddc_facts(root: Path, run: Run, backlight: list) -> dict:
+    """What a monitor dimmed over its cable (DDC/CI, ddc.py, #246) needs, and
+    what it says. Reads only."""
+    version = run(["ddcutil", "--version"]).strip()
+    installed = bool(re.match(r"ddcutil\s+\d", version))
+    members: list[str] = []
+    for line in _read(root, "etc/group").splitlines():
+        parts = line.split(":")
+        if parts[0] == "i2c" and len(parts) >= 4:
+            members = [m for m in parts[3].split(",") if m]
+    devices = sorted(p.name for p in (root / "dev").glob("i2c-*")) if (root / "dev").is_dir() else []
+    facts = {
+        "own_backlight": bool(backlight),
+        "installed": installed,
+        "version": version.splitlines()[0] if installed else "",
+        "module": (root / "sys/module/i2c_dev").exists(),
+        "devices": devices,
+        "group": any(
+            line.startswith("i2c:") for line in _read(root, "etc/group").splitlines()
+        ),
+        "agent_in_group": "hadash" in members,
+        "monitors": "",
+        "reading": "",
+        "agent_lines": [],
+    }
+    if installed and devices and not backlight:
+        detected = run(["ddcutil", "detect", "--brief"])
+        facts["monitors"] = "\n".join(
+            line.strip()
+            for line in detected.splitlines()
+            if re.match(r"\s*(Display \d+|Invalid display|I2C bus:|Monitor:)", line)
+        )
+        facts["reading"] = run(["ddcutil", "--brief", "getvcp", "10"]).strip()
+        journal = run(
+            ["journalctl", "-u", "hadash-agent.service", "-b", "-n", str(BACKLIGHT_JOURNAL_LINES),
+             "--no-pager", "--no-hostname", "-o", "short-monotonic"]
+        )
+        facts["agent_lines"] = [
+            line for line in journal.splitlines()
+            if re.search(r"ddc_(monitor|not_used|unanswered|answers_again|ramp_stopped)", line)
+        ][-BACKLIGHT_ERRORS_SHOWN:]
+    return facts
+
+
+def _ddc(facts: dict) -> list[str]:
+    if facts["own_backlight"]:
+        return ["not used: this display has a backlight of its own"]
+    def yes(ok: object) -> str:
+        return "yes" if ok else "no"
+
+    lines = [
+        f"ddcutil installed: {yes(facts['installed'])}"
+        + (f" ({facts['version']})" if facts["version"] else ""),
+        f"i2c-dev module loaded: {yes(facts['module'])}",
+        f"I2C devices: {', '.join(facts['devices']) or 'none'}",
+        (f"i2c group exists: {yes(facts['group'])}; the agent's account is in it: "
+         f"{yes(facts['agent_in_group'])}"),
+    ]
+    if facts["monitors"]:
+        lines.append("monitors ddcutil sees:")
+        lines.extend(f"  {line}" for line in facts["monitors"].splitlines())
+        lines.append(f"brightness reading: {facts['reading'] or 'no answer'}")
+    elif facts["installed"] and facts["devices"]:
+        lines.append("monitors ddcutil sees: none answered")
+    if facts["agent_lines"]:
+        lines.append("the agent's last DDC lines:")
+        lines.extend(f"  {line}" for line in facts["agent_lines"])
+    else:
+        lines.append("the agent has logged no DDC line in this boot")
+    return lines
+
+
 def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -626,6 +698,7 @@ def findings(
     crashes: tuple[int | None, str | None] | None = None,
     backlight: list[tuple[str, dict[str, str | None]]] | None = None,
     backlight_errors: list[str] | None = None,
+    ddc: dict | None = None,
 ) -> list[str]:
     found: list[str] = []
     managers = [
@@ -712,6 +785,24 @@ def findings(
                 else " (see the Backlight section)."
             )
         )
+    if ddc and not ddc["own_backlight"]:
+        if any("ddc_unanswered" in line for line in ddc["agent_lines"][-1:]):
+            found.append(
+                "The monitor stopped answering brightness commands over its cable "
+                "(DDC/CI), so its brightness is left alone. It may be switched off at "
+                "its own button (see the DDC section)."
+            )
+        elif ddc["installed"] and ddc["devices"] and not ddc["agent_in_group"]:
+            found.append(
+                "The agent's account is not in the i2c group, so it cannot set the "
+                "monitor's brightness over its cable: sudo usermod -aG i2c hadash, "
+                "then restart the agent."
+            )
+        elif not ddc["installed"]:
+            found.append(
+                "ddcutil is not installed, so this monitor's brightness is not set "
+                "over its cable (sudo apt install ddcutil i2c-tools)."
+            )
     return found
 
 
@@ -760,13 +851,15 @@ def report(
     backlight = backlight_readings(root)
     errors = backlight_errors(run)
     section("Backlight (the display's own brightness and power)", _backlight(backlight, errors))
+    ddc = ddc_facts(root, run, backlight)
+    section("DDC (a monitor's brightness over its cable)", _ddc(ddc))
     section("seatd journal (last 15 lines)", _journal(run, "seatd.service", 15))
     kiosk_journal = _journal(run, "hadash-kiosk.service")
     section(f"Kiosk journal (last {JOURNAL_LINES} lines)", kiosk_journal)
     section(f"Agent journal (last {JOURNAL_LINES} lines)", _journal(run, "hadash-agent.service"))
     stands_out = findings(
         root, target=target, states=states, kiosk_journal=kiosk_journal,
-        console=(tty, mode), crashes=crashes, backlight=backlight, backlight_errors=errors,
+        console=(tty, mode), crashes=crashes, backlight=backlight, backlight_errors=errors, ddc=ddc,
     )
     section("What stands out", [f"- {line}" for line in stands_out] or ["nothing obvious"])
     return redact("\n".join(out), blank) + "\n"

@@ -22,6 +22,7 @@ No camera and no systemd here: the unit is a folder, the stream's state a file.
 from __future__ import annotations
 
 import json
+import os
 import signal
 import stat
 import subprocess
@@ -68,7 +69,7 @@ class Rig:
             self.run_dir, use=self.use, camera=lambda: self.camera,
             emit=self.drawn.append, resync=self._resync, run=self._run,
             kill=lambda pid, sig: self.killed.append((pid, sig)), clock=self.clock,
-            units_dir=self.units, on_change=self._changed,
+            units_dir=self.units, proc_dir=tmp_path / "proc", on_change=self._changed,
         )
 
     def _resync(self) -> None:
@@ -150,7 +151,8 @@ def test_on_writes_the_settings_where_only_this_user_reads_them(tmp_path) -> Non
     assert stat.S_IMODE(rig.file.stat().st_mode) == 0o600
     written = json.loads(rig.file.read_text())
     assert written == {"url": URL, "device": "/dev/video0", "resolution": "1280x720",
-                       "fps": 5, "bitrate_kbps": 1200, "upside_down": False}
+                       "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
+                       "power_line_hz": None}
     # Nothing else in the run directory holds it, and no temporary copy is left.
     assert sorted(p.name for p in rig.run_dir.iterdir()) == ["camera-on", "camera.json"]
     assert SECRET not in rig.flag.read_text()
@@ -518,7 +520,11 @@ class FakeHouse:
         self.presences: list = []
         self.ensured = self.lost = 0
         self.stopped = False
+        self.zones: list = []
         self.fields: dict = {}
+
+    def set_zone(self, zone) -> None:
+        self.zones.append(zone)
 
     def apply_settings(self, served) -> None:
         self.settings.append(served)
@@ -592,3 +598,30 @@ def test_an_agent_built_plain_starts_no_stream_and_says_nothing_of_one(tmp_path,
     agent.report()
     assert "house_camera" not in server.reports[-1]
     assert agent.house_camera.state == "off" and agent.camera_use.holder() is None
+
+
+def test_the_houses_mains_frequency_goes_to_the_stream(tmp_path) -> None:
+    """#242: the zone says 50 or 60 Hz; the stream sets the camera's control."""
+    rig = Rig(tmp_path)
+    rig.house.set_zone("America/Los_Angeles")
+    rig.house.apply_settings(ALWAYS)
+    assert json.loads(rig.file.read_text())["power_line_hz"] == 60
+    rig.house.set_zone("Europe/Berlin")
+    rig.house.ensure()
+    assert json.loads(rig.file.read_text())["power_line_hz"] == 50
+
+
+def test_a_stream_that_is_not_ours_yet_is_not_signaled(tmp_path) -> None:
+    """#242: after an agent restart the unit's main process can still be
+    systemd's own (root, before the unit's user applies); that is not an error."""
+    rig = Rig(tmp_path)
+    rig.pid = 4242
+    proc = tmp_path / "proc" / "4242"
+    proc.mkdir(parents=True)
+    (proc / "status").write_text("Name:\tpython\nUid:\t0\t0\t0\t0\n")
+    rig.house.apply_settings(ALWAYS)
+    rig.house._signal()
+    assert rig.killed == []
+    (proc / "status").write_text(f"Uid:\t{os.getuid()}\t0\t0\t0\n")
+    rig.house._signal()
+    assert rig.killed == [(4242, signal.SIGTERM)]

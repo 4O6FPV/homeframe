@@ -240,6 +240,61 @@ def test_checks_cover_the_image_promises() -> None:
         assert needle in text, needle
 
 
+def test_checks_cover_the_first_start_on_a_touch_panel() -> None:
+    """A Pi with a DSI touchscreen and no keyboard: the display overlay stays
+    automatic, and the screen's own Wi-Fi setup has what it needs."""
+    text = CHECKS.read_text()
+    for needle in [
+        "^display_auto_detect=1",
+        "^dtoverlay=vc4-kms-v3d",
+        "multi-user.target.wants/hadash-wifi.path",
+        "timers.target.wants/hadash-wifi-keeper.timer",
+        "wifi.powersave = 2",
+        "/usr/bin/nmcli",
+        "HADASH_PANEL_URL=data:text/html,",
+        "HADASH_PANEL_URL=about:blank",
+    ]:
+        assert needle in text, needle
+    # What the checks look for is what the agent ships.
+    helper = (ROOT / "agent" / "systemd" / "hadash-helper").read_text()
+    assert re.search(r'radio.*==.*"on"', helper)
+    assert "wifi.powersave = 2" in (ROOT / "agent" / "systemd" / "90-hadash-wifi-powersave.conf").read_text()
+    # Nothing in our stage turns the automatic display overlay off.
+    for script in STAGE.rglob("*.sh"):
+        assert "display_auto_detect=0" not in script.read_text(), script
+
+
+def test_the_browser_starts_on_a_dark_page_not_a_white_one(tmp_path: Path) -> None:
+    """Between the splash and the first screen the browser shows its start
+    page: "Starting Homeframe" on the setup screens' dark ground, in one
+    environment-file line systemd and the shell both take as it is."""
+    url = (STAGE / "02-splash" / "files" / "starting-url").read_text()
+    assert url.endswith("\n") and url.count("\n") == 1
+    url = url.strip()
+    assert url.startswith("data:text/html,") and url.endswith("Starting%20Homeframe")
+    assert "background:%230b0e13" in url  # setup.html's --bg
+    assert not re.search(r"[\s\"'$`\\#&|]", url), "one word, nothing an env file or sed would read"
+    setup_page = (ROOT / "agent" / "hadash_agent" / "setup.html").read_text()
+    assert "--bg: #0b0e13" in setup_page
+    # The stage's own lines, run on a copy of what install.sh --pair writes.
+    run = (STAGE / "02-splash" / "01-run.sh").read_text()
+    block = run.split('ENV="${ROOTFS_DIR}/etc/hadash-kiosk.env"', 1)[1].split("\nfi\n", 1)[0]
+    env = tmp_path / "etc" / "hadash-kiosk.env"
+    env.parent.mkdir()
+    env.write_text('HADASH_PANEL_URL=about:blank\nHADASH_KIOSK_FLAGS="--a --b"\n')
+    env.chmod(0o600)
+    script = 'ENV="${ROOTFS_DIR}/etc/hadash-kiosk.env"' + block + "\nfi\n"
+    subprocess.run(["bash", "-euc", script], check=True, cwd=STAGE / "02-splash",
+                   env={**os.environ, "ROOTFS_DIR": str(tmp_path)})
+    assert env.read_text() == f'HADASH_PANEL_URL={url}\nHADASH_KIOSK_FLAGS="--a --b"\n'
+    assert env.stat().st_mode & 0o777 == 0o600
+    # A kiosk that was given a real address is left alone.
+    env.write_text("HADASH_PANEL_URL=http://192.0.2.7:8080/k\nHADASH_KIOSK_FLAGS=\n")
+    subprocess.run(["bash", "-euc", script], check=True, cwd=STAGE / "02-splash",
+                   env={**os.environ, "ROOTFS_DIR": str(tmp_path)})
+    assert env.read_text().startswith("HADASH_PANEL_URL=http://192.0.2.7:8080/k\n")
+
+
 def test_cloud_init_reads_the_boot_partition_only() -> None:
     cfg = (FIRST_BOOT / "files" / "99_zz-homeframe.cfg").read_text()
     # After Raspberry Pi's 99_raspberry-pi.cfg, so it wins.

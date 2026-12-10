@@ -138,9 +138,11 @@ if [[ "$IMAGE" -eq 1 && "$PAIR" -ne 1 ]]; then
   exit 2
 fi
 if [[ "$PAIR" -eq 1 && -z "$PANEL_URL" ]]; then
-  # The browser starts blank; the agent puts the pairing code on it, then the
-  # screen's own page once it is adopted.
-  PANEL_URL="about:blank"
+  # The browser starts on a dark page that says "Starting" (kiosk/starting.html,
+  # installed below); the agent puts the pairing code on it, then the screen's
+  # own page once it is adopted. It was about:blank: a white screen until the
+  # agent got to it, at every boot (#252).
+  PANEL_URL="file:///usr/lib/hadash-kiosk/starting.html"
 fi
 if [[ -z "$PANEL_ID" && "$PAIR" -ne 1 ]]; then
   echo "--panel is required (or --pair)" >&2
@@ -710,6 +712,8 @@ chmod 0640 "$CONFIG"
 # all of them, which is this feature not existing while looking installed.
 # shellcheck source=lib/kioskenv.sh
 . "$SOURCE_DIR/lib/kioskenv.sh"
+install -d -m 0755 /usr/lib/hadash-kiosk
+install -m 0644 "$SOURCE_DIR/kiosk/starting.html" /usr/lib/hadash-kiosk/starting.html
 if [[ -n "$PANEL_URL" ]]; then
   hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" "$PANEL_URL" "${KIOSK_FLAGS:-}"
 elif [[ ! -f "$KIOSK_ENV" ]]; then

@@ -78,7 +78,27 @@ page's own handlers, and whether a service call left the page. `--sweep`
 wears each theme in turn instead. `--skip-window` ages the reload log rather
 than waiting ten minutes.
 
-## 3. A whole Pi: boot, display, touch, backlight, pairing
+## 3. A new screen whose server does not answer
+
+```sh
+docker run -d --network host --shm-size 512m --entrypoint <chromium> <browser image> \
+  --no-sandbox --headless=new --remote-debugging-port=9222 --remote-allow-origins=http://127.0.0.1:9222 \
+  --user-data-dir=/tmp/ud about:blank
+./pair_offline.py --cdp 127.0.0.1:9222 --out /tmp/shots
+```
+
+`pair_offline.py` runs the agent's own adoption code from this tree against
+that browser and a stand-in for the server's pairing API that it switches off
+and on (#252: a new Pi on slow Wi-Fi showed a blank white page for four
+minutes, with "code shown" in its journal). It checks, on the page itself:
+with the server off the screen says "Can't reach Homeframe at ..." on a dark
+page of the agent's own and claims no code; with it on, the code is drawn and
+only then is the server told "shown"; with it off again the code stays, with a
+line that says so; and neither the code nor a token is in what the agent
+logged. It does not boot anything: the kiosk unit starting the browser on its
+"Starting" page is the VM's part (below, with a server that answers).
+
+## 4. A whole Pi: boot, display, touch, backlight, pairing
 
 ```sh
 vm/build-rootfs.sh /dev/shm/pilab            # the lab disk (amd64), about 10 minutes
@@ -142,7 +162,7 @@ whole CI runner, runs `nightly.sh` there and writes a small record: docs/CI.md,
 hand:
 
 ```sh
-./nightly.sh                  # matrix, taps, vm; each prints ::pilab-stage:: <name> <ok|fail|skipped> <seconds> <detail>
+./nightly.sh                  # matrix, taps, adopt, vm; each prints ::pilab-stage:: <name> <ok|fail|skipped> <seconds> <detail>
 ./nightly.sh taps             # one of them
 PILAB_KEEP=1 ./nightly.sh vm  # leave the VM and the lab server up afterwards, for a look
 ./nightly.sh --cleanup        # stop what a run left

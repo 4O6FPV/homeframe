@@ -2,12 +2,14 @@
 # The Pi lab unattended, on the machine that has Docker and KVM: every stage
 # from this tree, one after another, each with a result line.
 #
-#   tools/pilab/nightly.sh [stage ...]    matrix taps vm (default: all three)
+#   tools/pilab/nightly.sh [stage ...]    matrix taps adopt vm (default: all four)
 #   tools/pilab/nightly.sh --cleanup      stop what a run left (containers, the VM)
 #
 #   matrix   matrix.sh: every kiosk start suspected in #189, on Raspberry Pi
 #            OS's userland (arm64, emulated)
 #   taps     taps.py --skip-window against this tree's demo server
+#   adopt    pair_offline.py: a new screen whose server cannot be reached,
+#            then can; the agent's own page on a real browser (#252)
 #   vm       the whole Pi under KVM: boot-check.sh, then panel_check.py a
 #            stage at a time (devices pair themes touch rest backlight
 #            fallback relisten; PILAB_VM_STAGES names others)
@@ -67,7 +69,7 @@ cleanup() {
 }
 if [ "${1:-}" = --cleanup ]; then cleanup; exit 0; fi
 
-STAGES=${*:-matrix taps vm}
+STAGES=${*:-matrix taps adopt vm}
 mkdir -p "$LOGS" "$VMWORK"
 [ "${PILAB_REUSE:-}" = 1 ] || cleanup      # what a run that was cut off left
 rm -f "$LOGS"/*.log
@@ -180,6 +182,31 @@ PY
   fi
 }
 
+run_adopt() {
+  local t0=$SECONDS log=$LOGS/adopt.log bin rc
+  bin=$(browser_bin)
+  if [ -z "$bin" ]; then stage adopt fail 0 "no Chromium in $BROWSER_IMAGE"; return; fi
+  # Started on a page that is not there, as a kiosk whose boot page is gone
+  # would be: the agent's page has to replace whatever is up.
+  docker run -d --name pilab-nightly-adopt --label "$LABEL" --init --network host --shm-size 512m \
+    --cpuset-cpus "$PILAB_CORES" --entrypoint "$bin" "$BROWSER_IMAGE" \
+    --no-sandbox --headless=new --disable-gpu --window-size=800,480 --remote-debugging-address=127.0.0.1 \
+    "--remote-debugging-port=$CDP_PORT" "--remote-allow-origins=http://127.0.0.1:$CDP_PORT" \
+    --user-data-dir=/tmp/ud about:blank >/dev/null
+  for _ in $(seq 60); do
+    python3 -c "import urllib.request as u; u.urlopen('http://127.0.0.1:$CDP_PORT/json/version', timeout=2)" 2>/dev/null && break
+    sleep 1
+  done
+  timeout -k 30 300 python3 "$HERE/pair_offline.py" --cdp "127.0.0.1:$CDP_PORT" --out "$LOGS/adopt-shots" >"$log" 2>&1
+  rc=$?
+  docker rm -f pilab-nightly-adopt >/dev/null 2>&1
+  if [ "$rc" -eq 0 ]; then
+    stage adopt ok $((SECONDS - t0)) "$(grep -c '^ok ' "$log") checks ok"
+  else
+    stage adopt fail $((SECONDS - t0)) "exit $rc: $(why '^FAIL|^Traceback' "$log")"
+  fi
+}
+
 run_vm() {
   local t0=$SECONDS recipe have name rc keep
   if [ "${PILAB_REUSE:-}" = 1 ]; then
@@ -250,8 +277,9 @@ for s in $STAGES; do
   case "$s" in
     matrix) run_matrix ;;
     taps) run_taps ;;
+    adopt) run_adopt ;;
     vm) run_vm ;;
-    *) stage "$s" fail 0 "no such stage (matrix, taps, vm)" ;;
+    *) stage "$s" fail 0 "no such stage (matrix, taps, adopt, vm)" ;;
   esac
 done
 echo "::pilab-done:: $FAILED"

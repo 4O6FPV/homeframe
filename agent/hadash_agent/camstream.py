@@ -108,6 +108,9 @@ class Settings:
     kbps: int = DEFAULT_KBPS
     # A camera mounted upside down: the picture is turned half a turn.
     upside_down: bool = False
+    # The house's mains frequency (50 or 60), for the camera's anti-flicker
+    # control (#242). None: not known, the camera keeps what it has.
+    power_line_hz: int | None = None
 
     def __repr__(self) -> str:  # never the URL's credentials
         return (f"Settings({self.url!r}, {self.device}, {self.size[0]}x{self.size[1]}"
@@ -141,6 +144,7 @@ def settings_from(raw: object) -> Settings | None:
         kbps=kbps if isinstance(kbps, int) and not isinstance(kbps, bool) and 100 <= kbps <= 8000
         else DEFAULT_KBPS,
         upside_down=raw.get("upside_down") is True,
+        power_line_hz=raw.get("power_line_hz") if raw.get("power_line_hz") in (50, 60) else None,
     )
 
 
@@ -410,6 +414,7 @@ class Streamer:
         #: Encoders that gave no picture here: not tried again by this process.
         self._dropped: set[str] = set()
         self._child: Any = None
+        self._power_line_said = False
 
     def stop(self) -> None:
         self._stop.set()
@@ -453,6 +458,7 @@ class Streamer:
         if not os.path.exists(settings.device):
             raise RoundFailed("no_camera")
         offered = self._formats()
+        self._power_line()
         ffmpeg = self._which("ffmpeg")
         chosen = plan(offered, settings.size, settings.fps, ffmpeg=ffmpeg,
                       turn=settings.upside_down)
@@ -485,6 +491,34 @@ class Streamer:
         except (OSError, subprocess.SubprocessError):
             raise RoundFailed("no_camera") from None
         return formats((done.stdout or b"").decode(errors="replace"), self.settings.size)
+
+    def _power_line(self) -> None:
+        """Set the camera's mains frequency (`power_line_frequency`: 1 is
+        50 Hz, 2 is 60 Hz) to the house's, so indoor light does not band the
+        picture. A camera without the control, or a write that fails, changes
+        nothing: the stream goes on, and it is said once."""
+        hz = self.settings.power_line_hz
+        if hz is None:
+            return
+        device = self.settings.device
+        try:
+            listed = self._run(
+                ["v4l2-ctl", "-d", device, "--list-ctrls"],
+                capture_output=True, timeout=TOOL_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
+            if "power_line_frequency" not in (listed.stdout or b"").decode(errors="replace"):
+                return self._power_line_note("no_control", hz)
+            done = self._run(
+                ["v4l2-ctl", "-d", device, "--set-ctrl",
+                 f"power_line_frequency={1 if hz == 50 else 2}"],
+                capture_output=True, timeout=TOOL_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            return self._power_line_note("write_failed", hz)
+        self._power_line_note("set" if done.returncode == 0 else "write_failed", hz)
+
+    def _power_line_note(self, result: str, hz: int) -> None:
+        if not self._power_line_said:
+            self._power_line_said = True
+            log.info("house_camera_power_line", hz=hz, result=result)
 
     def _listed(self) -> list[str]:
         try:

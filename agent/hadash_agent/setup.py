@@ -28,6 +28,13 @@ first start the agent:
 "Not this Homeframe" on the code screen does the same as a bad tag: the code
 is given up, the server forgotten, and it is not picked again this boot.
 
+A screen installed for one server (the admin's one line, `--pair` with the
+server's address) shows its code on the same page (`adopt_configured`, #252):
+no search, no setup key, and when that server does not answer the page says
+so in words and keeps trying, where the server's own code page was a blank
+one for as long as it could not load. On a screen from an image the same
+words go up when the server it found stops answering.
+
 The page is the agent's own, served on 127.0.0.1 on a port of its own, and
 every request but the bare page needs a per-start token (in the page's URL
 fragment, which the browser never sends) and a loopback Host: a web page using
@@ -86,6 +93,8 @@ SEARCH_ALONE_S = 60
 #: How long the page waits before it says "Nothing found yet" (the page counts:
 #: it is told only how many searches have finished, `searches`).
 NOTHING_YET_S = 10
+#: How often root is asked to turn a switched-off Wi-Fi radio on.
+RADIO_ASK_EVERY_S = 20
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
@@ -399,6 +408,43 @@ def wifi_networks(run: Callable[..., Any] = subprocess.run) -> list[dict[str, An
     return parse_networks(listed)
 
 
+def wifi_radio(run: Callable[..., Any] = subprocess.run) -> bool | None:
+    """Whether the Wi-Fi radio is switched on (NetworkManager's word), or None
+    when it cannot be told. A Raspberry Pi OS card written without Imager's
+    settings starts with it off: no country was set."""
+    try:
+        said = (run(  # nosec B603 B607 - fixed argv
+            ["nmcli", "-t", "-f", "WIFI", "radio"], capture_output=True, text=True, timeout=10, check=False
+        ).stdout or "").strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return {"enabled": True, "disabled": False}.get(said)
+
+
+def wifi_joining(run: Callable[..., Any] = subprocess.run) -> str:
+    """The name of the Wi-Fi connection NetworkManager is bringing up right
+    now ("" for none): the one Raspberry Pi Imager wrote, at a first start."""
+    try:
+        devices = run(  # nosec B603 B607 - fixed argv
+            ["nmcli", "-t", "-f", "TYPE,STATE,CONNECTION", "device"],
+            capture_output=True, text=True, timeout=10, check=False,
+        ).stdout or ""
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    for line in devices.splitlines():
+        fields = _split_nmcli(line)
+        if len(fields) >= 3 and fields[0] == "wifi" and fields[1].startswith("connecting"):
+            # cloud-init's netplan names it "netplan-wlan0-<ssid>".
+            name = re.sub(r"^netplan-[^-]+-", "", fields[2])
+            return name[:32] if valid_ssid(name) else ""
+    return ""
+
+
+def request_radio(path: Path = WIFI_REQUEST) -> bool:
+    """Ask root to turn the Wi-Fi radio on (hadash-helper `wifi`)."""
+    return _write_private(path, {"radio": "on", "id": secrets.token_hex(16)})
+
+
 def request_wifi(ssid: str, psk: str, path: Path = WIFI_REQUEST) -> bool:
     if not (valid_ssid(ssid) and valid_psk(psk)):
         return False
@@ -573,13 +619,22 @@ class WifiDesk:
         ask: Callable[[str, str], bool] = request_wifi,
         result: Callable[[], dict[str, Any] | None] = wifi_result,
         is_online: Callable[[], bool] = online,
+        radio: Callable[[], bool | None] = wifi_radio,
+        radio_on: Callable[[], bool] = request_radio,
+        joining: Callable[[], str] = wifi_joining,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._state = state
         self._networks = networks
         self._ask = ask
         self._result = result
         self._online = is_online
+        self._radio = radio
+        self._radio_on = radio_on
+        self._joining = joining
+        self._clock = clock
         self._asked: str | None = None
+        self._radio_asked: float | None = None
 
     def tick(self) -> None:
         wanted = self._state.take_wifi()
@@ -606,7 +661,46 @@ class WifiDesk:
             self._state.update(offline=False)
             return
         found = self._networks()
-        self._state.update(offline=found is not None, networks=found or [])
+        off = False
+        if found is not None and not found and not wanted and self._radio() is False:
+            # Wi-Fi is there but switched off (a card written without Imager's
+            # settings): root turns it on. Asked again if it has not taken.
+            off = True
+            now = self._clock()
+            if self._radio_asked is None or now - self._radio_asked >= RADIO_ASK_EVERY_S:
+                self._radio_asked = now
+                if self._radio_on():
+                    log.info("setup_wifi_radio_asked")
+        self._state.update(
+            offline=found is not None, networks=found or [], wifi_off=off,
+            wifi_joining=self._joining() if found is not None else "",
+        )
+
+
+def kiosk_watch(kiosk: Any, state_dir: Path) -> Callable[[], None]:
+    """What `find_server` calls once a search while it waits: a kiosk whose
+    labwc is killed at every start is switched to cage (compositor.py, #189).
+
+    The adopted agent does this from its reports; a screen from an image has
+    not been adopted yet, and with no compositor there is no setup page to be
+    adopted from: it would sit on a dark screen for good.
+    """
+    from hadash_agent.backlight import wayland_compositor
+    from hadash_agent.compositor import Fallback
+
+    fallback = Fallback(state_dir)
+    fallback.expire()
+
+    def look() -> None:
+        try:
+            if kiosk.is_alive():
+                fallback.note_working(wayland_compositor())
+            else:
+                fallback.consider(kiosk.crash_loop())
+        except Exception as exc:  # noqa: BLE001 - a watch's trouble is not the setup's
+            log.debug("setup_kiosk_watch_failed", error=str(exc)[:120])
+
+    return look
 
 
 def _look(
@@ -644,10 +738,12 @@ def find_server(
     wifi: WifiDesk | None = None,
     named: Callable[[], list[dict[str, Any]]] | None = None,
     resolve: Callable[[str], str | None] | None = None,
+    watch: Callable[[], None] | None = None,
 ) -> str | None:
     """The server this screen pairs with: the only one found, or the one
     chosen on the screen. None when stopped. A server in `rejected` (one that
     failed to prove itself, or "Not this Homeframe") is not offered again.
+    `watch` is called once a search (`kiosk_watch`).
 
     `named` adds the servers found by name (discovery.named_servers), and
     `resolve` tells two addresses of one server apart from two servers
@@ -661,6 +757,8 @@ def find_server(
         notify("WATCHDOG=1")
         if not shown:
             shown = bool(show(page_url(state)))
+        if watch is not None:
+            watch()
         if wifi is not None:
             wifi.tick()
         chosen = state.take_choice()
@@ -692,6 +790,10 @@ def find_server(
         for _ in range(BROWSE_EVERY_S):
             if stop() or state.has_choice():
                 break
+            if not shown:
+                # The browser was not up yet (a Pi 3 takes its time): the page
+                # goes on it the second it is, not a whole search later.
+                shown = bool(show(page_url(state)))
             if wifi is not None:
                 wifi.tick()
             sleep(1)
@@ -704,6 +806,74 @@ def find_anywhere(state: SetupState, **kwargs: Any) -> str | None:
     kwargs.setdefault("named", named_servers)
     kwargs.setdefault("resolve", resolve_ipv4)
     return find_server(state, **kwargs)
+
+
+def _address(server: str) -> str:
+    return server.split("://", 1)[-1].rstrip("/")[:63]
+
+
+def page_teller(
+    state: SetupState, server: str, *, is_online: Callable[[], bool] | None = None
+) -> Callable[[str, bool], None]:
+    """What adopt.Adoption tells the page after each call to the server
+    (`server_state=`): it answered, it cannot be reached, it refused."""
+    address = _address(server)
+    is_online = is_online or online
+
+    def tell(reach: str, code_up: bool) -> None:
+        if reach == "ok":
+            state.update(unreachable=False)
+        elif code_up:
+            # The code stays: it may still be good when the server is back.
+            state.update(unreachable=True, server=address)
+        else:
+            # No code to show (none yet, or the last one ran out unanswered).
+            state.update(
+                stage="refused" if reach == "refused" else "unreachable",
+                server=address,
+                no_network=not is_online(),
+                unreachable=False,
+                code="",
+                setup_key="",
+            )
+
+    return tell
+
+
+def adopt_configured(
+    server: str,
+    *,
+    state: SetupState,
+    show: Callable[[str], bool],
+    notify: Callable[[str], None],
+    stop: Callable[[], bool],
+    adoption: Callable[..., Any],
+) -> dict[str, Any] | None:
+    """A screen installed for `server`: the agent's page goes up at once
+    ("Connecting to Homeframe at ..."), then the code when the server gives
+    one, and plain words whenever it does not answer."""
+    address = _address(server)
+    state.update(stage="connecting", server=address, fixed=True)
+
+    def code_page(started: dict[str, Any]) -> str:
+        state.update(
+            stage="code",
+            code=str(started.get("code", ""))[:16],
+            setup_key="",
+            server_name=address,
+            unreachable=False,
+            error="",
+        )
+        return page_url(state)
+
+    return adoption(
+        server,
+        show=show,
+        notify=notify,
+        code_page=code_page,
+        waiting_page=lambda: page_url(state),
+        server_state=page_teller(state, server),
+    ).run(stop=stop)
 
 
 def adopt_from_image(
@@ -719,6 +889,7 @@ def adopt_from_image(
     wifi: WifiDesk | None = None,
     hint_file: Path | None = SERVER_HINT,
     healthy_check: Callable[[str], bool] = healthy,
+    watch: Callable[[], None] | None = None,
 ) -> dict[str, Any] | None:
     """Find the server, show the code and a setup key, and keep the adoption
     only when the server proves it was told the setup key. `adoption` makes an
@@ -740,7 +911,10 @@ def adopt_from_image(
         if hint and hint not in rejected and healthy_check(hint):
             server = hint
         else:
-            server = find(state, show=show, notify=notify, stop=stop, rejected=rejected, wifi=wifi)
+            extra: dict[str, Any] = {"watch": watch} if watch is not None else {}
+            server = find(
+                state, show=show, notify=notify, stop=stop, rejected=rejected, wifi=wifi, **extra
+            )
         if not server:
             return None
         save_server(state_dir, server)
@@ -763,12 +937,14 @@ def adopt_from_image(
                 code=str(started.get("code", ""))[:16],
                 setup_key=current["key"].shown,
                 server_name=str(started.get("server_name") or name)[:63],
+                unreachable=False,
                 error="",
             )
             return page_url(state)
 
         attempt = adoption(
-            server, show=show, notify=notify, code_page=code_page, start_body=start_body
+            server, show=show, notify=notify, code_page=code_page, start_body=start_body,
+            server_state=page_teller(state, server),
         )
         delivered = attempt.run(stop=lambda: stop() or state.wants_forget())
         if state.take_forget():

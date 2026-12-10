@@ -49,6 +49,7 @@ from typing import Any
 
 from hadash_agent import __version__
 from hadash_agent.camstream import parse_size
+from hadash_agent.housezone import mains_hz
 from hadash_agent.logging import get_logger
 from hadash_agent.rtsp import RtspUrl
 
@@ -221,6 +222,7 @@ class HouseCamera:
         clock: Callable[[], float] = time.monotonic,
         units_dir: Path | None = None,
         dev_dir: Path = Path("/dev"),
+        proc_dir: Path = Path("/proc"),
         on_change: Callable[[], None] | None = None,
     ) -> None:
         self._flag = run_dir / "camera-on"
@@ -235,10 +237,12 @@ class HouseCamera:
         self._clock = clock
         self._units_dir = units_dir
         self._dev_dir = dev_dir
+        self._proc_dir = proc_dir
         self._on_change = on_change
         # The served settings. The URL is held here and in the settings file,
         # and goes nowhere else.
         self._settings: dict[str, Any] = {}
+        self._zone: str | None = None  # the house's time zone: its mains frequency
         self._rev: Any = None
         self._asked_rev: Any = None
         self._house_empty: bool | None = None
@@ -257,6 +261,10 @@ class HouseCamera:
         self._ensuring = False
 
     # --- what the server says ---------------------------------------------------------
+
+    def set_zone(self, zone: Any) -> None:
+        """The house's time zone, which says its mains frequency (#242)."""
+        self._zone = zone if isinstance(zone, str) else None
 
     def apply_settings(self, served: Any) -> None:
         """`camera` as the config serves it (the tablet's shape). Absent: an
@@ -383,6 +391,7 @@ class HouseCamera:
             "fps": self._settings.get("fps"),
             "bitrate_kbps": self._settings.get("bitrate_kbps"),
             "upside_down": self._settings.get("upside_down") is True,
+            "power_line_hz": mains_hz(self._zone),
         }, sort_keys=True)
         try:
             restart = False
@@ -470,10 +479,32 @@ class HouseCamera:
         pid = _main_pid(self._run)
         if pid is None:
             return
+        if not self._ours(pid):
+            # The unit's main process is still systemd's own, on its way to
+            # becoming the stream (root until the unit's user is applied, a
+            # few moments after a start, and the agent's restart starts both
+            # at once). It reads the settings as they are when it starts, so
+            # there is nothing to end (#242).
+            log.debug("house_camera_signal_skipped", pid=pid)
+            return
         try:
             self._kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass  # already gone: systemd starts it again
+        except PermissionError:
+            log.debug("house_camera_signal_skipped", pid=pid)
         except OSError as exc:
             log.warning("house_camera_signal_failed", error=str(exc))
+
+    def _ours(self, pid: int) -> bool:
+        """Whether `pid` belongs to this user. True when it cannot be told."""
+        try:
+            for line in (self._proc_dir / str(pid) / "status").read_text().splitlines():
+                if line.startswith("Uid:"):
+                    return int(line.split()[1]) == os.getuid()
+        except (OSError, ValueError, IndexError):
+            pass
+        return True
 
     def _set(self, state: str, why: str | None = None, **detail: Any) -> None:
         detail = {key: value for key, value in detail.items() if value}

@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" style="background:#0b0e13">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="dark">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>Homeframe</title>
@@ -13,7 +14,7 @@
     font: 400 clamp(16px, 2.2vw, 26px)/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
   main { min-height: 100%; display: grid; place-content: center; gap: 1.2em; padding: 4vh 5vw; text-align: center; }
   section { display: grid; gap: .8em; }
-  h1 { margin: 0; font-weight: 600; font-size: 1.6em; }
+  h1 { margin: 0; font-weight: 600; font-size: 1.6em; overflow-wrap: anywhere; }
   p { margin: 0; color: var(--dim); }
   .code { font: 600 clamp(48px, 11vw, 160px)/1 ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: .08em; color: var(--ink); }
   .setup { font: 600 clamp(28px, 5vw, 72px)/1 ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: .1em; color: var(--accent); }
@@ -26,6 +27,18 @@
   .keys { display: grid; grid-template-columns: repeat(10, minmax(2.2em, 1fr)); gap: .3em; max-width: 34em; margin: 0 auto; }
   .keys button { min-height: 2.4em; padding: 0; }
   .wide { grid-column: span 2; }
+  .keys .go { background: var(--accent); border-color: var(--accent); color: #14181d; font-weight: 600; }
+  .keys .go:active { background: #f3b862; }
+  /* A small panel (800x480, the 7-inch touchscreen): everything fits without scrolling. */
+  @media (max-height: 520px) {
+    main { padding: 2vh 4vw; gap: .6em; }
+    section { gap: .45em; }
+    h1 { font-size: 1.35em; }
+    .code { font-size: clamp(48px, 9vw, 160px); }
+    .keys { max-width: 40em; }
+    .keys button { min-height: 2.3em; }
+    .small { font-size: .88em; }
+  }
   .err { color: #e58272; }
   /* Something is happening: a soft light moving along a line, nothing that hurries. */
   .progress { height: .3em; width: min(18em, 70vw); margin: 0 auto; border-radius: 1em; background: var(--key); overflow: hidden; }
@@ -39,18 +52,30 @@
 </head>
 <body>
 <main>
+  <!-- Up before the agent has said anything, and whenever its server does not
+       answer: a screen waiting to be set up always says what it is doing (#252). -->
+  <section id="waiting">
+    <h1 id="waitTitle">Set up this screen</h1>
+    <div class="progress" role="progressbar" aria-label="Connecting to Homeframe"></div>
+    <p id="waitText" aria-live="polite">Starting…</p>
+    <p id="waitMore"></p>
+  </section>
+
   <section id="wifi" hidden>
-    <h1>Connect to Wi-Fi</h1>
-    <p>This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.</p>
-    <div class="list" id="networks"></div>
-    <div id="wifiForm" hidden>
+    <!-- Two steps, one at a time, so the password and its keyboard fit a small panel. -->
+    <section id="wifiPick">
+      <h1 id="wifiTitle">Connect to Wi-Fi</h1>
+      <p id="wifiIntro">This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.</p>
+      <p id="wifiStatus" aria-live="polite"></p>
+      <p class="err" id="wifiErr" role="alert"></p>
+      <div class="list" id="networks"></div>
+    </section>
+    <section id="wifiForm" hidden>
       <p>Password for <strong id="wifiName"></strong></p>
-      <div class="field" id="psk" aria-live="polite"></div>
+      <div class="field" id="psk" aria-live="polite" aria-label="Wi-Fi password"></div>
       <div class="keys" id="pskKeys"></div>
-      <button type="button" id="join">Connect</button>
-    </div>
-    <p id="wifiStatus" aria-live="polite"></p>
-    <p class="err" id="wifiErr" role="alert"></p>
+      <p class="err" id="pskErr" role="alert"></p>
+    </section>
   </section>
 
   <section id="searching" hidden>
@@ -72,12 +97,14 @@
   </section>
 
   <section id="code" hidden>
+    <h1>Set up this screen</h1>
     <p id="at"></p>
     <div class="code" id="codeText"></div>
-    <p>Setup key</p>
+    <p id="setupLabel">Setup key</p>
     <div class="setup" id="setupText"></div>
-    <p>In Homeframe, open Screens, then Add a screen. Choose this screen under Waiting to be set up, and type the code and the setup key.</p>
-    <p>The setup key never leaves this screen. Only your Homeframe, told it by you, can set this screen up.</p>
+    <p class="small" id="how">In Homeframe, open Screens, then Add a screen. This screen is under Waiting to be set up. Choose Adopt and type the code and the setup key.</p>
+    <p class="small" id="keyNote">The setup key stays on this screen. Only the Homeframe you type it into can set this screen up.</p>
+    <p class="err" id="lost" role="status" hidden></p>
     <button type="button" class="quiet" id="notThis">Not this Homeframe</button>
   </section>
 </main>
@@ -89,7 +116,7 @@
     body: JSON.stringify(body) }).catch(() => null);
 
   // A keyboard on the screen: a wall has none.
-  function keyboard(target, sets, onEnter, enterLabel) {
+  function keyboard(target, sets, onEnter, enterLabel, onBack) {
     let typed = '', set = 0;
     const box = $(target + 'Keys');
     const draw = (secret) => { $(target).textContent = secret ? '•'.repeat(typed.length) : typed; };
@@ -99,7 +126,8 @@
       if (sets.length > 1) add(['abc', 'ABC', '#+='][(set + 1) % sets.length] || 'abc', () => { set = (set + 1) % sets.length; build(); }, 'wide');
       add('Delete', () => { typed = typed.slice(0, -1); draw(); }, 'wide');
       add('Clear', () => { typed = ''; draw(); }, 'wide');
-      if (onEnter) add(enterLabel, () => onEnter(typed), 'wide');
+      if (onBack) add('Back', onBack, 'wide');
+      if (onEnter) add(enterLabel, () => onEnter(typed), 'wide go');
     }
     function add(label, onPress, cls) {
       const b = document.createElement('button');
@@ -108,7 +136,7 @@
     }
     build();
     return {
-      value: () => typed, clear: () => { typed = ''; draw(); },
+      value: () => typed, clear: () => { typed = ''; set = 0; build(); draw(); },
       // A real keyboard, when one is plugged in: the same characters, Backspace and Enter.
       press: (key) => {
         if (key === 'Backspace') typed = typed.slice(0, -1);
@@ -125,14 +153,18 @@
     '1234567890qwertyuiopasdfghjklzxcvbnm',
     '1234567890QWERTYUIOPASDFGHJKLZXCVBNM',
     '!@#$%^&*()-_=+[]{};:\'",.<>/?\\|`~ ',
-  ]);
-  let network = null;
-  $('join').addEventListener('click', async () => {
+  ], join, 'Connect', () => wifiStep(false));
+  let network = null, asked = 0;
+  // The list of networks, or the password for the one picked: never both.
+  function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('pskErr').textContent = ''; }
+  async function join() {
     if (!network) return;
     const r = await post('/wifi', { ssid: network, psk: psk.value() });
-    if (!r || !r.ok) $('wifiErr').textContent = 'A Wi-Fi password has 8 to 63 characters.';
-    else { psk.clear(); $('wifiErr').textContent = ''; }
-  });
+    if (!r || !r.ok) { $('pskErr').textContent = 'A Wi-Fi password has 8 to 63 characters.'; return; }
+    psk.clear(); wifiStep(false); connecting(network);
+  }
+  // Said at once: the agent's own word for it follows within a couple of seconds.
+  function connecting(name) { asked = Date.now(); $('wifiErr').textContent = ''; $('wifiStatus').textContent = 'Connecting to ' + name + '…'; }
   $('notThis').addEventListener('click', () => { post('/forget', {}); });
 
   async function choose(url) {
@@ -140,7 +172,29 @@
     const r = await post('/choose', { url });
     if (!r || !r.ok) $('err').textContent = 'That is not an address. Try homeframe.local or 192.0.2.20:8080.';
   }
-  function show(stage) { for (const s of ['wifi', 'searching', 'choose', 'code']) $(s).hidden = s !== stage; }
+  const WAITING = ['connecting', 'unreachable', 'refused'];
+  function show(stage) { for (const s of ['waiting', 'wifi', 'searching', 'choose', 'code']) $(s).hidden = s !== stage; }
+  // The server this screen was installed for does not answer (or has no code
+  // for it): said in words, with what the screen is doing about it.
+  function waiting(s) {
+    const at = s.server ? ' at ' + s.server : '';
+    const retry = 'This screen keeps trying, and shows its code as soon as Homeframe answers.';
+    if (s.stage === 'unreachable') {
+      $('waitTitle').textContent = "Can't reach Homeframe" + at;
+      $('waitText').textContent = s.no_network
+        ? 'This screen is not connected to a network. Check its Wi-Fi, or plug in a network cable.'
+        : "Check this screen's network.";
+      $('waitMore').textContent = retry;
+    } else if (s.stage === 'refused') {
+      $('waitTitle').textContent = 'Homeframe has no code for this screen yet';
+      $('waitText').textContent = 'Homeframe' + at + ' answered, but did not give this screen a code.';
+      $('waitMore').textContent = retry;
+    } else {
+      $('waitTitle').textContent = 'Set up this screen';
+      $('waitText').textContent = 'Connecting to Homeframe' + at + '…';
+      $('waitMore').textContent = '';
+    }
+  }
 
   // "Type the address instead": the address box at once, while the search goes on behind it.
   let typing = false, searchingSince = null;
@@ -152,33 +206,52 @@
     if (onButton && (event.key === 'Enter' || event.key === ' ')) return; // the button's own press
     if (!$('choose').hidden) addr.press(event.key);
     else if (!$('wifi').hidden && !$('wifiForm').hidden) {
-      if (event.key === 'Enter') $('join').click(); else psk.press(event.key);
+      psk.press(event.key);
     } else return;
     if (event.key === 'Backspace') event.preventDefault();
   });
   function pickNetwork(n) {
     network = n.ssid;
-    if (!n.secure) { post('/wifi', { ssid: n.ssid, psk: '' }); $('wifiForm').hidden = true; return; }
-    $('wifiName').textContent = n.ssid; $('wifiForm').hidden = false; psk.clear();
+    if (!n.secure) { post('/wifi', { ssid: n.ssid, psk: '' }); wifiStep(false); connecting(n.ssid); return; }
+    $('wifiName').textContent = n.ssid; psk.clear(); wifiStep(true);
   }
-  let last = null;
+  let last = null, listed = '';
   function draw(s) {
     if (!s) return;
     const searching = s.stage === 'searching' && !s.offline;
     if (!searching) { searchingSince = null; if (s.stage !== 'choose') typing = false; }
     else if (searchingSince === null) searchingSince = Date.now();
     const manual = searching && typing;
-    show(s.offline && s.stage !== 'code' ? 'wifi' : manual ? 'choose' : s.stage);
+    const wait = WAITING.includes(s.stage);
+    show(s.offline && s.stage !== 'code' ? 'wifi' : manual ? 'choose' : wait ? 'waiting' : s.stage);
+    if (wait) waiting(s);
     if (s.offline) {
-      const list = $('networks'); list.textContent = '';
-      for (const n of s.networks || []) {
-        const b = document.createElement('button'); b.type = 'button';
-        b.textContent = n.ssid + (n.secure ? '' : ' (open)');
-        b.addEventListener('click', () => pickNetwork(n)); list.appendChild(b);
+      // Drawn again only when the list changed: a button replaced under a finger loses the tap.
+      const networks = s.networks || [], now = JSON.stringify(networks);
+      if (now !== listed) {
+        listed = now;
+        const list = $('networks'); list.textContent = '';
+        for (const n of networks) {
+          const b = document.createElement('button'); b.type = 'button';
+          b.textContent = n.ssid + (n.secure ? '' : ' (open)');
+          b.addEventListener('click', () => pickNetwork(n)); list.appendChild(b);
+        }
       }
-      $('wifiStatus').textContent = s.wifi_status || ((s.networks || []).length ? '' : 'Looking for Wi-Fi networks…');
-      $('wifiErr').textContent = s.wifi_error || '';
-    }
+      // Wi-Fi given when the card was written (Raspberry Pi Imager) is still being joined:
+      // say so, rather than ask for a network the screen already has.
+      // For a few seconds after Connect, an older attempt's words are not shown over this one's.
+      if (asked && (Date.now() - asked > 5000 || (s.wifi_status || '').startsWith('Connecting'))) asked = 0;
+      const joining = !asked && !s.wifi_status && !s.wifi_error && s.wifi_joining;
+      $('wifiTitle').textContent = joining ? 'Joining ' + s.wifi_joining + '…' : 'Connect to Wi-Fi';
+      $('wifiIntro').textContent = joining
+        ? 'This can take a minute. To use another network, pick it below, or plug in a network cable.'
+        : 'This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.';
+      if (!asked) {
+        $('wifiStatus').textContent = s.wifi_status || (networks.length ? '' : s.wifi_off
+          ? 'Turning Wi-Fi on…' : 'Looking for Wi-Fi networks…');
+        $('wifiErr').textContent = s.wifi_error || '';
+      }
+    } else if (!$('wifiForm').hidden) wifiStep(false);
     if (searching && !manual) {
       // Said plainly once a search has finished empty and about ten seconds have gone by.
       const waited = (Date.now() - searchingSince) / 1000;
@@ -204,7 +277,22 @@
     if (s.stage === 'code') {
       $('codeText').textContent = s.code || '';
       $('setupText').textContent = s.setup_key || '';
-      $('at').textContent = s.server_name ? 'Found Homeframe at ' + s.server_name + '.' : '';
+      // A screen installed for one server (the one line from its admin) has
+      // no setup key and no other Homeframe to choose: the code is all.
+      const keyed = !!s.setup_key;
+      for (const id of ['setupLabel', 'setupText']) $(id).hidden = !keyed;
+      // On a small screen there is room for one more line, not two: while the
+      // server does not answer, that line is the one that says so.
+      $('keyNote').hidden = !keyed || !!s.unreachable;
+      $('notThis').hidden = !!s.fixed;
+      $('how').textContent = keyed
+        ? 'In Homeframe, open Screens, then Add a screen. This screen is under Waiting to be set up. Choose Adopt and type the code and the setup key.'
+        : 'In Homeframe, open Screens, then Add a screen. This screen is under Waiting to be set up. Choose Adopt and type the code shown here.';
+      $('at').textContent = !s.server_name ? '' : s.fixed ? 'Homeframe at ' + s.server_name : 'Found Homeframe at ' + s.server_name + '.';
+      $('lost').hidden = !s.unreachable;
+      $('lost').textContent = s.unreachable
+        ? "Can't reach Homeframe" + (s.server ? ' at ' + s.server : '') + " right now. Check this screen's network. This screen keeps trying."
+        : '';
     }
   }
   async function tick() {

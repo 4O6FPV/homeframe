@@ -156,7 +156,14 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
             <p className="hda-frow__from">{t(`admin.touch.backlight.hint.${backlight}`)}</p>
             <p className="hda-frow__from">{t('admin.touch.backlight.after')}</p>
             {ddc && backlight !== 'leave' ? (
-              <p className="hda-frow__from" data-monitor-ddc={ddc}>{t(`admin.touch.backlight.ddc.${ddc}`)}</p>
+              <p className="hda-frow__from" data-monitor-ddc={ddc}>
+                {ddc === 'unanswered' ? (
+                  <>
+                    <StatusWord tone="warn">{t('admin.touch.backlight.ddc.unansweredTitle')}</StatusWord>{' '}
+                  </>
+                ) : null}
+                {t(`admin.touch.backlight.ddc.${ddc}`)}
+              </p>
             ) : null}
             {backlight !== (confirmed ?? 'auto') ? (
               <p className="hda-frow__from" data-backlight-pending="">{t('admin.touch.backlight.pending')}</p>

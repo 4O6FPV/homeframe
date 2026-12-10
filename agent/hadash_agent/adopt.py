@@ -9,6 +9,15 @@ is kept in the agent's state directory, mode 0600, never in a URL or a log.
 
 While it waits it also says it is here over mDNS (`_homeframe-screen._tcp`),
 so the admin's "Found on your network" sees it even before it reaches a server.
+
+The screen is never left blank meanwhile (#252). The code is drawn by a page
+of the agent's own, on this machine (setup.py serves it on loopback), which is
+up before the server has answered and says in words when it does not ("Can't
+reach Homeframe at ... Check this screen's network."). A new Pi on slow Wi-Fi
+used to be sent to the server's `/agent/code`, which never loaded: four minutes
+of white glass, with "code shown" in the journal. And "shown" is now what the
+page itself says (`Screen.rendered`: the document is complete and the code is
+drawn in it), not that the browser took an address.
 """
 
 from __future__ import annotations
@@ -38,6 +47,16 @@ SCREEN_SERVICE = "_homeframe-screen._tcp"
 RETRY_SECONDS = 15
 SHOW_TRIES = 5
 SHOW_RETRY_SECONDS = 3
+#: How long a page that was just opened gets to draw the code. The agent's own
+#: page asks for its state every two seconds; a Pi 3 loads it in about one.
+RENDER_WAIT_S = 6.0
+RENDER_POLL_S = 0.5
+#: A code that is up is asked about again each round, for this long: one
+#: question that went unanswered on a busy Pi is not a code that left.
+RECHECK_WAIT_S = 2.0
+#: What the server said last: it answered, it cannot be reached, or it
+#: answered with an error (`Adoption(server_state=)`).
+OK, UNREACHABLE, REFUSED = "ok", "unreachable", "refused"
 #: However long a server says a code lives, this screen gives it (and a setup
 #: key with it) up after this: a server that keeps saying "waiting" cannot buy
 #: itself time to guess the setup key.
@@ -125,8 +144,71 @@ def code_url(server_url: str, code: str) -> str:
     which the browser never sends, so it is in no request line or server log.
     Only the code's own characters are kept: it is drawn, never run.
     """
-    safe = "".join(ch for ch in code if ch.isalnum() or ch == "-")[:16]
-    return f"{server_url.rstrip('/')}/agent/code#{safe}"
+    return f"{server_url.rstrip('/')}/agent/code#{_safe(code)}"
+
+
+def _safe(code: str) -> str:
+    return "".join(ch for ch in code if ch.isalnum() or ch == "-")[:16]
+
+
+#: Asked of the page that is up: is its document complete, and what code is
+#: drawn where a person can see it (`codeText` on the agent's page, `code` on
+#: the server's). A page Chromium could not load has neither.
+_RENDERED = (
+    "(() => { const el = document.getElementById('codeText') || document.getElementById('code');"
+    " return JSON.stringify({ready: document.readyState,"
+    " code: el && el.getClientRects().length ? (el.textContent || '').trim() : ''}); })()"
+)
+
+
+class Screen:
+    """The kiosk as the adoption uses it: put a page up, and ask the page
+    itself whether the code is drawn on it."""
+
+    def __init__(
+        self,
+        kiosk: Any,
+        *,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._kiosk = kiosk
+        self._sleep = sleep
+        self._clock = clock
+
+    @property
+    def kiosk(self) -> Any:
+        """The kiosk itself, for what watches it besides the adoption."""
+        return self._kiosk
+
+    def show(self, url: str) -> bool:
+        """Open `url`, unless it is the page already up: the agent's page
+        redraws itself, and opening it again would only blink."""
+        if self._kiosk.committed_url() == url:
+            return True
+        return bool(self._kiosk.navigate(url))
+
+    def rendered(self, code: str, wait: float = RENDER_WAIT_S) -> bool | None:
+        """Whether `code` is drawn on the page: asked until it is, for at
+        most `wait` seconds. None when the page cannot be asked at all (no
+        DevTools client on this machine): the old word, "the browser took
+        it", is then all there is."""
+        if self._kiosk._resolve_evaluator() is None:
+            return None
+        want = _safe(code)
+        end = self._clock() + wait
+        while True:
+            answer = self._kiosk.ask_page(_RENDERED)
+            if (
+                want
+                and isinstance(answer, dict)
+                and answer.get("ready") == "complete"
+                and _safe(str(answer.get("code") or "")) == want
+            ):
+                return True
+            if self._clock() >= end:
+                return False
+            self._sleep(RENDER_POLL_S)
 
 
 class Advertiser:
@@ -170,25 +252,37 @@ def _no_constant(name: str) -> Any:
     raise ValueError(f"{name} is not a number a server may send")
 
 
-def _post(url: str, body: dict[str, Any], timeout: float) -> dict[str, Any] | None:
-    request = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode(),
-        method="POST",
-        headers={"Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            answer = json.loads(response.read(), parse_constant=_no_constant)
-        return answer if isinstance(answer, dict) else None
-    except urllib.error.HTTPError as exc:
-        log.warning(
-            "adopt_refused", status=exc.code, path=urllib.parse.urlsplit(url).path
+class _Http:
+    """POST JSON, answer a dict or None. `refused` says which kind of None
+    the last one was: the server answered with an error, or nothing did."""
+
+    def __init__(self) -> None:
+        self.refused = False
+
+    def __call__(self, url: str, body: dict[str, Any], timeout: float) -> dict[str, Any] | None:
+        self.refused = False
+        request = urllib.request.Request(
+            url,
+            data=json.dumps(body).encode(),
+            method="POST",
+            headers={"Content-Type": "application/json"},
         )
-        return None
-    except (urllib.error.URLError, OSError, ValueError, TimeoutError) as exc:
-        log.warning("adopt_server_unreachable", error=str(exc))
-        return None
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                answer = json.loads(response.read(), parse_constant=_no_constant)
+            return answer if isinstance(answer, dict) else None
+        except urllib.error.HTTPError as exc:
+            self.refused = True
+            log.warning(
+                "adopt_refused", status=exc.code, path=urllib.parse.urlsplit(url).path
+            )
+            return None
+        except (urllib.error.URLError, OSError, ValueError, TimeoutError) as exc:
+            log.warning("adopt_server_unreachable", error=str(exc))
+            return None
+
+
+_post = _Http()
 
 
 class Adoption:
@@ -209,7 +303,20 @@ class Adoption:
         start_body: Callable[[], dict[str, Any]] | None = None,
         clock: Callable[[], float] = time.monotonic,
         not_on_screen: Callable[[], str | None] | None = None,
+        rendered: Callable[..., bool | None] | None = None,
+        waiting_page: Callable[[], str] | None = None,
+        server_state: Callable[[str, bool], None] | None = None,
     ) -> None:
+        # Whether the code is really drawn on the page (Screen.rendered).
+        self._rendered = rendered
+        # The agent's own page, put up before the server has answered, so
+        # the screen says what it is waiting for (setup.py).
+        self._waiting_page = waiting_page
+        self._waiting_up = False
+        self._waiting_tried = False
+        # Told after every call to the server: OK, UNREACHABLE or REFUSED,
+        # and whether a code is still up (the page says it in words).
+        self._server_state = server_state
         # Why a code the browser took still cannot be read off the glass
         # (onscreen.py: a desktop has the display, seatd is not running),
         # or None. The server is told "not shown", and why.
@@ -238,6 +345,7 @@ class Adoption:
         try:
             while not stop():
                 self._notify("WATCHDOG=1")
+                self._show_waiting(first=not self._waiting_tried, again=True)
                 body: dict[str, Any] = {"kind": "agent", "label": name}
                 if self._start_body:
                     body.update(self._start_body())
@@ -247,9 +355,11 @@ class Adoption:
                     or not isinstance(started.get("pair_id"), str)
                     or not isinstance(started.get("secret"), str)
                 ):
+                    self._tell(self._failure() if started is None else REFUSED, False)
                     self._notify("STATUS=Waiting for the Homeframe server")
-                    self._sleep(RETRY_SECONDS)
+                    self._idle(RETRY_SECONDS)
                     continue
+                self._tell(OK, False)
                 log.info("adopt_code_started", expires_in=started.get("expires_in"))
                 delivered = self._wait(started, stop)
                 if delivered:
@@ -258,14 +368,74 @@ class Adoption:
             self._advertiser.stop()
         return None
 
+    def _show_waiting(self, *, first: bool = False, again: bool = False) -> None:
+        """Put the agent's page up while there is no code yet. At the very
+        first start the browser may not be listening: a few quick tries, as
+        for the code; after that one try a round."""
+        if self._waiting_page is None:
+            return
+        if self._waiting_up and (not again or self._rendered is None):
+            # Up, as far as anyone can tell. (`again`: once a round it is
+            # shown again, which is nothing when it is still there and puts
+            # it back when the browser restarted; without a way to ask the
+            # page that would blink, so it is left.)
+            return
+        self._waiting_tried = True
+        url = self._waiting_page()
+        for attempt in range(SHOW_TRIES if first else 1):
+            if self._show(url):
+                if not self._waiting_up:
+                    log.info("adopt_waiting_shown")
+                self._waiting_up = True
+                return
+            self._waiting_up = False
+            if first and attempt + 1 < SHOW_TRIES:
+                self._sleep(SHOW_RETRY_SECONDS)
+
+    def _idle(self, seconds: float) -> None:
+        """Wait before asking the server again, still trying to get the
+        agent's page onto a browser that was not up."""
+        left = seconds
+        while left > 0:
+            step = min(SHOW_RETRY_SECONDS, left)
+            self._sleep(step)
+            left -= step
+            self._show_waiting()
+
+    def _failure(self) -> str:
+        return REFUSED if getattr(self._post, "refused", False) else UNREACHABLE
+
+    def _tell(self, reach: str, code_up: bool) -> None:
+        if self._server_state is None:
+            return
+        try:
+            self._server_state(reach, code_up)
+        except Exception as exc:  # noqa: BLE001 - words on a page; the pairing goes on
+            log.debug("server_state_failed", error=str(exc))
+
+    def _put_up(self, url: str, code: str) -> tuple[bool, bool]:
+        """Open the code's page and ask it whether the code is drawn.
+        (shown, try again at once): a browser that is not listening yet is
+        asked again in seconds; a page that came up without the code is not."""
+        if not self._show(url):
+            return False, True
+        if self._rendered is None or self._rendered(code) is not False:
+            return True, False
+        # The browser took the address and the code is not on the glass: the
+        # page did not load (a server's page over a network that is not
+        # there), or loaded as something else. Not "shown".
+        log.warning("adopt_code_not_rendered")
+        return False, False
+
     def _wait(
         self, started: dict[str, Any], stop: Callable[[], bool]
     ) -> dict[str, Any] | None:
         self.started = started
+        code = str(started.get("code", ""))
         url = (
             self._code_page(started)
             if self._code_page
-            else code_url(self.server_url, str(started.get("code", "")))
+            else code_url(self.server_url, code)
         )
         shown = False
         misses = 0
@@ -288,8 +458,8 @@ class Adoption:
                 # server hears whether the code is up, and the admin says so
                 # ("Starting its screen").
                 for attempt in range(SHOW_TRIES):
-                    shown = bool(self._show(url))
-                    if shown or attempt + 1 == SHOW_TRIES:
+                    shown, again = self._put_up(url, code)
+                    if shown or not again or attempt + 1 == SHOW_TRIES:
                         break
                     self._sleep(SHOW_RETRY_SECONDS)
                 if shown:
@@ -298,6 +468,11 @@ class Adoption:
                 else:
                     log.warning("adopt_code_not_shown")
                     self._notify("STATUS=Waiting for the browser to show the pairing code")
+            elif self._rendered is not None and self._rendered(code, RECHECK_WAIT_S) is False:
+                # It was up, and is not now (the browser restarted, say):
+                # said to the server this round, put back the next.
+                log.warning("adopt_code_gone")
+                shown = False
             why_not = self._screen_reason() if shown else None
             body = {
                 "pair_id": started["pair_id"],
@@ -308,11 +483,13 @@ class Adoption:
                 body["why_not"] = why_not
             answer = self._post(f"{self.server_url}/api/pair/wait", body, 35)
             if answer is None:
+                self._tell(self._failure(), True)
                 misses += 1
                 if misses >= 4:
                     return None
                 self._sleep(RETRY_SECONDS)
                 continue
+            self._tell(OK, True)
             misses = 0
             state = answer.get("status")
             if state == "paired" and (

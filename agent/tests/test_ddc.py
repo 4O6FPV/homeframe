@@ -308,3 +308,31 @@ def test_a_screen_that_is_left_alone_gets_no_ddc_either(tmp_path: Path) -> None:
     assert bus.writes == []
     assert controller.ddc_status is None
     assert controller.reported_mechanism == Mechanism.NONE.value
+
+
+def test_followed_brightness_is_written_no_closer_than_the_gap(tmp_path: Path) -> None:
+    """#246: a level that follows a Home Assistant entity changes every few
+    seconds; the monitor gets the newest one, not each."""
+    import time
+
+    bus = FakeBus(level=100)
+    mon = monitor(bus, tmp_path, threaded=True, write_gap_s=0.4)
+    try:
+        def settle(level: int) -> None:
+            end = time.monotonic() + 5
+            while bus.level != level and time.monotonic() < end:
+                time.sleep(0.02)
+
+        mon.request(90)
+        settle(90)
+        first = len(bus.writes)
+        for percent in (80, 70, 60, 50):
+            mon.request(percent)
+            time.sleep(0.05)
+        settle(50)
+        # 80, 70 and 60 were replaced while the gap ran out.
+        assert bus.level == 50
+        assert len(bus.writes) - first <= 2
+    finally:
+        mon.close()
+

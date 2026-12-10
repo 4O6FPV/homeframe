@@ -149,6 +149,228 @@ def test_a_pairing_config_needs_no_token_but_others_do() -> None:
         raise AssertionError("a token is required without pair = true")
 
 
+# --- never a blank screen, and "shown" means drawn (#252) -----------------------------
+
+
+class DownThenUp:
+    """A server that does not answer for the first `down` calls."""
+
+    def __init__(self, down: int, waits, *, refused: bool = False):
+        self.down = down
+        self.inner = FakeServer(waits)
+        self.refused = False
+        self._refuses = refused
+
+    def __call__(self, url, body, timeout):
+        if self.down > 0:
+            self.down -= 1
+            self.refused = self._refuses
+            return None
+        self.refused = False
+        return self.inner(url, body, timeout)
+
+
+def _local(server, *, show, rendered=None, told=None):
+    return adopt.Adoption(
+        "http://192.0.2.10:8080",
+        show=show,
+        notify=lambda _s: None,
+        post=server,
+        advertiser=Ads(),
+        sleep=lambda _s: None,
+        name="test",
+        code_page=lambda started: "http://127.0.0.1:4711/#tok",
+        waiting_page=lambda: "http://127.0.0.1:4711/#tok",
+        server_state=(lambda reach, code_up: told.append((reach, code_up))) if told is not None else None,
+        rendered=rendered,
+    )
+
+
+def test_the_agents_page_is_up_before_the_server_has_answered() -> None:
+    """The new Pi of #252: the server could not be reached for four minutes,
+    and the screen was a white page. Now the agent's own page goes up first
+    and is told, in order: unreachable, then the server answered."""
+    events: list = []
+    server = DownThenUp(3, [{"status": "paired", "token": "t"}])
+    seen_calls = server.inner.calls
+
+    def show(url):
+        events.append(("show", url, len(seen_calls)))
+        return True
+
+    told: list = []
+    assert _local(server, show=show, told=told).run()
+    assert events[0] == ("show", "http://127.0.0.1:4711/#tok", 0), "before any answer"
+    assert told[:3] == [("unreachable", False)] * 3
+    assert told[3:] == [("ok", False), ("ok", True)]
+
+
+def test_a_browser_that_is_not_up_yet_gets_the_page_while_the_server_is_down() -> None:
+    tries = {"n": 0}
+
+    def show(_url):
+        tries["n"] += 1
+        return tries["n"] >= 8  # five quick tries at the start, then more between rounds
+
+    server = DownThenUp(2, [{"status": "paired", "token": "t"}])
+    assert _local(server, show=show).run()
+    assert tries["n"] >= 8
+
+
+def test_a_server_that_answers_with_an_error_is_not_called_unreachable() -> None:
+    told: list = []
+    server = DownThenUp(1, [{"status": "paired", "token": "t"}], refused=True)
+    assert _local(server, show=lambda _u: True, told=told).run()
+    assert told[0] == ("refused", False)
+
+
+def test_a_server_lost_while_the_code_is_up_is_said_with_the_code_still_there() -> None:
+    told: list = []
+
+    class Flaky(FakeServer):
+        refused = False
+
+        def __call__(self, url, body, timeout):
+            if url.endswith("/wait") and not self.waits:
+                return {"status": "paired", "token": "t"}
+            return super().__call__(url, body, timeout)
+
+    server = Flaky([None, {"status": "waiting"}])
+    assert _local(server, show=lambda _u: True, told=told).run()
+    assert told == [("ok", False), ("unreachable", True), ("ok", True), ("ok", True)]
+
+
+def test_shown_is_only_said_when_the_page_drew_the_code(caplog) -> None:
+    """The browser took the address and the page never loaded: the journal
+    said `adopt_code_shown` over a blank screen. Now the page is asked."""
+    verdicts = iter([False, True])
+    asked: list = []
+
+    def rendered(code, wait=None):
+        asked.append((code, wait))
+        return next(verdicts, True)
+
+    server = FakeServer([{"status": "waiting"}, {"status": "paired", "token": "t"}])
+    with caplog.at_level("INFO"):
+        assert _local(server, show=lambda _u: True, rendered=rendered).run()
+    waits = [body for name, body in server.calls if name == "wait"]
+    assert [w["shown"] for w in waits] == [False, True]
+    assert asked[0][0] == "K7P-4QX"
+    text = caplog.text
+    assert text.index("adopt_code_not_rendered") < text.index("adopt_code_shown")
+    assert text.count("adopt_code_shown") == 1
+
+
+def test_a_code_that_left_the_screen_is_put_back(caplog) -> None:
+    """The browser restarted under a code that was up: the server hears
+    "not shown" and the page is opened again."""
+    verdicts = iter([True, False, True])
+    opened: list = []
+    server = FakeServer(
+        [{"status": "waiting"}, {"status": "waiting"}, {"status": "paired", "token": "t"}]
+    )
+    with caplog.at_level("WARNING"):
+        assert _local(
+            server,
+            show=lambda url: opened.append(url) or True,
+            rendered=lambda code, wait=None: next(verdicts, True),
+        ).run()
+    waits = [body for name, body in server.calls if name == "wait"]
+    assert [w["shown"] for w in waits] == [True, False, True]
+    assert "adopt_code_gone" in caplog.text
+    assert len(opened) >= 3  # the waiting page, the code, the code again
+
+
+def test_a_page_that_cannot_be_asked_counts_as_before() -> None:
+    server = FakeServer([{"status": "paired", "token": "t"}])
+    assert _local(server, show=lambda _u: True, rendered=lambda code, wait=None: None).run()
+    assert [b["shown"] for n, b in server.calls if n == "wait"] == [True]
+
+
+class Glass:
+    """A kiosk as adopt.Screen sees it."""
+
+    def __init__(self, answers, *, href="about:blank", evaluator=True):
+        self.answers = list(answers)
+        self.href = href
+        self.opened: list[str] = []
+        self._evaluator = evaluator
+
+    def committed_url(self):
+        return self.href
+
+    def navigate(self, url):
+        self.opened.append(url)
+        self.href = url
+        return True
+
+    def _resolve_evaluator(self):
+        return (lambda *_a: None) if self._evaluator else None
+
+    def ask_page(self, _expression):
+        return self.answers.pop(0) if self.answers else None
+
+
+def _screen(glass):
+    now = {"t": 0.0}
+
+    def sleep(seconds):
+        now["t"] += seconds
+
+    return adopt.Screen(glass, sleep=sleep, clock=lambda: now["t"])
+
+
+def test_the_screen_waits_for_the_code_to_be_drawn() -> None:
+    glass = Glass([None, {"ready": "loading", "code": ""}, {"ready": "complete", "code": ""},
+                   {"ready": "complete", "code": "K7P-4QX"}])
+    assert _screen(glass).rendered("K7P-4QX") is True
+
+
+def test_a_page_that_never_draws_the_code_is_not_shown() -> None:
+    # Chromium's error page for a server that is not there: complete, no code.
+    glass = Glass([{"ready": "complete", "code": ""}] * 100)
+    assert _screen(glass).rendered("K7P-4QX") is False
+    # Another code than the one asked about (a page left from the last one).
+    assert _screen(Glass([{"ready": "complete", "code": "OLD-111"}] * 100)).rendered("K7P-4QX") is False
+    assert _screen(Glass([{"ready": "complete", "code": ""}])).rendered("", 0) is False
+
+
+def test_without_a_devtools_client_nothing_is_claimed_either_way() -> None:
+    assert _screen(Glass([], evaluator=False)).rendered("K7P-4QX") is None
+
+
+def test_the_page_that_is_already_up_is_not_opened_again() -> None:
+    glass = Glass([], href="http://127.0.0.1:4711/#tok")
+    screen = _screen(glass)
+    assert screen.show("http://127.0.0.1:4711/#tok") and glass.opened == []
+    assert screen.show("http://127.0.0.1:4712/#tok2") and glass.opened == ["http://127.0.0.1:4712/#tok2"]
+
+
+def test_the_question_reads_either_code_page() -> None:
+    assert "codeText" in adopt._RENDERED and "getElementById('code')" in adopt._RENDERED
+    assert "readyState" in adopt._RENDERED and "getClientRects" in adopt._RENDERED
+
+
+def test_no_code_and_no_page_token_reach_the_journal(caplog) -> None:
+    """`kiosk_navigated url=.../agent/code#3ED-YTC`: every code a screen
+    showed was kept in its journal, and the setup page's token with it."""
+    from hadash_agent.kiosk import KioskController
+
+    def opener(url, timeout, method="GET"):
+        if "/json/new" in url and "refuse" in url:
+            raise OSError("refused")
+        return b"[]" if url.endswith("/json/list") else b"{}"
+
+    kiosk = KioskController(cdp_port=9222, opener=opener)
+    with caplog.at_level("INFO"):
+        assert kiosk.navigate("http://127.0.0.1:4711/#page-token")
+        assert kiosk.navigate(adopt.code_url("http://homeframe.local:8080", "K7P-4QX"))
+        assert not kiosk.navigate("http://refuse.example/#K7P-4QX")
+        assert not kiosk.navigate("file:///etc/passwd#K7P-4QX")
+    assert "kiosk_navigated" in caplog.text and "navigate_failed" in caplog.text
+    assert "page-token" not in caplog.text and "K7P-4QX" not in caplog.text
+
+
 # --- software.py ----------------------------------------------------------------------
 
 

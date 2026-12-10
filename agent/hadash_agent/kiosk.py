@@ -395,7 +395,7 @@ class KioskController:
             # A file:// or javascript: URL arriving over MQTT would be a way to
             # turn a broker foothold into code running in the panel's session.
             # Logged without a query: the homing URL carries the panel token.
-            log.warning("navigate_rejected", url=url.split("?")[0])
+            log.warning("navigate_rejected", url=_bare(url))
             return False
         return self._open(url)
 
@@ -435,10 +435,10 @@ class KioskController:
             # Token stripped, same as the success line below: a failure path
             # that logs the full homing URL puts the panel token in the
             # journal — security-7.
-            log.error("navigate_failed", url=url.split("?")[0], error=str(exc))
+            log.error("navigate_failed", url=_bare(url), error=str(exc))
             return False
         closed = sum(1 for target_id in stale if self._close_target(target_id))
-        log.info("kiosk_navigated", url=url.split("?")[0], closed=closed)
+        log.info("kiosk_navigated", url=_bare(url), closed=closed)
         return True
 
     def _close_target(self, target_id: str) -> bool:
@@ -948,6 +948,13 @@ class KioskController:
     def note_alive(self) -> None:
         """Called when the panel reports in, so a slow probe is not a hang."""
         self._last_alive = self._clock()
+
+
+def _bare(url: str) -> str:
+    """`url` as it may be logged: no query (the panel's token rides there)
+    and no fragment (a pairing code, or the setup page's own token: the
+    journal used to keep every code a screen showed, #252)."""
+    return url.split("?")[0].split("#")[0]
 
 
 def _cdp_evaluate(

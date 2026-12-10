@@ -108,7 +108,7 @@ function PiImagePath({ version }: { version?: string }) {
         </li>
         <li>For <On>Device</On>, pick your Pi. For <On>Operating System</On>, pick <On>Homeframe</On>. For <On>Storage</On>, pick the card.</li>
         <li>
-          When Imager offers to customise the OS, set a <On>hostname</On> (like hall-screen), a <On>username and password</On>,
+          When Imager offers to customize the OS, set a <On>hostname</On> (like hall-screen), a <On>username and password</On>,
           your <On>Wi-Fi</On> name, password and country, and your <On>time zone</On>. SSH is not needed.
         </li>
         <li>Write the card, put it in the Pi, connect the screen and switch it on.</li>
@@ -187,7 +187,7 @@ function ImagerPath({ line }: { line: OneLine | null }) {
           <On>Raspberry Pi OS Lite (64-bit)</On>. For <On>Storage</On>, pick the card.
         </li>
         <li>
-          When Imager offers to customise the OS, set a <On>hostname</On> (like hall-screen), a <On>username and password</On>,
+          When Imager offers to customize the OS, set a <On>hostname</On> (like hall-screen), a <On>username and password</On>,
           your <On>Wi-Fi</On> name, password and country, and your <On>time zone</On>. SSH is not needed.
         </li>
         <li>Write the card. When it is done, take the card out and put it back in: a drive called <On>bootfs</On> appears.</li>

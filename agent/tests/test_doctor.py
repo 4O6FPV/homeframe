@@ -116,6 +116,12 @@ class Runner:
             if "seatd.service" in argv:
                 return SEATD_JOURNAL if self.seatd == "active" else ""
             return self.kiosk_journal if "hadash-kiosk.service" in argv else AGENT_JOURNAL
+        if argv[0] == "ddcutil":
+            if "--version" in argv:
+                return "ddcutil 2.1.4\n"
+            if "detect" in argv:
+                return "Display 1\n   I2C bus:  /dev/i2c-4\n   Monitor:          ACM:Kitchen 24:\n"
+            return "VCP 10 C 60 100\n"
         if argv[0] == "wlr-randr":
             assert env and env["WAYLAND_DISPLAY"] == "wayland-0"
             assert env["XDG_RUNTIME_DIR"].endswith("run/user/999")
@@ -228,7 +234,7 @@ def test_it_reads_and_lists_and_changes_nothing(tmp_path: Path) -> None:
     report(tmp_path, run, is_root=False)
     assert sorted(str(p) for p in tmp_path.rglob("*")) == before
     for argv in run.calls:
-        assert argv[0] in ("systemctl", "journalctl", "wlr-randr")
+        assert argv[0] in ("systemctl", "journalctl", "wlr-randr", "ddcutil")
         if argv[0] == "systemctl":
             # `show` lists a unit's properties (how the kiosk last ended).
             assert argv[1] in ("get-default", "is-enabled", "is-active", "show")
@@ -410,3 +416,37 @@ def test_the_report_counts_what_each_touchscreen_sends_by_itself(tmp_path: Path)
     gone = doctor.report(tmp_path, Runner(desktop=False), hostname=HOST, is_root=True,
                          raw_seconds=0.2)
     assert "raw touch: 'a touch panel' (event5) could not be read" in gone
+
+
+def test_the_ddc_section_for_a_monitor_on_hdmi(tmp_path: Path) -> None:
+    """#246: what DDC needs, what ddcutil sees, what the agent last said."""
+    pi(tmp_path, desktop=False)
+    put(tmp_path, "dev/i2c-4", "")
+    put(tmp_path, "sys/module/i2c_dev/version", "1\n")
+    put(tmp_path, "etc/group", "i2c:x:105:morgan\n")
+
+    class WithDdc(Runner):
+        def __call__(self, argv, env=None) -> str:
+            out = super().__call__(argv, env)
+            if argv[0] == "journalctl" and "hadash-agent.service" in argv:
+                return out + (
+                    "[   40.000000] python[900]: INFO hadash_agent.ddc ddc_monitor bus=4 "
+                    "reads=60 maximum=100 ceiling=60\n"
+                )
+            return out
+
+    text = report(tmp_path, WithDdc(desktop=False))
+    assert "== DDC (a monitor's brightness over its cable) ==" in text
+    assert "ddcutil installed: yes (ddcutil 2.1.4)" in text
+    assert "i2c-dev module loaded: yes" in text
+    assert "the agent's account is in it: no" in text
+    assert "brightness reading: VCP 10 C 60 100" in text
+    assert "ddc_monitor bus=4 reads=60" in text
+    assert "not in the i2c group" in text
+
+
+def test_the_ddc_section_for_a_display_with_a_backlight(tmp_path: Path) -> None:
+    pi(tmp_path, desktop=False)
+    put(tmp_path, "sys/class/backlight/10-0045/brightness", "255\n")
+    text = report(tmp_path, Runner(desktop=False))
+    assert "not used: this display has a backlight of its own" in text

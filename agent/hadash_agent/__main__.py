@@ -50,7 +50,7 @@ def _adopt(config: AgentConfig) -> bool:
     on the screen until the admin adopts this Pi (adopt.py)."""
     import os
 
-    from hadash_agent.adopt import Adoption, load_paired, save_paired
+    from hadash_agent.adopt import Adoption, Screen, load_paired, save_paired
     from hadash_agent.config import DEFAULT_CACHE_DIR, writable_cache_dir
     from hadash_agent.kiosk import KioskController
     from hadash_agent.service import sd_notify
@@ -83,14 +83,17 @@ def _adopt(config: AgentConfig) -> bool:
         from hadash_agent.onscreen import Watch
 
         watch = Watch()
-        adoption = partial(Adoption, not_on_screen=watch.check)
+        # "Shown" is the page saying the code is drawn on it, not the
+        # browser having taken an address (#252).
+        screen = Screen(kiosk)
+        adoption = partial(Adoption, not_on_screen=watch.check, rendered=screen.rendered)
         if config.server_url:
-            delivered = adoption(config.server_url, show=kiosk.navigate, notify=sd_notify).run(
-                stop=lambda: stopping["now"]
+            delivered = _adopt_configured(
+                config, screen, sd_notify, lambda: stopping["now"], adoption
             )
         else:
             delivered = _adopt_found(
-                config, kiosk, sd_notify, lambda: stopping["now"], adoption
+                config, screen, sd_notify, lambda: stopping["now"], adoption
             )
         if not delivered:
             return False
@@ -111,7 +114,34 @@ def _adopt(config: AgentConfig) -> bool:
     return True
 
 
-def _adopt_found(config: AgentConfig, kiosk, notify, stop, adoption=None) -> dict | None:
+def _adopt_configured(config: AgentConfig, screen, notify, stop, adoption) -> dict | None:
+    """A screen installed for one server: its code on the agent's own page,
+    which is up before the server answers and says so in words when it does
+    not (setup.adopt_configured, #252)."""
+    from hadash_agent import setup
+
+    state = setup.SetupState()
+    try:
+        page = setup.serve(state)
+    except OSError as exc:
+        # No page of our own (no loopback port to be had): the server's
+        # code page, as before, and still "shown" only when it drew the code.
+        log.warning("adopt_local_page_unavailable", error=str(exc))
+        return adoption(config.server_url, show=screen.show, notify=notify).run(stop=stop)
+    try:
+        return setup.adopt_configured(
+            config.server_url,
+            state=state,
+            show=screen.show,
+            notify=notify,
+            stop=stop,
+            adoption=adoption,
+        )
+    finally:
+        page.shutdown()
+
+
+def _adopt_found(config: AgentConfig, screen, notify, stop, adoption=None) -> dict | None:
     """A screen from a Homeframe image: get online, find the server, show the
     code and a setup key on the agent's own page, and keep the adoption (and
     ask root to pin the key) only when the server proves it saw the setup key
@@ -124,12 +154,13 @@ def _adopt_found(config: AgentConfig, kiosk, notify, stop, adoption=None) -> dic
     try:
         return setup.adopt_from_image(
             config.cache_dir,
-            show=kiosk.navigate,
+            show=screen.show,
             notify=notify,
             stop=stop,
             adoption=adoption or Adoption,
             state=state,
             wifi=setup.WifiDesk(state),
+            watch=setup.kiosk_watch(screen.kiosk, config.cache_dir),
         )
     finally:
         page.shutdown()

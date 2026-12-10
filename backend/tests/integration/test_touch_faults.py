@@ -241,6 +241,11 @@ def test_a_backlight_that_did_not_answer_is_said_and_never_carried(provisioned) 
     assert "unplug the screen once" in said.detail
     assert ss.panel_status(
         {**record, "health": {"backlight_unanswered": False}}, now).state == "working"
+    # #246: a monitor that stopped answering over its cable is a warning too.
+    ddc = ss.panel_status({**record, "health": {"ddc": "unanswered"}}, now)
+    assert (ddc.state, ddc.tone) == ("attention", "warn")
+    assert "stopped answering brightness commands" in ddc.detail
+    assert ss.panel_status({**record, "health": {"ddc": "ok"}}, now).state == "working"
     # An older agent says nothing: not said, not the last word.
     _report(client, token, {"screen_state": "on"})
     assert panel()["health"]["backlight_unanswered"] is None

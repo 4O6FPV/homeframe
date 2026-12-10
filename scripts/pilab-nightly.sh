@@ -12,7 +12,7 @@
 #   scripts/pilab-nightly.sh                    this checkout's HEAD
 #   scripts/pilab-nightly.sh --ref shore-up     first check out REF (detached; a
 #                                               clean, dedicated checkout only)
-#   scripts/pilab-nightly.sh --stages "taps"    matrix taps vm (default: all)
+#   scripts/pilab-nightly.sh --stages "taps"    matrix taps adopt vm (default: all)
 #   scripts/pilab-nightly.sh --wait 20          minutes to wait for the runner (60)
 #   scripts/pilab-nightly.sh --limit 45         minutes the lab may hold it (120)
 #
@@ -50,7 +50,7 @@ RUNNER_CONF="${HOMEFRAME_CI_RUNNER_CONF:-$HOME/.config/homeframe-ci/runner}"
 RHOME="${PILAB_REMOTE_HOME:-pilab/nightly}"
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
-STAGES="matrix taps vm"; WAIT_MIN=60; LIMIT_MIN=120; REF=""; ARGS=("$@")
+STAGES="matrix taps adopt vm"; WAIT_MIN=60; LIMIT_MIN=120; REF=""; ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
     --stages) shift; STAGES="${1:?--stages needs a list}" ;;
@@ -63,7 +63,7 @@ while [ $# -gt 0 ]; do
 done
 case "$WAIT_MIN$LIMIT_MIN" in *[!0-9]*) echo "pilab-nightly.sh: --wait and --limit take whole minutes" >&2; exit 2 ;; esac
 case "${PILAB_VM_STAGES:-}" in *[!a-z\ ]*) echo "pilab-nightly.sh: PILAB_VM_STAGES takes names" >&2; exit 2 ;; esac
-case "$STAGES" in *[!a-z\ ]*) echo "pilab-nightly.sh: --stages takes names (matrix taps vm)" >&2; exit 2 ;; esac
+case "$STAGES" in *[!a-z\ ]*) echo "pilab-nightly.sh: --stages takes names (matrix taps adopt vm)" >&2; exit 2 ;; esac
 if [ -n "$REF" ]; then
   if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
     echo "pilab-nightly.sh: --ref needs a clean checkout (a dedicated one: this one has changes)" >&2

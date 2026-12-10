@@ -451,3 +451,37 @@ def test_an_upside_down_camera_is_turned_by_the_encoder(tmp_path) -> None:
     own = camstream.formats(H264_CAMERA)
     assert camstream.plan(own, (1280, 720), 5, ffmpeg=True, turn=True).kind == "encode"
     assert camstream.plan(own, (1280, 720), 5, ffmpeg=False, turn=True).kind == "copy"
+
+
+def _with_power_line(tmp_path, ctrls: str, *, set_rc: int = 0):
+    house = House(tmp_path)
+    house.streamer.settings = settings(tmp_path, power_line_hz=60)
+    ran: list[list[str]] = []
+    real = house._run
+
+    def run(argv, **kw):
+        ran.append(list(argv))
+        if "--list-ctrls" in argv:
+            return subprocess.CompletedProcess(argv, 0, ctrls.encode(), b"")
+        if "--set-ctrl" in argv:
+            return subprocess.CompletedProcess(argv, set_rc, b"", b"")
+        return real(argv, **kw)
+
+    house.streamer._run = run
+    return house, ran
+
+
+def test_the_cameras_mains_frequency_is_set_when_it_has_the_control(tmp_path) -> None:
+    house, ran = _with_power_line(
+        tmp_path, "power_line_frequency 0x00980918 (menu) : min=0 max=2 default=2 value=1")
+    house.streamer._power_line()
+    assert any(a[-2:] == ["--set-ctrl", "power_line_frequency=2"] for a in ran)
+
+
+def test_a_missing_control_or_a_failed_write_never_fails_the_stream(tmp_path) -> None:
+    house, ran = _with_power_line(tmp_path, "brightness 0x00980900 (int) : min=0 max=255")
+    house.streamer._power_line()
+    assert not any("--set-ctrl" in a for a in ran)
+    house, _ = _with_power_line(tmp_path, "power_line_frequency (menu)", set_rc=1)
+    house.streamer._power_line()  # no exception
+    assert house.streamer._power_line_said is True

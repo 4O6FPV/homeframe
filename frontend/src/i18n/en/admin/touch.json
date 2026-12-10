@@ -44,5 +44,6 @@
   "admin.touch.backlight.ddc.ok": "This monitor takes its brightness over its cable, so night dim really dims it. Full brightness is the level the monitor was set to with its own buttons.",
   "admin.touch.backlight.ddc.unsupported": "This monitor does not answer brightness commands over its cable (DDC/CI), so Homeframe can’t dim it. Many monitors have a DDC/CI switch in their own menu.",
   "admin.touch.backlight.ddc.unavailable": "This screen is missing what it needs to set a monitor’s brightness over the cable. It is added by itself, usually within an hour of the screen software updating.",
+  "admin.touch.backlight.ddc.unansweredTitle": "The monitor is not answering.",
   "admin.touch.backlight.ddc.unanswered": "This monitor stopped answering brightness commands over its cable, so Homeframe leaves its brightness alone. It may be switched off at its own button. Homeframe looks again the next time the brightness should change."
 }

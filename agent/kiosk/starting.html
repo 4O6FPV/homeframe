@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" style="background:#0b0e13">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Homeframe</title>
+<!-- What the kiosk browser opens at boot on a screen that is adopted by a code
+     (install.sh --pair), until the agent puts its own page up: the pairing
+     code, then the board. It was about:blank, a white screen for as long as
+     the agent took (#252). No script, no network, the setup page's palette. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0e13; color: #eaeef4;
+    font: 400 clamp(16px, 2.2vw, 26px)/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+  main { min-height: 100%; display: grid; place-content: center; gap: 1.2em; padding: 4vh 5vw; text-align: center; }
+  h1 { margin: 0; font-weight: 600; font-size: 1.6em; }
+  p { margin: 0; color: #8e9aa8; }
+  .progress { height: .3em; width: min(18em, 70vw); margin: 0 auto; border-radius: 1em; background: #232c37; overflow: hidden; }
+  .progress::before { content: ""; display: block; height: 100%; width: 35%; border-radius: 1em; background: #eda63f;
+    animation: look 2.4s ease-in-out infinite alternate; }
+  @keyframes look { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+  @media (prefers-reduced-motion: reduce) { .progress::before { animation: none; width: 100%; opacity: .45; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Homeframe</h1>
+  <div class="progress" role="progressbar" aria-label="Starting"></div>
+  <p>Starting…</p>
+</main>
+</body>
+</html>

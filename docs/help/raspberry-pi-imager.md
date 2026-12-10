@@ -28,18 +28,19 @@ The file does not open Imager? In Homeframe, open **The file does not open Image
 4. When Imager offers to customize the OS, say yes and set:
    - **Hostname**: a name for the screen, like `hall-screen`. Small letters, numbers and dashes.
    - **Username and password**: choose both and keep them somewhere safe. Homeframe does not need them.
-   - **Wi-Fi**: your network's name and password, and your country. Not needed with a network cable.
-   - **Time zone**: where you live. The screen's clock uses it.
+   - **Capital city, time zone and keyboard layout**: where you live. The screen's clock uses the time zone, and the Wi-Fi uses the country.
+   - **Wi-Fi**: your network's name and password (and your country, if Imager asks for it here). Not needed with a network cable. A Pi 3 or Zero 2 W only sees 2.4 GHz networks.
    - **SSH**: not needed. Turn it on if you want to reach the Pi from a computer later ([how](raspberry-pi-ssh.md)).
 5. Write the card. It takes a few minutes. Then eject it.
 
 ## Start the Pi
 
 1. Put the card in the Pi, connect the screen, and switch it on.
-2. The Pi joins your network and looks for your Homeframe server. This takes a few minutes the first time.
-3. The screen shows **Set up this screen**, the name of the Homeframe server it found, a code like `K7P-4QX`, and under it a **Setup key** like `ABCD-EFGH`.
+2. The screen stays dark for a few seconds, then shows the Homeframe name while the Pi starts. The first start takes a few minutes (longer on a Pi 3): the Pi makes the card's space its own and applies what you set in Imager.
+3. The Pi joins your network and looks for your Homeframe server: **Looking for Homeframe on your network**. While it is still joining your Wi-Fi the screen may show **Connect to Wi-Fi** for a moment. Wait: it moves on by itself.
+4. The screen shows **Set up this screen**, the name of the Homeframe server it found, a code like `K7P-4QX`, and under it a **Setup key** like `ABCD-EFGH`.
 
-If the Pi has no network when it starts (no cable, and no Wi-Fi set in Imager), the screen shows its own Wi-Fi setup: pick your network there and type its password.
+If the Pi has no network when it starts (no cable, and no Wi-Fi set in Imager, or a wrong password), the screen shows its own Wi-Fi setup, **Connect to Wi-Fi**: touch your network, type its password on the keys the screen shows, and touch **Connect**. A touchscreen is enough. With a screen that is not a touchscreen, plug in a USB keyboard: Tab and Enter pick the network, and the password is typed on it.
 
 If you have more than one Homeframe server, the screen asks which one to use. If it found a Homeframe that is not yours, choose **Not this Homeframe** on the screen.
 
@@ -60,7 +61,7 @@ You can also write the image file itself. In **Add a screen**, then **Raspberry 
 
 To check the download, compare it with **Its checksum (SHA-256)**, next to the link. On Windows run `certutil -hashfile homeframe-pi-arm64.img.xz SHA256`; on a Mac or Linux run `shasum -a 256 homeframe-pi-arm64.img.xz`. The answer must match the checksum file.
 
-In Imager, for **Operating System**, scroll to the bottom, choose **Use custom**, and pick the file. Imager then offers **no** Wi-Fi, user or other settings. The Pi needs a network cable, or you pick your Wi-Fi on the screen's own setup when it starts.
+In Imager, for **Operating System**, scroll to the bottom, choose **Use custom**, and pick the file. Imager then offers **no** Wi-Fi, user or other settings. The Pi needs a network cable, or you pick your Wi-Fi on the screen's own setup when it starts (a touchscreen, or a USB keyboard). Nobody can log in to a Pi set up this way: there is no user.
 
 ## Updates
 
@@ -68,7 +69,9 @@ You never need to write the card again for updates. Homeframe keeps the Pi up to
 
 ## If it does not appear
 
-- **After 15 minutes the screen still shows the Raspberry Pi start-up text**: the Pi may not have reached your Wi-Fi. Check the Wi-Fi name and password, and write the card again.
+- **The screen stays on Connect to Wi-Fi**: the Pi could not join the Wi-Fi set in Imager (a mistyped name or password, or a 5 GHz-only network on a Pi 3). Touch your network on the screen and type the password there. You do not need to write the card again.
+- **Connect to Wi-Fi lists no networks**: a card written without Imager's settings starts with Wi-Fi switched off, and the screen switches it on. Give it a minute. Still nothing: use a network cable, or write the card again from Homeframe's list with your Wi-Fi set.
+- **The screen stays dark**: check the Pi's power supply and the screen's cable, and that the card is pushed in all the way. After 15 minutes with nothing, write the card again.
 - **Imager offered no settings**: you picked the image file with **Use custom**, or Imager is older than 2.0. Open Homeframe's list instead (see above), or use a network cable or the screen's own Wi-Fi setup.
 - **The screen keeps looking for Homeframe**: press **Type the address instead** on the screen and type Homeframe's address. In Homeframe, **Screens** → **Add a screen** shows it (numbers with dots between them, then `:8080`). This happens when the Pi is on another part of your network than the server (wired and Wi-Fi on separate networks, a guest Wi-Fi network), or when the router keeps Wi-Fi devices apart ("client isolation" or "AP isolation"; turn that off for your home network). See [If the screen can't find your Homeframe](network-discovery.md#if-the-screen-cant-find-your-homeframe).
 - **The screen shows the code but nothing is waiting in Homeframe**: the code changes every 10 minutes, and the list updates by itself. Wait a moment.

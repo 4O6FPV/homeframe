@@ -1094,6 +1094,7 @@ runner (`git archive`), and `tools/pilab/nightly.sh` runs there:
 |---|---|---|
 | `matrix` | `matrix.sh`: 20 kiosk starts, labwc and cage, emulated arm64 | 12 min |
 | `taps` | `taps.py --skip-window` against this tree's demo server | 7 min |
+| `adopt` | `pair_offline.py`: a new screen whose server cannot be reached, then can; the agent's own page on a real browser | 1 min |
 | `vm-boot` | the lab disk under KVM, `boot-check.sh`: the installer's one line, a restart | 5 min |
 | `vm-devices` ... `vm-relisten` | `panel_check.py`, a stage at a time: `devices pair themes touch rest backlight fallback relisten` | 25 min |
 

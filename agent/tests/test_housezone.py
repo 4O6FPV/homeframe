@@ -394,3 +394,16 @@ def test_new_flags_and_a_new_zone_in_one_reply_are_one_restart(tmp_path, sysfs, 
     # The next reply is its own: a change there is a restart again.
     agent._apply_server_config({"timezone": "America/Chicago"})
     assert agent.kiosk.restarts == 2
+
+
+def test_the_mains_frequency_follows_the_region() -> None:
+    from hadash_agent.housezone import mains_hz
+
+    assert mains_hz("America/Los_Angeles") == 60
+    assert mains_hz("America/Toronto") == 60
+    assert mains_hz("America/Argentina/Cordoba") == 50
+    assert mains_hz("America/Santiago") == 50
+    assert mains_hz("Asia/Seoul") == 60
+    assert mains_hz("Europe/Berlin") == 50
+    assert mains_hz("UTC") == 50
+    assert mains_hz("") is None and mains_hz(None) is None

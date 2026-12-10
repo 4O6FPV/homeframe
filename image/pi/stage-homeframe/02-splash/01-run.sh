@@ -25,6 +25,19 @@ test -s "${ROOTFS_DIR}${THEME}/wordmark.png"
 install -d -m 0755 "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d"
 install -m 0644 files/05-homeframe-splash.conf "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d/"
 
+# After the splash the browser starts, and the agent puts the first screen on
+# it a little later (on a Pi 3, a good many seconds). Until then it shows a
+# dark page that says "Starting Homeframe", not about:blank, which is white.
+# One line with no spaces or quotes (files/starting-url): systemd reads it
+# from the kiosk's environment file. Written in place: the file stays the
+# agent user's, who keeps the flags line in it.
+ENV="${ROOTFS_DIR}/etc/hadash-kiosk.env"
+if [ -f "$ENV" ] && grep -qx 'HADASH_PANEL_URL=about:blank' "$ENV"; then
+	url="$(cat files/starting-url)"
+	lines="$(awk -v url="$url" '$0 == "HADASH_PANEL_URL=about:blank" {print "HADASH_PANEL_URL=" url; next} {print}' "$ENV")"
+	printf '%s\n' "$lines" > "$ENV"
+fi
+
 # Kernel line (one line): splash on, boot text and the console cursor off.
 CMDLINE="${ROOTFS_DIR}/boot/firmware/cmdline.txt"
 for word in quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0; do

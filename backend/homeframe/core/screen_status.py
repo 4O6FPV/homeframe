@@ -399,6 +399,18 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
             "See the screen’s Device page.",
             agent_seen,
         )
+    if not tablet and _get(health, "ddc") == "unanswered":
+        # A monitor that answered brightness commands over its cable and then
+        # stopped (agent ddc.py `unanswered`, #246): the agent leaves its
+        # brightness alone until it answers a read again.
+        return _status(
+            "attention",
+            "warn",
+            "This screen’s monitor stopped answering brightness commands, so night dim "
+            "can’t change it. It may be switched off at its own button. Homeframe looks "
+            "again the next time the brightness should change.",
+            agent_seen,
+        )
     if (
         not tablet
         and _get(health, "power_ok") is False
