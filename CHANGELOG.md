@@ -30,6 +30,10 @@ would notice adds a line here; the release moves them under a new version.
   a chore is made, the sensor that makes it due, taking turns, chores for a
   pet, offering an away person's chores to the house, and what finishing the
   day's chores turns on.
+- **A screen's microphone, speaker and camera, in Arabic (#190):** the sound
+  page speaks Arabic now: what each device is and how it is picked, the
+  volumes, the three tests with everything they can report, setting sound up
+  from the admin, and the voice assistant with its wake word and sensitivity.
 - **Arrange: restore one kind of screen (#200):** **Restore to generated** now puts back only the screens you are arranging: all screens, phones or TVs. The others keep their arrangement. When phones or TVs have their own, **Restore every screen** clears everything at once, as the one button did before.
 - **Shared boards with an arrangement say which Homeframe they need (#200):** a shared `.homeframe` file that carries an arrangement now asks for Homeframe 0.3.1 or newer, so an older Homeframe says it needs a newer one and does not report a file it can't read. Files shared from 0.3.1 and 0.3.2 import as before.
 - **A shared board keeps its arrangement as a template (#200):** a room's window made from a board you installed as a template now starts with that board's arrangement: its order, sizes, pins, hidden tiles, tiles shown twice and times of day, and a phone's or TV's own. Before, only installing the board straight into a room kept it. A board you have arranged yourself keeps your arrangement.

@@ -163,7 +163,9 @@ def test_a_newer_ramp_starts_from_where_the_walk_had_got_to(sysfs: Path) -> None
     controller = _controller(sysfs, writer, ramp_step=0.02)
     try:
         controller.set_brightness(20, ramp_ms=600)
-        assert _until(lambda: len(writer.levels()) >= 3)
+        # Well on its way down (or done, on a slow machine): far enough from
+        # full that the walk back up has room for more than two steps.
+        assert _until(lambda: bool(writer.levels()) and writer.levels()[-1] <= 160)
         reached = writer.levels()[-1]
         controller.set_brightness(100, ramp_ms=200)
         _walked(controller)
