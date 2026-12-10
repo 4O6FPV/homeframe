@@ -53,9 +53,14 @@ RESULTS = (
     "house_camera",
 )
 SETTINGS = ("microphone", "speaker", "camera", "speaker_volume", "microphone_volume",
-            "voice_muted", "wake_sensitivity")
+            "voice_muted", "wake_sensitivity", "intercom", "intercom_camera")
 #: The settings that are the voice satellite's: served to the agent as `voice`.
 VOICE_SETTINGS = ("voice_muted", "wake_sensitivity")
+#: The wall's intercom (#242) is its page's and the server's: the agent is
+#: told of a call's camera when there is one (`camera_hold`), not of these.
+INTERCOM_SETTINGS = ("intercom", "intercom_camera")
+#: The on/off settings: sent as anything, kept as a bool.
+SWITCHES = ("voice_muted", *INTERCOM_SETTINGS)
 
 NOT_A_WALL = (
     "Only a screen with the Homeframe agent (a Raspberry Pi or a PC) has these settings. "
@@ -212,7 +217,27 @@ def _settings(panel: Panel) -> ScreenAv:
 
 def agent_settings(panel: Panel) -> dict[str, Any]:
     """`av` in the agent's config and report reply."""
-    return _settings(panel).model_dump(mode="json", exclude=set(VOICE_SETTINGS))
+    return _settings(panel).model_dump(
+        mode="json", exclude={*VOICE_SETTINGS, *INTERCOM_SETTINGS})
+
+
+def intercom(ctx: AppContext, panel: Any) -> tuple[bool, bool]:
+    """(calls, camera) for the intercom (#242, intercom/calls.py): whether
+    this wall takes and places live calls, and whether its camera is shown in
+    them. Both are the household's choice (`ScreenAv.intercom`,
+    `intercom_camera`), and each needs the device: a microphone the screen's
+    sound server lists, a camera the agent lists. A server that has not heard
+    the device list yet (it restarted) says no until it has."""
+    if not isinstance(panel, Panel) or not is_wall(panel):
+        return False, False
+    settings = _settings(panel)
+    if not settings.intercom:
+        return False, False
+    devices = (getattr(ctx, "av", None) or {}).get(panel.id, {}).get("devices") or {}
+    audio = devices.get("audio") or {}
+    if not audio.get("ok") or not audio.get("inputs"):
+        return False, False
+    return True, bool(settings.intercom_camera and devices.get("cameras"))
 
 
 def agent_voice(ctx: AppContext, panel: Panel) -> dict[str, Any]:
@@ -316,7 +341,7 @@ def set_settings(
     merged = _settings(panel).model_dump(mode="json")
     for key in SETTINGS:
         if key in sent:
-            merged[key] = sent[key] if key != "voice_muted" else bool(sent[key])
+            merged[key] = bool(sent[key]) if key in SWITCHES else sent[key]
     try:
         settings = ScreenAv.model_validate(merged)
     except ValueError as exc:

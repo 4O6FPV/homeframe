@@ -85,6 +85,14 @@ plugged in.
 - **Voice assistant**: the wake word is recognized on the screen. What you say
   after it is streamed to your own Home Assistant. Homeframe does not record
   or keep it.
+- **Intercom calls** (off until you turn them on for that screen): the
+  screen's microphone is open only during a call, which rings first and shows
+  a red bar for as long as it is open. With **Show this screen's camera in
+  calls** also on, the camera is open only while a call is live (never while
+  it rings, never on a call that answered itself), the screen shows its own
+  picture and "Your camera is on" for that long, and anyone there can stop
+  it. Sound and pictures go through your own server to the other end and are
+  not recorded or kept.
 - **Who's looking with the screen's own camera** (off until you turn it on
   for that screen): the screen compares small pictures with each other, on
   the screen, and sends your server one picture when something moves. Your

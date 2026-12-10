@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-from homeframe.media import subtitle_extract
+from homeframe.media import subtitle_extract, wallwatch
 from homeframe.media.wallwatch import (
     EXTRACTS_KEPT,
     STALE_S,
@@ -21,6 +21,7 @@ from homeframe.media.wallwatch import (
     WatchRefused,
     audio_tracks,
     direct_playable,
+    player_id,
     subtitle_tracks,
     to_webvtt,
     youtube_id,
@@ -91,6 +92,27 @@ def test_what_the_browser_plays_as_it_is() -> None:
     assert not direct_playable({"videoCodec": "h264", "audioCodec": "aac", "Part": [{}]})
 
 
+def _film(*codecs: str, container: str = "mkv", whole: str = "dca") -> dict:
+    media = _media(container, "h264", whole)
+    media["Part"][0]["Stream"] = [
+        {"streamType": 2, "id": 30 + at, "codec": codec, "default": at == 1}
+        for at, codec in enumerate(codecs)
+    ]
+    return media
+
+
+def test_the_sound_is_judged_by_the_films_tracks_not_by_plexs_one_word_for_the_file() -> None:
+    """#260: Plex's `audioCodec` for a film named its DTS track, and the film
+    was converted although its first track was AAC, which a browser plays."""
+    assert direct_playable(_film("aac", "dca", "ac3"))
+    # Not the first, but the first a browser can decode: it plays that one.
+    assert direct_playable(_film("dca", "aac"))
+    # Nothing a browser decodes: Plex converts, whatever the one word says.
+    assert not direct_playable(_film("dca", "dca", whole="aac"))
+    assert not direct_playable(_film("truehd", "ac3"))
+    assert direct_playable(_film("eac3", "aac", container="mp4"))
+
+
 # --- the service ----------------------------------------------------------------
 
 
@@ -111,6 +133,7 @@ class FakePlex:
         self.node = {"ratingKey": "42", "title": "A Film", "duration": 5_400_000,
                      "thumb": "/library/metadata/42/thumb/1", "Media": [media], **node}
         self.asked = []
+        self.asked_as = []
 
     async def find_playable(self, media_type, title, year=None):
         return {"rating_key": "42", "title": title}
@@ -127,17 +150,27 @@ class FakePlex:
 
             async def put(self, path, params=None):
                 plex.asked.append(("PUT", path, dict(params or {})))
+                plex.asked_as.append(None)
                 return SimpleNamespace(status_code=plex.put_status)
 
-            async def get(self, path, params=None):
+            async def get(self, path, params=None, headers=None):
                 plex.asked.append(("GET", path, dict(params or {})))
+                plex.asked_as.append((headers or {}).get("X-Plex-Client-Identifier"))
+                if path.endswith("/decision"):
+                    return SimpleNamespace(
+                        status_code=plex.decision_status, json=lambda: plex.decision)
                 return SimpleNamespace(status_code=200)
 
         return _Client()
 
     #: What was asked of Plex besides the title, and how a saved choice is answered.
     asked: list
+    #: The client name each of those was asked under (None: the server's usual one).
+    asked_as: list
     put_status = 200
+    #: Plex's decision on a conversion: the tracks it will carry.
+    decision: dict = {"MediaContainer": {}}  # noqa: RUF012
+    decision_status = 200
 
     async def get(self, client, path, **params):
         assert path == "/library/metadata/42"
@@ -513,7 +546,9 @@ async def test_another_audio_track_comes_from_plexs_conversion_and_the_files_own
     assert chosen == {"src": f"/api/media/here/{token}/hls/start.m3u8", "hls": True,
                       "fallback": None, "restart": True}
     # No conversion ran before, so there is none to stop.
-    assert plex.asked == [("PUT", "/library/parts/7", {"audioStreamID": "22", "allParts": 1})]
+    # The subtitles the viewer has (none) are saved in the same request.
+    assert plex.asked == [("PUT", "/library/parts/7", {
+        "audioStreamID": "22", "subtitleStreamID": "0", "allParts": 1})]
     params = made.hls_params(ticket)
     assert params["directStream"] == 1 and params["subtitles"] == "none"
     assert params["session"] == ticket.session != first_session
@@ -524,9 +559,12 @@ async def test_another_audio_track_comes_from_plexs_conversion_and_the_files_own
     chosen = await made.choose_audio(token, "kitchen", "23")
     assert chosen["hls"] is True and chosen["restart"] is True
     assert plex.asked == [
-        ("PUT", "/library/parts/7", {"audioStreamID": "23", "allParts": 1}),
+        ("PUT", "/library/parts/7", {
+            "audioStreamID": "23", "subtitleStreamID": "0", "allParts": 1}),
         ("GET", "/video/:/transcode/universal/stop", {"session": second_session}),
     ]
+    # The stop is asked as the screen, like the conversion it ends.
+    assert plex.asked_as[-2:] == [None, player_id("kitchen")]
     # The same one again changes nothing.
     assert (await made.choose_audio(token, "kitchen", "23"))["restart"] is False
 
@@ -561,8 +599,14 @@ async def test_an_audio_choice_is_only_of_the_tickets_tracks_and_needs_plex_to_s
 
 async def test_a_converted_film_plays_the_track_plex_has_selected_and_any_other_restarts_it(
 ) -> None:
-    # DTS sound: Plex converts the whole film, with the track it has selected.
-    plex = FakePlex(_with_audio(audio="dca"))
+    # No sound a browser decodes: Plex converts the whole film, with the
+    # track it has selected.
+    media = _with_audio(audio="dca")
+    media["Part"][0]["Stream"] = [
+        {**stream, "codec": "dca"} if stream["streamType"] == 2 else stream
+        for stream in AUDIO_STREAMS
+    ]
+    plex = FakePlex(media)
     made, _ = service(panel(), plex=plex)
     answer = await made.play_plex("kitchen", media_type="movie", title="A Film", year=None)
     token = answer["ticket"]
@@ -603,6 +647,190 @@ async def test_plexs_converter_is_asked_for_the_version_that_plays() -> None:
     made, _ = service(panel(), plex=plex)
     token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
     assert made.hls_params(made.ticket(token, "kitchen"))["mediaIndex"] == 1
+
+
+# --- what a real Plex server taught (#260) -------------------------------------------
+
+
+def _decision(*streams: dict) -> dict:
+    return {"MediaContainer": {"Metadata": [{"Media": [{"Part": [{"Stream": list(streams)}]}]}]}}
+
+
+async def test_every_conversion_is_decided_first_with_the_starts_own_parameters() -> None:
+    """Plex reads which tracks are chosen when it is asked for its decision,
+    and a start without one reuses the last decision it made for the client
+    and the title: the new audio track or picture subtitle was not in the
+    stream. The decision is asked with exactly what the start is asked with,
+    as the screen."""
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    await made.choose_audio(token, "kitchen", "22")
+    plex.asked.clear()
+    plex.asked_as.clear()
+    plex.decision = _decision({"streamType": 2, "id": "22", "decision": "transcode"})
+
+    await made.prepare(ticket)
+
+    assert plex.asked == [("GET", "/video/:/transcode/universal/decision",
+                           made.hls_params(ticket))]
+    assert plex.asked_as == [player_id("kitchen")]
+    # Plex has no parameter that names a track: none is sent as if it had.
+    assert not {"audioStreamID", "subtitleStreamID"} & set(made.hls_params(ticket))
+
+    # A Plex that does not answer, or answers with an error, is the start's to say.
+    plex.decision_status = 500
+    await made.prepare(ticket)
+    plex.decision_status, plex.decision = 200, {"unexpected": []}
+    await made.prepare(ticket)
+
+
+async def test_a_decision_that_is_not_what_the_picker_says_is_written_down(monkeypatch) -> None:
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    await made.choose_audio(token, "kitchen", "22")
+    seen: list[tuple[str, dict]] = []
+
+    class Log:
+        def info(self, event, **more):
+            seen.append((event, more))
+
+        warning = info
+
+    monkeypatch.setattr(wallwatch, "log", Log())
+    plex.decision = _decision({"streamType": 2, "id": "22", "decision": "transcode"})
+    await made.prepare(ticket)
+    assert seen == []
+    # Plex would play the first track, and burn in a picture nobody chose.
+    plex.decision = _decision(
+        {"streamType": 2, "id": "21", "decision": "copy"},
+        {"streamType": 3, "id": "13", "decision": "burn"})
+    await made.prepare(ticket)
+    assert seen == [("wall_watch_decision_differs", {"audio": False, "burn": False})]
+
+
+async def test_the_screen_has_a_name_of_its_own_at_plex_and_never_reads_files_under_it() -> None:
+    """Plex gives a client one playback: a film's file read by the client
+    whose conversion is running ended that conversion within seconds (the
+    subtitles being read out for it, on a real server). Each screen's
+    conversions have a name of that screen's; files keep the server's."""
+    assert player_id("kitchen") == player_id("kitchen") != player_id("hall")
+    assert player_id("kitchen").startswith("homeframe-screen-")
+    assert "kitchen" not in player_id("kitchen")
+    plex = FakePlex(_with_subtitles())
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    assert ticket.as_player() == {"X-Plex-Client-Identifier": player_id("kitchen")}
+
+
+async def test_a_text_track_leaves_a_running_conversion_alone() -> None:
+    media = _with_subtitles(audio="dca")
+    media["Part"][0]["Stream"] = [
+        *SUBTITLE_STREAMS, {"streamType": 2, "id": 31, "codec": "dca", "language": "English"}]
+    plex = FakePlex(media)
+    made, _ = service(panel(), plex=plex)
+    answer = await made.play_plex("kitchen", media_type="movie", title="A", year=None)
+    assert answer["hls"] is True
+    token = answer["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    session, playback = ticket.session, ticket.playback
+
+    chosen = await made.choose_subtitle(token, "kitchen", "12")
+
+    # Saved for the next play, and nothing else: no stop, no new conversion.
+    assert chosen["restart"] is False and chosen["hls"] is True
+    assert plex.asked == [("PUT", "/library/parts/7", {"subtitleStreamID": "12", "allParts": 1})]
+    assert (ticket.session, ticket.playback) == (session, playback)
+
+
+async def test_one_playback_at_plex_however_many_conversions() -> None:
+    """Plex lists what is playing by the playback's name: a new name with
+    every choice left up to five lines there for one film."""
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    playback = ticket.playback
+    sessions = {ticket.session}
+    for stream in ("22", "23", "21", "22"):
+        await made.choose_audio(token, "kitchen", stream)
+        params = made.hls_params(ticket)
+        assert params["X-Plex-Session-Identifier"] == playback == ticket.playback
+        sessions.add(params["session"])
+    assert len(sessions) == 5 and playback not in sessions
+
+
+async def test_an_audio_choice_saves_the_subtitles_the_viewer_has_with_it() -> None:
+    """Plex may pick subtitles of its own for a new audio language. Told
+    both in one request, it keeps what the picker shows."""
+    media = _with_subtitles()
+    media["Part"][0]["Stream"] = [*SUBTITLE_STREAMS, *AUDIO_STREAMS[1:3]]
+    plex = FakePlex(media)
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    saved = lambda: [params for verb, _, params in plex.asked if verb == "PUT"][-1]  # noqa: E731
+
+    # The one Plex had selected shows from the start, so it is what is kept.
+    await made.choose_audio(token, "kitchen", "22")
+    assert saved() == {"audioStreamID": "22", "subtitleStreamID": "11", "allParts": 1}
+    await made.choose_subtitle(token, "kitchen", None)
+    await made.choose_audio(token, "kitchen", "21")
+    assert saved() == {"audioStreamID": "21", "subtitleStreamID": "0", "allParts": 1}
+    await made.choose_subtitle(token, "kitchen", "13")
+    await made.choose_audio(token, "kitchen", "22")
+    assert saved() == {"audioStreamID": "22", "subtitleStreamID": "13", "allParts": 1}
+
+
+async def test_the_next_play_ends_the_conversion_of_the_one_it_replaces() -> None:
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    first = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    session = made.ticket(first, "kitchen").session
+    second = (await made.play_plex("kitchen", media_type="movie", title="B", year=None))["ticket"]
+    assert plex.asked == [("GET", "/video/:/transcode/universal/stop", {"session": session})]
+    assert plex.asked_as == [player_id("kitchen")]
+
+    # The last word of the playback that is over does not end the new one.
+    assert made.report("kitchen", {"kind": "plex", "state": "idle"}, ticket=first) == {
+        "state": "idle"}
+    assert made.ticket(second, "kitchen").token == second
+    # Its own last word does.
+    made.report("kitchen", {"kind": "plex", "state": "idle"}, ticket=second)
+    with pytest.raises(WatchRefused):
+        made.ticket(second, "kitchen")
+
+
+def _label(language: str, title: str, tag: str = "", **more) -> str:
+    return audio_tracks({"Stream": [{
+        "streamType": 2, "id": 1, "codec": "aac", "language": language, "title": title,
+        "languageTag": tag, **more}]})[0]["label"]
+
+
+def test_a_tracks_note_is_only_what_it_adds() -> None:
+    # The language again, in English or as a code, says nothing.
+    assert _label("Deutsch", "German", "de") == "Deutsch"
+    assert _label("Türkçe", "tr--forced--", "tr") == "Türkçe"
+    assert _label("Português", "BR--forced--", "pt") == "Português"
+    assert _label("English", "ENG", "en", languageCode="eng") == "English"
+    # Nor does the format, which the picker shows beside the name.
+    assert _label("English", "DTS-MA 2.0", "en") == "English"
+    assert _label("日本語", "DTS 5.1", "ja") == "日本語"
+    assert _label("English", "Dolby Digital Plus 7.1 Atmos", "en") == "English"
+    assert _label("English", "AC3 5.1 @ 640 kbps", "en") == "English"
+    # What follows the language is what the note adds.
+    assert _label("Español", "Spanish (Latin America)", "es") == "Español · Latin America"
+    assert _label("English", "English [CC]", "en") == "English · CC"
+    assert _label("English", "English - SDH", "en") == "English · SDH"
+    # Anything else is the file's own word, kept whole.
+    assert _label("English", "Commentary", "en") == "English · Commentary"
+    assert _label("English", "Director's Commentary (DTS 5.1)", "en") == (
+        "English · Director's Commentary (DTS 5.1)")
+    assert _label("", "Commentary") == "Commentary"
+    assert _label("Englisch", "English", "en") == "Englisch"
 
 
 # --- ffmpeg itself, on a film made here (skipped where there is no ffmpeg) ------------

@@ -105,6 +105,14 @@ if grep -hE '^(After|Requires|Wants|BindsTo)=.*plymouth-quit' "$R"/etc/systemd/s
 	bad "the kiosk waits for the splash's end, which waits for the kiosk"
 fi
 [ -x "$R/usr/bin/plymouth" ] || bad "/usr/bin/plymouth is missing (the kiosk's drop-in calls it)"
+# One dark paper from the splash to the first page (#217): the splash's
+# ground, the ground the kiosk paints under labwc before the browser has drawn
+# (swaybg, started by hadash-browser), and the starting page (checked above).
+grep -q 'SetBackgroundTopColor(0.043, 0.055, 0.075)' "$R/usr/share/plymouth/themes/homeframe/homeframe.script" 2>/dev/null || bad "the splash is not on the starting page's ground (#0b0e13)"
+if [ -x "$R/usr/bin/labwc" ] && ! grep -q '^agent=none' "$R/etc/homeframe-image.agent"; then
+	[ -x "$R/usr/bin/swaybg" ] || bad "swaybg is missing (the screen would be black between the splash and the first page)"
+	grep -q "swaybg -c '#0b0e13'" "$R/usr/lib/hadash-kiosk/hadash-browser" 2>/dev/null || bad "the kiosk's launcher does not paint its ground"
+fi
 # No login prompt on the screen between the splash and the kiosk (#255); the
 # other consoles keep theirs (logind starts one when a console is switched to).
 [ "$(readlink "$R/etc/systemd/system/getty@tty1.service" 2>/dev/null)" = /dev/null ] || bad "getty@tty1 is not masked (a login prompt would flash after the splash)"

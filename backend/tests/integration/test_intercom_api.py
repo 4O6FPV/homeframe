@@ -7,6 +7,7 @@ called where they are; a missed call is kept; a Guest screen does not call."""
 from __future__ import annotations
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from homeframe.intercom.calls import intercom_of
@@ -289,3 +290,68 @@ def test_a_guest_profile_set_to_call_rooms_calls_and_restarts_keep_missed_calls(
         seen = anon.post("/api/intercom/missed/seen", headers=bedside)
         assert seen.status_code == 200 and seen.json() == {"missed": []}
         assert Intercom(ctx).missed(end) == []
+
+
+def test_a_wall_with_its_intercom_on_calls_a_tablet_and_its_camera_is_relayed(
+    two_tablets, app,
+) -> None:
+    """#242: a wall is offered nothing until its intercom is on; then its page
+    does the audio, a message is taken with its cookie alone, and with the
+    camera on too its pictures reach the other end's page and nobody else."""
+    admin, tokens = two_tablets
+    ctx = app.state.ctx
+    ctx.panels.save_room(Room(id="kitchen", name="Kitchen"))
+    created = admin.post(
+        "/api/panels", json={"id": "wall", "name": "Kitchen wall", "room_id": "kitchen"}
+    )
+    token = created.json()["token"]
+    heard: list[dict] = []
+    ctx.directives.subscribe("wall", heard.append, kind="agent")
+    ctx.directives.subscribe("wall", lambda directive: None, kind="browser")
+    # The bedside's page, which would show the picture.
+    ctx.directives.subscribe("bedside", lambda directive: None, kind="browser")
+    ctx.av["wall"] = {"devices": {
+        "audio": {"ok": True, "inputs": [{"id": "mic", "name": "Mic"}], "outputs": []},
+        "cameras": [{"id": "cam", "name": "Cam"}],
+    }}
+    with without_session(admin) as anon:
+        wall = as_panel(anon, token)
+        assert anon.get("/api/intercom", headers=wall).json()["can_call"] is False
+    saved = admin.put("/api/panels/wall/av", json={"intercom": True, "intercom_camera": True})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["settings"]["intercom"] is True
+    assert saved.json()["settings"]["intercom_camera"] is True
+    # The agent's own settings do not carry the page's.
+    served = [d for d in heard if d["type"] == "av"][-1]["settings"]
+    assert "intercom" not in served and "intercom_camera" not in served
+    with without_session(admin) as anon:
+        wall = as_panel(anon, token)
+        bedside = as_panel(anon, tokens["bedside"])
+        overview = anon.get("/api/intercom", headers=wall).json()
+        assert overview["can_call"] is True and overview["audio"] == "browser"
+        call_id = anon.post(
+            "/api/intercom/calls", json={"target": "room:bedroom"}, headers=wall
+        ).json()["id"]
+        # Ringing: nothing to send pictures to yet.
+        with pytest.raises(WebSocketDisconnect), anon.websocket_connect(
+            f"/api/intercom/video?call={call_id}", headers={"X-Panel-Token": token}
+        ):
+            pass
+        answered = anon.post(f"/api/intercom/calls/{call_id}/answer", headers=bedside).json()
+        assert answered["video"] == {"send": False, "receive": True, "upside_down": False}
+        assert [d["seconds"] for d in heard if d["type"] == "camera_hold"] == [45]
+        jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+        with (
+            anon.websocket_connect(
+                f"/api/intercom/video?call={call_id}", headers={"X-Panel-Token": tokens["bedside"]}
+            ) as bedside_video,
+            anon.websocket_connect(
+                f"/api/intercom/video?call={call_id}", headers={"X-Panel-Token": token}
+            ) as wall_video,
+        ):
+            wall_video.send_bytes(b"not a picture")
+            wall_video.send_bytes(jpeg)
+            assert bedside_video.receive_bytes() == jpeg
+            hung = anon.post(f"/api/intercom/calls/{call_id}/hangup", headers=wall)
+            assert hung.json()["state"] == "ended"
+        assert [d["seconds"] for d in heard if d["type"] == "camera_hold"][-1] == 0

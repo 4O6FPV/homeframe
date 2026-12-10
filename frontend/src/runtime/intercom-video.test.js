@@ -1,0 +1,177 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { OPEN_TRIES_MS, PICTURE_EVERY_MS, STALE_MS, pictureSize, startCallVideo } from './intercom-video.js';
+
+/** A window with a socket, a camera that answers as told, and canvases that keep what was drawn. */
+function fakeWindow({ camera = () => Promise.reject(new Error('NotReadableError')), secure = true } = {}) {
+  const sockets = [];
+  const tracks = [];
+  class Socket {
+    constructor(url) {
+      this.url = url;
+      this.readyState = 1;
+      this.bufferedAmount = 0;
+      this.sent = [];
+      this.closed = false;
+      sockets.push(this);
+    }
+
+    send(data) { this.sent.push(data); }
+
+    close() { this.closed = true; this.readyState = 3; }
+  }
+  const stream = () => {
+    const track = { stopped: false, stop() { this.stopped = true; }, onended: null };
+    tracks.push(track);
+    return { getTracks: () => [track] };
+  };
+  const drawn = [];
+  const canvas = () => ({
+    width: 0,
+    height: 0,
+    getContext: () => ({ drawImage: (...args) => drawn.push(args), setTransform: (...args) => drawn.push(['turn', ...args]) }),
+    toBlob(done) { done({ jpeg: true, width: this.width, height: this.height }); },
+  });
+  const win = {
+    isSecureContext: secure,
+    location: { protocol: 'http:', host: 'wall.test' },
+    WebSocket: Socket,
+    Blob: class { constructor(parts) { this.parts = parts; } },
+    createImageBitmap: vi.fn((blob) => Promise.resolve({ width: 640, height: 360, blob, close: vi.fn() })),
+    document: { createElement: () => canvas() },
+    navigator: { mediaDevices: { getUserMedia: vi.fn(() => camera(stream)) } },
+  };
+  return { win, sockets, tracks, drawn, canvas };
+}
+
+const settle = async () => { for (let i = 0; i < 6; i += 1) await Promise.resolve(); };
+
+describe("a wall's camera in a call", () => {
+  let video;
+  afterEach(() => { video?.close(); video = null; vi.useRealTimers(); });
+
+  it('sends a picture no wider than it needs, never a bigger one than the camera gives', () => {
+    expect(pictureSize(1280, 720)).toEqual({ width: 640, height: 360 });
+    expect(pictureSize(320, 240)).toEqual({ width: 320, height: 240 });
+    expect(pictureSize(0, 0)).toBe(null);
+  });
+
+  it('opens the camera, shows the person their own picture and sends small JPEGs', async () => {
+    vi.useFakeTimers();
+    const { win, sockets, tracks } = fakeWindow({ camera: (stream) => Promise.resolve(stream()) });
+    const local = { videoWidth: 1280, videoHeight: 720, play: vi.fn(() => Promise.resolve()), pause: vi.fn(), srcObject: null };
+    const onChange = vi.fn();
+    video = startCallVideo('abc', { win, send: true, local, onChange });
+    expect(sockets[0].url).toBe('ws://wall.test/api/intercom/video?call=abc');
+    expect(video.sending).toBe(false);
+    await settle();
+    expect(win.navigator.mediaDevices.getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }));
+    expect(video.sending).toBe(true);
+    expect(local.srcObject).not.toBe(null);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(PICTURE_EVERY_MS * 2);
+    expect(sockets[0].sent).toEqual([{ jpeg: true, width: 640, height: 360 }, { jpeg: true, width: 640, height: 360 }]);
+    // A slow link: a picture is skipped, not queued.
+    sockets[0].bufferedAmount = 10_000_000;
+    vi.advanceTimersByTime(PICTURE_EVERY_MS * 2);
+    expect(sockets[0].sent).toHaveLength(2);
+    sockets[0].bufferedAmount = 0;
+
+    // The person turns it off: the camera is closed, not just hidden.
+    video.setCamera(false);
+    expect(video.sending).toBe(false);
+    expect(video.wanted).toBe(false);
+    expect(tracks[0].stopped).toBe(true);
+    expect(local.srcObject).toBe(null);
+    vi.advanceTimersByTime(PICTURE_EVERY_MS * 4);
+    expect(sockets[0].sent).toHaveLength(2);
+    // ... and on again.
+    video.setCamera(true);
+    await settle();
+    expect(video.sending).toBe(true);
+
+    video.close();
+    expect(tracks[1].stopped).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+  });
+
+  it('tries again while the house camera lets go, and gives up quietly', async () => {
+    vi.useFakeTimers();
+    let busy = 2;
+    const { win } = fakeWindow({
+      camera: (stream) => (busy-- > 0 ? Promise.reject(new Error('NotReadableError')) : Promise.resolve(stream())),
+    });
+    const local = { videoWidth: 640, videoHeight: 480, play: vi.fn(), pause: vi.fn() };
+    video = startCallVideo('abc', { win, send: true, local });
+    await settle();
+    expect(video.sending).toBe(false);
+    await vi.advanceTimersByTimeAsync(OPEN_TRIES_MS[1]);
+    expect(video.sending).toBe(false);
+    await vi.advanceTimersByTimeAsync(OPEN_TRIES_MS[2] - OPEN_TRIES_MS[1]);
+    expect(video.sending).toBe(true);
+    video.close();
+
+    // No camera at all: every try fails, nothing is thrown, and it stops asking.
+    const none = fakeWindow();
+    video = startCallVideo('abc', { win: none.win, send: true, local });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(video.sending).toBe(false);
+    expect(none.win.navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(OPEN_TRIES_MS.length);
+  });
+
+  it('does not open a camera it was not asked for, or one the browser does not give', async () => {
+    const { win } = fakeWindow({ camera: (stream) => Promise.resolve(stream()) });
+    video = startCallVideo('abc', { win, receive: true });
+    await settle();
+    expect(win.navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    video.setCamera(true);
+    await settle();
+    expect(win.navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    video.close();
+    const plain = fakeWindow({ secure: false, camera: (stream) => Promise.resolve(stream()) });
+    video = startCallVideo('abc', { win: plain.win, send: true });
+    await settle();
+    expect(plain.win.navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(video.sending).toBe(false);
+  });
+
+  it('a camera hung up on while it was opening is closed at once', async () => {
+    let give;
+    const { win, tracks } = fakeWindow({ camera: (stream) => new Promise((resolve) => { give = () => resolve(stream()); }) });
+    video = startCallVideo('abc', { win, send: true, local: { play: vi.fn(), pause: vi.fn() } });
+    await settle();
+    video.close();
+    give();
+    await settle();
+    expect(tracks[0].stopped).toBe(true);
+    expect(video.sending).toBe(false);
+  });
+
+  it("draws the other end's pictures and drops the picture when they stop", async () => {
+    vi.useFakeTimers();
+    const { win, sockets, canvas } = fakeWindow();
+    const remote = canvas();
+    const onChange = vi.fn();
+    video = startCallVideo('abc', { win, receive: true, remote, onChange });
+    expect(video.showing).toBe(false);
+    sockets[0].onmessage({ data: 'words are not a picture' });
+    sockets[0].onmessage({ data: new ArrayBuffer(8) });
+    await settle();
+    expect(video.showing).toBe(true);
+    expect([remote.width, remote.height]).toEqual([640, 360]);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(STALE_MS + 1500);
+    expect(video.showing).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns the picture of a camera mounted upside down', async () => {
+    vi.useFakeTimers();
+    const { win, drawn } = fakeWindow({ camera: (stream) => Promise.resolve(stream()) });
+    const local = { videoWidth: 640, videoHeight: 360, play: vi.fn(), pause: vi.fn() };
+    video = startCallVideo('abc', { win, send: true, upsideDown: true, local });
+    await settle();
+    vi.advanceTimersByTime(PICTURE_EVERY_MS);
+    expect(drawn[0]).toEqual(['turn', -1, 0, 0, -1, 640, 360]);
+  });
+});

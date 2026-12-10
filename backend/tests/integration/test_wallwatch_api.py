@@ -88,6 +88,10 @@ def plex(admin_client: AdminClient):
                              "Content-Range": f"bytes {start}-{end}/{len(film)}",
                              "Set-Cookie": "plex=1", "X-Plex-Protocol": "1.0"})
             return httpx.Response(200, content=film, headers={"Content-Type": "video/mp4"})
+        if path == "/video/:/transcode/universal/decision":
+            return httpx.Response(200, json={"MediaContainer": {"Metadata": [{"Media": [{
+                "Part": [{"Stream": [{"streamType": 2, "id": "22", "decision": "transcode"}]}],
+            }]}]}})
         if path == "/video/:/transcode/universal/start.m3u8":
             return httpx.Response(200, text="#EXTM3U\nsession/abc/base/index.m3u8\n",
                                   headers={"Content-Type": "application/vnd.apple.mpegurl"})
@@ -373,6 +377,101 @@ def test_choosing_an_audio_track_saves_it_in_plex_and_plays_plexs_conversion(
         assert raw.post(f"{base}/audio", headers=me, json={"id": None}).status_code == 422
         other = as_panel(raw, hall)
         assert raw.post(f"{base}/audio", headers=other, json={"id": "22"}).status_code == 404
+
+
+def test_plex_is_asked_for_a_conversion_the_way_a_real_server_needs(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    """#260, each line of it seen on a real Plex server: a decision before
+    every start, with the start's own parameters (else the stream carries
+    the tracks of the last decision); the conversion asked under the
+    screen's own client name and files under the server's (a client that
+    reads a file ends its own conversion); one playback name for Plex's
+    "now playing" across conversions (else one line per choice)."""
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        base = f"/api/media/here/{play['ticket']}"
+        assert raw.post(f"{base}/audio", headers=me, json={"id": "22"}).json()["hls"] is True
+        assert raw.get(f"{base}/hls/start.m3u8", headers=me).status_code == 200
+        assert raw.get(f"{base}/hls/session/abc/base/index.m3u8", headers=me).status_code == 200
+        raw.post("/api/media/here/state", headers=me, json={
+            "kind": "plex", "state": "playing", "title": "A Film", "position_s": 700,
+            "duration_s": 5400, "volume": 35, "ticket": play["ticket"]})
+        # A text track while the conversion runs: read as the server, and the
+        # conversion is neither stopped nor started again.
+        chosen = raw.post(f"{base}/subtitles", headers=me, json={"id": "11"}).json()
+        assert chosen["restart"] is False
+        assert raw.get(f"{base}/subtitles/11.vtt", headers=me).status_code == 200
+        assert not [r for r in plex if r.url.path.endswith("/stop")]
+        # A picture track: another conversion of the same playback.
+        assert raw.post(f"{base}/subtitles", headers=me, json={"id": "13"}).json()["restart"]
+        assert raw.get(f"{base}/hls/start.m3u8", headers=me).status_code == 200
+        raw.post("/api/media/here/state", headers=me, json={
+            "kind": "plex", "state": "idle", "position_s": 710, "duration_s": 5400,
+            "ticket": play["ticket"]})
+
+    converter = [r for r in plex
+                 if "/transcode/universal/" in r.url.path or r.url.path == "/:/timeline"]
+    name = converter[0].headers["X-Plex-Client-Identifier"]
+    assert name.startswith("homeframe-screen-") and "kitchen" not in name
+    assert {r.headers["X-Plex-Client-Identifier"] for r in converter} == {name}
+    others = [r for r in plex if all(r is not c for c in converter)]
+    assert {r.url.path for r in others} >= {"/library/parts/7", "/library/streams/11"}
+    assert {r.headers["X-Plex-Client-Identifier"] for r in others} == {"homeframe-seasons"}
+
+    paths = [r.url.path.rsplit("/", 1)[-1] for r in converter]
+    assert paths == ["decision", "start.m3u8", "index.m3u8", "timeline", "stop",
+                     "decision", "start.m3u8", "timeline", "stop"]
+    starts = [r for r in converter if r.url.path.endswith("start.m3u8")]
+    for start in starts:
+        decided = converter[converter.index(start) - 1]
+        assert decided.url.path.endswith("/decision")
+        assert decided.url.query == start.url.query
+    first, second = (r.url.params for r in starts)
+    assert first["session"] != second["session"]
+    assert (first["subtitles"], second["subtitles"]) == ("none", "burn")
+    # One playback, by one name, from the first report to the stop.
+    playback = first["X-Plex-Session-Identifier"]
+    assert second["X-Plex-Session-Identifier"] == playback not in (
+        first["session"], second["session"])
+    reports = [r.url.params for r in converter if r.url.path == "/:/timeline"]
+    assert [r["X-Plex-Session-Identifier"] for r in reports] == [playback, playback]
+    assert [r["state"] for r in reports] == ["playing", "stopped"]
+    stops = [r.url.params["session"] for r in converter if r.url.path.endswith("/stop")]
+    assert stops == [first["session"], second["session"]]
+    # Both choices were saved in Plex: the audio with the subtitles shown then.
+    saved = [dict(r.url.params) for r in plex if r.method == "PUT"]
+    assert saved == [
+        {"audioStreamID": "22", "subtitleStreamID": "0", "allParts": "1"},
+        {"subtitleStreamID": "11", "allParts": "1"},
+        {"subtitleStreamID": "13", "allParts": "1"},
+    ]
+
+
+def test_a_film_with_a_track_the_browser_plays_is_not_converted_for_its_other_tracks(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    """Plex's one word for the file's sound can name a track the browser
+    would never play (here, like a real film: "dca" for AAC then DTS)."""
+    library = admin_client.raw.app.state.ctx.seasons.library
+    inner = library._transport.handler  # noqa: SLF001
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        answer = inner(request)
+        if request.url.path == "/library/metadata/42":
+            body = answer.json()
+            body["MediaContainer"]["Metadata"][0]["Media"][0]["audioCodec"] = "dca"
+            return httpx.Response(200, json=body)
+        return answer
+
+    library._transport = httpx.MockTransport(handler)  # noqa: SLF001
+    with without_session(admin_client) as raw:
+        play = raw.post("/api/media/here/play", headers=as_panel(raw, kitchen),
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+    assert play["hls"] is False and play["src"].endswith("/file")
+    assert [(t["id"], t["direct"]) for t in play["audio"]] == [("21", True), ("22", False)]
 
 
 def test_play_here_relays_plex_and_the_token_never_reaches_the_page(

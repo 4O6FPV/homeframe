@@ -87,6 +87,7 @@ import contextlib
 import datetime
 import fcntl
 import glob
+import hashlib
 import json
 import os
 import re
@@ -1194,7 +1195,7 @@ def _settle_in() -> bool:
     started after an update and every 15 minutes)."""
     ok = True
     for step in (_voice_dirs, _voice_no_actions, _quiet_support_sound, _dark_start, _quiet_console,
-                 _splash_held):
+                 _splash_held, _splash_paper):
         try:
             ok = step() and ok
         except (OSError, Refused, subprocess.SubprocessError) as exc:
@@ -1371,6 +1372,47 @@ def _splash_held() -> bool:
     subprocess.run(_cmd("SYSTEMCTL", "systemctl") + ["daemon-reload"], check=False,
                    stdin=subprocess.DEVNULL)
     say("the splash stays on the screen until the kiosk has the display, from the next start")
+    return True
+
+
+#: The splash's theme (lib/quietboot.sh), and its script as every version
+#: before 0.7.25 installed it: the wordmark on #14181d.
+SPLASH_THEME = _env("SPLASH_THEME", "/usr/share/plymouth/themes/homeframe")
+SPLASH_SCRIPT = "homeframe.script"
+_SPLASH_SCRIPT_BEFORE = "842f6ceacf7c8b902d2146fdf84227ac97851a48b6db34e38129547da1c86bc5"
+
+
+def _splash_paper() -> bool:
+    """The splash is on the same dark paper as the page the browser starts
+    on (#217): #0b0e13, as on a mini PC (image/brand/boot).
+
+    Before 0.7.25 the wordmark was on #14181d and the first page on #0b0e13,
+    so the screen changed shade as the kiosk took it. Only where the theme's
+    script is, byte for byte, the one an earlier version installed: one
+    somebody changed is theirs. The new one is this version's own, from its
+    bundle. Raspberry Pi OS reads the theme from the disk at each start, so
+    the next start shows it; where the splash is also in the initramfs
+    (FRAMEBUFFER=y, not Raspberry Pi OS's default) the first second of it
+    keeps the old shade until that is next built: building it is not a thing
+    to do to a wall from an update. False where this unit may not write
+    there: tried again by the next job that can (`_settle_in`)."""
+    found = _open_regular(SPLASH_THEME, SPLASH_SCRIPT, 1 << 16)
+    source = _running_bundle()
+    if found is None or source is None:
+        return True
+    if hashlib.sha256(found[0]).hexdigest() != _SPLASH_SCRIPT_BEFORE:
+        return True
+    new = _open_regular(os.path.join(source, "splash"), SPLASH_SCRIPT, 1 << 16)
+    if new is None or not new[0].strip() or new[0] == found[0]:
+        return True
+    if not _can_write(SPLASH_THEME):
+        return False
+    fd = own_dir(SPLASH_THEME)
+    try:
+        write_own(fd, SPLASH_SCRIPT, new[0], stat.S_IMODE(found[1].st_mode))
+    finally:
+        os.close(fd)
+    say("the splash is on the same dark ground as the first page, from the next start")
     return True
 
 
@@ -1906,6 +1948,39 @@ def _add_missing_ddc(state: int) -> None:
         _ok([*_cmd("SYSTEMCTL", "systemctl"), "try-restart", "hadash-agent.service"])
 
 
+#: What paints the kiosk's ground before the browser's first page under
+#: labwc (kiosk/hadash-browser, #217), and the drop-in that says this screen's
+#: kiosk runs under labwc (install.sh).
+SWAYBG = _env("SWAYBG", "/usr/bin/swaybg")
+LABWC_DROPIN = "20-hadash-kiosk-labwc.conf"
+
+
+def _add_missing_ground(state: int) -> None:
+    """swaybg for a screen that came by its agent over the air (#217): the
+    installer brings it, an update cannot (it may not run apt), so this job,
+    which may, does. Only on a screen whose kiosk runs under labwc (cage has
+    no place for a background), never beside a version on trial, and tried
+    once a day. Nothing is restarted: the kiosk's launcher looks for it at
+    each start. Without it the screen is black between the splash and the
+    first page, as it was."""
+    if _open_regular(KIOSK_DROPINS, LABWC_DROPIN, 1 << 16) is None or os.path.exists(SWAYBG):
+        return
+    if _open_regular(STATE, "pending.json", 8192) is not None:
+        return
+    age = _stamp_age(state, "ground-tried")
+    if age is not None and age < DDC_RETRY_S:
+        return
+    write_own(state, "ground-tried", _utc_iso().encode())
+    subprocess.run(
+        [*_cmd("APT", APT), "install", "-y", "--no-install-recommends", "swaybg"],
+        check=False, stdin=subprocess.DEVNULL,
+    )
+    if os.path.exists(SWAYBG):
+        say("swaybg installed: the kiosk paints its ground before the first page, from its next start")
+    else:
+        say("swaybg not installed; trying again tomorrow")
+
+
 def os_update() -> int:
     _add_units_when_idle()
     state = own_dir(STATE, create=True)
@@ -1922,6 +1997,10 @@ def os_update() -> int:
             _add_missing_ddc(state)
         except (OSError, Refused, subprocess.SubprocessError) as exc:
             say(f"ddcutil not added: {exc}")
+        try:
+            _add_missing_ground(state)
+        except (OSError, Refused, subprocess.SubprocessError) as exc:
+            say(f"swaybg not added: {exc}")
 
         enabled, at = _policy()
         start = _window_start(_now(), at)

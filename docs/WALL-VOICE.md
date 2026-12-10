@@ -336,8 +336,9 @@ setting, and turns of it go in the screen's history.
 opens once. Everything in the agent that wants it goes through one object:
 
 - a *holder* has the camera for as long as it wants it: the house camera
-  (`house_camera`) today, and a call from the browser (`intercom`) when the
-  wall's intercom is built. Holders rank; a call outranks the stream, which
+  (`house_camera`), and the page's browser for a call that shows this
+  screen's camera (`intercom`, `CameraHold`: the server's `camera_hold`, for
+  45 s, told again every 15 s while the call is live). Holders rank; a call outranks the stream, which
   ends, shows `in_use`, and starts again when the call releases.
 - a *moment* is one still: the admin's **Take one picture** and a
   who's-looking look. While a holder has the camera a moment is told who, and
@@ -619,7 +620,11 @@ face in its library:
   live intercom.
 - GitHub's generated source archives have been byte-stable for years but are
   not promised to be; if the hash ever fails, mirror the archive in a release.
-- The wall's live intercom (calling from a wall) is not built: the page's
-  browser audio path would now work, the server's rules still say tablets only.
+- The wall's live intercom is built (#242, docs/INTERCOM.md): off until the
+  household turns it on per screen, the page's browser does the audio, and
+  with a second setting the other end sees the wall's camera (the `intercom`
+  holder above, claimed on the server's `camera_hold`). Unmeasured on a
+  device: echo with a plain USB microphone, and how long the house camera's
+  stream takes to give the camera to the browser.
 - Echo cancellation: the satellite hears the board's own sound. PipeWire's
   echo-cancel module is the likely answer, untested.

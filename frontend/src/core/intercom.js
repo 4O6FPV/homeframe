@@ -18,7 +18,10 @@ function emit() {
 export function setIntercomCall(call) {
   if (!call || typeof call !== 'object' || !call.id) return;
   if (state.call && state.call.id !== call.id && call.state === 'ended' && isActive(state.call)) return;
-  state = { ...state, call };
+  // The call says who does this end's audio (a wall whose intercom was just
+  // turned on): newer than what the last overview said.
+  const audio = call.audio === 'browser' || call.audio === 'native' ? call.audio : state.audio;
+  state = { ...state, call, audio };
   emit();
 }
 

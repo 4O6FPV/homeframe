@@ -95,6 +95,37 @@ def test_from_dict_survives_nothing() -> None:
     assert ScreenPolicy.from_dict({}).idle_mode == "clock"
 
 
+# --- the day's brightness (#217) ----------------------------------------------
+
+
+def test_the_day_level_is_the_servers_and_full_when_it_has_none() -> None:
+    assert ScreenPolicy().day_level == 100
+    assert ScreenPolicy.from_dict({"day_brightness": None}).day_level == 100
+    assert ScreenPolicy.from_dict({"day_brightness": 60}).day_level == 60
+    assert ScreenPolicy.from_dict({"day_brightness": 1}).day_level == 1
+
+
+def test_a_day_level_that_is_not_a_percentage_is_full_never_dark() -> None:
+    """A zero, a negative, a word, a fraction: none of them may leave a wall
+    dark by day with nothing in the admin that says why."""
+    for bad in (0, -5, 101, 250, "60", 59.5, True, False, [60], {}):
+        assert ScreenPolicy.from_dict({"day_brightness": bad}).day_level == 100, bad
+
+
+def test_the_day_level_is_kept_in_the_saved_policy(tmp_path: Path) -> None:
+    path = tmp_path / "policy.json"
+    save_cached(ScreenPolicy.from_dict({"day_brightness": 45, "brightness_follows": "sensor.lux"}), path)
+    kept = load_cached(path)
+    assert (kept.day_level, kept.brightness_follows) == (45, "sensor.lux")
+
+
+def test_a_policy_saved_before_the_day_level_was_kept_is_full(tmp_path: Path) -> None:
+    """What an agent before 0.7.25 left on the disk has no day level in it."""
+    path = tmp_path / "policy.json"
+    path.write_text('{"idle_seconds": 0, "night_mode": "dim", "night_brightness": 12}')
+    assert load_cached(path).day_level == 100
+
+
 # --- the cache --------------------------------------------------------------
 
 

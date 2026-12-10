@@ -17,6 +17,9 @@ speaker fetches it; the token is single-call, random and gone in ten minutes.
 
 `/api/intercom/ws?call=<id>`: the call's audio, 16 kHz mono PCM16 in binary
 frames, relayed to the other end and kept nowhere.
+`/api/intercom/video?call=<id>`: a wall's camera in the call (#242), one JPEG
+a frame, relayed to the other end's page and kept nowhere. Only on a call
+whose view says `video`.
 """
 
 from __future__ import annotations
@@ -64,7 +67,8 @@ def overview(ctx: AppContext = Depends(get_context), who=Depends(require_viewer)
         "can_call": can_call,
         "can_answer": rights["answer"],
         # Who does the audio: the tablet app natively, a phone in its browser.
-        "audio": "browser" if end.kind == "phone" else "native",
+        # A wall with its intercom on is a browser too (#242).
+        "audio": "browser" if service.browser_audio(who) else "native",
         "rooms": service.directory(end) if can_call else [],
         "calls": service.calls_for(end),
         "missed": service.missed(end),
@@ -103,10 +107,13 @@ async def _clip_sender(request: Request, ctx: AppContext):
         if panel is not None:
             return panel
     user = current_user(request, ctx)
-    if user is None:
+    # A wall's page (#242) records in its browser as a phone does, and is
+    # known by its screen's cookie.
+    who = user or await authenticate_panel_async(request, ctx)
+    if who is None:
         raise HTTPException(status_code=401, detail="Authentication required")
     require_csrf(request)
-    return user
+    return who
 
 
 # Before `/calls/{call_id}/{action}`: routes match in order, and the generic one
@@ -157,11 +164,10 @@ def clip_file(name: str, ctx: AppContext = Depends(get_context)) -> Response:
     return Response(data, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
-@router.websocket("/ws")
-async def audio(
-    websocket: WebSocket,
-    call: str = Query(..., max_length=32),
-) -> None:
+async def _relay(websocket: WebSocket, call: str, *, video: bool) -> None:
+    """One end's socket of a live call: its frames to the other end, the
+    other end's to it, until the call is over. Sound, or (`video`) a wall's
+    camera pictures; nothing of either is kept."""
     ctx: AppContext = websocket.app.state.ctx
     if not ws_origin_allowed(websocket) or not _CALL.match(call):
         await websocket.close(code=4403)
@@ -178,7 +184,8 @@ async def audio(
         await websocket.close(code=4401)
         return
     service, end = _asker(ctx, who)
-    queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=50)
+    # Sound waits a second at most; of pictures only the newest is worth showing.
+    queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=2 if video else 50)
 
     def push(data: bytes) -> None:
         # A full queue (a slow end) drops the oldest: late audio is worse than none.
@@ -188,12 +195,14 @@ async def audio(
         queue.put_nowait(data)
 
     try:
-        detach = service.attach(call, end, push)
+        detach = (service.attach_video if video else service.attach)(call, end, push)
     except IntercomError:
         await websocket.close(code=4409)
         return
     await websocket.accept()
-    log.info("intercom_audio_attached", call=call, end=end.key)
+    log.info("intercom_video_attached" if video else "intercom_audio_attached",
+             call=call, end=end.key)
+    take = service.picture if video else service.frame
 
     async def send() -> None:
         # Until the call ends, from either side: then the socket closes too.
@@ -211,7 +220,7 @@ async def audio(
                 return
             data = message.get("bytes")
             if data:
-                service.frame(call, end, data)
+                take(call, end, data)
 
     sender = asyncio.create_task(send())
     receiver = asyncio.create_task(receive())
@@ -225,4 +234,21 @@ async def audio(
         detach()
         with contextlib.suppress(Exception):
             await websocket.close()
-        log.info("intercom_audio_detached", call=call, end=end.key)
+        log.info("intercom_video_detached" if video else "intercom_audio_detached",
+                 call=call, end=end.key)
+
+
+@router.websocket("/ws")
+async def audio(
+    websocket: WebSocket,
+    call: str = Query(..., max_length=32),
+) -> None:
+    await _relay(websocket, call, video=False)
+
+
+@router.websocket("/video")
+async def video(
+    websocket: WebSocket,
+    call: str = Query(..., max_length=32),
+) -> None:
+    await _relay(websocket, call, video=True)

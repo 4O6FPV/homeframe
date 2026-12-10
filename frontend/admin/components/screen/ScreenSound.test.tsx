@@ -226,6 +226,36 @@ describe('ScreenSound', () => {
     expect(said(0)).toContain('Nothing could be heard');
   });
 
+  it('has intercom calls and the camera in them as two switches, both off as they come', async () => {
+    mocks.save.mockResolvedValueOnce(view({ settings: { ...view().settings, intercom: true } }))
+      .mockResolvedValueOnce(view({ settings: { ...view().settings, intercom: true, intercom_camera: true } }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    const calls = await screen.findByRole('switch', { name: 'Intercom calls on this screen' });
+    const camera = screen.getByRole('switch', { name: 'Show this screen’s camera in calls' }) as HTMLButtonElement;
+    expect(calls.getAttribute('aria-checked')).toBe('false');
+    // The camera means nothing without calls.
+    expect(camera.disabled).toBe(true);
+    expect(container.querySelector('[data-sound-intercom]')!.textContent).toContain('Nothing is recorded.');
+    fireEvent.click(calls);
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { intercom: true }));
+    await waitFor(() => expect(camera.disabled).toBe(false));
+    expect(container.textContent).toContain('never while it rings');
+    fireEvent.click(camera);
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('kitchen', { intercom_camera: true }));
+  });
+
+  it('says what a screen with no microphone or camera is missing for calls', async () => {
+    mocks.get.mockResolvedValue(view({
+      devices: { ...view().devices!, audio: { ok: true, inputs: [], outputs: [SPEAKER] }, cameras: [] },
+    }));
+    const { container } = render(<ScreenSound panel={kitchen} />);
+    const calls = await screen.findByRole('switch', { name: 'Intercom calls on this screen' }) as HTMLButtonElement;
+    expect(calls.disabled).toBe(true);
+    const section = container.querySelector('[data-sound-intercom]')!;
+    expect(section.textContent).toContain('This screen needs a microphone for calls.');
+    expect(section.textContent).toContain('This screen has no camera.');
+  });
+
   it('sets how readily the wake word wakes the screen, only while the voice assistant is on', async () => {
     render(<ScreenSound panel={kitchen} />);
     await screen.findByLabelText('Microphone level');

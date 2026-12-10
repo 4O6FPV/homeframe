@@ -11,11 +11,16 @@ Two things live here:
 
 - **`CameraUse`, the one place that says who has the camera.** A V4L2 camera
   can be opened by one process. Something that keeps it (the house camera's
-  stream; the browser's intercom when a wall gets one) *claims* it; something
+  stream; the browser, for a call that shows this camera) *claims* it; something
   that needs it for a moment (the admin's "Take one picture", the
   who's-looking watch) asks for a *moment* and is told who has it when it
   cannot. The highest-ranked claim holds the camera and the others stand
   down until it lets go.
+- **`CameraHold`, the camera kept for this screen's own page.** A call that
+  shows this screen's camera (#242) opens it in the browser. The server says
+  so (`camera_hold`, for some seconds, again while the call goes on); the
+  hold claims the camera as `intercom`, the stream stands down, and the claim
+  is let go when the server says the call is over or stops saying it is on.
 - **`HouseCamera`, the agent's half of the stream.** The stream itself is its
   own unit (`hadash-camera.service`, camstream.py), with its own memory and
   processor limits. It runs while `/run/hadash/camera-on` exists, with its
@@ -70,9 +75,12 @@ STATES = ("off", "waiting", "starting", "live", "in_use", "failed")
 # --- who has the camera ----------------------------------------------------------------
 
 HOUSE_CAMERA = "house_camera"
-#: A wall's intercom, when it is built: the browser takes the camera for a
-#: call, and the house camera gives it up for that long.
+#: A call that shows this screen's camera (#242): the browser takes the
+#: camera for the call, and the house camera gives it up for that long.
 INTERCOM = "intercom"
+#: The longest the camera is kept for the page on one telling. The server
+#: tells again every few seconds while the call is live.
+HOLD_MAX = 120.0
 #: The admin's camera test, while the house camera's stream has the camera:
 #: the stream gives it up for the one still and starts again after (av.py
 #: `_still_past_stream`). A call is not interrupted for a test.
@@ -154,6 +162,56 @@ class CameraUse:
                 listener()
             except Exception:
                 log.exception("camera_use_listener_failed")
+
+
+class CameraHold:
+    """The camera kept for this screen's own page while a call shows it.
+
+    `hold(owner, seconds)` is the server's `camera_hold`: a claim for that
+    long from now (told again, it runs from then), or, with no seconds, let
+    go. `expire()` on every tick lets go of a claim nobody renewed: a call
+    whose end this agent never heard of does not keep the house camera off.
+    Only a call may hold it this way; any other owner is not listened to."""
+
+    def __init__(self, use: CameraUse, clock: Callable[[], float] = time.monotonic) -> None:
+        self._use = use
+        self._clock = clock
+        self._until: float | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def held(self) -> bool:
+        return self._until is not None
+
+    def hold(self, owner: Any, seconds: Any) -> bool:
+        """True when the page has the camera now."""
+        if owner != INTERCOM:
+            return False
+        wanted = (float(seconds) if isinstance(seconds, (int, float))
+                  and not isinstance(seconds, bool) else 0.0)
+        if wanted <= 0:
+            self.release()
+            return False
+        with self._lock:
+            new = self._until is None
+            self._until = self._clock() + min(wanted, HOLD_MAX)
+        if new:
+            log.info("camera_hold", owner=INTERCOM)
+        return self._use.claim(INTERCOM)
+
+    def expire(self) -> None:
+        with self._lock:
+            over = self._until is not None and self._clock() >= self._until
+        if over:
+            log.info("camera_hold_ran_out")
+            self.release()
+
+    def release(self) -> None:
+        with self._lock:
+            had, self._until = self._until is not None, None
+        if had:
+            log.info("camera_hold_over")
+        self._use.release(INTERCOM)
 
 
 # --- the dot on the glass -----------------------------------------------------------------

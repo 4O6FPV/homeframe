@@ -30,7 +30,7 @@ from hadash_agent import backlight as backlight_module
 from hadash_agent.adopt import hardware
 from hadash_agent.av import AUDIO_RUNTIME, AvManager, pulse_env, repair_microphone
 from hadash_agent.backlight import BacklightController, discover
-from hadash_agent.camera import CameraUse, HouseCamera
+from hadash_agent.camera import CameraHold, CameraUse, HouseCamera
 from hadash_agent.compositor import Fallback
 from hadash_agent.config import DEFAULT_CACHE_DIR, AgentConfig, writable_cache_dir
 from hadash_agent.ddc import DdcMonitor
@@ -192,10 +192,6 @@ class ScreenAgent:
         # rule: assert the rung, not the outcome. This latch is what keeps
         # the failure to one line per blackout instead of one per tick.
         self._display_stuck_off = False
-        # What to go back to when the night window ends. Read once, because
-        # reading it while dimmed would remember the dimmed value and the
-        # panel would never come back up.
-        self._day_brightness = 100
         # The backlight wears the night's level (`dim` was applied and no day
         # level since): the next lit face that is not `dim` puts the day's
         # back, a resting face included (`_apply`).
@@ -394,6 +390,9 @@ class ScreenAgent:
         # (av.py `_still_past_stream`): the stream hears it at once, not at
         # the next tick.
         self.camera_use.listen(self.house_camera.ensure)
+        # A call that shows this screen's camera (#242): the page has the
+        # camera for as long as the server says, and the stream stands down.
+        self.camera_hold = CameraHold(self.camera_use)
         # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
         self._sound_server = False
         # The voice satellite (voice.py): its own unit, started only while
@@ -630,8 +629,11 @@ class ScreenAgent:
         policy = ScreenPolicy.from_dict(payload.get("screen"))
         if policy != self.policy:
             log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
+            was = self.policy.day_level
             self.policy = policy
             save_cached(policy, self.config.policy_cache)
+            if policy.day_level != was:
+                self._wear_day_level()
         # The scheduler's applied target rides the report reply the same way
         # dashboard_id does. Absent means unchanged, per the house rule above.
         target = payload.get("screen_target")
@@ -1181,6 +1183,10 @@ class ScreenAgent:
             # Whether the house is empty, for a house camera in "only when
             # nobody is home" (camera.py).
             self.house_camera.presence(directive.get("house_empty"))
+        elif kind == "camera_hold":
+            # A call on this screen shows its camera: the page's browser has
+            # the camera for that long, and the house camera gives it up.
+            self.camera_hold.hold(directive.get("owner"), directive.get("seconds"))
         elif kind == "sound_setup":
             # The admin's "Set up sound on this screen": root installs the
             # sound server (hadash-helper `sound`), then the list is read again.
@@ -1503,6 +1509,7 @@ class ScreenAgent:
             if self._config_wanted:
                 self._config_wanted = False
                 self.sync()
+            self.camera_hold.expire()
             self.house_camera.ensure()
         except Exception as exc:  # noqa: BLE001 - never lose a tick over it
             log.warning("house_camera_tick_failed", error=str(exc))
@@ -1698,6 +1705,32 @@ class ScreenAgent:
             panel=self.panel_id,
         )
 
+    @property
+    def _day_brightness(self) -> int:
+        """What a lit screen wears outside `dim`: the policy's day level
+        (#217; it was always 100). From the policy itself, saved copy
+        included, never read back from the backlight: read while dimmed, the
+        night's level would be remembered as the day's."""
+        return self.policy.day_level
+
+    def _wear_day_level(self) -> None:
+        """The day level changed in the policy: a screen wearing the old one
+        gets the new one now, not at its next wake.
+
+        Only a screen that is lit, outside its night and not dimmed. And not
+        one whose level follows an entity: the server sends that level, and
+        the day level is only what it wakes to before the next one arrives.
+        """
+        with self._lock:
+            if self._applied is None or self._applied in ("off", "dim") or self._dimmed:
+                return
+            if self._screen_target == "dim" or self.policy.brightness_follows:
+                return
+            if not self.backlight.is_on or self.policy.is_night(self._clock().time()):
+                return
+            self.backlight.set_brightness(self._day_brightness)
+        log.info("day_brightness", panel=self.panel_id, percent=self._day_brightness)
+
     def _apply(self, target: str) -> None:
         with self._lock:
             if target == self._applied:
@@ -1823,6 +1856,7 @@ class ScreenAgent:
             watcher.stop()
         self.voice.stop()
         self.looking.stop()
+        self.camera_hold.release()
         self.house_camera.stop()
 
 

@@ -477,7 +477,8 @@ from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
       prompt of `key ctrl-alt-f2`.
       On this machine only, never on the CI runner; `test-vm-live.sh stop`
       when done. When `image/pc/files` or `image/pc/build.sh` changed, install
-      the text installer too (`image/pc/test-vm.sh`), and start it once with
+      the text installer too (`image/pc/test-vm.sh`; `test-vm.sh stop` when done),
+      and start it once with
       `HF_VM_NET=nodhcp` and once with `HF_VM_NET=offline`: each must stop at
       Homeframe's own message ("Your network did not give this PC an
       address", "This PC cannot reach the internet"), never at Debian's

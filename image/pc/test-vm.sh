@@ -8,6 +8,7 @@
 #   image/pc/test-vm.sh type 'some text'                          # type text (US keyboard)
 #   image/pc/test-vm.sh link on|off                               # plug or unplug the network cable
 #   image/pc/test-vm.sh wait 'TEXT' [SECONDS]                     # until the serial log has TEXT
+#   image/pc/test-vm.sh stop                                      # remove the VM's container
 #
 # UEFI (OVMF), virtio GPU and disk, 4 GB, user networking; also joined to
 # $HF_TEST_NETWORK when set (a staging server's network). Niced, CI_CPUS cores.
@@ -28,9 +29,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 VM="$PWD/out/vm"; mkdir -p "$VM"
-mode="${1:?install|boot|shot|key|type|link|wait}"
+mode="${1:?install|boot|shot|key|type|link|wait|stop}"
 monitor() { docker exec -i homeframe-test-vm socat - UNIX-CONNECT:/vm/monitor.sock >/dev/null; }
 case "$mode" in
+  stop) docker rm -f homeframe-test-vm >/dev/null 2>&1 || true; exit 0 ;;
   shot)
     docker exec homeframe-test-vm sh -c "echo 'screendump /vm/${2:-screen}.ppm' | socat - UNIX-CONNECT:/vm/monitor.sock >/dev/null; \
       pnmtopng /vm/${2:-screen}.ppm > /vm/${2:-screen}.png && rm /vm/${2:-screen}.ppm"

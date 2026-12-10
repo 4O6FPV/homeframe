@@ -1,6 +1,10 @@
-# Homeframe boot splash: the wordmark, centred, on the screen's dark ground.
-Window.SetBackgroundTopColor(0.078, 0.094, 0.114);
-Window.SetBackgroundBottomColor(0.078, 0.094, 0.114);
+# Homeframe boot splash: the wordmark, centered, on the screen's dark ground.
+# The ground is #0b0e13: the page the kiosk's browser starts on
+# (kiosk/starting.html), the ground the kiosk draws before that page
+# (kiosk/hadash-browser) and a mini PC's splash (image/brand/boot) are the
+# same, so the hand-over is not a change of shade (#217).
+Window.SetBackgroundTopColor(0.043, 0.055, 0.075);
+Window.SetBackgroundBottomColor(0.043, 0.055, 0.075);
 
 mark = Image("wordmark.png");
 # At most 60% of the screen's width, never enlarged.

@@ -232,7 +232,7 @@
         },
       }, [
         h('span', { class: 'radio', 'aria-hidden': 'true' }),
-        h('span', { class: 'row__name', dir: 'auto', text: choice.name }),
+        h('span', { class: 'row__name' }, [h('bdi', { text: choice.name })]),
       ]);
     });
     var list = h('div', {

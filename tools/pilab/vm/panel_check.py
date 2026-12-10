@@ -715,6 +715,10 @@ def _wait_level(g: Guest, want: tuple[str, str], seconds: int) -> tuple[bool, tu
 
 NIGHT_PERCENT = 12
 NIGHT_RAW = str(max(1, round(255 * NIGHT_PERCENT / 100)))
+#: The day's level, served with the night: not full, so that a screen back at
+#: "the day level" is seen to wear the one in its saved policy (#217).
+DAY_PERCENT = 60
+DAY_RAW = str(max(1, round(255 * DAY_PERCENT / 100)))
 
 
 def offline(g: Guest, admin: taps.Admin, args) -> None:
@@ -734,7 +738,7 @@ def offline(g: Guest, admin: taps.Admin, args) -> None:
         return g.run(f"date -d @{at} +%H:%M").strip()
 
     night = {"night_start": hhmm(now - 3600), "night_end": hhmm(end), "night_mode": "dim",
-             "night_brightness": NIGHT_PERCENT, "night_idle_seconds": 0}
+             "night_brightness": NIGHT_PERCENT, "night_idle_seconds": 0, "day_brightness": DAY_PERCENT}
     paused = False
     try:
         admin.call("PATCH", f"/api/panels/{args.screen}", {"screen": {**before, **night}})
@@ -743,7 +747,8 @@ def offline(g: Guest, admin: taps.Admin, args) -> None:
         while time.time() - t0 < 120 and night["night_end"] not in kept:
             time.sleep(4)
             kept = g.run("cat /var/lib/hadash-agent/policy.json 2>/dev/null")
-        if not say(night["night_end"] in kept and '"dim"' in kept, "the agent saved the policy on its disk",
+        if not say(night["night_end"] in kept and '"dim"' in kept and f'"day_brightness": {DAY_PERCENT}' in kept,
+                   "the agent saved the policy on its disk, the day's brightness with it",
                    kept[:260] or "no policy.json"):
             return
         # The server stops answering (frozen: requests hang, then time out),
@@ -778,8 +783,8 @@ def offline(g: Guest, admin: taps.Admin, args) -> None:
         # The end of the night, by the screen's own clock.
         wait = end - int(float(g.run("date +%s")))
         time.sleep(max(0, wait))
-        ok, got, took = _wait_level(g, ("0", "255"), 60)
-        say(ok, "the night ended, still no server: the backlight is back at the day level",
+        ok, got, took = _wait_level(g, ("0", DAY_RAW), 60)
+        say(ok, f"the night ended, still no server: the backlight is at the day's {DAY_PERCENT}%, not full",
             f"bl_power {got[0]}, brightness {got[1]} of 255, {round(took)} s after {night['night_end']}")
         state = subprocess.run(["docker", "inspect", "-f", "{{.State.Paused}}", args.server_container],
                                capture_output=True, text=True, check=False).stdout.strip()

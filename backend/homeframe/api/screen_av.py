@@ -46,6 +46,9 @@ class AvBody(BaseModel):
     voice_muted: bool | None = None
     # null is each wake word's own (models/panel.py `ScreenAv`).
     wake_sensitivity: Literal["less", "more", "most"] | None = None
+    # Live intercom calls on this wall, and its camera in them (#242).
+    intercom: bool | None = None
+    intercom_camera: bool | None = None
 
 
 class LevelsBody(BaseModel):
@@ -78,8 +81,9 @@ def put_av(
     ctx: AppContext = Depends(get_context), admin: User = Depends(require_admin),
 ) -> dict[str, Any]:
     sent = {key: getattr(body, key) for key in body.model_fields_set}
-    if sent.get("voice_muted", False) is None:
-        sent.pop("voice_muted")
+    for switch in av.SWITCHES:
+        if sent.get(switch, False) is None:
+            sent.pop(switch)
     return av.set_settings(ctx, panel_id, sent, actor=admin.id, request=request)
 
 

@@ -183,15 +183,34 @@ splash to let go of the display with its picture left up, starts its
 compositor, and ends the splash two seconds later; the splash's own unit waits
 for the kiosk, so it cannot end the splash sooner. Neither line can stop the
 kiosk from starting, a kiosk that fails still lets the splash end, and where
-no splash is running (a later restart of the kiosk) nothing waits. What is
-left is the time between the compositor taking the display and the browser's
-first page: the compositor has nothing to draw yet, so the screen is black for
-that long (seconds on a Pi 3, less on a Pi 5). Screens that already start with
+no splash is running (a later restart of the kiosk) nothing waits. Screens that already start with
 the splash get the pair with screen software 0.7.24, over the air
 (`_splash_held`): only where the kiosk's drop-in is still the one an earlier
 version wrote, the kiosk's file first and the other after it, so the two units
-never wait for each other. The mask and this pair are the only parts of the
-quiet boot an update touches; the boot files and the theme are never looked at.
+never wait for each other. 
+Between the compositor taking the display and the browser's first page the
+compositor has nothing to draw, and the screen was black for that long
+(seconds on a Pi 3, less on a Pi 5). From screen software 0.7.25 a kiosk under
+labwc paints its ground first (#217): its launcher (`hadash-browser`) starts
+`swaybg` with one color beside the browser, and the browser's window opens
+over it. That color, the splash's ground and the starting page are the same
+dark paper (`#0b0e13`, as on a mini PC), so the wordmark gives way to the
+plain ground and then to "Starting", with no black and no change of shade
+(the screen is still black for the moment the compositor itself takes to
+start: about half a second in the lab). It cannot
+hold the kiosk up: it is never waited for, and without `swaybg` the screen is
+black for those seconds as before. Under cage there is no place for a
+background, so a screen that runs cage (a Pi set up before labwc was the
+default, or one whose labwc kept crashing) still goes black between the two;
+there the matching colors are the whole of the change. `sudo hadash-quiet-boot
+off` turns the ground off with the splash.
+
+Screens already set up get these over the air: the launcher with the update,
+`swaybg` from the next look for system updates on a screen whose kiosk runs
+under labwc (`_add_missing_ground`; tried once a day), and the splash's new
+ground where the theme's script is still the one an earlier version installed
+(`_splash_paper`). The mask, the pair of drop-ins and that script are the only
+parts of the quiet boot an update touches; the boot files are never looked at.
 
 ## The manual way (fallback)
 

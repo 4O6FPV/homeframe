@@ -402,6 +402,52 @@ def test_the_labwc_config_suppresses_the_default_keybinds() -> None:
     )
 
 
+def test_the_kiosk_paints_its_ground_before_the_browser_and_cannot_be_held_up_by_it() -> None:
+    """#217: black between the splash and the first page. swaybg is started
+    beside the browser and never waited for, only where it is installed, and
+    not where `hadash-quiet-boot off` was chosen."""
+    text = (AGENT_DIR / "kiosk" / "hadash-browser").read_text()
+    before, _, _browser = text.partition("exec /usr/bin/chromium")
+    code = [line.strip() for line in before.splitlines() if line.strip() and not line.startswith("#")]
+    assert code == [
+        'if [ "$(cat /etc/hadash-agent/quiet-boot 2>/dev/null)" != off ] && command -v swaybg >/dev/null 2>&1; then',
+        # A shell of its own, in the background of another that ends at once:
+        # never the browser's child. Painted twice (the comment in the file).
+        "( (swaybg -c '#0b0e13' & sleep 0.5; timeout 2 swaybg -c '#0b0e13') >/dev/null 2>&1 & )",
+        "fi",
+    ]
+
+
+def test_the_splash_the_ground_and_the_starting_page_are_one_color() -> None:
+    """The hand-over is not a change of shade: the splash's ground, what the
+    kiosk paints before the browser has drawn, and the browser's first page."""
+    import re
+
+    script = (AGENT_DIR / "splash" / "homeframe.script").read_text()
+    grounds = re.findall(r"Window\.SetBackground(?:Top|Bottom)Color\(([^)]*)\);", script)
+    assert len(grounds) == 2 and grounds[0] == grounds[1]
+    splash = "#" + "".join(f"{round(float(part) * 255):02x}" for part in grounds[0].split(","))
+    assert splash == "#0b0e13"
+    assert f"swaybg -c '{splash}'" in (AGENT_DIR / "kiosk" / "hadash-browser").read_text()
+    page = (AGENT_DIR / "kiosk" / "starting.html").read_text()
+    assert f'<html lang="en" style="background:{splash}">' in page
+    assert f"background: {splash};" in page
+    # A mini PC's splash is on the same paper (image/brand/boot).
+    brand = AGENT_DIR.parent / "image" / "brand" / "boot" / "plymouth" / "homeframe" / "homeframe.script"
+    if brand.is_file():
+        assert f"SetBackgroundTopColor({grounds[0]})" in brand.read_text()
+
+
+def test_install_brings_swaybg_only_for_a_kiosk_under_labwc_and_goes_on_without_it() -> None:
+    script = (AGENT_DIR / "install.sh").read_text()
+    line = next(line for line in script.splitlines() if "--no-install-recommends swaybg" in line)
+    assert "install -y" in line and "--no-upgrade" not in line
+    at = script.index(line)
+    assert "|| echo" in script[at:at + 400], "a missing swaybg must never stop an install"
+    guard = script[script.rindex("if [[", 0, at):at]
+    assert "command -v labwc" in guard and '!= "cage"' in guard and "! command -v swaybg" in guard
+
+
 def test_install_ships_the_labwc_kiosk_where_labwc_exists() -> None:
     script = (AGENT_DIR / "install.sh").read_text()
     assert "kiosk/hadash-browser" in script

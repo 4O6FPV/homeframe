@@ -120,6 +120,16 @@ check "splash: Plymouth showed it at this start" G 'systemctl show -p ActiveStat
 check "splash: the kiosk's two steps ran clean (let go of the display; ended afterwards)" G 'n=$(systemctl show -p ExecStartPre,ExecStartPost hadash-kiosk.service | grep -c "plymouth.*code=exited ; status=0"); echo "$n of 2"; [ "$n" -eq 2 ]'
 check "splash: ended (nothing answers)" G '! plymouth --ping && echo "not running"'
 check "splash: its own unit ran after the kiosk had started" G 'k=$(systemctl show -p ExecMainStartTimestampMonotonic --value hadash-kiosk.service); q=$(systemctl show -p ExecMainStartTimestampMonotonic --value plymouth-quit.service); echo "kiosk $k, end of splash $q (microseconds)"; [ "$q" -gt "$k" ]'
+# The kiosk's ground before the browser's first page (agent/kiosk/hadash-browser):
+# the installer brought swaybg, and under labwc it is running beside the browser.
+# How long the ground showed is printed by the report below, not judged: this
+# guest's browser can draw as soon as the ground does.
+if G 'pgrep -x labwc >/dev/null'; then
+  check "ground: the installer brought swaybg" G 'command -v swaybg'
+  check "ground: painted by the kiosk under labwc (swaybg runs as the kiosk's user, in its unit)" G 'ps -o user=,cgroup= -C swaybg | grep -m1 hadash-kiosk.service'
+else
+  check "ground: under cage there is none (swaybg left at once), and the kiosk is up without it" G '! pgrep -x swaybg >/dev/null && systemctl is-active hadash-kiosk'
+fi
 if [ -s "$WORK/splash/frames.tsv" ]; then
   # The guest's own times, to the microsecond: systemd's stamps count from
   # the same clock as Python's time.monotonic(). "at": the kiosk's compositor

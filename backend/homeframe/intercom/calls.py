@@ -4,13 +4,26 @@ Three kinds of end, by what their microphone can do today:
 
 - **screen**: the Homeframe tablet app (`Panel.platform` android, reporting
   `intercom`). Live both ways; the app does the audio, the page draws.
+  And a wall screen (a Pi or a PC with Homeframe's agent) whose household
+  turned its intercom on (`ScreenAv.intercom`, off as it comes) and whose
+  sound server lists a microphone: its page does the audio, as a phone's does.
 - **phone**: a signed-in household member's browser. Live where the browser
   gives a microphone (the https address); listen-only where it does not.
 - **puck**: a Home Assistant `assist_satellite` in an area. Its microphone
   belongs to the assist pipeline, so a call to it is a walkie-talkie: the
   caller's clip is announced there, and "reply …" comes back as text.
 
-A Pi panel has no microphone and is no end at all.
+A wall without that setting, or without a microphone, is no end at all.
+
+**A wall's camera in a call** (#242, `_plan_video`): a wall whose household
+also turned on `ScreenAv.intercom_camera` shows its camera to the other end
+while a call it placed, or answered by hand, is live. Its page opens the
+camera and sends small JPEG pictures up a second socket (api/intercom.py
+`/video`), relayed to the other end's page and kept nowhere, as the audio is.
+Never on a call that answered itself, never to an end whose profile may not
+see cameras, and only while somebody's page is there to show it. The wall's
+agent is told to keep the camera for the page that long (`camera_hold`), so a
+house camera stream on the same device stands down and comes back after.
 
 **Who is called** (`reach`): a room (`room:<id>`), a person wherever they are
 (`person:<person entity>`), one phone (`user:<id>`), one screen (`panel:<id>`)
@@ -80,6 +93,15 @@ EVERYONE = "everyone"
 # 20 seconds of 16 kHz mono PCM16, plus a header.
 MAX_CLIP_BYTES = 20 * 32_000 + 1_024
 MAX_FRAME_BYTES = 8_192
+# One picture of a wall's camera in a call: a JPEG, at most this big and at
+# most this often. More is dropped, never queued.
+MAX_PICTURE_BYTES = 256 * 1024
+MIN_PICTURE_GAP = 1 / 20
+# The wall's agent keeps the camera for its page this long after it was last
+# told (`camera_hold`), and is told again this often while the call is live:
+# a call whose end the agent never hears of gives the camera back by itself.
+CAMERA_HOLD_SECONDS = 45
+CAMERA_HOLD_EVERY = 15
 # Ended calls stay answerable to "what happened" this long, then go.
 ENDED_KEEP_SECONDS = 60
 # A missed call is offered for calling back this long, the newest few.
@@ -192,6 +214,14 @@ class Call:
     plain: set[str] = field(default_factory=set)
     # Told once when the call ends (the doorbell clears its TVs' chips).
     on_end: Callable[[Call], None] | None = None
+    # The ends that show their camera to the other while it is live (a wall
+    # whose household turned that on), decided when the call goes live.
+    video: set[str] = field(default_factory=set)
+    # Those of them whose camera is mounted upside down: their page turns
+    # the picture, as their house camera's stream does.
+    upside_down: set[str] = field(default_factory=set)
+    # When the wall's agent was last told to keep the camera for its page.
+    held_at: float | None = None
 
     @property
     def active(self) -> bool:
@@ -242,6 +272,9 @@ class Intercom:
         self._calls: dict[str, Call] = {}
         # (call id, end key) -> push(bytes): the audio socket of one end.
         self._audio: dict[tuple[str, str], Callable[[bytes], None]] = {}
+        # The same for a wall's camera pictures, and when each end last sent one.
+        self._pictures: dict[tuple[str, str], Callable[[bytes], None]] = {}
+        self._pictured: dict[tuple[str, str], float] = {}
         # token -> (wav bytes, expires at): clips a puck fetches once.
         self._clips: dict[str, tuple[bytes, float]] = {}
         # end key -> its missed calls, oldest first; kept in `store` (a
@@ -279,8 +312,37 @@ class Intercom:
             return self.phone_end(who)
         return self.screen_end(who)
 
+    def _wall_av(self, panel: Any) -> tuple[bool, bool]:
+        """(calls, camera) for a wall screen: the household's two settings,
+        each with its device there (panels/av.py `intercom`)."""
+        from homeframe.panels import av
+
+        try:
+            return av.intercom(self._ctx, panel)
+        except Exception:  # noqa: BLE001 - settings that cannot be read are off
+            log.exception("intercom_wall_settings_failed")
+            return False, False
+
+    def browser_audio(self, who: Any) -> bool:
+        """Whether this end's page does the call's audio itself: a phone, and
+        a wall with its intercom on. A tablet's app does its own."""
+        return hasattr(who, "password_hash") or self._wall_av(who)[0]
+
+    def _page_audio(self, end_key: str) -> bool:
+        """`browser_audio` for an end of a call, by its key."""
+        kind, _, ident = end_key.partition(":")
+        if kind == "user":
+            return True
+        if kind != "panel":
+            return False
+        panel = self._ctx.panels.get(ident)
+        return panel is not None and self._wall_av(panel)[0]
+
     def can_talk(self, panel: Any) -> bool:
         """A screen with a microphone the intercom can use, connected now."""
+        if self._wall_av(panel)[0]:
+            # A wall talks through its page: the page has to be there.
+            return self._ctx.directives.has_browser(panel.id)
         android = getattr(panel, "android", None)
         said = (
             android.get("intercom")
@@ -705,6 +767,7 @@ class Intercom:
                 if panel is not None and getattr(panel, "intercom_auto_answer", False):
                     call.state, call.answered, call.auto = "live", now, True
                     call.picked, call.ringing = True, {}
+                    self._plan_video(call)
             else:
                 call.shown = End(target, reach.kind, reach.name, reach.room_id, None)
         else:
@@ -776,6 +839,7 @@ class Intercom:
             self._end(call, "answered", also=others)
             return self.view(call, end.key)
         call.state = "live"
+        self._plan_video(call)
         self._record(call, "answered")
         self._push(call, also=others)
         return self.view(call, end.key)
@@ -846,6 +910,10 @@ class Intercom:
         self._push(call, also=also)
         for key in [k for k in self._audio if k[0] == call.id]:
             self._audio.pop(key, None)
+        for kept in (self._pictures, self._pictured):
+            for key in [k for k in kept if k[0] == call.id]:
+                kept.pop(key, None)
+        self._hold_cameras(call, on=False)
         if call.on_end is not None:
             try:
                 call.on_end(call)
@@ -1391,6 +1459,99 @@ class Intercom:
             return False
         return True
 
+    # --- a wall's camera in a call (#242) ------------------------------------------
+
+    def _shows_camera(self, call: Call, end: End, peer: End) -> bool:
+        """Whether `end` shows its camera to `peer` in this call: a wall whose
+        household turned that on, that took the call by hand, to an end with
+        a page that may see cameras."""
+        if end.kind != "screen" or not end.bus:
+            return False
+        if call.auto and end.key == call.callee.key:
+            # A call that answered itself opens the microphone after a chime
+            # (the household's choice). It never opens the camera.
+            return False
+        panel = self._ctx.panels.get(end.bus)
+        if panel is None or not self._wall_av(panel)[1]:
+            return False
+        return (
+            peer.kind in ("screen", "phone")
+            and bool(peer.bus)
+            and self._ctx.directives.has_browser(peer.bus)
+            and self._sees_cameras(peer)
+        )
+
+    def _plan_video(self, call: Call) -> None:
+        """The call just went live: which of its two ends shows its camera,
+        and those walls' agents told to keep the camera for their pages."""
+        if call.mode != "live":
+            return
+        pair = (call.caller, call.callee)
+        call.video = {
+            end.key for end, peer in (pair, pair[::-1]) if self._shows_camera(call, end, peer)
+        }
+        for end in pair:
+            panel = self._ctx.panels.get(end.bus) if end.key in call.video else None
+            if getattr(getattr(panel, "camera_stream", None), "upside_down", False):
+                call.upside_down.add(end.key)
+        if call.video:
+            log.info("intercom_call_video", call=call.id, ends=sorted(call.video))
+            self._hold_cameras(call, on=True)
+
+    def _hold_cameras(self, call: Call, *, on: bool) -> None:
+        """Tell each wall that shows its camera in this call to keep the
+        camera for its page (agent camera.py: the house camera's stream gives
+        it up), or, the call over, to let go. An agent that never hears the
+        second lets go by itself when the first runs out."""
+        if not call.video:
+            return
+        call.held_at = self._clock() if on else None
+        for end in (call.caller, call.callee):
+            if end.key in call.video and end.bus:
+                self._ctx.directives.send(end.bus, {
+                    "type": "camera_hold", "owner": "intercom",
+                    "seconds": CAMERA_HOLD_SECONDS if on else 0,
+                })
+
+    def attach_video(
+        self, call_id: str, end: End, push: Callable[[bytes], None],
+    ) -> Callable[[], None]:
+        """This end's socket for the pictures: it sends its own camera's, or
+        is shown the other end's, as `view` said. An end with neither has no
+        business here."""
+        call = self._get(call_id, end.key)
+        if call.mode != "live" or call.state != "live" or not call.party(end.key):
+            raise IntercomError(409, "That call has ended", "ended")
+        if not call.video:
+            raise IntercomError(409, "This call has no camera", "no_video")
+        self._pictures[(call.id, end.key)] = push
+
+        def detach() -> None:
+            if self._pictures.get((call.id, end.key)) is push:
+                self._pictures.pop((call.id, end.key), None)
+
+        return detach
+
+    def picture(self, call_id: str, end: End, data: bytes) -> bool:
+        """One picture from `end`'s camera, to the other end. Never kept."""
+        call = self._calls.get(call_id)
+        if call is None or call.state != "live" or end.key not in call.video:
+            return False
+        if not data or len(data) > MAX_PICTURE_BYTES or data[:2] != b"\xff\xd8":
+            return False
+        now = self._clock()
+        if now - self._pictured.get((call.id, end.key), 0.0) < MIN_PICTURE_GAP:
+            return False
+        peer = self._pictures.get((call.id, call.peer_of(end.key).key))
+        if peer is None:
+            return False
+        self._pictured[(call.id, end.key)] = now
+        try:
+            peer(data)
+        except Exception:  # noqa: BLE001 - a full queue drops a picture, not the call
+            return False
+        return True
+
     # --- time ----------------------------------------------------------------------
 
     def tick(self) -> None:
@@ -1409,6 +1570,8 @@ class Intercom:
                 if now - (call.answered or call.created) > MAX_CALL_SECONDS:
                     self._end(call, "time_up")
                     continue
+                if call.video and now - (call.held_at or 0.0) >= CAMERA_HOLD_EVERY:
+                    self._hold_cameras(call, on=True)
                 for end in (call.caller, call.callee):
                     if (call.id, end.key) in self._audio:
                         continue
@@ -1478,6 +1641,7 @@ class Intercom:
 
     def _view(self, call: Call, end_key: str, peer: End,
               gone: tuple[End, str] | None) -> dict[str, Any]:
+        live = call.state == "live" and gone is None and call.party(end_key)
         return {
             "id": call.id,
             "role": "caller" if end_key == call.caller.key else "callee",
@@ -1496,6 +1660,19 @@ class Intercom:
             ),
             "max_seconds": MAX_CALL_SECONDS,
             "ring_seconds": call.ring_seconds,
+            # Who does this end's audio (as `GET /api/intercom` says it): its
+            # page for a phone and a wall, the app for a tablet. Said with
+            # the call, so a wall whose intercom was turned on a minute ago
+            # does not answer a call it then brings no sound to.
+            "audio": "browser" if self._page_audio(end_key) else "native",
+            # A wall's camera in the call (#242): whether this end's page
+            # opens its camera and sends it, and whether the other end's is
+            # coming. Both false but on a live call with a wall set up for it.
+            "video": {
+                "send": live and end_key in call.video,
+                "receive": live and peer.key in call.video and peer.key != end_key,
+                "upside_down": live and end_key in call.upside_down,
+            },
         }
 
     def calls_for(self, end: End) -> list[dict[str, Any]]:

@@ -54,6 +54,105 @@ describe('the intercom', () => {
     expect([...ui.root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Hang up']);
   });
 
+  it("shows a wall's camera while the call is live, and the wall its own with a way to stop it", async () => {
+    const tracks = [];
+    const sockets = [];
+    class Socket {
+      constructor(url) { this.url = url; this.readyState = 1; this.bufferedAmount = 0; sockets.push(this); }
+
+      send() {}
+
+      close() { this.closed = true; }
+    }
+    const win = {
+      isSecureContext: true,
+      location: window.location,
+      WebSocket: Socket,
+      Blob: window.Blob,
+      createImageBitmap: () => Promise.resolve({ width: 640, height: 360 }),
+      document: { createElement: () => ({ getContext: () => null }) },
+      navigator: { mediaDevices: { getUserMedia: vi.fn(() => {
+        const track = { stop() { this.stopped = true; } };
+        tracks.push(track);
+        return Promise.resolve({ getTracks: () => [track] });
+      }) } },
+    };
+    ui = createIntercom({ api: { intercom: () => Promise.resolve({}) }, win });
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+    const tile = document.querySelector('.hd-intercom-video');
+    // Ringing: no camera, no picture, no socket.
+    setIntercomCall(call({ video: { send: true, receive: false } }));
+    expect(tile.hidden).toBe(true);
+    expect(win.navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    // Live, on the wall that shows its camera: its own picture and the words, and Stop camera.
+    setIntercomCall(call({ state: 'live', answered_ms: Date.now(), video: { send: true, receive: true } }));
+    await flush();
+    expect(sockets.map((s) => s.url)).toEqual([expect.stringContaining('/api/intercom/video?call=c1')]);
+    expect(tile.hidden).toBe(false);
+    expect(tile.querySelector('.hd-intercom-video__self').hidden).toBe(false);
+    expect(tile.textContent).toContain('Your camera is on');
+    expect(tile.querySelector('.hd-intercom-video__peer').hidden).toBe(true);
+    const names = () => [...ui.root.querySelectorAll('button')].map((b) => b.textContent);
+    expect(names()).toEqual(['Stop camera', 'Hang up']);
+    // The other end's picture arrives: shown, named, and a tap makes it big.
+    sockets[0].onmessage({ data: new ArrayBuffer(4) });
+    await flush();
+    const peer = tile.querySelector('.hd-intercom-video__peer');
+    expect(peer.hidden).toBe(false);
+    expect(peer.getAttribute('aria-label')).toBe('Camera: Bedside');
+    peer.click();
+    expect(tile.classList.contains('is-large')).toBe(true);
+    // Stop camera closes it; the words go with it.
+    ui.root.querySelector('button').click();
+    expect(tracks[0].stopped).toBe(true);
+    expect(tile.querySelector('.hd-intercom-video__self').hidden).toBe(true);
+    expect(names()).toEqual(['Start camera', 'Hang up']);
+    ui.root.querySelector('button').click();
+    await flush();
+    expect(names()).toEqual(['Stop camera', 'Hang up']);
+    // Over: the camera is closed and the pictures are gone.
+    setIntercomCall(call({ state: 'ended', reason: 'hung_up', video: { send: false, receive: false } }));
+    expect(tracks[1].stopped).toBe(true);
+    expect(sockets[0].closed).toBe(true);
+    expect(tile.hidden).toBe(true);
+  });
+
+  it('a call with no camera in it, or a camera that cannot be had, is sound only and says nothing', async () => {
+    const notify = vi.fn();
+    const getUserMedia = vi.fn(() => Promise.reject(new Error('NotFoundError')));
+    const win = {
+      isSecureContext: true,
+      location: window.location,
+      WebSocket: class { constructor() { this.readyState = 1; } close() {} },
+      document: { createElement: () => ({ getContext: () => null }) },
+      navigator: { mediaDevices: { getUserMedia } },
+    };
+    ui = createIntercom({ api: { intercom: () => Promise.resolve({}) }, win, notify });
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+    const tile = document.querySelector('.hd-intercom-video');
+    setIntercomCall(call({ state: 'live', answered_ms: Date.now(), video: { send: false, receive: false } }));
+    await flush();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(tile.hidden).toBe(true);
+    setIntercomCall(call({ id: 'c2', state: 'live', answered_ms: Date.now(), video: { send: true, receive: false } }));
+    await flush();
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(tile.hidden).toBe(true);
+    expect([...ui.root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Hang up']);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('takes who does the audio from the call itself, when it says', () => {
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+    setIntercomCall(call());
+    expect(getIntercom().audio).toBe('native');
+    setIntercomCall(call({ audio: 'browser' }));
+    expect(getIntercom().audio).toBe('browser');
+    setIntercomCall(call({ audio: 'something else' }));
+    expect(getIntercom().audio).toBe('browser');
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+  });
+
   it('an ended call says why for a moment, then goes', async () => {
     vi.useFakeTimers();
     ui = createIntercom({ api: { intercom: () => Promise.resolve({}) } });

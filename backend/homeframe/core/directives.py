@@ -61,6 +61,9 @@ SINGLE_EXECUTOR: dict[str, tuple[str, ...]] = {
     "message_chime": ("browser",),
     # The tablet's music dips under that chime (#85): the app's business.
     "speaker_duck": ("agent",),
+    # A wall's camera kept for its page while a call shows it (#242,
+    # intercom/calls.py): the agent's business, the house camera stands down.
+    "camera_hold": ("agent",),
 }
 
 

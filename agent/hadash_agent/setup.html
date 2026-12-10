@@ -180,6 +180,8 @@
     function add(label, onPress, cls) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
+      // A tap must not leave focus on the key: Enter on a plugged-in keyboard would press it again.
+      b.addEventListener('mousedown', (event) => event.preventDefault());
       b.addEventListener('click', onPress); box.appendChild(b);
       return b;
     }
@@ -320,7 +322,10 @@
   $('typeIt').addEventListener('click', () => { typing = true; draw(last); });
   document.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+    let onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
+    // Focus on one of the screen's own keys (Tab, or a touch that took it): the
+    // physical keyboard types and Enter does the page's main action, not the key.
+    if (onButton && document.activeElement.closest('.keys')) { document.activeElement.blur(); onButton = false; }
     if (onButton && (event.key === 'Enter' || event.key === ' ')) return; // the button's own press
     if (!$('choose').hidden) addr.press(event.key);
     else if (!$('wifi').hidden && !$('wifiForm').hidden) {

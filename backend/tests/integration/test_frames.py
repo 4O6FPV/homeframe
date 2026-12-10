@@ -250,3 +250,20 @@ def test_a_frames_agent_is_told_a_tap_does_not_wake_it(admin_client, app):
     assert served_screen(ctx.panels.get("hall"))["touch_wakes"] is False
     ctx.panels.create("kitchen", "Kitchen")
     assert served_screen(ctx.panels.get("kitchen"))["touch_wakes"] is True
+
+
+def test_a_frames_agent_is_served_its_brightness_by_day(admin_client, app):
+    """#217: the Pi agent wears the served `day_brightness` (agent policy.py
+    `day_level`) and reads `brightness_follows` to leave a followed level
+    alone. An ordinary screen is served none, which the agent reads as full."""
+    from homeframe.api.agent import served_screen
+
+    ctx = app.state.ctx
+    ctx.panels.create("hall", "Hall")
+    made = admin_client.put("/api/panels/hall/frame", json={"brightness": 60})
+    assert made.status_code == 200, made.text
+    served = served_screen(ctx.panels.get("hall"))
+    assert served["day_brightness"] == 60
+    assert "brightness_follows" in served
+    ctx.panels.create("kitchen", "Kitchen")
+    assert served_screen(ctx.panels.get("kitchen"))["day_brightness"] is None

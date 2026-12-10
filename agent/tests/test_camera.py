@@ -33,6 +33,7 @@ from hadash_agent.camera import (
     CAMERA_TEST,
     HOUSE_CAMERA,
     INTERCOM,
+    CameraHold,
     CameraUse,
     HouseCamera,
 )
@@ -354,6 +355,73 @@ def test_a_call_takes_the_camera_from_the_stream_and_gives_it_back(tmp_path) -> 
     rig.use.release(INTERCOM)
     rig.house.ensure()
     assert rig.flag.exists() and rig.state() == ("starting", None)
+
+
+def test_the_page_holds_the_camera_for_a_call_and_the_stream_comes_back(tmp_path) -> None:
+    """#242: the server's `camera_hold` while a call shows this screen's
+    camera. The stream stands down for it, and starts again when the server
+    says the call is over, or stops saying it is on."""
+    rig = Rig(tmp_path)
+    rig.use.listen(rig.house.ensure)
+    hold = CameraHold(rig.use, clock=rig.clock)
+    rig.house.apply_settings(ALWAYS)
+    rig.pid = 4242
+    assert rig.flag.exists()
+
+    assert hold.hold("intercom", 45) is True and hold.held
+    assert rig.state() == ("in_use", INTERCOM)
+    assert not rig.flag.exists() and rig.killed == [(4242, signal.SIGTERM)]
+    # Told again while the call goes on: it runs from then.
+    rig.clock.t += 30
+    hold.hold("intercom", 45)
+    rig.clock.t += 30
+    hold.expire()
+    assert rig.use.holder() == INTERCOM
+    # The call is over.
+    hold.hold("intercom", 0)
+    assert not hold.held and rig.flag.exists() and rig.state() == ("starting", None)
+
+    # A call whose end is never heard of: the hold runs out by itself.
+    hold.hold("intercom", 45)
+    assert rig.state() == ("in_use", INTERCOM)
+    rig.clock.t += 46
+    hold.expire()
+    assert rig.use.holder() == HOUSE_CAMERA and rig.flag.exists()
+
+    # Never longer than two minutes on one telling, whatever is asked; and
+    # nobody but a call holds the camera this way.
+    hold.hold("intercom", 86_400)
+    rig.clock.t += camera.HOLD_MAX + 1
+    hold.expire()
+    assert not hold.held
+    for owner, seconds in (("someone", 45), (None, 45), ("intercom", "45"), ("intercom", True)):
+        assert hold.hold(owner, seconds) is False
+        assert rig.use.holder() == HOUSE_CAMERA
+
+
+def test_a_hold_with_the_house_camera_off_starts_nothing(tmp_path) -> None:
+    rig = Rig(tmp_path)
+    rig.use.listen(rig.house.ensure)
+    hold = CameraHold(rig.use, clock=rig.clock)
+    assert hold.hold("intercom", 45) is True
+    assert rig.state() == ("off", None) and not rig.flag.exists() and rig.killed == []
+    hold.release()
+    assert rig.use.holder() is None and rig.state() == ("off", None)
+
+
+def test_the_agent_keeps_the_camera_for_a_call_on_the_servers_word(tmp_path, sysfs) -> None:
+    from tests.test_service import build
+
+    agent, _server, _clock = build(tmp_path, sysfs)
+    agent.on_directive({"type": "camera_hold", "owner": "intercom", "seconds": 45})
+    assert agent.camera_use.holder() == INTERCOM
+    agent.tick()
+    assert agent.camera_use.holder() == INTERCOM
+    agent.on_directive({"type": "camera_hold", "owner": "intercom", "seconds": 0})
+    assert agent.camera_use.holder() is None
+    agent.on_directive({"type": "camera_hold", "owner": "intercom", "seconds": 45})
+    agent.stop()
+    assert agent.camera_use.holder() is None
 
 
 def test_the_stream_waits_for_a_still_that_is_being_taken(tmp_path) -> None:

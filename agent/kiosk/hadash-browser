@@ -4,6 +4,30 @@
 # its child as a single command string, so systemd's word-splitting of
 # $HADASH_KIOSK_FLAGS happens here instead (unquoted on purpose — a dozen
 # flags as one argument is a chromium that ignores all of them).
+#
+# Before the browser, the ground (#217): a new compositor shows black until
+# its first client draws, which is the browser's first page some seconds
+# later (longer on a Pi 3). swaybg paints the whole output the starting
+# page's color (kiosk/starting.html, and the boot splash's: splash/
+# homeframe.script) as soon as the compositor takes clients, and the
+# browser's window then opens over it. A color only, so it is one pixel
+# stretched: no picture is kept in memory, and it is right whichever way the
+# screen is turned.
+#
+# Painted twice: the second, half a second on, goes again two seconds later.
+# In the Pi lab's VM the compositor showed a client's only frame at the next
+# change of the screen, not at once (tools/pilab/README.md), so a ground
+# painted once stayed black until the browser drew. If a Pi's display does
+# the same, the second paints it; if not, it changes nothing.
+#
+# It cannot stop the kiosk: it is started beside the browser, in a shell of
+# its own that nothing waits for, and labwc ends with the browser whether it
+# is there or not. Without swaybg, or under cage (which has no place for a
+# background: swaybg leaves at once), the screen is black for those seconds
+# as before. `sudo hadash-quiet-boot off` turns it off with the splash.
+if [ "$(cat /etc/hadash-agent/quiet-boot 2>/dev/null)" != off ] && command -v swaybg >/dev/null 2>&1; then
+  ( (swaybg -c '#0b0e13' & sleep 0.5; timeout 2 swaybg -c '#0b0e13') >/dev/null 2>&1 & )
+fi
 # shellcheck disable=SC2086
 exec /usr/bin/chromium \
   --kiosk \

@@ -349,6 +349,17 @@ else
     "${APT[@]}" install -y --no-install-recommends labwc wlopm \
       || echo "    labwc not available here: the kiosk runs under cage"
   fi
+  # Under labwc the kiosk paints the starting page's ground before the browser
+  # has drawn (kiosk/hadash-browser, #217): swaybg does it. On any screen that
+  # runs labwc or is about to; without it the screen is black for those
+  # seconds, as it was, and nothing else changes.
+  if [[ "${HADASH_COMPOSITOR:-auto}" != "cage" ]] && command -v labwc >/dev/null 2>&1 \
+     && ! command -v swaybg >/dev/null 2>&1 \
+     && [[ "$FRESH" -eq 1 || -f /etc/systemd/system/hadash-kiosk.service.d/20-hadash-kiosk-labwc.conf \
+           || "${HADASH_COMPOSITOR:-auto}" == "labwc" ]]; then
+    "${APT[@]}" install -y -qq --no-install-recommends swaybg >/dev/null 2>&1 \
+      || echo "    swaybg not available here: the screen is black between the splash and the first page"
+  fi
 fi
 
 # Mesa on a Pi 5: 24.2 or newer, Mesa packages only (lib/mesa.sh, shared

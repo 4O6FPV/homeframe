@@ -124,16 +124,23 @@ async def play_here(
 
 
 async def _relay(
-    ctx: AppContext, path: str, *, params: dict | None = None, range_header: str | None = None
+    ctx: AppContext,
+    path: str,
+    *,
+    params: dict | None = None,
+    range_header: str | None = None,
+    asked_as: dict[str, str] | None = None,
 ) -> Response:
-    """One of Plex's answers, streamed through: Plex's token is added here."""
+    """One of Plex's answers, streamed through: Plex's token is added here.
+    `asked_as`: the screen's own client name, for its conversion (never for
+    a file: media/wallwatch.py `player_id`)."""
     plex = ctx.seasons.library
     try:
         client = plex.client()
     except PlexError as exc:
         raise _plex_failed(exc) from exc
     # As it is stored: a compressed answer's length would not be the length sent on.
-    headers = {"Accept": "*/*", "Accept-Encoding": "identity"}
+    headers = {"Accept": "*/*", "Accept-Encoding": "identity", **(asked_as or {})}
     if range_header:
         headers["Range"] = range_header
     try:
@@ -190,13 +197,20 @@ async def hls(
     """Plex's converted stream (HLS): the playlist, then its own segments.
 
     Plex's playlists name their parts relative to themselves, so they resolve
-    under this route unchanged and nothing in them is rewritten.
+    under this route unchanged and nothing in them is rewritten. A start is
+    preceded by Plex's decision (media/wallwatch.py `prepare`): that is when
+    Plex reads which tracks are chosen.
     """
     ticket = _ticket(ctx, token, panel)
     if not _HLS_PATH.match(rest) or ".." in rest:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not part of this stream")
-    params = ctx.wall_watch.hls_params(ticket) if rest == "start.m3u8" else None
-    return await _relay(ctx, f"/video/:/transcode/universal/{rest}", params=params)
+    params = None
+    if rest == "start.m3u8":
+        await ctx.wall_watch.prepare(ticket)
+        params = ctx.wall_watch.hls_params(ticket)
+    return await _relay(
+        ctx, f"/video/:/transcode/universal/{rest}", params=params, asked_as=ticket.as_player()
+    )
 
 
 @router.get("/api/media/here/{token}/poster")
@@ -364,7 +378,9 @@ async def state(
             ticket = None
     if ticket is not None:
         await _tell_plex(ctx, ticket, body)
-    kept = ctx.wall_watch.report(panel.id, body.model_dump(exclude={"ticket", "ended"}))
+    kept = ctx.wall_watch.report(
+        panel.id, body.model_dump(exclude={"ticket", "ended"}), ticket=body.ticket
+    )
     return {"ok": True, "state": kept["state"]}
 
 
@@ -390,13 +406,17 @@ async def _tell_plex(ctx: AppContext, ticket: Ticket, body: StateBody) -> None:
                     "state": plex_state,
                     "time": int(body.position_s * 1000),
                     "duration": ticket.duration_ms or int(body.duration_s * 1000),
-                    "X-Plex-Session-Identifier": ticket.session,
+                    # The playback's own name, the same across conversions:
+                    # one line in what Plex lists as playing, gone at the stop.
+                    "X-Plex-Session-Identifier": ticket.playback,
                 },
+                headers=ticket.as_player(),
             )
             if stopped:
                 # Ends Plex's conversion if one ran (a direct file's fallback too).
                 await client.get(
-                    "/video/:/transcode/universal/stop", params={"session": ticket.session}
+                    "/video/:/transcode/universal/stop",
+                    params={"session": ticket.session}, headers=ticket.as_player(),
                 )
         if stopped and body.ended:
             await plex.scrobble(ticket.rating_key, watched=True)

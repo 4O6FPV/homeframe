@@ -152,6 +152,10 @@ class House:
             "HADASH_HELPER_KIOSK_DIR": str(self.root / "no-kiosk"),
             # Never this machine's own kiosk either.
             "HADASH_HELPER_KIOSK_ENV": str(self.root / "etc" / "hadash-kiosk.env"),
+            # ...nor its kiosk's ground.
+            "HADASH_HELPER_SWAYBG": str(self.root / "usr" / "bin" / "swaybg"),
+            # ...nor its boot splash.
+            "HADASH_HELPER_SPLASH_THEME": str(self.root / "usr" / "share" / "plymouth" / "themes" / "homeframe"),
             "HADASH_HELPER_WAIT_S": "2",
             "HADASH_HELPER_RESTART": str(self.restart),
             "HADASH_HELPER_FETCH": str(self.fetch),
@@ -1480,6 +1484,51 @@ def test_a_display_with_its_own_backlight_gets_no_ddcutil(house: House) -> None:
     assert not apt.exists() or "ddcutil" not in apt.read_text()
 
 
+def _labwc_house(house: House, *, labwc: bool = True, installs: bool = True) -> dict[str, str]:
+    """A screen whose kiosk runs under labwc (its drop-in), no swaybg yet,
+    and an apt that installs it or does not (#217)."""
+    if labwc:
+        dropins = house.units / "hadash-kiosk.service.d"
+        dropins.mkdir(exist_ok=True)
+        (dropins / "20-hadash-kiosk-labwc.conf").write_text("[Service]\nExecStart=\n")
+    tool = house.root / "usr" / "bin" / "swaybg"
+    tool.parent.mkdir(parents=True, exist_ok=True)
+    apt = house._script(house.root / "bin" / "apt-ground",
+                        f'echo "$@" >> {house.root}/apt.log\n'
+                        + (f'case "$*" in *install*swaybg*) touch {tool} ;; esac' if installs else "true"))
+    return {"HADASH_HELPER_APT_COUNT": "true", "HADASH_HELPER_APT": str(apt)}
+
+
+def test_a_screen_under_labwc_gets_swaybg_with_the_next_look_for_os_updates(house: House) -> None:
+    """#217: what paints the kiosk's ground before the first page. Nothing is
+    restarted for it, and the next look finds it there."""
+    env = _labwc_house(house)
+    done = house.helper("os-update", **env)
+    assert done.returncode == 0, done.stderr
+    assert "install -y --no-install-recommends swaybg" in (house.root / "apt.log").read_text()
+    log = house.root / "systemctl.log"
+    assert not log.exists() or not re.search(r"restart.*kiosk", log.read_text())
+    (house.root / "apt.log").write_text("")
+    assert house.helper("os-update", **env).returncode == 0
+    assert "swaybg" not in (house.root / "apt.log").read_text()
+
+
+def test_swaybg_that_will_not_install_is_tried_once_a_day_and_fails_nothing(house: House) -> None:
+    env = _labwc_house(house, installs=False)
+    assert house.helper("os-update", **env).returncode == 0
+    assert "swaybg" in (house.root / "apt.log").read_text()
+    (house.root / "apt.log").write_text("")
+    assert house.helper("os-update", **env).returncode == 0
+    assert "swaybg" not in (house.root / "apt.log").read_text()
+
+
+def test_a_screen_under_cage_gets_no_swaybg(house: House) -> None:
+    env = _labwc_house(house, labwc=False)
+    assert house.helper("os-update", **env).returncode == 0
+    apt = house.root / "apt.log"
+    assert not apt.exists() or "swaybg" not in apt.read_text()
+
+
 def _doctor_house(house: House, mode: int = 0o755) -> Path:
     """A screen updated over the air: its bundle has `hadash-doctor`, its
     /usr/local/sbin does not."""
@@ -1922,6 +1971,58 @@ def test_an_update_keeps_the_splash_up_until_the_kiosk_has_the_display(house: Ho
     assert done.returncode == 0, done.stderr
     assert not quit_.exists() and not quit_.parent.exists()
     assert kiosk.is_file()
+
+
+#: The splash's script as every version before 0.7.25 installed it.
+# (Spelled in two pieces: the file is kept byte for byte, and the spelling check reads this one.)
+SPLASH_SCRIPT_BEFORE = ('# Homeframe boot splash: the wordmark, cent' + 'red, on the screen\'s dark ground.\nWindow.SetBackgroundTopColor(0.078, 0.094, 0.114);\nWindow.SetBackgroundBottomColor(0.078, 0.094, 0.114);\n\nmark = Image("wordmark.png");\n# At most 60% of the screen\'s width, never enlarged.\nscale = Math.Min(1, (Window.GetWidth() * 0.6) / mark.GetWidth());\nmark = mark.Scale(mark.GetWidth() * scale, mark.GetHeight() * scale);\nsprite = Sprite(mark);\nsprite.SetX(Window.GetX() + (Window.GetWidth() - mark.GetWidth()) / 2);\nsprite.SetY(Window.GetY() + (Window.GetHeight() - mark.GetHeight()) / 2);\n')
+SPLASH_SCRIPT = {"agent/splash/homeframe.script": (AGENT_DIR / "splash" / "homeframe.script").read_bytes()}
+
+
+def _splash_theme(house: House, script: str) -> Path:
+    theme = house.root / "usr" / "share" / "plymouth" / "themes" / "homeframe"
+    theme.mkdir(parents=True)
+    (theme / "homeframe.script").write_text(script)
+    return theme / "homeframe.script"
+
+
+def test_an_update_puts_the_splash_on_the_first_pages_ground(house: House) -> None:
+    """#217: the wordmark was on #14181d and the browser's first page on
+    #0b0e13. The theme's script becomes this version's; nothing is rebuilt
+    or restarted for it."""
+    script = _splash_theme(house, SPLASH_SCRIPT_BEFORE)
+    _update_on_a_quiet_boot(house, files={**SPLASH, **SPLASH_SCRIPT})
+    assert script.read_bytes() == SPLASH_SCRIPT["agent/splash/homeframe.script"]
+    assert "0.043, 0.055, 0.075" in script.read_text() and "0.078" not in script.read_text()
+    log = (house.root / "systemctl.log").read_text()
+    assert not re.search(r"restart.*(kiosk|plymouth)|stop.*(kiosk|plymouth)", log)
+    # A second look changes nothing and says nothing.
+    (house.state / "helper-synced").unlink()
+    before = script.stat().st_ino
+    again = house.helper("sync")
+    assert again.returncode == 0, again.stderr
+    assert script.stat().st_ino == before
+    assert "splash" not in again.stdout + again.stderr
+
+
+def test_a_splash_somebody_changed_keeps_its_own_ground(house: House) -> None:
+    theirs = SPLASH_SCRIPT_BEFORE.replace("0.078, 0.094, 0.114", "0.2, 0.0, 0.0")
+    script = _splash_theme(house, theirs)
+    _update_on_a_quiet_boot(house, files={**SPLASH, **SPLASH_SCRIPT})
+    assert script.read_text() == theirs
+
+
+def test_a_screen_with_no_splash_gets_no_theme_from_an_update(house: House) -> None:
+    _update_on_a_quiet_boot(house, splash=False, installed=False, files={**SPLASH, **SPLASH_SCRIPT})
+    assert not (house.root / "usr" / "share" / "plymouth").exists()
+
+
+def test_the_splash_script_before_is_the_one_the_helper_knows() -> None:
+    """The helper replaces only that exact file: its sum is of these bytes."""
+    import hashlib
+
+    helper = (AGENT_DIR / "systemd" / "hadash-helper").read_text()
+    assert hashlib.sha256(SPLASH_SCRIPT_BEFORE.encode()).hexdigest() in helper
 
 
 def test_a_screen_from_the_image_keeps_its_splash_up_too(house: House) -> None:

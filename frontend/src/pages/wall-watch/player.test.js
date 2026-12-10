@@ -889,6 +889,22 @@ describe('what the board is told', () => {
     player.fail('file');
     expect(getWatching()).toBeNull();
   });
+
+  it('the house hears a failure when it happens, once, and not when the words close (#260)', () => {
+    const player = openPlayer(PLEX, { api });
+    playing(player);
+    api.mediaHereState.mockClear();
+    player.fail('convert');
+    expect(api.mediaHereState).toHaveBeenCalledTimes(1);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({
+      state: 'idle', ticket: PLEX.ticket, ended: false,
+    }));
+    // The words stay a while; nothing more is said about a playback that is over
+    // (a film started meanwhile is not ended by this one closing).
+    vi.advanceTimersByTime(FAILED_CLOSE_MS);
+    expect(player.node.isConnected).toBe(false);
+    expect(api.mediaHereState).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('a YouTube video', () => {

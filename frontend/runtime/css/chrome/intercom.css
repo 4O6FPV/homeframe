@@ -77,3 +77,54 @@ html.hd-win-night .hd-intercom__btn.is-answer { background: var(--hd-win-call-ni
 /* The Urgent switch: a row of its own above the list, text then switch. */
 .hd-intercom-sheet__urgent-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hd-intercom-sheet__urgent .hd-win__row-level { text-align: start; }
+
+/* A wall's camera in a call (#242, runtime/intercom-video.js): the other
+   end's picture in the corner, a tap makes it big; and this end's own picture
+   with "Your camera is on" for as long as its camera is open. */
+.hd-intercom-video {
+  position: fixed;
+  bottom: max(1em, env(safe-area-inset-bottom, 0px));
+  inset-inline-end: 1em;
+  z-index: 16000;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: .6em;
+  pointer-events: none;
+}
+.hd-intercom-video[hidden], .hd-intercom-video [hidden] { display: none; }
+.hd-intercom-video__peer {
+  pointer-events: auto;
+  display: block;
+  width: min(44vw, 30em);
+  padding: 0;
+  border: 1px solid var(--hd-win-fg-a16);
+  border-radius: var(--hd-win-r-1_4em);
+  background: var(--hd-win-chrome-card);
+  overflow: hidden;
+  cursor: pointer;
+}
+.hd-intercom-video.is-large .hd-intercom-video__peer { width: min(92vw, 140vh); }
+.hd-intercom-video__peer-picture { display: block; width: 100%; height: auto; max-height: 80vh; object-fit: contain; }
+.hd-intercom-video__self {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  padding-block: .35em; padding-inline: .35em .9em;
+  border-radius: 999px;
+  background: var(--hd-win-chrome-card);
+  color: var(--hd-win-fg);
+  border: 1px solid var(--hd-win-fg-a16);
+  font-size: .95em;
+}
+.hd-intercom-video__self-picture {
+  width: 5.4em;
+  aspect-ratio: 16 / 9;
+  border-radius: 999px;
+  object-fit: cover;
+  background: var(--hd-win-fg-a14);
+}
+.hd-intercom-video__self-picture.is-upside-down { transform: rotate(180deg); }
+.hd-intercom-video__on { flex: none; width: .7em; height: .7em; border-radius: 50%; background: var(--hd-win-call-answer); }
+.hd-intercom-video__self-label { white-space: nowrap; }

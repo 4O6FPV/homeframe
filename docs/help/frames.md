@@ -225,6 +225,12 @@ in Immich (nothing else there is changed), and a Homeframe album keeps a copy.
 - **Brightness**: a Raspberry Pi with a backlight Homeframe can set dims the
   backlight itself. An HDMI monitor can only be powered on and off, so there the
   Frame draws the dim over the photos; the Frame's page says which.
+  **Brightness by day** is the level a lit Frame wears outside its night. A
+  Raspberry Pi keeps it with its other screen settings, so it holds while
+  Homeframe cannot be reached and after a restart (screen software 0.7.25;
+  before that a Pi's backlight was always at full by day). A screen set to
+  leave its backlight alone is not changed, and one whose brightness follows a
+  sensor takes the sensor's level.
 
 ## From Home Assistant
 

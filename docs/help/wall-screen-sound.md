@@ -44,7 +44,7 @@ One test runs at a time, and a screen that is not connected cannot be tested.
 
 ## Privacy
 
-- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, [Who's looking with this screen's camera](face-recognition.md), the [house camera](go2rtc.md)). Listing the devices opens neither.
+- Homeframe opens the screen's microphone and camera only for a test you start here, or for a feature you switched on (the voice assistant, camera Talk, intercom calls, [Who's looking with this screen's camera](face-recognition.md), the [house camera](go2rtc.md)). Listing the devices opens neither.
 - The microphone test sends back numbers (levels), never the sound. Nothing is recorded or kept.
 - The camera test sends one picture to your own Homeframe server, shown to you in the admin and kept only in memory until the next test or a restart. While the screen's camera is streaming as a house camera, the stream stops for the few seconds the picture takes (Frigate sees a short gap) and the green dot stays on the screen; a call on the screen is never interrupted for a test.
 - Only an admin can run a test. Each one is written to **Settings → Activity** ("tested the microphone of the screen …") and to the screen's own history.
@@ -72,6 +72,15 @@ Turning the voice assistant off stops it and closes the microphone.
 A screen already on a wall keeps the sound it had. If the section says its sound is not set up, press **Set up sound on this screen**: the screen installs its sound software (a few minutes, from Debian's own package archive), and the list appears. The browser on the screen restarts once, the next time the screen rests.
 
 The section says how the setup is going: that the screen is setting up sound, then that it was set up and when, or that it did not finish and why (screen software 0.7.3 or newer).
+
+## Intercom calls
+
+Under the voice assistant, **Intercom** has two switches, both off until you turn them on.
+
+- **Intercom calls on this screen:** other screens and phones can call this screen, and it can call them (the board's menu gets **Intercom** within a few minutes). It uses the microphone and speaker chosen above. A call rings until someone answers it on the screen, and a red bar stays on the screen for as long as the call is open. It needs a microphone.
+- **Show this screen's camera in calls:** while a call is live, the other end sees this screen's camera. The screen shows its own picture and "Your camera is on" for that long, and **Stop camera** in the red bar closes the camera. The camera is never opened while a call rings. Needs screen software 0.7.25.
+
+If the camera is also a [house camera](go2rtc.md), that stream pauses for the call and starts again after it. A call with no camera, or one the screen cannot open, is a call with sound only. Nothing is recorded. [The intercom](../INTERCOM.md) has the rest.
 
 ## Common problems
 

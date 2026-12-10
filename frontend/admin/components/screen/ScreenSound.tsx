@@ -1,8 +1,9 @@
 /**
  * A wall screen's microphone, speaker and camera, on its Device tab (#232):
  * what the screen has, which it uses (automatic unless chosen), how loud, the
- * three tests with their results and the camera's one still, and the screen as
- * a voice assistant satellite.
+ * three tests with their results and the camera's one still, the screen as
+ * a voice assistant satellite, and the screen in intercom calls (#242): off
+ * as it comes, and its camera in them a second switch, off as well.
  *
  * Loaded on demand (ScreenPage's Device tab asks for it), so none of this is
  * in the admin's first download. Only a Pi or PC screen with Homeframe's own
@@ -274,8 +275,58 @@ export default function ScreenSound({ panel }: { panel: PanelInfo }) {
         .filter((kind) => kind === 'camera' || audio?.ok).map(row) : null}
       <Status status={status} />
       {devices ? <Voice panel={panel} voice={view.voice} muted={view.settings.voice_muted} onChanged={() => void load()} /> : null}
+      {devices ? (
+        <Intercom
+          panelId={panel.id}
+          settings={view.settings}
+          microphone={Boolean(audio?.ok && lists.microphone.length)}
+          camera={lists.camera.length > 0}
+          onSaved={setView}
+        />
+      ) : null}
       <p className="m-0 text-sm"><HelpLink article="wall-screen-sound">{t('admin.sound.help')}</HelpLink></p>
     </Section>
+  );
+}
+
+/**
+ * The screen in intercom calls (#242, backend intercom/calls.py): two
+ * switches, both off as they come. The second (its camera in calls) means
+ * nothing without the first, and each needs its device.
+ */
+function Intercom({ panelId, settings, microphone, camera, onSaved }: {
+  panelId: string; settings: AvSettings; microphone: boolean; camera: boolean; onSaved: (view: AvView) => void;
+}) {
+  const { status, run, busy } = useAction();
+  const save = (patch: Partial<AvSettings>) => {
+    void run(t('admin.sound.saving'), async () => {
+      onSaved(await screenAvApi.save(panelId, patch));
+      return patch.intercom ? t('admin.sound.intercom.saved.on') : t('admin.sound.saved');
+    });
+  };
+  const on = Boolean(settings.intercom);
+  return (
+    <div className="hda-stack" data-sound-intercom="">
+      <h3 className="hda-h3">{t('admin.sound.intercom.title')}</h3>
+      <p className="hda-dim m-0 max-w-(--measure) text-sm">{t('admin.sound.intercom.intro')}</p>
+      <Switch
+        checked={on}
+        disabled={busy || (!microphone && !on)}
+        label={t('admin.sound.intercom.on')}
+        onChange={(next) => save({ intercom: next })}
+      />
+      {!microphone ? <p className="m-0 text-sm">{t('admin.sound.intercom.noMicrophone')}</p> : null}
+      <Switch
+        checked={Boolean(settings.intercom_camera)}
+        disabled={busy || !on || (!camera && !settings.intercom_camera)}
+        label={t('admin.sound.intercom.camera')}
+        onChange={(next) => save({ intercom_camera: next })}
+      />
+      <p className="hda-dim m-0 max-w-(--measure) text-sm">
+        {t(camera ? 'admin.sound.intercom.camera.hint' : 'admin.sound.intercom.noCamera')}
+      </p>
+      <Status status={status} />
+    </div>
   );
 }
 

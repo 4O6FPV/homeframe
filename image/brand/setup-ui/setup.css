@@ -10,6 +10,16 @@
 @font-face {
   font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: block;
   src: url("fonts/plus-jakarta-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* Latin Extended (Č, š, ğ, ő, ...): the names in the language and keyboard
+   lists, and a network named with them. Fetched only when one is on the glass. */
+@font-face {
+  font-family: "Plus Jakarta Sans"; font-style: normal; font-weight: 200 800; font-display: block;
+  src: url("fonts/plus-jakarta-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329,
+    U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 /* Arabic letters (the screens in Arabic, a network named in Arabic): fetched
    only when one is on the glass. The stick has no other face that draws them. */
@@ -157,7 +167,9 @@ h1:focus-visible { outline: none; }
 .row:active { background: var(--field); }
 .row--choice.is-on .row__name { color: var(--accent); }
 .row:focus-visible, .disk--choice:focus-visible { outline-offset: -.1875rem; border-radius: 1rem; }
-.row__name { flex: 1; min-width: 0; font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; }
+/* A name in its own script: the cell lines up with the page's direction
+   (start), the text inside (a <bdi>) runs its own way. */
+.row__name { flex: 1; min-width: 0; text-align: start; font-weight: 600; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .row__note { flex: none; color: var(--ok); font-size: .875rem; font-weight: 650; }
 .row__lock { width: 1.125rem; height: 1.125rem; color: var(--dim); }
 .signal { width: 1.5rem; height: 1.5rem; flex: none; fill: rgba(234,238,244,.2); }

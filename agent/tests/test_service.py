@@ -340,6 +340,160 @@ def test_with_no_server_morning_on_a_resting_face_is_not_left_at_the_nights_leve
         agent.backlight.close()
 
 
+# --- the day's brightness (#217) ----------------------------------------------
+
+DAY_60 = {"idle_seconds": 0, "night_start": "22:00", "night_end": "07:00", "night_mode": "dim",
+          "night_brightness": 12, "night_idle_seconds": 60, "day_brightness": 60}
+
+
+def test_with_no_server_the_saved_day_brightness_is_worn_by_day_and_after_a_tap_at_night(
+    tmp_path, sysfs
+) -> None:
+    """The server's day level was served and never used: a Pi screen was at
+    100% by day whatever its Frame's "Brightness by day" said. It is in the
+    saved policy now, so a start with no server wears it too."""
+    agent, clock = _reboot_with_no_server(tmp_path, sysfs, DAY_60, at="2026-07-26 21:58:00")
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 153), "evening: lit, at 60% of 255"
+        clock.advance(180)  # 22:01, a minute after the last touch
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31), "night: 12%"
+        agent.on_touch()
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 153), "a tap at night: the day level, not full"
+        clock.advance(61)
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        clock.advance(9 * 3600)  # morning
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 153), "morning: the day level is back"
+    finally:
+        agent.backlight.close()
+
+
+def test_with_no_server_morning_on_a_resting_face_wears_the_day_brightness(tmp_path, sysfs) -> None:
+    agent, clock = _reboot_with_no_server(
+        tmp_path, sysfs,
+        {**DAY_60, "idle_seconds": 900, "idle_mode": "clock", "night_idle_seconds": 0},
+        at="2026-07-26 23:30:00",
+    )
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        clock.advance(8 * 3600)  # 07:30, idle since last night
+        agent.tick()
+        assert agent.desired_state() == "clock"
+        assert _raw_backlight(sysfs) == ("0", 153)
+    finally:
+        agent.backlight.close()
+
+
+@pytest.mark.parametrize("served", [None, 0, 250, "60"])
+def test_a_day_brightness_that_is_missing_or_not_a_percentage_is_full(tmp_path, sysfs, served) -> None:
+    agent, _clock = _reboot_with_no_server(
+        tmp_path, sysfs, {**DAY_60, "day_brightness": served}, at="2026-07-26 12:00:00"
+    )
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 255)
+    finally:
+        agent.backlight.close()
+
+
+def _day_level_served(tmp_path, sysfs, screen: dict, at: str):
+    """A lit screen in step with its server, and what it writes to its
+    backlight from here on."""
+    agent, server, clock = build(
+        tmp_path, sysfs,
+        server_config={"panel": {"id": "frame"}, "kiosk_path": "/dashboards/frame", "screen": screen},
+        at=at,
+    )
+    agent.sync()
+    agent.tick()
+    written: list[int] = []
+    real = agent.backlight.set_brightness
+
+    def record(percent, ramp_ms=0):
+        written.append(percent)
+        return real(percent, ramp_ms=ramp_ms)
+
+    agent.backlight.set_brightness = record
+    return agent, server, clock, written
+
+
+def test_a_day_brightness_changed_in_the_admin_reaches_a_lit_screen_at_once(tmp_path, sysfs) -> None:
+    agent, server, _clock, written = _day_level_served(
+        tmp_path, sysfs, {"idle_seconds": 0}, at="2026-07-26 12:00:00"
+    )
+    try:
+        assert _raw_backlight(sysfs) == ("0", 255), "none served: full, as before"
+        server.config = {**server.config, "screen": {"idle_seconds": 0, "day_brightness": 40}}
+        agent.sync()
+        assert written == [40]
+        assert _raw_backlight(sysfs) == ("0", 102)
+        agent.sync()
+        assert written == [40], "the same policy again writes nothing"
+        server.config = {**server.config, "screen": {"idle_seconds": 0, "day_brightness": None}}
+        agent.sync()
+        assert written == [40, 100], "taken away again: full"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_day_brightness_changed_at_night_waits_for_the_morning(tmp_path, sysfs) -> None:
+    night = {**DAY_60, "night_idle_seconds": 0}
+    agent, server, clock, written = _day_level_served(tmp_path, sysfs, night, at="2026-07-26 23:30:00")
+    try:
+        assert _raw_backlight(sysfs) == ("0", 31)
+        server.config = {**server.config, "screen": {**night, "day_brightness": 80}}
+        agent.sync()
+        assert written == [] and _raw_backlight(sysfs) == ("0", 31), "the night's level stands"
+        clock.advance(8 * 3600)
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 204), "morning: the new day level"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_day_brightness_does_not_fight_a_level_that_follows_the_room(tmp_path, sysfs) -> None:
+    """A screen whose brightness follows an entity is sent its level by the
+    server. The day level is what it wakes to before the next one arrives; a
+    change of it in the policy does not move a lit screen off the room's."""
+    follows = {"idle_seconds": 0, "day_brightness": 60, "brightness_follows": "sensor.hall_lux"}
+    agent, server, _clock, written = _day_level_served(tmp_path, sysfs, follows, at="2026-07-26 12:00:00")
+    try:
+        agent.on_directive({"type": "brightness", "percent": 35, "ramp_ms": 0})
+        assert _raw_backlight(sysfs) == ("0", 89)
+        server.config = {**server.config, "screen": {**follows, "day_brightness": 90}}
+        agent.sync()
+        assert written == [35] and _raw_backlight(sysfs) == ("0", 89)
+    finally:
+        agent.backlight.close()
+
+
+def test_a_backlight_left_alone_is_not_written_for_the_day_brightness(
+    tmp_path, sysfs, monkeypatch
+) -> None:
+    """"Leave it alone" outranks the day level, as it does every other one."""
+    backlight_module.keep_mode(tmp_path, "leave")
+    agent, server, device = _own_backlight(
+        tmp_path, sysfs, monkeypatch, {"idle_seconds": 0, "day_brightness": 40, "backlight": "leave"}
+    )
+    try:
+        (device / "brightness").write_text("255 untouched\n")
+        agent.sync()
+        agent.tick()
+        server.config = {**server.config, "screen": {**server.config["screen"], "day_brightness": 70}}
+        agent.sync()
+        agent.tick()
+        assert agent.policy.day_level == 70
+        assert agent.backlight.mechanism.value == "none"
+        assert (device / "brightness").read_text() == "255 untouched\n"
+    finally:
+        agent.backlight.close()
+
+
 def test_an_unwritable_cache_dir_falls_back_to_the_state_directory(
     tmp_path, sysfs, monkeypatch, caplog
 ) -> None:

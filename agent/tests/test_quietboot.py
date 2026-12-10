@@ -508,15 +508,19 @@ def test_the_helper_never_touches_the_boot() -> None:
     boot is the console's login prompt (#255), on a screen that already
     starts with the splash, and the lib that undoes it, where it is
     installed already, and the order of the splash's end and the kiosk
-    (#217: two drop-ins of units, on a screen that already has the kiosk's)
-    (agent/tests/test_root_helper.py)."""
+    (#217: two drop-ins of units, on a screen that already has the kiosk's),
+    and the splash's ground (#217: the theme's script, only where it is still
+    the one an earlier version installed) (agent/tests/test_root_helper.py)."""
     helper = (AGENT_DIR / "systemd" / "hadash-helper").read_text()
     for needle in ("cmdline.txt", "config.txt", "plymouth-set-default-theme", "plymouthd", "disable_splash",
                    "update-initramfs", "hadash_quietboot_", "/etc/hadash-agent/quiet-boot"):
         assert needle not in helper, needle
     # The one unit of the splash's it names is its end, for the order above.
+    # ...and the one file of its theme is the script, by its whole path.
     assert set(re.findall(r"plymouth[\w.-]*", helper)) == {"plymouth-quit.service.d", "plymouth-quit.service",
-                                                           "plymouth-quit-wait.service"}
+                                                           "plymouth-quit-wait.service", "plymouth"}
+    assert len(re.findall(r"plymouth(?![\w.-])", helper)) == 1
+    assert '"/usr/share/plymouth/themes/homeframe"' in helper
     assert '_ONLY_WHERE_INSTALLED = ("quietboot.sh",)' in helper
 
 

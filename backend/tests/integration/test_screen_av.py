@@ -36,9 +36,12 @@ AV = {
                "camera": CAMERA["id"], "camera_auto": True},
 }
 DEFAULTS = {"microphone": None, "speaker": None, "camera": None, "speaker_volume": None,
-            "microphone_volume": None, "voice_muted": False, "wake_sensitivity": None}
-#: The settings that are the voice satellite's: served as `voice`, not `av`.
-VOICE_ONLY = ("voice_muted", "wake_sensitivity")
+            "microphone_volume": None, "voice_muted": False, "wake_sensitivity": None,
+            # The wall in intercom calls, and its camera in them (#242): off as they come.
+            "intercom": False, "intercom_camera": False}
+#: The settings that are the voice satellite's (served as `voice`) or the
+#: intercom's (the page's and the server's): neither is in the agent's `av`.
+VOICE_ONLY = ("voice_muted", "wake_sensitivity", "intercom", "intercom_camera")
 JPEG = b"\xff\xd8\xff\xdb" + b"\x00" * 32 + b"\xff\xd9"
 
 

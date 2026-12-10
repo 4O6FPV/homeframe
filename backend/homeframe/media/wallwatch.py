@@ -45,6 +45,21 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
   so the choice is saved in Plex (`choose_audio`), as choosing it in a Plex
   app does, and a film Plex has another track selected for starts with it
   where the screen's browser plays a converted stream.
+- **How Plex's converter is asked (#260).** Three things a real server
+  taught, each with a test beside it:
+  - Plex decides what a conversion carries (which sound, whether a picture
+    track is drawn in) when it is asked for its *decision*, and keeps that
+    answer for the client and the title: a start that was not preceded by
+    a decision reuses the last one, whatever was chosen since. So every
+    start is preceded by a decision with the same parameters (`prepare`).
+  - Plex gives a client one playback. A client that reads a film's file
+    while its own conversion runs ends that conversion. So the conversion
+    is asked under a name of the screen's own (`player_id`), and files are
+    read (the film as it is, a subtitle track read out by ffmpeg) under the
+    server's usual name.
+  - What Plex lists as playing is named by the playback (`Ticket.playback`),
+    not by the conversion: a conversion started anew for another track is
+    the same playback, so it is one line there and not one per choice.
 - **YouTube** is only ever the official embedded player on the
   privacy-enhanced host: this module's part is to turn a link into a video
   id and refuse anything that is not one. Nothing is fetched from YouTube
@@ -60,6 +75,7 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 import secrets
 import threading
@@ -176,25 +192,93 @@ def youtube_start(value: str) -> int:
 
 
 def direct_playable(media: dict[str, Any]) -> bool:
-    """Whether one of Plex's `Media` entries plays in the browser as it is."""
+    """Whether one of Plex's `Media` entries plays in the browser as it is.
+
+    The sound is judged by the file's own tracks where Plex lists them: a
+    browser plays the first one it can decode (`audio_tracks`), so a film
+    with an AAC track beside a DTS one plays as it is. Plex's `audioCodec`
+    for the whole file names only one of them, and is used where the tracks
+    are not listed."""
     part = (media.get("Part") or [{}])[0]
     container = str(part.get("container") or media.get("container") or "").lower()
     video = str(media.get("videoCodec") or "").lower()
-    audio = str(media.get("audioCodec") or "").lower()
+    sounds = audio_tracks(part, container=container)
+    if sounds:
+        heard = any(track["direct"] for track in sounds)
+    else:
+        audio = str(media.get("audioCodec") or "").lower()
+        heard = not audio or audio in DIRECT_AUDIO
     return (
         container in DIRECT_CONTAINERS
         and video in DIRECT_VIDEO
-        and (not audio or audio in DIRECT_AUDIO)
+        and heard
         and bool(part.get("key"))
     )
 
 
-def _track_label(stream: dict[str, Any]) -> str:
-    """What a viewer reads for a track: its language and the file's own note
-    ("English", "English · SDH"), never the format's name."""
-    language = str(stream.get("language") or "").strip()
+#: A language's English names by its two-letter tag: a track's own note that
+#: only repeats its language ("Deutsch" with the note "German") says nothing.
+_LANGUAGE_NAMES = {
+    "ar": ("arabic",), "bg": ("bulgarian",), "ca": ("catalan",), "cs": ("czech",),
+    "da": ("danish",), "de": ("german",), "el": ("greek",), "en": ("english",),
+    "es": ("spanish", "castilian"), "et": ("estonian",), "fa": ("persian", "farsi"),
+    "fi": ("finnish",), "fr": ("french",), "he": ("hebrew",), "hi": ("hindi",),
+    "hr": ("croatian",), "hu": ("hungarian",), "id": ("indonesian",), "is": ("icelandic",),
+    "it": ("italian",), "ja": ("japanese",), "ko": ("korean",), "lt": ("lithuanian",),
+    "lv": ("latvian",), "ms": ("malay",), "nb": ("norwegian",), "nl": ("dutch", "flemish"),
+    "no": ("norwegian",), "pl": ("polish",), "pt": ("portuguese",), "ro": ("romanian",),
+    "ru": ("russian",), "sk": ("slovak",), "sl": ("slovenian", "slovene"),
+    "sr": ("serbian",), "sv": ("swedish",), "th": ("thai",), "tr": ("turkish",),
+    "uk": ("ukrainian",), "vi": ("vietnamese",), "zh": ("chinese", "mandarin", "cantonese"),
+}
+#: Words of a note that the picker says itself: the track's format and
+#: channels (beside an audio track's name) and "forced" (after a subtitle's).
+_SAID_ELSEWHERE = frozenset(
+    "aac ac3 ac 3 eac3 e dd ddp dolby digital plus truehd true hd atmos dts dca ma es x hra "
+    "hr master audio flac mp3 mp2 opus vorbis pcm lpcm alac stereo mono surround lossless ch "
+    "channel channels kbps kb khz bit srt subrip pgs sup ass ssa vobsub webvtt vtt forced".split()
+)
+_NOTE_WORD = re.compile(r"[^\W_]+(?:\.\d+)?")
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+#: A muxing tool's tag left as the title ("tr--forced--", "pt-BR--forced--").
+_TAG_NOTE = re.compile(r"[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,4})?--[A-Za-z]*--")
+
+
+def _note(stream: dict[str, Any], language: str) -> str:
+    """What a track's own title adds to its language, or nothing: not the
+    language again in another tongue or as a code ("German", "tr"), not the
+    format ("DTS-MA 2.0") and not "forced", which the picker says itself.
+    A note that leads with the language keeps what follows it ("Spanish
+    (Latin America)" is "Latin America", "English [CC]" is "CC")."""
     note = str(stream.get("title") or "").strip()
-    if language and note and note.casefold() != language.casefold():
+    if not note or _TAG_NOTE.fullmatch(note):
+        return ""
+    tag = str(stream.get("languageTag") or "").lower().split("-")[0]
+    names = {language.casefold(), tag, str(stream.get("languageCode") or "").lower(),
+             *_LANGUAGE_NAMES.get(tag, ())} - {""}
+    words = _NOTE_WORD.findall(note.casefold())
+    if not [w for w in words
+            if w not in names and w not in _SAID_ELSEWHERE and not _NUMBER.fullmatch(w)]:
+        return ""
+    folded = note.casefold()
+    for name in sorted(names, key=len, reverse=True):
+        rest = note[len(name):]
+        if not folded.startswith(name) or not rest or rest[0].isalnum():
+            continue
+        rest = rest.lstrip(" -\u2013:\u00b7,/")
+        for opens, closes in ("()", "[]"):
+            if rest.startswith(opens) and rest.endswith(closes) and rest.count(opens) == 1:
+                rest = rest[1:-1].strip()
+        return rest or ""
+    return note
+
+
+def _track_label(stream: dict[str, Any]) -> str:
+    """What a viewer reads for a track: its language and what the file's own
+    note adds ("English", "English · SDH"), never the format's name."""
+    language = str(stream.get("language") or "").strip()
+    note = _note(stream, language)
+    if language and note:
         return f"{language} · {note}"[:80]
     if language or note:
         return (language or note)[:80]
@@ -329,6 +413,14 @@ def to_webvtt(text: str, codec: str) -> str:
     return "WEBVTT\n\n" + "\n".join(lines).strip("\n") + "\n"
 
 
+def player_id(panel_id: str) -> str:
+    """The name a screen's conversions are asked of Plex under (its client
+    identifier): the screen's own, and never the one files are read under.
+    Plex gives a client one playback, so a film's file read under the same
+    name as a running conversion ends it (#260)."""
+    return "homeframe-screen-" + hashlib.sha256(panel_id.encode()).hexdigest()[:16]
+
+
 @dataclass
 class Ticket:
     """One Plex playback on one screen."""
@@ -343,8 +435,15 @@ class Ticket:
     duration_ms: int
     thumb: str = ""
     made_at: float = field(default_factory=time.monotonic)
-    #: The transcoder session's name at Plex, so a stop can end it.
+    #: The conversion's name at Plex (its transcoder session), so a stop can
+    #: end it: a new one for every conversion started.
     session: str = field(default_factory=lambda: secrets.token_hex(8))
+    #: The playback's name at Plex (its session identifier), the same from
+    #: the first moment to the stop, whatever conversions come and go: what
+    #: Plex lists as playing, and what its position is reported under.
+    playback: str = field(default_factory=lambda: secrets.token_hex(8))
+    #: The screen's name at Plex for its conversions (`player_id`).
+    player: str = ""
     last_timeline: float = 0.0
     #: The film's subtitle tracks (`subtitle_tracks`).
     subtitles: list[dict[str, Any]] = field(default_factory=list)
@@ -352,6 +451,9 @@ class Ticket:
     part_id: str = ""
     #: The picture track Plex burns into its conversion, when one is chosen.
     burn: str | None = None
+    #: The subtitle track the viewer has (Off is None): what the picker
+    #: shows, and what Plex is told with every choice so the two agree.
+    shown: str | None = None
     #: The film's audio tracks (`audio_tracks`), and the one heard now: the
     #: file's own (`direct`) while the file plays as it is.
     audio: list[dict[str, Any]] = field(default_factory=list)
@@ -373,6 +475,12 @@ class Ticket:
 
     def subtitle(self, stream_id: str) -> dict[str, Any] | None:
         return next((track for track in self.subtitles if track["id"] == stream_id), None)
+
+    def as_player(self) -> dict[str, str]:
+        """The headers of everything asked of Plex's converter for this
+        playback (its decision, its stream, its stop) and of the position
+        reported: the screen's own client name."""
+        return {"X-Plex-Client-Identifier": self.player} if self.player else {}
 
     def expired(self, now: float) -> bool:
         return now - self.made_at > TICKET_HOURS * 3600
@@ -471,6 +579,7 @@ class WallWatchService:
             for track in sounds:
                 track["direct"] = False
         heard = next((t["id"] for t in sounds if (t["direct"] if direct else t["on"])), "")
+        texts = subtitle_tracks(part)
         shown = str(node.get("title") or item["title"])
         if node.get("type") == "episode" and node.get("grandparentTitle"):
             shown = f"{node['grandparentTitle']}: {shown}"
@@ -485,15 +594,22 @@ class WallWatchService:
             duration_ms=int(node.get("duration") or media.get("duration") or 0),
             thumb=str(node.get("thumb") or ""),
             made_at=self._clock(),
-            subtitles=subtitle_tracks(part),
+            subtitles=texts,
             part_id=str(part.get("id") or ""),
             audio=sounds,
             heard=heard,
             media_index=medias.index(media),
+            player=player_id(panel_id),
+            # The one Plex has selected shows from the start.
+            shown=next((track["id"] for track in texts if track["on"]), None),
         )
         with self._lock:
-            self._drop_for(panel_id)
+            replaced = self._drop_for(panel_id)
             self._tickets[ticket.token] = ticket
+        for old in replaced:
+            # A playback the page never said the end of: its conversion, if
+            # one ran, is not left running at Plex.
+            await self._stop_conversion(old, old.session)
         log.info("wall_watch_plex", panel=panel_id, direct=ticket.direct, key=ticket.rating_key)
         base = f"/api/media/here/{ticket.token}"
         return {
@@ -558,11 +674,12 @@ class WallWatchService:
         """The viewer chose a track, or Off (`None`).
 
         The choice is saved in Plex for the title, as a Plex app saves it. A
-        picture track is then burned in by Plex's converter, which reads that
-        saved choice when a conversion starts: so the conversion is started
-        anew (`restart`), from addresses that may have changed (a file that
-        was playing as it is now comes converted, or the other way round).
-        A text track changes nothing about the picture."""
+        picture track is then burned in by Plex's converter: so the
+        conversion is started anew (`restart`), from addresses that may have
+        changed (a file that was playing as it is now comes converted, or
+        the other way round). A text track is drawn by the page from its
+        own WebVTT: nothing about the picture or a running conversion
+        changes, and saving it in Plex is only for the next play."""
         ticket = self.ticket(token, panel_id)
         track = None
         if stream_id is not None:
@@ -570,17 +687,17 @@ class WallWatchService:
             if track is None:
                 raise WatchRefused("no_subtitles", "No such subtitles")
         picture = track is not None and track["kind"] == "picture"
-        saved = await self._save_choice(ticket, "subtitleStreamID", track["id"] if track else "0")
+        saved = await self._save_choice(ticket, subtitleStreamID=track["id"] if track else "0")
         if picture and not saved:
             # Plex would burn in whatever it had saved before, or nothing.
             raise WatchRefused("subtitles_failed", "Plex could not switch the subtitles")
+        ticket.shown = track["id"] if track else None
         before = ticket.burn
         ticket.burn = track["id"] if picture and track else None
         restart = before != ticket.burn
         if restart:
             # The conversion that ran (if one did) has the old picture.
-            await self._stop_conversion(ticket.session)
-            ticket.session = secrets.token_hex(8)
+            await self._new_conversion(ticket)
         return {**self._addresses(ticket), "restart": restart}
 
     async def choose_audio(self, token: str, panel_id: str, stream_id: str) -> dict[str, Any]:
@@ -591,12 +708,18 @@ class WallWatchService:
         which plays the track saved in Plex for the title: the choice is
         saved there, as a Plex app saves it, and the conversion is started
         anew (`restart`). Choosing the file's own track again goes back to
-        the file as it is."""
+        the file as it is.
+
+        The subtitles the viewer has are saved with it, in the same request:
+        Plex left to itself may pick subtitles for a new audio language (its
+        own language rules), which the picker would not show."""
         ticket = self.ticket(token, panel_id)
         track = ticket.sound(stream_id)
         if track is None:
             raise WatchRefused("no_audio", "No such audio track")
-        saved = await self._save_choice(ticket, "audioStreamID", track["id"])
+        saved = await self._save_choice(
+            ticket, audioStreamID=track["id"], subtitleStreamID=ticket.shown or "0"
+        )
         before = ticket.heard
         was_file = ticket.as_it_is()
         ticket.heard = track["id"]
@@ -606,12 +729,12 @@ class WallWatchService:
             raise WatchRefused("audio_failed", "Plex could not switch the audio")
         restart = before != ticket.heard
         if restart:
-            if not was_file:
-                await self._stop_conversion(ticket.session)
-            ticket.session = secrets.token_hex(8)
+            await self._new_conversion(ticket, stop=not was_file)
         return {**self._addresses(ticket), "restart": restart}
 
-    async def _save_choice(self, ticket: Ticket, what: str, stream_id: str) -> bool:
+    async def _save_choice(self, ticket: Ticket, **what: str) -> bool:
+        """Save the title's selected tracks in Plex (`audioStreamID`,
+        `subtitleStreamID`; "0" is no subtitles), as a Plex app does."""
         plex = self._plex()
         if plex is None or not ticket.part_id.isdigit():
             return False
@@ -619,22 +742,71 @@ class WallWatchService:
             async with plex.client() as client:
                 answer = await client.put(
                     f"/library/parts/{ticket.part_id}",
-                    params={what: stream_id, "allParts": 1},
+                    params={**what, "allParts": 1},
                 )
             return answer.status_code < 400
         except Exception as exc:  # noqa: BLE001 - Plex away: said by the caller where it matters
-            log.info("wall_watch_choice_failed", what=what, error=type(exc).__name__)
+            log.info("wall_watch_choice_failed", what=",".join(what), error=type(exc).__name__)
             return False
 
-    async def _stop_conversion(self, session: str) -> None:
+    async def _new_conversion(self, ticket: Ticket, *, stop: bool = True) -> None:
+        """The next conversion is another one: the one that ran is ended at
+        Plex, and the next start has a session of its own. The playback
+        (`Ticket.playback`) stays the same."""
+        if stop:
+            await self._stop_conversion(ticket, ticket.session)
+        ticket.session = secrets.token_hex(8)
+
+    async def _stop_conversion(self, ticket: Ticket, session: str) -> None:
         plex = self._plex()
         if plex is None:
             return
         try:
             async with plex.client() as client:
-                await client.get("/video/:/transcode/universal/stop", params={"session": session})
+                await client.get(
+                    "/video/:/transcode/universal/stop",
+                    params={"session": session}, headers=ticket.as_player(),
+                )
         except Exception as exc:  # noqa: BLE001 - it ends by itself when nobody reads it
             log.info("wall_watch_stop_failed", error=type(exc).__name__)
+
+    async def prepare(self, ticket: Ticket) -> None:
+        """Ask Plex for its decision on the conversion about to start.
+
+        Plex works out what a conversion carries (which audio track, whether
+        a picture track is burned in, what is copied) when it is asked for
+        its decision, from the tracks saved for the title at that moment,
+        and keeps the answer for the client and the title. A start with no
+        decision before it reuses the kept one: on a real server (#260) a
+        new audio track or a picture subtitle saved a moment earlier, or
+        twenty seconds earlier, was not in the stream. So every start has
+        its decision first, with the same parameters and the same client
+        name. A decision that cannot be had is not the end: the start that
+        follows says what is wrong."""
+        plex = self._plex()
+        if plex is None:
+            return
+        try:
+            async with plex.client() as client:
+                answer = await client.get(
+                    "/video/:/transcode/universal/decision",
+                    params=self.hls_params(ticket), headers=ticket.as_player(),
+                )
+            decided = _decided(answer)
+        except Exception as exc:  # noqa: BLE001 - the start itself says what is wrong
+            log.info("wall_watch_decision_failed", error=type(exc).__name__)
+            return
+        if decided is None:
+            log.info("wall_watch_decision_failed", status=answer.status_code)
+            return
+        sound, burned = decided
+        wanted = ticket.heard if ticket.sound(ticket.heard) else ""
+        if (wanted and sound and sound != wanted) or burned != ticket.burn:
+            # What plays is not what the picker says: worth a line in the log.
+            log.warning(
+                "wall_watch_decision_differs",
+                audio=sound == wanted or not wanted, burn=burned == ticket.burn,
+            )
 
     async def subtitle_inside(self, ticket: Ticket, track: dict[str, Any]) -> str:
         """A text track inside the film's file, as WebVTT: read out once and
@@ -723,12 +895,15 @@ class WallWatchService:
         subtitle chosen, the picture is always re-encoded, with the track Plex
         has saved for the title drawn into it. The sound is the audio track
         Plex has saved for the title (`choose_audio`), copied where it is AAC
-        already and converted to it otherwise."""
+        already and converted to it otherwise. Plex takes both from its
+        decision (`prepare`), asked with these same parameters; it has no
+        parameter that names a track (`audioStreamID` here is ignored)."""
         burn = ticket.burn is not None
         return {
             "path": f"/library/metadata/{ticket.rating_key}",
             "protocol": "hls",
             "session": ticket.session,
+            "X-Plex-Session-Identifier": ticket.playback,
             "mediaIndex": ticket.media_index,
             "partIndex": 0,
             "directPlay": 0,
@@ -765,12 +940,21 @@ class WallWatchService:
 
     # --- what is playing, and telling it what to do -------------------------------
 
-    def report(self, panel_id: str, state: dict[str, Any]) -> dict[str, Any]:
-        """A screen's own account of what it plays; `idle` forgets it."""
+    def report(
+        self, panel_id: str, state: dict[str, Any], *, ticket: str | None = None
+    ) -> dict[str, Any]:
+        """A screen's own account of what it plays; `idle` forgets it.
+        `ticket` is the Plex playback the account is of: the last word of a
+        playback that is over already (it failed and said so, then closed)
+        does not end the one the screen has started since."""
         now = self._clock()
         kind = state.get("kind") if state.get("kind") in ("plex", "youtube") else None
         playing = state.get("state") if state.get("state") in STATES else "idle"
         with self._lock:
+            if playing == "idle" and ticket and ticket not in self._tickets and any(
+                t.panel_id == panel_id for t in self._tickets.values()
+            ):
+                return {"state": "idle"}
             if playing == "idle" or kind is None:
                 self._sessions.pop(panel_id, None)
                 self._drop_for(panel_id)
@@ -834,6 +1018,32 @@ class WallWatchService:
             with self._lock:
                 self._drop_for(panel.id)
                 self._sessions.pop(panel.id, None)
+
+
+def _decided(answer: Any) -> tuple[str, str | None] | None:
+    """What Plex's decision says the conversion carries: the audio track's
+    id and the picture track burned in (None for none). None where Plex
+    did not answer with a decision."""
+    if answer.status_code >= 400:
+        return None
+    try:
+        container = answer.json().get("MediaContainer") or {}
+        streams = [
+            stream
+            for node in container.get("Metadata") or []
+            for media in node.get("Media") or []
+            for part in media.get("Part") or []
+            for stream in part.get("Stream") or []
+        ]
+    except (AttributeError, TypeError, ValueError):
+        return None
+    sound = next((str(s.get("id") or "") for s in streams if str(s.get("streamType")) == "2"), "")
+    burned = next(
+        (str(s.get("id") or "") for s in streams
+         if str(s.get("streamType")) == "3" and s.get("decision") == "burn"),
+        None,
+    )
+    return sound, burned
 
 
 def _resume(offset_ms: int, duration_ms: int) -> int:

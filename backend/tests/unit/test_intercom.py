@@ -15,15 +15,18 @@ import pytest
 from homeframe.core.directives import DirectiveBus
 from homeframe.intercom.calls import (
     AUDIO_GRACE_SECONDS,
+    CAMERA_HOLD_EVERY,
+    CAMERA_HOLD_SECONDS,
     DOOR_RING_SECONDS,
     MAX_CALL_SECONDS,
+    MAX_PICTURE_BYTES,
     MISSED_KEEP_SECONDS,
     RING_SECONDS,
     Intercom,
     IntercomError,
     attach_mqtt,
 )
-from homeframe.models.panel import AndroidHealth, Panel, Room
+from homeframe.models.panel import AndroidHealth, Panel, Room, ScreenAv
 from homeframe.rules.presence import viewer_key
 
 
@@ -1184,3 +1187,151 @@ def test_everyone_also_plays_on_the_screens_of_a_room_with_no_speaker(house) -> 
     _call, target = send()
     assert target == ["assist_satellite.garage_puck", "assist_satellite.kitchen_puck"]
     assert len(rang(h.heard, "denwall")) == heard + 1
+
+
+# --- a wall screen in a call, and its camera (#242) -------------------------------
+
+NO_VIDEO = {"send": False, "receive": False, "upside_down": False}
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+
+def add_wall(h, *, calls: bool = True, camera: bool = True, microphone: bool = True,
+             has_camera: bool = True, page: bool = True, auto: bool = False):
+    """A wall screen in the garage with its agent (and its page) connected, a
+    microphone and a camera as its agent listed them; its end."""
+    h.ctx.panels.panels["wall"] = Panel(
+        id="wall", name="Garage wall", room_id="garage", intercom_auto_answer=auto,
+        av=ScreenAv(intercom=calls, intercom_camera=camera),
+    )
+    h.ctx.av = {"wall": {"devices": {
+        "audio": {"ok": True, "inputs": [{"id": "mic", "name": "Mic"}] if microphone else []},
+        "cameras": [{"id": "cam", "name": "Cam"}] if has_camera else [],
+    }}}
+    h.bus.subscribe("wall", lambda d: h.heard.setdefault("wall-agent", []).append(d), kind="agent")
+    if page:
+        h.bus.subscribe("wall", lambda d: h.heard.setdefault("wall", []).append(d), kind="browser")
+    return h.service.screen_end(h.ctx.panels.get("wall"))
+
+
+def holds(heard) -> list[int]:
+    return [d["seconds"] for d in heard.get("wall-agent", []) if d["type"] == "camera_hold"]
+
+
+def test_a_wall_is_an_end_only_with_its_setting_a_microphone_and_its_page(house) -> None:
+    s, h = house.service, house
+
+    def panel():
+        return h.ctx.panels.get("wall")
+
+    add_wall(h, page=False)
+    assert s.can_talk(panel()) is False
+    add_wall(h, calls=False)
+    assert s.can_talk(panel()) is False and s.browser_audio(panel()) is False
+    assert "room:garage" not in {r["target"] for r in s.directory(bedside(h))}
+    add_wall(h, microphone=False)
+    assert s.can_talk(panel()) is False
+    add_wall(h)
+    assert s.can_talk(panel()) is True and s.browser_audio(panel()) is True
+    assert s.browser_audio(h.ctx.panels.get("bedside")) is False
+    by_target = {r["target"]: r for r in s.directory(bedside(h))}
+    assert by_target["room:garage"]["how"] == "live"
+
+
+def test_a_wall_shows_its_camera_to_the_phone_it_called(house) -> None:
+    s, h = house.service, house
+    wall = add_wall(h)
+    call = s.place(wall, "user:alex")
+    # Ringing: no camera yet, on either end.
+    assert call["video"] == NO_VIDEO
+    assert holds(h.heard) == []
+    s.answer(call["id"], phone(h))
+    assert last(h.heard, "wall")["video"] == {"send": True, "receive": False, "upside_down": False}
+    assert last(h.heard, "alex")["video"] == {"send": False, "receive": True, "upside_down": False}
+    # Each end is told who does its audio: the page, on a wall and a phone.
+    assert last(h.heard, "wall")["audio"] == "browser"
+    assert last(h.heard, "alex")["audio"] == "browser"
+    # The wall's agent keeps the camera for the page; the page is not told that.
+    assert holds(h.heard) == [CAMERA_HOLD_SECONDS]
+    assert not [d for d in h.heard["wall"] if d["type"] == "camera_hold"]
+
+    seen, back = [], []
+    s.attach_video(call["id"], phone(h), seen.append)
+    s.attach_video(call["id"], wall, back.append)
+    assert s.picture(call["id"], wall, JPEG) is True
+    assert seen == [JPEG]
+    # Too soon after the last, not a JPEG, too big, or from the end that
+    # shows no camera: dropped.
+    assert s.picture(call["id"], wall, JPEG) is False
+    h.clock.t += 1
+    assert s.picture(call["id"], wall, b"GIF89a" + b"\x00" * 20) is False
+    assert s.picture(call["id"], wall, JPEG + b"\x00" * MAX_PICTURE_BYTES) is False
+    assert s.picture(call["id"], phone(h), JPEG) is False
+    assert seen == [JPEG] and back == []
+
+    # Told again while the call is live, so an agent that misses the end lets go.
+    s.attach(call["id"], wall, lambda data: None)
+    s.attach(call["id"], phone(h), lambda data: None)
+    h.clock.t += CAMERA_HOLD_EVERY
+    s.tick()
+    assert holds(h.heard) == [CAMERA_HOLD_SECONDS, CAMERA_HOLD_SECONDS]
+    s.hangup(call["id"], phone(h))
+    assert holds(h.heard)[-1] == 0
+    assert last(h.heard, "wall")["video"] == NO_VIDEO
+    assert s.picture(call["id"], wall, JPEG) is False
+    with pytest.raises(IntercomError):
+        s.attach_video(call["id"], wall, back.append)
+
+
+def test_a_wall_that_answers_by_hand_is_seen_and_one_that_answers_itself_is_not(house) -> None:
+    s, h = house.service, house
+    wall = add_wall(h)
+    call = s.place(phone(h), "room:garage")
+    s.answer(call["id"], wall)
+    assert last(h.heard, "wall")["video"]["send"] is True
+    assert last(h.heard, "alex")["video"]["receive"] is True
+    s.hangup(call["id"], wall)
+
+    wall = add_wall(h, auto=True)
+    call = s.place(phone(h), "room:garage")
+    assert call["state"] == "live" and call["auto"] is True
+    assert call["video"] == NO_VIDEO
+    assert last(h.heard, "wall")["video"] == NO_VIDEO
+    assert holds(h.heard) == [CAMERA_HOLD_SECONDS, 0]
+    with pytest.raises(IntercomError):
+        s.attach_video(call["id"], wall, lambda data: None)
+
+
+@pytest.mark.parametrize("why", ["setting", "no_camera", "no_page", "no_cameras_right"])
+def test_a_call_without_the_camera_is_a_call_all_the_same(house, why) -> None:
+    s, h = house.service, house
+    wall = add_wall(h, camera=why != "setting", has_camera=why != "no_camera")
+    # The other end: a tablet, whose app has the audio and whose page would
+    # show the picture.
+    if why != "no_page":
+        h.bus.subscribe("bedside", lambda d: None, kind="browser")
+    if why == "no_cameras_right":
+        h.profiles["panel:bedside"] = [SimpleNamespace(profile="kid", ended=False, cameras=False)]
+    call = s.place(wall, "room:bedroom")
+    s.answer(call["id"], bedside(h))
+    assert last(h.heard, "wall")["state"] == "live"
+    assert last(h.heard, "wall")["video"] == NO_VIDEO
+    assert last(h.heard, "bedside")["video"] == NO_VIDEO
+    assert holds(h.heard) == []
+    got = []
+    s.attach(call["id"], bedside(h), got.append)
+    s.attach(call["id"], wall, lambda data: None)
+    assert s.frame(call["id"], wall, b"\x01\x02") is True and got == [b"\x01\x02"]
+
+
+def test_a_tablet_with_its_page_open_sees_the_wall(house) -> None:
+    s, h = house.service, house
+    wall = add_wall(h)
+    # A camera mounted upside down: the wall's page is told to turn the picture.
+    h.ctx.panels.get("wall").camera_stream.upside_down = True
+    h.bus.subscribe("bedside", lambda d: None, kind="browser")
+    call = s.place(bedside(h), "room:garage")
+    s.answer(call["id"], wall)
+    assert last(h.heard, "bedside")["video"] == {
+        "send": False, "receive": True, "upside_down": False}
+    assert last(h.heard, "bedside")["audio"] == "native"
+    assert last(h.heard, "wall")["video"] == {"send": True, "receive": False, "upside_down": True}

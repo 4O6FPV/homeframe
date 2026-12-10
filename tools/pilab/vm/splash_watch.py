@@ -5,7 +5,8 @@
     splash_watch.py report --out DIR [--compositor-at EPOCH] [--splash-ended-at EPOCH] [--clock-offset SECONDS]
 
 `record` asks QEMU for the guest's picture (the monitor's `screendump`) a few
-times a second, names what each one is, and keeps the first picture of every
+times a second (four by default; at ten the guest's display fell behind and
+the splash was never drawn at its start, so do not go faster), names what each one is, and keeps the first picture of every
 change (PPM) and one line a picture in DIR/frames.tsv. It runs on the machine
 QEMU runs on, for as long as it is told; start it before the guest restarts.
 
@@ -13,19 +14,28 @@ QEMU runs on, for as long as it is told; start it before the guest restarts.
 the Homeframe wordmark was on the screen, and it was still there when the
 kiosk's compositor started (`--compositor-at`, the guest's clock; with
 `--clock-offset`, guest minus host). Between the wordmark and the first page
-the browser draws, the compositor shows its own empty, black output: how long
-that lasted is printed, not judged. The exit status is the number of checks
-that failed.
+the browser draws, a new compositor shows its own empty, black output until
+the kiosk paints its ground (agent/kiosk/hadash-browser): how long the black
+and the ground each lasted is printed, not judged. The exit status is the
+number of checks that failed.
 
-What a picture is, by its corners and by how much of it differs from them:
+The splash, the kiosk's ground and the browser's starting page are all on the
+same dark paper (#0b0e13), so a picture is named by what is on it:
 
     black       all of it black: a console with no text, or a compositor
                 with nothing drawn yet
     text        black with something on it: boot text, a login prompt
-    splash      the splash's ground (#14181d) with the wordmark on it
-    ground      the splash's ground and nothing on it
-    page        the kiosk's dark starting page (#0b0e13), or any other
-                picture: the browser has drawn
+    splash      the paper with something in one light color on it: the
+                wordmark
+    ground      the paper and nothing on it: the kiosk's ground, before the
+                browser has drawn
+    page        the paper with a color on it (the starting page's amber
+                line), or any other picture: the browser has drawn
+
+A page in one light color on the paper (the pairing code) reads as "splash"
+by that rule, so `report` goes by order as well: once a page has been seen,
+what follows is a page until the screen has been black or text again (the
+next start).
 
 Stdlib only.
 """
@@ -39,7 +49,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-SPLASH_GROUND = (20, 24, 29)
+SPLASH_GROUND = (11, 14, 19)
 STEP = 4  # every fourth pixel each way
 
 
@@ -79,20 +89,23 @@ def name_it(width: int, height: int, body: bytes) -> tuple[str, str, float]:
 
     corners = Counter(at(x, y) for x in (2, width - 3) for y in (2, height - 3))
     ground = corners.most_common(1)[0][0]
-    ink = seen = 0
+    ink = colored = seen = 0
     for y in range(0, height, STEP):
         row = y * width * 3
         for x in range(0, width, STEP):
             i = row + x * 3
             seen += 1
-            if (abs(body[i] - ground[0]) > 24 or abs(body[i + 1] - ground[1]) > 24
-                    or abs(body[i + 2] - ground[2]) > 24):
+            r, g, b = body[i], body[i + 1], body[i + 2]
+            if abs(r - ground[0]) > 24 or abs(g - ground[1]) > 24 or abs(b - ground[2]) > 24:
                 ink += 1
+                # The wordmark is one warm white; the starting page has amber.
+                if max(r, g, b) - min(r, g, b) > 60:
+                    colored += 1
     share = ink / max(1, seen)
     near = all(abs(a - b) <= 8 for a, b in zip(ground, SPLASH_GROUND))
     if max(ground) <= 6:
         what = "text" if ink else "black"
-    elif near:
+    elif near and not colored:
         what = "splash" if ink else "ground"
     else:
         what = "page"
@@ -155,10 +168,18 @@ def record(args) -> int:
 
 def report(args) -> int:
     rows = []
+    drawn = False  # the browser has drawn, at this start
     for line in (Path(args.out) / "frames.tsv").read_text().splitlines():
         when, what, ground, share = line.split("\t")
-        if what != "error":
-            rows.append((float(when), what, ground, float(share)))
+        if what == "error":
+            continue
+        if what in ("black", "text"):
+            drawn = False
+        elif what == "page":
+            drawn = True
+        elif drawn:
+            what = "page"  # one light color on the paper, after a page: a page
+        rows.append((float(when), what, ground, float(share)))
     fails = 0
 
     def say(ok: bool, text: str, detail: str = "") -> None:
@@ -196,8 +217,13 @@ def report(args) -> int:
     say(page is not None, "the browser drew a page after the wordmark",
         f"{page - gone:.2f} s after the last picture of the wordmark" if page else "not within the watch")
     if page is not None:
-        print(f"      black between the wordmark and the first page: about {max(0.0, page - gone):.1f} s "
-              f"({len(dark)} pictures; the compositor is up, the browser has not drawn)", flush=True)
+        lasted = {"black": 0.0, "ground": 0.0}
+        for index, (what, first, _last, _ground) in enumerate(runs):
+            if what in lasted and gone < first < page and index + 1 < len(runs):
+                lasted[what] += runs[index + 1][1] - first
+        print(f"      between the wordmark and the first page: about {max(0.0, page - gone):.1f} s "
+              f"({len(dark)} pictures), of which black about {lasted['black']:.1f} s (the compositor is up, "
+              f"nothing has drawn) and the kiosk's own ground about {lasted['ground']:.1f} s", flush=True)
     if args.compositor_at:
         on_guest = gone + args.clock_offset
         late = args.compositor_at - on_guest

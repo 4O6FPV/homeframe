@@ -10,7 +10,8 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 | Homeframe tablet app (≥ 0.9.0) | yes | live | The app does the audio: microphone with Android's echo cancellation, speakerphone. |
 | A signed-in phone | yes | live | The browser does the audio. It needs the https address for the microphone; over plain http the phone only listens. |
 | A Home Assistant voice satellite (`assist_satellite.*` in an area) | no | message | The caller speaks a message, played there through `assist_satellite.announce`. "Okay Nabu, reply …" there comes back to the caller as text, spoken on a tablet. |
-| A Pi or mini PC panel | no | no | It rings and shows calls. One with a microphone ([wall screen sound](help/wall-screen-sound.md)) can use camera Talk and be a voice satellite; live intercom calls from a wall are not built yet. A message to everyone plays on it when its room has no speaker. |
+| A wall screen (a Pi or mini PC with Homeframe's agent) with **Intercom calls on this screen** on | yes | live | Its page does the audio, as a phone's browser does, with the microphone and speaker chosen for the screen ([wall screen sound](help/wall-screen-sound.md)). Off as it comes; it needs a microphone and its page open. With **Show this screen's camera in calls** on as well, the other end sees its camera ([below](#a-wall-screens-camera-in-a-call)). |
+| Any other Pi or mini PC panel | no | no | It rings for the doorbell and shows it. A message to everyone plays on it when its room has no speaker. |
 
 ## Whom you can call
 
@@ -41,6 +42,19 @@ Without Where is everyone, a person is their phone.
 2. **Ring**: each called screen shows a card ("Bedside is calling") with Answer and Decline, and chimes for 30 s. The caller's bar says "Calling Kitchen…".
 3. **Live**: both ends show the red bar ("On a call with Kitchen · 0:42") with Hang up. A phone also gets Mute.
 4. **End**: Hang up on either end, or "Okay Nabu, hang up". A call also ends after 10 minutes, and if an end has had no audio for 15 s.
+
+### A wall screen's camera in a call
+
+A wall screen with a camera can show it to the other end of a call. It is the wall's own setting (Admin → Screens → the screen → Device → **Intercom** → **Show this screen's camera in calls**), off as it comes, and it does nothing without **Intercom calls on this screen**.
+
+- **When.** Only while the call is live: a call the wall placed and somebody answered, or one answered on the wall by hand. Never while it rings, and never on a call that answered itself.
+- **On the wall.** For as long as the camera is open, the wall shows its own picture in the corner with a green dot and "Your camera is on". **Stop camera** in the red bar closes the camera (not just the picture); **Start camera** opens it again. Hanging up closes it.
+- **On the other end.** The picture sits in a corner of the screen or phone; a tap makes it big and small again. When the wall stops its camera, the picture goes after a few seconds and the call goes on.
+- **Who sees it.** A screen or phone whose [profile](PERMISSIONS.md) may see cameras, with its page open. To any other end the wall sends nothing and does not open its camera.
+- **A camera that is also a house camera** ([the screen's camera as a house camera](help/go2rtc.md)): only one program can have a USB camera. For the call, the wall's agent ends the house camera's stream and the browser takes the camera; when the call ends the stream starts again by itself (Frigate sees a gap as long as the call). The admin says "Paused: a call on this screen is using the camera" meanwhile. Needs screen software 0.7.25; with older software the stream keeps the camera and the call is sound only.
+- **No camera, or one that cannot be had** (unplugged, busy, an older agent): the call is sound only. Nothing is said on either end.
+- **Nothing is recorded.** The pictures are small JPEGs (640 pixels wide, about eight a second) relayed by the server to the other end's page and kept nowhere, as the sound is.
+- A tablet does not send its camera in a call, and a camera mounted upside down (the house camera's setting) is turned the right way up.
 
 ### States
 
@@ -114,12 +128,15 @@ By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a ph
   - `POST /api/intercom/calls/<id>/clip`: the message as a WAV, at most 20 s.
   - `GET /api/intercom/clips/<token>.wav`: unauthenticated, for the satellite to fetch. The token is random and lasts ten minutes.
 - **Directive** `{"type":"intercom","call":{…}}`: the end's own view of the call, sent on every change to the page and the tablet app.
-  - `{id, role, peer, mode, state, reason, urgent, auto, reply, started_ms, answered_ms, max_seconds, ring_seconds}`.
+  - `{id, role, peer, mode, state, reason, urgent, auto, reply, started_ms, answered_ms, max_seconds, ring_seconds, audio, video}`. `audio` is who does this end's sound: `browser` (its page: a phone, a wall) or `native` (the tablet app).
   - `state`: `ringing`, `live`, `recording`, `sending`, `waiting`, `ended`.
   - `reason`, once ended: `declined`, `no_answer`, `withdrawn`, `answered_elsewhere` (only on a screen that stopped ringing), `hung_up`, `time_up`, `dropped`, and a message's `cancelled`, `delivered`, `replied`, `failed`.
   - A message to everyone, on a screen in a room with no speaker: the call arrives already `ended`, with `reason: "message"` and `clip`, the path of the WAV to play (`/api/intercom/clips/<token>.wav`).
   - `peer` for the caller is the room, person or everyone (`kind`: `room`, `person`, `everyone`) while several screens ring, then the end that answered.
 - **Audio** on `WS /api/intercom/ws?call=<id>`: binary frames of 16 kHz mono PCM16, about 20 ms each, relayed to the other end and never stored.
+- **A wall's camera** on `WS /api/intercom/video?call=<id>`: one JPEG a binary frame (at most 256 KB, at most 20 a second; anything else is dropped), from the end whose view says `video.send` to the page of the end whose view says `video.receive`, never stored. The socket is refused (`4409`) on a call with no camera in it.
+  - The call's view carries `video: {send, receive, upside_down}`, all false but on a live call.
+  - The wall's agent gets `{"type":"camera_hold","owner":"intercom","seconds":45}` when the call goes live and every 15 s while it is, and `seconds: 0` when it ends; a hold nobody renews runs out by itself.
 - **Voice**: Home Assistant publishes over MQTT:
   - `<prefix>/intercom/call {from_area, room, urgent}`
   - `<prefix>/intercom/reply {area, text}`
@@ -154,6 +171,8 @@ On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorb
 ## Not yet
 
 - The tablet app follows the same directive for its audio and needs no change for any of this. It does not show missed calls outside the page.
+- A tablet's own camera in a call. Its camera belongs to the app (face wake, the house camera stream), so that is a change to the app.
+- A wall's echo: the browser's echo cancellation is on for a wall's microphone, and a microphone array cancels its own; how a plain USB microphone beside a loud speaker sounds is unmeasured.
 - A missed call to everyone, or to a room, is not sent to anyone's phone.
 - The notification's words ("Missed call from Kitchen") are English, as a doorbell's are.
 - **Talking to the visitor, and quick replies** ("Be right there", "Please leave it at the door"): Homeframe has no way to play sound at the door yet. It needs either the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a speaker at the door that Home Assistant can play to (a `media_player` or `assist_satellite` picked per doorbell, with the spoken-message path the intercom already uses for a room's speaker).

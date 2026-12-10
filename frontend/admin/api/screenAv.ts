@@ -40,6 +40,10 @@ export interface AvSettings {
   voice_muted: boolean;
   /** How readily the wake word wakes the screen; null is each wake word's own. */
   wake_sensitivity?: 'less' | 'more' | 'most' | null;
+  /** Live intercom calls on this wall, with its microphone and speaker (#242). Off as it comes. */
+  intercom?: boolean;
+  /** ... and its camera shown to the other end while a call is live. Off as it comes. */
+  intercom_camera?: boolean;
 }
 export type AvTestKind = 'microphone' | 'speaker' | 'camera';
 export interface AvTest {

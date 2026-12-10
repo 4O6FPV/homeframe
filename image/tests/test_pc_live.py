@@ -609,3 +609,44 @@ def test_the_setup_program_is_built_in_whole() -> None:
     build = (LIVE / "build-in-container.sh").read_text()
     for module in ("hf_setup.py", "hf_disks.py", "hf_net.py", "hf_locale.py"):
         assert f"/src/live/setup/{module}" in build, module
+
+
+def _font_faces() -> list[tuple[str, set[int]]]:
+    """(file, code points of its unicode-range) of every @font-face of the screens."""
+    css = (UI / "setup.css").read_text(encoding="utf-8")
+    faces = []
+    for block in re.findall(r"@font-face\s*\{(.*?)\}", css, re.S):
+        name = re.search(r'fonts/([\w.-]+\.woff2)', block).group(1)
+        points: set[int] = set()
+        for lo, hi in re.findall(r"U\+([0-9A-Fa-f]+)(?:-([0-9A-Fa-f]+))?", re.search(r"unicode-range:([^;]*);", block).group(1)):
+            points.update(range(int(lo, 16), int(hi or lo, 16) + 1))
+        faces.append((name, points))
+    return faces
+
+
+def _listed_names() -> list[str]:
+    return [k[3] for k in hf_locale.KEYBOARDS] + [entry["name"] for entry in hf_locale.languages(UI)]
+
+
+def test_every_listed_name_is_drawn_by_one_shipped_face() -> None:
+    """A name in the language or keyboard list never falls back to another
+    font for a letter (Č and š in "Čeština" once did)."""
+    faces = _font_faces()
+    latin = {name: points for name, points in faces if name.startswith("plus-jakarta")}
+    arabic = {name: points for name, points in faces if name.startswith("noto-sans-arabic")}
+    for name in _listed_names():
+        letters = {ord(c) for c in name if not c.isspace() and c not in "()"}
+        assert letters <= set().union(*latin.values()) or letters <= set().union(*arabic.values()), name
+
+
+def test_the_font_files_hold_every_letter_of_their_range_the_names_use() -> None:
+    ttlib = pytest.importorskip("fontTools.ttLib")
+    pytest.importorskip("brotli")
+    for file, points in _font_faces():
+        if not file.startswith("plus-jakarta"):
+            continue
+        have = set(ttlib.TTFont(UI / "fonts" / file).getBestCmap())
+        for name in _listed_names():
+            for char in name:
+                if ord(char) in points:
+                    assert ord(char) in have, f"{name}: {char!r} is not in {file}"

@@ -26,9 +26,9 @@
   var STEPS = ['erase', 'copy', 'settings', 'finish'];
   var LANGUAGES = [{ id: 'en', name: 'English' }, { id: 'ar', name: 'العربية' }];
   var KEYBOARDS = [
-    { id: 'us', name: 'English (US)' }, { id: 'gb', name: 'English (UK)' }, { id: 'de', name: 'Deutsch' },
+    { id: 'us', name: 'English (US)' }, { id: 'gb', name: 'English (UK)' }, { id: 'cz', name: 'Čeština' }, { id: 'de', name: 'Deutsch' },
     { id: 'es', name: 'Español' }, { id: 'fr', name: 'Français' }, { id: 'it', name: 'Italiano' },
-    { id: 'pt', name: 'Português' }, { id: 'se', name: 'Svenska' },
+    { id: 'pt', name: 'Português' }, { id: 'se', name: 'Svenska' }, { id: 'tr', name: 'Türkçe' },
   ];
   var LOG = [
     'copy: 1840 of 4212 files',

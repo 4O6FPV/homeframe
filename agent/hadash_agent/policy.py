@@ -54,6 +54,14 @@ class ScreenPolicy:
     # `dim` exists at all: `off` is unusable at 3am and `black` shows
     # nothing you can press.
     night_brightness: int = 12
+    # Backlight percentage by day (#217): what a lit screen wears outside
+    # `dim`, where the server has one for it (a Frame's "Brightness by day").
+    # None, or anything that is not 1..100, is full brightness (`day_level`).
+    day_brightness: int | None = None
+    # The day's level comes from a Home Assistant entity, sent by the server
+    # as it changes (`brightness` directives). Only whether it is set matters
+    # here: the agent then leaves a lit screen's level to those directives.
+    brightness_follows: str | None = None
     # See the server-side model: the night window changes how fast the
     # panel sleeps, not whether it can be used.
     night_idle_seconds: int = 60
@@ -82,11 +90,26 @@ class ScreenPolicy:
             "night_mode": self.night_mode,
             "night_idle_seconds": self.night_idle_seconds,
             "night_brightness": self.night_brightness,
+            "day_brightness": self.day_brightness,
+            "brightness_follows": self.brightness_follows,
             "wake_on": list(self.wake_on),
             "wake_on_during_night": self.wake_on_during_night,
             "touch_wakes": self.touch_wakes,
             "ignore_touch": self.ignore_touch,
         }
+
+    @property
+    def day_level(self) -> int:
+        """The backlight percentage a lit screen wears by day.
+
+        Full unless the policy holds a whole number from 1 to 100: a missing
+        value, a zero, or anything a newer or broken server might put there
+        must never leave a wall dark by day with nothing to say why.
+        """
+        level = self.day_brightness
+        if isinstance(level, bool) or not isinstance(level, int):
+            return 100
+        return level if 1 <= level <= 100 else 100
 
     @property
     def has_night_window(self) -> bool:

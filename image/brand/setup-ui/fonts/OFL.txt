@@ -1,6 +1,6 @@
 The faces in this folder are licensed under the SIL Open Font License,
 Version 1.1 (https://openfontlicense.org), and are redistributed here as
-latin subsets in WOFF2:
+latin subsets (Plus Jakarta Sans also latin-ext) in WOFF2:
 
   Plus Jakarta Sans          Copyright 2020 The Plus Jakarta Sans Project Authors
   Geist, Geist Mono          Copyright 2024 The Geist Project Authors

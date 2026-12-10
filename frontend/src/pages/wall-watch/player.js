@@ -530,6 +530,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   let closed = false;
   let started = false;
   let failed = false;
+  let saidOver = null;
   let ended = false;
   let mode = 'full';
   // Paused for a moment of the house's (a call, an alarm), to carry on after.
@@ -883,6 +884,9 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   function fail(why) {
     if (closed || failed) return;
     failed = true;
+    // The house and Plex hear that it is over now, not when the words about
+    // it have been read (#260): this is the playback's last report.
+    saidOver = report(true);
     node.dataset.state = 'failed';
     node.classList.remove('is-quiet');
     closeSheet({ refocus: false });
@@ -1032,7 +1036,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     unpublish();
     for (const id of timers) clearTimeout(id);
     for (const undo of cleanups) { try { undo?.(); } catch { /* already gone */ } }
-    const last = report(true);
+    const last = failed ? saidOver : report(true);
     engine.destroy();
     node.remove();
     if (!quiet) onClose?.(controller);

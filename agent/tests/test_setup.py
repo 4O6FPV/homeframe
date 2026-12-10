@@ -1414,3 +1414,11 @@ def test_the_page_says_something_before_the_agent_does_and_is_dark_from_the_firs
     assert "Can't reach Homeframe" in page and "Check this screen's network." in page
     # Nothing from anywhere else: no network is needed to draw it.
     assert "https://" not in page and "@import" not in page and "url(" not in page
+
+
+def test_a_tapped_screen_key_does_not_keep_focus_and_enter_is_the_pages_own() -> None:
+    page = (Path(setup.__file__).with_name("setup.html")).read_text()
+    # A tap on a key must not leave focus on it (a physical Enter would press it again).
+    assert "addEventListener('mousedown', (event) => event.preventDefault())" in page
+    # A key that has focus anyway (Tab) gives it up before Enter is handled.
+    assert "document.activeElement.closest('.keys')" in page

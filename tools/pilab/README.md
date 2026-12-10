@@ -138,14 +138,22 @@ What it can show is the splash handed to the kiosk (#217). `run-vm.sh` puts
 and the theme in, the restart draws the wordmark on the guest's display and
 the kiosk's compositor takes the display from Plymouth, over DRM/KMS as on a
 Pi. `splash_watch.py` watches from outside, through QEMU's own picture of the
-screen a few times a second, for the whole restart: the wordmark was shown, it
+screen four times a second, for the whole restart: the wordmark was shown, it
 was still up when the compositor started, no text came between it and the
-first page, and it prints how long the screen was black between the wordmark
-and the browser's first page (the compositor is up by then; nothing has drawn
-in it yet). The first picture of every change is kept in `<work-dir>/splash`
-(the nightly copies them to its logs). The display driver is virtio-gpu, not a
-Pi's vc4, and the guest is far faster than a Pi: the order is proven here, the
-seconds are not a Pi's.
+first page. Under labwc the kiosk paints its own ground before the browser has
+drawn (swaybg, started by `hadash-browser`): the lab checks that it is
+installed and running, and prints how long the screen was black (the
+compositor is up; nothing has drawn in it yet) and how long it showed the
+ground. Two things learned here: this guest's compositor shows a client's only
+frame at the next change of the screen, not at once, so a ground painted once
+stayed black until the browser drew (which is why the launcher paints it
+twice); and asking QEMU for the picture ten times a second holds the guest's
+display up enough that the splash is never drawn at its start. The splash, the ground and the
+starting page are one color, so the pictures are told apart by what is on
+them (the head of `splash_watch.py`). The first picture of every change is
+kept in `<work-dir>/splash` (the nightly copies them to its logs). The display
+driver is virtio-gpu, not a Pi's vc4, and the guest is far faster than a Pi:
+the order is proven here, the seconds are not a Pi's.
 
 `panel_check.py` then uses the machine as a wall panel, a stage at a time:
 
@@ -164,7 +172,7 @@ One more stage is not in the default list, because it restarts the guest:
 
 | Stage | What it does | What it proves | What it does not |
 |---|---|---|---|
-| `offline` | gives the screen a night that dims to 12% and ends in a few minutes, waits for the agent to save it, freezes the lab server (`docker pause`; needs `--server-container`), restarts the guest | with no server after a restart the agent starts from the policy on its disk, dims the (fake) backlight inside the night, and puts the day level back at the night's end, the server still frozen (#217) | a real backlight; a Pi with no clock battery and no network at all, whose clock is wrong until it finds a time server |
+| `offline` | gives the screen a night that dims to 12% and ends in a few minutes and a day brightness of 60%, waits for the agent to save them, freezes the lab server (`docker pause`; needs `--server-container`), restarts the guest | with no server after a restart the agent starts from the policy on its disk, dims the (fake) backlight inside the night, and puts the day's 60% (not full) back at the night's end, the server still frozen (#217) | a real backlight; a Pi with no clock battery and no network at all, whose clock is wrong until it finds a time server |
 
 `PILAB_VM_STAGES="devices pair offline" ./nightly.sh vm` runs it.
 

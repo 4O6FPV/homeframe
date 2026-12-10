@@ -30,6 +30,13 @@
  * has it; the camera stays there until Done, and every other screen says who
  * has the door.
  *
+ * A wall screen whose household turned its intercom on talks through this
+ * page too, as a phone does. With its camera turned on as well (#242,
+ * intercom-video.js), the other end sees it while the call is live: a
+ * picture in the corner there, and here the wall's own picture with "Your
+ * camera is on" for as long as the camera is open, and Stop camera in the bar.
+ * No camera, or one that cannot be had: the call is sound only, nothing said.
+ *
  * Loaded on demand (intercom-boot.js): this file and the audio are not in the
  * start-up bundle. The boot half asks who may call and passes its `refresh`;
  * made without one (a test, a page of its own), this asks for itself.
@@ -41,6 +48,7 @@ import { t } from '../core/i18n.js';
 import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { createDoorbell, DING_DONG, DOOR_WATCH_MS, dingKey, doorLine, isDoor, isWatching } from './doorbell.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
+import { startCallVideo } from './intercom-video.js';
 import { callLine, intercomWords, refusalLine } from './intercom-words.js';
 
 const NOTE_MS = 6_000;
@@ -146,6 +154,28 @@ export function createIntercom({
     if (isCard() && root.parentNode !== host) host.appendChild(root);
   }
 
+  // A wall's camera in the call (#242): the other end's picture, and this
+  // end's own while its camera is open. In a corner, over the page.
+  const peerPicture = el('canvas', { class: 'hd-intercom-video__peer-picture' });
+  const peerButton = el('button', {
+    class: 'hd-intercom-video__peer',
+    attrs: { type: 'button', 'data-control': '' },
+    children: [peerPicture],
+    on: { click: () => tile.classList.toggle('is-large') },
+  });
+  const selfPicture = el('video', { class: 'hd-intercom-video__self-picture', attrs: { playsinline: '', 'aria-hidden': 'true' } });
+  selfPicture.muted = true;
+  const selfLabel = el('span', { class: 'hd-intercom-video__self-label' });
+  const selfBox = el('div', {
+    class: 'hd-intercom-video__self',
+    children: [selfPicture, el('span', { class: 'hd-intercom-video__on', attrs: { 'aria-hidden': 'true' } }), selfLabel],
+  });
+  const tile = el('div', { class: 'hd-intercom-video', children: [peerButton, selfBox] });
+  tile.hidden = true;
+  host.appendChild(tile);
+  let video = null;
+  let videoFor = null;
+
   // The door's part of the card: its camera and who is there (doorbell.js).
   let gone = false;
   const door = createDoorbell({ root, line, rt, renderCamera, repaint: () => { if (!gone) paint(); } });
@@ -181,6 +211,44 @@ export function createIntercom({
     recording?.cancel();
     recording = null;
     muted = false;
+  }
+
+  function layVideo() {
+    const call = getIntercom().call;
+    const showing = Boolean(video?.showing);
+    const sending = Boolean(video?.sending);
+    peerButton.hidden = !showing;
+    selfBox.hidden = !sending;
+    tile.hidden = !(showing || sending);
+    if (tile.hidden) tile.classList.remove('is-large');
+    if (showing) peerButton.setAttribute('aria-label', t('intercom.video.peer', { name: call?.peer?.name ?? t('intercom.line.someone') }));
+    if (sending) setText(selfLabel, t('intercom.video.self'));
+  }
+
+  function stopVideo() {
+    video?.close();
+    video = null;
+    videoFor = null;
+    layVideo();
+  }
+
+  /** The call is live and has a camera in it: this end's, the other's, or both. */
+  function startVideo(call) {
+    const plan = call.video ?? {};
+    if (!plan.send && !plan.receive) {
+      if (video) stopVideo();
+      return;
+    }
+    if (video && videoFor === call.id) return;
+    stopVideo();
+    videoFor = call.id;
+    selfPicture.classList.toggle('is-upside-down', Boolean(plan.upside_down));
+    video = startCallVideo(call.id, {
+      win, send: Boolean(plan.send), receive: Boolean(plan.receive), upsideDown: Boolean(plan.upside_down),
+      local: selfPicture, remote: peerPicture,
+      onChange: () => { if (!gone) paint(); },
+    });
+    layVideo();
   }
 
   async function startBrowserAudio(call) {
@@ -276,6 +344,7 @@ export function createIntercom({
       door.hide();
       stopChime();
       stopAudio();
+      stopVideo();
       lay();
       return;
     }
@@ -324,7 +393,17 @@ export function createIntercom({
       if (getIntercom().audio === 'browser' && audio && !audio.listenOnly) {
         buttons.push(button(t(muted ? 'intercom.action.unmute' : 'intercom.action.mute'), () => { muted = !muted; audio?.mute?.(muted); paint(); }));
       }
+      startVideo(call);
+      // This end's camera is open, or the person turned it off: theirs to
+      // turn off and on. A camera that could not be had has no button.
+      if (video && call.video?.send && (video.sending || !video.wanted)) {
+        const on = video.wanted;
+        buttons.push(button(t(on ? 'intercom.action.cameraOff' : 'intercom.action.cameraOn'), () => { video?.setCamera(!on); paint(); }));
+      }
+    } else {
+      stopVideo();
     }
+    layVideo();
     if (call.state === 'recording' && call.role === 'caller') {
       if (getIntercom().audio === 'browser' && !recording) {
         recordMessage({ win }).then((r) => { recording = r; }, said);
@@ -393,8 +472,10 @@ export function createIntercom({
       clearTimeout(hideTimer);
       stopChime();
       stopAudio();
+      stopVideo();
       stopClip();
       root.remove();
+      tile.remove();
       card?.end();
       card = null;
       presence?.setLight('intercom', 'idle');

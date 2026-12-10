@@ -650,6 +650,13 @@ class ScreenAv(BaseModel):
     # model's own cutoff; "more" and "most" wake on less certain sounds,
     # "less" on more certain ones (agent voice.py `SENSITIVITY`).
     wake_sensitivity: Literal["less", "more", "most"] | None = None
+    # Live intercom calls on this wall (#242, intercom/calls.py): its page
+    # rings, and talks with the microphone and speaker chosen above. Off
+    # until the household turns it on.
+    intercom: bool = False
+    # ... and the other end sees this wall's camera while a call it answered
+    # or placed is live. Off until turned on; nothing without `intercom`.
+    intercom_camera: bool = False
 # --- end wall screen sound ---
 
 
