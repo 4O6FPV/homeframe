@@ -83,6 +83,8 @@ def parse_input_devices(text: str) -> list[dict]:
             continue
         if line.startswith("N: Name="):
             current["name"] = line.split("=", 1)[1].strip('"')
+        elif line.startswith("S: Sysfs="):
+            current["sysfs"] = line.split("=", 1)[1]
         elif line.startswith("H: Handlers="):
             current["handlers"] = line.split("=", 1)[1].split()
         elif line.startswith("B: "):
@@ -113,6 +115,48 @@ def is_touchscreen(device: dict) -> bool:
     if _bitmap_has(bits.get("KEY", ""), BTN_TOUCH):
         return True
     return _bitmap_has(bits.get("ABS", ""), ABS_MT_POSITION_X)
+
+
+def link_of(sysfs: str | None) -> str:
+    """How a device hangs off the computer, from its kernel path: `usb`,
+    `i2c` (a DSI or ribbon-cable panel), or `other`."""
+    path = sysfs or ""
+    if "/usb" in path:
+        return "usb"
+    if "/i2c-" in path:
+        return "i2c"
+    return "other"
+
+
+def list_touchscreens(
+    watched: set[str],
+    blocked: dict[str, str] | None = None,
+    proc_devices: str = PROC_INPUT_DEVICES,
+) -> list[dict]:
+    """Every touchscreen the kernel lists, for the admin's Device page:
+    its name, how it is connected, whether this agent listens to it for
+    touch-wake (`watched`: event node names such as "event2"), and why the
+    kiosk's guard keeps it from the window system, if it does (`blocked`:
+    kernel name to reason). An unreadable table is an empty list."""
+    try:
+        table = Path(proc_devices).read_text()
+    except OSError:
+        return []
+    found = []
+    for device in parse_input_devices(table):
+        if not is_touchscreen(device):
+            continue
+        name = (device.get("name") or "").strip()
+        if not name:
+            continue
+        nodes = {h for h in device.get("handlers", []) if h.startswith("event")}
+        found.append({
+            "name": name[:80],
+            "link": link_of(device.get("sysfs")),
+            "watched": bool(nodes & watched),
+            "blocked": (blocked or {}).get(name),
+        })
+    return found[:4]
 
 
 def _event_node(device: dict) -> str | None:
@@ -363,6 +407,13 @@ class TouchWatcher:
         self._capability_verified = True
         self._path = capable[0]
         return True
+
+    @property
+    def node(self) -> str | None:
+        """The event node ("event2") this watcher has open, or None."""
+        if not self._connected:
+            return None
+        return os.path.basename(os.path.realpath(os.fspath(self._path)))
 
     @property
     def connected(self) -> bool:

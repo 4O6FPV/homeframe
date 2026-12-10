@@ -540,13 +540,19 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
    whole width and what height was left, 2.36:1 at 1280 x 720, and `cover` cut a
    quarter of a 16:9 picture's height. Now the height the sheet can give it
    (the glass less the sheet's padding, a title row, the chips and the gaps) sets
-   the width too, 16:9, centered; the picture is whole in it (`contain`), so a
-   4:3 camera has bars at its sides and a 16:9 one has none. If the estimate is
+   the width too, 16:9, centered; the picture is whole in it (`contain`); a stream's own
+   shape narrows the box (below). If the estimate is
    short (two rows of chips) the box still gives way in height and `contain`
    keeps the picture whole. */
 .hd-win__sheet.is-camera .hd-win__camera {
   --hd-cam-h: min(66vh, calc(var(--hd-win-h) * .92 - 2.7em - 1.5em - var(--hd-touch-min, 48px) * 2 - .4em));
-  width: 100%; max-height: var(--hd-cam-h); max-width: calc(var(--hd-cam-h) * 16 / 9); margin-inline: auto;
+  --hd-cam-wide: min(100%, calc(var(--hd-cam-h) * 16 / 9));
+  /* The box is as tall as the 16:9 box always was, so the chips below do not move; a stream
+     that is narrower than 16:9 (a 4:3 camera) makes it narrower, centered, and not barred at
+     the sides. `--hd-cam-ratio` is the stream's real width / height, set from its first
+     frame (window-sheets.js); until then 16:9. */
+  width: calc(var(--hd-cam-wide) * var(--hd-cam-ratio, 1.77778) / 1.77778); aspect-ratio: var(--hd-cam-ratio, 1.77778);
+  max-height: var(--hd-cam-h); margin-inline: auto;
 }
 .hd-win__sheet.is-camera .hd-win__camera > .hd-win__camera-poster,
 .hd-win__sheet.is-camera .hd-win__camera-layer :is(.hd-camera__video, .hd-camera__still) { object-fit: contain; }
@@ -994,7 +1000,7 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section { flex: 1 1 auto; gap: 0; }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera {
-    flex: 1 1 0; min-height: 0; max-height: none; max-width: none; margin-inline: 0; aspect-ratio: auto; border-radius: 0;
+    flex: 1 1 0; min-height: 0; width: 100%; max-height: none; max-width: none; margin-inline: 0; aspect-ratio: auto; border-radius: 0;
   }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera-layer { border-radius: 0; }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera > .hd-win__camera-poster,

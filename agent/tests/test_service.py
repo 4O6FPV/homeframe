@@ -38,7 +38,8 @@ class FakeServer:
         self.base_url = base_url
         self.unreachable_streak = 0
 
-    def fetch_config(self):
+    def fetch_config(self, hardware=None):
+        self.config_hardware = hardware
         return self.config if self.reachable else None
 
     def report(self, **fields):

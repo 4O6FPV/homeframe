@@ -368,3 +368,35 @@ def test_listen_without_websocket_client_degrades_rather_than_dying(monkeypatch,
     with caplog.at_level("WARNING"):
         c.listen(lambda _d: None, stop=threading.Event())
     assert "websocket_client_missing" in caplog.text
+
+
+# --- what this machine is, with the config request (#251) --------------------
+
+
+def test_the_config_request_says_what_the_machine_is() -> None:
+    """So the first flags served are the ones for this machine, and a screen
+    just paired restarts its browser once, not twice."""
+    c, seen = client(lambda _r: FakeResponse({}))
+    c.fetch_config(hardware={"model": "Raspberry Pi 5 Model B Rev 1.0", "gpu": None, "memory_mb": 8062})
+    said = json.loads(seen[0].headers["X-agent-hardware"])
+    assert said == {"model": "Raspberry Pi 5 Model B Rev 1.0", "memory_mb": 8062}
+    # Still the GET an older server answers.
+    assert seen[0].get_method() == "GET" and seen[0].data is None
+
+
+def test_the_hardware_header_is_plain_ascii() -> None:
+    """A header cannot carry more; a model name with an accent must not cost the config."""
+    c, seen = client(lambda _r: FakeResponse({}))
+    c.fetch_config(hardware={"model": "Mini PC Édition ™"})
+    raw = seen[0].headers["X-agent-hardware"]
+    assert raw.isascii() and "\n" not in raw
+    assert json.loads(raw)["model"] == "Mini PC Édition ™"
+
+
+def test_nothing_to_say_or_too_much_sends_no_header() -> None:
+    c, seen = client(lambda _r: FakeResponse({}))
+    c.fetch_config()
+    c.fetch_config(hardware={"model": None})
+    c.fetch_config(hardware={"model": "x" * 5000})
+    assert all("X-agent-hardware" not in request.headers for request in seen)
+    assert len(seen) == 3

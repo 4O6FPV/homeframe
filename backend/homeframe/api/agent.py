@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 import functools
 import itertools
+import json
 import re
 import time
 from typing import Annotated, Any, Literal
@@ -42,6 +43,7 @@ from homeframe.models.panel import (
     Panel,
     TouchBlock,
     TouchFault,
+    TouchScreen,
     clean_last_restart,
     clean_restarts,
     sane_vital,
@@ -207,7 +209,7 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # The agent treats these as authoritative and falls back to its file when
         # the server cannot be reached, which is the same shape as the cached
         # screen policy.
-        "tuning": _tuning_for(panel, ctx),
+        "tuning": _tuning_for(panel, ctx, said=_said_hardware(request)),
         # How to recover this panel's browser — the last device-local policy
         # from the #105 audit, served now that provisioning records topology.
         # Absent from heartbeat replies on purpose: "not mentioned" must not
@@ -424,14 +426,46 @@ def _exit_pin(ctx: AppContext, panel: Panel) -> str | None:
     return android.exit_pin(ctx, panel.id)
 
 
-def _tuning_for(panel: Panel, ctx: AppContext) -> dict:
+#: What the agent says it runs on, with its config request (agent 0.7.19).
+HARDWARE_HEADER = "X-Agent-Hardware"
+
+
+def _said_hardware(request: Request) -> dict | None:
+    """The hardware an agent names on its config request, or None.
+
+    A screen just paired has reported nothing yet, so its first config was
+    tuned for its board's profile; its first report then named the machine,
+    the flags changed, and the browser restarted a second time (#251). The
+    agent now says what it is with the request. Anything unreadable is as if
+    nothing was said: an older agent sends no header at all.
+    """
+    raw = request.headers.get(HARDWARE_HEADER)
+    if not raw or len(raw) > 2048:
+        return None
+    try:
+        said = json.loads(raw)
+        if not isinstance(said, dict):
+            return None
+        known = {k: v for k, v in said.items() if k in Hardware.model_fields}
+        return Hardware.model_validate(known).model_dump(exclude_none=True) or None
+    except ValueError:
+        return None
+
+
+def _tuning_for(panel: Panel, ctx: AppContext, *, said: dict | None = None) -> dict:
     """What this board should be told about how hard to work.
 
     The panel's own probed tier wins over the profile's, because a profile
     describes a screen and a tier describes the machine driving it — the desk is a
     `tablet`-shaped profile on a Pi 3 that needs `low`.
+
+    `said` is the hardware named on this very request (`_said_hardware`): it
+    is newer than the record, and what it leaves out (the browser's measured
+    facts, before the browser is up) is kept from the record.
     """
     hardware = software_of(ctx).get(panel.id).get("hardware")
+    if said:
+        hardware = {**(hardware or {}), **said}
     # A mini PC's flags turn on hardware video decoding (models/tiers.py).
     pc = is_pc((hardware or {}).get("arch"))
     tier = panel.performance_tier
@@ -562,6 +596,9 @@ class AgentReport(BaseModel):
     # to ignore touch. Empty is "let through"; absent is "no guard here".
     touch_blocked: list[TouchBlock] | None = Field(default=None, max_length=4)
     touch_blocked_device: str | None = Field(default=None, max_length=80)
+    # Every touchscreen the kernel lists, for the Device page (agent >= 0.7.19,
+    # #233): empty is "none found", absent is "not said".
+    touchscreens: list[TouchScreen] | None = Field(default=None, max_length=4)
     # Running, but can it be seen (agent onscreen.py, #189): False when the
     # browser is up and something says it cannot be on the glass (a desktop
     # session has the display, seatd is not running, a desktop is set to
@@ -924,6 +961,10 @@ async def agent_report(
                 "touch_downs_per_s": body.touch_downs_per_s,
                 "touch_blocked": body.touch_blocked,
                 "touch_blocked_device": body.touch_blocked_device,
+                "touchscreens": (
+                    [item.model_dump() for item in body.touchscreens]
+                    if body.touchscreens is not None else None
+                ),
             },
             shown={
                 "screen_shown": body.screen_shown,

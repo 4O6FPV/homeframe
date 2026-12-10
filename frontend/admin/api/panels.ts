@@ -169,6 +169,13 @@ export interface KioskRemoteAdmin {
 export type TouchFault = 'stream' | 'off_screen';
 /** Why touch is kept from the kiosk's window system before it starts (#189). */
 export type TouchBlock = 'stream' | 'off_screen' | 'crash_loop' | 'asked';
+/** One touchscreen as the screen's agent lists it (#233). */
+export interface TouchScreenInfo {
+  name: string;
+  link: 'usb' | 'i2c' | 'other';
+  watched: boolean;
+  blocked: TouchBlock | null;
+}
 
 export type KioskAppId = 'fully' | 'freekiosk' | 'kiosk_satellite' | 'panel_assistant' | 'touchkio' | 'wallpanel';
 export type AdoptedKioskApp = Exclude<KioskAppId, 'fully'>;
@@ -1025,6 +1032,12 @@ export interface PanelInfo {
     touch_blocked?: TouchBlock[] | null;
     /** The kernel's name for the device kept away. */
     touch_blocked_device?: string | null;
+    /**
+     * Every touchscreen the screen's computer lists (#233): how it is
+     * connected, whether the agent listens to it for touch-wake, and why the
+     * kiosk's guard keeps it away. Empty: none found; `null`: not said.
+     */
+    touchscreens?: TouchScreenInfo[] | null;
     /**
      * Whether the kiosk's picture reaches the display, as the Pi's agent finds
      * it (#189): `false` with `screen_why_not` ("desktop-session:user",

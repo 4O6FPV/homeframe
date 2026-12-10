@@ -30,6 +30,12 @@ from hadash_agent.logging import get_logger
 
 log = get_logger(__name__)
 
+#: What this machine is, on the config request (`fetch_config`, #251).
+HARDWARE_HEADER = "X-Agent-Hardware"
+#: Far above what the facts take (about 300 bytes) and far below any proxy's
+#: header limit: past it the header is left out, never cut.
+HARDWARE_HEADER_MAX = 2048
+
 
 class ServerClient:
     """HTTP to the one server, plus the fact discovery needs: the streak."""
@@ -72,7 +78,14 @@ class ServerClient:
 
     # --- HTTP -------------------------------------------------------------
 
-    def _request(self, method: str, path: str, body: dict | None = None) -> dict | None:
+    def _request(
+        self,
+        method: str,
+        path: str,
+        body: dict | None = None,
+        *,
+        headers: dict[str, str] | None = None,
+    ) -> dict | None:
         url = f"{self.base_url}{path}"
         data = json.dumps(body).encode() if body is not None else None
         request = urllib.request.Request(
@@ -82,6 +95,7 @@ class ServerClient:
             headers={
                 "Content-Type": "application/json",
                 "X-Panel-Token": self._token,
+                **(headers or {}),
             },
         )
         try:
@@ -129,8 +143,21 @@ class ServerClient:
             )
             return None
 
-    def fetch_config(self) -> dict | None:
-        return self._request("GET", "/api/agent/config")
+    def fetch_config(self, hardware: dict | None = None) -> dict | None:
+        """The screen's config. `hardware` is what the report's `hardware`
+        says, sent along so the first browser flags served are already the
+        ones for this machine (#251): a screen just paired otherwise got the
+        flags of its board's profile, restarted, named its hardware in its
+        first report, got different flags and restarted again. A header, so
+        the request is the same GET an older server answers (it ignores it)."""
+        headers = None
+        if hardware:
+            facts = {key: value for key, value in hardware.items() if value not in (None, "")}
+            # ASCII-only JSON (json's default): a header cannot carry more.
+            packed = json.dumps(facts, separators=(",", ":"))
+            if facts and len(packed) <= HARDWARE_HEADER_MAX:
+                headers = {HARDWARE_HEADER: packed}
+        return self._request("GET", "/api/agent/config", headers=headers)
 
     def report(self, **fields) -> dict | None:
         return self._request("POST", "/api/agent/report", fields)

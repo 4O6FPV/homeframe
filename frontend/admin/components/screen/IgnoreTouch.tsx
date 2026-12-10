@@ -70,8 +70,30 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
     });
   };
 
+  const screens = panel.platform === 'android' ? null : panel.health?.touchscreens;
+
   return (
     <div className="hda-stack" data-touch="">
+      {Array.isArray(screens) ? (
+        <div className="grid gap-2xs" data-touchscreens={screens.length}>
+          <p className="m-0"><strong>{t('admin.touch.list.title')}</strong></p>
+          {screens.length === 0 ? (
+            <p className="hda-dim m-0 max-w-(--measure)">{t('admin.touch.list.none')}</p>
+          ) : (
+            <ul className="m-0 grid gap-2xs pl-0 list-none">
+              {screens.map((one) => (
+                <li key={one.name} className="hda-dim max-w-(--measure)" data-touchscreen={one.link}
+                  data-blocked={one.blocked ?? undefined}>
+                  <span dir="auto">{isolate(one.name)}</span>
+                  {'. '}{t(`admin.touch.list.link.${one.link}`)}{'. '}
+                  {t(one.watched ? 'admin.touch.list.watched' : 'admin.touch.list.unwatched')}{' '}
+                  {one.blocked ? t(`admin.touch.list.blocked.${one.blocked}`) : t('admin.touch.list.ok')}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
       {panel.health?.backlight_unanswered ? (
         <div className="grid gap-2xs" data-backlight-unanswered="">
           <p className="m-0">

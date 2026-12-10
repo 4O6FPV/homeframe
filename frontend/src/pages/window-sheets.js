@@ -631,6 +631,19 @@ function hasPicture(node) {
   return Boolean(video && video.readyState >= 2 && !video.paused);
 }
 
+/** The width / height of the picture a camera node has painted, or null while there is none (#250). */
+function pictureShape(node) {
+  const still = node.querySelector('.hd-camera__still');
+  if (still?.complete && still.naturalWidth > 0 && still.naturalHeight > 0 && still.getAttribute('src')) {
+    return still.naturalWidth / still.naturalHeight;
+  }
+  const video = node.querySelector('video');
+  return video && video.videoWidth > 0 && video.videoHeight > 0 ? video.videoWidth / video.videoHeight : null;
+}
+
+/** The widest shape the sheet's box has: 16:9, as it always was. A wider stream keeps bars above and below. */
+const WIDEST_SHAPE = 16 / 9;
+
 /**
  * The poster drawn whole or not at all (UI-STANDARDS MOT-9). One ready as its
  * `src` was set (a still in the page's memory cache) is drawn in this frame,
@@ -746,6 +759,16 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
         const now = performance.now();
         const has = hasPicture(next);
         seen = has ? (seen || now) : 0;
+        // The box takes the stream's real shape once a frame says it (a 4:3 camera
+        // is not barred at its sides); until then 16:9, so nothing moves under it.
+        const shape = has ? pictureShape(next) : null;
+        if (shape) {
+          const ratio = Math.min(WIDEST_SHAPE, Math.max(0.5, shape));
+          if (Math.abs(ratio - (Number(holder.dataset.shape) || WIDEST_SHAPE)) > 0.01) {
+            holder.dataset.shape = String(ratio);
+            holder.style.setProperty('--hd-cam-ratio', ratio.toFixed(4));
+          }
+        }
         // Settled: the layer's picture has been there half a second. "Loaded" is not
         // "painted": removing the snapshot the moment the image reported complete
         // showed one black frame on the Pi before the picture drew (2026-10-28).

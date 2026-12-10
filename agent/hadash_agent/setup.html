@@ -12,6 +12,10 @@
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
     font: 400 clamp(16px, 2.2vw, 26px)/1.4 system-ui, "Segoe UI", Roboto, sans-serif; }
+  /* The tallest page (the address and its keys) is about 28 lines: on a wide,
+     short screen (1280x800, 1280x720, 1024x600) the width alone made the text
+     too large for the height, and the page ran off the bottom. */
+  @media (min-height: 521px) { html, body { font-size: clamp(16px, min(2.2vw, 3vh), 26px); } }
   main { min-height: 100%; display: grid; place-content: center; gap: 1.2em; padding: 4vh 5vw; text-align: center; }
   section { display: grid; gap: .8em; }
   h1 { margin: 0; font-weight: 600; font-size: 1.6em; overflow-wrap: anywhere; }
@@ -93,7 +97,6 @@
     <div class="keys" id="addrKeys"></div>
     <p class="err" id="err" role="alert"></p>
     <p id="still" hidden>Still looking. If this screen finds your Homeframe, it continues by itself.</p>
-    <button type="button" class="quiet" id="backToLooking" hidden>Back</button>
   </section>
 
   <section id="code" hidden>
@@ -116,7 +119,9 @@
     body: JSON.stringify(body) }).catch(() => null);
 
   // A keyboard on the screen: a wall has none.
-  function keyboard(target, sets, onEnter, enterLabel, onBack) {
+  // `back`: Back as a key of its own in the last row ({ id, shown, press }), so
+  // it costs no line of the page: below the keys it ran off a 1280x800 screen.
+  function keyboard(target, sets, onEnter, enterLabel, back) {
     let typed = '', set = 0;
     const box = $(target + 'Keys');
     const draw = (secret) => { $(target).textContent = secret ? '•'.repeat(typed.length) : typed; };
@@ -126,17 +131,20 @@
       if (sets.length > 1) add(['abc', 'ABC', '#+='][(set + 1) % sets.length] || 'abc', () => { set = (set + 1) % sets.length; build(); }, 'wide');
       add('Delete', () => { typed = typed.slice(0, -1); draw(); }, 'wide');
       add('Clear', () => { typed = ''; draw(); }, 'wide');
-      if (onBack) add('Back', onBack, 'wide');
+      if (back) { const b = add('Back', back.press, 'wide'); if (back.id) b.id = back.id; b.hidden = !back.shown; }
       if (onEnter) add(enterLabel, () => onEnter(typed), 'wide go');
     }
     function add(label, onPress, cls) {
       const b = document.createElement('button');
       b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
       b.addEventListener('click', onPress); box.appendChild(b);
+      return b;
     }
     build();
     return {
       value: () => typed, clear: () => { typed = ''; set = 0; build(); draw(); },
+      // Shown or not without building the keys again: a key replaced under a finger loses the tap.
+      back: (shown) => { if (back.shown !== shown) { back.shown = shown; $(back.id).hidden = !shown; } },
       // A real keyboard, when one is plugged in: the same characters, Backspace and Enter.
       press: (key) => {
         if (key === 'Backspace') typed = typed.slice(0, -1);
@@ -148,12 +156,13 @@
     };
   }
 
-  const addr = keyboard('addr', ['1234567890qwertyuiopasdfghjkl.zxcvbnm:-/'], (typed) => { if (typed) choose(typed); }, 'Connect');
+  const addr = keyboard('addr', ['1234567890qwertyuiopasdfghjkl.zxcvbnm:-/'], (typed) => { if (typed) choose(typed); }, 'Connect',
+    { id: 'backToLooking', shown: false, press: () => { typing = false; $('err').textContent = ''; addr.back(false); draw(last); } });
   const psk = keyboard('psk', [
     '1234567890qwertyuiopasdfghjklzxcvbnm',
     '1234567890QWERTYUIOPASDFGHJKLZXCVBNM',
     '!@#$%^&*()-_=+[]{};:\'",.<>/?\\|`~ ',
-  ], join, 'Connect', () => wifiStep(false));
+  ], join, 'Connect', { shown: true, press: () => wifiStep(false) });
   let network = null, asked = 0;
   // The list of networks, or the password for the one picked: never both.
   function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('pskErr').textContent = ''; }
@@ -199,7 +208,6 @@
   // "Type the address instead": the address box at once, while the search goes on behind it.
   let typing = false, searchingSince = null;
   $('typeIt').addEventListener('click', () => { typing = true; draw(last); });
-  $('backToLooking').addEventListener('click', () => { typing = false; $('err').textContent = ''; draw(last); });
   document.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
@@ -271,7 +279,7 @@
       $('chooseTitle').textContent = servers.length ? 'Which Homeframe is yours?' : "Type your Homeframe's address";
       $('none').hidden = servers.length > 0;
       $('still').hidden = !manual;
-      $('backToLooking').hidden = !manual;
+      addr.back(manual);
       if (!manual || s.error) $('err').textContent = s.error || '';
     }
     if (s.stage === 'code') {

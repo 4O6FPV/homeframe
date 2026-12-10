@@ -12,7 +12,8 @@ UMask=0077
 PrivateTmp=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=-/etc/NetworkManager/system-connections /var/lib/hadash-update -/run/hadash
+# /etc/modprobe.d: the Wi-Fi country, kept for the next start (`_wifi_country`).
+ReadWritePaths=-/etc/NetworkManager/system-connections /var/lib/hadash-update -/run/hadash -/etc/modprobe.d
 ProtectHome=yes
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

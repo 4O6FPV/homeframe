@@ -135,6 +135,17 @@ TouchFault = Literal["stream", "off_screen"]
 #: (`off_screen`) as the kiosk started, the kiosk kept dying (`crash_loop`),
 #: or the screen is set to ignore touch (`asked`).
 TouchBlock = Literal["stream", "off_screen", "crash_loop", "asked"]
+
+
+class TouchScreen(BaseModel):
+    """One touchscreen as the screen's agent lists it (#233)."""
+
+    name: str = Field(max_length=80)
+    link: Literal["usb", "i2c", "other"] = "other"
+    watched: bool = False
+    blocked: TouchBlock | None = None
+
+
 #: Who decides about a wall screen's backlight (#189, agent backlight.py
 #: `MODES`): Homeframe, until the backlight does not answer (`auto`); nobody,
 #: it is never written to and the screen rests on a black page (`leave`);
@@ -213,6 +224,10 @@ class PanelHealth(BaseModel):
     # desktop). With it: the device kept away. This report's word.
     touch_blocked: list[TouchBlock] | None = None
     touch_blocked_device: str | None = None
+    # Every touchscreen the kernel lists (agent >= 0.7.19, #233): name, how
+    # it is connected, whether the agent listens to it, and why the kiosk's
+    # guard keeps it away. Empty: none found. `None`: not said (older agent).
+    touchscreens: list[TouchScreen] | None = None
     # Running, but can it be seen (agent onscreen.py, #189/#217): False when
     # the browser is up and something says its picture is not reaching the
     # display, with the agent's short reason ("desktop-session:user",

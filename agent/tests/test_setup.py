@@ -695,8 +695,11 @@ def test_the_setup_page_fits_a_small_touch_panel() -> None:
     assert 'id="wifiPick"' in wifi and 'id="wifiForm" hidden' in wifi and 'id="pskKeys"' in wifi
     # One step at a time, and Back and Connect are keys beside the letters.
     assert "function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form;" in page
-    assert "], join, 'Connect', () => wifiStep(false));" in page
-    assert "if (onBack) add('Back', onBack, 'wide');" in page
+    assert "], join, 'Connect', { shown: true, press: () => wifiStep(false) });" in page
+    assert "if (back) { const b = add('Back', back.press, 'wide');" in page
+    # The address box's Back is a key too (#254: below the keys it ran off a 1280x800 screen).
+    assert "{ id: 'backToLooking', shown: false, press:" in page and '<button type="button" class="quiet" id="backToLooking"' not in page
+    assert "@media (min-height: 521px) { html, body { font-size: clamp(16px, min(2.2vw, 3vh), 26px); } }" in page
     # Small letters, capitals and every symbol a Wi-Fi password can hold.
     keys = page.split("const psk = keyboard('psk', [", 1)[1].split("], join", 1)[0]
     typed = set(keys.replace("\\'", "'").replace("\\\\", "\\"))

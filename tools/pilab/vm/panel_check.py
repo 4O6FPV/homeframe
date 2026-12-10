@@ -148,10 +148,13 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
     end = time.time() + 300
     while time.time() < end and not code:
         try:
-            # The server's code page carries the code in its address; the
-            # agent's own page (no server yet) in #codeText, with a setup key.
-            code = conn.evaluate("(location.hash || '').slice(1) || document.getElementById('codeText')?.textContent"
-                                 " || document.getElementById('code')?.textContent || ''") or ""
+            # The agent's own page (#252) draws the code in #codeText, with a
+            # setup key; what follows the # in its address is the page's own
+            # token, not a code. The server's code page (an older agent)
+            # carries the code in its address.
+            code = conn.evaluate("document.getElementById('codeText')?.textContent"
+                                 " || (location.pathname.replace(/\\/$/, '') === '/agent/code'"
+                                 " ? (location.hash || '').slice(1) : '') || ''") or ""
             key = conn.evaluate("document.getElementById('setupText')?.textContent || ''") or ""
         except Exception:  # noqa: BLE001
             conn = g.page() or conn
@@ -167,6 +170,7 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
     body = {"code": code.strip(), "id": args.screen, "name": "Lab Pi", "room_id": args.room, "dashboard_id": args.board}
     if key.strip():
         body["setup_key"] = re.sub(r"\s", "", key)
+    restarts_before = g.run("systemctl show -p NRestarts --value hadash-kiosk").strip()
     t0 = time.time()
     try:
         admin.call("POST", "/api/pair/claim", body)
@@ -195,7 +199,7 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
                 "ps -o comm= -C labwc,cage | sort -u | tr '\\n' ' '; grep -c . /etc/hadash-kiosk.env")
     print("      kiosk after pairing (restarts, state, compositor):", out.replace("\n", " | "), flush=True)
     if board:
-        _second_restart(g)
+        _second_restart(g, restarts_before)
     if board and "pilab touchscreen" in g.run("cat /proc/bus/input/devices"):
         # With the lab's devices installed (`devices`): the paired agent's view of them.
         end = time.time() + 90
@@ -204,8 +208,8 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
         _agent_devices(g)
 
 
-def _second_restart(g: Guest) -> None:
-    """A just-adopted Pi owes no reboot (#248).
+def _second_restart(g: Guest, restarts_before: str = "") -> None:
+    """A just-adopted Pi restarts its browser once (#251) and owes no reboot (#248).
 
     In its first minute the agent changes the kiosk's env file up to three
     times: the flags its config serves, the sound server's line, and the
@@ -218,10 +222,25 @@ def _second_restart(g: Guest) -> None:
     still waiting, and the browser that is up was started with everything in
     the env file.
 
+    Since #251 the agent names its hardware with its config request, so the
+    first flags are the machine's and the report's reply changes nothing:
+    the kiosk unit is started again exactly once between adoption and the
+    end of the agent's first minute, and nothing waits for the screen to
+    rest. (systemd counts every start it makes after the browser is stopped:
+    NRestarts, read before the claim and after the minute.)
+
     Should something be owed all the same, the lab restarts the agent and the
     kiosk itself, so that the reboot does not cut a later stage in two."""
     journal = "journalctl -b -u hadash-agent --no-pager | grep -cE '%s'"
     time.sleep(60)
+    restarts = g.run("systemctl show -p NRestarts --value hadash-kiosk").strip()
+    if restarts_before.isdigit() and restarts.isdigit():
+        made = int(restarts) - int(restarts_before)
+        say(made == 1, "the kiosk was restarted exactly once after pairing", f"{made} (NRestarts {restarts_before} to {restarts})")
+        asked = g.run(journal % "kiosk_flags_restart_deferred|kiosk_flags_restart ").strip()
+        say(asked == "0", "and no restart was put off until the screen rests", f"{asked} lines")
+    else:
+        say(False, "the kiosk's restart count could be read", f"{restarts_before!r} to {restarts!r}")
     held = g.run(journal % "kiosk_reboot_deferred").strip()
     waiting = g.run(journal % "kiosk_flags_restart_deferred").strip()
     done = g.run(journal % "kiosk_flags_restart .*screen resting").strip()

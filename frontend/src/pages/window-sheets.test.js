@@ -1010,3 +1010,51 @@ describe('a room light Home Assistant cannot reach', () => {
     root._destroy();
   });
 });
+
+describe("a camera sheet's box follows the stream's shape (#250)", () => {
+  const frame = (w, h) => {
+    const layer = document.createElement('div');
+    const video = document.createElement('video');
+    Object.defineProperties(video, {
+      videoWidth: { value: w }, videoHeight: { value: h }, readyState: { value: 4 }, paused: { value: false },
+    });
+    layer.appendChild(video);
+    return layer;
+  };
+  const open = (w, h) => {
+    vi.useFakeTimers();
+    const raf = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+    const built = cameraSheet({}, 'den', [], () => frame(w, h), null);
+    built.start();
+    vi.advanceTimersByTime(100);
+    globalThis.requestAnimationFrame = raf;
+    const holder = built.sections[0];
+    built.destroy();
+    vi.useRealTimers();
+    return holder;
+  };
+
+  it('stays 16:9 until a frame says otherwise, and takes a 4:3 camera\'s shape from it', () => {
+    vi.useFakeTimers();
+    const holder = (() => {
+      const raf = globalThis.requestAnimationFrame;
+      globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+      const built = cameraSheet({}, 'den', [], () => frame(640, 480), null, { liveAfterFrame: true });
+      built.start();
+      const box = built.sections[0];
+      expect(box.style.getPropertyValue('--hd-cam-ratio')).toBe('');
+      vi.advanceTimersByTime(100);
+      globalThis.requestAnimationFrame = raf;
+      built.destroy();
+      return box;
+    })();
+    vi.useRealTimers();
+    expect(holder.style.getPropertyValue('--hd-cam-ratio')).toBe('1.3333');
+  });
+
+  it('keeps 16:9 for a 16:9 stream and for one wider than that', () => {
+    expect(open(1920, 1080).style.getPropertyValue('--hd-cam-ratio')).toBe('');
+    expect(open(2560, 1080).style.getPropertyValue('--hd-cam-ratio')).toBe('');
+  });
+});

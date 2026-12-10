@@ -124,6 +124,33 @@ describe('the first-run page while it looks for the server', () => {
     expect(visible()).toEqual(['searching']);
   });
 
+  it('keeps Back among the keys, where it costs no line of the page (#254)', () => {
+    // Below the keys it ran off the bottom of a 1280x800 screen.
+    const back = () => $('backToLooking');
+    expect(back().parentElement.id).toBe('addrKeys');
+    expect(back().textContent).toBe('Back');
+    expect(back().hidden).toBe(true);
+    $('typeIt').click();
+    expect(back().hidden).toBe(false);
+    // The last row: Delete, Clear, Back, Connect.
+    expect([...$('addrKeys').querySelectorAll('button.wide')].map((b) => b.textContent)).toEqual(['Delete', 'Clear', 'Back', 'Connect']);
+    // The same key, not a new one, while the person types: a key replaced under a finger loses the tap.
+    const key = back();
+    press('h');
+    expect(back()).toBe(key);
+    expect(document.querySelectorAll('#backToLooking').length).toBe(1);
+    key.click();
+    expect(back().hidden).toBe(true);
+  });
+
+  it('bounds the text by the height of the screen as well as its width (#254)', () => {
+    // 1280x800, 1280x720, 1024x600: wide enough for the largest text, not tall enough for the page at that size.
+    const css = parsed.querySelector('style').textContent;
+    expect(css).toMatch(/@media \(min-height: 521px\) \{ html, body \{ font-size: clamp\(16px, min\(2\.2vw, 3vh\), 26px\); \} \}/);
+    // The small panel's own rules start where that one stops.
+    expect(css).toContain('@media (max-height: 520px)');
+  });
+
   it('says when a typed address did not answer, and keeps the box', async () => {
     $('typeIt').click();
     state = { ...state, stage: 'choose', error: 'Homeframe did not answer at http://192.0.2.9.' };

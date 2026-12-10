@@ -195,3 +195,91 @@ def test_a_pi_never_gets_a_pcs_flags(admin_client: AdminClient) -> None:
 
     assert tuning["tier"] == "high"
     assert features(tuning) == ["VaapiVideoDecoder"]
+
+
+# --- the hardware named on the config request itself (#251) ------------------
+
+PI_5 = {"model": "Raspberry Pi 5 Model B Rev 1.0", "arch": "aarch64", "memory_mb": 8062}
+PI_3 = {"model": "Raspberry Pi 3 Model B Plus Rev 1.3", "arch": "aarch64", "memory_mb": 906}
+
+
+def config_saying(client: AdminClient, token: str, said: object) -> dict:
+    import json
+
+    raw = said if isinstance(said, str) else json.dumps(said)
+    response = client.raw.get(
+        "/api/agent/config", headers={"X-Panel-Token": token, "X-Agent-Hardware": raw}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["tuning"]
+
+
+@pytest.mark.parametrize("pi", [PI_3, PI_5])
+def test_a_screen_that_names_its_hardware_gets_its_flags_at_once(
+    admin_client: AdminClient, pi: dict
+) -> None:
+    """A screen just paired has reported nothing: its first config was tuned
+    for the board's profile, its first report named the machine, and the
+    browser restarted a second time for the new flags. Said with the request,
+    the first flags are the ones the report is answered with."""
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+
+    first = config_saying(admin_client, token, pi)
+
+    assert first == report(admin_client, token, pi)
+    assert first == config_for(admin_client, token)["tuning"]
+
+
+def test_the_two_pis_are_told_apart_by_what_they_say(admin_client: AdminClient) -> None:
+    """Else the test above would pass with the header ignored."""
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+
+    assert (
+        config_saying(admin_client, token, PI_3)["browser_flags"]
+        != config_saying(admin_client, token, PI_5)["browser_flags"]
+    )
+
+
+def test_an_agent_that_says_nothing_is_served_as_before(admin_client: AdminClient) -> None:
+    """An older agent sends no header: the profile's tier until its report."""
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+    before = config_for(admin_client, token)["tuning"]
+
+    assert report(admin_client, token, PI_3) != before
+    assert config_for(admin_client, token)["tuning"]["tier"] == "low"
+
+
+def test_a_tier_set_by_hand_is_not_moved_by_what_is_said(admin_client: AdminClient) -> None:
+    token = provision(admin_client, "wall", "pi-15in-1080p", performance_tier="high")
+
+    assert config_saying(admin_client, token, PI_3)["tier"] == "high"
+
+
+def test_what_is_said_fills_in_and_does_not_erase_the_record(admin_client: AdminClient) -> None:
+    """A PC's measured facts come from its running browser, so a config asked
+    before the browser is up names none: the record's are kept."""
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+    assert report(admin_client, token, {**PC, **MEASURED})["tier"] == "max"
+
+    assert config_saying(admin_client, token, {**PC, "cpu_cores": 8})["tier"] == "max"
+
+
+@pytest.mark.adversarial
+@pytest.mark.parametrize(
+    "said",
+    [
+        "not json",
+        "[1, 2]",
+        '"a string"',
+        '{"model": 5}',
+        '{"memory_mb": -1}',
+        '{"model": "' + "x" * 4000 + '"}',
+        '{"unknown": {"deep": true}}',
+    ],
+)
+def test_a_header_that_cannot_be_read_is_as_if_nothing_was_said(
+    admin_client: AdminClient, said: str
+) -> None:
+    token = provision(admin_client, "wall", "pi-15in-1080p")
+
+    assert config_saying(admin_client, token, said) == config_for(admin_client, token)["tuning"]

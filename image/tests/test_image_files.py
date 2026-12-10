@@ -251,8 +251,10 @@ def test_checks_cover_the_first_start_on_a_touch_panel() -> None:
         "timers.target.wants/hadash-wifi-keeper.timer",
         "wifi.powersave = 2",
         "/usr/bin/nmcli",
-        "HADASH_PANEL_URL=data:text/html,",
+        "/usr/sbin/iw",
+        "-/etc/modprobe.d",
         "HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html",
+        '[ -s "$R/usr/lib/hadash-kiosk/starting.html" ]',
         "HADASH_PANEL_URL=about:blank",
     ]:
         assert needle in text, needle
@@ -260,40 +262,38 @@ def test_checks_cover_the_first_start_on_a_touch_panel() -> None:
     helper = (ROOT / "agent" / "systemd" / "hadash-helper").read_text()
     assert re.search(r'radio.*==.*"on"', helper)
     assert "wifi.powersave = 2" in (ROOT / "agent" / "systemd" / "90-hadash-wifi-powersave.conf").read_text()
+    assert "-/etc/modprobe.d" in (ROOT / "agent" / "systemd" / "hadash-wifi.service").read_text()
+    assert '_cmd("IW", "iw")' in helper
     # Nothing in our stage turns the automatic display overlay off.
     for script in STAGE.rglob("*.sh"):
         assert "display_auto_detect=0" not in script.read_text(), script
 
 
-def test_the_browser_starts_on_a_dark_page_not_a_white_one(tmp_path: Path) -> None:
+def test_the_browser_starts_on_a_dark_page_not_a_white_one() -> None:
     """Between the splash and the first screen the browser shows its start
-    page: "Starting Homeframe" on the setup screens' dark ground, in one
-    environment-file line systemd and the shell both take as it is."""
-    url = (STAGE / "02-splash" / "files" / "starting-url").read_text()
-    assert url.endswith("\n") and url.count("\n") == 1
-    url = url.strip()
-    assert url.startswith("data:text/html,") and url.endswith("Starting%20Homeframe")
-    assert "background:%230b0e13" in url  # setup.html's --bg
-    assert not re.search(r"[\s\"'$`\\#&|]", url), "one word, nothing an env file or sed would read"
-    setup_page = (ROOT / "agent" / "hadash_agent" / "setup.html").read_text()
-    assert "--bg: #0b0e13" in setup_page
-    # The stage's own lines, run on a copy of what install.sh --pair writes.
-    run = (STAGE / "02-splash" / "01-run.sh").read_text()
-    block = run.split('ENV="${ROOTFS_DIR}/etc/hadash-kiosk.env"', 1)[1].split("\nfi\n", 1)[0]
-    env = tmp_path / "etc" / "hadash-kiosk.env"
-    env.parent.mkdir()
-    env.write_text('HADASH_PANEL_URL=about:blank\nHADASH_KIOSK_FLAGS="--a --b"\n')
-    env.chmod(0o600)
-    script = 'ENV="${ROOTFS_DIR}/etc/hadash-kiosk.env"' + block + "\nfi\n"
-    subprocess.run(["bash", "-euc", script], check=True, cwd=STAGE / "02-splash",
-                   env={**os.environ, "ROOTFS_DIR": str(tmp_path)})
-    assert env.read_text() == f'HADASH_PANEL_URL={url}\nHADASH_KIOSK_FLAGS="--a --b"\n'
-    assert env.stat().st_mode & 0o777 == 0o600
-    # A kiosk that was given a real address is left alone.
-    env.write_text("HADASH_PANEL_URL=http://192.0.2.7:8080/k\nHADASH_KIOSK_FLAGS=\n")
-    subprocess.run(["bash", "-euc", script], check=True, cwd=STAGE / "02-splash",
-                   env={**os.environ, "ROOTFS_DIR": str(tmp_path)})
-    assert env.read_text().startswith("HADASH_PANEL_URL=http://192.0.2.7:8080/k\n")
+    page: "Starting" on the setup screens' dark ground. One mechanism: the
+    installer's page (agent/kiosk/starting.html), named by install.sh --pair;
+    the stage writes no address of its own, and the checks take nothing else."""
+    install = (ROOT / "agent" / "install.sh").read_text()
+    assert 'PANEL_URL="file:///usr/lib/hadash-kiosk/starting.html"' in install
+    assert "install.sh --image --pair" in (STAGE / "00-agent" / "00-run.sh").read_text()
+    page = (ROOT / "agent" / "kiosk" / "starting.html").read_text()
+    assert "background:#0b0e13" in page and "Starting" in page
+    assert "--bg: #0b0e13" in (ROOT / "agent" / "hadash_agent" / "setup.html").read_text()
+    # No second starting page in the stage.
+    assert not (STAGE / "02-splash" / "files" / "starting-url").exists()
+    for script in STAGE.rglob("*.sh"):
+        text = script.read_text()
+        assert "data:text/html" not in text, script
+        assert "HADASH_PANEL_URL=" not in text or script == CHECKS, script
+    checks = CHECKS.read_text()
+    assert "HADASH_PANEL_URL=data:" not in checks
+    # The check is on the exact line and fails the build otherwise, and a
+    # white start stays refused.
+    wanted = "grep -qx 'HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html' \"$R/etc/hadash-kiosk.env\" || bad"
+    assert wanted in checks
+    assert "grep -qx 'HADASH_PANEL_URL=about:blank' \"$R/etc/hadash-kiosk.env\" && bad" in checks
+    assert "background:#0b0e13" in checks
 
 
 def test_cloud_init_reads_the_boot_partition_only() -> None:

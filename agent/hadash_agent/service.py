@@ -59,7 +59,12 @@ from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
 from hadash_agent.support import Support
-from hadash_agent.touch import TouchWatcher, device_name, find_touch_devices
+from hadash_agent.touch import (
+    TouchWatcher,
+    device_name,
+    find_touch_devices,
+    list_touchscreens,
+)
 from hadash_agent.touchguard import TouchGuard
 from hadash_agent.touchhealth import TouchHealth
 from hadash_agent.voice import VoiceService, install_result, request_sound
@@ -497,12 +502,19 @@ class ScreenAgent:
 
     def sync(self) -> bool:
         """Fetch config and cache the policy. False if the server is unreachable."""
-        config = self.server.fetch_config()
+        # With what this machine is, so the flags served are already the
+        # ones for it and the first restart is the only one (#251).
+        config = self.server.fetch_config(hardware=self._hardware_facts())
         if not config:
             return False
         self._apply_server_config(config)
         self._synced_once = True
         return True
+
+    def _hardware_facts(self) -> dict:
+        """What this machine is: one answer for the config request and the
+        report, so both are served the same browser flags."""
+        return {**self._hardware, **self._accel.fields()}
 
     def _page_on_zone(self, zone: str) -> bool | None:
         """Whether the page that is up keeps `zone`'s time (housezone.py)."""
@@ -794,7 +806,7 @@ class ScreenAgent:
             # the server warns when a total grows, so a wall that keeps
             # healing itself is seen before the day it does not.
             **self._restart_fields(),
-            hardware={**self._hardware, **self._accel.fields()},
+            hardware=self._hardware_facts(),
             # Which way up the picture is, and whether it can be turned and
             # touch with it (display.py), for the admin's Rotation row.
             **self._display_fields(),
@@ -806,6 +818,7 @@ class ScreenAgent:
             # #222): touches nobody made, or positions off the screen.
             **self._touch_fields(),
             **self._touch_guard_fields(),
+            **self._touchscreens_fields(),
             **self.software.report_fields(),
             # Its microphone, speaker and camera, and its voice satellite:
             # said when they change, not on every report (av.py, voice.py).
@@ -902,6 +915,27 @@ class ScreenAgent:
             return fields
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("touch_report_failed", error=str(exc))
+            return {}
+
+    def _touchscreens_fields(self) -> dict:
+        """`touchscreens`: each touchscreen the kernel lists, how it is
+        connected, whether this agent listens to it, and whether the kiosk's
+        guard keeps it away (the admin's Device page, #233). Empty is "none
+        found"; absent is "could not look"."""
+        try:
+            watched = {
+                node for watcher in self._watchers
+                if watcher.connected and (node := watcher.node)
+            }
+            state = self.touch_guard.read() or {}
+            why = {}
+            for device in state.get("blocked") or []:
+                if isinstance(device, dict) and isinstance(device.get("name"), str) \
+                        and device.get("why") in ("stream", "off_screen", "crash_loop", "asked"):
+                    why[device["name"]] = device["why"]
+            return {"touchscreens": list_touchscreens(watched, why)}
+        except Exception as exc:  # noqa: BLE001 - never lose a report over it
+            log.warning("touchscreens_report_failed", error=str(exc))
             return {}
 
     def _touch_guard_fields(self) -> dict:

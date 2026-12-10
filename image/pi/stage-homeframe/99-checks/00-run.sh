@@ -67,15 +67,14 @@ else
 	grep -q '^wifi.powersave = 2' "$R/etc/NetworkManager/conf.d/90-hadash-wifi-powersave.conf" 2>/dev/null || bad "Wi-Fi power saving is not off"
 	grep -q 'radio.*==.*"on"' "$R/usr/lib/hadash-agent/hadash-helper" 2>/dev/null || bad "the root helper cannot turn the Wi-Fi radio on"
 	[ -x "$R/usr/bin/nmcli" ] || bad "nmcli missing (the screen's own Wi-Fi setup needs it)"
-	# The browser starts on the dark "Starting Homeframe" page, and the file is
-	# still the agent user's (it keeps the flags line).
-	# Either the installer's own page (install.sh --pair, kiosk/starting.html)
-	# or the one-line page the splash stage writes over about:blank.
-	if grep -qx 'HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html' "$R/etc/hadash-kiosk.env"; then
-		[ -s "$R/usr/lib/hadash-kiosk/starting.html" ] || bad "the kiosk's starting page is missing"
-	else
-		grep -q '^HADASH_PANEL_URL=data:text/html,' "$R/etc/hadash-kiosk.env" || bad "the kiosk does not start on the starting page"
-	fi
+	[ -x "$R/usr/sbin/iw" ] || bad "iw missing (the screen's own Wi-Fi setup sets the Wi-Fi country with it)"
+	grep -q -- '-/etc/modprobe.d' "$R/etc/systemd/system/hadash-wifi.service" || bad "hadash-wifi.service cannot keep the Wi-Fi country"
+	# The browser starts on the installer's dark "Starting" page (install.sh
+	# --pair, kiosk/starting.html), and the file is still the agent user's
+	# (it keeps the flags line).
+	grep -qx 'HADASH_PANEL_URL=file:///usr/lib/hadash-kiosk/starting.html' "$R/etc/hadash-kiosk.env" || bad "the kiosk does not start on the starting page"
+	[ -s "$R/usr/lib/hadash-kiosk/starting.html" ] || bad "the kiosk's starting page is missing"
+	grep -q 'background:#0b0e13' "$R/usr/lib/hadash-kiosk/starting.html" || bad "the kiosk's starting page is not the dark one"
 	grep -qx 'HADASH_PANEL_URL=about:blank' "$R/etc/hadash-kiosk.env" && bad "the kiosk starts on a white page (about:blank)"
 	[ "$(stat -c %u "$R/etc/hadash-kiosk.env")" != 0 ] || bad "the kiosk's environment file is root's (the agent could not keep its flags)"
 	[ "$(wc -l < "$R/etc/hadash-kiosk.env")" -ge 2 ] || bad "the kiosk's environment file lost its flags line"

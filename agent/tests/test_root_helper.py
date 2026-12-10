@@ -149,6 +149,8 @@ class House:
             "HADASH_HELPER_LIB": str(self.lib),
             "HADASH_HELPER_UNITS": str(self.units),
             "HADASH_HELPER_KIOSK_DIR": str(self.root / "no-kiosk"),
+            # Never this machine's own kiosk either.
+            "HADASH_HELPER_KIOSK_ENV": str(self.root / "etc" / "hadash-kiosk.env"),
             "HADASH_HELPER_WAIT_S": "2",
             "HADASH_HELPER_RESTART": str(self.restart),
             "HADASH_HELPER_FETCH": str(self.fetch),
@@ -996,6 +998,155 @@ def test_a_screen_not_adopted_yet_may_change_its_wifi_while_online(house: House)
     assert _wifi_result(house)["ok"] is True
 
 
+# --- the Wi-Fi country, from what the networks announce (#254) ------------------
+
+SCAN = """BSS 02:00:00:00:00:01(on wlan0)
+\tfreq: 2412
+\tSSID: Home
+\tCountry: US\tEnvironment: Indoor/Outdoor
+\t\tChannels [1 - 11] @ 30 dBm
+BSS 02:00:00:00:00:02(on wlan0)
+\tSSID: Neighbor One
+\tCountry: DE\tEnvironment: Indoor/Outdoor
+BSS 02:00:00:00:00:03(on wlan0)
+\tSSID: Neighbor Two
+\tCountry: DE\tEnvironment: Indoor only
+BSS 02:00:00:00:00:04(on wlan0)
+\tSSID: Says Nothing
+BSS 02:00:00:00:00:05(on wlan0)
+\tSSID: Odd
+\tCountry: X2\tEnvironment: bogus
+"""
+
+
+def _iw_house(house: House, *, reg: str = "00", scan: str = SCAN, sets: bool = True) -> dict[str, str]:
+    """An `iw` that answers `reg get`, `dev`, `dev wlan0 scan dump` and logs `reg set`."""
+    (house.root / "scan.txt").write_text(scan)
+    (house.root / "etc" / "modprobe.d").mkdir(parents=True, exist_ok=True)
+    (house.root / "iso3166.tab").write_text("# codes\nDE\tGermany\nUS\tUnited States\nGB\tBritain (UK)\n")
+    iw = House._script(
+        house.root / "bin" / "iw",
+        f'echo "iw $*" >> {house.root}/iw.log\n'
+        'case "$*" in\n'
+        f'  "reg get") printf "global\\ncountry {reg}: DFS-UNSET\\n\\t(2402 - 2472 @ 40)\\n" ;;\n'
+        '  "dev") printf "phy#0\\n\\tInterface wlan0\\n\\t\\ttype managed\\n" ;;\n'
+        f'  "dev wlan0 scan dump") cat {house.root}/scan.txt ;;\n'
+        f'  "reg set "*) {"exit 0" if sets else "exit 1"} ;;\n'
+        '  *) exit 2 ;;\n'
+        'esac',
+    )
+    return {"HADASH_HELPER_IW": str(iw), "HADASH_HELPER_MODPROBE_DIR": str(house.root / "etc" / "modprobe.d"),
+            "HADASH_HELPER_ISO3166": str(house.root / "iso3166.tab")}
+
+
+def _join(house: House, ssid: str = "Home", **iw) -> subprocess.CompletedProcess:
+    env = {**_wifi_house(house), **_iw_house(house, **iw)}
+    _wifi_request(house, ssid=ssid, psk="password1")
+    done = house.helper("wifi", **env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert _wifi_result(house)["ok"] is True, "the country is never in the way of joining"
+    return done
+
+
+def _iw_log(house: House) -> list[str]:
+    log = house.root / "iw.log"
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def _country_file(house: House) -> Path:
+    return house.root / "etc" / "modprobe.d" / "hadash-wifi-country.conf"
+
+
+def test_a_screen_with_no_wifi_country_takes_the_picked_networks(house: House) -> None:
+    """A card written without Imager's settings has no Wi-Fi country, and
+    nobody is asked for one: the network picked on the screen announces it.
+    Its own word wins over the neighbors', it is set before the join, and it
+    is kept for the next start."""
+    done = _join(house)
+    assert "iw reg set US" in _iw_log(house)
+    kept = _country_file(house).read_text()
+    assert kept.splitlines()[-1] == "options cfg80211 ieee80211_regdom=US"
+    assert _country_file(house).stat().st_mode & 0o777 == 0o644
+    assert "country set to US" in done.stdout
+    # Before the connection is brought up.
+    assert (house.root / "iw.log").stat().st_mtime_ns <= (house.root / "nmcli.log").stat().st_mtime_ns
+
+
+def test_a_network_that_announces_none_takes_what_most_networks_here_say(house: House) -> None:
+    _join(house, ssid="Says Nothing")
+    assert "iw reg set DE" in _iw_log(house)
+    assert "ieee80211_regdom=DE" in _country_file(house).read_text()
+
+
+@pytest.mark.parametrize("reg", ["US", "GB"])
+def test_a_country_that_is_set_is_never_changed(house: House, reg: str) -> None:
+    """Imager's settings or raspi-config set it: not this helper's to change."""
+    _join(house, reg=reg)
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not any("scan" in line for line in _iw_log(house))
+    assert not _country_file(house).exists()
+
+
+@pytest.mark.parametrize("scan", [
+    "",
+    "BSS 02:00:00:00:00:04(on wlan0)\n\tSSID: Home\n",
+    # A tie between the neighbors, and the picked network says nothing.
+    "BSS 1(on wlan0)\n\tSSID: A\n\tCountry: US\tEnvironment: x\nBSS 2(on wlan0)\n\tSSID: B\n\tCountry: DE\tEnvironment: x\n",
+    # Not a country: never an argument to anything.
+    "BSS 1(on wlan0)\n\tSSID: Home\n\tCountry: X2\tEnvironment: x\n",
+    "BSS 1(on wlan0)\n\tSSID: Home\n\tCountry: $(reboot)\tEnvironment: x\n",
+    "BSS 1(on wlan0)\n\tSSID: Home\n\tCountry: us\tEnvironment: x\n",
+    "BSS 1(on wlan0)\n\tSSID: Home\n\tCountry: ZZ\tEnvironment: x\n",
+    # The picked network's own access points disagree, and so do the rest.
+    "BSS 1(on wlan0)\n\tSSID: Home\n\tCountry: US\tEnvironment: x\nBSS 2(on wlan0)\n\tSSID: Home\n\tCountry: DE\tEnvironment: x\n",
+])
+def test_with_no_clear_country_nothing_is_set_and_the_join_goes_on(house: House, scan: str) -> None:
+    done = _join(house, scan=scan)
+    assert not any(line.startswith("iw reg set") for line in _iw_log(house))
+    assert not _country_file(house).exists()
+    assert "no country set" in done.stdout
+
+
+def test_a_country_that_could_not_be_set_is_not_kept(house: House) -> None:
+    done = _join(house, sets=False)
+    assert not _country_file(house).exists()
+    assert "could not be set" in done.stdout
+
+
+def test_a_country_kept_by_an_earlier_run_is_not_asked_for_again(house: House) -> None:
+    _join(house)
+    (house.root / "iw.log").unlink()
+    (house.state / "wifi-result.json").unlink()
+    _wifi_request(house, ssid="Neighbor One", psk="password1")
+    env = {"HADASH_HELPER_NM_DIR": str(house.root / "etc" / "NetworkManager" / "system-connections"),
+           "HADASH_HELPER_ROUTES": str(house.root / "route"),
+           "HADASH_HELPER_NMCLI": str(house.root / "bin" / "nmcli"),
+           "HADASH_HELPER_IW": str(house.root / "bin" / "iw"),
+           "HADASH_HELPER_MODPROBE_DIR": str(house.root / "etc" / "modprobe.d"),
+           "HADASH_HELPER_ISO3166": str(house.root / "iso3166.tab")}
+    assert house.helper("wifi", **env).returncode == 0
+    assert _iw_log(house) == ["iw reg get"]
+    assert "ieee80211_regdom=US" in _country_file(house).read_text()
+
+
+def test_a_network_name_is_matched_as_iw_prints_it(house: House) -> None:
+    """Spaces at the ends and bytes outside ASCII are escaped in iw's list."""
+    scan = ("BSS 1(on wlan0)\n\tSSID: Caf\\xc3\\xa9 5G\\x20\n\tCountry: GB\tEnvironment: x\n"
+            "BSS 2(on wlan0)\n\tSSID: A\n\tCountry: DE\tEnvironment: x\n"
+            "BSS 3(on wlan0)\n\tSSID: B\n\tCountry: DE\tEnvironment: x\n")
+    _join(house, ssid="Café 5G ", scan=scan)
+    assert "iw reg set GB" in _iw_log(house)
+
+
+def test_without_iw_the_join_is_as_before(house: House) -> None:
+    env = {**_wifi_house(house), "HADASH_HELPER_IW": str(house.root / "bin" / "no-such-iw"),
+           "HADASH_HELPER_MODPROBE_DIR": str(house.root / "etc" / "modprobe.d")}
+    _wifi_request(house, ssid="Home", psk="password1")
+    assert house.helper("wifi", **env).returncode == 0
+    assert _wifi_result(house)["ok"] is True
+    assert not _country_file(house).exists()
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -1455,6 +1606,100 @@ def test_the_new_helper_puts_right_what_earlier_versions_left_wrong(house: House
     assert line.endswith(f"sound {house.lib}/sound.sh hadash {house.root}/opt/hadash-voice")
     dropin = house.root / "etc" / "systemd" / "user" / "pipewire.socket.d" / "10-homeframe-support.conf"
     assert "ConditionUser=!homeframe-support" in dropin.read_text()
+
+
+# --- a browser that started on about:blank starts on the dark page (#254) -------------
+
+STARTING = (AGENT_DIR / "kiosk" / "starting.html").read_bytes()
+BLANK_ENV = 'HADASH_PANEL_URL=about:blank\nHADASH_KIOSK_FLAGS="--kiosk --a"\nPULSE_SERVER=unix:/run/x\n'
+
+
+def _update_with_the_page(house: House, env_text: str | None, *, kiosk: bool = True) -> Path:
+    """An update to this version on a screen whose kiosk env is `env_text`."""
+    kiosk_dir = house.root / "usr" / "lib" / "hadash-kiosk"
+    if kiosk:
+        kiosk_dir.mkdir(parents=True)
+    env = house.root / "etc" / "hadash-kiosk.env"
+    if env_text is not None:
+        env.write_text(env_text)
+        env.chmod(0o600)
+    house.serve(_tarball("0.4.0", {**NEW_FILES, "agent/kiosk/starting.html": STARTING}))
+    house.request()
+    done = house.helper("update", HADASH_HELPER_KIOSK_DIR=str(kiosk_dir))
+    assert done.returncode == 0, done.stderr
+    assert house.result()["ok"] is True
+    return env
+
+
+def test_an_update_gives_a_blank_start_the_dark_starting_page(house: House) -> None:
+    """Screens adopted by a code before 0.7.18 start their browser on
+    about:blank at every boot. The update brings the page and names it in
+    that one line; the flags and the sound line, the mode and the owner stay."""
+    env = _update_with_the_page(house, BLANK_ENV)
+    page = house.root / "usr" / "lib" / "hadash-kiosk" / "starting.html"
+    assert page.read_bytes() == STARTING
+    assert env.read_text() == BLANK_ENV.replace("about:blank", f"file://{page}")
+    assert env.stat().st_mode & 0o777 == 0o600 and env.stat().st_uid == os.getuid()
+    assert not env.is_symlink()
+    # Nothing was restarted for it.
+    log = house.root / "systemctl.log"
+    assert "hadash-kiosk" not in (log.read_text() if log.exists() else "")
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+
+
+@pytest.mark.parametrize("text", [
+    "HADASH_PANEL_URL=http://192.0.2.7:8080/panel?token=t\nHADASH_KIOSK_FLAGS=\n",
+    "HADASH_PANEL_URL=file:///var/lib/hadash-agent/offline/index.html\nHADASH_KIOSK_FLAGS=\n",
+    # Not that line, exactly: an address that only starts or ends like it.
+    "HADASH_PANEL_URL=about:blank#x\nHADASH_KIOSK_FLAGS=\n",
+    "HADASH_PANEL_URL=http://h/?next=about:blank\nHADASH_KIOSK_FLAGS=\n",
+    "# HADASH_PANEL_URL=about:blank\nHADASH_PANEL_URL=https://h/panel\n",
+    " HADASH_PANEL_URL=about:blank\n",
+])
+def test_an_address_somebody_gave_the_kiosk_is_never_touched(house: House, text: str) -> None:
+    env = _update_with_the_page(house, text)
+    assert env.read_text() == text
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+
+
+def test_no_kiosk_env_and_no_kiosk_are_nothing_to_do(house: House) -> None:
+    env = _update_with_the_page(house, None, kiosk=False)
+    assert not env.exists()
+    assert not (house.root / "usr" / "lib" / "hadash-kiosk").exists()
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+
+
+def test_a_blank_start_waits_for_the_page(house: House) -> None:
+    """No page to name (a screen without the kiosk's directory): the line
+    stays, and the step is tried again once the page is there."""
+    env = _update_with_the_page(house, BLANK_ENV, kiosk=False)
+    assert env.read_text() == BLANK_ENV
+    assert not (house.state / "helper-synced").exists()
+    kiosk_dir = house.root / "usr" / "lib" / "hadash-kiosk"
+    kiosk_dir.mkdir(parents=True)
+    done = house.helper("os-update", HADASH_HELPER_APT_COUNT="true", HADASH_HELPER_KIOSK_DIR=str(kiosk_dir))
+    assert done.returncode == 0, done.stderr
+    assert f"HADASH_PANEL_URL=file://{kiosk_dir}/starting.html\n" in env.read_text()
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+
+
+def test_a_kiosk_env_that_is_a_link_is_left_alone(house: House) -> None:
+    elsewhere = house.root / "elsewhere"
+    elsewhere.write_text(BLANK_ENV)
+    (house.root / "etc" / "hadash-kiosk.env").symlink_to(elsewhere)
+    _update_with_the_page(house, None)
+    assert elsewhere.read_text() == BLANK_ENV
+    assert (house.root / "etc" / "hadash-kiosk.env").is_symlink()
+
+
+def test_the_dark_start_is_done_once_and_a_second_run_changes_nothing(house: House) -> None:
+    env = _update_with_the_page(house, BLANK_ENV)
+    first = env.read_text()
+    before = env.stat().st_ino
+    (house.state / "helper-synced").unlink()
+    done = house.helper("sync", HADASH_HELPER_KIOSK_DIR=str(house.root / "usr" / "lib" / "hadash-kiosk"))
+    assert done.returncode == 0, done.stderr
+    assert env.read_text() == first and env.stat().st_ino == before
 
 
 def test_a_step_that_could_not_run_is_tried_again(house: House) -> None:

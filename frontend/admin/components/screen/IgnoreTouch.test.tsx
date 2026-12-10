@@ -247,4 +247,33 @@ describe('IgnoreTouch', () => {
     expect(below({})).toBeNull();
     expect(below({ touch_blocked: [] }, false)).toBeNull();
   });
+
+  it('lists each touchscreen: how it is connected, whether it wakes the screen, and what the guard did', () => {
+    const { container } = render(
+      <IgnoreTouch
+        panel={hall({ health: { touchscreens: [
+          { name: '10-0038 generic ft5x06', link: 'i2c', watched: true, blocked: null },
+          { name: 'Some USB Touch', link: 'usb', watched: false, blocked: 'stream' },
+        ], touch_blocked: ['stream'] } })}
+        onChanged={() => undefined}
+      />,
+    );
+    const rows = container.querySelectorAll('[data-touchscreen]');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.textContent).toContain('display’s own cable (I2C)');
+    expect(rows[0]!.textContent).toContain('a tap wakes the screen');
+    expect(rows[0]!.textContent).toContain('Touch reaches the screen');
+    expect(rows[1]!.textContent).toContain('Connected over USB');
+    expect(rows[1]!.textContent).toContain('does not wake the screen');
+    expect(rows[1]!.textContent).toContain('touches nobody made');
+    expect(container.querySelector('[data-touch-blocked]')?.textContent).toContain('To get touch back');
+  });
+
+  it('says plainly that a screen has no touchscreen, and says nothing when not reported', () => {
+    const none = render(<IgnoreTouch panel={hall({ health: { touchscreens: [] } })} onChanged={() => undefined} />);
+    expect(none.container.querySelector('[data-touchscreens]')?.textContent).toContain('no touchscreen that Homeframe can see');
+    none.unmount();
+    const unsaid = render(<IgnoreTouch panel={hall({ health: {} })} onChanged={() => undefined} />);
+    expect(unsaid.container.querySelector('[data-touchscreens]')).toBeNull();
+  });
 });

@@ -335,3 +335,31 @@ def test_the_agent_says_which_backlight_setting_it_works_from(provisioned) -> No
         answer = anon.post("/api/agent/report", headers={"X-Panel-Token": token},
                            json={"backlight_mode": "sometimes"})
     assert answer.status_code == 422
+
+
+def test_the_touchscreen_list_reaches_the_panel(provisioned) -> None:
+    """The agent lists each touchscreen (#233): kept as said, empty when none,
+    absent from an older agent."""
+    client, token = provisioned
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    one = {"name": "a touch panel", "link": "i2c", "watched": True, "blocked": None}
+    _report(client, token, {"touchscreens": [one]})
+    assert health()["touchscreens"] == [one]
+    _report(client, token, {"touchscreens": []})
+    assert health()["touchscreens"] == []
+    _report(client, token, {"screen_state": "on"})
+    assert health()["touchscreens"] is None
+
+
+def test_a_touchscreen_link_the_server_does_not_know_is_refused(provisioned) -> None:
+    client, token = provisioned
+    with without_session(client) as anon:
+        answer = anon.post(
+            "/api/agent/report",
+            json={"touchscreens": [{"name": "x", "link": "bt"}]},
+            headers={"X-Panel-Token": token},
+        )
+    assert answer.status_code == 422

@@ -362,6 +362,13 @@ if [[ "$PAIR" -eq 1 ]] && ! command -v avahi-publish-service >/dev/null 2>&1; th
     || echo "    avahi-utils not available: the screen still shows its code"
 fi
 
+# The screen's own Wi-Fi setup sets the Wi-Fi country from what the networks
+# announce, with iw (hadash-helper `wifi`). Raspberry Pi OS has it already.
+if [[ "$PAIR" -eq 1 ]] && ! command -v iw >/dev/null 2>&1; then
+  "${APT[@]}" install -y --no-install-recommends iw >/dev/null 2>&1 \
+    || echo "    iw not available: the Wi-Fi country stays as it is"
+fi
+
 echo "==> user"
 if [[ "$KIOSK_MODE" == "desktop" ]]; then
   if ! id -u "$AGENT_USER" >/dev/null 2>&1; then
@@ -725,6 +732,10 @@ elif [[ ! -f "$KIOSK_ENV" ]]; then
   # not-found page for a moment, which the agent treats like about:blank.
   hadash_write_kiosk_env "$KIOSK_ENV" "$AGENT_USER" "$AGENT_USER" \
     "file:///var/lib/hadash-agent/offline/index.html" "${KIOSK_FLAGS:-}"
+else
+  # Kept as it is, but for a browser that starts on about:blank (a screen
+  # set up before 0.7.18): the dark starting page instead (#254).
+  hadash_dark_start "$KIOSK_ENV"
 fi
 
 # A Pi that starts a desktop at boot, made a screen only (lib/desktop.sh):

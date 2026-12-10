@@ -125,12 +125,21 @@ PREFIX = _env("PREFIX", "/opt/hadash-agent")
 LIB = _env("LIB", "/usr/lib/hadash-agent")
 UNITS = _env("UNITS", "/etc/systemd/system")
 KIOSK_DIR = _env("KIOSK_DIR", "/usr/lib/hadash-kiosk")
+#: The kiosk's environment file: the address the browser starts on and its
+#: flags (lib/kioskenv.sh). The agent's user owns it.
+KIOSK_ENV = _env("KIOSK_ENV", "/etc/hadash-kiosk.env")
+#: The dark page the browser starts on (kiosk/starting.html, `_dark_start`).
+STARTING_PAGE = "starting.html"
 #: Where `sudo hadash-doctor` is found (install.sh puts it there).
 SBIN = _env("SBIN", "/usr/local/sbin")
 KIOSK_UNIT = "hadash-kiosk.service"
 #: The kiosk unit's drop-ins (the guard's is one, `_SELF_FILES`).
 KIOSK_DROPINS = os.path.join(UNITS, KIOSK_UNIT + ".d")
 NM_DIR = _env("NM_DIR", "/etc/NetworkManager/system-connections")
+#: Where the Wi-Fi country is kept for the next start (`_wifi_country`).
+MODPROBE_DIR = _env("MODPROBE_DIR", "/etc/modprobe.d")
+#: The country codes there are (tzdata), to hold an announced one against.
+ISO3166 = _env("ISO3166", "/usr/share/zoneinfo/iso3166.tab")
 #: Where Debian's (and Raspberry Pi OS's) Chromium reads its managed policies.
 POLICY_DIR = _env("POLICY_DIR", "/etc/chromium/policies/managed")
 AGENT_CONFIG = _env("AGENT_CONFIG", "/etc/hadash-agent.toml")
@@ -195,6 +204,9 @@ _SELF_FILES = (
     # The kiosk's guard (`kiosk-guard`, #189): a drop-in of the kiosk's unit,
     # written only on a screen that has that unit (not a Pi on its own desktop).
     ("systemd/25-hadash-kiosk-guard.conf", "kiosk", "25-hadash-kiosk-guard.conf", 0o644),
+    # The browser's dark starting page, beside its launcher, on a screen that
+    # has the kiosk's directory (`_dark_start` names it in the kiosk's env).
+    ("kiosk/" + STARTING_PAGE, "page", STARTING_PAGE, 0o644),
 )
 
 
@@ -253,9 +265,11 @@ def own_dir(path: str, *, create: bool = False, mode: int = 0o755) -> int:
     return fd
 
 
-def write_own(dir_fd: int, name: str, data: bytes, mode: int = 0o644) -> None:
+def write_own(dir_fd: int, name: str, data: bytes, mode: int = 0o644, *,
+              owner: tuple[int, int] | None = None) -> None:
     """A new file renamed over `name`: whatever was at either name (a planted
-    symlink included) is replaced, never written through."""
+    symlink included) is replaced, never written through. `owner` (uid, gid)
+    is given to the new file before it takes the name."""
     tmp = f".{name}.tmp"
     try:
         os.unlink(tmp, dir_fd=dir_fd)
@@ -267,6 +281,8 @@ def write_own(dir_fd: int, name: str, data: bytes, mode: int = 0o644) -> None:
     )
     with os.fdopen(fd, "wb") as handle:
         os.fchmod(handle.fileno(), mode)
+        if owner is not None:
+            os.fchown(handle.fileno(), *owner)
         handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
@@ -937,7 +953,7 @@ def _healthy_since(version: str, since: float) -> bool:
 def _self_update(source: str) -> None:
     """The helper and its units, from the bundle that just proved healthy."""
     targets = {"lib": own_dir(LIB, create=True), "units": own_dir(UNITS)}
-    dirs = {"lib": LIB, "units": UNITS, "kiosk": KIOSK_DROPINS}
+    dirs = {"lib": LIB, "units": UNITS, "kiosk": KIOSK_DROPINS, "page": KIOSK_DIR}
     reload = False
     enable: list[str] = []
     try:
@@ -946,6 +962,11 @@ def _self_update(source: str) -> None:
                 targets["kiosk"] = own_dir(KIOSK_DROPINS, create=True)
             except Refused as exc:  # the rest of the list is still brought
                 say(f"the kiosk's drop-ins are not written: {exc}")
+        if os.path.isdir(KIOSK_DIR):
+            try:
+                targets["page"] = own_dir(KIOSK_DIR)
+            except Refused as exc:
+                say(f"the kiosk's starting page is not written: {exc}")
         for rel, where, name, mode in _SELF_FILES:
             path = os.path.join(source, rel)
             if not os.path.isfile(path) or where not in targets:
@@ -956,7 +977,7 @@ def _self_update(source: str) -> None:
             if existing is not None and existing[0] == data:
                 continue
             write_own(targets[where], name, data, mode)
-            reload = reload or where != "lib"
+            reload = reload or where in ("units", "kiosk")
             if existing is None and name in _ENABLE_WHEN_NEW:
                 enable.append(name)
     finally:
@@ -1140,13 +1161,55 @@ def _settle_in() -> bool:
     run here (the update's own units may write only a few directories): it is
     tried again by the next job that can (`os-update`, every 15 minutes)."""
     ok = True
-    for step in (_voice_dirs, _quiet_support_sound):
+    for step in (_voice_dirs, _quiet_support_sound, _dark_start):
         try:
             ok = step() and ok
         except (OSError, Refused, subprocess.SubprocessError) as exc:
             say(f"{step.__name__.strip('_')}: {exc}")
             ok = False
     return ok
+
+
+#: The one line `_dark_start` replaces, whole and exactly.
+_BLANK_START = b"HADASH_PANEL_URL=about:blank"
+
+
+def _dark_start() -> bool:
+    """A screen that starts its browser on about:blank starts it on the dark
+    "Starting" page instead (#254).
+
+    Screens adopted by a code before 0.7.18 were installed with about:blank
+    as the browser's first page: white glass at every boot until the agent
+    got to the browser. Only that exact line is replaced, and only once the
+    page is in place (`_SELF_FILES` brings it): an address somebody gave the
+    kiosk is not this helper's to change, and a file that is not a plain one
+    is left alone. Nothing is restarted: the browser that is up has long left
+    its first page, and the next start reads the new line. The file keeps its
+    owner (the agent's user, who keeps the flags line in it) and its mode.
+    False while the page is not there or the file cannot be written from this
+    unit: tried again by the next job that can (`_settle_in`)."""
+    directory, name = os.path.split(KIOSK_ENV)
+    found = _open_regular(directory, name, 1 << 16)
+    if found is None:
+        return True
+    data, info = found
+    lines = data.split(b"\n")
+    if _BLANK_START not in lines:
+        return True
+    if _open_regular(KIOSK_DIR, STARTING_PAGE, 1 << 20) is None:
+        return False
+    page = os.path.join(os.path.abspath(KIOSK_DIR), STARTING_PAGE)
+    if re.search(r"[^A-Za-z0-9._/\-]", page):
+        return True  # never a path an env file or a shell would read as more than one word
+    line = b"HADASH_PANEL_URL=file://" + page.encode()
+    fd = own_dir(directory)
+    try:
+        write_own(fd, name, b"\n".join(line if each == _BLANK_START else each for each in lines),
+                  stat.S_IMODE(info.st_mode), owner=(info.st_uid, info.st_gid))
+    finally:
+        os.close(fd)
+    say("the browser now starts on the dark starting page, not a blank one")
+    return True
 
 
 def _voice_dirs() -> bool:
@@ -2279,6 +2342,139 @@ def wifi_keyfile(ssid: str, psk: str, uuid: str) -> bytes:
     return "\n".join(lines).encode()
 
 
+# The Wi-Fi country (#254). A card written without Imager's settings has none:
+# the radio then keeps to the channels allowed everywhere, so a network on
+# 2.4 GHz channel 12 or 13, or on much of 5 GHz, is found late or not at all.
+# Nobody is asked: access points say which country they are in (802.11d, in
+# every beacon), and the kernel already has what NetworkManager's scan heard.
+
+WIFI_COUNTRY_FILE = "hadash-wifi-country.conf"
+_COUNTRY = re.compile(r"[A-Z]{2}\Z")
+#: What a regulatory domain reads as while no country is set.
+_NO_COUNTRY = ("00", "99")
+
+
+def _iw_ssid(ssid: str) -> str:
+    """A network's name as `iw` prints it (its print_ssid_escaped)."""
+    data = ssid.encode("utf-8")
+    out = []
+    for i, byte in enumerate(data):
+        if 32 < byte < 127 and byte != 0x5C:
+            out.append(chr(byte))
+        elif byte == 32 and 0 < i < len(data) - 1:
+            out.append(" ")
+        else:
+            out.append(f"\\x{byte:02x}")
+    return "".join(out)
+
+
+def scan_countries(dump: str) -> list[tuple[str, str]]:
+    """(network name as iw prints it, country) for every access point in an
+    `iw dev <interface> scan dump` that announces a country."""
+    found: list[tuple[str, str]] = []
+    name: str | None = None
+    country: str | None = None
+
+    def close() -> None:
+        if name is not None and country is not None:
+            found.append((name, country))
+
+    for line in dump.splitlines():
+        if line.startswith("BSS "):
+            close()
+            name, country = None, None
+        elif line.startswith("\tSSID: ") and name is None:
+            name = line[len("\tSSID: "):]
+        elif line.startswith("\tCountry: ") and country is None:
+            country = line[len("\tCountry: "):].split("\t", 1)[0].strip()
+    close()
+    return found
+
+
+def _known_countries() -> set[str] | None:
+    try:
+        with open(ISO3166, encoding="utf-8", errors="replace") as handle:
+            return {line[:2] for line in handle if _COUNTRY.match(line[:2]) and line[2:3] == "\t"}
+    except OSError:
+        return None
+
+
+def country_from(heard: list[tuple[str, str]], ssid: str, known: set[str] | None) -> str | None:
+    """The country to set: what the picked network's own access points
+    announce when they agree, else what most networks here announce (a tie is
+    no answer). Only a real country code counts."""
+    real = [(name, code) for name, code in heard
+            if _COUNTRY.match(code) and (known is None or code in known)]
+    own = {code for name, code in real if name == _iw_ssid(ssid)}
+    if len(own) == 1:
+        return own.pop()
+    counts: dict[str, int] = {}
+    for _name, code in real:
+        counts[code] = counts.get(code, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: -item[1])
+    if not ranked or (len(ranked) > 1 and ranked[0][1] == ranked[1][1]):
+        return None
+    return ranked[0][0]
+
+
+def _iw(*args: str) -> str | None:
+    """What `iw` prints, or None when it cannot be run or fails."""
+    iw = _cmd("IW", "iw")
+    try:
+        done = subprocess.run([*iw, *args], check=False, timeout=15, text=True, errors="replace",
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def _wifi_country(ssid: str) -> None:
+    """Set the Wi-Fi country before joining, on a screen that has none.
+
+    A country that is set (Imager's settings, raspi-config, an earlier run of
+    this) is never changed. The code is one the access points announced and
+    tzdata lists: it goes to `iw reg set` as one argument, for now, and into
+    a modprobe option of cfg80211 (the module parameter the kernel reads the
+    country from at its next start). Where nothing announces a country the
+    screen is as before: the kernel follows the access point it joins."""
+    if os.geteuid() != 0 and "HADASH_HELPER_IW" not in os.environ:
+        return  # a test that names no iw of its own runs none
+    said = _iw("reg", "get")
+    if said is None:
+        return
+    current = re.search(r"^country (\S\S):", said, re.MULTILINE)
+    if current is None or current.group(1) not in _NO_COUNTRY:
+        return
+    if _open_regular(MODPROBE_DIR, WIFI_COUNTRY_FILE, 4096) is not None:
+        return  # set by an earlier run; the kernel has not taken it up yet
+    heard: list[tuple[str, str]] = []
+    for line in (_iw("dev") or "").splitlines():
+        words = line.split()
+        if len(words) == 2 and words[0] == "Interface" and re.fullmatch(r"[A-Za-z0-9_.:-]{1,15}", words[1]):
+            heard += scan_countries(_iw("dev", words[1], "scan", "dump") or "")
+    country = country_from(heard, ssid, _known_countries())
+    if country is None:
+        say("wifi: no country set, and the networks here announce none (or disagree)")
+        return
+    if _iw("reg", "set", country) is None:
+        say(f"wifi: the country ({country}) could not be set")
+        return
+    body = ("# Homeframe (hadash-helper wifi): the Wi-Fi country the networks here announce,\n"
+            "# set because this screen had none. Remove this file to set another\n"
+            "# (raspi-config, or Raspberry Pi Imager's settings).\n"
+            f"options cfg80211 ieee80211_regdom={country}\n").encode()
+    try:
+        fd = own_dir(MODPROBE_DIR)
+        try:
+            write_own(fd, WIFI_COUNTRY_FILE, body)
+        finally:
+            os.close(fd)
+    except (OSError, Refused) as exc:
+        say(f"wifi: country set to {country} until the next restart only ({exc})")
+        return
+    say(f"wifi: country set to {country}, as the networks here announce")
+
+
 def _offline() -> bool:
     try:
         with open(ROUTES) as handle:
@@ -2302,8 +2498,9 @@ def wifi_radio_on() -> int:
     off (no country was set: rfkill soft-blocks it and NetworkManager keeps
     WirelessEnabled=false), so the screen's own Wi-Fi setup had nothing to
     list. The same rule as joining: only a screen not adopted yet or with no
-    network. No country is set here: until one is, the kernel takes it from
-    what the access points themselves announce.
+    network. No country is set here: nothing has been heard yet. It is set
+    when a network is joined, from what the access points announce
+    (`_wifi_country`).
     """
     if not (_discovering() or _offline()):
         say("wifi: radio left alone, this screen is adopted and online")
@@ -2358,6 +2555,10 @@ def wifi() -> int:
             write_own(nm, f"{WIFI_ID}.nmconnection", wifi_keyfile(ssid, psk, str(uuid.uuid4())), 0o600)
         finally:
             os.close(nm)
+        try:
+            _wifi_country(ssid)
+        except (OSError, Refused, subprocess.SubprocessError) as exc:  # never in the way of joining
+            say(f"wifi: country not set: {exc}")
         nmcli = _cmd("NMCLI", "nmcli")
         subprocess.run([*nmcli, "connection", "reload"], check=False, timeout=30,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

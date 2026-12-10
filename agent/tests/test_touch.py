@@ -809,3 +809,50 @@ def test_a_real_touchscreen_does_count() -> None:
     )
     watcher.run()
     assert seen == [True]
+
+
+# --- the list for the admin's Device page (#233) ------------------------------
+
+DSI_AND_USB = """N: Name="10-0038 generic ft5x06 (79)"
+S: Sysfs=/devices/platform/soc/3f205000.i2c/i2c-11/i2c-10/10-0038/input/input2
+H: Handlers=mouse0 event2 
+B: PROP=2
+B: EV=b
+B: KEY=400 0 0 0 0 0
+B: ABS=260800000000003
+
+N: Name="Some USB Touch"
+S: Sysfs=/devices/platform/xhci-hcd.0/usb1/1-1/1-1.2/input/input5
+H: Handlers=mouse1 event5 
+B: PROP=2
+B: EV=b
+B: KEY=400 0 0 0 0 0
+B: ABS=260800000000003
+
+N: Name="Keyboard"
+S: Sysfs=/devices/platform/xhci-hcd.0/usb1/1-1/1-1.3/input/input6
+H: Handlers=kbd event6 
+B: PROP=0
+B: EV=120013
+"""
+
+
+def test_the_touchscreen_list_names_link_listening_and_guard(tmp_path) -> None:
+    from hadash_agent import touch as touch_module
+
+    proc = tmp_path / "devices"
+    proc.write_text(DSI_AND_USB)
+    found = touch_module.list_touchscreens({"event2"}, {"Some USB Touch": "stream"}, str(proc))
+    assert found == [
+        {"name": "10-0038 generic ft5x06 (79)", "link": "i2c", "watched": True, "blocked": None},
+        {"name": "Some USB Touch", "link": "usb", "watched": False, "blocked": "stream"},
+    ]
+
+
+def test_no_touchscreen_or_no_table_is_an_empty_list(tmp_path) -> None:
+    from hadash_agent import touch as touch_module
+
+    proc = tmp_path / "devices"
+    proc.write_text('N: Name="Keyboard"\nH: Handlers=kbd event6 \nB: PROP=0\n')
+    assert touch_module.list_touchscreens(set(), None, str(proc)) == []
+    assert touch_module.list_touchscreens(set(), None, str(tmp_path / "absent")) == []

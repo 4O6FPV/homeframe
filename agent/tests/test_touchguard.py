@@ -174,6 +174,22 @@ def test_the_report_says_touch_is_kept_from_the_kiosk(tmp_path, sysfs) -> None:
     assert getattr(agent.kiosk, "browser_restarts", 0) == 0
 
 
+def test_the_report_lists_the_touchscreens_with_the_guards_word(tmp_path, sysfs, monkeypatch) -> None:
+    from hadash_agent import service as service_module
+
+    seen = {}
+
+    def listing(watched, why):
+        seen["why"] = why
+        return [{"name": PANEL, "link": "usb", "watched": False, "blocked": "stream"}]
+
+    monkeypatch.setattr(service_module, "list_touchscreens", listing)
+    agent, server, _clock = agent_with(tmp_path, sysfs, blocked("stream"))
+    agent.report()
+    assert seen["why"] == {PANEL: "stream"}
+    assert server.reports[-1]["touchscreens"][0]["blocked"] == "stream"
+
+
 def test_a_screen_without_the_guard_says_nothing_and_restarts_nothing(tmp_path, sysfs) -> None:
     agent, server, _clock = agent_with(tmp_path, sysfs, None, ignore=True)
     agent.report()

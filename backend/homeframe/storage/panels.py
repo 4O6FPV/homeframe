@@ -71,7 +71,7 @@ def _vitals_of(vitals: dict | None) -> dict:
 
 _TOUCH = (
     "touch_faults", "touch_device", "touch_downs_per_s",
-    "touch_blocked", "touch_blocked_device",
+    "touch_blocked", "touch_blocked_device", "touchscreens",
 )
 
 

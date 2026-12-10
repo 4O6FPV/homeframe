@@ -217,6 +217,30 @@ def test_a_screen_just_adopted_never_owes_a_reboot(tmp_path, sysfs, monkeypatch)
     assert not request.exists(), "no reboot was asked for"
 
 
+def test_a_screen_just_adopted_restarts_its_browser_once(tmp_path, sysfs, monkeypatch) -> None:
+    """The config request names the hardware (#251), so a server that reads
+    it serves the machine's flags in the first reply and the report's reply
+    serves the same ones: one restart, nothing waiting for the screen to
+    rest, and so nothing left to become a reboot past ten minutes of uptime
+    on a screen in constant use."""
+    agent, kiosk, runner, request, _env, _runtime, up = just_adopted(tmp_path, sysfs, monkeypatch)
+    server = agent.server
+    server.config = {**FLAGS_CONFIG, "tuning": {"browser_flags": HARDWARE_FLAGS}}
+    assert agent.sync()
+    said = server.config_hardware
+    assert said and set(agent._hardware) <= set(said) and "cpu_cores" in said
+    assert pkills(runner) == 1
+    assert agent._hardware_facts() == said, "the report names the same machine"
+    agent._apply_server_config({"ok": True, "tuning": {"browser_flags": HARDWARE_FLAGS}})
+    agent._follow_sound_server()
+    assert pkills(runner) == 1 and not agent._flags_restart_pending
+    # In use the whole time, then past the floor: still nothing owed.
+    up["time"] = 3600.0
+    rests(agent, up)
+    kiosk._retouch_deferred()
+    assert pkills(runner) == 1 and kiosk._deferred is None and not request.exists()
+
+
 def test_a_sound_server_that_answers_later_is_a_browser_restart_too(
     tmp_path, sysfs, monkeypatch
 ) -> None:

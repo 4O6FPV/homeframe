@@ -463,3 +463,17 @@ def test_the_preseed_names_the_image_hostname() -> None:
     preseed = (FILES / "preseed.cfg").read_text().splitlines()
     assert "d-i netcfg/get_hostname string homeframe" in preseed
     assert "d-i netcfg/hostname string homeframe" in preseed
+
+
+def test_the_mini_pc_starts_its_browser_on_the_dark_page_too() -> None:
+    """#254: both PC images install with `install.sh --image --pair`, the one
+    path that names the kiosk's starting page; nothing here writes an address
+    of its own, least of all about:blank."""
+    pc = ROOT / "image" / "pc"
+    assert "install.sh --image --pair" in (pc / "files" / "hf-late.sh").read_text()
+    assert "install.sh --image --pair" in (pc / "live" / "build-in-container.sh").read_text()
+    install = (ROOT / "agent" / "install.sh").read_text()
+    assert 'PANEL_URL="file:///usr/lib/hadash-kiosk/starting.html"' in install
+    for script in [*pc.rglob("*.sh"), *pc.rglob("*.py")]:
+        text = script.read_text()
+        assert "about:blank" not in text and "HADASH_PANEL_URL=" not in text, script
