@@ -226,6 +226,120 @@ def test_it_starts_from_the_cache_when_the_server_is_down_at_boot(tmp_path, sysf
     assert second.policy.night_start == "22:00"
 
 
+def _raw_backlight(sysfs) -> tuple[str, int]:
+    device = sysfs / "10-0045"
+    return (device / "bl_power").read_text().strip(), int((device / "brightness").read_text())
+
+
+def _reboot_with_no_server(tmp_path, sysfs, screen: dict, at: str):
+    """A screen that has had its policy from the server once, then started
+    again with the server gone: what is on its disk is all it has."""
+    first, _server, _clock = build(
+        tmp_path, sysfs,
+        server_config={"panel": {"id": "bedroom"}, "screen": screen, "screen_target": "awake"},
+    )
+    assert first.sync() is True
+    first.backlight.close()
+    agent, server, clock = build(tmp_path, sysfs, server_config=None, at=at)
+    server.reachable = False
+    server.unreachable_streak = 1  # as the real client counts a failed request
+    assert agent.sync() is False
+    assert agent.panel_id is None, "nothing came from a server in this run"
+    return agent, clock
+
+
+def test_a_reboot_with_no_server_dims_at_night_and_lights_in_the_morning(tmp_path, sysfs) -> None:
+    """#217: the day and night of a screen are its own to keep. The policy
+    saved at the last sync is read at the start, and the backlight itself
+    (not only the decision) follows it across both edges with no server."""
+    agent, clock = _reboot_with_no_server(
+        tmp_path, sysfs,
+        {"idle_seconds": 0, "night_start": "22:00", "night_end": "07:00",
+         "night_mode": "dim", "night_brightness": 12, "night_idle_seconds": 0},
+        at="2026-07-26 21:58:00",
+    )
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 255), "evening: lit, at the day level"
+        clock.advance(180)  # 22:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31), "night: lit, at 12% of 255"
+        clock.advance(4 * 3600)  # 02:01, nobody about
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        clock.advance(5 * 3600)  # 07:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 255), "morning: the day level is back"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_reboot_with_no_server_switches_off_at_night_and_on_in_the_morning(tmp_path, sysfs) -> None:
+    agent, clock = _reboot_with_no_server(
+        tmp_path, sysfs,
+        {"idle_seconds": 0, "night_start": "22:00", "night_end": "07:00",
+         "night_mode": "off", "night_idle_seconds": 0},
+        at="2026-07-26 21:58:00",
+    )
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs)[0] == "0"
+        clock.advance(180)  # 22:01
+        agent.tick()
+        assert _raw_backlight(sysfs)[0] == "4", "night: the backlight is off"
+        clock.advance(9 * 3600)  # 07:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 255), "morning: lit again, at the day level"
+    finally:
+        agent.backlight.close()
+
+
+def test_with_no_server_a_tap_at_night_lights_the_screen_for_the_nights_minute(tmp_path, sysfs) -> None:
+    """The night's own idle timer is in the saved policy too: a tap lights the
+    screen, and it goes back to its night a minute after the last one."""
+    agent, clock = _reboot_with_no_server(
+        tmp_path, sysfs,
+        {"idle_seconds": 0, "night_start": "22:00", "night_end": "07:00",
+         "night_mode": "dim", "night_brightness": 12, "night_idle_seconds": 60},
+        at="2026-07-26 23:30:00",
+    )
+    try:
+        clock.advance(61)
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        agent.on_touch()
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 255)
+        clock.advance(61)
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+    finally:
+        agent.backlight.close()
+
+
+def test_with_no_server_morning_on_a_resting_face_is_not_left_at_the_nights_level(tmp_path, sysfs) -> None:
+    """A wall with a screensaver and a dimmed night, nobody up yet: at the end
+    of the night the saved policy asks for the resting face, not for AWAKE.
+    The face was drawn on a backlight still at the night's 12%, all day, until
+    somebody tapped it (with the server answering, its power-on at that edge
+    put the day level back). Leaving `dim` for any lit face now does."""
+    agent, clock = _reboot_with_no_server(
+        tmp_path, sysfs,
+        {"idle_seconds": 900, "idle_mode": "clock", "night_start": "22:00", "night_end": "07:00",
+         "night_mode": "dim", "night_brightness": 12, "night_idle_seconds": 0},
+        at="2026-07-26 23:30:00",
+    )
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        clock.advance(8 * 3600)  # 07:30, idle since last night
+        agent.tick()
+        assert agent.desired_state() == "clock"
+        assert _raw_backlight(sysfs) == ("0", 255)
+    finally:
+        agent.backlight.close()
+
+
 def test_an_unwritable_cache_dir_falls_back_to_the_state_directory(
     tmp_path, sysfs, monkeypatch, caplog
 ) -> None:

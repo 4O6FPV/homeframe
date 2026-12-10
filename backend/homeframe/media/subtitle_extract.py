@@ -11,7 +11,12 @@ Plex burns those into a converted picture):
   process, which adds the token. The token is never in ffmpeg's arguments,
   where any process on the machine could read it.
 - `from_text`: a subtitle file of its own in a format a browser does not
-  read (ASS/SSA), piped through ffmpeg.
+  read (ASS/SSA).
+
+ASS and SSA carry styling that ffmpeg's own WebVTT writer flattens badly (it
+loses the placement and writes drawn shapes out as text), so those are read
+out as ASS and turned into WebVTT here (media/subtitle_ass.py): italics,
+bold, line breaks and top/middle/bottom are kept, the rest is dropped.
 
 Reading a track out of a Matroska file means reading the file from end to
 end (its subtitles lie between the picture's packets), at the speed of the
@@ -29,13 +34,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from homeframe.core.logging import get_logger
+from homeframe.media import subtitle_ass
 
 log = get_logger(__name__)
 
 #: The longest a track may take to read out of a film.
 EXTRACT_TIMEOUT_S = 900.0
-#: A subtitle file's conversion is small and local.
-CONVERT_TIMEOUT_S = 30.0
 #: More WebVTT than this is not a subtitle track.
 MAX_OUTPUT_BYTES = 8_000_000
 _HEAD_BYTES = 16_384
@@ -128,7 +132,9 @@ class _Door:
                 await writer.wait_closed()
 
 
-async def _ffmpeg(args: list[str], *, stdin: bytes | None, timeout: float) -> str:
+async def _ffmpeg(
+    args: list[str], *, stdin: bytes | None, timeout: float, starts: str = "WEBVTT"
+) -> str:
     try:
         process = await asyncio.create_subprocess_exec(
             "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", *args,
@@ -152,34 +158,45 @@ async def _ffmpeg(args: list[str], *, stdin: bytes | None, timeout: float) -> st
     if process.returncode != 0 or len(out) > MAX_OUTPUT_BYTES:
         raise ExtractFailed("unreadable")
     text = out.decode("utf-8", errors="replace")
-    if not text.lstrip().startswith("WEBVTT"):
+    if not text.lstrip("\ufeff").lstrip().startswith(starts):
         raise ExtractFailed("unreadable")
     return text
 
 
-async def from_film(fetch: Fetch, index: int, *, timeout: float = EXTRACT_TIMEOUT_S) -> str:
-    """Stream `index` of the film (ffmpeg's numbering, which is Plex's), as WebVTT."""
+#: Plex's names for the styled formats that are turned into WebVTT here.
+STYLED = frozenset({"ass", "ssa"})
+
+
+def _styled(script: str) -> str:
+    try:
+        return subtitle_ass.to_webvtt(script)
+    except subtitle_ass.NotAss as exc:
+        raise ExtractFailed("unreadable") from exc
+
+
+async def from_film(
+    fetch: Fetch, index: int, *, codec: str = "", timeout: float = EXTRACT_TIMEOUT_S
+) -> str:
+    """Stream `index` of the film (ffmpeg's numbering, which is Plex's), as
+    WebVTT. `codec` is Plex's name for the track's format: an ASS/SSA track is
+    read out as it is and converted here, with what of its styling WebVTT
+    can say."""
+    styled = codec in STYLED
+    fmt = "ass" if styled else "webvtt"
     async with _Door(fetch) as door:
-        return await _ffmpeg(
-            ["-i", door.url, "-map", f"0:{int(index)}", "-c:s", "webvtt", "-f", "webvtt", "pipe:1"],
-            stdin=None, timeout=timeout,
+        text = await _ffmpeg(
+            ["-i", door.url, "-map", f"0:{int(index)}", "-c:s", fmt, "-f", fmt, "pipe:1"],
+            stdin=None, timeout=timeout, starts="[Script Info]" if styled else "WEBVTT",
         )
+    return _styled(text) if styled else text
 
 
-#: ffmpeg's name for a subtitle file's format, by Plex's name for its codec.
-_FORMATS = {"ass": "ass", "ssa": "ass"}
-
-
-async def from_text(raw: bytes, codec: str, *, timeout: float = CONVERT_TIMEOUT_S) -> str:
-    """A subtitle file a browser does not read (ASS/SSA), as WebVTT. Its
-    styling and positions are dropped: the words and their times are kept."""
-    fmt = _FORMATS.get(codec)
-    if fmt is None:
+async def from_text(raw: bytes, codec: str) -> str:
+    """A subtitle file a browser does not read (ASS/SSA), as WebVTT
+    (media/subtitle_ass.py: what of its styling WebVTT can say is kept)."""
+    if codec not in STYLED:
         raise ExtractFailed("unreadable")
-    return await _ffmpeg(
-        ["-f", fmt, "-i", "pipe:0", "-c:s", "webvtt", "-f", "webvtt", "pipe:1"],
-        stdin=raw, timeout=timeout,
-    )
+    return _styled(raw.decode("utf-8", errors="replace"))
 
 
 def plex_fetch(plex: Any, part_key: str) -> Fetch:

@@ -92,6 +92,19 @@ grep -q 'Mechanism=zram' "$R/etc/rpi/swap.conf.d/95-homeframe-image.conf" || bad
 [ -s "$R/usr/share/plymouth/themes/homeframe/wordmark.png" ] || bad "splash wordmark missing"
 grep -qw splash "$R/boot/firmware/cmdline.txt" || bad "splash not on the kernel line"
 [ "$(wc -l < "$R/boot/firmware/cmdline.txt")" -le 1 ] || bad "cmdline.txt is more than one line"
+# The wordmark stays up until the kiosk has the display (#217): the kiosk
+# tells the splash to let go with its picture left up and ends it afterwards,
+# and the splash's own end waits for the kiosk. Never the two units waiting
+# for each other (the kiosk after the splash's end, as it was before).
+K="$R/etc/systemd/system/hadash-kiosk.service.d/05-homeframe-splash.conf"
+Q="$R/etc/systemd/system/plymouth-quit.service.d/10-homeframe-after-kiosk.conf"
+grep -q '^ExecStartPre=+-.*plymouth deactivate' "$K" 2>/dev/null || bad "the kiosk does not take the display from the splash (no 'plymouth deactivate' in its drop-in)"
+grep -q '^ExecStartPost=+-.*plymouth quit --retain-splash' "$K" 2>/dev/null || bad "the kiosk does not end the splash once it has the display"
+grep -qx 'After=hadash-kiosk.service' "$Q" 2>/dev/null || bad "the splash's end does not wait for the kiosk (it would go black before the kiosk draws)"
+if grep -hE '^(After|Requires|Wants|BindsTo)=.*plymouth-quit' "$R"/etc/systemd/system/hadash-kiosk.service "$R"/etc/systemd/system/hadash-kiosk.service.d/*.conf 2>/dev/null | grep -q .; then
+	bad "the kiosk waits for the splash's end, which waits for the kiosk"
+fi
+[ -x "$R/usr/bin/plymouth" ] || bad "/usr/bin/plymouth is missing (the kiosk's drop-in calls it)"
 # No login prompt on the screen between the splash and the kiosk (#255); the
 # other consoles keep theirs (logind starts one when a console is switched to).
 [ "$(readlink "$R/etc/systemd/system/getty@tty1.service" 2>/dev/null)" = /dev/null ] || bad "getty@tty1 is not masked (a login prompt would flash after the splash)"

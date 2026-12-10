@@ -55,6 +55,12 @@ def plex(admin_client: AdminClient):
                            "Part": [{"key": "/library/parts/7/1/file.mp4",
                                      "container": "mp4", "id": 7,
                                      "Stream": [
+                                         {"streamType": 2, "id": 21, "codec": "aac",
+                                          "index": 1, "channels": 2, "default": True,
+                                          "language": "English", "languageTag": "en"},
+                                         {"streamType": 2, "id": 22, "codec": "ac3",
+                                          "index": 4, "channels": 6,
+                                          "language": "French", "languageTag": "fr"},
                                          {"streamType": 3, "id": 11, "codec": "srt",
                                           "key": "/library/streams/11",
                                           "displayTitle": "English", "languageTag": "en"},
@@ -261,7 +267,7 @@ def test_a_track_inside_the_file_is_read_out_by_the_server(
 ) -> None:
     read: list[int] = []
 
-    async def extract(fetch, index):
+    async def extract(fetch, index, codec=""):
         read.append(index)
         if index != 2:
             raise subtitle_extract.ExtractFailed("unreadable")
@@ -324,6 +330,49 @@ def test_choosing_a_picture_track_asks_plex_to_burn_it_in(
         assert raw.post(f"{base}/subtitles", headers=me, json={"id": "../1"}).status_code == 422
         other = as_panel(raw, hall)
         assert raw.post(f"{base}/subtitles", headers=other, json={"id": "13"}).status_code == 404
+
+
+def test_choosing_an_audio_track_saves_it_in_plex_and_plays_plexs_conversion(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    hall = screen(admin_client, "hall", performance_tier="max")
+    patch(admin_client, "hall", wall_watch={"enabled": True})
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        base = f"/api/media/here/{play['ticket']}"
+        assert play["audio"] == [
+            {"id": "21", "label": "English", "lang": "en", "format": "AAC", "channels": 2,
+             "default": True, "on": True, "direct": True},
+            {"id": "22", "label": "French", "lang": "fr", "format": "Dolby Digital",
+             "channels": 6, "default": False, "on": False, "direct": False},
+        ]
+
+        chosen = raw.post(f"{base}/audio", headers=me, json={"id": "22"})
+        assert chosen.status_code == 200, chosen.text
+        assert chosen.json() == {"src": f"{base}/hls/start.m3u8", "hls": True, "fallback": None,
+                                 "restart": True}
+        assert PLEX_TOKEN not in chosen.text
+        saved = next(r for r in plex if r.method == "PUT")
+        assert saved.url.path == "/library/parts/7"
+        assert saved.url.params["audioStreamID"] == "22"
+        # The conversion copies the picture and carries the chosen sound.
+        assert raw.get(f"{base}/hls/start.m3u8", headers=me).status_code == 200
+        started = [r for r in plex if r.url.path.endswith("start.m3u8")][-1]
+        assert started.url.params["directStream"] == "1"
+        assert started.url.params["subtitles"] == "none"
+
+        # The file's own track: the file as it is again.
+        back = raw.post(f"{base}/audio", headers=me, json={"id": "21"}).json()
+        assert back["src"] == f"{base}/file" and back["restart"] is True
+
+        # Only the ticket's own tracks, only its own screen, only a number, never nothing.
+        assert raw.post(f"{base}/audio", headers=me, json={"id": "999"}).status_code == 404
+        assert raw.post(f"{base}/audio", headers=me, json={"id": "../1"}).status_code == 422
+        assert raw.post(f"{base}/audio", headers=me, json={"id": None}).status_code == 422
+        other = as_panel(raw, hall)
+        assert raw.post(f"{base}/audio", headers=other, json={"id": "22"}).status_code == 404
 
 
 def test_play_here_relays_plex_and_the_token_never_reaches_the_page(

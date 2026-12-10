@@ -99,11 +99,13 @@
 .hd-watch__btn--play { background: #fff; color: #000; }
 .hd-watch__btn[hidden] { display: none; }
 /* Subtitles: lit while they show. */
-.hd-watch__btn--cc { font-weight: 700; letter-spacing: .04em; }
+.hd-watch__btn--cc { grid-auto-flow: column; gap: .3em; font-weight: 700; letter-spacing: .04em; }
+.hd-watch__btn--cc > [hidden] { display: none; }
 .hd-watch__btn--cc[data-on='true'] { background: #fff; color: #000; }
-/* The subtitle picker (#242): Off and the film's tracks, over the picture
-   above the bar's end. Its rows are touch targets like the bar's buttons; a
-   long list scrolls inside it, so it fits an 800x480 panel. */
+/* The picker (#242): the film's audio tracks where there is a choice, then
+   Off and its subtitle tracks, over the picture above the bar's end. Its
+   rows are touch targets like the bar's buttons; a long list scrolls inside
+   it under the heading of the part being read, so it fits an 800x480 panel. */
 .hd-watch__sheet {
   --hd-watch-target: max(56px, var(--hd-touch-min, 56px));
   grid-area: 1 / 1;
@@ -122,8 +124,21 @@
   box-shadow: 0 10px 40px rgb(0 0 0 / 55%);
 }
 .hd-watch__sheet[hidden] { display: none; }
-.hd-watch__sheet-title { flex: none; padding: .45em .8em .5em; font-size: .85em; font-weight: 650; color: rgb(255 255 255 / 72%); }
-.hd-watch__choices { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.hd-watch__parts { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-radius: 12px; }
+.hd-watch__part { flex: none; }
+.hd-watch__part[hidden] { display: none; }
+.hd-watch__part:not([hidden]) + .hd-watch__part { margin-top: .35em; border-top: 1px solid rgb(255 255 255 / 14%); }
+.hd-watch__sheet-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: .45em .8em .5em;
+  background: rgb(24 24 26);
+  font-size: .85em;
+  font-weight: 650;
+  color: rgb(255 255 255 / 72%);
+}
+.hd-watch__choices { display: flex; flex-direction: column; gap: 2px; }
 .hd-watch__choice {
   flex: none;
   display: flex;
@@ -154,10 +169,19 @@
   border-color: #fff;
   background: radial-gradient(circle, #fff 0 42%, transparent 46%);
 }
+.hd-watch__choice-words { min-width: 0; display: flex; flex-direction: column; gap: .1em; padding-block: .35em; }
+/* An audio track's channels and format, under its language. */
+.hd-watch__choice-detail {
+  font-size: .8em;
+  font-weight: 400;
+  line-height: 1.25;
+  color: rgb(255 255 255 / 70%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* A long name takes a second line before it is cut. */
 .hd-watch__choice-label {
-  min-width: 0;
-  padding-block: .35em;
   line-height: 1.25;
   overflow: hidden;
   display: -webkit-box;

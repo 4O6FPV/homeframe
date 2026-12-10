@@ -456,20 +456,35 @@ from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
       out/homeframe-pc-amd64.iso`, then `shot`, `click` and `key` through the
       start menu, the splash, Welcome, Network (skip), Disk, the erase
       confirmation and "Homeframe is installed"; `test-vm-live.sh boot` must
-      then show the pairing code from the disk. Once with the default UEFI,
+      then start the screen from the disk: "Plug in a network cable", as the
+      VM has no network. For the pairing code the screen needs a Homeframe to
+      ask: start a server with no data in a container on a Docker network of
+      its own, `NET=user HF_TEST_NETWORK=<that network> test-vm-live.sh
+      boot`, then "Type the address instead" and the server's address there.
+      Once with the default UEFI,
       once with `FIRMWARE=secure` (Secure Boot) and once with `FIRMWARE=bios`.
       When the setup's language or keyboard code changed
-      (`image/pc/live/setup/hf_locale.py`, `hf-install.sh`): on Welcome choose
-      a keyboard layout, type `z` and `y` into the hidden network's name with
-      `key` (German swaps them), install, and read
+      (`image/pc/live/setup/hf_locale.py`, `hf-install.sh`), with a TEST build
+      (`HF_TEST=1`, for its shell and its pretend Wi-Fi): on Welcome choose
+      a keyboard layout, `test-vm-live.sh sh 'sh
+      /usr/lib/homeframe-setup/test-wifi.sh'` (the VM has no Wi-Fi card
+      until then), "My network is not listed", type `z` and `y` into the
+      name with `key` (German swaps them), go back, install, and read
       `/etc/systemd/system/hadash-kiosk.service.d/30-homeframe-setup.conf` and
-      `/etc/default/keyboard` on the installed disk.
+      `/etc/default/keyboard` on the installed disk (`sh`, with the disk's
+      third partition mounted read-only, before the restart). After `boot`,
+      `z` and `y` swap in "Type the address instead" too, and at the login
+      prompt of `key ctrl-alt-f2`.
       On this machine only, never on the CI runner; `test-vm-live.sh stop`
       when done. When `image/pc/files` or `image/pc/build.sh` changed, install
       the text installer too (`image/pc/test-vm.sh`), and start it once with
       `HF_VM_NET=nodhcp` and once with `HF_VM_NET=offline`: each must stop at
-      Homeframe's own message, never at Debian's "Network autoconfiguration
-      failed" or "Bad archive mirror".
+      Homeframe's own message ("Your network did not give this PC an
+      address", "This PC cannot reach the internet"), never at Debian's
+      "Network autoconfiguration failed" or "Bad archive mirror". The
+      installer has no serial log: `shot`, and `key alt-f2` for its shell.
+      `test-vm.sh boot` shows the installed screen "Looking for Homeframe";
+      the pairing code as above (`HF_TEST_NETWORK`).
 - [ ] When `deploy/updater`, `backend/homeframe/system/helper.py` or
       `deploy/compose.release.yml` changed: `tools/updater-e2e/run.sh` is green
       (the real updater image and release compose file: update, rollback, a

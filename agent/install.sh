@@ -1118,7 +1118,8 @@ if [[ "$IMAGE" -eq 0 && "$KIOSK_MODE" != "desktop" ]] \
   # the pieces, and one command (sudo hadash-quiet-boot on|off|status).
   install -d -m 0755 /usr/lib/hadash-agent/splash
   install -m 0644 "$SOURCE_DIR/lib/quietboot.sh" /usr/lib/hadash-agent/quietboot.sh
-  for piece in homeframe.plymouth homeframe.script render-wordmark.py 05-homeframe-splash.conf; do
+  for piece in homeframe.plymouth homeframe.script render-wordmark.py 05-homeframe-splash.conf \
+               10-homeframe-after-kiosk.conf; do
     install -m 0644 "$SOURCE_DIR/splash/$piece" /usr/lib/hadash-agent/splash/
   done
   printf '#!/bin/bash\n# Installed by hadash: the Homeframe boot splash and quiet boot, on or off.\n. /usr/lib/hadash-agent/quietboot.sh && hadash_quietboot_command /usr/lib/hadash-agent "$@"\n' \

@@ -9,6 +9,12 @@
 # out, for as long as it runs. Either is kept off the rest of the machine:
 # lowest priority, and only the cores named in PILAB_CORES (default: the last
 # two). Do not run it beside anything that is timed (a CI run).
+#
+# The kernel line has what a Pi's has for its splash: the screen's own console
+# (tty1) and `splash`, so once the installer has put Plymouth and the theme
+# in, the guest's later starts show the wordmark on the virtio GPU and the
+# kiosk takes the display from it (#217; vm/splash_watch.py watches). Without
+# `quiet`: the serial console (console.log) keeps the boot's text.
 set -euo pipefail
 WORK=${1:?work dir}
 ARCH=${2:-amd64}
@@ -21,10 +27,11 @@ common=(-smp "${CPUS:-2}" -m "${MEM:-1536}"
   -device "virtio-gpu-pci,edid=off,xres=800,yres=480" -device virtio-keyboard-pci
   -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22" -device virtio-net-pci,netdev=n0
   -display none -serial "file:$WORK/console.log" -monitor "unix:$WORK/monitor.sock,server,nowait")
+SPLASH=${PILAB_SPLASH-splash plymouth.ignore-serial-consoles vt.global_cursor_default=0}
 case "$ARCH" in
   amd64) exec nice -n 19 taskset -c "$CORES" qemu-system-x86_64 -enable-kvm -cpu host -vga none \
-           -append "root=LABEL=pilab rw console=ttyS0" "${common[@]}" ;;
+           -append "root=LABEL=pilab rw console=tty1 console=ttyS0 $SPLASH" "${common[@]}" ;;
   arm64) exec nice -n 19 taskset -c "$CORES" qemu-system-aarch64 -M virt -cpu max -accel tcg,thread=multi \
-           -append "root=LABEL=pilab rw console=ttyAMA0" "${common[@]}" ;;
+           -append "root=LABEL=pilab rw console=tty1 console=ttyAMA0 $SPLASH" "${common[@]}" ;;
   *) echo "amd64 or arm64" >&2; exit 2 ;;
 esac

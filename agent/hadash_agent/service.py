@@ -196,6 +196,10 @@ class ScreenAgent:
         # reading it while dimmed would remember the dimmed value and the
         # panel would never come back up.
         self._day_brightness = 100
+        # The backlight wears the night's level (`dim` was applied and no day
+        # level since): the next lit face that is not `dim` puts the day's
+        # back, a resting face included (`_apply`).
+        self._dimmed = False
 
         # A previous run's discovery outlives a restart: the cached URL is
         # runtime state beside the policy cache, not an edit to the root-owned
@@ -1704,6 +1708,7 @@ class ScreenAgent:
             if target == AWAKE:
                 self.backlight.set_power(True)
                 self.backlight.set_brightness(self._day_brightness)
+                self._dimmed = False
             elif target == "off":
                 self.backlight.set_power(False)
             elif target == "dim":
@@ -1713,11 +1718,21 @@ class ScreenAgent:
                 # panel lighting the room to tell you.
                 self.backlight.set_power(True)
                 self.backlight.set_brightness(self.policy.night_brightness)
+                self._dimmed = True
             else:
                 # Every PAGE_MODES target is a page state — the screen stays
                 # lit and the runtime draws the face. Cutting the backlight
                 # here would make the clock mode meaningless.
                 self.backlight.set_power(True)
+                if self._dimmed:
+                    # Morning on a screen nobody touched: the night's `dim`
+                    # ends in the resting face, not in AWAKE. With the server
+                    # answering, its power-on directive at that edge put the
+                    # day level back; from the saved policy alone (#217)
+                    # nothing did, and the face sat at the night's few per
+                    # cent until somebody tapped it.
+                    self.backlight.set_brightness(self._day_brightness)
+                    self._dimmed = False
             log.info("screen_target", target=target, panel=self.panel_id)
 
     # --- run ---------------------------------------------------------------

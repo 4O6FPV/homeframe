@@ -129,8 +129,23 @@ boot (#249) on stand-in `cmdline.txt` and `config.txt` files: one kernel line
 with each word once, the first copies kept, the splash theme set, the kiosk
 ordered after the splash and still up after a real restart, no getty on the
 screen's own console after that restart while another console still takes one
-(#255), and `hadash-quiet-boot off` putting the line and the prompt back. The lab boots Debian's kernel,
-which reads neither file, so it cannot say what a Pi's screen shows at boot.
+(#255), and `hadash-quiet-boot off` putting the line, the prompt and the units'
+order back. The lab boots Debian's kernel, which reads neither file, so it
+cannot say what a Pi's firmware and kernel put on the screen.
+
+What it can show is the splash handed to the kiosk (#217). `run-vm.sh` puts
+`splash` on the lab's own kernel line, so once the installer has put Plymouth
+and the theme in, the restart draws the wordmark on the guest's display and
+the kiosk's compositor takes the display from Plymouth, over DRM/KMS as on a
+Pi. `splash_watch.py` watches from outside, through QEMU's own picture of the
+screen a few times a second, for the whole restart: the wordmark was shown, it
+was still up when the compositor started, no text came between it and the
+first page, and it prints how long the screen was black between the wordmark
+and the browser's first page (the compositor is up by then; nothing has drawn
+in it yet). The first picture of every change is kept in `<work-dir>/splash`
+(the nightly copies them to its logs). The display driver is virtio-gpu, not a
+Pi's vc4, and the guest is far faster than a Pi: the order is proven here, the
+seconds are not a Pi's.
 
 `panel_check.py` then uses the machine as a wall panel, a stage at a time:
 
@@ -144,6 +159,14 @@ which reads neither file, so it cannot say what a Pi's screen shows at boot.
 | `backlight` | sets the fake to `hang` (a write blocks 40 s, then ETIMEDOUT) and switches the screen off and on | the agent keeps reporting while writes hang, and the server is told `backlight-write-failed` | why a real controller stops answering |
 | `fallback` | swaps labwc for a program that dies of SIGSEGV at every start | the agent leaves its fallback file and the kiosk comes up under cage, with systemd doing the restarts | why labwc died on the reporter's Pi |
 | `relisten` | under labwc and then under cage: a new touchscreen that streams for its first 9 s (`/etc/pilab-touch-storm`), the kiosk started 3 s in; then one that never stops. Uses this tree's `hadash-helper` | the kiosk guard keeps the streaming touchscreen from the kiosk at its start, its own timer gives it back once quiet (about 10 s on) with the compositor and browser still running, the compositor opens the device, and a finger reaches the tile; an endless storm stays kept away and the kiosk stays up, never restarted | a real panel's storm or its driver; the installed agent is the lab server's, so its report of the notice is whatever that version does |
+
+One more stage is not in the default list, because it restarts the guest:
+
+| Stage | What it does | What it proves | What it does not |
+|---|---|---|---|
+| `offline` | gives the screen a night that dims to 12% and ends in a few minutes, waits for the agent to save it, freezes the lab server (`docker pause`; needs `--server-container`), restarts the guest | with no server after a restart the agent starts from the policy on its disk, dims the (fake) backlight inside the night, and puts the day level back at the night's end, the server still frozen (#217) | a real backlight; a Pi with no clock battery and no network at all, whose clock is wrong until it finds a time server |
+
+`PILAB_VM_STAGES="devices pair offline" ./nightly.sh vm` runs it.
 
 Run nothing here beside a CI run or anything else that is timed: `run-vm.sh`
 and `run-scenario.sh` keep to two cores at the lowest priority

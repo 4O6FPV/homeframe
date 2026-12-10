@@ -26,5 +26,12 @@
   "wallWatch.subtitleTrack": "المسار {n}",
   "wallWatch.subtitlesForced": "{name} (إجبارية)",
   "wallWatch.subtitlesPreparing": "جارٍ تجهيز الترجمة…",
-  "wallWatch.subtitlesFailed": "تعذّر عرض هذه الترجمة."
+  "wallWatch.subtitlesFailed": "تعذّر عرض هذه الترجمة.",
+  "wallWatch.audio": "الصوت",
+  "wallWatch.audioAndSubtitles": "الصوت والترجمة",
+  "wallWatch.audioMono": "أحادي",
+  "wallWatch.audioStereo": "ستيريو",
+  "wallWatch.audioDefault": "الافتراضي",
+  "wallWatch.audioSwitching": "جارٍ تبديل الصوت…",
+  "wallWatch.audioFailed": "تعذّر تبديل الصوت."
 }

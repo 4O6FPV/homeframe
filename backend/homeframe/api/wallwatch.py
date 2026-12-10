@@ -48,6 +48,8 @@ _REFUSED = {
     "no_ticket": status.HTTP_404_NOT_FOUND,
     "no_subtitles": status.HTTP_404_NOT_FOUND,
     "subtitles_failed": status.HTTP_502_BAD_GATEWAY,
+    "no_audio": status.HTTP_404_NOT_FOUND,
+    "audio_failed": status.HTTP_502_BAD_GATEWAY,
     "not_capable": status.HTTP_409_CONFLICT,
     "off": status.HTTP_409_CONFLICT,
     "youtube_off": status.HTTP_409_CONFLICT,
@@ -263,7 +265,8 @@ async def subtitles(
     if track["codec"] in SUBTITLE_CODECS:
         vtt = to_webvtt(text, track["codec"])
     else:
-        # A format a browser does not read (ASS): its words and times, by ffmpeg.
+        # A format a browser does not read (ASS): its words, times, italics
+        # and placement (media/subtitle_ass.py).
         try:
             vtt = await subtitle_extract.from_text(text.encode("utf-8"), track["codec"])
         except subtitle_extract.ExtractFailed as exc:
@@ -296,6 +299,28 @@ async def choose_subtitles(
     burned into Plex's converted picture (media/wallwatch.py `choose_subtitle`)."""
     try:
         return await ctx.wall_watch.choose_subtitle(token, panel.id, body.id)
+    except WatchRefused as exc:
+        raise refused(exc) from exc
+
+
+class AudioChoice(BaseModel):
+    # One of the ticket's audio tracks.
+    id: str = Field(max_length=20, pattern=r"^\d+$")
+
+
+@router.post("/api/media/here/{token}/audio")
+async def choose_audio(
+    token: str,
+    body: AudioChoice,
+    ctx: AppContext = Depends(get_context),
+    panel: Any = Depends(the_screen),
+) -> dict:
+    """The viewer chose an audio track. Answers with where the film plays
+    from now, and `restart` where the sound changed: any track but the one a
+    browser plays of the file itself comes from Plex's conversion
+    (media/wallwatch.py `choose_audio`)."""
+    try:
+        return await ctx.wall_watch.choose_audio(token, panel.id, body.id)
     except WatchRefused as exc:
         raise refused(exc) from exc
 

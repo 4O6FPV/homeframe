@@ -19,6 +19,7 @@ from homeframe.media.wallwatch import (
     TICKET_HOURS,
     WallWatchService,
     WatchRefused,
+    audio_tracks,
     direct_playable,
     subtitle_tracks,
     to_webvtt,
@@ -219,6 +220,7 @@ async def test_play_here_gives_addresses_under_a_ticket_and_no_token() -> None:
         "duration_ms": 5_400_000,
         "resume_ms": 1_200_000,
         "subtitles": [],
+        "audio": [],
     }
     # Nothing of Plex's own addressing reaches the page.
     assert "/library/" not in str(answer) and "X-Plex" not in str(answer)
@@ -370,7 +372,7 @@ async def test_a_track_inside_the_file_is_read_out_once_and_kept() -> None:
     reads: list[int] = []
     gate = asyncio.Event()
 
-    async def extract(fetch, index):
+    async def extract(fetch, index, codec=""):
         reads.append(index)
         await gate.wait()
         return f"WEBVTT\n\nstream {index}\n"
@@ -398,7 +400,7 @@ async def test_a_read_nobody_waits_for_is_dropped() -> None:
     started = asyncio.Event()
     dropped: list[bool] = []
 
-    async def extract(fetch, index):
+    async def extract(fetch, index, codec=""):
         started.set()
         try:
             await asyncio.Event().wait()
@@ -416,6 +418,191 @@ async def test_a_read_nobody_waits_for_is_dropped() -> None:
     with pytest.raises(subtitle_extract.ExtractFailed):
         await waiting
     assert dropped == [True]
+
+
+# --- audio tracks ------------------------------------------------------------------
+
+AUDIO_STREAMS = [
+    {"streamType": 1, "id": 1, "index": 0, "codec": "h264"},
+    # The film's first track: what a browser plays of the file as it is.
+    {"streamType": 2, "id": 21, "index": 1, "codec": "aac", "channels": 2,
+     "language": "English", "languageTag": "en", "default": True, "selected": True,
+     "displayTitle": "English (AAC Stereo)"},
+    {"streamType": 2, "id": 22, "index": 2, "codec": "ac3", "channels": 6,
+     "language": "Japanese", "languageTag": "ja"},
+    {"streamType": 2, "id": 23, "index": 3, "codec": "dca", "profile": "ma", "channels": 8,
+     "language": "English", "title": "Commentary", "languageTag": "en"},
+    # No number of its own: never listed.
+    {"streamType": 2, "codec": "aac", "language": "German"},
+]
+
+
+def _sound(ident: str, label: str, **more) -> dict:
+    return {"id": ident, "codec": "aac", "format": "AAC", "channels": 2, "label": label,
+            "lang": "en", "default": False, "on": False, "direct": False, **more}
+
+
+def test_a_films_audio_tracks_are_listed_with_the_one_a_browser_plays() -> None:
+    assert audio_tracks({"Stream": AUDIO_STREAMS}, container="mkv") == [
+        _sound("21", "English", default=True, on=True, direct=True),
+        _sound("22", "Japanese", codec="ac3", format="Dolby Digital", channels=6, lang="ja"),
+        _sound("23", "English · Commentary", codec="dca-ma", format="DTS-HD MA", channels=8),
+    ]
+    assert audio_tracks({}) == []
+
+
+def _two(first: dict, second: dict) -> list[dict]:
+    return [{"streamType": 2, "id": 1, "codec": "aac", **first},
+            {"streamType": 2, "id": 2, "codec": "aac", **second}]
+
+
+def _flags(tracks: list[dict]) -> list[tuple[bool, bool]]:
+    return [(track["on"], track["direct"]) for track in tracks]
+
+
+def test_which_track_a_browser_plays_and_which_plex_would() -> None:
+    # Matroska: the first track, whatever the file calls its default. Plex
+    # would play the default where the account has chosen nothing.
+    tracks = audio_tracks({"Stream": _two({}, {"default": True})}, container="mkv")
+    assert _flags(tracks) == [(False, True), (True, False)]
+    # MP4: a track the file has switched off is skipped by the browser too.
+    tracks = audio_tracks({"Stream": _two({}, {"default": True})}, container="mp4")
+    assert _flags(tracks) == [(False, False), (True, True)]
+    tracks = audio_tracks({"Stream": _two({"default": True}, {"default": True})}, container="mp4")
+    assert _flags(tracks) == [(True, True), (False, False)]
+    # A track the browser cannot decode is skipped for the next it can.
+    tracks = audio_tracks({"Stream": _two({"codec": "ac3"}, {})}, container="mkv")
+    assert _flags(tracks) == [(True, False), (False, True)]
+    # The account's own choice in Plex wins over the file's default.
+    tracks = audio_tracks(
+        {"Stream": _two({"default": True}, {"selected": True})}, container="mkv")
+    assert _flags(tracks) == [(False, True), (True, False)]
+    # Two the viewer could not tell apart are numbered.
+    named = _two({"language": "English"}, {"language": "English"})
+    assert [t["label"] for t in audio_tracks({"Stream": named})] == ["English", "English 2"]
+
+
+def _with_audio(container: str = "mkv", video: str = "h264", audio: str = "aac") -> dict:
+    media = _media(container, video, audio)
+    media["Part"][0]["Stream"] = AUDIO_STREAMS
+    media["Part"][0]["id"] = 7
+    return media
+
+
+async def test_another_audio_track_comes_from_plexs_conversion_and_the_files_own_goes_back(
+) -> None:
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    answer = await made.play_plex("kitchen", media_type="movie", title="A Film", year=None)
+    token = answer["ticket"]
+    assert answer["src"].endswith("/file")
+    assert answer["audio"] == [
+        {"id": "21", "label": "English", "lang": "en", "format": "AAC", "channels": 2,
+         "default": True, "on": True, "direct": True},
+        {"id": "22", "label": "Japanese", "lang": "ja", "format": "Dolby Digital", "channels": 6,
+         "default": False, "on": False, "direct": False},
+        {"id": "23", "label": "English · Commentary", "lang": "en", "format": "DTS-HD MA",
+         "channels": 8, "default": False, "on": False, "direct": False},
+    ]
+    ticket = made.ticket(token, "kitchen")
+    first_session = ticket.session
+
+    # Another track: saved in Plex for the title, and played from its
+    # conversion (the picture is copied where the browser plays it).
+    chosen = await made.choose_audio(token, "kitchen", "22")
+    assert chosen == {"src": f"/api/media/here/{token}/hls/start.m3u8", "hls": True,
+                      "fallback": None, "restart": True}
+    # No conversion ran before, so there is none to stop.
+    assert plex.asked == [("PUT", "/library/parts/7", {"audioStreamID": "22", "allParts": 1})]
+    params = made.hls_params(ticket)
+    assert params["directStream"] == 1 and params["subtitles"] == "none"
+    assert params["session"] == ticket.session != first_session
+
+    # A third: the conversion that ran is stopped, and a new one started.
+    plex.asked.clear()
+    second_session = ticket.session
+    chosen = await made.choose_audio(token, "kitchen", "23")
+    assert chosen["hls"] is True and chosen["restart"] is True
+    assert plex.asked == [
+        ("PUT", "/library/parts/7", {"audioStreamID": "23", "allParts": 1}),
+        ("GET", "/video/:/transcode/universal/stop", {"session": second_session}),
+    ]
+    # The same one again changes nothing.
+    assert (await made.choose_audio(token, "kitchen", "23"))["restart"] is False
+
+    # The file's own track: the file as it is again.
+    chosen = await made.choose_audio(token, "kitchen", "21")
+    assert chosen == {"src": f"/api/media/here/{token}/file", "hls": False,
+                      "fallback": f"/api/media/here/{token}/hls/start.m3u8", "restart": True}
+
+
+async def test_an_audio_choice_is_only_of_the_tickets_tracks_and_needs_plex_to_save_it() -> None:
+    plex = FakePlex(_with_audio())
+    made, _ = service(panel(), panel("hall"), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    with pytest.raises(WatchRefused) as refused:
+        await made.choose_audio(token, "kitchen", "999")
+    assert refused.value.code == "no_audio"
+    with pytest.raises(WatchRefused) as refused:
+        await made.choose_audio(token, "hall", "22")
+    assert refused.value.code == "no_ticket"
+    assert plex.asked == []
+
+    # Plex refuses to save it: its conversion would play the old track.
+    plex.put_status = 403
+    with pytest.raises(WatchRefused) as refused:
+        await made.choose_audio(token, "kitchen", "22")
+    assert refused.value.code == "audio_failed"
+    ticket = made.ticket(token, "kitchen")
+    assert ticket.heard == "21" and ticket.as_it_is()
+    # The file's own track needs nothing of Plex.
+    assert (await made.choose_audio(token, "kitchen", "21"))["restart"] is False
+
+
+async def test_a_converted_film_plays_the_track_plex_has_selected_and_any_other_restarts_it(
+) -> None:
+    # DTS sound: Plex converts the whole film, with the track it has selected.
+    plex = FakePlex(_with_audio(audio="dca"))
+    made, _ = service(panel(), plex=plex)
+    answer = await made.play_plex("kitchen", media_type="movie", title="A Film", year=None)
+    token = answer["ticket"]
+    assert answer["hls"] is True
+    assert [(t["id"], t["on"], t["direct"]) for t in answer["audio"]] == [
+        ("21", True, False), ("22", False, False), ("23", False, False)]
+    assert (await made.choose_audio(token, "kitchen", "21"))["restart"] is False
+    chosen = await made.choose_audio(token, "kitchen", "22")
+    assert chosen["hls"] is True and chosen["restart"] is True
+
+
+async def test_audio_and_a_burned_in_picture_track_keep_out_of_each_others_way() -> None:
+    media = _with_subtitles()
+    media["Part"][0]["Stream"] = [*SUBTITLE_STREAMS, *AUDIO_STREAMS[1:3]]
+    plex = FakePlex(media)
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+
+    assert (await made.choose_audio(token, "kitchen", "22"))["hls"] is True
+    # A text track leaves the picture alone; a picture track is burned in.
+    assert (await made.choose_subtitle(token, "kitchen", "12"))["restart"] is False
+    burned = await made.choose_subtitle(token, "kitchen", "13")
+    assert burned["hls"] is True and burned["restart"] is True
+    assert made.hls_params(ticket)["subtitles"] == "burn"
+    # The file's own sound again, but the picture still has subtitles in it.
+    back = await made.choose_audio(token, "kitchen", "21")
+    assert back["hls"] is True and back["restart"] is True
+    # Subtitles off: now it is the file as it is.
+    off = await made.choose_subtitle(token, "kitchen", None)
+    assert off["src"].endswith("/file") and off["restart"] is True
+
+
+async def test_plexs_converter_is_asked_for_the_version_that_plays() -> None:
+    # Two versions of the title: the second is the one a browser plays.
+    plex = FakePlex(_media("mkv", "hevc", "dca"))
+    plex.node["Media"].append(_with_audio())
+    made, _ = service(panel(), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    assert made.hls_params(made.ticket(token, "kitchen"))["mediaIndex"] == 1
 
 
 # --- ffmpeg itself, on a film made here (skipped where there is no ffmpeg) ------------
@@ -473,9 +660,45 @@ async def test_ffmpeg_reads_a_track_out_of_a_film_behind_plexs_token(film: bytes
         await subtitle_extract.from_film(fetch, 0, timeout=60)
 
 
-async def test_ffmpeg_turns_an_ass_file_into_webvtt() -> None:
+async def test_ffmpeg_reads_an_ass_track_out_with_its_styling_for_the_converter(
+    tmp_path,
+) -> None:
     if shutil.which("ffmpeg") is None:
         pytest.skip("no ffmpeg here")
+    (tmp_path / "in.ass").write_text(
+        "[Script Info]\nScriptType: v4.00+\nPlayResY: 720\n\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        # The format's own word. us-spelling: ignore
+        "Dialogue: 0,0:00:00.50,0:00:01.50,Default,,0,0,0,,{\\an8\\fs40}An {\\i1}italic{\\i0} sign\n"  # us-spelling: ignore  # noqa: E501
+        "Dialogue: 0,0:00:00.50,0:00:01.50,Default,,0,0,0,,{\\p1}m 0 0 l 9 0 9 9{\\p0}\n"  # us-spelling: ignore  # noqa: E501
+    )
+    made = subprocess.run(  # noqa: S603 - a fixed command on files made here
+        ["ffmpeg", "-nostdin", "-v", "error", "-y",  # noqa: S607
+         "-f", "lavfi", "-i", "color=size=64x36:rate=5:duration=2",
+         "-i", str(tmp_path / "in.ass"), "-map", "0:v", "-map", "1:s",
+         "-c:v", "mpeg4", "-c:s", "ass", str(tmp_path / "film.mkv")],
+        capture_output=True, timeout=60, check=False,
+    )
+    if made.returncode != 0:
+        pytest.skip("this ffmpeg cannot make the sample")
+    film = (tmp_path / "film.mkv").read_bytes()
+
+    async def fetch(wanted):  # noqa: ANN202 - subtitle_extract.Fetch
+        async def body():  # noqa: ANN202
+            yield film
+
+        async def close() -> None:
+            return None
+
+        return 200, {"content-length": str(len(film))}, body(), close
+
+    text = await subtitle_extract.from_film(fetch, 1, codec="ass", timeout=60)
+    assert text == (
+        "WEBVTT\n\n00:00:00.500 --> 00:00:01.500 line:10%\nAn <i>italic</i> sign\n"
+    )
+
+
+async def test_an_ass_file_becomes_webvtt_with_its_placement() -> None:
     ass = (
         "[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
@@ -483,7 +706,9 @@ async def test_ffmpeg_turns_an_ass_file_into_webvtt() -> None:
         "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\an8}Up here\n"  # us-spelling: ignore
     )
     text = await subtitle_extract.from_text(ass.encode(), "ass")
-    assert "00:01.000 --> 00:03.000\nUp here" in text
+    assert "00:00:01.000 --> 00:00:03.000 line:10%\nUp here" in text
+    with pytest.raises(subtitle_extract.ExtractFailed):
+        await subtitle_extract.from_text(b"1\n00:00:01,000 --> 00:00:02,000\nNot ASS\n", "ass")
     with pytest.raises(subtitle_extract.ExtractFailed):
         await subtitle_extract.from_text(b"x", "pgs")
 

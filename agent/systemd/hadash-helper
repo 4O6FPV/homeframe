@@ -1163,13 +1163,38 @@ def sync() -> int:
     return 0
 
 
+def _can_write(path: str) -> bool:
+    """Whether this job may write at `path`, or, where that is not there yet,
+    in the nearest directory above it that is.
+
+    The update's own units see most of the system read-only (ProtectSystem=
+    strict, hadash-update.service), and the helper that carries an update out
+    runs the new one inside that same unit (`_sync_after`), so a longer list
+    of writable places in the new unit file would come one update too late.
+    A step of `_settle_in` asks here first and leaves its work, without a
+    word, for the job that can do it: the update starts that job itself, a
+    moment later (`sync`). Before, such a step tried, failed and said so in
+    the journal (the voice satellite's patch on a screen updating to 0.7.23:
+    "mktemp: ... Read-only file system"), and only then was done by the retry.
+    Root may write anywhere a file's mode says, so this is the mount's answer."""
+    path = os.path.abspath(path)
+    while not os.path.lexists(path):
+        parent = os.path.dirname(path)
+        if parent == path:
+            break
+        path = parent
+    return os.access(path, os.W_OK)
+
+
 def _settle_in() -> bool:
     """What an earlier version left wrong on a screen, put right; each step
     does nothing where there is nothing to do. False when a step could not
-    run here (the update's own units may write only a few directories): it is
-    tried again by the next job that can (`os-update`, every 15 minutes)."""
+    run here (the update's own units may write only a few directories;
+    `_can_write`): it is tried again by the next job that can (`os-update`,
+    started after an update and every 15 minutes)."""
     ok = True
-    for step in (_voice_dirs, _voice_no_actions, _quiet_support_sound, _dark_start, _quiet_console):
+    for step in (_voice_dirs, _voice_no_actions, _quiet_support_sound, _dark_start, _quiet_console,
+                 _splash_held):
         try:
             ok = step() and ok
         except (OSError, Refused, subprocess.SubprocessError) as exc:
@@ -1204,7 +1229,7 @@ def _dark_start() -> bool:
     lines = data.split(b"\n")
     if _BLANK_START not in lines:
         return True
-    if _open_regular(KIOSK_DIR, STARTING_PAGE, 1 << 20) is None:
+    if _open_regular(KIOSK_DIR, STARTING_PAGE, 1 << 20) is None or not _can_write(directory):
         return False
     page = os.path.join(os.path.abspath(KIOSK_DIR), STARTING_PAGE)
     if re.search(r"[^A-Za-z0-9._/\-]", page):
@@ -1248,6 +1273,8 @@ def _quiet_console() -> bool:
     unit = os.path.join(UNITS, CONSOLE_GETTY)
     if os.path.lexists(unit):
         return True
+    if not _quietboot_writable():
+        return False
     if os.path.isdir(QUIETBOOT_STATE):
         state = own_dir(QUIETBOOT_STATE)
         try:
@@ -1262,6 +1289,91 @@ def _quiet_console() -> bool:
     return True
 
 
+def _quietboot_writable() -> bool:
+    """The units' directory, and install.sh's notes where it keeps them."""
+    return _can_write(UNITS) and (not os.path.isdir(QUIETBOOT_STATE) or _can_write(QUIETBOOT_STATE))
+
+
+#: The splash's own end, and the drop-in that makes it wait for the kiosk
+#: (lib/quietboot.sh, splash/).
+QUIT_DROPINS = os.path.join(UNITS, "plymouth-quit.service.d")
+QUIT_DROPIN = "10-homeframe-after-kiosk.conf"
+#: The units the kiosk waited for before 0.7.24: the one line its drop-in had.
+_SPLASH_ENDS_FIRST = {"plymouth-quit.service", "plymouth-quit-wait.service"}
+
+
+def _splash_ends_first(data: bytes) -> bool:
+    """Whether a kiosk drop-in is the one versions before 0.7.24 wrote, and
+    nothing else: `[Unit]` and one `After=` naming the splash's end."""
+    lines = [line.strip() for line in data.decode("utf-8", "replace").splitlines()]
+    lines = [line for line in lines if line and not line.startswith("#")]
+    if len(lines) != 2 or lines[0] != "[Unit]" or not lines[1].startswith("After="):
+        return False
+    after = set(lines[1][len("After="):].split())
+    return bool(after) and after <= _SPLASH_ENDS_FIRST
+
+
+def _splash_held() -> bool:
+    """A screen that starts with the splash keeps the wordmark up until the
+    kiosk has the display (#217), as a new install does (lib/quietboot.sh,
+    "the splash handed to the kiosk").
+
+    Before 0.7.24 the kiosk started after the splash had ended, and the
+    screen was black between the two. Only on a screen with the quiet boot's
+    drop-in of the kiosk's unit, and only where that file is the one an
+    earlier version wrote (or this one's already): one somebody changed is
+    theirs. The two files are this version's own, from its bundle.
+
+    The kiosk's drop-in is replaced first, and the splash's end is told to
+    wait for the kiosk only after that: the old drop-in made the kiosk wait
+    for the splash's end, and the two together would be two units waiting
+    for each other, of which systemd drops one from the boot. A run cut off
+    between the two leaves a whole, working set (the kiosk's alone). Where
+    install.sh keeps what it changed, the second file is noted there first,
+    so `sudo hadash-quiet-boot off` and hadash-restore-desktop take it away
+    again. Nothing is restarted: it is the next start that shows it. False
+    where this unit may not write there: tried again by the next job that
+    can (`_settle_in`)."""
+    found = _open_regular(KIOSK_DROPINS, QUIETBOOT_DROPIN, 1 << 16)
+    source = _running_bundle()
+    if found is None or source is None:
+        return True
+    splash = os.path.join(source, "splash")
+    kiosk, quit_ = (_open_regular(splash, name, 1 << 16) for name in (QUIETBOOT_DROPIN, QUIT_DROPIN))
+    if kiosk is None or quit_ is None:
+        return True
+    current = found[0] == kiosk[0]
+    if not current and not _splash_ends_first(found[0]):
+        return True
+    waits = os.path.lexists(os.path.join(QUIT_DROPINS, QUIT_DROPIN))
+    if current and waits:
+        return True
+    if not _quietboot_writable():
+        return False
+    if not current:
+        fd = own_dir(KIOSK_DROPINS)
+        try:
+            write_own(fd, QUIETBOOT_DROPIN, kiosk[0])
+        finally:
+            os.close(fd)
+    if not waits and not os.path.islink(QUIT_DROPINS):
+        if os.path.isdir(QUIETBOOT_STATE):
+            state = own_dir(QUIETBOOT_STATE)
+            try:
+                write_own(state, "added-quit-order", b"")
+            finally:
+                os.close(state)
+        fd = own_dir(QUIT_DROPINS, create=True)
+        try:
+            write_own(fd, QUIT_DROPIN, quit_[0])
+        finally:
+            os.close(fd)
+    subprocess.run(_cmd("SYSTEMCTL", "systemctl") + ["daemon-reload"], check=False,
+                   stdin=subprocess.DEVNULL)
+    say("the splash stays on the screen until the kiosk has the display, from the next start")
+    return True
+
+
 def _voice_dirs() -> bool:
     """The voice satellite's download directories belong to the user it runs
     as (lib/sound.sh `hadash_voice_dirs`): installed root's by 0.7.0-0.7.2,
@@ -1269,6 +1381,8 @@ def _voice_dirs() -> bool:
     lib = os.path.join(LIB, "sound.sh")
     if not (os.path.isdir(os.path.join(VOICE_ROOT, "lva", "wakewords")) and os.path.isfile(lib)):
         return True
+    if not _can_write(os.path.join(VOICE_ROOT, "lva", "wakewords")):
+        return False
     user = _agent_user()
     if user is None:
         return True
@@ -1289,6 +1403,10 @@ def _voice_no_actions() -> bool:
     lib = os.path.join(LIB, "sound.sh")
     if not (os.path.isdir(os.path.join(VOICE_ROOT, "lva")) and os.path.isfile(lib)):
         return True
+    if not _can_write(os.path.join(VOICE_ROOT, "lva", "linux_voice_assistant")):
+        # Not from the update's own unit (it sees /opt/hadash-voice read-only):
+        # the job that can write there does it, a moment later.
+        return False
     done = subprocess.run(
         _cmd("BASH", "bash") + ["-c", '. "$1" && hadash_voice_no_actions "$2" 1', "sound", lib,
                                 VOICE_ROOT],
@@ -2963,6 +3081,8 @@ def _quiet_support_sound() -> bool:
     this helper made."""
     if not _support_user_ours():
         return True
+    if not _can_write(USER_UNITS):
+        return False
     body = ("# Homeframe (hadash-helper): the support user has no sound session of its own;\n"
             "# the screen's sound devices are the kiosk's.\n"
             f"[Unit]\nConditionUser=!{SSH_USER}\n").encode()

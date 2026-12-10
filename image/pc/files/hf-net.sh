@@ -8,7 +8,8 @@
 #   plain message says which, what to check, and "Try again" starts the
 #   network step over (the address is given back first). With a Wi-Fi card
 #   in the PC the message also offers Wi-Fi; "no address" also offers
-#   Debian's own network questions, for a network with fixed addresses.
+#   Debian's own network questions, for a network with fixed addresses
+#   (netcfg/disable_autoconfig: straight to them, no second wait for DHCP).
 # - No link, a Wi-Fi card: the networks found are listed (with a way to type
 #   a hidden one's name), the password is asked (not for an open network),
 #   and the PC joins and gets its address here. A wrong password, a network
@@ -400,6 +401,9 @@ while :; do
          exit 0 ;;
       2) USE_WIFI=1 ;;
       3) log "the person sets the network up by hand: Debian's network setup takes over"
+         # Straight to its address questions: no second wait for DHCP that
+         # ends at "Network autoconfiguration failed".
+         db_set netcfg/disable_autoconfig true || log "netcfg/disable_autoconfig could not be set"
          exit 0 ;;
     esac
     continue

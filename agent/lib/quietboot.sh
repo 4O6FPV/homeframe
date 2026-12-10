@@ -1,7 +1,8 @@
 # shellcheck shell=bash
 # A quiet boot with the Homeframe splash on a Raspberry Pi (#249): no kernel
 # text, no firmware rainbow, the wordmark until the kiosk has the display, and
-# no login prompt on the screen between the two (#255).
+# no login prompt on the screen between the two (#255), and the wordmark
+# left up while the kiosk takes the display, so no black screen either (#217).
 #
 # One source for two users. The Pi image's splash stage
 # (image/pi/stage-homeframe/02-splash) calls the pieces against the root it
@@ -24,7 +25,11 @@
 #   - undoing takes away only what was added here, word by word, so anything
 #     changed on the line since stays;
 #   - the login prompt goes from the screen's own console (tty1) only: the
-#     other consoles (Ctrl+Alt+F2) and SSH are as they were.
+#     other consoles (Ctrl+Alt+F2) and SSH are as they were;
+#   - the splash is handed to the kiosk by two drop-ins that cannot stop a
+#     start: the kiosk's is written first and taken away last, so the two
+#     units never wait for each other, and a kiosk that fails still lets the
+#     splash end.
 
 # The kernel line: splash on, boot text and the console cursor off.
 HADASH_QUIETBOOT_WORDS="quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0"
@@ -32,6 +37,10 @@ HADASH_QUIETBOOT_WORDS="quiet splash plymouth.ignore-serial-consoles logo.nologo
 HADASH_QUIETBOOT_CONFIG_NOTE="# Homeframe: the boot splash replaces the firmware rainbow"
 HADASH_QUIETBOOT_CONFIG_LINE="disable_splash=1"
 HADASH_QUIETBOOT_DROPIN="05-homeframe-splash.conf"
+# The splash's own end (plymouth-quit.service) waits for the kiosk: a drop-in
+# of that unit, beside the kiosk's.
+HADASH_QUIETBOOT_QUIT_UNIT="plymouth-quit.service"
+HADASH_QUIETBOOT_QUIT_DROPIN="10-homeframe-after-kiosk.conf"
 HADASH_QUIETBOOT_THEME="homeframe"
 
 _hadash_quietboot_root() { echo "${HADASH_ROOT:-}"; }
@@ -277,6 +286,60 @@ hadash_quietboot_console_state() {
   if [[ -L "$unit" && "$(readlink "$unit")" == /dev/null ]]; then echo masked; else echo shown; fi
 }
 
+# --- the splash handed to the kiosk --------------------------------------------
+
+# The wordmark stays on the screen until the kiosk's compositor draws over it
+# (#217). Before, the splash ended first and the kiosk started after it: the
+# screen was black from one to the other (the kiosk's guard listens to the
+# touchscreen for a second or more before the compositor starts). Now the
+# kiosk's drop-in tells the splash to let go of the display with its picture
+# left up, and ends it once the compositor has it; the splash's own unit is
+# ordered after the kiosk so it cannot end it sooner. A mini PC's image does
+# the same (image/pc/live/files).
+#
+# The order of the two writes matters: the kiosk's old drop-in started the
+# kiosk after the splash's end, and the new drop-in of that unit starts the
+# end after the kiosk. Both at once would be two units waiting for each
+# other, and systemd would drop one of them from the boot. So the kiosk's is
+# replaced first, and on the way back the other is taken away first.
+_hadash_quietboot_units() { echo "$(_hadash_quietboot_root)/etc/systemd/system"; }
+_hadash_quietboot_quit_dropin() {
+  echo "$(_hadash_quietboot_units)/$HADASH_QUIETBOOT_QUIT_UNIT.d/$HADASH_QUIETBOOT_QUIT_DROPIN"
+}
+
+# Both drop-ins, from the agent's source (../splash). 0 when the second one
+# was not there before (it is this run's to note), 1 when it was, 2 when
+# either could not be written (then the second is not there: the kiosk's
+# alone is a whole, working set).
+hadash_quietboot_handoff_on() { # source-dir
+  local src="$1" kiosk quit new=1
+  kiosk="$(_hadash_quietboot_units)/hadash-kiosk.service.d"
+  quit="$(_hadash_quietboot_quit_dropin)"
+  install -d -m 0755 "$kiosk" || return 2
+  install -m 0644 "$src/splash/$HADASH_QUIETBOOT_DROPIN" "$kiosk/$HADASH_QUIETBOOT_DROPIN" || return 2
+  [[ -e "$quit" || -L "$quit" ]] || new=0
+  if ! install -d -m 0755 "${quit%/*}" \
+     || ! install -m 0644 "$src/splash/$HADASH_QUIETBOOT_QUIT_DROPIN" "$quit"; then
+    rm -f "$quit"
+    return 2
+  fi
+  return "$new"
+}
+
+# ...and the splash's end no longer waits for the kiosk (the directory goes
+# with it when nothing else is in it).
+hadash_quietboot_handoff_off() {
+  local quit
+  quit="$(_hadash_quietboot_quit_dropin)"
+  rm -f "$quit"
+  rmdir "${quit%/*}" 2>/dev/null || true
+}
+
+# held (the wordmark stays until the kiosk has the display) or ended-first.
+hadash_quietboot_handoff_state() {
+  if [[ -f "$(_hadash_quietboot_quit_dropin)" ]]; then echo held; else echo ended-first; fi
+}
+
 # --- the choice ----------------------------------------------------------------
 
 # on or off: what this run was told (--quiet-boot / --no-quiet-boot), else
@@ -310,7 +373,7 @@ _hadash_quietboot_remember() { # on|off
 HADASH_QUIETBOOT_RESULT=""
 
 hadash_quietboot_setup() { # source-dir choice
-  local src="$1" choice="$2" root state boot cmdline config theme added previous dropins
+  local src="$1" choice="$2" root state boot cmdline config theme added previous dropins rc
   root="$(_hadash_quietboot_root)"
   state="$(_hadash_quietboot_state)"
   HADASH_QUIETBOOT_RESULT=skipped
@@ -388,13 +451,18 @@ hadash_quietboot_setup() { # source-dir choice
     : > "$state/added-config"
   fi
 
-  # The kiosk waits for the splash to let go of the display.
+  # The kiosk takes the display from the splash with the wordmark still up.
   dropins="$root/etc/systemd/system/hadash-kiosk.service.d"
   if [[ ! -f "$dropins/$HADASH_QUIETBOOT_DROPIN" ]]; then
     : > "$state/added-dropin"
   fi
-  install -d -m 0755 "$dropins"
-  install -m 0644 "$src/splash/$HADASH_QUIETBOOT_DROPIN" "$dropins/$HADASH_QUIETBOOT_DROPIN"
+  rc=0
+  hadash_quietboot_handoff_on "$src" || rc=$?
+  case "$rc" in
+    0) : > "$state/added-quit-order" ;;
+    2) echo "    boot: the splash's hand-over to the kiosk could not be written whole; the screen"
+       echo "          may be black for a moment between the two" ;;
+  esac
   # ...and in between, the console asks nobody to log in.
   if hadash_quietboot_console_off; then
     : > "$state/added-getty-mask"
@@ -409,7 +477,8 @@ hadash_quietboot_setup() { # source-dir choice
 }
 
 # Put back what hadash_quietboot_setup changed, and only that: the words it
-# added, its config.txt lines, its drop-in, its mask of the console's login
+# added, its config.txt lines, its drop-ins (the kiosk's, and the one that
+# makes the splash's end wait for the kiosk), its mask of the console's login
 # prompt, its theme. The first copies stay
 # where they are. Nothing to undo is not an error. The choice is not touched.
 hadash_quietboot_restore() {
@@ -436,6 +505,14 @@ hadash_quietboot_restore() {
       rm -f "$state/added-config"
       did=1
     fi
+  fi
+  # The splash's end stops waiting for the kiosk before the kiosk's drop-in
+  # goes (the order: "the splash handed to the kiosk", above).
+  if [[ -f "$state/added-quit-order" ]]; then
+    hadash_quietboot_handoff_off
+    rm -f "$state/added-quit-order"
+    _hadash_quietboot_run systemctl daemon-reload >/dev/null 2>&1 || true
+    did=1
   fi
   if [[ -f "$state/added-dropin" ]]; then
     rm -f "$root/etc/systemd/system/hadash-kiosk.service.d/$HADASH_QUIETBOOT_DROPIN" "$state/added-dropin"
@@ -485,6 +562,10 @@ hadash_quietboot_command() { # lib-dir on|off|status
         echo "kernel line: $(_hadash_quietboot_line "$boot/cmdline.txt")"
       fi
       echo "splash theme: $(hadash_quietboot_current_theme)"
+      case "$(hadash_quietboot_handoff_state)" in
+        held) echo "splash: stays on the screen until the kiosk has the display" ;;
+        *) echo "splash: ends before the kiosk starts" ;;
+      esac
       case "$(hadash_quietboot_console_state)" in
         masked) echo "login prompt on the screen: off (other consoles: Ctrl+Alt+F2)" ;;
         *) echo "login prompt on the screen: on" ;;

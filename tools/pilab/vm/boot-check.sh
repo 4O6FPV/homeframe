@@ -9,12 +9,20 @@
 #      browser (read over its debugging port); and the quiet boot (#249):
 #      the kernel line is still one line with each word once, config.txt has
 #      its line once, the first copies are kept, the splash theme is set, the
-#      kiosk is ordered after the splash, the console's login prompt is
-#      masked (#255) while another console still takes one, and
-#      `hadash-quiet-boot off` puts the line and the prompt back. The lab boots Debian's kernel, which reads no
+#      console's login prompt is masked (#255) while another console still
+#      takes one, and `hadash-quiet-boot off` puts the line, the prompt and
+#      the units' order back. The lab boots Debian's kernel, which reads no
 #      cmdline.txt: the two files are stand-ins written before the install,
-#      so what is checked is the installer's work and that a real boot with
-#      the drop-in still brings the kiosk up, not what the screen shows.
+#      so that part checks the installer's work;
+#   5. the splash handed to the kiosk (#217), which the lab can show: its own
+#      kernel line has `splash` (run-vm.sh), so this restart draws the
+#      wordmark on the guest's display (virtio-gpu, DRM/KMS) and the kiosk's
+#      compositor takes the display from Plymouth. The screen is watched from
+#      outside all through the restart (splash_watch.py, QEMU's own picture
+#      of it): the wordmark was shown, it was still up when the compositor
+#      started, no text came between it and the first page, and the splash
+#      was ended afterwards by the kiosk, with the kiosk never restarted.
+#      Not a Pi's display driver (vc4) or its firmware: see the README.
 #
 #   boot-check.sh <work-dir> <server-url-as-the-guest-reaches-it>
 #
@@ -26,6 +34,7 @@ set -uo pipefail
 WORK=${1:?work dir}
 SERVER=${2:?server url}
 SSH_PORT=${SSH_PORT:-12222}
+HERE=$(cd "$(dirname "$0")" && pwd)
 EXTRA=${INSTALL_ARGS:-}
 G() { ssh -q -i "$WORK/id" -p "$SSH_PORT" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
         -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=60 root@127.0.0.1 "$@"; }
@@ -73,9 +82,15 @@ asked=$(grep -ciE 'restart|reboot' "$WORK/install.log")
 check "the installer says a restart is needed" test "$asked" -gt 0
 
 echo "== restart (the one the installer asks for)"
+# The screen, watched from outside for the whole restart (#217).
+rm -rf "$WORK/splash"; mkdir -p "$WORK/splash"
+python3 "$HERE/splash_watch.py" record --monitor "$WORK/monitor.sock" --out "$WORK/splash" --seconds 900 \
+  > "$WORK/splash/record.log" 2>&1 &
+WATCH=$!
 G 'systemctl reboot' 2>/dev/null; sleep 30
 wait_ssh 900 || { echo "FAIL  the guest never came back"; exit 1; }
 G 'for i in $(seq 90); do curl -fs -m 3 http://127.0.0.1:9222/json/version >/dev/null 2>&1 && break; sleep 5; done; sleep 20'
+touch "$WORK/splash/stop"; wait "$WATCH" 2>/dev/null
 
 fi
 wait_ssh 600 || { echo "FAIL  the guest does not answer"; exit 1; }
@@ -97,13 +112,40 @@ check "quiet boot: cmdline.txt is one line, each word once" G 'f=/boot/firmware/
 check "quiet boot: config.txt has its line once" is 'grep -c "^disable_splash=1\$" /boot/firmware/config.txt' 1
 check "quiet boot: first copies kept" G 'test -s /var/backups/hadash-boot/cmdline.txt && test -s /var/backups/hadash-boot/config.txt'
 check "quiet boot: splash theme set, wordmark drawn" G 'grep -qx "Theme=homeframe" /etc/plymouth/plymouthd.conf && test -s /usr/share/plymouth/themes/homeframe/wordmark.png'
-check "quiet boot: the kiosk starts after the splash" G 'systemctl show -p After --value hadash-kiosk | tr " " "\n" | grep -x plymouth-quit.service'
+# The splash handed to the kiosk (#217): the units' order, then what this
+# restart did, then what the screen showed.
+check "splash: its end waits for the kiosk, and the kiosk does not wait for its end" G 'systemctl show -p After --value plymouth-quit.service | tr " " "\n" | grep -qx hadash-kiosk.service && ! systemctl show -p After --value hadash-kiosk.service | tr " " "\n" | grep -x "plymouth-quit.*"'
+check "splash: no two units waiting for each other at this start" G '! journalctl -b --no-pager | grep -iE "ordering cycle|job .* deleted to break"'
+check "splash: Plymouth showed it at this start" G 'systemctl show -p ActiveState,Result --value plymouth-start.service | tr "\n" " "; systemctl is-active --quiet plymouth-start.service || [ "$(systemctl show -p Result --value plymouth-start.service)" = success ]'
+check "splash: the kiosk's two steps ran clean (let go of the display; ended afterwards)" G 'n=$(systemctl show -p ExecStartPre,ExecStartPost hadash-kiosk.service | grep -c "plymouth.*code=exited ; status=0"); echo "$n of 2"; [ "$n" -eq 2 ]'
+check "splash: ended (nothing answers)" G '! plymouth --ping && echo "not running"'
+check "splash: its own unit ran after the kiosk had started" G 'k=$(systemctl show -p ExecMainStartTimestampMonotonic --value hadash-kiosk.service); q=$(systemctl show -p ExecMainStartTimestampMonotonic --value plymouth-quit.service); echo "kiosk $k, end of splash $q (microseconds)"; [ "$q" -gt "$k" ]'
+if [ -s "$WORK/splash/frames.tsv" ]; then
+  # The guest's own times, to the microsecond: systemd's stamps count from
+  # the same clock as Python's time.monotonic(). "at": the kiosk's compositor
+  # was started; "end": the splash's own unit started, which is when the
+  # kiosk's last step (the splash ended) had finished.
+  stamps=$(G 'python3 -c "
+import subprocess, time
+base = time.time() - time.monotonic()
+def at(unit):
+    out = subprocess.run([\"systemctl\", \"show\", \"-p\", \"ExecMainStartTimestampMonotonic\", \"--value\", unit], capture_output=True, text=True).stdout.strip()
+    return base + int(out or 0) / 1e6
+print(\"%.3f %.3f %.3f\" % (at(\"hadash-kiosk.service\"), at(\"plymouth-quit.service\"), time.time()))"')
+  read -r at end guest_now <<<"$stamps"
+  off=$(python3 -c "import sys, time; print('%.3f' % (float(sys.argv[1]) - time.time()))" "${guest_now:-0}")
+  if python3 "$HERE/splash_watch.py" report --out "$WORK/splash" --compositor-at "${at:-0}" --splash-ended-at "${end:-0}" --clock-offset "$off"; then :; else fails=$((fails + $?)); fi
+  echo "-- kiosk journal (this start, first lines)"; G 'journalctl -b -u hadash-kiosk --no-pager -o short-monotonic | head -n 14 | cut -c1-200' | sed 's/^/      /'
+  find "$WORK/splash" -name 'change-*' -printf '      %f\n' | sort | head -20
+else
+  echo "      (the screen was not watched in this run: ONLY=boot2, or no monitor socket)"
+fi
 # No login prompt between the splash and the kiosk (#255): after this real
 # restart the console's getty is masked and not running, the kiosk is up all
 # the same (checked above), and another console still takes a getty.
 check "quiet boot: no getty on the screen's own console" G 'g=/etc/systemd/system/getty@tty1.service; [ "$(readlink $g)" = /dev/null ] && ! systemctl is-active --quiet getty@tty1.service'
 check "quiet boot: another console still gets a login prompt" G 'systemctl start getty@tty2.service && sleep 2 && systemctl is-active --quiet getty@tty2.service; rc=$?; systemctl stop getty@tty2.service; exit $rc'
-check "quiet boot: off puts the kernel line and the login prompt back, on sets them again" G 'f=/boot/firmware/cmdline.txt; g=/etc/systemd/system/getty@tty1.service; /usr/local/sbin/hadash-quiet-boot off >/dev/null && [ "$(cat $f)" = "$(cat /var/backups/hadash-boot/cmdline.txt)" ] && ! grep -q disable_splash /boot/firmware/config.txt && [ ! -L $g ] && /usr/local/sbin/hadash-quiet-boot on >/dev/null && grep -qw logo.nologo $f && [ "$(readlink $g)" = /dev/null ]'
+check "quiet boot: off puts the kernel line, the login prompt and the units' order back, on sets them again" G 'f=/boot/firmware/cmdline.txt; g=/etc/systemd/system/getty@tty1.service; q=/etc/systemd/system/plymouth-quit.service.d/10-homeframe-after-kiosk.conf; k=/etc/systemd/system/hadash-kiosk.service.d/05-homeframe-splash.conf; /usr/local/sbin/hadash-quiet-boot off >/dev/null && [ "$(cat $f)" = "$(cat /var/backups/hadash-boot/cmdline.txt)" ] && ! grep -q disable_splash /boot/firmware/config.txt && [ ! -L $g ] && [ ! -e $q ] && [ ! -e $k ] && ! systemctl show -p After --value plymouth-quit.service | grep -q hadash-kiosk && /usr/local/sbin/hadash-quiet-boot on >/dev/null && grep -qw logo.nologo $f && [ "$(readlink $g)" = /dev/null ] && [ -s $q ] && [ -s $k ] && /usr/local/sbin/hadash-quiet-boot status | grep "splash:"'
 echo "-- kiosk journal (errors)"; G 'journalctl -b -u hadash-kiosk -p warning --no-pager | tail -n 8' | sed 's/^/      /'
 echo "-- doctor"; G 'command -v hadash-doctor >/dev/null && hadash-doctor 2>&1 | tail -n 25' | sed 's/^/      /'
 echo "== $([ "$fails" -eq 0 ] && echo PASS || echo "FAIL ($fails)")"

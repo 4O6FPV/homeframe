@@ -9,6 +9,7 @@ import {
   NOTICE_MS,
   PREPARING_AFTER_MS,
   SPEAKER_SEND_MS,
+  SWITCHING_AFTER_MS,
   WALL_SOUND_EVENT,
   START_TIMEOUT_MS,
   TALK_EVENT,
@@ -547,6 +548,203 @@ describe('subtitles', () => {
     expect(read(player)).toEqual([['Off', 'true'], ['English', 'false']]);
     expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
     expect(api.mediaHereSubtitles).not.toHaveBeenCalled();
+  });
+});
+
+describe('audio tracks', () => {
+  const AUDIO = [
+    { id: '21', label: 'English', lang: 'en', format: 'AAC', channels: 2, default: true, on: true, direct: true },
+    { id: '22', label: 'Japanese', lang: 'ja', format: 'Dolby Digital', channels: 6, default: false, on: false, direct: false },
+    { id: '23', label: '', lang: '', format: 'Opus', channels: 1, default: false, on: false, direct: false },
+  ];
+  const SUBS = [{ id: '11', kind: 'text', src: '/api/media/here/tick/subtitles/11.vtt', label: 'English', lang: 'en', on: false }];
+  const CONVERTED = { src: '/api/media/here/tick/hls/start.m3u8', hls: true, fallback: null, restart: true };
+  const DIRECT = { src: PLEX.src, hls: false, fallback: PLEX.fallback, restart: true };
+  const cc = (player) => player.node.querySelector('.hd-watch__btn--cc');
+  const sheet = (player) => player.node.querySelector('.hd-watch__sheet');
+  const parts = (player) => [...player.node.querySelectorAll('.hd-watch__part')].filter((part) => !part.hidden)
+    .map((part) => [part.querySelector('.hd-watch__sheet-title').textContent,
+      [...part.querySelectorAll('.hd-watch__choice')].map((choice) => [
+        choice.querySelector('.hd-watch__choice-label').textContent,
+        choice.querySelector('.hd-watch__choice-detail')?.textContent ?? null,
+        choice.getAttribute('aria-checked'),
+      ])]);
+  const choice = (player, label) => [...player.node.querySelectorAll('.hd-watch__choice')]
+    .find((each) => each.querySelector('.hd-watch__choice-label').textContent === label);
+  const message = (player) => player.node.querySelector('.hd-watch__message').textContent;
+  const key = (name) => document.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+
+  beforeEach(() => {
+    api.mediaHereAudio = vi.fn((_ticket, id) => Promise.resolve(id === '21' ? DIRECT : CONVERTED));
+    api.mediaHereSubtitles = vi.fn(() => Promise.resolve({ ...DIRECT, restart: false }));
+  });
+
+  it('one track is no choice: no button, no list', () => {
+    const player = openPlayer({ ...PLEX, audio: [AUDIO[0]] }, { api });
+    playing(player);
+    expect(cc(player).hidden).toBe(true);
+    key('a');
+    expect(sheet(player).hidden).toBe(true);
+    // With subtitles the picker is theirs alone, as it was.
+    const other = openPlayer({ ...PLEX, audio: [AUDIO[0]], subtitles: SUBS }, { api });
+    playing(other);
+    expect(cc(other).getAttribute('aria-label')).toBe('Subtitles');
+    cc(other).click();
+    expect(parts(other).map(([title]) => title)).toEqual(['Subtitles']);
+  });
+
+  it('lists the film’s tracks above the subtitles, with what tells them apart', () => {
+    const player = openPlayer({ ...PLEX, audio: AUDIO, subtitles: SUBS }, { api });
+    playing(player);
+    expect(cc(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-label')).toBe('Audio and subtitles');
+    expect(cc(player).querySelector('svg').hasAttribute('hidden')).toBe(false);
+    cc(player).click();
+    expect(parts(player)).toEqual([
+      ['Audio', [
+        ['English', 'Stereo · AAC · Default', 'true'],
+        ['Japanese', '5.1 · Dolby Digital', 'false'],
+        // A track without a name is numbered.
+        ['Track 3', 'Mono · Opus', 'false'],
+      ]],
+      ['Subtitles', [['Off', null, 'true'], ['English', null, 'false']]],
+    ]);
+    // The CC button opens it at the subtitles; each part is a group of its own.
+    expect(document.activeElement).toBe(choice(player, 'Off'));
+    expect([...sheet(player).querySelectorAll('[role="radiogroup"]')].map((group) => group.getAttribute('aria-label'))).toEqual(['Audio', 'Subtitles']);
+    // The button is lit for subtitles showing, not for a choice of audio.
+    expect(cc(player).dataset.on).toBe('false');
+  });
+
+  it('a film with audio tracks and no subtitles has the button too, named for what it opens', () => {
+    const player = openPlayer({ ...PLEX, audio: AUDIO }, { api });
+    playing(player);
+    expect(cc(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-label')).toBe('Audio');
+    expect(cc(player).querySelector('span').hidden).toBe(true);
+    cc(player).click();
+    expect(parts(player).map(([title]) => title)).toEqual(['Audio']);
+    expect(document.activeElement).toBe(choice(player, 'English'));
+  });
+
+  it('is worked by keys: A opens it at the audio, the arrows run through both parts', () => {
+    const player = openPlayer({ ...PLEX, audio: AUDIO, subtitles: SUBS }, { api });
+    playing(player);
+    key('a');
+    expect(sheet(player).hidden).toBe(false);
+    expect(document.activeElement).toBe(choice(player, 'English'));
+    key('ArrowUp');
+    expect(document.activeElement.textContent).toBe('English'); // the subtitle track, at the list's end
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(choice(player, 'Japanese'));
+    key('ArrowDown');
+    key('ArrowDown');
+    expect(document.activeElement).toBe(choice(player, 'Off'));
+    key('a');
+    expect(sheet(player).hidden).toBe(true);
+    expect(player.node.isConnected).toBe(true);
+  });
+
+  it('plays another track from the converted stream, from where the film was, and the file’s own from the file', async () => {
+    const player = openPlayer({ ...PLEX, audio: AUDIO }, { api });
+    playing(player);
+    const video = videoOf(player);
+    media(video, { currentTime: 754, duration: 5400 });
+    cc(player).click();
+    choice(player, 'Japanese').click();
+    expect(sheet(player).hidden).toBe(true);
+    await settle();
+    expect(api.mediaHereAudio).toHaveBeenCalledWith('tick', '22');
+    expect(video.getAttribute('src')).toBe(CONVERTED.src);
+    say(video, 'loadedmetadata');
+    expect(video.currentTime).toBe(754);
+    // It says so once the new sound has taken a moment, until it plays.
+    expect(message(player)).toBe('');
+    vi.advanceTimersByTime(SWITCHING_AFTER_MS + 50);
+    expect(message(player)).toBe('Switching audio…');
+    say(video, 'playing');
+    expect(message(player)).toBe('');
+    cc(player).click();
+    expect(parts(player)[0][1].map(([label, , on]) => [label, on])).toEqual([['English', 'false'], ['Japanese', 'true'], ['Track 3', 'false']]);
+
+    // The one playing is not asked for again.
+    choice(player, 'Japanese').click();
+    expect(api.mediaHereAudio).toHaveBeenCalledTimes(1);
+
+    // The file's own track: the file as it is, from where the film was.
+    media(video, { currentTime: 800 });
+    cc(player).click();
+    choice(player, 'English').click();
+    await settle();
+    expect(api.mediaHereAudio).toHaveBeenLastCalledWith('tick', '21');
+    expect(video.getAttribute('src')).toBe(PLEX.src);
+    say(video, 'loadedmetadata');
+    expect(video.currentTime).toBe(800);
+  });
+
+  it('a paused film stays paused with its new sound', async () => {
+    const player = openPlayer({ ...PLEX, audio: AUDIO }, { api });
+    playing(player);
+    const video = videoOf(player);
+    media(video, { paused: true, readyState: 4, currentTime: 60 });
+    say(video, 'pause');
+    HTMLMediaElement.prototype.play.mockClear();
+    cc(player).click();
+    choice(player, 'Japanese').click();
+    await settle();
+    expect(video.getAttribute('src')).toBe(CONVERTED.src);
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled();
+  });
+
+  it('keeps the sound it had when the track cannot be had, and says so', async () => {
+    api.mediaHereAudio = vi.fn(() => Promise.reject(new Error('502')));
+    const player = openPlayer({ ...PLEX, audio: AUDIO }, { api });
+    playing(player);
+    cc(player).click();
+    choice(player, 'Japanese').click();
+    await settle();
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    expect(message(player)).toBe('The audio could not be switched.');
+    cc(player).click();
+    expect(parts(player)[0][1][0]).toEqual(['English', 'Stereo · AAC · Default', 'true']);
+    vi.advanceTimersByTime(NOTICE_MS + 50);
+    expect(message(player)).toBe('');
+  });
+
+  it('starts in the converted stream when Plex has another track selected', async () => {
+    const audio = [{ ...AUDIO[0], on: false }, { ...AUDIO[1], on: true }];
+    const player = openPlayer({ ...PLEX, audio }, { api });
+    await settle();
+    expect(api.mediaHereAudio).toHaveBeenCalledWith('tick', '22');
+    expect(videoOf(player).getAttribute('src')).toBe(CONVERTED.src);
+    playing(player);
+    cc(player).click();
+    expect(parts(player)[0][1].map(([label, , on]) => [label, on])).toEqual([['English', 'false'], ['Japanese', 'true']]);
+  });
+
+  it('where the browser plays no converted stream, only the file’s own track is there: no choice', async () => {
+    hlsNative = false;
+    const audio = [{ ...AUDIO[0], on: false }, { ...AUDIO[1], on: true }];
+    const player = openPlayer({ ...PLEX, audio }, { api });
+    await settle();
+    playing(player);
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    expect(api.mediaHereAudio).not.toHaveBeenCalled();
+    expect(cc(player).hidden).toBe(true);
+  });
+
+  it('a film Plex converts whole starts with Plex’s track, and another restarts its stream', async () => {
+    const audio = AUDIO.map((track) => ({ ...track, direct: false, on: track.id === '22' }));
+    const player = openPlayer({ ...PLEX, ...CONVERTED, audio }, { api });
+    await settle();
+    expect(api.mediaHereAudio).not.toHaveBeenCalled();
+    playing(player);
+    cc(player).click();
+    expect(parts(player)[0][1].map(([, , on]) => on)).toEqual(['false', 'true', 'false']);
+    choice(player, 'English').click();
+    await settle();
+    expect(api.mediaHereAudio).toHaveBeenCalledWith('tick', '21');
   });
 });
 

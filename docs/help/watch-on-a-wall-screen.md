@@ -9,7 +9,7 @@ A capable mini PC behind a wall screen can play video on the screen itself: a fi
 - **A player made for a wall**: large play, pause, seek and volume controls; a keyboard works too (Space, the arrow keys, M, Esc). It can shrink to a corner while you use the board, and it closes itself when the video ends.
 - **It gives way**: a call, the doorbell or a ringing alarm pauses the video and moves it to the corner, and it carries on afterward. When you answer the door on this screen, the video waits until you press **Done** on the door's camera. Talking to a camera from this screen pauses it until you stop talking. A new alert lowers the sound for a few seconds, and so does the screen's own voice assistant while it listens and answers. A resting screen pauses it.
 - **It shows in Now Playing**: while the video is in its corner, the board's Now Playing card shows its title, how far through it is, play and pause, and the volume, as it does for music. Tap the title to bring the video back to full screen.
-- **Subtitles**: a film with subtitles gets a **CC** button (or press C). It opens a list of the film's subtitle tracks and **Off**: tap one, or move with the arrow keys and press Enter. See [What plays, and what does not](#what-plays-and-what-does-not).
+- **Subtitles and audio tracks**: a film with subtitles gets a **CC** button (or press C). It opens a list of the film's subtitle tracks and **Off**: tap one, or move with the arrow keys and press Enter. A film with more than one audio track lists those in the same place, above the subtitles (or press A); the button then shows a waveform as well. See [What plays, and what does not](#what-plays-and-what-does-not).
 
 ## Do you need it?
 
@@ -38,8 +38,11 @@ No. It is off until you turn it on, for each screen.
     - *A subtitle file next to the film* (`.srt`, `.vtt`, `.ass`; one you put beside it, or one Plex downloaded) shows right away.
     - *Text subtitles inside the film's file* are read out of the file by the Homeframe server first. The screen says **Preparing subtitles** while that takes: a few seconds for an episode, a minute or more for a very large film. The film keeps playing meanwhile, and the next time it is instant.
     - *Picture subtitles* (PGS and VobSub, from Blu-ray and DVD) cannot be turned into text, so Plex draws them into the picture. The film restarts from where it was as a converted stream, which takes a few seconds and makes the Plex server work as hard as it does for any converted film. Choosing **Off** or a text track goes back to the film as it was. Picture subtitles are offered only on a screen whose browser plays Plex's converted stream.
-    - Styled subtitles (ASS) are shown as plain text: their fonts and positions are dropped.
-- **No audio track choice.** The file's default audio plays.
+    - *Styled subtitles* (ASS and SSA) keep their italics, bold, line breaks and whether a line sits at the top, the middle or the bottom of the picture. Their fonts, colors, exact positions, animations and karaoke timing are dropped, and drawn shapes are left out: a translated sign shows as words at the top, middle or bottom, not on the sign.
+- **Audio tracks.** A film with more than one audio track lists them under **Audio** in the same list, each with its language, its channels and format where Plex knows them (such as "5.1 · Dolby Digital"), and **Default** on the one the file marks as its default. Your choice is saved in Plex for that film, the same as choosing it in a Plex app.
+    - A browser plays one audio track of a file and cannot be asked for another: the first one it can play (in an MP4 file, the first one the file has switched on). That track plays with the film as it is.
+    - *Any other track* comes from your Plex server: the film restarts from where it was as a converted stream, which takes a few seconds. Plex copies the picture where the screen can play it as it is and converts only the sound, so this is light work for the server. Choosing the file's own track goes back to the film as it was. Other tracks are offered only on a screen whose browser plays Plex's converted stream; elsewhere a film has no audio choice and plays its own track.
+    - A film that Plex has another track selected for (because you chose it in a Plex app, or because of your Plex account's audio language) starts with that track, as a converted stream, on a screen that can play one.
 - **No YouTube search on the screen.** Send a link instead.
 
 ## Sound

@@ -141,8 +141,8 @@ Raspberry Pi OS Lite.
 The Pi image's splash stage and `install.sh` share one copy of the pieces:
 `agent/lib/quietboot.sh` (the kernel-line words, the `config.txt` line, the
 steps and their undo) and `agent/splash/` (the Plymouth theme, the script that
-draws the wordmark, and the kiosk drop-in that orders the kiosk after the
-splash). `install.sh` runs it on a Raspberry Pi whose kiosk is Homeframe's own
+draws the wordmark, and the two drop-ins that hand the display from the splash
+to the kiosk). `install.sh` runs it on a Raspberry Pi whose kiosk is Homeframe's own
 and starts at boot; not with `--desktop-user`, not in an image build
 (`--image`), and not on a machine without a `cmdline.txt` (a mini PC).
 
@@ -151,7 +151,8 @@ and starts at boot; not with `--desktop-user`, not in an image build
 | `quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0`, each added only if missing | `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older layouts), only when it is one kernel line; it stays one line |
 | `disable_splash=1` under `[all]`, once | `config.txt` beside it |
 | The `homeframe` Plymouth theme, set as the default | `/usr/share/plymouth/themes/homeframe`; the wordmark is drawn on the Pi (Pillow and DejaVu Sans, installed for the drawing and removed again if they were not there) |
-| `05-homeframe-splash.conf` | `/etc/systemd/system/hadash-kiosk.service.d/` |
+| `05-homeframe-splash.conf`: as the kiosk starts, the splash lets go of the display with the wordmark left up (`plymouth deactivate`), and is ended once the kiosk's compositor has it (`plymouth quit --retain-splash`) | `/etc/systemd/system/hadash-kiosk.service.d/` |
+| `10-homeframe-after-kiosk.conf`: the splash's own end waits for the kiosk to have started (or failed to), so the screen is not black between the two | `/etc/systemd/system/plymouth-quit.service.d/` |
 | No login prompt on the screen's own console: `getty@tty1.service` masked (a link to `/dev/null`), only when nothing is at that name already | `/etc/systemd/system/getty@tty1.service` |
 | First copies of both boot files, and a note of what was added | `/var/backups/hadash-boot/` |
 | The choice (`on` or `off`) | `/etc/hadash-agent/quiet-boot` |
@@ -173,8 +174,24 @@ Now it is black. The other consoles are not touched: Ctrl+Alt+F2 on a
 keyboard gives a login prompt, with the kiosk running or not, and SSH is as it
 was. A kiosk that cannot start therefore shows a black screen, not a prompt.
 Screens that already start with the splash get the mask with screen software
-0.7.21, over the air (`hadash-helper`, `_quiet_console`); that is the one part
-of the quiet boot an update touches.
+0.7.21, over the air (`hadash-helper`, `_quiet_console`).
+
+The two drop-ins keep the wordmark on the screen until the kiosk has the
+display (#217). Before 0.7.24 the kiosk started only after the splash had
+ended, and the screen was black from one to the other. Now the kiosk tells the
+splash to let go of the display with its picture left up, starts its
+compositor, and ends the splash two seconds later; the splash's own unit waits
+for the kiosk, so it cannot end the splash sooner. Neither line can stop the
+kiosk from starting, a kiosk that fails still lets the splash end, and where
+no splash is running (a later restart of the kiosk) nothing waits. What is
+left is the time between the compositor taking the display and the browser's
+first page: the compositor has nothing to draw yet, so the screen is black for
+that long (seconds on a Pi 3, less on a Pi 5). Screens that already start with
+the splash get the pair with screen software 0.7.24, over the air
+(`_splash_held`): only where the kiosk's drop-in is still the one an earlier
+version wrote, the kiosk's file first and the other after it, so the two units
+never wait for each other. The mask and this pair are the only parts of the
+quiet boot an update touches; the boot files and the theme are never looked at.
 
 ## The manual way (fallback)
 

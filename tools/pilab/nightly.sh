@@ -12,7 +12,8 @@
 #            then can; the agent's own page on a real browser (#252)
 #   vm       the whole Pi under KVM: boot-check.sh, then panel_check.py a
 #            stage at a time (devices pair themes touch rest backlight
-#            fallback relisten; PILAB_VM_STAGES names others)
+#            fallback relisten; PILAB_VM_STAGES names others, `offline`
+#            among them: it restarts the guest with the server frozen)
 #
 # Run it only while nothing timed runs on the machine: scripts/pilab-nightly.sh
 # on the CI client takes every CI lane first and calls this over ssh. By hand
@@ -245,6 +246,12 @@ run_vm() {
   echo $! > "$VMWORK/qemu.pid"
   timeout -k 30 "$LIMIT" "$HERE/vm/boot-check.sh" "$VMWORK" "http://10.0.2.2:$DEMO_PORT" >"$LOGS/vm-boot.log" 2>&1
   rc=$?
+  # What the screen showed through the restart (vm/splash_watch.py, #217):
+  # the first picture of each change, and the line for every picture.
+  rm -rf "$LOGS/splash"
+  if [ -s "$VMWORK/splash/frames.tsv" ]; then
+    mkdir -p "$LOGS/splash" && cp "$VMWORK"/splash/change-*.ppm "$VMWORK/splash/frames.tsv" "$LOGS/splash/" 2>/dev/null
+  fi
   if [ "$rc" -ne 0 ]; then
     stage vm-boot fail $((SECONDS - t0)) "$(why '^FAIL' "$LOGS/vm-boot.log")"
     for name in $VM_STAGES; do stage "vm-$name" skipped 0 "the install did not pass"; done

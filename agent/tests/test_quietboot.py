@@ -6,6 +6,7 @@ boot file that is not what it should be is never written."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -29,6 +30,7 @@ CONFIG = "# For more options see http://rptl.io/configtxt\ndtparam=audio=on\ndto
 STATE = "var/backups/hadash-boot"
 GETTY = "etc/systemd/system/getty@tty1.service"
 DROPIN = "etc/systemd/system/hadash-kiosk.service.d/05-homeframe-splash.conf"
+QUIT_DROPIN = "etc/systemd/system/plymouth-quit.service.d/10-homeframe-after-kiosk.conf"
 THEME = "usr/share/plymouth/themes/homeframe"
 
 
@@ -105,8 +107,12 @@ def test_a_fresh_pi_gets_the_words_the_line_the_theme_and_the_drop_in(tmp_path: 
     # own console is masked, and no other console is touched.
     assert os.readlink(tmp_path / GETTY) == "/dev/null"
     assert (tmp_path / STATE / "added-getty-mask").is_file()
+    # The wordmark stays up until the kiosk has the display (#217): the
+    # splash's own end waits for the kiosk, and that is noted for the way back.
+    assert (tmp_path / QUIT_DROPIN).read_bytes() == (AGENT_DIR / "splash" / "10-homeframe-after-kiosk.conf").read_bytes()
+    assert (tmp_path / STATE / "added-quit-order").is_file()
     assert sorted(p.name for p in (tmp_path / "etc/systemd/system").iterdir()) == [
-        "getty@tty1.service", "hadash-kiosk.service.d"]
+        "getty@tty1.service", "hadash-kiosk.service.d", "plymouth-quit.service.d"]
 
 
 def test_a_second_run_adds_nothing_and_keeps_the_first_copies(tmp_path: Path) -> None:
@@ -217,10 +223,14 @@ def test_an_image_screen_keeps_what_the_image_set(tmp_path: Path) -> None:
     (boot / "config.txt").write_text(config)
     (tmp_path / DROPIN).parent.mkdir(parents=True)
     (tmp_path / DROPIN).write_bytes((AGENT_DIR / "splash" / "05-homeframe-splash.conf").read_bytes())
+    (tmp_path / QUIT_DROPIN).parent.mkdir(parents=True)
+    (tmp_path / QUIT_DROPIN).write_bytes((AGENT_DIR / "splash" / "10-homeframe-after-kiosk.conf").read_bytes())
     assert _result(_setup(tmp_path)) == "applied"
+    assert not (tmp_path / STATE / "added-quit-order").exists()
     assert _run(tmp_path, "hadash_quietboot_restore").returncode == 0
     assert (boot / "cmdline.txt").read_text() == line and (boot / "config.txt").read_text() == config
     assert (tmp_path / DROPIN).exists() and (tmp_path / THEME / "wordmark.png").exists()
+    assert (tmp_path / QUIT_DROPIN).exists()
     assert not any("plymouth-set-default-theme" in each for each in _commands(tmp_path))
 
 
@@ -497,12 +507,81 @@ def test_the_helper_never_touches_the_boot() -> None:
     has no part in the splash or the boot files. Its one part in a quiet
     boot is the console's login prompt (#255), on a screen that already
     starts with the splash, and the lib that undoes it, where it is
-    installed already (agent/tests/test_root_helper.py)."""
+    installed already, and the order of the splash's end and the kiosk
+    (#217: two drop-ins of units, on a screen that already has the kiosk's)
+    (agent/tests/test_root_helper.py)."""
     helper = (AGENT_DIR / "systemd" / "hadash-helper").read_text()
-    for needle in ("cmdline.txt", "config.txt", "plymouth", "disable_splash", "update-initramfs",
-                   "hadash_quietboot_", "/etc/hadash-agent/quiet-boot"):
+    for needle in ("cmdline.txt", "config.txt", "plymouth-set-default-theme", "plymouthd", "disable_splash",
+                   "update-initramfs", "hadash_quietboot_", "/etc/hadash-agent/quiet-boot"):
         assert needle not in helper, needle
+    # The one unit of the splash's it names is its end, for the order above.
+    assert set(re.findall(r"plymouth[\w.-]*", helper)) == {"plymouth-quit.service.d", "plymouth-quit.service",
+                                                           "plymouth-quit-wait.service"}
     assert '_ONLY_WHERE_INSTALLED = ("quietboot.sh",)' in helper
+
+
+def checks_text() -> str:
+    return (REPO / "image" / "pi" / "stage-homeframe" / "99-checks" / "00-run.sh").read_text()
+
+
+def _directives(name: str) -> list[str]:
+    text = (AGENT_DIR / "splash" / name).read_text()
+    return [line for line in text.splitlines() if line and not line.startswith("#")]
+
+
+def _the_two_drop_ins_never_wait_for_each_other() -> None:
+    kiosk = _directives("05-homeframe-splash.conf")
+    assert kiosk[:2] == ["[Unit]", "After=plymouth-start.service"]
+    assert not any("plymouth-quit" in line for line in kiosk)
+    assert _directives("10-homeframe-after-kiosk.conf") == ["[Unit]", "After=hadash-kiosk.service"]
+
+
+def test_the_kiosk_takes_the_display_with_the_splash_still_up() -> None:
+    """#217, as the mini PC's image does it: the splash lets go of the display
+    with its picture left up before the compositor starts, and is ended once
+    the compositor has had time to draw. Root runs both ("+": the kiosk is
+    its own user), neither can stop the kiosk ("-"), and with no splash
+    running neither waits."""
+    _the_two_drop_ins_never_wait_for_each_other()
+    kiosk = _directives("05-homeframe-splash.conf")
+    [pre] = [line for line in kiosk if line.startswith("ExecStartPre=")]
+    [post] = [line for line in kiosk if line.startswith("ExecStartPost=")]
+    assert pre.startswith("ExecStartPre=+-/bin/sh -c ") and pre.endswith("/usr/bin/plymouth --ping && /usr/bin/plymouth deactivate'")
+    assert post.startswith("ExecStartPost=+-/bin/sh -c ")
+    assert "if /usr/bin/plymouth --ping; then sleep 2; /usr/bin/plymouth quit --retain-splash; fi" in post
+    pc = (REPO / "image" / "pc" / "live" / "files" / "40-homeframe-splash.conf").read_text()
+    assert "plymouth deactivate" in pc and "plymouth quit --retain-splash" in pc
+
+
+def test_the_way_back_takes_the_order_away_before_the_kiosks_drop_in(tmp_path: Path) -> None:
+    _pi(tmp_path)
+    _setup(tmp_path)
+    status = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" status')
+    assert "splash: stays on the screen until the kiosk has the display" in status.stdout
+    assert _run(tmp_path, "hadash_quietboot_restore").returncode == 0
+    assert not (tmp_path / QUIT_DROPIN).exists() and not (tmp_path / QUIT_DROPIN).parent.exists()
+    assert not (tmp_path / DROPIN).exists()
+    assert not (tmp_path / STATE / "added-quit-order").exists()
+    status = _run(tmp_path, f'hadash_quietboot_command "{AGENT_DIR}" status')
+    assert "splash: ends before the kiosk starts" in status.stdout
+    lib = LIB.read_text()
+    restore = lib[lib.index("hadash_quietboot_restore() {"):]
+    assert restore.index("added-quit-order") < restore.index("added-dropin")
+    on = lib[lib.index("hadash_quietboot_handoff_on() {"):lib.index("hadash_quietboot_handoff_off() {")]
+    assert on.index("$HADASH_QUIETBOOT_DROPIN") < on.index("$HADASH_QUIETBOOT_QUIT_DROPIN")
+
+
+def test_an_older_installs_drop_in_is_replaced_by_a_second_run(tmp_path: Path) -> None:
+    """A Pi set up before 0.7.24: its kiosk waited for the splash's end. The
+    next install.sh (or `hadash-quiet-boot on`) leaves the new pair."""
+    _pi(tmp_path)
+    (tmp_path / DROPIN).parent.mkdir(parents=True)
+    (tmp_path / DROPIN).write_text("[Unit]\nAfter=plymouth-quit.service plymouth-quit-wait.service\n")
+    (tmp_path / STATE).mkdir(parents=True)
+    (tmp_path / STATE / "added-dropin").write_text("")
+    assert _result(_setup(tmp_path)) == "applied"
+    assert (tmp_path / DROPIN).read_bytes() == (AGENT_DIR / "splash" / "05-homeframe-splash.conf").read_bytes()
+    assert (tmp_path / QUIT_DROPIN).is_file() and (tmp_path / STATE / "added-quit-order").is_file()
 
 
 def test_the_image_and_the_installer_share_one_copy() -> None:
@@ -518,7 +597,11 @@ def test_the_image_and_the_installer_share_one_copy() -> None:
         assert needle not in script, needle
     lib = LIB.read_text()
     assert f'HADASH_QUIETBOOT_WORDS="{" ".join(WORDS)}"' in lib
-    assert "After=plymouth-quit.service plymouth-quit-wait.service" in (AGENT_DIR / "splash" / "05-homeframe-splash.conf").read_text()
+    assert "hadash_quietboot_handoff_on" in script
+    _the_two_drop_ins_never_wait_for_each_other()
+    for needle in ('ExecStartPre=+-', "plymouth deactivate", 'ExecStartPost=+-', "plymouth quit --retain-splash",
+                   "plymouth-quit.service.d/10-homeframe-after-kiosk.conf", "After=hadash-kiosk.service"):
+        assert needle in checks_text(), needle
     # ...and the image is held to the mask.
     checks = (REPO / "image" / "pi" / "stage-homeframe" / "99-checks" / "00-run.sh").read_text()
     assert 'readlink "$R/etc/systemd/system/getty@tty1.service"' in checks

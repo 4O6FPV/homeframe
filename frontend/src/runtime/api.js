@@ -651,6 +651,10 @@ export function createApi() {
     mediaHereSubtitles: (ticket, id) =>
       postJson(`/api/media/here/${encodeURIComponent(ticket)}/subtitles`, { id }, 20_000),
 
+    /** The viewer's audio track for a playback: one of the ticket's tracks. */
+    mediaHereAudio: (ticket, id) =>
+      postJson(`/api/media/here/${encodeURIComponent(ticket)}/audio`, { id }, 20_000),
+
     async mediaHereState(state) {
       try {
         return await postJson('/api/media/here/state', state);

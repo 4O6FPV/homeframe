@@ -20,6 +20,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1851,7 +1852,18 @@ def test_the_dark_start_is_done_once_and_a_second_run_changes_nothing(house: Hou
 QUIETBOOT = (AGENT_DIR / "lib" / "quietboot.sh").read_bytes()
 
 
-def _update_on_a_quiet_boot(house: House, *, splash: bool = True, installed: bool = True) -> Path:
+SPLASH = {f"agent/splash/{name}": (AGENT_DIR / "splash" / name).read_bytes()
+          for name in ("05-homeframe-splash.conf", "10-homeframe-after-kiosk.conf")}
+#: The kiosk's drop-in as every version before 0.7.24 wrote it.
+SPLASH_ENDS_FIRST = (
+    "# Installed with the Homeframe boot splash (agent/lib/quietboot.sh: the Pi\n"
+    "# image, and install.sh on a Raspberry Pi).\n"
+    "[Unit]\nAfter=plymouth-quit.service plymouth-quit-wait.service\n")
+
+
+def _update_on_a_quiet_boot(house: House, *, splash: bool = True, installed: bool = True,
+                            dropin: str = "[Unit]\nAfter=plymouth-quit.service\n",
+                            files: dict[str, bytes] | None = None) -> Path:
     """An update to this version on a screen that starts with the splash
     (its drop-in of the kiosk's unit), set up by install.sh (`installed`:
     what it changed is kept, and its way back is on the Pi) or from the
@@ -1859,18 +1871,122 @@ def _update_on_a_quiet_boot(house: House, *, splash: bool = True, installed: boo
     if splash:
         dropins = house.units / "hadash-kiosk.service.d"
         dropins.mkdir(exist_ok=True)
-        (dropins / "05-homeframe-splash.conf").write_text("[Unit]\nAfter=plymouth-quit.service\n")
+        (dropins / "05-homeframe-splash.conf").write_text(dropin)
     if installed:
         kept = house.root / "var" / "backups" / "hadash-boot"
         kept.mkdir(parents=True)
         kept.chmod(0o700)  # as lib/quietboot.sh makes it
         (house.lib / "quietboot.sh").write_text("# as 0.7.20 installed it\n")
-    house.serve(_tarball("0.4.0", {**NEW_FILES, "agent/lib/quietboot.sh": QUIETBOOT}))
+    house.serve(_tarball("0.4.0", {**NEW_FILES, "agent/lib/quietboot.sh": QUIETBOOT, **(files or {})}))
     house.request()
     done = house.helper("update")
     assert done.returncode == 0, done.stderr
     assert house.result()["ok"] is True
     return house.units / "getty@tty1.service"
+
+
+def _splash_dropins(house: House) -> tuple[Path, Path]:
+    return (house.units / "hadash-kiosk.service.d" / "05-homeframe-splash.conf",
+            house.units / "plymouth-quit.service.d" / "10-homeframe-after-kiosk.conf")
+
+
+def test_an_update_keeps_the_splash_up_until_the_kiosk_has_the_display(house: House) -> None:
+    """#217: the screen was black between the splash and the kiosk. The
+    kiosk's drop-in becomes this version's, the splash's end waits for the
+    kiosk, and the note is where `hadash-quiet-boot off` looks."""
+    _update_on_a_quiet_boot(house, dropin=SPLASH_ENDS_FIRST, files=SPLASH)
+    kiosk, quit_ = _splash_dropins(house)
+    assert kiosk.read_bytes() == SPLASH["agent/splash/05-homeframe-splash.conf"]
+    assert quit_.read_bytes() == SPLASH["agent/splash/10-homeframe-after-kiosk.conf"]
+    # Never the two units waiting for each other.
+    assert "plymouth-quit" not in "".join(
+        line for line in kiosk.read_text().splitlines() if not line.startswith("#"))
+    assert (house.root / "var" / "backups" / "hadash-boot" / "added-quit-order").is_file()
+    # Nothing is stopped or restarted for it: the next start shows it.
+    log = (house.root / "systemctl.log").read_text()
+    assert "daemon-reload" in log
+    assert not re.search(r"restart.*(kiosk|plymouth)|stop.*(kiosk|plymouth)", log)
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
+    # A second look changes nothing and says nothing.
+    (house.state / "helper-synced").unlink()
+    before = (kiosk.stat().st_ino, quit_.stat().st_ino)
+    again = house.helper("sync")
+    assert again.returncode == 0, again.stderr
+    assert (kiosk.stat().st_ino, quit_.stat().st_ino) == before
+    assert "splash" not in again.stdout + again.stderr
+    # What install.sh's own way back then does with it: the splash's end is
+    # its own again, and the kiosk's drop-in (not install.sh's here) stays.
+    done = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", f'. "{house.lib}/quietboot.sh" && hadash_quietboot_restore'],
+        env={**os.environ, "HADASH_ROOT": str(house.root)}, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert not quit_.exists() and not quit_.parent.exists()
+    assert kiosk.is_file()
+
+
+def test_a_screen_from_the_image_keeps_its_splash_up_too(house: House) -> None:
+    _update_on_a_quiet_boot(house, installed=False, dropin=SPLASH_ENDS_FIRST, files=SPLASH)
+    kiosk, quit_ = _splash_dropins(house)
+    assert kiosk.read_bytes() == SPLASH["agent/splash/05-homeframe-splash.conf"]
+    assert quit_.is_file()
+    assert not (house.root / "var" / "backups" / "hadash-boot").exists()
+
+
+def test_a_kiosk_drop_in_somebody_changed_is_left_as_it_is(house: House) -> None:
+    mine = "[Unit]\nAfter=plymouth-quit.service my-own.service\n"
+    _update_on_a_quiet_boot(house, dropin=mine, files=SPLASH)
+    kiosk, quit_ = _splash_dropins(house)
+    assert kiosk.read_text() == mine
+    assert not quit_.exists()
+    assert not (house.root / "var" / "backups" / "hadash-boot" / "added-quit-order").exists()
+
+
+def test_a_screen_with_boot_text_gets_no_splash_drop_ins(house: House) -> None:
+    _update_on_a_quiet_boot(house, splash=False, files=SPLASH)
+    kiosk, quit_ = _splash_dropins(house)
+    assert not kiosk.exists() and not quit_.exists()
+
+
+def test_the_end_of_the_splash_already_waiting_never_leaves_the_two_waiting_for_each_other(
+        house: House) -> None:
+    """A run cut off, or a drop-in put there by hand: the kiosk's old
+    drop-in beside the new order would be two units waiting for each other.
+    The kiosk's is replaced, and what is at the other name stays."""
+    waits = house.units / "plymouth-quit.service.d"
+    waits.mkdir()
+    (waits / "10-homeframe-after-kiosk.conf").write_text("[Unit]\nAfter=hadash-kiosk.service\n")
+    _update_on_a_quiet_boot(house, dropin=SPLASH_ENDS_FIRST, files=SPLASH)
+    kiosk, quit_ = _splash_dropins(house)
+    assert kiosk.read_bytes() == SPLASH["agent/splash/05-homeframe-splash.conf"]
+    assert quit_.read_text() == "[Unit]\nAfter=hadash-kiosk.service\n"
+    assert not (house.root / "var" / "backups" / "hadash-boot" / "added-quit-order").exists()
+
+
+def test_a_step_that_may_not_write_here_waits_without_a_word(house: House) -> None:
+    """The update's own unit sees /opt/hadash-voice read-only: on a screen
+    updating to 0.7.23 the voice satellite's patch tried there, failed with
+    "mktemp: ... Read-only file system" in the journal, and was done a second
+    later by the job that can write. Now the first job does not try: nothing
+    is run, nothing is said, and the next job does it."""
+    _updated_by(house, _older_helper(house))
+    source = house.root / "opt" / "hadash-voice" / "lva" / "linux_voice_assistant"
+    source.mkdir(parents=True)
+    calls = house.root / "bash-calls"
+    recording = house._script(house.root / "bin" / "fake-bash", f'echo "$2" >> "{calls}"')
+    source.chmod(0o555)
+    try:
+        confined = house.helper("sync", HADASH_HELPER_BASH=str(recording))
+    finally:
+        source.chmod(0o755)
+    assert confined.returncode == 0, confined.stderr
+    assert not calls.exists(), "the patch was tried where it cannot write"
+    assert "voice" not in confined.stdout + confined.stderr
+    assert "Read-only" not in confined.stdout + confined.stderr
+    assert not (house.state / "helper-synced").exists(), "left for the job that can"
+    free = house.helper("sync", HADASH_HELPER_BASH=str(recording))
+    assert free.returncode == 0, free.stderr
+    assert 'hadash_voice_no_actions "$2" 1' in calls.read_text()
+    assert (house.state / "helper-synced").read_text().strip() == "0.4.0"
 
 
 def test_an_update_takes_the_login_prompt_off_a_screen_that_starts_with_the_splash(

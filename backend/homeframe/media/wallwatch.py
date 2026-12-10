@@ -32,7 +32,19 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
   The choice is saved in Plex for that title (`choose_subtitle`), as
   choosing it in a Plex app does: that is where the next play, here or on a
   TV, reads it from (`on`), and it is how Plex's converter is told which
-  track to burn.
+  track to burn. An ASS/SSA track keeps its italics, bold, line breaks and
+  top/middle/bottom placement (media/subtitle_ass.py); the rest of its
+  styling needs a renderer a browser's own subtitles do not have.
+- **Audio tracks (#242).** The page is given the film's audio tracks for the
+  same picker (`audio_tracks`). A browser plays one track of a file and has
+  no way to be told another (Chromium: the first it can decode, in an MP4
+  the first that is switched on), so that one (`direct`) is what the file
+  itself gives, and any other comes from Plex's conversion: the picture is
+  copied as it is where the browser plays it, and the chosen sound is
+  converted with it. Plex's converter plays the track saved for the title,
+  so the choice is saved in Plex (`choose_audio`), as choosing it in a Plex
+  app does, and a film Plex has another track selected for starts with it
+  where the screen's browser plays a converted stream.
 - **YouTube** is only ever the official embedded player on the
   privacy-enhanced host: this module's part is to turn a link into a video
   id and refuse anything that is not one. Nothing is fetched from YouTube
@@ -94,6 +106,18 @@ SUBTITLE_LIMIT = 40
 SUBTITLE_BYTES = 2_000_000
 #: Tracks read out of films, kept for the next ask (a replay, a second screen).
 EXTRACTS_KEPT = 8
+
+#: No film has more audio tracks than this worth listing.
+AUDIO_LIMIT = 40
+#: An MP4 can switch a track off, and a browser skips it; Matroska cannot.
+_MP4_FAMILY = frozenset({"mp4", "m4v", "mov"})
+#: What a viewer reads for a track's format.
+_AUDIO_FORMATS = {
+    "aac": "AAC", "ac3": "Dolby Digital", "eac3": "Dolby Digital Plus",
+    "truehd": "Dolby TrueHD", "dca": "DTS", "dts": "DTS", "dca-ma": "DTS-HD MA",
+    "flac": "FLAC", "mp3": "MP3", "mp2": "MP2", "opus": "Opus", "vorbis": "Vorbis",
+    "pcm": "PCM", "alac": "ALAC",
+}
 
 COMMANDS = frozenset({"pause", "resume", "stop", "seek", "volume", "mute"})
 STATES = frozenset({"playing", "paused", "buffering", "idle"})
@@ -232,6 +256,66 @@ def subtitle_tracks(part: dict[str, Any]) -> list[dict[str, Any]]:
     return found
 
 
+def audio_tracks(part: dict[str, Any], *, container: str = "") -> list[dict[str, Any]]:
+    """The audio tracks of one of Plex's `Part` entries, for the picker.
+
+    Each is `{id, codec, format, channels, label, lang, default, on, direct}`.
+    `default` is the file's own flag, `on` is the one Plex would play (its
+    "selected" for the account, else the file's default, else the first):
+    exactly one track is `on`. `direct` is the one a browser plays when it is
+    given the file as it is: the first it can decode, and in an MP4 the first
+    of those the file has switched on."""
+    found: list[dict[str, Any]] = []
+    for stream in part.get("Stream") or []:
+        if not isinstance(stream, dict) or str(stream.get("streamType")) != "2":
+            continue
+        ident = str(stream.get("id") or "")
+        if not ident.isdigit() or any(track["id"] == ident for track in found):
+            continue
+        codec = str(stream.get("codec") or "").lower()
+        profile = str(stream.get("profile") or "").lower()
+        if codec == "dca" and profile == "ma":
+            codec = "dca-ma"
+        channels = stream.get("channels")
+        if not isinstance(channels, int) or isinstance(channels, bool) or not 0 < channels <= 64:
+            channels = None
+        found.append({
+            "id": ident,
+            "codec": codec,
+            "format": _AUDIO_FORMATS.get(codec, codec.upper())[:24],
+            "channels": channels,
+            "label": _track_label(stream),
+            "lang": str(stream.get("languageTag") or stream.get("languageCode") or "")[:16],
+            "default": bool(stream.get("default")),
+            "on": bool(stream.get("selected")),
+            "direct": False,
+        })
+        if len(found) >= AUDIO_LIMIT:
+            break
+    if not found:
+        return found
+    chosen = (
+        next((track for track in found if track["on"]), None)
+        or next((track for track in found if track["default"]), None)
+        or found[0]
+    )
+    for track in found:
+        track["on"] = track is chosen
+    # A codec Plex does not name is taken to play: the file's own says more.
+    plays = [track for track in found if not track["codec"] or track["codec"] in DIRECT_AUDIO]
+    if container.lower() in _MP4_FAMILY:
+        plays = [track for track in plays if track["default"]] or plays
+    if plays:
+        plays[0]["direct"] = True
+    seen: dict[str, int] = {}
+    for track in found:
+        label = track["label"]
+        seen[label] = seen.get(label, 0) + 1
+        if label and seen[label] > 1:
+            track["label"] = f"{label} {seen[label]}"
+    return found
+
+
 _SRT_TIME = re.compile(r"(\d{1,2}:\d{2}:\d{2}),(\d{3})")
 
 
@@ -268,6 +352,24 @@ class Ticket:
     part_id: str = ""
     #: The picture track Plex burns into its conversion, when one is chosen.
     burn: str | None = None
+    #: The film's audio tracks (`audio_tracks`), and the one heard now: the
+    #: file's own (`direct`) while the file plays as it is.
+    audio: list[dict[str, Any]] = field(default_factory=list)
+    heard: str = ""
+    #: Which of the title's versions this is, for Plex's converter.
+    media_index: int = 0
+
+    def sound(self, stream_id: str) -> dict[str, Any] | None:
+        return next((track for track in self.audio if track["id"] == stream_id), None)
+
+    def as_it_is(self) -> bool:
+        """Whether the file itself is what plays: the browser plays it,
+        nothing is burned into the picture, and the sound heard is the one
+        track of it a browser plays."""
+        if not self.direct or self.burn is not None:
+            return False
+        track = self.sound(self.heard)
+        return track is None or bool(track["direct"])
 
     def subtitle(self, stream_id: str) -> dict[str, Any] | None:
         return next((track for track in self.subtitles if track["id"] == stream_id), None)
@@ -361,6 +463,14 @@ class WallWatchService:
             raise WatchRefused("not_found", f"{title} has no file to play")
         media = next((m for m in medias if direct_playable(m)), medias[0])
         part = (media.get("Part") or [{}])[0]
+        direct = direct_playable(media)
+        container = str(part.get("container") or media.get("container") or "").lower()
+        sounds = audio_tracks(part, container=container)
+        if not direct:
+            # Plex converts it whole, with the track it has selected.
+            for track in sounds:
+                track["direct"] = False
+        heard = next((t["id"] for t in sounds if (t["direct"] if direct else t["on"])), "")
         shown = str(node.get("title") or item["title"])
         if node.get("type") == "episode" and node.get("grandparentTitle"):
             shown = f"{node['grandparentTitle']}: {shown}"
@@ -370,13 +480,16 @@ class WallWatchService:
             rating_key=str(item["rating_key"]),
             title=shown,
             part_key=str(part.get("key") or ""),
-            container=str(part.get("container") or media.get("container") or "").lower(),
-            direct=direct_playable(media),
+            container=container,
+            direct=direct,
             duration_ms=int(node.get("duration") or media.get("duration") or 0),
             thumb=str(node.get("thumb") or ""),
             made_at=self._clock(),
             subtitles=subtitle_tracks(part),
             part_id=str(part.get("id") or ""),
+            audio=sounds,
+            heard=heard,
+            media_index=medias.index(media),
         )
         with self._lock:
             self._drop_for(panel_id)
@@ -412,16 +525,25 @@ class WallWatchService:
                 }
                 for track in ticket.subtitles
             ],
+            # The film's audio tracks, for the same picker. `on` is the one
+            # Plex would play; `direct` is the one the file itself gives a
+            # browser. Any other is asked for with `choose_audio`.
+            "audio": [
+                {key: track[key] for key in
+                 ("id", "label", "lang", "format", "channels", "default", "on", "direct")}
+                for track in ticket.audio
+            ],
         }
 
     @staticmethod
     def _addresses(ticket: Ticket) -> dict[str, Any]:
         """Where the page plays the film from, as things stand: the file
-        itself where the browser plays it as it is and nothing is burned in,
-        else Plex's converted stream. `fallback`: the converted stream, for a
-        file the browser refuses after all."""
+        itself where the browser plays it as it is, nothing is burned in and
+        its own sound is the one chosen, else Plex's converted stream.
+        `fallback`: the converted stream, for a file the browser refuses
+        after all."""
         base = f"/api/media/here/{ticket.token}"
-        direct = ticket.direct and ticket.burn is None
+        direct = ticket.as_it_is()
         return {
             "src": f"{base}/file" if direct else f"{base}/hls/start.m3u8",
             "hls": not direct,
@@ -448,7 +570,7 @@ class WallWatchService:
             if track is None:
                 raise WatchRefused("no_subtitles", "No such subtitles")
         picture = track is not None and track["kind"] == "picture"
-        saved = await self._save_choice(ticket, track["id"] if track else "0")
+        saved = await self._save_choice(ticket, "subtitleStreamID", track["id"] if track else "0")
         if picture and not saved:
             # Plex would burn in whatever it had saved before, or nothing.
             raise WatchRefused("subtitles_failed", "Plex could not switch the subtitles")
@@ -461,7 +583,35 @@ class WallWatchService:
             ticket.session = secrets.token_hex(8)
         return {**self._addresses(ticket), "restart": restart}
 
-    async def _save_choice(self, ticket: Ticket, stream_id: str) -> bool:
+    async def choose_audio(self, token: str, panel_id: str, stream_id: str) -> dict[str, Any]:
+        """The viewer chose an audio track.
+
+        A browser cannot be told which of a file's tracks to play, so any
+        track but the file's own (`direct`) comes from Plex's conversion,
+        which plays the track saved in Plex for the title: the choice is
+        saved there, as a Plex app saves it, and the conversion is started
+        anew (`restart`). Choosing the file's own track again goes back to
+        the file as it is."""
+        ticket = self.ticket(token, panel_id)
+        track = ticket.sound(stream_id)
+        if track is None:
+            raise WatchRefused("no_audio", "No such audio track")
+        saved = await self._save_choice(ticket, "audioStreamID", track["id"])
+        before = ticket.heard
+        was_file = ticket.as_it_is()
+        ticket.heard = track["id"]
+        if not saved and not ticket.as_it_is():
+            # Plex's conversion would play whatever it had saved before.
+            ticket.heard = before
+            raise WatchRefused("audio_failed", "Plex could not switch the audio")
+        restart = before != ticket.heard
+        if restart:
+            if not was_file:
+                await self._stop_conversion(ticket.session)
+            ticket.session = secrets.token_hex(8)
+        return {**self._addresses(ticket), "restart": restart}
+
+    async def _save_choice(self, ticket: Ticket, what: str, stream_id: str) -> bool:
         plex = self._plex()
         if plex is None or not ticket.part_id.isdigit():
             return False
@@ -469,11 +619,11 @@ class WallWatchService:
             async with plex.client() as client:
                 answer = await client.put(
                     f"/library/parts/{ticket.part_id}",
-                    params={"subtitleStreamID": stream_id, "allParts": 1},
+                    params={what: stream_id, "allParts": 1},
                 )
             return answer.status_code < 400
         except Exception as exc:  # noqa: BLE001 - Plex away: said by the caller where it matters
-            log.info("wall_watch_subtitle_choice_failed", error=type(exc).__name__)
+            log.info("wall_watch_choice_failed", what=what, error=type(exc).__name__)
             return False
 
     async def _stop_conversion(self, session: str) -> None:
@@ -518,7 +668,8 @@ class WallWatchService:
         started = self._clock()
         try:
             text = await self._extract(
-                subtitle_extract.plex_fetch(self._plex(), ticket.part_key), track["index"]
+                subtitle_extract.plex_fetch(self._plex(), ticket.part_key), track["index"],
+                codec=track["codec"],
             )
         finally:
             with self._lock:
@@ -570,13 +721,15 @@ class WallWatchService:
         """Plex's universal transcoder, asked for HLS a browser plays: H.264
         and AAC in MPEG-TS, at the file's own size up to 1080p. With a picture
         subtitle chosen, the picture is always re-encoded, with the track Plex
-        has saved for the title drawn into it."""
+        has saved for the title drawn into it. The sound is the audio track
+        Plex has saved for the title (`choose_audio`), copied where it is AAC
+        already and converted to it otherwise."""
         burn = ticket.burn is not None
         return {
             "path": f"/library/metadata/{ticket.rating_key}",
             "protocol": "hls",
             "session": ticket.session,
-            "mediaIndex": 0,
+            "mediaIndex": ticket.media_index,
             "partIndex": 0,
             "directPlay": 0,
             "directStream": 0 if burn else 1,

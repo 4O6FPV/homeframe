@@ -17,8 +17,9 @@
 #   nolink  one network card, no cable (`link on` plugs it in)
 #   nodhcp  one network card, cable in, nothing at its other end that gives
 #           an address ("Your network did not give this PC an address")
-#   offline one network card, cable in, an address, no way out to the
-#           internet ("This PC cannot reach the internet")
+#   offline one network card, cable in, an address, a router and a name
+#           server, no way out to the internet ("This PC cannot reach the
+#           internet")
 #   wifi    for an ISO built with HF_TEST_WIFI=1 (build.sh): two cards, one
 #           with no cable, the other taken by the ISO's pretend access point
 #           as its uplink, so the installer has Wi-Fi only. Such an ISO also
@@ -68,22 +69,30 @@ if [[ "$mode" == install ]]; then
   rm -f "$VM/disk.qcow2" "$VM/vars.fd"
   iso_args=(-v "$iso:/install.iso:ro")
 fi
+docker_net=()
 case "${HF_VM_NET:-user}" in
   user) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug="" ;;
   nolink) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug="n0" ;;
   nodhcp) net="-netdev hubport,id=n0,hubid=1 -device virtio-net-pci,netdev=n0"; unplug="" ;;
-  offline) net="-netdev user,id=n0,restrict=on -device virtio-net-pci,netdev=n0"; unplug="" ;;
+  # Not QEMU's restrict=on: that gives an address with no router and no name
+  # server, which is "no address" to the installer. Here the PC gets all
+  # three, and the VM's container has no network to pass anything on to.
+  offline) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug=""; docker_net=(--network none) ;;
   wifi) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0,mac=52:54:00:aa:bb:02"
         net+=" -netdev user,id=n1 -device virtio-net-pci,netdev=n1,mac=52:54:00:aa:bb:01"; unplug="n0" ;;
   *) echo "HF_VM_NET: user, nolink, nodhcp, offline or wifi" >&2; exit 2 ;;
 esac
 docker rm -f homeframe-test-vm >/dev/null 2>&1 || true
 rm -f "$VM/monitor.sock" "$VM/serial-$mode.log"
+# QEMU and its tools, installed once (a local image, never pushed; test-vm-live.sh's).
+docker image inspect homeframe-local/vm-tools >/dev/null 2>&1 || docker build -q -t homeframe-local/vm-tools - >/dev/null <<'DOCKERFILE'
+FROM debian:trixie
+RUN apt-get -o Acquire::ForceIPv4=true update -qq && apt-get -o Acquire::ForceIPv4=true install -y -qq --no-install-recommends \
+    qemu-system-x86 qemu-utils ovmf socat netpbm && rm -rf /var/lib/apt/lists/*
+DOCKERFILE
 docker run -d --name homeframe-test-vm --cpus="${CI_CPUS:-3}" --cpu-shares=512 --device /dev/kvm \
-  -e NET="$net" -e UNPLUG="$unplug" \
-  -v "$VM:/vm" "${iso_args[@]}" debian:trixie bash -euo pipefail -c '
-    apt-get -o Acquire::ForceIPv4=true update -qq
-    apt-get -o Acquire::ForceIPv4=true install -y -qq --no-install-recommends qemu-system-x86 qemu-utils ovmf socat netpbm >/dev/null
+  -e NET="$net" -e UNPLUG="$unplug" "${docker_net[@]}" \
+  -v "$VM:/vm" "${iso_args[@]}" homeframe-local/vm-tools bash -euo pipefail -c '
     [ -f /vm/disk.qcow2 ] || qemu-img create -f qcow2 /vm/disk.qcow2 16G >/dev/null
     [ -f /vm/vars.fd ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd
     cd=(); [ -f /install.iso ] && cd=(-drive file=/install.iso,media=cdrom,readonly=on -boot order=dc)

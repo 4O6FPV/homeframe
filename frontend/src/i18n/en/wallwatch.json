@@ -26,5 +26,12 @@
   "wallWatch.subtitleTrack": "Track {n}",
   "wallWatch.subtitlesForced": "{name} (forced)",
   "wallWatch.subtitlesPreparing": "Preparing subtitles…",
-  "wallWatch.subtitlesFailed": "These subtitles could not be shown."
+  "wallWatch.subtitlesFailed": "These subtitles could not be shown.",
+  "wallWatch.audio": "Audio",
+  "wallWatch.audioAndSubtitles": "Audio and subtitles",
+  "wallWatch.audioMono": "Mono",
+  "wallWatch.audioStereo": "Stereo",
+  "wallWatch.audioDefault": "Default",
+  "wallWatch.audioSwitching": "Switching audio…",
+  "wallWatch.audioFailed": "The audio could not be switched."
 }

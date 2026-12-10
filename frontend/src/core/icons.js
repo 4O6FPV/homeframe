@@ -87,6 +87,8 @@ export const ICONS = {
   // Voice search's button (core/voice-search.js).
   mic: s('M12 3.5a2.8 2.8 0 0 0-2.8 2.8v5.4a2.8 2.8 0 0 0 5.6 0V6.3A2.8 2.8 0 0 0 12 3.5ZM6.5 11.2a5.5 5.5 0 0 0 11 0M12 16.7v3.8M9 20.5h6'),
   music: s('M9 17.4V6.2l10-1.9v11M9 17.4a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 0 1 4.6 0ZM19 15.3a2.3 2.3 0 1 1-4.6 0a2.3 2.3 0 0 1 4.6 0Z'),
+  // A film's audio tracks (pages/wall-watch/player.js): a waveform.
+  audioTrack: s('M4.4 10v4M8.2 6.6v10.8M12 4v16M15.8 7.6v8.8M19.6 10v4'),
   pause: s('M9.1 5.4v13.2M14.9 5.4v13.2'),
   stop: s('M6.6 6.6h10.8v10.8H6.6Z'),
   next: s('M6 6.4 13.4 12 6 17.6ZM17.6 6v12'),

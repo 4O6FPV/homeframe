@@ -666,6 +666,9 @@ def test_fixed_addresses_are_left_to_debians_own_questions(tmp_path: Path) -> No
     code, lines, _ = _net(tmp_path, cards={"eth0": "cable"}, dhcp="none", answers=("homeframe/net_noaddress debian",))
     assert code == 0 and "SET netcfg/enable false" not in lines
     assert "FLUSH eth0" in lines
+    # Debian's step goes straight to its address questions: it does not wait
+    # for DHCP again and say "Network autoconfiguration failed" first.
+    assert "SET netcfg/disable_autoconfig true" in lines
 
 
 def test_with_a_wifi_card_a_dead_cable_offers_wifi(tmp_path: Path) -> None:

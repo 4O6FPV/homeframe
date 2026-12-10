@@ -27,6 +27,13 @@ Each stage prints `ok` or `FAIL` lines; run one, several or all:
                timer once quiet with the compositor still running, and a
                finger then reaches the tile; one that never stops stays away
                and the kiosk stays up
+    offline    the saved screen policy with no server (#217): give the screen
+               a night that dims and ends in a few minutes, stop the server
+               answering, restart the guest; the agent must start from the
+               policy on its disk, dim the backlight, and put the day level
+               back at the end of the night, with the server still gone
+               (not in the default list: it restarts the guest; needs
+               --server-container)
 
 The guest is reached over SSH on 127.0.0.1:$SSH_PORT (run-vm.sh) and its
 browser's debugging port through an SSH tunnel. Stdlib only.
@@ -689,8 +696,121 @@ def relisten(g: Guest, _a: taps.Admin, args) -> None:
               "systemctl restart pilab-touch hadash-kiosk")
 
 
+def _level(g: Guest) -> tuple[str, str]:
+    """The fake backlight: (bl_power, brightness). "0" is lit; 255 is full."""
+    out = g.run(f"cat {BACKLIGHT}/*/bl_power {BACKLIGHT}/*/brightness 2>/dev/null").split()
+    return (out[0], out[1]) if len(out) >= 2 else ("", "")
+
+
+def _wait_level(g: Guest, want: tuple[str, str], seconds: int) -> tuple[bool, tuple[str, str], float]:
+    t0 = time.time()
+    got = ("", "")
+    while time.time() - t0 < seconds:
+        got = _level(g)
+        if got == want:
+            return True, got, time.time() - t0
+        time.sleep(3)
+    return False, got, time.time() - t0
+
+
+NIGHT_PERCENT = 12
+NIGHT_RAW = str(max(1, round(255 * NIGHT_PERCENT / 100)))
+
+
+def offline(g: Guest, admin: taps.Admin, args) -> None:
+    """The saved screen policy, with no server, across a restart (#217)."""
+    if not say(bool(args.server_container), "the lab server's container is named (--server-container)"):
+        return
+    panels = admin.call("GET", "/api/panels")
+    panels = panels if isinstance(panels, list) else panels.get("panels", [])
+    before = next(p for p in panels if p["id"] == args.screen)["screen"]
+    g.run(f"echo ok > {BACKLIGHT}/mode")
+    # A night by the screen's own clock: begun an hour ago, over in six to
+    # seven minutes (the restart takes one or two of them).
+    now = int(float(g.run("date +%s")))
+    end = (now // 60 + 7) * 60
+
+    def hhmm(at: int) -> str:
+        return g.run(f"date -d @{at} +%H:%M").strip()
+
+    night = {"night_start": hhmm(now - 3600), "night_end": hhmm(end), "night_mode": "dim",
+             "night_brightness": NIGHT_PERCENT, "night_idle_seconds": 0}
+    paused = False
+    try:
+        admin.call("PATCH", f"/api/panels/{args.screen}", {"screen": {**before, **night}})
+        kept = ""
+        t0 = time.time()
+        while time.time() - t0 < 120 and night["night_end"] not in kept:
+            time.sleep(4)
+            kept = g.run("cat /var/lib/hadash-agent/policy.json 2>/dev/null")
+        if not say(night["night_end"] in kept and '"dim"' in kept, "the agent saved the policy on its disk",
+                   kept[:260] or "no policy.json"):
+            return
+        # The server stops answering (frozen: requests hang, then time out),
+        # and the screen is restarted: what is on its disk is all it has.
+        subprocess.run(["docker", "pause", args.server_container], check=True, capture_output=True)
+        paused = True
+        g.run("systemctl reboot", timeout=60)
+        time.sleep(25)
+        up = ""
+        t0 = time.time()
+        while time.time() - t0 < 600 and up != "up":
+            try:
+                up = g.run("echo up", timeout=40)
+            except subprocess.TimeoutExpired:
+                up = ""
+            if up != "up":
+                time.sleep(5)
+        if not say(up == "up", "the guest came back from its restart", f"{round(time.time() - t0) + 25} s"):
+            return
+        left = end - int(float(g.run("date +%s")))
+        say(left > 45, "the restart left some of the night to see", f"{left} s to its end")
+        line = ""
+        t0 = time.time()
+        while time.time() - t0 < 150 and not line:
+            line = g.run("journalctl -b -u hadash-agent --no-pager | grep -m1 starting_without_server")
+            if not line:
+                time.sleep(4)
+        say(bool(line), "the agent started without its server", line[-150:] or "no starting_without_server line")
+        ok, got, took = _wait_level(g, ("0", NIGHT_RAW), max(20, left - 10))
+        say(ok, f"night, no server, after a restart: the backlight is lit at {NIGHT_PERCENT}%",
+            f"bl_power {got[0]}, brightness {got[1]} of 255, {round(took)} s after the guest answered")
+        # The end of the night, by the screen's own clock.
+        wait = end - int(float(g.run("date +%s")))
+        time.sleep(max(0, wait))
+        ok, got, took = _wait_level(g, ("0", "255"), 60)
+        say(ok, "the night ended, still no server: the backlight is back at the day level",
+            f"bl_power {got[0]}, brightness {got[1]} of 255, {round(took)} s after {night['night_end']}")
+        state = subprocess.run(["docker", "inspect", "-f", "{{.State.Paused}}", args.server_container],
+                               capture_output=True, text=True, check=False).stdout.strip()
+        heard = g.run("journalctl -b -u hadash-agent --no-pager | grep -c policy_updated")
+        say(state == "true" and heard.strip() in ("0", ""), "the server never answered in that time",
+            f"container paused: {state}; policy lines from a server this boot: {heard.strip() or 0}")
+        print("      agent:", g.run("journalctl -b -u hadash-agent --no-pager -o short-precise | cut -c8- | grep -E "
+                                    "'screen_target|starting_without|policy|backlight_mechanism|WARNING' | tail -n 14"
+                                    ).replace("\n", "\n             ")[-2600:], flush=True)
+        print("      writes:", g.run(f"tail -n 8 {BACKLIGHT}/writes").replace("\n", " | "), flush=True)
+    finally:
+        if paused:
+            subprocess.run(["docker", "unpause", args.server_container], check=False, capture_output=True)
+        why = ""
+        for _ in range(12):  # a server just thawed takes a moment to answer
+            try:
+                taps.Admin(args.server, args.user, args.password).call(
+                    "PATCH", f"/api/panels/{args.screen}", {"screen": before})
+                why = ""
+                break
+            except Exception as exc:  # noqa: BLE001
+                why = str(exc)[:160]
+                time.sleep(5)
+        if why:
+            print(f"      (the screen's policy was not put back: {why})", flush=True)
+
+
 STAGES = {"devices": devices, "pair": pair, "themes": themes, "touch": touch, "rest": rest, "backlight": backlight,
-          "fallback": fallback, "relisten": relisten}
+          "fallback": fallback, "relisten": relisten, "offline": offline}
+#: `offline` restarts the guest: named, never run by default.
+DEFAULT_STAGES = [name for name in STAGES if name != "offline"]
 
 
 def main() -> int:
@@ -707,7 +827,7 @@ def main() -> int:
     ap.add_argument("--server-container", help="the lab server's Docker container, to read its log")
     ap.add_argument("--user", default="demo")
     ap.add_argument("--password", default="homeframe-demo")
-    ap.add_argument("stages", nargs="*", default=list(STAGES))
+    ap.add_argument("stages", nargs="*", default=DEFAULT_STAGES)
     args = ap.parse_args()
     guest = Guest(args.work, args.ssh_port)
     admin = taps.Admin(args.server, args.user, args.password)

@@ -29,9 +29,12 @@ plymouth-set-default-theme ${HADASH_QUIETBOOT_THEME}
 CHROOT
 test -s "${ROOTFS_DIR}${THEME}/wordmark.png"
 
-# The kiosk waits for the splash to let go of the display.
-install -d -m 0755 "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d"
-install -m 0644 "${AGENT}/splash/${HADASH_QUIETBOOT_DROPIN}" "${ROOTFS_DIR}/etc/systemd/system/hadash-kiosk.service.d/"
+# The kiosk takes the display from the splash with the wordmark still up, and
+# the splash's own end waits for the kiosk (#217): no black screen between
+# the two. Both drop-ins, or the build fails (2: one could not be written).
+rc=0
+hadash_quietboot_handoff_on "${AGENT}" || rc=$?
+[ "$rc" -ne 2 ]
 
 # Between the splash and the kiosk the console shows for a moment: no login
 # prompt on it (#255). Nobody can log in on an image screen's console anyway
