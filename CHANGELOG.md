@@ -10,6 +10,10 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Looking inside a screen, in Arabic (#190):** the support page speaks Arabic
+  now: the device report and what it does and does not contain, each section it
+  lists, and remote access over SSH with the key or one-time password, the time
+  it stays on, and every reason it can fail.
 - **A restart you asked for is no longer counted as a failure (#217):** a Pi's screen software and the TV app now say themselves when they restarted because they were asked to (new browser settings, a touch guard restart, Restart in Device health), so these no longer show up as the screen restarting itself. The two Device health history lines for TVs have Arabic. Screen agent 0.7.21.
 - **Raspberry Pi screens keep their day and night without the server (#217):** a Pi screen saves its screen settings and keeps dimming or switching off at night, and lighting up in the morning, while Homeframe cannot be reached, also after a restart. One case was wrong and is fixed in screen software 0.7.24: a screen with a dimmed night and a screensaver stayed at its night brightness the next morning until someone touched it, when the server was unreachable.
 - **Raspberry Pi screens: the splash stays up until your screen appears (#217):** a Pi that starts with the Homeframe splash went black for a moment between the splash and the screen. The wordmark now stays on the display until the screen software has it, as on a mini PC. Screens already set up get this with screen software 0.7.24, from their next restart; the Pi image has it from the next image. `sudo hadash-quiet-boot off` still puts everything back, and `sudo hadash-quiet-boot status` says which way the splash ends.
