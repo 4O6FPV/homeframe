@@ -26,6 +26,9 @@ would notice adds a line here; the release moves them under a new version.
 - **A touchscreen switched off at start comes back by itself (#189):** when a screen starts without a touchscreen that was sending touches nobody made, Homeframe now listens to it again after ten seconds and then every few minutes, and gives it back to the running screen as soon as it is quiet, with no restart. Before, one noisy second at start cost touch until the computer restarted (screen software 0.7.15).
 - **Backlight: automatic, leave it alone, or control it (#189):** a wall screen's Device page has a Backlight setting. "Leave it alone" means Homeframe never switches or dims that screen's backlight and rests the screen on a black page; "Control it" makes Homeframe try again on a screen whose backlight once did not answer. A change takes effect within a minute, with no reinstall. Homeframe also no longer writes to a backlight that is already on at the right level when the screen starts.
 - **A screen whose backlight does not answer says so (#189):** the screen's Device page and the house status now say when Homeframe leaves a display's backlight alone and rests the screen on a black page, and that the screen needs one full power cycle (unplug it) for touch to recover (screen software 0.7.14).
+- **Hardware list: DSI clone panels (#189):** a 7-inch DSI clone on a Pi 3 is
+  listed as working, and so is what happens with a panel whose touch
+  controller sends touches by itself: Homeframe works on it as a display.
 - **Household chores in Arabic (#190):** the chores page speaks Arabic now: how
   a chore is made, the sensor that makes it due, taking turns, chores for a
   pet, offering an away person's chores to the house, and what finishing the

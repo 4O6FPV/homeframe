@@ -33,6 +33,8 @@ on a real device (see [What beta means](FEATURES.md#what-beta-means)).
 | Pi 5 (4 GB+) | 15.6-inch 1920×1080 USB-C portable touch monitor (ILITEK touch) | Tested (2) | Runs under labwc, so the screen can really turn off and touch wakes it. One USB-C cable carries the picture and the touch. |
 | Pi 3 Model B | PeakDo PK-U3SE 7-inch 1280×720 USB monitor with touch | Limited | Runs under cage, with lighter visuals (no blur, no motion, one camera at a time as an MJPEG picture stream). The monitor is powered from the Pi's USB, so **Restart screen** can power-cycle it if it hangs. |
 | Pi 4 | Any HDMI screen or touchscreen | Not yet reported | Same installer as the Pi 5. |
+| Pi 3 Model B | 7-inch 800×480 DSI touch panel (a clone of the official one: backlight at `10-0045`, `ft5x06` touch) | Limited | Lights up with Raspberry Pi OS's own display detection, no overlay line needed. Runs under labwc on Trixie; the screen turns off and on from Homeframe, and touch works. Lighter visuals, like every Pi 3. |
+| Pi 4 or Pi 3 | A DSI clone panel whose touch controller sends touches by itself | Works as a display | Reported on one panel: about 20 touches a second at one off-screen point, on every Raspberry Pi OS and kernel tried and with no Homeframe installed. Homeframe notices, stops listening to that touchscreen so the board stays usable, and says so on the screen's Device page. Touch needs another panel; a mouse works. |
 | Official Raspberry Pi Touch Display (DSI) | — | Not yet reported | Not tried yet. Some DSI panels do not answer a backlight write; Homeframe then leaves the backlight lit and says so on the screen's Device page. |
 
 The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
