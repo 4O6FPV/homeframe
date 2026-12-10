@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.4]
+
+Wall screens watch films better and can join intercom calls: pick the audio
+track, subtitle choices that hold on films Plex converts, and live intercom
+with the screen's camera (off until you turn it on). The Raspberry Pi image and
+the mini PC installers carry a day of setup fixes: Wi-Fi country and hidden
+networks, language and keyboard on the setup stick, plain messages when the
+network has no address, and a splash that stays up until the screen is ready.
+
 - **Looking inside a screen, in Arabic (#190):** the support page speaks Arabic
   now: the device report and what it does and does not contain, each section it
   lists, and remote access over SSH with the key or one-time password, the time
