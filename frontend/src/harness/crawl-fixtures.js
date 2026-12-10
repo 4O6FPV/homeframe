@@ -195,6 +195,18 @@ BOARDS['panel5-tall'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, t
 // A kitchen's wall on that glass (`glance: full`, so six faces and a +N where there is room): the
 // top row's own width judged at 800 px (#208).
 BOARDS['panel5-crowd'] = { ...BOARDS.panel5, config: { ...BOARDS.panel5.config, glance: 'full' } };
+/* The same panel with a house's six cameras behind a "Cameras" tile (#245): the
+ * camera sheet's picture is as large as that glass allows and its six chips are
+ * one row (tools/uiqa/crawl/sequences.py `camera-fit`). Upright too (480 x 800). */
+BOARDS['panel5-cams'] = {
+  ...BOARDS.panel5,
+  config: {
+    ...BOARDS.panel5.config,
+    cameras: [...CAMERAS, { camera: 'side', label: 'Side gate' }, { camera: 'garage', label: 'Garage' }],
+    tiles: WALL_TILES.map((t) => (t.kind === 'camera' ? { ...t, label: 'Cameras' } : t)),
+  },
+};
+BOARDS['panel5-cams-tall'] = BOARDS['panel5-cams'];
 BOARDS['panel5-bedside'] = {
   config: { ...BOARDS.panel5.config, face: 'bedside', job: 'bedside', rest: 'photo', menu_hide: ['recipes', 'meals', 'shopping', 'chores'] },
   tier: 'standard',

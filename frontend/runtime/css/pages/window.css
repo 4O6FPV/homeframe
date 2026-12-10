@@ -948,6 +948,95 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   :where(:root:not([data-th-window='theme'])) .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles > .hd-win__tile:not(.hd-win__tile--camera) .hd-win__tile-value { font-size: calc(1.5em / var(--hd-text-scale, 1)); }
 }
 
+/* A camera on a small glass (#245). On a 7-inch 800 x 480 panel the sheet's
+   title row, its close and two rows of camera chips left the picture a strip
+   160 px high, a third of the glass, in a box 700 px wide with black either
+   side. Under 640 px of height the camera's sheet is the whole glass and the
+   picture is what it is for: the picture's box takes all the height the chips
+   leave, the picture is whole in it (`contain`: only the camera's own shape
+   limits it, so 16:9 is 711 x 400 of 800 x 480 and 4:3 is 533 x 400; `cover`
+   cut a quarter off a 16:9 picture's height at 1024 x 600), the name and the
+   close sit over the picture's top corners, and the chips are one row that
+   scrolls sideways (window-sheets.js keeps the chosen one in view). Every
+   target keeps the screen's touch floor. A room's board on a phone on its side
+   is such a glass too (pocket.css, whose safe areas the sheet keeps clear of);
+   the phone's own face lays its sheets out itself. Nothing changes from 640 px
+   up. */
+@media (orientation: landscape) and (max-height: 640px) {
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera {
+    position: absolute; inset-block: var(--hd-pk-safe-top, 0px) var(--hd-pk-safe-bottom, 0px);
+    left: var(--hd-pk-safe-left, 0px); /* rtl-physical: the device's safe-area edge */
+    right: var(--hd-pk-safe-right, 0px); /* rtl-physical: the device's safe-area edge */
+    width: auto; height: auto; max-width: none; max-height: none; margin: 0;
+    padding: 0; gap: 0; border: 0; border-radius: 0; overflow: hidden;
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section { flex: 1 1 auto; gap: 0; }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera {
+    flex: 1 1 0; min-height: 0; max-height: none; aspect-ratio: auto; border-radius: 0;
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera-layer { border-radius: 0; }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera > .hd-win__camera-poster,
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera-layer :is(.hd-camera__video, .hd-camera__still) { object-fit: contain; }
+  /* The name: a chip on the picture's top corner, in the picture's ink (the
+     camera tile's own shade, 4.5:1 over a white frame: #100). */
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section > .hd-win__section-title {
+    position: absolute; z-index: 2; top: .5em; inset-inline-start: .5em; margin: 0; min-height: 0;
+    max-width: calc(100% - var(--hd-touch-min, 48px) - 1.6em); padding: .3em .8em; border-radius: var(--hd-win-r-pill);
+    background: var(--hd-win-label-shade-a66); color: var(--hd-ink-on-photo); font-size: 1em; pointer-events: none;
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section > .hd-win__section-title svg { color: inherit; }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section > .hd-win__section-title > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Opened from the Cameras page, Back has that corner: the name is in the middle. */
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__back:not([hidden]) ~ .hd-win__section > .hd-win__section-title {
+    margin: 0; inset-inline-start: auto; left: 50%; transform: translateX(-50%); /* rtl-physical: centered */
+    max-width: calc(100% - var(--hd-touch-min, 48px) * 2 - 12em);
+  }
+  /* The close and Back keep their size under a finger; over a picture they
+     carry the same shade, the close as a disc four fifths of its target. */
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__close {
+    top: .3em; inset-inline-end: .3em; z-index: 3; color: var(--hd-ink-on-photo);
+    background: radial-gradient(circle closest-side, var(--hd-win-label-shade-a66) 80%, transparent 82%);
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__back {
+    top: .3em; inset-inline-start: .3em; z-index: 3; color: var(--hd-ink-on-photo); background: var(--hd-win-label-shade-a66);
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__chips {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+    margin: 0; padding: .35em .5em; gap: .4em;
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__chips > .hd-win__chip { flex: none; padding-inline: .9em; white-space: nowrap; }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera-talk { padding: .35em .5em 0; }
+}
+/* Upright (a 480 x 800 panel, which is a pocket's glass: pocket.css), the
+   height is there and the width is not: the sheet stays at the foot of the
+   glass, its picture from edge to edge (480 px wide, from 422). */
+@media (orientation: portrait) and (max-width: 640px) {
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera {
+    position: absolute; bottom: 0; width: auto; max-width: none; margin: 0; padding-inline: 0;
+    left: var(--hd-pk-safe-left, 0px); /* rtl-physical: the device's safe-area edge */
+    right: var(--hd-pk-safe-right, 0px); /* rtl-physical: the device's safe-area edge */
+    max-height: calc(100% - var(--hd-pk-safe-top, 0px)); padding-bottom: calc(1.1em + var(--hd-pk-safe-bottom, 0px));
+    border-inline: 0; border-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0;
+  }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera :is(.hd-win__camera, .hd-win__camera-layer) { border-radius: 0; }
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section > :not(.hd-win__camera) { margin-inline: 1em; }
+  /* In the title's own em (1.3x the sheet's); its end clears the close. */
+  .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section > .hd-win__section-title { margin-inline: calc(1em / 1.3) calc(var(--hd-touch-min, 48px) + 1em); }
+  /* Under Back and the close on a pocket's glass (pocket.css), where it has the sheet's width. */
+  .hd-win.is-pocket .hd-win__sheet.is-camera > .hd-win__back:not([hidden]) ~ .hd-win__section > .hd-win__section-title { margin-inline: calc(1em / 1.3); }
+}
+/* The board's camera tile on those screens (#245): its name's chip and the
+   word "Live" covered most of a 139 x 111 px picture. The picture is the tile;
+   the name is a small chip at its foot, with no icon, and "Live" is not said
+   (an old or missing picture still says so, at the tile's top). */
+@media (max-height: 640px), (max-width: 640px) {
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera { flex-direction: column-reverse; padding: .4em; }
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-value { display: none; }
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-label { padding: .1em .55em; max-width: 100%; }
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-label svg { display: none; }
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera::after { background: none; }
+}
+
 :root.hd-has-window .hd-dockwrap { display: none; }
 
 /* No glass of the window's is blurred (tiles, pill, ⋮, sheets, the card): each is

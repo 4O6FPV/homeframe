@@ -141,7 +141,8 @@ export function installOpen(w) {
       // remote); a title section of their own was an empty third column.
       children: built.split ? built.sections : [partSection({ title: built.title, icon: built.icon, children: built.sections })],
       split: Boolean(built.split),
-      extraClass: built.wide ? 'is-wide' : 'is-entity',
+      // `kind`: a sheet the stylesheet lays out by what it shows (a camera's: `is-camera`, #245).
+      extraClass: [built.wide ? 'is-wide' : 'is-entity', built.kind ? `is-${built.kind}` : null],
       // Split columns are titled by part (the TV's state, its remote): the sheet by its own.
       label: built.label ?? (built.split ? built.title : null),
     });

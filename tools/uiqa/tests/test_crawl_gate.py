@@ -370,10 +370,11 @@ class Invariants(unittest.TestCase):
         self.assertEqual([v["name"] for v in gate.PANEL5], ["music", "music-clear", "music-paper"])
         for variant in gate.PANEL5:
             self.assertIn("music=1", variant["query"])
-        for variants in gate.PANELS.values():
+        for board, variants in gate.PANELS.items():
             for variant in variants:
                 self.assertIs(variant["crawl"], False)
-                self.assertEqual(gate.variant_sequences("panel5", gate.SETS["fast"], variant), ["tiles-reach"])
+                want = ["camera-fit"] if board.startswith("panel5-cams") else ["tiles-reach"]
+                self.assertEqual(gate.variant_sequences(board, gate.SETS["fast"], variant), want)
         # #208: the same panel upright, under a theme of each layout, and with the bedside face.
         self.assertEqual((gate.PROFILES["panel5-tall"]["w"], gate.PROFILES["panel5-tall"]["h"]), (480, 800))
         self.assertEqual([v["name"] for v in gate.PANEL5_TALL], ["plain", "clear", "mono", "linen", "paper"])
@@ -389,6 +390,19 @@ class Invariants(unittest.TestCase):
         self.assertEqual(len(sequences.judge([r])), 1)
         self.assertTrue(sequences.judge([r])[0].startswith('SEQ tiles-reach: a tap on tile "Kitchen speaker" at 435,366 lands on div.hd-win__now'))
 
+
+    def test_a_camera_on_the_smallest_wall_glass_is_judged_for_its_picture(self):
+        # #245: the 800 x 480 panel with six cameras, lying down (the stylesheet's look and
+        # Clear) and upright: the camera's sheet opened from its tile, then the probe.
+        self.assertEqual((gate.PROFILES["panel5-cams"]["w"], gate.PROFILES["panel5-cams"]["h"]), (800, 480))
+        self.assertEqual((gate.PROFILES["panel5-cams-tall"]["w"], gate.PROFILES["panel5-cams-tall"]["h"]), (480, 800))
+        self.assertEqual([v["name"] for v in gate.PANEL5_CAMS], ["plain", "clear"])
+        self.assertEqual([v["name"] for v in gate.PANEL5_CAMS_TALL], ["plain"])
+        pre, _, expect = sequences.SEQUENCES["camera-fit"]
+        self.assertIn(".hd-win__tile--camera", pre[0][0])
+        self.assertEqual(expect["where"], "Front door")
+        for words in ("is cropped", "objectFit", "chips are on", "under a", "the close", "elementFromPoint", "hd-win__tile-label", "--hd-touch-min"):
+            self.assertIn(words, expect["probe"])
     def test_the_media_stage_is_crawled(self):
         # The living room tablet's evening face: crawled in the fast set, on every board in the full.
         self.assertIn(gate.STAGE, gate.SETS["fast"]["variants"]["livingtab"])

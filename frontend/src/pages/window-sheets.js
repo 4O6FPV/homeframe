@@ -677,7 +677,17 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
   const titleOf = (name) => cameras.find((c) => c.camera === name)?.label ?? name.replace(/_/g, ' ');
   let current = null;
   let waiting = 0;
-  const built = { title: titleOf(camera), icon: 'camera', wide: true, setTitle: null };
+  const built = { title: titleOf(camera), icon: 'camera', kind: 'camera', wide: true, setTitle: null };
+  // On a small glass the chips are one row that scrolls sideways (#245): the
+  // chosen camera's chip is brought to the middle of it. Only that row moves,
+  // and only when it has more chips than room.
+  const showChosen = () => {
+    const chosen = switcher.querySelector('.hd-win__chip.is-solid');
+    if (!chosen || switcher.scrollWidth <= switcher.clientWidth + 1) return;
+    const row = switcher.getBoundingClientRect();
+    const at = chosen.getBoundingClientRect();
+    switcher.scrollLeft += at.left - row.left - (row.width - at.width) / 2;
+  };
   const mount = (name, { later = false } = {}) => {
     const leaving = current;
     // The camera that was showing goes at once, showing the new one's snapshot:
@@ -692,6 +702,7 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
     }
     built.setTitle?.(titleOf(name));
     switcher.querySelectorAll('.hd-win__chip').forEach((c) => c.classList.toggle('is-solid', c.dataset.camera === name));
+    showChosen();
     // Behind every layer, the newest snapshot this panel already holds, as an
     // <img> decoded in the frame that shows it: a CSS background decodes
     // afterwards, so the sheet's first frame was a black box (wallcheck,
@@ -709,6 +720,8 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
       if (token !== waiting) return;
       const next = renderCamera(name, snap);
       next.classList.add('hd-win__camera-layer');
+      // The first camera's chip: the sheet was not on the glass when it was chosen.
+      showChosen();
       holder.insertBefore(next, holder.firstChild);
       current = next;
       if (talk && getIntercom().canCall) talkTo(name);

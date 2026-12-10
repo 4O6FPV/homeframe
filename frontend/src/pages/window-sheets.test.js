@@ -237,6 +237,36 @@ describe('a camera sheet opens on a picture', () => {
   });
 });
 
+describe('a camera sheet on a small glass (#245)', () => {
+  const cams = ['front', 'patio', 'yard', 'garage'].map((camera) => ({ camera, label: camera }));
+  const render = (name) => { const n = document.createElement('div'); n.dataset.camera = name; return n; };
+
+  it('says what it is, so the stylesheet can lay it out as a camera', () => {
+    expect(cameraSheet({}, 'front', cams, render).kind).toBe('camera');
+  });
+
+  it('brings the chosen camera\'s chip to the middle of a row that scrolls, and moves nothing in a row that fits', () => {
+    const built = cameraSheet({}, 'front', cams, render, (name) => `/snap/${name}`);
+    built.start();
+    const switcher = built.sections[1];
+    const chip = (name) => [...switcher.querySelectorAll('.hd-win__chip')].find((b) => b.dataset.camera === name);
+    // A row that fits (jsdom lays nothing out: no width at all): nothing moves.
+    chip('patio').click();
+    expect(switcher.scrollLeft).toBe(0);
+    // 300 px of row with 500 px of chips; the garage's chip is 100 px wide at 380.
+    Object.defineProperty(switcher, 'scrollWidth', { value: 500, configurable: true });
+    Object.defineProperty(switcher, 'clientWidth', { value: 300, configurable: true });
+    switcher.getBoundingClientRect = () => ({ left: 0, width: 300 });
+    // Where it is on the glass moves with the row, as in a browser: asked twice (the
+    // chip chosen, then its layer built), the second moves nothing more.
+    chip('garage').getBoundingClientRect = () => ({ left: 380 - switcher.scrollLeft, width: 100 });
+    chip('garage').click();
+    expect(chip('garage').classList.contains('is-solid')).toBe(true);
+    expect(switcher.scrollLeft).toBe(280);
+    built.destroy();
+  });
+});
+
 describe('a camera sheet opens the camera in parallel (issue 135)', () => {
   it('hands the layer the poster it is drawing, so the tile asks for no second picture', () => {
     const render = vi.fn(() => document.createElement('div'));

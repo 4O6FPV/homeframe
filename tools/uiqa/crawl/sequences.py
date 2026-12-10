@@ -290,7 +290,69 @@ TILES_REACH = r"""(() => {
   if (card && shown(card)) for (const c of card.querySelectorAll('button, [role=slider]')) if (shown(c)) taps(c, [[.5, .5]], 'the Now Playing card\'s');
   return out;
 })()"""
+# A camera on a small glass (#245): on a 7-inch 800 x 480 panel the camera's
+# sheet gave its picture a strip 160 px high in a box 700 px wide, under a
+# title row and two rows of chips, and the board's camera tile was mostly its
+# name's chip and the word "Live". Judged with the sheet open from the tile:
+# the picture whole (nothing cropped) and as large as the glass allows (lying
+# down, three quarters of its height or all of its width; upright, all of its
+# width); lying down, the cameras' chips on one row; the close and every chip
+# no smaller than the screen's touch floor, the close whole on the glass and
+# answering; and on the board under it, the camera tile's name no more than a
+# third of the tile's height with "Live" not said.
+CAMERA_FIT = r"""(() => {
+  const out = [], vw = innerWidth, vh = innerHeight, wide = vw > vh;
+  const top = document.querySelector(%s);
+  const box = top?.querySelector('.hd-win__camera');
+  if (!box) return ['no camera sheet on the glass'];
+  const touch = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hd-touch-min')) || 48;
+  const pic = [...box.querySelectorAll('.hd-camera__video, .hd-camera__still, .hd-win__camera-poster')]
+    .find((e) => e.getClientRects().length && ((e.naturalWidth || e.videoWidth) > 0));
+  if (!pic) out.push('the camera sheet shows no picture');
+  else {
+    const r = pic.getBoundingClientRect(), nw = pic.naturalWidth || pic.videoWidth, nh = pic.naturalHeight || pic.videoHeight;
+    const fit = getComputedStyle(pic).objectFit, shape = nw / nh;
+    const scale = fit === 'cover' ? Math.max(r.width / nw, r.height / nh) : Math.min(r.width / nw, r.height / nh);
+    const w = nw * scale, h = nh * scale;
+    if (w > r.width + 2 || h > r.height + 2) out.push(`the picture is cropped: ${Math.round(w)} x ${Math.round(h)} drawn in a box ${Math.round(r.width)} x ${Math.round(r.height)}`);
+    const seen = [Math.min(w, r.width), Math.min(h, r.height)];
+    const enough = wide ? (seen[1] >= vh * .75 || seen[0] >= vw * .98) : seen[0] >= vw * .98;
+    if (!enough) out.push(`the picture is ${Math.round(seen[0])} x ${Math.round(seen[1])} of a ${vw} x ${vh} glass (its shape is ${shape.toFixed(2)}:1)`);
+    const b = box.getBoundingClientRect();
+    if (b.left < -1 || b.top < -1 || b.right > vw + 1 || b.bottom > vh + 1) out.push('the picture\'s box is not whole on the glass');
+  }
+  const chips = [...top.querySelectorAll('.hd-win__chips > .hd-win__chip')].filter((e) => e.getClientRects().length);
+  const rows = new Set(chips.map((c) => Math.round(c.getBoundingClientRect().top)));
+  if (wide && rows.size > 1) out.push(`the cameras' chips are on ${rows.size} rows`);
+  for (const c of chips) {
+    const r = c.getBoundingClientRect();
+    if (r.height < touch - 1 || r.width < touch - 1) out.push(`the chip "${c.textContent.trim()}" is ${Math.round(r.width)} x ${Math.round(r.height)} px under a ${touch} px finger`);
+    if (r.top < -1 || r.bottom > vh + 1) out.push(`the chip "${c.textContent.trim()}" is off the glass`);
+  }
+  const close = top.querySelector(':scope > .hd-win__close');
+  const cr = close?.getBoundingClientRect();
+  if (!cr) out.push('the camera sheet has no close');
+  else {
+    if (cr.width < touch - 1 || cr.height < touch - 1) out.push(`the close is ${Math.round(cr.width)} x ${Math.round(cr.height)} px under a ${touch} px finger`);
+    if (cr.left < -1 || cr.top < -1 || cr.right > vw + 1 || cr.bottom > vh + 1) out.push('the close is not whole on the glass');
+    const hit = document.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
+    if (!(hit && close.contains(hit))) out.push('a tap on the close lands on something else');
+  }
+  const tile = document.querySelector('.hd-win > .hd-win__tiles > .hd-win__tile--camera');
+  const label = tile?.querySelector('.hd-win__tile-label'), value = tile?.querySelector('.hd-win__tile-value');
+  if (!tile || !label) out.push('no camera tile on the board');
+  else {
+    const t = tile.getBoundingClientRect(), l = label.getBoundingClientRect();
+    if (l.height > t.height / 3 + 1) out.push(`the camera tile's name is ${Math.round(l.height)} px of a tile ${Math.round(t.height)} px high`);
+    if (l.right > t.right + 1 || l.left < t.left - 1) out.push('the camera tile\'s name runs out of its tile');
+    if (value && value.getClientRects().length) out.push(`the camera tile says "${value.textContent.trim()}" over its picture`);
+  }
+  return out;
+})()""" % json.dumps(TOP)
 SMALL_SEQUENCES = {"tiles-reach": ([], [js("0", 200)], {"where": "board", "probe": TILES_REACH})}
+# The camera's own sheet, opened from its tile; the title is the camera's.
+CAMERA_SEQUENCES = {"camera-fit": ([(".hd-win > .hd-win__tiles > .hd-win__tile--camera", 2.5)], [js("0", 200)], {"where": "Front door", "probe": CAMERA_FIT})}
+SEQUENCES.update(CAMERA_SEQUENCES)
 SEQUENCES.update(SMALL_SEQUENCES)
 
 

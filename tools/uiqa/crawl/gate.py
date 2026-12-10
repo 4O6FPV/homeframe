@@ -74,6 +74,10 @@ load is recorded with every board.
         cut to an ellipsis, a person, the status or the menu off the glass, or a
         tap on a tile, the status, a person, the menu or the Now Playing card's
         own controls that lands on something else
+  SEQ camera-fit (the same panel with six cameras, lying down and upright; #245)
+        a camera sheet whose picture is cropped or smaller than the glass allows,
+        its chips on more than one row lying down, a close or a chip under the
+        touch floor or off the glass, or a camera tile mostly its name
   MM-*  music mode on a phone (phone_music.py, with the phone board): now
   LEAK  playing fits one glass, one scroller, the head and the tabs on the
         glass, the queue's rows readable, End behind its menu and confirm; and
@@ -187,6 +191,10 @@ PROFILES = {
     "panel5-crowd": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
     "panel5-tall": {"w": 480, "h": 800, "dpr": 1, "touch": 66},
     "panel5-bedside": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
+    # The same panel with six cameras behind its camera tile (#245), lying down and
+    # upright: judged for the camera's sheet and tile (PANEL5_CAMS), not crawled.
+    "panel5-cams": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
+    "panel5-cams-tall": {"w": 480, "h": 800, "dpr": 1, "touch": 66},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -307,7 +315,15 @@ PANEL5_BEDSIDE = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "se
                   for name, theme in (("plain", ""), ("clear", "&theme=clear"), ("paper", "&theme=paper"))]
 # The small-glass boards and what each is judged on, in every set that names them.
 PANEL5_CROWD = [{"name": "music", "query": "photo=1&music=1", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}]
-PANELS = {"panel5": PANEL5, "panel5-crowd": PANEL5_CROWD, "panel5-tall": PANEL5_TALL, "panel5-bedside": PANEL5_BEDSIDE}
+# A camera on that glass (#245, sequences.py `camera-fit`): the sheet's picture whole and as
+# large as the glass allows, six cameras' chips on one row, the close and the chips under a
+# finger, the board's camera tile mostly its picture. In the stylesheet's own look and under
+# a theme whose sheets are its own (Clear); upright, where the glass is a pocket's.
+PANEL5_CAMS = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.CAMERA_SEQUENCES)}
+               for name, theme in (("plain", ""), ("clear", "&theme=clear"))]
+PANEL5_CAMS_TALL = [{"name": "plain", "query": "photo=1", "crawl": False, "sequences": list(SEQ.CAMERA_SEQUENCES)}]
+PANELS = {"panel5": PANEL5, "panel5-crowd": PANEL5_CROWD, "panel5-tall": PANEL5_TALL, "panel5-bedside": PANEL5_BEDSIDE,
+          "panel5-cams": PANEL5_CAMS, "panel5-cams-tall": PANEL5_CAMS_TALL}
 A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month", "arranged")
 MATRIX = [
     BASE,
@@ -407,7 +423,7 @@ STILL = ('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360">'
 
 def serve(root: str) -> tuple[socketserver.TCPServer, int]:
     os.makedirs(os.path.join(root, "__still"), exist_ok=True)
-    for i, cam in enumerate(("front", "yard", "garden", "hall")):
+    for i, cam in enumerate(("front", "yard", "garden", "hall", "side", "garage")):
         with open(os.path.join(root, "__still", f"{cam}.svg"), "w") as f:
             f.write(STILL.replace("{x}", str(120 + i * 120)))
     # Portrait stills for a portrait Frame's photos (frame-fit.json): 9:16, 3:4, 9:16.
