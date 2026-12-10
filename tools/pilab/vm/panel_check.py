@@ -205,26 +205,46 @@ def pair(g: Guest, admin: taps.Admin, args) -> None:
 
 
 def _second_restart(g: Guest) -> None:
-    """The restart a just-adopted Pi still owes, done here and now.
+    """A just-adopted Pi owes no reboot (#248).
 
-    Adoption sends the browser's flags (one quick restart of the browser), and
-    a tick later the agent writes the sound server's line to the kiosk's env
-    file and wants a second restart, kept for when the screen next rests. On
-    this fleet that one is a reboot, held until ten minutes of uptime
-    (agent kiosk.py, REBOOT_MIN_UPTIME_SECONDS): left alone, the lab's Pi
-    restarts itself in the middle of whichever stage is running then. The lab
-    restarts the agent and the kiosk itself instead, which reads the same env
-    file and leaves nothing owed."""
-    owed = ""
-    end = time.time() + 20
-    while time.time() < end and not owed:
-        owed = g.run("journalctl -b -u hadash-agent --no-pager | grep -oE 'kiosk_flags_restart_deferred|kiosk_reboot_deferred' | tail -n 1")
-        if not owed:
-            time.sleep(5)
+    In its first minute the agent changes the kiosk's env file up to three
+    times: the flags its config serves, the sound server's line, and the
+    flags for the hardware its first report names. Only the first got a quick
+    restart of the browser; the next was a reboot on this fleet, held until
+    ten minutes of uptime (agent kiosk.py, REBOOT_MIN_UPTIME_SECONDS): the Pi
+    restarted itself under whoever had just paired it. Now the line rides the
+    first reply and the later restart is the browser's too. Checked here,
+    once the agent's first minute is over: no reboot is held, no restart is
+    still waiting, and the browser that is up was started with everything in
+    the env file.
+
+    Should something be owed all the same, the lab restarts the agent and the
+    kiosk itself, so that the reboot does not cut a later stage in two."""
+    journal = "journalctl -b -u hadash-agent --no-pager | grep -cE '%s'"
+    time.sleep(60)
+    held = g.run(journal % "kiosk_reboot_deferred").strip()
+    waiting = g.run(journal % "kiosk_flags_restart_deferred").strip()
+    done = g.run(journal % "kiosk_flags_restart .*screen resting").strip()
+    owed = held != "0" or waiting != done
+    say(held == "0", "no reboot is held for the ten-minute mark after pairing", f"{held} held")
+    say(waiting == done, "no restart for the kiosk's env file is still waiting", f"{waiting} asked while in use, {done} done")
+    env = g.run("grep -E '^(HADASH_KIOSK_FLAGS|PULSE_SERVER)=' /etc/hadash-kiosk.env")
+    pid = g.run("pgrep -o -x chromium || pgrep -o -x chromium-browser || pgrep -o -x chrome").strip()
+    started = g.run(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep -E '^(HADASH_KIOSK_FLAGS|PULSE_SERVER)='") if pid else ""
+    unquote = lambda text: sorted(line.replace('"', "") for line in text.splitlines())  # noqa: E731
+    say(bool(pid) and unquote(env) == unquote(started), "the browser that is up was started with what the env file holds",
+        f"{len(env.splitlines())} lines" if pid else "no browser")
+    if g.run("test -S /run/hadash-audio/pulse/native && echo up").strip() == "up":
+        say("PULSE_SERVER=" in started, "and with the sound server's line")
+    else:
+        print("      no sound server on this guest: its line is not expected", flush=True)
     if not owed:
         return
-    print(f"      the agent owes a second restart ({owed}: a reboot at ten minutes of uptime); "
-          "the lab restarts the agent and the kiosk now instead", flush=True)
+    print("      what the agent said about it:", flush=True)
+    for line in g.run("journalctl -b -u hadash-agent --no-pager -o short-monotonic | "
+                      "grep -E 'kiosk_|agent_adopted|zone|sound' | tail -n 25").splitlines():
+        print("        " + line[:400], flush=True)
+    print("      the agent owes a restart; the lab restarts the agent and the kiosk now instead", flush=True)
     g.run("systemctl restart hadash-agent hadash-kiosk")
     if g.tunnel:
         g.tunnel.terminate()

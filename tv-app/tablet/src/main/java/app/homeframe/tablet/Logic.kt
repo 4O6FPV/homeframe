@@ -593,6 +593,55 @@ class MovementDetector(private val threshold: Float = 1.5f, private val cooldown
     }
 }
 
+/**
+ * Proximity for the server (binary_sensor.<tablet>_proximity): a reading is said once it
+ * has held for [holdMs], so a sensor that flickers at its threshold is one change and
+ * not twenty posts. The first reading is said at once; one that goes back to what was
+ * last said before it has held is never said at all.
+ */
+class NearDebounce(private val holdMs: Long = 500) {
+    /** What the server was last told; null until the first reading (and after [reset]). */
+    var said: Boolean? = null; private set
+    private var pending: Boolean? = null
+    private var pendingSince = 0L
+
+    /** A reading at [atMs]. The value to say now, or null: nothing new, or wait for [settle]. */
+    fun sample(near: Boolean, atMs: Long): Boolean? {
+        if (said == null) {
+            said = near
+            pending = null
+            return near
+        }
+        if (near == said) {
+            pending = null
+            return null
+        }
+        if (pending != near) {
+            pending = near
+            pendingSince = atMs
+        }
+        return null
+    }
+
+    /** How long until the waiting reading has held; null with none waiting. */
+    fun dueIn(atMs: Long): Long? = pending?.let { (pendingSince + holdMs - atMs).coerceAtLeast(0) }
+
+    /** The waiting reading, now that it has held: the value to say, or null when it is not time. */
+    fun settle(atMs: Long): Boolean? {
+        val held = pending ?: return null
+        if (atMs - pendingSince < holdMs) return null
+        pending = null
+        said = held
+        return held
+    }
+
+    /** The sensor is not read any more: the next reading is a first one. */
+    fun reset() {
+        said = null
+        pending = null
+    }
+}
+
 /** Proximity: a wake on the far→near edge only, so a hand held over the sensor is one event. */
 class ProximityEdge(private val cooldownMs: Long = 3_000) {
     /** Something is close now, as of the last sample (binary_sensor.<tablet>_proximity). */

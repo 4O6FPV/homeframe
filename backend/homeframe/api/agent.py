@@ -1488,7 +1488,10 @@ async def agent_proximity(
 ) -> dict:
     """The tablet's proximity sensor went near or far (docs/TABLET-APP.md):
     straight to binary_sensor.<tablet>_proximity, as motion is. The app sends
-    only changes; the report carries the same value every heartbeat."""
+    only changes, once a reading has held (0.23.3 and later); the report
+    carries the same value every heartbeat. A value said again, and more
+    changes in a row than a hand makes, are taken and not passed on
+    (mqtt/bridge.py `publish_proximity`): the answer is the same either way."""
     panel = await _require_panel_async(request, ctx)
     ctx.mqtt.publish_proximity(panel, body.near)
     return {"ok": True}

@@ -367,13 +367,15 @@ class Invariants(unittest.TestCase):
             for board, variants in gate.PANELS.items():
                 self.assertIn(board, gate.SETS[name]["boards"])
                 self.assertEqual(gate.SETS[name]["variants"][board], variants)
-        self.assertEqual([v["name"] for v in gate.PANEL5], ["music", "music-clear", "music-paper"])
-        for variant in gate.PANEL5:
+        self.assertEqual([v["name"] for v in gate.PANEL5], ["music", "music-clear", "music-paper", "clear"])
+        for variant in gate.PANEL5[:3]:
             self.assertIn("music=1", variant["query"])
+        # #250: Clear with five tiles and no music, whose values were cut at the foot.
+        self.assertNotIn("music=1", gate.PANEL5[3]["query"])
         for board, variants in gate.PANELS.items():
             for variant in variants:
                 self.assertIs(variant["crawl"], False)
-                want = ["camera-fit"] if board.startswith("panel5-cams") else ["tiles-reach"]
+                want = ["camera-fit"] if board.endswith("-cams") or board.endswith("-cams-tall") else ["tiles-reach"]
                 self.assertEqual(gate.variant_sequences(board, gate.SETS["fast"], variant), want)
         # #208: the same panel upright, under a theme of each layout, and with the bedside face.
         self.assertEqual((gate.PROFILES["panel5-tall"]["w"], gate.PROFILES["panel5-tall"]["h"]), (480, 800))
@@ -396,7 +398,10 @@ class Invariants(unittest.TestCase):
         # Clear) and upright: the camera's sheet opened from its tile, then the probe.
         self.assertEqual((gate.PROFILES["panel5-cams"]["w"], gate.PROFILES["panel5-cams"]["h"]), (800, 480))
         self.assertEqual((gate.PROFILES["panel5-cams-tall"]["w"], gate.PROFILES["panel5-cams-tall"]["h"]), (480, 800))
-        self.assertEqual([v["name"] for v in gate.PANEL5_CAMS], ["plain", "clear"])
+        self.assertEqual([v["name"] for v in gate.PANEL5_CAMS], ["plain", "clear", "larger", "larger-clear"])
+        # #250: the bigger glasses, where the box has the picture's shape.
+        for board, size in (("desk-cams", (1280, 720)), ("kitchen-cams", (1920, 1080)), ("tablet-cams-tall", (768, 1024))):
+            self.assertEqual((gate.PROFILES[board]["w"], gate.PROFILES[board]["h"]), size)
         self.assertEqual([v["name"] for v in gate.PANEL5_CAMS_TALL], ["plain"])
         pre, _, expect = sequences.SEQUENCES["camera-fit"]
         self.assertIn(".hd-win__tile--camera", pre[0][0])

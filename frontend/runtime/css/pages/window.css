@@ -399,6 +399,14 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__meter { flex: none; width: 5em; height: .45em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-fg-a16); overflow: hidden; }
 .hd-win__meter i { display: block; height: 100%; background: var(--hd-win-cover-strong-a85); border-radius: var(--hd-win-r-pill); }
 .hd-win__chips { display: flex; flex-wrap: wrap; gap: .5em; margin-top: .2em; }
+/* A row that scrolls sideways fades out at the edge with more behind it (#250;
+   window-sheets.js sets the classes only while chips are out of sight, so a
+   row that fits has no fade). The chips themselves fade, so it is the same in
+   every theme, and it is a still state, not a motion. */
+.hd-win__chips.has-more-right { --hd-chips-fade: linear-gradient(to right, #000 calc(100% - 2.4em), transparent); } /* rtl-physical: the glass's right */
+.hd-win__chips.has-more-left { --hd-chips-fade: linear-gradient(to left, #000 calc(100% - 2.4em), transparent); } /* rtl-physical: the glass's left */
+.hd-win__chips.has-more-left.has-more-right { --hd-chips-fade: linear-gradient(to right, transparent, #000 2.4em, #000 calc(100% - 2.4em), transparent); } /* rtl-physical */
+.hd-win__chips:is(.has-more-left, .has-more-right) { -webkit-mask-image: var(--hd-chips-fade); mask-image: var(--hd-chips-fade); }
 .hd-win__chip {
   min-height: var(--hd-touch-min, 48px); min-width: var(--hd-touch-min, 48px); padding: 0 1.1em; border-radius: var(--hd-win-r-pill); font: inherit; font-weight: 400; cursor: pointer;
   color: inherit; background: var(--hd-win-fg-a12); border: 1px solid var(--hd-win-fg-a18);
@@ -528,6 +536,20 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__sheet.is-wide > .hd-win__section { min-height: 0; flex: 0 1 auto; }
 .hd-win__sheet.is-wide .hd-win__camera { flex: 0 1 auto; min-height: 6em; }
 .hd-win__sheet.is-wide .hd-win__section > :not(.hd-win__camera) { flex: none; }
+/* The camera's picture box keeps the picture's shape (#250). It had the sheet's
+   whole width and what height was left, 2.36:1 at 1280 x 720, and `cover` cut a
+   quarter of a 16:9 picture's height. Now the height the sheet can give it
+   (the glass less the sheet's padding, a title row, the chips and the gaps) sets
+   the width too, 16:9, centered; the picture is whole in it (`contain`), so a
+   4:3 camera has bars at its sides and a 16:9 one has none. If the estimate is
+   short (two rows of chips) the box still gives way in height and `contain`
+   keeps the picture whole. */
+.hd-win__sheet.is-camera .hd-win__camera {
+  --hd-cam-h: min(66vh, calc(var(--hd-win-h) * .92 - 2.7em - 1.5em - var(--hd-touch-min, 48px) * 2 - .4em));
+  width: 100%; max-height: var(--hd-cam-h); max-width: calc(var(--hd-cam-h) * 16 / 9); margin-inline: auto;
+}
+.hd-win__sheet.is-camera .hd-win__camera > .hd-win__camera-poster,
+.hd-win__sheet.is-camera .hd-win__camera-layer :is(.hd-camera__video, .hd-camera__still) { object-fit: contain; }
 /* Cameras stack: the next one paints underneath, the last one fades off the top. */
 .hd-win__camera > .hd-win__camera-layer { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .25s ease; }
 /* Black only behind a live picture (its letterbox): before that the sheet's glass, so
@@ -972,7 +994,7 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera > .hd-win__section { flex: 1 1 auto; gap: 0; }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera {
-    flex: 1 1 0; min-height: 0; max-height: none; aspect-ratio: auto; border-radius: 0;
+    flex: 1 1 0; min-height: 0; max-height: none; max-width: none; margin-inline: 0; aspect-ratio: auto; border-radius: 0;
   }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera-layer { border-radius: 0; }
   .hd-win:not(.hd-win--phone) .hd-win__sheet.is-camera .hd-win__camera > .hd-win__camera-poster,
@@ -1033,6 +1055,9 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera { flex-direction: column-reverse; padding: .4em; }
   .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-value { display: none; }
   .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-label { padding: .1em .55em; max-width: 100%; }
+  /* Capped (#250): with larger text the chip was a bit over a third of an 800 x 480 tile.
+     No bigger than 4 % of the glass's height, and its line no taller than its type. */
+  .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-label { font-size: min(1em, calc(var(--hd-win-h) * .04)); line-height: 1.2; }
   .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera .hd-win__tile-label svg { display: none; }
   .hd-win:not(.hd-win--phone) > .hd-win__tiles > .hd-win__tile--camera::after { background: none; }
 }

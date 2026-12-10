@@ -85,7 +85,8 @@ def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
 
     `battery` (%), `plugged`, `charging`, `battery_temperature` (°C),
     `illuminance` (lux; whole lux, a tenth under ten), `motion` (only for a
-    tablet whose camera is ever open) and `proximity` (only for a tablet that
+    tablet whose camera is ever open; with it `motion_started`, the time
+    motion last began, once it has) and `proximity` (only for a tablet that
     has said what its proximity sensor reads)."""
     android = panel.android
     if android is None or panel.platform != "android":
@@ -111,6 +112,12 @@ def panel_sensors(ctx: Any, panel: Any) -> dict[str, Any] | None:
     motion = heard(panel) if callable(heard) else None
     if motion is not None:
         out["motion"] = bool(motion)
+        # When it last began (this run of the server): a value that changed
+        # is one more motion, for the integration's motion event.
+        began = getattr(ctx.mqtt, "motion_started", None)
+        started = began(panel) if callable(began) else None
+        if started:
+            out["motion_started"] = started
     heard = getattr(ctx.mqtt, "proximity", None)
     near = heard(panel) if callable(heard) else None
     if near is not None:

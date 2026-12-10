@@ -813,6 +813,13 @@
 :root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) > .hd-win__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1em; }
 :root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile { padding: 1.2em 1.4em; }
 :root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: 2.6em; }
+/* Roomy on a short glass (#250): an 800 x 480 panel with five tiles has three rows of 97 px; the
+   1.2em padding, the label's disc and a 2.6em value did not fit one, and the value was cut at the
+   tile's foot. Tighter padding and a value in the plain look's size (pages/window.css) there. */
+@media (max-height: 640px) {
+  :root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile { padding: .55em 1em; }
+  :root[data-th-window='theme'][data-th-layout='roomy'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile-value { font-size: calc(1.7em / var(--hd-text-scale, 1)); }
+}
 /* Five tiles in an even grid: the last one spans what is left of its row. */
 :root[data-th-window='theme']:is([data-th-layout='hero'], [data-th-layout='roomy']) .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(odd) { grid-column: span 2; }
 :root[data-th-window='theme'][data-th-layout='grid'] .hd-win:not(.hd-win--phone, .is-pocket) .hd-win__tile:last-child:nth-child(3n+2) { grid-column: span 2; }

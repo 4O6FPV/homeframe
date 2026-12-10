@@ -68,6 +68,13 @@ UNRELIABLE_AFTER = 3
 #: repeats.
 RETRY_DELAYS_S = (2.0, 5.0, 15.0, 30.0, 60.0)
 
+#: A level that is walked to (the brightness directive's `ramp_ms`, a level
+#: that follows the room, #247): the shortest wait between two steps, the most
+#: steps one walk makes, and the longest a walk lasts.
+RAMP_STEP_S = 0.1
+RAMP_MAX_STEPS = 30
+RAMP_MAX_S = 30.0
+
 
 def _write_text(path: Path, text: str) -> None:
     path.write_text(text)
@@ -83,6 +90,28 @@ def raw_brightness(max_brightness: int, percent: int) -> int:
     if percent == 0:
         return 0
     return max(1, round(max_brightness * percent / 100))
+
+
+def ramp_levels(start: int, target: int, max_brightness: int, steps: int) -> list[int]:
+    """The percents to write on the way from `start` to `target`, the last of
+    them `target`, in at most `steps` writes.
+
+    No step that would write the value the one before it wrote: on a driver
+    that counts to 31, two percents apart are often the same raw level, and a
+    write is not free on every display (#189).
+    """
+    start, target = max(1, min(100, int(start))), max(1, min(100, int(target)))
+    steps = max(1, min(int(steps), abs(target - start)))
+    levels: list[int] = []
+    written = raw_brightness(max_brightness, start)
+    for index in range(1, steps + 1):
+        level = round(start + (target - start) * index / steps)
+        raw = raw_brightness(max_brightness, level)
+        if raw == written and index != steps:
+            continue
+        levels.append(level)
+        written = raw
+    return levels
 
 
 DRM_CONNECTORS = "/sys/class/drm/*/dpms"
@@ -381,6 +410,7 @@ class BacklightController:
         sysfs_write: Callable[[Path, str], None] = _write_text,
         write_deadline: float = WRITE_DEADLINE_S,
         retry_delays: tuple[float, ...] = RETRY_DELAYS_S,
+        ramp_step: float = RAMP_STEP_S,
         monotonic: Callable[[], float] = time.monotonic,
         memory: Path | None = None,
         leave_lit: bool = False,
@@ -455,6 +485,18 @@ class BacklightController:
         # the hardware's momentary truth.
         self._brightness_percent = 100
         self._on = True
+        # A level being walked to (`set_brightness` with `ramp_ms`): the step
+        # the writer drives in place of `_brightness_percent`, which is where
+        # the walk ends. `_ramp_gen` moves on with every newer wish (a level,
+        # a power change, a write that failed), and a walk whose number is
+        # stale ends without another write.
+        self._ramp_step = max(0.001, ramp_step)
+        self._ramp_level: int | None = None
+        self._ramp_gen = 0
+        # A walk ended while its step was still in the driver: when that
+        # write comes back good, the writer goes on to the wanted level.
+        self._settle = False
+        self._ramper: threading.Thread | None = None
         # Whether software can actually change this display's power. None until
         # the first real attempt, True after a verified success, False once
         # every candidate has failed against the kernel's own DRM state. The
@@ -659,6 +701,7 @@ class BacklightController:
             # A backlight that cannot be relied on is not switched off: the
             # screen stays lit, and `is_on` says so.
             self._on = on or (sysfs and self._unreliable)
+            self._end_ramp()
         if on:
             # Asserted on the way *up*: if anything re-enabled X's own blanking
             # while the screen was off, this is the moment before it could bite.
@@ -674,25 +717,120 @@ class BacklightController:
             self._ddc.request(self._brightness_percent)
         return done
 
-    def set_brightness(self, percent: int) -> bool:
+    def set_brightness(self, percent: int, ramp_ms: int = 0) -> bool:
         """Set brightness 1-100.
 
         Zero is deliberately not reachable through this path: HA's `number`
         entity going to 0 would leave a screen that is on but invisible, and the
         only way back would be the brightness slider the user cannot see. Off is
         `switch.<panel>_screen`, which has a wake path.
+
+        `ramp_ms` (a level that follows the room, #247): the backlight is
+        walked there in small steps over that long rather than jumped (see
+        `_plan_ramp` for when it jumps all the same). A newer level, or a
+        power change, ends a walk on its way; so does a write that fails or
+        is not answered in time, and what follows is what follows any failed
+        write (`_request`), toward the level the walk was going to. A monitor
+        dimmed over its cable takes a few coarse steps instead (ddc.py).
         """
         percent = max(1, min(100, int(percent)))
         with self._cond:
+            shown = self._ramp_level if self._ramp_level is not None else self._brightness_percent
             self._brightness_percent = percent
+            self._end_ramp()
             on = self._on
+            plan = self._plan_ramp(shown, percent, ramp_ms) if on else None
+            walker = None
+            if plan:
+                walker = self._ramper = threading.Thread(
+                    target=self._walk,
+                    args=(self._ramp_gen, *plan),
+                    name="backlight-ramp",
+                    daemon=True,
+                )
         if not on:
             # Remembered for the next wake rather than turning the screen on as
             # a side effect of a brightness change.
             return True
         if self._device is None:
-            return self._ddc.request(percent) if self._ddc is not None else False
+            if self._ddc is None:
+                return False
+            return self._ddc.request(percent, ramp_ms=ramp_ms)
+        if walker is not None:
+            walker.start()
+            return True
         return self._request()
+
+    def _end_ramp(self) -> None:
+        """A walk on its way ends here (called under the lock): its next step
+        finds its number stale, and the writer drives the wanted level."""
+        self._ramp_gen += 1
+        self._ramp_level = None
+        self._settle = False
+        self._cond.notify_all()
+
+    def _plan_ramp(self, shown: int, percent: int, ramp_ms: int) -> tuple[list[int], float] | None:
+        """The steps of a walk from `shown` to `percent` and the wait before
+        each, or None when the level is jumped to (called under the lock).
+
+        Only a backlight device in good standing is walked: one whose last
+        write failed, that is waiting to be written again, that is busy in
+        its driver or that is left lit gets the one write it would have got
+        without a ramp. A walk is more writes, and on the display that taught
+        this module its manners (#189) every write did harm.
+        """
+        try:
+            seconds = min(float(ramp_ms), RAMP_MAX_S * 1000) / 1000
+        except (TypeError, ValueError):
+            return None
+        if seconds <= 0 or self._device is None or self._closed or shown == percent:
+            return None
+        if (
+            self._unreliable
+            or self._unanswered
+            or self._unknown
+            or self._failures
+            or self._retry_at is not None
+            or self._busy_since is not None
+        ):
+            return None
+        steps = min(RAMP_MAX_STEPS, int(seconds / self._ramp_step))
+        levels = ramp_levels(shown, percent, self._device.max_brightness, steps)
+        if len(levels) < 2:
+            return None
+        return levels, seconds / len(levels)
+
+    def _walk(self, gen: int, levels: list[int], wait: float) -> None:
+        """The ramp thread: one step of the walk every `wait` seconds, each
+        made by the writer as any other write is. Ends at the first step that
+        did not go through; never writes a step twice."""
+        for index, level in enumerate(levels):
+            last = index == len(levels) - 1
+            with self._cond:
+                if self._cond.wait_for(lambda: self._closed or gen != self._ramp_gen, wait):
+                    return
+                # The last step is the wanted level itself, written the
+                # ordinary way (the power beside it, where the driver has one).
+                self._ramp_level = None if last else level
+            if self._request():
+                continue
+            with self._cond:
+                if gen != self._ramp_gen:
+                    # The write failed: the writer ended the walk, and writes
+                    # the wanted level when its own wait is over.
+                    return
+                # Not answered in time: the driver is sitting on the write.
+                # No step follows it. If it comes back good the writer goes
+                # on to the wanted level, once; if it comes back failed, that
+                # is a failed write like any other (`_note`).
+                self._end_ramp()
+                stuck = self._busy_since is not None
+                self._settle = stuck and not last
+            log.warning("backlight_ramp_stopped", at=level, to=levels[-1])
+            if not stuck and not last:
+                # It came back, good, in the moment between: the wanted level.
+                self._request()
+            return
 
     def close(self) -> None:
         """Stop the sysfs writer (a retry it was waiting to make is dropped)."""
@@ -778,6 +916,10 @@ class BacklightController:
                     on, percent = True, 100
                 else:
                     on, percent = self._on, self._brightness_percent
+                # One step of a walk (`set_brightness`): the level alone.
+                stepping = on and not unreliable and self._ramp_level is not None
+                if stepping:
+                    percent = self._ramp_level
                 if unreliable and self._held_lit:
                     # Already read back lit. Left alone: every further write
                     # is one more chance to end up dark.
@@ -786,12 +928,20 @@ class BacklightController:
                     continue
                 self._busy_since = self._monotonic()
             try:
-                ok = self._drive(on, percent)
+                ok = self._step(percent) if stepping else self._drive(on, percent)
             except Exception as exc:  # noqa: BLE001 - the writer must outlive it
                 log.error("backlight_writer_failed", error=str(exc))
                 ok = False
             with self._cond:
                 self._busy_since = None
+                if not ok and (stepping or self._ramp_level is not None):
+                    # A write failed under a walk: the walk ends, and what is
+                    # written again after the wait is the wanted level.
+                    log.warning("backlight_ramp_stopped", at=percent, to=self._brightness_percent)
+                    self._end_ramp()
+                settle, self._settle = self._settle, False
+                if settle and ok and self._asked == taken:
+                    self._asked += 1
                 self._note(ok, on=on, unreliable=unreliable)
                 self._done, self._done_ok = max(self._done, taken), ok and not unreliable
                 self._cond.notify_all()
@@ -852,6 +1002,11 @@ class BacklightController:
             return power and level and self._reads_lit()
         if not on:
             return self._write_brightness(0) and self._reads_off()
+        return self._write_brightness(percent) and self._reads_lit()
+
+    def _step(self, percent: int) -> bool:
+        """One step of a walk on a lit backlight: the level, and nothing
+        else. The power is not written again at every step."""
         return self._write_brightness(percent) and self._reads_lit()
 
     def _already(self, percent: int) -> bool:

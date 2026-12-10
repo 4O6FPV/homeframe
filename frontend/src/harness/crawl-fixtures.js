@@ -207,6 +207,11 @@ BOARDS['panel5-cams'] = {
   },
 };
 BOARDS['panel5-cams-tall'] = BOARDS['panel5-cams'];
+// The same six cameras on the bigger glasses (#250): a desk's 1280 x 720, a kitchen's 1920 x 1080 and a tablet upright (768 x 1024),
+// where the sheet is a card whose picture's box keeps the picture's shape.
+BOARDS['desk-cams'] = BOARDS['panel5-cams'];
+BOARDS['kitchen-cams'] = BOARDS['panel5-cams'];
+BOARDS['tablet-cams-tall'] = BOARDS['panel5-cams'];
 BOARDS['panel5-bedside'] = {
   config: { ...BOARDS.panel5.config, face: 'bedside', job: 'bedside', rest: 'photo', menu_hide: ['recipes', 'meals', 'shopping', 'chores'] },
   tier: 'standard',

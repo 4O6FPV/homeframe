@@ -1115,13 +1115,20 @@ class _PkillOkRunner(FakeRunner):
 def test_new_flags_on_a_young_pi_restart_only_the_browser(tmp_path) -> None:
     """#204: a restart is a reboot on this fleet, held below ten minutes of
     uptime, so a just-set-up Pi kept old flags until the ten-minute mark. The
-    browser is signaled instead, once per boot; the unit starts it again."""
+    browser is signaled instead; the unit starts it again.
+
+    #248: a few times per boot, not once. A Pi just adopted asks up to three
+    times in its first minute (its config's flags, the sound server's line,
+    the flags for the hardware its first report names); the second request
+    used to be held as a reboot, which came at the ten-minute mark."""
     kiosk, runner, _clock, request = own_mode_controller(tmp_path, uptime=lambda: 45.0)
     kiosk._runner = runner = _PkillOkRunner()
-    assert kiosk.restart_for_flags() is True
-    assert runner.calls == [["pkill", "--oldest", "--exact", "chromium-browser"]]
-    assert not request.exists()
-    # A second change in the same boot takes the ordinary rung, floor and all.
+    for _ in range(kiosk.FLAGS_SIGNALS_PER_BOOT):
+        runner.calls.clear()
+        assert kiosk.restart_for_flags() is True
+        assert runner.calls == [["pkill", "--oldest", "--exact", "chromium-browser"]]
+    assert not request.exists() and kiosk._deferred is None
+    # A server that keeps changing its flags takes the ordinary rung, floor and all.
     runner.calls.clear()
     assert kiosk.restart_for_flags() is False
     assert kiosk.last_outcome == "reboot-deferred"

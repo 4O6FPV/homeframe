@@ -394,4 +394,52 @@ class LogicTest {
         assertFalse(p.sample(0f, 5f, 200))  // no second wake yet
         assertTrue(p.near)                   // but near all the same
     }
+
+    @Test fun proximity_is_said_once_a_reading_has_held() {
+        val d = NearDebounce(holdMs = 500)
+        // The first reading is said at once.
+        assertEquals(false, d.sample(false, 0))
+        assertNull(d.dueIn(0))
+        // A change waits until it has held.
+        assertNull(d.sample(true, 1_000))
+        assertEquals(500L, d.dueIn(1_000))
+        assertNull(d.settle(1_400))
+        assertEquals(true, d.settle(1_500))
+        assertEquals(true, d.said)
+        assertNull(d.dueIn(1_500))
+        assertNull(d.settle(2_000))
+        // The same reading again is nothing new.
+        assertNull(d.sample(true, 2_000))
+        assertNull(d.dueIn(2_000))
+    }
+
+    @Test fun a_flickering_proximity_sensor_is_not_a_change_per_flicker() {
+        val d = NearDebounce(holdMs = 500)
+        d.sample(false, 0)
+        var told = 0
+        // Near, far, near, far... every 50 ms for two seconds: nothing holds, nothing is said.
+        for (i in 0 until 40) {
+            val at = 1_000L + i * 50
+            if (d.settle(at) != null) told++
+            if (d.sample(i % 2 == 0, at) != null) told++
+        }
+        assertEquals(0, told)
+        assertEquals(false, d.said)
+        // It ends near and stays there: said once, half a second after it last changed.
+        assertNull(d.sample(true, 3_000))
+        assertNull(d.sample(true, 3_200))   // a repeat does not start the wait again
+        assertEquals(300L, d.dueIn(3_200))
+        assertEquals(true, d.settle(3_500))
+    }
+
+    @Test fun proximity_starts_over_when_the_sensor_is_read_again() {
+        val d = NearDebounce(holdMs = 500)
+        d.sample(true, 0)
+        d.sample(false, 100)
+        d.reset()
+        assertNull(d.said)
+        assertNull(d.dueIn(200))
+        assertNull(d.settle(1_000))
+        assertEquals(true, d.sample(true, 1_000))
+    }
 }

@@ -9,8 +9,10 @@ the TV set is on), so every TV gets one.
 A tablet running the Homeframe app also gets **Plugged in**, **Charging**,
 **Motion** (only when its camera is ever open: face wake, the security camera
 or its motion sensor setting) and **Proximity** (only a tablet with a
-proximity sensor), each once the tablet has reported it and, again, only where MQTT discovery does not already publish
-them. They follow the 30-second poll; over MQTT, motion arrives at once.
+proximity sensor), each once the tablet has reported it and, again, only
+where MQTT discovery does not already publish them. They follow the 30-second
+poll; over MQTT, motion arrives at once. Motion starting is an event too
+(event.py).
 """
 
 from __future__ import annotations

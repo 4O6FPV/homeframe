@@ -299,9 +299,11 @@ TILES_REACH = r"""(() => {
 # width); lying down, the cameras' chips on one row; the close and every chip
 # no smaller than the screen's touch floor, the close whole on the glass and
 # answering; and on the board under it, the camera tile's name no more than a
-# third of the tile's height with "Live" not said.
+# third of the tile's height with "Live" not said. From 640 px up (a card on a
+# desk's or a kitchen's glass, upright or not) the picture's box has the
+# picture's shape, so nothing is cropped (#250).
 CAMERA_FIT = r"""(() => {
-  const out = [], vw = innerWidth, vh = innerHeight, wide = vw > vh;
+  const out = [], vw = innerWidth, vh = innerHeight, wide = vw > vh, small = vw <= 640 || vh <= 640;
   const top = document.querySelector(%s);
   const box = top?.querySelector('.hd-win__camera');
   if (!box) return ['no camera sheet on the glass'];
@@ -317,7 +319,10 @@ CAMERA_FIT = r"""(() => {
     if (w > r.width + 2 || h > r.height + 2) out.push(`the picture is cropped: ${Math.round(w)} x ${Math.round(h)} drawn in a box ${Math.round(r.width)} x ${Math.round(r.height)}`);
     const seen = [Math.min(w, r.width), Math.min(h, r.height)];
     const enough = wide ? (seen[1] >= vh * .75 || seen[0] >= vw * .98) : seen[0] >= vw * .98;
-    if (!enough) out.push(`the picture is ${Math.round(seen[0])} x ${Math.round(seen[1])} of a ${vw} x ${vh} glass (its shape is ${shape.toFixed(2)}:1)`);
+    if (small && !enough) out.push(`the picture is ${Math.round(seen[0])} x ${Math.round(seen[1])} of a ${vw} x ${vh} glass (its shape is ${shape.toFixed(2)}:1)`);
+    // From 640 px up the sheet is a card: its picture's box has the picture's shape (#250), so nothing
+    // is cropped and there are no bars where the box could have been narrower.
+    if (!small && Math.abs(r.width / r.height - shape) > shape * .03) out.push(`the picture's box is ${Math.round(r.width)} x ${Math.round(r.height)} (${(r.width / r.height).toFixed(2)}:1) for a ${shape.toFixed(2)}:1 picture`);
     const b = box.getBoundingClientRect();
     if (b.left < -1 || b.top < -1 || b.right > vw + 1 || b.bottom > vh + 1) out.push('the picture\'s box is not whole on the glass');
   }
@@ -338,10 +343,16 @@ CAMERA_FIT = r"""(() => {
     const hit = document.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
     if (!(hit && close.contains(hit))) out.push('a tap on the close lands on something else');
   }
-  const tile = document.querySelector('.hd-win > .hd-win__tiles > .hd-win__tile--camera');
+  // A row that scrolls says so (#250): its far edge fades while chips are out of sight there.
+  const row = top.querySelector('.hd-win__chips');
+  if (row && row.scrollWidth > row.clientWidth + 2) {
+    const st = getComputedStyle(row), mask = st.maskImage || st.webkitMaskImage;
+    if (!mask || mask === 'none') out.push('the cameras\' chips scroll but say nothing of it (no fade at the edge with more behind it)');
+  }
+  const tile = small ? document.querySelector('.hd-win > .hd-win__tiles > .hd-win__tile--camera') : null;
   const label = tile?.querySelector('.hd-win__tile-label'), value = tile?.querySelector('.hd-win__tile-value');
-  if (!tile || !label) out.push('no camera tile on the board');
-  else {
+  if (small && !(tile && label)) out.push('no camera tile on the board');
+  else if (small) {
     const t = tile.getBoundingClientRect(), l = label.getBoundingClientRect();
     if (l.height > t.height / 3 + 1) out.push(`the camera tile's name is ${Math.round(l.height)} px of a tile ${Math.round(t.height)} px high`);
     if (l.right > t.right + 1 || l.left < t.left - 1) out.push('the camera tile\'s name runs out of its tile');

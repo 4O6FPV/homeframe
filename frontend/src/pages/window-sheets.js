@@ -683,10 +683,24 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
   // and only when it has more chips than room.
   const showChosen = () => {
     const chosen = switcher.querySelector('.hd-win__chip.is-solid');
-    if (!chosen || switcher.scrollWidth <= switcher.clientWidth + 1) return;
+    if (!chosen || switcher.scrollWidth <= switcher.clientWidth + 1) { markMore(); return; }
     const row = switcher.getBoundingClientRect();
     const at = chosen.getBoundingClientRect();
     switcher.scrollLeft += at.left - row.left - (row.width - at.width) / 2;
+    markMore();
+  };
+  // A row that scrolls says so (#250): `has-more-left` / `has-more-right` (the
+  // glass's own sides, whichever way the text runs) while chips are out of
+  // sight on that side; the stylesheet fades that edge. Neither when it fits.
+  const markMore = () => {
+    const room = switcher.scrollWidth - switcher.clientWidth;
+    const fits = room <= 1;
+    const rtl = !fits && getComputedStyle(switcher).direction === 'rtl';
+    const at = rtl ? -switcher.scrollLeft : switcher.scrollLeft; // distance from the row's start
+    const startSide = rtl ? 'right' : 'left';
+    const endSide = rtl ? 'left' : 'right';
+    switcher.classList.toggle(`has-more-${startSide}`, !fits && at > 2);
+    switcher.classList.toggle(`has-more-${endSide}`, !fits && at < room - 2);
   };
   const mount = (name, { later = false } = {}) => {
     const leaving = current;
@@ -758,11 +772,16 @@ export function cameraSheet(live, camera, cameras = [], renderCamera, posterFor 
     b.dataset.camera = c.camera;
     return b;
   }));
+  switcher.addEventListener('scroll', markMore, { passive: true });
+  // The row's width changes with the glass (a turn, a theme's chip size) and is nothing until the sheet is laid out.
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(markMore) : null;
+  watch?.observe(switcher);
   Object.assign(built, {
     sections: [holder, ...(cameras.length > 1 ? [switcher] : [])],
     paint: (states) => current?._update?.(states),
     destroy: () => {
       waiting += 1;
+      watch?.disconnect();
       talker?.then((m) => m.destroy()).catch(() => {});
       holder.querySelectorAll('.hd-win__camera-layer').forEach((n) => {
         clearTimeout(n._leaveTimer);

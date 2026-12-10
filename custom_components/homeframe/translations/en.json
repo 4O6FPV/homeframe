@@ -73,6 +73,18 @@
         "name": "Scoped voice"
       }
     },
+    "event": {
+      "motion_detected": {
+        "name": "Motion detected",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "motion": "Motion"
+            }
+          }
+        }
+      }
+    },
     "media_player": {
       "screen_player": {
         "name": "Player"

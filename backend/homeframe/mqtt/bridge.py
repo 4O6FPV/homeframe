@@ -33,7 +33,7 @@ from datetime import datetime
 from typing import Any
 
 from homeframe.core.logging import get_logger
-from homeframe.models.panel import Panel, looking_of
+from homeframe.models.panel import Panel, looking_of, utcnow_iso
 from homeframe.mqtt.config import MqttConnection
 from homeframe.mqtt.discovery import (
     MANUFACTURER,
@@ -48,6 +48,14 @@ from homeframe.mqtt.discovery import (
 log = get_logger(__name__)
 
 AGENT_VERSION = "0.2.0"
+
+#: Proximity changes one tablet may pass on in a row, and how long until it
+#: may pass on one more (`publish_proximity`). A hand that comes and goes is
+#: two changes; a sensor flickering at its threshold is ten a second.
+PROXIMITY_BURST = 6
+PROXIMITY_REFILL_S = 2.0
+#: The clock that count goes by (a test's own, there).
+_monotonic = time.monotonic
 
 
 def dumps(payload: Any) -> str:
@@ -97,6 +105,13 @@ class MqttBridge:
         # app says nothing (its kiosk behind something).
         self._proximity_announced: set[str] = set()
         self._proximity: dict[str, bool] = {}
+        # How many changes each tablet may still pass on at once, and when
+        # that was counted (`_proximity_allowed`): a sensor that flickers at
+        # its threshold is not a message to the broker per flicker.
+        self._proximity_budget: dict[str, tuple[float, float]] = {}
+        # When each tablet's motion last began (this run), for the
+        # integration's motion event where there is no broker.
+        self._motion_began_at: dict[str, str] = {}
         # The screen scheduler, attached after construction (it is built
         # later in the context). Without it screen commands go straight on
         # the bus — which is how an HA automation's screen-off left the
@@ -241,6 +256,7 @@ class MqttBridge:
             self._transport.publish(topics.discovery("binary_sensor", "motion"), "", retain=True)
             self._transport.publish(topics.discovery("event", "motion"), "", retain=True)
             self._motion.pop(panel.id, None)
+            self._motion_began_at.pop(panel.id, None)
 
         for topic in topics.commands:
             self._transport.subscribe(topic)
@@ -368,6 +384,8 @@ class MqttBridge:
         orphan entities in HA forever, and the person who deletes a panel is
         rarely the person who later wonders what `switch.spare_screen` is.
         """
+        # Kept with or without a broker (the integration reads it).
+        self._motion_began_at.pop(panel_id, None)
         if self._transport is None:
             return
         topics = self.topics_for(panel_id)
@@ -387,6 +405,7 @@ class MqttBridge:
         self._light_seen.discard(panel_id)
         self._light.pop(panel_id, None)
         self._proximity.pop(panel_id, None)
+        self._proximity_budget.pop(panel_id, None)
         self._viewers.pop(panel_id, None)
         self._motion.pop(panel_id, None)
 
@@ -420,6 +439,8 @@ class MqttBridge:
         if reported is not None and _motion_capable(panel):
             began = bool(reported) and self._motion.get(panel.id) is False
             self._motion[panel.id] = reported
+            if began:
+                self._motion_began_at[panel.id] = utcnow_iso()
         near = _said(panel.android, "proximity")
         if near is not None and panel.platform == "android":
             self._proximity[panel.id] = bool(near)
@@ -528,24 +549,57 @@ class MqttBridge:
             return None
         return self._proximity.get(panel.id)
 
-    def publish_proximity(self, panel: Panel, near: bool) -> None:
+    def publish_proximity(self, panel: Panel, near: bool) -> bool:
         """binary_sensor.<tablet>_proximity, the moment the app says it
         changed. Retained, as motion is: the app ends it itself (it says "far"
         when its kiosk leaves the front), and the panel's availability covers
-        a tablet that died."""
+        a tablet that died.
+
+        Chatter is put up with (#247): the value it already has is not passed
+        on again, and a tablet that says more changes than `PROXIMITY_BURST`
+        in a row (a sensor flickering at its threshold, an app from before it
+        waited for a reading to hold) has the rest kept and not published,
+        one more every `PROXIMITY_REFILL_S`. What was kept is what the
+        integration reads, and the tablet's next report publishes it, half a
+        minute later at most. True when the change was passed on."""
         if panel.platform != "android":
-            return
-        self._proximity[panel.id] = near
-        if self._transport is None:
-            return
+            return False
+        near = bool(near)
         with self._lock:
-            fresh = panel.id not in self._proximity_announced
-        if fresh:
+            announced = panel.id in self._proximity_announced
+        if self._proximity.get(panel.id) is near and (announced or self._transport is None):
+            return False
+        self._proximity[panel.id] = near
+        if not self._proximity_allowed(panel.id):
+            return False
+        if self._transport is None:
+            return True
+        if not announced:
             self.announce(panel)
-            return
+            return True
         self._transport.publish(
             self.topics_for(panel.id).proximity_state, "ON" if near else "OFF", retain=True
         )
+        return True
+
+    def _proximity_allowed(self, panel_id: str) -> bool:
+        """Whether this tablet may pass on one more proximity change now: a
+        few at once, then one every `PROXIMITY_REFILL_S`."""
+        now = _monotonic()
+        left, at = self._proximity_budget.get(panel_id, (float(PROXIMITY_BURST), now))
+        left = min(float(PROXIMITY_BURST), left + (now - at) / PROXIMITY_REFILL_S)
+        allowed = left >= 1.0
+        self._proximity_budget[panel_id] = (left - 1.0 if allowed else left, now)
+        return allowed
+
+    def motion_started(self, panel: Panel) -> str | None:
+        """When this tablet's motion last began, as an ISO time; `None` when
+        none has since the server started, or it never looks. A value that
+        changed is one more motion: what the integration's motion event
+        goes by, where a poll cannot carry the event itself."""
+        if not _motion_capable(panel):
+            return None
+        return self._motion_began_at.get(panel.id)
 
     def _motion_began(self, topics: Topics) -> None:
         """event.<tablet>_motion_detected: one event each time motion starts.
@@ -644,6 +698,8 @@ class MqttBridge:
             return
         began = on and self._motion.get(panel.id) is not True
         self._motion[panel.id] = on
+        if began:
+            self._motion_began_at[panel.id] = utcnow_iso()
         if self._transport is None:
             return
         topics = self.topics_for(panel.id)

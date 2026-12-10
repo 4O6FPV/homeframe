@@ -9,6 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from hadash_agent import flags
+from hadash_agent import service as service_module
+from tests.test_kiosk import _PkillOkRunner, own_mode_controller
 from tests.test_service import KITCHEN_CONFIG, build
 
 
@@ -140,6 +142,115 @@ def test_the_sound_servers_line_is_kept_in_the_kiosks_env(tmp_path: Path) -> Non
     assert flags.ensure_line(env, "PULSE_SERVER", "unix:/run/y") == "written"
     assert env.read_text().count("PULSE_SERVER=") == 1 and '"--a --b"' in env.read_text()
     assert flags.read_flags(env) == "--a --b"
+
+
+# --- a screen paired a minute ago does not reboot at the ten-minute mark (#248) ---
+
+FIRST_FLAGS = ["--kiosk", "--enable-gpu"]
+#: What the server serves once the screen's first report has named its hardware.
+HARDWARE_FLAGS = ["--kiosk", "--disable-gpu"]
+OWN_KIOSK = {"service": "hadash-kiosk.service", "user_service": False, "restart": "unit"}
+FLAGS_CONFIG = {**KITCHEN_CONFIG, "kiosk": OWN_KIOSK, "tuning": {"browser_flags": FIRST_FLAGS}}
+
+
+def just_adopted(tmp_path, sysfs, monkeypatch, *, uptime=120.0, sound=True):
+    """A Pi adopted a minute ago, on the fleet's topology: a kiosk the agent
+    cannot restart as a unit (that request is a reboot, held below ten minutes
+    of uptime) and learns of from the server's reply, an env file from the
+    installer, and the sound server the installer set up. Lit and in use."""
+    agent, _server, _clock = build(tmp_path, sysfs, server_config=FLAGS_CONFIG)
+    up = {"time": uptime, "resting": False}
+    kiosk, _runner, _kclock, request = own_mode_controller(tmp_path, uptime=lambda: up["time"])
+    # As the agent starts: it has not heard which unit the kiosk is.
+    kiosk._service, kiosk._user_service = "kiosk.service", True
+    kiosk._runner = runner = _PkillOkRunner()
+    agent.kiosk = kiosk
+    agent.av, agent.voice = Av(), Voice()
+    monkeypatch.setattr(agent, "_resting", lambda: up["resting"])
+    env = tmp_path / "kiosk.env"
+    env.write_text("HADASH_PANEL_URL=http://server/panel\n")
+    agent.config.kiosk_env = env
+    runtime = tmp_path / "hadash-audio"
+    monkeypatch.setattr(service_module, "AUDIO_RUNTIME", runtime)
+    if sound:
+        (runtime / "pulse" / "native").mkdir(parents=True)
+    return agent, kiosk, runner, request, env, runtime, up
+
+
+def pkills(runner) -> int:
+    return sum(1 for call in runner.calls if call[0] == "pkill")
+
+
+def rests(agent, up) -> None:
+    """The screen rests: what `tick` does with a restart that was waiting."""
+    up["resting"] = True
+    if agent._flags_restart_pending:
+        agent._flags_restart_pending = False
+        agent.kiosk.restart_for_flags()
+
+
+def test_a_screen_just_adopted_never_owes_a_reboot(tmp_path, sysfs, monkeypatch) -> None:
+    """Seen in the Pi lab. The first reply serves flags and the sound server
+    is up: one restart of the browser covers the flags and the sound server's
+    line (the line used to be written a tick later and ask again). The first
+    report then names the hardware and its reply serves other flags: that
+    restart waits for the screen to rest and is the browser's again. It used
+    to be a reboot, held until ten minutes of uptime: the Pi restarted under
+    whoever had just paired it."""
+    agent, kiosk, runner, request, env, _runtime, up = just_adopted(tmp_path, sysfs, monkeypatch)
+    assert agent.sync()
+    text = env.read_text()
+    assert 'HADASH_KIOSK_FLAGS="--kiosk --enable-gpu"' in text and "PULSE_SERVER=unix:" in text
+    assert pkills(runner) == 1, "one restart for the line and the flags"
+    assert [call for call in runner.calls if call[0] == "systemctl"] == [], (
+        "asked only once the reply had said which unit the kiosk is"
+    )
+    agent._follow_sound_server()  # the tick that used to write the line
+    assert pkills(runner) == 1 and not agent._flags_restart_pending
+    agent._apply_server_config({"tuning": {"browser_flags": HARDWARE_FLAGS}})
+    assert pkills(runner) == 1 and agent._flags_restart_pending, "in use: waits for the screen to rest"
+    rests(agent, up)
+    assert pkills(runner) == 2
+    up["time"] = 601.0
+    kiosk._retouch_deferred()
+    assert kiosk._deferred is None and kiosk.last_outcome is None
+    assert not request.exists(), "no reboot was asked for"
+
+
+def test_a_sound_server_that_answers_later_is_a_browser_restart_too(
+    tmp_path, sysfs, monkeypatch
+) -> None:
+    """The sound server not up yet at the first reply: its line is written
+    when it answers, and on a young screen that restart is the browser's."""
+    agent, kiosk, runner, request, env, runtime, up = just_adopted(
+        tmp_path, sysfs, monkeypatch, sound=False
+    )
+    assert agent.sync()
+    assert pkills(runner) == 1 and "PULSE_SERVER" not in env.read_text()
+    (runtime / "pulse" / "native").mkdir(parents=True)
+    agent._follow_sound_server()
+    assert "PULSE_SERVER=unix:" in env.read_text()
+    assert pkills(runner) == 1 and agent._flags_restart_pending
+    rests(agent, up)
+    assert pkills(runner) == 2
+    assert kiosk._deferred is None and not request.exists()
+
+
+def test_a_screen_long_up_still_takes_the_ordinary_restart(tmp_path, sysfs, monkeypatch) -> None:
+    """Past ten minutes of uptime nothing changes: new flags, or sound set up
+    from the admin, restart the kiosk the fleet's way (the request file, a
+    reboot) once the screen rests."""
+    agent, _kiosk, runner, request, _env, runtime, up = just_adopted(
+        tmp_path, sysfs, monkeypatch, uptime=7200.0, sound=False
+    )
+    assert agent.sync()
+    assert request.exists(), "the flags, past the floor: the ordinary restart"
+    request.unlink()
+    (runtime / "pulse" / "native").mkdir(parents=True)
+    agent._follow_sound_server()
+    assert agent._flags_restart_pending and not request.exists()
+    rests(agent, up)
+    assert request.exists() and pkills(runner) == 0
 
 
 def test_sound_setup_that_cannot_be_asked_for_is_said_not_swallowed(tmp_path, sysfs,

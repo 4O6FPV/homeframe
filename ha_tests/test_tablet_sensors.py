@@ -1,4 +1,5 @@
-"""A tablet's own sensors as entities: battery, charging, the room's light, motion (#85)."""
+"""A tablet's own sensors as entities: battery, charging, the room's light, motion (#85),
+and motion starting as an event (#247)."""
 
 from __future__ import annotations
 
@@ -133,3 +134,112 @@ async def test_a_reading_that_arrives_later_gets_its_entity_and_follows_the_poll
     await config_entry.runtime_data.coordinator.async_refresh()
     await hass.async_block_till_done()
     assert hass.states.get(_entity_id(hass, "sensor", "illuminance")).state == "unknown"
+
+
+# --- motion as an event (#247) -------------------------------------------------
+
+
+async def _poll(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, entry: MockConfigEntry,
+    sensors: dict[str, Any] | None,
+) -> None:
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/screens", json=_screens(sensors))
+    aioclient_mock.post(f"{API}/voice/report", json={"screens": []})
+    await entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_motion_starting_is_an_event_on_the_tablets_device(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    # Motion already on as Home Assistant starts: nobody arrived just now.
+    await _setup(hass, aioclient_mock, config_entry, _screens({
+        "battery": 82, "motion": True, "motion_started": "2026-12-10T08:00:00+00:00",
+    }))
+    entity_id = _entity_id(hass, "event", "motion_detected")
+    assert entity_id is not None
+    entities = er.async_get(hass)
+    motion = entities.async_get(_entity_id(hass, "binary_sensor", "motion"))
+    assert entities.async_get(entity_id).device_id == motion.device_id
+    state = hass.states.get(entity_id)
+    assert state.state == "unknown", "nothing has happened yet"
+    assert state.attributes["device_class"] == "motion"
+    assert state.attributes["event_types"] == ["motion"]
+
+    # The same motion at the next poll: still nothing.
+    await _poll(hass, aioclient_mock, config_entry, {
+        "battery": 82, "motion": False, "motion_started": "2026-12-10T08:00:00+00:00",
+    })
+    assert hass.states.get(entity_id).state == "unknown"
+
+    # Motion began again: one event.
+    await _poll(hass, aioclient_mock, config_entry, {
+        "battery": 82, "motion": True, "motion_started": "2026-12-10T08:05:10+00:00",
+    })
+    first = hass.states.get(entity_id)
+    assert first.state != "unknown"
+    assert first.attributes["event_type"] == "motion"
+
+    # It goes on, then stops: no second event.
+    for moving in (True, False):
+        await _poll(hass, aioclient_mock, config_entry, {
+            "battery": 82, "motion": moving, "motion_started": "2026-12-10T08:05:10+00:00",
+        })
+        assert hass.states.get(entity_id).state == first.state
+
+    # Motion that began and ended between two polls is an event all the same.
+    await _poll(hass, aioclient_mock, config_entry, {
+        "battery": 82, "motion": False, "motion_started": "2026-12-10T08:07:00+00:00",
+    })
+    second = hass.states.get(entity_id)
+    assert second.state not in ("unknown", first.state)
+
+    # Homeframe restarts (it has seen no motion begin yet) with motion on: nothing.
+    await _poll(hass, aioclient_mock, config_entry, {"battery": 82, "motion": True})
+    assert hass.states.get(entity_id).state == second.state
+    # And the first motion after that is an event.
+    await _poll(hass, aioclient_mock, config_entry, {
+        "battery": 82, "motion": True, "motion_started": "2026-12-10T09:00:00+00:00",
+    })
+    assert hass.states.get(entity_id).state != second.state
+
+
+async def test_the_motion_event_only_with_a_motion_sensor_and_never_beside_mqtt(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    # A camera that never looks: no Motion, no event. Nothing on a wall screen or a TV.
+    await _setup(hass, aioclient_mock, config_entry, _screens({"battery": 60}))
+    for screen_id in (TABLET, "kitchen", "tv:lounge-tv"):
+        assert _entity_id(hass, "event", "motion_detected", screen_id) is None
+    # The camera starts looking: the event entity arrives with the sensor, quiet.
+    await _poll(hass, aioclient_mock, config_entry, {"battery": 60, "motion": False})
+    entity_id = _entity_id(hass, "event", "motion_detected")
+    assert entity_id is not None
+    assert hass.states.get(entity_id).state == "unknown"
+
+
+async def test_mqtt_already_publishes_the_motion_event(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    await _setup(hass, aioclient_mock, config_entry, _screens(
+        {"motion": True, "motion_started": "2026-12-10T08:00:00+00:00"}, mqtt=True))
+    assert _entity_id(hass, "event", "motion_detected") is None
+
+
+async def test_an_older_server_gets_the_event_when_a_poll_finds_motion_on(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, config_entry: MockConfigEntry
+) -> None:
+    """A Homeframe from before `motion_started`: off at one poll, on at the next."""
+    await _setup(hass, aioclient_mock, config_entry, _screens({"motion": True}))
+    entity_id = _entity_id(hass, "event", "motion_detected")
+    assert hass.states.get(entity_id).state == "unknown"
+    await _poll(hass, aioclient_mock, config_entry, {"motion": True})
+    assert hass.states.get(entity_id).state == "unknown"
+    await _poll(hass, aioclient_mock, config_entry, {"motion": False})
+    assert hass.states.get(entity_id).state == "unknown"
+    await _poll(hass, aioclient_mock, config_entry, {"motion": True})
+    fired = hass.states.get(entity_id).state
+    assert fired != "unknown"
+    await _poll(hass, aioclient_mock, config_entry, {"motion": True})
+    assert hass.states.get(entity_id).state == fired

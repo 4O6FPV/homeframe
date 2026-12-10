@@ -129,6 +129,10 @@ networking): Settings → Devices & services → **Add integration** →
     appears once the tablet has reported it and follows the 30-second poll;
     over MQTT, motion arrives at once ([TABLET-APP.md](TABLET-APP.md),
     "Sensors in Home Assistant");
+  - **Motion detected** (an event, `event.<tablet>_motion_detected`) when
+    MQTT is not set up, with a tablet's **Motion**: one event each time
+    motion starts, for an automation that should run once per arrival. It
+    fires at the next poll, within 30 seconds; over MQTT it is at once;
   - **Activity** for every TV (`sensor.<room>_tv_activity`): `home`,
     `screensaver`, `playing`, `paused` or `idle`, with the app, the title and
     whether the box is awake as attributes. It changes the moment the TV
@@ -521,7 +525,7 @@ For anyone writing their own client: the integration speaks
 | Method and path | Body / answer |
 | --- | --- |
 | `GET /info` | `name`, `version`, `api` (1), `unique_id` (a random id kept by the server), `mqtt_entities` |
-| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`, `frame`), `room`, `room_name`, `online`, `screen`, `mqtt`, for a TV `activity` (the event's fields), `sensors` (a tablet running the app: any of `battery`, `plugged`, `charging`, `battery_temperature`, `illuminance`, `motion`, `proximity`; null on every other screen), and `frame` (`paused`, `album`, `albums`, `transition`; null except on a Frame); `rooms`: `id`, `name`; `albums`: `id`, `name` (the picture library's, `bundled` first) |
+| `GET /screens` | `screens`: `id`, `name`, `kind` (`wall`, `tablet`, `tv`, `frame`), `room`, `room_name`, `online`, `screen`, `mqtt`, for a TV `activity` (the event's fields), `sensors` (a tablet running the app: any of `battery`, `plugged`, `charging`, `battery_temperature`, `illuminance`, `motion`, `motion_started` (when motion last began, an ISO time), `proximity`; null on every other screen), and `frame` (`paused`, `album`, `albums`, `transition`; null except on a Frame); `rooms`: `id`, `name`; `albums`: `id`, `name` (the picture library's, `bundled` first) |
 | `POST /alert` | `key`, `title`, `message`, `severity`, `kind`, `rooms`, `camera`, `seconds`, `actions` (≤ 4 of `label`, `service`, `data`), `clear` |
 | `POST /display` | `what` (`camera`, `message`, `page`, `clear`), `camera`, `title`, `message`, `page`, `seconds`, `rooms`, `screens` |
 | `POST /announce` | `message`, `title`, `seconds`, `rooms`, `chime` |

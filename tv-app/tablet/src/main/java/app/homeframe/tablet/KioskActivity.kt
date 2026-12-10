@@ -126,6 +126,11 @@ class KioskActivity : Activity(), KioskHost {
             if (ramp.running) ui.postDelayed(this, RAMP_STEP_MS)
         }
     }
+    /** What the proximity sensor reads, as the server is told it ([saidNear]). */
+    private val nearDebounce = NearDebounce()
+    private val nearSettle = Runnable {
+        nearDebounce.settle(SystemClock.uptimeMillis())?.let { tellNear(it) }
+    }
     private val tick = object : Runnable {
         override fun run() {
             care()
@@ -338,7 +343,9 @@ class KioskActivity : Activity(), KioskHost {
         senses?.stop()
         endRamp()
         // The proximity sensor is not read from here on: not "near" for as long as that lasts.
-        if (Panel.proximityNear == true) saidNear(false)
+        ui.removeCallbacks(nearSettle)
+        if (Panel.proximityNear == true) tellNear(false)
+        nearDebounce.reset()
         Panel.proximityNear = null
         // Behind another app, or the screen really off: presence stops (FaceSense.presence).
         FaceSense.presence(false)
@@ -755,8 +762,19 @@ class KioskActivity : Activity(), KioskHost {
         ramp.stop()
     }
 
-    /** The proximity sensor's reading changed: kept for the report, and told to the server now. */
+    /**
+     * The proximity sensor's reading changed. The server is told once the reading has held
+     * ([NearDebounce]): a sensor flickering at its threshold is not a post per flicker.
+     */
     private fun saidNear(near: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        ui.removeCallbacks(nearSettle)
+        nearDebounce.sample(near, now)?.let { tellNear(it) }
+        nearDebounce.dueIn(now)?.let { ui.postDelayed(nearSettle, it) }
+    }
+
+    /** Kept for the report, and told to the server now. */
+    private fun tellNear(near: Boolean) {
         Panel.proximityNear = near
         Panel.onProximity?.invoke(near)
     }

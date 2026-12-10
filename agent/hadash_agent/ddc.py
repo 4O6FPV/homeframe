@@ -74,6 +74,13 @@ RECHECK_S = 600.0
 #: directory).
 LEVEL_FILE = "ddc-level.json"
 
+#: A level that is walked to (the brightness directive's `ramp_ms`, #247): a
+#: write over the cable takes a good part of a second and monitors do not
+#: like them close together, so a walk is this many writes at most, the last
+#: one included, and never two less than `RAMP_GAP_S` apart.
+RAMP_WRITES = 3
+RAMP_GAP_S = 1.0
+
 I2C_DEVICES = "/dev/i2c-*"
 
 _DISPLAY = re.compile(r"^Display \d+")
@@ -111,6 +118,16 @@ def raw_level(ceiling: int, percent: int) -> int:
     if percent == 0:
         return 0
     return max(1, round(ceiling * percent / 100))
+
+
+def ramp_levels(current: int, target: int, seconds: float) -> list[int]:
+    """The raw levels to write on the way from `current` to `target` over
+    `seconds`, `target` itself not among them. Empty when the level is
+    jumped to: too short a time for two writes, or too small a change."""
+    writes = min(RAMP_WRITES, int(seconds / RAMP_GAP_S), abs(target - current))
+    if writes < 2:
+        return []
+    return [round(current + (target - current) * step / writes) for step in range(1, writes)]
 
 
 def _which(name: str) -> str | None:
@@ -157,6 +174,7 @@ class DdcMonitor:
         self._ceiling = 0
         self._current: int | None = None  # the level the monitor is known to be at
         self._wanted: int | None = None  # percent; None: nothing asked yet
+        self._ramp_s = 0.0  # how long the wanted level may take to get there
         self._served: int | None = None  # the last percent dealt with
         self._gave_up_at: float | None = None
         #: Every argv run, for the tests: a write is `setvcp`.
@@ -185,13 +203,23 @@ class DdcMonitor:
 
     # --- control ----------------------------------------------------------
 
-    def request(self, percent: int) -> bool:
+    def request(self, percent: int, ramp_ms: int = 0) -> bool:
         """Ask for `percent` (of the ceiling). Returns at once: whether this
-        monitor can be asked at all, not whether the level is there yet."""
+        monitor can be asked at all, not whether the level is there yet.
+
+        `ramp_ms`: the level is walked to in a few coarse steps over that
+        long (`RAMP_WRITES`) instead of in one. A newer request ends the
+        walk; a step that fails ends it too, and the level it was going to
+        then gets the tries any request gets, after the usual wait."""
+        try:
+            ramp_s = max(0.0, min(float(ramp_ms), 30_000.0)) / 1000
+        except (TypeError, ValueError):
+            ramp_s = 0.0
         with self._cond:
             if self._closed:
                 return False
             self._wanted = max(0, min(100, int(percent)))
+            self._ramp_s = ramp_s
             self._cond.notify_all()
             status = self._status
         if not self._threaded:
@@ -223,13 +251,14 @@ class DdcMonitor:
             log.error("ddc_worker_failed", error=str(exc))
             self._status = self._status if self._status in (UNSUPPORTED, UNAVAILABLE) else UNANSWERED
 
-    def _pause(self, seconds: float) -> bool:
+    def _pause(self, seconds: float, wanted: int | None = None) -> bool:
         """Wait before another try. False when the wait was cut short: the
-        monitor was closed, or a different level is wanted now."""
+        monitor was closed, or a different level is wanted now (different
+        from `wanted`, when the caller says what it is serving)."""
         if not self._threaded:
-            return not self._closed
+            return not self._closed and wanted in (None, self._wanted)
         with self._cond:
-            wanted = self._wanted
+            wanted = self._wanted if wanted is None else wanted
             end = self._monotonic() + seconds
             while not self._closed and self._wanted == wanted:
                 left = end - self._monotonic()
@@ -290,13 +319,28 @@ class DdcMonitor:
         """Bring the monitor to the wanted percent, or give up on it."""
         with self._cond:
             percent = self._wanted
+            ramp_s, self._ramp_s = self._ramp_s, 0.0
             self._served = percent
         if percent is None or (self._status != OK and not self._look_again()):
             return
         raw = raw_level(self._ceiling, percent)
         if raw == self._current:
             return
-        for attempt in range(len(self._retry_delays) + 1):
+        tried = 0
+        way = ramp_levels(self._current, raw, ramp_s) if self._current is not None else []
+        for level in way:
+            if not self._write(level):
+                # The walk ends at the first write that failed. It was this
+                # request's first try: the level it was going to waits as
+                # long as any second try does.
+                log.warning("ddc_ramp_stopped", bus=self._bus, at=level, to=raw)
+                tried = 1
+                break
+            self._current = level
+            self._keep(self._ceiling, level)
+            if not self._pause(ramp_s / (len(way) + 1), percent):
+                return  # closed, or a newer level is wanted: that one is served
+        for attempt in range(tried, len(self._retry_delays) + 1):
             if attempt and not self._pause(self._retry_delays[attempt - 1]):
                 return  # closed, or a newer level is wanted: that one is served
             if self._write(raw):

@@ -203,6 +203,26 @@ def test_screens_carries_a_tablets_own_sensors(admin_client, app, tv_sent) -> No
                              json={"near": True})
     assert response.status_code == 200
     assert sensors("hall")["proximity"] is True
+    # When motion last began, for the integration's motion event (#247): not
+    # for motion that was already on when the server first heard of it.
+    assert "motion_started" not in sensors("hall")
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/motion", headers={"X-Panel-Token": panel_token},
+                  json={"motion": True, "source": "face_wake"})
+    first = sensors("hall")["motion_started"]
+    assert first.startswith("20") and sensors("hall")["motion"] is True
+    # Said again while it goes on: the same motion, the same time.
+    with without_session(admin_client) as anon:
+        anon.post("/api/agent/motion", headers={"X-Panel-Token": panel_token},
+                  json={"motion": True, "source": "face_wake"})
+    assert sensors("hall")["motion_started"] == first
+    # Chatter from the proximity sensor is taken without complaint (#247).
+    with without_session(admin_client) as anon:
+        for index in range(20):
+            response = anon.post("/api/agent/proximity", headers={"X-Panel-Token": panel_token},
+                                 json={"near": index % 2 == 0})
+            assert response.status_code == 200
+    assert sensors("hall")["proximity"] is False
 
 
 # --- alert --------------------------------------------------------------------------

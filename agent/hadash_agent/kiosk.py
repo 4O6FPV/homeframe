@@ -127,7 +127,7 @@ class KioskController:
         # Re-touched once when the floor passes; a watchdog's own request is
         # dropped instead if the page proves alive first.
         self._deferred: str | None = None
-        self._flags_signal_spent = False
+        self._flags_signals = 0
         self._deferred_by_watchdog = False
         self._deferral_logged = False
         #: What the last recovery request came to — "reboot-deferred" while
@@ -510,6 +510,13 @@ class KioskController:
     #: agent that predates it.
     REBOOT_MIN_UPTIME_SECONDS = 600.0
 
+    #: How many times per boot a young screen's browser alone is restarted for
+    #: a changed env file (`restart_for_flags`). A screen just adopted has up
+    #: to three changes in its first minute, none of them a server changing
+    #: its mind: the flags its config serves, the sound server's line, and
+    #: the flags for the hardware it names in its first report (#248).
+    FLAGS_SIGNALS_PER_BOOT = 3
+
     def restart_for_flags(self) -> bool:
         """The restart new browser flags need (#204).
 
@@ -520,17 +527,21 @@ class KioskController:
         ten-minute mark. A browser that young has nothing to lose: it is
         signaled instead, and the unit's Restart=always starts the compositor
         and browser again on the env file the agent has already written. That
-        is a restart of the browser alone, and once per boot: a server that
-        keeps changing its flags falls back to the reboot rung and its floor,
-        so it cannot loop the wall. Past the floor, or when the signal finds
-        no browser, nothing changes: the ordinary restart."""
+        is a restart of the browser alone, and a few times per boot
+        (`FLAGS_SIGNALS_PER_BOOT`): a server that keeps changing its flags
+        falls back to the reboot rung and its floor, so it cannot loop the
+        wall. It was once per boot, and a Pi just adopted asks more than
+        once (#248): the second request was held as a reboot and the Pi
+        restarted at the ten-minute mark, under whoever had just paired it.
+        Past the floor, or when the signal finds no browser, nothing
+        changes: the ordinary restart."""
         if (
             self._uptime() < self.REBOOT_MIN_UPTIME_SECONDS
-            and not self._flags_signal_spent
+            and self._flags_signals < self.FLAGS_SIGNALS_PER_BOOT
             and not self._user_service
             and self._restart_strategy != "signal"
         ):
-            self._flags_signal_spent = True
+            self._flags_signals += 1
             if self._restart_by_signal():
                 return True
         return self.restart()

@@ -42,6 +42,20 @@ would notice adds a line here; the release moves them under a new version.
 - **The camera view fills a small screen (#245):** on a small wall screen, such as a 7-inch 800 x 480 touch panel, an open camera had its picture in a strip about a third of the screen's height with black on both sides. On screens under 640 px high the camera now takes the whole screen: the picture is as large as the camera's own shape allows and is never cropped, the camera's name and the close button sit over its top corners, and the other cameras are one row of buttons that scrolls sideways. Buttons keep their finger size. Bigger screens (1280 x 720 and up) are unchanged.
   - A room's board on a phone turned on its side gets the same view. Held upright, and on a 480 x 800 panel standing upright, the picture runs from edge to edge.
   - On those screens the board's camera tile shows its picture with a small name at the bottom, without the icon and the word "Live". An old or missing picture still says so.
+- **Tablet follow-ups, the rest (#247):** brightness that follows a Home
+  Assistant entity now glides to a new level on a Raspberry Pi or mini PC
+  screen too (screen agent 0.7.17), as it does on a tablet. A monitor dimmed
+  over its cable gets there in a few steps.
+  - The Home Assistant integration has the **Motion detected** event for a
+    tablet when there is no MQTT broker. It fires within 30 seconds of motion
+    starting.
+  - A tablet's proximity sensor that flickers no longer floods Home Assistant
+    with changes (app 0.23.3).
+- **A newly paired Raspberry Pi screen no longer restarts itself ten minutes later (#248):** in its first minute a new screen picks up its browser settings, its sound setup, and then settings matched to its hardware. Only the first of these got a quick browser restart; the next one was held as a full restart of the Pi, which came about ten minutes after it was switched on, often while someone was using it. The sound setup now shares the first restart, and the later one is a quick browser restart too. Screen software 0.7.17.
+- **The camera view keeps the picture's shape on bigger screens (#250):** on a 1280 x 720 or larger screen an open camera showed a wide strip of its picture and cut about a quarter off the top and bottom. The picture's box now has the camera's own shape (16:9 for most cameras), centered in the card, and the whole picture is visible. This also holds on a tablet held upright.
+  - When the row of other cameras is wider than the screen, the edge with more buttons behind it fades, so it is clear the row scrolls. The fade is still (no motion) and works in every theme.
+  - With larger text on a 7-inch 800 x 480 screen, the camera tile's name on the board is smaller, no more than a third of the tile.
+  - On that screen in the Clear theme with five tiles and no music, the tiles' values (such as "78%" or "1 open") are no longer cut off at the bottom.
 - **Monitors dim over their cable (#59):** a Raspberry Pi or mini PC screen on
   an HDMI or DisplayPort monitor now sets the monitor's own brightness
   (DDC/CI), so night dim is a real dim and brightness that follows Home

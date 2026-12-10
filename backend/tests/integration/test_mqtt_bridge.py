@@ -643,6 +643,78 @@ def test_motion_starting_is_an_event_too(bridge, panels) -> None:
     assert len(events()) == 2
 
 
+def test_when_motion_began_is_kept_for_the_integration(panels) -> None:
+    """#247: the integration polls, so it is told when motion last began; a
+    time that changed is one more motion. With or without a broker."""
+    from homeframe.models.panel import AndroidHealth
+
+    panels.save(Panel(id="hall", name="Hall Tablet", android=AndroidHealth(platform="android")))
+    br = MqttBridge(panels, RecordingBus())
+    hall = panels.get("hall")
+    assert br.motion_started(hall) is None
+    # Already moving when the server first hears of it: nobody arrived.
+    br.publish_state(hall.model_copy(
+        update={"android": AndroidHealth(platform="android", motion=True)}))
+    assert br.motion_started(hall) is None
+    br.publish_motion(hall, False)
+    br.publish_motion(hall, True)
+    first = br.motion_started(hall)
+    assert first
+    br.publish_motion(hall, True)
+    assert br.motion_started(hall) == first, "still moving: the same motion"
+    # A Pi never looks.
+    br.publish_motion(panels.get("kitchen"), True)
+    assert br.motion_started(panels.get("kitchen")) is None
+    br.forget("hall")
+    assert br.motion_started(hall) is None
+
+
+def test_proximity_chatter_is_not_passed_on(bridge, panels, monkeypatch) -> None:
+    """#247: the same value again is not published, and a sensor that flickers
+    is a few messages, not one per flicker; the report puts the entity right."""
+    from homeframe.models.panel import AndroidHealth
+    from homeframe.mqtt import bridge as module
+
+    clock = [1000.0]
+    monkeypatch.setattr(module, "_monotonic", lambda: clock[0])
+    panels.save(Panel(id="hall", name="Hall Tablet", android=AndroidHealth(platform="android")))
+    br, transport, _bus = bridge
+    br.on_connect()
+    hall = panels.get("hall")
+
+    def states() -> list[str]:
+        return [p for t, p, _r in transport.published if t == "hadash/hall/proximity/state"]
+
+    assert br.publish_proximity(hall, True) is True
+    assert states() == ["ON"]
+    # Said again: nothing new, nothing published.
+    assert br.publish_proximity(hall, True) is False
+    assert states() == ["ON"]
+    # A hand that comes and goes is passed on at once, each change.
+    assert br.publish_proximity(hall, False) is True
+    assert br.publish_proximity(hall, True) is True
+    assert states() == ["ON", "OFF", "ON"]
+    # A sensor flickering at its threshold: the burst, then no more.
+    passed = [br.publish_proximity(hall, index % 2 == 1) for index in range(40)]
+    assert sum(passed) == module.PROXIMITY_BURST - 3
+    assert len(states()) == module.PROXIMITY_BURST
+    # What was kept is the last word all the same, and the report publishes it.
+    assert br.proximity(hall) is True
+    assert states()[-1] == "OFF"
+    br.publish_state(hall.model_copy(
+        update={"android": AndroidHealth(platform="android", proximity=True)}))
+    assert states()[-1] == "ON"
+    # One more change may pass every little while; a quiet spell fills it up.
+    clock[0] += module.PROXIMITY_REFILL_S
+    assert br.publish_proximity(hall, False) is True
+    assert br.publish_proximity(hall, True) is False
+    clock[0] += module.PROXIMITY_REFILL_S * module.PROXIMITY_BURST
+    assert [br.publish_proximity(hall, value) for value in (False, True, False)] == [True] * 3
+    # Another tablet has its own count.
+    panels.save(Panel(id="den", name="Den Tablet", android=AndroidHealth(platform="android")))
+    assert br.publish_proximity(panels.get("den"), True) is True
+
+
 def test_a_tablet_that_reads_proximity_gets_a_proximity_sensor(bridge, panels) -> None:
     """#112: binary_sensor.<tablet>_proximity, once the app has said what its
     proximity sensor reads; at once on a change, and kept while it says nothing."""

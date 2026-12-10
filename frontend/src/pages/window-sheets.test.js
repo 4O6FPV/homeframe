@@ -265,6 +265,30 @@ describe('a camera sheet on a small glass (#245)', () => {
     expect(switcher.scrollLeft).toBe(280);
     built.destroy();
   });
+
+  it('says a row scrolls (#250): a mark on the side with more chips, none on a row that fits', () => {
+    const built = cameraSheet({}, 'front', cams, render, (name) => `/snap/${name}`);
+    built.start();
+    const switcher = built.sections[1];
+    const marks = () => [switcher.classList.contains('has-more-left'), switcher.classList.contains('has-more-right')];
+    const chip = (name) => [...switcher.querySelectorAll('.hd-win__chip')].find((b) => b.dataset.camera === name);
+    // Nothing laid out, so nothing scrolls.
+    expect(marks()).toEqual([false, false]);
+    Object.defineProperty(switcher, 'scrollWidth', { value: 500, configurable: true });
+    Object.defineProperty(switcher, 'clientWidth', { value: 300, configurable: true });
+    switcher.getBoundingClientRect = () => ({ left: 0, width: 300 });
+    chip('front').getBoundingClientRect = () => ({ left: 0, width: 100 });
+    chip('front').click();
+    switcher.dispatchEvent(new Event('scroll'));
+    expect(marks()).toEqual([false, true]);
+    switcher.scrollLeft = 100;
+    switcher.dispatchEvent(new Event('scroll'));
+    expect(marks()).toEqual([true, true]);
+    switcher.scrollLeft = 200;
+    switcher.dispatchEvent(new Event('scroll'));
+    expect(marks()).toEqual([true, false]);
+    built.destroy();
+  });
 });
 
 describe('a camera sheet opens the camera in parallel (issue 135)', () => {

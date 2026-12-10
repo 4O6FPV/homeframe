@@ -75,7 +75,8 @@ load is recorded with every board.
         tap on a tile, the status, a person, the menu or the Now Playing card's
         own controls that lands on something else
   SEQ camera-fit (the same panel with six cameras, lying down and upright; #245)
-        a camera sheet whose picture is cropped or smaller than the glass allows,
+        a camera sheet whose picture is cropped or smaller than the glass allows
+        (from 640 px up: whose box is not the picture's shape),
         its chips on more than one row lying down, a close or a chip under the
         touch floor or off the glass, or a camera tile mostly its name
   MM-*  music mode on a phone (phone_music.py, with the phone board): now
@@ -195,6 +196,12 @@ PROFILES = {
     # upright: judged for the camera's sheet and tile (PANEL5_CAMS), not crawled.
     "panel5-cams": {"w": 800, "h": 480, "dpr": 1, "touch": 66},
     "panel5-cams-tall": {"w": 480, "h": 800, "dpr": 1, "touch": 66},
+    # The same six cameras on the bigger glasses (#250): a desk's 1280 x 720, a kitchen's
+    # 1920 x 1080 and a tablet upright, where the sheet is a card with a picture whole in a
+    # box of its own shape.
+    "desk-cams": {"w": 1280, "h": 720, "dpr": 1, "touch": 74},
+    "kitchen-cams": {"w": 1920, "h": 1080, "dpr": 1, "touch": 52},
+    "tablet-cams-tall": {"w": 768, "h": 1024, "dpr": 1, "touch": 48},
 }
 # The fast set runs in scripts/ci.sh on every UI change; the full set on demand
 # (scripts/ci.sh --full: before a release or after a big UI change). Screens are
@@ -302,6 +309,8 @@ ARRANGED_RTL = {"name": "arranged-rtl", "query": "photo=1&arrange=1&locale=ar", 
 # the walls' own, and a glass this short is not yet judged for them.
 PANEL5 = [{"name": name, "query": f"photo=1&music=1{theme}", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}
           for name, theme in (("music", ""), ("music-clear", "&theme=clear"), ("music-paper", "&theme=paper"))]
+# Five tiles and no music, in Clear (#250): its tiles' values were cut at their foot on this glass.
+PANEL5 += [{"name": "clear", "query": "photo=1&theme=clear", "crawl": False, "sequences": list(SEQ.SMALL_SEQUENCES)}]
 # The same panel upright, one theme of each layout that cuts values (#208): a header
 # strip in 2 columns (Clear, roomy; Mono, dense; Linen, grid) and a hero column (Paper).
 # Every tile's value whole, not an ellipsis (tiles-reach). Four tiles (#216): the second
@@ -320,10 +329,14 @@ PANEL5_CROWD = [{"name": "music", "query": "photo=1&music=1", "crawl": False, "s
 # finger, the board's camera tile mostly its picture. In the stylesheet's own look and under
 # a theme whose sheets are its own (Clear); upright, where the glass is a pocket's.
 PANEL5_CAMS = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.CAMERA_SEQUENCES)}
-               for name, theme in (("plain", ""), ("clear", "&theme=clear"))]
+               for name, theme in (("plain", ""), ("clear", "&theme=clear"), ("larger", "&text=larger"), ("larger-clear", "&text=larger&theme=clear"))]
 PANEL5_CAMS_TALL = [{"name": "plain", "query": "photo=1", "crawl": False, "sequences": list(SEQ.CAMERA_SEQUENCES)}]
+# And on the bigger glasses (#250): the picture's box has the picture's shape (sequences.py `camera-fit`).
+BIG_CAMS = [{"name": name, "query": f"photo=1{theme}", "crawl": False, "sequences": list(SEQ.CAMERA_SEQUENCES)}
+            for name, theme in (("plain", ""), ("clear", "&theme=clear"))]
 PANELS = {"panel5": PANEL5, "panel5-crowd": PANEL5_CROWD, "panel5-tall": PANEL5_TALL, "panel5-bedside": PANEL5_BEDSIDE,
-          "panel5-cams": PANEL5_CAMS, "panel5-cams-tall": PANEL5_CAMS_TALL}
+          "panel5-cams": PANEL5_CAMS, "panel5-cams-tall": PANEL5_CAMS_TALL,
+          "desk-cams": BIG_CAMS, "kitchen-cams": BIG_CAMS, "tablet-cams-tall": PANEL5_CAMS_TALL}
 A11Y_VARIANTS = ("day-photo", "edge-data", "stage", "rtl", "family-calendar", "family-month", "arranged")
 MATRIX = [
     BASE,

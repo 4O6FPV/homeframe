@@ -39,6 +39,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.CONVERSATION,
+    Platform.EVENT,
     Platform.MEDIA_PLAYER,
     Platform.SELECT,
     Platform.SENSOR,

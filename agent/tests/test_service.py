@@ -388,6 +388,14 @@ def test_brightness_and_navigate_and_reload(tmp_path, sysfs) -> None:
     agent.on_directive({"type": "brightness", "percent": 40})
     assert agent.backlight.brightness_percent == 40
 
+    # A level that follows the room says how long to take over it (#247).
+    asked = []
+    agent.backlight.set_brightness = lambda pct, ramp_ms=0: asked.append((pct, ramp_ms))
+    agent.on_directive({"type": "brightness", "percent": 55, "ramp_ms": 3000})
+    agent.on_directive({"type": "brightness", "percent": 60})
+    agent.on_directive({"type": "brightness", "percent": 65, "ramp_ms": "soon"})
+    assert asked == [(55, 3000), (60, 0), (65, 0)]
+
     agent.on_directive({"type": "navigate", "url": "/dashboards/other"})
     assert agent.kiosk.navigated == ["https://homeframe.lan/dashboards/other"]
 

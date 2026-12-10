@@ -664,7 +664,7 @@ them, and no camera is opened for them.
 | **Battery temperature** | `temperature`, °C (diagnostic) | `battery_temp_c` | once reported |
 | **Illuminance** | `illuminance`, lx | `light_lux` | a tablet with a light sensor, once it has reported a level |
 | **Motion** | `motion` | `motion` | a tablet whose camera ever looks (see *Motion sensor* above) |
-| **Motion detected** | an `event` entity, device class `motion`, one event type `motion` | each time `motion` goes from off to on | over MQTT only, with **Motion** |
+| **Motion detected** | an `event` entity, device class `motion`, one event type `motion` | each time `motion` goes from off to on | with **Motion** |
 | **Proximity** | `occupancy` | `proximity` | a tablet with a proximity sensor, once the app (0.23.0 and later) has said what it reads |
 | **Screen** | switch (MQTT), or on / off / screensaver (the integration) | `screen_state` | always |
 
@@ -692,11 +692,22 @@ them, and no camera is opened for them.
   each time motion starts (`hadash/<panel>/motion/event`, not retained), for
   an automation that should run once per arrival rather than watch a state.
   Nothing fires when Home Assistant or Homeframe restarts with motion already
-  on. It is published over MQTT only: the integration polls, and a poll
-  cannot carry an event; without a broker, trigger on **Motion** turning on.
+  on. Over MQTT it arrives at once. Without a broker the integration has the
+  same entity (#247): it polls, and a poll cannot carry an event, so the
+  server says when motion last began (`sensors.motion_started`, an ISO time,
+  absent until motion has begun once since the server started) and the event
+  fires when that time has changed, at the next poll: within 30 seconds, and
+  once however often motion began in between.
 - **Proximity** (#112). On when something is close to the tablet's proximity
   sensor (a hand, somebody leaning in), off when it has gone. The app tells
-  the server each change at once (`POST /api/agent/proximity` `{near}`) and
+  the server each change (`POST /api/agent/proximity` `{near}`) once the
+  reading has held for half a second (0.23.3 and later, `NearDebounce`; the
+  first reading is said at once, and 0.23.0 said every change), so a sensor
+  that flickers at its threshold is one change. The server puts up with
+  chatter all the same (#247): a value it already has is not published
+  again, and past six changes in a row from one tablet the rest are kept but
+  not published, one more every two seconds; the tablet's next report
+  publishes what was kept. The app
   repeats the reading in its report (`proximity`); over MQTT it is
   `hadash/<panel>/proximity/state`, through the integration `sensors.proximity`.
   The sensor is read only while the kiosk is in front: when another app comes
@@ -838,8 +849,17 @@ The kiosk runs all three on a half-second tick while it is in front
   jumped to (#112): the directive carries `ramp_ms` (3000) and the tablet app
   (0.23.0 and later, `BrightnessRamp`) moves the glass there a point at a
   time over those three seconds; the first level after a wake or a night, and
-  a repeat of the same level, are at once. A Pi agent and an older app ignore
-  `ramp_ms` and jump, as before. An entity that is unavailable
+  a repeat of the same level, are at once. A Pi or mini PC walks there too
+  (screen agent 0.7.17 and later, #247): a backlight device in steps of a
+  tenth of a second or more, never writing the same raw value twice; a
+  monitor dimmed over its cable (DDC/CI) in three writes at most, a second
+  apart, because a write over the cable is slow. A newer level ends a walk
+  on its way. A write that fails or is not answered ends it as well, with no
+  step after it, and what follows is what follows any failed write (the
+  level the walk was going to, after the usual wait); a backlight whose last
+  write failed, or that is left alone, is not walked at all. An older agent
+  and an older app ignore `ramp_ms` and jump, as before. An entity that is
+  unavailable
   keeps the last level it gave (the screen's day level if it never gave one).
   The same setting works on a Pi wall screen with a backlight the agent can
   set; a Pi's own night dimming is unchanged. Screens driven by Fully Kiosk

@@ -553,6 +553,16 @@ class ScreenAgent:
                 user_service=bool(kiosk.get("user_service", False)),
                 restart=str(kiosk.get("restart", "unit")),
             )
+        # The sound server's line, inside the reply (#248): a screen just
+        # adopted wrote it a tick after this reply's flags and asked for a
+        # restart of its own. Here one restart covers both (`_restart_for_flags`).
+        # After the topology above (the restart has to know the kiosk's unit)
+        # and before the flags, so the line is on disk before the browser is
+        # stopped: the unit reads the file when it starts again.
+        try:
+            self._follow_sound_server()
+        except Exception as exc:  # noqa: BLE001 - never lose a sync over it
+            log.warning("sound_server_follow_failed", error=str(exc))
         served = tuning.get("browser_flags")
         if isinstance(served, list):
             self._served_flags = served
@@ -1066,7 +1076,17 @@ class ScreenAgent:
                 mode = directive.get("mode")
                 self._set_override(mode if mode in PAGE_MODES else "black")
         elif kind == "brightness":
-            self.backlight.set_brightness(int(directive.get("percent", 100)))
+            percent = int(directive.get("percent", 100))
+            # A level that follows the room comes with `ramp_ms`: walked to,
+            # not jumped to (backlight.py `set_brightness`).
+            try:
+                ramp_ms = max(0, int(directive.get("ramp_ms") or 0))
+            except (TypeError, ValueError):
+                ramp_ms = 0
+            if ramp_ms:
+                self.backlight.set_brightness(percent, ramp_ms=ramp_ms)
+            else:
+                self.backlight.set_brightness(percent)
         elif kind == "navigate":
             url = self._absolute(directive.get("url", ""))
             # Logged with the outcome: the second kitchen dashboard was born
