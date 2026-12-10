@@ -130,6 +130,7 @@ def test_the_stream_url_is_a_secret_the_admin_sees_masked(
     assert before == {"enabled": False, "mode": "off", "motion_sensor": False,
                       "only_when_plugged": True, "resolution": "1280x720",
                       "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
+                      "sharpness": None, "mains_hz": None,
                       "url": None, "has_url": False, "presence": unknown}
 
     r = admin_client.put(
@@ -139,6 +140,7 @@ def test_the_stream_url_is_a_secret_the_admin_sees_masked(
     assert r.json() == {"enabled": True, "mode": "always", "motion_sensor": False,
                         "only_when_plugged": True, "resolution": "1280x720",
                         "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
+                      "sharpness": None, "mains_hz": None,
                         "url": "rtsp://***@192.0.2.10:8554/hall_tablet", "has_url": True,
                         "presence": unknown}
 

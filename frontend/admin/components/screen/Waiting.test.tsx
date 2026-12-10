@@ -35,8 +35,10 @@ describe('Waiting to be set up', () => {
     );
     const said = view.container.querySelector('[data-not-shown]')?.textContent ?? '';
     expect(said).toContain('Code not on its screen.');
-    expect(said).toContain('A desktop (or its login screen) has this Pi’s display');
-    expect(said).toContain('Paste the install line on the Pi again');
+    expect(said).toContain('A desktop (or its login screen) has this screen’s display');
+    // Right for a mini PC too (#217): the row is not only a Pi's.
+    expect(said).toContain('Paste the install line on the Pi or mini PC again');
+    expect(view.container.textContent).toContain('Raspberry Pi and mini PC screens that finished installing');
     expect(screen.queryByText('Its screen is starting. The code appears in a moment.')).toBeNull();
     // It can still be adopted: the reason is advice, not a lock.
     expect(screen.getByRole('button', { name: 'Adopt' })).toBeTruthy();

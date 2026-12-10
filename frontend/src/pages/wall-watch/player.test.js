@@ -6,6 +6,8 @@ import {
   DOOR_WATCH_EVENT,
   DUCK_MS,
   FAILED_CLOSE_MS,
+  NOTICE_MS,
+  PREPARING_AFTER_MS,
   SPEAKER_SEND_MS,
   WALL_SOUND_EVENT,
   START_TIMEOUT_MS,
@@ -341,49 +343,212 @@ describe('the door answered on this screen', () => {
   });
 });
 
+/** The promises a send goes through, settled. */
+const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
+
 describe('subtitles', () => {
   const SUBS = [
-    { id: '11', src: '/api/media/here/tick/subtitles/11.vtt', label: 'English', lang: 'en', on: false },
-    { id: '15', src: '/api/media/here/tick/subtitles/15.vtt', label: 'Deutsch', lang: '', on: false },
+    { id: '11', kind: 'text', src: '/api/media/here/tick/subtitles/11.vtt', label: 'English', lang: 'en', on: false },
+    { id: '15', kind: 'text', src: '/api/media/here/tick/subtitles/15.vtt', label: '', lang: '', forced: true, on: false },
+    { id: '13', kind: 'picture', src: null, label: 'Deutsch', lang: 'de', on: false },
   ];
+  const BURNED = { src: '/api/media/here/tick/hls/start.m3u8', hls: true, fallback: null, restart: true };
+  const DIRECT = { src: PLEX.src, hls: false, fallback: PLEX.fallback, restart: true };
   const cc = (player) => player.node.querySelector('.hd-watch__btn--cc');
+  const sheet = (player) => player.node.querySelector('.hd-watch__sheet');
+  const choices = (player) => [...player.node.querySelectorAll('.hd-watch__choice')];
+  const read = (player) => choices(player).map((choice) => [choice.textContent, choice.getAttribute('aria-checked')]);
   const modes = (player) => [...player.node.querySelectorAll('track')].map((track) => track.dataset.mode);
+  const message = (player) => player.node.querySelector('.hd-watch__message').textContent;
+  const key = (name) => document.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
 
-  it('has no button for a film without subtitle files', () => {
+  beforeEach(() => {
+    api.mediaHereSubtitles = vi.fn(() => Promise.resolve({ ...DIRECT, restart: false }));
+  });
+
+  it('has no button for a film without subtitles', () => {
     const player = openPlayer(PLEX, { api });
     playing(player);
     expect(cc(player).hidden).toBe(true);
     expect(player.node.querySelectorAll('track')).toHaveLength(0);
+    key('c');
+    expect(sheet(player).hidden).toBe(true);
   });
 
-  it('offers the film’s subtitle files with one on/off button, off until asked', () => {
+  it('lists the film’s tracks and Off in a picker, off until one is chosen', async () => {
     const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
     playing(player);
     const tracks = [...player.node.querySelectorAll('track')];
     expect(tracks.map((track) => [track.getAttribute('src'), track.getAttribute('kind'), track.getAttribute('label'), track.getAttribute('srclang')]))
-      .toEqual([[SUBS[0].src, 'subtitles', 'English', 'en'], [SUBS[1].src, 'subtitles', 'Deutsch', null]]);
+      .toEqual([[SUBS[0].src, 'subtitles', 'English', 'en'], [SUBS[1].src, 'subtitles', 'Track 2', null]]);
     expect(cc(player).hidden).toBe(false);
     expect(cc(player).getAttribute('aria-label')).toBe('Subtitles');
-    expect(cc(player).getAttribute('aria-pressed')).toBe('false');
+    expect(cc(player).dataset.on).toBe('false');
     expect(modes(player)).toEqual(['disabled', 'disabled']);
+    expect(sheet(player).hidden).toBe(true);
 
     cc(player).click();
-    expect(cc(player).getAttribute('aria-pressed')).toBe('true');
+    expect(sheet(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-expanded')).toBe('true');
+    // A track without a name is numbered; a forced one says so.
+    expect(read(player)).toEqual([['Off', 'true'], ['English', 'false'], ['Track 2 (forced)', 'false'], ['Deutsch', 'false']]);
+    expect(document.activeElement).toBe(choices(player)[0]);
+
+    choices(player)[1].click();
+    expect(sheet(player).hidden).toBe(true);
     expect(modes(player)).toEqual(['showing', 'disabled']);
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }));
+    expect(cc(player).dataset.on).toBe('true');
+    // The choice is saved for the title, and the picture is left alone.
+    expect(api.mediaHereSubtitles).toHaveBeenCalledWith('tick', '11');
+    await settle();
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+
+    cc(player).click();
+    expect(read(player)[1]).toEqual(['English', 'true']);
+    choices(player)[0].click();
     expect(modes(player)).toEqual(['disabled', 'disabled']);
+    expect(api.mediaHereSubtitles).toHaveBeenLastCalledWith('tick', null);
+  });
+
+  it('is worked by keys: C opens it, the arrows move, Enter chooses, Escape puts it away', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    media(videoOf(player), { currentTime: 100, duration: 5400 });
+    key('c');
+    expect(sheet(player).hidden).toBe(false);
+    // The arrows are the picker's while it is open: no seek, no volume.
+    key('ArrowDown');
+    expect(document.activeElement).toBe(choices(player)[1]);
+    key('ArrowUp');
+    key('ArrowUp');
+    expect(document.activeElement).toBe(choices(player)[3]);
+    key('ArrowRight');
+    expect(videoOf(player).currentTime).toBe(100);
+    // Escape closes the picker, not the film.
+    key('Escape');
+    expect(sheet(player).hidden).toBe(true);
+    expect(player.node.isConnected).toBe(true);
+    expect(document.activeElement).toBe(cc(player));
+
+    key('c');
+    key('ArrowDown');
+    document.activeElement.click(); // what Enter does on a button
+    expect(modes(player)).toEqual(['showing', 'disabled']);
+    expect(sheet(player).hidden).toBe(true);
+  });
+
+  it('keeps the controls up while the picker is open, and a touch beside it closes it', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    cc(player).click();
+    vi.advanceTimersByTime(20_000);
+    expect(player.node.classList.contains('is-quiet')).toBe(false);
+    player.node.querySelector('.hd-watch__stage').click();
+    expect(sheet(player).hidden).toBe(true);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    // Shrunk to its corner there is no picker.
+    cc(player).click();
+    player.setMode('mini');
+    expect(sheet(player).hidden).toBe(true);
   });
 
   it('starts with the one Plex has selected', () => {
     const player = openPlayer({ ...PLEX, subtitles: [SUBS[0], { ...SUBS[1], on: true }] }, { api });
     playing(player);
-    expect(cc(player).getAttribute('aria-pressed')).toBe('true');
+    expect(cc(player).dataset.on).toBe('true');
     expect(modes(player)).toEqual(['disabled', 'showing']);
+    expect(api.mediaHereSubtitles).not.toHaveBeenCalled();
+  });
+
+  it('says "Preparing subtitles" only when a track takes a while, and when it cannot be shown', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    cc(player).click();
+    choices(player)[1].click();
+    expect(message(player)).toBe('');
+    vi.advanceTimersByTime(PREPARING_AFTER_MS + 50);
+    expect(message(player)).toBe('Preparing subtitles…');
+    const track = player.node.querySelector('track');
+    track.dispatchEvent(new Event('load'));
+    expect(message(player)).toBe('');
+
+    // The server could not read the other one out of the film.
+    cc(player).click();
+    choices(player)[2].click();
+    player.node.querySelectorAll('track')[1].dispatchEvent(new Event('error'));
+    expect(message(player)).toBe('These subtitles could not be shown.');
+    expect(modes(player)).toEqual(['disabled', 'disabled']);
+    expect(cc(player).dataset.on).toBe('false');
+    vi.advanceTimersByTime(NOTICE_MS + 50);
+    expect(message(player)).toBe('');
+  });
+
+  it('plays the converted stream from where it was for a picture track, and the file again after', async () => {
+    api.mediaHereSubtitles = vi.fn((_ticket, id) => Promise.resolve(id === '13' ? BURNED : DIRECT));
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    const video = videoOf(player);
+    media(video, { currentTime: 754, duration: 5400 });
+    cc(player).click();
+    choices(player)[3].click();
+    await settle();
+    expect(api.mediaHereSubtitles).toHaveBeenCalledWith('tick', '13');
+    expect(video.getAttribute('src')).toBe(BURNED.src);
+    say(video, 'loadedmetadata');
+    expect(video.currentTime).toBe(754);
+    // It says so until the new picture is there.
+    vi.advanceTimersByTime(PREPARING_AFTER_MS + 50);
+    expect(message(player)).toBe('Preparing subtitles…');
+    say(video, 'playing');
+    expect(message(player)).toBe('');
+    cc(player).click();
+    expect(read(player)[3]).toEqual(['Deutsch', 'true']);
+
+    // A text track instead: the film as it was, with that track over it.
+    media(video, { currentTime: 800 });
+    choices(player)[1].click();
+    await settle();
+    expect(video.getAttribute('src')).toBe(PLEX.src);
+    say(video, 'loadedmetadata');
+    expect(video.currentTime).toBe(800);
+    expect(modes(player)).toEqual(['showing', 'disabled']);
+  });
+
+  it('keeps what was showing when a picture track cannot be had', async () => {
+    api.mediaHereSubtitles = vi.fn((_ticket, id) => (id === '13' ? Promise.reject(new Error('502')) : Promise.resolve({ ...DIRECT, restart: false })));
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    cc(player).click();
+    choices(player)[1].click();
+    await settle();
+    cc(player).click();
+    choices(player)[3].click();
+    await settle();
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    expect(modes(player)).toEqual(['showing', 'disabled']);
+    expect(message(player)).toBe('These subtitles could not be shown.');
+  });
+
+  it('starts in the converted stream when Plex has a picture track selected', async () => {
+    api.mediaHereSubtitles = vi.fn(() => Promise.resolve(BURNED));
+    const player = openPlayer({ ...PLEX, subtitles: [SUBS[0], { ...SUBS[2], on: true }] }, { api });
+    await settle();
+    expect(api.mediaHereSubtitles).toHaveBeenCalledWith('tick', '13');
+    expect(videoOf(player).getAttribute('src')).toBe(BURNED.src);
+    playing(player);
+    expect(cc(player).dataset.on).toBe('true');
+  });
+
+  it('does not offer picture tracks where the browser plays no converted stream', () => {
+    hlsNative = false;
+    const player = openPlayer({ ...PLEX, subtitles: [SUBS[0], { ...SUBS[2], on: true }] }, { api });
+    playing(player);
+    cc(player).click();
+    expect(read(player)).toEqual([['Off', 'true'], ['English', 'false']]);
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    expect(api.mediaHereSubtitles).not.toHaveBeenCalled();
   });
 });
-
-/** The promises a send goes through, settled. */
-const settle = async () => { for (let i = 0; i < 5; i += 1) await Promise.resolve(); };
 
 describe('the screen’s own speaker', () => {
   const slider = (player) => player.node.querySelector('.hd-watch__volume');

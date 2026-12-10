@@ -273,7 +273,8 @@ class HouseCamera:
             return
         with self._lock:
             settings = {key: served.get(key) for key in
-                        ("mode", "url", "resolution", "fps", "bitrate_kbps", "upside_down")}
+                        ("mode", "url", "resolution", "fps", "bitrate_kbps", "upside_down",
+                         "sharpness", "mains_hz")}
             self._rev = served.get("rev")
             if "house_empty" in served:
                 self.presence(served.get("house_empty"), ensure=False)
@@ -391,7 +392,11 @@ class HouseCamera:
             "fps": self._settings.get("fps"),
             "bitrate_kbps": self._settings.get("bitrate_kbps"),
             "upside_down": self._settings.get("upside_down") is True,
-            "power_line_hz": mains_hz(self._zone),
+            "sharpness": self._settings.get("sharpness"),
+            # The admin's 50 or 60 (or the server's word for Japan's east and
+            # west), else the house's region by its time zone.
+            "power_line_hz": self._settings.get("mains_hz")
+            if self._settings.get("mains_hz") in (50, 60) else mains_hz(self._zone),
         }, sort_keys=True)
         try:
             restart = False
@@ -437,7 +442,8 @@ class HouseCamera:
             return
         state = said.get("state")
         if state == "live":
-            self._set("live", None, encoder=said.get("encoder"), size=said.get("size"))
+            self._set("live", None, encoder=said.get("encoder"), size=said.get("size"),
+                      controls=said.get("controls"))
         elif state == "failed":
             why = str(said.get("why") or "failed")[:32]
             self._set("in_use" if why == "camera_busy" else "failed", why)

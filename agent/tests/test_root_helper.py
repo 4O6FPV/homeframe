@@ -951,6 +951,25 @@ def test_a_screen_with_no_network_joins_the_wifi_picked_on_it(house: House) -> N
     assert not (house.run / "wifi-request").exists()
 
 
+def test_a_network_typed_by_name_is_joined_as_a_hidden_one(house: House) -> None:
+    """ "My network is not listed" on the screen (#233): NetworkManager asks
+    for the network by name. Only the word true counts."""
+    env = _wifi_house(house)
+    keyfile = house.root / "etc" / "NetworkManager" / "system-connections" / "homeframe-wifi.nmconnection"
+    _wifi_request(house, ssid="Quiet Net", psk="password1", hidden=True)
+    done = house.helper("wifi", **env)
+    assert done.returncode == 0, done.stdout + done.stderr
+    text = keyfile.read_text()
+    assert "ssid=" + "".join(f"{b};" for b in b"Quiet Net") + "\nhidden=true\n\n[wifi-security]" in text
+    assert keyfile.stat().st_mode & 0o777 == 0o600
+    assert _wifi_result(house) | {"at": ""} == {"ssid": "Quiet Net", "ok": True, "reason": None, "at": ""}
+    assert "typed by name" in done.stdout + done.stderr
+    for not_true in ("true", 1, False):
+        _wifi_request(house, ssid="Home", psk="password1", hidden=not_true)
+        house.helper("wifi", **env)
+        assert "hidden" not in keyfile.read_text(), not_true
+
+
 def test_a_screen_with_its_wifi_switched_off_has_it_turned_on(house: House) -> None:
     """A card written without Imager's settings starts with Wi-Fi off (no
     country set): the screen's own Wi-Fi setup asks root to turn it on."""

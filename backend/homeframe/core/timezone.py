@@ -64,6 +64,32 @@ def ha_country() -> str:
     return _country
 
 
+#: Home Assistant's longitude, degrees east, read with its zone; None until it
+#: has been read or when it is not set.
+_longitude: float | None = None
+
+
+def ha_longitude() -> float | None:
+    return _longitude
+
+
+#: Japan's mains is 50 Hz in the east and 60 Hz in the west, split along a
+#: line from Itoigawa to Shizuoka; this is that line's longitude, near enough
+#: for a camera's anti-flicker setting (a house on the line can set it by hand).
+JAPAN_SPLIT_LONGITUDE = 138.2
+
+
+def japan_mains_hz() -> int | None:
+    """50 or 60 for a house in Japan, by Home Assistant's longitude; None
+    anywhere else, or when the longitude is not known (the agent then uses the
+    region's single answer by the time zone)."""
+    if house_zone_name() != "Asia/Tokyo":
+        return None
+    if _longitude is None or not 122.0 <= _longitude <= 154.0:
+        return None
+    return 50 if _longitude >= JAPAN_SPLIT_LONGITUDE else 60
+
+
 def follower(ha: Any):
     """An on-connect hook: read HA's configuration and adopt its time zone."""
 
@@ -73,9 +99,12 @@ def follower(ha: Any):
         except Exception as exc:  # noqa: BLE001 - HA config is advisory here
             log.info("timezone_not_read", error=str(exc))
             return
-        global _country
+        global _country, _longitude
         adopt((config or {}).get("time_zone"))
         _country = str((config or {}).get("country") or "").strip().upper()
+        raw = (config or {}).get("longitude")
+        _longitude = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) \
+            else None
 
     return follow
 

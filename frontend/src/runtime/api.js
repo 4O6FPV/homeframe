@@ -647,6 +647,10 @@ export function createApi() {
     mediaPlayHere: (mediaType, title, year = null) =>
       postJson('/api/media/here/play', { media_type: mediaType, title, year }, 20_000),
 
+    /** The viewer's subtitle choice for a playback: a track's id, or null for Off. */
+    mediaHereSubtitles: (ticket, id) =>
+      postJson(`/api/media/here/${encodeURIComponent(ticket)}/subtitles`, { id }, 20_000),
+
     async mediaHereState(state) {
       try {
         return await postJson('/api/media/here/state', state);

@@ -21,5 +21,10 @@
   "wallWatch.failedTimeout": "It did not start. Check that Plex is running, then try again.",
   "wallWatch.failedYoutube": "YouTube could not play this video here. Its owner may not allow it to be embedded.",
   "wallWatch.failedYoutubeTimeout": "YouTube did not answer. Check this screen's internet connection.",
-  "wallWatch.subtitles": "Subtitles"
+  "wallWatch.subtitles": "Subtitles",
+  "wallWatch.subtitlesOff": "Off",
+  "wallWatch.subtitleTrack": "Track {n}",
+  "wallWatch.subtitlesForced": "{name} (forced)",
+  "wallWatch.subtitlesPreparing": "Preparing subtitles…",
+  "wallWatch.subtitlesFailed": "These subtitles could not be shown."
 }

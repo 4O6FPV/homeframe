@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from hadash_agent import __version__, hwinfo, onscreen
+from hadash_agent.picture import mjpeg_sizes, parse_ctrls
 from hadash_agent.restarts import unit_last_exit, unit_nrestarts
 
 Run = Callable[..., str]
@@ -684,6 +685,43 @@ def _ddc(facts: dict) -> list[str]:
     return lines
 
 
+def camera_lines(root: Path, run: Run) -> list[str]:
+    """The cameras' picture controls (v4l2-ctl, #242): the controls each
+    camera has, with their ranges and values now, the sizes it gives as
+    Motion-JPEG, and what the agent's stream last applied. Reads only; the
+    section is left out when there is no camera."""
+    sys_dir = root / "sys/class/video4linux"
+    try:
+        nodes = sorted(p for p in sys_dir.iterdir() if p.name.startswith("video")
+                       and (p / "index").read_text().strip() == "0")
+    except OSError:
+        return []
+    lines: list[str] = []
+    for node in nodes[:4]:
+        device = f"/dev/{node.name}"
+        name = _read(root, f"sys/class/video4linux/{node.name}/name").strip()
+        ctrls = parse_ctrls(run(["v4l2-ctl", "-d", device, "--list-ctrls"]))
+        sizes = mjpeg_sizes(run(["v4l2-ctl", "-d", device, "--list-formats-ext"]))
+        if not ctrls and not sizes:
+            continue
+        lines.append(f"{device} ({name or 'camera'}):")
+        lines.append(f"  Motion-JPEG sizes: {', '.join(sizes) or 'none'}")
+        for key in ("sharpness", "power_line_frequency"):
+            c = ctrls.get(key)
+            lines.append(f"  {key}: " + (
+                f"min={c['min']} max={c['max']} default={c.get('default', '?')} "
+                f"value={c.get('value', '?')}" if c else "not offered"))
+    if lines:
+        journal = run(["journalctl", "-u", "hadash-camera.service", "-b", "-n", "40",
+                       "--no-pager", "--no-hostname", "-o", "short-monotonic"])
+        said = [line for line in journal.splitlines()
+                if re.search(r"house_camera_(sharpness|power_line|open)", line)][-4:]
+        lines.append("the camera stream's last picture lines:" if said
+                     else "the camera stream has logged no picture line in this boot")
+        lines.extend(f"  {line}" for line in said)
+    return lines
+
+
 def _sentence(text: str) -> str:
     return text[:1].upper() + text[1:]
 
@@ -853,6 +891,9 @@ def report(
     section("Backlight (the display's own brightness and power)", _backlight(backlight, errors))
     ddc = ddc_facts(root, run, backlight)
     section("DDC (a monitor's brightness over its cable)", _ddc(ddc))
+    cameras = camera_lines(root, run)
+    if cameras:
+        section("Cameras (picture controls)", cameras)
     section("seatd journal (last 15 lines)", _journal(run, "seatd.service", 15))
     kiosk_journal = _journal(run, "hadash-kiosk.service")
     section(f"Kiosk journal (last {JOURNAL_LINES} lines)", kiosk_journal)

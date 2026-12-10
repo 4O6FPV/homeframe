@@ -40,6 +40,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from homeframe.core.errors import Invalid, NotFound
 from homeframe.core.logging import get_logger
+from homeframe.core.timezone import japan_mains_hz
 from homeframe.models.panel import CameraStream, Panel
 from homeframe.storage.json_store import RecordNotFound
 
@@ -199,6 +200,7 @@ def rev(ctx: AppContext, panel: Panel) -> str:
     settings = _settings(panel)
     text = "|".join([settings.mode, settings.resolution, str(settings.fps),
                      str(settings.bitrate_kbps), "turned" if settings.upside_down else "",
+                     str(settings.sharpness), str(settings.mains_hz or japan_mains_hz() or ""),
                      stored_url(ctx, panel.id) or ""])
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
@@ -231,12 +233,17 @@ def agent_config(ctx: AppContext, panel: Panel) -> dict[str, Any]:
         "resolution": settings.resolution,
         "fps": settings.fps,
         "bitrate_kbps": settings.bitrate_kbps,
-        **({"upside_down": settings.upside_down} if is_wall(panel) else {}),
+        **({"upside_down": settings.upside_down, "sharpness": settings.sharpness,
+            "mains_hz": settings.mains_hz or japan_mains_hz()}
+           if is_wall(panel) else {}),
     }
 
 
 SETTINGS = ("mode", "motion_sensor", "only_when_plugged", "resolution", "fps", "bitrate_kbps",
             "upside_down")
+#: A wall's picture settings, where null is an answer ("the camera's own",
+#: "automatic") and clears what was set.
+CLEARABLE = ("sharpness", "mains_hz")
 
 
 def update(
@@ -273,6 +280,10 @@ def update(
                      if not (wall and key in ("motion_sensor", "only_when_plugged"))]
     merged.update({key: sent[key] for key in settings_sent
                    if key in sent and sent[key] is not None})
+    if wall:
+        merged.update({key: sent[key] for key in CLEARABLE if key in sent})
+    elif any(sent.get(key) is not None for key in CLEARABLE):
+        raise Invalid("Only a screen with the Homeframe agent has picture settings")
     # `enabled` from a client that predates `mode`: off is off, and on keeps
     # the mode that is set, or is `always` from off.
     if sent.get("mode") is None and sent.get("enabled") is not None:
@@ -284,6 +295,12 @@ def update(
         settings = CameraStream.model_validate(merged)
     except ValueError as exc:
         raise Invalid(str(exc).splitlines()[0]) from exc
+    if not wall:
+        # A tablet's app sends at most full HD; the bigger sizes are a wall
+        # camera's (its agent holds the frame rate down for them).
+        width, height = (int(side) for side in settings.resolution.split("x"))
+        if width > 1920 or height > 1920:
+            raise Invalid("A tablet's stream is at most 1920x1920")
     has_url = new_url is not None if url_sent else stored_url(ctx, panel_id) is not None
     if settings.mode != "off" and not has_url:
         raise Invalid("Give the stream's RTSP URL before turning the camera on")
@@ -347,6 +364,9 @@ class HouseCameraReport(BaseModel):
     # How the picture is made: the camera's own H.264, or an encoder's name.
     encoder: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,24}$")
     size: str | None = Field(default=None, pattern=r"^[0-9]{3,4}x[0-9]{3,4}$")
+    # What the stream applied to the camera, e.g. `sharpness=4` or
+    # `sharpness=rejected` (agent camstream.py).
+    controls: str | None = Field(default=None, pattern=r"^[a-z_]{1,24}=[a-z0-9]{1,12}$")
 
 
 def heard(ctx: AppContext, panel: Panel, report: Any) -> None:

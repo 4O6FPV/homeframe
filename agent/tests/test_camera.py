@@ -152,7 +152,7 @@ def test_on_writes_the_settings_where_only_this_user_reads_them(tmp_path) -> Non
     written = json.loads(rig.file.read_text())
     assert written == {"url": URL, "device": "/dev/video0", "resolution": "1280x720",
                        "fps": 5, "bitrate_kbps": 1200, "upside_down": False,
-                       "power_line_hz": None}
+                       "power_line_hz": None, "sharpness": None}
     # Nothing else in the run directory holds it, and no temporary copy is left.
     assert sorted(p.name for p in rig.run_dir.iterdir()) == ["camera-on", "camera.json"]
     assert SECRET not in rig.flag.read_text()
@@ -609,6 +609,19 @@ def test_the_houses_mains_frequency_goes_to_the_stream(tmp_path) -> None:
     rig.house.set_zone("Europe/Berlin")
     rig.house.ensure()
     assert json.loads(rig.file.read_text())["power_line_hz"] == 50
+
+
+def test_picture_settings_reach_the_stream_and_a_manual_frequency_wins(tmp_path) -> None:
+    """#242: sharpness rides the settings file; the admin's (or Japan's) 50 or
+    60 Hz beats the region's by time zone."""
+    rig = Rig(tmp_path)
+    rig.house.set_zone("Asia/Tokyo")
+    rig.house.apply_settings({**ALWAYS, "sharpness": 4})
+    written = json.loads(rig.file.read_text())
+    assert written["sharpness"] == 4 and written["power_line_hz"] == 50
+    rig.house.apply_settings({**ALWAYS, "sharpness": 4, "mains_hz": 60})
+    rig.house.ensure()
+    assert json.loads(rig.file.read_text())["power_line_hz"] == 60
 
 
 def test_a_stream_that_is_not_ours_yet_is_not_signaled(tmp_path) -> None:

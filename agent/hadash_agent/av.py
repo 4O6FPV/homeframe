@@ -63,6 +63,7 @@ from typing import Any
 
 from hadash_agent.camera import CAMERA_TEST, HOUSE_CAMERA, CameraUse
 from hadash_agent.logging import get_logger
+from hadash_agent.picture import probe as probe_picture
 
 log = get_logger(__name__)
 
@@ -803,6 +804,7 @@ class AvManager:
         root_state: Path | None = None,
         sleep: Callable[[float], Any] | None = None,
         voice_level: Callable[[], int | None] | None = None,
+        probe: Callable[[str], dict] | None = None,
     ) -> None:
         # The voice satellite's own playback level while it runs, so the
         # speaker test is as loud as its replies (`speaker_test`).
@@ -814,6 +816,9 @@ class AvManager:
         self._popen = popen or subprocess.Popen
         self._env = env or pulse_env
         self._cameras = cameras or list_cameras
+        self._probe = probe or probe_picture
+        self._picture_key: tuple | None = None
+        self._picture_seen: dict = {}
         self._cards = cards or alsa_cards
         self._sign = sign or signature
         self._threaded = THREADED if threaded is None else threaded
@@ -1062,7 +1067,9 @@ class AvManager:
         camera, camera_auto = pick(cameras, settings.get("camera"))
         return {
             "audio": audio,
-            "cameras": [{k: v for k, v in c.items() if k != "node"} for c in cameras],
+            "cameras": [
+                {**{k: v for k, v in c.items() if k != "node"},
+                 **self._picture(c, camera)} for c in cameras],
             "picked": {
                 "microphone": microphone and microphone["id"],
                 "microphone_auto": mic_auto,
@@ -1077,6 +1084,18 @@ class AvManager:
                 "microphone": volumes.get(microphone["id"]) if microphone else None,
             },
         }
+
+    def _picture(self, one: dict, picked: dict | None) -> dict:
+        """What the picked camera offers for its picture (`picture`: Motion-JPEG
+        sizes and a sharpness range, picture.py), read again only when the
+        camera is another or was plugged anew. Nothing for the others."""
+        if picked is None or one.get("id") != picked.get("id"):
+            return {}
+        key = (picked.get("node"), picked.get("name"), self._sign())
+        if self._picture_key != key:
+            self._picture_key = key
+            self._picture_seen = self._probe(str(Path("/dev") / str(picked["node"])))
+        return {"picture": self._picture_seen} if self._picture_seen else {}
 
     def _microphone_wanted(self, inputs: list[dict]) -> str | None:
         """The admin's microphone. One chosen before its voice source

@@ -445,6 +445,31 @@ def test_the_ddc_section_for_a_monitor_on_hdmi(tmp_path: Path) -> None:
     assert "not in the i2c group" in text
 
 
+def test_the_camera_section_lists_controls_and_sizes(tmp_path: Path) -> None:
+    """#242: what a camera offers for its picture, and what the stream said."""
+    pi(tmp_path, desktop=False)
+    put(tmp_path, "sys/class/video4linux/video0/index", "0\n")
+    put(tmp_path, "sys/class/video4linux/video0/name", "5MP USB Camera\n")
+
+    class WithCamera(Runner):
+        def __call__(self, argv, env=None) -> str:
+            if argv[0] == "v4l2-ctl":
+                if "--list-ctrls" in argv:
+                    return ("sharpness 0x0098091b (int) : min=0 max=6 step=1 default=3 value=3\n")
+                return ("\t[0]: 'MJPG' (Motion-JPEG)\n\t\tSize: Discrete 2592x1944\n"
+                        "\t\t\tInterval: Discrete 0.067s (15.000 fps)\n")
+            if argv[0] == "journalctl" and "hadash-camera.service" in argv:
+                return "[ 50.0] python[9]: INFO hadash_agent.camstream house_camera_sharpness result=set\n"
+            return super().__call__(argv, env)
+
+    text = report(tmp_path, WithCamera(desktop=False))
+    assert "== Cameras (picture controls) ==" in text
+    assert "Motion-JPEG sizes: 2592x1944" in text
+    assert "sharpness: min=0 max=6 default=3 value=3" in text
+    assert "power_line_frequency: not offered" in text
+    assert "house_camera_sharpness result=set" in text
+
+
 def test_the_ddc_section_for_a_display_with_a_backlight(tmp_path: Path) -> None:
     pi(tmp_path, desktop=False)
     put(tmp_path, "sys/class/backlight/10-0045/brightness", "255\n")

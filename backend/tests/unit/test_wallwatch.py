@@ -4,11 +4,17 @@ the house is told is playing."""
 
 from __future__ import annotations
 
+import asyncio
+import shutil
+import subprocess
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from homeframe.media import subtitle_extract
 from homeframe.media.wallwatch import (
+    EXTRACTS_KEPT,
     STALE_S,
     TICKET_HOURS,
     WallWatchService,
@@ -103,11 +109,14 @@ class FakePlex:
     def __init__(self, media: dict, **node) -> None:
         self.node = {"ratingKey": "42", "title": "A Film", "duration": 5_400_000,
                      "thumb": "/library/metadata/42/thumb/1", "Media": [media], **node}
+        self.asked = []
 
     async def find_playable(self, media_type, title, year=None):
         return {"rating_key": "42", "title": title}
 
     def client(self):
+        plex = self
+
         class _Client:
             async def __aenter__(self):
                 return self
@@ -115,7 +124,19 @@ class FakePlex:
             async def __aexit__(self, *exc):
                 return False
 
+            async def put(self, path, params=None):
+                plex.asked.append(("PUT", path, dict(params or {})))
+                return SimpleNamespace(status_code=plex.put_status)
+
+            async def get(self, path, params=None):
+                plex.asked.append(("GET", path, dict(params or {})))
+                return SimpleNamespace(status_code=200)
+
         return _Client()
+
+    #: What was asked of Plex besides the title, and how a saved choice is answered.
+    asked: list
+    put_status = 200
 
     async def get(self, client, path, **params):
         assert path == "/library/metadata/42"
@@ -130,7 +151,7 @@ def panel(panel_id: str = "kitchen", *, enabled: bool = True, youtube: bool = Tr
     )
 
 
-def service(*panels, plex=None, clock=None):
+def service(*panels, plex=None, clock=None, extract=None):
     by_id = {p.id: p for p in panels}
     directives = Directives()
     made = WallWatchService(
@@ -139,6 +160,7 @@ def service(*panels, plex=None, clock=None):
         plex=lambda: plex,
         tier_of=lambda p: p.tier,
         **({"clock": clock} if clock else {}),
+        **({"extract": extract} if extract else {}),
     )
     return made, directives
 
@@ -204,33 +226,47 @@ async def test_play_here_gives_addresses_under_a_ticket_and_no_token() -> None:
 
 
 SUBTITLE_STREAMS = [
-    {"streamType": 1, "id": 1, "codec": "h264"},
-    # A SubRip file beside the film: passed on, and Plex has it selected.
+    {"streamType": 1, "id": 1, "index": 0, "codec": "h264"},
+    # A SubRip file beside the film, and Plex has it selected.
     {"streamType": 3, "id": 11, "key": "/library/streams/11", "codec": "srt",
-     "displayTitle": "English (SRT External)", "languageTag": "en", "selected": True},
-    # Inside the film's file (no key), and a picture subtitle: not passed on.
-    {"streamType": 3, "id": 12, "codec": "srt", "displayTitle": "French"},
-    {"streamType": 3, "id": 13, "key": "/library/streams/13", "codec": "pgs"},
+     "displayTitle": "English (SRT External)", "language": "English", "languageTag": "en",
+     "selected": True},
+    # Inside the film's file (no key, its place among the file's streams).
+    {"streamType": 3, "id": 12, "index": 3, "codec": "ass", "language": "French",
+     "title": "Signs", "languageTag": "fr", "forced": True},
+    # A picture subtitle: only Plex's converter can show it.
+    {"streamType": 3, "id": 13, "index": 4, "codec": "pgs", "language": "English",
+     "languageTag": "en"},
     # An address that is not a stream's is never fetched.
     {"streamType": 3, "id": 14, "key": "/library/parts/7/1/file", "codec": "srt"},
+    # No language and no note: Plex's own line, without its bracketed format.
     {"streamType": 3, "id": 15, "key": "/library/streams/15", "codec": "vtt",
-     "language": "Deutsch"},
+     "displayTitle": "Unknown (VTT External)"},
+    # Closed captions carried in the picture, and a track with no place in the file.
+    {"streamType": 3, "id": 16, "index": 5, "codec": "eia_608"},
+    {"streamType": 3, "id": 17, "codec": "srt", "language": "German"},
 ]
 
 
-def test_only_subtitle_files_of_their_own_are_passed_on() -> None:
+def _track(ident: str, kind: str, label: str, **more) -> dict:
+    return {"id": ident, "kind": kind, "key": "", "index": None, "codec": "srt", "label": label,
+            "lang": "", "forced": False, "on": False, **more}
+
+
+def test_a_films_subtitle_tracks_are_listed_by_how_they_reach_the_glass() -> None:
     assert subtitle_tracks({"Stream": SUBTITLE_STREAMS}) == [
-        {"id": "11", "key": "/library/streams/11", "codec": "srt",
-         "label": "English (SRT External)", "lang": "en", "on": True},
-        {"id": "15", "key": "/library/streams/15", "codec": "vtt",
-         "label": "Deutsch", "lang": "", "on": False},
+        _track("11", "file", "English", key="/library/streams/11", lang="en", on=True),
+        _track("12", "inside", "French · Signs", index=3, codec="ass", lang="fr", forced=True),
+        # The second "English" is told apart from the first.
+        _track("13", "picture", "English 2", codec="pgs", lang="en"),
+        _track("15", "file", "Unknown", key="/library/streams/15", codec="vtt"),
     ]
     assert subtitle_tracks({}) == []
 
 
 def test_subrip_becomes_webvtt_and_webvtt_is_left_alone() -> None:
     srt = (
-        "\ufeff1\r\n00:00:01,000 --> 00:00:02,500\r\nHello, there\r\n\r\n"
+        "﻿1\r\n00:00:01,000 --> 00:00:02,500\r\nHello, there\r\n\r\n"
         "2\r\n00:01:00,250 --> 00:01:01,000\r\nBye\r\n"
     )
     assert to_webvtt(srt, "srt") == (
@@ -242,22 +278,214 @@ def test_subrip_becomes_webvtt_and_webvtt_is_left_alone() -> None:
     assert to_webvtt(vtt, "srt") == vtt  # a WebVTT file Plex calls SubRip
 
 
-async def test_play_here_offers_the_films_subtitle_files_under_the_ticket() -> None:
-    media = _media("mp4", "h264", "aac")
+def _with_subtitles(container: str = "mp4", video: str = "h264", audio: str = "aac") -> dict:
+    media = _media(container, video, audio)
     media["Part"][0]["Stream"] = SUBTITLE_STREAMS
-    made, _ = service(panel(), plex=FakePlex(media))
+    media["Part"][0]["id"] = 7
+    return media
+
+
+async def test_play_here_offers_the_films_subtitle_tracks_under_the_ticket() -> None:
+    made, _ = service(panel(), plex=FakePlex(_with_subtitles()))
     answer = await made.play_plex("kitchen", media_type="movie", title="A Film", year=None)
     ticket = answer["ticket"]
+    base = f"/api/media/here/{ticket}/subtitles"
     assert answer["subtitles"] == [
-        {"id": "11", "src": f"/api/media/here/{ticket}/subtitles/11.vtt",
-         "label": "English (SRT External)", "lang": "en", "on": True},
-        {"id": "15", "src": f"/api/media/here/{ticket}/subtitles/15.vtt",
-         "label": "Deutsch", "lang": "", "on": False},
+        {"id": "11", "kind": "text", "src": f"{base}/11.vtt", "label": "English", "lang": "en",
+         "forced": False, "on": True},
+        {"id": "12", "kind": "text", "src": f"{base}/12.vtt", "label": "French · Signs",
+         "lang": "fr", "forced": True, "on": False},
+        # A picture track has no file: it is asked for, and Plex draws it in.
+        {"id": "13", "kind": "picture", "src": None, "label": "English 2", "lang": "en",
+         "forced": False, "on": False},
+        {"id": "15", "kind": "text", "src": f"{base}/15.vtt", "label": "Unknown", "lang": "",
+         "forced": False, "on": False},
     ]
     assert "/library/" not in str(answer)
     kept = made.ticket(ticket, "kitchen")
     assert kept.subtitle("11")["key"] == "/library/streams/11"
-    assert kept.subtitle("12") is None
+    assert kept.subtitle("14") is None
+
+
+async def test_a_picture_track_swaps_the_file_for_plexs_conversion_and_back() -> None:
+    plex = FakePlex(_with_subtitles())
+    made, _ = service(panel(), plex=plex)
+    answer = await made.play_plex("kitchen", media_type="movie", title="A Film", year=None)
+    token = answer["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    first_session = ticket.session
+    assert made.hls_params(ticket)["subtitles"] == "none"
+
+    # A text track: saved in Plex for the title, and the picture is left alone.
+    chosen = await made.choose_subtitle(token, "kitchen", "12")
+    assert chosen == {"src": f"/api/media/here/{token}/file", "hls": False,
+                      "fallback": f"/api/media/here/{token}/hls/start.m3u8", "restart": False}
+    assert plex.asked == [("PUT", "/library/parts/7", {"subtitleStreamID": "12", "allParts": 1})]
+    assert ticket.session == first_session
+
+    # A picture track: Plex's conversion, started anew with it burned in.
+    plex.asked.clear()
+    chosen = await made.choose_subtitle(token, "kitchen", "13")
+    assert chosen == {"src": f"/api/media/here/{token}/hls/start.m3u8", "hls": True,
+                      "fallback": None, "restart": True}
+    assert plex.asked == [
+        ("PUT", "/library/parts/7", {"subtitleStreamID": "13", "allParts": 1}),
+        ("GET", "/video/:/transcode/universal/stop", {"session": first_session}),
+    ]
+    params = made.hls_params(ticket)
+    assert params["subtitles"] == "burn" and params["directStream"] == 0
+    assert params["session"] == ticket.session != first_session
+
+    # Off: back to the file as it is, and Plex is told there is no choice.
+    plex.asked.clear()
+    chosen = await made.choose_subtitle(token, "kitchen", None)
+    assert chosen["src"].endswith("/file") and chosen["restart"] is True
+    assert plex.asked[0] == ("PUT", "/library/parts/7", {"subtitleStreamID": "0", "allParts": 1})
+    assert made.hls_params(ticket)["subtitles"] == "none"
+
+
+async def test_a_choice_is_only_of_the_tickets_tracks_and_a_picture_needs_plex_to_save_it() -> None:
+    plex = FakePlex(_with_subtitles())
+    made, _ = service(panel(), panel("hall"), plex=plex)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    for stream in ("14", "999"):
+        with pytest.raises(WatchRefused) as refused:
+            await made.choose_subtitle(token, "kitchen", stream)
+        assert refused.value.code == "no_subtitles"
+    with pytest.raises(WatchRefused) as refused:
+        await made.choose_subtitle(token, "hall", "12")
+    assert refused.value.code == "no_ticket"
+    assert plex.asked == []
+
+    # Plex refuses to save it: a text track shows anyway, a picture track cannot.
+    plex.put_status = 403
+    assert (await made.choose_subtitle(token, "kitchen", "12"))["restart"] is False
+    with pytest.raises(WatchRefused) as refused:
+        await made.choose_subtitle(token, "kitchen", "13")
+    assert refused.value.code == "subtitles_failed"
+    assert made.ticket(token, "kitchen").burn is None
+
+
+async def test_a_track_inside_the_file_is_read_out_once_and_kept() -> None:
+    reads: list[int] = []
+    gate = asyncio.Event()
+
+    async def extract(fetch, index):
+        reads.append(index)
+        await gate.wait()
+        return f"WEBVTT\n\nstream {index}\n"
+
+    made, _ = service(panel(), plex=FakePlex(_with_subtitles()), extract=extract)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    track = ticket.subtitle("12")
+
+    # Asked twice while it is read: one read, both answered.
+    both = asyncio.gather(made.subtitle_inside(ticket, track), made.subtitle_inside(ticket, track))
+    await asyncio.sleep(0)
+    gate.set()
+    assert await both == ["WEBVTT\n\nstream 3\n"] * 2
+    assert reads == [3]
+    # And kept: the next ask (a replay's new ticket included) reads nothing.
+    again = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    kept = await made.subtitle_inside(made.ticket(again, "kitchen"), track)
+    assert kept == "WEBVTT\n\nstream 3\n"
+    assert reads == [3]
+    assert EXTRACTS_KEPT >= 2
+
+
+async def test_a_read_nobody_waits_for_is_dropped() -> None:
+    started = asyncio.Event()
+    dropped: list[bool] = []
+
+    async def extract(fetch, index):
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            dropped.append(True)
+            raise
+
+    made, _ = service(panel(), plex=FakePlex(_with_subtitles()), extract=extract)
+    token = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    ticket = made.ticket(token, "kitchen")
+    waiting = asyncio.ensure_future(made.subtitle_inside(ticket, ticket.subtitle("12")))
+    await started.wait()
+    # The film is stopped: its ticket goes, and the read with it.
+    made.report("kitchen", {"state": "idle"})
+    with pytest.raises(subtitle_extract.ExtractFailed):
+        await waiting
+    assert dropped == [True]
+
+
+# --- ffmpeg itself, on a film made here (skipped where there is no ffmpeg) ------------
+
+SRT = "1\n00:00:00,500 --> 00:00:01,500\nHello from inside the file\n"
+
+
+@pytest.fixture(scope="module")
+def film(tmp_path_factory) -> bytes:
+    """Two seconds of test picture with a SubRip track inside, as MP4 (its
+    index at the end, so reading it means seeking)."""
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("no ffmpeg here")
+    folder = tmp_path_factory.mktemp("film")
+    (folder / "en.srt").write_text(SRT)
+    made = subprocess.run(  # noqa: S603 - a fixed command on files made here
+        ["ffmpeg", "-nostdin", "-v", "error", "-y",  # noqa: S607
+         "-f", "lavfi", "-i", "color=size=64x36:rate=5:duration=2",
+         "-i", str(folder / "en.srt"), "-map", "0:v", "-map", "1:s",
+         "-c:v", "mpeg4", "-c:s", "mov_text", str(folder / "film.mp4")],
+        capture_output=True, timeout=60, check=False,
+    )
+    if made.returncode != 0:
+        pytest.skip("this ffmpeg cannot make the sample")
+    return (folder / "film.mp4").read_bytes()
+
+
+async def test_ffmpeg_reads_a_track_out_of_a_film_behind_plexs_token(film: bytes) -> None:
+    asked: list[str | None] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["X-Plex-Token"] == "sample-token"
+        wanted = request.headers.get("range")
+        asked.append(wanted)
+        if not wanted:
+            return httpx.Response(200, content=film)
+        first, _, last = wanted.removeprefix("bytes=").partition("-")
+        end = int(last) if last else len(film) - 1
+        return httpx.Response(206, content=film[int(first):end + 1], headers={
+            "Content-Range": f"bytes {first}-{end}/{len(film)}", "Accept-Ranges": "bytes"})
+
+    class Plex:
+        def client(self) -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                base_url="http://plex.test:32400", transport=httpx.MockTransport(handler),
+                headers={"X-Plex-Token": "sample-token"})
+
+    fetch = subtitle_extract.plex_fetch(Plex(), "/library/parts/7/1/film.mp4")
+    text = await subtitle_extract.from_film(fetch, 1, timeout=60)
+    assert text.startswith("WEBVTT")
+    assert "00:00.500 --> 00:01.500\nHello from inside the file" in text
+    assert asked  # every byte came through the stand-in for Plex
+    # The picture is not a subtitle track.
+    with pytest.raises(subtitle_extract.ExtractFailed):
+        await subtitle_extract.from_film(fetch, 0, timeout=60)
+
+
+async def test_ffmpeg_turns_an_ass_file_into_webvtt() -> None:
+    if shutil.which("ffmpeg") is None:
+        pytest.skip("no ffmpeg here")
+    ass = (
+        "[Script Info]\nScriptType: v4.00+\n\n[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+        # The format's own word. us-spelling: ignore
+        "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\an8}Up here\n"  # us-spelling: ignore
+    )
+    text = await subtitle_extract.from_text(ass.encode(), "ass")
+    assert "00:01.000 --> 00:03.000\nUp here" in text
+    with pytest.raises(subtitle_extract.ExtractFailed):
+        await subtitle_extract.from_text(b"x", "pgs")
 
 
 async def test_a_file_the_browser_cannot_play_is_asked_of_plex_converted() -> None:

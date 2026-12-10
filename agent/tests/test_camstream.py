@@ -453,6 +453,63 @@ def test_an_upside_down_camera_is_turned_by_the_encoder(tmp_path) -> None:
     assert camstream.plan(own, (1280, 720), 5, ffmpeg=False, turn=True).kind == "copy"
 
 
+PICTURE_CTRLS = (
+    "                 brightness 0x00980900 (int)    : min=-64 max=64 step=1 default=0 value=0\n"
+    "                  sharpness 0x0098091b (int)    : min=0 max=6 step=1 default=3 value=3\n"
+    "       power_line_frequency 0x00980918 (menu)   : min=0 max=2 default=1 value=1\n"
+)
+
+
+def _with_sharpness(tmp_path, ctrls: str, *, set_rc: int = 0, want: int = 5):
+    house = House(tmp_path)
+    house.streamer.settings = settings(tmp_path, sharpness=want)
+    ran: list[list[str]] = []
+
+    def run(argv, **kw):
+        ran.append(list(argv))
+        if "--list-ctrls" in argv:
+            return subprocess.CompletedProcess(argv, 0, ctrls.encode(), b"")
+        return subprocess.CompletedProcess(argv, set_rc, b"", b"")
+
+    house.streamer._run = run
+    return house, ran
+
+
+def test_sharpness_is_mapped_onto_the_cameras_own_range(tmp_path) -> None:
+    house, ran = _with_sharpness(tmp_path, PICTURE_CTRLS, want=5)
+    house.streamer._sharpness()
+    assert any(a[-2:] == ["--set-ctrl", "sharpness=3"] for a in ran)
+    assert house.streamer._applied == "sharpness=3"
+    house, ran = _with_sharpness(tmp_path, PICTURE_CTRLS, want=10)
+    house.streamer._sharpness()
+    assert any(a[-1] == "sharpness=6" for a in ran)
+
+
+def test_a_camera_without_sharpness_or_that_refuses_it_keeps_streaming(tmp_path) -> None:
+    house, ran = _with_sharpness(tmp_path, "brightness 0x00980900 (int) : min=0 max=255\n")
+    house.streamer._sharpness()
+    assert not any("--set-ctrl" in a for a in ran)
+    assert house.streamer._applied == "sharpness=no_control"
+    house, _ = _with_sharpness(tmp_path, PICTURE_CTRLS, set_rc=1)
+    house.streamer._sharpness()  # no exception
+    assert house.streamer._applied == "sharpness=rejected" and house.streamer._sharpness_said
+    # Not asked for: nothing is read or written.
+    quiet = House(tmp_path)
+    quiet.streamer._sharpness()
+    assert quiet.streamer._applied == ""
+
+
+def test_big_pictures_are_held_to_a_rate_a_small_board_can_encode() -> None:
+    raw = {"url": URL, "device": "/dev/video2", "fps": 15, "bitrate_kbps": 6000}
+    full_hd = camstream.settings_from({**raw, "resolution": "1920x1080"})
+    assert (full_hd.fps, full_hd.kbps) == (15, 6000)
+    five_mp = camstream.settings_from({**raw, "resolution": "2592x1944", "sharpness": 7})
+    assert five_mp.size == (2592, 1944) and (five_mp.fps, five_mp.kbps) == (3, 3000)
+    assert five_mp.sharpness == 7
+    assert camstream.settings_from({**raw, "sharpness": 11}).sharpness is None
+    assert camstream.settings_from({**raw, "resolution": "3000x2000"}).size == (1280, 720)
+
+
 def _with_power_line(tmp_path, ctrls: str, *, set_rc: int = 0):
     house = House(tmp_path)
     house.streamer.settings = settings(tmp_path, power_line_hz=60)

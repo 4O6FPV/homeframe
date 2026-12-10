@@ -5,7 +5,9 @@ first start the agent:
 
 1. **gets online.** With no network and a Wi-Fi radio, the screen lists the
    networks it sees and asks for the password with its own on-screen keyboard;
-   root writes the connection (hadash-helper `wifi`). Where the radio has no
+   root writes the connection (hadash-helper `wifi`). A network that does not
+   announce its name is typed on the same keys ("My network is not listed",
+   #233). Where the radio has no
    Wi-Fi country and no network in range announces one, the page offers the
    list of countries (#254).
 2. **finds the server.** It browses `_homeframe._tcp` (the server announces
@@ -467,10 +469,15 @@ def request_radio(path: Path = WIFI_REQUEST) -> bool:
     return _write_private(path, {"radio": "on", "id": secrets.token_hex(16)})
 
 
-def request_wifi(ssid: str, psk: str, path: Path = WIFI_REQUEST) -> bool:
+def request_wifi(ssid: str, psk: str, path: Path = WIFI_REQUEST, *, hidden: bool = False) -> bool:
+    """Ask root to join a network (hadash-helper `wifi`). `hidden`: its name
+    was typed on the screen, for a network that does not announce it."""
     if not (valid_ssid(ssid) and valid_psk(psk)):
         return False
-    return _write_private(path, {"ssid": ssid, "psk": psk, "id": secrets.token_hex(16)})
+    body: dict[str, Any] = {"ssid": ssid, "psk": psk, "id": secrets.token_hex(16)}
+    if hidden:
+        body["hidden"] = True
+    return _write_private(path, body)
 
 
 def wifi_result(path: Path = WIFI_RESULT) -> dict[str, Any] | None:
@@ -489,8 +496,42 @@ def wifi_result(path: Path = WIFI_RESULT) -> dict[str, Any] | None:
 # picked, the same way (hadash-helper `_keep_country`). The agent may not ask
 # the kernel itself (no netlink in its unit): root answers in a file.
 
-#: Names a person looks for, where tzdata's differ.
-_COUNTRY_NAMES = {"GB": "United Kingdom"}
+#: Names a person looks for, where tzdata's differ: its short forms
+#: ("Korea (South)", "St Lucia", "Turks & Caicos Is") written out as people
+#: say them, and filed under the letter they look under. Kept by hand, and
+#: only for codes tzdata lists: a code not here keeps tzdata's name.
+_COUNTRY_NAMES = {
+    "AG": "Antigua and Barbuda",
+    "AS": "American Samoa",
+    "BA": "Bosnia and Herzegovina",
+    "BL": "Saint Barthélemy",
+    "BQ": "Caribbean Netherlands",
+    "CD": "Congo (Democratic Republic)",
+    "CF": "Central African Republic",
+    "CG": "Congo (Republic)",
+    "GB": "United Kingdom",
+    "GS": "South Georgia and South Sandwich Islands",
+    "HM": "Heard and McDonald Islands",
+    "KN": "Saint Kitts and Nevis",
+    "KP": "North Korea",
+    "KR": "South Korea",
+    "LC": "Saint Lucia",
+    "MF": "Saint Martin (French)",
+    "PM": "Saint Pierre and Miquelon",
+    "SH": "Saint Helena",
+    "SJ": "Svalbard and Jan Mayen",
+    "ST": "São Tomé and Príncipe",
+    "SX": "Sint Maarten (Dutch)",
+    "TC": "Turks and Caicos Islands",
+    "TF": "French Southern Territories",
+    "TT": "Trinidad and Tobago",
+    "UM": "U.S. Outlying Islands",
+    "VC": "Saint Vincent and the Grenadines",
+    "VG": "British Virgin Islands",
+    "VI": "U.S. Virgin Islands",
+    "WF": "Wallis and Futuna",
+    "WS": "Samoa",
+}
 #: An installer's own defaults say nothing about where the screen is.
 _DEFAULT_LOCALES = ("en_GB", "en_US", "C", "POSIX")
 _DEFAULT_ZONE = ("Europe/London", "en_GB")
@@ -633,7 +674,7 @@ class SetupState:
         }
         self._choice: str | None = None
         self._forget = False
-        self._wifi: tuple[str, str] | None = None
+        self._wifi: tuple[str, str, bool] | None = None
         self._country: str | None = None
         self.token = secrets.token_urlsafe(16)
         self.port = 0
@@ -672,11 +713,12 @@ class SetupState:
         with self._lock:
             return self._forget
 
-    def ask_wifi(self, ssid: str, psk: str) -> None:
+    def ask_wifi(self, ssid: str, psk: str, hidden: bool = False) -> None:
+        """`hidden`: the name was typed (a network that does not announce it)."""
         with self._lock:
-            self._wifi = (ssid, psk)
+            self._wifi = (ssid, psk, hidden)
 
-    def take_wifi(self) -> tuple[str, str] | None:
+    def take_wifi(self) -> tuple[str, str, bool] | None:
         with self._lock:
             wifi, self._wifi = self._wifi, None
             return wifi
@@ -760,7 +802,7 @@ class _Handler(BaseHTTPRequestHandler):
         elif body is not None and self.path == "/wifi":
             ssid, psk = body.get("ssid"), body.get("psk", "")
             if valid_ssid(ssid) and valid_psk(psk):
-                self.state.ask_wifi(ssid, psk)
+                self.state.ask_wifi(ssid, psk, body.get("hidden") is True)
                 ok = True
         elif body is not None and self.path == "/country":
             country = body.get("country")
@@ -818,6 +860,7 @@ class WifiDesk:
         self._ask_country = ask_country
         self._names = names
         self._asked: str | None = None
+        self._asked_hidden = False
         self._radio_asked: float | None = None
         self._empty_since: float | None = None
         self._no_wifi = 0
@@ -867,9 +910,10 @@ class WifiDesk:
         wanted = self._state.take_wifi()
         busy = bool(wanted)
         if wanted:
-            ssid, psk = wanted
-            if self._ask(ssid, psk):
+            ssid, psk, hidden = wanted
+            if self._ask(ssid, psk, hidden=True) if hidden else self._ask(ssid, psk):
                 self._asked = ssid
+                self._asked_hidden = hidden
                 self._state.update(
                     wifi_status=f"Connecting to {ssid}… This can take up to a minute.", wifi_error=""
                 )
@@ -895,8 +939,10 @@ class WifiDesk:
                 else:
                     self._state.update(
                         wifi_status="",
+                        # A typed name can be wrong too: nothing listed it.
                         wifi_error=(
-                            f"Could not connect to {self._asked}. Check the password, "
+                            f"Could not connect to {self._asked}. Check the "
+                            f"{'name and the password' if self._asked_hidden else 'password'}, "
                             "or move this screen closer to your router."
                         ),
                     )

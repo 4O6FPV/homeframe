@@ -28,9 +28,15 @@
  *   level, the one the board's Volume sheet and the admin set: it reads it,
  *   sets it, and follows a change made in the sheet or the admin. Elsewhere it is the
  *   player's own, starting at the screen's "Starting volume".
- * - **Subtitles.** A film's subtitle files that the server passes on
- *   (backend media/wallwatch.py `subtitle_tracks`) are `<track>`s, with one
- *   on/off button. YouTube's are its own player's.
+ * - **Subtitles (#242).** The CC button opens a picker of the film's tracks
+ *   and Off (backend media/wallwatch.py `subtitle_tracks`), by touch or by
+ *   keys (C, the arrows, Enter). A text track is a `<track>` the server
+ *   gives as WebVTT; one inside the film's file is read out of it first, and
+ *   the player says "Preparing subtitles" while that takes. A picture track
+ *   is drawn into the picture by Plex, so choosing one starts the film's
+ *   converted stream from where it was, and is offered only where this
+ *   browser plays one. The choice is kept by Plex for the title. YouTube's
+ *   subtitles are its own player's.
  * - **Now Playing.** What plays here is published (core/watching.js), and the
  *   board's Now Playing card draws it like any other playback.
  */
@@ -64,6 +70,10 @@ export const QUIET_MS = 4000;
 export const REPORT_MS = 10_000;
 const KEEP_AWAKE_MS = 30_000;
 export const DUCK_MS = 8000;
+/** "Preparing subtitles" is said once they have taken this long, not before. */
+export const PREPARING_AFTER_MS = 900;
+/** How long "could not be shown" stays. */
+export const NOTICE_MS = 6000;
 const DUCK_TO = 0.25;
 const BACK_S = 10;
 const FORWARD_S = 30;
@@ -136,33 +146,80 @@ export async function playTitle(item, { api, play, status, notify }) {
 
 /* --- the two engines: one small interface over <video> and the embed ------- */
 
-function videoEngine(item, { onChange, onEnded, onFailed }) {
+function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   const video = el('video', { class: 'hd-watch__video', attrs: { playsinline: '', preload: 'auto' } });
   if (item.poster) video.poster = item.poster;
   const playsHls = () => Boolean(video.canPlayType?.(HLS_TYPE));
-  // The film's subtitle files, as the server passes them on. One shows at a
-  // time: the one Plex has selected, else the first.
+  // The film's subtitle tracks, as the server lists them. A text track is a
+  // <track>; a picture track has no file (Plex draws it into its converted
+  // picture), so it is offered only where this browser plays that stream.
   const tracks = (Array.isArray(item.subtitles) ? item.subtitles : [])
-    .filter((entry) => entry && typeof entry.src === 'string' && entry.src)
-    .map((entry) => {
-      const attrs = { kind: 'subtitles', src: entry.src, label: String(entry.label ?? '') };
-      if (entry.lang) attrs.srclang = String(entry.lang);
-      const node = el('track', { attrs });
-      video.append(node);
-      return { node, on: Boolean(entry.on) };
+    .filter((entry) => entry && entry.id != null && (entry.kind === 'picture'
+      ? playsHls()
+      : typeof entry.src === 'string' && entry.src))
+    .map((entry, at) => {
+      const track = {
+        id: String(entry.id),
+        picture: entry.kind === 'picture',
+        label: String(entry.label ?? '').trim() || t('wallWatch.subtitleTrack', { n: at + 1 }),
+        forced: Boolean(entry.forced),
+        on: Boolean(entry.on),
+        node: null,
+      };
+      if (!track.picture) {
+        const attrs = { kind: 'subtitles', src: entry.src, label: track.label };
+        if (entry.lang) attrs.srclang = String(entry.lang);
+        track.node = el('track', { attrs });
+        // Read out of the film by the server: it arrives when it arrives.
+        track.node.addEventListener('load', () => { if (chosen === track) setPreparing(false); });
+        track.node.addEventListener('error', () => {
+          if (chosen !== track) return;
+          show(null);
+          onNotice?.('wallWatch.subtitlesFailed');
+        });
+        video.append(track.node);
+      }
+      return track;
     });
-  const chosen = tracks.find((track) => track.on) ?? tracks[0] ?? null;
-  let captions = false;
-  const setCaptions = (on) => {
-    captions = Boolean(on) && chosen !== null;
-    for (const track of tracks) {
+  let chosen = null;
+  // The picture track in the picture now (Plex's converted stream carries it).
+  let burned = null;
+  let preparing = false;
+  let preparingSince = 0;
+  let preparingTimer = null;
+  // Nothing is painted before the film is asked for (`begin`).
+  let began = false;
+  function setPreparing(on) {
+    clearTimeout(preparingTimer);
+    preparing = Boolean(on);
+    preparingSince = preparing ? Date.now() : 0;
+    // Said only once it is noticeable; painted again when that moment comes.
+    if (preparing) preparingTimer = setTimeout(() => onChange(), PREPARING_AFTER_MS + 20);
+    if (began) onChange();
+  }
+  /** Every <track> as chosen: the one that shows is fetched and drawn, no other is. */
+  function apply() {
+    for (const other of tracks) {
+      if (!other.node) continue;
       // `disabled` is not fetched at all; `showing` fetches and draws it.
-      const mode = captions && track === chosen ? 'showing' : 'disabled';
-      track.node.dataset.mode = mode;
-      if (track.node.track) track.node.track.mode = mode;
+      const mode = other === chosen ? 'showing' : 'disabled';
+      other.node.dataset.mode = mode;
+      if (other.node.track && other.node.track.mode !== mode) other.node.track.mode = mode;
     }
-  };
-  setCaptions(tracks.some((track) => track.on));
+  }
+  // The browser picks tracks of its own once the film loads (by the viewer's
+  // language), over what was set before: the choice here is put back.
+  video.textTracks?.addEventListener?.('change', apply);
+  function show(track) {
+    chosen = track;
+    apply();
+    // LOADED is 2: a track shown before is there already.
+    setPreparing(Boolean(chosen?.node) && chosen.node.readyState !== 2);
+  }
+
+  let src = item.src;
+  let fallback = item.fallback;
+  let hls = Boolean(item.hls);
   let usedFallback = false;
   let resumeAt = (Number(item.resume_ms) || 0) / 1000;
   // The film's own length, as the server read it from Plex.
@@ -171,12 +228,68 @@ function videoEngine(item, { onChange, onEnded, onFailed }) {
   // video's own time is the film's time. Its length is the film's, not what
   // the stream says: while Plex is still converting, a stream can report
   // only as much as is converted so far.
-  const converted = () => Boolean(item.hls) || usedFallback;
+  const converted = () => hls || usedFallback;
 
-  const start = (src) => {
-    video.src = src;
-    video.play?.()?.catch?.(() => {});
+  const start = (from, { paused = false } = {}) => {
+    video.src = from;
+    if (!paused) video.play?.()?.catch?.(() => {});
   };
+  /** The server's answer to a choice: where the film plays from now. */
+  const take = (answer) => {
+    if (!answer || typeof answer.src !== 'string') return false;
+    src = answer.src;
+    fallback = answer.fallback ?? null;
+    hls = Boolean(answer.hls);
+    usedFallback = false;
+    return true;
+  };
+  let asked = 0;
+  /**
+   * The viewer's choice: a track's id, or null for Off. The server saves it
+   * (Plex keeps it for the title) and says whether the picture has to start
+   * again: a picture track is drawn into Plex's converted stream, and leaving
+   * one goes back to the film as it was.
+   */
+  async function choose(id) {
+    const track = id == null ? null : tracks.find((entry) => entry.id === String(id)) ?? null;
+    if (id != null && !track) return;
+    const turn = ++asked;
+    const before = chosen;
+    // A picture track has nothing to show yet: it comes with the new picture.
+    if (track?.picture) { show(null); chosen = track; setPreparing(true); } else show(track);
+    let answer = null;
+    try {
+      answer = await api?.mediaHereSubtitles?.(item.ticket, track ? track.id : null);
+    } catch {
+      answer = null;
+    }
+    if (turn !== asked) return; // chosen again meanwhile: that one decides
+    const needsRestart = track?.picture || burned !== null;
+    if (!answer && needsRestart) {
+      // The picture stays as it is, so the choice does too.
+      show(before?.picture ? null : before);
+      chosen = before;
+      onNotice?.('wallWatch.subtitlesFailed');
+      return;
+    }
+    if (answer?.restart && take(answer)) {
+      burned = track?.picture ? track : null;
+      resumeAt = video.currentTime || resumeAt;
+      start(src, { paused: Boolean(video.paused) && video.readyState > 0 });
+      // "Preparing subtitles" until the new picture is there.
+      if (burned) { awaitingPicture = true; return; }
+    }
+    if (track?.picture) setPreparing(false);
+  }
+  let awaitingPicture = false;
+  for (const name of ['loadeddata', 'playing']) {
+    video.addEventListener(name, () => {
+      if (!awaitingPicture) return;
+      awaitingPicture = false;
+      setPreparing(false);
+    });
+  }
+
   video.addEventListener('loadedmetadata', () => {
     if (resumeAt > 0) { video.currentTime = resumeAt; resumeAt = 0; }
   });
@@ -187,20 +300,30 @@ function videoEngine(item, { onChange, onEnded, onFailed }) {
   video.addEventListener('error', () => {
     // The file the browser refused after all: Plex's converted stream, from
     // where it had got to, where this browser plays one.
-    if (item.fallback && !usedFallback && playsHls()) {
+    if (fallback && !usedFallback && playsHls()) {
       usedFallback = true;
       resumeAt = video.currentTime || resumeAt;
-      start(item.fallback);
+      start(fallback);
       return;
     }
-    onFailed(item.hls || usedFallback || item.fallback ? 'convert' : 'file');
+    onFailed(hls || usedFallback || fallback ? 'convert' : 'file');
   });
 
   return {
     node: video,
-    begin() {
-      if (item.hls && !playsHls()) { onFailed('convert'); return; }
-      start(item.src);
+    async begin() {
+      if (hls && !playsHls()) { onFailed('convert'); return; }
+      // The one Plex has selected for the title shows from the start. A
+      // picture track is in the converted stream, asked for before anything
+      // plays; if that cannot be had, the film plays without.
+      const first = tracks.find((track) => track.on) ?? null;
+      if (first?.picture) {
+        let answer = null;
+        try { answer = await api?.mediaHereSubtitles?.(item.ticket, first.id); } catch { answer = null; }
+        if (answer && take(answer)) { chosen = first; burned = first; }
+      } else show(first);
+      began = true;
+      start(src);
     },
     state: () => (video.ended ? 'idle' : video.paused ? 'paused' : video.readyState < 3 ? LOADING : PLAYING),
     position: () => video.currentTime || 0,
@@ -217,9 +340,13 @@ function videoEngine(item, { onChange, onEnded, onFailed }) {
     setVolume: (level) => { video.volume = level; },
     muted: () => video.muted,
     setMuted: (muted) => { video.muted = muted; },
-    captions: () => ({ available: chosen !== null, on: captions }),
-    setCaptions,
-    destroy() { video.pause?.(); video.removeAttribute('src'); video.load?.(); },
+    subtitles: () => ({
+      tracks: tracks.map(({ id, label, forced }) => ({ id, label, forced })),
+      chosen: chosen?.id ?? null,
+      preparing: preparing && Date.now() - preparingSince >= PREPARING_AFTER_MS,
+    }),
+    chooseSubtitle: choose,
+    destroy() { clearTimeout(preparingTimer); video.pause?.(); video.removeAttribute('src'); video.load?.(); },
   };
 }
 
@@ -346,8 +473,18 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   const forwardBtn = button('wallWatch.forward', null, () => seekBy(FORWARD_S), { text: `+${FORWARD_S}` });
   const seek = el('input', { class: 'hd-watch__seek', attrs: { type: 'range', min: '0', max: '1000', value: '0', step: '1', 'aria-label': t('wallWatch.seek') } });
   const time = el('span', { class: 'hd-watch__time' });
-  const ccBtn = button('wallWatch.subtitles', null, () => setCaptions(!engine.captions?.()?.on), { text: 'CC', class: 'hd-watch__btn--cc' });
+  const ccBtn = button('wallWatch.subtitles', null, () => toggleSheet(), { text: 'CC', class: 'hd-watch__btn--cc' });
   ccBtn.hidden = true;
+  ccBtn.setAttribute('aria-haspopup', 'true');
+  ccBtn.setAttribute('aria-expanded', 'false');
+  // The subtitle picker: Off and the film's tracks, one chosen.
+  const choices = el('div', { class: 'hd-watch__choices', attrs: { role: 'radiogroup', 'aria-label': t('wallWatch.subtitles') } });
+  const sheet = el('div', {
+    class: 'hd-watch__sheet',
+    children: [el('div', { class: 'hd-watch__sheet-title', text: t('wallWatch.subtitles') }), choices],
+  });
+  sheet.hidden = true;
+  sheet.addEventListener('click', (event) => event.stopPropagation());
   const muteBtn = button('wallWatch.mute', ICONS.volumeHigh, () => setMuted(!engine.muted()));
   const level = el('input', { class: 'hd-watch__volume', attrs: { type: 'range', min: '0', max: '100', value: String(volume), step: '1', 'aria-label': t('wallWatch.volume') } });
   const sizeBtn = button('wallWatch.shrink', ICONS.chevronDown, () => setMode(mode === 'full' ? 'mini' : 'full'));
@@ -360,13 +497,15 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     class: ['hd-watch', youtube ? 'hd-watch--youtube' : 'hd-watch--video'],
     attrs: { role: 'dialog', 'aria-label': t('wallWatch.label') },
     dataset: { mode, state: LOADING },
-    children: [stage, title, message, bar],
+    children: [stage, title, message, bar, sheet],
   });
 
   const engine = (youtube ? youtubeEngine : videoEngine)(item, {
     onChange: () => paint(),
     onEnded: () => { ended = true; close(); },
     onFailed: (why) => fail(why),
+    onNotice: (key) => notify(key),
+    api,
   });
   stage.append(engine.node);
 
@@ -431,11 +570,75 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     paint();
   }
   function setMuted(muted) { engine.setMuted(muted); paint(); }
-  function setCaptions(on) { engine.setCaptions?.(on); paint(); }
+
+  /* --- subtitles: the picker ------------------------------------------------ */
+
+  let notice = '';
+  let noticeTimer = null;
+  /** A line over the picture for a moment (subtitles that could not be shown). */
+  function notify(key) {
+    notice = t(key);
+    clearTimeout(noticeTimer);
+    noticeTimer = later(() => { notice = ''; paint(); }, NOTICE_MS);
+    paint();
+  }
+  const sheetOpen = () => !sheet.hidden;
+  function drawChoices() {
+    const now = engine.subtitles?.() ?? { tracks: [], chosen: null };
+    const rows = [{ id: null, label: t('wallWatch.subtitlesOff') }, ...now.tracks.map((track) => ({
+      id: track.id,
+      label: track.forced && !/forced/i.test(track.label) ? t('wallWatch.subtitlesForced', { name: track.label }) : track.label,
+    }))];
+    const focused = choices.contains(document.activeElement) ? document.activeElement.dataset.id : undefined;
+    choices.replaceChildren(...rows.map((row) => {
+      const on = row.id === now.chosen;
+      const choice = el('button', {
+        class: 'hd-watch__choice',
+        attrs: { type: 'button', role: 'radio', 'aria-checked': String(on), dir: 'auto' },
+        dataset: { id: row.id ?? '' },
+        children: [el('span', { class: 'hd-watch__choice-mark', attrs: { 'aria-hidden': 'true' } }), el('span', { class: 'hd-watch__choice-label', text: row.label })],
+      });
+      choice.addEventListener('click', () => {
+        engine.chooseSubtitle?.(row.id);
+        closeSheet();
+        wake();
+      });
+      return choice;
+    }));
+    if (focused !== undefined) [...choices.children].find((choice) => choice.dataset.id === focused)?.focus();
+  }
+  function openSheet() {
+    if (ccBtn.hidden || mode !== 'full') return;
+    sheet.hidden = false;
+    ccBtn.setAttribute('aria-expanded', 'true');
+    drawChoices();
+    (choices.querySelector('[aria-checked="true"]') ?? choices.firstElementChild)?.focus();
+    wake();
+  }
+  function closeSheet({ refocus = true } = {}) {
+    if (!sheetOpen()) return;
+    const within = sheet.contains(document.activeElement);
+    sheet.hidden = true;
+    ccBtn.setAttribute('aria-expanded', 'false');
+    if (refocus && within) ccBtn.focus();
+    wake();
+  }
+  function toggleSheet() {
+    if (sheetOpen()) closeSheet();
+    else openSheet();
+  }
+  /** Up and Down in the picker: the next choice, round and round. */
+  function stepChoice(by) {
+    const all = [...choices.children];
+    if (!all.length) return;
+    const at = all.indexOf(document.activeElement);
+    all[(at + by + all.length) % all.length]?.focus();
+  }
 
   function setMode(next) {
     mode = next;
     node.dataset.mode = mode;
+    if (mode !== 'full') closeSheet({ refocus: false });
     sizeBtn.setAttribute('aria-label', t(mode === 'full' ? 'wallWatch.shrink' : 'wallWatch.expand'));
     sizeBtn.replaceChildren(iconEl(mode === 'full' ? ICONS.chevronDown : ICONS.chevronUp, { size: 28 }));
     if (!closed && !failed) publish(engine.state());
@@ -450,12 +653,16 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     clearTimeout(quietTimer);
     if (youtube || failed) return;
     quietTimer = setTimeout(() => {
+      // Not from under a viewer who is choosing subtitles.
+      if (sheetOpen()) { wake(); return; }
       if (engine.state() === PLAYING && mode === 'full') node.classList.add('is-quiet');
     }, QUIET_MS);
   }
   stage.addEventListener('click', () => {
     if (youtube) return;
     if (mode === 'mini') { setMode('full'); return; }
+    // A touch beside the picker puts it away, and does nothing else.
+    if (sheetOpen()) { closeSheet(); return; }
     if (node.classList.contains('is-quiet')) wake();
     else { toggle(); wake(); }
   });
@@ -479,10 +686,15 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     muteBtn.setAttribute('aria-label', t(silent ? 'wallWatch.unmute' : 'wallWatch.mute'));
     muteBtn.replaceChildren(iconEl(silent ? ICONS.volumeOff : ICONS.volumeHigh, { size: 28 }));
     level.value = String(Math.round(loudness() * 100));
-    const captions = engine.captions?.() ?? { available: false, on: false };
-    ccBtn.hidden = !captions.available;
-    ccBtn.setAttribute('aria-pressed', String(captions.on));
+    const subs = engine.subtitles?.() ?? { tracks: [], chosen: null, preparing: false };
+    ccBtn.hidden = !subs.tracks.length;
+    ccBtn.dataset.on = String(subs.chosen !== null);
+    const drawn = `${subs.chosen}|${subs.tracks.length}`;
+    if (sheetOpen() && drawn !== choices.dataset.drawn) drawChoices();
+    choices.dataset.drawn = drawn;
     if (!started) message.textContent = t('wallWatch.starting');
+    else message.textContent = subs.preparing ? t('wallWatch.subtitlesPreparing') : notice;
+    message.classList.toggle('is-note', started);
     publish(state);
     if (state !== lastState) { lastState = state; report(); }
   }
@@ -546,9 +758,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     failed = true;
     node.dataset.state = 'failed';
     node.classList.remove('is-quiet');
+    closeSheet({ refocus: false });
     engine.pause?.();
     unpublish();
     stage.hidden = true;
+    message.classList.remove('is-note');
     message.textContent = t({
       convert: 'wallWatch.failedConvert',
       youtube: 'wallWatch.failedYoutube',
@@ -624,12 +838,28 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     if (typing) return;
     // Shrunk to its corner the board has the keys, but for Escape.
     if (mode === 'mini' && event.key !== 'Escape') return;
+    // In the subtitle picker the arrows move between its choices, Enter and
+    // Space press the one in focus (the button's own doing), and Escape or
+    // Back puts the picker away, not the film.
+    if (sheetOpen()) {
+      const inSheet = {
+        ArrowUp: () => stepChoice(-1), ArrowDown: () => stepChoice(1),
+        ArrowLeft: () => {}, ArrowRight: () => {},
+        Escape: () => closeSheet(), GoBack: () => closeSheet(), BrowserBack: () => closeSheet(), c: () => closeSheet(),
+      }[event.key];
+      if (!inSheet) return;
+      event.preventDefault();
+      event.stopPropagation();
+      inSheet();
+      wake();
+      return;
+    }
     const act = {
       ' ': toggle, k: toggle, MediaPlayPause: toggle,
       ArrowLeft: () => seekBy(-BACK_S), ArrowRight: () => seekBy(FORWARD_S),
       ArrowUp: () => setVolume(loudness() + 0.05), ArrowDown: () => setVolume(loudness() - 0.05),
       m: () => setMuted(!engine.muted()),
-      c: () => setCaptions(!engine.captions?.()?.on),
+      c: () => toggleSheet(),
       f: () => setMode('mini'),
       Escape: () => close(),
     }[event.key];

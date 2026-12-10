@@ -4,9 +4,9 @@
   "admin.pi.desktop.only": "Make it a Homeframe screen only (recommended for a Pi that is only a screen)",
   "admin.pi.desktop.hint": "Its desktop is turned off at boot, kept, and can be turned back on with sudo hadash-restore-desktop. The Pi restarts once.",
   "admin.pi.notShown.word": "Code not on its screen.",
-  "admin.pi.notShown.desktop-session": "A desktop (or its login screen) has this Pi’s display, so nobody can see the code. Paste the install line on the Pi again: it turns the desktop off when the Pi starts (nothing is removed) and restarts the Pi.",
-  "admin.pi.notShown.desktop-at-boot": "This Pi starts a desktop when it starts, and the desktop takes the display. Paste the install line on the Pi again: it turns the desktop off when the Pi starts (nothing is removed) and restarts the Pi.",
-  "admin.pi.notShown.seatd-not-running": "The Pi’s browser can’t reach its display, because a program it needs (seatd) isn’t running. On the Pi, run: sudo systemctl enable --now seatd",
-  "admin.pi.notShown.other": "The Pi says the code isn’t reaching its display. On the Pi, run sudo hadash-doctor and report what it prints.",
+  "admin.pi.notShown.desktop-session": "A desktop (or its login screen) has this screen’s display, so nobody can see the code. Paste the install line on the Pi or mini PC again: it turns the desktop off at startup (nothing is removed) and restarts it.",
+  "admin.pi.notShown.desktop-at-boot": "This Pi or mini PC starts a desktop when it starts, and the desktop takes the display. Paste the install line on it again: it turns the desktop off at startup (nothing is removed) and restarts it.",
+  "admin.pi.notShown.seatd-not-running": "The screen’s browser can’t reach its display, because a program it needs (seatd) isn’t running. On the Pi or mini PC, run: sudo systemctl enable --now seatd",
+  "admin.pi.notShown.other": "This screen says the code isn’t reaching its display. On the Pi or mini PC, run sudo hadash-doctor and report what it prints.",
   "admin.pi.lineFailed": "This server could not make the install line: {error}. Reload the page to try again."
 }

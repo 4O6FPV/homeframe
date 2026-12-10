@@ -52,6 +52,7 @@ from typing import Any
 
 from hadash_agent import __version__
 from hadash_agent.logging import configure, get_logger
+from hadash_agent.picture import parse_ctrls, sharpness_value
 from hadash_agent.rtsp import (
     NAL_AUD,
     NAL_IDR,
@@ -111,6 +112,9 @@ class Settings:
     # The house's mains frequency (50 or 60), for the camera's anti-flicker
     # control (#242). None: not known, the camera keeps what it has.
     power_line_hz: int | None = None
+    # The admin's sharpness (0 to 10, mapped onto the camera's own range).
+    # None: the camera keeps what it has (#242).
+    sharpness: int | None = None
 
     def __repr__(self) -> str:  # never the URL's credentials
         return (f"Settings({self.url!r}, {self.device}, {self.size[0]}x{self.size[1]}"
@@ -122,7 +126,17 @@ def parse_size(text: object) -> tuple[int, int] | None:
     if not found:
         return None
     width, height = int(found.group(1)), int(found.group(2))
-    return (width, height) if 160 <= width <= 1920 and 120 <= height <= 1920 else None
+    return (width, height) if 160 <= width <= 2592 and 120 <= height <= 1944 else None
+
+
+def capped(size: tuple[int, int], fps: int, kbps: int) -> tuple[int, int]:
+    """The frame rate and bit rate a picture this big is sent at: above full
+    HD a Pi or a small PC cannot encode more than a few frames a second, so
+    the rate is held down, and the bit rate with it. Full HD and below are
+    as asked."""
+    if size[0] * size[1] > 1920 * 1080:
+        return min(fps, 3), min(kbps, 3000)
+    return fps, kbps
 
 
 def settings_from(raw: object) -> Settings | None:
@@ -135,16 +149,23 @@ def settings_from(raw: object) -> Settings | None:
     if url is None or not isinstance(device, str) or not _DEVICE.match(device):
         return None
     fps, kbps = raw.get("fps"), raw.get("bitrate_kbps")
+    size = parse_size(raw.get("resolution")) or DEFAULT_SIZE
+    fps = fps if isinstance(fps, int) and not isinstance(fps, bool) and 1 <= fps <= 30 \
+        else DEFAULT_FPS
+    kbps = kbps if isinstance(kbps, int) and not isinstance(kbps, bool) and 100 <= kbps <= 8000 \
+        else DEFAULT_KBPS
+    fps, kbps = capped(size, fps, kbps)
+    sharp = raw.get("sharpness")
     return Settings(
         url=url,
         device=device,
-        size=parse_size(raw.get("resolution")) or DEFAULT_SIZE,
-        fps=fps if isinstance(fps, int) and not isinstance(fps, bool) and 1 <= fps <= 30
-        else DEFAULT_FPS,
-        kbps=kbps if isinstance(kbps, int) and not isinstance(kbps, bool) and 100 <= kbps <= 8000
-        else DEFAULT_KBPS,
+        size=size,
+        fps=fps,
+        kbps=kbps,
         upside_down=raw.get("upside_down") is True,
         power_line_hz=raw.get("power_line_hz") if raw.get("power_line_hz") in (50, 60) else None,
+        sharpness=sharp if isinstance(sharp, int) and not isinstance(sharp, bool)
+        and 0 <= sharp <= 10 else None,
     )
 
 
@@ -415,6 +436,9 @@ class Streamer:
         self._dropped: set[str] = set()
         self._child: Any = None
         self._power_line_said = False
+        self._sharpness_said = False
+        #: What was applied to the camera this round, said with `live`.
+        self._applied = ""
 
     def stop(self) -> None:
         self._stop.set()
@@ -459,6 +483,7 @@ class Streamer:
             raise RoundFailed("no_camera")
         offered = self._formats()
         self._power_line()
+        self._sharpness()
         ffmpeg = self._which("ffmpeg")
         chosen = plan(offered, settings.size, settings.fps, ffmpeg=ffmpeg,
                       turn=settings.upside_down)
@@ -514,6 +539,37 @@ class Streamer:
         except (OSError, subprocess.SubprocessError):
             return self._power_line_note("write_failed", hz)
         self._power_line_note("set" if done.returncode == 0 else "write_failed", hz)
+
+    def _sharpness(self) -> None:
+        """Set the camera's `sharpness` to the admin's choice, mapped onto the
+        camera's own range. A camera without the control, or one that refuses
+        the write, keeps its picture: the stream goes on and it is said once.
+        A camera forgets a value when it is unplugged, so this runs at every
+        start, which is what makes the choice last."""
+        want = self.settings.sharpness
+        self._applied = ""
+        if want is None:
+            return
+        device = self.settings.device
+        result, value = "no_control", None
+        try:
+            listed = self._run(
+                ["v4l2-ctl", "-d", device, "--list-ctrls"],
+                capture_output=True, timeout=TOOL_TIMEOUT, check=False, stdin=subprocess.DEVNULL)
+            ctrl = parse_ctrls((listed.stdout or b"").decode(errors="replace")).get("sharpness")
+            value = sharpness_value(want, ctrl) if ctrl else None
+            if value is not None:
+                done = self._run(
+                    ["v4l2-ctl", "-d", device, "--set-ctrl", f"sharpness={value}"],
+                    capture_output=True, timeout=TOOL_TIMEOUT, check=False,
+                    stdin=subprocess.DEVNULL)
+                result = "set" if done.returncode == 0 else "rejected"
+        except (OSError, subprocess.SubprocessError):
+            result = "rejected"
+        self._applied = f"sharpness={value}" if result == "set" else f"sharpness={result}"
+        if not self._sharpness_said:
+            self._sharpness_said = True
+            log.info("house_camera_sharpness", want=want, value=value, result=result)
 
     def _power_line_note(self, result: str, hz: int) -> None:
         if not self._power_line_said:
@@ -633,7 +689,8 @@ class Streamer:
 
     def _now_live(self, live: bool, how: str | None, size: str) -> bool:
         if not live:
-            self._state.say("live", None, encoder=how, size=size)
+            more = {"controls": self._applied} if self._applied else {}
+            self._state.say("live", None, encoder=how, size=size, **more)
         return True
 
 

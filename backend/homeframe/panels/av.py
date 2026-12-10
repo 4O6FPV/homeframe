@@ -17,11 +17,12 @@ screen. Nothing else opens its microphone or camera.
 
 from __future__ import annotations
 
+import re
 import secrets
 import time
 from typing import TYPE_CHECKING, Any, Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_serializer
 
 from homeframe.core.errors import Conflict, Invalid, NotFound
 from homeframe.models.panel import Panel, ScreenAv, utcnow_iso
@@ -68,6 +69,39 @@ class Device(BaseModel):
     bus: Literal["usb", "bluetooth", "built_in", "hdmi"] = "built_in"
 
 
+class Sharpness(BaseModel):
+    """A camera's own `sharpness` control: its range, default and value now."""
+
+    min: int = Field(ge=-1000, le=1000)
+    max: int = Field(ge=-1000, le=1000)
+    default: int | None = Field(default=None, ge=-1000, le=1000)
+    value: int | None = Field(default=None, ge=-1000, le=1000)
+
+
+class Picture(BaseModel):
+    """What a wall's camera offers for its picture (agent picture.py): the
+    Motion-JPEG sizes it gives, and its sharpness control when it has one."""
+
+    sizes: list[str] = Field(default_factory=list, max_length=24)
+    sharpness: Sharpness | None = None
+
+    @field_validator("sizes")
+    @classmethod
+    def _sizes(cls, value: list[str]) -> list[str]:
+        return [s for s in value if re.fullmatch(r"[0-9]{3,4}x[0-9]{3,4}", s)]
+
+
+class CameraDevice(Device):
+    picture: Picture | None = None
+
+    @model_serializer(mode="wrap")
+    def _no_empty_picture(self, handler: Any) -> dict[str, Any]:
+        out = handler(self)
+        if out.get("picture") is None:
+            out.pop("picture", None)
+        return out
+
+
 class Card(BaseModel):
     name: str = Field(max_length=120)
     bus: Literal["usb", "bluetooth", "built_in", "hdmi"] = "built_in"
@@ -105,7 +139,7 @@ class AvReport(BaseModel):
     """`av` in the agent's report: what the screen has and what it uses."""
 
     audio: Audio = Field(default_factory=Audio)
-    cameras: list[Device] = Field(default_factory=list, max_length=16)
+    cameras: list[CameraDevice] = Field(default_factory=list, max_length=16)
     picked: Picked = Field(default_factory=Picked)
     levels: DeviceLevels = Field(default_factory=DeviceLevels)
 

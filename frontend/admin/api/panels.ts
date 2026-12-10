@@ -673,6 +673,10 @@ export interface CameraStream {
   bitrate_kbps: number;
   /** A wall screen's camera mounted upside down: its picture is turned half a turn. */
   upside_down?: boolean;
+  /** A wall screen's sharpness, 0 to 10 across the camera's own range; null leaves the camera as it is. */
+  sharpness?: number | null;
+  /** The mains frequency for the camera's anti-flicker control; null follows the house's region. */
+  mains_hz?: 50 | 60 | null;
   url?: string | null;
   has_url?: boolean;
   /** Whether the house is empty as the server sees it now (what `away` streams on), and why. */
@@ -688,6 +692,8 @@ export interface HouseCameraStatus {
   /** How the picture is made: `camera` (its own H.264) or an encoder's name. */
   encoder?: string | null;
   size?: string | null;
+  /** What the stream set on the camera, e.g. `sharpness=4` or `sharpness=rejected`. */
+  controls?: string | null;
 }
 
 /** When the camera streams: never, always, or only while every household person is known to be out. */
@@ -704,6 +710,8 @@ export interface CameraStreamUpdate {
   fps?: number;
   bitrate_kbps?: number;
   upside_down?: boolean;
+  sharpness?: number | null;
+  mains_hz?: 50 | 60 | null;
 }
 
 /** A screensaver profile: what every resting screen using it shows. */

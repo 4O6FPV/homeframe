@@ -315,3 +315,38 @@ def test_whos_looking_stands_down_while_the_stream_has_the_camera_at_every_hour(
     _put(admin_client, mode="off")
     assert [d for d in sent if d["type"] == "looking"][-1]["settings"]["own_camera"] is True
     assert _report(admin_client, token)["looking"]["own_camera"] is True
+
+
+def test_picture_settings_are_told_to_the_agent_and_cleared_with_null(
+    admin_client: AdminClient, monkeypatch
+) -> None:
+    """#242: sharpness and a manual mains frequency ride the config and move the mark."""
+    token = _wall(admin_client)
+    base = _report(admin_client, token)["camera_rev"]
+    camera = _config(admin_client, token)["camera"]
+    assert (camera["sharpness"], camera["mains_hz"]) == (None, None)
+    assert _put(admin_client, sharpness=4, mains_hz=60).status_code == 200
+    camera = _config(admin_client, token)["camera"]
+    assert (camera["sharpness"], camera["mains_hz"]) == (4, 60)
+    assert _report(admin_client, token)["camera_rev"] != base
+    # null is an answer: the camera's own, and the region's.
+    assert _put(admin_client, sharpness=None, mains_hz=None).status_code == 200
+    camera = _config(admin_client, token)["camera"]
+    assert (camera["sharpness"], camera["mains_hz"]) == (None, None)
+    assert _put(admin_client, sharpness=11).status_code == 422
+    assert _put(admin_client, mains_hz=55).status_code == 422
+    # A 5 MP size is a wall's.
+    assert _put(admin_client, resolution="2592x1944").status_code == 200
+    # Japan: the east is 50 Hz and the west 60 Hz, unless the admin says.
+    from homeframe.core import timezone
+
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    monkeypatch.setattr(timezone, "_longitude", 135.5)
+    assert _config(admin_client, token)["camera"]["mains_hz"] == 60
+    monkeypatch.setattr(timezone, "_longitude", 139.7)
+    assert _config(admin_client, token)["camera"]["mains_hz"] == 50
+    assert _put(admin_client, mains_hz=60).status_code == 200
+    assert _config(admin_client, token)["camera"]["mains_hz"] == 60
+    monkeypatch.setattr(timezone, "_longitude", None)
+    assert _put(admin_client, mains_hz=None).status_code == 200
+    assert _config(admin_client, token)["camera"]["mains_hz"] is None

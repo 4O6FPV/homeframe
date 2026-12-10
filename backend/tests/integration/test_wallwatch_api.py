@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
+from homeframe.media import subtitle_extract
 from tests.conftest import AdminClient, without_session
 
 CSRF = "test-csrf-value"
@@ -52,13 +53,21 @@ def plex(admin_client: AdminClient):
                 "viewOffset": 600_000,
                 "Media": [{"videoCodec": "h264", "audioCodec": "aac", "container": "mp4",
                            "Part": [{"key": "/library/parts/7/1/file.mp4",
-                                     "container": "mp4",
+                                     "container": "mp4", "id": 7,
                                      "Stream": [
                                          {"streamType": 3, "id": 11, "codec": "srt",
                                           "key": "/library/streams/11",
                                           "displayTitle": "English", "languageTag": "en"},
                                          {"streamType": 3, "id": 12, "codec": "srt",
-                                          "displayTitle": "Inside the file"}]}]}]}]}})
+                                          "index": 2, "language": "French",
+                                          "languageTag": "fr"},
+                                         {"streamType": 3, "id": 13, "codec": "pgs",
+                                          "index": 3, "language": "German",
+                                          "languageTag": "de"},
+                                         {"streamType": 3, "id": 14, "codec": "srt",
+                                          "displayTitle": "No place in the file"}]}]}]}]}})
+        if path == "/library/parts/7" and request.method == "PUT":
+            return httpx.Response(200)
         if path == "/library/streams/11":
             return httpx.Response(
                 200, content=b"1\r\n00:00:01,000 --> 00:00:02,000\r\nCaf\xe9\r\n",
@@ -222,8 +231,12 @@ def test_a_subtitle_file_is_served_as_webvtt_only_from_the_tickets_list(
                         json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
         base = f"/api/media/here/{play['ticket']}"
         assert play["subtitles"] == [
-            {"id": "11", "src": f"{base}/subtitles/11.vtt", "label": "English", "lang": "en",
-             "on": False}]
+            {"id": "11", "kind": "text", "src": f"{base}/subtitles/11.vtt", "label": "English",
+             "lang": "en", "forced": False, "on": False},
+            {"id": "12", "kind": "text", "src": f"{base}/subtitles/12.vtt", "label": "French",
+             "lang": "fr", "forced": False, "on": False},
+            {"id": "13", "kind": "picture", "src": None, "label": "German", "lang": "de",
+             "forced": False, "on": False}]
 
         got = raw.get(play["subtitles"][0]["src"], headers=me)
         assert got.status_code == 200
@@ -233,13 +246,84 @@ def test_a_subtitle_file_is_served_as_webvtt_only_from_the_tickets_list(
         assert "set-cookie" not in got.headers
         assert PLEX_TOKEN not in got.text
 
-        # A stream the ticket did not list (inside the file, or made up) is not fetched.
+        # A stream the ticket did not list (no place in the file, or made up) is not
+        # fetched, and a picture track has no file to give.
         before = len(plex)
-        assert raw.get(f"{base}/subtitles/12.vtt", headers=me).status_code == 404
-        assert raw.get(f"{base}/subtitles/999.vtt", headers=me).status_code == 404
+        for stream in ("13", "14", "999"):
+            assert raw.get(f"{base}/subtitles/{stream}.vtt", headers=me).status_code == 404
         assert len(plex) == before
         # Another screen has no use for this one's ticket.
         assert raw.get(f"{base}/subtitles/11.vtt", headers=as_panel(raw, hall)).status_code == 404
+
+
+def test_a_track_inside_the_file_is_read_out_by_the_server(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    read: list[int] = []
+
+    async def extract(fetch, index):
+        read.append(index)
+        if index != 2:
+            raise subtitle_extract.ExtractFailed("unreadable")
+        return "WEBVTT\n\n00:01.000 --> 00:02.000\nBonjour\n"
+
+    watch = admin_client.raw.app.state.ctx.wall_watch
+    watch._extract = extract  # noqa: SLF001 - ffmpeg itself is tests/unit/test_wallwatch.py's
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        got = raw.get(play["subtitles"][1]["src"], headers=me)
+        assert got.status_code == 200 and got.headers["content-type"].startswith("text/vtt")
+        assert got.text.endswith("Bonjour\n")
+        assert got.headers["cache-control"] == "private, no-store"
+        assert read == [2]
+
+        # A read that fails is said plainly, with nothing of ffmpeg's or Plex's in it.
+        ticket = watch.ticket(play["ticket"], "kitchen")
+        ticket.subtitle("12")["index"] = 9
+        ticket.subtitles[1]["id"] = "112"
+        failed = raw.get(play["subtitles"][1]["src"].replace("12.vtt", "112.vtt"), headers=me)
+        assert failed.status_code == 502
+        assert failed.json()["detail"]["code"] == "subtitles_failed"
+
+
+def test_choosing_a_picture_track_asks_plex_to_burn_it_in(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    hall = screen(admin_client, "hall", performance_tier="max")
+    patch(admin_client, "hall", wall_watch={"enabled": True})
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        base = f"/api/media/here/{play['ticket']}"
+
+        chosen = raw.post(f"{base}/subtitles", headers=me, json={"id": "13"})
+        assert chosen.status_code == 200, chosen.text
+        assert chosen.json() == {"src": f"{base}/hls/start.m3u8", "hls": True, "fallback": None,
+                                 "restart": True}
+        assert PLEX_TOKEN not in chosen.text
+        saved = next(r for r in plex if r.method == "PUT")
+        assert saved.url.path == "/library/parts/7"
+        assert saved.url.params["subtitleStreamID"] == "13"
+        # The file is no longer what plays; the conversion carries the subtitles.
+        assert raw.get(f"{base}/file", headers=me).status_code == 200  # still the ticket's file
+        assert raw.get(f"{base}/hls/start.m3u8", headers=me).status_code == 200
+        started = [r for r in plex if r.url.path.endswith("start.m3u8")][-1]
+        assert started.url.params["subtitles"] == "burn"
+        assert started.url.params["directStream"] == "0"
+
+        # Off: the file again, and Plex told there is no choice.
+        off = raw.post(f"{base}/subtitles", headers=me, json={"id": None}).json()
+        assert off["src"] == f"{base}/file" and off["restart"] is True
+        assert [r.url.params["subtitleStreamID"] for r in plex if r.method == "PUT"] == ["13", "0"]
+
+        # Only the ticket's own tracks, only its own screen, and only a number.
+        assert raw.post(f"{base}/subtitles", headers=me, json={"id": "999"}).status_code == 404
+        assert raw.post(f"{base}/subtitles", headers=me, json={"id": "../1"}).status_code == 422
+        other = as_panel(raw, hall)
+        assert raw.post(f"{base}/subtitles", headers=other, json={"id": "13"}).status_code == 404
 
 
 def test_play_here_relays_plex_and_the_token_never_reaches_the_page(

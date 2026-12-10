@@ -80,6 +80,9 @@ class CameraBody(BaseModel):
     bitrate_kbps: int | None = None
     # A wall screen's camera mounted upside down (a tablet's app ignores it).
     upside_down: bool | None = None
+    # A wall screen's picture settings; null is "the camera's own" / "automatic".
+    sharpness: int | None = Field(default=None, ge=0, le=10)
+    mains_hz: Literal[50, 60] | None = None
 
 
 class DisplayBody(BaseModel):

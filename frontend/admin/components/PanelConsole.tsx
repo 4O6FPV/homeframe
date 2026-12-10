@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api } from '../api';
+import { screenAvApi, type CameraPicture } from '../api/screenAv';
 import type {
   BatteryCareMode, CameraMode, CameraStream, CameraStreamUpdate, PanelEvent, PanelInfo, TabletDisplay,
   TabletSpeaker, TabletVoice, TabletVolume,
@@ -738,7 +739,25 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
   const [fps, setFps] = useState(String(saved.fps));
   const [bitrate, setBitrate] = useState(String(saved.bitrate_kbps));
   const [turned, setTurned] = useState(Boolean(saved.upside_down));
+  const [sharpness, setSharpness] = useState(saved.sharpness == null ? '' : String(saved.sharpness));
+  const [mains, setMains] = useState(saved.mains_hz == null ? '' : String(saved.mains_hz));
+  const [picture, setPicture] = useState<CameraPicture | null>(null);
   const { status, run } = useAction();
+  // What the screen's camera offers (its own sizes and sharpness range), as its agent last said.
+  useEffect(() => {
+    if (!wall) return;
+    let live = true;
+    screenAvApi.get(panel.id).then(
+      (view) => {
+        const cams = view.devices?.cameras ?? [];
+        const picked = cams.find((c) => c.id === view.devices?.picked.camera) ?? cams[0];
+        if (live) setPicture(picked?.picture ?? null);
+      },
+      () => undefined,
+    );
+    return () => { live = false; };
+  }, [wall, panel.id]);
+  const sizes = picture?.sizes ?? [];
   const urlOk = url === '' || (wall ? RTSP_URL_WALL : RTSP_URL).test(url);
   const sizeOk = /^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$/.test(resolution);
   const fpsOk = Number(fps) >= 1 && Number(fps) <= 30;
@@ -809,7 +828,16 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
         </label>
         <label className="hda-field">
           <span className="hda-field__label">Size</span>
-          <Input mono size="sm" value={resolution} onChange={(event) => setResolution(event.target.value.trim())} />
+          {wall && sizes.length > 0 ? (
+            <Select value={resolution} onChange={(event) => setResolution(event.target.value)}>
+              {(sizes.includes(resolution) ? sizes : [resolution, ...sizes]).map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </Select>
+          ) : (
+            <Input mono size="sm" value={resolution} onChange={(event) => setResolution(event.target.value.trim())} />
+          )}
+          {wall && <span className="hda-field__hint">{t('admin.houseCamera.sizeHint')}</span>}
         </label>
         <label className="hda-field">
           <span className="hda-field__label">Frames/s</span>
@@ -820,6 +848,31 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
           <Input size="sm" type="number" min={100} max={8000} value={bitrate} onChange={(event) => setBitrate(event.target.value)} />
         </label>
       </div>
+      {wall && (
+        <div className="hda-row flex-wrap items-end gap-sm" role="group" aria-label={t('admin.houseCamera.picture')}>
+          {picture?.sharpness && (
+            <label className="hda-field">
+              <span className="hda-field__label">{t('admin.houseCamera.sharpness')}</span>
+              <Select value={sharpness} onChange={(event) => setSharpness(event.target.value)}>
+                <option value="">{t('admin.houseCamera.cameraOwn')}</option>
+                {[0, 2, 4, 6, 8, 10].map((step) => (
+                  <option key={step} value={String(step)}>{String(step)}</option>
+                ))}
+              </Select>
+              <span className="hda-field__hint">{t('admin.houseCamera.sharpnessHint')}</span>
+            </label>
+          )}
+          <label className="hda-field">
+            <span className="hda-field__label">{t('admin.houseCamera.mains')}</span>
+            <Select value={mains} onChange={(event) => setMains(event.target.value)}>
+              <option value="">{t('admin.houseCamera.mainsAuto')}</option>
+              <option value="50">50 Hz</option>
+              <option value="60">60 Hz</option>
+            </Select>
+            <span className="hda-field__hint">{t('admin.houseCamera.mainsHint')}</span>
+          </label>
+        </div>
+      )}
       <div className="hda-row flex-wrap items-center gap-sm">
         <Button
           size="tiny"
@@ -831,7 +884,11 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
               {
                 mode,
                 // A wall has no battery and no motion sensor setting.
-                ...(wall ? { upside_down: turned } : { motion_sensor: motion, only_when_plugged: plugged }),
+                ...(wall ? {
+                  upside_down: turned,
+                  sharpness: sharpness === '' ? null : Number(sharpness),
+                  mains_hz: mains === '' ? null : (Number(mains) as 50 | 60),
+                } : { motion_sensor: motion, only_when_plugged: plugged }),
                 resolution,
                 fps: Number(fps),
                 bitrate_kbps: Number(bitrate),
@@ -862,6 +919,7 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
       {wall && wallCameraWords(saved.status) && (
         <p className="hda-field__hint m-0" role="status" aria-label={t('admin.houseCamera.statusLabel')}>
           {wallCameraWords(saved.status)}
+          {saved.status?.controls ? ` ${t('admin.houseCamera.applied', { controls: saved.status.controls })}` : ''}
         </p>
       )}
     </section>

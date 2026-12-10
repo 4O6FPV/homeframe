@@ -528,13 +528,18 @@ class CameraStream(BaseModel):
     # A wall screen's camera mounted upside down: its agent turns the picture
     # half a turn before sending it. A tablet's app does not read this.
     upside_down: bool = False
+    # A wall screen's picture settings (#242). `sharpness` is 0 to 10, mapped by
+    # the agent onto the camera's own range; None leaves the camera as it is.
+    # `mains_hz` is the anti-flicker frequency; None follows the house's region.
+    sharpness: int | None = Field(default=None, ge=0, le=10)
+    mains_hz: Literal[50, 60] | None = None
 
     @field_validator("resolution")
     @classmethod
     def _sane_size(cls, value: str) -> str:
         width, height = (int(side) for side in value.split("x"))
-        if not (160 <= width <= 1920 and 120 <= height <= 1920):
-            raise ValueError("resolution is between 160x120 and 1920x1920")
+        if not (160 <= width <= 2592 and 120 <= height <= 1944):
+            raise ValueError("resolution is between 160x120 and 2592x1944")
         return value
 
     @model_validator(mode="before")

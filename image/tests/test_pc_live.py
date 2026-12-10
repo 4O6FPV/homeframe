@@ -185,6 +185,9 @@ def test_keyfile_is_the_screens_own(ssid: str, psk: str) -> None:
 def test_hidden_network_keyfile() -> None:
     text = hf_net.wifi_keyfile("quiet", "password1", "u", hidden=True).decode()
     assert "hidden=true\n" in text and "psk=password1" in text
+    # The screen's own Wi-Fi setup writes the same file for a typed name (#233).
+    assert hf_net.wifi_keyfile("quiet", "password1", "u", hidden=True) == _helper().wifi_keyfile(
+        "quiet", "password1", "u", hidden=True)
 
 
 def test_networks_parsed_strongest_first_one_per_name() -> None:

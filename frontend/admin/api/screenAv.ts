@@ -9,7 +9,12 @@ import { request } from './http';
 import type { TabletVoice } from './panels';
 
 export type AvBus = 'usb' | 'bluetooth' | 'built_in' | 'hdmi';
-export interface AvDevice { id: string; name: string; bus: AvBus }
+export interface AvDevice { id: string; name: string; bus: AvBus; picture?: CameraPicture | null }
+/** What a camera offers for its picture (agent picture.py): Motion-JPEG sizes, and a sharpness range when it has one. */
+export interface CameraPicture {
+  sizes?: string[];
+  sharpness?: { min: number; max: number; default?: number | null; value?: number | null } | null;
+}
 export interface AvDevices {
   audio: {
     ok: boolean;

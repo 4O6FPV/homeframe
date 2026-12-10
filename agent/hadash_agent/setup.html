@@ -38,6 +38,18 @@
   .grid button { font-size: .9em; padding: .2em .5em; line-height: 1.15; overflow-wrap: anywhere; }
   .row { display: flex; gap: .4em; justify-content: center; }
   .row button { min-width: 8em; }
+  /* A network: its name, a lock when it needs a password, and how strong it is (#233). */
+  .net { display: flex; align-items: center; gap: .6em; text-align: start; }
+  .net .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .net .open { color: var(--dim); font-size: .85em; }
+  .lock { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: var(--dim); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .bars { width: 1.4em; height: 1.4em; flex: none; fill: rgba(234,238,244,.2); }
+  .bars .on { fill: var(--ink); }
+  /* Under the list, always on the screen: more networks, a network not listed, the Wi-Fi country. */
+  .foot { flex-wrap: wrap; }
+  /* One width whatever is said above the list: the networks do not move when a line comes or goes. */
+  #wifiPick { width: min(40em, 92vw); margin: 0 auto; }
+  .foot button { min-width: 0; }
   /* A small panel (800x480, the 7-inch touchscreen): everything fits without scrolling. */
   @media (max-height: 520px) {
     main { padding: 2vh 4vw; gap: .6em; }
@@ -78,11 +90,25 @@
       <p id="wifiIntro">This screen is not on a network. Pick your Wi-Fi, or plug in a network cable.</p>
       <p id="wifiStatus" aria-live="polite"></p>
       <p class="err" id="wifiErr" role="alert"></p>
+      <!-- A few networks to a page (the strongest first), so what is under
+           the list is on the screen however many networks there are (#233). -->
       <div class="list" id="networks"></div>
-      <button type="button" class="quiet" id="countryOpen" hidden></button>
+      <div class="row foot">
+        <button type="button" class="quiet" id="netMore" hidden></button>
+        <button type="button" class="quiet" id="netOther">My network is not listed</button>
+        <button type="button" class="quiet" id="countryOpen" hidden></button>
+      </div>
+    </section>
+    <!-- A network that does not announce its name: typed, then its password (#233). -->
+    <section id="wifiOther" hidden>
+      <h1>What is your network called?</h1>
+      <p id="ssidIntro">Type the name exactly, capital letters included.</p>
+      <div class="field" id="ssid" aria-live="polite" aria-label="Network name"></div>
+      <div class="keys" id="ssidKeys"></div>
+      <p class="err" id="ssidErr" role="alert"></p>
     </section>
     <section id="wifiForm" hidden>
-      <p>Password for <strong id="wifiName"></strong></p>
+      <p>Password for <strong id="wifiName"></strong><span id="pskOptional" hidden>. Leave this empty if the network has no password.</span></p>
       <div class="field" id="psk" aria-live="polite" aria-label="Wi-Fi password"></div>
       <div class="keys" id="pskKeys"></div>
       <p class="err" id="pskErr" role="alert"></p>
@@ -144,7 +170,7 @@
     const draw = (secret) => { $(target).textContent = secret ? '•'.repeat(typed.length) : typed; };
     function build() {
       box.textContent = '';
-      for (const k of sets[set].split('')) add(k === ' ' ? 'Space' : k, () => { typed += k; draw(); });
+      for (const k of sets[set].split('')) add(k === ' ' ? 'Space' : k, () => { typed += k; draw(); }, k === ' ' ? 'wide' : '');
       if (sets.length > 1) add(['abc', 'ABC', '#+='][(set + 1) % sets.length] || 'abc', () => { set = (set + 1) % sets.length; build(); }, 'wide');
       add('Delete', () => { typed = typed.slice(0, -1); draw(); }, 'wide');
       add('Clear', () => { typed = ''; draw(); }, 'wide');
@@ -175,17 +201,31 @@
 
   const addr = keyboard('addr', ['1234567890qwertyuiopasdfghjkl.zxcvbnm:-/'], (typed) => { if (typed) choose(typed); }, 'Connect',
     { id: 'backToLooking', shown: false, press: () => { typing = false; $('err').textContent = ''; addr.back(false); draw(last); } });
-  const psk = keyboard('psk', [
+  // Small letters, capitals and symbols: what a Wi-Fi password and a network's name can hold.
+  const TYPED = [
     '1234567890qwertyuiopasdfghjklzxcvbnm',
     '1234567890QWERTYUIOPASDFGHJKLZXCVBNM',
     '!@#$%^&*()-_=+[]{};:\'",.<>/?\\|`~ ',
-  ], join, 'Connect', { shown: true, press: () => wifiStep(false) });
-  let network = null, asked = 0;
+  ];
+  // Back from the password of a network typed by name goes to the name, kept.
+  const psk = keyboard('psk', TYPED, join, 'Connect', { shown: true, press: () => (typedName ? otherStep() : wifiStep(false)) });
+  const ssid = keyboard('ssid', TYPED, named, 'Next', { shown: true, press: () => wifiStep(false) });
+  // `typedName`: the network was typed by name ("My network is not listed"), not picked from the list.
+  let network = null, typedName = false, asked = 0;
   // The list of networks, or the password for the one picked: never both.
-  function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('wifiCountry').hidden = true; $('pskErr').textContent = ''; }
+  function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('wifiCountry').hidden = true; $('pskErr').textContent = ''; $('wifiOther').hidden = true; }
+  function otherStep() { wifiStep(true); $('wifiForm').hidden = true; $('wifiOther').hidden = false; $('ssidErr').textContent = ''; }
+  // A network's name is 1 to 32 bytes: said here, before a password is asked for.
+  function named(typed) {
+    if (!typed) return;
+    if (new TextEncoder().encode(typed).length > 32) { $('ssidErr').textContent = 'Network names have at most 32 characters.'; return; }
+    network = typed; typedName = true;
+    $('wifiName').textContent = typed; $('pskOptional').hidden = false; psk.clear(); wifiStep(true);
+  }
+  $('netOther').addEventListener('click', () => { ssid.clear(); otherStep(); });
   async function join() {
     if (!network) return;
-    const r = await post('/wifi', { ssid: network, psk: psk.value() });
+    const r = await post('/wifi', typedName ? { ssid: network, psk: psk.value(), hidden: true } : { ssid: network, psk: psk.value() });
     if (!r || !r.ok) { $('pskErr').textContent = 'Wi-Fi passwords have at least 8 characters.'; return; }
     psk.clear(); wifiStep(false); connecting(network);
   }
@@ -285,14 +325,60 @@
     if (!$('choose').hidden) addr.press(event.key);
     else if (!$('wifi').hidden && !$('wifiForm').hidden) {
       psk.press(event.key);
+    } else if (!$('wifi').hidden && !$('wifiOther').hidden) {
+      ssid.press(event.key);
     } else return;
     if (event.key === 'Backspace') event.preventDefault();
   });
   function pickNetwork(n) {
-    network = n.ssid;
+    network = n.ssid; typedName = false;
     if (!n.secure) { post('/wifi', { ssid: n.ssid, psk: '' }); wifiStep(false); connecting(n.ssid); return; }
-    $('wifiName').textContent = n.ssid; psk.clear(); wifiStep(true);
+    $('wifiName').textContent = n.ssid; $('pskOptional').hidden = true; psk.clear(); wifiStep(true);
   }
+  // The list of networks: a few to a page, so the buttons under it stay on
+  // the screen. By bars, then name: a signal that wobbles a little moves no
+  // network under a finger (the setup stick's order).
+  const NETWORKS_A_PAGE = innerHeight <= 520 ? 4 : 5;
+  const SIGNAL = ['No signal', 'Weak signal', 'Fair signal', 'Good signal', 'Strong signal'];
+  const level = (signal) => { const n = Number(signal) || 0; return n >= 75 ? 4 : n >= 50 ? 3 : n >= 25 ? 2 : n > 0 ? 1 : 0; };
+  const SVG = 'http://www.w3.org/2000/svg';
+  function mark(cls, shapes) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', cls);
+    for (const [tag, attrs] of shapes) {
+      const el = document.createElementNS(SVG, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+  const lock = () => mark('lock', [['path', { d: 'M7 11V8a5 5 0 0110 0v3' }], ['path', { d: 'M5.5 11h13v9h-13z' }]]);
+  const bars = (on) => mark('bars', [0, 1, 2, 3].map((i) => ['rect',
+    { x: 2 + i * 5.5, y: 15 - i * 4, width: 3.5, height: 6 + i * 4, rx: 1, ...(i < on ? { class: 'on' } : {}) }]));
+  let netPage = 0;
+  function drawNetworks(networks) {
+    const rows = networks.map((n) => ({ ssid: n.ssid, secure: !!n.secure, level: level(n.signal) }))
+      .sort((a, b) => b.level - a.level || (a.ssid < b.ssid ? -1 : a.ssid > b.ssid ? 1 : 0));
+    const pages = Math.max(1, Math.ceil(rows.length / NETWORKS_A_PAGE));
+    if (netPage >= pages) netPage = 0;
+    // Drawn again only when what is shown changed: a button replaced under a finger loses the tap.
+    const now = JSON.stringify([netPage, rows]);
+    if (now === listed) return;
+    listed = now;
+    const list = $('networks'); list.textContent = '';
+    for (const n of rows.slice(netPage * NETWORKS_A_PAGE, (netPage + 1) * NETWORKS_A_PAGE)) {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'net';
+      b.setAttribute('aria-label', n.ssid + ', ' + SIGNAL[n.level] + ', ' + (n.secure ? 'needs a password' : 'no password'));
+      const name = document.createElement('span'); name.className = 'name'; name.textContent = n.ssid; b.appendChild(name);
+      if (n.secure) b.appendChild(lock());
+      else { const open = document.createElement('span'); open.className = 'open'; open.textContent = 'Open'; b.appendChild(open); }
+      b.appendChild(bars(n.level));
+      b.addEventListener('click', () => pickNetwork(n)); list.appendChild(b);
+    }
+    $('netMore').hidden = pages < 2;
+    $('netMore').textContent = 'More (' + (netPage + 1) + ' of ' + pages + ')';
+  }
+  $('netMore').addEventListener('click', () => { netPage += 1; if (last) drawNetworks(last.networks || []); });
   let last = null, listed = '';
   function draw(s) {
     if (!s) return;
@@ -305,17 +391,8 @@
     show(s.offline && s.stage !== 'code' ? 'wifi' : cable ? 'waiting' : manual ? 'choose' : wait ? 'waiting' : s.stage);
     if (wait || cable) waiting(s, cable);
     if (s.offline) {
-      // Drawn again only when the list changed: a button replaced under a finger loses the tap.
-      const networks = s.networks || [], now = JSON.stringify(networks);
-      if (now !== listed) {
-        listed = now;
-        const list = $('networks'); list.textContent = '';
-        for (const n of networks) {
-          const b = document.createElement('button'); b.type = 'button';
-          b.textContent = n.ssid + (n.secure ? '' : ' (open)');
-          b.addEventListener('click', () => pickNetwork(n)); list.appendChild(b);
-        }
-      }
+      const networks = s.networks || [];
+      drawNetworks(networks);
       // Wi-Fi given when the card was written (Raspberry Pi Imager) is still being joined:
       // say so, rather than ask for a network the screen already has.
       // For a few seconds after Connect, an older attempt's words are not shown over this one's.
@@ -337,8 +414,14 @@
       $('countryOpen').hidden = !(s.wifi_country_ask || s.wifi_country_ours);
       $('countryOpen').textContent = s.wifi_country_ours
         ? 'Wi-Fi country: ' + (s.wifi_country_name || s.wifi_country) + '. Change'
-        : 'Network not listed? Choose your country';
-    } else if (!$('wifiForm').hidden || !$('wifiCountry').hidden) wifiStep(false);
+        : 'Choose your Wi-Fi country';
+      // A name is typed only with the radio on. With no Wi-Fi country, a
+      // network on a channel the radio keeps off is not found by its name
+      // either: the country comes first.
+      $('netOther').hidden = !!s.wifi_off;
+      $('ssidIntro').textContent = 'Type the name exactly, capital letters included.' + (s.wifi_country_ask
+        ? ' If other devices list this network, go back and choose your Wi-Fi country first.' : '');
+    } else if (!$('wifiForm').hidden || !$('wifiCountry').hidden || !$('wifiOther').hidden) wifiStep(false);
     if (searching && !manual) {
       // Said plainly once a search has finished empty and about ten seconds have gone by.
       const waited = (Date.now() - searchingSince) / 1000;

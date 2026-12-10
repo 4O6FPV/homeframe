@@ -28,7 +28,14 @@ from homeframe.auth.deps import current_panel, get_context, require_admin, requi
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
-from homeframe.media.wallwatch import SUBTITLE_BYTES, Ticket, WatchRefused, to_webvtt
+from homeframe.media import subtitle_extract
+from homeframe.media.wallwatch import (
+    SUBTITLE_BYTES,
+    SUBTITLE_CODECS,
+    Ticket,
+    WatchRefused,
+    to_webvtt,
+)
 from homeframe.seasons.plex import PlexError, said
 
 log = get_logger(__name__)
@@ -39,6 +46,8 @@ _REFUSED = {
     "unknown_screen": status.HTTP_404_NOT_FOUND,
     "not_found": status.HTTP_404_NOT_FOUND,
     "no_ticket": status.HTTP_404_NOT_FOUND,
+    "no_subtitles": status.HTTP_404_NOT_FOUND,
+    "subtitles_failed": status.HTTP_502_BAD_GATEWAY,
     "not_capable": status.HTTP_409_CONFLICT,
     "off": status.HTTP_409_CONFLICT,
     "youtube_off": status.HTTP_409_CONFLICT,
@@ -211,13 +220,28 @@ async def subtitles(
     ctx: AppContext = Depends(get_context),
     panel: Any = Depends(the_screen),
 ) -> Response:
-    """One of the film's own subtitle files, as WebVTT (media/wallwatch.py
+    """One of the film's text subtitle tracks, as WebVTT (media/wallwatch.py
     `subtitle_tracks`): only a stream the ticket listed, never an address
-    from the page."""
+    from the page. A track inside the film's file is read out of it first,
+    which can take a while for a large film: the page says so and waits."""
     ticket = _ticket(ctx, token, panel)
     track = ticket.subtitle(stream_id)
-    if track is None:
+    if track is None or track["kind"] == "picture":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such subtitles")
+    if track["kind"] == "inside":
+        try:
+            text = await ctx.wall_watch.subtitle_inside(ticket, track)
+        except (subtitle_extract.ExtractFailed, PlexError, httpx.HTTPError) as exc:
+            log.info("wall_watch_subtitles_failed", code=getattr(exc, "code", "unreachable"))
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                {"error": "These subtitles could not be read", "code": "subtitles_failed"},
+            ) from exc
+        return Response(
+            text,
+            media_type="text/vtt; charset=utf-8",
+            headers={"Cache-Control": "private, no-store"},
+        )
     try:
         async with ctx.seasons.library.client() as client:
             answer = await client.get(track["key"], headers={"Accept": "*/*"})
@@ -236,11 +260,44 @@ async def subtitles(
     except UnicodeDecodeError:
         # An old SubRip file in a Western code page: every byte has a letter.
         text = raw.decode("cp1252", errors="replace")
+    if track["codec"] in SUBTITLE_CODECS:
+        vtt = to_webvtt(text, track["codec"])
+    else:
+        # A format a browser does not read (ASS): its words and times, by ffmpeg.
+        try:
+            vtt = await subtitle_extract.from_text(text.encode("utf-8"), track["codec"])
+        except subtitle_extract.ExtractFailed as exc:
+            log.info("wall_watch_subtitles_failed", code=exc.code)
+            raise HTTPException(
+                status.HTTP_502_BAD_GATEWAY,
+                {"error": "These subtitles could not be read", "code": "subtitles_failed"},
+            ) from exc
     return Response(
-        to_webvtt(text, track["codec"]),
+        vtt,
         media_type="text/vtt; charset=utf-8",
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+class SubtitleChoice(BaseModel):
+    # One of the ticket's tracks, or null for Off.
+    id: str | None = Field(default=None, max_length=20, pattern=r"^\d+$")
+
+
+@router.post("/api/media/here/{token}/subtitles")
+async def choose_subtitles(
+    token: str,
+    body: SubtitleChoice,
+    ctx: AppContext = Depends(get_context),
+    panel: Any = Depends(the_screen),
+) -> dict:
+    """The viewer chose a subtitle track, or Off. Answers with where the film
+    plays from now, and `restart` where that changed: a picture track is
+    burned into Plex's converted picture (media/wallwatch.py `choose_subtitle`)."""
+    try:
+        return await ctx.wall_watch.choose_subtitle(token, panel.id, body.id)
+    except WatchRefused as exc:
+        raise refused(exc) from exc
 
 
 class StateBody(BaseModel):

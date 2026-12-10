@@ -292,7 +292,12 @@ def test_the_page_needs_its_token_and_a_loopback_host() -> None:
         assert _call(port, "/wifi", {"ssid": "Home", "psk": "short"}, **token) == 400
         assert _call(port, "/wifi", {"ssid": "Home", "psk": "password1"}) == 403
         assert _call(port, "/wifi", {"ssid": "Home", "psk": "password1"}, **token) == 200
-        assert state.take_wifi() == ("Home", "password1")
+        assert state.take_wifi() == ("Home", "password1", False)
+        # A name typed on the screen ("My network is not listed"): only the word true.
+        assert _call(port, "/wifi", {"ssid": "Quiet", "psk": "", "hidden": True}, **token) == 200
+        assert state.take_wifi() == ("Quiet", "", True)
+        assert _call(port, "/wifi", {"ssid": "Quiet", "psk": "", "hidden": "yes"}, **token) == 200
+        assert state.take_wifi() == ("Quiet", "", False)
         # The list of countries and the one picked: the same token.
         assert _call(port, "/countries") == 403
         assert _call(port, "/countries", Host="evil.example:80", **token) == 403
@@ -702,13 +707,13 @@ def test_the_setup_page_fits_a_small_touch_panel() -> None:
     assert 'id="wifiPick"' in wifi and 'id="wifiForm" hidden' in wifi and 'id="pskKeys"' in wifi
     # One step at a time, and Back and Connect are keys beside the letters.
     assert "function wifiStep(form) { $('wifiPick').hidden = form; $('wifiForm').hidden = !form; $('wifiCountry').hidden = true;" in page
-    assert "], join, 'Connect', { shown: true, press: () => wifiStep(false) });" in page
+    assert "const psk = keyboard('psk', TYPED, join, 'Connect', { shown: true, press: () => (typedName ? otherStep() : wifiStep(false)) });" in page
     assert "if (back) { const b = add('Back', back.press, 'wide');" in page
     # The address box's Back is a key too (#254: below the keys it ran off a 1280x800 screen).
     assert "{ id: 'backToLooking', shown: false, press:" in page and '<button type="button" class="quiet" id="backToLooking"' not in page
     assert "@media (min-height: 521px) { html, body { font-size: clamp(16px, min(2.2vw, 3vh), 26px); } }" in page
     # Small letters, capitals and every symbol a Wi-Fi password can hold.
-    keys = page.split("const psk = keyboard('psk', [", 1)[1].split("], join", 1)[0]
+    keys = page.split("const TYPED = [", 1)[1].split("];", 1)[0]
     typed = set(keys.replace("\\'", "'").replace("\\\\", "\\"))
     assert all(chr(c) in typed for c in range(0x20, 0x7F)), sorted(set(map(chr, range(0x20, 0x7F))) - typed)
     assert "@media (max-height: 520px)" in page
@@ -967,7 +972,7 @@ def test_the_country_pages_need_no_keyboard_and_fit_a_small_touch_panel() -> Non
     assert 'id="wifiCountry" hidden' in wifi and 'id="countryOpen" hidden' in wifi
     # Offered only where root says none is set and none announced, or to change one picked here.
     assert "$('countryOpen').hidden = !(s.wifi_country_ask || s.wifi_country_ours);" in page
-    assert "'Network not listed? Choose your country'" in page
+    assert "'Choose your Wi-Fi country'" in page
     # A letter, then twelve countries to a page: buttons only.
     assert "const COUNTRIES_A_PAGE = 12;" in page and "<input" not in page
     assert "post('/country', { country: country[0] })" in page
@@ -1034,6 +1039,79 @@ def test_a_screen_installed_for_a_server_with_no_network_lists_wifi_on_the_same_
     assert delivered and delivered["device_token"] == "tok"
     assert seen[0]["offline"] is True and seen[0]["networks"][0]["ssid"] == "Home" and seen[0]["fixed"]
     assert asked == [("Home", "password1")]
+
+
+def test_a_network_typed_by_name_is_asked_for_as_hidden(tmp_path) -> None:
+    """ "My network is not listed" (#233): the desk hands root the name with
+    `hidden`, and a failed join says the name may be wrong too."""
+    path = tmp_path / "run" / "wifi-request"
+    state = setup.SetupState()
+    result: dict = {}
+    desk = setup.WifiDesk(
+        state,
+        networks=lambda: [{"ssid": "Home", "secure": True, "signal": 70}],
+        ask=lambda s, p, **more: setup.request_wifi(s, p, path=path, **more),
+        result=lambda: result or None,
+        is_online=lambda: False,
+    )
+    state.ask_wifi("Quiet Net", "password1", True)
+    desk.tick()
+    body = json.loads(path.read_text())
+    assert body["ssid"] == "Quiet Net" and body["hidden"] is True
+    assert state.snapshot()["wifi_status"].startswith("Connecting to Quiet Net")
+    result.update(ssid="Quiet Net", ok=False)
+    desk.tick()
+    assert state.snapshot()["wifi_error"] == (
+        "Could not connect to Quiet Net. Check the name and the password, "
+        "or move this screen closer to your router."
+    )
+    # A listed network's request says nothing about it (an older helper reads the same file).
+    state.ask_wifi("Home", "password1")
+    desk.tick()
+    assert "hidden" not in json.loads(path.read_text())
+
+
+def test_the_wifi_page_types_a_name_marks_networks_and_keeps_its_buttons_on_screen() -> None:
+    """#233: a hidden network by name, lock and signal marks, and a few
+    networks to a page so what is under the list needs no scrolling."""
+    page = (Path(setup.__file__).with_name("setup.html")).read_text()
+    wifi = page.split('<section id="wifi"', 1)[1].split('<section id="searching"', 1)[0]
+    assert 'id="netOther">My network is not listed</button>' in wifi
+    assert 'id="wifiOther" hidden' in wifi and 'id="ssidKeys"' in wifi and "<input" not in page
+    assert "What is your network called?" in wifi and "Type the name exactly, capital letters included." in wifi
+    assert "const ssid = keyboard('ssid', TYPED, named, 'Next'," in page
+    assert "{ ssid: network, psk: psk.value(), hidden: true }" in page
+    assert "Leave this empty if the network has no password." in wifi
+    assert "new TextEncoder().encode(typed).length > 32" in page
+    # The marks, and words for them for a screen reader.
+    assert "if (n.secure) b.appendChild(lock());" in page and "b.appendChild(bars(n.level));" in page
+    assert "'Strong signal'" in page and "'needs a password'" in page
+    # Four to a page on the 7-inch panel; More, the name and the country in one row under them.
+    assert "const NETWORKS_A_PAGE = innerHeight <= 520 ? 4 : 5;" in page
+    foot = wifi.split('<div class="row foot">', 1)[1].split("</div>", 1)[0]
+    assert [part.split('"', 1)[0] for part in foot.split('id="')[1:]] == ["netMore", "netOther", "countryOpen"]
+    # Drawn again only when what is shown changed (bars, not raw signal).
+    assert "const now = JSON.stringify([netPage, rows]);" in page
+
+
+def test_country_names_are_the_ones_people_look_for(tmp_path) -> None:
+    """tzdata's short forms written out (#233), under the letter a person
+    looks under; a code the map does not know keeps tzdata's name."""
+    tab = tmp_path / "iso3166.tab"
+    tab.write_text(
+        "KR\tKorea (South)\nKP\tKorea (North)\nGB\tBritain (UK)\nVI\tVirgin Islands (US)\n"
+        "LC\tSt Lucia\nTC\tTurks & Caicos Is\nCD\tCongo (Dem. Rep.)\nSE\tSweden\nQQ\tNew Place (East)\n"
+    )
+    names = setup.country_names(tab)
+    assert names == {
+        "KR": "South Korea", "KP": "North Korea", "GB": "United Kingdom", "VI": "U.S. Virgin Islands",
+        "LC": "Saint Lucia", "TC": "Turks and Caicos Islands", "CD": "Congo (Democratic Republic)",
+        "SE": "Sweden", "QQ": "New Place (East)",
+    }
+    assert setup._letter(names["KR"]) == "S" and setup._letter(names["LC"]) == "S"
+    # A small map kept by hand: real codes, names that fit a button.
+    for code, name in setup._COUNTRY_NAMES.items():
+        assert setup.valid_country(code) and 0 < len(name) <= 40 and "&" not in name, code
 
 
 def test_a_wifi_request_is_private(tmp_path) -> None:

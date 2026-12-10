@@ -25,5 +25,14 @@
   "admin.houseCamera.why.no_picture": "Not streaming: the camera gave no picture. The screen tries again on its own.",
   "admin.houseCamera.why.stalled": "Not streaming: the camera stopped sending pictures. The screen tries again on its own.",
   "admin.houseCamera.why.not_running": "Not streaming: the stream did not start on the screen. Restart the screen; if it stays this way, use “Set up sound on this screen” on its Device page.",
-  "admin.houseCamera.why.other": "Not streaming. The screen tries again on its own."
+  "admin.houseCamera.why.other": "Not streaming. The screen tries again on its own.",
+  "admin.houseCamera.picture": "Picture",
+  "admin.houseCamera.sharpness": "Sharpness",
+  "admin.houseCamera.cameraOwn": "Camera’s own",
+  "admin.houseCamera.sharpnessHint": "0 is softest, 10 is sharpest, across what this camera allows. Kept every time the stream starts.",
+  "admin.houseCamera.mains": "Mains frequency",
+  "admin.houseCamera.mainsAuto": "From the house’s region",
+  "admin.houseCamera.mainsHint": "Keeps indoor light from banding the picture. In Japan, set it by hand if the automatic choice is wrong for your area (50 Hz east, 60 Hz west).",
+  "admin.houseCamera.sizeHint": "Sizes this camera gives as Motion-JPEG. Above 1920x1080 the stream is held to 3 frames a second and 3000 kbit/s.",
+  "admin.houseCamera.applied": "Camera setting: {controls}."
 }

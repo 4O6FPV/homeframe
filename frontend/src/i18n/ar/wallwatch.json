@@ -21,5 +21,10 @@
   "wallWatch.failedTimeout": "لم يبدأ التشغيل. تأكّد من أن Plex يعمل ثم حاول مرة أخرى.",
   "wallWatch.failedYoutube": "تعذّر على YouTube تشغيل هذا الفيديو هنا. ربما لا يسمح مالكه بتضمينه.",
   "wallWatch.failedYoutubeTimeout": "لم يستجب YouTube. تحقّق من اتصال هذه الشاشة بالإنترنت.",
-  "wallWatch.subtitles": "الترجمة"
+  "wallWatch.subtitles": "الترجمة",
+  "wallWatch.subtitlesOff": "إيقاف",
+  "wallWatch.subtitleTrack": "المسار {n}",
+  "wallWatch.subtitlesForced": "{name} (إجبارية)",
+  "wallWatch.subtitlesPreparing": "جارٍ تجهيز الترجمة…",
+  "wallWatch.subtitlesFailed": "تعذّر عرض هذه الترجمة."
 }

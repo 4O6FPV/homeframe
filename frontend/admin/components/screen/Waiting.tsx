@@ -1,5 +1,5 @@
 /**
- * "Waiting to be set up": Raspberry Pis that show a pairing code right now
+ * "Waiting to be set up": Raspberry Pi and mini PC screens that show a pairing code right now
  * (backend GET /api/pair/waiting, ADMIN-UX-PLAN §16.3). The same list carries
  * the Homeframe app, the TV app and browsers with their codes, which "Found on
  * your network" offers (#108): Add a screen asks once (useWaiting) and hands
@@ -67,14 +67,14 @@ export function WaitingToBeSetUp({ waiting: all, onAdopt }: {
   waiting: ScreenWaiting[];
   onAdopt: (entry: ScreenWaiting) => void;
 }) {
-  // Pis only: the rest are offered with their codes under "Found on your network".
+  // Wall screens (a Pi or a mini PC) only: the rest are offered with their codes under "Found on your network".
   const waiting = all.filter((entry) => entry.kind === 'agent');
   if (!waiting.length) return null;
   return (
     <Section
       id="add-waiting"
       title="Waiting to be set up"
-      hint="Raspberry Pis that finished installing and show a code. Adopt one, then type the code shown on its screen."
+      hint="Raspberry Pi and mini PC screens that finished installing and show a code. Adopt one, then type the code shown on its screen."
     >
       <Table className="hda-table">
         <thead>

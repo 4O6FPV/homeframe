@@ -11,6 +11,7 @@
   z-index: 2147482000; /* over the board and its sheets; under Identify */
   display: grid;
   grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   background: #000;
   color: #fff;
   font-family: var(--hd-font-family);
@@ -50,6 +51,20 @@
 }
 .hd-watch__message:empty { display: none; }
 .hd-watch[data-state='failed'] .hd-watch__message { font-size: 1.3em; }
+/* A line about the subtitles while the film plays: over the picture, so on a
+   plate of its own, low and out of the way. */
+.hd-watch__message.is-note {
+  align-self: end;
+  margin-bottom: calc(max(56px, var(--hd-touch-min, 56px)) + 3.4em);
+  padding: .5em 1.1em;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 72%);
+  font-size: .95em;
+}
+/* Subtitles are drawn above the bar while it is up, not under it. */
+.hd-watch--video[data-mode='full']:not(.is-quiet) .hd-watch__video::-webkit-media-text-track-container {
+  transform: translateY(calc(-1 * (max(56px, var(--hd-touch-min, 56px)) + 1.4em)));
+}
 .hd-watch__bar {
   grid-area: 1 / 1;
   align-self: end;
@@ -85,10 +100,81 @@
 .hd-watch__btn[hidden] { display: none; }
 /* Subtitles: lit while they show. */
 .hd-watch__btn--cc { font-weight: 700; letter-spacing: .04em; }
-.hd-watch__btn--cc[aria-pressed='true'] { background: #fff; color: #000; }
+.hd-watch__btn--cc[data-on='true'] { background: #fff; color: #000; }
+/* The subtitle picker (#242): Off and the film's tracks, over the picture
+   above the bar's end. Its rows are touch targets like the bar's buttons; a
+   long list scrolls inside it, so it fits an 800x480 panel. */
+.hd-watch__sheet {
+  --hd-watch-target: max(56px, var(--hd-touch-min, 56px));
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: end;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(20em, calc(100% - 2.4em));
+  max-height: calc(100% - var(--hd-watch-target) - 3em);
+  margin: 0 1.2em calc(var(--hd-watch-target) + 1.6em);
+  padding: .45em;
+  border-radius: 18px;
+  background: rgb(24 24 26 / 94%);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 55%);
+}
+.hd-watch__sheet[hidden] { display: none; }
+.hd-watch__sheet-title { flex: none; padding: .45em .8em .5em; font-size: .85em; font-weight: 650; color: rgb(255 255 255 / 72%); }
+.hd-watch__choices { display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.hd-watch__choice {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: .8em;
+  min-height: var(--hd-watch-target);
+  padding: 0 .9em;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hd-watch__choice:active { background: rgb(255 255 255 / 22%); }
+.hd-watch__choice[aria-checked='true'] { background: rgb(255 255 255 / 14%); font-weight: 650; }
+.hd-watch__choice:focus-visible { outline: 3px solid var(--hd-accent, #fff); outline-offset: -3px; }
+.hd-watch__choice-mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.15em;
+  height: 1.15em;
+  border: 2px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+}
+.hd-watch__choice[aria-checked='true'] .hd-watch__choice-mark {
+  border-color: #fff;
+  background: radial-gradient(circle, #fff 0 42%, transparent 46%);
+}
+/* A long name takes a second line before it is cut. */
+.hd-watch__choice-label {
+  min-width: 0;
+  padding-block: .35em;
+  line-height: 1.25;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 .hd-watch__time { flex: none; font-variant-numeric: tabular-nums; font-size: .9em; }
 .hd-watch__seek { flex: 1 1 12em; min-width: 6em; height: max(56px, var(--hd-touch-min, 56px)); accent-color: var(--hd-accent, #fff); }
 .hd-watch__volume { flex: 0 1 9em; min-width: 5em; height: max(56px, var(--hd-touch-min, 56px)); accent-color: #fff; }
+/* A small panel (800x480): the whole bar on the glass, the sliders giving way. */
+@media (max-width: 900px) {
+  .hd-watch__bar { gap: .4em; padding-inline: .8em; }
+  .hd-watch__seek { flex-basis: 6em; min-width: 3.5em; }
+  .hd-watch__volume { min-width: 3.5em; }
+  .hd-watch__sheet { margin-inline: .8em; }
+}
 
 /* Playing and untouched: the controls and the title step out of the picture. */
 .hd-watch--video.is-quiet .hd-watch__bar,

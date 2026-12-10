@@ -9,7 +9,7 @@ A capable mini PC behind a wall screen can play video on the screen itself: a fi
 - **A player made for a wall**: large play, pause, seek and volume controls; a keyboard works too (Space, the arrow keys, M, Esc). It can shrink to a corner while you use the board, and it closes itself when the video ends.
 - **It gives way**: a call, the doorbell or a ringing alarm pauses the video and moves it to the corner, and it carries on afterward. When you answer the door on this screen, the video waits until you press **Done** on the door's camera. Talking to a camera from this screen pauses it until you stop talking. A new alert lowers the sound for a few seconds, and so does the screen's own voice assistant while it listens and answers. A resting screen pauses it.
 - **It shows in Now Playing**: while the video is in its corner, the board's Now Playing card shows its title, how far through it is, play and pause, and the volume, as it does for music. Tap the title to bring the video back to full screen.
-- **Subtitles**: a film with a subtitle file next to it in Plex gets a **CC** button (or press C). See [What plays, and what does not](#what-plays-and-what-does-not).
+- **Subtitles**: a film with subtitles gets a **CC** button (or press C). It opens a list of the film's subtitle tracks and **Off**: tap one, or move with the arrow keys and press Enter. See [What plays, and what does not](#what-plays-and-what-does-not).
 
 ## Do you need it?
 
@@ -34,7 +34,11 @@ No. It is off until you turn it on, for each screen.
 - **Plex**: a file the browser can play as it is (H.264, VP9 or AV1 video with AAC, MP3, Opus, Vorbis or FLAC sound, in MP4, MKV or WebM) plays directly. Anything else, such as HEVC video or Dolby and DTS sound, is converted by your Plex server while it plays (as an HLS stream), which needs a Plex server fast enough to do that, and a browser on the screen that plays HLS streams by itself. Homeframe ships no HLS player of its own: on a screen whose browser cannot, a file that needs converting does not play, and the screen says so ("This file needs converting, and this screen could not play the converted version. Try it on a TV.") and closes the player. Files that play directly are not affected.
 - **YouTube**: any video its owner allows to be embedded. YouTube shows its own ads; Homeframe does not block them and does not download videos.
 - **Not Netflix, Disney+, Prime Video or other paid streaming services.** They require copy protection (Widevine DRM) that the browser on a Homeframe screen does not have. Use a TV for those.
-- **Subtitles, where Plex has them as a file.** A SubRip (`.srt`) or WebVTT (`.vtt`) subtitle file that Plex keeps next to the film (a file you put beside it, or one Plex downloaded) can be shown: the **CC** button turns it on and off. It starts on when Plex has that subtitle selected for you. With several, the selected one is used, else the first. Subtitles stored inside the film's file, and picture subtitles (PGS, VobSub, from discs), are not shown.
+- **Subtitles.** The **CC** button lists every subtitle track Plex knows for the film, and **Off**. Your choice is saved in Plex for that film, the same as choosing it in a Plex app, so the film starts with it next time, here or on a TV. How a track gets to the screen depends on what it is:
+    - *A subtitle file next to the film* (`.srt`, `.vtt`, `.ass`; one you put beside it, or one Plex downloaded) shows right away.
+    - *Text subtitles inside the film's file* are read out of the file by the Homeframe server first. The screen says **Preparing subtitles** while that takes: a few seconds for an episode, a minute or more for a very large film. The film keeps playing meanwhile, and the next time it is instant.
+    - *Picture subtitles* (PGS and VobSub, from Blu-ray and DVD) cannot be turned into text, so Plex draws them into the picture. The film restarts from where it was as a converted stream, which takes a few seconds and makes the Plex server work as hard as it does for any converted film. Choosing **Off** or a text track goes back to the film as it was. Picture subtitles are offered only on a screen whose browser plays Plex's converted stream.
+    - Styled subtitles (ASS) are shown as plain text: their fonts and positions are dropped.
 - **No audio track choice.** The file's default audio plays.
 - **No YouTube search on the screen.** Send a link instead.
 
@@ -63,7 +67,9 @@ Playing on this screen follows the same rule as Watch on TV: a Kid screen outsid
 - **"Not available on this screen"**: the sentence under it names what is missing. The usual one on a new mini PC is the video driver; with the Homeframe image it is already installed.
 - **A film stutters**: it is probably being converted by Plex. Check the Plex server's load, or play it on a TV.
 - **"This file needs converting, and this screen could not play the converted version"**: the file is not one the browser plays as it is, and either the browser on this screen cannot play Plex's converted stream (HLS), or Plex could not convert it. Play it on a TV. Files in H.264 with AAC sound play without converting.
-- **No CC button**: Plex has no separate subtitle file for this film. Subtitles inside the film's file are not shown yet.
+- **No CC button**: Plex lists no subtitles for this film that the screen can show. Closed captions carried inside the picture itself are not shown.
+- **"These subtitles could not be shown"**: the Homeframe server could not read that track out of the film, or Plex could not switch to it. Choose another track, or try again once Plex is reachable.
+- **"Preparing subtitles" stays for a long time**: the server is reading a very large film from Plex to find its subtitles. It reads at the speed of the disk and the network between the two. Picture subtitles instead wait for Plex's conversion to start: check the Plex server's load.
 - **The volume slider moves back**: the level could not be saved to the screen. Check that the screen is connected.
 - **"YouTube could not play this video here"**: its owner does not allow embedding. It will not play in any embedded player.
 - **"YouTube did not answer"**: the screen has no internet connection, or YouTube is blocked on your network.

@@ -17,12 +17,22 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
   (H.264 or VP9/AV1 video, AAC/MP3/Opus/Vorbis/FLAC audio, in MP4, MKV or
   WebM) is relayed byte for byte with range requests. Anything else is
   asked of Plex as HLS (its universal transcoder), relayed the same way.
-- **Subtitles, the simple case only.** A subtitle Plex keeps as a text file
-  of its own beside the film (SubRip or WebVTT: a stream with a `key`) is
-  offered to the page as WebVTT under the ticket, for the player's one
-  on/off button. Subtitles inside the film's file, and picture subtitles
-  (PGS, VobSub), are not offered: they would need Plex to burn them into a
-  converted picture, which changes the choice saved in the Plex account.
+- **Subtitles, every kind (#242).** The page is given the film's subtitle
+  tracks for its picker (`subtitle_tracks`), and each reaches the glass the
+  cheapest way that works:
+  - a text file Plex keeps beside the film (`file`) is fetched from Plex
+    and served as WebVTT;
+  - a text track inside the film's file (`inside`) is read out of it by
+    ffmpeg on this server (media/subtitle_extract.py), once, and kept for
+    the next time it is asked for;
+  - a picture track (PGS, VobSub, DVB: `picture`) cannot become text. Plex
+    burns it into a converted picture, so choosing one swaps a file that was
+    playing as it is for Plex's conversion, and choosing anything else
+    swaps back.
+  The choice is saved in Plex for that title (`choose_subtitle`), as
+  choosing it in a Plex app does: that is where the next play, here or on a
+  TV, reads it from (`on`), and it is how Plex's converter is told which
+  track to burn.
 - **YouTube** is only ever the official embedded player on the
   privacy-enhanced host: this module's part is to turn a link into a video
   id and refuse anything that is not one. Nothing is fetched from YouTube
@@ -37,16 +47,19 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
 
 from __future__ import annotations
 
+import asyncio
 import re
 import secrets
 import threading
 import time
+from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from homeframe.core.logging import get_logger
+from homeframe.media import subtitle_extract
 from homeframe.models.tiers import capabilities_for
 
 log = get_logger(__name__)
@@ -67,12 +80,20 @@ DIRECT_CONTAINERS = frozenset({"mp4", "m4v", "mov", "mkv", "matroska", "webm"})
 DIRECT_VIDEO = frozenset({"h264", "vp9", "vp8", "av1"})
 DIRECT_AUDIO = frozenset({"aac", "mp3", "opus", "vorbis", "flac"})
 
-#: Subtitle formats passed on: text files, served to the page as WebVTT.
+#: Text subtitles: served to the page as WebVTT. The first set is rewritten
+#: here; the rest go through ffmpeg (media/subtitle_extract.py).
 SUBTITLE_CODECS = frozenset({"srt", "subrip", "vtt", "webvtt"})
-#: No film has more subtitle files than this worth listing; a subtitle file
+TEXT_CODECS = SUBTITLE_CODECS | frozenset({"ass", "ssa", "mov_text", "tx3g", "text"})
+#: Picture subtitles: only Plex's converter can show them, burned in.
+PICTURE_CODECS = frozenset(
+    {"pgs", "hdmv_pgs_subtitle", "vobsub", "dvd_subtitle", "dvdsub", "dvb_subtitle", "dvbsub"}
+)
+#: No film has more subtitle tracks than this worth listing; a subtitle file
 #: larger than `SUBTITLE_BYTES` is not one.
-SUBTITLE_LIMIT = 12
+SUBTITLE_LIMIT = 40
 SUBTITLE_BYTES = 2_000_000
+#: Tracks read out of films, kept for the next ask (a replay, a second screen).
+EXTRACTS_KEPT = 8
 
 COMMANDS = frozenset({"pause", "resume", "stop", "seek", "volume", "mute"})
 STATES = frozenset({"playing", "paused", "buffering", "idle"})
@@ -144,11 +165,28 @@ def direct_playable(media: dict[str, Any]) -> bool:
     )
 
 
+def _track_label(stream: dict[str, Any]) -> str:
+    """What a viewer reads for a track: its language and the file's own note
+    ("English", "English · SDH"), never the format's name."""
+    language = str(stream.get("language") or "").strip()
+    note = str(stream.get("title") or "").strip()
+    if language and note and note.casefold() != language.casefold():
+        return f"{language} · {note}"[:80]
+    if language or note:
+        return (language or note)[:80]
+    # Plex's own line, without its bracketed format ("English (SRT External)").
+    return re.sub(r"\s*\([^)]*\)\s*$", "", str(stream.get("displayTitle") or ""))[:80]
+
+
 def subtitle_tracks(part: dict[str, Any]) -> list[dict[str, Any]]:
-    """The subtitles of one of Plex's `Part` entries that can be passed on:
-    text files of their own (a `key` under `/library/streams/`), SubRip or
-    WebVTT. Each is `{id, key, codec, label, lang, on}`; `on` is Plex's own
-    "selected" for the account."""
+    """The subtitle tracks of one of Plex's `Part` entries, for the picker.
+
+    Each is `{id, kind, key, index, codec, label, lang, forced, on}`. `kind`
+    is how it reaches the glass: `file` (a text file of its own: a `key`
+    under `/library/streams/`), `inside` (a text track in the film's file:
+    its stream `index`) or `picture` (burned in by Plex). `on` is Plex's own
+    "selected" for the account. A format that is none of these (closed
+    captions carried in the picture, say) is not listed."""
     found: list[dict[str, Any]] = []
     for stream in part.get("Stream") or []:
         if not isinstance(stream, dict) or str(stream.get("streamType")) != "3":
@@ -156,21 +194,41 @@ def subtitle_tracks(part: dict[str, Any]) -> list[dict[str, Any]]:
         key = str(stream.get("key") or "")
         codec = str(stream.get("codec") or "").lower()
         ident = str(stream.get("id") or "")
-        if not key.startswith("/library/streams/") or codec not in SUBTITLE_CODECS:
-            continue
+        index = stream.get("index")
         if not ident.isdigit() or any(track["id"] == ident for track in found):
             continue
-        label = stream.get("displayTitle") or stream.get("title") or stream.get("language") or ""
+        if codec in PICTURE_CODECS:
+            kind = "picture"
+        elif codec not in TEXT_CODECS:
+            continue
+        elif key:
+            if not key.startswith("/library/streams/"):
+                continue
+            kind = "file"
+        elif isinstance(index, int) and not isinstance(index, bool) and 0 <= index < 1000:
+            kind = "inside"
+        else:
+            continue
         found.append({
             "id": ident,
-            "key": key,
+            "kind": kind,
+            "key": key if kind == "file" else "",
+            "index": index if kind == "inside" else None,
             "codec": codec,
-            "label": str(label)[:80],
+            "label": _track_label(stream),
             "lang": str(stream.get("languageTag") or stream.get("languageCode") or "")[:16],
+            "forced": bool(stream.get("forced")),
             "on": bool(stream.get("selected")),
         })
         if len(found) >= SUBTITLE_LIMIT:
             break
+    # Two tracks a viewer could not tell apart are numbered.
+    seen: dict[str, int] = {}
+    for track in found:
+        label = track["label"]
+        seen[label] = seen.get(label, 0) + 1
+        if label and seen[label] > 1:
+            track["label"] = f"{label} {seen[label]}"
     return found
 
 
@@ -204,8 +262,12 @@ class Ticket:
     #: The transcoder session's name at Plex, so a stop can end it.
     session: str = field(default_factory=lambda: secrets.token_hex(8))
     last_timeline: float = 0.0
-    #: The subtitle files that can be passed on (`subtitle_tracks`).
+    #: The film's subtitle tracks (`subtitle_tracks`).
     subtitles: list[dict[str, Any]] = field(default_factory=list)
+    #: Plex's own number for the file, which a subtitle choice is saved under.
+    part_id: str = ""
+    #: The picture track Plex burns into its conversion, when one is chosen.
+    burn: str | None = None
 
     def subtitle(self, stream_id: str) -> dict[str, Any] | None:
         return next((track for track in self.subtitles if track["id"] == stream_id), None)
@@ -225,6 +287,7 @@ class WallWatchService:
         plex: Callable[[], Any],
         tier_of: Callable[[Any], str],
         clock: Callable[[], float] = time.monotonic,
+        extract: Callable[..., Any] = subtitle_extract.from_film,
     ) -> None:
         self._panels = panels
         self._directives = directives
@@ -234,6 +297,11 @@ class WallWatchService:
         self._lock = threading.Lock()
         self._tickets: dict[str, Ticket] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
+        self._extract = extract
+        #: Tracks read out of films, by (file, stream): the newest `EXTRACTS_KEPT`.
+        self._extracts: OrderedDict[tuple[str, str], str] = OrderedDict()
+        #: The read each ticket is waiting for: one at a time per screen.
+        self._extracting: dict[str, tuple[tuple[str, str], asyncio.Task[str]]] = {}
 
     def clock(self) -> float:
         return self._clock()
@@ -308,6 +376,7 @@ class WallWatchService:
             thumb=str(node.get("thumb") or ""),
             made_at=self._clock(),
             subtitles=subtitle_tracks(part),
+            part_id=str(part.get("id") or ""),
         )
         with self._lock:
             self._drop_for(panel_id)
@@ -318,30 +387,150 @@ class WallWatchService:
             "kind": "plex",
             "ticket": ticket.token,
             "title": ticket.title,
-            # The file itself where the browser plays it as it is, else Plex's
-            # converted stream. `fallback`: the converted stream, for a file
-            # the browser refuses after all.
-            "src": f"{base}/file" if ticket.direct else f"{base}/hls/start.m3u8",
-            "hls": not ticket.direct,
-            "fallback": f"{base}/hls/start.m3u8" if ticket.direct else None,
+            **self._addresses(ticket),
             "poster": f"{base}/poster" if ticket.thumb else None,
             "duration_ms": ticket.duration_ms,
             # Where it was left (Plex's own resume point), unless that is the
             # last moments of it.
             "resume_ms": _resume(int(node.get("viewOffset") or 0), ticket.duration_ms),
-            # Subtitle files Plex keeps beside the film, as WebVTT under the
-            # ticket; `on` is the one Plex has selected for the account.
+            # The film's subtitle tracks, for the picker. A text track has a
+            # WebVTT address under the ticket; a picture track has none (it
+            # is asked for with `choose_subtitle`, and Plex burns it in).
+            # `on` is the one Plex has selected for the account.
             "subtitles": [
                 {
                     "id": track["id"],
-                    "src": f"{base}/subtitles/{track['id']}.vtt",
+                    "kind": "picture" if track["kind"] == "picture" else "text",
+                    "src": (
+                        None if track["kind"] == "picture"
+                        else f"{base}/subtitles/{track['id']}.vtt"
+                    ),
                     "label": track["label"],
                     "lang": track["lang"],
+                    "forced": track["forced"],
                     "on": track["on"],
                 }
                 for track in ticket.subtitles
             ],
         }
+
+    @staticmethod
+    def _addresses(ticket: Ticket) -> dict[str, Any]:
+        """Where the page plays the film from, as things stand: the file
+        itself where the browser plays it as it is and nothing is burned in,
+        else Plex's converted stream. `fallback`: the converted stream, for a
+        file the browser refuses after all."""
+        base = f"/api/media/here/{ticket.token}"
+        direct = ticket.direct and ticket.burn is None
+        return {
+            "src": f"{base}/file" if direct else f"{base}/hls/start.m3u8",
+            "hls": not direct,
+            "fallback": f"{base}/hls/start.m3u8" if direct else None,
+        }
+
+    # --- subtitles ---------------------------------------------------------------
+
+    async def choose_subtitle(
+        self, token: str, panel_id: str, stream_id: str | None
+    ) -> dict[str, Any]:
+        """The viewer chose a track, or Off (`None`).
+
+        The choice is saved in Plex for the title, as a Plex app saves it. A
+        picture track is then burned in by Plex's converter, which reads that
+        saved choice when a conversion starts: so the conversion is started
+        anew (`restart`), from addresses that may have changed (a file that
+        was playing as it is now comes converted, or the other way round).
+        A text track changes nothing about the picture."""
+        ticket = self.ticket(token, panel_id)
+        track = None
+        if stream_id is not None:
+            track = ticket.subtitle(stream_id)
+            if track is None:
+                raise WatchRefused("no_subtitles", "No such subtitles")
+        picture = track is not None and track["kind"] == "picture"
+        saved = await self._save_choice(ticket, track["id"] if track else "0")
+        if picture and not saved:
+            # Plex would burn in whatever it had saved before, or nothing.
+            raise WatchRefused("subtitles_failed", "Plex could not switch the subtitles")
+        before = ticket.burn
+        ticket.burn = track["id"] if picture and track else None
+        restart = before != ticket.burn
+        if restart:
+            # The conversion that ran (if one did) has the old picture.
+            await self._stop_conversion(ticket.session)
+            ticket.session = secrets.token_hex(8)
+        return {**self._addresses(ticket), "restart": restart}
+
+    async def _save_choice(self, ticket: Ticket, stream_id: str) -> bool:
+        plex = self._plex()
+        if plex is None or not ticket.part_id.isdigit():
+            return False
+        try:
+            async with plex.client() as client:
+                answer = await client.put(
+                    f"/library/parts/{ticket.part_id}",
+                    params={"subtitleStreamID": stream_id, "allParts": 1},
+                )
+            return answer.status_code < 400
+        except Exception as exc:  # noqa: BLE001 - Plex away: said by the caller where it matters
+            log.info("wall_watch_subtitle_choice_failed", error=type(exc).__name__)
+            return False
+
+    async def _stop_conversion(self, session: str) -> None:
+        plex = self._plex()
+        if plex is None:
+            return
+        try:
+            async with plex.client() as client:
+                await client.get("/video/:/transcode/universal/stop", params={"session": session})
+        except Exception as exc:  # noqa: BLE001 - it ends by itself when nobody reads it
+            log.info("wall_watch_stop_failed", error=type(exc).__name__)
+
+    async def subtitle_inside(self, ticket: Ticket, track: dict[str, Any]) -> str:
+        """A text track inside the film's file, as WebVTT: read out once and
+        kept. One read at a time per screen: asking for another track drops
+        the read still running for the last one."""
+        key = (ticket.part_key, track["id"])
+        with self._lock:
+            kept = self._extracts.get(key)
+            if kept is not None:
+                self._extracts.move_to_end(key)
+                return kept
+            running = self._extracting.get(ticket.token)
+            if running is not None and running[0] != key:
+                running[1].cancel()
+                running = None
+            if running is None:
+                task = asyncio.ensure_future(self._read_inside(ticket, track, key))
+                self._extracting[ticket.token] = running = (key, task)
+        # Shielded: a page that asks twice (a reload) shares the one read.
+        task = running[1]
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            if not task.cancelled():
+                raise  # the asker went away; the read carries on for the next ask
+            raise subtitle_extract.ExtractFailed("dropped") from None
+
+    async def _read_inside(
+        self, ticket: Ticket, track: dict[str, Any], key: tuple[str, str]
+    ) -> str:
+        started = self._clock()
+        try:
+            text = await self._extract(
+                subtitle_extract.plex_fetch(self._plex(), ticket.part_key), track["index"]
+            )
+        finally:
+            with self._lock:
+                current = self._extracting.get(ticket.token)
+                if current is not None and current[0] == key:
+                    self._extracting.pop(ticket.token, None)
+        log.info("wall_watch_subtitles_read", seconds=round(self._clock() - started, 1))
+        with self._lock:
+            self._extracts[key] = text
+            while len(self._extracts) > EXTRACTS_KEPT:
+                self._extracts.popitem(last=False)
+        return text
 
     def ticket(self, token: str, panel_id: str) -> Ticket:
         """The ticket, for the screen it was made for and nobody else."""
@@ -358,14 +547,31 @@ class WallWatchService:
         gone = [t for t in self._tickets.values() if t.panel_id == panel_id]
         for ticket in gone:
             self._tickets.pop(ticket.token, None)
+            self._stop_reading(ticket.token)
         now = self._clock()
         for token in [k for k, t in self._tickets.items() if t.expired(now)]:
             self._tickets.pop(token, None)
+            self._stop_reading(token)
         return gone
+
+    def _stop_reading(self, token: str) -> None:
+        """The playback is over: nobody waits for its subtitles. Called with
+        the lock held, from the loop or from a worker thread (an admin route)."""
+        running = self._extracting.pop(token, None)
+        if running is None:
+            return
+        task = running[1]
+        try:
+            task.get_loop().call_soon_threadsafe(task.cancel)
+        except RuntimeError:
+            pass  # the loop is gone, and the read with it
 
     def hls_params(self, ticket: Ticket) -> dict[str, Any]:
         """Plex's universal transcoder, asked for HLS a browser plays: H.264
-        and AAC in MPEG-TS, at the file's own size up to 1080p."""
+        and AAC in MPEG-TS, at the file's own size up to 1080p. With a picture
+        subtitle chosen, the picture is always re-encoded, with the track Plex
+        has saved for the title drawn into it."""
+        burn = ticket.burn is not None
         return {
             "path": f"/library/metadata/{ticket.rating_key}",
             "protocol": "hls",
@@ -373,13 +579,13 @@ class WallWatchService:
             "mediaIndex": 0,
             "partIndex": 0,
             "directPlay": 0,
-            "directStream": 1,
+            "directStream": 0 if burn else 1,
             "directStreamAudio": 1,
             "fastSeek": 1,
             "copyts": 1,
             "videoResolution": "1920x1080",
             "maxVideoBitrate": 20000,
-            "subtitles": "none",
+            "subtitles": "burn" if burn else "none",
             "X-Plex-Platform": "Chrome",
             "X-Plex-Client-Profile-Extra": (
                 "add-transcode-target(type=videoProfile&context=streaming&protocol=hls"

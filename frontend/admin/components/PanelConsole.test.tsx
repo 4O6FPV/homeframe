@@ -353,7 +353,7 @@ describe('the panel console', () => {
     fireEvent.click(save);
     // The wall's route, and no battery or motion sensor setting in it.
     await waitFor(() => expect(mocks.screenCamera).toHaveBeenCalledWith('kitchen', {
-      mode: 'always', upside_down: false, resolution: '1280x720', fps: 5, bitrate_kbps: 1200,
+      mode: 'always', upside_down: false, sharpness: null, mains_hz: null, resolution: '1280x720', fps: 5, bitrate_kbps: 1200,
       url: 'rtsp://cam:pw@192.0.2.10:8554/kitchen_screen',
     }));
     expect(mocks.tabletCamera).not.toHaveBeenCalled();
