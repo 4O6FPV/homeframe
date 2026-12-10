@@ -10,6 +10,16 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.3]
+
+A new Raspberry Pi screen starts better: no blank white page while it waits to
+be paired, no restart ten minutes after pairing, a Wi-Fi setup that fits a
+small touchscreen, and a quiet start with the Homeframe name for Pis set up
+with the one line too. Also: monitors dim over their cable, sunrise on an
+alarm's own screens, the camera view fits small and large screens, a tablet
+can be a speaker with its sensors in Home Assistant, a backlight setting per
+screen, and more of the admin in Arabic.
+
 - **Tablet speaker, sensors and brightness, the rest (#112):** a kitchen
   timer's chime and the doorbell now dip the music on a tablet used as a
   speaker, as a message's chime does. The tablet's Speaker section says what
