@@ -89,6 +89,14 @@ Usage: install.sh --panel <panel-id> [--url <homeframe-server-url>] [--kiosk-url
                 screen's Rotation row), with no reinstall.
   --timezone    e.g. Europe/London: the clock the wall shows. Omitted, the
                 Pi's own setting stays.
+  --no-quiet-boot
+                a Raspberry Pi running Homeframe's own kiosk starts with the
+                Homeframe splash and no boot text (lib/quietboot.sh). This
+                leaves the boot as it is, undoes it where an earlier install
+                set it, and is remembered: later installs and updates keep to
+                it until --quiet-boot. HADASH_QUIET_BOOT=0 says the same.
+                On the Pi afterwards: sudo hadash-quiet-boot off (or on).
+  --quiet-boot  the splash and the quiet boot after all.
   --pair        no panel yet: after installing, the screen shows a pairing
                 code and waits under "Waiting to be set up" in the admin
                 (the line the admin serves, /agent/install.sh, passes this).
@@ -118,6 +126,8 @@ while [[ $# -gt 0 ]]; do
     --rotate) ROTATE="$2"; shift 2 ;;
     --timezone) TIMEZONE="$2"; shift 2 ;;
     --pair) PAIR=1; shift ;;
+    --no-quiet-boot) QUIET_BOOT=off; shift ;;
+    --quiet-boot) QUIET_BOOT=on; shift ;;
     --image) IMAGE=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown option: $1" >&2; usage; exit 2 ;;
@@ -1090,6 +1100,43 @@ else
   echo "    Re-run with --kiosk-url to switch over."
 fi
 
+# A quiet boot (#249): a Raspberry Pi that is Homeframe's own kiosk starts with
+# the Homeframe splash and no boot text, as a screen from the Homeframe image
+# does, from the same pieces (lib/quietboot.sh, splash/). Not for a Pi that
+# keeps its desktop (--desktop-user), nor one whose kiosk is not turned on: its
+# boot is its owner's. Not in an image build: the Pi image's own stage calls the
+# same pieces, and a mini PC's image has its own boot (image/pc). A machine
+# without a Raspberry Pi's boot files (a mini PC installed by hand) is left
+# alone without a word. --no-quiet-boot or HADASH_QUIET_BOOT=0 says no, and is remembered
+# (/etc/hadash-agent/quiet-boot); updates over the air never look at any of it.
+# shellcheck source=lib/quietboot.sh
+. "$SOURCE_DIR/lib/quietboot.sh"
+QUIET_BOOT_SAYS=""
+if [[ "$IMAGE" -eq 0 && "$KIOSK_MODE" != "desktop" ]] \
+   && systemctl is-enabled hadash-kiosk.service >/dev/null 2>&1; then
+  # The way back stays on the Pi, whatever happens to this copy of the source:
+  # the pieces, and one command (sudo hadash-quiet-boot on|off|status).
+  install -d -m 0755 /usr/lib/hadash-agent/splash
+  install -m 0644 "$SOURCE_DIR/lib/quietboot.sh" /usr/lib/hadash-agent/quietboot.sh
+  for piece in homeframe.plymouth homeframe.script render-wordmark.py 05-homeframe-splash.conf; do
+    install -m 0644 "$SOURCE_DIR/splash/$piece" /usr/lib/hadash-agent/splash/
+  done
+  printf '#!/bin/bash\n# Installed by hadash: the Homeframe boot splash and quiet boot, on or off.\n. /usr/lib/hadash-agent/quietboot.sh && hadash_quietboot_command /usr/lib/hadash-agent "$@"\n' \
+    > /usr/local/sbin/hadash-quiet-boot
+  chmod 0755 /usr/local/sbin/hadash-quiet-boot
+  # hadash-restore-desktop puts the boot text back too: a copy of desktop.sh
+  # from before it knew how is replaced.
+  if [[ -f /usr/lib/hadash-agent/desktop.sh ]]; then
+    install -m 0644 "$SOURCE_DIR/lib/desktop.sh" /usr/lib/hadash-agent/desktop.sh
+  fi
+  hadash_quietboot_setup "$SOURCE_DIR" "$(hadash_quietboot_choice "${QUIET_BOOT:-}")" || true
+  case "$HADASH_QUIETBOOT_RESULT" in
+    applied) QUIET_BOOT_SAYS="From the next restart this Pi starts with the Homeframe splash and no boot text. To undo: sudo hadash-quiet-boot off" ;;
+    off) QUIET_BOOT_SAYS="The boot was left as it is, with its text. For the Homeframe splash: sudo hadash-quiet-boot on" ;;
+    skipped) QUIET_BOOT_SAYS="The Homeframe boot splash was not set up (see \"boot:\" above); boot text stays. To try again: sudo hadash-quiet-boot on" ;;
+  esac
+fi
+
 # Paired by code: start now; a new Pi restarts once so its kiosk comes up,
 # and then shows the code.
 # --- image screens: their own hostname (homeframe-<4 hex of the MAC>) --------
@@ -1118,10 +1165,12 @@ if [[ "$PAIR" -eq 1 ]]; then
     if [[ "$DESKTOP_TAKEN" -eq 1 ]]; then
       echo "The desktop was turned off at boot. To put it back: sudo hadash-restore-desktop"
     fi
+    [[ -z "$QUIET_BOOT_SAYS" ]] || echo "$QUIET_BOOT_SAYS"
     echo "Restarting in 10 seconds; then the screen shows a pairing code."
     systemd-run --on-active=10 --unit=hadash-first-restart systemctl reboot >/dev/null
   else
     systemctl restart hadash-kiosk.service 2>/dev/null || true
+    [[ -z "$QUIET_BOOT_SAYS" ]] || echo "$QUIET_BOOT_SAYS"
     echo "The screen shows a pairing code."
   fi
   echo "In Homeframe: Screens, Add a screen, Waiting to be set up. Adopt it with the code on the screen."
@@ -1132,10 +1181,12 @@ fi
 # token, starts the agent and watches it come up (and the guide restarts a new
 # Pi once, which is the check the manual steps below ask for).
 if [[ -n "${HADASH_DEVICE_TOKEN:-}" ]]; then
+  [[ -z "$QUIET_BOOT_SAYS" ]] || echo "$QUIET_BOOT_SAYS"
   echo "Installed. The admin starts the agent and checks it from here."
   exit 0
 fi
 
+[[ -z "$QUIET_BOOT_SAYS" ]] || { echo; echo "$QUIET_BOOT_SAYS"; }
 cat <<NEXT
 
 Installed. Before starting:

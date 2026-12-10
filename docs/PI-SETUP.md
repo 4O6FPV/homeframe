@@ -128,11 +128,43 @@ a diff and a backup of any file it replaces (`/var/backups/hadash`).
 | Wi-Fi power saving | Off: `/etc/NetworkManager/conf.d/90-hadash-wifi-powersave.conf`, and `iw … power_save off` now without dropping the link. |
 | Screen rotation | `--rotate` (0, 90, 180 or 270, or `flipped`, `flipped-90`, `flipped-180`, `flipped-270`) seeds the first boot; after that it is the admin's Rotation row (above). Absent, whatever is set stays. |
 | A compositor that can really switch the screen off | A **new** Pi gets labwc installed (cage cannot power an HDMI output down). A Pi already on a wall keeps the compositor it was proven on. |
+| Boot text and the Raspberry Pi OS splash on every start | A Pi running Homeframe's own kiosk gets the image's quiet boot and Homeframe splash (below). `--no-quiet-boot` says no. |
 | Mouse pointer, boot-time kiosk, recovery watchdog, Wi-Fi keeper, journal limits | Already automated; unchanged. |
 
-Still deliberately not touched: `/boot/firmware/config.txt` (an edit over SSH
-risks the next boot). The check reports a missing graphics driver instead, and
-the fix is re-flashing with Raspberry Pi OS Lite.
+Still deliberately not touched: the graphics settings in
+`/boot/firmware/config.txt` (an edit over SSH risks the next boot). The check
+reports a missing graphics driver instead, and the fix is re-flashing with
+Raspberry Pi OS Lite.
+
+### Quiet boot and the splash
+
+The Pi image's splash stage and `install.sh` share one copy of the pieces:
+`agent/lib/quietboot.sh` (the kernel-line words, the `config.txt` line, the
+steps and their undo) and `agent/splash/` (the Plymouth theme, the script that
+draws the wordmark, and the kiosk drop-in that orders the kiosk after the
+splash). `install.sh` runs it on a Raspberry Pi whose kiosk is Homeframe's own
+and starts at boot; not with `--desktop-user`, not in an image build
+(`--image`), and not on a machine without a `cmdline.txt` (a mini PC).
+
+| What | Where |
+| --- | --- |
+| `quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0`, each added only if missing | `/boot/firmware/cmdline.txt` (`/boot/cmdline.txt` on older layouts), only when it is one kernel line; it stays one line |
+| `disable_splash=1` under `[all]`, once | `config.txt` beside it |
+| The `homeframe` Plymouth theme, set as the default | `/usr/share/plymouth/themes/homeframe`; the wordmark is drawn on the Pi (Pillow and DejaVu Sans, installed for the drawing and removed again if they were not there) |
+| `05-homeframe-splash.conf` | `/etc/systemd/system/hadash-kiosk.service.d/` |
+| First copies of both boot files, and a note of what was added | `/var/backups/hadash-boot/` |
+| The choice (`on` or `off`) | `/etc/hadash-agent/quiet-boot` |
+
+Without Plymouth or the wordmark (no network, no package) nothing on the boot
+partition is touched and the installer says the splash was not set up. Running
+it again adds nothing twice. To say no: `--no-quiet-boot`, or
+`HADASH_QUIET_BOOT=0` in the installer's environment; `--quiet-boot` takes the
+no back. The choice is kept across reinstalls, and updates over the air never
+look at the boot files. On the Pi, `sudo hadash-quiet-boot off` (or `on`,
+`status`) does the same without a reinstall, and takes away only what the
+installer added, so a line changed by hand since is kept.
+`sudo hadash-restore-desktop` undoes it too. Each takes effect at the next
+restart.
 
 ## The manual way (fallback)
 
@@ -184,7 +216,8 @@ off (the display manager, the console autologin, `startx` in the user's login
 script, and the graphical boot target), every file changed is copied to
 `/var/backups/hadash-desktop/` first, and Homeframe's own kiosk is installed as
 on a new Pi. `sudo hadash-restore-desktop` on the Pi (or `install.sh --restore-desktop`)
-puts the desktop back and stops Homeframe's kiosk starting at boot.
+puts the desktop back, stops Homeframe's kiosk starting at boot, and puts the
+boot text back (above).
 
 ## Measurements that still need a person
 

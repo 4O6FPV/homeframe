@@ -366,6 +366,7 @@ function Voice({ panel, voice, muted, onChanged }: {
     <div className="hda-stack" data-sound-voice="">
       <h3 className="hda-h3">{t('admin.sound.voice.title')}</h3>
       <p className="hda-dim m-0 max-w-(--measure) text-sm">{t('admin.sound.voice.intro')}</p>
+      <p className="hda-dim m-0 max-w-(--measure) text-sm" data-sound-voice-actions>{t('admin.sound.voice.actions')}</p>
       {held ? <p className="m-0 max-w-(--measure) text-sm">{held}</p> : null}
       <Switch
         checked={Boolean(voice.enabled)}

@@ -124,7 +124,12 @@ connector is called `Virtual-1`; it cannot be named `DSI-1`.
 `boot-check.sh` does what a person does: runs the admin's one line (`--pair`)
 against the lab server, restarts once, and asserts that the display manager
 is off, seatd is running, the kiosk unit is active and never restarted, and
-the pairing code page is on the browser.
+the pairing code page is on the browser. It also checks the installer's quiet
+boot (#249) on stand-in `cmdline.txt` and `config.txt` files: one kernel line
+with each word once, the first copies kept, the splash theme set, the kiosk
+ordered after the splash and still up after a real restart, and
+`hadash-quiet-boot off` putting the line back. The lab boots Debian's kernel,
+which reads neither file, so it cannot say what a Pi's screen shows at boot.
 
 `panel_check.py` then uses the machine as a wall panel, a stage at a time:
 

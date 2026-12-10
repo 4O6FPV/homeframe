@@ -28,6 +28,16 @@ Every way, the screen updates from Homeframe afterwards; you never write the car
 
 A mini PC works too, often for less than a Pi 5. [Use a mini PC as a screen](mini-pc.md)
 
+## What you see when it starts
+
+A Pi from the Homeframe image starts with the Homeframe name on a dark screen and no scrolling text. A Pi set up the other ways (Raspberry Pi OS, then the one line or the install over SSH) gets the same: the installer says so at the end, and it shows from the next restart.
+
+- **What it changes:** a few words on the Pi's kernel line (`/boot/firmware/cmdline.txt`), one line in `/boot/firmware/config.txt` (no rainbow square), and the Homeframe splash in place of the one Raspberry Pi OS came with. Copies of both files as they were are kept in `/var/backups/hadash-boot`.
+- **To get the boot text back:** on the Pi, run `sudo hadash-quiet-boot off`, then restart. `sudo hadash-quiet-boot on` sets it again. `sudo hadash-restore-desktop` also puts the boot back as it was.
+- **To never have it:** add `--no-quiet-boot` to the end of the install line (with the one line from **Add a screen**, before the semicolon: `... --pair --no-quiet-boot; rm -f "$f"`). The Pi remembers, so later installs and updates leave the boot alone.
+- **If the installer says the splash was not set up:** it could not download what the splash needs, or the Pi's `cmdline.txt` is not the usual single line. Nothing was changed and the screen works as before, with its boot text. With the network back, run `sudo hadash-quiet-boot on`.
+- A Pi that keeps its own desktop (`--desktop-user`) is not changed, and a mini PC has its own start-up screen.
+
 ## What is not supported
 
 - **32-bit Raspberry Pi OS.** Write the card again with the Homeframe image, or the 64-bit Raspberry Pi OS.

@@ -120,6 +120,17 @@ hadash_restore_desktop() {
   hadash_desktop_systemctl set-default "$(cat "$backup/default.target")"
   hadash_desktop_systemctl disable hadash-kiosk.service
   echo "The desktop starts at the next boot again; Homeframe's kiosk does not."
+  # And the boot is as it was: the words install.sh put on the kernel line,
+  # its config.txt line and its splash go with the kiosk (lib/quietboot.sh,
+  # installed beside this file; #249). Nothing set, nothing done.
+  local quiet="${BASH_SOURCE[0]%/*}/quietboot.sh"
+  if ! declare -F hadash_quietboot_restore >/dev/null && [[ -f "$quiet" ]]; then
+    # shellcheck source=quietboot.sh
+    . "$quiet"
+  fi
+  if declare -F hadash_quietboot_restore >/dev/null; then
+    hadash_quietboot_restore || true
+  fi
 }
 
 # --- what is here already ------------------------------------------------------

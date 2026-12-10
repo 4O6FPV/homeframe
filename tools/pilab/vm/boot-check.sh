@@ -6,7 +6,14 @@
 #   3. restart once;
 #   4. assert: the display manager is off, seatd is running, the kiosk unit is
 #      active and was never restarted, and the pairing code page is on the
-#      browser (read over its debugging port).
+#      browser (read over its debugging port); and the quiet boot (#249):
+#      the kernel line is still one line with each word once, config.txt has
+#      its line once, the first copies are kept, the splash theme is set, the
+#      kiosk is ordered after the splash, and `hadash-quiet-boot off` puts
+#      the line back. The lab boots Debian's kernel, which reads no
+#      cmdline.txt: the two files are stand-ins written before the install,
+#      so what is checked is the installer's work and that a real boot with
+#      the drop-in still brings the kiosk up, not what the screen shows.
 #
 #   boot-check.sh <work-dir> <server-url-as-the-guest-reaches-it>
 #
@@ -41,6 +48,10 @@ check "boot target is the desktop's" is 'systemctl get-default' graphical.target
 check "desktop session's compositor (labwc) runs as the desktop user" G 'ps -o user= -C labwc | sort -u | tr "\n" " "'
 G 'dpkg-query -W labwc libwlroots-0.20 cage chromium seatd 2>/dev/null | tr "\n" ";"'; echo
 
+# A Pi's boot files, as Raspberry Pi OS with the desktop has them (stand-ins:
+# nothing in this guest reads them).
+G 'mkdir -p /boot/firmware; f=/boot/firmware/cmdline.txt; [ -e $f ] || printf "%s" "console=serial0,115200 console=tty1 root=PARTUUID=00000000-02 rootfstype=ext4 fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles" > $f; f=/boot/firmware/config.txt; [ -e $f ] || printf "dtoverlay=vc4-kms-v3d\n\n[all]\n" > $f'
+
 echo "== install: the admin's one line (--pair)"
 # The line the admin shows: fetch to a file, run it as root, remove it.
 # Run detached and polled: an SSH session that drops (a paused guest) must not
@@ -56,7 +67,7 @@ for _ in 1 2 3 4 5; do
   sleep 5
 done
 check "installer exit status" test "$rc" -eq 0
-grep -E '^==> |desktop|restart|reboot' "$WORK/install.log" | head -40 | sed 's/^/      /'
+grep -E '^==> |desktop|restart|reboot|boot:|splash' "$WORK/install.log" | head -40 | sed 's/^/      /'
 asked=$(grep -ciE 'restart|reboot' "$WORK/install.log")
 check "the installer says a restart is needed" test "$asked" -gt 0
 
@@ -80,6 +91,13 @@ check "compositor" G 'ps -o comm=,user= -C labwc,cage | tr "\n" ";"'
 check "browser answers on its debugging port" G 'curl -fs -m 5 http://127.0.0.1:9222/json/version | grep -o "\"Browser\": \"[^\"]*\""'
 check "the pairing code page is on screen" G 'curl -fs -m 5 http://127.0.0.1:9222/json | grep -E "\"(url|title)\"" | head -4 | tr -s " " | tr "\n" " "; curl -fs -m 5 http://127.0.0.1:9222/json | grep -qE "setup|pair|127.0.0.1:[0-9]+/"'
 check "no desktop session left" G '! pgrep -u "$(id -u pi 2>/dev/null || echo 65534)" -x labwc >/dev/null && echo none'
+# The quiet boot (#249), on the stand-in boot files.
+check "quiet boot: cmdline.txt is one line, each word once" G 'f=/boot/firmware/cmdline.txt; [ "$(wc -l < $f)" -eq 1 ] || { echo "not one line"; exit 1; }; for w in quiet splash plymouth.ignore-serial-consoles logo.nologo vt.global_cursor_default=0; do [ "$(tr " " "\n" < $f | grep -cx -- "$w")" -eq 1 ] || { echo "$w"; exit 1; }; done'
+check "quiet boot: config.txt has its line once" is 'grep -c "^disable_splash=1\$" /boot/firmware/config.txt' 1
+check "quiet boot: first copies kept" G 'test -s /var/backups/hadash-boot/cmdline.txt && test -s /var/backups/hadash-boot/config.txt'
+check "quiet boot: splash theme set, wordmark drawn" G 'grep -qx "Theme=homeframe" /etc/plymouth/plymouthd.conf && test -s /usr/share/plymouth/themes/homeframe/wordmark.png'
+check "quiet boot: the kiosk starts after the splash" G 'systemctl show -p After --value hadash-kiosk | tr " " "\n" | grep -x plymouth-quit.service'
+check "quiet boot: off puts the kernel line back, on sets it again" G 'f=/boot/firmware/cmdline.txt; /usr/local/sbin/hadash-quiet-boot off >/dev/null && [ "$(cat $f)" = "$(cat /var/backups/hadash-boot/cmdline.txt)" ] && ! grep -q disable_splash /boot/firmware/config.txt && /usr/local/sbin/hadash-quiet-boot on >/dev/null && grep -qw logo.nologo $f'
 echo "-- kiosk journal (errors)"; G 'journalctl -b -u hadash-kiosk -p warning --no-pager | tail -n 8' | sed 's/^/      /'
 echo "-- doctor"; G 'command -v hadash-doctor >/dev/null && hadash-doctor 2>&1 | tail -n 25' | sed 's/^/      /'
 echo "== $([ "$fails" -eq 0 ] && echo PASS || echo "FAIL ($fails)")"
