@@ -170,6 +170,17 @@ export type TouchFault = 'stream' | 'off_screen';
 /** Why touch is kept from the kiosk's window system before it starts (#189). */
 export type TouchBlock = 'stream' | 'off_screen' | 'crash_loop' | 'asked';
 /** One touchscreen as the screen's agent lists it (#233). */
+/** One monitor that answers DDC/CI, as the screen's agent lists it (#246). */
+export interface DdcMonitorInfo {
+  bus: number;
+  connector?: string | null;
+  /** Maker and model; never a serial number. */
+  name?: string | null;
+  status: 'ok' | 'unanswered';
+  /** Its power over the cable; `null` while Monitor standby is off, or not known yet. */
+  power?: 'ok' | 'unsupported' | 'wake_failed' | null;
+}
+
 export interface TouchScreenInfo {
   name: string;
   link: 'usb' | 'i2c' | 'other';
@@ -832,6 +843,11 @@ export interface PanelInfo {
   /** The screen takes no touch (#222): the page and the Pi's agent both drop it. */
   ignore_touch?: boolean;
   /**
+   * Monitor standby (#246): the Pi's agent also switches the monitor's own
+   * power mode over its cable (DDC/CI), in addition to the output. Off by default.
+   */
+  ddc_power?: boolean;
+  /**
    * Who decides about this screen's backlight (#189): Homeframe until the
    * backlight does not answer (`auto`), nobody (`leave`: never written to, the
    * screen rests on a black page), or Homeframe whatever happened (`control`).
@@ -978,6 +994,12 @@ export interface PanelInfo {
      * not said (a display with a backlight of its own, or one left alone).
      */
     ddc?: 'ok' | 'unsupported' | 'unavailable' | 'unanswered' | null;
+    /**
+     * Each monitor that answers DDC/CI (#246; screen software 0.7.27 and
+     * later): which one, whether it still answers, and its power over the
+     * cable while Monitor standby is on. `null`: not said, or none.
+     */
+    ddc_monitors?: DdcMonitorInfo[] | null;
     /**
      * The glass check the Aug-15 postmortem asked for: the agent's paint-probe
      * verdict on whether the page's renderer answers. `false` is a frozen page

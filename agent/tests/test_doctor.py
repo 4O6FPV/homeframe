@@ -121,6 +121,10 @@ class Runner:
                 return "ddcutil 2.1.4\n"
             if "detect" in argv:
                 return "Display 1\n   I2C bus:  /dev/i2c-4\n   Monitor:          ACM:Kitchen 24:\n"
+            if "capabilities" in argv:
+                return "   Feature: D6 (Power mode)\n      Values: 01 04 05\n"
+            if "D6" in argv:
+                return "VCP D6 SNC x01\n"
             return "VCP 10 C 60 100\n"
         if argv[0] == "wlr-randr":
             assert env and env["WAYLAND_DISPLAY"] == "wayland-0"
@@ -442,6 +446,10 @@ def test_the_ddc_section_for_a_monitor_on_hdmi(tmp_path: Path) -> None:
     assert "the agent's account is in it: no" in text
     assert "brightness reading: VCP 10 C 60 100" in text
     assert "ddc_monitor bus=4 reads=60" in text
+    # Each monitor by itself, and what its power over the cable would be.
+    assert "monitor on bus 4 (ACM Kitchen 24):" in text
+    assert "  power mode (D6): VCP D6 SNC x01" in text
+    assert "  power modes it lists: 01 04 05; standby over the cable would write 04" in text
     assert "not in the i2c group" in text
 
 

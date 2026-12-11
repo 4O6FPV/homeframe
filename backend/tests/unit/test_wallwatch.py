@@ -134,6 +134,8 @@ class FakePlex:
                      "thumb": "/library/metadata/42/thumb/1", "Media": [media], **node}
         self.asked = []
         self.asked_as = []
+        self.listed = []
+        self.deleted = []
 
     async def find_playable(self, media_type, title, year=None):
         return {"rating_key": "42", "title": title}
@@ -152,6 +154,12 @@ class FakePlex:
                 plex.asked.append(("PUT", path, dict(params or {})))
                 plex.asked_as.append(None)
                 return SimpleNamespace(status_code=plex.put_status)
+
+            async def delete(self, path, headers=None):
+                plex.deleted.append((path, (headers or {}).get("X-Plex-Client-Identifier")))
+                gone = path.rsplit("/", 1)[-1]
+                plex.listed = [k for k in plex.listed if k.rsplit("/", 1)[-1] != gone]
+                return SimpleNamespace(status_code=204)
 
             async def get(self, path, params=None, headers=None):
                 plex.asked.append(("GET", path, dict(params or {})))
@@ -172,7 +180,16 @@ class FakePlex:
     decision: dict = {"MediaContainer": {}}  # noqa: RUF012
     decision_status = 200
 
+    #: What Plex lists as converting (`TranscodeSession` keys), and the deletes sent.
+    listed: list = []  # noqa: RUF012
+    list_error: Exception | None = None
+    deleted: list = []  # noqa: RUF012
+
     async def get(self, client, path, **params):
+        if path == "/transcode/sessions":
+            if self.list_error:
+                raise self.list_error
+            return {"TranscodeSession": [{"key": k} for k in self.listed]}
         assert path == "/library/metadata/42"
         return {"Metadata": [self.node]}
 
@@ -1070,3 +1087,60 @@ def test_play_here_is_held_to_the_screens_profile_like_watch_on_tv() -> None:
     # Saying what plays, and fetching the film, are not new acts to permit.
     assert categories("POST", "/api/media/here/state") == []
     assert categories("GET", "/api/media/here/abc/file") == []
+
+
+# --- a conversion Plex keeps after a stop ------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def _no_reaping_unless_asked(monkeypatch) -> None:
+    monkeypatch.setattr(wallwatch, "REAP_GRACE_S", 3600.0)
+
+
+async def _stopped(plex, monkeypatch):
+    """A film's conversion ended by the next play; the background look has run."""
+    monkeypatch.setattr(wallwatch, "REAP_GRACE_S", 0.0)
+    made, _ = service(panel(), plex=plex)
+    first = (await made.play_plex("kitchen", media_type="movie", title="A", year=None))["ticket"]
+    session = made.ticket(first, "kitchen").session
+    plex.listed = [f"/transcode/sessions/{session}", "someone-elses-session"]
+    await made.play_plex("kitchen", media_type="movie", title="B", year=None)
+    await asyncio.gather(*made._reaping)
+    return session
+
+
+async def test_a_conversion_still_listed_after_a_stop_is_ended_alone(monkeypatch) -> None:
+    plex = FakePlex(_with_audio())
+    session = await _stopped(plex, monkeypatch)
+    assert plex.deleted == [(f"/transcode/sessions/{session}", player_id("kitchen"))]
+
+
+async def test_nothing_listed_means_nothing_is_deleted(monkeypatch) -> None:
+    plex = FakePlex(_with_audio())
+    monkeypatch.setattr(wallwatch, "REAP_GRACE_S", 0.0)
+    made, _ = service(panel(), plex=plex)
+    await made.play_plex("kitchen", media_type="movie", title="A", year=None)
+    await made.play_plex("kitchen", media_type="movie", title="B", year=None)
+    await asyncio.gather(*made._reaping)
+    assert plex.deleted == []
+
+
+async def test_another_clients_conversion_is_left_alone(monkeypatch) -> None:
+    plex = FakePlex(_with_audio())
+    monkeypatch.setattr(wallwatch, "REAP_GRACE_S", 0.0)
+    made, _ = service(panel(), plex=plex)
+    await made.play_plex("kitchen", media_type="movie", title="A", year=None)
+    plex.listed = ["/transcode/sessions/not-ours", "also-not-ours"]
+    await made.play_plex("kitchen", media_type="movie", title="B", year=None)
+    await asyncio.gather(*made._reaping)
+    assert plex.deleted == []
+
+
+async def test_a_plex_error_in_the_look_is_swallowed_and_written_down(monkeypatch) -> None:
+    plex = FakePlex(_with_audio())
+    plex.list_error = RuntimeError("down")
+    seen = []
+    monkeypatch.setattr(wallwatch.log, "info", lambda event, **kw: seen.append(event))
+    await _stopped(plex, monkeypatch)
+    assert plex.deleted == []
+    assert "wall_watch_reap_failed" in seen

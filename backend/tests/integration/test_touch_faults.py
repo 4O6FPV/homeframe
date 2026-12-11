@@ -318,6 +318,63 @@ def test_the_agent_says_whether_its_monitor_is_dimmed_over_the_cable(provisioned
     assert page_dims(Screen("ddc")) is False
 
 
+def test_monitor_standby_is_off_until_set_and_each_monitor_is_named(provisioned, app) -> None:
+    """#246: a monitor's power over its cable is opt-in, and rides the screen
+    block like the backlight setting. The agent lists each monitor (0.7.27),
+    this report's word, and the status names the one that stopped answering."""
+    from datetime import UTC, datetime, timedelta
+
+    from homeframe.core import screen_status as ss
+
+    client, token = provisioned
+    ctx = app.state.ctx
+
+    def health() -> dict:
+        return client.get("/api/panels/hall").json()["health"]
+
+    assert Panel(id="den", name="Den").ddc_power is False
+    assert client.get("/api/panels/hall").json()["ddc_power"] is False
+    assert served_screen(ctx.panels.get("hall"))["ddc_power"] is False
+    saved = client.patch("/api/panels/hall", json={"ddc_power": True})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["ddc_power"] is True
+    assert _report(client, token, {"screen_state": "on"})["screen"]["ddc_power"] is True
+
+    two = [
+        {"bus": 3, "connector": "HDMI-A-1", "name": "ACM Wall", "status": "ok", "power": "ok"},
+        {"bus": 5, "connector": "DP-1", "name": "ACM Side", "status": "unanswered",
+         "power": None},
+    ]
+    _report(client, token, {"agent_version": "0.7.27", "mechanism": "ddc", "ddc": "unanswered",
+                            "ddc_monitors": two})
+    assert health()["ddc_monitors"] == two
+    _report(client, token, {"agent_version": "0.7.26", "mechanism": "ddc", "ddc": "ok"})
+    assert health()["ddc_monitors"] is None
+    with without_session(client) as anon:
+        answer = anon.post("/api/agent/report", headers={"X-Panel-Token": token},
+                           json={"ddc_monitors": [{"bus": 3, "status": "asleep"}]})
+    assert answer.status_code == 422
+
+    now = datetime(2026, 12, 9, 9, 0, tzinfo=UTC)
+    seen = (now - timedelta(seconds=5)).isoformat()
+    record = {
+        "id": "hall", "name": "Hallway", "kind": "agent", "has_token": True,
+        "dashboard_id": "hallway", "board": {"board_id": "hallway"},
+        "last_seen": seen, "agent_last_seen": seen, "browser_last_seen": seen,
+        "screen_connected": True,
+    }
+    said = ss.panel_status({**record, "health": {"ddc": "unanswered", "ddc_monitors": two}}, now)
+    assert said.detail.startswith("This screen’s monitor on DP-1 ACM Side stopped answering")
+    two[1]["power"] = "wake_failed"
+    said = ss.panel_status({**record, "health": {"ddc": "unanswered", "ddc_monitors": two}}, now)
+    assert (said.state, said.tone) == ("attention", "warn")
+    assert "did not answer after Homeframe woke it" in said.detail
+    # One monitor needs no name.
+    said = ss.panel_status(
+        {**record, "health": {"ddc": "unanswered", "ddc_monitors": two[1:]}}, now)
+    assert said.detail.startswith("This screen’s monitor did not answer")
+
+
 def test_the_agent_says_which_backlight_setting_it_works_from(provisioned) -> None:
     """0.7.15 and later say it in every report; an older agent says nothing,
     and nothing is carried, so the admin can tell a change has not arrived."""

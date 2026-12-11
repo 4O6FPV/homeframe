@@ -17,8 +17,9 @@ Three mechanisms, tried in order of how real they are:
    on most monitors that does cut the backlight.
 
 An HDMI or DisplayPort monitor that takes its brightness over the cable
-(DDC/CI, ddc.py, #59) is dimmed that way: its power is still mechanism 3, and
-the report calls the pair `ddc`.
+(DDC/CI, ddc.py, #59) is dimmed that way: its power is still mechanism 3 (and,
+where the screen's setting asks for it, the monitor's own power mode over the
+cable as well, #246), and the report calls the pair `ddc`.
 
 Detection happens once at startup and is *reported*, because "which mechanism is
 this panel actually using" is the first question when someone says the screen
@@ -582,6 +583,20 @@ class BacklightController:
         return self._ddc.status if self._ddc is not None else None
 
     @property
+    def ddc_monitors(self) -> list[dict] | None:
+        """Each monitor that answers DDC/CI (ddc.py `monitors`): which one,
+        its status, its power over the cable. None: none, or not asked."""
+        return getattr(self._ddc, "monitors", None) if self._ddc is not None else None
+
+    def set_ddc_power(self, enabled: bool) -> None:
+        """The screen's "Monitor standby" setting (ddc.py
+        `set_power_enabled`): whether the monitors' power is also switched
+        over the cable. Nothing to do for a display with no such monitor."""
+        setter = getattr(self._ddc, "set_power_enabled", None)
+        if setter is not None:
+            setter(bool(enabled))
+
+    @property
     def power_ok(self) -> bool | None:
         """Whether software can actually change this display's power.
 
@@ -709,7 +724,17 @@ class BacklightController:
 
         if sysfs:
             return self._request()
+        # The monitors' own power over the cable (ddc.py, VCP 0xD6), where
+        # the screen's setting asks for it; otherwise this only tells ddc.py
+        # whether the screen is lit. An addition to DPMS, in this order: on
+        # the way up D6 on is asked for first and DPMS follows without
+        # waiting for it; on the way down DPMS goes first, then D6 standby.
+        ddc_power = getattr(self._ddc, "power", None)
+        if on and ddc_power is not None:
+            ddc_power(True)
         done = self._run_dpms(on) if self.mechanism is Mechanism.DPMS else False
+        if not on and ddc_power is not None:
+            ddc_power(False)
         if on and self._ddc is not None:
             # The level it should wear while lit. Nothing is written when it
             # is there already, and never while the screen is off: a monitor

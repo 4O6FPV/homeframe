@@ -33,6 +33,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from hadash_agent import __version__, hwinfo, onscreen
+from hadash_agent import ddc as ddc_bus
 from hadash_agent.picture import mjpeg_sizes, parse_ctrls
 from hadash_agent.restarts import unit_last_exit, unit_nrestarts
 
@@ -636,6 +637,7 @@ def ddc_facts(root: Path, run: Run, backlight: list) -> dict:
         "agent_in_group": "hadash" in members,
         "monitors": "",
         "reading": "",
+        "each": [],
         "agent_lines": [],
     }
     if installed and devices and not backlight:
@@ -646,13 +648,30 @@ def ddc_facts(root: Path, run: Run, backlight: list) -> dict:
             if re.match(r"\s*(Display \d+|Invalid display|I2C bus:|Monitor:)", line)
         )
         facts["reading"] = run(["ddcutil", "--brief", "getvcp", "10"]).strip()
+        # Each monitor that answers, by itself (#246): its brightness, its
+        # power mode now, and the power modes it lists (what the agent may
+        # write when the screen's "Monitor standby" setting is on).
+        for one in ddc_bus.parse_displays(detected):
+            bus = ["ddcutil", "--bus", str(one.bus)]
+            listed = ddc_bus.parse_power_values(run([*bus, "capabilities"]))
+            standby = ddc_bus.standby_value(listed)
+            facts["each"].append({
+                "bus": one.bus,
+                "connector": one.connector,
+                "name": one.name,
+                "brightness": run([*bus, "--brief", "getvcp", "10"]).strip(),
+                "power": run([*bus, "--brief", "getvcp", "D6"]).strip(),
+                "lists": " ".join(f"{value:02X}" for value in sorted(listed)),
+                "standby": f"{standby:02X}" if standby is not None else "",
+            })
         journal = run(
             ["journalctl", "-u", "hadash-agent.service", "-b", "-n", str(BACKLIGHT_JOURNAL_LINES),
              "--no-pager", "--no-hostname", "-o", "short-monotonic"]
         )
         facts["agent_lines"] = [
             line for line in journal.splitlines()
-            if re.search(r"ddc_(monitor|not_used|unanswered|answers_again|ramp_stopped)", line)
+            if re.search(r"ddc_(monitor|not_used|unanswered|answers_again|ramp_stopped|power|"
+                         r"power_setting|standby|woken|not_woken)\b", line)
         ][-BACKLIGHT_ERRORS_SHOWN:]
     return facts
 
@@ -675,6 +694,16 @@ def _ddc(facts: dict) -> list[str]:
         lines.append("monitors ddcutil sees:")
         lines.extend(f"  {line}" for line in facts["monitors"].splitlines())
         lines.append(f"brightness reading: {facts['reading'] or 'no answer'}")
+        for one in facts["each"]:
+            what = " ".join(part for part in (one["connector"], one["name"]) if part)
+            lines.append(f"monitor on bus {one['bus']}" + (f" ({what})" if what else "") + ":")
+            lines.append(f"  brightness: {one['brightness'] or 'no answer'}")
+            lines.append(f"  power mode (D6): {one['power'] or 'no answer'}")
+            lines.append(
+                f"  power modes it lists: {one['lists'] or 'none'}; "
+                + (f"standby over the cable would write {one['standby']}, and 01 to wake"
+                   if one["standby"] else "its power is not switched over the cable")
+            )
     elif facts["installed"] and facts["devices"]:
         lines.append("monitors ddcutil sees: none answered")
     if facts["agent_lines"]:
@@ -824,7 +853,14 @@ def findings(
             )
         )
     if ddc and not ddc["own_backlight"]:
-        if any("ddc_unanswered" in line for line in ddc["agent_lines"][-1:]):
+        if any("ddc_not_woken" in line for line in ddc["agent_lines"][-1:]):
+            found.append(
+                "A monitor did not answer over its cable (DDC/CI) after it was woken "
+                "from standby. If it is dark, press its power button. The agent no "
+                "longer sends it to standby over the cable (see the DDC section for "
+                "which one)."
+            )
+        elif any("ddc_unanswered" in line for line in ddc["agent_lines"][-1:]):
             found.append(
                 "The monitor stopped answering brightness commands over its cable "
                 "(DDC/CI), so its brightness is left alone. It may be switched off at "

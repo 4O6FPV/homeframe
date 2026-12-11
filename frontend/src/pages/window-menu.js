@@ -10,7 +10,7 @@ import {
 } from '../core/snapshot.js';
 import { el, NAME, setText } from '../core/dom.js';
 import { friendlyName, firstChars } from '../core/format.js';
-import { getIntercom } from '../core/intercom.js';
+import { getIntercom, onIntercom } from '../core/intercom.js';
 import { getMusicMode, musicModeLabel } from '../core/music-mode.js';
 import { decodeWithin, isDecoded, noteDecoded } from '../core/picture-bg.js';
 import { isResting } from '../core/rest.js';
@@ -575,6 +575,18 @@ export function installMenu(w) {
     why.hidden = !on;
   }
   w.awayPainters?.add(() => houseList && paintHouseAway(houseList));
+
+  /* A menu that is already open: the Intercom entry comes or goes when this
+   * screen's switch changes (the backend's `intercom` refresh), without a
+   * reopen. `fillHouse` leaves the chips alone when nothing changed; when
+   * something did, focus goes back to the same entry. */
+  onIntercom(() => {
+    const list = houseList;
+    if (!list?.isConnected) return;
+    const focused = list.contains(document.activeElement) ? document.activeElement.dataset?.entry : null;
+    fillHouse(list);
+    if (focused && !list.contains(document.activeElement)) list.querySelector(`[data-entry="${focused}"]`)?.focus?.();
+  });
 
   /** The house menu as a kept page (window-open.js openKept): built once
    *  (ahead, in idle time), its sheet parked and rastered while closed.

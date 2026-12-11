@@ -24,6 +24,12 @@
  * the screen rests on a black page) or "control it" (whatever happened
  * before). The agent hears it within a report and says which setting it works
  * from; until the two agree, the row says the screen has not confirmed.
+ *
+ * And Monitor standby (#246), for a screen whose monitor answers over its
+ * cable: off by default, the agent also asks the monitor itself to sleep and
+ * to wake (DDC/CI power mode) when the screen switches off and on. With more
+ * than one monitor, or with standby on, each monitor is listed with what the
+ * agent says of it, so the one that stopped answering has a name.
  */
 
 import { api, type BacklightControl, type PanelInfo } from '../../api';
@@ -40,6 +46,13 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
   const confirmed = panel.health?.backlight_mode;
   // An HDMI or DisplayPort monitor: whether its brightness goes over the cable (#59).
   const ddc = panel.health?.ddc;
+  const monitors = backlight === 'leave' ? [] : panel.health?.ddc_monitors ?? [];
+  const listMonitors = monitors.length > 1 || monitors.some((one) => one.power);
+  const standby = Boolean(panel.ddc_power);
+  // Offered where a monitor answers over its cable, and always where it is
+  // on, so it can be turned off.
+  const hasStandbyRow = hasBacklightRow && backlight !== 'leave'
+    && (standby || ddc === 'ok' || ddc === 'unanswered');
   const faults = panel.health?.touch_faults ?? [];
   const stream = faults.includes('stream');
   const off = faults.includes('off_screen');
@@ -67,6 +80,14 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
       const saved = await api.updatePanel(panel.id, { backlight_control: next }, panel.revision);
       onChanged();
       return t('admin.touch.backlight.saved', { name: isolate(saved.name) });
+    });
+  };
+
+  const flipStandby = (next: boolean) => {
+    void run(t('admin.touch.saving'), async () => {
+      const saved = await api.updatePanel(panel.id, { ddc_power: next }, panel.revision);
+      onChanged();
+      return t(saved.ddc_power ? 'admin.touch.standby.saved.on' : 'admin.touch.standby.saved.off', { name: isolate(saved.name) });
     });
   };
 
@@ -187,9 +208,37 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
                 {t(`admin.touch.backlight.ddc.${ddc}`)}
               </p>
             ) : null}
+            {listMonitors ? (
+              <ul className="m-0 grid gap-2xs pl-0 list-none" data-ddc-monitors={monitors.length}>
+                {monitors.map((one) => (
+                  <li key={one.bus} className="hda-frow__from" data-ddc-monitor={one.status}
+                    data-ddc-power={one.power ?? undefined}>
+                    <span dir="auto">
+                      {isolate([one.connector, one.name].filter(Boolean).join(' ')
+                        || t('admin.touch.monitors.unnamed', { bus: one.bus }))}
+                    </span>
+                    {'. '}
+                    {one.status === 'unanswered' ? (
+                      <StatusWord tone="warn">{t('admin.touch.monitors.status.unanswered')}</StatusWord>
+                    ) : t('admin.touch.monitors.status.ok')}
+                    {one.power ? ` ${t(`admin.touch.standby.power.${one.power}`)}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
             {backlight !== (confirmed ?? 'auto') ? (
               <p className="hda-frow__from" data-backlight-pending="">{t('admin.touch.backlight.pending')}</p>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+      {hasStandbyRow ? (
+        <div className="hda-frow" data-ddc-standby={standby ? 'on' : 'off'}>
+          <span className="hda-frow__label">{t('admin.touch.standby.label')}</span>
+          <div className="hda-frow__control">
+            <Switch checked={standby} disabled={busy} label={t('admin.touch.standby.switch')} onChange={flipStandby} />
+            <p className="hda-frow__from">{t('admin.touch.standby.hint')}</p>
+            <p className="hda-frow__from">{t('admin.touch.standby.try')}</p>
           </div>
         </div>
       ) : null}

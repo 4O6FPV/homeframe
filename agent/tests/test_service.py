@@ -2072,6 +2072,47 @@ def test_the_report_says_whether_the_monitor_is_dimmed_over_its_cable(tmp_path, 
     agent.report()
     assert server.reports[-1]["ddc"] == "ok"
     assert server.reports[-1]["mechanism"] == "ddc"
+    assert server.reports[-1]["ddc_monitors"] is None
+
+
+def test_monitor_standby_reaches_the_monitors_only_when_the_policy_says_so(
+    tmp_path, sysfs
+) -> None:
+    """#246: a monitor's power over its cable is opt-in. Each monitor is in
+    the report."""
+    said: list[bool] = []
+
+    class Monitors:
+        usable = True
+        status = "ok"
+        monitors = ({"bus": 3, "connector": "HDMI-A-1", "name": "ACM Wall", "status": "ok",
+                     "power": "ok"},)
+
+        def request(self, _percent: int, ramp_ms: int = 0) -> bool:
+            return True
+
+        def power(self, _on: bool) -> bool:
+            return True
+
+        def set_power_enabled(self, enabled: bool) -> None:
+            said.append(enabled)
+
+        def close(self) -> None:
+            pass
+
+    agent, server, _clock = build(tmp_path, sysfs)
+    agent.backlight = BacklightController(None, ddc=Monitors())
+    server.config = {**KITCHEN_CONFIG, "screen": {**KITCHEN_CONFIG["screen"]}}
+    agent.sync()
+    assert said == [] or said[-1] is False
+    server.config = {**KITCHEN_CONFIG, "screen": {**KITCHEN_CONFIG["screen"], "ddc_power": True}}
+    agent.sync()
+    assert said[-1] is True
+    agent.report()
+    assert server.reports[-1]["ddc_monitors"][0]["bus"] == 3
+    server.config = {**KITCHEN_CONFIG, "screen": {**KITCHEN_CONFIG["screen"], "ddc_power": "yes"}}
+    agent.sync()
+    assert said[-1] is False  # anything but true is off
 
 
 def _own_backlight(tmp_path, sysfs, monkeypatch, screen: dict | None = None):

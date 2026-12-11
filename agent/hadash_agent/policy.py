@@ -82,6 +82,10 @@ class ScreenPolicy:
     # The screen takes no touch at all (#222): the page drops it, and so does
     # the agent, so a panel sending touches nobody made stays a display.
     ignore_touch: bool = False
+    # A monitor's own power mode over its cable (DDC/CI, VCP 0xD6; ddc.py,
+    # #246) in addition to the output's power. Off unless the server says
+    # so: a screen that updates keeps the power it had (DPMS only).
+    ddc_power: bool = False
 
     @classmethod
     def from_dict(cls, raw: dict | None) -> ScreenPolicy:
@@ -107,6 +111,7 @@ class ScreenPolicy:
             "wake_on_during_night": self.wake_on_during_night,
             "touch_wakes": self.touch_wakes,
             "ignore_touch": self.ignore_touch,
+            "ddc_power": self.ddc_power,
         }
 
     @property

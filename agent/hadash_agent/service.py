@@ -280,6 +280,7 @@ class ScreenAgent:
         # Cached policy first, so a panel that boots while the server is down
         # still knows when night is.
         self.policy = load_cached(config.policy_cache) or ScreenPolicy()
+        self._apply_ddc_power()
         self.panel_id: str | None = None
         # The board's path as the server last served it, kept by the offline
         # page's data: a screen that boots with the server down still knows
@@ -480,6 +481,14 @@ class ScreenAgent:
             ddc=DdcMonitor(state_dir=config.cache_dir) if device is None else None,
         )
 
+    def _apply_ddc_power(self) -> None:
+        """The policy's "Monitor standby" (#246) reaches the backlight: a
+        monitor's own power mode over its cable as well as the output's
+        (ddc.py). Off unless the policy says exactly `true`."""
+        setter = getattr(self.backlight, "set_ddc_power", None)
+        if setter is not None:
+            setter(self.policy.ddc_power is True)
+
     def _set_backlight_mode(self, mode: object) -> None:
         """The served setting (`screen.backlight`). A change is applied now,
         with no restart: the backlight is opened again as the new word has
@@ -500,6 +509,7 @@ class ScreenAgent:
                 previous.set_power(True)
                 previous.set_brightness(100)
             self.backlight = self._backlight(self.config, mode)
+            self._apply_ddc_power()
             previous.close()
             # Whatever the screen shows now is applied to the new one.
             self._applied = None
@@ -636,6 +646,7 @@ class ScreenAgent:
             was = self._day_brightness
             self.policy = policy
             save_cached(policy, self.config.policy_cache)
+            self._apply_ddc_power()
             if self._day_brightness != was:
                 self._wear_day_level()
         # The scheduler's applied target rides the report reply the same way
@@ -749,6 +760,9 @@ class ScreenAgent:
             # cable (ddc.py `STATUSES`); None for a display with a backlight
             # of its own, one that is left alone, and while still looking.
             ddc=getattr(self.backlight, "ddc_status", None),
+            # Each monitor that answers (0.7.27): which one, its status and
+            # its power over the cable. None with none.
+            ddc_monitors=getattr(self.backlight, "ddc_monitors", None),
             agent_version=__version__,
             touched=touched,
             display_recoveries=self._recovered_displays,

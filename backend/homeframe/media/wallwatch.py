@@ -442,6 +442,12 @@ def player_id(panel_id: str) -> str:
     return "homeframe-screen-" + hashlib.sha256(panel_id.encode()).hexdigest()[:16]
 
 
+#: After a stop: how long to wait before asking Plex whether the conversion is
+#: still listed, and how many times to ask (each ask that finds it ends it).
+REAP_GRACE_S = 8.0
+REAP_CHECKS = 2
+
+
 @dataclass
 class Ticket:
     """One Plex playback on one screen."""
@@ -529,6 +535,8 @@ class WallWatchService:
         self._tickets: dict[str, Ticket] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
         self._extract = extract
+        #: The background looks at ended conversions (`_reap`), kept so none is dropped.
+        self._reaping: set[asyncio.Task[None]] = set()
         #: Tracks read out of films, by (file, stream): the newest `EXTRACTS_KEPT`.
         self._extracts: OrderedDict[tuple[str, str], str] = OrderedDict()
         #: The read each ticket is waiting for: one at a time per screen.
@@ -790,6 +798,43 @@ class WallWatchService:
                 )
         except Exception as exc:  # noqa: BLE001 - it ends by itself when nobody reads it
             log.info("wall_watch_stop_failed", error=type(exc).__name__)
+        self._reap_later(ticket, session)
+
+    def _reap_later(self, ticket: Ticket, session: str) -> None:
+        """Some films keep the ended conversion running at Plex for minutes
+        after a correct stop: look again in the background, and end it there
+        if it is still listed. Never delays the stop's answer."""
+        try:
+            task = asyncio.get_running_loop().create_task(self._reap(ticket, session))
+        except RuntimeError:
+            return  # no loop: nothing to run it on
+        self._reaping.add(task)
+        task.add_done_callback(self._reaping.discard)
+
+    async def _reap(self, ticket: Ticket, session: str) -> None:
+        """Only the conversion this service started (`session` is the name it
+        gave Plex): another client's is never listed under it, never touched."""
+        plex = self._plex()
+        if plex is None:
+            return
+        try:
+            for _ in range(REAP_CHECKS):
+                await asyncio.sleep(REAP_GRACE_S)
+                async with plex.client() as client:
+                    found = await plex.get(client, "/transcode/sessions")
+                    listed = [
+                        str(item.get("key") or "")
+                        for item in (found or {}).get("TranscodeSession") or []
+                        if isinstance(item, dict)
+                    ]
+                    ours = next((k for k in listed if k.rsplit("/", 1)[-1] == session), None)
+                    if ours is None:
+                        return
+                    await client.delete(
+                        f"/transcode/sessions/{session}", headers=ticket.as_player())
+                log.info("wall_watch_conversion_reaped", panel=ticket.panel_id)
+        except Exception as exc:  # noqa: BLE001 - Plex ends it by itself in the end
+            log.info("wall_watch_reap_failed", error=type(exc).__name__)
 
     async def prepare(self, ticket: Ticket) -> None:
         """Ask Plex for its decision on the conversion about to start.

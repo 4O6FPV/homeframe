@@ -38,6 +38,7 @@ from homeframe.models.panel import (
     DISK_LOW_MB,
     AndroidHealth,
     BacklightControl,
+    DdcMonitor,
     LastRestart,
     MonitorDdc,
     Panel,
@@ -545,6 +546,8 @@ class AgentReport(BaseModel):
     # Whether the monitor's brightness is set over its cable (agent >=
     # 0.7.16, ddc.py). Absent from an older agent.
     ddc: MonitorDdc | None = None
+    # Each monitor that answers DDC/CI (agent >= 0.7.27, #246).
+    ddc_monitors: list[DdcMonitor] | None = Field(default=None, max_length=8)
     # The glass check (agent ≥0.2.0). Whether the page's main thread is
     # demonstrably advancing frames, per the kiosk paint probe — `None` is
     # "could not be probed", never "broken" — and the resting face the
@@ -938,6 +941,10 @@ async def agent_report(
             backlight_unanswered=body.backlight_unanswered,
             backlight_mode=body.backlight_mode,
             ddc=body.ddc,
+            ddc_monitors=(
+                [item.model_dump() for item in body.ddc_monitors]
+                if body.ddc_monitors is not None else None
+            ),
             page_painting=body.page_painting,
             screensaver_shown=body.screensaver_shown,
             display_recoveries=body.display_recoveries,
@@ -1720,6 +1727,9 @@ def served_screen(panel: Any) -> dict[str, Any]:
             "touch_wakes": getattr(panel, "frame", None) is None and not ignore,
             # The screen takes no touch (#222): the agent drops it too.
             "ignore_touch": ignore,
+            # Monitor standby (#246): the monitors' own power mode over the
+            # cable as well. An agent before 0.7.27 does not read it.
+            "ddc_power": bool(getattr(panel, "ddc_power", False)),
             # Who decides about the backlight (#189, models/panel.py
             # `BacklightControl`): in the config and in every reply, so a
             # change reaches the agent within one report. An agent before

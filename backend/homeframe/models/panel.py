@@ -160,6 +160,22 @@ BacklightControl = Literal["auto", "leave", "control"]
 MonitorDdc = Literal["ok", "unsupported", "unavailable", "unanswered"]
 
 
+class DdcMonitor(BaseModel):
+    """One monitor that answers DDC/CI, as the screen's agent lists it (#246,
+    agent >= 0.7.27, ddc.py `monitors`): which one (its I2C bus, its
+    connector and its maker and model, never a serial number), whether it
+    still answers, and what its power over the cable is while the screen's
+    "Monitor standby" is on: switched (`ok`), not offered by the monitor
+    (`unsupported`), or given up after it did not answer on a wake
+    (`wake_failed`). `None`: the setting is off, or not known yet."""
+
+    bus: int = Field(ge=0, le=255)
+    connector: str | None = Field(default=None, max_length=40)
+    name: str | None = Field(default=None, max_length=80)
+    status: Literal["ok", "unanswered"] = "ok"
+    power: Literal["ok", "unsupported", "wake_failed"] | None = None
+
+
 class PanelHealth(BaseModel):
     """What the panel reports about itself ("panel heartbeat can
     report memory/FPS health")."""
@@ -195,6 +211,10 @@ class PanelHealth(BaseModel):
     # agent >= 0.7.16). `None`: not said (an older agent, a display with a
     # backlight of its own, one that is left alone). This report's word.
     ddc: MonitorDdc | None = None
+    # Each monitor that answers (`DdcMonitor`; agent >= 0.7.27): the admin
+    # names the one that stopped answering. `None`: not said, or none. This
+    # report's word.
+    ddc_monitors: list[DdcMonitor] | None = None
     # The glass check — the subject every field above misses. The desk sat on
     # its near-black night face all day with power_ok, cdp_ok and screen_state
     # all honestly green. page_painting is the agent's paint-probe verdict on
@@ -1134,6 +1154,12 @@ class Panel(BaseModel):
     # it as somebody there, so a panel that sends touches nobody made can
     # still be a display. A mouse and a keyboard still work.
     ignore_touch: bool = False
+    # Monitor standby (#246): the screen's agent also switches its monitors'
+    # own power mode over the cable (DDC/CI, VCP 0xD6; agent ddc.py), in
+    # addition to the output's power. Off until somebody turns it on: some
+    # monitors need their own button to wake from it. Served to the agent
+    # (api/agent.py `served_screen`).
+    ddc_power: bool = False
     # Who decides about this screen's backlight (`BacklightControl`, #189):
     # served to the screen's agent (api/agent.py `served_screen`).
     backlight_control: BacklightControl = "auto"
@@ -1356,6 +1382,7 @@ class Panel(BaseModel):
             "home_after_s": self.home_after_s,
             "home_stay_open": self.home_stay_open,
             "ignore_touch": self.ignore_touch,
+            "ddc_power": self.ddc_power,
             "backlight_control": self.backlight_control,
             "wall_watch": self.wall_watch.model_dump(),
             "now_playing": self.now_playing,

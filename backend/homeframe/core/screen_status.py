@@ -114,6 +114,24 @@ def _get(record: Any, key: str) -> Any:
     return getattr(record, key, None)
 
 
+def _silent_monitors(monitors: Any) -> tuple[str, bool]:
+    """The words for the monitors that stopped answering over their cable
+    (`PanelHealth.ddc_monitors`), and whether that was on a wake from a
+    standby asked for over the cable. "This screen’s monitor" when the
+    agent names none, or the screen has only the one."""
+    listed = [one for one in monitors or [] if _get(one, "status") == "unanswered"]
+    not_woken = any(_get(one, "power") == "wake_failed" for one in listed)
+    if not listed or len(monitors) < 2:
+        return "This screen’s monitor", not_woken
+    names = []
+    for one in listed:
+        parts = [part for part in (_get(one, "connector"), _get(one, "name")) if part]
+        names.append(" ".join(str(part) for part in parts) or f"bus {_get(one, 'bus')}")
+    if len(names) == 1:
+        return f"This screen’s monitor on {names[0]}", not_woken
+    return f"This screen’s monitors on {' and '.join(names)}", not_woken
+
+
 # --- panels: wall screens, tablets and browsers ---------------------------------
 
 
@@ -403,10 +421,21 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
         # A monitor that answered brightness commands over its cable and then
         # stopped (agent ddc.py `unanswered`, #246): the agent leaves its
         # brightness alone until it answers a read again.
+        # With more than one monitor (agent 0.7.27), which one.
+        which, not_woken = _silent_monitors(_get(health, "ddc_monitors"))
+        if not_woken:
+            return _status(
+                "attention",
+                "warn",
+                f"{which} did not answer after Homeframe woke it from standby over its "
+                "cable. If it is dark, press its power button. Homeframe no longer puts "
+                "it in standby that way.",
+                agent_seen,
+            )
         return _status(
             "attention",
             "warn",
-            "This screen’s monitor stopped answering brightness commands, so night dim "
+            f"{which} stopped answering brightness commands, so night dim "
             "can’t change it. It may be switched off at its own button. Homeframe looks "
             "again the next time the brightness should change.",
             agent_seen,

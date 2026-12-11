@@ -29,7 +29,7 @@
   "admin.houseCamera.picture": "Picture",
   "admin.houseCamera.sharpness": "Sharpness",
   "admin.houseCamera.cameraOwn": "Camera’s own",
-  "admin.houseCamera.sharpnessHint": "0 is softest, 10 is sharpest, across what this camera allows. Kept every time the stream starts.",
+  "admin.houseCamera.sharpnessHint": "0 is softest and 10 is sharpest. The camera maps the level to its own range, so a saved 7 may show as 5 of 7 on the camera. If the stream is busy, the level is applied the next time the camera is free.",
   "admin.houseCamera.mains": "Mains frequency",
   "admin.houseCamera.mainsAuto": "From the house’s region",
   "admin.houseCamera.mainsHint": "Keeps indoor light from banding the picture. In Japan, set it by hand if the automatic choice is wrong for your area (50 Hz east, 60 Hz west).",

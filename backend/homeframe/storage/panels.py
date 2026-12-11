@@ -254,6 +254,7 @@ class PanelStore:
         backlight_unanswered: bool | None = None,
         backlight_mode: str | None = None,
         ddc: str | None = None,
+        ddc_monitors: list[dict] | None = None,
         page_painting: bool | None = None,
         screensaver_shown: str | None = None,
         display_recoveries: int | None = None,
@@ -323,6 +324,7 @@ class PanelStore:
                     backlight_unanswered=backlight_unanswered,
                     backlight_mode=backlight_mode,
                     ddc=ddc,
+                    ddc_monitors=ddc_monitors,
                     # Not carried forward: `None` here means the probe could
                     # not run this tick, and a stale "painting" from before a
                     # freeze is exactly the lie this field exists to end.

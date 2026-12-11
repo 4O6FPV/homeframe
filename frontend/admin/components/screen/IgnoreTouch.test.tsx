@@ -94,6 +94,35 @@ describe('IgnoreTouch', () => {
     expect(row().textContent).toContain('even if its backlight once did not answer');
   });
 
+  it('offers Monitor standby where a monitor answers, and names each monitor (#246)', () => {
+    const view = render(<IgnoreTouch panel={hall({ health: { ddc: 'unsupported' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-ddc-standby]')).toBeNull();
+    view.rerender(<IgnoreTouch panel={hall({ health: { ddc: 'ok' } })} onChanged={() => undefined} />);
+    expect(view.container.querySelector('[data-ddc-standby="off"]')!.textContent).toContain('own power button');
+    // One monitor with standby off: nothing more to say than the line above.
+    expect(view.container.querySelector('[data-ddc-monitors]')).toBeNull();
+    view.rerender(<IgnoreTouch
+      panel={hall({
+        ddc_power: true,
+        health: {
+          ddc: 'unanswered',
+          ddc_monitors: [
+            { bus: 3, connector: 'HDMI-A-1', name: 'ACM Wall', status: 'ok', power: 'ok' },
+            { bus: 5, connector: 'DP-1', name: 'ACM Side', status: 'unanswered', power: 'wake_failed' },
+          ],
+        },
+      })}
+      onChanged={() => undefined}
+    />);
+    expect(view.container.querySelector('[data-ddc-standby="on"]')).not.toBeNull();
+    const rows = [...view.container.querySelectorAll('[data-ddc-monitor]')] as [Element, Element];
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('HDMI-A-1 ACM Wall');
+    expect(rows[1].getAttribute('data-ddc-monitor')).toBe('unanswered');
+    expect(rows[1].textContent).toContain('DP-1 ACM Side');
+    expect(rows[1].textContent).toContain('press its power button');
+  });
+
   it('says whether a monitor takes its brightness over the cable (#59)', () => {
     const view = render(<IgnoreTouch panel={hall()} onChanged={() => undefined} />);
     expect(view.container.querySelector('[data-monitor-ddc]')).toBeNull();

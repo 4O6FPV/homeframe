@@ -57,5 +57,17 @@
   "admin.touch.backlight.ddc.unsupported": "This monitor does not answer brightness commands over its cable (DDC/CI), so Homeframe can’t dim it. Many monitors have a DDC/CI switch in their own menu.",
   "admin.touch.backlight.ddc.unavailable": "This screen is missing what it needs to set a monitor’s brightness over the cable. It is added by itself, usually within an hour of the screen software updating.",
   "admin.touch.backlight.ddc.unansweredTitle": "The monitor is not answering.",
-  "admin.touch.backlight.ddc.unanswered": "This monitor stopped answering brightness commands over its cable, so Homeframe leaves its brightness alone. It may be switched off at its own button. Homeframe looks again the next time the brightness should change."
+  "admin.touch.backlight.ddc.unanswered": "This monitor stopped answering brightness commands over its cable, so Homeframe leaves its brightness alone. It may be switched off at its own button. Homeframe looks again the next time the brightness should change.",
+  "admin.touch.monitors.unnamed": "Monitor on I2C bus {bus}",
+  "admin.touch.monitors.status.ok": "Answers over its cable.",
+  "admin.touch.monitors.status.unanswered": "Stopped answering over its cable.",
+  "admin.touch.standby.label": "Monitor standby",
+  "admin.touch.standby.switch": "Also put the monitor in standby over its cable",
+  "admin.touch.standby.hint": "When this screen switches off, Homeframe also asks the monitor itself to sleep over its cable (DDC/CI), and asks it to wake just before the picture comes back. For a monitor that stays lit or shows a “no signal” message while the screen is off. Homeframe only uses power modes the monitor says it has.",
+  "admin.touch.standby.try": "Some monitors need their own power button to wake from this, so try it once while you are near the screen. A change reaches the screen within a minute. Needs screen software 0.7.27 or newer.",
+  "admin.touch.standby.saved.on": "{name} puts its monitor in standby over the cable now.",
+  "admin.touch.standby.saved.off": "{name} leaves its monitor’s power mode alone again.",
+  "admin.touch.standby.power.ok": "Standby over the cable is used.",
+  "admin.touch.standby.power.unsupported": "It doesn’t offer standby over the cable, so only its picture is switched off.",
+  "admin.touch.standby.power.wake_failed": "It did not answer after a wake, so Homeframe stopped putting it in standby over the cable. If it is dark, press its power button. Turn Monitor standby off and on to try again."
 }
