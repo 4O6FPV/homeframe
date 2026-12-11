@@ -148,10 +148,18 @@ async def wall_decide(
                                      request=request)
             done += 1
         except (ServiceError, RuntimeError, RecordNotFound) as exc:
-            words = ("That item is no longer in the inbox." if isinstance(exc, RecordNotFound)
-                     else getattr(exc, "message", None) or str(exc) or "It could not be added.")
+            # Only a ServiceError carries a sentence meant for the person; anything
+            # else is logged and answered in fixed words.
+            if isinstance(exc, RecordNotFound):
+                words = "That item is no longer in the inbox."
+            elif isinstance(exc, ServiceError):
+                words = exc.detail[:300]
+            else:
+                log.warning("inbox_wall_decide_failed", item=chosen.item,
+                            error=type(exc).__name__)
+                words = "It could not be added."
             failed.append({"item": chosen.item, "proposal": chosen.proposal,
-                           "error": str(words)[:300]})
+                           "error": words})
     ctx.audit.record(
         actor=f"user:{adult.id}", action="inbox.wall_decide", request=request,
         target=str(getattr(who, "id", "")),
