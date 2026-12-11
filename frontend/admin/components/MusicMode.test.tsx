@@ -144,6 +144,34 @@ describe('music mode settings', () => {
     expect(await screen.findByText('Discovered rooms')).toBeTruthy();
   });
 
+  it('saves where the music may follow a person', async () => {
+    const follow = {
+      dwell_seconds: 10, flap_seconds: 30, overlap_seconds: 4, grace_seconds: 120, fade_seconds: 2,
+      caps: {}, default_cap: 35, excluded_rooms: [], night_start: '21:00', night_end: '07:00',
+      night_rooms: [], tv_rooms: false,
+    };
+    mocks.musicModeSettings.mockResolvedValue(body({ ...SETTINGS, follow }));
+    render(<MusicMode />);
+    const section = (await screen.findByRole('heading', { name: 'Follow me' })).closest('section') as HTMLElement;
+    const den = within(section).getByRole('group', { name: 'Den' });
+    fireEvent.click(within(den).getByLabelText('Never follow into this room'));
+    const study = within(section).getByRole('group', { name: 'Study' });
+    fireEvent.click(within(study).getByLabelText('A bedroom the music may follow into at night'));
+    fireEvent.change(within(study).getByLabelText('Loudest in Study while followed'), { target: { value: '18' } });
+    fireEvent.change(within(section).getByLabelText(/Away before it pauses/), { target: { value: '300' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save music mode' }));
+    await waitFor(() => expect(mocks.saveMusicModeSettings).toHaveBeenCalledWith({
+      ...SETTINGS,
+      follow: { ...follow, excluded_rooms: ['den'], night_rooms: ['study'], caps: { study: 18 }, grace_seconds: 300 },
+    }));
+  });
+
+  it('shows no follow settings for a server that has none', async () => {
+    render(<MusicMode />);
+    await screen.findByRole('listitem', { name: 'Music room Study' });
+    expect(screen.queryByRole('heading', { name: 'Follow me' })).toBeNull();
+  });
+
   it('shows the session that is on and ends it after a confirm', async () => {
     mocks.musicModeState.mockResolvedValue({
       active: true,

@@ -35,6 +35,32 @@ _MILES_REGIONS = frozenset({"US", "GB", "LR", "MM", "PR", "GU", "VI", "AS"})
 _TWELVE_HOUR_LANGUAGES = frozenset({"ar"})
 
 
+# The money of a language's region, for what Homeframe counts itself (an
+# allowance wallet, #136). A region not here, and a language with no region,
+# reads as US dollars until the house names its currency.
+_EURO_REGIONS = frozenset(
+    {"AT", "BE", "CY", "DE", "EE", "ES", "FI", "FR", "GR", "HR", "IE", "IT", "LT", "LU", "LV",
+     "MT", "NL", "PT", "SI", "SK"}
+)
+_REGION_CURRENCY = {
+    "US": "USD", "GB": "GBP", "CA": "CAD", "AU": "AUD", "NZ": "NZD", "IN": "INR", "JP": "JPY",
+    "CH": "CHF", "SE": "SEK", "NO": "NOK", "DK": "DKK", "PL": "PLN", "MX": "MXN", "BR": "BRL",
+    "ZA": "ZAR", "SA": "SAR", "AE": "AED", "EG": "EGP", "IL": "ILS", "SG": "SGD",
+}
+
+
+def currency(appearance: Appearance | None, chosen: str | None = None) -> str:
+    """The ISO 4217 code money is written in: the house's own choice when it
+    made one, else its language's region (British English: pounds), else US
+    dollars."""
+    if chosen:
+        return chosen
+    region = _region(house_locale(appearance)) if appearance is not None else None
+    if region in _EURO_REGIONS:
+        return "EUR"
+    return _REGION_CURRENCY.get(region or "US", "USD")
+
+
 def house_locale(
     appearance: Appearance, person: str | None = None, screen: str | None = None
 ) -> Locale:

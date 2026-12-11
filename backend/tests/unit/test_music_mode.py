@@ -658,7 +658,8 @@ async def test_state_shape(house) -> None:
     assert [i["id"] for i in state["queue"]["items"]] == ["q1", "q2", "q3"]
     assert state["queue"]["index"] == 0
     assert set(state) == {"active", "rooms", "volume", "all_muted", "now_playing", "queue",
-                          "shuffle", "repeat", "started_at", "updated_at", "now", "consistency"}
+                          "shuffle", "repeat", "started_at", "updated_at", "now", "consistency",
+                          "follow"}
 
 
 async def test_events_update_the_picture_and_the_clock_alone_does_not_push(house) -> None:

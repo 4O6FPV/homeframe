@@ -19,6 +19,19 @@ export interface Schedule {
   starts?: string | null;
 }
 
+export type RotateKind = 'done' | 'daily' | 'weekly';
+
+/** Whose turn a chore that goes round is (#136). */
+export interface Turn {
+  person: string;
+  next: string;
+  next_name: string;
+  /** A parent gave this turn to somebody else. */
+  swapped?: boolean;
+  /** Whose turn it would be: they are away, and keep their place. */
+  away_name?: string;
+}
+
 export interface DueWindow {
   start: string | null;
   end: string | null;
@@ -38,6 +51,10 @@ export interface Chore {
   assignee: string;
   /** Two or more people: it goes round them, moving on each time it is done. */
   rotation?: string[];
+  /** When the turn moves on (#136). Missing means each time it is done. */
+  rotate?: RotateKind;
+  /** Pass over a person who is away; they keep their place in the order. */
+  skip_away?: boolean;
   schedule: Schedule;
   window: DueWindow;
   trigger?: Trigger | null;
@@ -102,6 +119,59 @@ export interface Reward {
   active: boolean;
 }
 
+/** Days in a row with everything done (#136). */
+export interface Streak {
+  days: number;
+  best: number;
+  /** A parent gave today off. */
+  day_off?: boolean;
+  next?: { days: number; points: number };
+  /** The streak that ended yesterday: a day off for yesterday puts it back. */
+  restorable?: number;
+}
+
+/** Bonus points when a streak reaches `days` in a row. */
+export interface StreakBonus {
+  days: number;
+  points: number;
+}
+
+export type SkipWhen = 'yesterday' | 'today' | 'tomorrow';
+
+/** An allowance wallet for one person (#136). Amounts are in the currency's smallest unit. */
+export interface Wallet {
+  person: string;
+  active: boolean;
+  /** What one point is worth when traded for money; 0 is never. */
+  point_value: number;
+  /** The allowance that lands by itself; 0 is none. */
+  allowance: number;
+  every: 'weekly' | 'monthly';
+  /** Weekly: 0 Monday … 6 Sunday. Monthly: the day of the month, 1 to 28. */
+  day: number;
+  /** It lands only if this share of what was due was done, in percent; 0 is always. */
+  needs_share: number;
+}
+
+export interface WalletEntry {
+  id: string;
+  at: string;
+  day: string;
+  person: string;
+  amount: number;
+  kind: 'earned' | 'allowance' | 'payout' | 'adjust';
+  note: string;
+  points: number | null;
+  by: string;
+}
+
+export interface WalletLedger {
+  /** ISO 4217: the house's choice, or what its language implies. */
+  currency: string;
+  owed: Record<string, number>;
+  entries: WalletEntry[];
+}
+
 export interface ChoreMember {
   id: string;
   name: string;
@@ -112,6 +182,7 @@ export interface ChoreMember {
   points: number;
   /** Its balance in Home Assistant: `sensor.homeframe_<person>_points`. */
   sensor: string;
+  streak?: Streak;
 }
 
 export interface ChoreSetup {
@@ -122,6 +193,20 @@ export interface ChoreSetup {
   pets?: Pet[];
   /** An away person's pressing chores are offered to people at home. */
   offer_away?: boolean;
+  /** What each person is saving for (#136): their id to a reward's. */
+  goals?: Record<string, string>;
+  /** The chart offers "Choose a goal" to someone with none. */
+  pick_goals?: boolean;
+  /** Streaks show on the chart. Missing means they do. */
+  streaks?: boolean;
+  streak_bonuses?: StreakBonus[];
+  /** Whose turn each chore that goes round is, by the chore's id. */
+  turns?: Record<string, Turn>;
+  wallets?: Wallet[];
+  /** The wallets' currency when the house chose one; null follows its language. */
+  currency?: string | null;
+  /** A wall shows what the wallets hold. Off by default. */
+  wallets_on_walls?: boolean;
   people: ChoreMember[];
 }
 
@@ -138,6 +223,17 @@ export interface LedgerEntry {
   approved_by: string | null;
 }
 
+/** The chart's options; each is changed only when sent. */
+export interface ChoreOptions {
+  offer_away?: boolean;
+  pick_goals?: boolean;
+  streaks?: boolean;
+  streak_bonuses?: StreakBonus[];
+  wallets_on_walls?: boolean;
+  /** "" goes back to the house's language. */
+  currency?: string | null;
+}
+
 export type ChoreKind = 'chores' | 'routines' | 'rewards' | 'unlocks' | 'pets';
 
 export const choresApi = {
@@ -147,14 +243,38 @@ export const choresApi = {
   saveReward: (item: Reward) => request<Reward>('PUT', `/api/chores/setup/rewards/${item.id}`, item),
   saveUnlock: (item: Unlock) => request<Unlock>('PUT', `/api/chores/setup/unlocks/${item.id}`, item),
   savePet: (item: Pet) => request<Pet>('PUT', `/api/chores/setup/pets/${item.id}`, item),
-  saveChoreOptions: (options: { offer_away: boolean }) =>
-    request<{ offer_away: boolean }>('PUT', '/api/chores/setup/options', options),
+  saveChoreOptions: (options: ChoreOptions) =>
+    request<ChoreOptions>('PUT', '/api/chores/setup/options', options),
+  /** The reward a person is saving for; null is no goal. */
+  setGoal: (person: string, reward: string | null) =>
+    request<unknown>('PUT', `/api/chores/goals/${encodeURIComponent(person)}`, { reward }),
   /** Likely appliances for a chore's trigger, and what finishing chores may switch. */
   choreSuggestions: () => request<ChoreSuggestions>('GET', '/api/chores/suggestions'),
   deleteChoreItem: (kind: ChoreKind, id: string) =>
     request<{ deleted: string }>('DELETE', `/api/chores/setup/${kind}/${id}`),
   /** An unused id for a new item called `name`. */
   newChoreId: (name: string) => request<{ id: string }>('POST', '/api/chores/setup/new-id', { name }),
+  /** A day off, so illness or travel does not break a streak; `on` false takes it back. */
+  streakSkip: (person: string, when: SkipWhen, on = true) =>
+    request<Streak>('POST', `/api/chores/streaks/${encodeURIComponent(person)}/skip`, { when, on }),
+  setStreak: (person: string, days: number) =>
+    request<Streak>('PUT', `/api/chores/streaks/${encodeURIComponent(person)}`, { days }),
+  /** Give this turn to somebody else in the rotation; null puts the usual order back. */
+  setTurn: (chore: string, person: string | null, trade = true) =>
+    request<Turn>('PUT', `/api/chores/${encodeURIComponent(chore)}/turn`, { person, trade }),
+  saveWallet: (wallet: Wallet) =>
+    request<Wallet>('PUT', `/api/chores/setup/wallets/${encodeURIComponent(wallet.person)}`, wallet),
+  deleteWallet: (person: string) =>
+    request<{ deleted: string }>('DELETE', `/api/chores/setup/wallets/${encodeURIComponent(person)}`),
+  walletLedger: () => request<WalletLedger>('GET', '/api/chores/wallets/ledger', undefined, { limit: 50 }),
+  /** The money was handed over: what was owed goes to nothing, with a record. */
+  walletPayout: (person: string, note: string) =>
+    request<WalletEntry>('POST', `/api/chores/wallets/${encodeURIComponent(person)}/payout`, { note }),
+  walletAdjust: (person: string, amount: number, note: string) =>
+    request<WalletEntry>('POST', `/api/chores/wallets/${encodeURIComponent(person)}/adjust`, { amount, note }),
+  /** Trade points for money at the wallet's rate. */
+  walletConvert: (person: string, points: number) =>
+    request<WalletEntry>('POST', `/api/chores/wallets/${encodeURIComponent(person)}/convert`, { points }),
   ledger: (person?: string) =>
     request<{ entries: LedgerEntry[] }>('GET', '/api/chores/ledger', undefined, { person, limit: 50 }),
   adjustPoints: (person: string, points: number, note: string) =>

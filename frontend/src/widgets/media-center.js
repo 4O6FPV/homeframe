@@ -368,6 +368,25 @@ const mediaCenterWidget = {
     };
 
     root.append(header, status, favoritesHost, resultsHost, recentHost, browseHost);
+
+    // YouTube (#265): its part, and its code, only in a house that turned
+    // "YouTube on wall screens" on. It sits under the house's own titles.
+    let youtubePart = null;
+    Promise.resolve()
+      .then(() => live().api?.youtubeStatus?.())
+      .then(async (found) => {
+        if (!found?.on) return;
+        const part = await import('./media-youtube.js');
+        await part.styles();
+        youtubePart = part.createYoutubePart({
+          status: found,
+          api: () => live().api,
+          here: () => Boolean(watchHere()?.youtube),
+          ask: (heading, choices) => openSheet(heading, choices),
+        });
+        recentHost.after(youtubePart);
+      })
+      .catch(() => {});
     refreshFavorites();
 
     // --- cards -------------------------------------------------------------
@@ -837,12 +856,13 @@ const mediaCenterWidget = {
 
     // Kept between opens by the window (pages/window-keep.js): "New on Plex"
     // read again under the rail it shows; a search on screen is left as it is.
-    root._face = { refresh: () => loadRecent() };
+    root._face = { refresh: () => { loadRecent(); youtubePart?._refs.refresh(); } };
     root._refs = {
       input, status, resultsHost, resultsRail, recentHost, recentRail,
       browseHost, browseList, crumbTitle, backButton, runSearch, openPicker,
       favoritesHost, favoritesRow: favorites.root, refreshFavorites, musicButton,
       getPicker: () => picker,
+      getYoutube: () => youtubePart,
     };
     return root;
   },

@@ -68,6 +68,63 @@ def test_addresses_are_parsed_with_the_default_port() -> None:
         assert fk.parse_address(bad) is None
 
 
+def test_ipv6_addresses_are_taken_bare_or_bracketed_and_kept_short() -> None:
+    """#263: one tablet typed two ways is one reference."""
+    want = ("http://[2001:db8::1]:8080", "rest:[2001:db8::1]:8080")
+    for typed in ("2001:db8::1", "[2001:db8::1]", "[2001:DB8:0:0:0:0:0:1]:8080",
+                  "http://[2001:db8::1]/"):
+        assert fk.parse_address(typed) == want
+    assert fk.parse_address("https://[2001:db8::1]:9000") == (
+        "https://[2001:db8::1]:9000", "rest:[2001:db8::1]:9000",
+    )
+    # A zone cannot be used by the HTTP client; junk in brackets is junk.
+    for bad in ("fe80::1%wlan0", "[fe80::1%25wlan0]:8080", "[::1", "[2001:db8::zz]"):
+        assert fk.parse_address(bad) is None
+
+
+def test_host_names_with_unusual_but_valid_characters() -> None:
+    def host(typed: str) -> str | None:
+        parsed = fk.parse_address(typed)
+        return parsed and parsed[1]
+
+    assert host("my_tablet.lan") == "rest:my_tablet.lan:8080"
+    assert host("Tablet-2.Home.Arpa.") == "rest:tablet-2.home.arpa:8080"
+    assert host("k\u00fcche.local:9000") == "rest:xn--kche-0ra.local:9000"
+    assert host("xn--kche-0ra.local") == "rest:xn--kche-0ra.local:8080"
+    long_name = ".".join(["a" * 60] * 3) + ".lan"
+    assert host(long_name) == f"rest:{long_name}:8080"
+    for bad in ("a..b", "-tablet.lan", "tablet-.lan", "a" * 64 + ".lan", "tab let",
+                "tablet!.lan", "."):
+        assert host(bad) is None, bad
+
+
+def test_every_reference_parse_address_gives_is_one_a_screen_can_keep() -> None:
+    from homeframe.models.panel import Panel
+
+    for typed in ("192.0.2.40", "2001:db8::1", "::ffff:192.0.2.40", "my_tablet.lan",
+                  ".".join(["a" * 60] * 3) + ".lan:65535"):
+        _base, ref = fk.parse_address(typed)
+        kept = Panel(id="p", name="P", kind="kiosk", kiosk_app="freekiosk", kiosk_ref=ref)
+        assert kept.kiosk_ref == ref
+    for bad in ("rest:[2001:db8::1]:8080/x", "rest:[x y]:1", "freekiosk/[lobby]"):
+        with pytest.raises(ValueError):
+            Panel(id="p", name="P", kind="kiosk", kiosk_app="freekiosk", kiosk_ref=bad)
+
+
+async def test_an_ipv6_tablet_is_asked_at_its_bracketed_address(monkeypatch) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(str(request.url))
+        return httpx.Response(200, json={"success": True, "data": STATUS})
+
+    monkeypatch.setattr(fk, "transport", httpx.MockTransport(handler))
+    base, _ref = fk.parse_address("2001:db8::1")
+    status = await fk.FreeKioskRestAdapter({"url": base, "key": ""}).status()
+    assert status.online is True
+    assert seen == ["http://[2001:db8::1]:8080/api/status"]
+
+
 def test_the_stored_record_round_trips_and_rejects_junk() -> None:
     record = fk.remote_record("http://h:8080", "k")
     assert fk.read_remote(record) == {"url": "http://h:8080", "key": "k"}

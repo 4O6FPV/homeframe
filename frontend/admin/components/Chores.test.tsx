@@ -21,6 +21,16 @@ const mocks = vi.hoisted(() => ({
   newChoreId: vi.fn(async () => ({ id: 'feed-the-cat' })),
   adjustPoints: vi.fn(async () => ({})),
   addKidProfile: vi.fn(async () => ({ id: 'local_sky', name: 'Sky', kid: true })),
+  setGoal: vi.fn(async () => ({})),
+  streakSkip: vi.fn(async () => ({})),
+  saveWallet: vi.fn(async (wallet: unknown) => wallet),
+  deleteWallet: vi.fn(async () => ({ deleted: 'x' })),
+  walletLedger: vi.fn(),
+  walletPayout: vi.fn(async () => ({})),
+  walletAdjust: vi.fn(async () => ({})),
+  walletConvert: vi.fn(async () => ({})),
+  setTurn: vi.fn(async (_chore: string, person: string | null) => ({ person: person ?? 'local_robin', next: 'person_alex', next_name: 'Alex' })),
+  setStreak: vi.fn(async () => ({})),
   confirmDialog: vi.fn(async () => true),
 }));
 
@@ -69,6 +79,7 @@ function suggestions() {
 beforeEach(() => {
   mocks.choreSetup.mockResolvedValue(setup());
   mocks.choreSuggestions.mockResolvedValue(suggestions());
+  mocks.walletLedger.mockResolvedValue({ currency: 'USD', owed: {}, entries: [] });
   mocks.ledger.mockResolvedValue({ entries: [
     { id: 'e1', at: '2026-11-04T16:00:00', day: '2026-11-04', person: 'local_robin', points: -10, kind: 'reward', ref: 'film', label: 'Pick the film', by: 'panel:kitchen', approved_by: 'admin' },
   ] });
@@ -319,5 +330,254 @@ describe('Chores & rewards', () => {
     expect(offer.checked).toBe(true);
     fireEvent.click(offer);
     await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ offer_away: false }));
+  });
+
+  it('shows what each person is saving for, and sets or clears a goal (#136)', async () => {
+    mocks.choreSetup.mockResolvedValue({ ...setup(), goals: { local_robin: 'film' } });
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    // 12 points against a reward of 10: reached, and still theirs to approve.
+    expect(robin.textContent).toContain('Pick the film · reached');
+    expect((await personRow('Alex')).textContent).toContain('—');
+    fireEvent.click(within(await personRow('Alex')).getByRole('button', { name: 'Set goal' }));
+    const pick = screen.getByLabelText('Saving for') as HTMLSelectElement;
+    expect([...pick.options].map((o) => o.textContent)).toEqual(['No goal', 'Pick the film (10 points)']);
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(pick, { target: { value: 'film' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.setGoal).toHaveBeenCalledWith('person_alex', 'film'));
+    fireEvent.click(within(await personRow('Robin')).getByRole('button', { name: 'Set goal' }));
+    fireEvent.change(screen.getByLabelText('Saving for'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.setGoal).toHaveBeenCalledWith('local_robin', null));
+  });
+
+  it('says how far along a goal is, and lets the chart offer goals', async () => {
+    mocks.choreSetup.mockResolvedValue({ ...setup(), goals: { person_alex: 'film' } });
+    render(<Chores />);
+    expect((await personRow('Alex')).textContent).toContain('Pick the film · 0 of 10');
+    const pick = screen.getByLabelText('Let people choose their own goal on the chart') as HTMLInputElement;
+    expect(pick.checked).toBe(false);
+    fireEvent.click(pick);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ pick_goals: true }));
+  });
+
+  it('has no goal column or option while there are no rewards', async () => {
+    mocks.choreSetup.mockResolvedValue({ ...setup(), rewards: [] });
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    expect(within(robin).queryByRole('button', { name: 'Set goal' })).toBeNull();
+    expect(screen.queryByLabelText('Let people choose their own goal on the chart')).toBeNull();
+  });
+
+  it('shows each streak, gives a day off and sets one by hand (#136)', async () => {
+    const data = { ...setup(), streaks: true };
+    Object.assign(data.people[1]!, { streak: { days: 4, best: 9 } });
+    mocks.choreSetup.mockResolvedValue(data);
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    expect(robin.textContent).toContain('4 days · best 9');
+    fireEvent.click(within(robin).getByRole('button', { name: 'Streak' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Give today off' }));
+    await waitFor(() => expect(mocks.streakSkip).toHaveBeenCalledWith('local_robin', 'today', true));
+    const set = screen.getByRole('button', { name: 'Set' }) as HTMLButtonElement;
+    expect(set.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Days in a row/), { target: { value: '6' } });
+    fireEvent.click(set);
+    await waitFor(() => expect(mocks.setStreak).toHaveBeenCalledWith('local_robin', 6));
+  });
+
+  it('offers to put back a streak that ended yesterday, and to take today’s day off back', async () => {
+    const data = { ...setup(), streaks: true };
+    Object.assign(data.people[1]!, { streak: { days: 0, best: 5, restorable: 5, day_off: true } });
+    mocks.choreSetup.mockResolvedValue(data);
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    expect(within(robin).getByText('day off today')).toBeTruthy();
+    fireEvent.click(within(robin).getByRole('button', { name: 'Streak' }));
+    expect(screen.getByText(/Yesterday ended a streak of 5 days/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Give yesterday off' }));
+    await waitFor(() => expect(mocks.streakSkip).toHaveBeenCalledWith('local_robin', 'yesterday', true));
+    fireEvent.click(screen.getByRole('button', { name: 'Take today’s day off back' }));
+    await waitFor(() => expect(mocks.streakSkip).toHaveBeenCalledWith('local_robin', 'today', false));
+  });
+
+  it('has no streak bonuses until a parent adds one, and streaks are off until turned on', async () => {
+    render(<Chores />);
+    await screen.findByText('Dishes');
+    const save = screen.getByRole('button', { name: 'Save bonuses' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByLabelText('Bonus points')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a bonus' }));
+    fireEvent.change(screen.getByLabelText('Bonus points'), { target: { value: '8' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ streak_bonuses: [{ days: 7, points: 8 }] }));
+    const show = screen.getByLabelText('Show streaks on the chart') as HTMLInputElement;
+    expect(show.checked).toBe(false);
+    fireEvent.click(show);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ streaks: true }));
+  });
+
+  it('leaves streaks out of the family table until they are turned on', async () => {
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    expect(within(robin).queryByRole('button', { name: 'Streak' })).toBeNull();
+    expect((screen.getByLabelText('Show streaks on the chart') as HTMLInputElement).checked).toBe(false);
+  });
+
+  /** Bins go round Robin and Alex; it is Robin's turn. */
+  function rota(turn: Record<string, unknown> = {}) {
+    const house = setup();
+    house.chores.push({ id: 'bins', name: 'Bins', assignee: 'local_robin', schedule: daily, window: { start: null, end: null }, points: 1, active: true, rotation: ['local_robin', 'person_alex'] } as never);
+    return { ...house, turns: { bins: { person: 'local_robin', next: 'person_alex', next_name: 'Alex', ...turn } } };
+  }
+
+  it('says whose turn a chore that goes round is, and swaps one turn (#136)', async () => {
+    mocks.choreSetup.mockResolvedValue(rota());
+    render(<Chores />);
+    const bins = (await screen.findByText('Bins')).closest('tr')!;
+    expect(bins.textContent).toContain('Robin, Alex, in turn · now Robin');
+    // A chore for one person has nothing to swap.
+    expect(screen.getByText('Dishes').closest('tr')!.textContent).not.toContain('now');
+    choose(bins, 'Swap this turn');
+    const who = screen.getByLabelText('Who takes this turn') as HTMLSelectElement;
+    expect([...who.options].map((o) => o.textContent)).toEqual(['Robin', 'Alex']);
+    const swap = screen.getByRole('button', { name: 'Swap' }) as HTMLButtonElement;
+    expect(swap.disabled).toBe(true);
+    fireEvent.change(who, { target: { value: 'person_alex' } });
+    fireEvent.click(swap);
+    await waitFor(() => expect(mocks.setTurn).toHaveBeenCalledWith('bins', 'person_alex', true));
+  });
+
+  it('swaps without a trade, and puts the usual order back', async () => {
+    mocks.choreSetup.mockResolvedValue(rota({ person: 'person_alex', next: 'local_robin', next_name: 'Robin', swapped: true }));
+    render(<Chores />);
+    const bins = (await screen.findByText('Bins')).closest('tr')!;
+    expect(bins.textContent).toContain('now Alex (swapped)');
+    choose(bins, 'Swap this turn');
+    fireEvent.click(screen.getByLabelText('They trade turns'));
+    fireEvent.change(screen.getByLabelText('Who takes this turn'), { target: { value: 'local_robin' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Swap' }));
+    await waitFor(() => expect(mocks.setTurn).toHaveBeenCalledWith('bins', 'local_robin', false));
+    choose((await screen.findByText('Bins')).closest('tr')!, 'Swap this turn');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the usual order' }));
+    await waitFor(() => expect(mocks.setTurn).toHaveBeenCalledWith('bins', null, expect.any(Boolean)));
+  });
+
+  it('sets when a rotation moves on and whether it passes over someone away', async () => {
+    mocks.choreSetup.mockResolvedValue(rota());
+    render(<Chores />);
+    const bins = (await screen.findByText('Bins')).closest('tr')!;
+    fireEvent.click(within(bins).getByRole('button', { name: 'Edit' }));
+    const moves = screen.getByLabelText(/^Moves on/) as HTMLSelectElement;
+    expect(moves.value).toBe('done');
+    expect([...moves.options].map((o) => o.textContent)).toEqual(['Each time it is done', 'Every day it is on', 'Every week']);
+    fireEvent.change(moves, { target: { value: 'weekly' } });
+    fireEvent.click(screen.getByLabelText('Pass it to the next person'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveChore).toHaveBeenCalledWith(expect.objectContaining({ id: 'bins', rotate: 'weekly', skip_away: true })));
+  });
+
+  it('asks how a rotation moves on only once two people take turns', async () => {
+    render(<Chores />);
+    const dishes = (await screen.findByText('Dishes')).closest('tr')!;
+    fireEvent.click(within(dishes).getByRole('button', { name: 'Edit' }));
+    expect(screen.queryByLabelText(/^Moves on/)).toBeNull();
+    expect(screen.queryByLabelText('Pass it to the next person')).toBeNull();
+  });
+
+  /** Robin has a wallet: 10 cents a point, $5.00 on Saturdays for half the chores, $12.50 owed. */
+  function banked() {
+    mocks.choreSetup.mockResolvedValue({ ...setup(), wallets: [
+      { person: 'local_robin', active: true, point_value: 10, allowance: 500, every: 'weekly', day: 5, needs_share: 50 },
+    ] });
+    mocks.walletLedger.mockResolvedValue({ currency: 'USD', owed: { local_robin: 1250 }, entries: [
+      { id: 'w1', at: '2026-11-07T00:00:00', day: '2026-11-07', person: 'local_robin', amount: 500, kind: 'allowance', note: 'Weekly allowance', points: null, by: 'server' },
+    ] });
+  }
+  const walletRow = async () => (await screen.findByText('$12.50')).closest('tr') as HTMLElement;
+
+  it('has no wallet until a parent adds one, and says it moves no money (#136)', async () => {
+    render(<Chores />);
+    await screen.findByText('No wallets yet');
+    expect(screen.getByText(/record keeping only/).textContent).toMatch(/no bank or payment service/);
+    expect(screen.queryByLabelText(/^Currency/)).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add a wallet' })[0]!);
+    // Offered to the kid first, as chores are.
+    expect((screen.getByLabelText('For') as HTMLSelectElement).value).toBe('local_robin');
+    fireEvent.change(screen.getByLabelText(/^Allowance \(USD\)/), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveWallet).toHaveBeenCalledWith(
+      { person: 'local_robin', active: true, point_value: 0, allowance: 500, every: 'weekly', day: 5, needs_share: 0 }));
+  });
+
+  it('refuses an amount that is not money', async () => {
+    render(<Chores />);
+    await screen.findByText('No wallets yet');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add a wallet' })[0]!);
+    fireEvent.change(screen.getByLabelText(/^A point is worth/), { target: { value: 'lots' } });
+    expect(screen.getByText('Type an amount, such as 5 or 2.50')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows what is owed in the house currency, and records a payout', async () => {
+    banked();
+    render(<Chores />);
+    const row = await walletRow();
+    expect(row.textContent).toContain('$0.10 a point');
+    expect(row.textContent).toContain('$5.00 every Saturday, if 50% of chores were done');
+    expect(screen.getByText('Allowance · Weekly allowance').closest('tr')!.textContent).toContain('$5.00');
+    fireEvent.click(within(row).getByRole('button', { name: 'Paid out' }));
+    expect(screen.getByText('Paid out $12.50 to Robin')).toBeTruthy();
+    expect(screen.getByText(/Homeframe pays nobody/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'Cash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as paid out' }));
+    await waitFor(() => expect(mocks.walletPayout).toHaveBeenCalledWith('local_robin', 'Cash'));
+  });
+
+  it('adjusts a wallet only with a note, and trades points at the rate', async () => {
+    banked();
+    render(<Chores />);
+    choose(await walletRow(), 'Adjust');
+    const adjust = screen.getByRole('button', { name: 'Adjust' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(/^Amount \(USD\)/), { target: { value: '-2' } });
+    expect(adjust.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Lost book' } });
+    fireEvent.click(adjust);
+    await waitFor(() => expect(mocks.walletAdjust).toHaveBeenCalledWith('local_robin', -200, 'Lost book'));
+    choose(await walletRow(), 'Trade points for money');
+    const trade = screen.getByRole('button', { name: 'Trade' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(/^Points to trade/), { target: { value: '13' } });
+    expect(trade.disabled).toBe(true); // Robin has 12
+    fireEvent.change(screen.getByLabelText(/^Points to trade/), { target: { value: '5' } });
+    expect(screen.getByText(/They have 12 points\. Worth \$0\.50\./)).toBeTruthy();
+    fireEvent.click(trade);
+    await waitFor(() => expect(mocks.walletConvert).toHaveBeenCalledWith('local_robin', 5));
+  });
+
+  it('sets the currency, and keeps balances off the walls unless asked', async () => {
+    banked();
+    render(<Chores />);
+    await walletRow();
+    const walls = screen.getByLabelText('Show wallet balances on wall screens') as HTMLInputElement;
+    expect(walls.checked).toBe(false);
+    fireEvent.click(walls);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ wallets_on_walls: true }));
+    const save = screen.getByRole('button', { name: 'Save currency' }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText(/^Currency/), { target: { value: 'eu' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Currency/), { target: { value: 'eur' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ currency: 'EUR' }));
+  });
+
+  it('pauses and removes a wallet from its menu', async () => {
+    banked();
+    render(<Chores />);
+    choose(await walletRow(), 'Pause');
+    await waitFor(() => expect(mocks.saveWallet).toHaveBeenCalledWith(expect.objectContaining({ person: 'local_robin', active: false })));
+    choose(await walletRow(), 'Remove the wallet');
+    await waitFor(() => expect(mocks.deleteWallet).toHaveBeenCalledWith('local_robin'));
   });
 });

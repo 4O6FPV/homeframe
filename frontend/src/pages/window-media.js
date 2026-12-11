@@ -13,12 +13,13 @@
 
 import { el, icon as iconEl, NAME, resolvePicture, setText } from '../core/dom.js';
 import { friendlyName, isolate } from '../core/format.js';
+import { t } from '../core/i18n.js';
 import { ICONS } from '../core/icons.js';
 import { groupOf, playerPhase } from '../core/playing.js';
 import { motionProfile } from '../core/motion.js';
 import { createProgressDriver } from '../core/progress.js';
 import { createSlider } from '../core/slider.js';
-import { getMusicMode, musicModeLabel, onMusicMode, roomsIn } from '../core/music-mode.js';
+import { followedName, getMusicMode, musicModeLabel, onMusicMode, roomsIn } from '../core/music-mode.js';
 import { createMusicModeController } from './music-mode/controller.js';
 import { matchRooms } from './music-mode/match.js';
 import { musicModePress, openMusicMode } from './music-mode/index.js';
@@ -275,7 +276,9 @@ function createMusic(live, here, speakers, { onFind = null, onWatch = null } = {
       const session = getMusicMode();
       const hereRoom = controller ? sessionRoomFor(states?.[here], here, session) : null;
       if (mode) {
-        const text = session.active ? musicModeLabel(session) : 'Music mode';
+        const followed = followedName(session);
+        const text = followed ? t('music.follow.chip', { name: followed })
+          : session.active ? musicModeLabel(session) : 'Music mode';
         if (modeText && modeText.textContent !== text) modeText.textContent = text;
         mode.setAttribute('aria-pressed', String(session.active));
       }

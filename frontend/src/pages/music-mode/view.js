@@ -34,6 +34,7 @@ import { musicAccess, onMusicAccess } from '../../core/music-access.js';
 import { createMusicModeController } from './controller.js';
 import { matchRooms } from './match.js';
 import { createFinders } from './find.js';
+import { createFollow } from './follow.js';
 import { createLyrics, lyricsOf } from './lyrics.js';
 import { createActionSheet, iconButton, textButton } from './parts.js';
 import { createPlayer } from './player.js';
@@ -255,6 +256,8 @@ export function createMusicModeView({
       onToggle: (room) => controller.setRoom(room.id, !room.in),
     });
     const levels = tier.layout === 'minimal' || limited ? null : phone ? createRoomList({ controller }) : createRoomLevels({ controller });
+    // "Follow me": shown only where the household turned it on (./follow.js).
+    const follow = tier.layout === 'minimal' || limited ? null : createFollow({ controller });
     // Up next builds what can be in view with the screen (the rest comes after, ./queue.js).
     const queue = tier.layout === 'minimal' ? null : createQueue({
       controller,
@@ -353,7 +356,7 @@ export function createMusicModeView({
     const playerCol = el('div', {
       class: 'hd-mm__col',
       attrs: phone ? { id: 'hd-mm-now' } : {},
-      children: [player.root, chips?.root, queue && tier.layout !== 'full' && !phone ? tabs : null],
+      children: [player.root, chips?.root, follow?.root, queue && tier.layout !== 'full' && !phone ? tabs : null],
     });
     // A phone: the middle (now playing, or the pane, which alone scrolls) over the tab bar.
     const live = el('div', { class: 'hd-mm__live', children: phone ? [playerCol, panel, tabs] : [playerCol, panel] });
@@ -481,6 +484,7 @@ export function createMusicModeView({
         player.paint(session);
         chips?.paint(session.rooms);
         levels?.paint(phone ? session : session.rooms);
+        follow?.paint(session);
         queue?.paint(session);
         if (lyrics) {
           lyrics.paint(session);

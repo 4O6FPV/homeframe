@@ -316,6 +316,11 @@ export function musicModeLabel(session = view) {
   return `Music mode · ${count} ${count === 1 ? 'room' : 'rooms'}`;
 }
 
+/** Who the session is following ("Follow me"), or '' when nobody. */
+export function followedName(session = view) {
+  return session?.active && session.follow?.on ? String(session.follow.person?.name ?? '') : '';
+}
+
 /** The repeat setting after `current`, in the order a tap cycles it. */
 export function nextRepeat(current) {
   const index = REPEATS.indexOf(current);

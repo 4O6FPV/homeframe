@@ -320,6 +320,12 @@ class SleepService:
             "sensors": {"occupied": topics.occupied_entity, "sleep": topics.sleep_entity},
         }
 
+    def sleep_state(self, room_id: str) -> str | None:
+        """A room's sleep state (`empty`, `awake`, `in_bed`, `asleep`); None
+        for a room without sleep settings."""
+        model = self._models.get(room_id)
+        return model.sleep.state if model else None
+
     def _leave_cameras(self, room_id: str) -> set[str]:
         config = self._rooms.get(room_id)
         if config is None:

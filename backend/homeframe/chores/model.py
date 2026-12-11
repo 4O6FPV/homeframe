@@ -19,6 +19,9 @@ ITEM_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,47}$"
 PERSON_REF_PATTERN = r"^[a-z0-9][a-z0-9_]{0,96}$"
 
 ScheduleKind = Literal["daily", "weekdays", "weekly", "once"]
+# When a chore that goes round its people moves on (#136): each time it is
+# done, each day it is scheduled, or each week (on Monday).
+RotateKind = Literal["done", "daily", "weekly"]
 
 
 def slug(text: str, fallback: str = "item") -> str:
@@ -172,6 +175,12 @@ class Chore(BaseModel):
     # round them, moving on each time it is done; `assignee` is then only who
     # it falls back to. A missed turn is still that person's turn.
     rotation: list[str] = Field(default_factory=list, max_length=16)
+    # When the turn moves on (#136). "done" is what a rotation always did, so
+    # a chore written before this reads as it behaved.
+    rotate: RotateKind = "done"
+    # Pass over a person Home Assistant says is away. They keep their place in
+    # the order: the turn after theirs is still the next person's.
+    skip_away: bool = False
     schedule: Schedule = Field(default_factory=Schedule)
     window: Window = Field(default_factory=Window)
     # Made by a sensor instead of the calendar; the schedule is then unused.
@@ -277,6 +286,47 @@ class Pet(BaseModel):
         return value
 
 
+class StreakBonus(BaseModel):
+    """Bonus points when a streak reaches `days` in a row (#136). None by default."""
+
+    days: int = Field(ge=2, le=365)
+    points: int = Field(ge=1, le=1000)
+
+
+class Wallet(BaseModel):
+    """An allowance wallet for one person (#136). Off until a parent makes one.
+
+    A record of what a child is owed, and nothing more: no money moves, and
+    nothing here talks to a bank or a payment service. Amounts are whole
+    numbers of the currency's smallest unit (cents), so no sum ever rounds.
+    """
+
+    person: str = Field(pattern=PERSON_REF_PATTERN)
+    active: bool = True
+    # What one point is worth when a parent trades points for money. 0: never traded.
+    point_value: int = Field(default=0, ge=0, le=100_000)
+    # The allowance that lands by itself. 0: none.
+    allowance: int = Field(default=0, ge=0, le=100_000_000)
+    every: Literal["weekly", "monthly"] = "weekly"
+    # Weekly: the day it lands, 0 Monday to 6 Sunday. Monthly: the day of the
+    # month, 1 to 28 (every month has one).
+    day: int = Field(default=5, ge=0, le=28)
+    # It lands only if at least this share of what was due since the last one
+    # was done, in percent. 0: it always lands.
+    needs_share: int = Field(default=0, ge=0, le=100)
+
+    @model_validator(mode="after")
+    def _day(self) -> Wallet:
+        if self.every == "weekly" and self.day > 6:
+            raise ValueError("a weekly allowance lands on a day 0 (Monday) to 6 (Sunday)")
+        if self.every == "monthly" and self.day < 1:
+            raise ValueError("a monthly allowance lands on a day 1 to 28")
+        return self
+
+    def lands_on(self, day: date) -> bool:
+        return day.weekday() == self.day if self.every == "weekly" else day.day == self.day
+
+
 class ChoreSetup(BaseModel):
     """Everything an admin writes, as one record."""
 
@@ -287,9 +337,76 @@ class ChoreSetup(BaseModel):
     pets: list[Pet] = Field(default_factory=list, max_length=20)
     # Away means up for grabs: an away person's chore is offered to those at home.
     offer_away: bool = True
+    # What each person is saving for (#136): their id to a reward's. One at a
+    # time; the chart draws how far along they are.
+    goals: dict[str, str] = Field(default_factory=dict)
+    # Whether the chart offers "Choose a goal" to someone who has none. Off
+    # until a parent turns it on or gives anybody a goal, so a chart nobody
+    # set goals up for looks as it did.
+    pick_goals: bool = False
+    # Streaks (#136): days in a row a person finished everything due. Shown
+    # small beside them from the second day; a missed day is a quiet reset.
+    streaks: bool = False
+    streak_bonuses: list[StreakBonus] = Field(default_factory=list, max_length=6)
+    # Allowance wallets (#136), one a person at most; none until a parent adds one.
+    wallets: list[Wallet] = Field(default_factory=list, max_length=32)
+    # The money wallets count in (ISO 4217). None: the house's language says.
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    # A wall cannot tell who is looking at it, so it shows no balance unless
+    # the parents say it may. A grown-up's phone shows them all; a child's
+    # own phone shows their own.
+    wallets_on_walls: bool = False
+
+    @field_validator("wallets")
+    @classmethod
+    def _wallets(cls, value: list[Wallet]) -> list[Wallet]:
+        if len({wallet.person for wallet in value}) != len(value):
+            raise ValueError("one wallet for each person")
+        return value
+
+    @field_validator("streak_bonuses")
+    @classmethod
+    def _bonuses(cls, value: list[StreakBonus]) -> list[StreakBonus]:
+        if len({bonus.days for bonus in value}) != len(value):
+            raise ValueError("one bonus for each length of streak")
+        return sorted(value, key=lambda bonus: bonus.days)
+
+    @field_validator("goals")
+    @classmethod
+    def _goals(cls, value: dict[str, str]) -> dict[str, str]:
+        if len(value) > 64:
+            raise ValueError("at most 64 goals")
+        for person, reward in value.items():
+            if not re.fullmatch(PERSON_REF_PATTERN, person):
+                raise ValueError("a goal is kept by its person's id")
+            if not re.fullmatch(ITEM_ID_PATTERN, reward):
+                raise ValueError("a goal names a reward by its id")
+        return value
 
 
-EntryKind = Literal["chore", "routine", "reward", "undo", "adjust"]
+EntryKind = Literal["chore", "routine", "reward", "undo", "adjust", "streak", "convert"]
+
+WalletKind = Literal["earned", "allowance", "payout", "adjust"]
+
+
+class WalletEntry(BaseModel):
+    """One line of a wallet's ledger (#136). Never edited, like a point's:
+    `earned` is points traded for money, `allowance` landed by itself (an
+    amount of 0 records one that was not earned), `payout` is money handed
+    over, `adjust` is a parent's correction, with its note."""
+
+    id: str
+    at: str
+    day: str
+    person: str
+    # In the currency's smallest unit; a payout is negative.
+    amount: int
+    kind: WalletKind
+    note: str = ""
+    # The points traded for it, for `earned`.
+    points: int | None = None
+    # Who did it: "user:<id>", or "server" for an allowance.
+    by: str = ""
 
 
 class LedgerEntry(BaseModel):

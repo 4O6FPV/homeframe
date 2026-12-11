@@ -8,8 +8,11 @@
 //
 // The server sends a model (panels/basic_face.py) with every word already
 // said, in the page and again every `poll_s` seconds. This script draws it,
-// keeps the clock (the house's time, not the iPad's), sends a tap on a tile,
-// and backs off when the server is away.
+// keeps the clock (the house's time, not the iPad's), sends a tap on a tile
+// or a scene, and backs off when the server is away. A tile or a scene the
+// board guards asks for the house's PIN on a pad first: the digits live in one
+// variable while the pad is up, go to the server with the tap, and are never
+// written to the page, a cookie or storage (the server checks them).
 (function () {
   'use strict';
 
@@ -38,6 +41,10 @@
   var MAX_BACKOFF_MS = 300000;
   var REQUEST_MS = 10000;
   var HOLD_MS = 4000;      // how long a tap's own answer outranks a poll
+  var PIN_IDLE_MS = 30000; // an untouched PIN pad puts itself away
+  var PIN_MIN = 4;
+  var PIN_MAX = 12;
+  var RAN_MS = 2000;       // how long a scene just run stays outlined
   var SHIFT_MS = 300000;   // the burn-in shift: a few pixels every five minutes
   var SHIFTS = [[0, 0], [3, 2], [-2, 3], [-3, -2], [2, -3]];
 
@@ -46,7 +53,11 @@
   var failures = 0;
   var timer = null;
   var pending = {};        // tile key -> { on: bool, until: ms }
-  var drawn = { tiles: '', events: '', clock: '' };
+  var scenesNow = {};      // scene key -> 'busy' (asked) or 'ran' (just run)
+  var pinFor = null;       // what the pad is up for: { scene: bool, key: string }
+  var pinTyped = '';       // the digits so far; emptied when sent or put away
+  var pinTimer = null;
+  var drawn = { tiles: '', scenes: '', events: '', clock: '' };
   var shift = 0;
   var noteTimer = null;
 
@@ -151,6 +162,29 @@
     }
   }
 
+  function drawScenes(scenes) {
+    var now = [];
+    var i;
+    for (i = 0; i < scenes.length; i += 1) {
+      now.push([scenes[i].key, scenes[i].label, scenesNow[scenes[i].key] || '']);
+    }
+    var mark = JSON.stringify(now);
+    if (mark === drawn.scenes) return;
+    drawn.scenes = mark;
+    var box = el('scenes');
+    while (box.firstChild) box.removeChild(box.firstChild);
+    for (i = 0; i < scenes.length; i += 1) {
+      var node = document.createElement('button');
+      var how = scenesNow[scenes[i].key];
+      node.className = 'scene' + (how ? ' ' + how : '');
+      node.setAttribute('type', 'button');
+      node.setAttribute('data-scene', scenes[i].key);
+      node.textContent = scenes[i].label == null ? '' : String(scenes[i].label);
+      box.appendChild(node);
+    }
+    show(box, scenes.length > 0);
+  }
+
   function drawEvents(events) {
     var mark = JSON.stringify(events);
     if (mark === drawn.events) return;
@@ -183,10 +217,11 @@
   function draw() {
     if (!model) return;
     var tiles = model.tiles || [];
+    var scenes = model.scenes || [];
     colors(model.colors);
     root.setAttribute('lang', model.lang || 'en');
     root.setAttribute('dir', model.dir === 'rtl' ? 'rtl' : 'ltr');
-    document.body.className = (model.night ? 'night' : '') + (tiles.length ? '' : ' no-tiles');
+    document.body.className = (model.night ? 'night' : '') + (tiles.length || scenes.length ? '' : ' no-tiles');
     say(el('title'), model.title);
     say(el('date'), model.date);
     var w = model.weather;
@@ -201,6 +236,7 @@
     }
     drawEvents(model.events || []);
     drawTiles(tiles);
+    drawScenes(scenes);
     drawn.clock = '';
     tick();
   }
@@ -301,6 +337,87 @@
     });
   }
 
+  // --- the PIN pad ------------------------------------------------------------------
+
+  function pinDraw() {
+    var dots = '';
+    for (var i = 0; i < pinTyped.length; i += 1) dots += '\u2022';
+    say(el('pin-dots'), dots || '\u00a0');
+    if (pinTyped.length >= PIN_MIN) el('pin-ok').removeAttribute('disabled');
+    else el('pin-ok').setAttribute('disabled', '');
+  }
+
+  function pinClose() {
+    clearTimeout(pinTimer);
+    pinFor = null;
+    pinTyped = '';
+    pinDraw();
+    say(el('pin-error'), '');
+    show(el('pin'), false);
+  }
+
+  function pinIdle() {
+    clearTimeout(pinTimer);
+    pinTimer = setTimeout(pinClose, PIN_IDLE_MS);
+  }
+
+  // Up for a tile or a scene; `error` when the PIN just tried was wrong.
+  function pinOpen(what, error) {
+    var words = (model && model.words) || {};
+    var keys = el('pin-keys').getElementsByTagName('button');
+    for (var i = 0; i < keys.length; i += 1) {
+      var digit = keys[i].getAttribute('data-pin');
+      if (/^[0-9]$/.test(digit)) say(keys[i], localDigits(digit));
+    }
+    pinFor = what;
+    pinTyped = '';
+    say(el('pin-title'), words.pin_title);
+    say(el('pin-ok'), words.pin_ok);
+    say(el('pin-cancel'), words.pin_cancel);
+    say(el('pin-back'), words.pin_delete);
+    say(el('pin-error'), error || '');
+    pinDraw();
+    show(el('pin'), true);
+    pinIdle();
+  }
+
+  function pinPress(what) {
+    if (!pinFor) return;
+    pinIdle();
+    if (what === 'cancel') { pinClose(); return; }
+    if (what === 'ok') {
+      if (pinTyped.length < PIN_MIN) return;
+      var go = pinFor;
+      var pin = pinTyped;
+      pinClose();
+      if (go.scene) runScene(go.key, pin); else tap(go.key, pin);
+      return;
+    }
+    if (what === 'back') pinTyped = pinTyped.slice(0, -1);
+    else if (/^[0-9]$/.test(what) && pinTyped.length < PIN_MAX) pinTyped += what;
+    say(el('pin-error'), '');
+    pinDraw();
+  }
+
+  el('pin-keys').addEventListener('click', function (event) {
+    var node = event.target;
+    while (node && node !== this) {
+      if (node.getAttribute && node.getAttribute('data-pin')) {
+        pinPress(node.getAttribute('data-pin'));
+        return;
+      }
+      node = node.parentNode;
+    }
+  }, false);
+
+  // The server asks for the PIN (none sent, or the one sent was wrong: then
+  // its words say so). True when the pad went up for it.
+  function pinAsked(data, what, pin) {
+    if (!data || data.code !== 'pin_required') return false;
+    pinOpen(what, pin && typeof data.error === 'string' ? data.error : '');
+    return true;
+  }
+
   // --- a tap ----------------------------------------------------------------------
 
   function tileFor(key) {
@@ -309,13 +426,16 @@
     return null;
   }
 
-  function tap(key) {
+  function tap(key, pin) {
     var tile = tileFor(key);
     if (!tile || !tile.can || pending[key]) return;
+    if (tile.pin && !pin) { pinOpen({ scene: false, key: key }); return; }
     var on = !tileOn(tile);
+    var body = { key: key, on: on };
+    if (pin) body.pin = pin;
     pending[key] = { on: on, until: Date.now() + HOLD_MS };
     drawTiles(model.tiles);
-    request('POST', '/api/basic/tile', { key: key, on: on }, function (status_, data) {
+    request('POST', '/api/basic/tile', body, function (status_, data) {
       if (status_ === 200 && data && data.ok) {
         // The house answers on its own time: look soon, keep the tap until then.
         schedule(1200);
@@ -323,6 +443,7 @@
       }
       delete pending[key];
       drawTiles(model.tiles);
+      if (pinAsked(data, { scene: false, key: key }, pin)) return;
       note((data && typeof data.error === 'string' && data.error) || model.words.failed, 5000);
       if (status_ === 401) schedule(0);
     });
@@ -333,6 +454,52 @@
     while (node && node !== this) {
       if (node.getAttribute && node.getAttribute('data-key')) {
         tap(node.getAttribute('data-key'));
+        return;
+      }
+      node = node.parentNode;
+    }
+  }, false);
+
+  // --- a scene ---------------------------------------------------------------------
+
+  function sceneFor(key) {
+    var scenes = (model && model.scenes) || [];
+    for (var i = 0; i < scenes.length; i += 1) if (scenes[i].key === key) return scenes[i];
+    return null;
+  }
+
+  function sceneIs(key, how) {
+    if (how) scenesNow[key] = how; else delete scenesNow[key];
+    drawScenes((model && model.scenes) || []);
+  }
+
+  function runScene(key, pin) {
+    var scene = sceneFor(key);
+    if (!scene || scenesNow[key] === 'busy') return;
+    if (scene.pin && !pin) { pinOpen({ scene: true, key: key }); return; }
+    var body = { key: key };
+    if (pin) body.pin = pin;
+    sceneIs(key, 'busy');
+    request('POST', '/api/basic/scene', body, function (status_, data) {
+      if (status_ === 200 && data && data.ok) {
+        sceneIs(key, 'ran');
+        setTimeout(function () { if (scenesNow[key] === 'ran') sceneIs(key, ''); }, RAN_MS);
+        // What the scene changed shows on the tiles: look soon.
+        schedule(1200);
+        return;
+      }
+      sceneIs(key, '');
+      if (pinAsked(data, { scene: true, key: key }, pin)) return;
+      note((data && typeof data.error === 'string' && data.error) || model.words.failed, 5000);
+      if (status_ === 401) schedule(0);
+    });
+  }
+
+  el('scenes').addEventListener('click', function (event) {
+    var node = event.target;
+    while (node && node !== this) {
+      if (node.getAttribute && node.getAttribute('data-scene')) {
+        runScene(node.getAttribute('data-scene'));
         return;
       }
       node = node.parentNode;
@@ -354,7 +521,8 @@
   setInterval(tick, 1000);
 
   // Back from sleep or another app: the timers were frozen, so ask now.
-  function wake() { if (!document.hidden) schedule(0); }
+  // Left for another app or put to sleep: a half-typed PIN does not wait there.
+  function wake() { if (document.hidden) pinClose(); else schedule(0); }
   document.addEventListener('visibilitychange', wake, false);
   window.addEventListener('pageshow', function (event) { if (event.persisted) wake(); }, false);
   window.addEventListener('online', wake, false);

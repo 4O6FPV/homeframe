@@ -17,7 +17,7 @@
   "admin.watch.saved.off": "{name} no longer plays video itself.",
   "admin.watch.saved": "Saved.",
   "admin.watch.youtube.switch": "Allow YouTube videos",
-  "admin.watch.youtube.hint": "Plays YouTube’s own embedded player, with YouTube’s ads. While a video plays, this screen connects to YouTube (Google), which sees its internet address. Nothing connects to YouTube until a video is sent to the screen.",
+  "admin.watch.youtube.hint": "Plays YouTube’s own embedded player, with YouTube’s ads. While a video plays, this screen connects to YouTube (Google), which sees its internet address. Nothing connects to YouTube until a video is played on the screen.",
   "admin.watch.volume.label": "Starting volume",
   "admin.watch.volume.hint": "What a video starts at, from 0 to 100.",
   "admin.watch.volume.speaker": "Video plays at this screen’s speaker volume. Set it under Microphone, speaker and camera, or in the Volume sheet on the screen.",

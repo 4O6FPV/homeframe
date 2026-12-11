@@ -1,0 +1,305 @@
+"""YouTube on wall screens (#265): the ways in, and nothing of the playing.
+
+Playback is YouTube's own embedded player in the screen's page
+(frontend pages/wall-watch/player.js, media/wallwatch.py `play_youtube`); the
+server never fetches, relays or keeps a video. This module is what sits
+around that:
+
+- **The switch.** "YouTube on wall screens" in the feature registry, off
+  until a person turns it on. While it is off the Watch page has no YouTube
+  part, nothing here answers, and nothing is kept. (Sending a link from a
+  screen's admin page or from Home Assistant is #234's and is ruled by that
+  screen's own "Allow YouTube videos", as before.)
+- **Which screens.** Those that may play video themselves and allow YouTube
+  (`screens`): what the phone's and another screen's "play on" lists.
+- **Search, with the household's own key.** Optional: a YouTube Data API key
+  entered in the admin, kept with the server's other secrets and never sent
+  to a page. One search costs 100 of the key's daily units (10,000 by
+  default), so an answer is kept for `SEARCH_KEPT_S`, the day's searches are
+  counted and stop at `DAILY_SEARCHES`, and a key YouTube says is used up is
+  left alone until the quota's own midnight (Pacific time). Only videos that
+  may be embedded are asked for.
+- **Recently played.** The last `RECENT_KEPT` videos sent to any screen, for
+  the Watch page's row: the id, and the title once a search or the player
+  has said it. An entry older than `RECENT_DAYS` is dropped (YouTube's
+  developer policies allow its data to be kept for 30 days at most), and the
+  row is cleared from the Watch page or the admin.
+"""
+
+from __future__ import annotations
+
+import threading
+import time
+from collections import OrderedDict
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from homeframe.core.logging import get_logger
+from homeframe.media.wallwatch import WatchRefused, youtube_id
+from homeframe.storage.json_store import JsonCollection, RecordNotFound
+from homeframe.storage.secrets import SecretStore
+
+log = get_logger(__name__)
+
+FEATURE_ID = "youtube_wall"
+RECORD_ID = "youtube_recent"
+API_KEY = "youtube.api_key"  # noqa: S105 - key name, not a credential
+API_BASE = "https://www.googleapis.com/youtube/v3"
+
+RECENT_KEPT = 12
+RECENT_DAYS = 30
+SEARCH_RESULTS = 12
+SEARCH_KEPT_S = 600
+SEARCHES_KEPT = 40
+#: 100 units each of the default 10,000 a day: a little is left for the key's check.
+DAILY_SEARCHES = 90
+_QUOTA_ZONE = "America/Los_Angeles"
+_TIMEOUT_S = 8.0
+
+
+class YouTubeError(Exception):
+    """A search that could not be had. `code` is what the page words."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _quota_day(now: datetime) -> str:
+    """The day YouTube counts a key's units in: it starts at midnight Pacific."""
+    try:
+        zone: Any = ZoneInfo(_QUOTA_ZONE)
+    except Exception:  # noqa: BLE001 - no zone data: UTC-8 is near enough to count by
+        zone = timezone(timedelta(hours=-8))
+    return now.astimezone(zone).date().isoformat()
+
+
+def _result(item: Any) -> dict[str, Any] | None:
+    """One of `search.list`'s items as the page lists it, YouTube's words unchanged."""
+    if not isinstance(item, dict):
+        return None
+    ident = item.get("id")
+    video = ident.get("videoId") if isinstance(ident, dict) else None
+    snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+    if not isinstance(video, str) or youtube_id(video) != video:
+        return None
+    return {
+        "video_id": video,
+        "title": str(snippet.get("title") or "")[:200],
+        "channel": str(snippet.get("channelTitle") or "")[:120],
+        "live": snippet.get("liveBroadcastContent") == "live",
+    }
+
+
+class YouTubeService:
+    def __init__(
+        self,
+        *,
+        collection: JsonCollection,
+        secrets: SecretStore,
+        wall_watch: Any,
+        panels: Any,
+        enabled: Callable[[], bool],
+        transport: httpx.AsyncBaseTransport | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._col = collection
+        self._secrets = secrets
+        self._watch = wall_watch
+        self._panels = panels
+        self._enabled = enabled
+        self._transport = transport
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._answers: OrderedDict[str, tuple[float, list[dict[str, Any]]]] = OrderedDict()
+        self._day = ""
+        self._asked = 0
+        self._used_up = False
+        #: The video each screen was last sent: whose title its player then says.
+        self._sent: dict[str, str] = {}
+
+    # --- the switch, the key ---------------------------------------------------
+
+    def enabled(self) -> bool:
+        try:
+            return bool(self._enabled())
+        except Exception:  # noqa: BLE001 - not knowing is "off"
+            return False
+
+    def has_key(self) -> bool:
+        return bool(self._secrets.get(API_KEY))
+
+    def set_key(self, key: str) -> None:
+        self._secrets.set(API_KEY, key.strip())
+        with self._lock:
+            self._answers.clear()
+            self._used_up = False
+
+    def clear_key(self) -> None:
+        self._secrets.delete(API_KEY)
+        with self._lock:
+            self._answers.clear()
+
+    async def check_key(self, key: str) -> None:
+        """Ask YouTube one cheap thing (1 unit) with a key before it is kept."""
+        await self._get("videos", {"part": "id", "chart": "mostPopular", "maxResults": 1}, key)
+
+    # --- which screens -----------------------------------------------------------
+
+    def screens(self) -> list[dict[str, str]]:
+        """The screens a video can be sent to: capable, watching on, YouTube allowed."""
+        found = []
+        for panel in self._panels.list():
+            served = self._watch.served(panel)
+            if served and served.get("youtube"):
+                name = str(getattr(panel, "name", "") or panel.id)
+                found.append({"id": str(panel.id), "name": name})
+        return sorted(found, key=lambda screen: screen["name"].casefold())
+
+    def status(self) -> dict[str, Any]:
+        if not self.enabled():
+            return {"on": False, "search": False, "screens": [], "recent": []}
+        return {"on": True, "search": self.has_key(), "screens": self.screens(),
+                "recent": self.recent()}
+
+    # --- play ----------------------------------------------------------------------
+
+    def play(self, panel_id: str, link: str, *, by: str, title: str = "", channel: str = "",
+             live: bool = False) -> dict[str, Any]:
+        if not self.enabled():
+            raise WatchRefused("youtube_feature_off", "YouTube on wall screens is off")
+        return self._watch.play_youtube(
+            panel_id, link, by=by, title=title, channel=channel, live=live
+        )
+
+    # --- recently played -------------------------------------------------------------
+
+    def _stored(self) -> list[dict[str, Any]]:
+        try:
+            rows = self._col.get(RECORD_ID).get("recent") or []
+        except RecordNotFound:
+            return []
+        return [row for row in rows if isinstance(row, dict) and row.get("video_id")]
+
+    def _keep(self, rows: list[dict[str, Any]]) -> None:
+        self._col.put(RECORD_ID, {"id": RECORD_ID, "recent": rows[:RECENT_KEPT]})
+
+    def recent(self) -> list[dict[str, Any]]:
+        oldest = self._clock() - RECENT_DAYS * 86_400
+        return [
+            {"video_id": row["video_id"], "title": str(row.get("title") or ""),
+             "channel": str(row.get("channel") or ""), "live": bool(row.get("live"))}
+            for row in self._stored() if float(row.get("at") or 0) >= oldest
+        ]
+
+    def played(self, panel_id: str, item: dict[str, Any]) -> None:
+        """A video was sent to a screen (media/wallwatch.py), by any way in."""
+        video = item.get("video_id")
+        if not video or not self.enabled():
+            return
+        with self._lock:
+            self._sent[panel_id] = video
+            oldest = self._clock() - RECENT_DAYS * 86_400
+            rows = [row for row in self._stored() if float(row.get("at") or 0) >= oldest]
+            before = next((row for row in rows if row["video_id"] == video), {})
+            entry = {
+                "video_id": video,
+                "title": str(item.get("title") or before.get("title") or "")[:200],
+                "channel": str(item.get("channel") or before.get("channel") or "")[:120],
+                "live": bool(item.get("live") or before.get("live")),
+                "at": self._clock(),
+            }
+            self._keep([entry, *(row for row in rows if row["video_id"] != video)])
+
+    def titled(self, panel_id: str, title: str) -> None:
+        """The screen's player said what it plays: the row gets its title."""
+        title = (title or "").strip()[:200]
+        with self._lock:
+            video = self._sent.get(panel_id)
+            if not video or not title or not self.enabled():
+                return
+            rows = self._stored()
+            for row in rows:
+                if row["video_id"] == video and row.get("title") != title:
+                    row["title"] = title
+                    self._keep(rows)
+                    break
+
+    def clear_recent(self) -> None:
+        with self._lock:
+            self._sent.clear()
+            self._keep([])
+
+    # --- search ----------------------------------------------------------------------
+
+    def _count(self) -> None:
+        day = _quota_day(datetime.fromtimestamp(self._clock(), tz=UTC))
+        if day != self._day:
+            self._day, self._asked, self._used_up = day, 0, False
+
+    async def search(self, query: str) -> list[dict[str, Any]]:
+        if not self.enabled():
+            raise YouTubeError("off", "YouTube on wall screens is off")
+        key = self._secrets.get(API_KEY)
+        if not key:
+            raise YouTubeError("no_key", "No YouTube API key is set")
+        words = " ".join((query or "").split())[:100]
+        if len(words) < 2:
+            return []
+        asked = words.casefold()
+        now = self._clock()
+        with self._lock:
+            self._count()
+            kept = self._answers.get(asked)
+            if kept and now - kept[0] < SEARCH_KEPT_S:
+                self._answers.move_to_end(asked)
+                return [dict(row) for row in kept[1]]
+            if self._used_up or self._asked >= DAILY_SEARCHES:
+                raise YouTubeError("quota", "Today's YouTube searches are used up")
+            self._asked += 1
+        body = await self._get("search", {
+            "part": "snippet", "type": "video", "videoEmbeddable": "true",
+            "safeSearch": "moderate", "maxResults": SEARCH_RESULTS, "q": words,
+        }, key)
+        found = [row for row in map(_result, body.get("items") or []) if row]
+        with self._lock:
+            self._answers[asked] = (now, found)
+            while len(self._answers) > SEARCHES_KEPT:
+                self._answers.popitem(last=False)
+        return [dict(row) for row in found]
+
+    async def _get(self, what: str, params: dict[str, Any], key: str) -> dict[str, Any]:
+        try:
+            async with httpx.AsyncClient(transport=self._transport, timeout=_TIMEOUT_S) as client:
+                answer = await client.get(f"{API_BASE}/{what}", params={**params, "key": key})
+        except httpx.HTTPError as exc:
+            # The exception's own text carries the address, and the key in it.
+            log.warning("youtube_unreachable", kind=type(exc).__name__)
+            raise YouTubeError("unreachable", "YouTube did not answer") from None
+        if answer.status_code == 200:
+            try:
+                body = answer.json()
+            except ValueError:
+                body = None
+            if isinstance(body, dict):
+                return body
+            raise YouTubeError("unreachable", "YouTube's answer could not be read")
+        reason = ""
+        try:
+            errors = answer.json().get("error", {}).get("errors") or [{}]
+            reason = str(errors[0].get("reason") or "")
+        except (ValueError, AttributeError, IndexError, TypeError):
+            reason = ""
+        log.warning("youtube_refused", status=answer.status_code, reason=reason[:40])
+        if reason in ("quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded"):
+            with self._lock:
+                self._count()
+                self._used_up = True
+            raise YouTubeError("quota", "Today's YouTube searches are used up")
+        if answer.status_code in (400, 401, 403):
+            raise YouTubeError("bad_key", "YouTube did not accept the API key")
+        raise YouTubeError("unreachable", "YouTube did not answer")

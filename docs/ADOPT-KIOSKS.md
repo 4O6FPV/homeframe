@@ -65,7 +65,8 @@ page is the pairing: there is no code to type on the screen. The page carries
 the token, so it lives in the encrypted secret store (`kiosk.<id>.url`), never
 in the record, a log line or an API response after the one that creates it.
 It is shredded when the screen is deleted. A FreeKiosk added through its REST
-API (#72, kiosk/freekiosk_rest.py) has the reference `rest:<host>:<port>`, and
+API (#72, kiosk/freekiosk_rest.py) has the reference `rest:<host>:<port>` (an IPv6
+host in brackets, in its short form), and
 its address and API key are kept the same way (`kiosk.<id>.remote`). MQTT apps use Homeframe's own
 broker connection, and Panel Assistant and Kiosk Satellite use Homeframe's
 Home Assistant connection.

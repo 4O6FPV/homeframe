@@ -45,8 +45,8 @@ Nothing is kept: every start is a new demo house.
   - Hall tablet and Office desk: browsers checking in;
   - Bedside: added but never opened, so it shows "Setting up".
 - **Family:** Jamie is a kid with chores (feed the cat, homework, tidy your
-  room), a bedtime routine and a reward; the dishwasher finishing puts "Empty
-  the dishwasher" on the chart, Sam (away) has a chore up for grabs, the cat
+  room), a bedtime routine, a reward that is their goal, a four-day streak and an allowance wallet; the dishwasher finishing puts "Empty
+  the dishwasher" on the chart, Sam (away) has a chore up for grabs and is passed over for "Set the table", which goes round by the day, the cat
   has a "fed" row, and finishing everything unlocks screen time; Alex has a morning brief with two
   commutes (the office and the studio, from travel-time sensors); a family
   note ("Swimming bag is by the door") is on every screen, and two countdowns
@@ -210,6 +210,9 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   Hall tablet is on the largest text step, and there are two countdowns.
   The household report (Settings, System) holds a made-up month
   (`system/household_report.py`, `sample_days`), the same every time.
+  The Watch page shows the YouTube part (#265) with a made-up recent row
+  (`frontend/demo/shim/server.js`, `DEMO_YOUTUBE`); the demo never loads
+  YouTube, and a press says so.
 - **Drift check:** `tools/demo/drift.py` compares the shapes (keys and kinds
   of values, never the values) of the committed capture with a fresh one, per
   GET, per socket and event frame type, and the e-ink list, and fails saying
@@ -269,7 +272,8 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   door, with the front door's camera on its card and **I'll get it**; the
   camera picture is painted, `pictures.js`), a timer running out (the
   timer alert and its Stop), new music (music mode, opened from the screen's
-  menu), the night (the bedside face), an OK-to-wake clock for a child's room (the
+  menu; its **Follow Alex** walks a made-up person to the next room every few
+  seconds), the night (the bedside face), an OK-to-wake clock for a child's room (the
   rest a screen with one is sent, on a made-up schedule that runs moon,
   rising sun and sun within two minutes), a calendar reminder (a message held on
   the screens), a sample official weather alert (made up, and it says so: on

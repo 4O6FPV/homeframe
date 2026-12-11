@@ -2064,6 +2064,38 @@ features:
         user_explanation: Pick the room's remote hub and activity.
         when_missing: The TV box is woken over the network instead.
 
+  - id: music_follow
+    name: Music that follows you
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person. And
+    # then only per session, by whoever turns "Follow" on at a screen.
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      The moves, the waits and the rooms it stays out of are unit-tested against made-up presence and speakers, but it has not yet followed a real person around a real house. Expect it to be slow to notice a move (it waits for "Where is everyone" to be sure) and tell us on GitHub if the music moved when it should not have, was too loud in a room, or did not come along.
+    standalone: "no"
+    summary: >-
+      Music that moves with one person from room to room: the speaker in the room they walk into joins, the one they left fades out. Off until you turn it on here, and then only for a session where somebody taps Follow.
+    devices: [wall, tablet, phone]
+    builds_on: [music_mode, room_presence]
+    enable:
+      admin: "Household → Music → Follow me (rooms it stays out of, volume caps, night hours)"
+    help_article: music-follow
+    depends_on:
+      - id: music_assistant
+        required: true
+        user_explanation: Needs Music Assistant, and a speaker in each room the music should follow into.
+        when_missing: There is no music to follow anyone.
+      - id: bermuda
+        required: true
+        user_explanation: Needs each person's phone or watch room from Bermuda (or any sensor that reports a room), set under People.
+        when_missing: Nobody can be followed, and music mode says so.
+      - id: bed_sensor
+        required: false
+        adds: Stays out of a room where somebody is in bed or asleep.
+        user_explanation: Give bedrooms a bed or sleep sensor under Sleep and occupancy.
+        when_missing: Bedrooms are only kept out of by the night hours.
+
   - id: tv_music
     name: Music on the TV and "move it here"
     tier: optional
@@ -2085,6 +2117,26 @@ features:
         user_explanation: Pick the room's speakers.
         when_missing: The card says "This TV has no speaker set".
     house_specific: Music that follows you between rooms by itself is planned, not built; "move it here" is a button.
+
+  - id: youtube_wall
+    name: YouTube on wall screens
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person.
+    # It is the one part of the Watch page that reaches outside the house
+    # (media/youtube.py). A screen's own "Allow YouTube videos" (#234) rules
+    # playback itself, with or without this.
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      Built and unit-tested with a stand-in for YouTube's player; not yet watched for weeks on a real wall screen. If a video that plays on youtube.com does not play here, or the screen's controls and YouTube's disagree, tell us on GitHub.
+    standalone: full
+    summary: >-
+      Play a YouTube video on a wall screen that can play video itself: paste a link on the Watch page, send one from a phone, or search with your own YouTube API key. It plays in YouTube's own embedded player, with YouTube's ads. Off until you turn it on.
+    devices: [wall, phone, admin]
+    enable:
+      admin: "Features → YouTube on wall screens, then Allow YouTube videos on each screen's Device page"
+    help_article: youtube-on-wall-screens
+    depends_on: []
 
   # ==========================================================================
   # Films and TV
@@ -2223,7 +2275,7 @@ features:
     tier: optional
     maturity: stable
     standalone: full
-    summary: Chores and routines for each person, with points that an adult approves.
+    summary: Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, and optional allowance wallets.
     devices: [wall, tablet, phone]
     enable:
       admin: "Household → Chores"

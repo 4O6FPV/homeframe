@@ -336,3 +336,42 @@ def test_what_was_left_to_the_house_is_taken_back(admin_client, app) -> None:
     assert back["lights_left_to_house"] == [{"room": "hall", "name": "Hall"}]
     back = admin_client.post("/api/moments/lights/hall/take-back").json()
     assert back["lights_left_to_house"] == []
+
+
+def test_try_the_speaker_says_one_line_through_a_fake_and_is_the_admins_alone(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    """#261. Nothing real is spoken to: the moment's own way out is replaced."""
+    from homeframe.moments.doorbell import SPEAKER_TEST_WORDS, doorbell_of
+
+    tried: list[tuple] = []
+    answers = [None, "no_tts", "failed"]
+
+    async def try_speaker(speaker, tts="", words=SPEAKER_TEST_WORDS):
+        tried.append((speaker, tts, words))
+        return answers.pop(0)
+
+    monkeypatch.setattr(doorbell_of(app.state.ctx), "try_speaker", try_speaker)
+    said = admin_client.post("/api/moments/doorbell/speaker-test",
+                             json={"speaker": " assist_satellite.porch "})
+    assert said.status_code == 200
+    assert said.json() == {"ok": True, "code": None, "said": SPEAKER_TEST_WORDS}
+    no_tts = admin_client.post(
+        "/api/moments/doorbell/speaker-test",
+        json={"speaker": "media_player.porch", "tts": "tts.piper", "words": "  Testing   here "})
+    assert no_tts.json() == {"ok": False, "code": "no_tts", "said": "Testing here"}
+    assert admin_client.post("/api/moments/doorbell/speaker-test",
+                             json={"speaker": "media_player.porch"}).json()["code"] == "failed"
+    assert tried == [("assist_satellite.porch", "", SPEAKER_TEST_WORDS),
+                     ("media_player.porch", "tts.piper", "Testing here"),
+                     ("media_player.porch", "", SPEAKER_TEST_WORDS)]
+    # Only a speaker, only a text-to-speech entity, only a short line.
+    for wrong in ({"speaker": "light.porch"}, {"speaker": "not an entity"}, {},
+                  {"speaker": "media_player.porch", "tts": "media_player.den"},
+                  {"speaker": "media_player.porch", "words": "x" * 81}):
+        assert admin_client.post(
+            "/api/moments/doorbell/speaker-test", json=wrong).status_code == 422, wrong
+    assert len(tried) == 3
+    with without_session(admin_client) as anonymous:
+        assert anonymous.post("/api/moments/doorbell/speaker-test",
+                              json={"speaker": "media_player.porch"}).status_code in (401, 403)

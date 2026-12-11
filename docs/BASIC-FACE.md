@@ -14,16 +14,26 @@ room's lights. It was a page that said "this browser is too old" before.
 - the tiles of the screen's board that have a plain version: lights, fans and
   switches (tap to switch, where the screen may), blinds, garage doors and the
   thermostat (shown, never switched);
+- sensor tiles as readings: a temperature, a humidity, a battery level, and whether
+  a door or a window is open (never a button);
+- the board's scenes as a row of buttons under the tiles: its scene tiles and the
+  room's own scenes, up to six, where the screen may run them;
 - a dark, quiet page at night: the screen's own night hours, or when the house's
   sleep entity says asleep;
 - the screen's theme, as its ground, ink and accent colors.
 
-Tiles with no plain version (a camera, a speaker, a TV, a timer) are left out. The
+Tiles with no plain version (a camera, a speaker, a TV, a timer, a sensor of any
+other kind) are left out. The
 screen's page in the admin says the screen shows the basic view and how many tiles
 it leaves out; the iPad never shows a gap.
 
-There is no menu, music, intercom, messages, alarms, photos or voice on it, and no
-PIN pad: a tile the board guards with a PIN is shown and cannot be switched.
+A tile or a scene the board guards with a PIN asks for the house's PIN on a pad of
+digits first. The server checks it; the iPad never keeps it. Five wrong PINs in ten
+minutes (or twenty in a day) lock that screen's pad until they age out. A PIN with
+letters in it cannot be typed there, and with no PIN set in the house a guarded tile
+is shown and cannot be switched.
+
+There is no menu, music, intercom, messages, alarms, photos or voice on it.
 
 ## Setting one up
 
@@ -61,7 +71,7 @@ WebKit too, but nothing older is checked.
 
 For people changing it. The page is three files the server sends as they are
 (`backend/homeframe/pages/basic.html`, `basic.css`, `basic.js`): no bundle, no
-modules, no dependencies, about 21 KB together.
+modules, no dependencies, about 31 KB together.
 
 - **Routing.** `pages/wall-boot.js` runs first in every board's page. A browser
   without `Array.prototype.at` and `Object.hasOwn` is sent to `/basic`; `pages/pair.js`
@@ -82,10 +92,24 @@ modules, no dependencies, about 21 KB together.
   never names an entity. The server finds the tile on the screen's own published
   board and applies what the boards' socket applies, in the same order: the board
   as the screen's profile is served it (`permissions.board_for`), the board's own
-  scope (`control_scope`), no PIN-guarded entity, then the service funnel with the
+  scope (`control_scope`), then the service funnel with the
   screen as the caller (`services.call`: the profile's gate, the rate limit, the
-  audit). The cookie is the screen's key, so the call carries the CSRF header as
+  PIN, the audit). The cookie is the screen's key, so the call carries the CSRF header as
   every other screen call does.
+- **A scene.** `POST /api/basic/scene` with the scene's key (`scene:` and its
+  entity id, as the model gave it). The server runs it only when it is one of the
+  board's scenes as this screen is served them (a scene tile shown now, or the
+  window's `scenes`), and then by a tile tap's checks and funnel, as
+  `scene.turn_on`. A scene the screen may not run is not in the model.
+- **The PIN.** A tile or a scene whose entity the board guards (`control_scope`'s
+  second set) carries `pin` in the model, and the page raises its pad before it
+  sends. The digits are held in one script variable while the pad is up, go in the
+  request's body (`pin`), and are written nowhere: no input element, cookie or
+  storage; the pad puts itself away after 30 seconds untouched. The server passes
+  them with the house's stored hash to `services.call`, which verifies them as it
+  does for the socket (FR-SEC-5), and answers `pin_required` (none, or wrong) or
+  `pin_locked`. Wrong PINs are counted for each screen (`PIN_TRIES` in
+  `panels/basic_face.py`), in memory; a right one clears the count.
 - **Reads.** The same sources the board uses, and no new ones: the screen's board
   (`presence.choose_for_panel`), the state store for exactly the entities shown,
   `weather.get_forecasts` (kept 15 minutes) and `calendar.get_events` (kept 5

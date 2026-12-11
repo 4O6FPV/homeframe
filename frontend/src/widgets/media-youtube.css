@@ -1,0 +1,71 @@
+/* YouTube on the Watch page (#265, widgets/media-youtube.js). Its own
+   stylesheet, fetched with that part and only where the household has
+   YouTube on wall screens on: no screen's start-up carries it (NFR-2), and
+   nothing here styles anything but this part's own classes. */
+.hd-yt { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); min-height: 0; }
+.hd-yt[hidden] { display: none; }
+.hd-yt__name {
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.hd-yt__form {
+  display: flex;
+  align-items: center;
+  gap: calc(8px * var(--hd-scale));
+}
+.hd-yt__icon { display: flex; color: var(--hd-text-dim); }
+.hd-yt__input { flex: 1; min-width: 0; }
+.hd-yt__go,
+.hd-yt__clear {
+  min-height: var(--hd-touch-min);
+  padding: 0 calc(14px * var(--hd-scale));
+  border-radius: var(--hd-radius-chip);
+  border: 1px solid var(--hd-accent);
+  background: var(--hd-accent-soft);
+  color: var(--hd-text);
+  font: inherit;
+  font-size: var(--hd-font-sm);
+}
+.hd-yt__go:active { background: var(--hd-accent); color: var(--hd-accent-ink); }
+.hd-yt__clear { border-color: var(--hd-border); background: transparent; color: var(--hd-text-dim); }
+.hd-yt__said { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+.hd-yt__said:empty { display: none; }
+.hd-yt__said[data-tone='error'] { color: var(--hd-text); }
+.hd-yt__group { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-yt__group[hidden] { display: none; }
+.hd-yt__sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--hd-gap);
+  color: var(--hd-text-dim);
+  font-size: var(--hd-font-sm);
+}
+.hd-yt__list { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-yt__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(4px * var(--hd-scale)) calc(10px * var(--hd-scale));
+  min-height: var(--hd-touch-min);
+  padding: calc(8px * var(--hd-scale)) calc(12px * var(--hd-scale));
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-chip);
+  background: var(--hd-surface-2);
+  color: var(--hd-text);
+  font: inherit;
+  text-align: start;
+}
+.hd-yt__title { flex: 1 1 60%; min-width: 0; overflow-wrap: anywhere; }
+.hd-yt__channel { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
+.hd-yt__live {
+  padding: 0 calc(6px * var(--hd-scale));
+  border-radius: calc(4px * var(--hd-scale));
+  background: var(--hd-alert);
+  color: var(--hd-alert-ink);
+  font-size: var(--hd-font-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}

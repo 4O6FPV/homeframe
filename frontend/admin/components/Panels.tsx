@@ -36,6 +36,7 @@ import { TvRow } from './Tvs';
 import { TokenReveal, type Issued } from './TokenReveal';
 import { isolate } from '../../src/core/format.js';
 import { kioskKindLine } from '../lib/kiosk';
+import { isRestTablet } from './screen/AdoptedExtras';
 import { OK_TO_WAKE_DEFAULTS, OkToWakeFields, okToWakeNeedsStart } from './screen/OkToWakeFields';
 
 // --- panels ----------------------------------------------------------------
@@ -250,7 +251,10 @@ export function ScreenPolicyEditor({
           </Field>
         )}
         {draft.night_mode === 'dim' && (
-          <Field label="Night brightness %">
+          <Field
+            label="Night brightness %"
+            hint={isRestTablet(panel) ? t('admin.kiosk.rest.brightness.hint') : undefined}
+          >
             <Input
               type="number"
               min={1}

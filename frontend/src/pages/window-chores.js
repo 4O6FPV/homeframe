@@ -19,14 +19,34 @@
  * is chosen; a line says what finishing everything unlocks; and each pet has a
  * "fed" row that says when and by whom, so nobody feeds the dog twice (a
  * second feeding inside two hours is asked for twice).
+ *
+ * Goals (#136): a person saves for one reward at a time. Their chart draws a
+ * bar and says how many points are left; reaching it is one calm line and a
+ * green bar, and the reward then waits for a grown-up as any spend does. The
+ * goal is picked here ("Choose a goal") in a house that uses goals.
+ *
+ * Streaks (#136): days in a row with everything done, small under a person's
+ * name from the second day. A streak that ends is simply not there the next
+ * day: nothing here ever says one was lost.
+ *
+ * Whose turn (#136): a chore that goes round its people is on the chart of
+ * whoever has it, and its row says who is next, when it was swapped for this
+ * turn, and when the person whose turn it would be is away.
+ *
+ * Allowance wallets (#136): where the house keeps them, the chart says what a
+ * person's wallet holds, on a screen the server lets see it (a grown-up's
+ * phone, the child's own, or a wall the parents allowed). The amounts are
+ * asked for apart from the chart, so a wall that may not see them never holds
+ * them. A record, not a payment: nothing here moves money.
  */
 
 import { el, NAME } from '../core/dom.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
 import { formatTime, firstChars, isolate } from '../core/format.js';
+import { formatMoney } from '../core/money.js';
 import { avatarStyle } from '../core/people.js';
 import { chip, chips, faceCircle, label, rowLevel, rowName } from './window-parts.js';
-import { getJson, postJson } from '../runtime/api.js';
+import { getJson, postJson, sendJson } from '../runtime/api.js';
 import { t } from '../core/i18n.js';
 
 const REFRESH_MS = 60_000;
@@ -40,6 +60,8 @@ export const choresIo = {
   claim: (choreId, person) => postJson(`/api/chores/${encodeURIComponent(choreId)}/claim`, { person }),
   fed: (petId, person, again = false) =>
     postJson(`/api/chores/pets/${encodeURIComponent(petId)}/fed`, { ...(person ? { person } : {}), again }),
+  wallets: () => getJson('/api/chores/wallets'),
+  goal: (person, reward) => sendJson('PUT', `/api/chores/goals/${encodeURIComponent(person)}`, { reward }),
   redeem: (rewardId, person, pin = null) =>
     postJson(`/api/chores/rewards/${encodeURIComponent(rewardId)}/redeem`, { person, ...(pin ? { pin } : {}) }),
 };
@@ -64,7 +86,17 @@ export function choreLine(chore) {
   // A sensor's chore that fell due overnight: "by 8:00 AM tomorrow".
   if (!when && chore.sensor && chore.due_at) when = t('chores.due.tomorrow', { time: clock(chore.due_at) });
   const points = chore.points ? `+${chore.points}` : '';
-  return [when, chore.offered ? t('chores.offered') : '', points].filter(Boolean).join(' · ');
+  return [when, chore.offered ? t('chores.offered') : '', ...turnWords(chore.turn), points].filter(Boolean).join(' · ');
+}
+
+/** A chore that goes round: who is away, whether it was swapped, who is next. */
+export function turnWords(turn) {
+  if (!turn) return [];
+  return [
+    turn.away_name ? t('chores.turn.away', { name: isolate(turn.away_name) }) : '',
+    turn.swapped ? t('chores.turn.swapped') : '',
+    turn.next_name ? t('chores.turn.next', { name: isolate(turn.next_name) }) : '',
+  ].filter(Boolean);
 }
 
 /** A feeding inside this long of the last one is asked for twice. */
@@ -88,6 +120,32 @@ export function unlockWords(unlock) {
   }
   if (unlock.state === 'ended') return t('chores.unlock.ended', { name: unlock.name });
   return t('chores.unlock.locked', { name: unlock.name });
+}
+
+/** "3 more to go", or that the goal is reached and waits for a grown-up. */
+export function goalWords(goal) {
+  return goal.reached ? t('chores.goal.reached') : t('chores.goal.toGo', { count: goal.to_go });
+}
+
+/** Who reached their goal between two views of the chart: `[{ name, reward }]`. */
+export function goalsReached(before, after) {
+  if (!before) return [];
+  return (after?.people ?? []).filter((person) => {
+    const was = before.people?.find((p) => p.id === person.id)?.goal;
+    return person.goal?.reached && was && was.reward === person.goal.reward && !was.reached;
+  }).map((person) => ({ name: person.name, reward: person.goal.name }));
+}
+
+/** "5 days in a row": the small line beside a face. */
+export function streakWords(streak) {
+  return t('chores.streak.days', { count: streak.days });
+}
+
+/** What the chart adds under the points: a day off, the next bonus, or nothing. */
+export function streakNote(streak) {
+  if (!streak) return '';
+  if (streak.day_off) return t('chores.streak.dayOff');
+  return streak.next ? t('chores.streak.next', { days: streak.next.days, points: streak.next.points }) : '';
 }
 
 const pointsWords = (n) => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
@@ -129,6 +187,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   let chosen = null;
   let asking = null; // { reward, digits } while the PIN pad is open
   let armedPet = null; // the pet whose second "fed" tap is being waited for
+  let picking = false; // while the chosen person's goal is being picked
+  let money = null; // { currency, wallets: { person: { balance } } }, where this screen may see it
   let gone = false;
   let timer = null;
 
@@ -138,6 +198,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
 
   const take = (next) => {
     if (gone || !next) return;
+    // A goal reached by this tick: one calm line, once.
+    for (const reached of goalsReached(view, next)) say(t('chores.goal.cheer', reached));
     view = next;
     if (!view.people.some((p) => p.id === chosen)) chosen = firstPerson(view.people);
     draw();
@@ -148,7 +210,23 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       take(await io.today());
     } catch {
       if (!view && !gone) body.replaceChildren(el('p', { class: 'hd-chores__empty', text: 'The chore chart did not answer' }));
+      return;
     }
+    // Asked for only in a house with wallets; a failure keeps what was last shown.
+    if (!view?.wallets || !io.wallets) {
+      money = null;
+      return;
+    }
+    try {
+      money = await io.wallets();
+      if (!gone && !asking && !picking) draw();
+    } catch { /* the chart is whole without it */ }
+  };
+
+  /** What their wallet holds, or nothing where there is none to show. */
+  const walletLine = (person) => {
+    const wallet = money?.wallets?.[person.id];
+    return wallet ? el('p', { class: 'hd-chores__wallet', text: t('chores.wallet.balance', { amount: formatMoney(wallet.balance, money.currency) }) }) : null;
   };
 
   /* One tap, one tick. The redraw after the first tap of a double tap puts a
@@ -272,8 +350,61 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     return [label(t('chores.pets.title')), el('div', { class: 'hd-chores__list', children: view.pets.map((pet) => petRow(pet, person)) })];
   }
 
+  const rewardsFor = (person) => (view.rewards ?? []).filter((r) => !r.people?.length || r.people.includes(person.id));
+
+  /** Their goal: its name, a bar, and how far there is to go. Or the way to pick one. */
+  function goalBlock(person) {
+    const goal = person.goal;
+    if (!goal) {
+      if (!view.pick_goals || !rewardsFor(person).length) return null;
+      return chips([chip(t('chores.goal.choose'), () => { picking = true; draw(); })]);
+    }
+    const name = t('chores.goal.label', { name: isolate(goal.name) });
+    const fill = el('span', { class: 'hd-chores__bar-fill' });
+    fill.style.setProperty('--hd-chores-progress', `${Math.round((goal.have / goal.cost) * 100)}%`);
+    return el('div', {
+      class: ['hd-chores__goal', goal.reached ? 'is-reached' : null],
+      children: [
+        el('div', { class: 'hd-chores__goal-line', children: [
+          el('span', { text: name }),
+          el('span', { class: 'hd-chores__goal-quiet', text: t('chores.goal.count', { have: goal.have, cost: goal.cost }) }),
+        ] }),
+        el('div', {
+          class: 'hd-chores__bar',
+          attrs: { role: 'progressbar', 'aria-label': name, 'aria-valuemin': '0', 'aria-valuemax': String(goal.cost), 'aria-valuenow': String(goal.have), 'aria-valuetext': goalWords(goal) },
+          children: [fill],
+        }),
+        el('div', { class: 'hd-chores__goal-line', children: [
+          el('span', { class: 'hd-chores__goal-words', text: goalWords(goal) }),
+          chip(t('chores.goal.change'), () => { picking = true; draw(); }),
+        ] }),
+      ],
+    });
+  }
+
+  /** Picking the goal: their rewards, one tap each; nothing is spent by it. */
+  function goalPicker(person) {
+    const set = (rewardId) => {
+      picking = false;
+      void act(el('span'), () => io.goal(person.id, rewardId), t('chores.notSaved'));
+    };
+    return [
+      label(t('chores.goal.pickTitle', { name: isolate(person.name) })),
+      chips(rewardsFor(person).map((reward) => {
+        const node = chip(`${isolate(reward.name)} · ${reward.cost}`, () => set(reward.id));
+        node.classList.add('hd-chores__reward');
+        node.classList.toggle('is-goal', person.goal?.reward === reward.id);
+        return node;
+      })),
+      chips([
+        person.goal ? chip(t('chores.goal.none'), () => set(null)) : null,
+        chip(t('chores.goal.cancel'), () => { picking = false; draw(); }),
+      ]),
+    ];
+  }
+
   function rewardChips(person) {
-    const theirs = (view.rewards ?? []).filter((r) => !r.people?.length || r.people.includes(person.id));
+    const theirs = rewardsFor(person);
     if (!theirs.length) return null;
     return chips(theirs.map((reward) => {
       const node = chip(`${isolate(reward.name)} · ${reward.cost}`, () => {
@@ -284,6 +415,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       });
       node.classList.add('hd-chores__reward');
       node.classList.toggle('is-short', person.points < reward.cost);
+      // The one they saved for, once it is reached: where the grown-up taps.
+      node.classList.toggle('is-goal', Boolean(person.goal?.reached) && person.goal.reward === reward.id);
       return node;
     }));
   }
@@ -357,8 +490,9 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       children: [face(person), el('span', { class: 'hd-chores__who', children: [
         el('b', { text: person.name, attrs: { ...NAME } }),
         el('span', { text: person.due ? `${person.due} to do` : 'All done' }),
-      ] })],
-      on: { click: () => { chosen = person.id; asking = null; draw(); } },
+        person.streak ? el('span', { class: 'hd-chores__streak', text: streakWords(person.streak) }) : null,
+      ].filter(Boolean) })],
+      on: { click: () => { chosen = person.id; asking = null; picking = false; draw(); } },
     })));
     const person = view.people.find((p) => p.id === chosen);
     if (!person) {
@@ -367,6 +501,10 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }
     if (asking) {
       body.replaceChildren(pinPad());
+      return;
+    }
+    if (picking) {
+      body.replaceChildren(...goalPicker(person));
       return;
     }
     const chores = person.chores.length
@@ -386,6 +524,9 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
         el('span', { text: person.points === 1 ? 'point' : 'points' }),
         allDone ? el('span', { class: 'hd-chores__cheer', text: 'Everything done today' }) : null,
       ].filter(Boolean) }),
+      streakNote(person.streak) ? el('p', { class: 'hd-chores__streak-note', text: streakNote(person.streak) }) : null,
+      walletLine(person),
+      goalBlock(person),
       chores ? label('Today') : null,
       chores,
       ...person.routines.map(routineBlock),
@@ -406,7 +547,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     sections: [root],
     start: () => {
       void load();
-      timer = setInterval(() => { if (!asking) void load(); }, REFRESH_MS);
+      timer = setInterval(() => { if (!asking && !picking) void load(); }, REFRESH_MS);
     },
     paint: () => {},
     destroy: () => {

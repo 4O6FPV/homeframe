@@ -120,6 +120,7 @@ export type {
 } from './api/alarms';
 export type {
   MusicAudio,
+  MusicFollowSettings,
   MusicModeDiscovered,
   MusicModeRoomState,
   MusicModeSettings,
@@ -148,7 +149,7 @@ export type {
 export type { MessageDeliver, MessagePrivacy, MessageScreen, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
-  AddonUpdate, DeviceApp, HouseReport, HouseReportFeature, HouseReportPeriod, HouseReportScreen, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
+  AddonUpdate, DeviceApp, HouseReport, HouseReportFeature, HouseReportPeriod, HouseReportScreen, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState, YouTubeConfig,
   UpdateCentre, UpdateHelper, UpdatePolicy,
 } from './api/system';
 export type {

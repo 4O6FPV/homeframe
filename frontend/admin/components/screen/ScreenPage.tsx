@@ -46,7 +46,7 @@ import { ThemePick } from '../themes/ThemePick';
 import { HelpLink } from '../help/HelpSheet';
 import { RungStrip, rungsFor } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
-import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
+import { HandledByApp, RestBrightnessNote, RestTablet, SatelliteRemote, isRestTablet } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
 import { BasicFaceNote } from './BasicFaceNote';
 import { DeviceHealth } from './DeviceHealth';
@@ -671,7 +671,7 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
     return (
       <>
         <h2 className="hda-sr-only">Device</h2>
-        <AdoptedDevice panel={panel} />
+        <AdoptedDevice panel={panel} onChanged={onChanged} />
         <DeviceHealth panel={panel} />
       </>
     );
@@ -707,7 +707,7 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
 }
 
 /** A screen run by another kiosk app (#51): which, and the way to the Homeframe app. */
-function AdoptedDevice({ panel }: { panel: PanelInfo }) {
+function AdoptedDevice({ panel, onChanged }: { panel: PanelInfo; onChanged?: () => void }) {
   const app = kioskAppName(panel);
   const android = panel.kiosk_app !== 'touchkio';
   return (
@@ -723,6 +723,8 @@ function AdoptedDevice({ panel }: { panel: PanelInfo }) {
       <RungStrip rungs={rungsFor(panel)} />
       <HandledByApp panel={panel} />
       {panel.kiosk_app === 'kiosk_satellite' ? <SatelliteRemote panel={panel} /> : null}
+      {isRestTablet(panel) ? <RestTablet panel={panel} onChanged={onChanged} /> : null}
+      <RestBrightnessNote panel={panel} />
     </div>
   );
 }

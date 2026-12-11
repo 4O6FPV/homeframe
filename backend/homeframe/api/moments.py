@@ -6,6 +6,7 @@
   PUT  /api/moments/settings               admin: change them
   POST /api/moments/doorbell/test          admin: "Try it": ring as a press would, marked a test
                                            (`silent`, one `screen`, `tvs`)
+  POST /api/moments/doorbell/speaker-test  admin: "Try the speaker": one line at a door's speaker
   POST /api/moments/doorbell/take-back     admin: Homeframe rings the doorbell again
   POST /api/moments/lights/{room}/take-back
                                            admin: the morning lights may light that room again
@@ -19,16 +20,17 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
 from homeframe.auth.deps import current_panel, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
+from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.moments import house
 from homeframe.moments import settings as moment_settings
 from homeframe.moments.dinner import call_dinner
-from homeframe.moments.doorbell import doorbell_of
+from homeframe.moments.doorbell import SPEAKER_TEST_WORDS, doorbell_of
 from homeframe.moments.guest import wifi_for_screen
 from homeframe.moments.morning import morning_of
 from homeframe.moments.settings import MomentSettings
@@ -56,6 +58,34 @@ class DoorbellTestBody(BaseModel):
     anyway: bool = False
 
 
+class SpeakerTestBody(BaseModel):
+    #: The speaker to try: a media player or a voice satellite, as in the form
+    #: (saved or not).
+    speaker: str = Field(min_length=3, max_length=255)
+    #: The text-to-speech entity for a media player; empty: the first one.
+    tts: str = Field(default="", max_length=255)
+    #: What to say; empty: Homeframe's own test line.
+    words: str = Field(default="", max_length=moment_settings.DOOR_REPLY_LENGTH)
+
+    @field_validator("speaker", "tts")
+    @classmethod
+    def _entity(cls, value: str, info: ValidationInfo) -> str:
+        value = value.strip()
+        if not value and info.field_name == "tts":
+            return value
+        validate_entity_ids([value])
+        domain = value.split(".", 1)[0]
+        allowed = ("tts",) if info.field_name == "tts" else moment_settings.SPEAKER_DOMAINS
+        if domain not in allowed:
+            raise ValueError(f"{value!r} cannot be used here")
+        return value
+
+    @field_validator("words")
+    @classmethod
+    def _words(cls, value: str) -> str:
+        return " ".join(value.split())
+
+
 def _cameras(ctx: AppContext) -> list[str]:
     names: set[str] = set()
     frigate = getattr(ctx, "frigate", None)
@@ -70,23 +100,26 @@ def _cameras(ctx: AppContext) -> list[str]:
     return sorted(names)
 
 
-def _speakers(ctx: AppContext) -> tuple[list[dict[str, str]], bool]:
+def _speakers(ctx: AppContext) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     """What could speak at a door (media players and voice satellites, by
-    name), and whether Home Assistant has a text-to-speech for a media player."""
+    name), and Home Assistant's text-to-speech entities for a media player,
+    by id: the first is the one used where none is chosen."""
     snapshot = getattr(getattr(ctx, "registry", None), "snapshot", None)
     entities = [e for e in (getattr(snapshot, "entities", None) or {}).values()
                 if not e.disabled]
     found = [{"entity_id": e.entity_id, "name": e.name or e.entity_id}
              for e in entities if e.domain in moment_settings.SPEAKER_DOMAINS]
+    voices = [{"entity_id": e.entity_id, "name": e.name or e.entity_id}
+              for e in entities if e.domain == "tts"]
     return (sorted(found, key=lambda s: (s["name"].lower(), s["entity_id"])),
-            any(e.domain == "tts" for e in entities))
+            sorted(voices, key=lambda s: s["entity_id"]))
 
 
 def _overview(ctx: AppContext) -> dict[str, Any]:
     settings = moment_settings.load(ctx)
     rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
     wifi = moment_settings.wifi(ctx)
-    speakers, tts = _speakers(ctx)
+    speakers, voices = _speakers(ctx)
     left = moment_settings.lights_left_to_house(ctx)
     return {
         "settings": settings.model_dump(mode="json"),
@@ -108,7 +141,9 @@ def _overview(ctx: AppContext) -> dict[str, Any]:
         # For "Speaker at the door" (#211): what could speak there, and whether
         # a media player among them could be spoken to (`tts.speak`).
         "speakers": speakers,
-        "tts": tts,
+        "tts": bool(voices),
+        # For "Voice" (#261): which of them speaks at a door; the first unless chosen.
+        "tts_entities": voices,
     }
 
 
@@ -157,6 +192,26 @@ def test_doorbell(
                      detail={"silent": body.silent, "anyway": body.anyway,
                              "rang": result["rang"]}, request=request)
     return result
+
+
+@router.post("/doorbell/speaker-test")
+async def test_doorbell_speaker(
+    body: SpeakerTestBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """"Try the speaker": say one short line at a door's speaker, the way a
+    quick reply is said (`assist_satellite.announce`, or `tts.speak` for a
+    media player). No ring, no card, no TV. `ok`, and when not, `code`:
+    `no_tts` (a media player, and Home Assistant has no text-to-speech) or
+    `failed`."""
+    words = body.words or SPEAKER_TEST_WORDS
+    why = await doorbell_of(ctx).try_speaker(body.speaker, body.tts, words)
+    ctx.audit.record(actor=admin.id, action="moments.doorbell.speaker_test", target=body.speaker,
+                     detail={"code": why}, request=request,
+                     outcome="ok" if why is None else "failed")
+    return {"ok": why is None, "code": why, "said": words}
 
 
 @router.post("/doorbell/take-back")

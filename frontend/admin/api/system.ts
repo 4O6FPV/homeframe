@@ -153,7 +153,21 @@ export interface MovedPort {
   detail: string;
 }
 
+/** The household's YouTube search key (#265): whether one is set, never the key. */
+export interface YouTubeConfig {
+  /** "YouTube on wall screens" is on (Features). */
+  enabled: boolean;
+  key_set: boolean;
+  /** How many videos the "recently played" row holds. */
+  recent: number;
+}
+
 export const systemApi = {
+  youtubeConfig: () => request<YouTubeConfig>('GET', '/api/media/youtube/config'),
+  saveYouTubeKey: (api_key: string) =>
+    request<Pick<YouTubeConfig, 'enabled' | 'key_set'>>('POST', '/api/media/youtube/config', { api_key }),
+  removeYouTubeKey: () => request<Pick<YouTubeConfig, 'enabled' | 'key_set'>>('DELETE', '/api/media/youtube/config'),
+  clearYouTubeRecent: () => request<{ ok: boolean }>('DELETE', '/api/media/youtube/recent'),
   /** Ports another app held at start, worded for Home (`GET /api/server/ports`). */
   serverPorts: () => request<{ moved: MovedPort[] }>('GET', '/api/server/ports'),
   updateCentre: () => request<UpdateCentre>('GET', '/api/updates'),

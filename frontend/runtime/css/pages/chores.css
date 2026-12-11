@@ -67,6 +67,30 @@
 .hd-chores__unlock { margin: 0; color: var(--hd-win-fg-a62); }
 .hd-chores__unlock.is-unlocked { color: var(--hd-win-ok); }
 
+/* A streak (#136): days in a row, small under the name; the next bonus or a
+   day off is one quiet line under the points. A streak that ended has no style:
+   it is simply not drawn. */
+.hd-chores__who .hd-chores__streak { color: var(--hd-win-warm); }
+.hd-win.is-night .hd-chores__who .hd-chores__streak { color: var(--hd-win-glow); }
+.hd-chores__streak-note,
+.hd-chores__wallet { margin: 0; color: var(--hd-win-fg-a62); }
+
+/* A goal (#136): what they are saving for, a bar, and how far there is to go.
+   The bar steps, it does not glide; reached is green and one line, no more. */
+.hd-chores__goal {
+  display: grid; gap: .45em; padding: .7em .9em; border-radius: var(--hd-win-r-1em);
+  border: 1px solid var(--hd-win-fg-a12); background: var(--hd-win-fg-a5);
+}
+.hd-chores__goal-line { display: flex; align-items: center; justify-content: space-between; gap: .8em; flex-wrap: wrap; }
+.hd-chores__goal-quiet,
+.hd-chores__goal-words { color: var(--hd-win-fg-a62); }
+.hd-chores__bar { height: .7em; border-radius: var(--hd-win-r-pill); background: var(--hd-win-fg-a12); overflow: hidden; }
+.hd-chores__bar-fill { display: block; height: 100%; width: var(--hd-chores-progress, 0%); border-radius: inherit; background: var(--hd-win-warm); }
+.hd-chores__goal.is-reached .hd-chores__bar-fill { background: var(--hd-win-ok); }
+.hd-chores__goal.is-reached .hd-chores__goal-words { color: var(--hd-win-ok); }
+.hd-win.is-night .hd-chores__bar-fill { background: var(--hd-win-glow); }
+.hd-chores__reward.is-goal { border-color: var(--hd-win-ok); }
+
 .hd-chores__reward.is-short { opacity: .5; }
 .hd-chores__reward.is-armed { background: var(--hd-win-warm-a25); border-color: var(--hd-win-warm-a70); }
 

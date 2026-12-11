@@ -10,7 +10,8 @@ its camera beside it, and a press goes where people are:
   see cameras (Guest) gets the words without the picture or the names.
 - **The TVs** in rooms that are awake: the chip with the camera, opened
   picture-in-picture over what is playing (`pip`: the TV app's own camera
-  window). Answered or taken back, the chip goes.
+  window). Answered or taken back, the chip goes; rung out, it stays its two
+  minutes, without the quick replies.
 - **The phones** of whoever is out and has no phone ringing, as a message to
   their phone (messages/), which "Got it" anywhere clears.
 - **Quiet:** a room asleep, or a screen in its night, is not rung (it keeps a
@@ -49,6 +50,7 @@ import asyncio
 import contextlib
 import re
 import time
+import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
@@ -62,6 +64,11 @@ KIND = "doorbell"
 ALERT_PREFIX = "doorbell-"
 #: How long a TV's chip stays up unless the ring is answered first.
 SHOW_SECONDS = 120
+#: What the admin's "Try the speaker" says at the door when it sends no words.
+SPEAKER_TEST_WORDS = "This is a test from Homeframe."
+#: A chip with less than this left when its ring ends is not sent again
+#: without its replies: it is cleared, a moment early.
+CHIP_WORTH_SECONDS = 5
 #: A second press this soon after one is the same visitor.
 COOLDOWN_SECONDS = 20.0
 #: How long the house's own automation has to ring its screens first. None:
@@ -111,6 +118,9 @@ class Doorbell:
     camera: str = ""
     #: The speaker out there (a media player or a voice satellite); "" none.
     speaker: str = ""
+    #: The text-to-speech entity that speaks to a media player there; "" the
+    #: first one Home Assistant has.
+    tts: str = ""
 
     @property
     def key(self) -> str:
@@ -215,10 +225,12 @@ def discover(
     cameras_set: dict[str, str] | None = None,
     frigate: list[str] | None = None,
     speakers_set: dict[str, str] | None = None,
+    tts_set: dict[str, str] | None = None,
 ) -> list[Doorbell]:
     """The house's doorbells, each with its camera. `only`: just these entities
     (the admin named them); `cameras_set`: a camera the admin picked for one;
-    `speakers_set`: the speaker at one's door, where the admin set one."""
+    `speakers_set`: the speaker at one's door, where the admin set one;
+    `tts_set`: the text-to-speech that speaks there, where the admin chose."""
     entities = list(entities)
     cameras = [e for e in entities if e.domain == "camera"]
     named = set(only or [])
@@ -244,7 +256,8 @@ def discover(
         if camera is None:
             camera = camera_for(info, cameras, frigate)
         out.append(Doorbell(info.entity_id, info.name or info.entity_id, info.area_id, camera,
-                            (speakers_set or {}).get(info.entity_id, "")))
+                            (speakers_set or {}).get(info.entity_id, ""),
+                            (tts_set or {}).get(info.entity_id, "")))
     return out
 
 
@@ -419,6 +432,8 @@ class DoorbellMoment:
         # The messages sent to the phones of those out, by entity: cleared when
         # somebody takes the door.
         self._phone_messages: dict[str, list[str]] = {}
+        # When each ring's TV chips go by themselves, by chip key (`ring`).
+        self._chips_until: dict[str, float] = {}
         # How long the house has to say it first, and to say it late (tests: 0).
         self.house_says_within = HOUSE_SAYS_WITHIN
         self.house_soon_within = HOUSE_SOON_WITHIN
@@ -468,7 +483,8 @@ class DoorbellMoment:
         entities = list((getattr(snapshot, "entities", None) or {}).values())
         return discover(entities, only=settings.doorbell_entities,
                         cameras_set=settings.doorbell_cameras, frigate=self._frigate_names(),
-                        speakers_set=settings.doorbell_speakers)
+                        speakers_set=settings.doorbell_speakers,
+                        tts_set=settings.doorbell_tts)
 
     async def refresh(self) -> None:
         """Find the doorbells again and hold their states (a registry change)."""
@@ -677,6 +693,7 @@ class DoorbellMoment:
                 # The TVs' chips offer them too (#261); a TV app from before
                 # then draws the chip as it always did.
                 chip["replies"] = replies
+            self._chips_until[bell.key] = self._clock() + SHOW_SECONDS
             if decided.tvs_camera:
                 # Picture-in-picture over a film; on the TV's home, the chip.
                 house.send_tvs({"action": "show_alert", "data": {
@@ -691,12 +708,17 @@ class DoorbellMoment:
                  tvs=len(decided.tvs_camera) + len(decided.tvs_plain), phones=sent)
         return decided
 
-    def _tts(self) -> str:
+    def _tts(self, chosen: str = "") -> str:
         """Home Assistant's text-to-speech, for a media player (a voice
-        satellite speaks with its own): the first `tts` entity, by id."""
+        satellite speaks with its own): the one chosen for this door (#261)
+        while Home Assistant still has it, else the first `tts` entity, by id."""
         snapshot = getattr(getattr(self._ctx, "registry", None), "snapshot", None)
         found = sorted(e.entity_id for e in (getattr(snapshot, "entities", None) or {}).values()
                        if e.domain == "tts" and not getattr(e, "disabled", False))
+        if chosen and chosen in found:
+            return chosen
+        if chosen:
+            log.info("doorbell_tts_gone", chosen=chosen, using=found[0] if found else None)
         return found[0] if found else ""
 
     async def say(self, bell: Doorbell, words: str, *, by: str = "") -> str | None:
@@ -706,33 +728,46 @@ class DoorbellMoment:
         text-to-speech (`tts.speak`). None when said, else why not:
         `no_speaker`, `no_tts` (a media player, and Home Assistant has no
         text-to-speech), `failed`."""
-        speaker = bell.speaker
-        if not speaker:
+        if not bell.speaker:
             return "no_speaker"
-        caller = f"doorbell:{by}" if by else "doorbell"
+        why = await self._speak(bell.speaker, bell.tts, words,
+                                caller=f"doorbell:{by}" if by else "doorbell", what=bell.entity_id)
+        if why is None:
+            log.info("doorbell_reply_said", entity=bell.entity_id, by=by or None)
+            await self._tell_tvs_said(bell, words)
+        return why
+
+    async def try_speaker(self, speaker: str, tts: str = "",
+                          words: str = SPEAKER_TEST_WORDS) -> str | None:
+        """The admin's "Try the speaker" (#261): one short line at that
+        speaker, said the way a quick reply is. Not a ring: no card, no call,
+        and no TV is told. None when said, else `no_tts` or `failed`."""
+        return await self._speak(speaker, tts, words, caller="doorbell:speaker-test",
+                                 what="speaker-test")
+
+    async def _speak(self, speaker: str, tts_chosen: str, words: str, *, caller: str,
+                     what: str) -> str | None:
         try:
             if speaker.startswith("assist_satellite."):
                 result = await self._ctx.services.call(
                     "assist_satellite", "announce", service_data={"message": words},
                     target={"entity_id": speaker}, caller=caller)
             else:
-                tts = self._tts()
+                tts = self._tts(tts_chosen)
                 if not tts:
-                    log.info("doorbell_reply_no_tts", entity=bell.entity_id)
+                    log.info("doorbell_reply_no_tts", entity=what)
                     return "no_tts"
                 result = await self._ctx.services.call(
                     "tts", "speak",
                     service_data={"media_player_entity_id": speaker, "message": words},
                     target={"entity_id": tts}, caller=caller)
         except Exception as exc:  # noqa: BLE001 - the card says it was not said
-            log.info("doorbell_reply_failed", entity=bell.entity_id, error=str(exc)[:200])
+            log.info("doorbell_reply_failed", entity=what, error=str(exc)[:200])
             return "failed"
         if not getattr(result, "ok", False):
-            log.info("doorbell_reply_failed", entity=bell.entity_id,
+            log.info("doorbell_reply_failed", entity=what,
                      error=str(getattr(result, "error", ""))[:200])
             return "failed"
-        log.info("doorbell_reply_said", entity=bell.entity_id, by=by or None)
-        await self._tell_tvs_said(bell, words)
         return None
 
     async def _tell_tvs_said(self, bell: Doorbell, words: str) -> None:
@@ -776,11 +811,40 @@ class DoorbellMoment:
 
     def _call_ended(self, bell: Doorbell, call: Any) -> None:
         """Answered, dismissed everywhere or taken back: the TVs' chips go
-        too. Rung out, they stay their two minutes: nobody has seen it."""
+        too. Rung out, they stay their two minutes (nobody has seen it), but
+        without the quick replies: there is no ring left to say one for."""
         if call.reason != "no_answer":
             self._clear_tvs(bell)
+        else:
+            self._spawn(self._chips_without_replies(bell))
         if call.reason in ("answered", "cancelled"):
             self._clear_phones(bell)
+
+    async def _chips_without_replies(self, bell: Doorbell) -> None:
+        """Each TV still holding this ring's chip with its replies is sent it
+        again without them, for the time it had left (#261: a reply pressed
+        after the ring was over could only fail). The TV app replaces a chip
+        quietly only this way: the old one cleared, then the new one marked
+        `resend`, which it neither pops over a film nor hands the remote. A
+        TV that put the chip away no longer holds it, and is sent nothing."""
+        from homeframe.tv.pubsub import hub
+
+        left = int(self._chips_until.get(bell.key, 0.0) - self._clock())
+        for tv_id, held in list(hub.chips.items()):
+            for key in (bell.key, f"{bell.key}-words"):
+                chip = held.get(key)
+                if not chip or not chip.get("replies"):
+                    continue
+                again = {k: v for k, v in chip.items() if k not in ("replies", "pip")}
+                again.update(seconds=left, resend=True)
+                try:
+                    await hub.send(tv_id, {"type": "command", "id": uuid.uuid4().hex[:12],
+                                           "action": "clear_alert", "data": {"key": key}})
+                    if left >= CHIP_WORTH_SECONDS:
+                        await hub.send(tv_id, {"type": "command", "id": uuid.uuid4().hex[:12],
+                                               "action": "show_alert", "data": again})
+                except Exception:  # noqa: BLE001 - a TV not told keeps the chip as it was
+                    log.debug("doorbell_tv_chip_resend_failed", tv=tv_id)
 
     def _clear_phones(self, bell: Doorbell) -> None:
         """Somebody has the door: the message to the people who are out goes."""
@@ -861,6 +925,7 @@ class DoorbellMoment:
         """For the admin: each doorbell found and its camera."""
         return [{"entity_id": b.entity_id, "name": b.name, "area": b.area,
                  "camera": b.camera or None, "speaker": b.speaker or None,
+                 "tts": b.tts or None,
                  "says": f"Someone is at {b.place}"}
                 for b in (self.bells.values() if self.bells else self.found())]
 

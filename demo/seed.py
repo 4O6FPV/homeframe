@@ -185,6 +185,11 @@ def _chores(c: httpx.Client) -> None:
         # Sam is out: this one is up for grabs for whoever is at home.
         *([{"id": "water-the-plants", "name": "Water the plants", "assignee": sam, "points": 2,
             "window": {"end": "10:00"}}] if sam else []),
+        # Goes round by the day (#136). It would be Sam's turn; Sam is out, so
+        # it passes to the next person and Sam keeps their place.
+        *([{"id": "set-the-table", "name": "Set the table", "assignee": kid, "points": 1,
+            "rotation": [sam, kid, alex], "rotate": "daily", "skip_away": True,
+            "window": {"start": "17:00", "end": "18:30"}}] if sam and alex else []),
         {"id": "homework", "name": "Homework", "assignee": kid, "points": 3,
          "window": {"start": "16:00", "end": "18:00"}},
         {"id": "tidy-room", "name": "Tidy your room", "assignee": kid, "points": 2,
@@ -197,6 +202,22 @@ def _chores(c: httpx.Client) -> None:
         "window": {"start": "19:00", "end": "20:00"}}).raise_for_status()
     c.put("/api/chores/setup/rewards/movie-pick", json={
         "id": "movie-pick", "name": "Pick Friday's movie", "cost": 10}).raise_for_status()
+    # Jamie is saving for the movie pick (#136): the chart draws how far along.
+    c.put(f"/api/chores/goals/{kid}", json={"reward": "movie-pick"}).raise_for_status()
+    # Four days in a row so far, with a bonus to look forward to at seven.
+    # Streaks are off until a house turns them on; the demo family did.
+    c.put("/api/chores/setup/options", json={
+        "streaks": True, "streak_bonuses": [{"days": 7, "points": 5}]}).raise_for_status()
+    c.put(f"/api/chores/streaks/{kid}", json={"days": 4}).raise_for_status()
+    # An allowance wallet (#136): record keeping only. Five dollars on
+    # Saturdays when half the chores were done, ten cents a point, and some
+    # birthday money already in it. The demo's walls show it.
+    c.put(f"/api/chores/setup/wallets/{kid}", json={
+        "person": kid, "point_value": 10, "allowance": 500, "every": "weekly", "day": 5,
+        "needs_share": 50}).raise_for_status()
+    c.post(f"/api/chores/wallets/{kid}/adjust", json={
+        "amount": 1250, "note": "Birthday money"}).raise_for_status()
+    c.put("/api/chores/setup/options", json={"wallets_on_walls": True}).raise_for_status()
     # Everything done unlocks screen time, until eight.
     c.put("/api/chores/setup/unlocks/screen-time", json={
         "id": "screen-time", "person": kid, "entity_id": "input_boolean.screen_time",

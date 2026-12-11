@@ -181,7 +181,7 @@ with Docker, paste a token from Homeframe's admin
 | **Family** | Shared calendar (add events on the wall), chores and rewards, kids' profiles, an OK-to-wake clock, meal plan and recipes, notes, photos sent from a phone, trip countdowns |
 | **Morning brief** | Per person: weather, calendar, commute and leave-by time, on the screen in the room they are in |
 | **Cameras and alerts** | Frigate cameras on any screen; doorbell and visitor popups in the occupied rooms, checked by AI first if you like; locks, garage, leaks and smoke alerts |
-| **Music** | Music Assistant on every screen; whole-home music mode; "move it here" from the TV |
+| **Music** | Music Assistant on every screen; whole-home music mode; music that follows you from room to room (beta, opt-in); "move it here" from the TV |
 | **TVs** | A full home screen: house controls, camera popups, Plex rows, seasonal rows, requests and "coming soon" |
 | **Night and screen care** | Truly dark screens at night, wake on approach or touch, burn-in care, tablet battery care |
 | **Presence** | Where is everyone: room presence from Bermuda, mmWave sensors, cameras and phones |

@@ -35,8 +35,9 @@ function model(over = {}) {
       { key: 'fan', label: 'Fan', state: 'Off', on: false, can: true },
       { key: 'garage', label: 'Garage', state: 'Closed', on: null, can: false },
     ],
+    scenes: [{ key: 'scene:scene.movie', label: 'Movie' }, { key: 'scene:scene.relax', label: 'Relax' }],
     problem: null,
-    words: { title: 'Basic view', reconnecting: 'Reconnecting…', unpaired: 'This screen is no longer paired.', failed: 'That didn’t work. Try again.' },
+    words: { pin_title: 'Enter the PIN', pin_ok: 'OK', pin_cancel: 'Cancel', pin_delete: 'Delete', title: 'Basic view', reconnecting: 'Reconnecting…', unpaired: 'This screen is no longer paired.', failed: 'That didn’t work. Try again.' },
     ...over,
   };
 }
@@ -91,6 +92,7 @@ function open(inline, { search = '', base = '', modern = false, win = {} } = {})
 
 const text = (id) => document.getElementById(id).textContent;
 const tiles = () => [...document.querySelectorAll('#tiles .tile')];
+const scenes = () => [...document.querySelectorAll('#scenes .scene')];
 const tick = (ms) => old(() => vi.advanceTimersByTime(ms));
 const click = (node) => old(() => node.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
@@ -159,7 +161,7 @@ describe('the basic face: what it draws', () => {
   it('goes quiet at night, and gives the screen to the clock when no tile can be shown', () => {
     open(model({ night: true }));
     expect(document.body.className.trim()).toBe('night');
-    open(model({ tiles: [], weather: null, events: [] }));
+    open(model({ tiles: [], scenes: [], weather: null, events: [] }));
     expect(document.body.className.trim()).toBe('no-tiles');
     expect(document.getElementById('weather').hasAttribute('hidden')).toBe(true);
     expect(document.getElementById('events').hasAttribute('hidden')).toBe(true);
@@ -331,6 +333,204 @@ describe('the basic face: a tap', () => {
     open(model());
     click(tiles()[2]);
     expect(requests).toEqual([]);
+  });
+});
+
+describe('the basic face: a scene', () => {
+  it('draws the board’s scenes as buttons, and none when there are none', () => {
+    open(model());
+    expect(scenes().map((node) => [node.tagName, node.textContent, node.className])).toEqual([
+      ['BUTTON', 'Movie', 'scene'], ['BUTTON', 'Relax', 'scene']]);
+    expect(document.getElementById('scenes').hasAttribute('hidden')).toBe(false);
+    open(model({ scenes: [] }));
+    expect(scenes()).toEqual([]);
+    expect(document.getElementById('scenes').hasAttribute('hidden')).toBe(true);
+    // A model from before scenes draws as it did.
+    open(model({ scenes: undefined }));
+    expect(scenes()).toEqual([]);
+  });
+
+  it('keeps the side for a board with scenes and no tiles', () => {
+    open(model({ tiles: [] }));
+    expect(document.body.className).not.toContain('no-tiles');
+    open(model({ tiles: [], scenes: [] }));
+    expect(document.body.className).toContain('no-tiles');
+  });
+
+  it('runs a scene once, says it ran, and looks at the house soon', () => {
+    open(model());
+    click(scenes()[0]);
+    expect(scenes()[0].className).toBe('scene busy');
+    const sent = requests[0];
+    expect([sent.method, sent.url, JSON.parse(sent.body)]).toEqual(['POST', '/api/basic/scene', { key: 'scene:scene.movie' }]);
+    expect(sent.headers['X-CSRF-Token']).toBe('tok-1');
+    click(scenes()[0]);
+    expect(requests).toHaveLength(1);
+    sent.answer(200, { ok: true });
+    expect(scenes()[0].className).toBe('scene ran');
+    expect(scenes()[1].className).toBe('scene');
+    tick(1200);
+    expect(requests).toHaveLength(2);
+    expect(requests[1].url).toBe('/api/basic/face');
+    requests[1].answer(200, model({ now_ms: NOW + 1200 }));
+    tick(800);
+    expect(scenes()[0].className).toBe('scene');
+  });
+
+  it('says why when the server refuses, and the button is a button again', () => {
+    open(model());
+    click(scenes()[1]);
+    requests[0].answer(200, { ok: false, error: 'Not allowed on this screen', code: 'not_allowed' });
+    expect(scenes()[1].className).toBe('scene');
+    expect(text('note')).toBe('Not allowed on this screen');
+    click(scenes()[1]);
+    requests[1].fail();
+    expect(text('note')).toBe('That didn’t work. Try again.');
+  });
+
+  it('never reads a scene’s label as markup', () => {
+    open(model({ scenes: [{ key: 'scene:scene.x', label: '<img src=x onerror=1>' }] }));
+    expect(document.querySelector('#scenes img')).toBeNull();
+    expect(scenes()[0].textContent).toBe('<img src=x onerror=1>');
+  });
+});
+
+describe('the basic face: the PIN pad', () => {
+  const guarded = () => model({
+    tiles: [{ key: 'lock-light', label: 'Porch', state: 'On', on: true, can: true, pin: true }, model().tiles[1]],
+    scenes: [{ key: 'scene:scene.away', label: 'Away', pin: true }],
+  });
+  const pad = () => document.getElementById('pin');
+  const up = () => !pad().hasAttribute('hidden');
+  const press = (what) => click(pad().querySelector(`[data-pin="${what}"]`));
+  const type = (digits) => [...digits].forEach(press);
+
+  it('is not up until a guarded tile is tapped, and a plain tile never raises it', () => {
+    open(guarded());
+    expect(up()).toBe(false);
+    click(tiles()[1]);
+    expect(up()).toBe(false);
+    expect(requests).toHaveLength(1);
+  });
+
+  it('asks before it sends, shows dots, and sends the PIN with the tap', () => {
+    open(guarded());
+    click(tiles()[0]);
+    expect(up()).toBe(true);
+    expect(requests).toEqual([]);
+    expect(text('pin-title')).toBe('Enter the PIN');
+    expect([text('pin-ok'), text('pin-cancel'), text('pin-back')]).toEqual(['OK', 'Cancel', 'Delete']);
+    type('246');
+    expect(text('pin-dots')).toBe('•••');
+    expect(document.getElementById('pin-ok').disabled).toBe(true);
+    press('ok');
+    expect(requests).toEqual([]);
+    type('9');
+    press('back');
+    type('8');
+    expect(text('pin-dots')).toBe('••••');
+    press('ok');
+    expect(up()).toBe(false);
+    expect(JSON.parse(requests[0].body)).toEqual({ key: 'lock-light', on: false, pin: '2468' });
+    expect(tiles()[0].className).toBe('tile busy');
+    requests[0].answer(200, { ok: true });
+    expect(up()).toBe(false);
+  });
+
+  it('never writes the digits to the page, a cookie or storage', () => {
+    const cookieBefore = document.cookie;
+    open(guarded());
+    click(tiles()[0]);
+    type('2468');
+    expect(document.documentElement.outerHTML).not.toContain('2468');
+    expect(document.querySelector('input')).toBeNull();
+    press('ok');
+    requests[0].answer(200, { ok: true });
+    expect(document.documentElement.outerHTML).not.toContain('2468');
+    expect(document.cookie).toBe(cookieBefore);
+    // Up again for another tap, it starts empty.
+    tick(5000);
+    click(scenes()[0]);
+    expect(text('pin-dots')).toBe('\u00a0');
+  });
+
+  it('comes back saying so when the PIN was wrong, and puts the tile back', () => {
+    open(guarded());
+    click(tiles()[0]);
+    type('1111');
+    press('ok');
+    requests[0].answer(200, { ok: false, error: 'Wrong PIN. Try again.', code: 'pin_required' });
+    expect(tiles()[0].className).toBe('tile on');
+    expect(up()).toBe(true);
+    expect(text('pin-error')).toBe('Wrong PIN. Try again.');
+    expect(text('pin-dots')).toBe('\u00a0');
+    type('2');
+    expect(text('pin-error')).toBe('');
+  });
+
+  it('says it when the screen is locked out, without the pad', () => {
+    open(guarded());
+    click(tiles()[0]);
+    type('1111');
+    press('ok');
+    requests[0].answer(200, { ok: false, error: 'Too many wrong PINs. Try again later.', code: 'pin_locked' });
+    expect(up()).toBe(false);
+    expect(text('note')).toBe('Too many wrong PINs. Try again later.');
+  });
+
+  it('asks when the server does, for a tile the model did not mark', () => {
+    open(model());
+    click(tiles()[0]);
+    requests[0].answer(200, { ok: false, error: 'Enter the PIN', code: 'pin_required' });
+    expect(up()).toBe(true);
+    expect(text('pin-error')).toBe('');
+    type('2468');
+    press('ok');
+    expect(JSON.parse(requests[1].body)).toEqual({ key: 'lights', on: false, pin: '2468' });
+  });
+
+  it('runs a guarded scene with the PIN', () => {
+    open(guarded());
+    click(scenes()[0]);
+    expect(up()).toBe(true);
+    type('2468');
+    press('ok');
+    expect([requests[0].url, JSON.parse(requests[0].body)]).toEqual(['/api/basic/scene', { key: 'scene:scene.away', pin: '2468' }]);
+    requests[0].answer(200, { ok: true });
+    expect(scenes()[0].className).toBe('scene ran');
+  });
+
+  it('is put away by Cancel, and by itself when nobody touches it', () => {
+    open(guarded());
+    click(tiles()[0]);
+    type('24');
+    press('cancel');
+    expect(up()).toBe(false);
+    click(tiles()[0]);
+    expect(text('pin-dots')).toBe('\u00a0');
+    type('24');
+    tick(29000);
+    expect(up()).toBe(true);
+    type('6');
+    tick(29000);
+    expect(up()).toBe(true);
+    tick(1500);
+    expect(up()).toBe(false);
+    expect(requests.filter((r) => r.method === 'POST')).toEqual([]);
+    // Too late: a press on a pad that is away does nothing.
+    press('1');
+    click(tiles()[0]);
+    expect(text('pin-dots')).toBe('\u00a0');
+  });
+
+  it('takes no more than twelve digits, and writes them in the screen’s own', () => {
+    open({ ...guarded(), digits: '٠١٢٣٤٥٦٧٨٩' });
+    click(tiles()[0]);
+    expect(pad().querySelector('[data-pin="7"]').textContent).toBe('٧');
+    type('1234567890123');
+    expect(text('pin-dots')).toHaveLength(12);
+    press('ok');
+    expect(JSON.parse(requests[0].body).pin).toBe('123456789012');
   });
 });
 

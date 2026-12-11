@@ -70,10 +70,10 @@ def face(raw, token: str) -> dict:
     return response.json()
 
 
-def tap(raw, token: str, key: str, on: bool):
+def tap(raw, token: str, key: str, on: bool, **extra):
     raw.get("/basic", headers={"X-Panel-Token": token})  # the page: it hands out the CSRF cookie
     return raw.post(
-        "/api/basic/tile", json={"key": key, "on": on},
+        "/api/basic/tile", json={"key": key, "on": on, **extra},
         headers={"X-Panel-Token": token, CSRF_HEADER_NAME: raw.cookies.get(CSRF_COOKIE_NAME)},
     )
 
@@ -227,7 +227,8 @@ def test_a_tap_reaches_only_a_switchable_tile_of_the_screens_own_board(house, ha
 def test_a_tile_the_board_guards_with_a_pin_is_a_reading(
     admin_client: AdminClient, ha: MockHA
 ) -> None:
-    """The page has no PIN pad: it shows the light, and may not switch it."""
+    """With no PIN set in the house there is nothing to ask for: the page shows
+    the light, and may not switch it."""
     guard = {"tap": {"action": "toggle", "entity_id": "light.kitchen_main", "require_pin": True}}
     token = make_house(admin_client, ha, actions=guard)
     with without_session(admin_client) as raw:
@@ -270,3 +271,199 @@ def test_a_kids_screen_keeps_its_profile_on_the_basic_face(
     assert answer.json()["ok"] is False
     assert lights.json() == {"ok": True}, "a kid may switch the board's lights"
     assert [call[:2] for call in switched(ha)] == [("light", "turn_off")]
+
+
+# --- scenes (#264) -----------------------------------------------------------------
+
+
+def scene_house(admin: AdminClient, ha: MockHA, actions: dict | None = None) -> str:
+    """The kitchen board with a scene tile and a room scene; the screen's token."""
+    admin.post("/api/setup/ha", json={"base_url": ha.http_url, "token": VALID_TOKEN})
+    tiles = [{"kind": "light", "label": "Lights", "entity": "light.kitchen_main"},
+             {"kind": "scene", "label": "Movie", "entity": "scene.movie_night"}]
+    config = {"scenes": [{"entity": "scene.movie_night", "label": "Again"},
+                         {"entity": "scene.not_in_the_house", "label": "Gone"}]}
+    record = {"id": "kitchen", "name": "Kitchen", "profile_id": "pi-15in-1080p",
+              "pages": window_pages(tiles, config, actions=actions)}
+    assert admin.put("/api/dashboards/kitchen", json=record).status_code in (200, 201)
+    admin.post("/api/dashboards/kitchen/publish", params={"force": True})
+    token = admin.post(
+        "/api/panels", json={"id": "kitchen", "name": "Kitchen", "dashboard_id": "kitchen"}
+    ).json()["token"]
+    wait_for_registry(admin)
+    return token
+
+
+def run(raw, token: str, key: str, **extra):
+    raw.get("/basic", headers={"X-Panel-Token": token})
+    return raw.post(
+        "/api/basic/scene", json={"key": key, **extra},
+        headers={"X-Panel-Token": token, CSRF_HEADER_NAME: raw.cookies.get(CSRF_COOKIE_NAME)},
+    )
+
+
+def test_the_boards_scenes_are_buttons_and_a_tap_runs_one(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    token = scene_house(admin_client, ha)
+    with without_session(admin_client) as raw:
+        model = face(raw, token)
+        # Once, as the tile labels it; a scene Home Assistant does not have is left out.
+        assert model["scenes"] == [{"key": "scene:scene.movie_night", "label": "Movie"}]
+        assert [t["label"] for t in model["tiles"]] == ["Lights"], "a scene is not a tile"
+        answer = run(raw, token, "scene:scene.movie_night")
+    assert answer.status_code == 200 and answer.json() == {"ok": True}
+    assert answer.headers["cache-control"] == "no-store"
+    assert switched(ha) == [("scene", "turn_on", {"entity_id": ["scene.movie_night"]})]
+    listed = admin_client.get("/api/panels/kitchen").json()["basic_face"]
+    assert listed["shown"] == 1 and listed["skipped"] == 0
+
+
+@pytest.mark.adversarial
+def test_a_scene_tap_reaches_only_a_scene_of_the_screens_own_board(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    token = scene_house(admin_client, ha)
+    with without_session(admin_client) as raw:
+        refused = [
+            run(raw, token, "scene:scene.kitchen_bright"),   # a scene, not this board's
+            run(raw, token, "scene:light.kitchen_main"),     # on the board, not a scene
+            run(raw, token, "scene.movie_night"),            # not a key the page was given
+            run(raw, token, "scene:"),
+        ]
+        raw.get("/basic", headers={"X-Panel-Token": token})
+        bare = raw.post("/api/basic/scene", json={"key": "scene:scene.movie_night"},
+                        headers={"X-Panel-Token": token})
+        stranger = raw.post("/api/basic/scene", json={"key": "scene:scene.movie_night"})
+    assert [r.json().get("code") for r in refused] == ["not_allowed"] * 4
+    assert bare.status_code == 403 and stranger.status_code in (401, 403)
+    assert switched(ha) == []
+
+
+@pytest.mark.adversarial
+def test_a_scene_the_board_guards_with_a_pin_is_not_offered(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    guard = {"tap": {"action": "call-service", "service": "scene.turn_on",
+                     "entity_id": "scene.movie_night", "require_pin": True}}
+    token = scene_house(admin_client, ha, actions=guard)
+    with without_session(admin_client) as raw:
+        model = face(raw, token)
+        answer = run(raw, token, "scene:scene.movie_night")
+    assert model["scenes"] == []
+    assert answer.json()["code"] == "not_allowed"
+    assert switched(ha) == []
+
+
+# --- sensors (#264) ----------------------------------------------------------------
+
+
+def test_sensor_tiles_are_readings_and_never_buttons(admin_client: AdminClient, ha: MockHA) -> None:
+    admin_client.post("/api/setup/ha", json={"base_url": ha.http_url, "token": VALID_TOKEN})
+    tiles = [{"kind": "entity", "label": "Bedroom", "entity": "sensor.bedroom_temperature"},
+             {"kind": "entity", "label": "Motion", "entity": "binary_sensor.bedroom_motion"},
+             {"kind": "entity", "label": "Nothing", "entity": "sensor.not_in_the_house"}]
+    record = {"id": "kitchen", "name": "Kitchen", "profile_id": "pi-15in-1080p",
+              "pages": window_pages(tiles)}
+    assert admin_client.put("/api/dashboards/kitchen", json=record).status_code in (200, 201)
+    admin_client.post("/api/dashboards/kitchen/publish", params={"force": True})
+    token = admin_client.post(
+        "/api/panels", json={"id": "kitchen", "name": "Kitchen", "dashboard_id": "kitchen"}
+    ).json()["token"]
+    wait_for_registry(admin_client)
+    with without_session(admin_client) as raw:
+        model = face(raw, token)
+        answer = tap(raw, token, model["tiles"][0]["key"], True)
+    # A motion sensor and a sensor Home Assistant does not have are left out, and counted.
+    assert [(t["label"], t["state"], t["can"], t["on"]) for t in model["tiles"]] == [
+        ("Bedroom", "68.4°", False, None)]
+    assert answer.json()["code"] == "not_allowed"
+    assert switched(ha) == []
+    note = admin_client.get("/api/panels/kitchen").json()["basic_face"]
+    assert note["shown"] == 1 and note["skipped_kinds"] == {"entity": 2}
+
+
+# --- the PIN pad (#264) --------------------------------------------------------------
+
+HOUSE_PIN = "2468"
+GUARD_LIGHT = {"tap": {"action": "toggle", "entity_id": "light.kitchen_main",
+                       "require_pin": True}}
+GUARD_SCENE = {"tap": {"action": "call-service", "service": "scene.turn_on",
+                       "entity_id": "scene.movie_night", "require_pin": True}}
+
+
+def test_a_guarded_tile_is_switched_with_the_houses_pin(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    """The server checks the PIN against the stored hash (the funnel's check,
+    as the socket uses it); the page is only told to ask."""
+    token = make_house(admin_client, ha, actions=GUARD_LIGHT)
+    assert admin_client.put("/api/auth/pin", json={"pin": HOUSE_PIN}).status_code in (200, 204)
+    with without_session(admin_client) as raw:
+        model = face(raw, token)
+        lights = next(t for t in model["tiles"] if t["label"] == "Lights")
+        assert lights["can"] is True and lights["pin"] is True
+        assert "pin" not in next(t for t in model["tiles"] if t["label"] == "Garage")
+        assert model["words"]["pin_title"] == "Enter the PIN"
+        asked = tap(raw, token, lights["key"], False)
+        wrong = tap(raw, token, lights["key"], False, pin="1111")
+        assert switched(ha) == []
+        right = tap(raw, token, lights["key"], False, pin=HOUSE_PIN)
+        too_long = tap(raw, token, lights["key"], False, pin="1" * 13)
+    assert asked.json() == {"ok": False, "error": "Enter the PIN", "code": "pin_required"}
+    assert wrong.json() == {"ok": False, "error": "Wrong PIN. Try again.", "code": "pin_required"}
+    assert right.json() == {"ok": True}
+    assert too_long.status_code == 422
+    assert switched(ha) == [("light", "turn_off", {"entity_id": ["light.kitchen_main"]})]
+    for said in (model["tiles"], model["words"], asked.json(), wrong.json(), right.json()):
+        assert HOUSE_PIN not in json.dumps(said) and "1111" not in json.dumps(said)
+
+
+def test_a_guarded_scene_is_run_with_the_houses_pin(admin_client: AdminClient, ha: MockHA) -> None:
+    token = scene_house(admin_client, ha, actions=GUARD_SCENE)
+    admin_client.put("/api/auth/pin", json={"pin": HOUSE_PIN})
+    with without_session(admin_client) as raw:
+        model = face(raw, token)
+        assert model["scenes"] == [
+            {"key": "scene:scene.movie_night", "label": "Movie", "pin": True}]
+        asked = run(raw, token, "scene:scene.movie_night")
+        wrong = run(raw, token, "scene:scene.movie_night", pin="0000")
+        assert switched(ha) == []
+        right = run(raw, token, "scene:scene.movie_night", pin=HOUSE_PIN)
+        # The light on the same board is not guarded: no PIN is asked for it.
+        key = next(t["key"] for t in model["tiles"] if t["label"] == "Lights")
+        plain = tap(raw, token, key, False)
+    assert [r.json().get("code") for r in (asked, wrong)] == ["pin_required"] * 2
+    assert right.json() == {"ok": True} and plain.json() == {"ok": True}
+    assert [call[:2] for call in switched(ha)] == [("scene", "turn_on"), ("light", "turn_off")]
+
+
+@pytest.mark.adversarial
+def test_wrong_pins_lock_the_screens_pad_and_the_right_one_then_waits_too(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    from homeframe.panels.basic_face import PIN_TRIES, faces_of
+
+    token = make_house(admin_client, ha, actions=GUARD_LIGHT)
+    admin_client.put("/api/auth/pin", json={"pin": HOUSE_PIN})
+    admin_client.post("/api/panels", json={"id": "hall", "name": "Hall", "dashboard_id": "kitchen"})
+    allowed = PIN_TRIES[0][0]
+    with without_session(admin_client) as raw:
+        key = next(t["key"] for t in face(raw, token)["tiles"] if t["label"] == "Lights")
+        codes = [tap(raw, token, key, False, pin=f"{n:04d}").json()["code"]
+                 for n in range(allowed)]
+        locked = tap(raw, token, key, False, pin=HOUSE_PIN)
+        unasked = tap(raw, token, key, False)
+    assert codes == ["pin_required"] * (allowed - 1) + ["pin_locked"]
+    assert locked.json()["code"] == "pin_locked" and "Too many" in locked.json()["error"]
+    assert unasked.json()["code"] == "pin_locked", "the pad does not come up while locked"
+    assert switched(ha) == []
+    # Counted for that screen alone, and a right PIN clears the count.
+    faces = faces_of(admin_client.raw.app.state.ctx)
+    assert all(tries.allows("hall") for tries in faces._pin_tries)
+    for tries in faces._pin_tries:
+        tries.reset("kitchen")
+    with without_session(admin_client) as raw:
+        assert tap(raw, token, key, False, pin="9999").json()["code"] == "pin_required"
+        assert tap(raw, token, key, False, pin=HOUSE_PIN).json() == {"ok": True}
+    assert all(not tries._buckets.get("kitchen") for tries in faces._pin_tries)

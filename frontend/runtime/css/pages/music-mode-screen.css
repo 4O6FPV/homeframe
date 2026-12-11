@@ -316,6 +316,47 @@
   gap: calc(8px * var(--hd-scale));
 }
 
+/* "Follow me" (pages/music-mode/follow.js): who the music follows, the one
+   tap that stops it, and why it stayed where it is. Nothing while the
+   household has the feature off. */
+.hd-mm__follow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(6px * var(--hd-scale));
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+}
+.hd-mm__follow[hidden],
+.hd-mm__follow [hidden] { display: none; }
+.hd-mm__followrow,
+.hd-mm__followacts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8px * var(--hd-scale));
+  min-width: 0;
+  max-width: 100%;
+}
+.hd-mm__followstate { color: var(--hd-accent); font-weight: 650; }
+.hd-mm__follow[data-status='paused'] .hd-mm__followstate,
+.hd-mm__follow[data-status='waiting'] .hd-mm__followstate { color: var(--hd-text); }
+.hd-mm__follownote {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--hd-text-dim);
+}
+.hd-mm__followlog {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--hd-text-dim);
+  font-size: 0.9em;
+}
+
 /* --- the panel: up next, rooms, search, playlists, lyrics ---------------- */
 
 .hd-mm__tabs {

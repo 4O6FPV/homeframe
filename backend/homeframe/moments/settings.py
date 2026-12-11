@@ -43,6 +43,10 @@ class MomentSettings(BaseModel):
     #: `media_player` or an `assist_satellite` out there. None for a doorbell:
     #: no quick replies on its ring (as before #211).
     doorbell_speakers: dict[str, str] = Field(default_factory=dict, max_length=16)
+    #: Which of Home Assistant's text-to-speech entities speaks to a media
+    #: player at a doorbell's door, by the doorbell's entity id. None for a
+    #: doorbell: the first one, by id (a voice satellite speaks with its own).
+    doorbell_tts: dict[str, str] = Field(default_factory=dict, max_length=16)
     #: The quick replies on the ring's card, in order: one tap says one at the
     #: door's speaker. Shown only for a doorbell that has a speaker.
     doorbell_replies: list[str] = Field(default_factory=lambda: list(DOOR_REPLIES),
@@ -119,6 +123,21 @@ class MomentSettings(BaseModel):
             if speaker.split(".", 1)[0] not in SPEAKER_DOMAINS:
                 raise ValueError(f"{speaker!r} is not a media player or a voice satellite")
             out[entity_id] = speaker
+        return out
+
+    @field_validator("doorbell_tts")
+    @classmethod
+    def _tts(cls, values: dict[str, str]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for entity_id, tts in values.items():
+            validate_entity_ids([entity_id])
+            tts = str(tts).strip()
+            if not tts:
+                continue
+            validate_entity_ids([tts])
+            if tts.split(".", 1)[0] != "tts":
+                raise ValueError(f"{tts!r} is not a text-to-speech entity")
+            out[entity_id] = tts
         return out
 
     @field_validator("doorbell_replies")

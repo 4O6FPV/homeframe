@@ -19,6 +19,7 @@ import {
   api,
   ApiError,
   type MusicAudio,
+  type MusicFollowSettings,
   type MusicModeDiscovered,
   type MusicModeSettings,
   type MusicModeState,
@@ -26,6 +27,7 @@ import {
   type MusicRoomSetting,
 } from '../api';
 import { freeId } from '../lib/ids';
+import { FollowFields } from './music/FollowFields';
 import { Section } from './Shell';
 import { Button, Check, Chip, Empty, EmptyState, Field, FIELD_FLOW, FieldGroup, Input, Note, Segmented, Select, Status } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
@@ -66,6 +68,8 @@ export interface Form {
   tv_drift_seconds: string;
   default_cap: boolean;
   default_normal_volume: string;
+  /** "Follow me", as the server holds it; absent when the server sent none. */
+  follow?: MusicFollowSettings;
 }
 
 let keys = 0;
@@ -99,6 +103,7 @@ export function formFrom(settings: MusicModeSettings, rooms: MusicRoomSetting[])
     tv_drift_seconds: String(settings.tv_drift_seconds),
     default_cap: settings.default_normal_volume !== null,
     default_normal_volume: settings.default_normal_volume === null ? '' : String(settings.default_normal_volume),
+    ...(settings.follow ? { follow: { ...settings.follow, caps: { ...settings.follow.caps } } } : {}),
   };
 }
 
@@ -159,6 +164,7 @@ export function settingsFrom(form: Form, rooms: 'mine' | 'discovered' = 'mine'):
     pushes_per_second: Number(form.pushes_per_second),
     tv_drift_seconds: Number(form.tv_drift_seconds),
     default_normal_volume: form.default_cap ? Number(form.default_normal_volume) : null,
+    ...(form.follow ? { follow: form.follow } : {}),
   };
 }
 
@@ -634,6 +640,17 @@ export function MusicMode() {
           </Field>
         ) : null}
       </Section>
+
+      {form.follow ? (
+        <Section id="music-follow" title={t('admin.musicFollow.title')}>
+          <FollowFields
+            value={form.follow}
+            rooms={form.rooms.map((room) => ({ id: room.id, name: room.name, normal_volume: room.cap ? Number(room.normal_volume) : null }))}
+            errors={errors}
+            onChange={(follow) => update({ follow })}
+          />
+        </Section>
+      ) : null}
 
       <Section id="music-house" title="For the whole house">
         <div className={FIELD_FLOW}>

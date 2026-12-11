@@ -10,17 +10,21 @@ family arguing about points would expect.
 - `chores_days` — the last fortnight: what was done when and by whom, which
   routine steps are ticked, what was missed, what was unlocked, when each pet
   was fed, and the last day rolled over; beside the days, the chores a sensor
-  has open and whose turn each rotation is at.
+  has open, whose turn each rotation is at, each person's streak and the days
+  off a parent granted.
 - `chores_ledger` — every movement of points. Capped: past `LEDGER_KEEP`
   entries the oldest are folded into a carried balance per person, so the
   totals never change and the record never grows without bound.
+- `chores_wallets` — allowance wallets (#136): every movement of money owed,
+  capped and carried the same way, with what each wallet's next allowance has
+  counted so far (`tally`) and the last pay day each was settled for (`paid`).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from homeframe.chores.model import ChoreSetup, LedgerEntry
+from homeframe.chores.model import ChoreSetup, LedgerEntry, WalletEntry
 from homeframe.core.logging import get_logger
 from homeframe.storage.json_store import JsonCollection, RecordNotFound, StorageError
 
@@ -29,8 +33,10 @@ log = get_logger(__name__)
 SETUP_ID = "chores"
 DAYS_ID = "chores_days"
 LEDGER_ID = "chores_ledger"
+WALLETS_ID = "chores_wallets"
 
 LEDGER_KEEP = 3000
+WALLET_KEEP = 2000
 DAYS_KEEP = 14
 
 
@@ -54,11 +60,11 @@ class ChoreStore:
     def setup(self) -> ChoreSetup:
         record = self._read(SETUP_ID)
         try:
-            return ChoreSetup.model_validate({
-                **{key: record.get(key, [])
-                   for key in ("chores", "routines", "rewards", "unlocks", "pets")},
-                "offer_away": record.get("offer_away", True),
-            })
+            # Only what the record holds: a record written before a field
+            # existed reads with that field's default, so nothing migrates.
+            return ChoreSetup.model_validate(
+                {key: record[key] for key in ChoreSetup.model_fields if key in record}
+            )
         except ValueError as exc:
             log.error("chores_setup_invalid", error=str(exc))
             return ChoreSetup()
@@ -82,6 +88,15 @@ class ChoreStore:
             "open": dict(record.get("open") or {}),
             "turns": dict(record.get("turns") or {}),
             "armed": dict(record.get("armed") or {}),
+            # #136. `streaks`: per person, the days in a row so far (None in a
+            # record written before streaks: the service counts the stored
+            # days once). `skips`: the days off a parent granted, per person.
+            "streaks": (dict(record["streaks"])
+                        if isinstance(record.get("streaks"), dict) else None),
+            "skips": dict(record.get("skips") or {}),
+            # `swaps`: per chore, the turns a parent gave to somebody else,
+            # by the place in the rotation: {"0": "person_sam"}.
+            "swaps": dict(record.get("swaps") or {}),
         }
 
     def save_days(self, days: dict[str, Any]) -> None:
@@ -93,6 +108,9 @@ class ChoreStore:
             "open": days.get("open") or {},
             "turns": days.get("turns") or {},
             "armed": days.get("armed") or {},
+            **({"streaks": days["streaks"]} if days.get("streaks") is not None else {}),
+            "skips": days.get("skips") or {},
+            "swaps": days.get("swaps") or {},
         })
 
     # --- the ledger ------------------------------------------------------
@@ -117,4 +135,34 @@ class ChoreStore:
         self._col.put(LEDGER_ID, {
             "entries": [entry.model_dump(mode="json") for entry in entries],
             "carried": carried,
+        })
+
+    # --- the wallets (#136) ----------------------------------------------
+
+    def wallets(self) -> dict[str, Any]:
+        record = self._read(WALLETS_ID)
+        entries = []
+        for raw in record.get("entries") or []:
+            try:
+                entries.append(WalletEntry.model_validate(raw))
+            except ValueError:
+                log.warning("chores_wallet_entry_skipped", entry=str(raw)[:120])
+        return {
+            "entries": entries,
+            "carried": {str(k): int(v) for k, v in (record.get("carried") or {}).items()},
+            "tally": dict(record.get("tally") or {}),
+            "paid": dict(record.get("paid") or {}),
+        }
+
+    def save_wallets(self, book: dict[str, Any]) -> None:
+        entries, carried = book["entries"], dict(book["carried"])
+        if len(entries) > WALLET_KEEP:
+            folded, entries = entries[: len(entries) - WALLET_KEEP], entries[-WALLET_KEEP:]
+            for entry in folded:
+                carried[entry.person] = carried.get(entry.person, 0) + entry.amount
+        self._col.put(WALLETS_ID, {
+            "entries": [entry.model_dump(mode="json") for entry in entries],
+            "carried": carried,
+            "tally": book["tally"],
+            "paid": book["paid"],
         })

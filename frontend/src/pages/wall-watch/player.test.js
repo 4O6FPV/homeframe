@@ -1025,7 +1025,70 @@ describe('a YouTube video', () => {
     const second = open();
     second.hear({ event: 'onError', info: 150 });
     expect(second.player.node.dataset.state).toBe('failed');
-    expect(second.player.node.querySelector('.hd-watch__message').textContent).toMatch(/YouTube could not play/);
+    expect(second.player.node.querySelector('.hd-watch__message').textContent).toMatch(/does not allow it to play outside YouTube/);
+  });
+
+  it('says which kind of refusal it was, by YouTube’s own error number (#265)', () => {
+    const said = (code) => {
+      const { player, hear } = open();
+      hear({ event: 'onError', info: code });
+      return player.node.querySelector('.hd-watch__message').textContent;
+    };
+    expect(said(101)).toMatch(/does not allow/);
+    expect(said(100)).toMatch(/not available/);
+    expect(said(2)).toMatch(/not a YouTube video/);
+    expect(said(5)).toMatch(/cannot play this video in an embedded player/);
+    expect(said(153)).toMatch(/could not tell which page asked/);
+    // A number the reference does not list is still said plainly.
+    expect(said(999)).toMatch(/YouTube could not play this video here/);
+  });
+
+  it('says so when YouTube answered but never started the video (age-restricted, a sign-in)', () => {
+    const { player, hear } = open();
+    hear({ event: 'initialDelivery', info: { playerState: -1 } });
+    vi.advanceTimersByTime(START_TIMEOUT_MS);
+    expect(player.node.dataset.state).toBe('failed');
+    expect(player.node.querySelector('.hd-watch__message').textContent).toMatch(/age-restricted or need a sign-in/);
+  });
+
+  it('a live stream has a LIVE mark and nothing to seek in (#265)', () => {
+    const { player, posted, hear } = open();
+    const bar = (name) => player.node.querySelector(`.hd-watch__${name}`);
+    hear({ event: 'infoDelivery', info: { playerState: 1, currentTime: 40, duration: 3600, videoData: { title: 'A Set', isLive: true } } });
+    expect(bar('live').hidden).toBe(false);
+    expect(bar('seek').hidden).toBe(true);
+    expect(bar('time').hidden).toBe(true);
+    posted.length = 0;
+    player.command('seek', 90);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(posted.filter((p) => p.data.func === 'seekTo')).toEqual([]);
+    // The house is not told a length that is only "how long it has been on".
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'youtube', duration_s: 0 }));
+    // Pause and volume still work.
+    player.command('pause');
+    expect(posted.map((p) => p.data.func)).toContain('pauseVideo');
+  });
+
+  it('a video that is not live keeps its seek bar, and a search result’s words show at once', () => {
+    const player = openPlayer({ kind: 'youtube', video_id: VIDEO, start_s: 0, title: 'Found by search', live: true }, { api, volume: 40 });
+    expect(player.node.querySelector('.hd-watch__title').textContent).toBe('Found by search');
+    const frame = player.node.querySelector('iframe');
+    Object.defineProperty(frame, 'contentWindow', { configurable: true, value: { postMessage: () => {} } });
+    window.dispatchEvent(new MessageEvent('message', {
+      data: JSON.stringify({ event: 'infoDelivery', info: { playerState: 1, duration: 200, videoData: { isLive: false } } }),
+      origin: YOUTUBE_ORIGIN, source: frame.contentWindow,
+    }));
+    expect(player.node.querySelector('.hd-watch__live').hidden).toBe(true);
+    expect(player.node.querySelector('.hd-watch__seek').hidden).toBe(false);
+  });
+
+  it('asks YouTube for no suggestions from elsewhere, and closes at the end instead of following one', () => {
+    const { player, frame, hear } = open();
+    expect(new URL(frame.src).searchParams.get('rel')).toBe('0');
+    hear({ event: 'infoDelivery', info: { playerState: 1 } });
+    hear({ event: 'infoDelivery', info: { playerState: 0 } });
+    expect(player.node.isConnected).toBe(false);
+    expect(api.mediaHereState).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'idle', ended: true }));
   });
 
   it('gives up when YouTube never answers (no internet)', () => {

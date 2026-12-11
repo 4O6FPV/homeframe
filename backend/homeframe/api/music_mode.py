@@ -75,6 +75,23 @@ class QueueBody(BaseModel):
     to: int | None = Field(default=None, ge=0)
 
 
+class FollowBody(BaseModel):
+    on: bool
+    # Who the music follows; left out, the sender's own person, or the only
+    # person who can be followed.
+    person: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,128}$")
+
+
+def _own_person(principal: Any) -> str | None:
+    """The signed-in sender's own person, to follow when none is named."""
+    entity = getattr(principal, "person_entity_id", None)
+    if not entity or isinstance(principal, dict):
+        return None
+    from homeframe.models.person import person_id_for
+
+    return person_id_for(str(entity))
+
+
 async def _run(call) -> dict[str, Any]:
     try:
         return await call
@@ -255,6 +272,20 @@ def _session_routes(router: APIRouter, service: Callable[..., MusicMode],
                     by: Any = Depends(principal)) -> dict:
         return await checked(request, mode, by, "queue", body.model_dump(),
                              lambda: mode.queue(body.action, body.item_id, body.to))
+
+    @router.post("/follow")
+    async def follow(body: FollowBody, request: Request, mode: MusicMode = Depends(service),
+                     by: Any = Depends(principal)) -> dict:
+        """Follow <name>, on or off for this session (music/follow.py)."""
+        person = body.person or (_own_person(by) if body.on else None)
+        return await checked(request, mode, by, "follow", {"on": body.on, "person": person},
+                             lambda: mode.follow_set(body.on, person, who(by)["name"]))
+
+    @router.post("/follow/resume")
+    async def follow_resume(request: Request, mode: MusicMode = Depends(service),
+                            by: Any = Depends(principal)) -> dict:
+        return await checked(request, mode, by, "follow_resume", {},
+                             lambda: mode.follow_resume())
 
     @router.post("/end")
     async def end(request: Request, mode: MusicMode = Depends(service),

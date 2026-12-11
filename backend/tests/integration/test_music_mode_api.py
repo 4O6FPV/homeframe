@@ -182,3 +182,121 @@ def test_every_command_is_logged_with_who_sent_it(admin_client: AdminClient, con
     assert entries[1]["who"]["kind"] == "user"
     assert entries[2]["who"] == {"kind": "tv", "id": "tv-garage", "name": "Garage TV"}
     assert entries[2]["args"] == {"muted": True, "room": "kitchen"}
+
+
+# --- Follow me (music/follow.py) --------------------------------------------------
+
+
+class FollowHouse:
+    """A made-up presence feed: one person the house can place, one it cannot."""
+
+    def __init__(self) -> None:
+        from homeframe.music.follow import Sighting
+
+        self.where = Sighting("kitchen", confident=True)
+
+    def enabled(self):
+        return True
+
+    def people(self):
+        return [{"id": "person_ana", "name": "Ana", "signal": True},
+                {"id": "person_ben", "name": "Ben", "signal": False}]
+
+    def sighting(self, person_id):
+        return self.where
+
+    def room_name(self, room_id):
+        return room_id
+
+    def asleep(self, room_id):
+        return False
+
+    def bedroom(self, room_id):
+        return False
+
+    def may_play(self, person_id, room_id):
+        return True
+
+    def minute(self, now):
+        return 720
+
+
+def test_follow_is_off_for_a_house_that_never_turned_it_on(admin_client: AdminClient,
+                                                           configured) -> None:
+    state = admin_client.post("/api/music/mode/start", json={"rooms": ["kitchen"]}).json()
+    assert state["follow"] is None
+    response = admin_client.post("/api/music/mode/follow", json={"on": True})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "follow_off"
+    settings = admin_client.get("/api/music/mode/settings").json()["settings"]
+    assert settings["follow"]["excluded_rooms"] == []
+    assert settings["follow"]["dwell_seconds"] == 10
+
+
+def test_follow_on_off_and_who_may(admin_client: AdminClient, configured, app) -> None:
+    from homeframe.music.mode_link import music_mode_of
+
+    mode = music_mode_of(app.state.ctx)
+    mode.follow.house = FollowHouse()
+    mode.follow._run = lambda: None
+    # not without a session
+    response = admin_client.post("/api/music/mode/follow", json={"on": True})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "not_active"
+    admin_client.post("/api/music/mode/start", json={"rooms": ["kitchen"]})
+    # somebody the house cannot place: said plainly
+    response = admin_client.post("/api/music/mode/follow",
+                                 json={"on": True, "person": "person_ben"})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "no_signal"
+    assert "Ben" in response.json()["detail"]["error"]
+    assert admin_client.post("/api/music/mode/follow",
+                             json={"on": True, "person": "Not A Slug"}).status_code == 422
+    # nobody named: the only person who can be followed
+    state = admin_client.post("/api/music/mode/follow", json={"on": True}).json()
+    assert state["follow"]["on"] is True
+    assert state["follow"]["person"] == {"id": "person_ana", "name": "Ana"}
+    assert state["follow"]["status"] == "following"
+    assert admin_client.get("/api/music/mode").json()["follow"]["on"] is True
+    response = admin_client.post("/api/music/mode/follow/resume")
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "not_paused"
+    state = admin_client.post("/api/music/mode/follow", json={"on": False}).json()
+    assert state["follow"]["on"] is False
+    with without_session(admin_client) as anon:
+        assert anon.post("/api/music/mode/follow", json={"on": True}).status_code in (401, 403)
+    entries = admin_client.get("/api/music/mode/log").json()["entries"]
+    assert [e["action"] for e in entries[:3]] == ["follow", "follow_resume", "follow"]
+    assert entries[2]["args"] == {"on": True}
+    # it ends with the session
+    admin_client.post("/api/music/mode/follow", json={"on": True})
+    state = admin_client.post("/api/music/mode/end").json()
+    assert state["follow"]["on"] is False
+
+
+def test_follow_settings_are_saved_and_checked(admin_client: AdminClient, music) -> None:
+    follow = {"excluded_rooms": ["garage"], "night_rooms": ["kitchen"], "caps": {"kitchen": 18},
+              "dwell_seconds": 8, "grace_seconds": 300, "night_start": "22:00"}
+    body = admin_client.put("/api/music/mode/settings", json={**SETTINGS, "follow": follow}).json()
+    saved = body["settings"]["follow"]
+    assert saved["excluded_rooms"] == ["garage"] and saved["caps"] == {"kitchen": 18}
+    assert saved["night_start"] == "22:00" and saved["night_end"] == "07:00"
+    bad = {**SETTINGS, "follow": {"night_start": "9pm"}}
+    assert admin_client.put("/api/music/mode/settings", json=bad).status_code == 422
+
+
+def test_the_household_switch_offers_follow_and_says_when_nobody_can_be_followed(
+        admin_client: AdminClient, configured, app) -> None:
+    from homeframe.music.mode_link import music_mode_of
+
+    assert admin_client.put("/api/features/music_follow",
+                            json={"enabled": True}).status_code == 200
+    # the switch is read at most every few seconds: read it again now
+    music_mode_of(app.state.ctx).follow.house._switch = None
+    admin_client.post("/api/music/mode/start", json={"rooms": ["kitchen"]})
+    follow = admin_client.get("/api/music/mode").json()["follow"]
+    assert follow is not None and follow["on"] is False
+    assert follow["available"] is False and follow["people"] == []
+    response = admin_client.post("/api/music/mode/follow", json={"on": True})
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "no_signal"

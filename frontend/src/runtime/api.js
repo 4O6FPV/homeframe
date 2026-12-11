@@ -577,6 +577,9 @@ export function createApi() {
         ...(itemId === undefined ? {} : { item_id: itemId }),
         ...(to === undefined ? {} : { to }),
       }),
+    /** "Follow <name>" on or off for this session (no `person`: the sender's own, or the only one). */
+    musicModeFollow: (on, person) => postJson('/api/music/mode/follow', { on, ...(person ? { person } : {}) }),
+    musicModeFollowResume: () => postJson('/api/music/mode/follow/resume', {}),
     musicModeEnd: () => postJson('/api/music/mode/end', {}),
 
     /* Playlists, outside the session: browse, open, create, add and remove. */
@@ -666,6 +669,23 @@ export function createApi() {
     /** The viewer's audio track for a playback: one of the ticket's tracks. */
     mediaHereAudio: (ticket, id) =>
       postJson(`/api/media/here/${encodeURIComponent(ticket)}/audio`, { id }, 20_000),
+
+    /**
+     * YouTube on wall screens (#265, backend api/youtube.py). The status
+     * never fails: a house with it off, or a screen that may not watch,
+     * grows no YouTube part. Playing and searching say why they could not.
+     */
+    async youtubeStatus() {
+      try {
+        return await getJson('/api/media/youtube');
+      } catch {
+        return { on: false, search: false, screens: [], recent: [], here: false };
+      }
+    },
+    youtubePlay: ({ url, screen = null, title = '', channel = '', live = false }) =>
+      postJson('/api/media/youtube/play', { url, screen, title, channel, live }),
+    youtubeSearch: (q) => getJson('/api/media/youtube/search', { q }, 12_000),
+    youtubeClearRecent: () => sendJson('DELETE', '/api/media/youtube/recent'),
 
     async mediaHereState(state) {
       try {

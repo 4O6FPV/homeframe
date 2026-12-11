@@ -48,6 +48,13 @@ class KioskRemoteRequest(BaseModel):
     address: str | None = Field(default=None, max_length=256)
 
 
+class KioskRestRequest(BaseModel):
+    # Blank or absent: keep the address in use.
+    address: str | None = Field(default=None, max_length=256)
+    # Absent: keep the key. Empty: the tablet has no key now. Never echoed or logged.
+    api_key: str | None = Field(default=None, max_length=256)
+
+
 class AdoptKioskRequest(KioskTestRequest):
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=128)
@@ -178,5 +185,38 @@ async def kiosk_remote(
             "Kiosk Satellite has been sent this screen's page."
             if device_error is None
             else f"{device_error} Homeframe sends the page again when it answers."
+        ),
+    }
+
+
+@router.post("/panels/{panel_id}/kiosk/rest")
+async def kiosk_rest(
+    panel_id: str,
+    body: KioskRestRequest,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """Change an adopted FreeKiosk's REST address or API key (#263).
+
+    The tablet is asked with the new pair first; nothing is saved unless it
+    answers (422 with FreeKiosk's reason otherwise). The key is never returned.
+    """
+    from homeframe.panels import registry
+
+    panel = registry.get(ctx, panel_id)
+    panel, device_error = await adopt.set_rest(
+        ctx, panel, address=body.address, api_key=body.api_key,
+        actor=admin.id, request=request,
+    )
+    return {
+        "ok": True,
+        "panel": panel.public(),
+        "device_configured": device_error is None,
+        "device_error": device_error,
+        "note": (
+            "FreeKiosk answered and has been sent this screen's page."
+            if device_error is None
+            else f"Saved. {device_error} Homeframe sends the page again when it answers."
         ),
     }

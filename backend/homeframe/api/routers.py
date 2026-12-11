@@ -98,6 +98,7 @@ NAMES: tuple[str, ...] = (
     "wallwatch",
     "where",
     "window",
+    "youtube",
 )
 
 #: Imported with this module, as app.py's own imports were.

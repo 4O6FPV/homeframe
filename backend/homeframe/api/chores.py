@@ -20,6 +20,8 @@ pets have a "fed" button. `/suggestions` finds the likely appliances.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
@@ -33,7 +35,9 @@ from homeframe.chores.model import (
     Pet,
     Reward,
     Routine,
+    StreakBonus,
     Unlock,
+    Wallet,
     slug,
 )
 from homeframe.chores.publish import PersonChoreTopics
@@ -188,6 +192,59 @@ def redeem(
     return view
 
 
+def _only_for(ctx: AppContext, who) -> str | None:
+    """Whose data this screen is limited to: a child signed in on their own
+    phone or app speaks for themselves alone. None: a wall, which is the
+    family's, or a grown-up."""
+    from homeframe.models.person import person_id_for
+    from homeframe.panels.personal import owner
+
+    account = owner(ctx, who) or who
+    if (isinstance(account, User) and account.person_entity_id
+            and not is_adult(ctx, account)):
+        return person_id_for(account.person_entity_id)
+    return None
+
+
+@router.get("/wallets")
+def wallets(ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
+    """What each wallet holds (#136), for a screen that may see it: a
+    grown-up's phone sees every child's, a child's own phone their own, and a
+    wall (which cannot tell who is looking) none unless the parents allow it."""
+    from homeframe.panels.personal import owner
+
+    service = chores_of(ctx)
+    account = owner(ctx, who) or who
+    if isinstance(account, User) and is_adult(ctx, account):
+        return service.wallets()
+    mine = _only_for(ctx, who)
+    if mine is not None:
+        return service.wallets(only=mine)
+    if service.store.setup().wallets_on_walls:
+        return service.wallets()
+    return {"currency": service.currency(), "wallets": {}}
+
+
+class GoalBody(BaseModel):
+    # A reward's id, or null for no goal.
+    reward: str | None = Field(default=None, max_length=48)
+
+
+@router.put("/goals/{person_id}")
+def set_goal(person_id: str, body: GoalBody, ctx: AppContext = Depends(get_context),
+             who=Depends(require_viewer)) -> dict:
+    """What a person is saving for (#136). Picking spends nothing, so a child
+    may do it at a wall; on their own phone, only for themselves."""
+    mine = _only_for(ctx, who)
+    if mine is not None and mine != person_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "error": "You can pick your own goal", "code": "not_yours"})
+    try:
+        return chores_of(ctx).set_goal(person_id, body.reward)
+    except ChoreError as error:
+        raise _refuse(error) from error
+
+
 # --- the admin -------------------------------------------------------------------
 
 
@@ -197,13 +254,17 @@ def get_setup(
 ) -> dict:
     service = chores_of(ctx)
     balances = service.balances()
+    streaks = service.streaks()
     return {
         **service.store.setup().model_dump(mode="json"),
+        # Whose turn each chore that goes round is, and who is next (#136).
+        "turns": service.turns(),
         "people": [
             {
                 **m.public(),
                 "points": balances.get(m.id, 0),
                 "sensor": PersonChoreTopics(m.slug, "hadash").points_entity,
+                "streak": streaks.get(m.id) or {"days": 0, "best": 0},
             }
             for m in household(ctx)
         ],
@@ -284,17 +345,32 @@ def put_pet(item_id: str, body: Pet, ctx: AppContext = Depends(get_context),
 
 
 class OptionsBody(BaseModel):
-    offer_away: bool
+    # Each is changed only when sent.
+    offer_away: bool | None = None
+    pick_goals: bool | None = None
+    streaks: bool | None = None
+    streak_bonuses: list[StreakBonus] | None = Field(default=None, max_length=6)
+    wallets_on_walls: bool | None = None
+    # An ISO 4217 code; "" goes back to the house's language.
+    currency: str | None = Field(default=None, pattern=r"^([A-Z]{3})?$")
 
 
 @router.put("/setup/options")
 def put_options(body: OptionsBody, ctx: AppContext = Depends(get_context),
                 _admin: User = Depends(require_admin)) -> dict:
     service = chores_of(ctx)
-    setup = service.store.setup()
-    setup.offer_away = body.offer_away
+    sent = body.model_dump(mode="json", exclude_none=True)
+    if sent.get("currency") == "":
+        sent["currency"] = None
+    try:
+        # Read again as a whole, so what a list must be (one bonus per length
+        # of streak) is checked here as it is when the record is loaded.
+        setup = ChoreSetup.model_validate(
+            {**service.store.setup().model_dump(mode="json"), **sent})
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     service.save_setup(setup)
-    return {"offer_away": setup.offer_away}
+    return {name: value for name, value in setup.model_dump(mode="json").items() if name in sent}
 
 
 @router.get("/suggestions")
@@ -335,6 +411,98 @@ def put_reward(item_id: str, body: Reward, ctx: AppContext = Depends(get_context
     return _put(ctx, "rewards", body)
 
 
+@router.put("/setup/wallets/{person_id}")
+def put_wallet(person_id: str, body: Wallet, request: Request,
+               ctx: AppContext = Depends(get_context),
+               admin: User = Depends(require_admin)) -> dict:
+    """A person's allowance wallet (#136): what a point is worth, and the
+    allowance that lands by itself. Record keeping only."""
+    _same_id(person_id, body.person)
+    _check_people(ctx, [body.person])
+    chores_of(ctx).save_wallet(body, person_id)
+    ctx.audit.record(actor=admin.id, action="chores.wallet.set", target=person_id,
+                     detail=body.model_dump(mode="json", exclude={"person"}), request=request)
+    return body.model_dump(mode="json")
+
+
+@router.delete("/setup/wallets/{person_id}")
+def delete_wallet(person_id: str, request: Request, ctx: AppContext = Depends(get_context),
+                  admin: User = Depends(require_admin)) -> dict:
+    service = chores_of(ctx)
+    if not any(w.person == person_id for w in service.store.setup().wallets):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+    service.save_wallet(None, person_id)
+    ctx.audit.record(actor=admin.id, action="chores.wallet.remove", target=person_id,
+                     request=request)
+    return {"deleted": person_id}
+
+
+@router.get("/wallets/ledger")
+def wallet_ledger(person: str | None = None, limit: int = 200,
+                  ctx: AppContext = Depends(get_context),
+                  _admin: User = Depends(require_admin)) -> dict:
+    return chores_of(ctx).wallet_ledger(person, min(max(limit, 1), 1000))
+
+
+class PayoutBody(BaseModel):
+    note: str = Field(default="", max_length=80)
+
+
+@router.post("/wallets/{person_id}/payout")
+def wallet_payout(person_id: str, body: PayoutBody, request: Request,
+                  ctx: AppContext = Depends(get_context),
+                  admin: User = Depends(require_admin)) -> dict:
+    """The parent handed over what was owed: the balance goes to nothing, with a record."""
+    try:
+        entry = chores_of(ctx).wallet_payout(person_id, body.note.strip(), admin.id)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.wallet.payout", target=person_id,
+                     detail={"amount": -entry.amount}, request=request)
+    return entry.model_dump(mode="json")
+
+
+class WalletAdjustBody(BaseModel):
+    amount: int = Field(ge=-100_000_000, le=100_000_000)
+    # An adjustment always says why.
+    note: str = Field(min_length=1, max_length=80)
+
+
+@router.post("/wallets/{person_id}/adjust")
+def wallet_adjust(person_id: str, body: WalletAdjustBody, request: Request,
+                  ctx: AppContext = Depends(get_context),
+                  admin: User = Depends(require_admin)) -> dict:
+    note = body.note.strip()
+    if body.amount == 0 or not note:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "An adjustment needs an amount and a note")
+    try:
+        entry = chores_of(ctx).wallet_adjust(person_id, body.amount, note, admin.id)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.wallet.adjust", target=person_id,
+                     detail={"amount": body.amount, "note": note}, request=request)
+    return entry.model_dump(mode="json")
+
+
+class ConvertBody(BaseModel):
+    points: int = Field(ge=1, le=100_000)
+
+
+@router.post("/wallets/{person_id}/convert")
+def wallet_convert(person_id: str, body: ConvertBody, request: Request,
+                   ctx: AppContext = Depends(get_context),
+                   admin: User = Depends(require_admin)) -> dict:
+    """Trade a person's points for money at their wallet's rate."""
+    try:
+        entry = chores_of(ctx).wallet_convert(person_id, body.points, admin.id)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.wallet.convert", target=person_id,
+                     detail={"points": body.points, "amount": entry.amount}, request=request)
+    return entry.model_dump(mode="json")
+
+
 @router.delete("/setup/{kind}/{item_id}")
 def delete_item(kind: str, item_id: str, ctx: AppContext = Depends(get_context),
                 _admin: User = Depends(require_admin)) -> dict:
@@ -349,6 +517,65 @@ def delete_item(kind: str, item_id: str, ctx: AppContext = Depends(get_context),
                 chore.pet, chore.feeds = None, False
         service.store.save_setup(setup)
     return _delete(ctx, kind, item_id)
+
+
+class TurnBody(BaseModel):
+    # Who takes this turn; null puts the usual order back.
+    person: str | None = Field(default=None, max_length=100)
+    # They swap: the person relieved takes the other's next turn, once.
+    trade: bool = True
+
+
+@router.put("/{chore_id}/turn")
+def set_turn(chore_id: str, body: TurnBody, request: Request,
+             ctx: AppContext = Depends(get_context),
+             admin: User = Depends(require_admin)) -> dict:
+    """A parent gives one turn of a chore that goes round to somebody else (#136)."""
+    try:
+        turn = chores_of(ctx).set_turn(chore_id, body.person, trade=body.trade)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.turn.set", target=chore_id,
+                     detail={"person": body.person, "trade": body.trade}, request=request)
+    return turn
+
+
+class SkipBody(BaseModel):
+    when: Literal["yesterday", "today", "tomorrow"] = "today"
+    # False takes a day off back (today's or tomorrow's).
+    on: bool = True
+
+
+@router.post("/streaks/{person_id}/skip")
+def streak_skip(person_id: str, body: SkipBody, request: Request,
+                ctx: AppContext = Depends(get_context),
+                admin: User = Depends(require_admin)) -> dict:
+    """A parent gives a day off, so illness or travel does not break a streak (#136)."""
+    try:
+        streak = chores_of(ctx).grant_skip(person_id, body.when, body.on)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.streak.skip", target=person_id,
+                     detail={"when": body.when, "on": body.on}, request=request)
+    return streak
+
+
+class StreakBody(BaseModel):
+    days: int = Field(ge=0, le=3650)
+
+
+@router.put("/streaks/{person_id}")
+def set_streak(person_id: str, body: StreakBody, request: Request,
+               ctx: AppContext = Depends(get_context),
+               admin: User = Depends(require_admin)) -> dict:
+    """Set a streak by hand: a family moving over from a paper chart."""
+    try:
+        streak = chores_of(ctx).set_streak(person_id, body.days)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.streak.set", target=person_id,
+                     detail={"days": body.days}, request=request)
+    return streak
 
 
 @router.get("/ledger")

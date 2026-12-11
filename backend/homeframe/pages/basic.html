@@ -30,9 +30,33 @@
   </div>
   <div class="side" id="side">
     <div class="tiles" id="tiles"></div>
+    <div class="scenes" id="scenes" hidden></div>
   </div>
   <p class="note" id="note" role="status" hidden></p>
 </main>
+<!-- The PIN pad, for a tile or a scene the board guards. Outside the face, so
+     the burn-in drift does not move it. No input element: the digits are held
+     by the script only while the pad is up, and are never written to the page. -->
+<div class="pin" id="pin" hidden>
+  <div class="pin-box" id="pin-keys" role="dialog" aria-labelledby="pin-title">
+    <p class="pin-title" id="pin-title"></p>
+    <p class="pin-dots" id="pin-dots">&nbsp;</p>
+    <p class="pin-error" id="pin-error" role="alert"></p>
+    <button type="button" class="pin-key" data-pin="1">1</button>
+    <button type="button" class="pin-key" data-pin="2">2</button>
+    <button type="button" class="pin-key" data-pin="3">3</button>
+    <button type="button" class="pin-key" data-pin="4">4</button>
+    <button type="button" class="pin-key" data-pin="5">5</button>
+    <button type="button" class="pin-key" data-pin="6">6</button>
+    <button type="button" class="pin-key" data-pin="7">7</button>
+    <button type="button" class="pin-key" data-pin="8">8</button>
+    <button type="button" class="pin-key" data-pin="9">9</button>
+    <button type="button" class="pin-key pin-word" data-pin="cancel" id="pin-cancel">Cancel</button>
+    <button type="button" class="pin-key" data-pin="0">0</button>
+    <button type="button" class="pin-key pin-word" data-pin="back" id="pin-back">Delete</button>
+    <button type="button" class="pin-key pin-word pin-go" data-pin="ok" id="pin-ok" disabled>OK</button>
+  </div>
+</div>
 <script type="application/json" id="basic-model">__MODEL__</script>
 <script src="__PREFIX__/pages/basic.js?v=__BUILD__"></script>
 </body>

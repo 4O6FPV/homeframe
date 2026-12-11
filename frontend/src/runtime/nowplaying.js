@@ -27,7 +27,7 @@ import { ICONS } from '../core/icons.js';
 import { loadIgnored, withoutIgnored } from '../core/ignored.js';
 import { groupAverage, relativeTargets } from '../core/levels.js';
 import { motionProfile } from '../core/motion.js';
-import { getMusicMode, musicModeLabel, onMusicMode, sessionTimeline } from '../core/music-mode.js';
+import { followedName, getMusicMode, musicModeLabel, onMusicMode, sessionTimeline } from '../core/music-mode.js';
 import { isMusic, playerPhase } from '../core/playing.js';
 import { createProgressDriver } from '../core/progress.js';
 import { isResting, onWake } from '../core/rest.js';
@@ -341,7 +341,9 @@ export function createNowPlaying({
     const on = Boolean(onOpenMusicMode) && session.active;
     modeChip.hidden = !on;
     if (!on) return;
-    const text = musicModeLabel(session);
+    // Following somebody says so wherever the session is named.
+    const followed = followedName(session);
+    const text = followed ? t('music.follow.chip', { name: followed }) : musicModeLabel(session);
     if (modeChip.textContent !== text) modeChip.textContent = text;
     modeChip.setAttribute('aria-label', `${text}, open music mode`);
   };

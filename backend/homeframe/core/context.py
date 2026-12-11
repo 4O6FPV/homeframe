@@ -54,6 +54,7 @@ from homeframe.mealie.client import Mealie
 from homeframe.mealie.config import MealieConfigStore
 from homeframe.media.wallwatch import WallWatchService
 from homeframe.media.watch import WatchOrchestrator, WatchTargetStore
+from homeframe.media.youtube import YouTubeService
 from homeframe.models.dashboard import is_window_board
 from homeframe.mqtt.bridge import MqttBridge
 from homeframe.mqtt.config import MqttConfigStore
@@ -238,6 +239,9 @@ class AppContext:
     plex_rows: PlexRowsSource = None  # type: ignore[assignment]
     # Video on a capable wall screen itself (#234, media/wallwatch.py).
     wall_watch: WallWatchService = None  # type: ignore[assignment]
+    # YouTube on wall screens (#265, media/youtube.py): the switch, the
+    # household's own search key, the recent row.
+    youtube: YouTubeService = None  # type: ignore[assignment]
     where: WhereIsEveryone = None  # type: ignore[assignment]
     # Screens waiting to be paired by code (panels/pairing.py). In memory: a
     # restart costs a waiting screen one new code, which it asks for itself.
@@ -571,6 +575,25 @@ class AppContext:
             plex=lambda: seasons.library,
             tier_of=_screen_tier,
         )
+
+        def _youtube_on() -> bool:
+            from homeframe.features import registry
+            from homeframe.features.gates import FeatureGates
+            from homeframe.media.youtube import FEATURE_ID
+
+            gates = FeatureGates(
+                store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
+            )
+            return gates.enabled(registry.load().features[FEATURE_ID])
+
+        context.youtube = YouTubeService(
+            collection=store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION),
+            secrets=secret_store,
+            wall_watch=context.wall_watch,
+            panels=context.panels,
+            enabled=_youtube_on,
+        )
+        context.wall_watch.youtube = context.youtube
 
         # The same rows built here from that Plex (seasons/rows_source.py): a
         # publisher is optional. What is downloading comes from Overseerr.

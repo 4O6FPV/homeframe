@@ -9,7 +9,7 @@ vi.mock('../api', () => {
   }
   return {
     ApiError: MockApiError,
-    api: { moments: vi.fn(), saveMoments: vi.fn(), takeDoorbellBack: vi.fn(), takeLightsBack: vi.fn(), saveWifi: vi.fn(), testDoorbell: vi.fn() },
+    api: { moments: vi.fn(), saveMoments: vi.fn(), takeDoorbellBack: vi.fn(), takeLightsBack: vi.fn(), saveWifi: vi.fn(), testDoorbell: vi.fn(), testDoorbellSpeaker: vi.fn() },
   };
 });
 
@@ -136,6 +136,58 @@ describe('What Homeframe does on its own', () => {
     // Back to none: the setting goes, the feature is off.
     fireEvent.change(screen.getByLabelText(/^Speaker at the door/), { target: { value: '' } });
     expect(screen.queryByLabelText('Reply 1')).toBeNull();
+  });
+
+  it('chooses the voice for a media player at the door, the first one unless chosen', async () => {
+    const voices = [{ entity_id: 'tts.cloud', name: 'Cloud' }, { entity_id: 'tts.piper', name: 'Piper' }];
+    mocked.moments!.mockResolvedValue(overview({ tts: true, tts_entities: voices }));
+    mocked.saveMoments!.mockImplementation(async (settings) => overview({ settings, tts: true, tts_entities: voices }));
+    render(<Moments />);
+    const speaker = await screen.findByLabelText(/^Speaker at the door/) as HTMLSelectElement;
+    // No speaker, or a voice satellite (it speaks with its own): no voice to choose.
+    expect(screen.queryByLabelText(/^Voice/)).toBeNull();
+    fireEvent.change(speaker, { target: { value: 'assist_satellite.porch' } });
+    expect(screen.queryByLabelText(/^Voice/)).toBeNull();
+    fireEvent.change(speaker, { target: { value: 'media_player.porch' } });
+    const voice = screen.getByLabelText(/^Voice/) as HTMLSelectElement;
+    expect(voice.value).toBe('');
+    expect(voice.options[0]!.textContent).toBe('Default: Cloud');
+    fireEvent.change(voice, { target: { value: 'tts.piper' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.saveMoments).toHaveBeenCalled());
+    expect(mocked.saveMoments!.mock.calls[0]![0].doorbell_tts).toEqual({ 'event.front_door_doorbell': 'tts.piper' });
+    // Back to the default: the choice goes.
+    fireEvent.change(screen.getByLabelText(/^Voice/), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.saveMoments).toHaveBeenCalledTimes(2));
+    expect(mocked.saveMoments!.mock.calls[1]![0].doorbell_tts).toEqual({});
+  });
+
+  it('tries the speaker chosen in the form, saved or not, and says what happened', async () => {
+    const voices = [{ entity_id: 'tts.cloud', name: 'Cloud' }, { entity_id: 'tts.piper', name: 'Piper' }];
+    mocked.moments!.mockResolvedValue(overview({ tts: true, tts_entities: voices }));
+    mocked.testDoorbellSpeaker!.mockResolvedValue({ ok: true, code: null, said: 'This is a test from Homeframe.' });
+    render(<Moments />);
+    const speaker = await screen.findByLabelText(/^Speaker at the door/) as HTMLSelectElement;
+    // No speaker: nothing to try.
+    expect(screen.queryByRole('button', { name: /^Try the speaker/ })).toBeNull();
+    fireEvent.change(speaker, { target: { value: 'assist_satellite.porch' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Try the speaker for Front Door Doorbell' }));
+    await waitFor(() => expect(mocked.testDoorbellSpeaker).toHaveBeenCalledWith(
+      { speaker: 'assist_satellite.porch', words: 'This is a test from Homeframe.' }));
+    expect(await screen.findByText(/should say “This is a test from Homeframe.” now/)).toBeTruthy();
+    expect(mocked.saveMoments).not.toHaveBeenCalled();
+    // A media player, with the voice chosen for it; then why it was not said.
+    fireEvent.change(speaker, { target: { value: 'media_player.porch' } });
+    fireEvent.change(screen.getByLabelText(/^Voice/), { target: { value: 'tts.piper' } });
+    mocked.testDoorbellSpeaker!.mockResolvedValue({ ok: false, code: 'failed', said: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try the speaker for Front Door Doorbell' }));
+    await waitFor(() => expect(mocked.testDoorbellSpeaker).toHaveBeenLastCalledWith(
+      { speaker: 'media_player.porch', tts: 'tts.piper', words: 'This is a test from Homeframe.' }));
+    expect(await screen.findByText(/The speaker did not take it/)).toBeTruthy();
+    mocked.testDoorbellSpeaker!.mockResolvedValue({ ok: false, code: 'no_tts', said: '' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try the speaker for Front Door Doorbell' }));
+    expect(await screen.findAllByText(/Home Assistant has none yet/)).not.toHaveLength(0);
   });
 
   it('says which rooms the morning lit and what each waits for', async () => {

@@ -40,6 +40,7 @@ import { Messages, TvApp } from './Screens';
 import { MessageHistory, SendMessage } from './PersonMessages';
 import { ScreenSoftware } from './ScreenSoftware';
 import { HouseholdReport } from './system/HouseholdReport';
+import { YouTubeSearch } from './media/YouTubeSearch';
 import { ReportProblem } from './system/ReportProblem';
 import { UpdateCentre } from './system/UpdateCentre';
 import { Rooms } from './Rooms';
@@ -144,7 +145,7 @@ export function SettingsSection({
       // a screen do on its own".
       return tab === 'rules' ? <><DependencyBadge feature="rules" /><Rules dashboards={dashboards} /></> : <Alerts />;
     case 'settings':
-      if (tab === 'services') return <Integrations />;
+      if (tab === 'services') return <><Integrations /><YouTubeSearch /></>;
       if (tab === 'sources') return <><StandaloneSources /><FocusSection id={route[1]} /></>;
       if (tab === 'network') return <><NetworkAndSignIn /><OidcSignInSection /><ProxySignInSection /><TvLink /></>;
       if (tab === 'backup') {

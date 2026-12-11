@@ -113,6 +113,24 @@ describe('the living house (events.js)', () => {
     expect(live.body.alerts.map((a) => a.key)).toEqual(['weather-alert-demo']);
   });
 
+  it('music mode offers Follow, and the followed person walks on by a script', async () => {
+    const capture = { captured_at: new Date().toISOString(), http: {}, sockets: {} };
+    const server = createServer({ capture });
+    const url = (path) => new URL(`http://demo${path}`);
+    await server.fire('music');
+    const mode = async () => (await server.request('GET', url('/api/music/mode'), '')).body;
+    const before = await mode();
+    expect(before.active).toBe(true);
+    expect(before.follow).toMatchObject({ on: false, available: true, people: [{ id: 'person_alex', name: 'Alex', signal: true }] });
+    expect((await server.request('POST', url('/api/music/mode/follow'), '{"on":true,"person":"person_alex"}')).status).toBe(200);
+    const on = await mode();
+    expect(on.follow).toMatchObject({ on: true, status: 'following', person: { name: 'Alex' } });
+    expect((await server.request('POST', url('/api/music/mode/follow/resume'), '{}')).status).toBe(200);
+    expect((await server.request('POST', url('/api/music/mode/follow'), '{"on":false}')).status).toBe(200);
+    expect((await mode()).follow.on).toBe(false);
+    await server.request('POST', url('/api/music/mode/end'), '{}');
+  });
+
   it('the screen takes the ring or dismisses it, and each press rings anew', async () => {
     const capture = { captured_at: new Date().toISOString(), http: {}, sockets: {} };
     const server = createServer({ capture });
@@ -208,5 +226,20 @@ describe('the demo pages', () => {
   it('writes US English', () => {
     const all = Object.values(words).join(' ');
     expect(all).not.toMatch(/\b(colour|centre|favourite|grey|behaviour|organis|cancelled|licence|film|tick)/i);
+  });
+});
+
+describe('YouTube on wall screens in the demo (#265)', () => {
+  it('shows the Watch page its YouTube part, and never plays or loads anything from YouTube', async () => {
+    const capture = { captured_at: new Date().toISOString(), http: {}, sockets: {} };
+    const server = createServer({ capture });
+    const url = (path) => new URL(`http://demo${path}`);
+    const status = (await server.request('GET', url('/api/media/youtube'), '')).body;
+    expect(status).toMatchObject({ on: true, search: false, screens: [{ name: 'Living Room' }] });
+    expect(status.recent.every((video) => /made up/.test(video.title))).toBe(true);
+    const played = await server.request('POST', url('/api/media/youtube/play'), '{"url":"demo0000001","screen":"demo-wall"}');
+    expect(played.status).toBe(409);
+    expect(played.body.detail.error).toMatch(/demo does not load YouTube/);
+    expect(read('./server.js')).not.toMatch(/youtube(-nocookie)?\.com|ytimg|googleapis/);
   });
 });

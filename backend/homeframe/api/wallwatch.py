@@ -53,6 +53,7 @@ _REFUSED = {
     "not_capable": status.HTTP_409_CONFLICT,
     "off": status.HTTP_409_CONFLICT,
     "youtube_off": status.HTTP_409_CONFLICT,
+    "youtube_feature_off": status.HTTP_409_CONFLICT,
     "offline": status.HTTP_409_CONFLICT,
     "plex_not_configured": status.HTTP_503_SERVICE_UNAVAILABLE,
     "not_youtube": status.HTTP_422_UNPROCESSABLE_CONTENT,

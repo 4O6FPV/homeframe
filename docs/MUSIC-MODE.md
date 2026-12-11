@@ -179,6 +179,8 @@ both listeners too.
 | POST | `/mute` | `{muted: bool, room?: id}` | that room; no `room` = every room ("Mute all", only from a control that says so) |
 | POST | `/play` | `{uri, enqueue: play\|next\|add\|replace}` | into the session queue |
 | POST | `/queue` | `{action: play_index\|move\|remove\|clear, item_id?, to?}` | |
+| POST | `/follow` | `{on: bool, person?: id}` | "Follow me" on or off for this session (below) |
+| POST | `/follow/resume` | – | play again after following paused for someone who left |
 | POST | `/end` | – | stop, ungroup, restore volumes and TVs, clear |
 
 **Command log.** Every session command (start, rooms, transport, mode,
@@ -196,6 +198,36 @@ Notes: `/start` while a session is on adds the rooms (and plays `uri` if
 given) instead of failing. `enqueue` also accepts `replace_next`. `/start`
 with no `uri` resumes the leader's queue. Removing the last room ends the
 session. Every session route answers with the session state.
+
+### Follow me
+
+Off until the household turns on the `music_follow` feature, and then per
+session (music/follow.py; for the household: docs/help/music-follow.md). The
+session state carries `follow`: `null` while the feature is off, else
+
+```json
+{"available": true, "people": [{"id": "person_alex", "name": "Alex", "signal": true}],
+ "on": true, "person": {"id": "person_alex", "name": "Alex"}, "by": "Kitchen screen",
+ "status": "following", "room": "kitchen", "note": null, "paused": false, "back": false,
+ "pinned": ["office"], "moves": [{"at": 1795715990, "who": "Alex", "from": "Kitchen", "to": "Office"}]}
+```
+
+`people` is who "Where is everyone" places; `signal` is whether a watch or
+phone says which room (only they can be followed). `status` is `off`,
+`following`, `waiting` (away or no reading, inside the grace) or `paused`.
+`note.code` says why the music stayed (`no_speaker`, `excluded`, `asleep`,
+`busy`, `not_allowed`, `night`, with `room` and `kept`), that the person is
+`away` or `lost`, that it paused (`paused_away`, `paused_lost`) or that the
+followed room was let go while others play on (`left`). `moves` is the
+session's, newest last, and is gone when it ends.
+
+`POST /follow {on: true}` with no `person` follows the sender's own person, or
+the only person who can be followed. Codes: `follow_off` (409, the feature is
+off), `no_signal` (409), `person_needed`, `unknown_person`, `not_paused`
+(409). A room added through `/rooms` or `/start` while following is pinned
+(never dropped by following); following's own changes never wake a TV.
+Settings: `follow` in the settings below (`FollowSettings`,
+music/mode_settings.py).
 
 Playlists (outside the session): `GET /api/music/playlists`,
 `GET /api/music/playlists/{id}/tracks`, `POST /api/music/playlists {name}`,

@@ -30,6 +30,25 @@ export interface MusicRoomSetting {
   everywhere: boolean;
 }
 
+/** "Follow me" (docs/help/music-follow.md): where the music may follow a person, and how. */
+export interface MusicFollowSettings {
+  dwell_seconds: number;
+  flap_seconds: number;
+  overlap_seconds: number;
+  grace_seconds: number;
+  fade_seconds: number;
+  /** Room id -> the loudest it plays while followed. */
+  caps: Record<string, number>;
+  default_cap: number;
+  excluded_rooms: string[];
+  /** HH:MM, local. */
+  night_start: string;
+  night_end: string;
+  /** Bedrooms the music may follow into at night. */
+  night_rooms: string[];
+  tv_rooms: boolean;
+}
+
 export interface MusicModeSettings {
   /** null: the discovered rooms. */
   rooms: MusicRoomSetting[] | null;
@@ -44,6 +63,8 @@ export interface MusicModeSettings {
   tv_drift_seconds: number;
   /** 0-100 or null: what discovered rooms get. */
   default_normal_volume: number | null;
+  /** Absent from a server older than the feature: then it is not sent back either. */
+  follow?: MusicFollowSettings;
 }
 
 export interface MusicModeSettingsBody {

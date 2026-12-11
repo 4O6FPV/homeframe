@@ -18,7 +18,7 @@
 import { useState } from 'react';
 
 import type {
-  Chore, ChoreMember, ChoreSuggestions, Pet, PetSpecies, Trigger, TriggerSuggestion, Unlock,
+  Chore, ChoreMember, ChoreSuggestions, Pet, PetSpecies, RotateKind, Trigger, TriggerSuggestion, Unlock,
 } from '../../api/chores';
 import { EntityPicker } from '../EntityPicker';
 import { Button, Check, ChipButton, Field, FIELD_FLOW, Input, RowForm, Select } from '../ui/ad';
@@ -101,6 +101,7 @@ export function HouseFields({ value, people, pets, onChange }: {
     const next = rotation.includes(id) ? rotation.filter((p) => p !== id) : [...rotation, id];
     onChange({ ...value, rotation: next, assignee: next[0] ?? value.assignee });
   };
+  const ROTATE: RotateKind[] = ['done', 'daily', 'weekly'];
   return (
     <>
       <Field label={t('admin.chores.house.rotation.label')} as="div" hint={t('admin.chores.house.rotation.hint')}>
@@ -111,6 +112,19 @@ export function HouseFields({ value, people, pets, onChange }: {
           ))}
         </div>
       </Field>
+      {rotation.length > 1 && (
+        <Field label={t('admin.chores.house.rotate.label')} hint={t('admin.chores.house.rotate.hint')}>
+          <Select value={value.rotate ?? 'done'} onChange={(event) => onChange({ ...value, rotate: event.target.value as RotateKind })}>
+            {ROTATE.map((kind) => <option key={kind} value={kind}>{t('admin.chores.house.rotate.option', { kind })}</option>)}
+          </Select>
+        </Field>
+      )}
+      {rotation.length > 1 && (
+        <Field label={t('admin.chores.house.skipAway.title')} as="div" hint={t('admin.chores.house.skipAway.hint')}>
+          <Check label={t('admin.chores.house.skipAway.label')} checked={Boolean(value.skip_away)}
+            onChange={(event) => onChange({ ...value, skip_away: event.target.checked })} />
+        </Field>
+      )}
       {pets.length > 0 && (
         <Field label={t('admin.chores.house.pet.label')}>
           <Select value={value.pet ?? ''} onChange={(event) => {

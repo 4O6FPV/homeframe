@@ -48,6 +48,11 @@ export function createMockMusicServer({
   images = true,
   // The house's rooms, as mockRooms() shapes them (the in-browser demo's own).
   rooms: roomsOf = mockRooms,
+  // "Follow me": off (no `follow` in the state, as in a house that never
+  // turned it on), or the made-up person who can be followed and how often
+  // (seconds) the script walks them to the next room.
+  follow: followWho = null,
+  followEvery = 8,
 } = {}) {
   let failing = null;
   const subscribers = new Set();
@@ -82,6 +87,36 @@ export function createMockMusicServer({
     repeat: 'off',
     started_at: 0,
     updated_at: now(),
+  };
+
+  /* Follow me, scripted: the person walks to the next room with a speaker
+   * every `followEvery` seconds. Its room joins, the one following brought
+   * leaves, and the move is logged, as the server does it. */
+  let followTimer = 0;
+  const followOff = () => (followWho ? {
+    available: true, people: [{ ...followWho, signal: true }], on: false, person: null, by: null,
+    status: 'off', room: null, note: null, paused: false, back: false, pinned: [], moves: [],
+  } : null);
+  session.follow = followOff();
+  const stopFollow = () => {
+    clearTimeout(followTimer);
+    followTimer = 0;
+    session.follow = followOff();
+  };
+  const stepFollow = () => {
+    const f = session.follow;
+    if (!f?.on || !session.active) return;
+    const able = session.rooms.filter((r) => r.available && r.audio === 'speaker');
+    const next = able[(able.findIndex((r) => r.id === f.room) + 1) % able.length];
+    if (next && next.id !== f.room) {
+      const from = session.rooms.find((r) => r.id === f.room);
+      next.in = true;
+      if (from && !f.pinned.includes(from.id)) from.in = false;
+      f.moves = [...f.moves, { at: Math.round(now()), who: f.person.name, from: from?.name ?? null, to: next.name }].slice(-20);
+      f.room = next.id;
+      commit();
+    }
+    followTimer = setTimeout(stepFollow, followEvery * 1000);
   };
 
   const position = () => {
@@ -230,7 +265,29 @@ export function createMockMusicServer({
       commit();
       return ok();
     }),
+    musicModeFollow: (on, person) => answer(() => {
+      if (!session.follow) throw Object.assign(new Error('Follow me is turned off for this home'), { status: 409 });
+      if (!session.active) throw Object.assign(new Error('Music mode is not on'), { status: 409 });
+      stopFollow();
+      if (on) {
+        const who = session.follow.people.find((p) => p.id === person) ?? session.follow.people[0];
+        const inside = session.rooms.filter((r) => r.in);
+        Object.assign(session.follow, {
+          on: true, person: { id: who.id, name: who.name }, by: '', status: 'following',
+          room: inside[0]?.id ?? null, pinned: inside.slice(1).map((r) => r.id),
+        });
+        followTimer = setTimeout(stepFollow, followEvery * 1000);
+      }
+      commit();
+      return ok();
+    }),
+    musicModeFollowResume: () => answer(() => {
+      if (session.follow?.on) Object.assign(session.follow, { paused: false, back: false, status: 'following', note: null });
+      commit();
+      return ok();
+    }),
     musicModeEnd: () => answer(() => {
+      stopFollow();
       session = { ...session, active: false, now_playing: null, queue: { index: -1, items: [] }, rooms: roomsOf() };
       commit();
       return ok();

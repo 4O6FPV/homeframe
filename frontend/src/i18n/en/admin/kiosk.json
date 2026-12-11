@@ -87,7 +87,14 @@
   "admin.kiosk.via.mqtt": "MQTT broker",
   "admin.kiosk.via.rest": "REST API (address + API key)",
   "admin.kiosk.rest.address.label": "Tablet address",
-  "admin.kiosk.rest.address.hint": "Its address on your network, like 192.168.0.40. The port is 8080 unless you changed it in FreeKiosk.",
+  "admin.kiosk.rest.address.hint": "Its address on your network, like 192.168.0.40. A name like tablet.local or an IPv6 address works too. The port is 8080 unless you changed it in FreeKiosk.",
   "admin.kiosk.rest.key.label": "API key",
-  "admin.kiosk.rest.key.hint": "Optional if FreeKiosk has none set. Turn on Enable REST API in FreeKiosk under Settings → Advanced. The key is kept encrypted and is not shown again."
+  "admin.kiosk.rest.key.hint": "Optional if FreeKiosk has none set. Turn on Enable REST API in FreeKiosk under Settings → Advanced. The key is kept encrypted and is not shown again.",
+  "admin.kiosk.rest.change.body": "Homeframe reaches this tablet through FreeKiosk’s REST API. If the tablet’s address or API key changed, give the new one here. Homeframe checks that FreeKiosk answers before it saves. Leave a field empty to keep what is in use.",
+  "admin.kiosk.rest.change.address": "New address",
+  "admin.kiosk.rest.change.key": "New API key",
+  "admin.kiosk.rest.change.noKey": "FreeKiosk has no API key now",
+  "admin.kiosk.rest.change.save": "Test and save",
+  "admin.kiosk.rest.change.saving": "Asking FreeKiosk…",
+  "admin.kiosk.rest.brightness.hint": "Brightness needs App Brightness Control turned on in FreeKiosk’s settings. While it is off, FreeKiosk ignores the brightness Homeframe sends and reports no error, so dimming does nothing. Homeframe cannot see that setting from here."
 }

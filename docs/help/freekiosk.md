@@ -32,7 +32,7 @@ A tablet with a different base topic is added by hand: choose FreeKiosk and type
 
 Give the tablet a fixed address on your router, because Homeframe looks for it at the address you typed. The key is kept encrypted and is never shown again. A tablet added this way is asked how it is every half minute or so; there is nothing to discover, so it does not appear under what was found.
 
-Everything above works the same way through the REST API. To change the address or key later, remove the screen and add it again.
+Everything above works the same way through the REST API. To change the address or key later, open the screen's page under Screens: give the new address, the new API key, or both, and press **Test and save**. Homeframe checks that FreeKiosk answers before it saves, and the screen keeps its room, board and schedule.
 
 ## Switching to the Homeframe app later
 
@@ -43,6 +43,7 @@ Install the Homeframe app on the tablet, open it, and pair it onto this screen w
 - **"No word from FreeKiosk on MQTT yet"**: MQTT is off in FreeKiosk, it uses another broker, or the topic is different. FreeKiosk's topics start with `freekiosk/` and the device name.
 - **The screen goes black but stays lit at night**: FreeKiosk has none of the permissions a true screen off needs. See FreeKiosk's own installation guide for device owner or device admin.
 - **"FreeKiosk's REST API did not answer"**: the address is wrong, the tablet is asleep or off the network, or **Enable REST API** is off in FreeKiosk.
-- **"FreeKiosk refused the API key"**: the key differs from the one in FreeKiosk. Remove the screen and add it again with the right one.
+- **"FreeKiosk refused the API key"**: the key differs from the one in FreeKiosk. Give the right one on the screen's page (**Test and save**).
+- **Dimming or night brightness does nothing (REST API)**: **App Brightness Control** is off in FreeKiosk's settings. While it is off FreeKiosk ignores the brightness it is sent and reports no error, and its REST API does not say whether the setting is on, so Homeframe shows a standing note on the screen's page instead of a warning. Turn it on in FreeKiosk.
 - **"refuses control commands"**: FreeKiosk's REST API allows reading but not commands. Allow them in its REST API settings.
 - **The board does not appear**: FreeKiosk was off when it was added. Homeframe sends the page again when it next hears from it.

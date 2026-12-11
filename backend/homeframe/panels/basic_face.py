@@ -3,7 +3,8 @@
 An iPad that stops at iOS 12 (iPad Air, iPad mini 2 and 3), or one still on
 iOS 15.3 or older, cannot run the screens' runtime. Paired, it gets a small
 page of its own (homeframe/pages/basic.*): the time and date, the weather, the
-next few events, and the tiles of its board that have a plain representation.
+next few events, the tiles of its board that have a plain representation, and
+its board's scenes as buttons.
 This module makes that page's model; api/basic.py serves it. docs/BASIC-FACE.md
 is the design.
 
@@ -18,10 +19,14 @@ Everything is read from where the full screen reads it, and nothing more:
             board's sleep entity reading asleep
   colors    the screen's theme at this stage, as five plain hex colors
   control   a tile is a button only when the board's own scope allows every
-            entity of it (models/dashboard.py `control_scope`), none of them
-            needs a PIN, and the screen's profile permits the call
-            (docs/PERMISSIONS.md): what the full screen's socket checks
-            (api/panel_ws/services.py), in the same order
+            entity of it (models/dashboard.py `control_scope`) and the
+            screen's profile permits the call (docs/PERMISSIONS.md): what
+            the full screen's socket checks (api/panel_ws/services.py), in
+            the same order
+  PIN       a tile or a scene the board guards asks for the house's PIN on
+            the page's own pad; it is checked here, against the stored hash,
+            by the service funnel (ha/service.py), as the socket has it
+            checked. Wrong PINs are counted for each screen (`PIN_TRIES`)
 
 The words are said here (eink/words.py), in the screen's language, so the page
 carries no catalog. A tile with no plain representation (a camera, a speaker,
@@ -45,11 +50,13 @@ from homeframe.core.languages import direction
 from homeframe.core.locale import hour12 as clock_hour12
 from homeframe.core.locale import house_locale
 from homeframe.core.logging import get_logger
+from homeframe.core.ratelimit import RateLimiter
 from homeframe.eink.data import (
     UNAVAILABLE,
     _degrees,
     _id_of,
     _name,
+    _number,
     _service,
     events_from,
     in_screen_units,
@@ -58,7 +65,7 @@ from homeframe.eink.data import (
 )
 from homeframe.eink.words import day_and_date, digits, numbering, word
 from homeframe.ha.local import is_local
-from homeframe.ha.service import ServiceCallError
+from homeframe.ha.service import PinRequired, ServiceCallError
 from homeframe.models.dashboard import ENTITY_ID_RE, control_scope
 from homeframe.themes.derive import stage_vars, with_season
 from homeframe.themes.tv import season_of
@@ -78,11 +85,25 @@ FORECAST_SECONDS = 15 * 60
 CALENDAR_SECONDS = 5 * 60
 MAX_EVENTS = 3
 MAX_SHOWN_TILES = 8
+MAX_SCENES = 6
+#: Wrong PINs a screen may send before its pad is refused: (how many, within
+#: how many seconds). Five in ten minutes, and twenty in a day, so a four-digit
+#: PIN is not guessed from a paired iPad in any time that matters. A right PIN
+#: clears both. Each try is also one of the screen's service calls (the
+#: funnel's own limit).
+PIN_TRIES = ((5, 600.0), (20, 86400.0))
+#: What names a scene to the page: the prefix, then the scene's entity id. What
+#: it reaches is still decided here, from the board (`scenes_of`).
+SCENE_KEY = "scene:"
 
 #: What a tap may switch: a thing that is on or off, and nothing else.
 TOGGLE_DOMAINS = frozenset({"light", "switch", "fan", "input_boolean"})
 #: Shown as a reading, never a button: a door or a blind moving unseen, a setpoint.
 READ_KINDS = {"cover": "cover", "blinds": "cover", "garage": "cover", "climate": "climate"}
+#: The sensors a tile can show as a reading (#264), by Home Assistant's device
+#: class: a number with its sign, or a contact that is open or closed.
+NUMBER_CLASSES = frozenset({"temperature", "humidity", "battery"})
+OPENING_CLASSES = frozenset({"door", "window", "garage_door", "opening"})
 SUN = "sun.sun"
 HEX = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 
@@ -110,8 +131,10 @@ def tile_entities(tile: dict[str, Any]) -> list[str]:
 
 
 def tile_shape(tile: dict[str, Any]) -> str | None:
-    """`toggle`, `cover` or `climate`: how the page can show this tile; None
-    when it cannot (a camera, a speaker, a TV, a timer)."""
+    """`toggle`, `cover`, `climate` or `sensor`: how the page can show this
+    tile; None when it cannot (a camera, a speaker, a TV, a timer). A `sensor`
+    is shown only when its state says it is one the page can read
+    (`sensor_class`)."""
     entities = tile_entities(tile)
     if not entities:
         return None
@@ -125,7 +148,67 @@ def tile_shape(tile: dict[str, Any]) -> str | None:
         return "climate"
     if domains <= TOGGLE_DOMAINS and kind in ("light", "fan", "switch", "entity", ""):
         return "toggle"
+    reads = len(entities) == 1 and domains <= {"sensor", "binary_sensor"}
+    if reads and kind in ("entity", "sensor", ""):
+        return "sensor"
     return None
+
+
+def sensor_class(entity: str, state: dict[str, Any] | None) -> str | None:
+    """What a sensor tile reads, from its device class: `temperature`,
+    `humidity`, `battery`, `opening` (a door or a window's contact) or
+    `battery_low` (a contact that says so). None for any other sensor, and
+    for one Home Assistant has not described: it is left out, not guessed at."""
+    cls = ((state or {}).get("attributes") or {}).get("device_class")
+    if entity.startswith("binary_sensor."):
+        if cls in OPENING_CLASSES:
+            return "opening"
+        return "battery_low" if cls == "battery" else None
+    return cls if cls in NUMBER_CLASSES else None
+
+
+def sensor_reading(entity: str, state: dict[str, Any], locale: str) -> str | None:
+    """The reading as the page says it: `68.4°`, `45%`, Open or Closed, Low or
+    Normal. None when the state is not one (a sensor still starting)."""
+    what = sensor_class(entity, state)
+    value = state.get("state")
+    if what in ("opening", "battery_low"):
+        if value not in ("on", "off"):
+            return None
+        if what == "opening":
+            return word(locale, "open" if value == "on" else "closed")
+        return word(locale, "basic_battery_low" if value == "on" else "basic_battery_ok")
+    number = _number(value)
+    if what is None or number is None or number != number or abs(number) > 1e6:
+        return None
+    if what == "temperature":
+        return digits(_degrees(number, tenths=True) or "", locale)
+    return digits(f"{int(round(number))}%", locale)
+
+
+def scene_of(tile: dict[str, Any]) -> str | None:
+    """The scene a tile runs (a `scene` tile, or any tile of one scene), else None."""
+    entities = tile_entities(tile)
+    if len(entities) == 1 and entities[0].startswith("scene."):
+        return entities[0]
+    return None
+
+
+def scenes_of(config: dict[str, Any], tiles: list[dict[str, Any]]) -> list[tuple[str, str]]:
+    """The board's scenes as (entity, label): its scene tiles (the ones shown
+    now, as given), then the room's own (`scenes`, the room sheet's row). Each
+    scene once; the label "" where the board gave none."""
+    found: dict[str, str] = {}
+    for tile in tiles:
+        entity = scene_of(tile)
+        if entity and entity not in found:
+            found[entity] = str(tile.get("label") or "").strip()
+    for entry in config.get("scenes") or []:
+        entity = _id_of(entry) or ""
+        if entity.startswith("scene.") and ENTITY_ID_RE.match(entity) and entity not in found:
+            label = entry.get("label") if isinstance(entry, dict) else ""
+            found[entity] = str(label or "").strip()
+    return list(found.items())
 
 
 def keyed(tiles: list[dict[str, Any]]) -> list[tuple[str, dict[str, Any]]]:
@@ -164,6 +247,8 @@ def _tile_line(
     elif shape == "cover":
         is_open = any(s.get("state") in ("open", "opening") for s in known)
         line["state"] = word(locale, "open" if is_open else "closed")
+    elif shape == "sensor":
+        line["state"] = sensor_reading(entities[0], known[0], locale) or line["state"]
     else:
         attrs = known[0].get("attributes") or {}
         current = _degrees(attrs.get("current_temperature"), tenths=True)
@@ -301,6 +386,47 @@ class BasicFaces:
         self._reports: dict[str, dict[str, Any]] = {}
         self._cache: dict[tuple[str, str], tuple[float, Any]] = {}
         self._heartbeat: dict[str, float] = {}
+        self._pin_tries = [RateLimiter(count, seconds) for count, seconds in PIN_TRIES]
+
+    # --- the PIN (FR-SEC-5) -------------------------------------------------------
+
+    def _pin_hash(self) -> str | None:
+        """The house's PIN as stored, as the socket finds it; None when none is set."""
+        ctx = self._ctx
+        try:
+            owner = next((ctx.users.get(user_id) for user_id in ctx.users_with_pin()), None)
+        except Exception:  # noqa: BLE001 - no PIN known is "cannot be switched"
+            log.exception("basic_face_pin_unread")
+            return None
+        return getattr(owner, "pin_hash", None) or None
+
+    async def _guarded(
+        self, panel: Panel, locale: str, pin: str | None, call
+    ) -> dict[str, Any]:
+        """Make a PIN-guarded call for this screen: `call(pin, pin_hash)` is the
+        funnel's (`services.call`), which checks the PIN against the hash. The
+        PIN is never kept, logged or sent back."""
+        pin_hash = self._pin_hash()
+        if pin_hash is None:
+            # No PIN is set in the house: guarded means not from here.
+            return {"ok": False, "error": word(locale, "basic_not_allowed"), "code": "not_allowed"}
+        if not all(tries.allows(panel.id) for tries in self._pin_tries):
+            return {"ok": False, "error": word(locale, "basic_pin_locked"), "code": "pin_locked"}
+        if not pin:
+            return {"ok": False, "error": word(locale, "basic_pin_title"), "code": "pin_required"}
+        try:
+            result = await call(pin, pin_hash)
+        except PinRequired:
+            for tries in self._pin_tries:
+                tries.check(panel.id)
+            if not all(tries.allows(panel.id) for tries in self._pin_tries):
+                log.warning("basic_face_pin_locked", panel_id=panel.id)
+                return {"ok": False, "error": word(locale, "basic_pin_locked"),
+                        "code": "pin_locked"}
+            return {"ok": False, "error": word(locale, "basic_pin_wrong"), "code": "pin_required"}
+        for tries in self._pin_tries:
+            tries.reset(panel.id)
+        return result
 
     # --- what the admin reads -------------------------------------------------
 
@@ -384,8 +510,13 @@ class BasicFaces:
             "weather": None,
             "events": [],
             "tiles": [],
+            "scenes": [],
             "problem": None,
             "words": {
+                "pin_title": word(locale, "basic_pin_title"),
+                "pin_ok": word(locale, "basic_pin_ok"),
+                "pin_cancel": word(locale, "basic_pin_cancel"),
+                "pin_delete": word(locale, "basic_pin_delete"),
                 "title": word(locale, "basic_title"),
                 "reconnecting": word(locale, "basic_reconnecting"),
                 "unpaired": word(locale, "basic_unpaired"),
@@ -400,6 +531,7 @@ class BasicFaces:
         night_entity, night_states = _night_entity(ctx, config)
 
         wanted = {e for tile in tiles for e in tile_entities(tile)}
+        wanted |= {e for e, _label in scenes_of(config, [])}
         wanted |= arrange.rule_entities(config.get("_rules"))
         wanted |= {e for e in (weather_id, night_entity, SUN) if e}
         wanted = {e for e in wanted if ENTITY_ID_RE.match(e)}
@@ -430,6 +562,7 @@ class BasicFaces:
         out["title"] = room_name(ctx, panel.room_id) if panel.room_id else board.name
 
         out["tiles"], skipped = self._tiles(panel, board, tiles, states, locale, now)
+        out["scenes"] = self._scenes(panel, board, config, tiles, states, now)
 
         if weather_id:
             async def forecast() -> list[dict]:
@@ -483,6 +616,8 @@ class BasicFaces:
         self, panel: Panel, board, tiles: list[dict], states: dict, locale: str, now: datetime
     ) -> tuple[list[dict[str, Any]], dict[str, int]]:
         allowed, needs_pin = control_scope(board)
+        if needs_pin and self._pin_hash() is None:
+            allowed = allowed - needs_pin  # no PIN set: guarded is not switchable
         caller = f"panel:{panel.id}"
         visible = {id(t) for t in arrange.visible(tiles, states, now)}
         out: list[dict[str, Any]] = []
@@ -490,7 +625,13 @@ class BasicFaces:
         for key, tile in keyed(tiles):
             if id(tile) not in visible:
                 continue
+            if scene_of(tile):
+                continue  # a button of its own (`_scenes`), not a tile left out
             shape = tile_shape(tile)
+            if shape == "sensor":
+                entity = tile_entities(tile)[0]
+                if sensor_class(entity, states.get(entity)) is None:
+                    shape = None
             if shape is None or len(out) >= MAX_SHOWN_TILES:
                 kind = str(tile.get("kind") or "other")[:24]
                 skipped[kind] = skipped.get(kind, 0) + 1
@@ -500,17 +641,52 @@ class BasicFaces:
             line["can"] = (
                 shape == "toggle"
                 and line["on"] is not None
-                and self.may_switch(caller, tile_entities(tile), allowed, needs_pin)
+                and self.may_switch(caller, tile_entities(tile), allowed)
             )
+            if line["can"] and needs_pin & set(tile_entities(tile)):
+                line["pin"] = True  # the page asks on its pad first
             out.append(line)
         return out, skipped
 
-    def may_switch(
-        self, caller: str, entities: list[str], allowed: set[str], needs_pin: set[str]
-    ) -> bool:
-        """Whether this screen may switch these: on its board, no PIN asked
-        (the page has no PIN pad), and its profile says yes to both verbs."""
-        if not entities or any(e not in allowed for e in entities) or needs_pin & set(entities):
+    def _scenes(
+        self, panel: Panel, board, config: dict, tiles: list[dict], states: dict, now: datetime
+    ) -> list[dict[str, Any]]:
+        """The scenes this screen may run now, as buttons: on its board, there
+        in Home Assistant, and its profile says yes; `pin` on one the board
+        guards. A scene it may not run is left out: a scene has nothing to read."""
+        allowed, needs_pin = control_scope(board)
+        if needs_pin and self._pin_hash() is None:
+            allowed = allowed - needs_pin
+        caller = f"panel:{panel.id}"
+        out: list[dict[str, Any]] = []
+        for entity, label in scenes_of(config, arrange.visible(tiles, states, now)):
+            if len(out) >= MAX_SCENES:
+                break
+            state = states.get(entity)
+            if state is None or state.get("state") in UNAVAILABLE:
+                continue
+            if not self.may_run(caller, entity, allowed):
+                continue
+            button = {"key": f"{SCENE_KEY}{entity}", "label": label or _name(states, entity)}
+            if entity in needs_pin:
+                button["pin"] = True
+            out.append(button)
+        return out
+
+    def may_run(self, caller: str, entity: str, allowed: set[str]) -> bool:
+        """Whether this screen may run this scene: a tile tap's own checks."""
+        if entity not in allowed:
+            return False
+        try:
+            self._ctx.services.check(caller, "scene", "turn_on", {}, {"entity_id": [entity]})
+        except ServiceCallError:
+            return False
+        return True
+
+    def may_switch(self, caller: str, entities: list[str], allowed: set[str]) -> bool:
+        """Whether this screen may switch these: on its board, and its profile
+        says yes to both verbs. (Whether a PIN is asked is the caller's.)"""
+        if not entities or any(e not in allowed for e in entities):
             return False
         try:
             for on in (True, False):
@@ -541,9 +717,12 @@ class BasicFaces:
 
     # --- a tap ----------------------------------------------------------------------
 
-    async def switch(self, panel: Panel, key: str, on: bool) -> dict[str, Any]:
+    async def switch(
+        self, panel: Panel, key: str, on: bool, pin: str | None = None
+    ) -> dict[str, Any]:
         """Turn one of the page's own tiles on or off. The page names a tile
-        of its board, never an entity: what it reaches is decided here."""
+        of its board, never an entity: what it reaches is decided here. `pin`:
+        what was typed on the page's pad, for a tile the board guards."""
         ctx = self._ctx
         locale = house_locale(ctx.appearance.get(), screen=panel.locale)
         refused = {"ok": False, "error": word(locale, "basic_not_allowed"), "code": "not_allowed"}
@@ -563,22 +742,86 @@ class BasicFaces:
         entities = tile_entities(tile)
         allowed, needs_pin = control_scope(board)
         caller = f"panel:{panel.id}"
-        if any(e not in allowed for e in entities) or needs_pin & set(entities):
+        if any(e not in allowed for e in entities):
             log.warning("basic_face_switch_not_allowed", caller=caller, entities=sorted(entities))
             return refused
         # A tap is proof of a person, as on the full screen (panel_ws/services.py).
         ctx.screens.note_activity(panel.id, source="service_call")
         domain, service = toggle_call(entities, on)
+
+        async def call(pin: str | None = None, pin_hash: str | None = None) -> dict[str, Any]:
+            return await self._call(
+                locale, domain, service, entities, caller, pin=pin, pin_hash=pin_hash)
+
+        if needs_pin & set(entities):
+            # The profile before the PIN, as on the socket: a kid's screen is
+            # told no, not asked for a PIN.
+            try:
+                ctx.services.check(caller, domain, service, {}, {"entity_id": entities})
+            except ServiceCallError as exc:
+                return {"ok": False, "error": exc.message, "code": exc.code}
+            return await self._guarded(panel, locale, pin, call)
+        return await call()
+
+    async def _call(
+        self, locale: str, domain: str, service: str, entities: list[str], caller: str,
+        *, pin: str | None, pin_hash: str | None,
+    ) -> dict[str, Any]:
+        """One call through the funnel, answered in the page's words. A wrong
+        PIN is raised (`PinRequired`) for `_guarded` to count."""
         try:
-            result = await ctx.services.call(
-                domain, service, target={"entity_id": entities}, caller=caller
+            result = await self._ctx.services.call(
+                domain, service, target={"entity_id": entities}, caller=caller,
+                pin=pin, pin_hash=pin_hash,
             )
+        except PinRequired:
+            raise
         except ServiceCallError as exc:
             return {"ok": False, "error": exc.message, "code": exc.code}
         if not result.ok:
             return {"ok": False, "error": result.error or word(locale, "basic_failed"),
                     "code": result.code}
         return {"ok": True}
+
+
+    async def run_scene(
+        self, panel: Panel, key: str, pin: str | None = None
+    ) -> dict[str, Any]:
+        """Run one of the page's own scenes (#264): a tile tap's path. The
+        key names a scene of the screen's board; anything else is refused."""
+        ctx = self._ctx
+        locale = house_locale(ctx.appearance.get(), screen=panel.locale)
+        refused = {"ok": False, "error": word(locale, "basic_not_allowed"), "code": "not_allowed"}
+        board = board_of(ctx, panel)
+        if board is None or not key.startswith(SCENE_KEY):
+            return refused
+        entity = key[len(SCENE_KEY):]
+        config = window_of(ctx, panel, board)
+        tiles = config.get("tiles") or []
+        states = ctx.states.get_many(
+            {e for tile in tiles for e in tile_entities(tile)}
+            | arrange.rule_entities(config.get("_rules"))
+        )
+        offered = {e for e, _label in scenes_of(
+            config, arrange.visible(tiles, states, datetime.now()))}
+        allowed, needs_pin = control_scope(board)
+        caller = f"panel:{panel.id}"
+        if entity not in offered or entity not in allowed:
+            log.warning("basic_face_scene_not_allowed", caller=caller, entity=entity[:255])
+            return refused
+        ctx.screens.note_activity(panel.id, source="service_call")
+
+        async def call(pin: str | None = None, pin_hash: str | None = None) -> dict[str, Any]:
+            return await self._call(
+                locale, "scene", "turn_on", [entity], caller, pin=pin, pin_hash=pin_hash)
+
+        if entity in needs_pin:
+            try:
+                ctx.services.check(caller, "scene", "turn_on", {}, {"entity_id": [entity]})
+            except ServiceCallError as exc:
+                return {"ok": False, "error": exc.message, "code": exc.code}
+            return await self._guarded(panel, locale, pin, call)
+        return await call()
 
 
 def faces_of(ctx: Any) -> BasicFaces:

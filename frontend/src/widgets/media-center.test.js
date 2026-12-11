@@ -915,3 +915,41 @@ describe('the command center comes through createTile (batch 2)', () => {
     expect(plan.steps).toEqual([]);
   });
 });
+
+describe('YouTube on the Watch page (#265)', () => {
+  const settle = async (check) => { for (let i = 0; i < 50 && !check(); i += 1) await flush(); };
+
+  it('has no YouTube part, and fetches none, while the household has it off', async () => {
+    const ctx = makeCtx();
+    ctx.api.youtubeStatus = vi.fn().mockResolvedValue({ on: false, search: false, screens: [], recent: [] });
+    const root = mediaCenterWidget.render(ctx);
+    await flush();
+    await flush();
+    expect(ctx.api.youtubeStatus).toHaveBeenCalledTimes(1);
+    expect(root._refs.getYoutube()).toBeNull();
+    expect(root.querySelector('.hd-yt')).toBeNull();
+  });
+
+  it('grows the part under the house’s own titles once it is on, and asks where through the card’s sheet', async () => {
+    const ctx = makeCtx();
+    ctx.api.youtubeStatus = vi.fn().mockResolvedValue({
+      on: true, search: false, here: false, recent: [],
+      screens: [{ id: 'desk', name: 'Desk', here: false }, { id: 'den', name: 'Den', here: false }],
+    });
+    ctx.api.youtubePlay = vi.fn().mockResolvedValue({ ok: true });
+    const root = mediaCenterWidget.render(ctx);
+    document.body.append(root);
+    await settle(() => root._refs.getYoutube());
+    const part = root._refs.getYoutube();
+    expect(part).not.toBeNull();
+    expect(root._refs.recentHost.nextElementSibling).toBe(part);
+    part._refs.input.value = 'https://youtu.be/dQw4w9WgXcQ';
+    part._refs.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    const picker = root._refs.getPicker();
+    expect([...picker.querySelectorAll('.hd-mc__target-name')].map((n) => n.textContent)).toEqual(['Desk', 'Den']);
+    picker.querySelector('.hd-mc__target').click();
+    await flush();
+    expect(ctx.api.youtubePlay).toHaveBeenCalledWith(expect.objectContaining({ screen: 'desk' }));
+    root.remove();
+  });
+});

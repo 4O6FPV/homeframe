@@ -803,7 +803,13 @@ USER_REF = r"^[a-z0-9][a-z0-9_-]{0,63}$"
 # What names an adopted screen to its app: the root of its MQTT topics
 # (`freekiosk/lobby`, `touchkio/rpi_ABC123`) or a Home Assistant device id.
 # No MQTT wildcard (`+`, `#`), no spaces, no leading or doubled slash.
-KIOSK_REF = r"^[A-Za-z0-9_.:-]{1,64}(/[A-Za-z0-9_.:-]{1,64}){0,3}$"
+# Or a FreeKiosk reached through its REST API (kiosk/freekiosk_rest.py):
+# `rest:<host>:<port>`, the host a name of up to 253 characters or an IPv6
+# address in brackets.
+KIOSK_REF = (
+    r"^[A-Za-z0-9_.:-]{1,64}(/[A-Za-z0-9_.:-]{1,64}){0,3}$"
+    r"|^rest:(\[[0-9a-f:.]{2,45}\]|[a-z0-9_.-]{1,253}):[0-9]{1,5}$"
+)
 
 
 # `ambient` is the resting state a panel actually wears — time, weather, who is

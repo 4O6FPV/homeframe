@@ -2,9 +2,13 @@
 
   GET  /basic            the page (homeframe/pages/basic.*), for a paired screen
   GET  /api/basic/face   its model, asked again every 20 seconds
-  POST /api/basic/tile   {key, on}: a tap on one of the page's own tiles
+  POST /api/basic/tile   {key, on, pin?}: a tap on one of the page's own tiles
+  POST /api/basic/scene  {key, pin?}: a tap on one of the page's own scenes
 
-All three are the screen's own: its device token (the pairing's cookie), and
+`pin` is what was typed on the page's pad for a tile or a scene the board
+guards: checked by the server against the stored hash, never kept or logged.
+
+All of them are the screen's own: its device token (the pairing's cookie), and
 nothing of another screen. The board editor, a person's session and a guest
 have the full screens; without a screen's token the page is the one that says
 what an old browser can do (pages/unsupported.html).
@@ -46,6 +50,13 @@ class TileTap(BaseModel):
     #: the model gave it. Never an entity: the server decides what it reaches.
     key: str = Field(min_length=1, max_length=200)
     on: bool
+    pin: str | None = Field(default=None, max_length=12)
+
+
+class SceneTap(BaseModel):
+    #: The scene's key as the model gave it. The server decides what it reaches.
+    key: str = Field(min_length=1, max_length=270)
+    pin: str | None = Field(default=None, max_length=12)
 
 
 def _no_store(response: Response) -> Response:
@@ -120,4 +131,17 @@ async def basic_tile(
     panel = await authenticate_panel_async(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
-    return _no_store(JSONResponse(await faces_of(ctx).switch(panel, body.key, body.on)))
+    return _no_store(JSONResponse(await faces_of(ctx).switch(panel, body.key, body.on, body.pin)))
+
+
+@router.post("/api/basic/scene", include_in_schema=False)
+async def basic_scene(
+    body: SceneTap,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    _csrf: None = Depends(require_csrf),
+) -> Response:
+    panel = await authenticate_panel_async(request, ctx)
+    if panel is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
+    return _no_store(JSONResponse(await faces_of(ctx).run_scene(panel, body.key, body.pin)))

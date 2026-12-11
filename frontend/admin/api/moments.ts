@@ -9,6 +9,8 @@ export interface MomentSettings {
   doorbell_cameras: Record<string, string>;
   /** The speaker at a doorbell's door, by the doorbell's entity id; none: no quick replies. */
   doorbell_speakers: Record<string, string>;
+  /** The text-to-speech entity that speaks to a media player at a door, by the doorbell's entity id; none: the first. */
+  doorbell_tts?: Record<string, string>;
   /** What one tap on the ring's card says at the door, in order. */
   doorbell_replies: string[];
   doorbell_phones: boolean;
@@ -34,6 +36,7 @@ export interface FoundDoorbell {
   area: string | null;
   camera: string | null;
   speaker?: string | null;
+  tts?: string | null;
   says: string;
 }
 
@@ -61,6 +64,8 @@ export interface MomentsOverview {
   speakers?: { entity_id: string; name: string }[];
   /** Whether Home Assistant has a text-to-speech (a media player needs one). */
   tts?: boolean;
+  /** Home Assistant's text-to-speech entities, by id: the first speaks where none is chosen. */
+  tts_entities?: { entity_id: string; name: string }[];
 }
 
 export interface DoorbellTest {
@@ -81,6 +86,14 @@ export const momentsApi = {
   /** "Try it": the doorbell's ring, marked as a test (never a missed call). */
   testDoorbell: (body: { silent: boolean; screen?: string; tvs: boolean; anyway?: boolean }) =>
     request<DoorbellTest>('POST', '/api/moments/doorbell/test', body),
+  /**
+   * "Try the speaker": one short line at a door's speaker, as a quick reply is said.
+   * `code` when it was not: `no_tts` (a media player, and no text-to-speech) or `failed`.
+   */
+  testDoorbellSpeaker: (body: { speaker: string; tts?: string; words?: string }) =>
+    request<{ ok: boolean; code: 'no_tts' | 'failed' | null; said: string }>(
+      'POST', '/api/moments/doorbell/speaker-test', body,
+    ),
   takeDoorbellBack: () => request<MomentsOverview>('POST', '/api/moments/doorbell/take-back'),
   takeLightsBack: (room: string) =>
     request<MomentsOverview>('POST', `/api/moments/lights/${encodeURIComponent(room)}/take-back`),

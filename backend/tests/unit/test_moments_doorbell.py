@@ -89,6 +89,30 @@ def test_the_admin_can_set_the_speaker_at_a_door() -> None:
         ("event.back_door_doorbell", ""), ("event.front_door_doorbell", "media_player.porch")]
 
 
+def test_the_admin_can_choose_the_voice_that_speaks_at_a_door() -> None:
+    """#261: per doorbell; none chosen is the first one, as before."""
+    from pydantic import ValidationError
+
+    from homeframe.moments.settings import MomentSettings
+
+    assert MomentSettings().doorbell_tts == {}
+    kept = MomentSettings(doorbell_tts={"event.front_door_doorbell": " tts.piper ",
+                                        "event.back_door_doorbell": ""})
+    assert kept.doorbell_tts == {"event.front_door_doorbell": "tts.piper"}
+    for wrong in ("media_player.porch", "tts piper", "piper"):
+        with pytest.raises(ValidationError):
+            MomentSettings(doorbell_tts={"event.front_door_doorbell": wrong})
+    entities = [
+        entity("event.front_door_doorbell", "Front Door Doorbell", device_class="doorbell"),
+        entity("event.back_door_doorbell", "Back Door Doorbell", device_class="doorbell"),
+    ]
+    found = discover(entities, speakers_set={"event.front_door_doorbell": "media_player.porch"},
+                     tts_set=kept.doorbell_tts)
+    assert [(b.entity_id, b.speaker, b.tts) for b in found] == [
+        ("event.back_door_doorbell", "", ""),
+        ("event.front_door_doorbell", "media_player.porch", "tts.piper")]
+
+
 def test_the_speaker_and_the_replies_as_the_settings_keep_them() -> None:
     from pydantic import ValidationError
 
@@ -554,6 +578,74 @@ def test_a_media_player_at_the_door_is_spoken_to_by_text_to_speech(monkeypatch) 
         {"entity_id": "tts.cloud"}, "doorbell")]
 
 
+def test_the_voice_chosen_for_a_door_speaks_there_and_the_first_one_when_it_is_gone(
+    monkeypatch,
+) -> None:
+    moment, ctx = moment_with(monkeypatch)
+    ctx.services = Services()
+    ctx.registry = SimpleNamespace(snapshot=SimpleNamespace(entities={
+        "tts.piper": entity("tts.piper"), "tts.cloud": entity("tts.cloud"),
+        "tts.gone": entity("tts.gone", disabled=True),
+    }))
+
+    def spoke_with(tts: str) -> str:
+        ctx.services.calls.clear()
+        porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera,
+                         "media_player.porch", tts)
+        assert asyncio.run(moment.say(porch, "Be right there")) is None
+        (_domain, _service, _data, target, _caller), = ctx.services.calls
+        return target["entity_id"]
+
+    assert spoke_with("tts.piper") == "tts.piper"
+    assert spoke_with("") == "tts.cloud", "none chosen: the first, as before"
+    # Removed from Home Assistant, or disabled there, since it was chosen.
+    assert spoke_with("tts.removed") == "tts.cloud"
+    assert spoke_with("tts.gone") == "tts.cloud"
+    # A voice satellite speaks with its own, whatever is chosen.
+    ctx.services.calls.clear()
+    satellite = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera,
+                         "assist_satellite.porch", "tts.piper")
+    assert asyncio.run(moment.say(satellite, "Be right there")) is None
+    assert ctx.services.calls[0][:2] == ("assist_satellite", "announce")
+    # The admin's list carries the choice.
+    moment.bells = {satellite.entity_id: satellite}
+    assert moment.status()[0]["tts"] == "tts.piper"
+
+
+def test_trying_the_speaker_says_one_line_there_and_tells_no_tv(monkeypatch) -> None:
+    """#261, the admin's "Try the speaker": a quick reply's own way to the
+    speaker, with no ring, no call and nothing sent to a TV."""
+    from homeframe.moments.doorbell import SPEAKER_TEST_WORDS
+    from homeframe.tv import pubsub
+
+    sent: list = []
+
+    async def send(tv_id, message):
+        sent.append((tv_id, message))
+        return True
+
+    monkeypatch.setattr(pubsub, "hub", SimpleNamespace(
+        send=send, chips={"living": {BELL.key: {"replies": ["No thanks"]}}}))
+    moment, ctx = moment_with(monkeypatch)
+    ctx.services = Services()
+    ctx.registry = SimpleNamespace(snapshot=SimpleNamespace(entities={
+        "tts.piper": entity("tts.piper"), "tts.cloud": entity("tts.cloud")}))
+    assert asyncio.run(moment.try_speaker("assist_satellite.porch")) is None
+    assert asyncio.run(moment.try_speaker("media_player.porch", "tts.piper", "Testing")) is None
+    assert ctx.services.calls == [
+        ("assist_satellite", "announce", {"message": SPEAKER_TEST_WORDS},
+         {"entity_id": "assist_satellite.porch"}, "doorbell:speaker-test"),
+        ("tts", "speak", {"media_player_entity_id": "media_player.porch", "message": "Testing"},
+         {"entity_id": "tts.piper"}, "doorbell:speaker-test"),
+    ]
+    assert sent == [] and ctx.calls.doors == [] and ctx.house.tv == []
+    # Why not, in the reply's own codes.
+    ctx.registry.snapshot.entities = {}
+    assert asyncio.run(moment.try_speaker("media_player.porch")) == "no_tts"
+    ctx.services = Services(ok=False)
+    assert asyncio.run(moment.try_speaker("assist_satellite.porch")) == "failed"
+
+
 def test_a_speaker_that_fails_is_said_so_and_no_speaker_is_nothing(monkeypatch) -> None:
     moment, ctx = moment_with(monkeypatch)
     porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
@@ -589,6 +681,67 @@ def test_answered_or_taken_back_the_tvs_chips_go_and_rung_out_they_stay(monkeypa
         ("clear_alert", "doorbell-front_door_doorbell"),
         ("clear_alert", "doorbell-front_door_doorbell-words"),
     ]
+
+
+def test_rung_out_the_tvs_chips_stay_without_their_replies(monkeypatch) -> None:
+    """#261: once nobody answered, a reply can only fail ("no longer ringing"),
+    so each TV still holding the chip with replies gets it again without them,
+    for the time it had left, in the one way the TV app replaces a chip quietly
+    (cleared, then marked `resend`: no pop over a film, no remote taken)."""
+    from homeframe.moments.doorbell import SHOW_SECONDS
+    from homeframe.tv import pubsub
+
+    sent: list[tuple[str, dict]] = []
+
+    async def send(tv_id, message):
+        sent.append((tv_id, {k: v for k, v in message.items() if k != "id"}))
+        return True
+
+    chip = {"kind": "doorbell", "title": "Someone is at the front door", "message": "Doorbell",
+            "seconds": SHOW_SECONDS, "actions": [], "replies": ["No thanks"]}
+    hub = SimpleNamespace(send=send, chips={
+        "living": {BELL.key: {**chip, "key": BELL.key, "camera": "front_door", "pip": True}},
+        "den": {f"{BELL.key}-words": {**chip, "key": f"{BELL.key}-words", "camera": ""}},
+        # Put away there, a chip with no replies, another door's: all left alone.
+        "bedroom": {},
+        "old": {BELL.key: {**{k: v for k, v in chip.items() if k != "replies"}, "key": BELL.key}},
+        "office": {"doorbell-back_door": {**chip, "key": "doorbell-back_door"}},
+    })
+    monkeypatch.setattr(pubsub, "hub", hub)
+    now = [1000.0]
+    moment, ctx = moment_with(monkeypatch)
+    moment._clock = lambda: now[0]
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+
+    async def ring_out(after: float) -> None:
+        moment.ring(porch)
+        now[0] += after
+        ctx.calls.doors[-1]["on_end"](SimpleNamespace(reason="no_answer"))
+        await asyncio.gather(*list(moment._tasks))
+
+    asyncio.run(ring_out(60))
+    quiet = {k: v for k, v in chip.items() if k != "replies"} | {"seconds": 60, "resend": True}
+    assert sent == [
+        ("living", {"type": "command", "action": "clear_alert", "data": {"key": BELL.key}}),
+        ("living", {"type": "command", "action": "show_alert",
+                    "data": {**quiet, "key": BELL.key, "camera": "front_door"}}),
+        ("den", {"type": "command", "action": "clear_alert",
+                 "data": {"key": f"{BELL.key}-words"}}),
+        ("den", {"type": "command", "action": "show_alert",
+                 "data": {**quiet, "key": f"{BELL.key}-words", "camera": ""}}),
+    ]
+    assert all("replies" not in m["data"] and "pip" not in m["data"] for _tv, m in sent)
+    # With next to no time left the chip just goes, a moment early.
+    sent.clear()
+    asyncio.run(ring_out(SHOW_SECONDS - 2))
+    assert [(tv, m["action"]) for tv, m in sent] == [("living", "clear_alert"),
+                                                     ("den", "clear_alert")]
+    # Answered: cleared everywhere, as before, and nothing is sent again.
+    sent.clear()
+    ctx.house.tv.clear()
+    moment.ring(porch)
+    ctx.calls.doors[-1]["on_end"](SimpleNamespace(reason="answered"))
+    assert sent == [] and [m["action"] for m, _rooms in ctx.house.tv[-2:]] == ["clear_alert"] * 2
 
 
 def test_frigate_is_asked_who_is_there_while_it_rings(monkeypatch) -> None:

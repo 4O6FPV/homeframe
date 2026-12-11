@@ -192,6 +192,19 @@
   line-clamp: 2;
 }
 .hd-watch__time { flex: none; font-variant-numeric: tabular-nums; font-size: .9em; }
+.hd-watch__time[hidden], .hd-watch__seek[hidden], .hd-watch__live[hidden] { display: none; }
+/* A live stream (#265): the mark stands where the time and the seek bar were. */
+.hd-watch__live {
+  flex: none;
+  margin-inline-end: auto;
+  padding: .1em .5em;
+  border-radius: .3em;
+  background: var(--hd-alert, #b4402c);
+  color: var(--hd-alert-ink, #fff);
+  font-size: .85em;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
 .hd-watch__seek { flex: 1 1 12em; min-width: 6em; height: max(56px, var(--hd-touch-min, 56px)); accent-color: var(--hd-accent, #fff); }
 .hd-watch__volume { flex: 0 1 9em; min-width: 5em; height: max(56px, var(--hd-touch-min, 56px)); accent-color: #fff; }
 /* A small panel (800x480): the whole bar on the glass, the sliders giving way. */
@@ -231,6 +244,7 @@ html[data-tier='low'] .hd-watch__bar, html[data-tier='low'] .hd-watch__title { t
 [dir='rtl'] .hd-watch[data-mode='mini'] { inset: auto auto 1.2vw 1.2vw; }
 .hd-watch[data-mode='mini'] .hd-watch__title,
 .hd-watch[data-mode='mini'] .hd-watch__time,
+.hd-watch[data-mode='mini'] .hd-watch__live,
 .hd-watch[data-mode='mini'] .hd-watch__seek,
 .hd-watch[data-mode='mini'] .hd-watch__volume,
 .hd-watch[data-mode='mini'] .hd-watch__btn:not(.hd-watch__btn--play, :nth-last-child(-n + 2)) { display: none; }

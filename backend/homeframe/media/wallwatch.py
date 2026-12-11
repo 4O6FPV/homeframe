@@ -541,6 +541,9 @@ class WallWatchService:
         self._extracts: OrderedDict[tuple[str, str], str] = OrderedDict()
         #: The read each ticket is waiting for: one at a time per screen.
         self._extracting: dict[str, tuple[tuple[str, str], asyncio.Task[str]]] = {}
+        #: media/youtube.py's service (#265), set once it exists: told what is
+        #: sent to a screen and what its player calls it.
+        self.youtube: Any = None
 
     def clock(self) -> float:
         return self._clock()
@@ -989,20 +992,42 @@ class WallWatchService:
 
     # --- YouTube -------------------------------------------------------------
 
-    def play_youtube(self, panel_id: str, link: str, *, by: str) -> dict[str, Any]:
-        """Hand a YouTube video to a screen: the page embeds the official player."""
+    def play_youtube(
+        self, panel_id: str, link: str, *, by: str, title: str = "", channel: str = "",
+        live: bool = False,
+    ) -> dict[str, Any]:
+        """Hand a YouTube video to a screen: the page embeds the official player.
+        `title`, `channel` and `live` are what a search said of it (#265), for
+        the player's first moment and the "recently played" row."""
         self._require(panel_id, youtube=True)
         video = youtube_id(link)
         if video is None:
             raise WatchRefused("not_youtube", "That is not a YouTube video link")
-        item = {"kind": "youtube", "video_id": video, "start_s": youtube_start(link)}
+        item: dict[str, Any] = {
+            "kind": "youtube", "video_id": video, "start_s": youtube_start(link),
+        }
+        if title:
+            item["title"] = title[:200]
+        if live:
+            item["live"] = True
         delivered = self._directives.send(
             panel_id, {"type": "watch", "action": "play", "item": item}
         )
         log.info("wall_watch_youtube", panel=panel_id, by=by, delivered=delivered)
         if not delivered:
             raise WatchRefused("offline", "The screen is not connected")
+        self._tell_youtube("played", panel_id, {**item, "channel": channel})
         return item
+
+    def _tell_youtube(self, what: str, *args: Any) -> None:
+        """The "recently played" row (media/youtube.py), where there is one."""
+        keeper = self.youtube
+        if keeper is None:
+            return
+        try:
+            getattr(keeper, what)(*args)
+        except Exception:  # noqa: BLE001 - the row never fails a playback
+            log.warning("wall_watch_youtube_row_failed", what=what)
 
     # --- what is playing, and telling it what to do -------------------------------
 
@@ -1036,7 +1061,9 @@ class WallWatchService:
                 "at": now,
             }
             self._sessions[panel_id] = session
-            return dict(session)
+        if kind == "youtube" and session["title"]:
+            self._tell_youtube("titled", panel_id, session["title"])
+        return dict(session)
 
     def session(self, panel_id: str) -> dict[str, Any] | None:
         """What a screen is playing now, or None (never said, stopped, or silent)."""

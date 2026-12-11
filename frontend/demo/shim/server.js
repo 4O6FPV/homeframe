@@ -107,6 +107,19 @@ export function countdownsFrom(now) {
 }
 
 const json = (body, status = 200) => ({ status, body });
+
+/** What the Watch page's YouTube part is told (backend api/youtube.py): on, no search key, made-up videos. */
+export const DEMO_YOUTUBE = {
+  on: true,
+  search: false,
+  here: false,
+  screens: [{ id: 'demo-wall', name: 'Living Room', here: false }],
+  recent: [
+    { video_id: 'demo0000001', title: 'Rainy evening piano (made up)', channel: 'A demo channel', live: false },
+    { video_id: 'demo0000002', title: 'Sunday morning DJ set (made up)', channel: 'A demo channel', live: true },
+  ],
+};
+export const NO_YOUTUBE = 'The demo does not load YouTube. On your own Homeframe this would play on the screen, in YouTube\u2019s own player.';
 const copy = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 /** `/api/x?b=2&a=1` as capture.py keys it: the query sorted, volatile keys out. */
@@ -239,6 +252,10 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       id, name, in: false, available: true, audio: 'speaker', tv: id === 'living_room' ? 'living_room' : null,
       volume: [30, 25, 18][i], muted: false,
     })),
+    // "Follow me" is on in the demo house: a made-up person the music can
+    // follow, walked to the next room every few seconds (mock.js).
+    follow: { id: 'person_alex', name: 'Alex' },
+    followEvery: 7,
   });
   const open = new Set();
   music.subscribe((state) => {
@@ -433,6 +450,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     mute: (b) => music.api.musicModeMute(b.muted, b.room),
     play: (b) => music.api.musicModePlay(b.uri, b.enqueue),
     queue: (b) => music.api.musicModeQueue(b.action, { itemId: b.item_id, to: b.to }),
+    follow: (b) => music.api.musicModeFollow(Boolean(b.on), b.person),
+    'follow/resume': () => music.api.musicModeFollowResume(),
     end: () => music.api.musicModeEnd(),
   };
 
@@ -742,7 +761,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['GET', /^\/api\/music\/playlists$/, async () => json(await music.api.musicPlaylists())],
     ['GET', /^\/api\/music\/playlists\/([^/]+)\/tracks$/, async (u, b, m) => json(await music.api.musicPlaylistTracks(decodeURIComponent(m[1])))],
     ['GET', /^\/api\/music\/mode$/, async () => json(await music.api.musicMode())],
-    ['POST', /^\/api\/music\/mode\/(\w+)$/, async (u, b, m) => {
+    ['POST', /^\/api\/music\/mode\/(\w+(?:\/\w+)?)$/, async (u, b, m) => {
       const run = MUSIC_MODE[m[1]];
       return run ? json(await run(b)) : json({ detail: 'Not found' }, 404);
     }],
@@ -875,6 +894,10 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       return json(demoSupport());
     }],
     ['POST', /^\/api\/panels\/keyboard$/, () => json({ ok: true })],
+    // YouTube on wall screens (#265): the Watch page shows its part, with a
+    // made-up recent row. The demo never loads YouTube: a press says so.
+    ['GET', /^\/api\/media\/youtube$/, () => json(copy(DEMO_YOUTUBE))],
+    ['POST', /^\/api\/media\/youtube\/play$/, () => json({ detail: { error: NO_YOUTUBE, code: 'demo' } }, 409)],
   ];
 
   async function request(method, url, bodyText) {

@@ -21,6 +21,30 @@ would notice adds a line here; the release moves them under a new version.
   - **A light that follows (optional):** pick a Home Assistant light and it turns deep amber at night, amber when it is almost time and green when it is OK to get up, at the brightness you set for each (0 is off). No light is touched unless you pick one.
   - The screen turns the picture by itself, so the sun comes up on time even if the server cannot be reached at that minute.
   - The demo has a sample: **OK to wake** under "Make something happen".
+- **Chores: goals (#136):** a person can save for one reward at a time. Their
+  chart shows a progress bar and how many points are left, and says so calmly
+  when the goal is reached; a grown-up then approves it as before. A parent
+  sets the goal under Household → Chores, or lets children pick their own on
+  the chart. A chart with no goal set looks the same as before.
+- **Chores: streaks (#136):** the chart shows how many days in a row a person
+  finished everything due, from the second day. A day with nothing due counts
+  neither way, a missed day starts it again quietly, and a parent can give a
+  day off for illness or travel. Bonus points at a length of streak are
+  optional and off by default. Streaks are off until a parent turns them on
+  under Household → Chores.
+- **Chores: rotations on a schedule (#136):** a chore that takes turns can
+  now move on every day or every week as well as each time it is done. The
+  chart says who is next, a parent can swap one turn (as a trade or not), and
+  a person who is away can be passed over without losing their place. Chores
+  that already take turns behave as before.
+- **Chores: allowance wallets (#136):** optional and per child. A wallet
+  records what a child is owed: points a parent trades for money at a set
+  rate, a weekly or monthly allowance that is added by itself (optionally
+  only when a share of the chores was done), adjustments with a note, and a
+  "Paid out" action that sets the balance to zero with a record. Record
+  keeping only: Homeframe moves no money and connects to no payment service.
+  The currency follows the house language. A child sees only their own
+  balance, and walls show none unless a parent allows it.
 - **Doorbell: quick replies at the door (#211):** when there is a speaker by the door, the doorbell's card gets one-tap replies.
   - New **Speaker at the door** setting for each doorbell (Settings, What Homeframe does on its own): a media player or voice satellite that Home Assistant can play to. A media player needs a text-to-speech set up in Home Assistant; a voice satellite speaks by itself.
   - With a speaker set, the ring shows "Be right there", "Leave it at the door" and "No thanks" on wall screens, tablets and phones. One tap says it at the door. The ring goes on, so you can still take the door or dismiss it, and the card says what was said on every screen.
@@ -40,6 +64,12 @@ would notice adds a line here; the release moves them under a new version.
   - **On more screens:** an official alert in effect is now said on a phone's status card, in a Frame's corner under its weather, on the resting wall screen, and in an e-ink display's alert band.
   - **Official alerts from Home Assistant:** pick the entities of NWS Alerts, MeteoAlarm or Deutscher Wetterdienst (DWD) weather warnings under Settings → Calendars & weather → Weather. Their alerts show on any weather tile, Home Assistant's weather included, and can be raised on the attention card. Nothing is read until you pick an entity.
   - The demo has a sample alert: **Weather alert** under "Make something happen".
+- **Music that follows you (#241, beta):** a music mode session can follow one person from room to room. The speaker in the room they walk into joins quietly and fades up, and the room they left fades out a few seconds later.
+  - Off until you turn on **Music that follows you** under Features, and then only in a session where somebody taps **Follow** on a screen. It ends with the session.
+  - It needs a room signal for the person (a watch or phone tracked by room in Where is everyone). Music mode says so when nobody has one.
+  - It waits about 10 seconds in the new room, never goes above a room's volume cap, and never drops a room that was added by hand.
+  - It stays out of rooms with nobody's speaker, rooms where somebody is asleep, speakers playing something else, rooms a kid's or guest's profile may not use, and bedrooms at night unless you allow them. **Household → Music → Follow me** has the list of rooms it never follows into.
+  - When the person leaves home the last room plays for 2 minutes, then the music pauses and the screens offer **Resume**.
 - **Now Playing: the up-next list follows edits (#241):** on a wall screen playing a Music Assistant speaker outside music mode, the list of next songs used to refresh only when the track changed. A song you removed, moved, added or put next stayed on the list until the next track.
   - Homeframe now hears Music Assistant's queue changes and tells the screens that listed the queue to read it again. Adding or putting a song next from a Homeframe screen updates the list right away.
   - While the list is open, a screen also re-reads it every 30 seconds in case a change was missed. A closed list asks for nothing, and a queue nobody has looked at is never read or announced.
@@ -68,9 +98,25 @@ would notice adds a line here; the release moves them under a new version.
   - A screen with more than one monitor now has each of them dimmed over its cable (DDC/CI), not only the first. Each keeps its own full level, the one set with its own buttons. The screen's Device page lists them, and when one stops answering, the warning says which.
   - New **Monitor standby** switch on the screen's Device page, off by default. When it is on and the screen switches off, Homeframe also asks the monitor itself to sleep over its cable, and asks it to wake just before the picture comes back. It helps with a monitor that stays lit or shows "no signal" while the screen is off. Homeframe only uses power modes the monitor says it has, and never the one that works like its power button. Some monitors need their own button to wake from standby, so try it once while you are near the screen. If a monitor does not answer after a wake, Homeframe says so and stops putting that monitor in standby.
   - Nothing changes for a screen until the switch is turned on (screen software 0.7.27).
+- **Doorbell quick replies: choose the voice (#261):** for a door whose speaker is a media player, Setup → Moments now has a **Voice** choice: which of Home Assistant's text-to-speech entities says the replies there. Left alone, it is the first one, as before. A voice satellite still speaks with its own.
+- **Doorbell quick replies: Try the speaker (#261):** in Setup → Moments, each doorbell with a speaker has a **Try the speaker** button. It says one short test line at the door, with the speaker and voice chosen in the form (saved or not), and says so if the speaker did not take it or Home Assistant has no text-to-speech. It does not ring any screen.
 - **TV app: doorbell quick replies (#261):** with a speaker set at the door, the doorbell alert on a TV now has the same replies as the wall screens ("Be right there", "Leave it at the door", "No thanks", or your own).
   - They sit under the alert's own buttons, so OK still does what it did; press Down to reach them. One press says it at the door, the ring goes on, and every TV showing it says what was said.
   - Needs TV app 0.16.4 and this server version. A doorbell with no speaker, a test ring and an older TV app or server show the alert as before.
+- **TV doorbell alert: no quick replies once the ring is over (#261):** after a ring nobody answered, the TV's doorbell alert kept offering replies that could only fail with "The doorbell is no longer ringing". The alert now stays for the rest of its two minutes without them. This is a server change: no TV app update is needed.
+- **FreeKiosk over REST: a note about App Brightness Control (#263):** FreeKiosk ignores brightness commands, without an error, while its own **App Brightness Control** setting is off, and its REST API does not report that setting. The screen's page and the night brightness field now say so for tablets added through the REST API.
+- **A FreeKiosk tablet's REST address or API key can be changed in place (#263):** on the screen's page, give the new address, the new key, or both, and press **Test and save**. Homeframe checks that FreeKiosk answers before it saves; if it does not, the admin says why and nothing changes. The key is kept encrypted and is never shown. Before, the screen had to be removed and added again.
+- **FreeKiosk over REST takes IPv6 addresses and more host names (#263):** the tablet's address can be an IPv6 address (`2001:db8::40` or `[2001:db8::40]:8080`), a name with an underscore, a trailing dot or letters outside ASCII, or a long name. An IPv6 address with a zone (`fe80::1%wlan0`) is not supported. Addresses that worked before are unchanged.
+- **Basic view: a PIN pad (#264):** a tile or a scene the board guards with a PIN can now be used from the basic view for old iPads. A tap raises a pad of digits; the server checks the PIN, and the iPad never keeps it. Five wrong PINs in ten minutes, or twenty in a day, lock that screen's pad for a while. Before, a guarded tile was shown and could not be switched. With no PIN set in the house it still cannot.
+- **Basic view: scenes (#264):** the basic view for old iPads now shows the board's scenes as a row of buttons under the tiles: its scene tiles and the room's own scenes, up to six. A tap runs the scene, with the same checks as a tile tap (the screen's board, its profile, the rate limit). A scene the board guards with a PIN is left out.
+- **Basic view: sensor tiles (#264):** a tile for a temperature, humidity or battery sensor, or for a door or window contact, now shows on the basic view for old iPads as a reading (`68.4°`, `45%`, Open or Closed). Other sensors are still left out and counted on the screen's page in the admin.
+- **YouTube on wall screens (#265, beta):** the Watch page gets a YouTube part. Paste or type a link on a wall screen and it plays there; from a phone, or a screen that cannot play video itself, paste the link and choose the screen. The last 12 videos played in the house are listed to play again, with Clear.
+  - It is off until you turn it on under Features, and an upgrade never turns it on. A screen plays YouTube only where it could before: a top-tier mini PC with **Play video on this screen itself** and **Allow YouTube videos** on. Sending a link from a screen's admin page or from Home Assistant works as it did.
+  - **Search** is optional and uses your own YouTube Data API key, entered under Settings → Integrations → YouTube search. The key stays on your server. Homeframe remembers each search for 10 minutes and stops at 90 searches a day, inside the key's free daily quota.
+  - It plays in YouTube's own embedded player (`youtube-nocookie.com`), with YouTube's controls and ads. Homeframe does not download videos or block ads.
+  - A live stream shows **LIVE** in place of the seek bar. When a video ends the player closes; it does not go on to another video.
+  - A video YouTube will not play here now says why: its owner does not allow embedding, it was removed or is private, it needs a sign-in (age-restricted), or the screen is offline.
+  - Kid and guest screens follow their profile's watching rule, as for films.
 - **FreeKiosk can now be added through its REST API, with no MQTT broker (#72):** under Screens → Add a screen → Another screen app, choose FreeKiosk and then **REST API (address + API key)**. Type the tablet's address and its API key (turn on **Enable REST API** in FreeKiosk under Settings → Advanced), press Test, and add it. Homeframe then shows its page, turns its screen on and off, sets brightness, reloads, and reads its battery over the network, the same as through MQTT. The key is kept encrypted and is never shown again. If the tablet cannot be reached, the key is wrong, or its REST API is off, the admin says which. FreeKiosk tablets added through MQTT are unchanged.
 - **A basic view for very old iPads (#77):** an iPad that stops at iOS 12 (iPad Air 1st generation, iPad mini 2 and 3), or one still on iOS 15.3 or older, can now be a screen. Paired at `/pair`, it shows the time and date, the weather, the next events, and its board's lights, fans and switches (tap to switch), with blinds, garage doors and the thermostat as readings. It goes dark and quiet at the screen's night, and wears the screen's theme colors. It was a "this browser is too old" page before.
   - The screen's page in the admin says it shows the basic view, and how many of its board's tiles (cameras, speakers, TVs, timers) have no basic version.

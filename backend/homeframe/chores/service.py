@@ -18,7 +18,9 @@ What the house adds (#145, chores/house.py):
   it. One open at a time, so a dishwasher that reports `clean` twice makes
   one chore.
 - **Whose turn.** A chore with a `rotation` goes round its people, moving on
-  each time it is done.
+  each time it is done, or (#136) each day or each week. A parent can give
+  one turn to somebody else, and a person who is away can be passed over
+  without losing their place.
 - **Finishing unlocks.** When all of a person's chores and routines for the
   day are done, their `unlocks` turn something on in Home Assistant, through
   the service funnel (ha/service.py), and off again at a set time. Sends are
@@ -46,9 +48,12 @@ from homeframe.chores.model import (
     ChoreSetup,
     LedgerEntry,
     Routine,
+    Wallet,
+    WalletEntry,
     clock_time,
 )
 from homeframe.chores.store import DAYS_KEEP, ChoreStore
+from homeframe.core.locale import currency as house_currency
 from homeframe.core.logging import get_logger
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
 from homeframe.mqtt.bridge import AGENT_VERSION
@@ -110,6 +115,8 @@ class ChoreService:
         self._unlisten: Callable[[], None] | None = None
         self._sending: set[tuple[str, str, str]] = set()
         self._triggers: frozenset[str] = frozenset()
+        # #136: who is away, worked out at most once for each operation.
+        self._away: set[str] | None = None
 
     @property
     def store(self) -> ChoreStore:
@@ -119,12 +126,13 @@ class ChoreService:
 
     def _roll(self, days: dict[str, Any], setup: ChoreSetup, today: date) -> bool:
         """Mark what was missed on every day since the last roll. Whether it changed."""
+        counted = self._count_stored_streaks(setup, days)
         if days["rolled"] is None:
             days["rolled"] = today.isoformat()
             return True
         last = date.fromisoformat(days["rolled"])
         if last >= today:
-            return False
+            return counted
         day = max(last, today - timedelta(days=DAYS_KEEP))
         while day < today:
             record = days["days"].setdefault(day.isoformat(), _blank_day())
@@ -139,13 +147,20 @@ class ChoreService:
                 ):
                     record["missed"].append(chore.id)
                     record.setdefault("missed_by", {})[chore.id] = self._turn(chore, days)
+            self._close_streaks(setup, days, day, award=True)
+            self._close_turns(setup, days, day)
+            self._close_wallets(setup, days, day)
             day += timedelta(days=1)
+        keep_from = (today - timedelta(days=DAYS_KEEP)).isoformat()
+        days["skips"] = {person: kept for person, stamps in days["skips"].items()
+                         if (kept := [stamp for stamp in stamps if stamp >= keep_from])}
         days["rolled"] = today.isoformat()
         log.info("chores_rolled_over", to=days["rolled"])
         return True
 
     def _load(self) -> tuple[ChoreSetup, dict[str, Any], datetime]:
         now = self._clock()
+        self._away = None
         setup = self._store.setup()
         days = self._store.days()
         if self._roll(days, setup, now.date()):
@@ -184,12 +199,142 @@ class ChoreService:
 
     # --- whose it is (#145) ------------------------------------------------
 
-    @staticmethod
-    def _turn(chore: Chore, days: dict[str, Any]) -> str:
-        """Whose turn a chore is: round its rotation, or its one assignee."""
+    def _away_ids(self) -> set[str]:
+        if self._away is None:
+            self._away = {m.id for m in household(self._ctx) if house.is_away(self._ctx, m)}
+        return self._away
+
+    def _slot(self, chore: Chore, days: dict[str, Any]) -> int:
+        """The place in the rotation whose turn it is: where the chore has got
+        to, moved past anybody away when the chore passes them over (all of
+        them away: nobody is passed over)."""
+        size = len(chore.rotation)
+        at = int(days["turns"].get(chore.id, 0)) % size
+        if chore.skip_away:
+            away = self._away_ids()
+            for step in range(size):
+                if chore.rotation[(at + step) % size] not in away:
+                    return (at + step) % size
+        return at
+
+    def _turn(self, chore: Chore, days: dict[str, Any]) -> str:
+        """Whose turn a chore is: round its rotation (or whoever a parent gave
+        this turn to), or its one assignee."""
         if not chore.rotation:
             return chore.assignee
-        return chore.rotation[int(days["turns"].get(chore.id, 0)) % len(chore.rotation)]
+        slot = self._slot(chore, days)
+        swapped = (days["swaps"].get(chore.id) or {}).get(str(slot))
+        return swapped or chore.rotation[slot]
+
+    def _advance(self, chore: Chore, days: dict[str, Any]) -> dict[str, Any]:
+        """Move a rotation on one turn. Returns what an undo needs to put it back.
+
+        The count goes up by one, and by one more for each person passed over
+        because they were away: their place is kept, so after the stand-in it
+        is the next person's turn, not the stand-in's again. A turn a parent
+        gave away is used up by it.
+        """
+        size = len(chore.rotation)
+        was = int(days["turns"].get(chore.id, 0))
+        slot = self._slot(chore, days)
+        days["turns"][chore.id] = was + ((slot - was) % size) + 1
+        undo: dict[str, Any] = {"turned": True, "turn_was": was}
+        swaps = days["swaps"].get(chore.id) or {}
+        if str(slot) in swaps:
+            undo["swap_was"] = [str(slot), swaps.pop(str(slot))]
+            if not swaps:
+                days["swaps"].pop(chore.id, None)
+        return undo
+
+    def _close_turns(self, setup: ChoreSetup, days: dict[str, Any], day: date) -> None:
+        """A day is over: a chore that goes round by the day moves on if it
+        was on that day (done or not: a missed turn is not owed), and one that
+        goes round by the week moves on as Sunday ends."""
+        for chore in setup.chores:
+            if not chore.active or len(chore.rotation) < 2:
+                continue
+            if chore.rotate == "daily":
+                if chore.trigger is not None or chore.schedule.scheduled_on(day):
+                    self._advance(chore, days)
+            elif chore.rotate == "weekly" and day.weekday() == 6:
+                self._advance(chore, days)
+
+    def _turn_row(self, chore: Chore, days: dict[str, Any],
+                  names: dict[str, str]) -> dict[str, Any]:
+        """Whose turn, as the chart and the admin say it: who has it, who is
+        next, and whether this one was given to them or they are standing in."""
+        size = len(chore.rotation)
+        slot = self._slot(chore, days)
+        person = self._turn(chore, days)
+        usual = chore.rotation[slot]
+        following = chore.rotation[(slot + 1) % size]
+        following = (days["swaps"].get(chore.id) or {}).get(str((slot + 1) % size)) or following
+        row: dict[str, Any] = {"person": person, "next": following,
+                               "next_name": names.get(following, following)}
+        if person != usual:
+            row["swapped"] = True
+        at = chore.rotation[int(days["turns"].get(chore.id, 0)) % size]
+        if at != usual:
+            # The person whose turn it would be is away, and keeps their place.
+            row["away_name"] = names.get(at, at)
+        return row
+
+    def turns(self) -> dict[str, dict[str, Any]]:
+        """Whose turn each chore that goes round is, for the admin."""
+        with self._lock:
+            setup, days, _now = self._load()
+            names = {m.id: m.name for m in household(self._ctx)}
+            return {c.id: self._turn_row(c, days, names)
+                    for c in setup.chores if len(c.rotation) > 1}
+
+    def set_turn(self, chore_id: str, person_id: str | None, *,
+                 trade: bool = True) -> dict[str, Any]:
+        """A parent gives this turn to somebody else in the rotation. With
+        `trade` they swap: the person relieved takes the other's next turn,
+        once. `person_id` None puts the usual order back."""
+        with self._lock:
+            setup, days, _now = self._load()
+            chore = next((c for c in setup.chores if c.id == chore_id), None)
+            if chore is None:
+                raise ChoreError("no_chore", "No chore by that name", 404)
+            if len(chore.rotation) < 2:
+                raise ChoreError("no_rotation", "That chore does not take turns")
+            if person_id is None:
+                days["swaps"].pop(chore.id, None)
+            else:
+                if person_id not in chore.rotation:
+                    raise ChoreError("not_in_rotation",
+                                     "They are not one of the people it goes round")
+                slot = self._slot(chore, days)
+                usual = chore.rotation[slot]
+                swaps: dict[str, str] = {}
+                if person_id != usual:
+                    swaps[str(slot)] = person_id
+                    if trade:
+                        swaps[str(chore.rotation.index(person_id))] = usual
+                if swaps:
+                    days["swaps"][chore.id] = swaps
+                else:
+                    days["swaps"].pop(chore.id, None)
+            opened = days["open"].get(chore.id)
+            if opened is not None:
+                # A sensor's chore already on the chart moves with the turn.
+                opened["person"] = self._turn(chore, days)
+            self._store.save_days(days)
+            names = {m.id: m.name for m in household(self._ctx)}
+            row = self._turn_row(chore, days, names)
+        self.refresh()
+        return row
+
+    def _turn_ahead(self, chore: Chore, days: dict[str, Any], today: date, day: date) -> str:
+        """Whose turn a chore that goes round by the day or the week will be
+        on a later day, as things stand (nobody away then, nothing swapped)."""
+        if chore.rotate == "weekly":
+            steps = ((day - today).days + today.weekday()) // 7
+        else:
+            steps = sum(1 for n in range((day - today).days)
+                        if chore.schedule.scheduled_on(today + timedelta(days=n)))
+        return chore.rotation[(self._slot(chore, days) + steps) % len(chore.rotation)]
 
     def _whose(self, chore: Chore, days: dict[str, Any], record: dict[str, Any]) -> str:
         """Who a chore is under today: who did it, who it was opened for, or
@@ -266,7 +411,7 @@ class ChoreService:
 
     def _chore_row(
         self, chore: Chore, setup: ChoreSetup, days: dict[str, Any], record: dict[str, Any],
-        now: datetime,
+        now: datetime, names: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         row: dict[str, Any] = {
             "id": chore.id, "name": chore.name, "points": chore.points,
@@ -283,6 +428,12 @@ class ChoreService:
             row["due_at"] = due.isoformat(timespec="seconds") if due is not None else None
         if chore.rotation:
             row["rotation"] = True
+        if len(chore.rotation) > 1:
+            turn = self._turn_row(chore, days, names or {})
+            if chore.id in record["done"]:
+                # Done: the turn has moved on, or will; who is next is said tomorrow.
+                turn = {}
+            row["turn"] = {k: v for k, v in turn.items() if k not in ("person", "next")}
         if chore.pet:
             pet = next((p for p in setup.pets if p.id == chore.pet), None)
             if pet is not None:
@@ -306,7 +457,7 @@ class ChoreService:
         missed_by = yesterday.get("missed_by") or {}
         people = []
         for member in members:
-            listed = [self._chore_row(c, setup, days, record, now)
+            listed = [self._chore_row(c, setup, days, record, now, names)
                       for c in chores if whose[c.id] == member.id]
             for row in listed:
                 if row.get("for"):
@@ -347,14 +498,396 @@ class ChoreService:
                     "unlocks": self._unlock_rows(setup, record, member.id),
                 }
             )
+            goal = self._goal_row(setup, member.id, balances.get(member.id, 0))
+            if goal is not None:
+                people[-1]["goal"] = goal
+            streak = self._streak_row(setup, days, now, member.id) if setup.streaks else None
+            # One day is not a streak yet: it shows from the second.
+            if streak is not None and streak["days"] >= 2:
+                people[-1]["streak"] = {k: v for k, v in streak.items() if k != "restorable"}
         if setup.offer_away:
             self._offer(people, away, now, {c.id: c for c in chores})
-        return {
+        view = {
             "date": today.isoformat(),
             "people": people,
             "rewards": [r.model_dump(mode="json") for r in setup.rewards if r.active],
             "pets": self._pet_rows(setup, record, names),
         }
+        if any(wallet.active for wallet in setup.wallets):
+            # Only that there are wallets: what is in them is asked for apart
+            # (`wallets`), by a screen that may see it.
+            view["wallets"] = True
+        if setup.pick_goals or any("goal" in person for person in people):
+            # The chart offers "Choose a goal" only in a house that uses goals.
+            view["pick_goals"] = True
+        return view
+
+    # --- allowance wallets (#136) --------------------------------------------
+    #
+    # Record keeping, and only that: what a child is owed, why, and when it
+    # was handed over. Nothing here moves money or talks to anything that does.
+
+    def currency(self, setup: ChoreSetup | None = None) -> str:
+        setup = setup or self._store.setup()
+        appearance = getattr(self._ctx, "appearance", None)
+        return house_currency(appearance.get() if appearance is not None else None,
+                              setup.currency)
+
+    @staticmethod
+    def _owed(book: dict[str, Any]) -> dict[str, int]:
+        totals = dict(book["carried"])
+        for entry in book["entries"]:
+            totals[entry.person] = totals.get(entry.person, 0) + entry.amount
+        return totals
+
+    def wallets(self, *, only: str | None = None) -> dict[str, Any]:
+        """Each active wallet's balance, by person: `{currency, wallets: {id:
+        {balance, point_value}}}`. `only` keeps one person's (a child's own
+        phone). Who may ask at all is the caller's to decide (api/chores.py)."""
+        with self._lock:
+            setup = self._store.setup()
+            owed = self._owed(self._store.wallets())
+            return {
+                "currency": self.currency(setup),
+                "wallets": {
+                    w.person: {"balance": owed.get(w.person, 0), "point_value": w.point_value}
+                    for w in setup.wallets
+                    if w.active and (only is None or w.person == only)
+                },
+            }
+
+    def wallet_ledger(self, person: str | None = None, limit: int = 200) -> dict[str, Any]:
+        """The wallets' ledger, newest first, and what everybody is owed: the admin's."""
+        with self._lock:
+            setup = self._store.setup()
+            book = self._store.wallets()
+            picked = [e for e in book["entries"] if person is None or e.person == person]
+            return {
+                "currency": self.currency(setup),
+                "owed": self._owed(book),
+                "entries": [e.model_dump(mode="json") for e in reversed(picked[-limit:])],
+            }
+
+    def _wallet_entry(self, now: datetime, **fields) -> WalletEntry:
+        return WalletEntry(id=secrets.token_hex(6), at=now.isoformat(timespec="seconds"),
+                           day=now.date().isoformat(), **fields)
+
+    def _wallet_append(self, entry: WalletEntry) -> None:
+        book = self._store.wallets()
+        book["entries"].append(entry)
+        self._store.save_wallets(book)
+
+    def _known(self, person_id: str) -> None:
+        if not any(m.id == person_id for m in household(self._ctx)):
+            raise ChoreError("no_person", "Nobody here by that name", 404)
+
+    def wallet_payout(self, person_id: str, note: str, approver: str) -> WalletEntry:
+        """The parent handed the money over: what was owed is owed no more,
+        with a line that says so. Homeframe pays nobody; this writes it down."""
+        with self._lock:
+            self._known(person_id)
+            owed = self._owed(self._store.wallets()).get(person_id, 0)
+            if owed <= 0:
+                raise ChoreError("nothing_owed", "Nothing is owed to pay out")
+            entry = self._wallet_entry(self._clock(), person=person_id, amount=-owed,
+                                       kind="payout", note=note or "Paid out",
+                                       by=f"user:{approver}")
+            self._wallet_append(entry)
+        return entry
+
+    def wallet_adjust(self, person_id: str, amount: int, note: str,
+                      approver: str) -> WalletEntry:
+        """A parent's correction, up or down, with the note that explains it."""
+        with self._lock:
+            self._known(person_id)
+            entry = self._wallet_entry(self._clock(), person=person_id, amount=amount,
+                                       kind="adjust", note=note, by=f"user:{approver}")
+            self._wallet_append(entry)
+        return entry
+
+    def wallet_convert(self, person_id: str, points: int, approver: str) -> WalletEntry:
+        """Trade points for money at the wallet's rate: the points leave the
+        points ledger and their worth is owed in the wallet."""
+        with self._lock:
+            setup = self._store.setup()
+            now = self._clock()
+            wallet = next((w for w in setup.wallets if w.person == person_id and w.active), None)
+            if wallet is None:
+                raise ChoreError("no_wallet", "They have no wallet", 404)
+            if not wallet.point_value:
+                raise ChoreError("no_rate", "Their points are not worth money: set a rate first")
+            have = self.balances().get(person_id, 0)
+            if have < points:
+                raise ChoreError("not_enough", f"They have {have} points")
+            self._append(self._entry(now, person=person_id, points=-points, kind="convert",
+                                     label="Traded for money", by=f"user:{approver}",
+                                     approved_by=approver))
+            entry = self._wallet_entry(now, person=person_id, amount=points * wallet.point_value,
+                                       kind="earned", note="Points traded", points=points,
+                                       by=f"user:{approver}")
+            self._wallet_append(entry)
+        self.refresh()
+        return entry
+
+    def _close_wallets(self, setup: ChoreSetup, days: dict[str, Any], day: date) -> None:
+        """A day is over: count it toward each wallet's next allowance, and
+        land the allowance of a wallet whose pay day the next day is.
+
+        With a share to reach, it lands only if that share of what was due
+        since the last one was done (nothing due: it lands). One that was not
+        earned is written down too, as an amount of nothing with the count,
+        for the parents: the child's chart says nothing of it. Each pay day is
+        settled once, however often the server restarts.
+        """
+        paying = [w for w in setup.wallets if w.active and w.allowance]
+        if not paying:
+            return
+        book = self._store.wallets()
+        pay_day = day + timedelta(days=1)
+        stamp = pay_day.isoformat()
+        for wallet in paying:
+            tally = book["tally"].setdefault(wallet.person, {"due": 0, "done": 0})
+            due, done = self._score(setup, days, day, wallet.person, closed=True)
+            tally["due"] += due
+            tally["done"] += done
+            if not wallet.lands_on(pay_day) or book["paid"].get(wallet.person, "") >= stamp:
+                continue
+            earned = (not wallet.needs_share or not tally["due"]
+                      or tally["done"] * 100 >= wallet.needs_share * tally["due"])
+            words = "Weekly allowance" if wallet.every == "weekly" else "Monthly allowance"
+            if not earned:
+                words = (f"Allowance not added: {tally['done']} of {tally['due']} done, "
+                         f"{wallet.needs_share}% needed")
+            at = datetime.combine(pay_day, datetime.min.time(), self._clock().tzinfo)
+            book["entries"].append(self._wallet_entry(
+                at, person=wallet.person, amount=wallet.allowance if earned else 0,
+                kind="allowance", note=words, by="server"))
+            book["paid"][wallet.person] = stamp
+            book["tally"][wallet.person] = {"due": 0, "done": 0}
+        self._store.save_wallets(book)
+
+    def save_wallet(self, wallet: Wallet | None, person_id: str) -> ChoreSetup:
+        """Make or change a person's wallet; None takes it away (what is owed
+        stays in the ledger, and can still be paid out)."""
+        with self._lock:
+            setup = self._store.setup()
+            setup.wallets = [w for w in setup.wallets if w.person != person_id]
+            if wallet is not None:
+                setup.wallets.append(wallet)
+                book = self._store.wallets()
+                if person_id not in book["paid"]:
+                    # A new wallet starts counting today: no allowance for a
+                    # pay day that came before it.
+                    book["paid"][person_id] = self._clock().date().isoformat()
+                    self._store.save_wallets(book)
+            self._store.save_setup(setup)
+        self.refresh()
+        return setup
+
+    # --- streaks (#136) -----------------------------------------------------
+
+    def _score(self, setup: ChoreSetup, days: dict[str, Any], day: date, person_id: str, *,
+               closed: bool) -> tuple[int, int]:
+        """(due, done) for one person on one day: what a streak counts.
+
+        A closed day reads what the rollover wrote: the chores they ticked and
+        the chores they missed. Today reads the chart as it stands. A one-off
+        or a sensor's chore that is still open is neither: those are late,
+        never missed. A chore somebody else claimed counts for whoever did it.
+        """
+        record = days["days"].get(day.isoformat()) or {}
+        by_id = {c.id: c for c in setup.chores}
+        due = done = 0
+        for chore_id, mark in (record.get("done") or {}).items():
+            chore = by_id.get(chore_id)
+            if (mark.get("person") or (chore.assignee if chore else None)) == person_id:
+                due, done = due + 1, done + 1
+        if closed:
+            missed_by = record.get("missed_by") or {}
+            for chore_id in record.get("missed") or []:
+                chore = by_id.get(chore_id)
+                if (missed_by.get(chore_id) or (chore.assignee if chore else None)) == person_id:
+                    due += 1
+        else:
+            full = {**_blank_day(), **record}
+            for chore in self._chores_today(setup, days, day):
+                if (chore.id not in full["done"] and chore.trigger is None
+                        and chore.schedule.kind != "once"
+                        and self._whose(chore, days, full) == person_id):
+                    due += 1
+        ticked = record.get("routines_done") or {}
+        for routine in self._routines_today(setup, day):
+            if routine.person == person_id:
+                due += 1
+                done += 1 if routine.id in ticked else 0
+        return due, done
+
+    def _count_stored_streaks(self, setup: ChoreSetup, days: dict[str, Any]) -> bool:
+        """A record written before streaks: count the closed days it still
+        holds, once, so a family's streak starts from what they already did.
+        No bonus is paid for those days. Whether it changed anything."""
+        if days["streaks"] is not None:
+            return False
+        days["streaks"] = {}
+        for stamp in sorted(days["days"]):
+            if days["rolled"] is not None and stamp < days["rolled"]:
+                self._close_streaks(setup, days, date.fromisoformat(stamp), award=False)
+        return True
+
+    def _close_streaks(self, setup: ChoreSetup, days: dict[str, Any], day: date, *,
+                       award: bool) -> None:
+        """A day is over: move each person's streak on, or quietly back to nothing.
+
+        Everything due was done: one more day. Nothing was due: neither
+        (a weekend with no chores does not break it). Something was left and a
+        parent gave the day off: neither. Otherwise it starts again, with no
+        entry in the ledger, no event and nothing said.
+        """
+        record = days["days"].get(day.isoformat()) or {}
+        missed = record.get("missed") or []
+        people = ({mark.get("person") for mark in (record.get("done") or {}).values()}
+                  | set((record.get("missed_by") or {}).values())
+                  | {c.assignee for c in setup.chores if c.id in missed}
+                  | {r.person for r in self._routines_today(setup, day)})
+        for person_id in sorted(p for p in people if p):
+            due, done = self._score(setup, days, day, person_id, closed=True)
+            if not due:
+                continue
+            state = days["streaks"].setdefault(person_id, {"count": 0, "best": 0})
+            if done >= due:
+                state["count"] = int(state.get("count", 0)) + 1
+                state["best"] = max(int(state.get("best", 0)), state["count"])
+                state.pop("was", None)
+                if award:
+                    self._streak_bonus(setup, state, person_id)
+            elif day.isoformat() in (days["skips"].get(person_id) or []):
+                continue
+            elif state.get("count"):
+                # What it was is kept, so a day off granted the morning after
+                # (they were ill, nobody said) puts it back.
+                state["was"] = {"count": state["count"], "paid": state.get("paid") or [],
+                                "day": day.isoformat()}
+                state["count"] = 0
+                state.pop("paid", None)
+
+    def _streak_bonus(self, setup: ChoreSetup, state: dict[str, Any], person_id: str) -> None:
+        """Bonus points at a parent's milestone, once each time a streak gets there."""
+        for bonus in setup.streak_bonuses:
+            if bonus.days == state["count"] and bonus.days not in (state.get("paid") or []):
+                state.setdefault("paid", []).append(bonus.days)
+                self._append(self._entry(self._clock(), person=person_id, points=bonus.points,
+                                         kind="streak", label=f"{bonus.days} days in a row",
+                                         by="server"))
+
+    def _streak_row(self, setup: ChoreSetup, days: dict[str, Any], now: datetime,
+                    person_id: str) -> dict[str, Any]:
+        """A person's streak as it stands: the closed days, and today once
+        everything of theirs is done (taking a tick back takes today back)."""
+        state = (days["streaks"] or {}).get(person_id) or {}
+        today = now.date()
+        due, done = self._score(setup, days, today, person_id, closed=False)
+        count = int(state.get("count", 0)) + (1 if due and done >= due else 0)
+        row: dict[str, Any] = {"days": count, "best": max(int(state.get("best", 0)), count)}
+        if today.isoformat() in (days["skips"].get(person_id) or []):
+            row["day_off"] = True
+        ahead = next((b for b in setup.streak_bonuses if b.days > count), None)
+        if ahead is not None:
+            row["next"] = {"days": ahead.days, "points": ahead.points}
+        was = state.get("was") or {}
+        if not state.get("count") and was.get("day") == (today - timedelta(days=1)).isoformat():
+            # It broke yesterday: a day off for yesterday would put this back.
+            row["restorable"] = int(was.get("count", 0))
+        return row
+
+    def streaks(self) -> dict[str, dict[str, Any]]:
+        """Every person's streak, for the admin: shorter than two days included."""
+        with self._lock:
+            setup, days, now = self._load()
+            ids = {m.id for m in household(self._ctx)} | set(days["streaks"] or {})
+            return {pid: self._streak_row(setup, days, now, pid) for pid in sorted(ids)}
+
+    def grant_skip(self, person_id: str, when: str, on: bool = True) -> dict[str, Any]:
+        """A parent gives a day off (illness, travel): that day neither breaks
+        the streak nor adds to it. Yesterday's, granted today, puts back a
+        streak that broke yesterday. `on` False takes today's or tomorrow's back."""
+        with self._lock:
+            setup, days, now = self._load()
+            if not any(m.id == person_id for m in household(self._ctx)):
+                raise ChoreError("no_person", "Nobody here by that name", 404)
+            offset = {"yesterday": -1, "today": 0, "tomorrow": 1}[when]
+            stamp = (now.date() + timedelta(days=offset)).isoformat()
+            stamps = days["skips"].setdefault(person_id, [])
+            if on and stamp not in stamps:
+                stamps.append(stamp)
+                state = days["streaks"].get(person_id) or {}
+                was = state.get("was") or {}
+                if offset < 0 and was.get("day") == stamp and not state.get("count"):
+                    state["count"] = int(was.get("count", 0))
+                    if was.get("paid"):
+                        state["paid"] = list(was["paid"])
+                    state.pop("was", None)
+            elif not on and stamp in stamps:
+                if offset < 0:
+                    raise ChoreError("too_late", "Yesterday is already counted")
+                stamps.remove(stamp)
+            if not stamps:
+                del days["skips"][person_id]
+            self._store.save_days(days)
+            view = self._view(setup, days, now)
+        self.publish(view)
+        return self.streaks()[person_id]
+
+    def set_streak(self, person_id: str, count: int) -> dict[str, Any]:
+        """A parent sets the count (a family moving over from a paper chart).
+        Milestones at or under it count as paid, so none pays out late."""
+        with self._lock:
+            setup, days, now = self._load()
+            if not any(m.id == person_id for m in household(self._ctx)):
+                raise ChoreError("no_person", "Nobody here by that name", 404)
+            state = days["streaks"].setdefault(person_id, {"count": 0, "best": 0})
+            state["count"] = count
+            state["best"] = max(int(state.get("best", 0)), count)
+            state["paid"] = [b.days for b in setup.streak_bonuses if b.days <= count]
+            state.pop("was", None)
+            self._store.save_days(days)
+            view = self._view(setup, days, now)
+        self.publish(view)
+        return self.streaks()[person_id]
+
+    # --- goals (#136) -------------------------------------------------------
+
+    @staticmethod
+    def _goal_row(setup: ChoreSetup, person_id: str, points: int) -> dict[str, Any] | None:
+        """What a person is saving for and how far along they are; None with
+        no goal, or one whose reward is paused, gone or no longer theirs."""
+        reward_id = setup.goals.get(person_id)
+        reward = next((r for r in setup.rewards if r.id == reward_id and r.active), None)
+        if reward is None or (reward.people and person_id not in reward.people):
+            return None
+        have = max(0, min(points, reward.cost))
+        return {"reward": reward.id, "name": reward.name, "cost": reward.cost, "have": have,
+                "to_go": reward.cost - have, "reached": have >= reward.cost}
+
+    def set_goal(self, person_id: str, reward_id: str | None) -> dict[str, Any]:
+        """Pick the reward a person is saving for, change it, or (None) drop it.
+        Picking spends nothing: a reached goal waits for the usual redeem."""
+        with self._lock:
+            setup, days, now = self._load()
+            if not any(m.id == person_id for m in household(self._ctx)):
+                raise ChoreError("no_person", "Nobody here by that name", 404)
+            if reward_id is None:
+                setup.goals.pop(person_id, None)
+            else:
+                reward = next((r for r in setup.rewards if r.id == reward_id and r.active), None)
+                if reward is None:
+                    raise ChoreError("no_reward", "That reward is not offered any more", 404)
+                if reward.people and person_id not in reward.people:
+                    raise ChoreError("not_theirs", "That reward is not one of theirs")
+                setup.goals[person_id] = reward.id
+            self._store.save_setup(setup)
+            view = self._view(setup, days, now)
+        self.publish(view)
+        return view
 
     def _offer(self, people: list[dict[str, Any]], away: set[str], now: datetime,
                chores: dict[str, Chore]) -> None:
@@ -463,6 +996,8 @@ class ChoreService:
                     turn_taken = chore.id not in record["done"]
                 elif not chore.rotation:
                     person = chore.assignee
+                elif chore.rotate != "done":
+                    person = self._turn_ahead(chore, held, today, day)
                 elif not turn_taken:
                     person, turn_taken = self._turn(chore, held), True
                 else:
@@ -511,9 +1046,8 @@ class ChoreService:
                 if chore.trigger is not None:
                     # Kept so that undoing it opens the same chore again.
                     mark["opened"] = days["open"].pop(chore.id, None)
-                if chore.rotation:
-                    days["turns"][chore.id] = int(days["turns"].get(chore.id, 0)) + 1
-                    mark["turned"] = True
+                if chore.rotation and chore.rotate == "done":
+                    mark.update(self._advance(chore, days))
                 if chore.feeds and chore.pet:
                     self._note_fed(record, chore.pet, person, now, chore=chore.id)
                 record["done"][chore.id] = mark
@@ -540,7 +1074,12 @@ class ChoreService:
                 if held.get("opened"):
                     days["open"][chore.id] = held["opened"]
                 if held.get("turned"):
-                    days["turns"][chore.id] = max(0, int(days["turns"].get(chore.id, 1)) - 1)
+                    # A tick from before #136 has no `turn_was`: one step back.
+                    days["turns"][chore.id] = held.get(
+                        "turn_was", max(0, int(days["turns"].get(chore.id, 1)) - 1))
+                    if held.get("swap_was"):
+                        slot, swapped = held["swap_was"]
+                        days["swaps"].setdefault(chore.id, {})[slot] = swapped
                 if chore.feeds and chore.pet:
                     fed = (record.get("fed") or {}).get(chore.pet) or []
                     fed[:] = [f for f in fed if f.get("chore") != chore.id]
@@ -921,6 +1460,10 @@ class ChoreService:
                 raise ChoreError("not_enough", f"{reward.cost - balance} more points to go")
             self._append(self._entry(now, person=person_id, points=-reward.cost, kind="reward",
                                      ref=reward.id, label=reward.name, by=by, approved_by=approver))
+            if setup.goals.get(person_id) == reward.id:
+                # The goal is had: the next one is theirs to pick.
+                del setup.goals[person_id]
+                self._store.save_setup(setup)
             view = self._view(setup, days, now)
         self._fire(
             publish.EVENT_REWARD,
@@ -948,20 +1491,31 @@ class ChoreService:
 
     def save_setup(self, setup: ChoreSetup) -> ChoreSetup:
         with self._lock:
-            before = {c.id: c.trigger for c in self._store.setup().chores}
+            earlier = self._store.setup().chores
+            before = {c.id: c.trigger for c in earlier}
+            went_round = {c.id: c.rotation for c in earlier}
+            # A goal whose reward was deleted is no goal (a paused one waits).
+            offered = {r.id for r in setup.rewards}
+            setup.goals = {p: r for p, r in setup.goals.items() if r in offered}
             self._store.save_setup(setup)
             # A chore that is gone, or whose trigger changed, starts afresh:
             # no chore left open by the old one, and its entity seen anew.
             days = self._store.days()
             kept = {c.id: c for c in setup.chores}
-            stale = {cid for cid in (*days["open"], *days["armed"], *days["turns"])
+            stale = {cid for cid in (*days["open"], *days["armed"], *days["turns"],
+                                     *days["swaps"])
                      if cid not in kept}
+            # A turn given away belongs to the order it was given in.
+            unswap = {cid for cid in days["swaps"]
+                      if cid in kept and kept[cid].rotation != went_round.get(cid)}
             reset = {cid for cid, chore in kept.items()
                      if cid in days["armed"] and chore.trigger != before.get(cid)}
-            if stale or reset:
-                for name in ("open", "armed", "turns"):
+            if stale or reset or unswap:
+                for name in ("open", "armed", "turns", "swaps"):
                     for cid in stale:
                         days[name].pop(cid, None)
+                for cid in unswap:
+                    days["swaps"].pop(cid, None)
                 for cid in reset:
                     days["armed"].pop(cid, None)
                     if kept[cid].trigger is None:
@@ -1047,6 +1601,12 @@ class ChoreService:
                 "missed_yesterday": person["missed_yesterday"],
                 "date": view["date"],
             }
+            if person.get("streak"):
+                attributes["streak"] = person["streak"]["days"]
+            goal = person.get("goal")
+            if goal is not None:
+                attributes.update(goal=goal["name"], goal_cost=goal["cost"],
+                                  goal_to_go=goal["to_go"])
             key = (
                 person["name"],
                 person["points"],

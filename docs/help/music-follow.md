@@ -1,0 +1,100 @@
+# Music that follows you
+
+Start music in the kitchen, walk to the living room, and the music comes
+along: the living room's speaker joins, and a few seconds later the kitchen's
+fades out. This is **Follow me**, an extra for [music mode](music-assistant.md).
+
+It is in beta, and it is off twice over until you ask for it:
+
+1. **For the house.** In the admin, open **Features** and turn on **Music that
+   follows you**. Nothing follows anyone until you do, and an upgrade never
+   turns it on.
+2. **For each session.** While music mode is playing, tap **Follow** and the
+   person's name on a wall screen, tablet or phone. It lasts until that
+   session ends or somebody taps **Stop following**. The next session starts
+   with it off again.
+
+## What you need
+
+- **Music Assistant**, with a speaker set for each room under **Household →
+  Music**.
+- **A room signal for the person.** Homeframe has to know which room they are
+  in. That comes from [Where is everyone](room-presence.md): a watch or phone
+  tracked by room, for example with [Bermuda](bermuda.md) and
+  [Bluetooth proxies](bluetooth-proxies.md). Home or away alone is not enough.
+
+A person without a room signal is not offered. If nobody has one, music mode
+says so: "Nobody can be followed yet."
+
+## What it does
+
+- **It waits until it is sure.** The person has to be in the new room for
+  about 10 seconds, on a reading Homeframe trusts, before anything moves.
+  Where is everyone has its own wait before it places someone, so expect the
+  music to arrive well under a minute after you do, not the instant you
+  walk in.
+- **It does not bounce.** Going straight back to the room you just left takes
+  longer (30 seconds), so two rooms next to each other do not trade the music
+  while a Bluetooth reading flips between them.
+- **The music never stops in between.** The new room joins first. Both rooms
+  play for about 4 seconds, then the old one fades out.
+- **It joins quietly.** A room starts low and fades up to the volume it last
+  played music at, and never above its cap (the room's normal volume, or the
+  cap you set for following).
+- **Rooms chosen by hand stay.** A room anybody added to the session by hand
+  is never dropped by following. Only rooms the music followed into (and the
+  room it started from) are left behind.
+- **No TVs.** Following never turns a TV on.
+
+Music mode shows **Following** and the name, and Now Playing shows it on the
+music mode chip. A short list under it says where the music went, for this
+session only. Nothing about where anyone walked is kept afterwards. The only
+thing remembered is each room's last music volume.
+
+## Where it never goes
+
+The music stays in the last room, and the screen says why, when the new room:
+
+- has **no speaker**, or its speaker is not available;
+- is on the **never follow** list;
+- has somebody **in bed or asleep** (needs [sleep sensors](sleep-sensors.md));
+- has a speaker that is **playing something else**: following never takes a
+  speaker over;
+- is a room the person's **profile** may not use, or it is outside the hours
+  their profile may play music (kids and guests);
+- is a **bedroom at night**, unless you allowed that bedroom.
+
+## Leaving home
+
+When the person leaves home, or Homeframe loses track of them, the last room
+keeps playing for 2 minutes. Then the music is **paused**, not stopped, and
+the screens say so. When they come back, the screens offer **Resume**. It
+never resumes by itself.
+
+If other rooms were added by hand, other people are listening: the music is
+not paused. Only the room that was following the person is let go.
+
+## Settings
+
+**Household → Music → Follow me**, saved with the rest of music mode.
+
+| Setting | What it does |
+| --- | --- |
+| **Never follow into this room** | The music never follows into it. It can still be added by hand. |
+| **A bedroom the music may follow into at night** | Lets the music into this bedroom during the night hours. |
+| **Loudest while followed** | This room's cap while followed. Empty: the room's normal volume. |
+| **Night from / Night until** | The night hours for bedrooms. 21:00 to 07:00 to start with. |
+| **Fine tuning** | The waits: in the new room (10 s), back to the room just left (30 s), both rooms playing (4 s), away before it pauses (120 s), the fade (2 s). |
+
+A bedroom here is a room set as somebody's bedroom under People, or a room
+with sleep settings.
+
+## If it does not follow
+
+- **The person is not offered.** They have no room signal. Give them a watch
+  or phone room sensor under People.
+- **It is slow.** The wait is on purpose. If Where is everyone itself is slow
+  to move them, a presence sensor in each room helps it be sure sooner.
+- **It stayed behind.** The line under **Following** says why.
+- **It followed somewhere it should not.** Add the room to the never follow
+  list, and tell us on GitHub what happened.

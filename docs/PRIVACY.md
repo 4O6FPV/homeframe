@@ -25,7 +25,18 @@ screen: **YouTube on a wall screen** (docs/help/watch-on-a-wall-screen.md).
 While a YouTube video plays there, that screen's browser loads YouTube's
 embedded player from `youtube-nocookie.com`, and Google receives what any
 embedded YouTube video sends it: the screen's internet address and the video
-played. Your Homeframe server sends YouTube nothing.
+played. Your Homeframe server sends YouTube nothing, with one exception that
+is also off until you set it up: **YouTube search**
+(docs/help/youtube-on-wall-screens.md). If you turn on "YouTube on wall
+screens" and add your own YouTube Data API key, your server sends the words
+you search for to YouTube's API, with your key, and nothing else. That part
+of Homeframe uses YouTube API Services: the
+[YouTube Terms of Service](https://www.youtube.com/t/terms) apply to it, and
+what Google does with what it receives is described in the
+[Google Privacy Policy](https://policies.google.com/privacy). The videos
+played recently are kept on your server for the Watch page's row (an id, a
+title and a channel name; dropped after 30 days, cleared at once from the
+Watch page or the admin), and Homeframe never downloads or keeps a video.
 
 ## Community gallery (server, optional)
 

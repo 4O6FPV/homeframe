@@ -14,11 +14,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ApiError } from '../api';
 import {
-  choresApi, type Chore, type ChoreKind, type ChoreSetup, type ChoreSuggestions, type LedgerEntry, type Pet,
+  choresApi, type Chore, type ChoreKind, type ChoreOptions, type ChoreSetup, type SkipWhen, type ChoreSuggestions, type LedgerEntry, type Pet,
   type Reward, type Routine, type Unlock,
 } from '../api/chores';
 import { ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords } from './chores/ChoreForms';
 import { PetForm, triggerWords, UnlockForm } from './chores/HouseForms';
+import { Wallets } from './chores/Wallets';
+import { GoalForm, goalWords, StreakBonuses, StreakForm, streakWords, TurnForm } from './chores/RewardsExtras';
 import { AddRow } from './NamedRow';
 import { RowMenu } from './RowMenu';
 import { Section } from './Shell';
@@ -29,6 +31,7 @@ import { formatLocale, t } from '../../src/core/i18n.js';
 
 type Feedback = { tone: 'ok' | 'error' | 'busy'; message: string } | null;
 type Editing = { kind: ChoreKind; id: string | null } | null;
+type MenuAction = { label: string; onSelect: () => void };
 
 const blankSchedule = { kind: 'daily' as const, days: [], date: null };
 const blankWindow = { start: null, end: null };
@@ -58,12 +61,19 @@ export function Chores() {
   const [adjusting, setAdjusting] = useState<{ person: string; points: string; note: string } | null>(null);
   // #145: the likely appliances and what may be switched, for the forms. The page works without them.
   const [suggestions, setSuggestions] = useState<ChoreSuggestions | null>(null);
+  // #136: whose goal is being picked.
+  const [goalFor, setGoalFor] = useState(null as string | null);
+  const [streakFor, setStreakFor] = useState(null as string | null);
+  const [turnFor, setTurnFor] = useState(null as string | null);
+  // Moved on by each reload of the setup, so the wallets read their ledger again with it.
+  const [version, setVersion] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
       const [next, recent] = await Promise.all([choresApi.choreSetup(), choresApi.ledger()]);
       setSetup(next);
       setLedger(recent.entries);
+      setVersion((n) => n + 1);
     } catch (error) {
       setSetup((current) => current ?? { chores: [], routines: [], rewards: [], people: [] });
       setStatus({ tone: 'error', message: (error as ApiError).message });
@@ -144,9 +154,55 @@ export function Chores() {
     }
   }
 
-  async function setOfferAway(offer: boolean) {
+  /** Whether it saved. */
+  async function setOption(options: ChoreOptions): Promise<boolean> {
     try {
-      await choresApi.saveChoreOptions({ offer_away: offer });
+      await choresApi.saveChoreOptions(options);
+      await refresh();
+      return true;
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+      return false;
+    }
+  }
+
+  async function saveGoal(person: string, reward: string | null) {
+    try {
+      await choresApi.setGoal(person, reward);
+      setGoalFor(null);
+      setStatus({ tone: 'ok', message: t('admin.chores.goal.saved', { person: isolate(nameOf(person)), set: reward ? 'yes' : 'no' }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
+  async function saveTurn(chore: Chore, person: string | null, trade: boolean) {
+    try {
+      const turn = await choresApi.setTurn(chore.id, person, trade);
+      setTurnFor(null);
+      setStatus({ tone: 'ok', message: t('admin.chores.turn.saved', { chore: isolate(chore.name), person: isolate(nameOf(turn.person)) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
+  async function skipDay(person: string, when: SkipWhen, on: boolean) {
+    try {
+      await choresApi.streakSkip(person, when, on);
+      setStatus({ tone: 'ok', message: t(on ? 'admin.chores.streak.saved.off' : 'admin.chores.streak.saved.back', { when, person: isolate(nameOf(person)) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
+  async function setStreak(person: string, days: number) {
+    try {
+      await choresApi.setStreak(person, days);
+      setStreakFor(null);
+      setStatus({ tone: 'ok', message: t('admin.chores.streak.saved.set', { count: days, person: isolate(nameOf(person)) }) });
       await refresh();
     } catch (error) {
       setStatus({ tone: 'error', message: (error as ApiError).message });
@@ -185,6 +241,11 @@ export function Chores() {
   const people = setup.people;
   const unlocks = setup.unlocks ?? [];
   const pets = setup.pets ?? [];
+  const goals = setup.goals ?? {};
+  // A goal is a reward: with none there is nothing to save for, and no column.
+  const hasRewards = setup.rewards.some((r) => r.active);
+  const showStreaks = setup.streaks ?? false;
+  const streakPerson = people.find((p) => p.id === streakFor);
   const open = (kind: ChoreKind, id: string | null) => setEditing({ kind, id });
   const formProps = { people, saving, onCancel: () => setEditing(null) };
   const editingChore = editing?.kind === 'chores'
@@ -202,18 +263,25 @@ export function Chores() {
   const editingPet: Pet | null = editing?.kind === 'pets'
     ? pets.find((p) => p.id === editing.id) ?? { id: 'new', name: '', species: 'dog' }
     : null;
-  /** Who a chore is for: its person, or the people it goes round. */
-  const whose = (c: Chore) => (c.rotation && c.rotation.length > 1
-    ? t('admin.chores.house.rotation.words', { names: c.rotation.map((id) => isolate(nameOf(id))).join(', ') })
-    : nameOf(c.rotation?.[0] ?? c.assignee));
+  const turns = setup.turns ?? {};
+  const goesRound = (c: Chore) => (c.rotation?.length ?? 0) > 1;
+  const turnChore = setup.chores.find((c) => c.id === turnFor && goesRound(c));
+  /** Who a chore is for: its person, or the people it goes round and whose turn it is now. */
+  const whose = (c: Chore) => {
+    if (!goesRound(c)) return nameOf(c.rotation?.[0] ?? c.assignee);
+    const names = t('admin.chores.house.rotation.words', { names: c.rotation!.map((id) => isolate(nameOf(id))).join(', ') });
+    const turn = turns[c.id];
+    return turn ? t('admin.chores.turn.now', { names, name: isolate(nameOf(turn.person)), swapped: turn.swapped ? 'yes' : 'no' }) : names;
+  };
   const when = (c: Chore) => (c.trigger
     ? triggerWords(c.trigger, suggestions)
     : [scheduleWords(c.schedule), windowWords(c.window)].filter(Boolean).join(', '));
   const paused = (active: boolean) => (active ? null : <Chip tone="idle">paused</Chip>);
-  const menu = <T extends { id: string; name: string; active: boolean }>(kind: ChoreKind, item: T) => (
+  const menu = <T extends { id: string; name: string; active: boolean }>(kind: ChoreKind, item: T, more: MenuAction[] = []) => (
     <div className="hda-table__actions">
       <Button size="tiny" onClick={() => open(kind, item.id)}>Edit</Button>
       <RowMenu name={item.name} actions={[
+        ...more,
         { label: item.active ? 'Pause' : 'Resume', onSelect: () => void pause(kind, item) },
         { label: 'Delete', danger: true, onSelect: () => void remove(kind, item.id, item.name) },
       ]} />
@@ -231,14 +299,18 @@ export function Chores() {
             Add a kid profile below, or add people in Home Assistant.
           </EmptyState> : (
           <Table>
-            <thead><tr><th scope="col">Person</th><th scope="col" className="hda-num">Points</th><th scope="col"><span className="hda-sr-only">Actions</span></th></tr></thead>
+            <thead><tr><th scope="col">Person</th><th scope="col" className="hda-num">Points</th>{hasRewards && <th scope="col">{t('admin.chores.goal.col')}</th>}{showStreaks && <th scope="col">{t('admin.chores.streak.col')}</th>}<th scope="col"><span className="hda-sr-only">Actions</span></th></tr></thead>
             <tbody>
               {people.map((p) => (
                 <tr key={p.id}>
                   <td><span className="hda-table__name" dir="auto">{p.name}</span> {p.kid && <Chip tone="accent">kid</Chip>}</td>
                   <td className="hda-num">{p.points}</td>
+                  {hasRewards && <td dir="auto">{goalWords(setup.rewards.find((r) => r.id === goals[p.id] && r.active), p.points)}</td>}
+                  {showStreaks && <td>{streakWords(p.streak)} {p.streak?.day_off && <Chip tone="idle">{t('admin.chores.streak.dayOff')}</Chip>}</td>}
                   <td><div className="hda-table__actions">
                     <Button size="tiny" onClick={() => setAdjusting({ person: p.id, points: '', note: '' })}>Adjust points</Button>
+                    {showStreaks && <Button size="tiny" onClick={() => setStreakFor(p.id)}>{t('admin.chores.streak.manage')}</Button>}
+                    {hasRewards && <Button size="tiny" onClick={() => setGoalFor(p.id)}>{t('admin.chores.goal.set')}</Button>}
                   </div></td>
                 </tr>
               ))}
@@ -255,12 +327,31 @@ export function Chores() {
             <Button variant="quiet" onClick={() => setAdjusting(null)}>Cancel</Button>
           </div>
         )}
+        {goalFor && (
+          <GoalForm key={goalFor} name={nameOf(goalFor)} current={goals[goalFor] ?? null}
+            rewards={setup.rewards.filter((r) => r.active && (!r.people.length || r.people.includes(goalFor)))}
+            onSave={(reward) => void saveGoal(goalFor, reward)} onCancel={() => setGoalFor(null)} />
+        )}
+        {streakPerson && (
+          <StreakForm key={`${streakPerson.id}:${streakPerson.streak?.days ?? 0}:${streakPerson.streak?.day_off ?? false}`} name={streakPerson.name}
+            streak={streakPerson.streak ?? { days: 0, best: 0 }}
+            onSkip={(when, on) => void skipDay(streakPerson.id, when, on)} onSet={(days) => void setStreak(streakPerson.id, days)}
+            onCancel={() => setStreakFor(null)} />
+        )}
         <AddRow>
           <Field label="Add a kid profile" hint="For a child with no person in Home Assistant. They are picked by their face on a wall and never sign in.">
             <Input id="chores-kid-name" value={kidName} placeholder="Robin" maxLength={64} onChange={(e) => setKidName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void addKid(); }} />
           </Field>
           <Button disabled={!kidName.trim()} onClick={() => void addKid()}>Add profile</Button>
         </AddRow>
+      </Section>
+
+      <Section id="chores-streaks" title={t('admin.chores.streak.title')} hint={t('admin.chores.streak.hint')}>
+        <Field label={t('admin.chores.streak.show.title')} as="div">
+          <Check label={t('admin.chores.streak.show.label')} checked={showStreaks} onChange={(event) => void setOption({ streaks: event.target.checked })} />
+        </Field>
+        <StreakBonuses key={JSON.stringify(setup.streak_bonuses ?? [])} initial={setup.streak_bonuses ?? []}
+          onSave={(bonuses) => void setOption({ streak_bonuses: bonuses }).then((ok) => { if (ok) setStatus({ tone: 'ok', message: t('admin.chores.streak.bonus.saved') }); })} />
       </Section>
 
       <Section id="chores-list" title="Chores" actions={<Button onClick={() => open('chores', null)}>Add a chore</Button>}>
@@ -276,15 +367,19 @@ export function Chores() {
                   <td dir="auto">{whose(c)}</td>
                   <td>{when(c)}</td>
                   <td className="hda-num">{c.points}</td>
-                  <td>{menu('chores', c)}</td>
+                  <td>{menu('chores', c, goesRound(c) ? [{ label: t('admin.chores.turn.swap'), onSelect: () => setTurnFor(c.id) }] : [])}</td>
                 </tr>
               ))}
             </tbody>
           </Table>
         )}
+        {turnChore && (
+          <TurnForm key={`${turnChore.id}:${turns[turnChore.id]?.person ?? ''}`} chore={turnChore} turn={turns[turnChore.id]} people={people}
+            onSave={(person, trade) => void saveTurn(turnChore, person, trade)} onCancel={() => setTurnFor(null)} />
+        )}
         {editingChore && <ChoreForm key={editing?.id ?? 'new'} initial={editingChore} isNew={!editing?.id} {...formProps} pets={pets} suggestions={suggestions} onSave={(item) => void save('chores', item, !editing?.id)} />}
         <Field label={t('admin.chores.house.away.title')} as="div" hint={t('admin.chores.house.away.hint')}>
-          <Check label={t('admin.chores.house.away.label')} checked={setup.offer_away ?? true} onChange={(event) => void setOfferAway(event.target.checked)} />
+          <Check label={t('admin.chores.house.away.label')} checked={setup.offer_away ?? true} onChange={(event) => void setOption({ offer_away: event.target.checked })} />
         </Field>
       </Section>
 
@@ -329,6 +424,11 @@ export function Chores() {
           </Table>
         )}
         {editingReward && <RewardForm key={editing?.id ?? 'new'} initial={editingReward} isNew={!editing?.id} {...formProps} onSave={(item) => void save('rewards', item, !editing?.id)} />}
+        {hasRewards && (
+          <Field label={t('admin.chores.goal.pick.title')} as="div" hint={t('admin.chores.goal.pick.hint')}>
+            <Check label={t('admin.chores.goal.pick.label')} checked={setup.pick_goals ?? false} onChange={(event) => void setOption({ pick_goals: event.target.checked })} />
+          </Field>
+        )}
       </Section>
 
       <Section id="chores-unlocks" title={t('admin.chores.house.unlocks.title')} hint={t('admin.chores.house.unlocks.hint')}
@@ -385,6 +485,9 @@ export function Chores() {
         )}
         {editingPet && <PetForm key={editing?.id ?? 'new'} initial={editingPet} saving={saving} onCancel={() => setEditing(null)} onSave={(item) => void save('pets', item, !editing?.id)} />}
       </Section>
+
+      <Wallets people={people} wallets={setup.wallets ?? []} currencyChoice={setup.currency ?? null} onWalls={setup.wallets_on_walls ?? false}
+        version={version} onChanged={refresh} setOption={setOption} />
 
       <Section id="chores-ledger" title="Points ledger" hint="Every point earned and spent, newest first, and who approved it.">
         {ledger.length === 0 ? <Empty nothingToDo>Nothing earned or spent yet.</Empty> : (

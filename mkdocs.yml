@@ -242,10 +242,12 @@ nav:
           - Music mode: MUSIC-MODE.md
           - Music Assistant: help/music-assistant.md
           - Guest music: help/guest-music.md
+          - Music that follows you: help/music-follow.md
           - Sonos: help/sonos.md
           - Speakers: help/speakers.md
           - Plex and Seasons: help/plex.md
           - Watch on a wall screen: help/watch-on-a-wall-screen.md
+          - YouTube on wall screens: help/youtube-on-wall-screens.md
           - Plex rows publisher: help/plex-rows-publisher.md
           - Overseerr: help/overseerr.md
           - Immich: help/immich.md

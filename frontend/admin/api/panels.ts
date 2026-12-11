@@ -144,6 +144,15 @@ export const kioskApi = {
     request<{ ok: boolean; device_configured: boolean; device_error: string | null; note: string }>(
       'POST', `/api/panels/${encodeURIComponent(panelId)}/kiosk/remote`, body,
     ),
+  /**
+   * FreeKiosk through its REST API (#263): a new address, a new API key, or
+   * both. Absent keeps what is in use; an empty key means the tablet has none.
+   * The tablet must answer before anything is saved. The key is never returned.
+   */
+  kioskRest: (panelId: string, body: { address?: string; api_key?: string }) =>
+    request<{ ok: boolean; panel: PanelInfo; device_configured: boolean; device_error: string | null; note: string }>(
+      'POST', `/api/panels/${encodeURIComponent(panelId)}/kiosk/rest`, body,
+    ),
 };
 
 /**

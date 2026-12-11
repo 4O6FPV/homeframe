@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { choreLine, choresSheet, fedWords, firstPerson, personColour, unlockWords, windowWords } from './window-chores.js';
+import {
+  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, personColour, streakNote, streakWords, turnWords, unlockWords, windowWords,
+} from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
 function today({ adult = false, robinPoints = 2 } = {}) {
@@ -314,5 +316,183 @@ describe('chores the house knows about (#145)', () => {
     expect(io.fed).toHaveBeenLastCalledWith('biscuit', 'local_robin', true);
     built.destroy();
     clock.mockRestore();
+  });
+});
+
+describe('goals (#136)', () => {
+  /** Robin saving for the film (3 points), with `have` of them so far. */
+  function saving(have, more = {}) {
+    const data = today({ robinPoints: have, ...more });
+    data.pick_goals = true;
+    data.people[1].goal = { reward: 'film', name: 'Pick the film', cost: 3, have: Math.min(have, 3), to_go: Math.max(0, 3 - have), reached: have >= 3 };
+    return data;
+  }
+
+  it('says how far there is to go, and when it is reached', () => {
+    expect(goalWords({ to_go: 3, reached: false })).toBe('3 more to go');
+    expect(goalWords({ to_go: 1, reached: false })).toBe('1 more to go');
+    expect(goalWords({ to_go: 0, reached: true })).toMatch(/^Goal reached/);
+  });
+
+  it('a chart with no goals set up has no goal on it at all', async () => {
+    const { root } = await mount({ today: vi.fn(async () => today()) });
+    expect(root.querySelector('.hd-chores__goal')).toBeNull();
+    expect(chipNamed(root, 'Choose a goal')).toBeUndefined();
+    expect(root.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it('draws a bar and the words beside the balance', async () => {
+    const { root } = await mount({ today: vi.fn(async () => saving(2)) });
+    const goal = root.querySelector('.hd-chores__goal');
+    expect(goal.textContent).toContain('Goal: Pick the film');
+    expect(goal.textContent).toContain('2 of 3');
+    expect(goal.textContent).toContain('1 more to go');
+    const bar = goal.querySelector('[role="progressbar"]');
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual(['2', '3']);
+    expect(bar.firstChild.style.getPropertyValue('--hd-chores-progress')).toBe('67%');
+    expect(goal.classList.contains('is-reached')).toBe(false);
+    // It sits above the day's rows, under the points.
+    expect(goal.previousElementSibling.classList.contains('hd-chores__total')).toBe(true);
+  });
+
+  it('says so once, calmly, when a tick reaches the goal, and marks the reward to approve', async () => {
+    const io = { today: vi.fn(async () => saving(0)), done: vi.fn(async () => saving(3)) };
+    const { root, say } = await mount(io);
+    items(root)[0].click();
+    await flush();
+    expect(say).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith('Robin reached a goal: Pick the film');
+    const goal = root.querySelector('.hd-chores__goal');
+    expect(goal.classList.contains('is-reached')).toBe(true);
+    expect(goal.textContent).toMatch(/Goal reached/);
+    expect(chipNamed(root, 'Pick the film · 3').classList.contains('is-goal')).toBe(true);
+    // Reached before and reached still is not news.
+    expect(goalsReached(saving(3), saving(3))).toEqual([]);
+    expect(goalsReached(null, saving(3))).toEqual([]);
+  });
+
+  it('offers a goal to pick where the house uses goals, from their own rewards', async () => {
+    const data = today();
+    data.pick_goals = true;
+    const io = { today: vi.fn(async () => data), goal: vi.fn(async () => saving(2)) };
+    const { root } = await mount(io);
+    chipNamed(root, 'Choose a goal').click();
+    const offered = [...root.querySelectorAll('.hd-chores__reward')].map((c) => c.textContent);
+    expect(offered).toEqual(['Pick the film · 3', 'Park trip · 50']);
+    expect(chipNamed(root, 'No goal')).toBeUndefined();
+    chipNamed(root, 'Pick the film').click();
+    await flush();
+    expect(io.goal).toHaveBeenCalledWith('local_robin', 'film');
+    expect(root.querySelector('.hd-chores__goal')).not.toBeNull();
+    expect(items(root).length).toBeGreaterThan(0);
+  });
+
+  it('changes the goal or drops it, and Cancel leaves it', async () => {
+    const io = { today: vi.fn(async () => saving(2)), goal: vi.fn(async () => today()) };
+    const { root } = await mount(io);
+    chipNamed(root, 'Change goal').click();
+    chipNamed(root, 'Cancel').click();
+    expect(io.goal).not.toHaveBeenCalled();
+    expect(root.querySelector('.hd-chores__goal')).not.toBeNull();
+    chipNamed(root, 'Change goal').click();
+    chipNamed(root, 'No goal').click();
+    await flush();
+    expect(io.goal).toHaveBeenCalledWith('local_robin', null);
+    expect(root.querySelector('.hd-chores__goal')).toBeNull();
+  });
+
+  it('says why when the goal did not save, and keeps the chart', async () => {
+    const io = { today: vi.fn(async () => saving(2)), goal: vi.fn(async () => { throw Object.assign(new Error('That reward is not offered any more'), { status: 404 }); }) };
+    const { root, say } = await mount(io);
+    chipNamed(root, 'Change goal').click();
+    chipNamed(root, 'Park trip').click();
+    await flush();
+    expect(say).toHaveBeenCalledWith('That reward is not offered any more');
+    expect(root.querySelector('.hd-chores__goal').textContent).toContain('Pick the film');
+  });
+});
+
+describe('streaks (#136)', () => {
+  it('says the days in a row, the next bonus and a day off', () => {
+    expect(streakWords({ days: 5 })).toBe('5 days in a row');
+    expect(streakNote({ days: 5, next: { days: 7, points: 3 } })).toBe('Bonus at 7 days in a row: +3');
+    expect(streakNote({ days: 5, day_off: true, next: { days: 7, points: 3 } })).toBe('Today is a day off. The streak is safe.');
+    expect(streakNote({ days: 5 })).toBe('');
+    expect(streakNote(undefined)).toBe('');
+  });
+
+  it('shows a streak small beside the child, and nothing where there is none', async () => {
+    const data = today();
+    data.people[1].streak = { days: 4, best: 6, next: { days: 7, points: 3 } };
+    const { root } = await mount({ today: vi.fn(async () => data) });
+    const [alex, robin] = [...root.querySelectorAll('.hd-chores__person')];
+    expect(robin.querySelector('.hd-chores__streak').textContent).toBe('4 days in a row');
+    expect(alex.querySelector('.hd-chores__streak')).toBeNull();
+    expect(root.querySelector('.hd-chores__streak-note').textContent).toBe('Bonus at 7 days in a row: +3');
+    alex.click();
+    expect(root.querySelector('.hd-chores__streak-note')).toBeNull();
+  });
+
+  it('never says a streak was lost: one that ended is just not drawn', async () => {
+    const before = today();
+    before.people[1].streak = { days: 9, best: 9 };
+    const io = { today: vi.fn(async () => before), done: vi.fn(async () => today()) };
+    const { root, say } = await mount(io);
+    items(root)[0].click();
+    await flush();
+    expect(root.querySelector('.hd-chores__streak')).toBeNull();
+    expect(say).not.toHaveBeenCalled();
+    expect(root.textContent).not.toMatch(/lost|broke|reset/i);
+  });
+});
+
+describe('whose turn (#136)', () => {
+  it('says who is next, a swap and who is away, and nothing for a chore that does not go round', () => {
+    expect(turnWords(undefined)).toEqual([]);
+    expect(turnWords({})).toEqual([]);
+    expect(turnWords({ next_name: 'Sam' })).toEqual(['Sam is next']);
+    expect(turnWords({ next_name: 'Alex', swapped: true, away_name: 'Sam' })).toEqual(['Sam is away', 'Swapped for this turn', 'Alex is next']);
+    expect(choreLine({ state: 'open', window: { end: '18:00' }, points: 2, turn: { next_name: 'Sam' } })).toMatch(/^by 6:00.* · Sam is next · \+2$/);
+    expect(choreLine({ state: 'open', window: {}, points: 1, rotation: true })).toBe('+1');
+  });
+
+  it('shows it on the row of whoever has the turn', async () => {
+    const data = today();
+    data.people[1].chores[0].turn = { next_name: 'Alex' };
+    const { root } = await mount({ today: vi.fn(async () => data) });
+    expect(items(root)[0].querySelector('.hd-win__row-level').textContent).toContain('Alex is next');
+    expect(items(root)[1].querySelector('.hd-win__row-level').textContent).not.toContain('is next');
+  });
+});
+
+describe('allowance wallets (#136)', () => {
+  it('asks for no money in a house without wallets', async () => {
+    const io = { today: vi.fn(async () => today()), wallets: vi.fn() };
+    const { root } = await mount(io);
+    expect(io.wallets).not.toHaveBeenCalled();
+    expect(root.querySelector('.hd-chores__wallet')).toBeNull();
+  });
+
+  it('says what a wallet holds, only for the people this screen was told about', async () => {
+    const data = { ...today(), wallets: true };
+    const io = { today: vi.fn(async () => data), wallets: vi.fn(async () => ({ currency: 'USD', wallets: { local_robin: { balance: 450, point_value: 10 } } })) };
+    const { root } = await mount(io);
+    await flush();
+    expect(io.wallets).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.hd-chores__wallet').textContent).toBe('In the wallet: $4.50');
+    root.querySelectorAll('.hd-chores__person')[0].click();
+    expect(root.querySelector('.hd-chores__wallet')).toBeNull();
+  });
+
+  it('shows nothing where the server gave no amounts (a wall), and the chart is whole when it fails', async () => {
+    const data = { ...today(), wallets: true };
+    const wall = await mount({ today: vi.fn(async () => data), wallets: vi.fn(async () => ({ currency: 'USD', wallets: {} })) });
+    await flush();
+    expect(wall.root.querySelector('.hd-chores__wallet')).toBeNull();
+    const broken = await mount({ today: vi.fn(async () => data), wallets: vi.fn(async () => { throw new Error('offline'); }) });
+    await flush();
+    expect(broken.root.querySelector('.hd-chores__wallet')).toBeNull();
+    expect(items(broken.root).length).toBeGreaterThan(0);
+    expect(broken.say).not.toHaveBeenCalled();
   });
 });

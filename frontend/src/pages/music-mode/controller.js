@@ -287,6 +287,32 @@ export function createMusicModeController({ api, notify = () => {} } = {}) {
       }, () => api.musicModeQueue('clear'));
     },
 
+    /**
+     * "Follow <name>" on (a person from the session's `follow.people`) or off
+     * for this session. Drawn at once; the server's answer is the truth.
+     */
+    setFollow(on, person) {
+      return run(t('music.follow.failed'), (draft) => {
+        if (!draft.follow) return draft;
+        draft.follow = on
+          ? { ...draft.follow, on: true, person: { id: person.id, name: person.name }, status: 'following', note: null, paused: false, back: false, moves: [] }
+          : { ...draft.follow, on: false, person: null, status: 'off', note: null, paused: false, back: false, moves: [] };
+        return draft;
+      }, () => api.musicModeFollow(on, on ? person?.id : undefined), { key: 'follow', onError: (error) => notify(error?.message || t('music.follow.failed'), 'error') });
+    },
+
+    /** Play again after following paused for someone who left. */
+    resumeFollow() {
+      return run(t('music.follow.resumeFailed'), (draft) => {
+        if (draft.follow) draft.follow = { ...draft.follow, paused: false, back: false, status: 'following', note: null };
+        if (draft.now_playing) {
+          draft.now_playing.position_at = serverNow();
+          draft.now_playing.state = 'playing';
+        }
+        return draft;
+      }, () => api.musicModeFollowResume(), { key: 'follow', onError: (error) => notify(error?.message || t('music.follow.resumeFailed'), 'error') });
+    },
+
     end() {
       return run('Ending music mode', (draft) => {
         draft.active = false;

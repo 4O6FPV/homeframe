@@ -12,6 +12,11 @@
  *   Its controls and its ads are YouTube's and are left alone: this page's
  *   bar sits below the frame, never over it. The frame is sandboxed without
  *   top-navigation or pop-ups, so nothing in it can take the kiosk elsewhere.
+ *   A live stream has no length to seek in: the bar says LIVE instead
+ *   (#265). When it ends the player closes, onto whatever it was opened
+ *   over (the Watch page, where it was started there), and YouTube's
+ *   suggestions are never followed. A video YouTube will not play here
+ *   says which kind of "will not" it is (`YOUTUBE_ERRORS`).
  * - **Never a black screen.** A playback that has not started in
  *   `START_TIMEOUT_MS`, or fails, says why and closes itself; one that ends
  *   closes itself.
@@ -109,6 +114,18 @@ const CHANNEL_WORDS = { 1: 'wallWatch.audioMono', 2: 'wallWatch.audioStereo' };
 const CHANNEL_LAYOUTS = { 6: '5.1', 7: '6.1', 8: '7.1' };
 
 const clampLevel = (value) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+
+/**
+ * What the embedded player's `onError` numbers mean (the IFrame Player API
+ * reference, "onError"), as the reason the player then words: 2 a bad video
+ * id, 5 a video the HTML5 player cannot play, 100 removed or private, 101
+ * and 150 embedding not allowed by the owner, 153 the embed was not told
+ * which page it is on.
+ */
+export const YOUTUBE_ERRORS = {
+  2: 'youtube-invalid', 5: 'youtube-format', 100: 'youtube-gone',
+  101: 'youtube-embed', 150: 'youtube-embed', 153: 'youtube-identity',
+};
 
 /** 0:07, 12:34, 1:02:03. */
 export function clock(seconds) {
@@ -505,7 +522,7 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis 
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
   frame.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
   frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-  const info = { playerState: -1, currentTime: 0, duration: 0, volume: 100, muted: false, title: '' };
+  const info = { playerState: -1, currentTime: 0, duration: 0, volume: 100, muted: false, title: String(item.title ?? ''), live: Boolean(item.live) };
   let heard = false;
   let listening = null;
 
@@ -526,13 +543,15 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis 
       call('addEventListener', 'onStateChange');
       call('addEventListener', 'onError');
     }
-    if (data.event === 'onError') { onFailed('youtube'); return; }
+    if (data.event === 'onError') { onFailed(YOUTUBE_ERRORS[Number(data.info)] ?? 'youtube'); return; }
     if (data.event === 'onStateChange' && typeof data.info === 'number') info.playerState = data.info;
     if ((data.event === 'infoDelivery' || data.event === 'initialDelivery') && data.info && typeof data.info === 'object') {
       for (const key of ['playerState', 'currentTime', 'duration', 'volume', 'muted']) {
         if (data.info[key] !== undefined && data.info[key] !== null) info[key] = data.info[key];
       }
       if (data.info.videoData?.title) info.title = String(data.info.videoData.title);
+      // The player's own word for a live stream, where it gives one.
+      if (typeof data.info.videoData?.isLive === 'boolean') info.live = data.info.videoData.isLive;
     }
     if (info.playerState === 0) { onEnded(); return; }
     onChange();
@@ -554,6 +573,9 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis 
     position: () => Number(info.currentTime) || 0,
     duration: () => Number(info.duration) || 0,
     title: () => info.title || t('wallWatch.youtubeTitle'),
+    live: () => info.live,
+    /** Whether YouTube's player has answered at all (it has not: no internet). */
+    heard: () => heard,
     play: () => call('playVideo'),
     pause: () => call('pauseVideo'),
     seek: (seconds) => { info.currentTime = seconds; call('seekTo', seconds, true); },
@@ -620,6 +642,8 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   const forwardBtn = button('wallWatch.forward', null, () => seekBy(FORWARD_S), { text: `+${FORWARD_S}` });
   const seek = el('input', { class: 'hd-watch__seek', attrs: { type: 'range', min: '0', max: '1000', value: '0', step: '1', 'aria-label': t('wallWatch.seek') } });
   const time = el('span', { class: 'hd-watch__time' });
+  const liveMark = el('span', { class: 'hd-watch__live', text: t('wallWatch.live') });
+  liveMark.hidden = true;
   // One button for the film's tracks: "CC" where it has subtitles, a
   // waveform where it has a choice of audio, both where it has both.
   const ccBtn = button('wallWatch.subtitles', null, () => toggleSheet(), { class: 'hd-watch__btn--cc' });
@@ -651,7 +675,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   const closeBtn = button('wallWatch.close', ICONS.close, () => close());
   const bar = el('div', {
     class: 'hd-watch__bar',
-    children: [backBtn, playBtn, forwardBtn, time, seek, ccBtn, muteBtn, level, sizeBtn, closeBtn],
+    children: [backBtn, playBtn, forwardBtn, time, liveMark, seek, ccBtn, muteBtn, level, sizeBtn, closeBtn],
   });
   const node = el('div', {
     class: ['hd-watch', youtube ? 'hd-watch--youtube' : 'hd-watch--video'],
@@ -688,8 +712,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   }
   function play() { resumeAfterHold = false; engine.play(); }
   function pause() { resumeAfterHold = false; engine.pause(); }
+  /** A live stream: nothing to seek in, from the bar, the keys or the house. */
+  const live = () => Boolean(engine.live?.());
   function seekBy(delta) { seekTo(engine.position() + delta); }
   function seekTo(seconds) {
+    if (live()) return;
     const length = engine.duration();
     engine.seek(Math.max(0, length ? Math.min(seconds, length - 1) : seconds));
     report();
@@ -875,6 +902,9 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
       time.textContent = stamp(engine.position());
     }
     seek.disabled = !length;
+    const streaming = live();
+    liveMark.hidden = !streaming;
+    for (const part of [seek, time, backBtn, forwardBtn]) part.hidden = streaming;
     const silent = engine.muted() || loudness() === 0;
     muteBtn.setAttribute('aria-label', t(silent ? 'wallWatch.unmute' : 'wallWatch.mute'));
     muteBtn.replaceChildren(iconEl(silent ? ICONS.volumeOff : ICONS.volumeHigh, { size: 28 }));
@@ -908,7 +938,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
       state,
       playing: state === PLAYING,
       position,
-      duration: Math.max(0, engine.duration()),
+      duration: live() ? 0 : Math.max(0, engine.duration()),
       atMs: Date.now(),
       volume: Math.round(loudness() * 100),
       muted: engine.muted(),
@@ -938,7 +968,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
       state: failed ? 'idle' : state,
       title: String(engine.title() ?? '').slice(0, 200),
       position_s: Math.max(0, engine.position()),
-      duration_s: Math.max(0, engine.duration()),
+      duration_s: live() ? 0 : Math.max(0, engine.duration()),
       volume: Math.round(loudness() * 100),
       muted: engine.muted(),
       ticket: item.ticket ?? null,
@@ -966,11 +996,19 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     message.textContent = t({
       convert: 'wallWatch.failedConvert',
       youtube: 'wallWatch.failedYoutube',
+      'youtube-embed': 'wallWatch.failedYoutubeEmbed',
+      'youtube-gone': 'wallWatch.failedYoutubeGone',
+      'youtube-invalid': 'wallWatch.failedYoutubeInvalid',
+      'youtube-format': 'wallWatch.failedYoutubeFormat',
+      'youtube-identity': 'wallWatch.failedYoutubeIdentity',
+      'youtube-stuck': 'wallWatch.failedYoutubeStuck',
       timeout: youtube ? 'wallWatch.failedYoutubeTimeout' : 'wallWatch.failedTimeout',
     }[why] ?? 'wallWatch.failedFile');
     later(() => close(), FAILED_CLOSE_MS);
   }
-  later(() => { if (!started) fail('timeout'); }, START_TIMEOUT_MS);
+  // YouTube's player answered but nothing plays: it is showing words of its
+  // own (a video that needs a sign-in to confirm an age, most often).
+  later(() => { if (!started) fail(engine.heard?.() ? 'youtube-stuck' : 'timeout'); }, START_TIMEOUT_MS);
 
   /* --- the house's moments ---------------------------------------------------------- */
 

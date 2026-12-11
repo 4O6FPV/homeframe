@@ -20,10 +20,17 @@ carries the screen's token) are never put in a log line or an error.
 
 An adopted screen of this kind has the reference `rest:<host>:<port>`; its
 address and key are kept in the encrypted store (`kiosk.<id>.remote`).
+
+The address may be an IPv4 or IPv6 address (bare or in brackets; kept in its
+short form, so one tablet typed two ways is one reference) or a host name:
+lower-cased, a trailing dot dropped, letters outside ASCII turned into their
+`xn--` form, underscores allowed (home routers hand out such names). An IPv6
+zone (`fe80::1%wlan0`) is refused: the HTTP client cannot use one.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from typing import Any
@@ -42,7 +49,9 @@ from homeframe.kiosk.apps import APPS
 DEFAULT_PORT = 8080
 TIMEOUT_SECONDS = 5.0
 REF_PREFIX = "rest:"
-_HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?$")
+_LABEL = r"[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?"
+_HOST = re.compile(rf"^{_LABEL}(\.{_LABEL})*$")
+MAX_HOST = 253
 
 #: Tests put a fake tablet here (httpx.MockTransport). Never set in production.
 transport: httpx.AsyncBaseTransport | None = None
@@ -51,6 +60,26 @@ BAD_ADDRESS = (
     "That is not an address Homeframe can use. Give the tablet's address, "
     "like 192.168.0.40 or http://192.168.0.40:8080."
 )
+
+
+def _clean_host(host: str) -> str | None:
+    """The host as it goes in a URL and a reference, or None when unusable."""
+    if ":" in host:
+        if "%" in host:
+            return None
+        try:
+            return f"[{ipaddress.IPv6Address(host).compressed}]"
+        except ValueError:
+            return None
+    if host.endswith("."):
+        host = host[:-1]
+    try:
+        host = host.encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return None
+    if not host or len(host) > MAX_HOST or not _HOST.match(host):
+        return None
+    return host
 
 
 def is_rest_ref(ref: str | None) -> bool:
@@ -63,11 +92,18 @@ def parse_address(text: str | None) -> tuple[str, str] | None:
     if not text or len(text) > 256:
         return None
     try:
+        # An IPv6 address typed bare, with no brackets and so no port.
+        ipaddress.IPv6Address(text)
+        text = f"[{text}]"
+    except ValueError:
+        pass
+    try:
         parts = urlsplit(text if "://" in text else f"http://{text}")
         host, port = parts.hostname, parts.port or DEFAULT_PORT
     except ValueError:
         return None
-    if parts.scheme not in ("http", "https") or not host or not _HOST.match(host):
+    host = _clean_host(host) if host else None
+    if parts.scheme not in ("http", "https") or host is None:
         return None
     base = f"{parts.scheme}://{host}:{port}"
     return base, f"{REF_PREFIX}{host}:{port}"

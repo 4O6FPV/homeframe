@@ -601,3 +601,88 @@ def test_rest_is_freekiosk_only_and_needs_an_address(admin_client) -> None:
         {"app": "freekiosk", "transport": "rest", "address": "not an address"},
     ):
         assert admin_client.post("/api/panels/kiosk/test", json=body).json()["ok"] is False
+
+
+def test_a_rest_tablets_address_and_key_can_be_changed_in_place(
+    admin_client, app, rest_tablet
+) -> None:
+    """#263: no remove-and-add; the tablet must answer before anything is saved."""
+    from homeframe.kiosk.bridge import remote_key
+
+    adopt(admin_client, "freekiosk", "", api_key="test-key-123", **REST)
+    ctx = app.state.ctx
+
+    def stored() -> dict:
+        return json.loads(ctx.secrets.get(remote_key("hall")))
+
+    # A wrong key: FreeKiosk's reason, and the working pair is kept.
+    refused = admin_client.post("/api/panels/hall/kiosk/rest", json={"api_key": "nope"})
+    assert refused.status_code == 422 and "API key" in refused.json()["detail"]
+    assert stored() == {"url": "http://192.0.2.40:8080", "key": "test-key-123"}
+    assert admin_client.post(
+        "/api/panels/hall/kiosk/rest", json={"address": "not an address"}
+    ).status_code == 422
+
+    # The tablet's key changed; then it moved.
+    rest_tablet.key = "new-key-456"
+    rest_tablet.requests.clear()
+    body = admin_client.post("/api/panels/hall/kiosk/rest", json={"api_key": "new-key-456"})
+    assert body.status_code == 200 and body.json()["device_configured"] is True
+    assert stored() == {"url": "http://192.0.2.40:8080", "key": "new-key-456"}
+    assert [path for _m, path, _b in rest_tablet.requests] == ["/api/status", "/api/mode"]
+    moved = admin_client.post(
+        "/api/panels/hall/kiosk/rest", json={"address": "192.0.2.41:9000"}
+    ).json()
+    assert moved["panel"]["kiosk_ref"] == "rest:192.0.2.41:9000"
+    assert stored() == {"url": "http://192.0.2.41:9000", "key": "new-key-456"}
+    assert ctx.panels.get("hall").kiosk_ref == "rest:192.0.2.41:9000"
+    for answer in (refused.json(), body.json(), moved):
+        assert "key-" not in json.dumps(answer)
+
+    # No key at all now.
+    rest_tablet.key = ""
+    assert admin_client.post("/api/panels/hall/kiosk/rest", json={"api_key": ""}).status_code == 200
+    assert stored()["key"] == ""
+
+
+def test_a_rest_change_cannot_take_another_screens_address_or_another_kind(
+    admin_client, app, rest_tablet
+) -> None:
+    adopt(admin_client, "freekiosk", "", api_key="test-key-123", **REST)
+    other = admin_client.post(
+        "/api/panels/kiosk",
+        json={"id": "den", "name": "Den", "app": "freekiosk", "transport": "rest",
+              "address": "192.0.2.50", "api_key": "test-key-123"},
+    )
+    assert other.status_code == 201
+    taken = admin_client.post("/api/panels/den/kiosk/rest", json={"address": "192.0.2.40"})
+    assert taken.status_code == 409
+    assert app.state.ctx.panels.get("den").kiosk_ref == "rest:192.0.2.50:8080"
+    assert admin_client.post("/api/panels/nobody/kiosk/rest", json={}).status_code == 404
+
+
+def test_only_a_rest_freekiosk_takes_a_rest_change(admin_client, app) -> None:
+    broker(app)
+    adopt(admin_client)
+    assert admin_client.post(
+        "/api/panels/hall/kiosk/rest", json={"address": "192.0.2.40"}
+    ).status_code == 422
+
+
+def test_a_rest_tablet_at_an_ipv6_address_is_adopted(admin_client, app, rest_tablet) -> None:
+    body = adopt(
+        admin_client, "freekiosk", "", api_key="test-key-123",
+        transport="rest", address="2001:db8::40",
+    )
+    assert body["panel"]["kiosk_ref"] == "rest:[2001:db8::40]:8080"
+    assert body["device_configured"] is True
+    # The same tablet, typed the long way, is the same screen.
+    again = admin_client.post(
+        "/api/panels/kiosk",
+        json={"id": "hall2", "name": "Again", "app": "freekiosk", "transport": "rest",
+              "address": "[2001:0db8:0:0:0:0:0:40]:8080", "api_key": "test-key-123"},
+    )
+    assert again.status_code == 409
+    assert admin_client.get("/api/panels").json()["panels"][0]["kiosk_ref"] == (
+        "rest:[2001:db8::40]:8080"
+    )

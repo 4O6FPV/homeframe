@@ -26,6 +26,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.music.client import MusicError
+from homeframe.music.follow import Sighting
 from homeframe.music.mode import MusicMode
 from homeframe.music.mode_settings import COLLECTION, SCHEMA_VERSION, ModeSettings, SettingsStore
 
@@ -393,6 +394,120 @@ class Link:
         }
 
 
+FOLLOW_FEATURE = "music_follow"
+# The household switch is read from the store at most this often (seconds).
+_SWITCH_TTL = 5.0
+
+
+class FollowLink:
+    """The real house, for "Follow me" (music/follow.py `FollowHouse`): the
+    household switch, who can be followed and where they are ("Where is
+    everyone"), which rooms are asleep (sleep/service.py) and what a person's
+    profile allows (permissions). It only reads."""
+
+    def __init__(self, ctx: Any) -> None:
+        self._ctx = ctx
+        self._switch: tuple[float, bool] | None = None
+
+    def enabled(self) -> bool:
+        import time
+
+        now = time.monotonic()
+        if self._switch is not None and now - self._switch[0] < _SWITCH_TTL:
+            return self._switch[1]
+        on = False
+        try:
+            from homeframe.features import registry
+            from homeframe.features.gates import FeatureGates
+            from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
+
+            feature = registry.load().features.get(FOLLOW_FEATURE)
+            gates = FeatureGates(
+                self._ctx.store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION))
+            on = feature is not None and gates.enabled(feature)
+        except Exception:  # noqa: BLE001 - no switches to read: off
+            on = False
+        self._switch = (now, on)
+        return on
+
+    def _where(self) -> Any:
+        return getattr(self._ctx, "where", None)
+
+    def people(self) -> list[dict[str, Any]]:
+        where = self._where()
+        if where is None:
+            return []
+        return [{"id": person_id, "name": name, "signal": signal}
+                for person_id, name, signal in where.room_signals()]
+
+    def sighting(self, person_id: str) -> Sighting:
+        from homeframe.where.model import AWAY, LOW
+
+        where = self._where()
+        if where is None:
+            return Sighting()
+        placement = where.placement_of(person_id)
+        if placement.room == AWAY:
+            return Sighting(away=True)
+        if placement.room is None:
+            return Sighting()
+        return Sighting(room=placement.room, confident=placement.confidence != LOW)
+
+    def room_name(self, room_id: str) -> str:
+        where = self._where()
+        return where.room_name(room_id) if where is not None else room_id
+
+    def _sleep(self) -> Any:
+        return getattr(self._ctx, "_sleep", None)
+
+    def asleep(self, room_id: str) -> bool:
+        sleep = self._sleep()
+        if sleep is None:
+            return False
+        try:
+            return sleep.sleep_state(room_id) in ("in_bed", "asleep")
+        except Exception:  # noqa: BLE001 - unknown is not asleep
+            return False
+
+    def bedroom(self, room_id: str) -> bool:
+        where = self._where()
+        if where is not None and room_id in where.bedrooms():
+            return True
+        sleep = self._sleep()
+        try:
+            return sleep is not None and sleep.room_config(room_id) is not None
+        except Exception:  # noqa: BLE001
+            return False
+
+    def may_play(self, person_id: str, room_id: str) -> bool:
+        """Whether this person's profile lets them play music in this room now
+        (a Kid's rooms and hours, a guest's "queue only")."""
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is None:
+            return True
+        try:
+            if not permissions.get().restricts_anything:
+                return True
+            from datetime import datetime
+
+            from homeframe.permissions.policy import check_category
+
+            policies = permissions.person_policies(person_id)
+            if check_category(policies, "music", now=datetime.now().astimezone()) is not None:
+                return False
+            return all(p.rooms is None or room_id in p.rooms for p in policies)
+        except Exception:  # noqa: BLE001 - a profile that cannot be read allows nothing new
+            return False
+
+    def minute(self, now: float) -> int:
+        from datetime import datetime
+
+        from homeframe.alarms.schedule import house_zone
+
+        local = datetime.fromtimestamp(now, house_zone())
+        return local.hour * 60 + local.minute
+
+
 def music_mode_of(ctx: Any) -> MusicMode:
     """The house's one music session, made on first use (as alarms/service.py).
 
@@ -403,6 +518,7 @@ def music_mode_of(ctx: Any) -> MusicMode:
     if service is None:
         settings = SettingsStore(ctx.store.collection(COLLECTION, current_version=SCHEMA_VERSION))
         service = MusicMode(ctx.music, settings, Link(ctx))
+        service.follow.house = FollowLink(ctx)
         ctx._music_mode = service  # noqa: SLF001
         service.guest_badges = lambda: _guest_badges(ctx)
         service.resume()

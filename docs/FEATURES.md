@@ -20,13 +20,13 @@ A feature marked **Beta** is built and covered by tests, but has not yet run on 
 
 When only part of a feature is new, the whole feature carries the badge and the note names the part. The Homeframe tablet app, for example, runs every day, but its face wake, burn-in shift, auto brightness and motion sensor have not yet run on a real tablet.
 
-Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks, the OK-to-wake clock for a child's room (`ok_to_wake`), which has not yet run night after night on a real screen, and the household report (`household_report`), which has not yet run for weeks in a real house. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
+Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks, the OK-to-wake clock for a child's room (`ok_to_wake`), which has not yet run night after night on a real screen, the household report (`household_report`), which has not yet run for weeks in a real house, YouTube on wall screens (`youtube_wall`), which has been tested with a stand-in for YouTube's player and not yet watched on a real wall screen, and music that follows you (`music_follow`), which has not yet followed a real person around a real house. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
 
 ## Features by tier
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
 - **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
-- **Optional** (48): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `ok_to_wake` OK-to-wake clock (beta) · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `household_report` Household report (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
+- **Optional** (50): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `music_follow` Music that follows you (beta) · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `ok_to_wake` OK-to-wake clock (beta) · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `household_report` Household report (beta) · `youtube_wall` YouTube on wall screens (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
 
 ## The external systems
 
@@ -742,6 +742,21 @@ One queue playing in any set of rooms, with each room's volume, and TVs that pla
   - Sonos (`sonos`): Reliable grouping of Sonos speakers. Missing: Grouping goes through Music Assistant only.
   - A universal remote hub (Harmony or similar) (`universal_remote`): Turns a room's whole TV setup on for TV audio. Missing: The TV box is woken over the network instead.
 
+### Music that follows you (`music_follow`)
+
+Music that moves with one person from room to room: the speaker in the room they walk into joins, the one they left fades out. Off until you turn it on here, and then only for a session where somebody taps Follow.
+
+- **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Needs Home Assistant
+- **Beta:** The moves, the waits and the rooms it stays out of are unit-tested against made-up presence and speakers, but it has not yet followed a real person around a real house. Expect it to be slow to notice a move (it waits for "Where is everyone" to be sure) and tell us on GitHub if the music moved when it should not have, was too loud in a room, or did not come along.
+- **Turn it on:** Household → Music → Follow me (rooms it stays out of, volume caps, night hours); then on a screen: Music mode → Follow. Never switched on by an upgrade or by the setup guide.
+- **Builds on:** `music_mode`, `room_presence`
+- **Needs:**
+  - Music Assistant (`music_assistant`). Missing: There is no music to follow anyone.
+  - Bermuda (Bluetooth room presence) (`bermuda`). Missing: Nobody can be followed, and music mode says so.
+- **Better with:**
+  - A bed or sleep sensor (`bed_sensor`): Stays out of a room where somebody is in bed or asleep. Missing: Bedrooms are only kept out of by the night hours.
+
 ### Music on the TV and "move it here" (`tv_music`)
 
 The TV's music card shows what is playing, adds or removes this room's speaker, and moves the music to this room.
@@ -823,7 +838,7 @@ Recently added films and shows, with search and requests, on a screen.
 
 ### Chores and rewards (`chores`)
 
-Chores and routines for each person, with points that an adult approves.
+Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, and optional allowance wallets.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -939,6 +954,16 @@ Let an AI assistant that speaks MCP show messages, switch boards and keep the li
 - **Without Home Assistant:** Works fully
 - **Beta:** Built and tested with an MCP client library; not yet run with a real assistant (Claude, ChatGPT and others) on a real house. If an assistant cannot connect or does something you did not ask, revoke its key under Settings → API and assistants and tell us on GitHub which assistant it was.
 - **Turn it on:** Features → AI assistants, then a key under Settings → API and assistants. Never switched on by an upgrade or by the setup guide.
+- **Needs:** nothing beyond Homeframe
+
+### YouTube on wall screens (`youtube_wall`)
+
+Play a YouTube video on a wall screen that can play video itself: paste a link on the Watch page, send one from a phone, or search with your own YouTube API key. It plays in YouTube's own embedded player, with YouTube's ads. Off until you turn it on.
+
+- **Tier:** Optional · **Shows on:** wall, phone, admin
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and unit-tested with a stand-in for YouTube's player; not yet watched for weeks on a real wall screen. If a video that plays on youtube.com does not play here, or the screen's controls and YouTube's disagree, tell us on GitHub.
+- **Turn it on:** Features → YouTube on wall screens, then Allow YouTube videos on each screen's Device page. Never switched on by an upgrade or by the setup guide.
 - **Needs:** nothing beyond Homeframe
 
 ### Household report (`household_report`)

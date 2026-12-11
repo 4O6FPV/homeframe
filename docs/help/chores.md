@@ -2,11 +2,13 @@
 
 Chores, routines and rewards are set up under **Household → Chores** and ticked off on any screen from the house menu. Because Homeframe knows your home, four things go further than a paper chart: a sensor can create a chore, finishing the day's chores can switch something on, an away person's chore is offered to whoever is home, and pets get a "fed" row.
 
+Rewards go further too: [a goal to save for](#a-goal-to-save-for), [streaks](#streaks), [chores that take turns](#whose-turn-it-is) on a schedule, and optional [allowance wallets](#allowance-wallets). Each is off or invisible until you set it up.
+
 ![A child's chore chart on a wall screen: today's chores, a bedtime routine, and what they unlock](../images/chores-kid.png)
 
 ## Do you need it?
 
-No. Chores work without any of this. Sensor chores, unlocks and "away" need Home Assistant. Rotations and pets work without it.
+No. Chores work without any of this. Sensor chores, unlocks and "away" need Home Assistant. Rotations, pets, goals, streaks and allowance wallets work without it.
 
 ## A sensor creates the chore
 
@@ -23,7 +25,17 @@ For trash day, use a calendar or a schedule helper that is `on` that day, or use
 
 ## Whose turn it is
 
-In a chore's form, tick two or more people under **Takes turns**. The chore goes round them in that order and moves on each time it is done. A missed turn stays that person's turn. This works for sensor chores and scheduled chores.
+In a chore's form, tick two or more people under **Takes turns**. The chore goes round them in the order you tick them, and is on the chart of whoever has the turn. Its row says who is next. This works for sensor chores and scheduled chores.
+
+Under **Moves on**, choose when the turn passes to the next person:
+
+- **Each time it is done** (the default): a missed turn stays that person's turn.
+- **Every day it is on**: each day the chore is scheduled belongs to the next person, done or not. A missed turn isn't owed.
+- **Every week**: the same person has it all week, and it moves on each Monday.
+
+**Swap this turn** (the chore's **More** menu) gives one turn to somebody else in the rotation. With **They trade turns** ticked, the person relieved takes the other's next turn, once, and then the usual order carries on. Without it, nobody owes a turn. **Back to the usual order** undoes a swap that hasn't happened yet.
+
+Tick **Pass it to the next person** to skip somebody who is away. They keep their place in the order: the turn after theirs still goes to the next person, and when they are back they come up where they always did. Away comes from the person in Home Assistant, so a kid profile is never away. Left unticked, an away person's turn stays theirs and can be offered as up for grabs (below).
 
 ## Finishing chores unlocks something
 
@@ -50,6 +62,49 @@ Add your pets under **Pets**. Each pet gets a row on the chart: tap it when you 
 
 To take turns, add a chore, choose the pet under **For a pet**, tick **Doing this chore feeds them**, and tick the people under **Takes turns**. Ticking the chore and tapping the pet's row do the same thing.
 
+## A goal to save for
+
+A person can save for one reward at a time. Their chart shows the goal under their points: a progress bar, "5 of 8", and "3 more to go".
+
+- **A parent sets it**: Household → Chores, **Set goal** on the person's row, and pick a reward.
+- **A child picks it**: tick **Let people choose their own goal on the chart** under Rewards. Each chart then has **Choose a goal**, and **Change goal** once one is set. Setting a goal for anybody also turns this on for the house.
+- Changing the goal is always allowed, and nothing is spent by it.
+- When the points reach the cost, the bar turns green and the chart says "Goal reached". The reward then waits like any other: a grown-up approves it on their phone, or with their PIN on a wall. Spending it clears the goal, ready for the next one.
+
+A chart with no goals looks as it always did. With an [MQTT broker](mqtt.md), `sensor.homeframe_<person>_chores_due` gains the attributes `goal`, `goal_cost` and `goal_to_go` while a goal is set.
+
+## Streaks
+
+A streak is the number of days in a row a person finished everything due that day: their chores and their routines. Streaks are off until you turn them on: Household → Chores → **Streaks** → **Show streaks on the chart**. Then, from the second day, a streak shows small under the person's name on the chart: "4 days in a row".
+
+- A day with nothing due counts neither way. A weekend with no chores doesn't break a streak or add to it.
+- A one-off chore or a sensor's chore that is still open is late, not missed, so it doesn't break a streak either.
+- A missed day starts the streak again, quietly. Nothing is announced, no points are taken away, and the chart never says a streak was lost. It is simply not shown until the next two days in a row.
+- **A day off**: Household → Chores, **Streak** on the person's row, then **Give today off** (or tomorrow). That day neither breaks the streak nor adds to it. If they were ill yesterday and nobody said, **Give yesterday off** puts back the streak that ended yesterday.
+- **Bonus points** are optional and there are none by default. Under **Streaks**, add a bonus such as 5 points at 7 days in a row. It is added once that day is over, so a tick taken back in the evening can't earn it. A streak that starts again can earn it again.
+- **Set it by hand** in the same form when moving over from a paper chart.
+- Untick **Show streaks on the chart** to hide them again. They are counted either way, so turning them on shows what was already done.
+
+Homeframe counts the days it still holds from before streaks existed (up to two weeks), so a streak starts from what was already done. No bonus is paid for those days. With an [MQTT broker](mqtt.md), `sensor.homeframe_<person>_chores_due` has a `streak` attribute while a streak shows.
+
+## Allowance wallets
+
+A wallet keeps track of what a child is owed. It is **record keeping only**: Homeframe moves no money and connects to no bank, card or payment service. You hand the money over yourself, then mark it paid out.
+
+Wallets are optional and per child. There are none until you add one: Household → Chores → **Allowance wallets** → **Add a wallet**. Each part of a wallet is optional too:
+
+- **A point is worth**: what you add to the wallet for each point you trade. Points are never traded by themselves. When you and your child agree, choose **Trade points for money** in the wallet's **More** menu and type how many. Those points leave their balance and their worth is added to the wallet.
+- **Allowance**: an amount added by itself every week (on the weekday you pick) or every month (on a day from 1 to 28).
+- **Only if this share of chores was done**: the allowance is added only if at least that percentage of the chores and routines due since the last allowance were done. At 0 it is always added, and a period with nothing due always counts. An allowance that wasn't earned is noted in the wallet's ledger for you, as an amount of nothing with the count. The child's chart says nothing about it.
+
+**Paid out** records that you handed over everything owed and sets the balance to zero. **Adjust** adds or takes away an amount and always needs a note ("Birthday money", "Lost library book"). The ledger under the table shows every line: earned, allowance, paid out and adjustments. Removing a wallet keeps its ledger, and anything still owed can still be paid out.
+
+**Currency** follows the house language (US dollars for US English, pounds for British English). Type a three-letter code such as `EUR` or `CAD` to choose another.
+
+**Who sees a balance**: a grown-up's phone shows every wallet, and a child signed in on their own phone sees only theirs, as "In the wallet: $4.50" on their chart. A wall can't tell who is looking at it, so walls show no balances unless you tick **Show wallet balances on wall screens**. Only an admin can change a wallet, trade points, adjust or mark a payout, and each of those is recorded in Activity. Home Assistant is told nothing about wallets.
+
+A new wallet starts counting the day you add it: its first allowance is added on the next pay day. If Homeframe was off on a pay day, the allowance is added when it next starts, for pay days up to two weeks back.
+
 ## In Home Assistant
 
 Homeframe fires these events, for your own automations (a phone notification when the dishwasher chore appears, for example):
@@ -70,4 +125,6 @@ Each person also has `sensor.homeframe_<person>_points` and `sensor.homeframe_<p
 - **The chore never appears**: the state you typed doesn't match what the entity reports. Open the entity in Home Assistant, run the appliance, and copy the state it shows when finished. Upper and lower case don't matter.
 - **The chore appeared for the wrong person**: it goes to whoever is next in **Takes turns**; with nobody ticked, to the person under **For**.
 - **Nothing is offered when someone leaves**: the person needs a device that tracks home and away. See [People](people.md).
+- **The allowance wasn't added**: check the wallet's ledger. A line that says "Allowance not added" gives the count of chores done against the share you asked for.
+- **A wall doesn't show a wallet**: walls show balances only when **Show wallet balances on wall screens** is ticked.
 - **The switch I want isn't listed**: it is not a switch or a helper, or its name says it is a lock, an alarm, a garage, a gate or a door.

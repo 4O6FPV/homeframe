@@ -32,6 +32,9 @@ export function Moments() {
   const save = useAction();
   const back = useAction();
   const trial = useAction();
+  // "Try the speaker" (#261): which doorbell's was tried last, for where the answer shows.
+  const speakerTrial = useAction();
+  const [spokenAt, setSpokenAt] = useState('');
   const [trialScreen, setTrialScreen] = useState('');
   const [trialSilent, setTrialSilent] = useState(false);
   const [trialTvs, setTrialTvs] = useState(false);
@@ -103,6 +106,9 @@ export function Moments() {
 
   // Quick replies at the door (#211). A saved record from before them has neither key.
   const speakers = form.doorbell_speakers ?? {};
+  // Which text-to-speech speaks to a media player there (#261); none chosen: the first.
+  const voices = form.doorbell_tts ?? {};
+  const ttsEntities = overview.tts_entities ?? [];
   const replies = form.doorbell_replies ?? [];
   const setReply = (index: number, words: string) => set('doorbell_replies', replies.map((one, i) => (i === index ? words : one)));
   const moveReply = (index: number, to: number) => {
@@ -164,6 +170,53 @@ export function Moments() {
                   ? <option value={speakers[bell.entity_id]}>{speakers[bell.entity_id]}</option> : null}
               </Select>
             </Field>
+            {speakers[bell.entity_id]?.startsWith('media_player.') && ttsEntities.length ? (
+              <Field label={t('admin.moments.doorbell.voice')} htmlFor={`moments-voice-${bell.entity_id}`}
+                hint={t('admin.moments.doorbell.voiceHint')}>
+                <Select id={`moments-voice-${bell.entity_id}`}
+                  value={voices[bell.entity_id] ?? ''}
+                  onChange={(event) => {
+                    const next = { ...voices };
+                    if (event.target.value) next[bell.entity_id] = event.target.value;
+                    else delete next[bell.entity_id];
+                    set('doorbell_tts', next);
+                  }}>
+                  <option value="">{t('admin.moments.doorbell.voiceFirst', { name: ttsEntities[0]?.name ?? '' })}</option>
+                  {ttsEntities.map((voice) => (
+                    <option key={voice.entity_id} value={voice.entity_id}>{voice.name}</option>
+                  ))}
+                  {voices[bell.entity_id] && !ttsEntities.some((v) => v.entity_id === voices[bell.entity_id])
+                    ? <option value={voices[bell.entity_id]}>{voices[bell.entity_id]}</option> : null}
+                </Select>
+              </Field>
+            ) : null}
+            {speakers[bell.entity_id] ? (
+              <div className="hda-row flex-wrap gap-sm">
+                <Button disabled={speakerTrial.busy}
+                  aria-label={t('admin.moments.doorbell.speakerTryFor', { name: bell.name })}
+                  onClick={() => {
+                    setSpokenAt(bell.entity_id);
+                    void speakerTrial.run(t('admin.moments.doorbell.speakerTrying'), async () => {
+                      const speaker = speakers[bell.entity_id] ?? '';
+                      const voice = voices[bell.entity_id];
+                      const result = await api.testDoorbellSpeaker({
+                        speaker,
+                        ...(voice && speaker.startsWith('media_player.') ? { tts: voice } : {}),
+                        words: t('admin.moments.doorbell.speakerTestLine'),
+                      });
+                      if (!result.ok) {
+                        throw new Error(result.code === 'no_tts'
+                          ? t('admin.moments.doorbell.speakerNoTts')
+                          : t('admin.moments.doorbell.speakerTryFailed'));
+                      }
+                      return t('admin.moments.doorbell.speakerTried', { words: result.said });
+                    });
+                  }}>
+                  {t('admin.moments.doorbell.speakerTry')}
+                </Button>
+                {spokenAt === bell.entity_id ? <Status status={speakerTrial.status} /> : null}
+              </div>
+            ) : null}
           </div>
         )) : <p>{t('admin.moments.doorbell.none')}</p>}
         {Object.keys(speakers).length ? (

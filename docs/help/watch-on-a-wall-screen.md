@@ -5,7 +5,7 @@ A capable mini PC behind a wall screen can play video on the screen itself: a fi
 ## What it adds
 
 - **Play on this screen**: on the Watch page, press **Play** on a title that is in Plex and choose **This screen**; the TVs are listed under it. With nowhere else to play, it starts on the screen at once. It picks up where Plex says you left it, and Plex marks it watched when it ends.
-- **YouTube**: send a YouTube link to the screen from its admin page, or from Home Assistant. It plays in YouTube's own embedded player.
+- **YouTube**: send a YouTube link to the screen from its admin page, or from Home Assistant. It plays in YouTube's own embedded player. To paste a link on the screen itself, send one from a phone, or search, turn on [YouTube on wall screens](youtube-on-wall-screens.md).
 - **A player made for a wall**: large play, pause, seek and volume controls; a keyboard works too (Space, the arrow keys, M, Esc). It can shrink to a corner while you use the board, and it closes itself when the video ends.
 - **It gives way**: a call, the doorbell or a ringing alarm pauses the video and moves it to the corner, and it carries on afterward. When you answer the door on this screen, the video waits until you press **Done** on the door's camera. Talking to a camera from this screen pauses it until you stop talking. A new alert lowers the sound for a few seconds, and so does the screen's own voice assistant while it listens and answers. A resting screen pauses it.
 - **It shows in Now Playing**: while the video is in its corner, the board's Now Playing card shows its title, how far through it is, play and pause, and the volume, as it does for music. Tap the title to bring the video back to full screen.
@@ -43,7 +43,7 @@ No. It is off until you turn it on, for each screen.
     - A browser plays one audio track of a file and cannot be asked for another: the first one it can play (in an MP4 file, the first one the file has switched on). That track plays with the film as it is.
     - *Any other track* comes from your Plex server: the film restarts from where it was as a converted stream, which takes a few seconds. Plex copies the picture where the screen can play it as it is and converts only the sound, so this is light work for the server. Choosing the file's own track goes back to the film as it was. Other tracks are offered only on a screen whose browser plays Plex's converted stream; elsewhere a film has no audio choice and plays its own track.
     - A film that Plex has another track selected for (because you chose it in a Plex app, or because of your Plex account's audio language) starts with that track, as a converted stream, on a screen that can play one.
-- **No YouTube search on the screen.** Send a link instead.
+- **YouTube on the Watch page** (a link, search, recently played) is a feature of its own, off until you turn it on: [YouTube on wall screens](youtube-on-wall-screens.md). Without it, send a link from the admin or Home Assistant.
 
 ## Sound
 
@@ -55,7 +55,7 @@ The video plays through the speaker the screen uses for everything else ([Microp
 
 ## YouTube and your privacy
 
-YouTube is the one part of this that reaches outside your home. While a YouTube video plays, the screen loads YouTube's player from `youtube-nocookie.com` (YouTube's privacy-enhanced address), and Google sees the screen's internet address and what is played, as it would for any embedded YouTube video. Nothing connects to YouTube until a video is sent to a screen with **Allow YouTube videos** on. Your Homeframe server never contacts YouTube.
+YouTube is the one part of this that reaches outside your home. While a YouTube video plays, the screen loads YouTube's player from `youtube-nocookie.com` (YouTube's privacy-enhanced address), and Google sees the screen's internet address and what is played, as it would for any embedded YouTube video. Nothing connects to YouTube until a video is sent to a screen with **Allow YouTube videos** on. Your Homeframe server never contacts YouTube, unless you add a YouTube API key for search ([YouTube on wall screens](youtube-on-wall-screens.md)).
 
 ## From Home Assistant
 
@@ -74,5 +74,5 @@ Playing on this screen follows the same rule as Watch on TV: a Kid screen outsid
 - **"These subtitles could not be shown"**: the Homeframe server could not read that track out of the film, or Plex could not switch to it. Choose another track, or try again once Plex is reachable.
 - **"Preparing subtitles" stays for a long time**: the server is reading a very large film from Plex to find its subtitles. It reads at the speed of the disk and the network between the two. Picture subtitles instead wait for Plex's conversion to start: check the Plex server's load.
 - **The volume slider moves back**: the level could not be saved to the screen. Check that the screen is connected.
-- **"YouTube could not play this video here"**: its owner does not allow embedding. It will not play in any embedded player.
+- **"The owner of this video does not allow it to play outside YouTube"**: its owner does not allow embedding. It will not play in any embedded player. The other things YouTube says no to are listed in [YouTube on wall screens](youtube-on-wall-screens.md#what-will-not-play).
 - **"YouTube did not answer"**: the screen has no internet connection, or YouTube is blocked on your network.

@@ -378,6 +378,23 @@ class WhereIsEveryone:
     def placement(self, person_entity: str) -> Placement:
         return self._model.placement(person_id_for(person_entity))
 
+    def placement_of(self, person_id: str) -> Placement:
+        """As `placement`, by the person's id (`person_alex`)."""
+        return self._model.placement(person_id)
+
+    def room_signals(self) -> list[tuple[str, str, bool]]:
+        """Each placed person: their id, their name, and whether a watch or a
+        phone says which room they are in (home/away alone is not a room)."""
+        return [
+            (spec.id, self._people.get(spec.id, (spec.id, spec.id, spec.name))[2],
+             bool(spec.watch or spec.phone))
+            for spec in self._model.house.people
+        ]
+
+    def bedrooms(self) -> set[str]:
+        """The rooms that are somebody's bedroom."""
+        return {spec.bedroom for spec in self._model.house.people if spec.bedroom}
+
     def snapshot(self) -> dict[str, Any]:
         """Everything the admin's page shows, now."""
         now = self._clock()

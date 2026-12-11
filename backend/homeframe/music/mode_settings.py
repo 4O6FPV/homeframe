@@ -21,6 +21,7 @@ from homeframe.storage.json_store import JsonCollection, RecordNotFound
 
 SETTINGS_RECORD_ID = "settings"
 SESSION_RECORD_ID = "session"
+VOLUMES_RECORD_ID = "follow_volumes"
 COLLECTION = "music_mode"
 SCHEMA_VERSION = 1
 
@@ -61,6 +62,49 @@ class RoomSetting(BaseModel):
         return value
 
 
+CLOCK = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class FollowSettings(BaseModel):
+    """Follow me (music/follow.py): how music follows one person from room
+    to room. The household switch is the feature registry's `music_follow`;
+    these are the knobs once it is on."""
+
+    # In the new room this long (seconds) before the music moves there.
+    dwell_seconds: float = Field(default=10.0, ge=0, le=120)
+    # Back to the room just left: this long instead, so two neighboring rooms
+    # a Bluetooth reading flips between do not trade the music back and forth.
+    flap_seconds: float = Field(default=30.0, ge=0, le=600)
+    # Both rooms play this long before the old one is dropped.
+    overlap_seconds: float = Field(default=4.0, ge=0, le=60)
+    # Away, or no reading: the last room plays on this long, then a pause.
+    grace_seconds: float = Field(default=120.0, ge=5, le=3600)
+    # A room fades in and out over this long (0: no fade).
+    fade_seconds: float = Field(default=2.0, ge=0, le=10)
+    # Never louder than this in a followed room: the room's own cap here,
+    # else its `normal_volume`, else `default_cap`.
+    caps: dict[str, int] = Field(default_factory=dict, max_length=64)
+    default_cap: int = Field(default=35, ge=0, le=100)
+    # Rooms the music never follows into.
+    excluded_rooms: list[str] = Field(default_factory=list, max_length=64)
+    # Bedrooms are not followed into between these (local, HH:MM) ...
+    night_start: str = Field(default="21:00", pattern=CLOCK)
+    night_end: str = Field(default="07:00", pattern=CLOCK)
+    # ... except these.
+    night_rooms: list[str] = Field(default_factory=list, max_length=64)
+    # Whether a room whose sound is its TV is followed into (it wakes no TV
+    # either way; off, such rooms count as having no speaker).
+    tv_rooms: bool = False
+
+    @field_validator("caps")
+    @classmethod
+    def _caps(cls, value: dict[str, int]) -> dict[str, int]:
+        for room, cap in value.items():
+            if not 0 <= int(cap) <= 100:
+                raise ValueError(f"the cap for {room!r} must be 0-100")
+        return value
+
+
 class ModeSettings(BaseModel):
     # None: the discovered rooms (see module docstring).
     rooms: list[RoomSetting] | None = Field(default=None, max_length=64)
@@ -78,6 +122,7 @@ class ModeSettings(BaseModel):
     tv_drift_seconds: float = Field(default=3.0, ge=0.5, le=30.0)
     # The normal_volume a discovered room gets until admin sets its own.
     default_normal_volume: int | None = Field(default=40, ge=0, le=100)
+    follow: FollowSettings = Field(default_factory=FollowSettings)
 
     @model_validator(mode="after")
     def _unique_rooms(self) -> ModeSettings:
@@ -131,3 +176,18 @@ class SettingsStore:
 
     def save_session(self, session: dict[str, Any]) -> None:
         self._col.put(SESSION_RECORD_ID, session)
+
+    # Each room's last music volume, for "Follow me" (music/follow.py). Only
+    # written while that feature is in use.
+    def load_volumes(self) -> dict[str, int]:
+        try:
+            record = self._col.get(VOLUMES_RECORD_ID)
+        except RecordNotFound:
+            return {}
+        rooms = record.get("rooms")
+        if not isinstance(rooms, dict):
+            return {}
+        return {str(k): int(v) for k, v in rooms.items() if isinstance(v, int | float)}
+
+    def save_volumes(self, rooms: dict[str, int]) -> None:
+        self._col.put(VOLUMES_RECORD_ID, {"rooms": rooms})

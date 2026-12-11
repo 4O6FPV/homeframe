@@ -9,6 +9,10 @@ from homeframe.panels.basic_face import (
     _tile_line,
     build,
     keyed,
+    scene_of,
+    scenes_of,
+    sensor_class,
+    sensor_reading,
     tile_shape,
     toggle_call,
 )
@@ -78,3 +82,59 @@ def test_a_tile_keeps_the_arrangements_key() -> None:
 def test_the_pages_build_is_its_three_files() -> None:
     assert all((PAGES_DIR / name).is_file() for name in PAGE_FILES)
     assert len(build()) == 12
+
+
+def test_the_boards_scenes_are_its_scene_tiles_then_the_rooms_own() -> None:
+    """#264: each scene once, labeled as the board labels it."""
+    assert scene_of({"kind": "scene", "entity": "scene.movie"}) == "scene.movie"
+    assert scene_of({"kind": "entity", "entity": "scene.movie"}) == "scene.movie"
+    assert scene_of({"kind": "light", "entity": "light.desk"}) is None
+    assert scene_of({"kind": "scene", "entities": ["scene.a", "scene.b"]}) is None
+    assert tile_shape({"kind": "scene", "entity": "scene.movie"}) is None, "not a tile"
+    tiles = [{"kind": "scene", "label": "Movie", "entity": "scene.movie"},
+             {"kind": "light", "entity": "light.desk"}]
+    config = {"scenes": [{"entity": "scene.relax", "label": " Relax "}, "scene.bright",
+                         {"entity": "scene.movie", "label": "Again"},
+                         {"entity": "light.desk"}, {"entity": "scene.not an id"}, 7, None]}
+    assert scenes_of(config, tiles) == [
+        ("scene.movie", "Movie"), ("scene.relax", "Relax"), ("scene.bright", "")]
+    assert scenes_of({}, []) == []
+
+
+def test_a_sensor_tile_is_a_reading_when_its_class_is_one_the_page_can_say() -> None:
+    """#264: temperature, humidity, battery, and a door or window's contact."""
+    assert tile_shape({"kind": "entity", "entity": "sensor.hall_temperature"}) == "sensor"
+    assert tile_shape({"entity": "binary_sensor.front_door"}) == "sensor"
+    assert tile_shape({"kind": "entity", "entities": ["sensor.a", "sensor.b"]}) is None
+    assert tile_shape({"kind": "camera", "entity": "binary_sensor.porch_motion"}) is None
+
+    def said(entity: str, state: str, locale: str = "en-US", **attributes) -> str | None:
+        return sensor_reading(entity, _state(state, **attributes), locale)
+
+    assert said("sensor.t", "68.44", device_class="temperature") == "68.4°"
+    assert said("sensor.t", "-3", device_class="temperature") == "-3°"
+    assert said("sensor.h", "45.6", device_class="humidity") == "46%"
+    assert said("sensor.b", "9", device_class="battery") == "9%"
+    assert said("binary_sensor.d", "on", device_class="door") == "Open"
+    assert said("binary_sensor.w", "off", device_class="window") == "Closed"
+    assert said("binary_sensor.b", "on", device_class="battery") == "Low"
+    assert said("binary_sensor.b", "off", device_class="battery") == "Normal"
+    assert said("binary_sensor.d", "on", "ar", device_class="door") == "مفتوح"
+    assert said("sensor.h", "45", "ar", device_class="humidity") != "45%", "its own digits"
+    # Not a reading: text where a number goes, a state still starting, another class.
+    assert said("sensor.t", "unknown", device_class="temperature") is None
+    assert said("sensor.t", "nan", device_class="temperature") is None
+    assert said("binary_sensor.d", "unknown", device_class="door") is None
+    for entity, cls in (("sensor.p", "power"), ("sensor.x", None), ("binary_sensor.m", "motion"),
+                        ("sensor.d", "door"), ("binary_sensor.t", "temperature")):
+        assert sensor_class(entity, _state("1", device_class=cls)) is None, entity
+    assert sensor_class("sensor.t", None) is None
+
+
+def test_a_sensor_tile_is_never_a_switch_and_says_unavailable() -> None:
+    states = {"sensor.t": _state("unavailable", device_class="temperature"),
+              "binary_sensor.d": _state("on", device_class="door", friendly_name="Front door")}
+    assert _tile_line(states, {"entity": "sensor.t", "label": "Hall"}, "sensor", "en-US") == {
+        "label": "Hall", "on": None, "state": "Unavailable"}
+    assert _tile_line(states, {"entity": "binary_sensor.d"}, "sensor", "en-US") == {
+        "label": "Front door", "on": None, "state": "Open"}

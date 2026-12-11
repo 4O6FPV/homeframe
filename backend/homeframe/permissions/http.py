@@ -31,6 +31,9 @@ ROUTES: tuple[tuple[frozenset[str], re.Pattern[str], str], ...] = (
     (_WRITE, re.compile(r"^/api/music/(?!(mode/)?play$)"), "music"),
     # "Play here" on a wall screen (#234) is "Watch on <room>" with the room being this one.
     (_WRITE, re.compile(r"^/api/media/(watch|request|here/play)$"), "media"),
+    # YouTube on a wall screen (#265) is the same watching: its search and
+    # its "recently played" row with it. The key's own routes are the admin's.
+    (_ANY, re.compile(r"^/api/media/youtube(?!/config)(/|$)"), "media"),
     # Asking Seerr for a title is an adult's, as on the TVs (#103).
     (_WRITE, re.compile(r"^/api/media/request$"), "media_request"),
     (_WRITE, re.compile(r"^/api/rooms/[^/]+/tv(/|$)"), "media"),

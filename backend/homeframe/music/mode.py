@@ -55,6 +55,7 @@ from urllib.parse import quote
 
 from homeframe.core.logging import get_logger
 from homeframe.music.client import MusicError
+from homeframe.music.follow import Follow, volume_steps
 from homeframe.music.guest import GuestQueue
 from homeframe.music.mode_settings import ModeSettings, RoomSetting, SettingsStore
 
@@ -241,6 +242,9 @@ class MusicMode:
         self._reconcile_task: asyncio.Task | None = None
         self._lock = asyncio.Lock()  # one session change at a time
         self._mirror_lock = asyncio.Lock()
+        # "Follow me" (music/follow.py): off until a screen turns it on for a
+        # session; its house (presence, sleep, profiles) is bound by mode_link.py.
+        self.follow = Follow(self)
         self._reset_state()
         self._players: dict[str, dict] = {}
         self._discovered_rooms: list[RoomSetting] | None = None
@@ -267,6 +271,7 @@ class MusicMode:
             music.on_connect(self._on_connect)
 
     def _reset_state(self) -> None:
+        self.follow.clear()
         self._active = False
         self._rooms_in: list[str] = []
         self._leader: str | None = None
@@ -316,6 +321,69 @@ class MusicMode:
 
     def need_active(self) -> None:
         self._need_active()
+
+    # --- what following reaches (music/follow.py) ------------------------------
+
+    @property
+    def active(self) -> bool:
+        return self._active
+
+    @property
+    def rooms_in(self) -> list[str]:
+        return list(self._rooms_in) if self._active else []
+
+    def changed(self) -> None:
+        self._mark()
+
+    def room_available(self, room: RoomSetting) -> bool:
+        return self._available(room)
+
+    def room_busy(self, room: RoomSetting) -> bool:
+        """A speaker outside the session that is playing, or held in somebody
+        else's group: taking it would stop what plays there."""
+        if room.id in self._rooms_in:
+            return False
+        return self._state_of(room.player_id) == "playing" or self._synced(room.player_id)
+
+    def room_volume(self, room: RoomSetting) -> Any:
+        return (self._players.get(room.player_id) or {}).get("volume_level")
+
+    def room_fades(self, room: RoomSetting) -> bool:
+        return volume_steps(self._players.get(room.player_id))
+
+    async def set_room_volume(self, room: RoomSetting, level: int) -> None:
+        await self._set_volume(room.player_id, level)
+        self._mark()
+
+    def load_follow_volumes(self) -> dict[str, int]:
+        try:
+            return self._settings.load_volumes()
+        except Exception:  # noqa: BLE001 - nothing remembered is not an error
+            return {}
+
+    def save_follow_volumes(self, rooms: dict[str, int]) -> None:
+        try:
+            self._settings.save_volumes(rooms)
+        except Exception:  # noqa: BLE001 - a disk hiccup must not stop the music
+            log.exception("music_mode_follow_volumes_save_failed")
+
+    async def follow_set(self, on: bool, person: str | None = None,
+                         by: str = "") -> dict[str, Any]:
+        """Turn "Follow <name>" on or off for this session."""
+        if on:
+            await self._ensure_rooms()
+            self.touch()
+            self.follow.start(person, by)
+        else:
+            self.follow.stop()
+        await self.push(force=True)
+        return self.state()
+
+    async def follow_resume(self) -> dict[str, Any]:
+        self.touch()
+        await self.follow.resume()
+        await self.push(force=True)
+        return self.state()
 
     async def refresh_queue(self) -> None:
         """Read the queue again now (a guest's song, to say who added it)."""
@@ -629,6 +697,8 @@ class MusicMode:
             "repeat": str((queue or {}).get("repeat_mode") or "off"),
             "started_at": self._started_at if self._active else None,
             "consistency": self.consistency(membership),
+            # "Follow me": None while the household switch is off (music/follow.py).
+            "follow": self.follow.view(),
             "updated_at": round(now, 3),
             # The server's clock as this was sent: screens draw the position on it.
             "now": round(now, 3),
@@ -738,7 +808,8 @@ class MusicMode:
             return
         await self._link.tv_send(tv_id, {"type": "music_mode", "state": self.state()})
         room = next((r for r in self.rooms() if r.tv == tv_id and r.id in self._rooms_in), None)
-        if room is not None and self._shows_tv(room):
+        if room is not None and self._shows_tv(room) \
+                and not (self._snap.get(room.id) or {}).get("tv_untouched"):
             await self._link.tv_send(tv_id, {"type": "music_mode_open"})
 
     # --- lifecycle --------------------------------------------------------------
@@ -768,6 +839,7 @@ class MusicMode:
             if task is not None:
                 task.cancel()
         self._runner = self._ticker = None
+        self.follow.clear()
 
     def _save(self) -> None:
         try:
@@ -965,6 +1037,8 @@ class MusicMode:
         if not room.tv or not self._shows_tv(room):
             return
         snap = snap if snap is not None else (self._snap.get(room.id) or {})
+        if snap.get("tv_untouched"):
+            return  # a room following brought: its TV was never music mode's
         # Off if it was off, or if nothing knew (None: the bedroom's CEC reading
         # before the TV has spoken) and music mode had to wake it: a None is not
         # "on", and the TV it woke must not be left on.
@@ -1354,7 +1428,11 @@ class MusicMode:
             raise ModeError("Music mode is not on", code="not_active", status=409)
 
     async def change_rooms(self, add: list[str] | None = None,
-                           remove: list[str] | None = None) -> dict[str, Any]:
+                           remove: list[str] | None = None, *, by_follow: bool = False,
+                           join_levels: dict[str, int] | None = None) -> dict[str, Any]:
+        """`by_follow`: the change is following's own (music/follow.py), not a
+        person's: the room joins at `join_levels` (to fade up from), its TV is
+        left alone, and nothing is pinned."""
         await self._ensure_rooms()
         self._need_active()
         self.touch()
@@ -1377,9 +1455,15 @@ class MusicMode:
                 if room.id in self._rooms_in or not self._available(room):
                     continue
                 await self._snapshot(room)
+                quiet = (join_levels or {}).get(room.id)
+                if quiet is not None:
+                    # Before it joins, so it never joins loud.
+                    with contextlib.suppress(MusicError):
+                        await self._set_volume(room.player_id, quiet)
                 await self._add(room)
-                with contextlib.suppress(MusicError):
-                    await self._join_volume(room)
+                if quiet is None:
+                    with contextlib.suppress(MusicError):
+                        await self._join_volume(room)
                 if house_muted:
                     await self._soft("players/cmd/volume_mute",
                                      {"player_id": room.player_id, "muted": True})
@@ -1387,7 +1471,12 @@ class MusicMode:
                         self._players[room.player_id]["volume_muted"] = True
                 else:
                     await self._join_unmuted(room)
-                await self._open_tv(room)
+                if by_follow:
+                    # Walking into a room does not turn its TV on, and leaving
+                    # it does not touch a TV somebody turned on meanwhile.
+                    self._snap[room.id]["tv_untouched"] = True
+                else:
+                    await self._open_tv(room)
                 self._rooms_in.append(room.id)
                 self._save()
             if removing:
@@ -1397,6 +1486,8 @@ class MusicMode:
                     continue
                 await self._remove(room)
                 self._save()
+        if not by_follow:
+            self.follow.hand_changed(list(add or []), list(remove or []))
         if not self._rooms_in:
             return await self.end()
         await self._refresh_queue()
@@ -1607,6 +1698,7 @@ class MusicMode:
                 return self.state()
             await self._tvs_opened()
             leader = self._leader
+            self.follow.session_ending()
             log.info("music_mode_ending", rooms=self._rooms_in)
             if leader:
                 await self._soft("player_queues/stop", {"queue_id": leader})
@@ -1647,9 +1739,12 @@ class MusicMode:
 
     # --- controls ---------------------------------------------------------------
 
-    async def transport(self, action: str, position: float | None = None) -> dict[str, Any]:
+    async def transport(self, action: str, position: float | None = None, *,
+                        by_follow: bool = False) -> dict[str, Any]:
         self._need_active()
         self.touch()
+        if not by_follow and action in ("play", "toggle", "next", "previous"):
+            self.follow.played_by_hand()
         queue = self._leader
         self._reading = None  # a seek or a skip is not a speaker standing still
         if action == "seek":

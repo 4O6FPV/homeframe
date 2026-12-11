@@ -377,3 +377,61 @@ async def set_remote(
     except KioskError as exc:
         return str(exc)
     return None
+
+
+async def set_rest(
+    ctx: AppContext,
+    panel: Panel,
+    *,
+    address: str | None,
+    api_key: str | None,
+    actor: str,
+    request: Any,
+) -> tuple[Panel, str | None]:
+    """Change where an adopted FreeKiosk's REST API is, or its key (#263).
+
+    A blank address keeps the one in use; `api_key` None keeps the key, and an
+    empty one means the tablet has none now. The tablet is asked for its status
+    with the new pair first, and nothing is saved unless it answers. Returns the
+    screen and why its page could not be sent yet (None when it was). Raises
+    Invalid in the admin's words.
+    """
+    from homeframe.kiosk.freekiosk_rest import FreeKioskRestAdapter
+
+    if panel.kind != "kiosk" or panel.kiosk_app != "freekiosk" or not is_rest_ref(panel.kiosk_ref):
+        raise Invalid("Only a FreeKiosk screen added through its REST API has these to change.")
+    current = stored_remote(ctx, panel.id, rest=True)
+    if address and address.strip():
+        parsed = parse_address(address)
+        if parsed is None:
+            raise Invalid(BAD_ADDRESS)
+        base, ref = parsed
+    elif current is not None:
+        base, ref = current["url"], panel.kiosk_ref or ""
+    else:
+        raise Invalid("Homeframe no longer has this tablet's address. Give it again.")
+    key = (current or {}).get("key", "") if api_key is None else api_key.strip()
+    if any(
+        p.id != panel.id and p.kind == "kiosk" and (p.kiosk_app, p.kiosk_ref) == ("freekiosk", ref)
+        for p in ctx.panels.list()
+    ):
+        raise Conflict("Another screen on the Screens page already uses that address.")
+
+    status = await FreeKioskRestAdapter({"url": base, "key": key}).status()
+    if not status.online:
+        raise Invalid(status.reason or "FreeKiosk did not answer at that address.")
+
+    ctx.secrets.set(remote_key(panel.id), rest_record(base, key))
+    moved = ref != panel.kiosk_ref
+    if moved:
+        panel = ctx.panels.update(panel.id, {"kiosk_ref": ref})
+    ctx.audit.record(
+        actor=actor, action="panel.kiosk.rest", target=panel.id, request=request,
+        detail={"app": panel.kiosk_app, "address_changed": moved,
+                "key_changed": key != (current or {}).get("key", "")},
+    )
+    try:
+        await ctx.kiosks.point(panel)
+    except KioskError as exc:
+        return panel, str(exc)
+    return panel, None
