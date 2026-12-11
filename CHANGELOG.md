@@ -10,6 +10,9 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Arabic admin, shift rotation:** the people page's shift-rotation messages
+  are translated into Arabic, the twenty-fifth admin group to be covered.
+
 ## [0.3.5]
 
 A large release. Wall screens can play YouTube and send their sound to other
