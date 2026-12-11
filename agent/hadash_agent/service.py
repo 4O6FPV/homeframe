@@ -196,6 +196,10 @@ class ScreenAgent:
         # level since): the next lit face that is not `dim` puts the day's
         # back, a resting face included (`_apply`).
         self._dimmed = False
+        # The lit level this agent last wrote (`_day_brightness` at that
+        # moment), None before any: how a dimmer window's edge is noticed
+        # (`_follow_lit_level`).
+        self._worn: int | None = None
 
         # A previous run's discovery outlives a restart: the cached URL is
         # runtime state beside the policy cache, not an edit to the root-owned
@@ -629,10 +633,10 @@ class ScreenAgent:
         policy = ScreenPolicy.from_dict(payload.get("screen"))
         if policy != self.policy:
             log.info("policy_updated", panel=self.panel_id, policy=policy.to_dict())
-            was = self.policy.day_level
+            was = self._day_brightness
             self.policy = policy
             save_cached(policy, self.config.policy_cache)
-            if policy.day_level != was:
+            if self._day_brightness != was:
                 self._wear_day_level()
         # The scheduler's applied target rides the report reply the same way
         # dashboard_id does. Absent means unchanged, per the house rule above.
@@ -1530,6 +1534,7 @@ class ScreenAgent:
         with self._lock:
             target = self.desired_state()
             self._apply(target)
+        self._follow_lit_level()
 
         # Which way up the picture is: read back every half minute, and at
         # once after a wake — a monitor that powered its input down can come
@@ -1708,10 +1713,26 @@ class ScreenAgent:
     @property
     def _day_brightness(self) -> int:
         """What a lit screen wears outside `dim`: the policy's day level
-        (#217; it was always 100). From the policy itself, saved copy
+        (#217; it was always 100), or its dimmer window's while that is open
+        (a Frame's "Dimmer from/until"). From the policy itself, saved copy
         included, never read back from the backlight: read while dimmed, the
         night's level would be remembered as the day's."""
-        return self.policy.day_level
+        return self.policy.lit_level(self._clock().time())
+
+    def _follow_lit_level(self) -> None:
+        """Every tick: the dimmer window opened or closed since the level
+        was last written, so a lit screen gets the level for the hour now.
+        The same for a day level that changed while the screen was dark or in
+        its night. A screen with neither never differs here, and nothing is
+        written: a level somebody set by hand stands."""
+        if self._worn is None:
+            # Nothing written yet (a start straight into a resting face):
+            # only a screen that has a window is given its level unasked.
+            if not (self.policy.dimmer_start and self.policy.dimmer_end):
+                return
+        elif self._worn == self._day_brightness:
+            return
+        self._wear_day_level()
 
     def _wear_day_level(self) -> None:
         """The day level changed in the policy: a screen wearing the old one
@@ -1728,8 +1749,9 @@ class ScreenAgent:
                 return
             if not self.backlight.is_on or self.policy.is_night(self._clock().time()):
                 return
-            self.backlight.set_brightness(self._day_brightness)
-        log.info("day_brightness", panel=self.panel_id, percent=self._day_brightness)
+            self._worn = self._day_brightness
+            self.backlight.set_brightness(self._worn)
+        log.info("day_brightness", panel=self.panel_id, percent=self._worn)
 
     def _apply(self, target: str) -> None:
         with self._lock:
@@ -1740,7 +1762,8 @@ class ScreenAgent:
             self._applied = target
             if target == AWAKE:
                 self.backlight.set_power(True)
-                self.backlight.set_brightness(self._day_brightness)
+                self._worn = self._day_brightness
+                self.backlight.set_brightness(self._worn)
                 self._dimmed = False
             elif target == "off":
                 self.backlight.set_power(False)
@@ -1764,7 +1787,8 @@ class ScreenAgent:
                     # day level back; from the saved policy alone (#217)
                     # nothing did, and the face sat at the night's few per
                     # cent until somebody tapped it.
-                    self.backlight.set_brightness(self._day_brightness)
+                    self._worn = self._day_brightness
+                    self.backlight.set_brightness(self._worn)
                     self._dimmed = False
             log.info("screen_target", target=target, panel=self.panel_id)
 

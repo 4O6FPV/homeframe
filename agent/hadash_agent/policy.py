@@ -58,6 +58,14 @@ class ScreenPolicy:
     # `dim`, where the server has one for it (a Frame's "Brightness by day").
     # None, or anything that is not 1..100, is full brightness (`day_level`).
     day_brightness: int | None = None
+    # A dimmer stretch of the day (#217): a Frame's "Dimmer from/until" and
+    # its level, served by a server that has one for this screen. A lit
+    # screen wears `dimmer_brightness` inside the window, never more than
+    # its day level (`lit_level`). Both ends or neither; anything else is no
+    # window at all.
+    dimmer_start: str | None = None
+    dimmer_end: str | None = None
+    dimmer_brightness: int | None = None
     # The day's level comes from a Home Assistant entity, sent by the server
     # as it changes (`brightness` directives). Only whether it is set matters
     # here: the agent then leaves a lit screen's level to those directives.
@@ -91,6 +99,9 @@ class ScreenPolicy:
             "night_idle_seconds": self.night_idle_seconds,
             "night_brightness": self.night_brightness,
             "day_brightness": self.day_brightness,
+            "dimmer_start": self.dimmer_start,
+            "dimmer_end": self.dimmer_end,
+            "dimmer_brightness": self.dimmer_brightness,
             "brightness_follows": self.brightness_follows,
             "wake_on": list(self.wake_on),
             "wake_on_during_night": self.wake_on_during_night,
@@ -110,6 +121,30 @@ class ScreenPolicy:
         if isinstance(level, bool) or not isinstance(level, int):
             return 100
         return level if 1 <= level <= 100 else 100
+
+    def in_dimmer(self, now: time) -> bool:
+        """Whether `now` is inside the dimmer window (it may wrap midnight)."""
+        start = _parse_hhmm(self.dimmer_start if isinstance(self.dimmer_start, str) else None)
+        end = _parse_hhmm(self.dimmer_end if isinstance(self.dimmer_end, str) else None)
+        if start is None or end is None or start == end:
+            return False
+        if start < end:
+            return start <= now < end
+        return now >= start or now < end
+
+    def lit_level(self, now: time) -> int:
+        """The backlight percentage a lit screen wears at `now`, outside `dim`.
+
+        The day level, or the dimmer window's while it is open: whichever is
+        lower, because a dimmer stretch must never be the brighter one. A
+        window with no usable level (missing, zero, not 1..100) changes
+        nothing, by the same rule as `day_level`.
+        """
+        day = self.day_level
+        level = self.dimmer_brightness
+        if isinstance(level, bool) or not isinstance(level, int) or not 1 <= level <= 100:
+            return day
+        return min(day, level) if self.in_dimmer(now) else day
 
     @property
     def has_night_window(self) -> bool:

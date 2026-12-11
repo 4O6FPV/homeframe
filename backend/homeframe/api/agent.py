@@ -1707,7 +1707,16 @@ def served_screen(panel: Any) -> dict[str, Any]:
     agent must not refuse "off" for want of a touchscreen, or it stays lit all
     night (agent service.py `_wake_guarded`; the photo frame CM4, 2026-12-02)."""
     ignore = bool(getattr(panel, "ignore_touch", False))
+    frame = getattr(panel, "frame", None)
+    # A Frame's "Dimmer from/until" (#217), from its settings as they are
+    # saved: the agent keeps the window with its policy and wears the level
+    # on a backlight it can set, with or without the server. Always served,
+    # empty for any other screen, so a window taken away is taken away there
+    # too. An agent before 0.7.26 does not read it.
+    dimmer = (frame.served_dimmer() if frame is not None else
+              {"dimmer_start": None, "dimmer_end": None, "dimmer_brightness": None})
     return {**panel.screen.model_dump(mode="json"),
+            **dimmer,
             "touch_wakes": getattr(panel, "frame", None) is None and not ignore,
             # The screen takes no touch (#222): the agent drops it too.
             "ignore_touch": ignore,

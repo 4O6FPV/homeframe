@@ -61,3 +61,32 @@ def test_a_probe_says_what_the_camera_offers_and_nothing_when_it_cannot() -> Non
         raise FileNotFoundError("v4l2-ctl")
 
     assert picture.probe("/dev/video0", broken) == {}
+
+
+def test_controls_are_set_outside_the_stream_and_said_how_it_went() -> None:
+    ran: list[list[str]] = []
+
+    def run(argv, *, timeout):
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0, CTRLS.encode(), b"")
+
+    assert picture.set_controls("/dev/video0", run=run) == {}
+    assert ran == []                                # nothing asked: nothing run
+    got = picture.set_controls("/dev/video0", sharpness=10, power_line_hz=60, run=run)
+    assert got == {"power_line": "set", "sharpness": "set"}
+    assert [argv[-1] for argv in ran[1:]] == ["power_line_frequency=2", "sharpness=6"]
+
+    def bare(argv, *, timeout):
+        if "--set-ctrl" in argv:
+            return subprocess.CompletedProcess(argv, 255, b"", b"")
+        return subprocess.CompletedProcess(argv, 0, CTRLS.split("\n")[1].encode(), b"")
+
+    # A camera without one control, and one that refuses the other.
+    assert picture.set_controls("/dev/video0", sharpness=3, power_line_hz=50, run=bare) == {
+        "power_line": "no_control", "sharpness": "rejected"}
+
+    def broken(argv, *, timeout):
+        raise FileNotFoundError("v4l2-ctl")
+
+    assert picture.set_controls("/dev/video0", sharpness=3, run=broken) == {
+        "sharpness": "no_control"}

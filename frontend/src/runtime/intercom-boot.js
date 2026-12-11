@@ -5,8 +5,9 @@
  * phone's audio (intercom.js, intercom-audio.js) are a part loaded on demand
  * (core/lazy.js): fetched ahead in idle time after the first paint, and
  * mounted the first time this screen has a call at all. What start-up keeps
- * is small: who may call and the missed calls, asked now, once more soon and
- * every few minutes (core/intercom.js holds them for the menu).
+ * is small: who may call and the missed calls, asked now, once more soon,
+ * every few minutes, and whenever the server says this screen's intercom
+ * changed (core/intercom.js holds them for the menu).
  *
  * A ring that beats the fetch ahead (a call in the first moments of a boot)
  * still rings: the call is state (core/intercom.js), so the part is fetched
@@ -14,7 +15,7 @@
  * tried again while the call is still there.
  */
 
-import { getIntercom, isActive, onIntercom, setIntercomOverview } from '../core/intercom.js';
+import { getIntercom, isActive, onIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
 import { lazyPart } from '../core/lazy.js';
 
 export const intercomPart = lazyPart('intercom', () => import('./intercom.js'));
@@ -71,6 +72,12 @@ export function wireIntercom({ api = null, part = intercomPart, ...options } = {
       return ui?.root ?? null;
     },
     refresh,
+    /** An `intercom` directive: a call's news, or `refresh` (this screen's
+     * Intercom switch or its microphone changed: ask again who it can call). */
+    heard(directive) {
+      if (directive?.refresh) refresh();
+      else setIntercomCall(directive?.call);
+    },
     destroy() {
       gone = true;
       unlisten();

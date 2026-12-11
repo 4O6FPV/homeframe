@@ -218,7 +218,13 @@ in Immich (nothing else there is changed), and a Homeframe album keeps a copy.
   night. By default a Frame follows the house's own night (the sleep entity
   under **Design → Look**) as well as its night window.
 - **Dim**: a dimmer stretch of the day, the evening for example, at a level
-  you choose.
+  you choose (**Dimmer from**, **until**, **Dimmed brightness**). It is never
+  brighter than **Brightness by day**. A Raspberry Pi with a backlight
+  Homeframe can set keeps the window with its other screen settings and dims
+  at those times with or without Homeframe in reach (screen software 0.7.26).
+  A tablet running the Homeframe app is sent the level as the window opens
+  and closes, so it needs Homeframe in reach at those moments. On a screen
+  whose brightness follows a sensor, the sensor's level stands.
 - **When the room is empty**: off after a few minutes with nobody in the room,
   back the moment somebody walks in. It uses the room's presence sensors
   (**Rooms & people → Rooms**).

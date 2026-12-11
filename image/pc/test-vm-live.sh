@@ -23,7 +23,7 @@
 # HF_VM_NAME=...  the VM's container name (default homeframe-test-vm-live), so two
 #                 people's VMs on one machine do not stop each other
 #
-# Niced, CI_CPUS cores, 4 GB. Never on the CI runner.
+# Niced, CI_CPUS cores, 4 GB (HF_VM_MEM in MB). Never on the CI runner.
 set -euo pipefail
 cd "$(dirname "$0")"
 VM="$PWD/out/vm"; mkdir -p "$VM"
@@ -84,7 +84,7 @@ RUN apt-get -o Acquire::ForceIPv4=true update -qq && apt-get -o Acquire::ForceIP
     qemu-system-x86 qemu-utils ovmf socat netpbm && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
 docker run -d --name "$C" --cpus="${CI_CPUS:-3}" --cpu-shares=512 --device /dev/kvm \
-  -e VGA="${VGA:-std}" -e FIRMWARE="${FIRMWARE:-uefi}" -e DISKS="${DISKS:-1}" -e NET="${NET:-none}" -e MODE="$mode" \
+  -e VGA="${VGA:-std}" -e FIRMWARE="${FIRMWARE:-uefi}" -e DISKS="${DISKS:-1}" -e NET="${NET:-none}" -e MODE="$mode" -e HF_VM_MEM="${HF_VM_MEM:-4096}" \
   -v "$VM:/vm" "${args[@]}" homeframe-local/vm-tools bash -euo pipefail -c '
     fw=()
     if [ "$FIRMWARE" != bios ]; then
@@ -102,7 +102,7 @@ docker run -d --name "$C" --cpus="${CI_CPUS:-3}" --cpu-shares=512 --device /dev/
     stick=()
     [ -f /install.iso ] && stick=(-drive if=none,id=stick,file=/install.iso,format=raw,readonly=on -device usb-storage,drive=stick,bootindex=1)
     nic=(-nic none); [ "$NET" = user ] && nic=(-nic user,model=virtio-net-pci)
-    exec nice -n 10 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
+    exec nice -n 10 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m ${HF_VM_MEM:-4096} \
       "${fw[@]}" -device qemu-xhci -device usb-tablet -device usb-kbd "${stick[@]}" "${disks[@]}" \
       -vga "$VGA" -display none -monitor unix:/vm/monitor.sock,server,nowait -qmp unix:/vm/qmp.sock,server,nowait \
       "${nic[@]}" -chardev socket,id=ser,path=/vm/serial.sock,server=on,wait=off,logfile=/vm/serial.log -serial chardev:ser

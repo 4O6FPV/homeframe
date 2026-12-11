@@ -240,6 +240,15 @@ def intercom(ctx: AppContext, panel: Any) -> tuple[bool, bool]:
     return True, bool(settings.intercom_camera and devices.get("cameras"))
 
 
+def _tell_intercom(ctx: AppContext, panel: Any, before: tuple[bool, bool]) -> None:
+    """The wall's page asks again who it can call, now: its Intercom switch
+    was turned on or off, or the microphone it needs came or went. Without
+    this the menu's Intercom entry followed minutes later, at the page's next
+    look (frontend runtime/intercom-boot.js)."""
+    if intercom(ctx, panel) != before:
+        ctx.directives.send(panel.id, {"type": "intercom", "refresh": True})
+
+
 def agent_voice(ctx: AppContext, panel: Panel) -> dict[str, Any]:
     """`voice` for a wall's agent: the tablet's shape (`android.voice_settings`,
     its profile holds included), the wall's mute and its wake sensitivity."""
@@ -280,8 +289,10 @@ def heard(ctx: AppContext, panel: Panel, av: Any, voice: Any, sound_setup: Any =
         if devices is not None:
             kept = _kept(ctx, panel.id)
             before = kept.get("devices")
+            could = intercom(ctx, panel)
             kept["devices"] = devices
             kept["devices_at"] = utcnow_iso()
+            _tell_intercom(ctx, panel, could)
             if before is not None and _names(before) != _names(devices):
                 # Something was plugged in or pulled: the screen's history says so.
                 ctx.events.record(panel.id, "av_devices", **_counts(devices))
@@ -338,6 +349,7 @@ def set_settings(
     """Change which devices a wall uses and how loud; absent fields keep what
     is set, a device or volume sent as null is back to automatic."""
     panel = _wall(ctx, panel_id)
+    could = intercom(ctx, panel)
     merged = _settings(panel).model_dump(mode="json")
     for key in SETTINGS:
         if key in sent:
@@ -362,6 +374,7 @@ def set_settings(
         level = speaker_level(ctx, panel_id)
         if level is not None:
             ctx.directives.send(panel_id, {"type": "watch", "action": "speaker", "value": level})
+    _tell_intercom(ctx, updated, could)
     return view(ctx, panel_id)
 
 

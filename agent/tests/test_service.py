@@ -494,6 +494,106 @@ def test_a_backlight_left_alone_is_not_written_for_the_day_brightness(
         agent.backlight.close()
 
 
+# --- a dimmer stretch of the day (#217) ---------------------------------------
+
+DIMMER = {"idle_seconds": 0, "day_brightness": 80,
+          "dimmer_start": "20:00", "dimmer_end": "22:00", "dimmer_brightness": 40}
+
+
+def test_with_no_server_the_saved_dimmer_window_dims_a_lit_screen_and_lets_go(tmp_path, sysfs) -> None:
+    """A Frame's "Dimmer from/until" did nothing on a backlight the agent can
+    set: the window was the page's alone, and the page leaves such a screen
+    to its backlight. It is in the saved policy now, so it holds with the
+    server gone too."""
+    agent, clock = _reboot_with_no_server(tmp_path, sysfs, DIMMER, at="2026-07-26 19:59:00")
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 204), "before the window: the day's 80%"
+        clock.advance(120)  # 20:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 102), "inside: 40%"
+        clock.advance(2 * 3600)  # 22:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 204), "after: the day level is back"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_start_inside_the_dimmer_window_wears_its_level(tmp_path, sysfs) -> None:
+    agent, _clock = _reboot_with_no_server(tmp_path, sysfs, DIMMER, at="2026-07-26 21:00:00")
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 102)
+    finally:
+        agent.backlight.close()
+
+
+def test_a_dimmer_window_saved_in_the_admin_reaches_a_lit_screen_and_writes_once(tmp_path, sysfs) -> None:
+    agent, server, clock, written = _day_level_served(
+        tmp_path, sysfs, {"idle_seconds": 0, "day_brightness": 80}, at="2026-07-26 21:00:00"
+    )
+    try:
+        server.config = {**server.config, "screen": DIMMER}
+        agent.sync()
+        assert written == [40]
+        agent.tick()
+        clock.advance(600)
+        agent.tick()
+        assert written == [40], "inside the window nothing more is written"
+        server.config = {**server.config, "screen": {"idle_seconds": 0, "day_brightness": 80}}
+        agent.sync()
+        assert written == [40, 80], "the window taken away: the day level"
+    finally:
+        agent.backlight.close()
+
+
+def test_a_screen_with_no_dimmer_window_is_never_written_between_targets(tmp_path, sysfs) -> None:
+    agent, _server, clock, written = _day_level_served(
+        tmp_path, sysfs, {"idle_seconds": 0, "day_brightness": 80}, at="2026-07-26 19:59:00"
+    )
+    try:
+        for _ in range(4):
+            clock.advance(3600)
+            agent.tick()
+        assert written == []
+    finally:
+        agent.backlight.close()
+
+
+def test_the_dimmer_window_does_not_touch_the_nights_level(tmp_path, sysfs) -> None:
+    """A window that runs into the night: the night's `dim` level stands, and
+    the window's edge inside the night writes nothing."""
+    night = {**DIMMER, "dimmer_end": "23:30", "night_start": "23:00", "night_end": "07:00",
+             "night_mode": "dim", "night_brightness": 12, "night_idle_seconds": 0}
+    agent, clock = _reboot_with_no_server(tmp_path, sysfs, night, at="2026-07-26 22:59:00")
+    try:
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 102)
+        clock.advance(120)  # 23:01
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31), "night: 12%"
+        clock.advance(1800)  # 23:31, the window has closed
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 31)
+        clock.advance(8 * 3600)
+        agent.tick()
+        assert _raw_backlight(sysfs) == ("0", 204), "morning: the day level"
+    finally:
+        agent.backlight.close()
+
+
+def test_the_dimmer_window_does_not_fight_a_level_that_follows_the_room(tmp_path, sysfs) -> None:
+    follows = {**DIMMER, "brightness_follows": "sensor.hall_lux"}
+    agent, _server, clock, written = _day_level_served(tmp_path, sysfs, follows, at="2026-07-26 19:59:00")
+    try:
+        clock.advance(120)
+        agent.tick()
+        assert written == []
+    finally:
+        agent.backlight.close()
+
+
+
 def test_an_unwritable_cache_dir_falls_back_to_the_state_directory(
     tmp_path, sysfs, monkeypatch, caplog
 ) -> None:

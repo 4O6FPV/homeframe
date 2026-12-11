@@ -93,3 +93,34 @@ def probe(device: str, run: Callable[..., Any] = _run) -> dict[str, Any]:
     if ctrl and ctrl["max"] > ctrl["min"]:
         out["sharpness"] = {k: ctrl[k] for k in ("min", "max", "default", "value") if k in ctrl}
     return out
+
+
+def set_controls(device: str, *, sharpness: object = None, power_line_hz: object = None,
+                 run: Callable[..., Any] = _run) -> dict[str, str]:
+    """Set the camera's `sharpness` (the admin's 0 to 10, on the camera's own
+    range) and its mains frequency (`power_line_frequency`: 1 is 50 Hz, 2 is
+    60 Hz), outside the stream: a camera can be told while something else has
+    it open, or nothing has. What came of each that was asked for:
+    `set`, `no_control` or `rejected`. Nothing asked: nothing run."""
+    out: dict[str, str] = {}
+    hz = power_line_hz if power_line_hz in (50, 60) else None
+    if sharpness is None and hz is None:
+        return out
+    ctrls = parse_ctrls(_said(run, ["v4l2-ctl", "-d", device, "--list-ctrls"]))
+
+    def put(name: str, value: int) -> str:
+        try:
+            done = run(["v4l2-ctl", "-d", device, "--set-ctrl", f"{name}={value}"],
+                       timeout=TOOL_TIMEOUT)
+        except Exception:  # noqa: BLE001 - a camera that will not take it keeps its picture
+            return "rejected"
+        return "set" if done.returncode == 0 else "rejected"
+
+    if hz is not None:
+        out["power_line"] = (put("power_line_frequency", 1 if hz == 50 else 2)
+                             if "power_line_frequency" in ctrls else "no_control")
+    if sharpness is not None:
+        ctrl = ctrls.get("sharpness")
+        value = sharpness_value(sharpness, ctrl) if ctrl else None
+        out["sharpness"] = put("sharpness", value) if value is not None else "no_control"
+    return out

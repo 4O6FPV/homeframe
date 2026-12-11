@@ -61,7 +61,9 @@
   background: rgb(0 0 0 / 72%);
   font-size: .95em;
 }
-/* Subtitles are drawn above the bar while it is up, not under it. */
+/* Subtitles are drawn above the bar while it is up, not under it. One placed
+   at the top of the picture is moved down by as much meanwhile, and below
+   the title (player.js `topCueKeeper`). */
 .hd-watch--video[data-mode='full']:not(.is-quiet) .hd-watch__video::-webkit-media-text-track-container {
   transform: translateY(calc(-1 * (max(56px, var(--hd-touch-min, 56px)) + 1.4em)));
 }

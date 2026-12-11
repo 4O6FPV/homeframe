@@ -286,6 +286,20 @@ def _track_label(stream: dict[str, Any]) -> str:
     return re.sub(r"\s*\([^)]*\)\s*$", "", str(stream.get("displayTitle") or ""))[:80]
 
 
+def _sound_label(stream: dict[str, Any]) -> str:
+    """An audio track's line. One with no language is Plex's "Unknown": the
+    file's own note if it has one ("Commentary"), else nothing, and the
+    picker numbers it ("Track 2") beside its channels and format."""
+    if str(stream.get("language") or "").strip().casefold() in _NO_LANGUAGE:
+        stream = {**stream, "language": ""}
+    label = _track_label(stream)
+    return "" if label.casefold() in _NO_LANGUAGE else label
+
+
+#: What Plex calls a track whose language the file does not say.
+_NO_LANGUAGE = frozenset({"unknown", "undetermined", "und"})
+
+
 def subtitle_tracks(part: dict[str, Any]) -> list[dict[str, Any]]:
     """The subtitle tracks of one of Plex's `Part` entries, for the picker.
 
@@ -344,7 +358,8 @@ def audio_tracks(part: dict[str, Any], *, container: str = "") -> list[dict[str,
     """The audio tracks of one of Plex's `Part` entries, for the picker.
 
     Each is `{id, codec, format, channels, label, lang, default, on, direct}`.
-    `default` is the file's own flag, `on` is the one Plex would play (its
+    `default` is the file's own flag (on one track at most: the first, where
+    a file flags several), `on` is the one Plex would play (its
     "selected" for the account, else the file's default, else the first):
     exactly one track is `on`. `direct` is the one a browser plays when it is
     given the file as it is: the first it can decode, and in an MP4 the first
@@ -368,7 +383,7 @@ def audio_tracks(part: dict[str, Any], *, container: str = "") -> list[dict[str,
             "codec": codec,
             "format": _AUDIO_FORMATS.get(codec, codec.upper())[:24],
             "channels": channels,
-            "label": _track_label(stream),
+            "label": _sound_label(stream),
             "lang": str(stream.get("languageTag") or stream.get("languageCode") or "")[:16],
             "default": bool(stream.get("default")),
             "on": bool(stream.get("selected")),
@@ -391,6 +406,12 @@ def audio_tracks(part: dict[str, Any], *, container: str = "") -> list[dict[str,
         plays = [track for track in plays if track["default"]] or plays
     if plays:
         plays[0]["direct"] = True
+    # A file that flags several tracks (some flag every one) says nothing by
+    # it: the picker would read "Default" on each row. A player left to itself
+    # takes the first flagged one, so that one alone keeps the word.
+    flagged = [track for track in found if track["default"]]
+    for track in flagged[1:]:
+        track["default"] = False
     seen: dict[str, int] = {}
     for track in found:
         label = track["label"]

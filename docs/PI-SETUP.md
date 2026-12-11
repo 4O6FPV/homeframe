@@ -209,8 +209,13 @@ Screens already set up get these over the air: the launcher with the update,
 `swaybg` from the next look for system updates on a screen whose kiosk runs
 under labwc (`_add_missing_ground`; tried once a day), and the splash's new
 ground where the theme's script is still the one an earlier version installed
-(`_splash_paper`). The mask, the pair of drop-ins and that script are the only
-parts of the quiet boot an update touches; the boot files are never looked at.
+(`_splash_paper`). From screen software 0.7.26 the same step brings the copy
+of that script that `sudo hadash-quiet-boot on` installs from
+(`/usr/lib/hadash-agent/splash`) up to date by the same rule: before, turning
+quiet boot off and on again put the older ground back until the next look.
+The mask, the pair of drop-ins and that script (in the theme, and that copy)
+are the only parts of the quiet boot an update touches; the boot files are
+never looked at.
 
 ## The manual way (fallback)
 

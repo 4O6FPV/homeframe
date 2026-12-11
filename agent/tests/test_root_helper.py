@@ -2012,6 +2012,47 @@ def test_a_splash_somebody_changed_keeps_its_own_ground(house: House) -> None:
     assert script.read_text() == theirs
 
 
+def _splash_kept(house: House, script: str) -> Path:
+    """The pieces install.sh keeps for `sudo hadash-quiet-boot on`."""
+    kept = house.lib / "splash"
+    kept.mkdir(parents=True, exist_ok=True)
+    (kept / "homeframe.script").write_text(script)
+    return kept / "homeframe.script"
+
+
+def test_an_update_puts_the_kept_splash_on_the_first_pages_ground_too(house: House) -> None:
+    """#217: `sudo hadash-quiet-boot off`, then `on`, installed the theme
+    again from the copy install.sh kept, which no update had touched: the old
+    #14181d came back until the next look. The kept copy follows the same
+    rule as the theme's."""
+    theme = _splash_theme(house, SPLASH_SCRIPT_BEFORE)
+    kept = _splash_kept(house, SPLASH_SCRIPT_BEFORE)
+    _update_on_a_quiet_boot(house, files={**SPLASH, **SPLASH_SCRIPT})
+    assert kept.read_bytes() == theme.read_bytes() == SPLASH_SCRIPT["agent/splash/homeframe.script"]
+    (house.state / "helper-synced").unlink()
+    before = kept.stat().st_ino
+    again = house.helper("sync")
+    assert again.returncode == 0, again.stderr
+    assert kept.stat().st_ino == before
+    assert "splash" not in again.stdout + again.stderr
+
+
+def test_the_kept_splash_is_put_right_with_the_splash_turned_off(house: House) -> None:
+    """Off now, on later: there is no theme to put right, only the copy the
+    next `on` installs."""
+    kept = _splash_kept(house, SPLASH_SCRIPT_BEFORE)
+    _update_on_a_quiet_boot(house, splash=False, files={**SPLASH, **SPLASH_SCRIPT})
+    assert kept.read_bytes() == SPLASH_SCRIPT["agent/splash/homeframe.script"]
+    assert not (house.root / "usr" / "share" / "plymouth").exists()
+
+
+def test_a_kept_splash_somebody_changed_keeps_its_own_ground(house: House) -> None:
+    theirs = SPLASH_SCRIPT_BEFORE.replace("0.078, 0.094, 0.114", "0.2, 0.0, 0.0")
+    kept = _splash_kept(house, theirs)
+    _update_on_a_quiet_boot(house, files={**SPLASH, **SPLASH_SCRIPT})
+    assert kept.read_text() == theirs
+
+
 def test_a_screen_with_no_splash_gets_no_theme_from_an_update(house: House) -> None:
     _update_on_a_quiet_boot(house, splash=False, installed=False, files={**SPLASH, **SPLASH_SCRIPT})
     assert not (house.root / "usr" / "share" / "plymouth").exists()

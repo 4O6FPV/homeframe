@@ -267,3 +267,39 @@ def test_a_frames_agent_is_served_its_brightness_by_day(admin_client, app):
     assert "brightness_follows" in served
     ctx.panels.create("kitchen", "Kitchen")
     assert served_screen(ctx.panels.get("kitchen"))["day_brightness"] is None
+
+
+def test_a_frames_agent_is_served_its_dimmer_window(admin_client, app):
+    """#217: "Dimmer from/until" did nothing on a Pi with a backlight it can
+    set. The agent is served the window beside its policy and keeps it there
+    (agent policy.py `lit_level`); taken away, it is served empty."""
+    from homeframe.api.agent import served_screen
+
+    ctx = app.state.ctx
+    ctx.panels.create("hall", "Hall")
+    made = admin_client.put("/api/panels/hall/frame", json={
+        "dim_start": "19:30", "dim_end": "22:00", "dim_level": 35})
+    assert made.status_code == 200, made.text
+    served = served_screen(ctx.panels.get("hall"))
+    assert (served["dimmer_start"], served["dimmer_end"], served["dimmer_brightness"]) == (
+        "19:30", "22:00", 35)
+    made = admin_client.put("/api/panels/hall/frame", json={})
+    assert made.status_code == 200, made.text
+    served = served_screen(ctx.panels.get("hall"))
+    assert (served["dimmer_start"], served["dimmer_end"], served["dimmer_brightness"]) == (
+        None, None, None)
+    ctx.panels.create("kitchen", "Kitchen")
+    assert served_screen(ctx.panels.get("kitchen"))["dimmer_start"] is None
+
+
+def test_a_frames_dimmer_window_wraps_midnight():
+    from datetime import time
+
+    from homeframe.models.frame import FrameSettings
+
+    late = FrameSettings(brightness=90, dim_start="21:00", dim_end="01:00", dim_level=25)
+    assert late.lit_level(time(20, 59), 90) == 90
+    assert late.lit_level(time(23, 0), 90) == 25
+    assert late.lit_level(time(0, 59), 90) == 25
+    assert late.lit_level(time(1, 0), 90) == 90
+    assert FrameSettings(dim_start="08:00", dim_end="08:00").lit_level(time(8, 0), 90) == 90

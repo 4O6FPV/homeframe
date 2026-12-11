@@ -21,6 +21,10 @@
 #   offline one network card, cable in, an address, a router and a name
 #           server, no way out to the internet ("This PC cannot reach the
 #           internet")
+#   static  one network card, cable in, no DHCP, but a router at 10.0.2.2
+#           (the VM's container, passing on to the internet) and the
+#           addresses 10.0.2.0/24: type the network settings by hand
+#           (address 10.0.2.50/24, router 10.0.2.2, name server 1.1.1.1)
 #   wifi    for an ISO built with HF_TEST_WIFI=1 (build.sh): two cards, one
 #           with no cable, the other taken by the ISO's pretend access point
 #           as its uplink, so the installer has Wi-Fi only. Such an ISO also
@@ -82,7 +86,9 @@ case "${HF_VM_NET:-user}" in
   offline) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0"; unplug=""; docker_net=(--network none) ;;
   wifi) net="-netdev user,id=n0 -device virtio-net-pci,netdev=n0,mac=52:54:00:aa:bb:02"
         net+=" -netdev user,id=n1 -device virtio-net-pci,netdev=n1,mac=52:54:00:aa:bb:01"; unplug="n0" ;;
-  *) echo "HF_VM_NET: user, nolink, nodhcp, offline or wifi" >&2; exit 2 ;;
+  static) net="-netdev tap,id=n0,ifname=tap0,script=no,downscript=no -device virtio-net-pci,netdev=n0"; unplug=""
+          docker_net=(--cap-add NET_ADMIN --device /dev/net/tun --sysctl net.ipv4.ip_forward=1) ;;
+  *) echo "HF_VM_NET: user, nolink, nodhcp, offline, static or wifi" >&2; exit 2 ;;
 esac
 docker rm -f homeframe-test-vm >/dev/null 2>&1 || true
 rm -f "$VM/monitor.sock" "$VM/serial-$mode.log"
@@ -93,15 +99,20 @@ RUN apt-get -o Acquire::ForceIPv4=true update -qq && apt-get -o Acquire::ForceIP
     qemu-system-x86 qemu-utils ovmf socat netpbm && rm -rf /var/lib/apt/lists/*
 DOCKERFILE
 docker run -d --name homeframe-test-vm --cpus="${CI_CPUS:-3}" --cpu-shares=512 --device /dev/kvm \
-  -e NET="$net" -e UNPLUG="$unplug" "${docker_net[@]}" \
+  -e NET="$net" -e UNPLUG="$unplug" -e HF_VM_MEM="${HF_VM_MEM:-4096}" "${docker_net[@]}" \
   -v "$VM:/vm" "${iso_args[@]}" homeframe-local/vm-tools bash -euo pipefail -c '
+    if [ "${NET#*tap0}" != "$NET" ]; then
+      command -v iptables >/dev/null && command -v ip >/dev/null || { apt-get -o Acquire::ForceIPv4=true update -qq && apt-get -o Acquire::ForceIPv4=true install -y -qq --no-install-recommends iptables iproute2; } >/dev/null 2>&1
+      ip tuntap add tap0 mode tap; ip addr add 10.0.2.2/24 dev tap0; ip link set tap0 up
+      iptables -t nat -A POSTROUTING -s 10.0.2.0/24 -j MASQUERADE
+    fi
     [ -f /vm/disk.qcow2 ] || qemu-img create -f qcow2 /vm/disk.qcow2 16G >/dev/null
     [ -f /vm/vars.fd ] || cp /usr/share/OVMF/OVMF_VARS_4M.fd /vm/vars.fd
     cd=(); [ -f /install.iso ] && cd=(-drive file=/install.iso,media=cdrom,readonly=on -boot order=dc)
     # A card with no cable: unplugged before the PC starts (-S, then the monitor).
     hold=(); [ -z "$UNPLUG" ] || hold=(-S)
     # shellcheck disable=SC2086
-    exec nice -n 10 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m 4096 \
+    exec nice -n 10 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 2 -m ${HF_VM_MEM:-4096} \
       -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
       -drive if=pflash,format=raw,file=/vm/vars.fd \
       -drive file=/vm/disk.qcow2,if=virtio "${cd[@]}" "${hold[@]}" \

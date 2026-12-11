@@ -56,6 +56,7 @@ from hadash_agent import __version__
 from hadash_agent.camstream import parse_size
 from hadash_agent.housezone import mains_hz
 from hadash_agent.logging import get_logger
+from hadash_agent.picture import set_controls
 from hadash_agent.rtsp import RtspUrl
 
 log = get_logger(__name__)
@@ -75,6 +76,9 @@ STATES = ("off", "waiting", "starting", "live", "in_use", "failed")
 # --- who has the camera ----------------------------------------------------------------
 
 HOUSE_CAMERA = "house_camera"
+#: How often a camera is looked for to give it the picture settings while the
+#: stream is not running, seconds.
+PICTURE_LOOK = 60.0
 #: A call that shows this screen's camera (#242): the browser takes the
 #: camera for the call, and the house camera gives it up for that long.
 INTERCOM = "intercom"
@@ -282,6 +286,7 @@ class HouseCamera:
         dev_dir: Path = Path("/dev"),
         proc_dir: Path = Path("/proc"),
         on_change: Callable[[], None] | None = None,
+        controls: Callable[..., dict] = set_controls,
     ) -> None:
         self._flag = run_dir / "camera-on"
         self._file = run_dir / "camera.json"
@@ -301,6 +306,12 @@ class HouseCamera:
         # and goes nowhere else.
         self._settings: dict[str, Any] = {}
         self._zone: str | None = None  # the house's time zone: its mains frequency
+        # The picture settings last given to the camera while the stream was
+        # not running (`_picture_while_off`), and when a camera was last
+        # looked for.
+        self._controls = controls
+        self._picture_set: tuple | None = None
+        self._picture_looked: float | None = None
         self._rev: Any = None
         self._asked_rev: Any = None
         self._house_empty: bool | None = None
@@ -322,7 +333,48 @@ class HouseCamera:
 
     def set_zone(self, zone: Any) -> None:
         """The house's time zone, which says its mains frequency (#242)."""
-        self._zone = zone if isinstance(zone, str) else None
+        zone = zone if isinstance(zone, str) else None
+        if zone != self._zone:
+            self._zone = zone
+            self._picture_looked = None
+
+    def _mains(self) -> int | None:
+        """The admin's 50 or 60 (or the server's word for Japan's east and
+        west), else the house's region by its time zone."""
+        said = self._settings.get("mains_hz")
+        return said if said in (50, 60) else mains_hz(self._zone)
+
+    def _picture_while_off(self) -> None:
+        """The picture settings (sharpness, mains frequency) given to the
+        camera while the stream is not running (#242). The stream sets them
+        at its every start, which left a change made with the house camera
+        off, waiting or stood down for a call unused until then: the picture
+        of a call, and of the admin's test, had the camera's old settings.
+        Once per change and per camera (one unplugged forgets them), and a
+        camera is looked for at most every `PICTURE_LOOK` seconds."""
+        sharpness, hz = self._settings.get("sharpness"), self._mains()
+        if sharpness is None and hz is None:
+            self._picture_set = None
+            return
+        now = self._clock()
+        if self._picture_looked is not None and now - self._picture_looked < PICTURE_LOOK:
+            return
+        self._picture_looked = now
+        camera = self._camera()
+        node = camera.get("node") if isinstance(camera, dict) else None
+        key = (node, sharpness, hz) if node else None
+        if key == self._picture_set:
+            return
+        self._picture_set = key
+        if key is None:
+            return
+        try:
+            result = self._controls(str(self._dev_dir / node), sharpness=sharpness,
+                                    power_line_hz=hz)
+        except Exception as exc:  # noqa: BLE001 - the camera keeps its picture
+            log.info("house_camera_picture_failed", error=type(exc).__name__)
+            return
+        log.info("house_camera_picture_set", **result)
 
     def apply_settings(self, served: Any) -> None:
         """`camera` as the config serves it (the tablet's shape). Absent: an
@@ -338,6 +390,7 @@ class HouseCamera:
                 self.presence(served.get("house_empty"), ensure=False)
             if settings != self._settings:
                 self._settings = settings
+                self._picture_looked = None
                 log.info("house_camera_settings", mode=settings.get("mode"),
                          has_url=bool(settings.get("url")))
         self.ensure()
@@ -416,6 +469,7 @@ class HouseCamera:
         stream, state, why = self._decide()
         if not stream:
             self._off(state, why)
+            self._picture_while_off()
             return
         camera = self._camera()
         if camera is None:
@@ -437,6 +491,7 @@ class HouseCamera:
             # Something that ranks higher has the camera (a call).
             self._stop_stream()
             self._set("in_use", holder)
+            self._picture_while_off()
             return
         if not self._flag.exists() and not self._use.free_for(HOUSE_CAMERA):
             # A still is being taken: the stream starts at the next tick.
@@ -451,10 +506,7 @@ class HouseCamera:
             "bitrate_kbps": self._settings.get("bitrate_kbps"),
             "upside_down": self._settings.get("upside_down") is True,
             "sharpness": self._settings.get("sharpness"),
-            # The admin's 50 or 60 (or the server's word for Japan's east and
-            # west), else the house's region by its time zone.
-            "power_line_hz": self._settings.get("mains_hz")
-            if self._settings.get("mains_hz") in (50, 60) else mains_hz(self._zone),
+            "power_line_hz": self._mains(),
         }, sort_keys=True)
         try:
             restart = False

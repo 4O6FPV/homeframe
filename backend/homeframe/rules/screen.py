@@ -181,6 +181,9 @@ class ScreenScheduler:
         # (rules/brightness.py), and the day level comes back when the
         # setting is cleared.
         self._followed: dict[str, tuple[int, datetime]] = {}
+        # panel_id -> the level last sent to a tablet Frame that has a dimmer
+        # window (`_follow_dimmer`): the window's edges reach a lit screen.
+        self._dimmer_sent: dict[str, int] = {}
         # The loop `start()` ran on, so the synchronous panel CRUD handlers —
         # which run in the threadpool, where there is no running loop — can
         # still schedule a subscription refresh onto it.
@@ -731,6 +734,7 @@ class ScreenScheduler:
             try:
                 changed += self._apply(panel, self.desired_state(panel))
                 self._follow_brightness(panel)
+                self._follow_dimmer(panel)
             except Exception:  # noqa: BLE001 - one bad panel must not stop the rest
                 log.exception("screen_panel_failed", panel=panel.id)
         return changed
@@ -765,7 +769,47 @@ class ScreenScheduler:
             return level
         if self._follows(panel) and panel.id in self._followed:
             return self._followed[panel.id][0]
-        return panel.screen.day_brightness or 100
+        day = panel.screen.day_brightness or 100
+        frame = getattr(panel, "frame", None)
+        if frame is not None:
+            # A Frame's dimmer stretch of the day (#217).
+            return frame.lit_level(self._clock().time(), day)
+        return day
+
+    @staticmethod
+    def _windowed(panel: Panel) -> bool:
+        """Whether this screen is a Frame with a dimmer window."""
+        frame = getattr(panel, "frame", None)
+        return frame is not None and bool(frame.dim_start and frame.dim_end)
+
+    def _follow_dimmer(self, panel: Panel) -> None:
+        """Between targets: a tablet Frame's dimmer window opens or closes.
+
+        The tablet app keeps no schedule of its own, so the level for the hour
+        is sent when it changes, to a lit screen outside its night. Only a
+        Frame with a window (and once more when the window is taken away); a
+        Pi's agent keeps the window itself, and a level that follows an entity
+        is that entity's.
+        """
+        windowed = self._windowed(panel)
+        if panel.platform != "android" or self._follows(panel) or (
+            not windowed and panel.id not in self._dimmer_sent
+        ):
+            self._dimmer_sent.pop(panel.id, None)
+            return
+        if not self._lit(panel) or self.is_night(panel):
+            # Forgotten: the first lit tick after the night sends the level
+            # for the hour again, over the night's.
+            self._dimmer_sent.pop(panel.id, None)
+            return
+        level = self._day_level(panel)
+        if self._dimmer_sent.get(panel.id) == level:
+            return
+        if self._directives.brightness(panel.id, level):
+            if windowed:
+                self._dimmer_sent[panel.id] = level
+            else:
+                self._dimmer_sent.pop(panel.id, None)
 
     def _follow_brightness(self, panel: Panel) -> None:
         """Between targets: send the entity's level when it has moved.
@@ -1062,10 +1106,11 @@ class ScreenScheduler:
                     # Night's level stands until morning, when the entity's
                     # is sent afresh (`_follow_brightness`).
                     self._followed.pop(panel.id, None)
-                self._directives.brightness(
-                    panel.id,
-                    panel.screen.night_brightness if night else self._day_level(panel),
-                )
+                level = panel.screen.night_brightness if night else self._day_level(panel)
+                self._directives.brightness(panel.id, level)
+                if not night and self._windowed(panel):
+                    # What `_follow_dimmer` compares the next ticks against.
+                    self._dimmer_sent[panel.id] = level
             elif self._follows(panel) and not self.is_night(panel):
                 self._directives.brightness(panel.id, self._day_level(panel))
 

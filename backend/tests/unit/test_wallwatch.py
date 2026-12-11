@@ -503,6 +503,8 @@ def test_which_track_a_browser_plays_and_which_plex_would() -> None:
     assert _flags(tracks) == [(False, False), (True, True)]
     tracks = audio_tracks({"Stream": _two({"default": True}, {"default": True})}, container="mp4")
     assert _flags(tracks) == [(True, True), (False, False)]
+    # A file that flags every track: one row at most reads "Default", the first.
+    assert [track["default"] for track in tracks] == [True, False]
     # A track the browser cannot decode is skipped for the next it can.
     tracks = audio_tracks({"Stream": _two({"codec": "ac3"}, {})}, container="mkv")
     assert _flags(tracks) == [(True, False), (False, True)]
@@ -513,6 +515,18 @@ def test_which_track_a_browser_plays_and_which_plex_would() -> None:
     # Two the viewer could not tell apart are numbered.
     named = _two({"language": "English"}, {"language": "English"})
     assert [t["label"] for t in audio_tracks({"Stream": named})] == ["English", "English 2"]
+
+
+def test_a_track_with_no_language_is_not_called_unknown() -> None:
+    """Plex's "Unknown" says nothing in a picker: the file's own note stands
+    in, and a track with neither is left for the picker to number."""
+    streams = _two(
+        {"language": "Unknown", "languageCode": "und", "displayTitle": "Unknown (AAC Stereo)"},
+        {"language": "Unknown", "displayTitle": "Unknown (AAC 5.1)",
+         "title": "Director's commentary"},
+    )
+    assert [t["label"] for t in audio_tracks({"Stream": streams})] == [
+        "", "Director's commentary"]
 
 
 def _with_audio(container: str = "mkv", video: str = "h264", audio: str = "aac") -> dict:

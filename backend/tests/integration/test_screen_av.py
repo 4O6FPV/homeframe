@@ -418,6 +418,31 @@ def test_a_level_set_from_elsewhere_reaches_the_screens_page(
     assert [d for d in page if d["type"] == "watch"][-1]["value"] == 45
 
 
+def test_the_intercom_switch_reaches_the_screens_page_at_once(
+    app, admin_client: AdminClient,
+) -> None:
+    """Turning a wall's Intercom on or off tells its page to ask again who it
+    can call (#242): the menu's entry follows in seconds, not at the page's
+    next look minutes later. So does the microphone it needs arriving."""
+    token = _wall(admin_client)
+    page: list[dict] = []
+    app.state.ctx.directives.subscribe("kitchen", page.append, kind="browser")
+    asked = lambda: [d for d in page if d["type"] == "intercom"]  # noqa: E731
+    # On, with no microphone heard of yet: nothing changed for the page.
+    admin_client.put("/api/panels/kitchen/av", json={"intercom": True})
+    assert asked() == []
+    _report(admin_client, token, av=AV)
+    assert asked() == [{"type": "intercom", "refresh": True}]
+    # The same list again, and a setting that is not the intercom's: silence.
+    _report(admin_client, token, av=AV)
+    admin_client.put("/api/panels/kitchen/av", json={"microphone_volume": 20})
+    assert len(asked()) == 1
+    admin_client.put("/api/panels/kitchen/av", json={"intercom": False})
+    assert len(asked()) == 2
+    admin_client.put("/api/panels/kitchen/av", json={"intercom": True, "intercom_camera": True})
+    assert len(asked()) == 3
+
+
 def test_a_screen_sets_only_its_own_levels_and_never_its_devices(
     admin_client: AdminClient,
 ) -> None:

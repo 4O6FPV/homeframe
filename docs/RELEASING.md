@@ -484,6 +484,9 @@ from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
       address", "This PC cannot reach the internet"), never at Debian's
       "Network autoconfiguration failed" or "Bad archive mirror". The
       installer has no serial log: `shot`, and `key alt-f2` for its shell.
+      `HF_VM_NET=static` (no DHCP, a router with internet at 10.0.2.2) takes
+      "Type the network settings by hand" through a whole install: address
+      `10.0.2.50/24`, router `10.0.2.2`, name server `1.1.1.1`.
       `test-vm.sh boot` shows the installed screen "Looking for Homeframe";
       the pairing code as above (`HF_TEST_NETWORK`).
 - [ ] When `deploy/updater`, `backend/homeframe/system/helper.py` or

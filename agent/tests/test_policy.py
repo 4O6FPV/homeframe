@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, time
 from pathlib import Path
 
 import pytest
@@ -117,6 +117,52 @@ def test_the_day_level_is_kept_in_the_saved_policy(tmp_path: Path) -> None:
     save_cached(ScreenPolicy.from_dict({"day_brightness": 45, "brightness_follows": "sensor.lux"}), path)
     kept = load_cached(path)
     assert (kept.day_level, kept.brightness_follows) == (45, "sensor.lux")
+
+
+# --- a dimmer stretch of the day (#217) ---------------------------------------
+
+
+def test_the_lit_level_is_the_dimmer_windows_while_it_is_open() -> None:
+    policy = ScreenPolicy.from_dict({
+        "day_brightness": 80, "dimmer_start": "20:00", "dimmer_end": "22:00", "dimmer_brightness": 30,
+    })
+    assert policy.lit_level(time(19, 59)) == 80
+    assert policy.lit_level(time(20, 0)) == 30
+    assert policy.lit_level(time(21, 59)) == 30
+    assert policy.lit_level(time(22, 0)) == 80
+
+
+def test_a_dimmer_window_wraps_midnight_and_never_brightens() -> None:
+    late = ScreenPolicy.from_dict({"dimmer_start": "21:00", "dimmer_end": "01:00", "dimmer_brightness": 25})
+    assert [late.lit_level(time(h, 30)) for h in (20, 21, 0, 1)] == [100, 25, 25, 100]
+    low = ScreenPolicy.from_dict({
+        "day_brightness": 20, "dimmer_start": "21:00", "dimmer_end": "01:00", "dimmer_brightness": 40,
+    })
+    assert low.lit_level(time(22, 0)) == 20
+
+
+def test_a_dimmer_window_that_is_not_whole_or_has_no_level_changes_nothing() -> None:
+    for served in (
+        {},
+        {"dimmer_start": "20:00", "dimmer_brightness": 30},
+        {"dimmer_end": "22:00", "dimmer_brightness": 30},
+        {"dimmer_start": "20:00", "dimmer_end": "20:00", "dimmer_brightness": 30},
+        {"dimmer_start": "20:00", "dimmer_end": "23:00"},
+        {"dimmer_start": "20:00", "dimmer_end": "23:00", "dimmer_brightness": 0},
+        {"dimmer_start": "20:00", "dimmer_end": "23:00", "dimmer_brightness": "30"},
+        {"dimmer_start": "20:00", "dimmer_end": "23:00", "dimmer_brightness": True},
+        {"dimmer_start": "soon", "dimmer_end": "23:00", "dimmer_brightness": 30},
+        {"dimmer_start": 20, "dimmer_end": 23, "dimmer_brightness": 30},
+    ):
+        policy = ScreenPolicy.from_dict({"day_brightness": 70, **served})
+        assert policy.lit_level(time(20, 30)) == 70, served
+
+
+def test_the_dimmer_window_is_kept_in_the_saved_policy(tmp_path: Path) -> None:
+    path = tmp_path / "policy.json"
+    save_cached(ScreenPolicy.from_dict(
+        {"dimmer_start": "20:00", "dimmer_end": "22:00", "dimmer_brightness": 30}), path)
+    assert load_cached(path).lit_level(time(21, 0)) == 30
 
 
 def test_a_policy_saved_before_the_day_level_was_kept_is_full(tmp_path: Path) -> None:

@@ -10,6 +10,7 @@ import {
   PREPARING_AFTER_MS,
   SPEAKER_SEND_MS,
   SWITCHING_AFTER_MS,
+  topCueKeeper,
   WALL_SOUND_EVENT,
   START_TIMEOUT_MS,
   TALK_EVENT,
@@ -548,6 +549,59 @@ describe('subtitles', () => {
     expect(read(player)).toEqual([['Off', 'true'], ['English', 'false']]);
     expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
     expect(api.mediaHereSubtitles).not.toHaveBeenCalled();
+  });
+});
+
+describe('subtitles placed at the top', () => {
+  /** A stand-in for the <video>: one track on show, with the cues given. */
+  function fakeVideo(cues) {
+    const video = document.createElement('video');
+    const track = { mode: 'showing', activeCues: cues };
+    Object.defineProperty(video, 'textTracks', { value: [track, { mode: 'disabled', activeCues: [{ line: 0, snapToLines: true }] }] });
+    return { video, track };
+  }
+
+  it('moves a top cue down while the controls are up and puts it back after', () => {
+    const top = { line: 0, snapToLines: true };
+    const high = { line: 10, snapToLines: false };
+    const usual = { line: 'auto', snapToLines: true };
+    const low = { line: 85, snapToLines: false };
+    const fromFoot = { line: -2, snapToLines: true };
+    const { video } = fakeVideo([top, high, usual, low, fromFoot]);
+    const keeper = topCueKeeper(video);
+    keeper.set(20);
+    expect(top).toEqual({ line: 20, snapToLines: false });
+    expect(high).toEqual({ line: 30, snapToLines: false });
+    // The ones at the foot are the stylesheet's to lift: left as they are.
+    expect(usual).toEqual({ line: 'auto', snapToLines: true });
+    expect(low.line).toBe(85);
+    expect(fromFoot.line).toBe(-2);
+    // Said again: not moved twice.
+    keeper.set(20);
+    expect(top.line).toBe(20);
+    keeper.set(0);
+    expect(top).toEqual({ line: 0, snapToLines: true });
+    expect(high).toEqual({ line: 10, snapToLines: false });
+  });
+
+  it('places a cue that comes on while the controls are up', () => {
+    const { video, track } = fakeVideo([]);
+    document.body.append(video);
+    const node = document.createElement('track');
+    video.append(node);
+    const keeper = topCueKeeper(video);
+    keeper.set(15);
+    const late = { line: 1, snapToLines: true };
+    track.activeCues = [late];
+    // The track's own event, which does not bubble.
+    node.dispatchEvent(new Event('cuechange'));
+    expect(late.snapToLines).toBe(false);
+    expect(late.line).toBeCloseTo(20.5);
+    keeper.set(0);
+    expect(late).toEqual({ line: 1, snapToLines: true });
+    // With the controls away nothing is touched.
+    node.dispatchEvent(new Event('cuechange'));
+    expect(late).toEqual({ line: 1, snapToLines: true });
   });
 });
 

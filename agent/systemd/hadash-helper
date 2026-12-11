@@ -1378,8 +1378,33 @@ def _splash_held() -> bool:
 #: The splash's theme (lib/quietboot.sh), and its script as every version
 #: before 0.7.25 installed it: the wordmark on #14181d.
 SPLASH_THEME = _env("SPLASH_THEME", "/usr/share/plymouth/themes/homeframe")
+#: The pieces `sudo hadash-quiet-boot on` installs the theme from (install.sh).
+SPLASH_KEPT = os.path.join(LIB, "splash")
 SPLASH_SCRIPT = "homeframe.script"
 _SPLASH_SCRIPT_BEFORE = "842f6ceacf7c8b902d2146fdf84227ac97851a48b6db34e38129547da1c86bc5"
+
+
+def _splash_script_now(directory: str) -> bool | None:
+    """Replace `directory`'s splash script with this version's where it is,
+    byte for byte, the one a version before 0.7.25 installed. True: written.
+    None: nothing to do. False: this unit may not write there."""
+    found = _open_regular(directory, SPLASH_SCRIPT, 1 << 16)
+    source = _running_bundle()
+    if found is None or source is None:
+        return None
+    if hashlib.sha256(found[0]).hexdigest() != _SPLASH_SCRIPT_BEFORE:
+        return None
+    new = _open_regular(os.path.join(source, "splash"), SPLASH_SCRIPT, 1 << 16)
+    if new is None or not new[0].strip() or new[0] == found[0]:
+        return None
+    if not _can_write(directory):
+        return False
+    fd = own_dir(directory)
+    try:
+        write_own(fd, SPLASH_SCRIPT, new[0], stat.S_IMODE(found[1].st_mode))
+    finally:
+        os.close(fd)
+    return True
 
 
 def _splash_paper() -> bool:
@@ -1394,26 +1419,22 @@ def _splash_paper() -> bool:
     the next start shows it; where the splash is also in the initramfs
     (FRAMEBUFFER=y, not Raspberry Pi OS's default) the first second of it
     keeps the old shade until that is next built: building it is not a thing
-    to do to a wall from an update. False where this unit may not write
-    there: tried again by the next job that can (`_settle_in`)."""
-    found = _open_regular(SPLASH_THEME, SPLASH_SCRIPT, 1 << 16)
-    source = _running_bundle()
-    if found is None or source is None:
-        return True
-    if hashlib.sha256(found[0]).hexdigest() != _SPLASH_SCRIPT_BEFORE:
-        return True
-    new = _open_regular(os.path.join(source, "splash"), SPLASH_SCRIPT, 1 << 16)
-    if new is None or not new[0].strip() or new[0] == found[0]:
-        return True
-    if not _can_write(SPLASH_THEME):
-        return False
-    fd = own_dir(SPLASH_THEME)
-    try:
-        write_own(fd, SPLASH_SCRIPT, new[0], stat.S_IMODE(found[1].st_mode))
-    finally:
-        os.close(fd)
-    say("the splash is on the same dark ground as the first page, from the next start")
-    return True
+    to do to a wall from an update.
+
+    The copy `sudo hadash-quiet-boot on` installs the theme from (install.sh
+    keeps it under the helper's library) by the same rule: it was left as
+    installed, so turning the splash off and on again put the old ground
+    back until the next look here.
+
+    False where this unit may not write there: tried again by the next job
+    that can (`_settle_in`)."""
+    theme = _splash_script_now(SPLASH_THEME)
+    if theme:
+        say("the splash is on the same dark ground as the first page, from the next start")
+    kept = _splash_script_now(SPLASH_KEPT)
+    if kept:
+        say("the splash keeps its dark ground when it is turned off and on again")
+    return theme is not False and kept is not False
 
 
 def _voice_dirs() -> bool:

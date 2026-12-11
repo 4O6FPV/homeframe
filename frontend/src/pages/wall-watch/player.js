@@ -159,6 +159,60 @@ export async function playTitle(item, { api, play, status, notify }) {
 
 /* --- the two engines: one small interface over <video> and the embed ------- */
 
+/** A cue counts as placed at the top on one of these first lines, or this far down (percent). */
+const TOP_CUE_LINES = 6;
+const TOP_CUE_PERCENT = 40;
+/** About what one numbered line is of the picture's height, percent. */
+const CUE_LINE_PERCENT = 5.5;
+
+/**
+ * Subtitles placed at the top of the picture, kept on the glass while the
+ * controls are up (#242). The stylesheet lifts every subtitle by the bar's
+ * height then (player.css), which is right for the usual ones at the foot
+ * and carried a top one off the picture's edge, under the title. So for as
+ * long as the controls are up (`set(percent)`: the lift and the title, in
+ * percent of the picture's height; 0 when they are away) each top-placed cue
+ * on show is moved down by that much, and put back as it was after.
+ */
+export function topCueKeeper(video) {
+  const moved = new Map();
+  let shift = 0;
+  const isTop = (cue) => typeof cue?.line === 'number' && cue.line >= 0
+    && cue.line < (cue.snapToLines ? TOP_CUE_LINES : TOP_CUE_PERCENT);
+  function sweep() {
+    if (!shift) return;
+    for (const track of Array.from(video.textTracks ?? [])) {
+      if (track.mode !== 'showing') continue;
+      for (const cue of Array.from(track.activeCues ?? [])) {
+        if (moved.has(cue) || !isTop(cue)) continue;
+        const from = cue.snapToLines ? cue.line * CUE_LINE_PERCENT : cue.line;
+        moved.set(cue, { line: cue.line, snapToLines: cue.snapToLines });
+        cue.snapToLines = false;
+        cue.line = Math.min(from + shift, 60);
+      }
+    }
+  }
+  function restore() {
+    for (const [cue, was] of moved) {
+      cue.snapToLines = was.snapToLines;
+      cue.line = was.line;
+    }
+    moved.clear();
+  }
+  // A cue that comes on while the controls are up. The event is the track's
+  // and does not bubble: heard on its way down to the <track>.
+  video.addEventListener?.('cuechange', sweep, true);
+  return {
+    set(percent) {
+      const next = Math.max(0, Math.min(50, Number(percent) || 0));
+      if (next === shift) return;
+      restore();
+      shift = next;
+      sweep();
+    },
+  };
+}
+
 function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   const video = el('video', { class: 'hd-watch__video', attrs: { playsinline: '', preload: 'auto' } });
   if (item.poster) video.poster = item.poster;
@@ -251,6 +305,7 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   // The browser picks tracks of its own once the film loads (by the viewer's
   // language), over what was set before: the choice here is put back.
   video.textTracks?.addEventListener?.('change', apply);
+  const topCues = topCueKeeper(video);
   function show(track) {
     chosen = track;
     apply();
@@ -387,6 +442,7 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
 
   return {
     node: video,
+    liftTopCues: topCues.set,
     async begin() {
       if (hls && !playsHls()) { onFailed('convert'); return; }
       // The one Plex has selected for the title shows from the start. A
@@ -772,14 +828,27 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   /* The controls leave the picture while it plays untouched; a touch brings
    * them back. Never for YouTube: its bar is below the frame, not over it. */
   let quietTimer = null;
+  /* Subtitles at the top of the picture stay readable while the controls are
+   * up: below the title, and not carried off by the lift that clears the bar
+   * (`topCueKeeper`). The title's box is half words, half fade. */
+  function placeTopCues() {
+    if (!engine.liftTopCues) return;
+    const up = !closed && !failed && mode === 'full' && !node.classList.contains('is-quiet');
+    const height = up ? engine.node.getBoundingClientRect().height : 0;
+    engine.liftTopCues(height
+      ? ((bar.getBoundingClientRect().height + title.getBoundingClientRect().height / 2) / height) * 100
+      : 0);
+  }
   function wake() {
     node.classList.remove('is-quiet');
+    placeTopCues();
     clearTimeout(quietTimer);
     if (youtube || failed) return;
     quietTimer = setTimeout(() => {
       // Not from under a viewer who is choosing a track.
       if (sheetOpen()) { wake(); return; }
       if (engine.state() === PLAYING && mode === 'full') node.classList.add('is-quiet');
+      placeTopCues();
     }, QUIET_MS);
   }
   stage.addEventListener('click', () => {

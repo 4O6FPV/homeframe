@@ -2271,3 +2271,67 @@ def test_a_tablet_following_an_entity_is_served_its_own_dimming_off(admin_client
         "screen": {**panel["screen"], "brightness_min": 90, "brightness_max": 20},
     })
     assert bad.status_code == 422
+
+
+# --- a Frame's dimmer stretch of the day (#217) -------------------------------------------
+
+
+def _tablet_frame(panels, *, android=True, **frame) -> None:
+    from homeframe.models.frame import FrameSettings
+
+    panels.save(
+        Panel(
+            id="hall",
+            name="Hall",
+            kind="agent",
+            android={"platform": "android"} if android else None,
+            frame=FrameSettings(**frame),
+            screen=ScreenPolicy(idle_seconds=0, day_brightness=frame.get("brightness", 100)),
+        )
+    )
+
+
+def test_a_tablet_frame_is_sent_its_dimmer_level_as_the_window_opens_and_closes(panels) -> None:
+    """A Frame's "Dimmer from/until" did nothing on a tablet: the app wears
+    the level it was last sent, and nothing sent one at the window's edges."""
+    _tablet_frame(panels, brightness=80, dim_start="20:00", dim_end="22:00", dim_level=30)
+    sched, bus, _services, clock = scheduler(panels, at="2026-07-26 19:59:00")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 80
+    clock.advance(120)  # 20:01
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 30
+    count = len(_levels(bus, "hall"))
+    clock.advance(600)
+    sched.tick()
+    assert len(_levels(bus, "hall")) == count, "inside the window nothing more is said"
+    clock.advance(2 * 3600)  # past 22:00
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 80
+
+
+def test_a_dimmer_level_above_the_day_level_does_not_brighten_a_frame(panels) -> None:
+    _tablet_frame(panels, brightness=20, dim_start="20:00", dim_end="22:00", dim_level=40)
+    sched, bus, _services, _clock = scheduler(panels, at="2026-07-26 21:00:00")
+    sched.tick()
+    assert set(_levels(bus, "hall")) == {20}
+
+
+def test_a_tablet_frame_with_no_dimmer_window_is_sent_nothing_between_targets(panels) -> None:
+    _tablet_frame(panels, brightness=80)
+    sched, bus, _services, clock = scheduler(panels, at="2026-07-26 19:59:00")
+    sched.tick()
+    assert _levels(bus, "hall") == [80]
+    clock.advance(3 * 3600)
+    sched.tick()
+    assert _levels(bus, "hall") == [80]
+
+
+def test_a_pi_frame_is_not_sent_its_dimmer_level(panels) -> None:
+    """Its agent keeps the window with its policy (agent policy.py `lit_level`)."""
+    _tablet_frame(panels, android=False, dim_start="20:00", dim_end="22:00", dim_level=30)
+    sched, bus, _services, clock = scheduler(panels, at="2026-07-26 19:59:00")
+    sched.tick()
+    clock.advance(120)
+    sched.tick()
+    assert _levels(bus, "hall") == []

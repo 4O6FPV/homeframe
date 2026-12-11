@@ -66,12 +66,18 @@ class Rig:
         self.drawn: list[str] = []
         self.resyncs = 0
         self.changes = 0
+        self.controls: list[tuple[str, object, object]] = []
         self.house = HouseCamera(
             self.run_dir, use=self.use, camera=lambda: self.camera,
             emit=self.drawn.append, resync=self._resync, run=self._run,
             kill=lambda pid, sig: self.killed.append((pid, sig)), clock=self.clock,
             units_dir=self.units, proc_dir=tmp_path / "proc", on_change=self._changed,
+            controls=self._controls,
         )
+
+    def _controls(self, device, *, sharpness, power_line_hz) -> dict:
+        self.controls.append((device, sharpness, power_line_hz))
+        return {"sharpness": "set"}
 
     def _resync(self) -> None:
         self.resyncs += 1
@@ -185,6 +191,47 @@ def test_live_then_off_ends_the_stream_and_removes_the_address(tmp_path) -> None
     assert rig.killed == [(4242, signal.SIGTERM)]
     assert rig.use.holder() is None
     assert rig.house.report_fields() == {"house_camera": {"state": "off", "why": None}}
+
+
+def test_picture_settings_changed_while_the_stream_is_off_reach_the_camera(tmp_path) -> None:
+    """Sharpness and the mains frequency are the camera's own, so a call's
+    picture and the admin's test have them too: with the house camera off
+    they are given to the camera at the change, once (#242)."""
+    rig = Rig(tmp_path)
+    rig.house.apply_settings({"mode": "off", "url": None})
+    assert rig.controls == []                       # nothing chosen: nothing run
+    rig.house.apply_settings({"mode": "off", "url": None, "sharpness": 4, "mains_hz": 50})
+    assert rig.controls == [("/dev/video0", 4, 50)]
+    for _ in range(3):                              # every tick after: not again
+        rig.clock.t += 120
+        rig.house.ensure()
+    assert len(rig.controls) == 1
+    rig.house.apply_settings({"mode": "off", "url": None, "sharpness": 7, "mains_hz": 50})
+    assert rig.controls[-1] == ("/dev/video0", 7, 50)
+    # No admin's choice of frequency: the house's region, by its time zone.
+    rig.house.set_zone("America/Chicago")
+    rig.house.apply_settings({"mode": "off", "url": None, "sharpness": 7})
+    assert rig.controls[-1] == ("/dev/video0", 7, 60)
+    # A camera unplugged forgets: told again when it is back, at a later look.
+    told = len(rig.controls)
+    rig.camera = None
+    rig.clock.t += 120
+    rig.house.ensure()
+    rig.camera = dict(CAMERA)
+    rig.house.ensure()                              # looked a moment ago: not yet
+    assert len(rig.controls) == told
+    rig.clock.t += 120
+    rig.house.ensure()
+    assert len(rig.controls) == told + 1
+    assert list(rig.run_dir.iterdir()) == []        # and the stream is still off
+
+
+def test_a_running_stream_sets_its_own_picture(tmp_path) -> None:
+    rig = Rig(tmp_path)
+    rig.house.apply_settings({**ALWAYS, "sharpness": 4, "mains_hz": 50})
+    assert rig.flag.exists()
+    assert rig.controls == []
+    assert json.loads(rig.file.read_text())["power_line_hz"] == 50
 
 
 def test_a_changed_setting_restarts_the_stream_on_the_new_one(tmp_path) -> None:

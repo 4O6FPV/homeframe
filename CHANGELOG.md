@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **A Frame's "Dimmer from/until" now dims a Raspberry Pi's backlight and a tablet (#217):** the dimmer stretch of the day was only drawn over the photos on a screen with no backlight to set (an HDMI monitor). On a Raspberry Pi with a backlight Homeframe can set, and on a tablet running the Homeframe app, it did nothing. Now the backlight goes to **Dimmed brightness** inside the window and back to **Brightness by day** after it, never brighter than the day level. A Pi keeps the window with its other screen settings, so it holds while Homeframe cannot be reached (screen software 0.7.26); a tablet is sent the level as the window opens and closes. A Frame with no dimmer window, and every screen that is not a Frame, is as bright as before.
+- **Raspberry Pi screens: the splash keeps its color when quiet boot is turned off and on again (#217):** on a Pi set up before screen software 0.7.25, `sudo hadash-quiet-boot off` and then `on` brought back the splash's older, lighter ground until the next update check. The copy that `on` installs is now brought up to date with the update (screen software 0.7.26), unless somebody changed it.
+- **Wall screens: Intercom appears at once, clearer audio choices, top subtitles stay visible (#242):** small fixes for video and the intercom on a Pi or mini PC wall screen.
+  - Turning a screen's **Intercom calls** switch on or off in the admin now changes that screen's menu within seconds. It used to take up to five minutes.
+  - The audio picker of a film on a wall screen no longer says "Default" on every row when the file marks all of its tracks as default: at most one row says it. A track with no language is "Track 2" with its channels and format, or the file's own note ("Commentary"), not "Unknown".
+  - Subtitles placed at the top of the picture stay readable while the player's controls are up. They used to slide off the top edge for those few seconds.
+  - A camera's **Sharpness** and mains frequency set while the house camera is off now reach the camera right away, so a call that shows the camera and the admin's camera test use them too. They used to apply only when the stream next started (screen software 0.7.26).
+
 ## [0.3.4]
 
 Wall screens watch films better and can join intercom calls: pick the audio

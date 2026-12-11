@@ -208,7 +208,11 @@ export function wireDirectives(rt) {
       case 'intercom':
         // A call to or from this screen rang, connected or ended (backend
         // intercom/calls.py): the ring card and the red bar follow it.
-        setIntercomCall(directive.call);
+        // `refresh` instead of a call: this wall's Intercom switch (or the
+        // microphone it needs) changed, so who it can call is asked again now
+        // and the menu's entry follows in seconds (backend panels/av.py).
+        if (rt.intercom?.heard) rt.intercom.heard(directive);
+        else setIntercomCall(directive.call);
         break;
 
       case 'sleep_sound':

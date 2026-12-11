@@ -17,6 +17,7 @@ pipeline, night and presence all stay the ones every other screen uses.
 
 from __future__ import annotations
 
+from datetime import time
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -107,8 +108,10 @@ class FrameSettings(BaseModel):
     # Brightness by day, 1..100, where the device can set it.
     brightness: int = Field(default=100, ge=1, le=100)
     # A dimmer stretch of the day (the evening, say): the photos stay, at
-    # `dim_level`. Done by the screen's backlight where it has one, and by
-    # the page over the photos where it has not (an HDMI monitor).
+    # `dim_level`. Done by the screen's backlight where it has one (a Pi's
+    # agent keeps the window with its policy, api/agent.py `served_screen`;
+    # a tablet is sent the level, rules/screen.py), and by the page over the
+    # photos where it has not (an HDMI monitor).
     dim_start: str | None = Field(default=None, pattern=HHMM)
     dim_end: str | None = Field(default=None, pattern=HHMM)
     dim_level: int = Field(default=40, ge=5, le=100)
@@ -162,6 +165,30 @@ class FrameSettings(BaseModel):
         if bool(self.night_start) != bool(self.night_end):
             raise ValueError("The night window needs both a start and an end")
         return self
+
+    def in_dimmer(self, now: time) -> bool:
+        """Whether `now` is inside the dimmer window (it may wrap midnight)."""
+        if not (self.dim_start and self.dim_end) or self.dim_start == self.dim_end:
+            return False
+        at = f"{now.hour:02d}:{now.minute:02d}"
+        if self.dim_start < self.dim_end:
+            return self.dim_start <= at < self.dim_end
+        return at >= self.dim_start or at < self.dim_end
+
+    def lit_level(self, now: time, day: int) -> int:
+        """The backlight level a lit Frame wears at `now`: `day`, or the
+        dimmer window's while it is open, whichever is lower (the agent's
+        policy.py `lit_level` is the same rule)."""
+        return min(day, self.dim_level) if self.in_dimmer(now) else day
+
+    def served_dimmer(self) -> dict[str, str | int | None]:
+        """The window as a screen's agent is served it, beside its policy."""
+        whole = bool(self.dim_start and self.dim_end)
+        return {
+            "dimmer_start": self.dim_start if whole else None,
+            "dimmer_end": self.dim_end if whole else None,
+            "dimmer_brightness": self.dim_level if whole else None,
+        }
 
 
 def new_frame() -> FrameSettings:

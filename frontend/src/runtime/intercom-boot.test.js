@@ -47,6 +47,21 @@ describe('the intercom, loaded on demand', () => {
     expect(document.querySelector('.hd-intercom')).toBeNull();
   });
 
+  it('asks again at once when the server says this screen\'s intercom changed', async () => {
+    const api = { intercom: vi.fn().mockResolvedValueOnce({ ...overview(), can_call: false }).mockResolvedValue(overview()) };
+    wired = wireIntercom({ api, part: slowPart().part });
+    await flush();
+    expect(getIntercom().canCall).toBe(false);
+    wired.heard({ type: 'intercom', refresh: true });
+    await flush();
+    expect(api.intercom).toHaveBeenCalledTimes(2);
+    expect(getIntercom().canCall).toBe(true);
+    expect(getIntercom().call).toBeNull();
+    // A call's news goes where it always did.
+    wired.heard({ type: 'intercom', call: call() });
+    expect(getIntercom().call?.id).toBe('c1');
+  });
+
   it('a ring that beats the chunk still rings: fetched then, and painted as the call stands', async () => {
     const api = { intercom: vi.fn().mockResolvedValue(overview()) };
     const slow = slowPart();
