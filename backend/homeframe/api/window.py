@@ -37,6 +37,17 @@ log = get_logger(__name__)
 router = APIRouter(prefix="/api/window", tags=["window"])
 
 
+def _has_pets(ctx: AppContext) -> bool:
+    """Whether the house has a pet (a People record; chores/service.py moves
+    one written into the chores setup before that)."""
+    from homeframe.chores.service import chores_of
+
+    try:
+        return bool(chores_of(ctx).pets())
+    except Exception:  # noqa: BLE001 - the room's tiles do not wait on the chores
+        return False
+
+
 async def _inputs(ctx: AppContext, room_id: str) -> dict[str, Any]:
     room = ctx.panels.get_room(room_id)
     area = ctx.registry.get_area(room_id)
@@ -72,6 +83,12 @@ async def _inputs(ctx: AppContext, room_id: str) -> dict[str, Any]:
         panel_rooms=panel_rooms,
         camera_names=names,
     )
+    if _has_pets(ctx):
+        # The house's pets (#157): one "Pets fed" tile, offered once there is
+        # a pet, and never picked for anybody.
+        pets = Candidate("pets", "pets", "Pets fed", default=False)
+        plan["_objects"].append(pets)
+        plan["candidates"].append(pets.to_dict())
     return {
         "name": name,
         "plan": plan,
@@ -320,6 +337,12 @@ async def put_room_window(
     dashboard = _arranged_as(chosen, dashboard, config, body.tiles)
     ctx.dashboards.save_draft(dashboard)
     published = await publish_dashboard(board_id, ctx=ctx, _admin=admin, force=False)
+    if any(tile.get("kind") == "pets" for tile in config["tiles"]):
+        # Putting the Pets fed tile on a board is turning the feature on (#157):
+        # a house whose pets were set up under Chores never added one under People.
+        from homeframe.features.gates import switch_on_use
+
+        switch_on_use(ctx, "pets_fed")
     assigned = []
     if body.assign:
         # The board becomes the room's, and the room's screens follow it: a

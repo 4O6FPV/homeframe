@@ -94,13 +94,21 @@ of your library, so a room's rules choose from the room's photos. With **Newest
 first** or **Oldest first** the order is the dates', and the three under "what
 comes first" other than **No repeats** do nothing.
 
+### Kids' drawings
+
+An album can be marked as a child's drawings (**Pictures**, the album's
+**Drawings by**). Its pictures then show whole, with the child's name and the
+month, spread among the photos, and the filters above leave them alone:
+[Kids' drawings among the photos](kids-drawings.md).
+
 ### A room's photos, and "Same as"
 
 **Setup → Rooms**, a room's row, **Photos in this room → Change**: give the
 room albums and rules of its own, and every screen in it shows them, on its
 Frame or when it rests: the kitchen the family, the bedroom the two of you,
-the living room the trips. A TV in the room shows them too (with the filters;
-a TV draws its own slideshow). **The same as another room** follows that
+the living room the trips. A TV in the room shows them too, by the same rules
+(**No repeats** needs TV app 0.16.5 or later; before that a TV took the
+filters only). **The same as another room** follows that
 room's albums and rules, whatever they become.
 
 A screen decides in this order:

@@ -23,7 +23,12 @@ from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.integrations import ALL, BY_ID, compat
-from homeframe.integrations.model import IntegrationStatus, Memory, Problem
+from homeframe.integrations.model import (
+    MEMORY_COLLECTION,
+    IntegrationStatus,
+    Memory,
+    Problem,
+)
 from homeframe.integrations.powers import Facts, powers
 from homeframe.integrations.services import Integration
 
@@ -38,7 +43,12 @@ TEST_SECONDS = 30.0
 def memory_of(request: Request) -> Memory:
     memory = getattr(request.app.state, "integrations_memory", None)
     if memory is None:
-        memory = Memory()
+        # Kept on disk: "since" and the last version heard outlive a restart.
+        ctx = getattr(request.app.state, "ctx", None)
+        store = getattr(ctx, "store", None)
+        memory = Memory(
+            collection=store.collection(MEMORY_COLLECTION) if store is not None else None
+        )
         request.app.state.integrations_memory = memory
     return memory
 
@@ -76,6 +86,12 @@ def entry(integration: Integration, status: IntegrationStatus, facts: Facts) -> 
         "powers": lines,
         "screens": screens,
     }
+    if isinstance(status.extra.get("delivery"), dict):
+        # ntfy: when a notification last went out, and when one last did not.
+        out["delivery"] = {
+            "last_ok": status.extra["delivery"].get("last_ok"),
+            "last_failed": status.extra["delivery"].get("last_failed"),
+        }
     if status.extra.get("provider"):
         out["provider"] = str(status.extra["provider"])
     return out

@@ -20,7 +20,7 @@ export function PhotoRulesFields({ value, onChange, tvs = false }: {
   /** Unset on a record saved before the rules existed: the defaults. */
   value: PhotoRules | undefined;
   onChange: (rules: PhotoRules) => void;
-  /** A screensaver's: TVs take the filters and draw their own slideshow. */
+  /** A screensaver's: TVs follow the rules too (#240), No repeats from TV app 0.16.5. */
   tvs?: boolean;
 }) {
   const rules = { ...NO_RULES, ...(value ?? {}) };

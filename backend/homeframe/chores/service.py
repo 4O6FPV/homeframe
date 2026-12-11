@@ -27,8 +27,14 @@ What the house adds (#145, chores/house.py):
   repeated by the minute tick until Home Assistant has taken them.
 - **Away means up for grabs.** A chore whose person is away and that needs
   doing soon is offered to everyone at home; whoever claims it gets the points.
+- **For anyone (#157).** A chore with no owner (`assignee` "anyone") is on
+  everybody's chart under "Up for grabs" all day; whoever says they did it
+  gets the points, and it then shows as theirs. Not done by midnight it is
+  missed by nobody: no streak is touched.
 - **Pets.** A pet has feedings: a tap, or a feeding chore ticked, with who and
-  when, so nobody feeds the dog twice.
+  when, so nobody feeds the dog twice. A pet is a People record (#157,
+  `PeopleStore.pets()`); one written into the chores setup before that is
+  moved there, under the id it had, the first time anything asks.
 """
 
 from __future__ import annotations
@@ -44,9 +50,11 @@ from typing import Any
 from homeframe.chores import house, publish
 from homeframe.chores.household import Member, household
 from homeframe.chores.model import (
+    ANYONE,
     Chore,
     ChoreSetup,
     LedgerEntry,
+    Pet,
     Routine,
     Wallet,
     WalletEntry,
@@ -56,6 +64,7 @@ from homeframe.chores.store import DAYS_KEEP, ChoreStore
 from homeframe.core.locale import currency as house_currency
 from homeframe.core.logging import get_logger
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
+from homeframe.models.person import Person, PetInfo
 from homeframe.mqtt.bridge import AGENT_VERSION
 
 log = get_logger(__name__)
@@ -69,6 +78,8 @@ OFFER_BEFORE = timedelta(hours=2)
 FED_RECENTLY = timedelta(hours=2)
 #: Feedings kept per pet per day.
 FED_KEEP = 12
+#: Pets a house can keep (what the chores setup allowed before #157).
+MAX_PETS = 20
 
 
 class ChoreError(Exception):
@@ -162,6 +173,8 @@ class ChoreService:
         now = self._clock()
         self._away = None
         setup = self._store.setup()
+        if setup.pets:
+            self._adopt_pets(setup)
         days = self._store.days()
         if self._roll(days, setup, now.date()):
             self._store.save_days(days)
@@ -435,7 +448,7 @@ class ChoreService:
                 turn = {}
             row["turn"] = {k: v for k, v in turn.items() if k not in ("person", "next")}
         if chore.pet:
-            pet = next((p for p in setup.pets if p.id == chore.pet), None)
+            pet = next((p for p in self._pets() if p.id == chore.pet), None)
             if pet is not None:
                 row["pet"] = pet.name
         held = record["done"].get(chore.id)
@@ -507,6 +520,7 @@ class ChoreService:
                 people[-1]["streak"] = {k: v for k, v in streak.items() if k != "restorable"}
         if setup.offer_away:
             self._offer(people, away, now, {c.id: c for c in chores})
+        self._offer_open(people, [c for c in chores if c.open], setup, days, record, now)
         view = {
             "date": today.isoformat(),
             "people": people,
@@ -749,7 +763,7 @@ class ChoreService:
                   | set((record.get("missed_by") or {}).values())
                   | {c.assignee for c in setup.chores if c.id in missed}
                   | {r.person for r in self._routines_today(setup, day)})
-        for person_id in sorted(p for p in people if p):
+        for person_id in sorted(p for p in people if p and p != ANYONE):
             due, done = self._score(setup, days, day, person_id, closed=True)
             if not due:
                 continue
@@ -908,6 +922,21 @@ class ChoreService:
                         "from": person["id"], "from_name": person["name"],
                     })
 
+    def _offer_open(self, people: list[dict[str, Any]], chores: list[Chore], setup: ChoreSetup,
+                    days: dict[str, Any], record: dict[str, Any], now: datetime) -> None:
+        """A chore for anyone (#157): on everybody's chart until somebody does
+        it. Done, it is a row of whoever did it, like any chore of theirs."""
+        for chore in chores:
+            if chore.id in record["done"]:
+                continue
+            row = self._chore_row(chore, setup, days, record, now)
+            for person in people:
+                person["grabs"].append({
+                    "id": row["id"], "name": row["name"], "points": row["points"],
+                    "state": row["state"], "window": row["window"],
+                    "from": None, "from_name": None, "open": True,
+                })
+
     def _unlock_rows(self, setup: ChoreSetup, record: dict[str, Any],
                      person_id: str) -> list[dict[str, Any]]:
         rows = []
@@ -926,16 +955,102 @@ class ChoreService:
                          "state": state, "off_at": unlock.off_at})
         return rows
 
-    @staticmethod
-    def _pet_rows(setup: ChoreSetup, record: dict[str, Any],
+    def _pet_rows(self, setup: ChoreSetup, record: dict[str, Any],
                   names: dict[str, str]) -> list[dict[str, Any]]:
         fed = record.get("fed") or {}
+        rows = []
+        for person in self._pet_records():
+            pet = person.pet
+            row: dict[str, Any] = {
+                "id": person.id, "name": person.display_name or person.id,
+                "species": pet.species,
+                "fed": [{"at": f["at"], "by": f.get("by"),
+                         "by_name": names.get(f.get("by") or "", None)}
+                        for f in fed.get(person.id) or []],
+            }
+            # Only when the house set them: a pet with neither reads as it always did.
+            if pet.meals:
+                row["meals"] = list(pet.meals)
+            if person.photo is not None:
+                row["photo_url"] = f"/api/people/{person.id}/photo?v={person.photo.revision}"
+                row["crop"] = person.crop.model_dump()
+            rows.append(row)
+        return rows
+
+    # --- pets are People records (#157) ---------------------------------------
+
+    def _adopt_pets(self, setup: ChoreSetup | None = None) -> None:
+        """Pets written into the chores setup before they were People records
+        become People records, once, under the ids they had: the chores that
+        name them and the day's feedings still find them. Nothing a screen
+        shows changes. A record already there under that id is left alone."""
+        setup = setup or self._store.setup()
+        if not setup.pets:
+            return
+        people = self._ctx.people
+        for pet in setup.pets:
+            if people.get(pet.id) is None:
+                people.save(Person(id=pet.id, entity_id="", display_name=pet.name,
+                                   pet=PetInfo(species=pet.species, meals=pet.meals)))
+        log.info("chores_pets_moved_to_people", pets=[pet.id for pet in setup.pets])
+        setup.pets = []
+        self._store.save_setup(setup)
+
+    def _pet_records(self) -> list[Person]:
+        with self._lock:
+            self._adopt_pets()
+            return self._ctx.people.pets()
+
+    def _pets(self) -> list[Pet]:
+        return [Pet(id=p.id, name=p.display_name or p.id, species=p.pet.species,
+                    meals=p.pet.meals) for p in self._pet_records()]
+
+    def pets(self) -> list[dict[str, Any]]:
+        """The pets, for the admin: `{id, name, species, meals, photo_url}`."""
         return [{
-            "id": pet.id, "name": pet.name, "species": pet.species,
-            "fed": [{"at": f["at"], "by": f.get("by"),
-                     "by_name": names.get(f.get("by") or "", None)}
-                    for f in fed.get(pet.id) or []],
-        } for pet in setup.pets]
+            **Pet(id=p.id, name=p.display_name or p.id, species=p.pet.species,
+                  meals=p.pet.meals).model_dump(mode="json"),
+            "photo_url": (f"/api/people/{p.id}/photo?v={p.photo.revision}"
+                          if p.photo is not None else None),
+        } for p in self._pet_records()]
+
+    def save_pet(self, pet: Pet, *, meals: bool = True) -> dict[str, Any]:
+        """Add a pet or change one. `meals` False keeps the meal times it has
+        (a form that does not show them must not clear them)."""
+        with self._lock:
+            self._adopt_pets()
+            people = self._ctx.people
+            person = people.get(pet.id)
+            if person is not None and person.pet is None:
+                raise ChoreError("taken", "Somebody already has that id")
+            if person is None:
+                if len(people.pets()) >= MAX_PETS:
+                    raise ChoreError("too_many", f"At most {MAX_PETS} pets")
+                person = Person(id=pet.id, entity_id="", pet=PetInfo())
+            person.display_name = pet.name
+            person.pet = PetInfo(species=pet.species,
+                                 meals=pet.meals if meals else person.pet.meals)
+            people.save(person)
+        self.refresh()
+        return next(row for row in self.pets() if row["id"] == pet.id)
+
+    def remove_pet(self, pet_id: str) -> bool:
+        """Forget a pet: its record and photo. A chore that was for it is an
+        ordinary chore again. False when there is no such pet."""
+        with self._lock:
+            self._adopt_pets()
+            person = self._ctx.people.get(pet_id)
+            if person is None or person.pet is None:
+                return False
+            setup = self._store.setup()
+            if any(chore.pet == pet_id for chore in setup.chores):
+                for chore in setup.chores:
+                    if chore.pet == pet_id:
+                        chore.pet, chore.feeds = None, False
+                self._store.save_setup(setup)
+            self._ctx.people.delete(pet_id)
+        self.refresh()
+        return True
 
     def _members(self, setup: ChoreSetup, balances: dict[str, int],
                  today: set[str] | None = None) -> list[Member]:
@@ -946,7 +1061,9 @@ class ChoreService:
                     | {u.person for u in setup.unlocks if u.active}
                     | {p for p, total in balances.items() if total}
                     | (today or set()))
-        return [m for m in household(self._ctx) if m.id in involved or m.kid]
+        # A chore for anyone (#157) is offered to the whole household.
+        everyone = any(c.active and c.open for c in setup.chores)
+        return [m for m in household(self._ctx) if everyone or m.id in involved or m.kid]
 
     def today(self) -> dict[str, Any]:
         with self._lock:
@@ -972,7 +1089,8 @@ class ChoreService:
         for chore in setup.chores:
             if not chore.active or chore.trigger is not None:
                 continue
-            people = list(chore.rotation) or [chore.assignee]
+            # A chore for anyone (#157) is nobody's until it is done.
+            people = [] if chore.open else list(chore.rotation) or [chore.assignee]
             person: str | None
             first = chore.schedule.first_day()
             if first is not None:
@@ -983,6 +1101,7 @@ class ChoreService:
                         self._whose(chore, held, record) if due == today
                         else self._turn(chore, held)
                     )
+                    person = None if person == ANYONE else person
                     out.append({"day": due.isoformat(), "id": chore.id, "name": chore.name,
                                 "person": person, "people": people})
                 continue
@@ -1002,6 +1121,7 @@ class ChoreService:
                     person, turn_taken = self._turn(chore, held), True
                 else:
                     person = None
+                person = None if person == ANYONE else person
                 out.append({"day": day.isoformat(), "id": chore.id, "name": chore.name,
                             "person": person, "people": people})
         return out
@@ -1026,6 +1146,9 @@ class ChoreService:
             if done and held is None:
                 owner = self._whose(chore, days, record)
                 person = credit or owner
+                if person == ANYONE:
+                    # Nobody's chore: the tick has to say who did it (`claim`).
+                    raise ChoreError("needs_person", "Choose who did it first", 422)
                 entry = None
                 if chore.points:
                     entry = self._entry(
@@ -1041,7 +1164,7 @@ class ChoreService:
                     self._append(entry)
                 mark = {"at": now.isoformat(timespec="seconds"), "by": actor.by,
                         "entry": entry.id if entry else None, "person": person}
-                if person != owner:
+                if person != owner and owner != ANYONE:
                     mark["from"] = owner
                 if chore.trigger is not None:
                     # Kept so that undoing it opens the same chore again.
@@ -1094,7 +1217,8 @@ class ChoreService:
         return view
 
     def claim(self, chore_id: str, person_id: str, actor: Actor) -> dict[str, Any]:
-        """Somebody at home does an away person's chore, and gets its points."""
+        """Somebody at home does an away person's chore, or anybody does a
+        chore that is for anyone (#157), and gets its points."""
         with self._lock:
             setup, days, now = self._load()
             view = self._view(setup, days, now)
@@ -1103,7 +1227,9 @@ class ChoreService:
             member = next((m for m in household(self._ctx) if m.id == person_id), None)
             if member is None:
                 raise ChoreError("no_person", "Nobody here by that name", 404)
-            if not offered or house.is_away(self._ctx, member):
+            anyones = any(grab["id"] == chore_id and grab.get("open")
+                          for person in view["people"] for grab in person["grabs"])
+            if not anyones and (not offered or house.is_away(self._ctx, member)):
                 raise ChoreError("not_offered", "That chore is not up for grabs")
         # Outside the lock, as every tick is: it tells Home Assistant.
         return self.set_done(chore_id, True, actor, credit=person_id)
@@ -1124,7 +1250,7 @@ class ChoreService:
         still open is ticked by it, for whoever pressed."""
         with self._lock:
             setup, days, now = self._load()
-            pet = next((p for p in setup.pets if p.id == pet_id), None)
+            pet = next((p for p in self._pets() if p.id == pet_id), None)
             if pet is None:
                 raise ChoreError("no_pet", "No pet by that name", 404)
             if person_id is not None and not any(
@@ -1158,6 +1284,10 @@ class ChoreService:
                      and self._chore_state(c, days, record, now) != "later"),
                     None,
                 )
+                if chore is not None and chore.open and person_id is None:
+                    # A feeding chore for anyone, and nobody said who: the
+                    # feeding is written down, and the chore waits for a name.
+                    chore = None
                 if chore is not None:
                     owner = self._whose(chore, days, record)
                     tick = (chore.id, True, person_id if person_id != owner else None)
@@ -1198,7 +1328,8 @@ class ChoreService:
         log.info("chore_opened_by_sensor", chore=chore.id, entity=chore.trigger.entity_id,
                  person=person)
         self._fire(publish.EVENT_OPENED, {
-            "chore_id": chore.id, "chore": chore.name, "person": person,
+            "chore_id": chore.id, "chore": chore.name,
+            "person": None if person == ANYONE else person,
             "entity_id": chore.trigger.entity_id, "due": days["open"][chore.id]["due"],
         })
         self.publish(view)

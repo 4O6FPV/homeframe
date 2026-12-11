@@ -81,6 +81,28 @@ describe('Integrations', () => {
     expect(screen.queryByText('Immich rejected the API key')).toBeNull();
   });
 
+  it('shows when an ntfy notification last went out and last failed', async () => {
+    const ntfy = item({
+      id: 'ntfy', name: 'ntfy notifications', credential: 'token', live: false, fix: '#/people',
+      state: 'problem', problem: { code: 'refused' }, host: 'ntfy.example.com',
+      delivery: { last_ok: Date.now() / 1000 - 7200, last_failed: Date.now() / 1000 - 60 },
+    });
+    const waiting = item({ id: 'ntfy', name: 'ntfy notifications', live: false, state: 'unknown' });
+    mocked.integrations!.mockResolvedValue(view([ntfy]));
+    const { unmount } = render(<Integrations />);
+    expect(await screen.findByText('ntfy notifications rejected the token')).toBeTruthy();
+    expect(screen.getByText(/^Last delivered /)).toBeTruthy();
+    expect(screen.getByText(/^Last failed /)).toBeTruthy();
+    unmount();
+
+    // Before any notification: it says what it is waiting for, not "Test asks it now".
+    mocked.integrations!.mockResolvedValue(view([waiting]));
+    render(<Integrations />);
+    expect(await screen.findByText(/No notification has gone out through ntfy/)).toBeTruthy();
+    expect(screen.queryByText(/Test asks it now/)).toBeNull();
+    expect(screen.queryByText(/^Last delivered /)).toBeNull();
+  });
+
   it('says when it could not read the list', async () => {
     mocked.integrations!.mockRejectedValue(new Error('Server error'));
     render(<Integrations />);

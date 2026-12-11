@@ -415,6 +415,16 @@ export function tripLine(trip, brief = null) {
 }
 
 /**
+ * Trash day (backend standalone/trash.py, #157): "Trash goes out tomorrow"
+ * from the evening before, "Trash and recycling day today" on the day. ''
+ * when the server says nothing is due.
+ */
+export function trashLine(trash) {
+  if (trash?.when !== 'today' && trash?.when !== 'tomorrow') return '';
+  return t(`trash.${trash.when}`, { recycling: trash.recycling ? 'yes' : 'no' });
+}
+
+/**
  * The household's countdowns (backend standalone/countdowns.py), soonest
  * first: "Mia's birthday in 4 days", "Tomorrow: Lisbon", "Today: Mia's
  * birthday". At most `max` lines; [] with none showing.

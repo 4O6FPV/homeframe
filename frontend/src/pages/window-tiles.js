@@ -12,7 +12,10 @@ import { decodeWithin } from '../core/picture-bg.js';
 import {
   cachedStill, heldStill, heldStillStale, heldStillTaken, holdStill, loadSnapshot, markNoPicture, markStale, paintStill, releaseStill,
 } from '../core/snapshot.js';
-import { brightnessToPercent, isolate } from '../core/format.js';
+import { brightnessToPercent, formatTime, isolate } from '../core/format.js';
+import { t as tr } from '../core/i18n.js';
+import { petMeal } from '../core/pets.js';
+import { getJson, postJson } from '../runtime/api.js';
 import { groupOf, playerPhase } from '../core/playing.js';
 import { glyph, idOf, isTvTile, snapshotFor } from './window-common.js';
 import { roomName, shareable } from './window-media.js';
@@ -23,7 +26,7 @@ import { awayReason, awayWords, houseGate, tileNeedsHouse } from './window-away.
 
 const TILE_ICON = {
   light: 'light', cover: 'cover', media: 'music', climate: 'climate', fan: 'fan', scene: 'tune',
-  camera: 'camera', page: 'list', timer: 'timer', entity: 'sensor',
+  camera: 'camera', page: 'list', timer: 'timer', entity: 'sensor', pets: 'food',
 };
 
 /** How long a speaker tile that was playing waits before it says the music stopped. */
@@ -35,6 +38,11 @@ const MEDIA_GAP_MS = 12_000;
 export const HIDE_HOLD_MS = 60_000;
 
 const SIZED = new Set(['s', 'l']);
+
+/** How often a board with the Pets fed tile reads the feedings again. */
+const PETS_REFRESH_MS = 3 * 60_000;
+/** A feeding inside this long of the last one is asked for twice (the server's rule too). */
+const FED_RECENTLY_MS = 2 * 3600_000;
 
 /** What a tile says, from live state. */
 export function tileValue(tile, states, ctx = {}) {
@@ -117,6 +125,29 @@ export function tileValue(tile, states, ctx = {}) {
       // Refreshed every fifteen seconds (ctx.snapTick): a fixed URL is a
       // picture the browser keeps — the front door showed 9 AM at 9 PM.
       return { value: 'Live', image: frigate && tile.camera ? snapshotFor(frigate, tile.camera, ctx.snapTick) : null };
+    case 'pets': {
+      // Pets fed (#157): the house's pets and today's feedings (chores/), as
+      // the face last read them (`ctx.pets`); null until the first read.
+      const pets = ctx.pets;
+      if (!Array.isArray(pets)) return { value: '—' };
+      if (!pets.length) return { value: tr('pets.tile.none') };
+      const now = new Date(ctx.now ?? Date.now());
+      const meals = pets.map((pet) => petMeal(pet, now));
+      if (pets.length > 1) {
+        const fed = meals.filter((meal) => meal.fed).length;
+        return { value: tr('pets.tile.count', { fed, count: pets.length }), on: fed === pets.length };
+      }
+      const [meal] = meals;
+      if (meal.fed) {
+        const by = meal.last.by_name ? ` · ${isolate(meal.last.by_name)}` : undefined;
+        return { value: tr('pets.tile.fed', { time: formatTime(new Date(meal.last.at)) }), unit: by, on: true };
+      }
+      if (meal.waiting && meal.next) {
+        const [h, m] = meal.next.split(':').map(Number);
+        return { value: tr('pets.tile.next', { time: formatTime(new Date(2000, 0, 1, h, m)) }) };
+      }
+      return { value: tr('pets.tile.notFed') };
+    }
     case 'scene':
       return { value: tile.value ?? 'Set' };
     case 'page':
@@ -243,7 +274,7 @@ export function installTiles(w) {
     for (const t of w.tiles) {
       // Home Assistant away: grayed, with why (window-away.js); back by itself.
       t.gate.paint();
-      const v = holdThroughGap(t, tileValue(t.tile, states, { frigate: w.live.frigate, speakers: w.speakers(), snapTick: w.snapTick }));
+      const v = holdThroughGap(t, tileValue(t.tile, states, { frigate: w.live.frigate, speakers: w.speakers(), snapTick: w.snapTick, pets: w.pets }));
       t.ticking = Boolean(v.ticking);
       if (t.last !== `${v.value}|${v.unit ?? ''}`) {
         t.last = `${v.value}|${v.unit ?? ''}`;
@@ -362,7 +393,69 @@ export function installTiles(w) {
     return t.playing;
   }
 
-  Object.assign(w, { paintHandheld, paintTiles });
+  /* Pets fed (#157): a board with the tile reads the pets and today's
+   * feedings from the chores (the same answer the chores sheet draws), on
+   * mount, every few minutes and after a tap. A board without the tile asks
+   * nothing. The minute's repaint (`timedTiles`) moves it on at a meal time. */
+  const petsIo = w.petsIo ?? {
+    today: () => getJson('/api/chores/today'),
+    fed: (petId, again) => postJson(`/api/chores/pets/${encodeURIComponent(petId)}/fed`, { again }),
+  };
+  const hasPetsTile = [...w.roomTiles, ...w.handTiles].some((t) => t.tile.kind === 'pets')
+    || (Array.isArray(config.phone?.quick) && config.phone.quick.some((tile) => tile?.kind === 'pets'));
+  let armedPet = null;
+  let armedTimer = null;
+  // A phone draws the board's tiles in its own Quick card (window-phone.js).
+  const repaintPets = () => (w.phone ? w.paintPhone?.(w.live.states) : paintTiles(w.live.states));
+  async function refreshPets() {
+    if (!hasPetsTile) return;
+    try {
+      const view = await petsIo.today();
+      w.pets = Array.isArray(view?.pets) ? view.pets : [];
+    } catch {
+      // What was last read stays: a feeding from this morning is still true.
+      w.pets ??= null;
+    }
+    repaintPets();
+  }
+  /** A press on the tile. One pet: it is fed (a second feeding soon after
+   *  the last is asked for twice, as on the chores sheet). Several: the
+   *  chores sheet, where each has its row. */
+  async function feedPets() {
+    const pets = Array.isArray(w.pets) ? w.pets : [];
+    if (pets.length !== 1) {
+      if (pets.length) w.openPath?.('chores');
+      else void refreshPets();
+      return;
+    }
+    const [pet] = pets;
+    const last = pet.fed?.[pet.fed.length - 1];
+    const recent = last && Date.now() - new Date(last.at).getTime() < FED_RECENTLY_MS;
+    if (recent && armedPet !== pet.id) {
+      armedPet = pet.id;
+      clearTimeout(armedTimer);
+      armedTimer = setTimeout(() => { armedPet = null; }, 4000);
+      w.showNote?.(tr('pets.tile.again', { name: pet.name, time: formatTime(new Date(last.at)) }), 'info');
+      return;
+    }
+    const again = armedPet === pet.id;
+    armedPet = null;
+    try {
+      const view = await petsIo.fed(pet.id, again);
+      if (Array.isArray(view?.pets)) w.pets = view.pets;
+      w.showNote?.(tr('pets.tile.marked', { name: pet.name }), 'info');
+    } catch (error) {
+      w.showNote?.(error?.message && error.status < 500 ? error.message : tr('chores.notSaved'), 'info');
+    }
+    repaintPets();
+  }
+  if (hasPetsTile) {
+    w.timedTiles = true;
+    w.petsTimer = setInterval(refreshPets, PETS_REFRESH_MS);
+    void refreshPets();
+  }
+
+  Object.assign(w, { paintHandheld, paintTiles, feedPets, refreshPets });
 
   // A dock change repaints now, not on the next state batch.
   const onPower = () => {
@@ -377,6 +470,8 @@ export function installTiles(w) {
     stopAway();
     clearTimeout(w.tileTick);
     clearTimeout(w.ruleTimer);
+    clearInterval(w.petsTimer);
+    clearTimeout(armedTimer);
     globalThis.removeEventListener?.(POWER_EVENT, onPower);
   };
 }

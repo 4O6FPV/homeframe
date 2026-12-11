@@ -53,8 +53,8 @@ class Screensaver(BaseModel):
     # Immich people whose photos never show on a screen resting on this (TVs too).
     leave_out: list[str] = Field(default_factory=list, max_length=32)
     # Favorites only, a minimum rating, archived photos left out, no repeats,
-    # recent photos and memories first, on the walls (#122, pictures/rules.py);
-    # a TV gets the filters, and draws its own slideshow.
+    # recent photos and memories first (#122, pictures/rules.py), on the walls
+    # and, since #240, on a TV (pictures/tv_show.py).
     rules: PhotoRules = Field(default_factory=PhotoRules)
     # When the photo was taken under the clock of a resting wall, and where
     # with `caption_place` as well (Immich's photos; #122).

@@ -32,6 +32,7 @@ import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
 import { CommunityGallery } from './gallery/CommunityGallery';
 import { People } from './People';
+import { Pets } from './people/Pets';
 import { Pictures } from './Pictures';
 import { Profiles } from './Profiles';
 import { Activity } from './Activity';
@@ -50,6 +51,7 @@ import { RunSetupAgain } from './SetupGuide';
 import { Users } from './Users';
 import { StandaloneSources } from './standalone/Sources';
 import { Countdowns } from './standalone/Countdowns';
+import { TrashDay } from './standalone/TrashDay';
 import { InboxPage } from './inbox/InboxPage';
 import { UnlockCard } from './standalone/UnlockCard';
 import { lazyPage } from '../lib/lazyPage';
@@ -117,7 +119,7 @@ export function SettingsSection({
       return tab === 'where' ? <><DependencyBadge feature="room_presence" /><Where /></>
         : tab === 'accounts' ? <Users dashboards={dashboards} />
         : tab === 'permissions' ? <Permissions dashboards={dashboards} />
-        : <><People /><CalendarFeed /><Groups /></>;
+        : <><People /><Pets /><CalendarFeed /><Groups /></>;
     case 'design':
       // The Boards list itself is App's (it opens the editor); these are the rest.
       if (tab === 'themes') {
@@ -137,7 +139,7 @@ export function SettingsSection({
         : tab === 'music' ? <><DependencyBadge feature="music_mode" /><MusicMode /></>
         : tab === 'alarms' ? <Alarms />
         : tab === 'chores' ? <Chores />
-        : tab === 'countdowns' ? <Countdowns />
+        : tab === 'countdowns' ? <><Countdowns /><TrashDay /></>
         : tab === 'seasons' ? <><DependencyBadge feature="seasons" /><Seasons /></>
         : <><SendMessage /><Messages /></>;
     case 'automations':

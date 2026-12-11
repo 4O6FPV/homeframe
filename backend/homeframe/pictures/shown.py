@@ -114,6 +114,18 @@ def new_round(screen: str) -> int:
         return int(record["round"])
 
 
+def unmark(screen: str, refs: list[str]) -> None:
+    """These have not been shown after all: a small set inside the collection
+    (the kids' drawings, pictures/drawings.py) starts its own round again
+    while the photos' round goes on."""
+    with _lock:
+        _load()
+        memory = (_known.get(screen) or {}).get("seen") or {}
+        gone = [ref for ref in refs if memory.pop(ref, None) is not None]
+        if gone:
+            _save()
+
+
 def forget(screen: str) -> None:
     """A screen that is gone, or whose rule was turned off."""
     with _lock:

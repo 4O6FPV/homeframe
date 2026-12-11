@@ -22,6 +22,7 @@ from homeframe.integrations.sources import (
     CalendarLinks,
     GoogleCalendar,
     MicrosoftCalendar,
+    Ntfy,
     SharedAlbums,
     Weather,
 )
@@ -40,5 +41,6 @@ ALL: tuple[Integration, ...] = (
     Weather(),
     SharedAlbums(),
     Mqtt(),
+    Ntfy(),
 )
 BY_ID: dict[str, Integration] = {i.id: i for i in ALL}

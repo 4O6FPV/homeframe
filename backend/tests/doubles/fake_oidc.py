@@ -15,6 +15,9 @@ strict provider where that matters to the tests:
 And it misbehaves on request. `claims` overrides any ID-token claim, `sign`
 replaces how the token is signed (`unsigned`, `hs256_with`, another key), and
 `groups_in_userinfo` moves the groups out of the ID token.
+
+`logout_token()` makes the token a provider sends for back-channel logout;
+set `claims["sid"]` to put a session id in the ID tokens.
 """
 
 from __future__ import annotations
@@ -166,6 +169,35 @@ class FakeProvider:
         if self.sign is not None:
             return self.sign(claims)
         return jwt.encode(claims, self.key, algorithm="RS256", headers={"kid": self.kid})
+
+    # --- the logout token (back-channel logout) --------------------------------
+
+    def logout_token(self, *, sub: str | None = None, sid: str | None = None,
+                     sign: Any = None, **overrides: Any) -> str:
+        """What a provider POSTs to end sessions. `overrides` replaces any
+        claim (None removes it); `sign` replaces the signing."""
+        now = int(time.time())
+        claims: dict[str, Any] = {
+            "iss": self.issuer,
+            "aud": self.client_id,
+            "iat": now,
+            "exp": now + 120,
+            "jti": secrets.token_urlsafe(12),
+            "events": {"http://schemas.openid.net/event/backchannel-logout": {}},
+        }
+        if sub is not None:
+            claims["sub"] = sub
+        if sid is not None:
+            claims["sid"] = sid
+        for key, value in overrides.items():
+            if value is None:
+                claims.pop(key, None)
+            else:
+                claims[key] = value
+        if sign is not None:
+            return sign(claims)
+        return jwt.encode(claims, self.key, algorithm="RS256",
+                          headers={"kid": self.kid, "typ": "logout+jwt"})
 
     # --- HTTP ------------------------------------------------------------
 

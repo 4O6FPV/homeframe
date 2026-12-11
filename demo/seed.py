@@ -113,6 +113,7 @@ def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") ->
     step("commutes", lambda: _commutes(c))
     step("larger text", lambda: _text_size(c))
     step("countdowns", lambda: _countdowns(c))
+    step("trash day", lambda: _trash_day(c))
     # A made-up month for Settings → System → Household report (the features
     # step switched it on, as it does every feature).
     step("household report", lambda: c.post(
@@ -173,8 +174,10 @@ def _chores(c: httpx.Client) -> None:
     sam, alex = people.get("Sam"), people.get("Alex")
     # The cat is one of the household (#145): feeding her is a chore of hers,
     # and the chart says who fed her and when.
+    # She eats twice a day (#157): her fed mark starts again at each meal.
     c.put("/api/chores/setup/pets/mochi", json={
-        "id": "mochi", "name": "Mochi", "species": "cat"}).raise_for_status()
+        "id": "mochi", "name": "Mochi", "species": "cat",
+        "meals": ["07:00", "18:00"]}).raise_for_status()
     for chore in (
         {"id": "feed-the-cat", "name": "Feed the cat", "assignee": kid, "points": 2,
          "window": {"start": "07:00", "end": "08:00"}, "pet": "mochi", "feeds": True},
@@ -288,6 +291,15 @@ def _countdowns(c: httpx.Client, today: date | None = None) -> None:
         c.post("/api/standalone/countdowns", json={
             "title": title, "date": (today + timedelta(days=days)).isoformat(),
             "yearly": yearly, "show_days": 30, "emoji": emoji}).raise_for_status()
+
+
+def _trash_day(c: httpx.Client, today: date | None = None) -> None:
+    """Trash day (standalone/trash, #157) is today, with recycling every other
+    week from this one, so the demo's glance always says it."""
+    today = today or date.today()
+    c.put("/api/standalone/trash", json={
+        "weekday": today.weekday(), "recycling": "alternate",
+        "recycling_starts": today.isoformat()}).raise_for_status()
 
 
 def _agent_version() -> str:

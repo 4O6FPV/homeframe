@@ -260,6 +260,20 @@ export function createApi() {
       }
     },
 
+    /**
+     * Trash day as the screens say it now (backend standalone/trash.py):
+     * `{ when: 'today' | 'tomorrow', recycling }` from the evening before and
+     * on the day; null otherwise, with none set, or when it cannot be read.
+     */
+    async trashDay() {
+      try {
+        const body = await getJson('/api/standalone/trash/next');
+        return body?.trash ?? null;
+      } catch {
+        return null;
+      }
+    },
+
     /** The room's TV (api/tv_remote.py): status, its remote keys, its own apps. */
     roomTv: (room) => getJson(`/api/rooms/${encodeURIComponent(room)}/tv`),
     roomTvKey: (room, key) => postJson(`/api/rooms/${encodeURIComponent(room)}/tv/key`, { key }),

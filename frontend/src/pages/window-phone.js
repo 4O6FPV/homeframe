@@ -430,7 +430,7 @@ export function installPhone(w, doc = globalThis.document) {
           const said = decide(tile.when, states);
           if (said !== null) node.hidden = !said;
         }
-        const v = tileValue(tile, states, { frigate: w.live.frigate, speakers: w.speakers() });
+        const v = tileValue(tile, states, { frigate: w.live.frigate, speakers: w.speakers(), pets: w.pets });
         const text = `${v.value}${v.unit ?? ''}`;
         if (value.textContent !== text) value.replaceChildren(el('span', { text: v.value }), ...(v.unit ? [el('small', { text: v.unit })] : []));
         node.classList.toggle('is-on', Boolean(v.on));

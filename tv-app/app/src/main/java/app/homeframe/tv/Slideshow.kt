@@ -20,7 +20,8 @@ import coil.request.ImageRequest
  * The slideshow used by the screensaver (SlideshowDreamService) and by
  * "start the slideshow" (SlideshowActivity). Plain Views: DreamService has no
  * Compose lifecycle. Two ImageViews cross-fade; a slow pan; time, date and
- * weather in a corner that moves every few minutes against burn-in.
+ * weather in a corner that moves every few minutes against burn-in. Which
+ * picture comes next is [PhotoRound]'s (the house's photo rules, #240).
  */
 class SlideshowView(ctx: Context) : FrameLayout(ctx) {
     private val a = ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
@@ -35,6 +36,8 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
         background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(0x99000000.toInt(), 0x00000000))
     }
     private var index = (Math.random() * 1000).toInt()
+    /** Which picture comes next, by the house's photo rules (#240); what it showed is read at [start]. */
+    private var round = PhotoRound()
     private var front = a
     private var corner = 0
 
@@ -101,11 +104,17 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
             if (cfg.effect == "clock") {
                 a.alpha = 0f; b.alpha = 0f
             } else if (refs.isNotEmpty()) {
-                val ref = refs[index++ % refs.size]
+                val show = Repo.bundle.value.screensaver_show
+                val ref = round.next(refs, show) ?: refs[0]
+                index++
+                if (show.no_repeats) SeenPhotos.save(context, round.remembered)
+                // a child's drawing is shown to its edges, never cropped to the glass
+                val whole = ref in show.whole
                 val back = if (front === a) b else a
                 val cap = Repo.bundle.value.screensaver_captions[ref]
                 context.imageLoader.enqueue(ImageRequest.Builder(context).data(imageUrl(ref)).target(
                     onSuccess = { d ->
+                        back.scaleType = if (whole) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                         back.setImageDrawable(d)
                         back.scaleX = 1.0f; back.scaleY = 1.0f; back.translationX = 0f
                         back.animate().alpha(1f).setDuration(1500).start()
@@ -145,6 +154,10 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
         time.setTextColor(ink.toArgb()); sub.setTextColor(dim.toArgb())
     }
 
-    fun start() { runCatching { wearTheme() }; handler.post(tick); handler.post(next) }
+    fun start() {
+        runCatching { wearTheme() }
+        round = PhotoRound(if (Repo.bundle.value.screensaver_show.no_repeats) SeenPhotos.load(context) else emptyList())
+        handler.post(tick); handler.post(next)
+    }
     fun stop() { handler.removeCallbacksAndMessages(null) }
 }

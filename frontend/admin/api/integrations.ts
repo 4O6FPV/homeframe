@@ -54,6 +54,8 @@ export interface Integration {
   screens: number;
   /** Weather: the service that forecasts. */
   provider?: string;
+  /** ntfy: when a notification last went out and when one last failed (epoch seconds). */
+  delivery?: { last_ok: number | null; last_failed: number | null };
 }
 
 export interface IntegrationsView {

@@ -216,6 +216,59 @@ def test_countdowns_for_the_screens(admin_client: AdminClient) -> None:
     assert [(c["title"], c["days"]) for c in showing] == [("Lisbon", 3)]
 
 
+def test_trash_day_is_off_until_a_day_is_picked_and_the_feature_follows(
+    admin_client: AdminClient,
+) -> None:
+    from datetime import date
+
+    def feature_on() -> bool:
+        listed = admin_client.get("/api/features").json()
+        found = [f for group in listed.values() if isinstance(group, list)
+                 for f in group if isinstance(f, dict) and f.get("id") == "trash_day"]
+        return bool(found and found[0].get("enabled"))
+
+    # Nothing set: nothing shown, and the feature is off.
+    assert admin_client.get("/api/standalone").json()["trash"]["weekday"] is None
+    assert admin_client.get("/api/standalone/trash/next").json() == {"trash": None}
+    assert not feature_on()
+
+    today = date.today()
+    saved = admin_client.put(
+        "/api/standalone/trash", json={"weekday": today.weekday(), "recycling": "every"}
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["trash"]["next"] == today.isoformat()
+    assert saved.json()["trash"]["next_recycling"] is True
+    assert feature_on()
+    assert admin_client.get("/api/standalone/trash/next").json()["trash"] == {
+        "when": "today", "date": today.isoformat(), "recycling": True}
+
+    # Every other week without its week is refused, and nothing changes.
+    refused = admin_client.put(
+        "/api/standalone/trash", json={"weekday": 2, "recycling": "alternate"}
+    )
+    assert refused.status_code == 422
+    assert admin_client.get("/api/standalone").json()["trash"]["weekday"] == today.weekday()
+
+    # Clearing the day turns it off again.
+    cleared = admin_client.put("/api/standalone/trash", json={"weekday": None})
+    assert cleared.json()["trash"]["weekday"] is None
+    assert admin_client.get("/api/standalone/trash/next").json() == {"trash": None}
+    assert not feature_on()
+
+
+def test_the_features_switch_turns_trash_day_off(admin_client: AdminClient) -> None:
+    from datetime import date
+
+    admin_client.put("/api/standalone/trash", json={"weekday": date.today().weekday()})
+    assert admin_client.get("/api/standalone/trash/next").json()["trash"]["when"] == "today"
+    switched = admin_client.put("/api/features/trash_day", json={"enabled": False})
+    assert switched.status_code == 200, switched.text
+    assert admin_client.get("/api/standalone/trash/next").json() == {"trash": None}
+    # The day is kept for when it is switched back on.
+    assert admin_client.get("/api/standalone").json()["trash"]["weekday"] == date.today().weekday()
+
+
 def test_the_sources_are_for_admins(admin_client: AdminClient) -> None:
     with without_session(admin_client) as anonymous:
         assert anonymous.get("/api/standalone").status_code in (401, 403)

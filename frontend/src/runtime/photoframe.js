@@ -276,7 +276,7 @@ export class PhotoFrame {
       const entry = this._photos[nextIndex];
       const url = entry?.url;
       if (!url) continue;
-      if (await this._show(url, entry?.focus)) {
+      if (await this._show(url, entry?.focus, Boolean(entry?.drawing))) {
         this._index = nextIndex;
         if (entry.video && this._clips) this._startClip(entry);
         this._shown(entry);
@@ -302,11 +302,12 @@ export class PhotoFrame {
     const token = ++this._captionToken;
     const paint = (info) => {
       if (token !== this._captionToken || !this._refs) return;
-      setText(this._refs.caption, photoLine(entry?.memory, info));
+      // A child's drawing says whose it is and when (#240), captions or not.
+      setText(this._refs.caption, photoLine(entry?.memory, info, undefined, entry?.drawing));
     };
     paint(null);
     const [kind, ref] = String(entry?.id ?? '').split(/_(.*)/s);
-    if (this._caption && (kind === 'i' || kind === 'v') && ref) {
+    if (this._caption && !entry?.drawing && (kind === 'i' || kind === 'v') && ref) {
       Promise.resolve(this._api?.getPhotoInfo?.(kind, ref)).then(paint, () => {});
     }
   }
@@ -333,10 +334,12 @@ export class PhotoFrame {
 
   /** Load `url` into the back buffer and swap. True when it made it up.
    * `focus`: where to crop it ("48% 30%", backend pictures/focus.py), so a
-   * portrait photo on a landscape wall keeps its faces; the middle without one. */
-  async _show(url, focus = '') {
+   * portrait photo on a landscape wall keeps its faces; the middle without one.
+   * `whole`: a child's drawing (#240), shown to its edges, not cropped to the glass. */
+  async _show(url, focus = '', whole = false) {
     const back = this._refs.buffers[1 - this._front];
-    back.style.objectPosition = typeof focus === 'string' && FOCUS.test(focus) ? focus : '';
+    back.classList.toggle('is-whole', whole);
+    back.style.objectPosition = !whole && typeof focus === 'string' && FOCUS.test(focus) ? focus : '';
     back.src = url;
     try {
       // Decoded before it is shown — the swap must be paint-ready, never a

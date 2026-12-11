@@ -192,7 +192,7 @@ def export_all(
         "rooms": [room.to_record() for room in ctx.panels.list_rooms()],
         "alerts": [rule.model_dump() for rule in ctx.alerts.list()],
         "groups": [group.model_dump(mode="json") for group in ctx.groups.list()],
-        "people": [person.model_dump(mode="json") for person in ctx.people.list()],
+        "people": [person.model_dump(mode="json") for person in ctx.people.everyone()],
         "config": _config_records(ctx),
         "screensavers": [saver.model_dump(mode="json") for saver in ctx.screensavers.list()],
         # TVs export *without* their token hashes, like panels.
@@ -435,7 +435,7 @@ async def restore(
         )
         section(
             "people",
-            (p.id for p in ctx.people.list()),
+            (p.id for p in ctx.people.everyone()),
             lambda r: ctx.people.save(Person.model_validate(r), edit=restored),
             ctx.people.delete,
         )
@@ -502,7 +502,7 @@ async def restore(
         promised = [
             *(
                 ("people", _media_file(ctx, "people", p.id, p.photo.content_type))
-                for p in ctx.people.list()
+                for p in ctx.people.everyone()
                 if p.photo is not None
             ),
             *(

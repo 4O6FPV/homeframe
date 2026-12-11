@@ -124,7 +124,9 @@ _ADDED = {
     "tvs": (("pending_token_hash", "text"),),
     # An album read from a link (pictures/remote.py): an iCloud shared album's
     # link, or a list of picture links, one per line.
-    "albums": (("source", "text default ''"),),
+    # `drawings_by`: the child whose drawings this album holds (#240,
+    # pictures/drawings.py); empty for an album of photos.
+    "albums": (("source", "text default ''"), ("drawings_by", "text default ''")),
 }
 
 

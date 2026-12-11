@@ -22,6 +22,11 @@ fun decodeBundle(raw: String): Bundle? = runCatching { json.decodeFromString<Bun
     val timeout_minutes: Int = 10, val show_weather: Boolean = true, val show_next_event: Boolean = true,
     val memories: Boolean = false,
 )
+/**
+ * The photo rules a TV's slideshow follows (#240): [no_repeats] (no picture again until each has had its turn),
+ * [ordered] (the list's order is the server's: start at the top), [whole] (the kids' drawings, shown uncropped).
+ */
+@Serializable data class SaverShow(val no_repeats: Boolean = false, val ordered: Boolean = false, val whole: List<String> = emptyList())
 /** Bedtime: after [after] the home screen dims; [warm] also shifts it amber (wind-down). */
 @Serializable data class Bedtime(val enabled: Boolean = false, val after: String = "22:00", val until: String = "06:00", val warm: Boolean = true)
 
@@ -236,6 +241,8 @@ data class Bundle(
     val notes: List<Note> = emptyList(),
     /** Screensaver photos with a caption, e.g. Immich "On this day · 2022". */
     val screensaver_captions: Map<String, String> = emptyMap(),
+    /** How to walk the screensaver's photos by the house's photo rules (#240, PhotoRound); absent: as always. */
+    val screensaver_show: SaverShow = SaverShow(),
     /** The morning brief for whoever is in this room (the hub's brief/); absent: the house's own. */
     val brief: Brief? = null,
     /** Seasonal Plex rows ("For Halloween"), only while a season is on; a tab beside New in Plex. */

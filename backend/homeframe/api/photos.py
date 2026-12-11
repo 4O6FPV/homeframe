@@ -29,7 +29,7 @@ from homeframe.core.context import AppContext
 from homeframe.core.errors import Invalid
 from homeframe.core.screensavers import manifest_refs
 from homeframe.models.panel import Panel
-from homeframe.pictures import focus, library, rotation, send, shape, shown, tone
+from homeframe.pictures import drawings, focus, library, rotation, send, shape, shown, tone
 from homeframe.pictures import rules as photo_rules
 
 router = APIRouter(prefix="/api/photos", tags=["photos"])
@@ -64,6 +64,11 @@ async def manifest(
     # Each photo's shape (pictures/shape.py, #83): the screen pairs portraits
     # without decoding them, and "Fit to this screen" keeps to the ones that fit.
     shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), refs)
+    # The kids' drawings among them (an album marked "Drawings by", #240):
+    # the filters and the fit below judge photos, and leave a drawing alone.
+    who = await drawings.of_albums(albums)
+    drawn = [ref for ref in refs if ref in who]
+    refs = [ref for ref in refs if ref not in who]
     # Favorites only, a minimum rating, archived photos left out (#122).
     refs = photo_rules.keep(refs, shapes, options.rules)
     mode, pair = frames.fit_choice(ctx, panel)
@@ -72,8 +77,9 @@ async def manifest(
     size, _source = frames.screen_size(ctx, panel, (w, h) if w and h else None)
     if mode != "all":
         refs = shape.choose(refs, shapes, mode, size, pair=pair)
-    entries = with_clips(with_focus(with_aspect(with_edits(manifest_refs(refs), shapes),
+    entries = with_clips(with_focus(with_aspect(with_edits(manifest_refs(refs + drawn), shapes),
                                                 shapes)), shapes)
+    drawings.mark(entries, who, shapes)
     today = date.today()
     birthdays: dict[str, str] = {}
     if options.rules.birthdays and options.order not in rotation.BY_DATE:
@@ -84,7 +90,7 @@ async def manifest(
     caption, _place = frames.caption_choice(ctx, panel) if panel is not None else (False, False)
     fingerprint = hashlib.sha256(
         ("|".join(f"{e['id']}{e.get('focus', '')}{'t' if 'tone' in e else ''}{e.get('aspect', '')}"
-                  f"{e['url'].partition('&e=')[2]}{_memory_mark(e)}"
+                  f"{e['url'].partition('&e=')[2]}{_memory_mark(e)}{_drawing_mark(e)}"
                   for e in entries)
          + f"@{interval}{'o' if ordered else ''}{'r' if report else ''}{'c' if caption else ''}"
          ).encode()
@@ -119,6 +125,18 @@ def _memory_mark(entry: dict[str, Any]) -> str:
     return f"m{memory['kind']}{memory.get('year', '')}{memory.get('name', '')}" if memory else ""
 
 
+def _drawing_mark(entry: dict[str, Any]) -> str:
+    drawing = entry.get("drawing")
+    return f"d{drawing['by']}{drawing['month']}" if drawing else ""
+
+
+def spread_drawings(out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The drawings spread among the photos (pictures/drawings.py `weave`),
+    each kind in the order it already has."""
+    return drawings.weave([e for e in out if "drawing" not in e],
+                          [e for e in out if "drawing" in e])
+
+
 def arrange(entries: list[dict[str, Any]], shapes: dict[str, Any], options: frames.PhotoOptions,
             *, today: date, screen: str | None, birthdays: dict[str, str] | None = None
             ) -> tuple[list[dict[str, Any]], bool, bool]:
@@ -130,10 +148,15 @@ def arrange(entries: list[dict[str, Any]], shapes: dict[str, Any], options: fram
     toward recent photos, with today's memories first. Either way, with "No
     repeats" the photos this screen has not shown this round come before the
     ones it has (pictures/rules.py, pictures/shown.py). With none of those it
-    is the stable shuffle as before, starting from the photo of the day."""
+    is the stable shuffle as before, starting from the photo of the day.
+
+    The kids' drawings (entries marked `drawing`, #240) are spread among the
+    photos of a shuffled order, one after every few, and the order is then
+    the server's to keep. By date they stand where their dates put them."""
     rules = options.rules
     by_date = options.order in rotation.BY_DATE
     remember = bool(rules.no_repeats and screen)
+    spread = not by_date and any("drawing" in entry for entry in entries)
 
     def ordered_for(salt: str) -> tuple[list[dict[str, Any]], bool]:
         if by_date:
@@ -151,14 +174,25 @@ def arrange(entries: list[dict[str, Any]], shapes: dict[str, Any], options: fram
 
     if not remember:
         # A new weighted order each day; the same all day, so the ETag holds.
-        return (*ordered_for(today.isoformat()), False)
+        out, kept = ordered_for(today.isoformat())
+        return (spread_drawings(out), True, False) if spread else (out, kept, False)
     who = str(screen)
     out, _kept = ordered_for(f"{who}:{shown.round_of(who)}")
-    out, left = photo_rules.unshown_first(out, shown.seen(who))
+    seen = shown.seen(who)
+    if spread:
+        # The drawings' own round inside the photos': once every drawing has
+        # been shown and photos are still waiting, the drawings start again,
+        # rather than staying away until the last photo has had its turn.
+        drawn = [photo_rules.ref_of(e) for e in out if "drawing" in e]
+        if all(ref in seen for ref in drawn) and any(
+                photo_rules.ref_of(e) not in seen for e in out):
+            shown.unmark(who, drawn)
+            seen = shown.seen(who)
+    out, left = photo_rules.unshown_first(out, seen)
     if out and not left:
         # Every photo has had its turn: the next round, in a new order.
         out, _kept = ordered_for(f"{who}:{shown.new_round(who)}")
-    return out, True, True
+    return (spread_drawings(out) if spread else out), True, True
 
 
 def with_edits(entries: list[dict[str, Any]], shapes: dict[str, Any]) -> list[dict[str, Any]]:

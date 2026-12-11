@@ -50,6 +50,9 @@ describe('two portraits side by side (#55)', () => {
   });
   it('never on a portrait screen, never for a landscape photo, never with no portrait near', async () => {
     expect(await partnerFor(p('a', 0.75), [p('q', 0.66)], 9 / 16, aspect)).toBeNull();
+    // A child's drawing is shown whole (#240): never one of a pair.
+    expect(await partnerFor({ ...p('a', 0.75), drawing: { by: 'Mia' } }, [p('q', 0.66)], 16 / 9, aspect)).toBeNull();
+    expect(await partnerFor(p('a', 0.75), [{ ...p('q', 0.66), drawing: { by: 'Mia' } }], 16 / 9, aspect)).toBeNull();
     expect(await partnerFor(p('a', 1.5), [p('q', 0.66)], 16 / 9, aspect)).toBeNull();
     const far = [...Array(6)].map((_, i) => p(`l${i}`, 1.5)).concat(p('q', 0.66));
     expect(await partnerFor(p('a', 0.75), far, 16 / 9, aspect)).toBeNull();

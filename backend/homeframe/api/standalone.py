@@ -45,7 +45,7 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.core.context import AppContext
-from homeframe.standalone import accounts, countdowns, ics, weather, weather_providers
+from homeframe.standalone import accounts, countdowns, ics, trash, weather, weather_providers
 from homeframe.standalone.model import (
     ACCOUNT_KINDS,
     PALETTE,
@@ -55,6 +55,7 @@ from homeframe.standalone.model import (
     HaWeatherAlerts,
     LocalList,
     StandaloneConfig,
+    TrashDay,
     WeatherSource,
     slug,
 )
@@ -150,6 +151,8 @@ def _public(ctx: AppContext) -> dict[str, Any]:
             for item in config.lists
         ],
         "countdowns": [c.model_dump(mode="json") for c in config.countdowns],
+        # Trash day (standalone/trash.py): the weekday, recycling, and the next pickup.
+        "trash": _trash_out(config.trash),
         "accounts": [
             {
                 "id": account.id,
@@ -888,6 +891,68 @@ async def remove_countdown(
         config.countdowns = [c for c in config.countdowns if c.id != countdown_id]
 
     ctx.local.store.update(apply)
+    return _public(ctx)
+
+
+# --- trash day (#157) -----------------------------------------------------------------------
+
+TRASH_FEATURE = "trash_day"
+
+
+def _trash_out(day: TrashDay) -> dict[str, Any]:
+    pickup = trash.next_pickup(day, date.today())
+    return {
+        **day.model_dump(mode="json"),
+        "next": pickup.isoformat() if pickup else None,
+        "next_recycling": trash.recycling_on(day, pickup) if pickup else False,
+    }
+
+
+@router.get("/trash/next")
+async def next_trash(
+    ctx: AppContext = Depends(get_context),
+    _viewer: Any = Depends(require_viewer),
+) -> dict[str, Any]:
+    """What a screen says about trash day now: from the evening before, and
+    on the day. Nothing while the feature is off or no weekday is picked."""
+    from homeframe.features.gates import feature_on
+
+    day = ctx.local.config().trash
+    if day.weekday is None or not feature_on(ctx, TRASH_FEATURE):
+        return {"trash": None}
+    return {"trash": trash.showing(day, datetime.now().astimezone())}
+
+
+class TrashBody(BaseModel):
+    #: 0 Monday to 6 Sunday; null turns trash day off.
+    weekday: int | None = Field(default=None, ge=0, le=6)
+    recycling: Literal["never", "every", "alternate"] = "never"
+    recycling_starts: str | None = Field(default=None, max_length=10)
+    evening_from: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+@router.put("/trash")
+async def set_trash(
+    body: TrashBody,
+    ctx: AppContext = Depends(get_context),
+    _admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    from homeframe.features.gates import switch_on_use
+
+    try:
+        day = TrashDay(**body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Every other week needs a real date in a week recycling goes out.",
+        ) from exc
+
+    def apply(config: StandaloneConfig) -> None:
+        config.trash = day
+
+    ctx.local.store.update(apply)
+    # Picking a day is turning it on; clearing the day turns it off.
+    switch_on_use(ctx, TRASH_FEATURE, day.weekday is not None)
     return _public(ctx)
 
 

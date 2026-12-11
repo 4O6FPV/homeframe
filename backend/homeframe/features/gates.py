@@ -204,3 +204,41 @@ class FeatureGates:
         self._col.put(RECORD_ID, record)
         log.info("features_corrected", revision=REVISION, switched_off=off)
         return None
+
+
+# --- a feature's own page switching it (#157) ------------------------------------------
+
+
+def gates_for(ctx: Any) -> FeatureGates:
+    """The house's switches, from a context (no request at hand)."""
+    from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
+
+    return FeatureGates(ctx.store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION))
+
+
+def feature_on(ctx: Any, feature_id: str) -> bool:
+    """Whether a feature is switched on. Unknown to this build: off."""
+    from homeframe.features import registry
+
+    feature = registry.load().feature(feature_id)
+    return feature is not None and gates_for(ctx).enabled(feature)
+
+
+def switch_on_use(ctx: Any, feature_id: str, on: bool = True) -> None:
+    """Setting an opt-in feature up on its own page switches it on (and
+    clearing it, off), so the Features list says what the house uses, and
+    its switch there turns it off. The switches are made first when this
+    install has none yet (the same migration the Features page runs)."""
+    from homeframe.features import registry
+
+    reg = registry.load()
+    feature = reg.feature(feature_id)
+    if feature is None:
+        return
+    gates = gates_for(ctx)
+    try:
+        gates.migrate(ctx, reg)
+        if gates.enabled(feature) != on:
+            gates.set(feature, on)
+    except Exception:  # noqa: BLE001 - the page's own save has already happened
+        log.exception("feature_not_switched", feature=feature_id, on=on)

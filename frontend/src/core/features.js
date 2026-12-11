@@ -12,6 +12,7 @@ const KIND_FEATURE = {
   camera: 'cameras',
   climate: 'thermostat',
   cover: 'blinds',
+  pets: 'pets_fed',
 };
 
 let off = null;

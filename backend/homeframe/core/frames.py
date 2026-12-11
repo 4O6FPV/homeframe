@@ -407,8 +407,13 @@ def widget_config(ctx: Any, panel: Any) -> dict[str, Any]:
     extras = settings.extras.model_dump(mode="json")
     if not extras["caption"]:
         extras["caption_place"] = False
-    # Today's memories say so in the corner, with or without captions (#122).
-    extras["memories"] = bool(photo_plan(ctx, panel).options.rules.leads)
+    # Today's memories say so in the corner, with or without captions (#122),
+    # and so does a child's drawing (#240, pictures/drawings.py).
+    from homeframe.pictures import drawings
+
+    plan = photo_plan(ctx, panel)
+    extras["memories"] = bool(plan.options.rules.leads
+                              or set(plan.albums) & set(drawings.marked()))
     return {
         "interval_seconds": seconds,
         "transition": settings.transition,

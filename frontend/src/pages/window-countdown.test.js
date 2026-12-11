@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countdownLines } from './window-day.js';
+import { countdownLines, trashLine } from './window-day.js';
 
 // The household's countdowns (backend standalone/countdowns.py) as the glance says them.
 const strip = (text) => text.replace(/[⁦-⁩]/g, '');
@@ -22,5 +22,21 @@ describe('countdown lines', () => {
     expect(countdownLines(null)).toEqual([]);
     expect(countdownLines({})).toEqual([]);
     expect(countdownLines([{ title: '', days: 2 }, { title: 'x', days: -1 }, { title: 'Ok', days: 'soon' }])).toEqual([]);
+  });
+});
+
+// Trash day (backend standalone/trash.py, #157) as the glance says it.
+describe('the trash day line', () => {
+  it('says the evening before and the day, with recycling when it goes too', () => {
+    expect(trashLine({ when: 'tomorrow', recycling: false })).toBe('Trash goes out tomorrow');
+    expect(trashLine({ when: 'tomorrow', recycling: true })).toBe('Trash and recycling go out tomorrow');
+    expect(trashLine({ when: 'today', recycling: false })).toBe('Trash day today');
+    expect(trashLine({ when: 'today', recycling: true })).toBe('Trash and recycling day today');
+  });
+
+  it('says nothing when nothing is due', () => {
+    expect(trashLine(null)).toBe('');
+    expect(trashLine({})).toBe('');
+    expect(trashLine({ when: 'friday' })).toBe('');
   });
 });

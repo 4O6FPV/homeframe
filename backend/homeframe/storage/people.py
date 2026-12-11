@@ -41,8 +41,19 @@ class PeopleStore:
 
     # --- records -----------------------------------------------------------
 
-    def list(self) -> list[Person]:
+    def everyone(self) -> list[Person]:
+        """Every record, pets included: for the backup and for choosing a new id."""
         return [Person.model_validate(record) for record in self._records.list_all()]
+
+    def list(self) -> list[Person]:
+        """The people. A pet (#157) is a record here and not a person: it has
+        no presence, no sign-in and no chores, so nothing that lists the
+        household meets one."""
+        return [person for person in self.everyone() if person.pet is None]
+
+    def pets(self) -> list[Person]:
+        return sorted((person for person in self.everyone() if person.pet is not None),
+                      key=lambda pet: (pet.display_name or pet.id).lower())
 
     def get(self, person_id: str) -> Person | None:
         try:

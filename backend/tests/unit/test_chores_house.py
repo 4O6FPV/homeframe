@@ -129,6 +129,12 @@ def dishwasher(**kw) -> Chore:
     )
 
 
+def house_members(home) -> list:
+    from homeframe.chores.household import household
+
+    return household(home.ctx)
+
+
 def person(view: dict, person_id: str) -> dict:
     return next(p for p in view["people"] if p["id"] == person_id)
 
@@ -516,6 +522,72 @@ def test_offering_can_be_switched_off_and_a_kid_profile_is_never_away(home) -> N
     assert person(view, "local_robin")["away"] is False
 
 
+# --- for anyone (#157) -----------------------------------------------------------------------
+
+
+def test_a_chore_for_anyone_is_on_every_chart_and_whoever_does_it_gets_the_points(home) -> None:
+    service = home.service
+    service.save_setup(ChoreSetup(chores=[
+        chore("take-out-trash", "anyone", points=2, rotation=["person_sam"]),
+        chore("tidy", "local_robin"),
+    ]))
+    # Nobody's turn: a chore for anyone does not go round.
+    assert service.store.setup().chores[0].rotation == []
+    view = service.today()
+    # The whole household is offered it, a grown-up with no chores included.
+    assert [p["id"] for p in view["people"]] == ["person_alex", "local_robin", "person_sam"]
+    for one in view["people"]:
+        assert [(g["id"], g["open"], g["from"], g["points"]) for g in one["grabs"]] == [
+            ("take-out-trash", True, None, 2)]
+        assert "take-out-trash" not in [c["id"] for c in one["chores"]]
+        assert one["due"] == (1 if one["id"] == "local_robin" else 0)
+
+    # A tick has to say who did it.
+    with pytest.raises(ChoreError) as refused:
+        service.set_done("take-out-trash", True, WALL)
+    assert refused.value.code == "needs_person"
+    with pytest.raises(ChoreError):
+        service.claim("take-out-trash", "nobody", WALL)
+
+    view = service.claim("take-out-trash", "person_alex", WALL)
+    alex = person(view, "person_alex")
+    assert alex["points"] == 2
+    done = next(c for c in alex["chores"] if c["id"] == "take-out-trash")
+    assert done["state"] == "done" and "for" not in done
+    assert all(p["grabs"] == [] for p in view["people"])
+    with pytest.raises(ChoreError):
+        service.claim("take-out-trash", "person_sam", WALL)  # already done
+
+    # Taking the tick back puts it up for grabs again.
+    view = service.set_done("take-out-trash", False, WALL)
+    assert person(view, "person_alex")["points"] == 0
+    assert [g["id"] for g in person(view, "person_sam")["grabs"]] == ["take-out-trash"]
+
+
+def test_a_chore_for_anyone_left_undone_is_missed_by_nobody(home) -> None:
+    service = home.service
+    service.save_setup(ChoreSetup(streaks=True, chores=[
+        chore("water-plants", "anyone"), chore("tidy", "local_robin")]))
+    service.set_done("tidy", True, WALL)
+    home.clock.at += timedelta(days=1)
+    view = service.today()
+    assert all(p["missed_yesterday"] == 0 for p in view["people"])
+    assert "anyone" not in service.streaks()
+    assert service.streaks()["local_robin"]["days"] == 1
+    # The calendar feed has it on its days, as nobody's.
+    rows = [r for r in service.upcoming(2) if r["id"] == "water-plants"]
+    assert [(r["person"], r["people"]) for r in rows] == [(None, []), (None, [])]
+
+
+def test_an_install_with_no_chore_for_anyone_keeps_its_chart(home) -> None:
+    service = home.service
+    service.save_setup(ChoreSetup(chores=[chore("tidy", "local_robin")]))
+    view = service.today()
+    # Alex has no chores and is not a kid: not on the chart, as before.
+    assert [p["id"] for p in view["people"]] == ["local_robin", "person_sam"]
+    assert all(p["grabs"] == [] for p in view["people"])
+
+
 # --- pets ----------------------------------------------------------------------------------
 
 
@@ -581,6 +653,79 @@ def test_pets_and_feedings_are_checked(home) -> None:
         service.feed("biscuit", "nobody", WALL)
     with pytest.raises(ValueError):
         chore("feed", feeds=True)
+
+
+# --- pets are People records (#157) --------------------------------------------------------
+
+
+def test_pets_written_into_the_chores_setup_move_to_people_under_their_ids(home) -> None:
+    service, people = home.service, home.ctx.people
+    setup = pets_setup()
+    setup.pets.append(Pet(id="mr-whiskers", name="Mr Whiskers", species="cat"))
+    service.save_setup(setup)
+
+    view = service.today()
+    # The chart reads as it did: the same ids, names and kinds, nothing added.
+    assert view["pets"] == [
+        {"id": "biscuit", "name": "Biscuit", "species": "dog", "fed": []},
+        {"id": "mr-whiskers", "name": "Mr Whiskers", "species": "cat", "fed": []},
+    ]
+    assert person(view, "person_sam")["chores"][0]["pet"] == "Biscuit"
+    # They are People records now, and the setup holds none.
+    assert service.store.setup().pets == []
+    assert [(p.id, p.display_name, p.pet.species) for p in people.pets()] == [
+        ("biscuit", "Biscuit", "dog"), ("mr-whiskers", "Mr Whiskers", "cat")]
+    # A pet is nobody: not in the household, not on the chart, never a chore's person.
+    assert "biscuit" not in {p.id for p in people.list()}
+    assert "biscuit" not in {m.id for m in house_members(home)}
+    assert "biscuit" not in {p["id"] for p in view["people"]}
+    assert {p.id for p in people.everyone()} >= {"biscuit", "mr-whiskers", "person_sam"}
+
+    # Feeding still finds the pet and its chore.
+    view = service.feed("biscuit", "local_robin", WALL)
+    assert [f["by_name"] for f in view["pets"][0]["fed"]] == ["Robin"]
+    # Asking again moves nothing twice.
+    assert len(people.pets()) == 2
+
+
+def test_a_pets_meal_times_and_photo_are_on_its_row_only_when_set(home) -> None:
+    service = home.service
+    saved = service.save_pet(Pet(id="biscuit", name="Biscuit", species="dog",
+                                 meals=["18:00", "07:00", "07:00"]))
+    assert saved == {"id": "biscuit", "name": "Biscuit", "species": "dog",
+                     "meals": ["07:00", "18:00"], "photo_url": None}
+    assert service.today()["pets"] == [
+        {"id": "biscuit", "name": "Biscuit", "species": "dog", "fed": [],
+         "meals": ["07:00", "18:00"]}]
+
+    # A form that shows no meal times keeps the ones the pet has.
+    service.save_pet(Pet(id="biscuit", name="Biscuit the dog", species="dog"), meals=False)
+    assert service.pets()[0]["meals"] == ["07:00", "18:00"]
+    assert service.pets()[0]["name"] == "Biscuit the dog"
+    service.save_pet(Pet(id="biscuit", name="Biscuit", species="dog", meals=[]))
+    assert service.pets()[0]["meals"] == []
+
+    with pytest.raises(ValueError):
+        Pet(id="rex", name="Rex", meals=["7am"])
+    # A person's id is never taken for a pet.
+    with pytest.raises(ChoreError) as refused:
+        service.save_pet(Pet(id="local_robin", name="Robin"))
+    assert refused.value.code == "taken"
+
+
+def test_removing_a_pet_leaves_its_chore_an_ordinary_one(home) -> None:
+    service = home.service
+    service.save_setup(pets_setup())
+    service.today()
+    assert service.remove_pet("biscuit") is True
+    assert service.pets() == []
+    assert home.ctx.people.get("biscuit") is None
+    kept = service.store.setup().chores[0]
+    assert (kept.pet, kept.feeds) == (None, False)
+    assert service.remove_pet("biscuit") is False
+    # A person is not removed by the pets' door.
+    assert service.remove_pet("local_robin") is False
+    assert home.ctx.people.get("local_robin") is not None
 
 
 # --- suggestions ------------------------------------------------------------------------------

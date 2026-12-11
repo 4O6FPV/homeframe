@@ -92,10 +92,11 @@ export const LOOKAHEAD = 6;
 export async function partnerFor(entry, rest, screenAspect, aspectOf) {
   if (!(screenAspect >= WIDE)) return null;
   // A video clip plays alone (#83): never one of a pair.
-  if (entry?.video) return null;
+  // So does a child's drawing (#240): shown whole, never cropped to a half.
+  if (entry?.video || entry?.drawing) return null;
   if (!((await aspectOf(entry)) < PORTRAIT)) return null;
   for (const other of rest.slice(0, LOOKAHEAD)) {
-    if (!other?.video && (await aspectOf(other)) < PORTRAIT) return other;
+    if (!other?.video && !other?.drawing && (await aspectOf(other)) < PORTRAIT) return other;
   }
   return null;
 }

@@ -342,5 +342,21 @@
   "admin.solo.guide.later": "Connect Home Assistant any time under Settings. Everything you set up now stays.",
   "admin.solo.people.colour": "Color",
   "admin.solo.people.colourOf": "{name}’s color on the screens",
-  "admin.solo.people.coloured": "{name}’s color is saved."
+  "admin.solo.people.coloured": "{name}’s color is saved.",
+  "admin.solo.trash.title": "Trash day",
+  "admin.solo.trash.hint": "Pick the weekday the trash goes out. The screens say so from the evening before and on the day. Off until you pick a day.",
+  "admin.solo.trash.weekday": "Trash goes out on",
+  "admin.solo.trash.none": "No trash day",
+  "admin.solo.trash.recycling": "Recycling",
+  "admin.solo.trash.recycling.never": "Not collected",
+  "admin.solo.trash.recycling.every": "Every week",
+  "admin.solo.trash.recycling.alternate": "Every other week",
+  "admin.solo.trash.starts": "A week recycling goes out",
+  "admin.solo.trash.starts.hint": "Any day in a week when recycling is collected. The weeks are counted from there.",
+  "admin.solo.trash.starts.missing": "Pick a day in a week recycling goes out",
+  "admin.solo.trash.evening": "Start reminding the evening before at",
+  "admin.solo.trash.next": "{recycling, select, yes {Next: {day}, with recycling.} other {Next: {day}, trash only.}}",
+  "admin.solo.trash.save": "Save",
+  "admin.solo.trash.saved": "Saved. The screens will say so from the evening before each {day}.",
+  "admin.solo.trash.off": "Trash day is off."
 }

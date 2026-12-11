@@ -31,6 +31,12 @@ What keeps it honest:
 - **The client secret** lives only in the encrypted secret store. No endpoint
   returns it and nothing logs it.
 
+- **Signing out reaches the provider, both ways.** With *sign out of the
+  provider too* on, signing out here sends the browser to the provider's
+  `end_session_endpoint` (RP-initiated logout). And the provider can end
+  sessions here with a signed logout token (back-channel logout), which is
+  checked as hard as an ID token and can be used once (`auth/oidc_logout.py`).
+
 `docs/OIDC-SIGN-IN.md` has the whole design and what an attacker could try.
 """
 
@@ -48,7 +54,7 @@ from urllib.parse import quote, urlencode, urlsplit
 
 import httpx
 import jwt
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from itsdangerous import BadSignature, Signer, URLSafeTimedSerializer
 from pydantic import BaseModel, Field, field_validator
 
 from homeframe.auth.sessions import SESSION_SIGNING_KEY
@@ -83,6 +89,22 @@ _EC_ALGORITHMS = {"P-256": "ES256", "P-384": "ES384", "P-521": "ES512"}
 _OKP_CURVES = frozenset({"Ed25519", "Ed448"})
 #: Clocks on a home network drift; a minute is forgiven, no more.
 CLOCK_LEEWAY_SECONDS = 60
+#: The member of a logout token's `events` claim that says what it is
+#: (OpenID Connect Back-Channel Logout 1.0, section 2.4).
+BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
+BACKCHANNEL_PATH = "/api/auth/oidc/backchannel-logout"
+#: A logout token is for now: one issued longer ago than this is refused, with
+#: or without an `exp` of its own.
+LOGOUT_TOKEN_MAX_AGE_SECONDS = 300
+#: Where the provider sends the browser after its own sign-out.
+POST_LOGOUT_PATH = "/login"
+#: The ID token kept for `id_token_hint`, in its own HttpOnly cookie that goes
+#: only to the sign-out endpoints. Larger than this and it is not kept (a
+#: browser drops a cookie over about 4 KB), and the sign-out goes without it.
+HINT_COOKIE = "hf_oidc_hint"
+HINT_COOKIE_PATH = "/api/auth"
+HINT_MAX_BYTES = 3600
+_HINT_SALT = "homeframe.oidc.hint.v1"
 #: How many usernames a first sign-in tries when each is taken as it asks.
 CREATE_ATTEMPTS = 5
 DISCOVERY_TTL_SECONDS = 600.0
@@ -162,6 +184,15 @@ class OidcSettings(BaseModel):
     default_dashboard_id: str | None = Field(default=None, max_length=64)
     #: Existing accounts linked by a verified email, one pairing at a time.
     email_links: list[EmailLink] = Field(default_factory=list, max_length=50)
+    #: Signing out here also signs out at the provider (RP-initiated logout),
+    #: when its discovery lists an `end_session_endpoint`. Off until the admin
+    #: turns it on: the address people come back to has to be registered at
+    #: the provider first, or the provider answers with an error page.
+    rp_logout: bool = False
+    #: The provider may end sessions here with a signed logout token
+    #: (back-channel logout). It does nothing until the admin registers the
+    #: address at the provider, which is the only sender a token is believed from.
+    backchannel_logout: bool = True
 
     @field_validator("label", "client_id")
     @classmethod
@@ -288,6 +319,12 @@ class Provider:
     token_auth_methods: tuple[str, ...]
     pkce_methods: tuple[str, ...] | None
     scopes_supported: tuple[str, ...] | None
+    #: RP-initiated logout: where the browser goes to sign out at the provider.
+    end_session_endpoint: str | None = None
+    #: What the provider says it can send (the Test button reports these).
+    backchannel_logout_supported: bool = False
+    backchannel_logout_session_supported: bool = False
+    frontchannel_logout_supported: bool = False
 
 
 def same_issuer(a: str, b: str) -> bool:
@@ -388,6 +425,15 @@ class OidcClient:
             or ("client_secret_basic",),
             pkce_methods=_strings(document.get("code_challenge_methods_supported")),
             scopes_supported=_strings(document.get("scopes_supported")),
+            end_session_endpoint=_endpoint(
+                document, "end_session_endpoint", issuer, required=False
+            ) or None,
+            # Only a real `true`, as with `email_verified`.
+            backchannel_logout_supported=document.get("backchannel_logout_supported") is True,
+            backchannel_logout_session_supported=(
+                document.get("backchannel_logout_session_supported") is True
+            ),
+            frontchannel_logout_supported=document.get("frontchannel_logout_supported") is True,
         )
         self._discovery[issuer] = (time.monotonic(), provider)
         return provider
@@ -480,6 +526,42 @@ def _key_algorithms(key: jwt.PyJWK) -> frozenset[str]:
     return compatible & ALLOWED_ALGORITHMS & {published}
 
 
+def _signing_key(token: Any, keyset: jwt.PyJWKSet, what: str) -> tuple[Any, str]:
+    """The published key a token must verify against, and the one algorithm
+    it may use, or `OidcError("token", why)`. Shared by the ID token and the
+    logout token, so neither can be held to less than the other."""
+    if not isinstance(token, str) or not token or len(token) > 16 * 1024:
+        raise OidcError("token", f"no {what} in the provider's answer")
+    try:
+        header = jwt.get_unverified_header(token)
+    except jwt.PyJWTError as exc:
+        raise OidcError("token", f"the {what} is not a JWT") from exc
+    algorithm = header.get("alg")
+    if algorithm not in ALLOWED_ALGORITHMS:
+        raise OidcError(
+            "token", f"the {what}'s algorithm {str(algorithm)[:20]!r} is not accepted"
+        )
+    kid = header.get("kid")
+    signing = [key for key in keyset.keys if key.public_key_use in (None, "sig")]
+    if kid is not None:
+        candidates = [key for key in signing if key.key_id == kid]
+    else:
+        # No key id is only unambiguous when there is one key to mean.
+        candidates = signing if len(signing) == 1 else []
+    if not candidates:
+        raise OidcError("token", f"the {what} is signed with a key the provider does not publish")
+    # The key decides the algorithm, not the token: the header's `alg` is only
+    # believed when the key it names is published for it (#159).
+    candidates = [key for key in candidates if algorithm in _key_algorithms(key)]
+    if not candidates:
+        raise OidcError(
+            "token",
+            f"the {what}'s algorithm {algorithm!r} is not the one "
+            "its signing key is published for",
+        )
+    return candidates[0].key, algorithm
+
+
 def validate_id_token(
     token: str,
     keyset: jwt.PyJWKSet,
@@ -493,39 +575,11 @@ def validate_id_token(
     Every check that fails says which, for the log; the person signing in is
     only told that the sign-in did not work.
     """
-    if not isinstance(token, str) or not token or len(token) > 16 * 1024:
-        raise OidcError("token", "no ID token in the provider's answer")
-    try:
-        header = jwt.get_unverified_header(token)
-    except jwt.PyJWTError as exc:
-        raise OidcError("token", "the ID token is not a JWT") from exc
-    algorithm = header.get("alg")
-    if algorithm not in ALLOWED_ALGORITHMS:
-        raise OidcError(
-            "token", f"the ID token's algorithm {str(algorithm)[:20]!r} is not accepted"
-        )
-    kid = header.get("kid")
-    signing = [key for key in keyset.keys if key.public_key_use in (None, "sig")]
-    if kid is not None:
-        candidates = [key for key in signing if key.key_id == kid]
-    else:
-        # No key id is only unambiguous when there is one key to mean.
-        candidates = signing if len(signing) == 1 else []
-    if not candidates:
-        raise OidcError("token", "the ID token is signed with a key the provider does not publish")
-    # The key decides the algorithm, not the token: the header's `alg` is only
-    # believed when the key it names is published for it (#159).
-    candidates = [key for key in candidates if algorithm in _key_algorithms(key)]
-    if not candidates:
-        raise OidcError(
-            "token",
-            f"the ID token's algorithm {algorithm!r} is not the one "
-            "its signing key is published for",
-        )
+    key, algorithm = _signing_key(token, keyset, "ID token")
     try:
         claims = jwt.decode(
             token,
-            key=candidates[0].key,
+            key=key,
             algorithms=[algorithm],
             audience=client_id,
             issuer=issuer,
@@ -556,6 +610,108 @@ def validate_id_token(
     if not isinstance(subject, str) or not subject or len(subject) > 255:
         raise OidcError("token", "the ID token has no usable subject")
     return claims
+
+
+@dataclass(frozen=True)
+class LogoutClaims:
+    """A logout token that passed every check."""
+
+    issuer: str
+    #: At least one of the two is set.
+    subject: str | None
+    sid: str | None
+    jti: str
+    #: When the replay guard may forget this `jti`: past this the token is
+    #: refused for its age anyway.
+    forget_after: float
+
+
+def _short_text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value) and len(value) <= 255
+
+
+def validate_logout_token(
+    token: Any,
+    keyset: jwt.PyJWKSet,
+    *,
+    issuer: str,
+    client_id: str,
+    now: float | None = None,
+) -> LogoutClaims:
+    """A back-channel logout token's claims, or `OidcError("token", why)`.
+
+    OpenID Connect Back-Channel Logout 1.0, section 2.6: the signature as for
+    an ID token (the same keys, the same algorithm rules), `iss`, `aud`, a
+    recent `iat` (and `exp` when the token has one), an `events` claim with
+    the back-channel logout member, a `sid` or a `sub`, a `jti`, and no
+    `nonce`. The last is what keeps an ID token from ever being taken for a
+    logout token: every ID token Homeframe asks for carries a nonce.
+
+    Replay (the same `jti` twice) is the caller's to refuse: it needs memory.
+    """
+    key, algorithm = _signing_key(token, keyset, "logout token")
+    now = time.time() if now is None else now
+    try:
+        claims = jwt.decode(
+            token,
+            key=key,
+            algorithms=[algorithm],
+            audience=client_id,
+            issuer=issuer,
+            leeway=CLOCK_LEEWAY_SECONDS,
+            options={"require": ["iat", "iss", "aud", "jti", "events"]},
+        )
+    except jwt.ExpiredSignatureError as exc:
+        raise OidcError("token", "the logout token has expired") from exc
+    except jwt.InvalidAudienceError as exc:
+        raise OidcError("token", "the logout token was issued to another client (aud)") from exc
+    except jwt.InvalidIssuerError as exc:
+        raise OidcError("token", "the logout token names another issuer (iss)") from exc
+    except jwt.InvalidSignatureError as exc:
+        raise OidcError("token", "the logout token's signature does not verify") from exc
+    except jwt.PyJWTError as exc:
+        raise OidcError("token", f"the logout token is not valid ({type(exc).__name__})") from exc
+
+    if "nonce" in claims:
+        raise OidcError("token", "the logout token carries a nonce (an ID token is not one)")
+    authorized = claims.get("azp")
+    if authorized is not None and authorized != client_id:
+        raise OidcError("token", "the logout token was issued to another client (azp)")
+    events = claims.get("events")
+    if not isinstance(events, dict) or not isinstance(events.get(BACKCHANNEL_EVENT), dict):
+        raise OidcError("token", "the logout token's events claim is not a back-channel logout")
+    issued = claims.get("iat")
+    if isinstance(issued, bool) or not isinstance(issued, (int, float)):
+        raise OidcError("token", "the logout token has no usable iat")
+    if now - issued > LOGOUT_TOKEN_MAX_AGE_SECONDS + CLOCK_LEEWAY_SECONDS:
+        raise OidcError("token", "the logout token is too old")
+    if issued - now > CLOCK_LEEWAY_SECONDS:
+        raise OidcError("token", "the logout token is from the future")
+    subject, sid = claims.get("sub"), claims.get("sid")
+    if subject is not None and not _short_text(subject):
+        raise OidcError("token", "the logout token's subject is not usable")
+    if sid is not None and not _short_text(sid):
+        raise OidcError("token", "the logout token's session id is not usable")
+    if subject is None and sid is None:
+        raise OidcError("token", "the logout token names neither a session nor a subject")
+    jti = claims.get("jti")
+    if not _short_text(jti):
+        raise OidcError("token", "the logout token has no usable jti")
+    expires = claims.get("exp")
+    latest = issued + LOGOUT_TOKEN_MAX_AGE_SECONDS
+    if isinstance(expires, (int, float)) and not isinstance(expires, bool):
+        latest = min(latest, expires)
+    return LogoutClaims(
+        issuer=claims["iss"], subject=subject, sid=sid, jti=jti,
+        forget_after=latest + 2 * CLOCK_LEEWAY_SECONDS,
+    )
+
+
+def identity_key(issuer: str, subject: str) -> str:
+    """The stable name an account is linked by, and a session remembers. A
+    space cannot appear in an issuer URL, so the two halves cannot run into
+    each other."""
+    return f"{issuer.rstrip('/')} {subject}"
 
 
 def unverified_kid(token: Any) -> str | None:
@@ -643,6 +799,8 @@ class FlowSigner:
             key = secrets.token_urlsafe(48)
             secret_store.set(SESSION_SIGNING_KEY, key)
         self._serializer = URLSafeTimedSerializer(key, salt=_FLOW_SALT)
+        self._hints = Signer(key, salt=_HINT_SALT, key_derivation="hmac",
+                             digest_method=hashlib.sha256)
 
     def new(self, *, redirect_uri: str, issuer: str, next_path: str = "",
             link_user: str | None = None) -> Flow:
@@ -661,6 +819,22 @@ class FlowSigner:
             "s": flow.state, "n": flow.nonce, "v": flow.verifier, "r": flow.redirect_uri,
             "i": flow.issuer, "x": flow.next, "l": flow.link_user,
         })
+
+    # The ID token kept for `id_token_hint`. Signed as it is (no second
+    # encoding, a JWT is already cookie-safe), so the sign-out never hands the
+    # provider a hint this server did not put in the browser itself.
+
+    def seal_hint(self, id_token: str) -> str | None:
+        sealed = self._hints.sign(id_token.encode("ascii", "ignore")).decode("ascii")
+        return sealed if len(sealed) <= HINT_MAX_BYTES else None
+
+    def open_hint(self, cookie: str | None) -> str | None:
+        if not cookie or len(cookie) > HINT_MAX_BYTES:
+            return None
+        try:
+            return self._hints.unsign(cookie.encode("ascii", "ignore")).decode("ascii")
+        except BadSignature:
+            return None
 
     def loads(self, cookie: str | None) -> Flow | None:
         if not cookie:
@@ -698,6 +872,30 @@ def authorization_url(provider: Provider, settings: OidcSettings, flow: Flow) ->
     return provider.authorization_endpoint + joiner + query
 
 
+def end_session_url(
+    provider: Provider,
+    settings: OidcSettings,
+    *,
+    post_logout_redirect_uri: str,
+    id_token_hint: str | None,
+) -> str | None:
+    """Where the browser goes to sign out at the provider too (OpenID Connect
+    RP-Initiated Logout 1.0), or None when the provider has no such place.
+
+    `client_id` rides along: a provider needs it to check the return address
+    when there is no hint (the token was too large to keep, or the cookie is
+    gone).
+    """
+    if not provider.end_session_endpoint:
+        return None
+    query = {"client_id": settings.client_id,
+             "post_logout_redirect_uri": post_logout_redirect_uri}
+    if id_token_hint:
+        query["id_token_hint"] = id_token_hint
+    joiner = "&" if urlsplit(provider.end_session_endpoint).query else "?"
+    return provider.end_session_endpoint + joiner + urlencode(query)
+
+
 # --- who it is -----------------------------------------------------------------
 
 
@@ -712,12 +910,14 @@ class Identity:
     name: str = ""
     email: str = ""
     email_verified: bool = False
+    #: The provider's name for this sign-in session (`sid`), when it gives
+    #: one: what a back-channel logout token names to end only this session.
+    sid: str | None = None
 
     @property
     def key(self) -> str:
-        """The stable name an account is linked by. A space cannot appear in
-        an issuer URL, so the two halves cannot run into each other."""
-        return f"{self.issuer.rstrip('/')} {self.subject}"
+        """The stable name an account is linked by (`identity_key`)."""
+        return identity_key(self.issuer, self.subject)
 
 
 def identity_from(provider: Provider, claims: dict[str, Any], settings: OidcSettings) -> Identity:
@@ -735,6 +935,7 @@ def identity_from(provider: Provider, claims: dict[str, Any], settings: OidcSett
         # Only a real `true`: "true" as a string, or a missing claim, is not
         # the provider vouching for the address.
         email_verified=claims.get("email_verified") is True,
+        sid=claims["sid"] if _short_text(claims.get("sid")) else None,
     )
 
 

@@ -25,6 +25,7 @@ messages, same status codes. A TV cannot tell which server it reached.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import hashlib
 import hmac
 import json
@@ -378,14 +379,33 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         saver = mix_memories([r for r, _ in mems], saver)
     # The people this screensaver leaves out (#83), memories included.
     saver = await library.leave_out(saver, cfg.get("screensaver", {}).get("leave_out") or [])
-    if photo_rules.filters:
-        from homeframe.pictures import rules as rules_of
-        from homeframe.pictures import shape
+    # The kids' drawings among them (an album marked "Drawings by", #240).
+    from homeframe.pictures import drawings, shape, tv_show
+    from homeframe.pictures import rules as rules_of
 
+    drawn = await drawings.of_albums(cfg.get("screensaver", {}).get("albums", ["bundled"]))
+    arranged = bool(photo_rules.favor_recent or photo_rules.leads or drawn)
+    shapes: dict[str, Any] = {}
+    if photo_rules.filters or arranged:
         shapes = await asyncio.to_thread(shape.shapes_for, library.cache_dir(), saver)
-        saver = rules_of.keep(saver, shapes, photo_rules)
+    if photo_rules.filters:
+        # They judge photos; a drawing is left alone.
+        passed = set(rules_of.keep([ref for ref in saver if ref not in drawn], shapes,
+                                   photo_rules))
+        saver = [ref for ref in saver if ref in drawn or ref in passed]
     kept = set(saver)
     captions = {ref: words for ref, words in captions.items() if ref in kept}
+    show: dict[str, Any] = {}
+    if photo_rules.no_repeats or arranged:
+        # The order the photo rules ask for, as a wall gets it (pictures/tv_show.py).
+        today = datetime.date.today()
+        birthdays = (await library.immich_birthdays(
+            today, tuple(cfg.get("screensaver", {}).get("leave_out") or ()))
+            if photo_rules.birthdays else {})
+        saver, said, show = tv_show.arrange(
+            saver, shapes, photo_rules, today=today,
+            salt=f"tv:{tv['id']}:{today.isoformat()}", birthdays=birthdays, who=drawn)
+        captions = {**captions, **said}
     return {
         "type": "config",
         "tv": {"id": tv["id"], "room": tv["room"], "name": tv["name"]},
@@ -404,6 +424,9 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         ),
         "screensaver": saver,
         "screensaver_captions": captions,
+        # How to walk it (#240): no repeats, the server's order, the pictures
+        # shown whole. Absent, the TV walks it as it always has.
+        **({"screensaver_show": show} if show else {}),
         "custom_icons": [r["package"] for r in db.q("select package from icons")],
         "notes": notes_for(tv["room"]) if cfg.get("notes", True) else [],
         # The theme it wears (themes/tv.py), for an app that knows it: an older

@@ -14,6 +14,7 @@ Calendars, weather and shared albums are in sources.py.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from typing import Any
 
 import httpx
@@ -72,7 +73,10 @@ class Integration:
         if not self.set_up(ctx):
             return off()
         found = self.kept(ctx, memory)
-        if not found.version and memory.versions.get(self.id):
+        if found.version:
+            memory.heard(self.id, found.version)
+        elif memory.versions.get(self.id):
+            # The last version it was heard to run (kept across restarts).
             found = found.with_(version=memory.versions[self.id])
         checked = memory.checks.get(self.id)
         if checked is not None:
@@ -157,10 +161,80 @@ class HomeAssistant(Integration):
         return IntegrationStatus("ok", version=ctx.ha.info().ha_version or "")
 
 
+#: What a broker's CONNACK return code means (MQTT 3.1.1, section 3.2.2.3).
+_CONNACK_PROBLEMS = {1: "error", 2: "error", 3: "error", 4: "refused", 5: "refused"}
+
+
+def _mqtt_text(value: str) -> bytes:
+    raw = value.encode("utf-8")[:65535]
+    return len(raw).to_bytes(2, "big") + raw
+
+
+def _mqtt_connect_packet(client_id: str, username: str | None, password: str | None) -> bytes:
+    flags = 0x02  # a clean session: the broker keeps nothing of this visit
+    payload = _mqtt_text(client_id)
+    if username:
+        flags |= 0x80
+        payload += _mqtt_text(username)
+        if password:
+            flags |= 0x40
+            payload += _mqtt_text(password)
+    body = _mqtt_text("MQTT") + bytes([0x04, flags, 0x00, 0x0A]) + payload
+    length, size = bytearray(), len(body)
+    while True:
+        size, digit = divmod(size, 128)
+        length.append(digit | (0x80 if size else 0))
+        if not size:
+            break
+    return bytes([0x10]) + bytes(length) + body
+
+
+async def mqtt_handshake(
+    host: str,
+    port: int,
+    *,
+    username: str | None = None,
+    password: str | None = None,
+    tls: bool = False,
+    timeout: float = 10.0,
+) -> int | None:
+    """Sign in to the broker once, on a connection of its own, and leave.
+
+    Returns the broker's CONNACK return code (0: welcome), or None when what
+    answered was not an MQTT broker. Subscribes to nothing, publishes nothing,
+    and uses its own client ID, so the bridge's connection is not disturbed
+    (a broker drops the older of two connections with one ID).
+    """
+    import secrets as _secrets
+    import ssl
+
+    context = ssl.create_default_context() if tls else None
+    reader, writer = await asyncio.wait_for(
+        asyncio.open_connection(host, port, ssl=context), timeout
+    )
+    try:
+        writer.write(_mqtt_connect_packet(
+            f"homeframe-test-{_secrets.token_hex(3)}", username, password
+        ))
+        await writer.drain()
+        answer = await asyncio.wait_for(reader.readexactly(4), timeout)
+        if answer[0] != 0x20 or answer[1] != 0x02:
+            return None
+        if answer[3] == 0:
+            writer.write(b"\xe0\x00")  # DISCONNECT
+            await writer.drain()
+        return answer[3]
+    except asyncio.IncompleteReadError:
+        return None
+    finally:
+        writer.close()
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(writer.wait_closed(), 2.0)
+
+
 class Mqtt(Integration):
     id, name, credential, help = "mqtt", "MQTT broker", "login", "mqtt"
     fix = "#/settings/connection-mqtt"
-    live = False
 
     def set_up(self, ctx: Any) -> bool:
         return bool(ctx.mqtt_config.is_configured)
@@ -170,9 +244,42 @@ class Mqtt(Integration):
         host = f"{connection.host}:{connection.port}" if connection is not None else ""
         since = getattr(ctx.mqtt, "since", None)
         if getattr(ctx.mqtt, "connected", False):
+            # A Test that failed after the connection was made says more than
+            # a socket that has not noticed yet (a password changed at the
+            # broker only bites at the next sign-in).
+            checked = _last_check(memory, self.id)
+            if (
+                checked is not None and checked.state == "problem"
+                and (checked.checked_at or 0) >= (since or 0)
+            ):
+                return checked.with_(since=None, host=host)
             return IntegrationStatus("ok", since=since, host=host)
         error = getattr(ctx.mqtt, "connect_error", None) or "not connected"
         return IntegrationStatus("problem", problem_of(error), since=since, host=host)
+
+    async def probe(self, ctx: Any) -> IntegrationStatus | None:
+        connection = ctx.mqtt_config.get()
+        if connection is None:
+            return None
+        try:
+            code = await self.handshake(
+                connection.host, connection.port,
+                username=connection.username,
+                password=ctx.mqtt_config.get_password(),
+                tls=connection.tls, timeout=CHECK_TIMEOUT,
+            )
+        except TimeoutError:
+            return IntegrationStatus("problem", Problem("timeout"))
+        except OSError:  # refused, no route, a name that does not resolve, TLS
+            return IntegrationStatus("problem", Problem("no_answer"))
+        if code is None:
+            return IntegrationStatus("problem", Problem("not_found"))
+        if code == 0:
+            return IntegrationStatus("ok")
+        return IntegrationStatus("problem", Problem(_CONNACK_PROBLEMS.get(code, "error")))
+
+    #: The live sign-in; a test puts a fake here.
+    handshake = staticmethod(mqtt_handshake)
 
 
 # --- the services the re-probe already asks -----------------------------------

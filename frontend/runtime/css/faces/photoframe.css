@@ -24,6 +24,9 @@
   transition: opacity 1600ms ease;
 }
 .hd-photoframe__img.is-shown { opacity: 1; }
+/* A child's drawing (#240): to its edges on the frame's own dark ground, not
+   cropped to the glass. It fades in and out like any photo. */
+.hd-photoframe__img.is-whole { object-fit: contain; }
 /* A low tier still cross-fades — opacity is the one property that is free
    everywhere — but briefly: compositing two full-screen layers for a second
    and a half is real work on a Pi Zero. */

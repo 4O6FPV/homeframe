@@ -176,6 +176,29 @@ describe('PhotoFrame', () => {
     expect(getPhotoInfo).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a child\'s drawing whole, with whose it is and when (#240)', async () => {
+    const getPhotoInfo = vi.fn(async () => ({ taken: '2024-03-14', place: 'Portland, Oregon' }));
+    const photos = [
+      { id: 'i_d', url: '/api/wallpapers/img/i/d?size=hd', focus: '40% 20%', drawing: { by: 'Mia', month: '2024-03' } },
+      { id: 'u_b', url: '/api/wallpapers/img/u/b?size=hd', focus: '40% 20%' },
+    ];
+    frame = new PhotoFrame({ api: { getPhotoInfo, getPhotoManifest: async () => ({ photos, interval_seconds: 10, caption: true }) } });
+    const root = frame.render();
+    await settle();
+    await settle();
+    const shown = () => root.querySelector('.hd-photoframe__img.is-shown');
+    expect(shown().classList.contains('is-whole')).toBe(true);
+    expect(shown().style.objectPosition).toBe('');
+    expect(root.querySelector('.hd-photoframe__caption').textContent).toMatch(/^Mia · .*2024$/);
+    // Its own line is its caption: the place is never asked for.
+    expect(getPhotoInfo).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await settle();
+    expect(shown().classList.contains('is-whole')).toBe(false);
+    expect(shown().style.objectPosition).toBe('40% 20%');
+    expect(root.querySelector('.hd-photoframe__caption').textContent).toBe('');
+  });
+
   it('turns at the screensaver profile\'s pace when the manifest carries one', async () => {
     frame = new PhotoFrame({ api: makeApi({ photos: album('ph_a', 'ph_b'), interval_seconds: 10 }) });
     const root = frame.render();

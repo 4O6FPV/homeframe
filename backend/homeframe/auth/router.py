@@ -14,6 +14,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 
+from homeframe.auth import oidc
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
 from homeframe.auth.deps import _client_ip, current_user, get_context, require_csrf
 from homeframe.auth.passwords import MIN_LENGTH, PasswordError
@@ -21,6 +22,7 @@ from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.languages import validate_locale
 from homeframe.core.logging import get_logger
+from homeframe.core.screen_url import screen_base
 
 log = get_logger(__name__)
 
@@ -66,11 +68,23 @@ def secure_cookies(request: Request, settings) -> bool:
 
 
 def set_session_cookies(
-    response: Response, ctx: AppContext, user: User, *, request: Request
+    response: Response,
+    ctx: AppContext,
+    user: User,
+    *,
+    request: Request,
+    oidc_identity: str | None = None,
+    oidc_sid: str | None = None,
 ) -> str:
-    """Mint the session + CSRF cookie pair. Returns the CSRF token."""
+    """Mint the session + CSRF cookie pair. Returns the CSRF token.
+
+    `oidc_identity` (and the provider's `oidc_sid`) only for a sign-in through
+    the identity provider: the session remembers who it is there.
+    """
     settings = ctx.settings
-    token = ctx.sessions.issue(user.id, user.token_version)
+    token = ctx.sessions.issue(
+        user.id, user.token_version, oidc=oidc_identity, oidc_sid=oidc_sid
+    )
     csrf_token = generate_token()
     secure = secure_cookies(request, settings)
 
@@ -98,6 +112,8 @@ def set_session_cookies(
 def clear_session_cookies(response: Response, ctx: AppContext) -> None:
     response.delete_cookie(ctx.settings.session_cookie_name, path="/")
     response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+    # The ID token kept for signing out at the provider (auth/oidc.py).
+    response.delete_cookie(oidc.HINT_COOKIE, path=oidc.HINT_COOKIE_PATH)
 
 
 @router.post("/login")
@@ -216,8 +232,36 @@ def _landing_for(user: User) -> str:
     return "/admin" if user.role == "admin" else "/panel"
 
 
-def _signed_out(request: Request, ctx: AppContext) -> dict:
-    """The sign-out answer, with where to go next for a proxy sign-in.
+async def _provider_sign_out(request: Request, ctx: AppContext, session) -> str | None:
+    """Where to send the browser so the identity provider signs it out too
+    (RP-initiated logout), or None.
+
+    Only for a session the provider made, only while the admin has it on, and
+    only when the provider's discovery names an `end_session_endpoint`. A
+    provider that cannot be reached is no reason not to sign out here: the
+    answer is then None and Homeframe's own session still ends.
+    """
+    settings = ctx.oidc.get()
+    if session is None or session.oidc is None or not (settings.active and settings.rp_logout):
+        return None
+    try:
+        provider = await ctx.oidc_client.discover(settings.issuer)
+    except oidc.OidcError as exc:
+        log.warning("oidc_signout_skipped", reason=exc.reason)
+        return None
+    if not session.oidc.startswith(provider.issuer.rstrip("/") + " "):
+        return None  # a session from a provider that is no longer the one set
+    return oidc.end_session_url(
+        provider,
+        settings,
+        post_logout_redirect_uri=screen_base(request, ctx).rstrip("/") + oidc.POST_LOGOUT_PATH,
+        id_token_hint=ctx.oidc_flows.open_hint(request.cookies.get(oidc.HINT_COOKIE)),
+    )
+
+
+async def _signed_out(request: Request, ctx: AppContext) -> dict:
+    """The sign-out answer, with where to go next for a proxy sign-in or a
+    sign-in through the identity provider.
 
     A session the proxy minted (auth/proxy_signin.py) would be minted again on
     the very next request while the proxy's own sign-in lasts, so signing out
@@ -230,11 +274,15 @@ def _signed_out(request: Request, ctx: AppContext) -> dict:
     logout_url = ctx.proxy_signin.get().logout_url
     if session is not None and session.sso is not None and logout_url:
         body["redirect"] = logout_url
+        return body
+    onward = await _provider_sign_out(request, ctx, session)
+    if onward:
+        body["redirect"] = onward
     return body
 
 
 @router.post("/logout")
-def logout(
+async def logout(
     request: Request,
     response: Response,
     ctx: AppContext = Depends(get_context),
@@ -250,13 +298,13 @@ def logout(
     if user is not None and user.role != "admin":
         ctx.users.revoke_sessions(user)
         log.info("sessions_revoked", user_id=user.id)
-    body = _signed_out(request, ctx)
+    body = await _signed_out(request, ctx)
     clear_session_cookies(response, ctx)
     return body
 
 
 @router.post("/logout-everywhere")
-def logout_everywhere(
+async def logout_everywhere(
     request: Request,
     response: Response,
     ctx: AppContext = Depends(get_context),
@@ -269,7 +317,7 @@ def logout_everywhere(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
         )
-    body = _signed_out(request, ctx)
+    body = await _signed_out(request, ctx)
     ctx.users.revoke_sessions(user)
     # And the assistants this person approved: they act with the same say-so
     # the browsers had (automation/oauth.py).

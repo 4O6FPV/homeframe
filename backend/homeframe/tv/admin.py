@@ -227,6 +227,26 @@ async def delete_album(album_id: str, ctx: AppContext = Depends(get_context)) ->
     return {"ok": True}
 
 
+class Drawings(BaseModel):
+    # The child whose drawings the album holds; empty: an album of photos.
+    by: str = Field(default="", max_length=80)
+
+
+@router.put("/albums/{album_id}/drawings")
+async def album_drawings(album_id: str, body: Drawings,
+                         ctx: AppContext = Depends(get_context)) -> dict[str, Any]:
+    """Mark an album as a child's drawings (#240): on every screen that shows
+    it they are captioned with the name and the month, and shown whole."""
+    name = await pictures.set_drawings(album_id, body.by)
+    # A Frame showing the album draws its corner again, with room for the line.
+    from homeframe.core import frames
+
+    for panel in ctx.panels.list():
+        if frames.is_frame(panel) and album_id in frames.photo_plan(ctx, panel).albums:
+            ctx.directives.reload(panel.id)
+    return {"ok": True, "drawings_by": name}
+
+
 @router.post("/albums/{album_id}/images")
 async def upload_images(album_id: str, files: list[UploadFile] = File(...)) -> dict[str, Any]:
     saved, skipped = await pictures.save_pictures(album_id, [(f.filename, f.read) for f in files])

@@ -20,7 +20,9 @@ import { StatusLine, useAction } from './action';
 import { Section } from './Shell';
 import { Advanced, Button, Check, Field, Input, Note, Select } from './ui/ad';
 
-function editable({ has_client_secret: _h, redirect_uris: _r, accounts: _a, boards: _b, ...rest }: OidcSignIn): OidcSettings {
+function editable({
+  has_client_secret: _h, redirect_uris: _r, post_logout_uris: _p, backchannel_uris: _c, accounts: _a, boards: _b, ...rest
+}: OidcSignIn): OidcSettings {
   return rest;
 }
 
@@ -57,6 +59,11 @@ export function testLines(result: OidcTest): { ok: boolean; text: string }[] {
     }
   });
   if (result.warnings?.includes('http')) lines.push({ ok: false, text: t('admin.oidc.test.http') });
+  // What the provider can do about signing out: told, never a failure.
+  if (result.logout) {
+    lines.push({ ok: true, text: t(result.logout.end_session ? 'admin.oidc.test.endSession.yes' : 'admin.oidc.test.endSession.no') });
+    lines.push({ ok: true, text: t(result.logout.backchannel ? 'admin.oidc.test.backchannel.yes' : 'admin.oidc.test.backchannel.no') });
+  }
   return lines;
 }
 
@@ -189,6 +196,41 @@ export function OidcSignInSection() {
           ))}
         </ul>
       ) : null}
+
+      <h3 className="hda-h3 m-0">{t('admin.oidc.signOutTitle')}</h3>
+      <p className="hda-section__hint">{t('admin.oidc.signOutHint')}</p>
+      <div className="hda-fields">
+        <Check
+          label={t('admin.oidc.rpLogout')}
+          checked={values.rp_logout ?? false}
+          onChange={(e) => set('rp_logout', e.target.checked)}
+        />
+        <p className="hda-section__hint">{t('admin.oidc.rpLogoutHint')}</p>
+      </div>
+      {(loaded.post_logout_uris ?? []).map((uri) => (
+        <div key={uri.url} className="hda-row gap-sm">
+          <Field label={uri.where === 'public' ? t('admin.oidc.postLogoutPublic') : t('admin.oidc.postLogoutHere')}>
+            <Input mono readOnly value={uri.url} onFocus={(e) => e.target.select()} />
+          </Field>
+          <Button size="sm" onClick={() => onCopy(uri.url)}>{t('admin.oidc.copy')}</Button>
+        </div>
+      ))}
+      <div className="hda-fields">
+        <Check
+          label={t('admin.oidc.backchannel')}
+          checked={values.backchannel_logout ?? true}
+          onChange={(e) => set('backchannel_logout', e.target.checked)}
+        />
+        <p className="hda-section__hint">{t('admin.oidc.backchannelHint')}</p>
+      </div>
+      {(loaded.backchannel_uris ?? []).map((uri) => (
+        <div key={uri.url} className="hda-row gap-sm">
+          <Field label={uri.where === 'public' ? t('admin.oidc.backchannelPublic') : t('admin.oidc.backchannelHere')}>
+            <Input mono readOnly value={uri.url} onFocus={(e) => e.target.select()} />
+          </Field>
+          <Button size="sm" onClick={() => onCopy(uri.url)}>{t('admin.oidc.copy')}</Button>
+        </div>
+      ))}
 
       <h3 className="hda-h3 m-0">{t('admin.oidc.groupsTitle')}</h3>
       <p className="hda-section__hint">{t('admin.oidc.groupsHint')}</p>

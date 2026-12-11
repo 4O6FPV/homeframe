@@ -1,6 +1,6 @@
 # Chores the house knows about
 
-Chores, routines and rewards are set up under **Household → Chores** and ticked off on any screen from the house menu. Because Homeframe knows your home, four things go further than a paper chart: a sensor can create a chore, finishing the day's chores can switch something on, an away person's chore is offered to whoever is home, and pets get a "fed" row.
+Chores, routines and rewards are set up under **Household → Chores** and ticked off on any screen from the house menu. Because Homeframe knows your home, four things go further than a paper chart: a sensor can create a chore, finishing the day's chores can switch something on, an away person's chore is offered to whoever is home, and pets get a "fed" row. A chore can also be [for anyone](#a-chore-for-anyone).
 
 Rewards go further too: [a goal to save for](#a-goal-to-save-for), [streaks](#streaks), [chores that take turns](#whose-turn-it-is) on a schedule, and optional [allowance wallets](#allowance-wallets). Each is off or invisible until you set it up.
 
@@ -56,9 +56,20 @@ When Home Assistant says a person is away, their chores that need doing soon are
 
 A chore is offered when it is late, due within two hours, made by a sensor, or (with no deadline) still open at 5:00 PM. Kids' profiles have no location, so they are never away. Turn this off under Household → Chores → **When somebody is away**.
 
+## A chore for anyone
+
+Some chores belong to nobody: take out the trash, water the plants. In a chore's form, under **For**, choose **Anyone (up for grabs)**.
+
+- The chore is on everybody's chart, under **Up for grabs**, on the days it is scheduled.
+- Whoever taps it, on a wall or on their phone, gets its points. It then shows as done on their chart.
+- Taking the tick back puts it up for grabs again.
+- If nobody does it by midnight, nobody missed it: no streak ends.
+
+A chore for anyone does not take turns. While you have one, every person in the household is on the chart, so anybody can claim it.
+
 ## Pets
 
-Add your pets under **Pets**. Each pet gets a row on the chart: tap it when you feed them, and it says "Fed at 7:12 AM by Sam". Tapping again within two hours asks first, so nobody feeds the dog twice.
+Add your pets under **Pets**, here or under **People** ([Pets](pets.md): meal times and the Pets fed tile are there). Each pet gets a row on the chart: tap it when you feed them, and it says "Fed at 7:12 AM by Sam". Tapping again within two hours asks first, so nobody feeds the dog twice.
 
 To take turns, add a chore, choose the pet under **For a pet**, tick **Doing this chore feeds them**, and tick the people under **Takes turns**. Ticking the chore and tapping the pet's row do the same thing.
 

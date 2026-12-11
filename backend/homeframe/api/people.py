@@ -44,6 +44,7 @@ from homeframe.models.person import (
     Person,
     PersonBrief,
     PersonPush,
+    PetSpecies,
     PhotoCrop,
     frigate_face_of,
     person_id_for,
@@ -306,7 +307,7 @@ def add_person(
     name = body.name.strip()
     if not name:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A person needs a name")
-    taken = {p.id for p in ctx.people.list()}
+    taken = {p.id for p in ctx.people.everyone()}
     locals_taken = {t[len(LOCAL_PREFIX):] for t in taken if t.startswith(LOCAL_PREFIX)}
     candidate = make_slug(name, locals_taken)
     colour = body.colour or PALETTE[len(taken) % len(PALETTE)]
@@ -316,6 +317,98 @@ def add_person(
     ))
     chores_of(ctx).refresh()
     return {**_person_out(person, name=name, entity_id=""), "in_ha": False}
+
+
+# --- pets (#157) ----------------------------------------------------------------------
+#
+# A pet is a People record with no person behind it: a name, a kind, meal
+# times and (through the photo routes above) a picture. Never in the list of
+# people: no presence, no sign-in, no chores of its own.
+
+
+class NewPet(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    species: PetSpecies = "other"
+    meals: list[str] = Field(default_factory=list, max_length=6)
+
+
+class PetUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    species: PetSpecies | None = None
+    meals: list[str] | None = Field(default=None, max_length=6)
+
+
+def _pet_or_422(pet_id: str, name: str, species: str, meals: list[str]):
+    from homeframe.chores.model import Pet
+
+    try:
+        return Pet(id=pet_id, name=name, species=species, meals=meals)
+    except ValidationError as error:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "A pet needs a name, and its meal times are times of day (HH:MM).",
+        ) from error
+
+
+@router.get("/pets")
+def list_pets(
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+) -> dict:
+    from homeframe.chores.service import chores_of
+
+    return {"pets": chores_of(ctx).pets()}
+
+
+@router.post("/pets", status_code=status.HTTP_201_CREATED)
+def add_pet(
+    body: NewPet,
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_admin),
+) -> dict:
+    """A pet in the household. Adding one switches the Pets feature on."""
+    from homeframe.chores.model import slug
+    from homeframe.chores.service import ChoreError, chores_of
+    from homeframe.features.gates import switch_on_use
+
+    service = chores_of(ctx)
+    setup = service.store.setup()
+    used = {p.id for p in ctx.people.everyone()} | {
+        item.id for item in (*setup.chores, *setup.routines, *setup.rewards, *setup.unlocks)
+    }
+    base = slug(body.name.strip(), "pet")
+    candidate, n = base, 2
+    while candidate in used:
+        candidate, n = f"{base[:44]}-{n}", n + 1
+    try:
+        saved = service.save_pet(_pet_or_422(candidate, body.name, body.species, body.meals))
+    except ChoreError as error:
+        raise HTTPException(error.status, error.message) from error
+    switch_on_use(ctx, "pets_fed")
+    return saved
+
+
+@router.patch("/pets/{pet_id}")
+def update_pet(
+    pet_id: str,
+    body: PetUpdate,
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_admin),
+) -> dict:
+    from homeframe.chores.service import chores_of
+
+    _validate_id(pet_id)
+    service = chores_of(ctx)
+    current = next((pet for pet in service.pets() if pet["id"] == pet_id), None)
+    if current is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such pet")
+    pet = _pet_or_422(
+        pet_id,
+        body.name if body.name is not None else current["name"],
+        body.species or current["species"],
+        body.meals if body.meals is not None else current["meals"],
+    )
+    return service.save_pet(pet)
 
 
 @router.patch("/{person_id}")
@@ -411,6 +504,12 @@ def forget_person(
 ) -> dict:
     """Drop the record and the picture. HA keeps the person."""
     _validate_id(person_id)
+    record = ctx.people.get(person_id)
+    if record is not None and record.pet is not None:
+        # A pet (#157): a chore that was for it is an ordinary chore again.
+        from homeframe.chores.service import chores_of
+
+        chores_of(ctx).remove_pet(person_id)
     ctx.people.delete(person_id)
     from homeframe.messages.push import ntfy_token_key
 

@@ -118,14 +118,18 @@ function WindowFields({ value, onChange }: { value: DueWindow; onChange: (next: 
   );
 }
 
-function PersonSelect({ label, value, people, onChange }: {
-  label: string; value: string; people: ChoreMember[]; onChange: (id: string) => void;
+/** Where a person's id would be on a chore that is up for grabs (backend chores/model.py ANYONE). */
+export const ANYONE = 'anyone';
+
+function PersonSelect({ label, value, people, onChange, anyone = false, hint }: {
+  label: string; value: string; people: ChoreMember[]; onChange: (id: string) => void; anyone?: boolean; hint?: string;
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} hint={hint}>
       <Select value={value} onChange={(event) => onChange(event.target.value)}>
         {!value && <option value="">Choose…</option>}
         {people.map((p) => <option key={p.id} value={p.id}>{p.name}{p.kid ? ' (kid)' : ''}</option>)}
+        {anyone && <option value={ANYONE}>{t('admin.chores.anyone.option')}</option>}
       </Select>
     </Field>
   );
@@ -185,7 +189,10 @@ export function ChoreForm({ initial, people, isNew, saving, onSave, onCancel, pe
     <RowForm title={isNew ? 'A new chore' : `Chore · ${initial.name}`} hint="Who does it, how often, by when, and what it is worth.">
       <div className={FIELD_FLOW}>
         <Field label="Chore"><Input value={draft.name} placeholder="Feed the cat" maxLength={60} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Field>
-        <PersonSelect label="For" value={draft.assignee} people={people} onChange={(assignee) => setDraft({ ...draft, assignee })} />
+        <PersonSelect label="For" value={draft.assignee} people={people} anyone
+          hint={draft.assignee === ANYONE ? t('admin.chores.anyone.hint') : undefined}
+          onChange={(assignee) => setDraft(assignee === ANYONE
+            ? { ...draft, assignee, rotation: [], skip_away: false } : { ...draft, assignee })} />
         <PointsField label="Points" value={draft.points} onChange={(points) => setDraft({ ...draft, points })} />
       </div>
       <div className={FIELD_FLOW}>

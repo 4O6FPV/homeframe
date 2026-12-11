@@ -26,7 +26,7 @@ type Feedback = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
 const MAX_TILES = WALL_ROW;
 const KIND_NAMES: Record<string, string> = {
   light: 'Lights', cover: 'Blinds', media: 'Speaker / TV', climate: 'Climate', fan: 'Fan',
-  timer: 'Timer', camera: 'Camera',
+  timer: 'Timer', camera: 'Camera', pets: 'Pets',
 };
 
 function describe(candidate: WindowCandidate | undefined): string {

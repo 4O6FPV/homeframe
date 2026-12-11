@@ -17,7 +17,7 @@ import {
   choresApi, type Chore, type ChoreKind, type ChoreOptions, type ChoreSetup, type SkipWhen, type ChoreSuggestions, type LedgerEntry, type Pet,
   type Reward, type Routine, type Unlock,
 } from '../api/chores';
-import { ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords } from './chores/ChoreForms';
+import { ANYONE, ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords } from './chores/ChoreForms';
 import { PetForm, triggerWords, UnlockForm } from './chores/HouseForms';
 import { Wallets } from './chores/Wallets';
 import { GoalForm, goalWords, StreakBonuses, StreakForm, streakWords, TurnForm } from './chores/RewardsExtras';
@@ -268,6 +268,7 @@ export function Chores() {
   const turnChore = setup.chores.find((c) => c.id === turnFor && goesRound(c));
   /** Who a chore is for: its person, or the people it goes round and whose turn it is now. */
   const whose = (c: Chore) => {
+    if (c.assignee === ANYONE) return t('admin.chores.anyone.cell');
     if (!goesRound(c)) return nameOf(c.rotation?.[0] ?? c.assignee);
     const names = t('admin.chores.house.rotation.words', { names: c.rotation!.map((id) => isolate(nameOf(id))).join(', ') });
     const turn = turns[c.id];

@@ -8,7 +8,7 @@
   "admin.photoRules.rating.atLeast": "{count, plural, one {# star or more} other {# stars or more}}",
   "admin.photoRules.first.label": "What comes first",
   "admin.photoRules.first.hint": "No repeats remembers what this screen showed, so a photo does not come back until every one has had its turn. Memories are photos from this collection taken on this day in earlier years.",
-  "admin.photoRules.first.hintTvs": "No repeats remembers what each screen showed, so a photo does not come back until every one has had its turn. Memories are photos from this collection taken on this day in earlier years. TVs take the filters above and draw their own slideshow.",
+  "admin.photoRules.first.hintTvs": "No repeats remembers what each screen showed, so a photo does not come back until every one has had its turn. Memories are photos from this collection taken on this day in earlier years. TVs follow these too; on a TV, No repeats needs TV app 0.16.5 or later.",
   "admin.photoRules.noRepeats": "No repeats",
   "admin.photoRules.recent": "Favor recent photos",
   "admin.photoRules.memories": "On this day",

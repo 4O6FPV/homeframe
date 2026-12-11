@@ -1303,6 +1303,28 @@ features:
         user_explanation: Put a Raspberry Pi behind the monitor, or use any browser paired by its code.
         when_missing: In a plain browser the Frame goes black at night and dims by drawing over the photos.
 
+  - id: kids_drawings
+    name: Kids' drawings among the photos
+    tier: optional
+    maturity: beta
+    standalone: full
+    maturity_note: >-
+      Built and covered by tests, but not yet lived with: no real wall, Frame
+      or TV has shown a child's drawings for weeks. If a drawing is cropped,
+      comes up too often or too seldom, or its line reads wrong, tell us on
+      GitHub which screen it was.
+    summary: An album of a child's drawings, photographed or scanned, comes up among the photos on the screens that show it, each one whole, with the child's name and the month ("Mia · March 2024").
+    devices: [wall, tablet, tv]
+    enable:
+      admin: "Design → Pictures → an album → Drawings by; then check the album where photos are chosen"
+    help_article: kids-drawings
+    depends_on:
+      - id: immich
+        required: false
+        adds: An Immich album of drawings is followed as it grows, and each drawing says the month it was photographed.
+        user_explanation: Connect Immich to keep the drawings in an Immich album.
+        when_missing: Upload the drawings to an album in Pictures; each says the month it was added.
+
   - id: screens_in_home_assistant
     name: Screens in Home Assistant
     tier: recommended
@@ -1495,6 +1517,21 @@ features:
     enable:
       admin: "Household → Countdowns"
     help_article: without-home-assistant
+    depends_on: []
+
+  - id: trash_day
+    name: Trash day
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: picking a weekday does it.
+    opt_in: true
+    maturity: beta
+    maturity_note: "Built and unit-tested; not yet run on a real screen for weeks. The screens say when the trash goes out, from the evening before and on the day, with recycling every week or every other week. A holiday that moves the pickup is not known yet. Report anything odd on GitHub."
+    standalone: full
+    summary: Pick the weekday the trash goes out, with recycling every week or every other week; the screens say so the evening before and on the day. Off until you pick a day.
+    devices: [wall, tablet]
+    enable:
+      admin: "Household → Countdowns → Trash day"
+    help_article: trash-day
     depends_on: []
 
   - id: commute
@@ -2275,7 +2312,7 @@ features:
     tier: optional
     maturity: stable
     standalone: full
-    summary: Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, and optional allowance wallets.
+    summary: Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets.
     devices: [wall, tablet, phone]
     enable:
       admin: "Household → Chores"
@@ -2291,6 +2328,21 @@ features:
         adds: Points and chores due as Home Assistant sensors.
         user_explanation: Connect an MQTT broker to use points in automations.
         when_missing: Chores work inside Homeframe only.
+
+  - id: pets_fed
+    name: Pets and Pets fed
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: adding a pet does it.
+    opt_in: true
+    maturity: beta
+    maturity_note: "Built and unit-tested; not yet run on a real wall screen. Pets kept under People with their meal times, and a Pets fed tile for a room's board: tap it when you feed them, and it says when and by whom until the next meal. Report anything odd on GitHub."
+    standalone: full
+    summary: Pets are kept with the household's people, with their meal times; a Pets fed tile on a board says whether they have eaten, when and by whom, and a tap marks them fed. Off until you add a pet.
+    devices: [wall, tablet, phone]
+    enable:
+      admin: "People → Pets"
+    help_article: pets
+    depends_on: []
 
   - id: kids
     name: Kids' profiles

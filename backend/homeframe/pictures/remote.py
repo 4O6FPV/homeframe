@@ -133,6 +133,36 @@ async def album_keys(album: dict[str, Any], *, reader: Any = None) -> list[str]:
         return keys
 
 
+async def read_now(album: dict[str, Any], *, reader: Any = None) -> str:
+    """Read the album again now, however fresh the last read is (the
+    Integrations page's Test). Returns why it failed, or "". The pictures it
+    had are kept either way."""
+    album_id = str(album["id"])
+    cached = _albums.get(album_id)
+    if cached:
+        _albums[album_id] = (0.0, cached[1], cached[2])
+    await album_keys(album, reader=reader)
+    return album_error(album_id)
+
+
+async def link_answers(url: str, *, transport: httpx.AsyncBaseTransport | None = None) -> str:
+    """Whether a picture link still answers: "" or why not. Asks for the
+    picture and reads only the status, not the picture."""
+    try:
+        async with httpx.AsyncClient(
+            timeout=TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT},
+            transport=transport,
+        ) as client:
+            async with client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    return f"answered {response.status_code}"
+    except httpx.TimeoutException:
+        return "timed out"
+    except (httpx.HTTPError, ValueError) as exc:
+        return f"could not reach: {exc.__class__.__name__}"
+    return ""
+
+
 def cached_keys(album_id: str) -> list[str]:
     cached = _albums.get(album_id)
     return list(cached[1]) if cached else []

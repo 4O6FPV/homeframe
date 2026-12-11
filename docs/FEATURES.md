@@ -20,13 +20,13 @@ A feature marked **Beta** is built and covered by tests, but has not yet run on 
 
 When only part of a feature is new, the whole feature carries the badge and the note names the part. The Homeframe tablet app, for example, runs every day, but its face wake, burn-in shift, auto brightness and motion sensor have not yet run on a real tablet.
 
-Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks, the OK-to-wake clock for a child's room (`ok_to_wake`), which has not yet run night after night on a real screen, the household report (`household_report`), which has not yet run for weeks in a real house, YouTube on wall screens (`youtube_wall`), which has been tested with a stand-in for YouTube's player and not yet watched on a real wall screen, and music that follows you (`music_follow`), which has not yet followed a real person around a real house. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
+Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), trash day (`trash_day`), which has not yet run for weeks on a real screen, pets under People and the Pets fed tile (`pets_fed`), which has not yet run on a real wall screen, a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks, the OK-to-wake clock for a child's room (`ok_to_wake`), which has not yet run night after night on a real screen, the household report (`household_report`), which has not yet run for weeks in a real house, YouTube on wall screens (`youtube_wall`), which has been tested with a stand-in for YouTube's player and not yet watched on a real wall screen, music that follows you (`music_follow`), which has not yet followed a real person around a real house, and kids' drawings among the photos (`kids_drawings`), which no real wall, Frame or TV has shown for weeks yet. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
 
 ## Features by tier
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
 - **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
-- **Optional** (50): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `music_follow` Music that follows you (beta) · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `ok_to_wake` OK-to-wake clock (beta) · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `household_report` Household report (beta) · `youtube_wall` YouTube on wall screens (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
+- **Optional** (53): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `kids_drawings` Kids' drawings among the photos (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `trash_day` Trash day (beta) · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `music_follow` Music that follows you (beta) · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `pets_fed` Pets and Pets fed (beta) · `kids` Kids' profiles · `ok_to_wake` OK-to-wake clock (beta) · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `household_report` Household report (beta) · `youtube_wall` YouTube on wall screens (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
 
 ## The external systems
 
@@ -361,6 +361,18 @@ A screen with nothing to touch (an old monitor, a TV, a lobby display) shows you
   - Immich (`immich`): Your Immich albums, favorites or a person's photos, and captions with when and where each was taken. Missing: A Frame shows uploaded albums, a shared iCloud album and the built-in pictures, without captions.
   - A Raspberry Pi behind a screen (`raspberry_pi`): The display really powers down at night and when the room is empty. Missing: In a plain browser the Frame goes black at night and dims by drawing over the photos.
 
+### Kids' drawings among the photos (`kids_drawings`)
+
+An album of a child's drawings, photographed or scanned, comes up among the photos on the screens that show it, each one whole, with the child's name and the month ("Mia · March 2024").
+
+- **Tier:** Optional · **Shows on:** wall, tablet, tv
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and covered by tests, but not yet lived with: no real wall, Frame or TV has shown a child's drawings for weeks. If a drawing is cropped, comes up too often or too seldom, or its line reads wrong, tell us on GitHub which screen it was.
+- **Turn it on:** Design → Pictures → an album → Drawings by; then check the album where photos are chosen
+- **Needs:** nothing beyond Homeframe and Home Assistant
+- **Better with:**
+  - Immich (`immich`): An Immich album of drawings is followed as it grows, and each drawing says the month it was photographed. Missing: Upload the drawings to an album in Pictures; each says the month it was added.
+
 ### Screens in Home Assistant (`screens_in_home_assistant`)
 
 Each screen appears in Home Assistant, so automations can turn it off, change brightness or wake it.
@@ -462,6 +474,16 @@ Birthdays, holidays and big days you type in, counted down on the screens ("Mia'
 - **Without Home Assistant:** Works fully
 - **Beta:** Built and unit-tested; not yet run on a real screen. Birthdays, trips and other dates you type in, counted down on the screens' glance and in the morning brief. Report anything odd on GitHub.
 - **Turn it on:** Household → Countdowns
+- **Needs:** nothing beyond Homeframe
+
+### Trash day (`trash_day`)
+
+Pick the weekday the trash goes out, with recycling every week or every other week; the screens say so the evening before and on the day. Off until you pick a day.
+
+- **Tier:** Optional · **Shows on:** wall, tablet
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and unit-tested; not yet run on a real screen for weeks. The screens say when the trash goes out, from the evening before and on the day, with recycling every week or every other week. A holiday that moves the pickup is not known yet. Report anything odd on GitHub.
+- **Turn it on:** Household → Countdowns → Trash day
 - **Needs:** nothing beyond Homeframe
 
 ### Commute and leave-by (`commute`)
@@ -838,7 +860,7 @@ Recently added films and shows, with search and requests, on a screen.
 
 ### Chores and rewards (`chores`)
 
-Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, and optional allowance wallets.
+Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -847,6 +869,16 @@ Chores and routines for each person, with points that an adult approves, a goal 
 - **Better with:**
   - People (Home Assistant persons) (`ha_people`): Grown-ups come from Home Assistant's people. Missing: Add people in Homeframe.
   - MQTT broker (`mqtt_broker`): Points and chores due as Home Assistant sensors. Missing: Chores work inside Homeframe only.
+
+### Pets and Pets fed (`pets_fed`)
+
+Pets are kept with the household's people, with their meal times; a Pets fed tile on a board says whether they have eaten, when and by whom, and a tap marks them fed. Off until you add a pet.
+
+- **Tier:** Optional · **Shows on:** wall, tablet, phone
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and unit-tested; not yet run on a real wall screen. Pets kept under People with their meal times, and a Pets fed tile for a room's board: tap it when you feed them, and it says when and by whom until the next meal. Report anything odd on GitHub.
+- **Turn it on:** People → Pets
+- **Needs:** nothing beyond Homeframe
 
 ### Kids' profiles (`kids`)
 
@@ -1040,7 +1072,7 @@ Home Assistant, screens and TVs find Homeframe by itself, and keep finding it af
 | Plex in Home Assistant (`ha_plex`) | ha_integration | Home Assistant's Plex integration, which shows your Plex players and lets automations play titles. | `media_center`, `watch_on_tv` | [plex](help/plex.md) |
 | A Plex rows publisher (`plex_publisher`) | service | A small program of your own that sends Plex's New, Continue watching, Watchlist and Leaving soon lists to Homeframe. Optional - Homeframe builds the same rows from your Plex server. | `plex_rows` | [plex-rows-publisher](help/plex-rows-publisher.md) |
 | Seerr / Overseerr / Jellyseerr (`overseerr`) | service | A request app for Plex or Jellyfin, where people ask for films and shows to be added. | `media_center`, `requests`, `seasons` | [overseerr](help/overseerr.md) |
-| Immich (`immich`) | service | A self-hosted photo library, like Google Photos on your own server. | `photos`, `frames` | [immich](help/immich.md) |
+| Immich (`immich`) | service | A self-hosted photo library, like Google Photos on your own server. | `photos`, `frames`, `kids_drawings` | [immich](help/immich.md) |
 | Mealie (`mealie`) | service | A self-hosted recipe manager and meal planner. | `meal_plan`, `recipes` | [mealie](help/mealie.md) |
 | Voice assistant speakers (`assist_satellite`) | ha_integration | Home Assistant voice speakers in your rooms, such as the Home Assistant Voice Preview Edition or an ESPHome satellite. | `intercom`, `voice_search` | [voice-satellites](help/voice-satellites.md) |
 | Speech recognition and voice (Wyoming) (`voice_pipeline`) | service | The parts that turn speech into text and text into speech for Home Assistant's voice assistant, such as Whisper, Piper or Kokoro, connected over Wyoming. | `tablet_voice`, `voice_search` | [voice-pipeline](help/voice-pipeline.md) |

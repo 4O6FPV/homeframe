@@ -306,6 +306,8 @@ export interface TvAlbum {
   source?: string;
   /** An album read from a link that did not answer last time. */
   error?: string;
+  /** The child whose drawings the album holds (#240); empty or unset: an album of photos. */
+  drawings_by?: string;
   count: number;
   /** Image refs: `u/<id>` uploaded, `b/<file>` built in, `i/<asset>` Immich. */
   images: string[];
@@ -515,6 +517,9 @@ export const tvHub = {
     request<{ id: string }>('POST', `${BASE}/albums`, body),
   /** Uploaded albums lose their photos with them; an Immich link only unlinks. */
   deleteAlbum: (id: string) => request<{ ok: boolean }>('DELETE', `${BASE}/albums/${enc(id)}`),
+  /** Whose drawings an album holds (#240); an empty name makes it an album of photos again. */
+  setAlbumDrawings: (id: string, by: string) =>
+    request<{ ok: boolean; drawings_by: string }>('PUT', `${BASE}/albums/${enc(id)}/drawings`, { by }),
   /** The server resizes for the TVs; send originals, a few per request. */
   uploadImages: (albumId: string, files: File[]) =>
     requestForm<{ saved: unknown[]; skipped?: { name: string; reason: string }[] }>(

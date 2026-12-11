@@ -49,6 +49,25 @@ def test_the_doubles_versions_are_tested_ones(service, version):
     )
 
 
+def test_the_docs_page_says_what_the_table_says():
+    """docs/TESTED-VERSIONS.md is the table for people; it must not drift."""
+    page = Path(__file__).parents[3] / "docs" / "TESTED-VERSIONS.md"
+    if not page.exists():  # a tree without the docs (an installed package)
+        pytest.skip("no docs in this tree")
+    rows = {}
+    for line in page.read_text("utf-8").splitlines():
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) == 5 and cells[1].startswith("`"):
+            rows[cells[1].strip("`")] = (cells[2], cells[3])
+    table = compat.table()
+    assert set(rows) == set(table), "the page and tested.yaml list different services"
+    for key, entry in table.items():
+        assert rows[key] == (entry.oldest or "any", entry.newest or "not reported"), key
+    assert not any(entry.breaks for entry in table.values()) or "None right now" not in (
+        page.read_text("utf-8")
+    ), "tested.yaml lists a release that breaks something; say so on the page"
+
+
 TABLE = compat.parse({
     "schema": compat.SCHEMA,
     "services": {

@@ -83,6 +83,19 @@ def new_album(name: str, kind: str, immich_album_id: str, source: str = "") -> s
     return aid
 
 
+async def set_drawings(album_id: str, by: str) -> str:
+    """Say whose drawings an album holds (#240, pictures/drawings.py), or
+    with an empty name that it holds photos again. The name as kept."""
+    from homeframe.pictures import drawings
+
+    if not db.q("select id from albums where id = ?", album_id):
+        raise NotFound("No such album")
+    name = drawings.clean_name(by)
+    db.x("update albums set drawings_by = ? where id = ?", name, album_id)
+    await tvs.push_all()
+    return name
+
+
 def album_users(ctx: AppContext, album_id: str) -> list[str]:
     """Everything that shows this album, said the way the admin says it."""
     using = [f"the {s.name} screensaver" for s in ctx.screensavers.list() if album_id in s.albums]

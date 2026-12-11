@@ -102,16 +102,18 @@ export function HouseFields({ value, people, pets, onChange }: {
     onChange({ ...value, rotation: next, assignee: next[0] ?? value.assignee });
   };
   const ROTATE: RotateKind[] = ['done', 'daily', 'weekly'];
+  // A chore for anyone ('anyone', #157) is nobody's turn: it does not go round.
+  const anyone = value.assignee === 'anyone';
   return (
     <>
-      <Field label={t('admin.chores.house.rotation.label')} as="div" hint={t('admin.chores.house.rotation.hint')}>
+      {!anyone && <Field label={t('admin.chores.house.rotation.label')} as="div" hint={t('admin.chores.house.rotation.hint')}>
         <div className="flex flex-wrap gap-sm" role="group" aria-label={t('admin.chores.house.rotation.label')}>
           {people.map((p) => (
             <Check key={p.id} label={p.name}
               checked={rotation.includes(p.id)} onChange={() => toggle(p.id)} />
           ))}
         </div>
-      </Field>
+      </Field>}
       {rotation.length > 1 && (
         <Field label={t('admin.chores.house.rotate.label')} hint={t('admin.chores.house.rotate.hint')}>
           <Select value={value.rotate ?? 'done'} onChange={(event) => onChange({ ...value, rotate: event.target.value as RotateKind })}>

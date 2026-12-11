@@ -170,6 +170,7 @@ export interface StandaloneState {
   ha_alerts?: { entities: string[]; announce: boolean; now?: number; unread?: string[] };
   lists: LocalList[];
   countdowns: CountdownItem[];
+  trash?: TrashDayState;
   /** Google and Microsoft 365 accounts signed in for their calendars. */
   accounts?: CalendarAccountInfo[];
   /** Apple iCloud, Nextcloud and other CalDAV accounts. */
@@ -205,6 +206,23 @@ export interface CalendarTry {
 }
 
 export type CountdownInput = Omit<CountdownItem, 'id'>;
+
+/** Trash day (backend standalone/trash.py): off while `weekday` is null. */
+export interface TrashDayInput {
+  /** 0 Monday to 6 Sunday. */
+  weekday: number | null;
+  recycling: 'never' | 'every' | 'alternate';
+  /** YYYY-MM-DD: a day in a week recycling goes out, for every other week. */
+  recycling_starts: string | null;
+  /** HH:MM: the evening before, the screens say it from this time. */
+  evening_from: string;
+}
+
+export interface TrashDayState extends TrashDayInput {
+  /** The next pickup (YYYY-MM-DD), and whether recycling goes with it. */
+  next: string | null;
+  next_recycling: boolean;
+}
 
 const base = '/api/standalone';
 const id = (value: string) => encodeURIComponent(value);
@@ -247,4 +265,5 @@ export const standaloneApi = {
   changeCountdown: (countdownId: string, body: CountdownInput) =>
     request<StandaloneState>('PUT', `${base}/countdowns/${id(countdownId)}`, body),
   removeCountdown: (countdownId: string) => request<StandaloneState>('DELETE', `${base}/countdowns/${id(countdownId)}`),
+  setTrashDay: (body: TrashDayInput) => request<StandaloneState>('PUT', `${base}/trash`, body),
 };

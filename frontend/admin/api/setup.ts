@@ -152,6 +152,10 @@ export interface OidcSettings {
   create_accounts: boolean;
   default_dashboard_id: string | null;
   email_links: OidcEmailLink[];
+  /** Signing out here also signs out at the provider. Off unless turned on. */
+  rp_logout?: boolean;
+  /** The provider may end sessions here (back-channel logout). On unless turned off. */
+  backchannel_logout?: boolean;
 }
 
 export interface OidcSignIn extends OidcSettings {
@@ -159,6 +163,10 @@ export interface OidcSignIn extends OidcSettings {
   has_client_secret: boolean;
   /** The callback addresses to register at the provider. */
   redirect_uris: { where: 'here' | 'public'; url: string }[];
+  /** Where the provider sends people back to after its own sign-out. */
+  post_logout_uris?: { where: 'here' | 'public'; url: string }[];
+  /** Where the provider posts its logout tokens. */
+  backchannel_uris?: { where: 'here' | 'public'; url: string }[];
   accounts: { id: string; name: string; role: 'admin' | 'viewer'; has_password: boolean; oidc_linked: boolean }[];
   boards: { id: string; name: string }[];
 }
@@ -167,4 +175,6 @@ export interface OidcTest {
   ok: boolean;
   checks: { id: 'discovery' | 'keys' | 'pkce' | 'scopes'; ok: boolean; reason?: string; issuer?: string; count?: number; missing?: string[] }[];
   warnings?: string[];
+  /** What the provider's discovery says it can do about signing out. */
+  logout?: { end_session: boolean; backchannel: boolean; backchannel_session?: boolean };
 }

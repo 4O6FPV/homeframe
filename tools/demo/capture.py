@@ -92,7 +92,7 @@ RUNTIME_GETS = [
     "/api/alarms/sounds", "/api/intercom", "/api/voice", "/api/photos/manifest",
     "/api/photos/send/targets", "/api/ha/energy/summary", "/api/cover-limits", "/api/ignored",
     "/api/media/watch/targets", "/api/chores/board", "/api/chores", "/api/where",
-    "/api/standalone/countdowns/next",
+    "/api/standalone/countdowns/next", "/api/standalone/trash/next",
 ]
 
 #: The admin's GETs whose paths the source builds from a variable, and those a
@@ -100,7 +100,7 @@ RUNTIME_GETS = [
 #: {panel}, {board}, {brief}, {rule}, {article} are filled from the house.)
 ADMIN_GETS = [
     "/api/updates", "/api/problem-report/settings", "/api/setup/progress", "/api/setup/have",
-    "/api/standalone", "/api/standalone/countdowns/next", "/api/pair/waiting",
+    "/api/standalone", "/api/standalone/countdowns/next", "/api/pair/waiting", "/api/people/pets",
     "/api/window/templates", "/api/starter/house?choice=starter", "/api/starter/house?choice=blank",
     "/api/starter/rooms/{room}?choice=starter", "/api/starter/rooms/{room}?choice=blank",
     "/api/window/rooms/{room}", "/api/window/rooms/{room}?template={template}",

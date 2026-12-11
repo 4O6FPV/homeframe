@@ -246,7 +246,7 @@ MATURITIES = {"stable", "beta"}
 # docs (FEATURES.md, HARDWARE.md) changed in the same commit.
 BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns", "ai_assistants", "frames",
         "wall_camera", "tablet_speaker", "ok_to_wake", "household_report", "youtube_wall",
-        "music_follow"}
+        "music_follow", "kids_drawings", "trash_day", "pets_fed"}
 
 
 def test_every_feature_declares_its_maturity() -> None:

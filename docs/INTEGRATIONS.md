@@ -25,6 +25,7 @@ what works, then what is not set up yet.
 | Weather (Open-Meteo, or the service you chose) | Settings → Calendars & weather |
 | Shared albums (iCloud shared albums, picture links) | Design → Pictures |
 | MQTT broker | Settings → Connections → MQTT |
+| ntfy notifications | People → a person → Phone notifications |
 
 For each one that is set up:
 
@@ -32,12 +33,15 @@ For each one that is set up:
   working since ...". The time is shown only when Homeframe knows it: when the
   connection last changed, or when the five-minute check last found a
   change. A service Homeframe has not heard from since it started says **Not
-  checked yet**.
+  checked yet**. The time is kept across a restart of Homeframe: a service
+  that comes back in the state it was in keeps its time. One that changed
+  while Homeframe was not running shows no time, because nobody saw when.
 - **What is wrong, in plain words**, such as "Immich rejected the API key",
   "Plex didn't answer at 192.0.2.10:32400" or "The sign-in to Google
   Calendar ran out. Sign in again." **Fix it** opens the settings where it is
   fixed.
-- **Its version**, when the service reports one, and whether it is a version
+- **Its version**, when the service reports one (the last one heard is kept
+  across a restart, so Immich and Mealie show theirs without a Test), and whether it is a version
   Homeframe is tested with: **Tested**, **Newer than tested** (usually fine,
   but nobody has checked it yet), **Older than supported**, or a **Known
   problem** with a release that breaks something.
@@ -65,8 +69,24 @@ Homeframe already keeps:
 - Mealie: nothing is kept, so it says **Not checked yet** until you press
   **Test**.
 
-A Test of the MQTT broker or the shared albums shows the current state again;
-neither has a request of its own to make.
+**Test** on the MQTT broker signs in to the broker once, on a connection of
+its own with the saved user name and password, and leaves. It publishes and
+subscribes to nothing and does not disturb the connection the screens use. If
+the broker turns the Test down while that connection is still up (a password
+changed at the broker only takes effect at the next sign-in), the row says so
+until the next Test or reconnect.
+
+**Test** on shared albums reads every album again now. An iCloud shared album
+is asked for its list of pictures. A set of picture links has no list to ask
+for, so its first link is asked whether it still answers.
+
+**ntfy notifications** has no request to make: a Test that sent something
+would buzz somebody's phone. The row shows when a notification last reached
+the ntfy server and when one last did not, and why ("rejected the token",
+"didn't answer at ntfy.example.com"). It is working when the latest one got
+through. Homeframe keeps the server's name, the two times and the reason,
+never the topic, the token or the message. ntfy accepting a notification is
+not proof that the phone showed it.
 
 No key, token or password is ever on the page or in its answers. An error is
 shown in Homeframe's own words; the address in it is only the host and port
@@ -91,14 +111,16 @@ CI checks the table against the code
 Home Assistant's beta and dev releases are tested every night
 ([CI.md](CI.md), "Home Assistant beta and dev"). Those results are
 kept on GitHub (the `ha-compat` issue and the README badge), not in the
-repository, so the table is updated by hand: when a newer release is verified,
+repository, so the table is updated by hand, together with its page for
+people, [TESTED-VERSIONS.md](TESTED-VERSIONS.md) (a test fails when the two
+disagree): when a newer release is verified,
 raise its `newest`. When a release is found to break something, add it under
 `breaks` with a sentence saying what, and the page warns everyone who runs it.
 
 ## Not on the page yet
 
-- **ntfy** (phone notifications through ntfy): each person has their own
-  topic, and a failed notification is not kept anywhere yet.
+- **ntfy, per person**: the row is for the house as a whole. It does not say
+  whose notification failed.
 - **Jellyfin**: Homeframe does not connect to Jellyfin.
 - The community gallery and the update check reach GitHub, but they are
   Homeframe's own, not a service you set up.

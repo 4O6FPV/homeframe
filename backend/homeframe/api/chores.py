@@ -30,6 +30,7 @@ from homeframe.auth.users import User
 from homeframe.chores import house
 from homeframe.chores.household import LOCAL_PREFIX, adult_by_pin, household, is_adult
 from homeframe.chores.model import (
+    ANYONE,
     Chore,
     ChoreSetup,
     Pet,
@@ -50,6 +51,9 @@ from homeframe.models.person import Person
 log = get_logger(__name__)
 
 router = APIRouter(prefix="/api/chores", tags=["chores"])
+
+#: The feature a pet belongs to (features/registry.yaml): adding one switches it on.
+PETS_FEATURE = "pets_fed"
 
 # Five wrong PINs per wall in five minutes, then a pause. A right PIN does not
 # count, so an adult who fat-fingers it once is not locked out by it.
@@ -114,7 +118,8 @@ class ClaimBody(BaseModel):
 @router.post("/{chore_id}/claim")
 def claim(chore_id: str, body: ClaimBody, ctx: AppContext = Depends(get_context),
           who=Depends(require_viewer)) -> dict:
-    """Do an away person's chore that is up for grabs; `person` gets the points."""
+    """Do a chore that is up for grabs (an away person's, or one for anyone);
+    `person` gets the points."""
     try:
         return chores_of(ctx).claim(chore_id, body.person, _actor(ctx, who))
     except ChoreError as error:
@@ -255,8 +260,11 @@ def get_setup(
     service = chores_of(ctx)
     balances = service.balances()
     streaks = service.streaks()
+    pets = service.pets()
     return {
         **service.store.setup().model_dump(mode="json"),
+        # Pets are People records (#157); here in the shape they always had.
+        "pets": pets,
         # Whose turn each chore that goes round is, and who is next (#136).
         "turns": service.turns(),
         "people": [
@@ -313,8 +321,9 @@ def _same_id(path_id: str, body_id: str) -> None:
 def put_chore(item_id: str, body: Chore, ctx: AppContext = Depends(get_context),
               _admin: User = Depends(require_admin)) -> dict:
     _same_id(item_id, body.id)
-    _check_people(ctx, [body.assignee, *body.rotation])
-    if body.pet and not any(p.id == body.pet for p in chores_of(ctx).store.setup().pets):
+    # "anyone" is nobody in People: a chore that is up for grabs (#157).
+    _check_people(ctx, [p for p in (body.assignee, *body.rotation) if p != ANYONE])
+    if body.pet and not any(p["id"] == body.pet for p in chores_of(ctx).pets()):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
                             "No such pet. Add them under Pets first.")
     return _put(ctx, "chores", body)
@@ -340,8 +349,17 @@ def put_unlock(item_id: str, body: Unlock, request: Request,
 @router.put("/setup/pets/{item_id}")
 def put_pet(item_id: str, body: Pet, ctx: AppContext = Depends(get_context),
             _admin: User = Depends(require_admin)) -> dict:
+    """Add a pet or change one. A pet is a People record (#157); a body
+    without `meals` keeps the meal times the pet has."""
     _same_id(item_id, body.id)
-    return _put(ctx, "pets", body)
+    try:
+        saved = chores_of(ctx).save_pet(body, meals="meals" in body.model_fields_set)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    from homeframe.features.gates import switch_on_use
+
+    switch_on_use(ctx, PETS_FEATURE)
+    return saved
 
 
 class OptionsBody(BaseModel):
@@ -510,12 +528,9 @@ def delete_item(kind: str, item_id: str, ctx: AppContext = Depends(get_context),
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     if kind == "pets":
         # A chore for a pet that is gone is an ordinary chore again.
-        service = chores_of(ctx)
-        setup = service.store.setup()
-        for chore in setup.chores:
-            if chore.pet == item_id:
-                chore.pet, chore.feeds = None, False
-        service.store.save_setup(setup)
+        if not chores_of(ctx).remove_pet(item_id):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
+        return {"deleted": item_id}
     return _delete(ctx, kind, item_id)
 
 
@@ -638,6 +653,8 @@ def new_id(
     setup: ChoreSetup = chores_of(ctx).store.setup()
     used = {item.id for item in (*setup.chores, *setup.routines, *setup.rewards,
                                  *setup.unlocks, *setup.pets)}
+    # A pet is a People record under its id (#157): never one a record has.
+    used |= {person.id for person in ctx.people.everyone()}
     base = slug(body.name)
     candidate, n = base, 2
     while candidate in used:

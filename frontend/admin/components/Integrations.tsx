@@ -138,7 +138,17 @@ export function IntegrationRow({ item, onTested }: { item: Integration; onTested
           {item.total > 1 && item.failing ? ` (${t('admin.integrations.failing', { failing: item.failing, total: item.total })})` : ''}
         </p>
       ) : null}
-      {item.state === 'unknown' ? <p className="m-0 text-sm text-ink-2">{t('admin.integrations.unknownHint')}</p> : null}
+      {item.state === 'unknown' ? (
+        <p className="m-0 text-sm text-ink-2">
+          {t(item.id === 'ntfy' ? 'admin.integrations.unknownHintNtfy' : 'admin.integrations.unknownHint')}
+        </p>
+      ) : null}
+      {item.delivery && (item.delivery.last_ok || item.delivery.last_failed) ? (
+        <p className="m-0 flex flex-wrap gap-x-3 text-sm text-ink-2" data-delivery>
+          {item.delivery.last_ok ? <span>{t('admin.integrations.delivery.ok', { ago: formatRelative(item.delivery.last_ok * 1000) })}</span> : null}
+          {item.delivery.last_failed ? <span>{t('admin.integrations.delivery.failed', { ago: formatRelative(item.delivery.last_failed * 1000) })}</span> : null}
+        </p>
+      ) : null}
       <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-ink-2">
         {item.version ? <span>{t('admin.integrations.version', { version: item.version })}</span>
           // Only for a service that reports one (the tested table names it): a calendar has none.

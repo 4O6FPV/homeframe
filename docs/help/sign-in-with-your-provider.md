@@ -83,6 +83,23 @@ In Homeframe:
 | Scopes to ask for (Advanced) | `openid profile email` |
 | Claim that lists groups | `groups` |
 
+## Signing out
+
+Both of these are optional, under **Signing out** on the same page.
+
+**Sign out of your provider when signing out of Homeframe.** This is off until you turn it on. While it is off, signing out of Homeframe leaves the person signed in at your provider, so the **Sign in with…** button lets them back in without asking. That is fine on a personal phone and less so on a shared tablet. To turn it on:
+
+1. Copy the **return address after signing out** from the page and register it at your provider (Keycloak: *Valid post logout redirect URIs*; Authentik: add it to the provider's Redirect URIs).
+2. Turn the setting on and save. It applies to sign-ins made after that.
+
+It needs a provider with a sign-out address. **Test** says whether yours has one. Authelia does not, so the setting does nothing there.
+
+**Let your provider sign people out of Homeframe.** When someone signs out at your provider, or you end their session there, your provider can tell Homeframe, and that person is signed out of Homeframe within moments instead of at their next sign-in. Copy the **back-channel logout address** from the page into your provider's settings for the Homeframe app (Keycloak: *Backchannel logout URL*, with *Backchannel logout session required* on). Your provider's server must be able to reach that address. Nothing happens until you register it, and you can turn the setting off to refuse these messages altogether.
+
+Your provider can only end sign-ins it made. Someone signed in with their Homeframe password stays signed in.
+
+What each provider supports: [docs/OIDC-PROVIDERS.md](../OIDC-PROVIDERS.md).
+
 ## How Homeframe finds it
 
 From the issuer address alone: Homeframe reads `/.well-known/openid-configuration` under it. **Test** shows whether that worked, whether your provider publishes signing keys, and whether it offers the scopes you ask for. The client ID and secret are only checked by your provider when somebody signs in.
@@ -94,6 +111,8 @@ From the issuer address alone: Homeframe reads `/.well-known/openid-configuratio
 - **"That account may not use Homeframe"**: the person is in none of the groups you named, or the groups are not being sent. Check the claim name, and at Keycloak that Full group path is off (otherwise groups arrive as `/family`).
 - **"Your sign-in provider's answer could not be verified"**: often the clock on one of the two servers is wrong, or (Authentik) no signing key was chosen.
 - **"Sign in to this account with its Homeframe password"**: an admin account with a Homeframe password is only signed in by your provider while it lists that person in an admin group. The provider can never demote that account.
+- **Signing out of Homeframe shows an error page at your provider**: the return address after signing out is not registered there. Register the exact address shown in Homeframe, or turn off **Sign out of your provider when signing out of Homeframe**.
+- **Someone you signed out at your provider is still signed in to Homeframe**: check that the back-channel logout address is registered at your provider, and that your provider's server can reach it (from inside Docker, the name people use in a browser may not resolve). A sign-in made with a Homeframe password is never ended by your provider.
 - **A new person has no board**: choose **Board for new adults and kids**, or give them one under People.
 - **Away from home, behind a proxy with its own sign-in**: either let the proxy sign people in ([Single sign-on](single-sign-on.md)), or let it pass Homeframe through and use this. Both at once ask people to sign in twice only if the proxy is not set up to sign them in to Homeframe.
 

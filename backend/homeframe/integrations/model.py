@@ -160,33 +160,100 @@ def problem_of(error: str = "", code: str = "", secrets: tuple[str, ...] = ()) -
     return Problem(mapped, clean(error, secrets) if mapped == "other" else "")
 
 
+#: States that say something. "unknown" (nothing has said yet) is not one: a
+#: service still starting after a restart has not changed state.
+KNOWN = ("ok", "problem")
+MEMORY_COLLECTION = "integrations_memory"
+MEMORY_RECORD = "state"
+
+
 class Memory:
-    """What the page has seen, per service, since this server started: when its
-    state last changed (for a service that keeps no time of its own), the
-    version a live check heard, and that check's answer.
+    """What the page has seen, per service: when its state last changed (for a
+    service that keeps no time of its own), the last version it was heard to
+    run, and a live check's answer.
 
-    In memory on purpose: a restart forgets it, and nothing polls to fill it."""
+    With a `collection` the first two are kept on disk, so a restart of
+    Homeframe does not forget when a service started working or what version
+    it runs. A service that comes back in the state it was last seen in keeps
+    its "since"; one that comes back changed, changed at a moment nobody saw,
+    and says no time. The live checks' answers stay in memory: after a restart
+    nothing has been asked yet. Nothing polls to fill any of it, and nothing
+    is written unless something changed."""
 
-    def __init__(self, clock: Any = time.time) -> None:
+    def __init__(self, clock: Any = time.time, collection: Any = None) -> None:
         self._clock = clock
+        self._col = collection
         self._seen: dict[str, tuple[str, float | None]] = {}
+        #: From before the last restart: service -> (state, since).
+        self._kept: dict[str, tuple[str, float | None]] = {}
+        #: Services seen in a known state since this server started.
+        self._known: set[str] = set()
         self.versions: dict[str, str] = {}
         self.checks: dict[str, IntegrationStatus] = {}
+        self._load()
+
+    # --- disk ----------------------------------------------------------------
+
+    def _load(self) -> None:
+        if self._col is None:
+            return
+        try:
+            record = self._col.get(MEMORY_RECORD)
+            for key, item in (record.get("seen") or {}).items():
+                state, since = item.get("state"), item.get("since")
+                if state in KNOWN and (since is None or isinstance(since, (int, float))):
+                    self._kept[str(key)] = (state, None if since is None else float(since))
+            for key, version in (record.get("versions") or {}).items():
+                if isinstance(version, str) and version:
+                    self.versions[str(key)] = version[:40]
+        except Exception:  # noqa: BLE001 - none yet, or unreadable: start empty
+            return
+
+    def _save(self) -> None:
+        if self._col is None:
+            return
+        try:
+            self._col.put(MEMORY_RECORD, {
+                "id": MEMORY_RECORD,
+                "seen": {key: {"state": state, "since": since}
+                         for key, (state, since) in self._kept.items()},
+                "versions": dict(self.versions),
+            })
+        except Exception:  # noqa: BLE001 - the page still answers from memory
+            return
+
+    # --- what it remembers -----------------------------------------------------
 
     def since(self, key: str, state: str) -> float | None:
         """When `key` came to be in `state`, as far as this page has watched:
-        None the first time (it was already so; when it began is not known)."""
+        None the first time (it was already so; when it began is not known),
+        unless it was last seen in that same state before a restart."""
         before = self._seen.get(key)
+        if state in KNOWN and key not in self._known:
+            self._known.add(key)
+            kept = self._kept.get(key)
+            if kept is not None and kept[0] == state and kept[1] is not None:
+                self._seen[key] = kept
+                return kept[1]
         if before is None:
             self._seen[key] = (state, None)
-            return None
-        if before[0] != state:
+        elif before[0] != state:
             self._seen[key] = (state, self._clock())
+        if state in KNOWN and self._kept.get(key) != self._seen[key]:
+            self._kept[key] = self._seen[key]
+            self._save()
         return self._seen[key][1]
+
+    def heard(self, key: str, version: str) -> None:
+        """A version the service was heard to run (kept across restarts)."""
+        version = (version or "")[:40]
+        if version and self.versions.get(key) != version:
+            self.versions[key] = version
+            self._save()
 
     def checked(self, key: str, status: IntegrationStatus) -> IntegrationStatus:
         stamped = status.with_(checked_at=self._clock())
         self.checks[key] = stamped
         if stamped.version:
-            self.versions[key] = stamped.version
+            self.heard(key, stamped.version)
         return stamped

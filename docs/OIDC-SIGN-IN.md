@@ -11,9 +11,12 @@ contacted are the issuer you name and the endpoints its discovery document
 lists.
 
 Code: `backend/homeframe/auth/oidc.py` (the rules), `backend/homeframe/api/oidc.py`
-(the endpoints), `frontend/admin/components/OidcSignIn.tsx` (the settings).
-Tests: `backend/tests/integration/test_oidc_signin.py`, against the fake
-provider in `backend/tests/doubles/fake_oidc.py`. The JWT work is PyJWT's.
+(the endpoints), `backend/homeframe/auth/oidc_logout.py` (what the provider
+has ended), `frontend/admin/components/OidcSignIn.tsx` (the settings).
+Tests: `backend/tests/integration/test_oidc_signin.py` and
+`test_oidc_logout.py`, against the fake provider in
+`backend/tests/doubles/fake_oidc.py`. The JWT work is PyJWT's. What differs
+between Authelia, Authentik and Keycloak: [OIDC-PROVIDERS.md](OIDC-PROVIDERS.md).
 
 ## The flow
 
@@ -43,6 +46,100 @@ provider in `backend/tests/doubles/fake_oidc.py`. The JWT work is PyJWT's.
 
 Any failure lands on `/login?sso_error=<code>` with nobody signed in. The
 reason is in the server log (`oidc_signin_refused`), never on the page.
+
+## Signing out
+
+Two settings, each its own direction. Neither is needed to sign in.
+
+### Out: signing out of the provider too (RP-initiated logout)
+
+*Sign out of your provider when signing out of Homeframe* is **off** until an
+admin turns it on. With it off, sign-out ends Homeframe's session only, as
+before.
+
+With it on, a sign-in through the provider also keeps the ID token, in its own
+cookie (`hf_oidc_hint`: HttpOnly, SameSite=Lax, sent only under `/api/auth`,
+signed by the server so a planted value is never passed on). Sign out (or
+sign out everywhere) then ends Homeframe's session and answers with the
+provider's `end_session_endpoint` from discovery, carrying `id_token_hint`,
+`client_id` and `post_logout_redirect_uri` (this server's `/login`, as the
+request reached it). The page goes there; the provider ends its own session
+and sends the browser back.
+
+- Only for a session the provider made. A password session, or a session from
+  a provider that is no longer the one configured, is never sent anywhere.
+- Only when discovery lists `end_session_endpoint` (Test says). Authelia has
+  none; the setting then does nothing.
+- A provider that cannot be reached does not stop the sign-out here.
+- An ID token too large for a cookie (about 3.6 KB) is not kept; the sign-out
+  goes without the hint, and the provider may ask the person to confirm.
+- It is off by default because the return address must be registered at the
+  provider first. Keycloak, for one, answers an unregistered address with an
+  error page, which would leave people stranded on a setting nobody chose.
+
+### In: the provider ends sessions here (back-channel logout)
+
+`POST /api/auth/oidc/backchannel-logout`, form-encoded, one `logout_token`
+(OpenID Connect Back-Channel Logout 1.0). Register the address at the provider
+as its back-channel logout URL. Until that is done nothing is ever sent, so an
+install that changes nothing behaves as before. The setting *Let your provider
+sign people out of Homeframe* (on by default) turns the endpoint off: it then
+answers 404, as it does whenever sign-in with a provider is off.
+
+The token is checked like an ID token and then some, in this order:
+
+1. The signature: the same rules as the ID token (asymmetric only, a key from
+   the provider's JWKS, only the algorithm that key is published for).
+2. `iss` exactly the discovered issuer; `aud` contains the client ID (and
+   `azp`, when present, is the client ID).
+3. `iat` is present and no older than five minutes (plus a minute of leeway),
+   nor from the future. `exp` is checked when the token has one.
+4. `events` is an object with the member
+   `http://schemas.openid.net/event/backchannel-logout`, itself an object.
+5. There is a `sid`, a `sub`, or both, and a `jti`.
+6. There is **no** `nonce`. Every ID token Homeframe asks for has one, so an ID
+   token can never be replayed as a logout token.
+7. The `jti` has not been used before. Only a hash of it is kept, until the
+   token would be refused for its age anyway, and it survives a restart. A
+   token that fails any earlier check does not use up its `jti`.
+
+Then:
+
+- **With a `sid`:** the Homeframe sessions made by that provider session end.
+  Other sessions of the same person stay.
+- **With only a `sub`:** every provider-made session of that person, signed
+  before the logout arrived, ends. If the account has no Homeframe password,
+  all of its sessions end (this is what reaches sessions made before the
+  update, which carry no provider identity).
+- **A password session is never ended by the provider.** It can end what it
+  started, not what the house started.
+
+The answer is `200` with an empty body, `400 {"error": "invalid_request"}`
+for any token that fails (the reason is only in the server log, as
+`oidc_logout_refused`), `503` when the provider's keys could not be read (so
+the provider tries again), `429` past the sign-in rate limit. The token itself
+is never logged or written to the audit log; the audit entry
+(`oidc.backchannel_logout`) says whether a session or a person was signed out.
+
+How it is kept: sessions are signed cookies with no server-side table, so a
+provider sign-in's cookie now also carries `iss` + `sub` and the provider's
+`sid`, and one small record (`oidc_logout/state.json`) lists what was ended.
+Every place that reads a session asks it. Entries are dropped once no cookie
+they could match can still be valid. Nothing is migrated: older cookies stay
+valid and are treated as carrying no provider identity, and an older build
+reading a newer cookie ignores the extra fields.
+
+Open screens: a wall or phone page that is already open notices at its next
+request to the server, as with *sign out everywhere*.
+
+### Not built: front-channel logout
+
+Front-channel logout has the provider load a Homeframe page in a hidden frame
+in the person's browser, which must arrive with Homeframe's session cookie.
+Browsers no longer send cookies into third-party frames unless they are marked
+`SameSite=None`, which would weaken the session cookie for everything else,
+and Safari and Firefox block them regardless. Back-channel logout does the
+same job from server to server, so that is what is built.
 
 ## Roles
 
@@ -135,6 +232,12 @@ forward-auth). An identity header is never read by this flow.
 | Make an admin's browser start "Link my account" | That start is a POST with the CSRF token. |
 | A discovery document that names another issuer, or sends the secret to http | Refused before anything is sent. |
 | Hammer the callback | It shares the sign-in rate limit, per address. |
+| Post a made-up logout token to sign somebody out | It needs the provider's signature, this issuer, this client ID, a recent `iat` and the back-channel `events` member. |
+| Replay a real logout token caught on the wire | Its `jti` works once, and the token is refused after five minutes anyway. |
+| Post a real ID token as a logout token | It carries a `nonce`, which a logout token must not. |
+| Use the provider to sign the house's admin out of a password session | Only sessions the provider made are ended. |
+| Plant an `id_token_hint` cookie to pass something to the provider | The cookie is signed by the server; anything else is dropped. |
+| Hammer the logout endpoint with junk | The sign-in rate limit, per address; unknown key IDs refetch the keys at most once a minute; bodies over 20 KB are refused unread. |
 
 What it does not defend against: a compromised provider, which can say anyone
 is in any group. Admin through the provider is as strong as the provider's own
@@ -142,9 +245,8 @@ sign-in, so require a second factor there for the admin group.
 
 ## Not built yet
 
-- Signing out of the provider when signing out of Homeframe (RP-initiated
-  logout). Sign out of Homeframe ends only Homeframe's session.
-- Ending a session when the provider's own session ends (back-channel logout).
-  A removed person is refused at their next sign-in; an existing session lasts
-  until *Days a sign-in lasts*, or until an admin removes the account.
+- Front-channel logout (see above for why).
+- Ending the AI assistants a person connected when the provider signs them
+  out. *Sign out everywhere* in Homeframe does that; the provider's logout
+  ends browser and phone sessions only.
 - More than one provider.

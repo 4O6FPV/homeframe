@@ -21,6 +21,8 @@ from homeframe.alerts.house import HouseContracts
 from homeframe.alerts.panel_watcher import PanelLivenessWatcher
 from homeframe.alerts.watcher import AlertWatcher
 from homeframe.auth.oidc import FlowSigner, OidcClient, OidcStore
+from homeframe.auth.oidc_logout import COLLECTION as OIDC_LOGOUT_COLLECTION
+from homeframe.auth.oidc_logout import OidcLogoutStore
 from homeframe.auth.proxy_signin import ProxySignInStore
 from homeframe.auth.sessions import SessionManager
 from homeframe.auth.users import USERS_COLLECTION, USERS_SCHEMA_VERSION, UserStore
@@ -258,6 +260,10 @@ class AppContext:
     oidc: OidcStore = None  # type: ignore[assignment]
     oidc_client: OidcClient = field(default_factory=OidcClient)
     oidc_flows: FlowSigner = None  # type: ignore[assignment]
+    oidc_logouts: OidcLogoutStore = None  # type: ignore[assignment]
+    # Whether ntfy notifications are getting out (messages/delivery.py), for
+    # Settings -> Integrations. Built in `build`.
+    ntfy_health: Any = None
     # OAuth sign-in for MCP clients: the connected assistants, the clients and
     # the limits (automation/oauth.py, #71). Built in `build`.
     oauth: Any = None
@@ -497,6 +503,16 @@ class AppContext:
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION), secret_store
         )
         context.oidc_flows = FlowSigner(secret_store)
+        # What the provider has ended (back-channel logout). Its own
+        # collection: state, not settings. Empty on an install that never had one.
+        context.oidc_logouts = OidcLogoutStore(
+            store.collection(OIDC_LOGOUT_COLLECTION), settings.session_max_age_seconds
+        )
+        sessions.oidc_logouts = context.oidc_logouts
+        from homeframe.integrations.model import MEMORY_COLLECTION
+        from homeframe.messages.delivery import DeliveryHealth
+
+        context.ntfy_health = DeliveryHealth(store.collection(MEMORY_COLLECTION))
         from homeframe.automation.oauth import OAuth
 
         context.oauth = OAuth(store, secret_store, audit=context.audit)

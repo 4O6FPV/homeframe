@@ -33,7 +33,24 @@ export function captionText(info, locale = formatLocale()) {
   return parts.join(' · ');
 }
 
-/** The memory and the caption as one line, either alone when the other is missing. */
-export function photoLine(memory, info, locale = formatLocale()) {
-  return [memoryText(memory), captionText(info, locale)].filter(Boolean).join(' · ');
+/**
+ * "Mia · March 2024" for a child's drawing (#240, backend pictures/drawings.py:
+ * `{ by, month: "2024-03" }`); the name alone without a month, '' for no drawing.
+ */
+export function drawingText(drawing, locale = formatLocale()) {
+  const by = typeof drawing?.by === 'string' ? drawing.by.trim() : '';
+  if (!by) return '';
+  const month = /^(\d{4})-(\d{2})$/.exec(drawing.month ?? '');
+  if (!month) return by;
+  const at = new Date(Number(month[1]), Number(month[2]) - 1, 15, 12);
+  return `${by} · ${at.toLocaleDateString(locale, { year: 'numeric', month: 'long' })}`;
+}
+
+/**
+ * Whose drawing, the memory and the caption as one line, each alone when the
+ * others are missing. A drawing says its own month, so it takes no caption.
+ */
+export function photoLine(memory, info, locale = formatLocale(), drawing = null) {
+  const whose = drawingText(drawing, locale);
+  return [whose, memoryText(memory), whose ? '' : captionText(info, locale)].filter(Boolean).join(' · ');
 }

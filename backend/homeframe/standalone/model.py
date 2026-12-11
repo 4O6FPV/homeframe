@@ -22,7 +22,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 STANDALONE_RECORD_ID = "standalone"
 STANDALONE_SCHEMA_VERSION = 1
@@ -307,6 +307,37 @@ class Countdown(BaseModel):
         return value
 
 
+class TrashDay(BaseModel):
+    """The weekday the bins go out (standalone/trash.py, #157). Off until a
+    weekday is picked."""
+
+    #: 0 Monday to 6 Sunday; None: no trash day, nothing is shown.
+    weekday: int | None = Field(default=None, ge=0, le=6)
+    #: Recycling goes out with it every week, never, or every other week.
+    recycling: Literal["never", "every", "alternate"] = "never"
+    #: ISO date (YYYY-MM-DD): any day in a week recycling does go out, for
+    #: every other week. The weeks count from that week's Monday.
+    recycling_starts: str | None = None
+    #: The evening before, the screens say it from this time (HH:MM).
+    evening_from: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+
+    @field_validator("recycling_starts")
+    @classmethod
+    def _starts(cls, value: str | None) -> str | None:
+        from datetime import date as _date
+
+        if not value:
+            return None
+        _date.fromisoformat(value)
+        return value
+
+    @model_validator(mode="after")
+    def _complete(self) -> TrashDay:
+        if self.recycling == "alternate" and not self.recycling_starts:
+            raise ValueError("every other week needs a week recycling goes out")
+        return self
+
+
 class HaWeatherAlerts(BaseModel):
     """Official weather alerts read from Home Assistant entities
     (standalone/ha_alerts.py): none unless the household picked some."""
@@ -332,6 +363,7 @@ class StandaloneConfig(BaseModel):
     ha_alerts: HaWeatherAlerts = Field(default_factory=HaWeatherAlerts)
     lists: list[LocalList] = Field(default_factory=list)
     countdowns: list[Countdown] = Field(default_factory=list)
+    trash: TrashDay = Field(default_factory=TrashDay)
     accounts: list[CalendarAccount] = Field(default_factory=list)
     dav_accounts: list[DavAccount] = Field(default_factory=list)
     todoist: TodoistLink | None = None

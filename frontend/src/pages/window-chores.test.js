@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, personColour, streakNote, streakWords, turnWords, unlockWords, windowWords,
+  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, grabWords, personColour, streakNote, streakWords, turnWords, unlockWords, windowWords,
 } from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
@@ -263,6 +263,29 @@ describe('chores the house knows about (#145)', () => {
     expect(fedWords({ fed: [] })).toBe('Not fed yet today');
     expect(fedWords({ fed: [{ at: '2026-11-04T07:12:00', by: 'person_sam', by_name: 'Sam' }] })).toMatch(/^Fed at 7:12.* by Sam$/);
     expect(fedWords({ fed: [{ at: '2026-11-04T07:12:00', by: null, by_name: null }] })).toMatch(/^Fed at 7:12/);
+  });
+
+  it('says a chore for anyone is for anyone, with when it is due (#157)', () => {
+    expect(grabWords({ open: true, state: 'open', window: {}, points: 2 }).filter(Boolean).join(' · ')).toBe('For anyone · +2');
+    expect(grabWords({ open: true, state: 'late', window: { end: '17:00' }, points: 0 }).filter(Boolean).join(' · ')).toBe('For anyone · Late');
+    expect(grabWords({ open: true, state: 'open', window: { start: null, end: '17:00' }, points: 1 }).filter(Boolean).join(' · ')).toMatch(/^For anyone · by 5:00.* · \+1$/);
+    expect(grabWords({ state: 'open', window: {}, from_name: 'Sam', points: 4 }).filter(Boolean).join(' · ')).toBe('Sam is away · +4');
+  });
+
+  it('a tap on a chore for anyone claims it for the chosen face (#157)', async () => {
+    const withOpen = () => {
+      const data = house();
+      data.people[1].grabs = [{ id: 'trash', name: 'Take out the trash', points: 2, state: 'open', window: {}, from: null, from_name: null, open: true }];
+      return data;
+    };
+    const io = { today: vi.fn(async () => withOpen()), claim: vi.fn(async () => house()) };
+    const { root } = await mount(io);
+    const grab = root.querySelector('.hd-chores__item--grab');
+    expect(grab.textContent).toContain('Take out the trash');
+    expect(grab.textContent).toContain('For anyone · +2');
+    grab.click();
+    await flush();
+    expect(io.claim).toHaveBeenCalledWith('trash', 'local_robin');
   });
 
   it('offers an away person’s chore, and a tap claims it for the chosen face', async () => {

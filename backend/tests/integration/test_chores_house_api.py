@@ -240,3 +240,70 @@ def test_a_pet_is_fed_once_and_the_board_says_by_whom(
     assert admin_client.delete("/api/chores/setup/pets/biscuit").status_code == 200
     chore = admin_client.get("/api/chores/setup").json()["chores"][0]
     assert (chore["pet"], chore["feeds"]) == (None, False)
+
+
+# --- pets are People records (#157) -----------------------------------------------------
+
+
+def test_a_pet_is_added_under_people_and_is_never_one_of_them(
+    admin_client: AdminClient, wall: dict
+) -> None:
+    def feature_on() -> bool:
+        listed = admin_client.get("/api/features").json()["features"]
+        return next(f for f in listed if f["id"] == "pets_fed")["enabled"]
+
+    assert admin_client.get("/api/people/pets").json() == {"pets": []}
+    assert not feature_on()
+
+    added = admin_client.post("/api/people/pets", json={
+        "name": "Mr Whiskers", "species": "cat", "meals": ["18:00", "07:00"]})
+    assert added.status_code == 201, added.text
+    assert added.json() == {"id": "mr-whiskers", "name": "Mr Whiskers", "species": "cat",
+                            "meals": ["07:00", "18:00"], "photo_url": None}
+    # Adding a pet is turning the feature on.
+    assert feature_on()
+    # A second pet of the same name gets its own id.
+    twin = admin_client.post("/api/people/pets", json={"name": "Mr Whiskers"}).json()
+    assert twin["id"] == "mr-whiskers-2"
+    assert admin_client.delete(f"/api/people/{twin['id']}").status_code == 200
+
+    # Not a person: not in People, not somebody a chore can be for.
+    assert "mr-whiskers" not in {p["id"] for p in admin_client.get("/api/people").json()["people"]}
+    setup = admin_client.get("/api/chores/setup").json()
+    assert "mr-whiskers" not in {p["id"] for p in setup["people"]}
+    assert [p["id"] for p in setup["pets"]] == ["mr-whiskers"]
+    assert put(admin_client, "chores", {"id": "walk", "name": "Walk", "assignee": "mr-whiskers"}
+               ).status_code == 422
+
+    # The chores page's own form (no meal times) keeps the meal times.
+    assert put(admin_client, "pets", {"id": "mr-whiskers", "name": "Whiskers",
+                                      "species": "cat"}).status_code == 200
+    changed = admin_client.patch("/api/people/pets/mr-whiskers", json={"species": "other"})
+    assert changed.status_code == 200, changed.text
+    assert changed.json() == {"id": "mr-whiskers", "name": "Whiskers", "species": "other",
+                              "meals": ["07:00", "18:00"], "photo_url": None}
+    assert admin_client.patch("/api/people/pets/mr-whiskers",
+                              json={"meals": ["7 o'clock"]}).status_code == 422
+    assert admin_client.patch("/api/people/pets/rex", json={"name": "Rex"}).status_code == 404
+
+    # A wall reads the pet with its meal times, and feeds it.
+    with without_session(admin_client) as raw:
+        raw.cookies.set(CSRF_COOKIE_NAME, CSRF)
+        view = raw.get("/api/chores/today", headers=wall).json()
+        assert view["pets"] == [{"id": "mr-whiskers", "name": "Whiskers", "species": "other",
+                                 "fed": [], "meals": ["07:00", "18:00"]}]
+        fed = raw.post("/api/chores/pets/mr-whiskers/fed", json={}, headers=wall)
+        assert fed.status_code == 200, fed.text
+        assert len(fed.json()["pets"][0]["fed"]) == 1
+        # Adding and changing pets is the admin's.
+        assert raw.post("/api/people/pets", json={"name": "Rex"},
+                        headers=wall).status_code in (401, 403)
+
+    # The backup carries the pet with the people.
+    exported = admin_client.get("/api/backup")
+    assert exported.status_code == 200, exported.text
+    assert "mr-whiskers" in {p["id"] for p in exported.json()["people"]}
+
+    # Removing it under People leaves no pet behind.
+    assert admin_client.delete("/api/people/mr-whiskers").status_code == 200
+    assert admin_client.get("/api/people/pets").json() == {"pets": []}

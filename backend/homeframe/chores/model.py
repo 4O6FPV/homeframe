@@ -14,9 +14,17 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from homeframe.models.person import PetSpecies
+
 # Ids become keys in the stored records and segments in URLs.
 ITEM_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,47}$"
 PERSON_REF_PATTERN = r"^[a-z0-9][a-z0-9_]{0,96}$"
+
+# A chore nobody owns (#157): "anyone" where a person's id would be. It is on
+# everybody's chart under "Up for grabs", and whoever does it gets the points.
+# No person has this id: a Home Assistant person's starts `person_`, a
+# profile's `local_`.
+ANYONE = "anyone"
 
 ScheduleKind = Literal["daily", "weekdays", "weekly", "once"]
 # When a chore that goes round its people moves on (#136): each time it is
@@ -169,7 +177,7 @@ class Chore(BaseModel):
     id: str = Field(pattern=ITEM_ID_PATTERN)
     name: str = Field(min_length=1, max_length=60)
     # A person id from People (an HA person's `person_<name>`, or a kid
-    # profile's own id).
+    # profile's own id), or `ANYONE`: up for grabs, nobody's until it is done.
     assignee: str = Field(pattern=PERSON_REF_PATTERN)
     # Whose turn it is (#145): with two or more people here the chore goes
     # round them, moving on each time it is done; `assignee` is then only who
@@ -208,7 +216,17 @@ class Chore(BaseModel):
     def _pet(self) -> Chore:
         if self.feeds and not self.pet:
             raise ValueError("a feeding needs the pet it feeds")
+        if self.assignee == ANYONE:
+            # Nobody's turn: a chore for anyone does not go round. Cleared
+            # rather than refused, so a stored record always reads.
+            self.rotation = []
+            self.skip_away = False
         return self
+
+    @property
+    def open(self) -> bool:
+        """Up for grabs: no owner, anyone can do it."""
+        return self.assignee == ANYONE
 
     @field_validator("name")
     @classmethod
@@ -267,15 +285,23 @@ class Unlock(BaseModel):
         return _clock(value)
 
 
-PetSpecies = Literal["dog", "cat", "bird", "fish", "rabbit", "other"]
-
-
 class Pet(BaseModel):
-    """A member of the household who does no chores and has some done for them."""
+    """A member of the household who does no chores and has some done for them.
+
+    Kept as a People record (#157, models/person.py `PetInfo`); this is its
+    shape in the chores API, and in a setup written before pets moved there.
+    """
 
     id: str = Field(pattern=ITEM_ID_PATTERN)
     name: str = Field(min_length=1, max_length=40)
     species: PetSpecies = "other"
+    # Meal times (HH:MM): the "fed" mark starts again at each. None: it lasts the day.
+    meals: list[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("meals")
+    @classmethod
+    def _meals(cls, values: list[str]) -> list[str]:
+        return sorted({value for value in values if _clock(value)})
 
     @field_validator("name")
     @classmethod
@@ -334,6 +360,8 @@ class ChoreSetup(BaseModel):
     routines: list[Routine] = Field(default_factory=list, max_length=100)
     rewards: list[Reward] = Field(default_factory=list, max_length=100)
     unlocks: list[Unlock] = Field(default_factory=list, max_length=50)
+    # Where pets were kept before they became People records (#157). Read once
+    # more by the service, which moves them; empty from then on.
     pets: list[Pet] = Field(default_factory=list, max_length=20)
     # Away means up for grabs: an away person's chore is offered to those at home.
     offer_away: bool = True

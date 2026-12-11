@@ -111,6 +111,46 @@ function Dropzone({ album, onDone }: { album: TvAlbum; onDone: () => void }) {
   );
 }
 
+/**
+ * Whose drawings an album holds (#240, backend pictures/drawings.py). With a
+ * name, every screen that shows the album captions each picture with the name
+ * and the month, shows it whole, and spreads them among the photos.
+ */
+function DrawingsBy({ album, onChange }: { album: TvAlbum; onChange: () => void }) {
+  const kept = album.drawings_by ?? '';
+  const [by, setBy] = useState(kept);
+  const { status, run, busy } = useAction();
+  const save = () =>
+    run(t('admin.pictures.drawings.saving'), async () => {
+      const said = await tvHub.setAlbumDrawings(album.id, by.trim());
+      // The name as the server keeps it (tidied: one line, single spaces).
+      setBy(said.drawings_by);
+      onChange();
+      return said.drawings_by
+        ? t('admin.pictures.drawings.saved', { name: isolate(said.drawings_by) })
+        : t('admin.pictures.drawings.cleared');
+    });
+  return (
+    <>
+      <Field label={t('admin.pictures.drawings.label')} hint={t('admin.pictures.drawings.hint')} as="div">
+        <div className="hda-row hda-wrap items-center">
+          <Input
+            aria-label={t('admin.pictures.drawings.nameOf', { album: album.name })}
+            value={by}
+            maxLength={40}
+            placeholder={t('admin.pictures.drawings.placeholder')}
+            onChange={(event) => setBy(event.target.value)}
+          />
+          <Button size="sm" disabled={busy || by.trim() === kept} onClick={save}>
+            {t('admin.pictures.drawings.save')}
+          </Button>
+        </div>
+      </Field>
+      <Status status={status} />
+    </>
+  );
+}
+
 function Album({ album, onChange, onDeleted }: {
   album: TvAlbum;
   onChange: () => void;
@@ -149,7 +189,11 @@ function Album({ album, onChange, onDeleted }: {
   return (
     <Section
       title={album.name}
-      hint={`${KIND[album.kind]} · ${album.count} photo${album.count === 1 ? '' : 's'}`}
+      hint={[
+        KIND[album.kind],
+        `${album.count} photo${album.count === 1 ? '' : 's'}`,
+        album.drawings_by ? t('admin.pictures.drawings.kind', { name: isolate(album.drawings_by) }) : '',
+      ].filter(Boolean).join(' · ')}
       actions={album.kind !== 'bundled' ? <Button size="sm" variant="danger" disabled={busy} onClick={remove}>Delete</Button> : null}
     >
       {album.kind === 'upload' && <Dropzone album={album} onDone={onChange} />}
@@ -182,6 +226,7 @@ function Album({ album, onChange, onDeleted }: {
       {album.kind === 'immich_person' && (
         <p className="hda-dim hda-small">{t('admin.pictures.person.note')}</p>
       )}
+      {album.kind !== 'bundled' && <DrawingsBy album={album} onChange={onChange} />}
       <Status status={status} />
     </Section>
   );

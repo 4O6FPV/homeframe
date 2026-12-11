@@ -15,8 +15,8 @@
  *
  * What the house adds (#145): a chore a sensor made (the dishwasher finished)
  * is a row like any other; an away person's pressing chores are offered under
- * "Up for grabs" to whoever is at home, and a tap claims one for the face that
- * is chosen; a line says what finishing everything unlocks; and each pet has a
+ * "Up for grabs" to whoever is at home, as is a chore that is for anyone
+ * (#157), and a tap claims one for the face that is chosen; a line says what finishing everything unlocks; and each pet has a
  * "fed" row that says when and by whom, so nobody feeds the dog twice (a
  * second feeding inside two hours is asked for twice).
  *
@@ -48,6 +48,7 @@ import { avatarStyle } from '../core/people.js';
 import { chip, chips, faceCircle, label, rowLevel, rowName } from './window-parts.js';
 import { getJson, postJson, sendJson } from '../runtime/api.js';
 import { t } from '../core/i18n.js';
+import { petMeal } from '../core/pets.js';
 
 const REFRESH_MS = 60_000;
 
@@ -99,12 +100,27 @@ export function turnWords(turn) {
   ].filter(Boolean);
 }
 
+/** What a row under "Up for grabs" says: whose it was (they are away), or
+ *  that it is for anyone (#157) with when it is due, then its points. */
+export function grabWords(grab) {
+  const points = grab.points ? `+${grab.points}` : '';
+  if (!grab.open) return [t('chores.grabs.from', { name: grab.from_name }), points];
+  const when = grab.state === 'late' ? t('chores.grabs.late') : windowWords(grab.window);
+  return [t('chores.grabs.anyone'), when, points];
+}
+
 /** A feeding inside this long of the last one is asked for twice. */
 export const FED_RECENTLY_MS = 2 * 3600_000;
 
-/** "Fed at 7:12 AM by Sam", "Fed at 7:12 AM", or "Not fed yet today". */
-export function fedWords(pet) {
-  const last = pet.fed?.[pet.fed.length - 1];
+/** "Fed at 7:12 AM by Sam", "Fed at 7:12 AM", or "Not fed yet today". With
+ *  meal times (#157, core/pets.js) it is about the meal the pet is on now,
+ *  and before the first one it says when that is: "Next meal at 6:00 PM". */
+export function fedWords(pet, now = new Date()) {
+  const { last, waiting, next } = petMeal(pet, now);
+  if (!last && waiting && next) {
+    const [h, m] = next.split(':').map(Number);
+    return t('chores.pets.next', { time: formatTime(new Date(2000, 0, 1, h, m)) });
+  }
   if (!last) return t('chores.pets.notFed');
   return last.by_name
     ? t('chores.pets.fedBy', { time: clock(last.at), name: last.by_name })
@@ -295,9 +311,10 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     });
   }
 
-  /** An away person's chore, offered to the face that is chosen: a tap claims it. */
+  /** A chore up for grabs (an away person's, or one for anyone), offered to
+   *  the face that is chosen: a tap claims it. */
   function grabRow(grab, person) {
-    const said = [t('chores.grabs.from', { name: grab.from_name }), grab.points ? `+${grab.points}` : ''];
+    const said = grabWords(grab);
     const level = Object.assign(rowLevel(), { textContent: said.filter(Boolean).join(' · ') });
     const node = el('button', {
       class: ['hd-chores__item', 'hd-chores__item--grab'],
@@ -316,10 +333,12 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
 
   /** A pet's "fed" row: when and by whom; a tap records a feeding by the chosen face. */
   function petRow(pet, person) {
+    // The last feeding of all (a second one soon after it is asked for twice),
+    // and whether the meal it is on now is fed (the tick).
     const last = pet.fed?.[pet.fed.length - 1];
     const level = Object.assign(rowLevel(), { textContent: fedWords(pet) });
     const node = el('button', {
-      class: ['hd-chores__item', 'hd-chores__pet', last ? 'is-done' : null],
+      class: ['hd-chores__item', 'hd-chores__pet', petMeal(pet).fed ? 'is-done' : null],
       attrs: { type: 'button', 'data-control': '', 'aria-label': `${t('chores.pets.feed', { name: pet.name })}. ${fedWords(pet)}` },
       children: [tick(), rowName(pet.name), level],
     });

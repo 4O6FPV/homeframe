@@ -45,6 +45,14 @@ would notice adds a line here; the release moves them under a new version.
   keeping only: Homeframe moves no money and connects to no payment service.
   The currency follows the house language. A child sees only their own
   balance, and walls show none unless a parent allows it.
+- **Chores for anyone (#157):** a chore can be for **Anyone (up for grabs)** instead of one person.
+  It is on everybody's chart under Up for grabs, and whoever marks it done, on a wall or a phone, gets the points.
+  Nothing changes until you make one: Household → Chores → Add a chore → For.
+- **Pets under People, and a Pets fed tile (#157, beta):** pets are kept with the household's people now (People → Pets), each with optional meal times.
+  A room's board can have a **Pets fed** tile: tap it when you feed them, and it says when and by whom until the next meal.
+  Pets you already had under Chores moved by themselves and look the same; no board gets the tile unless you add it.
+- **Trash day (#157, beta):** pick the weekday the trash goes out, with recycling every week or every other week, under Household → Countdowns → Trash day.
+  The screens say so from the evening before and on the day. Off until you pick a day; a holiday that moves the pickup is not known yet.
 - **Doorbell: quick replies at the door (#211):** when there is a speaker by the door, the doorbell's card gets one-tap replies.
   - New **Speaker at the door** setting for each doorbell (Settings, What Homeframe does on its own): a media player or voice satellite that Home Assistant can play to. A media player needs a text-to-speech set up in Home Assistant; a voice satellite speaks by itself.
   - With a speaker set, the ring shows "Be right there", "Leave it at the door" and "No thanks" on wall screens, tablets and phones. One tap says it at the door. The ring goes on, so you can still take the door or dismiss it, and the card says what was said on every screen.
@@ -58,6 +66,17 @@ would notice adds a line here; the release moves them under a new version.
   - It is off until you turn it on, and an upgrade never turns it on. While it is off, nothing is counted and nothing is kept.
   - It stays on your server: nothing is ever sent, and there is no telemetry. It keeps one small record a day for 90 days, with no names, no people and no times of day.
   - **Delete the report data** removes everything it kept, at once. **Download as JSON** or **CSV** saves the same numbers as a file in which your screens are "screen-1", "screen-2", in case you want to attach it to a bug report.
+- **Integrations page (#239):**
+  - "Working since" and each service's last known version are kept across a restart of Homeframe.
+  - Test on the MQTT broker now signs in to the broker itself, and Test on shared albums reads each album again. Before, both only showed the current state.
+  - A new **ntfy notifications** row says when a phone notification last reached your ntfy server and when one last failed, and why.
+  - The versions Homeframe is tested with are listed in `docs/TESTED-VERSIONS.md`.
+- **Sign in with your own provider, signing out (#239):** two new settings under Settings → Network & sign-in → Sign in with your own provider.
+  - *Sign out of your provider when signing out of Homeframe* sends the browser on to your provider's sign-out address (RP-initiated logout). It is off until you turn it on, because the return address has to be registered at your provider first.
+  - *Let your provider sign people out of Homeframe* accepts back-channel logout: when someone signs out at your provider, or you end their session there, they are signed out here too. It does nothing until you give your provider the address shown on the page. A sign-in made with a Homeframe password is never ended by your provider.
+  - Test now says whether your provider has a sign-out address and whether it sends back-channel logout. What differs between Authelia, Authentik and Keycloak is in `docs/OIDC-PROVIDERS.md`.
+- **Kids' drawings among the photos (#240, beta):** an album of a child's drawings, photographed or scanned, can be marked in **Design → Pictures** with **Drawings by** and the child's name. Every screen that shows that album then shows each drawing whole (never cropped to the glass), with the name and the month under it ("Mia · March 2024"), one after every few photos. The photo rules' filters and "Fit to this screen" leave drawings alone, and with No repeats they have a round of their own. Off until an album is marked; an album nobody marked is an album of photos as before. See docs/help/kids-drawings.md.
+- **TVs follow the photo rules (#240):** a TV's slideshow now follows its screensaver's (or its room's) **Favor recent photos**, **On this day**, **Birthdays** and **No repeats**, as walls and Frames do; before, a TV took the filters only. Memories come from the TV's own albums and say so ("On this day · 2021"). No repeats needs TV app 0.16.5: the TV remembers what it showed, across restarts, until every photo has had its turn. A TV whose rules have none of these on is sent the same list as before.
 - **Weather alerts: wake a screen, more screens, and alerts from Home Assistant (#240):**
   - **Wake a screen for severe weather**, off for every screen until you turn it on: in a screen's settings, **Severe weather** → **Wake this screen for a Severe or Extreme alert**. The screen turns on when the alert's attention card is raised for its room, with no sound, and rests again after its usual idle time. In its night, or while its room is asleep, it stays dark unless you also choose **Also at night or while the room is asleep, for Extreme alerts only**.
   - **Raised once, also across a restart:** Homeframe remembers which alerts it already raised. After the server restarts, an alert still in effect is not raised again; its card returns to the wall screens if nobody dismissed it.

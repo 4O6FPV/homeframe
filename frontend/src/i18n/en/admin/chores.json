@@ -183,5 +183,8 @@
   "admin.chores.wallet.ledger.what": "What",
   "admin.chores.wallet.ledger.amount": "Amount",
   "admin.chores.wallet.ledger.kind": "{kind, select, earned {Earned} allowance {Allowance} payout {Paid out} other {Adjustment}}",
-  "admin.chores.wallet.ledger.empty": "Nothing in the wallets yet."
+  "admin.chores.wallet.ledger.empty": "Nothing in the wallets yet.",
+  "admin.chores.anyone.option": "Anyone (up for grabs)",
+  "admin.chores.anyone.hint": "Nobody owns it. Everyone sees it under Up for grabs, and whoever marks it done gets the points.",
+  "admin.chores.anyone.cell": "Anyone"
 }

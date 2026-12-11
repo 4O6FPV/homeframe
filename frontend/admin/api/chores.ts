@@ -77,11 +77,17 @@ export interface Unlock {
 
 export type PetSpecies = 'dog' | 'cat' | 'bird' | 'fish' | 'rabbit' | 'other';
 
+/** A pet: a People record with no person behind it (#157). */
 export interface Pet {
   id: string;
   name: string;
   species: PetSpecies;
+  /** Meal times ("HH:MM"): the fed mark starts again at each. None: it lasts the day. */
+  meals?: string[];
+  photo_url?: string | null;
 }
+
+export type PetInput = Pick<Pet, 'name' | 'species'> & { meals: string[] };
 
 export interface TriggerSuggestion {
   entity_id: string;
@@ -242,7 +248,12 @@ export const choresApi = {
   saveRoutine: (item: Routine) => request<Routine>('PUT', `/api/chores/setup/routines/${item.id}`, item),
   saveReward: (item: Reward) => request<Reward>('PUT', `/api/chores/setup/rewards/${item.id}`, item),
   saveUnlock: (item: Unlock) => request<Unlock>('PUT', `/api/chores/setup/unlocks/${item.id}`, item),
-  savePet: (item: Pet) => request<Pet>('PUT', `/api/chores/setup/pets/${item.id}`, item),
+  /** From the Chores page, which shows no meal times: sent without them, they are kept. */
+  savePet: ({ id, name, species }: Pet) => request<Pet>('PUT', `/api/chores/setup/pets/${id}`, { id, name, species }),
+  /** People → Pets (#157). */
+  pets: () => request<{ pets: Pet[] }>('GET', '/api/people/pets'),
+  addPet: (body: PetInput) => request<Pet>('POST', '/api/people/pets', body),
+  changePet: (id: string, body: PetInput) => request<Pet>('PATCH', `/api/people/pets/${encodeURIComponent(id)}`, body),
   saveChoreOptions: (options: ChoreOptions) =>
     request<ChoreOptions>('PUT', '/api/chores/setup/options', options),
   /** The reward a person is saving for; null is no goal. */

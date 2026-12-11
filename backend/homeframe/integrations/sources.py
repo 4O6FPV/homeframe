@@ -146,16 +146,35 @@ class SharedAlbums(Integration):
 
     id, name, credential, help = "shared_albums", "Shared albums", "api_key", "images"
     fix = "#/design/pictures/picture-albums-link"
-    live = False
 
     def _albums(self) -> list[dict[str, Any]]:
         from homeframe.tv import store as db
 
         try:
-            rows = db.q("select id, kind from albums where kind in ('icloud', 'links')")
+            rows = db.q("select id, kind, source from albums where kind in ('icloud', 'links')")
             return [dict(r) for r in rows]
         except Exception:  # noqa: BLE001 - before the TV store opens: none
             return []
+
+    async def probe(self, ctx: Any) -> IntegrationStatus | None:
+        """Read every shared album again now. An iCloud album is asked for its
+        list of pictures; a set of picture links has no list to ask for, so
+        its first link is asked whether it still answers."""
+        from homeframe.pictures import remote
+
+        albums = self._albums()
+        failing: list[str] = []
+        for album in albums:
+            why = await remote.read_now(album)
+            if not why and album.get("kind") == "links":
+                links = remote.parse_links(str(album.get("source") or ""))
+                why = await remote.link_answers(links[0]) if links else ""
+            if why:
+                failing.append(why)
+        if failing:
+            return IntegrationStatus("problem", problem_of(failing[0]), failing=len(failing),
+                                     total=len(albums))
+        return IntegrationStatus("ok", total=len(albums))
 
     def set_up(self, ctx: Any) -> bool:
         return bool(self._albums())
@@ -169,6 +188,42 @@ class SharedAlbums(Integration):
         if failing:
             return IntegrationStatus("problem", problem_of(failing[0]), failing=len(failing),
                                      total=len(albums))
+        # A picture link that stopped answering is only found by a Test:
+        # nothing else asks it once its picture is cached.
+        checked = memory.checks.get(self.id)
+        if checked is not None and checked.state == "problem":
+            return checked
         # Read since this server started (remote.py keeps the last read per album).
         read = [a for a in albums if a["id"] in remote._albums]  # noqa: SLF001
         return IntegrationStatus("ok" if read else "unknown", total=len(albums))
+
+
+class Ntfy(Integration):
+    """Phone notifications through ntfy (messages/push.py): whether the last
+    one went out. Nothing is sent to find out: a Test would buzz a phone, so
+    Test reads again what the last real notification found."""
+
+    id, name, credential, help = "ntfy", "ntfy notifications", "token", ""
+    fix = "#/people"
+    live = False
+
+    def set_up(self, ctx: Any) -> bool:
+        people = getattr(ctx, "people", None)
+        if people is None:
+            return False
+        try:
+            return any(getattr(getattr(p, "push", None), "ntfy", False) for p in people.list())
+        except Exception:  # noqa: BLE001 - an unreadable record: not set up
+            return False
+
+    def kept(self, ctx: Any, memory: Memory) -> IntegrationStatus:
+        health = getattr(ctx, "ntfy_health", None)
+        if health is None or (health.last_ok is None and health.last_failed is None):
+            return IntegrationStatus("unknown")
+        extra = {"delivery": {"last_ok": health.last_ok, "last_failed": health.last_failed}}
+        if health.last_failed is not None and health.last_failed >= (health.last_ok or 0.0):
+            return IntegrationStatus(
+                "problem", Problem(health.failure or "error"), since=health.failed_since,
+                host=health.host, extra=extra,
+            )
+        return IntegrationStatus("ok", since=health.ok_since, host=health.host, extra=extra)

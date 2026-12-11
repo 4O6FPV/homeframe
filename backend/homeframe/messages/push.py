@@ -261,15 +261,23 @@ class PushService:
         if token:
             headers["Authorization"] = f"Bearer {token}"
         url = push.ntfy_url.rstrip("/")
+        # What Settings -> Integrations says about ntfy (messages/delivery.py).
+        health = getattr(self._ctx, "ntfy_health", None)
         try:
             body = ntfy_payload(self._ctx, message, push.ntfy_topic)
             status = await self._post(url, body, headers)
         except Exception as exc:  # noqa: BLE001 - the app's own check is the fallback
             log.info("message_push_ntfy_failed", id=message.id, error=type(exc).__name__)
+            if health is not None:
+                health.failed(url, error=exc)
             return False
         if status >= 300:
             log.info("message_push_ntfy_refused", id=message.id, status=status)
+            if health is not None:
+                health.failed(url, status=status)
             return False
+        if health is not None:
+            health.delivered(url)
         return True
 
     async def _clear(self, message: Message) -> None:

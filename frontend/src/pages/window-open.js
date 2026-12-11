@@ -118,6 +118,10 @@ export function installOpen(w) {
       if (tile.page) w.live.navigate?.(tile.page);
       return;
     }
+    if (tile.kind === 'pets') {
+      void w.feedPets?.();
+      return;
+    }
     if (tile.kind === 'scene' && tile.entity) {
       w.live.callService?.('scene', 'turn_on', { target: { entity_id: tile.entity } });
       return;

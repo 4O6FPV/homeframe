@@ -59,6 +59,8 @@ __all__ = [
     "PERSON_SCHEMA_VERSION",
     "Person",
     "PersonBrief",
+    "PetInfo",
+    "PetSpecies",
     "PersonPhoto",
     "PhotoCrop",
     "frigate_face_of",
@@ -72,7 +74,12 @@ PERSON_SCHEMA_VERSION = 1
 
 # A person record is keyed by its entity id with the dot flattened, so the id
 # is stable across renames and safe as a filename and a URL segment.
-PERSON_ID_PATTERN = r"^[a-z0-9][a-z0-9_]{0,96}$"
+#
+# A pet's record (#157) keeps the id it had in the chores setup, which is made
+# from its name and may hold a hyphen ("mr-whiskers"); a person's never does.
+PERSON_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,96}$"
+
+PetSpecies = Literal["dog", "cat", "bird", "fish", "rabbit", "other"]
 
 
 def person_id_for(entity_id: str) -> str:
@@ -198,6 +205,29 @@ class PersonPush(BaseModel):
         return bool(self.ha_notify or self.ntfy)
 
 
+class PetInfo(BaseModel):
+    """What makes a People record a pet (#157): its kind, and when it eats.
+
+    A pet is a member of the household with a name and a photo and nothing
+    else of a person's: no sign-in, no presence, no calendar, no chores of
+    its own. `PeopleStore.list()` leaves pets out, so nothing that goes
+    through the household meets one; `PeopleStore.pets()` is where they are.
+    """
+
+    species: PetSpecies = "other"
+    # Meal times (HH:MM), in order. With them the "fed" mark starts again at
+    # each meal; with none it lasts the day.
+    meals: list[str] = Field(default_factory=list, max_length=6)
+
+    @field_validator("meals")
+    @classmethod
+    def _meals(cls, values: list[str]) -> list[str]:
+        for value in values:
+            if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+                raise ValueError("a meal time is HH:MM, 00:00 to 23:59")
+        return sorted(set(values))
+
+
 class Person(BaseModel):
     """A household member, as the panel needs them.
 
@@ -246,6 +276,9 @@ class Person(BaseModel):
     # Their shift rotation (#129, models/shift_rotation.py): a repeating work pattern
     # shown as a light band on the family calendar. None: they keep none.
     rotation: ShiftRotation | None = None
+    # A pet (#157), not a person: set, this record is in `PeopleStore.pets()`
+    # and in nothing that lists the household.
+    pet: PetInfo | None = None
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

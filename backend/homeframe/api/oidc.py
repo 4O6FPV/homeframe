@@ -5,6 +5,8 @@ Public, because they are how somebody signs in:
 - `GET  /api/auth/oidc/status`    whether the sign-in page shows the button.
 - `GET  /api/auth/oidc/login`     start: sets the flow cookie, redirects to the provider.
 - `GET  /api/auth/oidc/callback`  finish: checks everything, signs in, redirects on.
+- `POST /api/auth/oidc/backchannel-logout`  the provider ends sessions here
+  with a signed logout token (OpenID Connect Back-Channel Logout 1.0).
 
 For a signed-in person:
 
@@ -24,10 +26,10 @@ from __future__ import annotations
 
 import hmac
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, ValidationError
 
 from homeframe.auth import oidc
@@ -162,7 +164,9 @@ async def oidc_link(
 
 async def _identity(
     request: Request, ctx: AppContext, settings: OidcSettings, flow: oidc.Flow, code: str
-) -> oidc.Identity:
+) -> tuple[oidc.Identity, str]:
+    """Who signed in, and the ID token that said so (kept, when signing out at
+    the provider is on, as the hint that sign-out carries)."""
     provider = await ctx.oidc_client.discover(settings.issuer)
     if provider.issuer != flow.issuer:
         raise OidcError("state", "the provider changed while this sign-in was under way")
@@ -193,7 +197,8 @@ async def _identity(
         if info.get("sub") != claims["sub"]:
             raise OidcError("token", "userinfo answered for another subject")
         claims = {**info, **claims}
-    return oidc.identity_from(provider, claims, settings)
+    # `sid` is believed from the signed ID token only, never from userinfo.
+    return oidc.identity_from(provider, claims, settings), id_token
 
 
 @router.get("/api/auth/oidc/callback", include_in_schema=False, response_model=None)
@@ -229,7 +234,7 @@ async def oidc_callback(
         if not code or len(code) > 4096:
             raise OidcError("state", "no code in the provider's answer")
 
-        identity = await _identity(request, ctx, settings, flow, code)
+        identity, id_token = await _identity(request, ctx, settings, flow, code)
 
         if flow.link_user is not None:
             if current is None or current.id != flow.link_user:
@@ -262,11 +267,134 @@ async def oidc_callback(
             request=request,
         )
     response = RedirectResponse(flow.next or _landing_for(user), status_code=303)
-    set_session_cookies(response, ctx, user, request=request)
+    set_session_cookies(
+        response, ctx, user, request=request,
+        oidc_identity=identity.key, oidc_sid=identity.sid,
+    )
+    # Always written or removed, so a hint left by an earlier sign-in in this
+    # browser can never be sent for this one.
+    hint = ctx.oidc_flows.seal_hint(id_token) if settings.rp_logout else None
+    if hint:
+        response.set_cookie(
+            oidc.HINT_COOKIE,
+            hint,
+            max_age=ctx.settings.session_max_age_seconds,
+            httponly=True,
+            samesite="lax",
+            secure=secure_cookies(request, ctx.settings),
+            path=oidc.HINT_COOKIE_PATH,
+        )
+    else:
+        response.delete_cookie(oidc.HINT_COOKIE, path=oidc.HINT_COOKIE_PATH)
     _clear_flow(response)
     response.headers["Cache-Control"] = "no-store"
     log.info("oidc_signin", user_id=user.id, role=user.role, created=result.created, ip=ip)
     return response
+
+
+# --- the provider ends sessions here ---------------------------------------------
+
+#: A logout token is a few hundred bytes; the form around it adds little.
+_MAX_LOGOUT_BODY = 20 * 1024
+
+
+def _logout_answer(status_code: int, error: str | None = None) -> Response:
+    """The spec's answers: 200 with nothing, or 400 with an OAuth-style error.
+    Never the reason: that is for the log."""
+    if error is None:
+        response: Response = Response(status_code=status_code)
+    else:
+        response = JSONResponse({"error": error}, status_code=status_code)
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def end_sessions(ctx: AppContext, claims: oidc.LogoutClaims) -> dict[str, Any]:
+    """End what a checked logout token names. Returns what was done, for the audit.
+
+    With a `sid`: that one provider session, wherever its cookie is. With only
+    a `sub`: every provider session of that person. A session made before
+    sessions remembered their provider identity cannot be matched that way, so
+    for an account that has no Homeframe password (every session it has came
+    through a provider or a proxy) the account's sessions are all ended. An
+    account with a password keeps its password sessions: the provider can end
+    what it started, not what the house started.
+    """
+    if claims.sid is not None:
+        ctx.oidc_logouts.end_session(claims.issuer, claims.sid)
+        return {"scope": "session"}
+    key = oidc.identity_key(claims.issuer, claims.subject or "")
+    ctx.oidc_logouts.end_subject(key)
+    user = oidc.find_linked(ctx.users, key)
+    if user is not None and not user.has_password:
+        ctx.users.revoke_sessions(user)
+    return {"scope": "person", "user_id": user.id if user is not None else None}
+
+
+@router.post(oidc.BACKCHANNEL_PATH, include_in_schema=False, response_model=None)
+async def oidc_backchannel_logout(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+) -> Response:
+    """The provider says a session, or a person, is signed out.
+
+    Public and without a CSRF token by design: the caller is the provider's
+    server, not a browser, and the signed `logout_token` is the whole proof.
+    Nothing in the request but that token is read, and the token itself is
+    never logged.
+    """
+    ip = _client_ip(request)
+    limiter_key = f"{ip}:__oidc_logout__"
+    if not ctx.login_limiter.check(limiter_key):
+        log.warning("oidc_logout_rate_limited", ip=ip)
+        response = _logout_answer(status.HTTP_429_TOO_MANY_REQUESTS, "slow_down")
+        response.headers["Retry-After"] = str(ctx.login_limiter.retry_after(limiter_key))
+        return response
+
+    settings = ctx.oidc.get()
+    if not (settings.active and settings.backchannel_logout):
+        return _logout_answer(status.HTTP_404_NOT_FOUND, "not_found")
+    try:
+        declared = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        declared = _MAX_LOGOUT_BODY + 1
+    if declared > _MAX_LOGOUT_BODY:
+        return _logout_answer(413, "invalid_request")
+    raw = await request.body()
+    if len(raw) > _MAX_LOGOUT_BODY:
+        return _logout_answer(413, "invalid_request")
+    try:
+        form = parse_qs(raw.decode("ascii"), max_num_fields=8)
+    except ValueError:  # not ASCII, or far too many fields
+        form = {}
+    tokens = form.get("logout_token") or []
+    try:
+        if len(tokens) != 1:
+            raise OidcError("token", "the request has no single logout_token")
+        token = tokens[0]
+        provider = await ctx.oidc_client.discover(settings.issuer)
+        keyset = await ctx.oidc_client.keys(provider, kid=oidc.unverified_kid(token))
+        claims = oidc.validate_logout_token(
+            token, keyset, issuer=provider.issuer, client_id=settings.client_id
+        )
+        # Last, so only a token that is good in every other way uses up its id.
+        if not ctx.oidc_logouts.first_use(claims.issuer, claims.jti, claims.forget_after):
+            raise OidcError("token", "the logout token was already used (jti)")
+    except OidcError as exc:
+        log.warning("oidc_logout_refused", code=exc.code, reason=exc.reason, ip=ip)
+        if exc.code == "provider":
+            # Could not read the provider's keys: the provider may try again.
+            return _logout_answer(status.HTTP_503_SERVICE_UNAVAILABLE, "temporarily_unavailable")
+        return _logout_answer(status.HTTP_400_BAD_REQUEST, "invalid_request")
+
+    done = end_sessions(ctx, claims)
+    ctx.login_limiter.reset(limiter_key)
+    ctx.audit.record(
+        actor="oidc", action="oidc.backchannel_logout", target=done.get("user_id"),
+        detail={"scope": done["scope"]}, request=request,
+    )
+    log.info("oidc_logout", scope=done["scope"], user_id=done.get("user_id"), ip=ip)
+    return _logout_answer(status.HTTP_200_OK)
 
 
 # --- Settings → Network & sign-in ------------------------------------------------
@@ -309,6 +437,18 @@ def _out(request: Request, ctx: AppContext) -> dict:
         **settings.model_dump(),
         "has_client_secret": ctx.oidc.has_client_secret,
         "redirect_uris": _redirect_uris(request, ctx),
+        # The two other addresses a provider is told, each as this page was
+        # opened and as the house's public name.
+        "post_logout_uris": [
+            {"where": item["where"],
+             "url": item["url"].removesuffix(oidc.CALLBACK_PATH) + oidc.POST_LOGOUT_PATH}
+            for item in _redirect_uris(request, ctx)
+        ],
+        "backchannel_uris": [
+            {"where": item["where"],
+             "url": item["url"].removesuffix(oidc.CALLBACK_PATH) + oidc.BACKCHANNEL_PATH}
+            for item in _redirect_uris(request, ctx)
+        ],
         "accounts": accounts,
         "boards": [
             {"id": board.id, "name": getattr(board, "name", None) or board.id}
@@ -427,10 +567,18 @@ async def test_oidc(
     if provider.scopes_supported is not None:
         missing = [scope for scope in wanted if scope not in provider.scopes_supported]
         note("scopes", not missing, missing=missing)
+    # What the provider can do about signing out. Told, never a failure: a
+    # provider without them signs people in exactly as well.
+    logout = {
+        "end_session": provider.end_session_endpoint is not None,
+        "backchannel": provider.backchannel_logout_supported,
+        "backchannel_session": provider.backchannel_logout_session_supported,
+    }
     # Advice, not a failure: a provider on the home network may be plain http.
     warnings = ["http"] if urlsplit(provider.issuer).scheme != "https" else []
     return {
         "ok": all(check["ok"] for check in checks),
         "checks": checks,
         "warnings": warnings,
+        "logout": logout,
     }

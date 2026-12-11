@@ -13,5 +13,14 @@
   "admin.pictures.follow.person.label": "Or follow a person",
   "admin.pictures.follow.person.choose": "Follow a person",
   "admin.pictures.follow.person.placeholder": "Follow a person…",
-  "admin.pictures.follow.person.done": "Added “{name}”: every photo of them in Immich."
+  "admin.pictures.follow.person.done": "Added “{name}”: every photo of them in Immich.",
+  "admin.pictures.drawings.label": "Drawings by",
+  "admin.pictures.drawings.placeholder": "A child’s name",
+  "admin.pictures.drawings.nameOf": "Whose drawings are in {album}",
+  "admin.pictures.drawings.hint": "For an album of a child’s drawings, photographed or scanned. Every screen that shows this album then says the name and the month under each one, shows it whole, and brings one up after every few photos. Leave empty for an album of photos.",
+  "admin.pictures.drawings.save": "Save name",
+  "admin.pictures.drawings.saving": "Saving…",
+  "admin.pictures.drawings.saved": "Saved. Screens that show this album say these are {name}’s drawings.",
+  "admin.pictures.drawings.cleared": "Saved. This is an album of photos again.",
+  "admin.pictures.drawings.kind": "Drawings by {name}"
 }

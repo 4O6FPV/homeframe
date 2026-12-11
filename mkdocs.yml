@@ -114,6 +114,8 @@ nav:
       - Arranging a board: help/arranging-boards.md
       - People: help/people.md
       - Chores the house knows about: help/chores.md
+      - Trash day: help/trash-day.md
+      - Pets: help/pets.md
       - All help articles: help/index.md
   - Guides:
       - Guides: guides/index.md
@@ -134,6 +136,7 @@ nav:
       - Upgrade: UPGRADE.md
       - Updating Homeframe: help/server-updates.md
       - Integrations and their health: INTEGRATIONS.md
+      - Tested versions: TESTED-VERSIONS.md
       - Reporting a problem: help/report-a-problem.md
       - Household report: help/household-report.md
       - Back up and restore: BACKUP-AND-RESTORE.md
@@ -146,6 +149,7 @@ nav:
           - Sign in with your own provider: help/sign-in-with-your-provider.md
           - Sign-in through your proxy: PROXY-SIGN-IN.md
           - Sign in with your own provider: OIDC-SIGN-IN.md
+          - Sign-in providers compared: OIDC-PROVIDERS.md
           - An address speakers can reach: help/speaker-address.md
   - Devices:
       - Tested hardware: HARDWARE.md
@@ -189,6 +193,7 @@ nav:
           - E-ink displays: E-INK.md
           - E-ink help: help/eink-displays.md
           - Frames: help/frames.md
+          - Kids' drawings: help/kids-drawings.md
           - ESPHome: help/esphome.md
   - Features:
       - What Homeframe does on its own: MOMENTS.md

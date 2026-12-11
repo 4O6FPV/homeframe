@@ -198,10 +198,11 @@ export function createFrameFace(ctx) {
 
   async function captionFor(entry) {
     const [kind, ref] = refOf(entry);
-    const info = extras.caption && (kind === 'i' || kind === 'v')
+    const info = extras.caption && !entry.drawing && (kind === 'i' || kind === 'v')
       ? await api?.getPhotoInfo?.(kind, ref) : null;
-    // One of today's memories says so, with or without the caption (#122).
-    return photoLine(entry.memory, info);
+    // One of today's memories says so, with or without the caption (#122);
+    // so does a child's drawing, whose it is and when (#240).
+    return photoLine(entry.memory, info, undefined, entry.drawing);
   }
 
   /** Tell the server what is on the glass, for "No repeats" (#122). Not
@@ -258,7 +259,8 @@ export function createFrameFace(ctx) {
     await decodeWithin(back.fill, 3000).catch(() => {});
 
     // Two portraits share the glass, each cropped to its half around its focus.
-    const fit = partner ? 'crop' : fitFor(config.fit ?? 'auto', back.photo.naturalWidth / back.photo.naturalHeight, glassAspect());
+    // A drawing is shown whole, over its own blurred fill: its edge is part of it (#240).
+    const fit = partner ? 'crop' : fitFor(entry.drawing ? 'blur' : config.fit ?? 'auto', back.photo.naturalWidth / back.photo.naturalHeight, glassAspect());
     back.root.dataset.fit = fit;
     back.root.dataset.pair = partner ? '1' : '';
     back.photo.style.objectPosition = fit === 'crop' && FOCUS.test(entry.focus ?? '') ? entry.focus : '';
