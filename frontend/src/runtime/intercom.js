@@ -165,16 +165,20 @@ export function createIntercom({
   });
   const selfPicture = el('video', { class: 'hd-intercom-video__self-picture', attrs: { playsinline: '', 'aria-hidden': 'true' } });
   selfPicture.muted = true;
+  // A tablet's own picture comes from its app, a few a second (intercom-video.js): mirrored, as a mirror is.
+  const selfImage = el('img', { class: 'hd-intercom-video__self-picture is-mirrored', attrs: { alt: '', 'aria-hidden': 'true' } });
+  selfImage.hidden = true;
   const selfLabel = el('span', { class: 'hd-intercom-video__self-label' });
   const selfBox = el('div', {
     class: 'hd-intercom-video__self',
-    children: [selfPicture, el('span', { class: 'hd-intercom-video__on', attrs: { 'aria-hidden': 'true' } }), selfLabel],
+    children: [selfPicture, selfImage, el('span', { class: 'hd-intercom-video__on', attrs: { 'aria-hidden': 'true' } }), selfLabel],
   });
   const tile = el('div', { class: 'hd-intercom-video', children: [peerButton, selfBox] });
   tile.hidden = true;
   host.appendChild(tile);
   let video = null;
   let videoFor = null;
+  let deniedFor = null;
 
   // The door's part of the card: its camera and who is there (doorbell.js).
   let gone = false;
@@ -247,15 +251,36 @@ export function createIntercom({
       if (video) stopVideo();
       return;
     }
-    if (video && videoFor === call.id) return;
+    if (video && videoFor === call.id) {
+      video.setOff(Boolean(plan.off));
+      return;
+    }
     stopVideo();
     videoFor = call.id;
+    const native = Boolean(plan.native);
     selfPicture.classList.toggle('is-upside-down', Boolean(plan.upside_down));
+    selfPicture.hidden = native;
+    selfImage.hidden = !native;
     video = startCallVideo(call.id, {
       win, send: Boolean(plan.send), receive: Boolean(plan.receive), upsideDown: Boolean(plan.upside_down),
       local: selfPicture, remote: peerPicture,
-      onChange: () => { if (!gone) paint(); },
+      native, off: Boolean(plan.off), localImage: selfImage,
+      // A tablet's Stop camera: the server keeps it, and the app follows.
+      onCamera: (on) => act(call, on ? 'camera_on' : 'camera_off'),
+      onChange: () => {
+        if (gone) return;
+        // The app was refused the camera: said once a call, and the call goes on.
+        if (video?.denied && deniedFor !== call.id) {
+          deniedFor = call.id;
+          if (notify) notify(t('intercom.video.denied'), 'warning');
+        }
+        paint();
+      },
     });
+    if (video.denied && deniedFor !== call.id) {
+      deniedFor = call.id;
+      if (notify) notify(t('intercom.video.denied'), 'warning');
+    }
     layVideo();
   }
 

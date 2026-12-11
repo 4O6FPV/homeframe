@@ -52,7 +52,22 @@ class CameraStreamer(private val ctx: Context) {
     @Volatile private var running = false
     @Volatile private var publisher: RtspPublisher? = null
 
+    /** An intercom call has the camera ([CallCamera]): the stream is stopped and does not start. */
+    @Volatile var held = false; private set
+
+    /**
+     * A call takes the camera (the stream ends before this returns), or gives it back
+     * (the service's next look starts the stream again, if it should run).
+     */
+    @Synchronized fun hold(on: Boolean) {
+        if (on == held) return
+        held = on
+        if (on) stop()
+        Log.i(TAG, if (on) "camera stream paused for a call" else "camera stream free again")
+    }
+
     @Synchronized fun want(cfg: CameraConfig) {
+        if (!CameraOwners.stream(wanted = true, callHolds = held)) return
         if (cfg == current && worker?.isAlive == true) return
         stop()
         // The camera is the stream's from here: face wake closes its own and takes

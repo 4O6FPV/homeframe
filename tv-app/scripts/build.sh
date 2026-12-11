@@ -20,7 +20,7 @@
 # a stock docker-compose.yml install calls it `homeframe`).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION="${1:-0.16.3}"
+VERSION="${1:-0.16.4}"
 KEYS="${HOMEFRAME_KEYS:-$HOME/homeframe-keys}"
 SERVER_CONTAINER="${SERVER_CONTAINER:-screens}"
 PROPS="${HOMEFRAME_SIGNING_PROPS:-}"

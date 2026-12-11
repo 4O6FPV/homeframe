@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeWindow, createServer } from './server.js';
 import { doorbellRing, eventFrames, houseAlert, sampleWeatherAlert } from './events.js';
+import { okWakeStage } from '../../src/core/okwake.js';
 import words from '../../src/i18n/en/demo.json';
 
 const here = import.meta.dirname;
@@ -78,6 +79,19 @@ describe('the living house (events.js)', () => {
     expect(Object.keys(made.door).sort()).toEqual(Object.keys(real.door).sort());
     expect(Object.keys(made.peer).sort()).toEqual(Object.keys(real.peer).sort());
     expect(real.door.camera).toBe(made.door.camera);
+  });
+
+  it('an ok-to-wake clock is the rest the server sends, on a schedule that passes while somebody watches', () => {
+    const now = new Date(2026, 6, 27, 23, 58, 40).getTime();
+    const [rest] = eventFrames('okwake', { now });
+    expect(rest).toMatchObject({ type: 'screensaver', state: 'on', mode: 'black' });
+    // The shape the server sends (backend rules/okwake.py `schedule`, with its stage and time).
+    expect(Object.keys(rest.okwake).sort()).toEqual(['almost_minutes', 'now', 'ok_minutes', 'stage', 'start', 'weekday', 'weekend']);
+    expect(rest.okwake).toMatchObject({ start: '23:57', weekday: '00:00', weekend: '00:00', almost_minutes: 1 });
+    // Across midnight too: the moon now, the rising sun and the sun within two minutes.
+    expect(okWakeStage(rest.okwake, now)).toBe('night');
+    expect(okWakeStage(rest.okwake, now + 30_000)).toBe('almost');
+    expect(okWakeStage(rest.okwake, now + 90_000)).toBe('ok');
   });
 
   it('a sample weather alert goes on the weather entity and the attention card, and says it is not real', async () => {
@@ -181,7 +195,7 @@ describe('the demo pages', () => {
     expect(missing).toEqual([]);
     // The ids built from a name: every device, time, event and tour step has its words.
     for (const id of ['wall', 'tablet', 'bedside', 'phone', 'tv', 'eink', 'admin', 'setup', 'build']) expect(words[`demo.device.${id}`]).toBeTruthy();
-    for (const id of ['doorbell', 'timer', 'music', 'night', 'reminder', 'weather', 'note']) {
+    for (const id of ['doorbell', 'timer', 'music', 'night', 'okwake', 'reminder', 'weather', 'note']) {
       expect(words[`demo.event.${id}.button`]).toBeTruthy();
       expect(words[`demo.event.${id}.toast`]).toBeTruthy();
     }

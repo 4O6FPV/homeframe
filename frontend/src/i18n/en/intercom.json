@@ -30,6 +30,7 @@
   "intercom.action.cameraOff": "Stop camera",
   "intercom.action.cameraOn": "Start camera",
   "intercom.video.self": "Your camera is on",
+  "intercom.video.denied": "Homeframe isn’t allowed to use this tablet’s camera, so this call is sound only. To show it, allow Camera for Homeframe in the tablet’s Settings.",
   "intercom.video.peer": "Camera: {name}",
   "intercom.error.generic": "That did not go through",
   "intercom.error.connection": "The call lost its connection",

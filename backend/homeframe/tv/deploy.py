@@ -23,6 +23,7 @@ from typing import Any
 from homeframe.core import asked_restarts
 from homeframe.core.errors import BadRequest, Conflict, Invalid, ServiceError, TooLarge
 from homeframe.core.logging import get_logger
+from homeframe.system import household_report
 from homeframe.tv import activity, adb, apk_info, devices, handover, health, migrate, tvs
 from homeframe.tv import store as db
 from homeframe.tv.devices import AdbTarget
@@ -147,6 +148,7 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
                 hub_url=hub_url, ha_url=ha_url, ha_token=ha_token,
             )
             _dequeue(tv_id)
+            household_report.update_result("tv", tv_id, ok=True)
             return {
                 "ok": True, "apk": apks[-1], "migrated": True, "steps": steps,
                 "key_service": await _key_service(tv_id, target, package),
@@ -176,11 +178,15 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
                 "still on the old one",
             )
     except migrate.MigrationFailed as exc:
+        household_report.update_result("tv", tv_id, ok=False)
         raise Conflict(
             f"Moving to the new TV app failed ({exc.reason}); the TV is back on the app it had."
         ) from exc
     except (adb.AdbError, OSError) as exc:
+        household_report.update_result("tv", tv_id, ok=False)
         raise Conflict(str(exc)) from exc
+    # The household report's count of updates that worked (opt-in).
+    household_report.update_result("tv", tv_id, ok=True)
     if was_home:
         await asyncio.sleep(2)
         await adb.open_side_by_side(target, package)

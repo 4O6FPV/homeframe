@@ -4,6 +4,7 @@ import { api } from '../../api';
 import { StatusLine, useAction } from '../action';
 import { Section } from '../Shell';
 import { Button, Field, Input } from '../ui/ad';
+import { Groceries } from './Groceries';
 import { MealPlanShopping } from './MealPlan';
 import { ActionRow, StateChip, usePending, type ConnectionState } from './shared';
 
@@ -103,6 +104,7 @@ export function Mealie() {
       </ActionRow>
       <StatusLine status={status} />
       {configured ? <MealPlanShopping /> : null}
+      {configured ? <Groceries /> : null}
     </Section>
   );
 }

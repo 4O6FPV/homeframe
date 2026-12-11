@@ -392,3 +392,57 @@ def test_a_quick_reply_is_said_at_the_door_through_the_route(two_tablets, app) -
         # Nobody without a screen or a sign-in speaks at the door.
         assert anon.post(path, json={"reply": 0}).status_code in (401, 403)
     assert len(said) == 1
+
+
+def test_a_tablet_with_its_camera_on_sends_it_through_the_app_socket(two_tablets, app) -> None:
+    """#242: a tablet's switch is the panel's own (`intercom_camera`, off as it
+    comes); with it on and an app that can, the app's send-only socket carries
+    the pictures to the other end's page, and Stop camera is an action."""
+    admin, tokens = two_tablets
+    ctx = app.state.ctx
+    assert admin.get("/api/panels/bedside").json()["intercom_camera"] is False
+    saved = admin.patch("/api/panels/bedside", json={"intercom_camera": True})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["intercom_camera"] is True
+    for panel_id in ("bedside", "lounge"):
+        ctx.directives.subscribe(panel_id, lambda directive: None, kind="browser")
+    jpeg = b"\xff\xd8\xff\xe0" + b"\x00" * 32
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        lounge = as_panel(anon, tokens["lounge"])
+        reported = anon.post(
+            "/api/agent/report",
+            json={"platform": "android", "intercom": True, "intercom_camera": True},
+            headers={"X-Panel-Token": tokens["bedside"]},
+        )
+        assert reported.status_code == 200, reported.text
+        call_id = anon.post(
+            "/api/intercom/calls", json={"target": "room:living_room"}, headers=bedside
+        ).json()["id"]
+        answered = anon.post(f"/api/intercom/calls/{call_id}/answer", headers=lounge).json()
+        assert answered["video"] == {"send": False, "receive": True, "upside_down": False}
+        # The lounge's app has no camera in this call: no send-only socket for it.
+        with pytest.raises(WebSocketDisconnect), anon.websocket_connect(
+            f"/api/intercom/video?call={call_id}&send=1",
+            headers={"X-Panel-Token": tokens["lounge"]},
+        ):
+            pass
+        with (
+            anon.websocket_connect(
+                f"/api/intercom/video?call={call_id}", headers={"X-Panel-Token": tokens["lounge"]}
+            ) as lounge_page,
+            anon.websocket_connect(
+                f"/api/intercom/video?call={call_id}&send=1",
+                headers={"X-Panel-Token": tokens["bedside"]},
+            ) as bedside_app,
+        ):
+            bedside_app.send_bytes(jpeg)
+            assert lounge_page.receive_bytes() == jpeg
+            off = anon.post(f"/api/intercom/calls/{call_id}/camera_off", headers=bedside)
+            assert off.status_code == 200, off.text
+            assert off.json()["video"] == {
+                "send": True, "receive": False, "upside_down": False, "native": True, "off": True}
+            on = anon.post(f"/api/intercom/calls/{call_id}/camera_on", headers=bedside)
+            assert on.json()["video"]["off"] is False
+            hung = anon.post(f"/api/intercom/calls/{call_id}/hangup", headers=bedside)
+            assert hung.json()["state"] == "ended"

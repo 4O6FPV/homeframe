@@ -135,6 +135,7 @@ nav:
       - Updating Homeframe: help/server-updates.md
       - Integrations and their health: INTEGRATIONS.md
       - Reporting a problem: help/report-a-problem.md
+      - Household report: help/household-report.md
       - Back up and restore: BACKUP-AND-RESTORE.md
       - Network:
           - Your home network: help/home-network.md
@@ -229,6 +230,7 @@ nav:
           - Bluetooth proxies: help/bluetooth-proxies.md
           - Presence sensors: help/occupancy-sensors.md
           - Bed and sleep sensors: help/sleep-sensors.md
+          - OK-to-wake clock: help/ok-to-wake.md
       - Cameras:
           - Frigate: help/frigate.md
           - go2rtc: help/go2rtc.md

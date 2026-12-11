@@ -17,10 +17,13 @@ here is one, with its `description` and slots), or fired by a custom agent:
   (or "on the TV"). The camera by its name or the area it is in, the screens by
   a screen's name or a room; with no screen said, the room it was said in.
 - `HomeframeShowOnScreen`: "put the calendar / the photos / the morning brief
-  on the living room screen".
+  on the living room screen"; on a TV the weather and the cameras too (#241).
+- `HomeframeClearScreen`: "take it off the TV", "close that" (#241).
 - `HomeframeAddToList`: "add milk to the shopping list", when the list is one
   of Homeframe's own. Any other list is handed to Home Assistant's own to-do
-  intent (`HassListAddItem`), which this does not replace.
+  intent (`HassListAddItem`), which this does not replace: at once, without
+  asking Homeframe, when the last poll said which lists are Homeframe's and
+  that no screen's voice is held to a profile (`_theirs`, #241).
 - `HomeframeWhatsOn`: "what's on today?", for the room it was said in, a room
   or a person, from Homeframe's calendar.
 
@@ -36,6 +39,7 @@ Kid or Guest. A satellite's wake word has no user, so it is not limited.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -49,6 +53,7 @@ from .api import HomeframeError
 from .const import (
     DOMAIN,
     INTENT_ADD_TO_LIST,
+    INTENT_CLEAR_SCREEN,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -312,9 +317,10 @@ class ShowOnScreenIntent(intent.IntentHandler):
 
     intent_type = INTENT_SHOW_ON_SCREEN
     description = (
-        "Puts the family calendar, the photos or the morning brief on Homeframe screens. "
-        "what: calendar, photos or brief. screen: a screen's name, a room, or 'tv'; leave it "
-        "out for the screens in the room the request came from."
+        "Puts the family calendar, the photos or the morning brief on Homeframe screens, or "
+        "on a TV the weather or every camera at once. what: calendar, photos, brief, weather "
+        "or cameras. screen: a screen's name, a room, or 'tv'; leave it out for the screens "
+        "in the room the request came from."
     )
     slot_schema = {
         vol.Required("what"): vol.In(SCREEN_VIEWS),
@@ -328,6 +334,51 @@ class ShowOnScreenIntent(intent.IntentHandler):
             payload["screen"] = screen
         response, _answer = await _voice_action(intent_obj, payload)
         return response
+
+
+class ClearScreenIntent(intent.IntentHandler):
+    """"Take it off the TV", "close that" (#241)."""
+
+    intent_type = INTENT_CLEAR_SCREEN
+    description = (
+        "Takes down what was put on Homeframe screens: a TV goes back to its home screen, a "
+        "wall screen or tablet drops the camera or message over it. screen: a screen's name, "
+        "a room, or 'tv'; leave it out for the screens in the room the request came from."
+    )
+    #: `room` and `kind` are how the shipped sentences say a screen ("the
+    #: living room" + "tv"); an agent or a script gives `screen`.
+    slot_schema = {
+        vol.Optional("screen"): cv.string,
+        vol.Optional("room"): cv.string,
+        vol.Optional("kind"): vol.In(["tv", "screen"]),
+    }
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        slots = self.async_validate_slots(intent_obj.slots)
+        payload: dict[str, Any] = {"action": "clear"}
+        screen = _said(slots, "screen") or " ".join(
+            part for part in (_said(slots, "room"), _said(slots, "kind")) if part)
+        if screen:
+            payload["screen"] = screen
+        response, _answer = await _voice_action(intent_obj, payload)
+        return response
+
+
+def list_words(said: str) -> str:
+    """A list's name as Homeframe hears it (backend voice/actions.py): no
+    article, no "list", lower case; shopping when nothing was said."""
+    words = " ".join(said.split()).strip(" .!?,").casefold()
+    for article in ("the ", "my ", "our "):
+        if words.startswith(article):
+            words = words[len(article):].strip()
+            break
+    if words.endswith(" list"):
+        words = words[: -len(" list")].strip()
+    return words or "shopping"
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", text.casefold()).strip("_")
 
 
 class AddToListIntent(intent.IntentHandler):
@@ -352,6 +403,13 @@ class AddToListIntent(intent.IntentHandler):
         payload: dict[str, Any] = {"action": "add_to_list", "item": item}
         if wanted:
             payload["list"] = wanted
+        if item and self._theirs(intent_obj, wanted):
+            # Home Assistant's own list: its intent, with no trip to Homeframe.
+            handed = await self._hand_on(intent_obj, item, list_words(wanted))
+            if handed is not None:
+                return handed
+            # No such list in Home Assistant either: Homeframe is asked after
+            # all (a list made there since the last poll), as before.
         response, answer = await _voice_action(intent_obj, payload)
         if answer is None or answer.get("handled") is not False:
             return response
@@ -362,6 +420,26 @@ class AddToListIntent(intent.IntentHandler):
             return handed
         response.async_set_speech(f"I couldn't find a list called {name}.")
         return response
+
+    @staticmethod
+    def _theirs(intent_obj: intent.Intent, wanted: str) -> bool:
+        """Is this list known not to be Homeframe's, with nothing for Homeframe
+        to decide (#241)? Only when the last poll named Homeframe's own lists
+        and said no screen's voice is held to a Kid, Guest or cautious
+        profile, and the request did not come through the scoped agent.
+        Anything else is asked of Homeframe, as it always was."""
+        from .scoped_voice import SCOPED_REQUEST
+
+        entries = _loaded(intent_obj.hass)
+        if not entries or SCOPED_REQUEST.get():
+            return False
+        coordinator = entries[0].runtime_data.coordinator
+        seen = coordinator.data if coordinator.last_update_success else None
+        own = getattr(seen, "own_lists", None)
+        if own is None or getattr(seen, "voice_held", True):
+            return False
+        words = list_words(wanted)
+        return words not in own and _slug(words) not in own
 
     async def _hand_on(
         self, intent_obj: intent.Intent, item: str, name: str
@@ -417,7 +495,7 @@ async def async_setup_intents(hass: HomeAssistant) -> None:
         intent.async_register(hass, RequestMediaIntent())
     if INTENT_SEND_MESSAGE not in known:
         intent.async_register(hass, SendMessageIntent())
-    for handler in (ShowCameraIntent(), ShowOnScreenIntent(), AddToListIntent(),
-                    WhatsOnIntent()):
+    for handler in (ShowCameraIntent(), ShowOnScreenIntent(), ClearScreenIntent(),
+                    AddToListIntent(), WhatsOnIntent()):
         if handler.intent_type not in known:
             intent.async_register(hass, handler)

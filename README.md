@@ -178,7 +178,7 @@ with Docker, paste a token from Homeframe's admin
 | Area | Highlights |
 | --- | --- |
 | **Rooms and boards** | Each screen shows its room's lights, blinds, climate, music and cameras; templates to start from; themes for the whole house, a room or one screen |
-| **Family** | Shared calendar (add events on the wall), chores and rewards, kids' profiles, meal plan and recipes, notes, photos sent from a phone, trip countdowns |
+| **Family** | Shared calendar (add events on the wall), chores and rewards, kids' profiles, an OK-to-wake clock, meal plan and recipes, notes, photos sent from a phone, trip countdowns |
 | **Morning brief** | Per person: weather, calendar, commute and leave-by time, on the screen in the room they are in |
 | **Cameras and alerts** | Frigate cameras on any screen; doorbell and visitor popups in the occupied rooms, checked by AI first if you like; locks, garage, leaks and smoke alerts |
 | **Music** | Music Assistant on every screen; whole-home music mode; "move it here" from the TV |

@@ -94,10 +94,46 @@ const dayOf = (text, now) => {
  *   `push` reaches every open screen (the server's `cook` push); `addToList` puts lines on the
  *   house's shopping list and answers those it added.
  */
-export function createMeals({ clock, push = () => {}, addToList = () => [] }) {
+/* Meals to groceries, as the demo shows it: the real server reads amounts and
+ * adds them up (backend groceries/parse.py); here the same thing from two
+ * recipes is one line by name, and the aisles come from this short table of
+ * what the made-up recipes use. */
+export const DEMO_AISLES = ['produce', 'bakery', 'meat_fish', 'dairy', 'pantry', 'frozen', 'drinks', 'household', 'other'];
+const AISLE_WORDS = {
+  produce: ['potato', 'green bean', 'lemon', 'garlic', 'cabbage', 'lime', 'cilantro', 'tomato', 'basil', 'cucumber', 'avocado', 'carrot', 'celery', 'onion', 'thyme', 'bell pepper', 'apple', 'banana'],
+  bakery: ['tortilla'],
+  meat_fish: ['chicken thigh', 'chicken breast', 'salmon', 'turkey'],
+  dairy: ['sour cream', 'parmesan', 'buttermilk', 'egg', 'butter', 'milk'],
+  pantry: ['oil', 'oregano', 'salt', 'bean', 'chili powder', 'spaghetti', 'rice', 'soy sauce', 'honey', 'sesame', 'broth', 'noodle', 'flour', 'sugar', 'baking', 'cumin', 'oat', 'cinnamon', 'coffee'],
+  household: ['candle'],
+};
+const STAPLES = ['salt', 'pepper', 'salt and pepper', 'water', 'oil', 'olive oil'];
+const MEASURE = /^(cups?|tbsp|tsp|oz|lbs?|cans?|cloves?|pints?|sprigs?|small|large)$/;
+
+/** "1 1/2 lb small potatoes, halved" -> "potatoes": the thing a demo line is about. */
+export function demoThing(line) {
+  let words = String(line).replace(/\([^)]*\)/g, ' ').split(',')[0].trim().split(/\s+/);
+  while (words.length > 1 && (/^[\d/.]+$/.test(words[0]) || MEASURE.test(words[0].toLowerCase()))) words = words.slice(1);
+  return words.join(' ');
+}
+
+/** The aisle of a demo item, by the table above. */
+export function demoAisle(text) {
+  const thing = ` ${demoThing(text).toLowerCase()}`;
+  let best = ['other', ''];
+  for (const [aisle, words] of Object.entries(AISLE_WORDS)) {
+    for (const word of words) if (thing.includes(word) && word.length > best[1].length) best = [aisle, word];
+  }
+  return best[0];
+}
+
+export function createMeals({ clock, push = () => {}, addToList = () => [], listItems = () => [] }) {
   const today = clock();
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   let next = 1;
+  // Meals to groceries: whether the list has had ingredients, and items moved to another aisle.
+  let fed = false;
+  const moved = new Map();
   /** The planned meals: {id, date, slot, title, note, slug}. */
   let entries = PLAN.flatMap((meals, offset) => meals.map(([slot, what]) => {
     const d = new Date(start);
@@ -200,6 +236,36 @@ export function createMeals({ clock, push = () => {}, addToList = () => [] }) {
       return json({ target: 'home_assistant', list: 'todo.shopping_list', recipes: slugs.length, added,
         already: wanted.filter((w) => !added.includes(w)) });
     }],
+    ['POST', /^\/api\/groceries\/review$/, (u, b) => {
+      const plan = b.recipe ? null : week(b.start, Number(b.days ?? 7) || 7);
+      const slugs = b.recipe ? [b.recipe] : [...new Set(plan.days.flatMap((d) => d.meals).map((m) => m.recipe?.slug).filter(Boolean))];
+      const lines = slugs.flatMap((slug) => RECIPES.find((r) => r.slug === slug)?.ingredients ?? []);
+      const have = new Set(listItems().map((text) => demoThing(text).toLowerCase()));
+      const things = new Map();
+      for (const line of lines) {
+        const key = demoThing(line).toLowerCase();
+        things.set(key, [...(things.get(key) ?? []), line]);
+      }
+      const items = [...things].map(([key, from]) => {
+        const name = key[0].toUpperCase() + key.slice(1);
+        const staple = STAPLES.includes(key);
+        const already = have.has(key);
+        return { key, name, text: from.length === 1 ? from[0] : name, amount: '', aisle: demoAisle(key), staple, already, checked: !staple && !already };
+      }).sort((a, b2) => DEMO_AISLES.indexOf(a.aisle) - DEMO_AISLES.indexOf(b2.aisle));
+      return json({ available: true, target: 'home_assistant', lists: [{ id: 'todo.shopping_list', name: 'Shopping list' }],
+        list: 'todo.shopping_list', recipes: slugs.length, aisles: DEMO_AISLES, items });
+    }],
+    ['POST', /^\/api\/groceries\/add$/, (u, b) => {
+      const items = [...(b.items ?? [])].sort((a, b2) => DEMO_AISLES.indexOf(a.aisle) - DEMO_AISLES.indexOf(b2.aisle));
+      for (const item of items) moved.set(demoThing(item.text).toLowerCase(), item.aisle);
+      fed = true;
+      const added = addToList(items.map((item) => item.text));
+      return json({ target: 'home_assistant', list: 'todo.shopping_list', added, failed: 0 });
+    }],
+    ['POST', /^\/api\/groceries\/aisle$/, (u, b) => {
+      moved.set(demoThing(b.item).toLowerCase(), b.aisle);
+      return json({ ok: true });
+    }],
     ['GET', /^\/api\/cook$/, () => json(cookState())],
     ['POST', /^\/api\/cook\/progress\/([^/]+)\/step$/, (u, b, m) => {
       const slug = decodeURIComponent(m[1]);
@@ -230,5 +296,11 @@ export function createMeals({ clock, push = () => {}, addToList = () => [] }) {
     }],
   ];
 
-  return { routes, recipes: RECIPES };
+  /** The shopping list as the screens read it: with aisles once the demo's
+   *  visitor has sent a meal's ingredients to it, plain until then. */
+  const listed = (items) => (fed
+    ? { items: items.map((item) => ({ ...item, aisle: moved.get(demoThing(item.summary).toLowerCase()) ?? demoAisle(item.summary) })), aisles: DEMO_AISLES }
+    : { items });
+
+  return { routes, recipes: RECIPES, listed };
 }

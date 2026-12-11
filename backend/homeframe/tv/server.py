@@ -43,6 +43,10 @@ log = get_logger(__name__)
 def create_tv_app() -> FastAPI:
     app = FastAPI(title="screens (TVs)", docs_url=None, redoc_url=None, openapi_url=None)
     app.include_router(tv_api.router)
+    # Feature use for the household report (opt-in; system/household_report.py).
+    from homeframe.system.household_report import FeatureUseMiddleware
+
+    app.add_middleware(FeatureUseMiddleware)
     app.include_router(frigate_proxy.router)
     # Music mode's session routes, for a TV by its device token (api/music_mode.py).
     from homeframe.api import music_mode as music_mode_api

@@ -34,6 +34,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -57,6 +59,10 @@ object Alerts {
     val list = kotlinx.coroutines.flow.MutableStateFlow<List<Alert>>(emptyList())
     /** Remedies on their way, by chip key ("Locking…"), and ones that didn't work. */
     val working = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Working>>(emptyMap())
+    /** A doorbell's quick reply on its way to the hub, by chip key: when it was sent. */
+    val replying = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Long>>(emptyMap())
+    /** What was just said at the door, or why not, by chip key (gone after ChipLogic.SAID_MS). */
+    val doorNotes = kotlinx.coroutines.flow.MutableStateFlow<Map<String, DoorNote>>(emptyMap())
     /** Chips put away here (Back) that the hub still has up: a re-send after a reconnect stays away. */
     private val putAway = mutableSetOf<String>()
     private val main = Handler(Looper.getMainLooper())
@@ -84,6 +90,8 @@ object Alerts {
         putAway.remove(key)
         list.value = list.value.filter { it.key != key }
         working.value = working.value - key
+        replying.value = replying.value - key
+        doorNotes.value = doorNotes.value - key
         AlertOverlay.refresh(ctx)
     }
 
@@ -125,6 +133,40 @@ object Alerts {
         val act = list.value.firstOrNull { it.key == key }?.actions?.getOrNull(index ?: 0)
         if (list.value.none { it.key == key }) return
         working.value = working.value + (key to Working("", System.currentTimeMillis(), ChipLogic.failed(act, error)))
+    }
+
+    /**
+     * A doorbell's quick reply (#261): the hub says it at the door's speaker, and tells every
+     * screen still showing the ring what was said (onSaid). The chip stays up as it is.
+     */
+    fun reply(a: Alert, index: Int) {
+        val now = System.currentTimeMillis()
+        if (!ChipLogic.mayReply(replying.value[a.key], now)) return
+        if (HubService.instance?.hub?.send(ChipLogic.replyMessage(a.key, index)) != true) {
+            note(a.key, DoorNote(code = "failed")); return
+        }
+        replying.value = replying.value + (a.key to now)
+        main.postDelayed({
+            // still the same attempt: the hub never answered
+            if (replying.value[a.key] == now) { replying.value = replying.value - a.key; note(a.key, DoorNote(code = "failed")) }
+        }, ChipLogic.REPLY_WAIT_MS)
+    }
+
+    /** The hub's answer to a quick reply (door_reply_result). */
+    fun onReply(key: String, ok: Boolean, code: String) {
+        replying.value = replying.value - key
+        if (!ok) note(key, DoorNote(code = code.ifEmpty { "failed" }))
+    }
+
+    /** Somebody said a quick reply at the door, here or on another screen (door_said). */
+    fun onSaid(key: String, text: String) {
+        if (text.isNotEmpty()) note(key, DoorNote(said = text))
+    }
+
+    private fun note(key: String, n: DoorNote) {
+        if (list.value.none { it.key == key }) return
+        doorNotes.value = doorNotes.value + (key to n)
+        main.postDelayed({ if (doorNotes.value[key] === n) doorNotes.value = doorNotes.value - key }, ChipLogic.SAID_MS)
     }
 
     /** Open a camera chip: full screen with sound, or picture-in-picture over what's playing. */
@@ -246,9 +288,34 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
                         ChipButton.Does.CAMERA -> { Alerts.clear(ctx, a.key); Alerts.openCamera(ctx, a.camera) }
                         ChipButton.Does.PLEX -> { Alerts.clear(ctx, a.key); a.plex?.let { ResumePrompt.open(ctx, it) } }
                         ChipButton.Does.DISMISS -> Alerts.dismiss(ctx, a)
+                        ChipButton.Does.REPLY -> Alerts.reply(a, b.index)
                     }
                 }
             }
+        }
+        // The doorbell's quick replies (#261), for a door with a speaker: under the chip's own
+        // buttons, so the one under OK is still the first. Nothing here without replies.
+        val replies = if (glance) emptyList() else ChipLogic.replyRows(a)
+        if (replies.isNotEmpty()) {
+            T(stringResource(R.string.door_reply_label), 14, look.ink.copy(alpha = .55f), modifier = Modifier.padding(top = 14.dp))
+            replies.forEach { row ->
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { b ->
+                        HeroButton(b.label, look, Modifier.weight(1f, fill = false), maxLines = 1) { Alerts.reply(a, b.index) }
+                    }
+                }
+            }
+        }
+        val note = Alerts.doorNotes.collectAsState().value[a.key]
+        if (note != null && !glance) {
+            val failed = note.said.isEmpty()
+            T(when {
+                !failed -> stringResource(R.string.door_said, note.said)
+                note.code == "too_soon" -> stringResource(R.string.door_reply_wait)
+                note.code == "not_ringing" -> stringResource(R.string.door_reply_over)
+                else -> stringResource(R.string.door_reply_failed)
+            }, 15, if (failed) look.attention else look.ink.copy(alpha = .8f), maxLines = 2,
+                modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
         }
     }
 }

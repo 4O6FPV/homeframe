@@ -1,0 +1,22 @@
+{
+  "admin.groceries.title": "Groceries",
+  "admin.groceries.intro": "“Add ingredients to the list” on a recipe or the meal plan shows what it will add first, by aisle. These are the house’s choices for that sheet and for lists grouped by aisle.",
+  "admin.groceries.staples": "Always have",
+  "admin.groceries.staples.hint": "Separated by commas. These are shown unticked on the review sheet, so they are only added when somebody ticks them.",
+  "admin.groceries.order": "Aisle order",
+  "admin.groceries.order.hint": "The order your store has its aisles in. Lists are written and shown in this order.",
+  "admin.groceries.up": "Move {aisle} up",
+  "admin.groceries.down": "Move {aisle} down",
+  "admin.groceries.lists": "Aisle headings",
+  "admin.groceries.lists.hint": "A list shows aisle headings on Homeframe’s screens once it has received a meal’s ingredients. Turn them on or off for a list here. Other apps always see a plain list.",
+  "admin.groceries.lists.none": "No list has received ingredients yet.",
+  "admin.groceries.mode.auto": "After ingredients are added",
+  "admin.groceries.mode.on": "Always",
+  "admin.groceries.mode.off": "Never",
+  "admin.groceries.mode.label": "Aisle headings on {list}",
+  "admin.groceries.other": "Another list",
+  "admin.groceries.other.hint": "A to-do list’s entity, to turn aisle headings on for a list that has had no ingredients.",
+  "admin.groceries.save": "Save groceries",
+  "admin.groceries.saving": "Saving…",
+  "admin.groceries.saved": "Saved."
+}

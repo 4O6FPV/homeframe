@@ -1,0 +1,35 @@
+/* The ok-to-wake clock's pictures (#136, runtime/okwake.js). Its own
+   stylesheet, fetched with the face and never at start: not in runtime.css,
+   so no screen without the clock carries it (NFR-2).
+   A small fixed palette, not a theme's: the three stages must read the same
+   on every board, and apart from each other without their colors (a moon, a
+   sun on the horizon, a whole sun; dark, darker-warm, light).
+   Over the resting page (z 9000) it is drawn on; under an alarm's sunrise
+   (z 19000) and its ring (z 20000). Touches fall through to the rest, whose
+   wake takes this down with it. */
+.hd-okwake {
+  position: fixed; inset: 0; z-index: 9100;
+  background: #04060f;
+  pointer-events: none; user-select: none;
+}
+.hd-okwake__scene {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  opacity: 0;
+  /* The only movement: one slow fade from a stage to the next. */
+  transition: opacity 4s ease-in-out;
+}
+.hd-okwake__scene svg { width: min(72vw, 72vh); height: min(72vw, 72vh); display: block; }
+.hd-okwake__scene--night { background: #04060f; color: #6f7fb8; }
+.hd-okwake__scene--almost { background: #1f1403; color: #e69f00; }
+.hd-okwake__scene--ok { background: #0a7a5a; color: #f0e442; }
+.hd-okwake[data-stage="night"] .hd-okwake__scene--night,
+.hd-okwake[data-stage="almost"] .hd-okwake__scene--almost,
+.hd-okwake[data-stage="ok"] .hd-okwake__scene--ok { opacity: 1; }
+.hd-okwake__ink { fill: currentColor; }
+.hd-okwake__line { fill: none; stroke: currentColor; stroke-width: 7; stroke-linecap: round; }
+.hd-okwake__face { fill: none; stroke: #0a7a5a; stroke-width: 5; stroke-linecap: round; }
+.hd-okwake__eye { fill: #0a7a5a; }
+@media (prefers-reduced-motion: reduce) {
+  .hd-okwake__scene { transition: none; }
+}

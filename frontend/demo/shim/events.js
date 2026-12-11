@@ -16,6 +16,10 @@
  *   weather   an official weather alert, made up: on the weather entity as the
  *             server puts it (standalone/weather_alerts.py), so the banner and
  *             the full text show, and on the attention card as a Severe one is
+ *   okwake    an ok-to-wake clock for a child's room (#136): the rest the
+ *             server sends a screen with one (rules/screen.py), on a made-up
+ *             schedule a visitor can watch through: the moon now, the sun
+ *             coming up within a minute, the whole sun a minute later
  *
  * When the capture holds the real server's frames for an event (capture.json
  * `events`, tools/demo/capture.py), those are sent; otherwise they are made
@@ -97,6 +101,22 @@ export function doorbellRing({ id = 'demo-doorbell', now = Date.now() } = {}) {
 }
 
 /**
+ * A sample ok-to-wake schedule, in the shape the server sends with a rest
+ * (backend rules/okwake.py `schedule`): a night that began a minute ago and
+ * ends between one and two minutes from `now`, so all three pictures pass
+ * while somebody watches.
+ */
+export function sampleOkWake({ now = Date.now() } = {}) {
+  const hhmm = (ms) => {
+    const at = new Date(ms);
+    return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  };
+  const wake = hhmm(now + 2 * 60_000);
+  return { weekday: wake, weekend: wake, start: hhmm(now - 60_000), almost_minutes: 1, ok_minutes: 5,
+    stage: 'night', now };
+}
+
+/**
  * The frames for one event: `[{ type, ... }]`, in order. `now` is the time in
  * ms; `notes` the notes the screen holds now (a new note joins them).
  */
@@ -136,10 +156,13 @@ export function eventFrames(name, { captured = null, notes = [], now = Date.now(
         })] },
       ];
     }
+    case 'okwake':
+      // The rest a screen with the clock is sent: a black page, and the clock's numbers for the picture over it.
+      return [{ type: 'screensaver', state: 'on', mode: 'black', appearance: 'dark', okwake: sampleOkWake({ now }) }];
     default:
       return [];
   }
 }
 
 /** The events a visitor can start, in the order the landing page offers them. */
-export const EVENTS = ['doorbell', 'timer', 'music', 'night', 'reminder', 'weather', 'note'];
+export const EVENTS = ['doorbell', 'timer', 'music', 'night', 'okwake', 'reminder', 'weather', 'note'];

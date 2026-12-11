@@ -7,6 +7,10 @@
 #   "put the calendar on the living room screen"
 #   "put the photos on the TV"
 #   "show the morning brief on the bedroom TV"
+#   "put the calendar on the TV"          (a TV shows today's, on its morning screen)
+#   "put the weather on the TV"
+#   "show the cameras on the living room TV"
+#   "take it off the TV", "clear the living room TV", "close that"
 #   "add milk to the shopping list"
 #   "what's on today"
 #   "what does Sam have today"
@@ -15,7 +19,7 @@
 # or its room ("the TV" is the one in the room you are in), and with no screen
 # said, the screens of the room you are in.
 #
-# An AI conversation agent does not need this file: the same four intents are
+# An AI conversation agent does not need this file: the same five intents are
 # tools it can call (Home Assistant's LLM API). Keep the file for satellites
 # that answer locally first ("Prefer handling commands locally").
 #
@@ -23,6 +27,9 @@
 # Homeframe's own is added to by Homeframe; any other is handed to Home
 # Assistant's own to-do intent, as if this sentence were not here. If all your
 # lists are Home Assistant's, you can delete the HomeframeAddToList block.
+#
+# "close ..." is heard here only as "close that", "close this" and "close the
+# TV", so "close the garage door" stays Home Assistant's own.
 language: "en"
 intents:
   HomeframeShowCamera:
@@ -45,6 +52,37 @@ intents:
           - "<homeframe_show> [me] [the|my|our] [morning] (brief|briefing) on [the] {screen}"
         slots:
           what: brief
+      - sentences:
+          - "<homeframe_show> [me] [the] (weather|forecast|weather forecast) on [the] {screen}"
+        slots:
+          what: weather
+      - sentences:
+          - "<homeframe_show> [me] [all] [the] cameras on [the] {screen}"
+          - "<homeframe_show> [me] all of the cameras on [the] {screen}"
+        slots:
+          what: cameras
+  HomeframeClearScreen:
+    data:
+      - sentences:
+          - "<homeframe_take> (off|down|away)"
+          - "close (that|this)"
+      - sentences:
+          - "<homeframe_take> off [of] [the] (tv|television)"
+          - "(clear|close) [the] (tv|television)"
+        slots:
+          kind: tv
+      - sentences:
+          - "<homeframe_take> off [of] [the] {room} (tv|television)"
+          - "clear [the] {room} (tv|television)"
+        slots:
+          kind: tv
+      - sentences:
+          - "<homeframe_take> off [of] [the] (screen|display)"
+          - "clear [the] (screen|display)"
+          - "<homeframe_take> off [of] [the] {room} (screen|display|tablet)"
+          - "clear [the] {room} (screen|display|tablet)"
+        slots:
+          kind: screen
   HomeframeAddToList:
     data:
       - sentences:
@@ -69,6 +107,9 @@ lists:
     wildcard: true
   who:
     wildcard: true
+  room:
+    wildcard: true
 expansion_rules:
   homeframe_show: "(show|put|display|pull up|bring up)"
   homeframe_whats: "(what's|whats|what is)"
+  homeframe_take: "(take|get) (it|that|this)"

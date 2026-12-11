@@ -21,6 +21,7 @@ import { createMessageWake, onMessages, setMessages } from '../core/messages.js'
 import { resolve as resolveWidget } from '../widgets/registry.js';
 import { createAlarmRing } from './alarm-ring.js';
 import { wireAlarmSunrise } from './alarm-sunrise-boot.js';
+import { wireOkWake } from './okwake-boot.js';
 import { OverlayHost } from './overlays.js';
 import { showIdentify } from './identify.js';
 import { withBase } from '../core/base.js';
@@ -83,6 +84,9 @@ export function wireDirectives(rt) {
   // The screen's own sunrise before an alarm (#85): fetched on demand, on a
   // screen with an alarm that asks for it (runtime/alarm-sunrise-boot.js).
   wireAlarmSunrise({ panelId, wake: wakeForAlarm, busy: () => activity?.inTask?.() === true });
+  // The ok-to-wake clock's picture over a rest (#136): fetched on demand, on a
+  // screen the server rests on the clock (runtime/okwake-boot.js).
+  const okWake = wireOkWake();
   // The cold load, as the alerts' and the notes' are: what rings before the first push.
   api?.alarmsState?.().then((body) => setAlarms(body)).catch(() => {});
 
@@ -313,6 +317,7 @@ export function wireDirectives(rt) {
         // needed: a dark backlight over a live dashboard still burns CPU, and a
         // black div over a lit backlight is the wallpanel behavior FR-P-2
         // exists to replace.
+        okWake.onDirective(directive);
         if (directive.state === 'off' || directive.state === false) {
           screensaver.exit({ via: 'directive' });
           screensaver.setDimmed?.(Boolean(directive.dimmed));

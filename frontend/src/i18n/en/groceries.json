@@ -1,0 +1,19 @@
+{
+  "groceries.open.recipe": "Add ingredients to the list",
+  "groceries.title": "Add ingredients",
+  "groceries.loading": "Reading the recipes…",
+  "groceries.from": "{count, plural, one {From # recipe} other {From # recipes}}",
+  "groceries.list": "Add to",
+  "groceries.staple": "Always have",
+  "groceries.already": "Already on the list",
+  "groceries.none.planned": "Nothing planned from today on to shop for",
+  "groceries.none.ingredients": "No ingredients listed",
+  "groceries.none.list": "There is no shopping list to add to",
+  "groceries.cancel": "Cancel",
+  "groceries.add": "{count, plural, =0 {Nothing to add} one {Add # item} other {Add # items}}",
+  "groceries.adding": "Adding…",
+  "groceries.added": "{count, plural, one {Added # item to {list}} other {Added # items to {list}}}",
+  "groceries.added.some": "{count, plural, one {Added # item to {list}} other {Added # items to {list}}} · {failed} could not be added",
+  "groceries.error.review": "Could not read the ingredients",
+  "groceries.error.add": "Could not add to the shopping list"
+}

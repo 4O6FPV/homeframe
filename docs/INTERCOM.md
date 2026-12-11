@@ -54,7 +54,20 @@ A wall screen with a camera can show it to the other end of a call. It is the wa
 - **A camera that is also a house camera** ([the screen's camera as a house camera](help/go2rtc.md)): only one program can have a USB camera. For the call, the wall's agent ends the house camera's stream and the browser takes the camera; when the call ends the stream starts again by itself (Frigate sees a gap as long as the call). The admin says "Paused: a call on this screen is using the camera" meanwhile. Needs screen software 0.7.25; with older software the stream keeps the camera and the call is sound only.
 - **No camera, or one that cannot be had** (unplugged, busy, an older agent): the call is sound only. Nothing is said on either end.
 - **Nothing is recorded.** The pictures are small JPEGs (640 pixels wide, about eight a second) relayed by the server to the other end's page and kept nowhere, as the sound is.
-- A tablet does not send its camera in a call, and a camera mounted upside down (the house camera's setting) is turned the right way up.
+- A camera mounted upside down (the house camera's setting) is turned the right way up.
+
+### A tablet's camera in a call
+
+A tablet with the Homeframe app (0.24.0 and later) can show its front camera to the other end, by the same rules as a wall screen. It is the tablet's own setting (Admin → Screens → the tablet → Audio → **Intercom** → **Show this tablet's camera in calls**), off as it comes. With it off nothing changes: the app never opens the camera for a call and never asks for it.
+
+- **When.** Only while a call is live: never while it rings, and never on a call that answered itself. Only with Homeframe in front on the tablet, since its page is what says the camera is on; behind another app the camera closes.
+- **On the tablet.** The tablet shows its own picture (mirrored, as a mirror is) with a green dot and "Your camera is on" for as long as the app is sending. **Stop camera** closes the camera; **Start camera** opens it again. Hanging up closes it. Android's own camera indicator shows too.
+- **On the other end.** As a wall's: the picture in a corner, a tap makes it big. It is upright whichever way the tablet is held, portrait or landscape, and is not mirrored.
+- **Who sees it.** A screen or phone whose [profile](PERMISSIONS.md) may see cameras, with its page open.
+- **The camera permission.** If Homeframe may not use the camera, Android asks the first time a live call needs it (once a call). Refused, the call is sound only and the tablet says so, with where to allow it (Android's Settings → Apps → Homeframe → Permissions → Camera).
+- **The tablet's other uses of the camera** ([security camera](TABLET-APP.md#security-camera), face wake, the motion sensor, counting people): one owner at a time. They let go of the camera before the call opens it and take it back when the call ends; Frigate sees a gap as long as the call, and the tablet reports its stream as "paused for a call" meanwhile.
+- **A tablet that is too hot**, has no front camera, or whose camera will not open: the call is sound only.
+- Nothing is recorded or kept: each picture goes to the other end's page and is gone.
 
 ### States
 
@@ -136,6 +149,7 @@ By the [permissions](PERMISSIONS.md#intercom) profile of the screen (or, on a ph
 - **Audio** on `WS /api/intercom/ws?call=<id>`: binary frames of 16 kHz mono PCM16, about 20 ms each, relayed to the other end and never stored.
 - **A wall's camera** on `WS /api/intercom/video?call=<id>`: one JPEG a binary frame (at most 256 KB, at most 20 a second; anything else is dropped), from the end whose view says `video.send` to the page of the end whose view says `video.receive`, never stored. The socket is refused (`4409`) on a call with no camera in it.
   - The call's view carries `video: {send, receive, upside_down}`, all false but on a live call.
+  - **A tablet** (`video.native` in its view): its WebView is given no camera, so the app sends the pictures on its own socket, `WS /api/intercom/video?call=<id>&send=1` with `X-Panel-Token`. That socket only sends (the tablet's page keeps the one the other end's pictures arrive on) and is refused (`4409`) for an end that is not a tablet showing its camera. The app opens the camera when the server has taken the socket and closes it when the socket ends. `POST /api/intercom/calls/<id>/camera_off` and `/camera_on` are the tablet's Stop camera and Start camera: the view's `video.off` follows, the app follows the view, and pictures from an end that is off are dropped. The app tells its page what it does with a `homeframe-call-camera` window event (`{call, state: on|off|denied, picture}`).
   - The wall's agent gets `{"type":"camera_hold","owner":"intercom","seconds":45}` when the call goes live and every 15 s while it is, and `seconds: 0` when it ends; a hold nobody renews runs out by itself.
 - **Voice**: Home Assistant publishes over MQTT:
   - `<prefix>/intercom/call {from_area, room, urgent}`
@@ -184,12 +198,11 @@ On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorb
 ## Not yet
 
 - The tablet app follows the same directive for its audio and needs no change for any of this. It does not show missed calls outside the page.
-- A tablet's own camera in a call. Its camera belongs to the app (face wake, the house camera stream), so that is a change to the app.
 - A wall's echo: the browser's echo cancellation is on for a wall's microphone, and a microphone array cancels its own; how a plain USB microphone beside a loud speaker sounds is unmeasured.
 - A missed call to everyone, or to a room, is not sent to anyone's phone.
 - The notification's words ("Missed call from Kitchen") are English, as a doorbell's are.
 - **Talking to the visitor.** Quick replies say a fixed line at the door's speaker; your own voice does not go there yet. That needs the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a recorded message sent to the door's speaker.
-- **Quick replies on the TV.** The TV app shows the doorbell as its own chip and picture-in-picture, without the replies.
+- **Quick replies on the TV.** The TV app (0.16.4 and later) shows the replies under the doorbell chip's own buttons while the door rings: Down from the button under OK reaches them. A TV does not take the door, so once somebody has it the chip and its replies go. The picture-in-picture camera has no replies; they are on the chip.
 - The quick replies are said in the words the household wrote; they are not translated per screen.
 - The door's camera stream is started when the ring arrives, on the snapshot. No stream is kept running while nobody is at the door.
 - Whether Frigate is asked who is there has no setting of its own: it is asked whenever Frigate is set up and the doorbell has a camera.

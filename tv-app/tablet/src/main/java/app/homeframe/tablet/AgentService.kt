@@ -88,6 +88,11 @@ class AgentService : LifecycleService() {
         Panel.config = Panel.config.copy(alarms = AlarmScheduler.stored(this))
         AlarmScheduler.sync(this, everything = true)
         streamer = CameraStreamer(this)
+        // A call that shows the camera takes it from the stream, and gives it back.
+        CallCamera.streamHold = { on ->
+            streamer.hold(on)
+            if (!on) cameraWake.trySend(Unit)
+        }
         // Motion off the camera's frames: each change to the server at once (it is
         // debounced on the face thread), for binary_sensor.<tablet>_motion.
         FaceSense.onMotion = { on ->
@@ -167,6 +172,7 @@ class AgentService : LifecycleService() {
         VoiceSatellite.stop()
         Speaker.stop()
         FaceSense.motionSensor(false)
+        CallCamera.streamHold = null
         if (::streamer.isInitialized) streamer.stop()
         super.onDestroy()
     }
@@ -236,14 +242,17 @@ class AgentService : LifecycleService() {
             val motionOwn = !decision.stream && MotionPolicy.ownCamera(cfg, plugged, cameraPolicy.hot, permitted)
             cameraWanted = decision.stream
             Panel.cameraHot = cameraPolicy.hot
+            // A call's camera stops for heat too ([CallCameraPlan]).
+            CallCamera.refresh()
             // The voice satellite's microphone needs its own type off screen.
             val micWanted = VoiceSatellite.wantsMic(this@AgentService)
             if (decision.stream && cfg != null) {
                 val (cameraHeld, micHeld) = foregroundFor(true, micWanted)
                 VoiceSatellite.micAllowed(micHeld)
                 if (cameraHeld) {
-                    cameraBlocked = null
                     withContext(Dispatchers.IO) { streamer.want(cfg) }
+                    // Not started while a call shows the camera; started at its end.
+                    cameraBlocked = if (streamer.held) "paused for a call" else null
                 } else {
                     cameraBlocked = "camera not allowed in the background"
                 }
@@ -344,7 +353,10 @@ class AgentService : LifecycleService() {
                         when (d) {
                             Directive.Reconfigure -> lifecycleScope.launch { sync() }
                             is Directive.CameraPresence -> heardPresence(d.houseEmpty)
-                            is Directive.IntercomCall -> Intercom.follow(this, d.call, client.baseUrl, Prefs.panelToken)
+                            is Directive.IntercomCall -> {
+                                Intercom.follow(this, d.call, client.baseUrl, Prefs.panelToken)
+                                CallCamera.follow(this, d.call, client.baseUrl, Prefs.panelToken)
+                            }
                             is Directive.Use -> lifecycleScope.launch { heardUse(d.use) }
                             is Directive.SpeakerDuck -> SpeakerFocus.duckFor(d.seconds * 1_000L)
                             // The house's alarms changed (set, ringing, answered): the next report now, so
@@ -495,6 +507,7 @@ class AgentService : LifecycleService() {
             mediaVolume = MediaVolume.percent(this),
             callVolume = MediaVolume.callPercent(this),
             intercom = VoiceSatellite.permitted(this),
+            intercomCamera = CallCamera.available(this),
             vitals = Vitals.read(this),
             restarts = RestartLog.counts(this),
             lastRestart = RestartLog.last(this),

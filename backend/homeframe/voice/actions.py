@@ -1,10 +1,11 @@
 """Household actions by voice (#131): "show the front door camera on the kitchen
 screen", "put the calendar on the living room screen", "add milk to the
-shopping list", "what's on today?".
+shopping list", "what's on today?"; and on a TV (#241) the weather, the camera
+wall and today's calendar too, with "take it off the TV" to put it away.
 
 The Homeframe integration registers these as standard Home Assistant intents
 (custom_components/homeframe/intent.py: `HomeframeShowCamera`,
-`HomeframeShowOnScreen`, `HomeframeAddToList`, `HomeframeWhatsOn`), so any
+`HomeframeShowOnScreen`, `HomeframeAddToList`, `HomeframeWhatsOn`, `HomeframeClearScreen`), so any
 voice setup reaches them: Assist with the sentences the integration ships, an
 AI agent through Home Assistant's LLM API (each intent is a tool), or a custom
 agent that fires the intent. Whichever heard it, the intent lands here,
@@ -47,15 +48,29 @@ INTENTS: dict[str, str] = {
     "show": "HomeframeShowOnScreen",
     "add_to_list": "HomeframeAddToList",
     "whats_on": "HomeframeWhatsOn",
+    "clear": "HomeframeClearScreen",
 }
 #: What `show` can put on a screen, as it is said back.
 VIEWS: dict[str, str] = {
     "calendar": "the calendar",
     "photos": "the photos",
     "brief": "the morning brief",
+    "weather": "the weather",
+    "cameras": "the cameras",
 }
-#: The TV app's command for each view (tv/tv_api.py); a TV has no calendar page.
-TV_VIEW: dict[str, str] = {"photos": "start_screensaver", "brief": "show_morning"}
+#: The TV app's command for each view (tv/tv_api.py). A TV has no calendar
+#: page of its own: its morning screen is where it lists today's events, so
+#: "the calendar on the TV" opens that (#241), and is said so.
+TV_VIEW: dict[str, str] = {
+    "photos": "start_screensaver",
+    "brief": "show_morning",
+    "calendar": "show_morning",
+    "weather": "show_weather",
+    "cameras": "show_cameras",
+}
+#: What takes a view off a TV: its home screen. The TV app holds it while
+#: something is playing in another app, as it holds every screen change.
+TV_CLEAR = "go_home"
 #: The most events said aloud; the rest are counted.
 SAID_EVENTS = 5
 
@@ -299,6 +314,7 @@ class VoiceActions:
             "show": self._show,
             "add_to_list": self._add_to_list,
             "whats_on": self._whats_on,
+            "clear": self._clear,
         }[action]
         who, policy = self._policy(body)
         answer = await handler(body, caller, who, policy)
@@ -371,9 +387,17 @@ class VoiceActions:
         intent = INTENTS["show"]
         what = str(body.get("what") or "")
         if what not in VIEWS:
-            return _no("I can show the calendar, the photos or the morning brief.")
+            return _no("I can show the calendar, the weather, the cameras, the photos or "
+                       "the morning brief.")
         target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
-        if refused := self._refused(body, who, policy, intent, rooms=target.rooms):
+        if what == "cameras":
+            # Every camera at once is held as one camera is (cameras ticked).
+            refused = self._refused(
+                body, who, policy, INTENTS["show_camera"], rooms=target.rooms,
+                cameras=self._cameras_allowed(who, policy) if policy is not None else True)
+        else:
+            refused = self._refused(body, who, policy, intent, rooms=target.rooms)
+        if refused:
             return refused
         if target.problem:
             return _no(target.problem)
@@ -392,6 +416,9 @@ class VoiceActions:
                 if getattr(panel, "frame", None) is not None or self._force(panel.id, "photos"):
                     reached.append(panel.id)
         command = TV_VIEW.get(what)
+        if what == "calendar" and target.panels:
+            # A room's wall has the calendar itself; its TV is left alone.
+            command = None
         if command and target.tvs:
             able = True
             sent = await screen_targets.to_tvs(ctx, command, {}, [tv["id"] for tv in target.tvs])
@@ -405,9 +432,52 @@ class VoiceActions:
             detail={"via": caller.via, "key": caller.token.name, "screens": reached},
             request=caller.request, outcome="ok",
         )
-        return {"handled": True, "ok": True, "what": what, "screens": reached,
-                "speech": f"Okay, {VIEWS[what]} is on {target.name}."
-                if what != "photos" else f"Okay, {VIEWS[what]} are on {target.name}."}
+        on_tvs_only = all(screen.startswith(screen_targets.TV_SCREEN) for screen in reached)
+        if what == "calendar" and on_tvs_only:
+            speech = f"Okay, today's calendar is on {target.name}."
+        else:
+            verb = "are" if what in ("photos", "cameras") else "is"
+            speech = f"Okay, {VIEWS[what]} {verb} on {target.name}."
+        return {"handled": True, "ok": True, "what": what, "screens": reached, "speech": speech}
+
+    async def _clear(self, body: dict[str, Any], caller: Caller, who: str | None,
+                     policy: Any) -> dict[str, Any]:
+        """"Take it off the TV", "close that": a TV goes back to its home
+        screen; a wall or tablet drops the camera or message over its board."""
+        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        if refused := self._refused(body, who, policy, INTENTS["clear"], rooms=target.rooms):
+            return refused
+        if target.problem:
+            return _no(target.problem)
+        ctx = self._ctx
+        reached: list[str] = []
+        if target.panels:
+            from homeframe.automation.screens import ClearBody
+
+            # The automation layer's own action (what `homeframe.display` with
+            # `what: clear` runs), in the trail as every other way in.
+            try:
+                result = await run_action(ctx, "clear_screens", ClearBody(
+                    screens=[p.id for p in target.panels]), caller)
+                reached += list(result.get("walls", []))
+            except ActionError as exc:
+                log.info("voice_action_failed", action="clear", reason=exc.message)
+        tvs: list[str] = []
+        if target.tvs:
+            sent = await screen_targets.to_tvs(
+                ctx, TV_CLEAR, {}, [tv["id"] for tv in target.tvs])
+            tvs = [f"{screen_targets.TV_SCREEN}{tv}" for tv in sent]
+            reached += tvs
+        if not reached:
+            return _no(f"{_capital(target.name)} isn't connected right now.")
+        if tvs:
+            ctx.audit.record(
+                actor=caller.actor, action="voice.clear", target="tv",
+                detail={"via": caller.via, "key": caller.token.name, "screens": tvs},
+                request=caller.request, outcome="ok",
+            )
+        return {"handled": True, "ok": True, "screens": reached,
+                "speech": f"Okay, {target.name} is clear."}
 
     def _force(self, panel_id: str, state: str) -> bool:
         """A screen state through the scheduler (rules/screen.py), as a rule's."""
@@ -435,9 +505,8 @@ class VoiceActions:
         for candidate in lists_of(self._ctx):
             if candidate["source"] != "homeframe":
                 continue
-            name = _LIST_WORD.sub("", str(candidate["name"]).casefold()).strip()
             ident = str(candidate["id"]).casefold().removeprefix("todo.")
-            if wanted in (name, ident, ident.replace("_", " ")) or slug(wanted) == ident:
+            if wanted in list_keys(candidate) or slug(wanted) == ident:
                 found = candidate
                 break
         if found is None:
@@ -532,6 +601,38 @@ class VoiceActions:
 
         panels = list(self._ctx.panels.list())
         return of([p for p in panels if room and p.room_id == room]) or of(panels)
+
+
+def list_keys(candidate: dict[str, Any]) -> list[str]:
+    """The words a list answers to by voice: its name and its id, as said."""
+    name = _LIST_WORD.sub("", str(candidate["name"]).casefold()).strip()
+    ident = str(candidate["id"]).casefold().removeprefix("todo.")
+    return list(dict.fromkeys([name, ident, ident.replace("_", " ")]))
+
+
+def voice_facts(ctx: Any) -> dict[str, Any]:
+    """What the integration may decide without asking (#241), sent with every
+    poll of the screens: the words Homeframe's own lists answer to (`lists`),
+    and whether any screen's voice is held to a Kid, Guest or cautious profile
+    (`held`). With nothing held, "add milk to the costco list" for a list that
+    is not in `lists` is Home Assistant's own, and the integration hands it to
+    Home Assistant's to-do intent without the round trip here. With anything
+    held, every request is still asked here, where the profiles are."""
+    keys: list[str] = []
+    for local in ctx.local.config().lists:  # as automation/lists.py `lists_of` names them
+        candidate = {"id": local.entity_id, "name": local.name}
+        keys += [key for key in list_keys(candidate) if key and key not in keys]
+    permissions = getattr(ctx, "permissions", None)
+    held = False
+    if permissions is not None:
+        screens = [f"panel:{panel.id}" for panel in ctx.panels.list()] + [
+            f"{screen_targets.TV_SCREEN}{tv['id']}" for tv in screen_targets.tv_rows()]
+        try:
+            held = any(permissions.voice_policy(key) is not None for key in screens)
+        except Exception:  # noqa: BLE001 - unknown: ask here every time
+            log.exception("voice_facts_unread")
+            held = True
+    return {"lists": keys, "held": held}
 
 
 def _events(brief: dict[str, Any]) -> list[dict[str, Any]]:

@@ -633,17 +633,18 @@ class DoorbellMoment:
         # Answer takes it, quiet hours and profiles are a call's own, and a
         # ring nobody took is a missed call.
         intercom = self._intercom()
+        # A speaker out there: the card has the quick replies (#211).
+        # Never on a test ring: nothing is said at the door for a trial.
+        replies = (list(settings.doorbell_replies)
+                   if bell.speaker and settings.doorbell_replies and not test else [])
         try:
             call = intercom.ring_door(
                 intercom.door_end(bell.entity_id, bell.place), place=bell.place,
                 camera=bell.camera, on_end=lambda ended: self._call_ended(bell, ended),
                 **({"test": True, "silent": silent, "only": only, "anyway": anyway,
                     "skipped": skipped} if test else {}),
-                # A speaker out there: the card has the quick replies (#211).
-                # Never on a test ring: nothing is said at the door for a trial.
-                **({"replies": list(settings.doorbell_replies),
-                    "say": lambda words, by: self.say(bell, words, by=by)}
-                   if bell.speaker and settings.doorbell_replies and not test else {}),
+                **({"replies": replies, "say": lambda words, by: self.say(bell, words, by=by)}
+                   if replies else {}),
             )
         except Exception:  # noqa: BLE001 - the TVs and the phones still hear of it
             log.exception("doorbell_call_failed", entity=bell.entity_id)
@@ -672,6 +673,10 @@ class DoorbellMoment:
             chip = {"kind": KIND, "title": f"Test: {title}" if test else title,
                     "message": "Doorbell",
                     "seconds": SHOW_SECONDS, "actions": []}
+            if replies and call is not None:
+                # The TVs' chips offer them too (#261); a TV app from before
+                # then draws the chip as it always did.
+                chip["replies"] = replies
             if decided.tvs_camera:
                 # Picture-in-picture over a film; on the TV's home, the chip.
                 house.send_tvs({"action": "show_alert", "data": {
@@ -727,7 +732,35 @@ class DoorbellMoment:
                      error=str(getattr(result, "error", ""))[:200])
             return "failed"
         log.info("doorbell_reply_said", entity=bell.entity_id, by=by or None)
+        await self._tell_tvs_said(bell, words)
         return None
+
+    async def _tell_tvs_said(self, bell: Doorbell, words: str) -> None:
+        """Each TV still holding this ring's chip with its replies says what
+        was just said out there, as the walls' cards do (`door_said`: not a
+        command, so a TV app from before #261 lets it pass)."""
+        from homeframe.tv.pubsub import hub
+
+        for tv_id, held in list(hub.chips.items()):
+            for key in (bell.key, f"{bell.key}-words"):
+                if (held.get(key) or {}).get("replies"):
+                    try:
+                        await hub.send(tv_id, {"type": "door_said", "key": key, "text": words})
+                    except Exception:  # noqa: BLE001 - it was said; a TV not told is only that
+                        log.debug("doorbell_tv_said_failed", tv=tv_id)
+
+    async def tv_reply(self, tv_id: str, name: str, key: str, index: int) -> dict[str, Any]:
+        """A TV's doorbell chip `key`, its `index`th quick reply (#261,
+        tv/alert_actions.py): said for the ring that chip is of. Raises the
+        intercom's own refusals (`IntercomError`)."""
+        from homeframe.intercom.calls import IntercomError
+
+        bell = next((b for b, _plan in reversed(self.rings)
+                     if key in (b.key, f"{b.key}-words")), None)
+        call_id = self.calls.get(bell.entity_id) if bell is not None else None
+        if not call_id:
+            raise IntercomError(409, "That call isn't ringing here", "not_ringing")
+        return await self._intercom().door_reply_tv(call_id, tv_id, name, index)
 
     def _warm_camera(self, camera: str) -> None:
         """The door camera's stream is made ready now, before anyone has touched

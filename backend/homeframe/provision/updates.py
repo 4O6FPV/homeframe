@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field
 
 from homeframe.core.logging import get_logger
 from homeframe.provision.hardware import is_pc, no_graphics_driver, short_model, tier_for
+from homeframe.system import household_report
 
 log = get_logger(__name__)
 
@@ -478,6 +479,9 @@ def _to_activity(ctx: Any):
 
     def record(screen: dict[str, Any]) -> None:
         done = screen.get("state") == "done"
+        if screen.get("id"):
+            # The household report's count of updates that worked (opt-in).
+            household_report.update_result("panel", screen["id"], ok=done)
         what = "screens.test_build" if screen.get("channel") == "test" else "screens.update"
         ctx.audit.record(
             actor="",

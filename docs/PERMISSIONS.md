@@ -446,7 +446,7 @@ for Home Assistant, which does only what that profile allows.
 | Shopping lists and notes | no (you can allow it) | no (you can allow it) |
 | Messages to the household ("tell Sam dinner's ready", [MESSAGES.md](MESSAGES.md#by-voice)) | yes | no (you can allow it) |
 | A camera on the screens of the tablet's own room ("show the front door camera", [household actions](HOME-ASSISTANT.md#household-actions-by-voice)) | yes | no |
-| The calendar, the photos or the morning brief on the room's own screens; "what's on today?" for the room | yes | yes |
+| The calendar, the weather, the photos or the morning brief on the room's own screens, and taking it off them; "what's on today?" for the room | yes | yes |
 | Add to a Homeframe list ("add milk to the shopping list") | with Shopping lists and notes | with Shopping lists and notes |
 | Scenes and scripts | only [approved ones](#approved-scenes-and-scripts) | only approved ones |
 | **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |

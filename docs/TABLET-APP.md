@@ -63,6 +63,7 @@ The Pi agent's protocol, unchanged, with the panel's device token in the
   | `last_restart` | The latest one: `{kind, reason, at}` (`at` in epoch milliseconds, `reason` cut to 200 characters) | Device health: **Restarts**, "last restarted" |
   | `crashes`, `last_crash` | Crashes since install, and the last stack trace (cut to 4,000 characters) | Kept on the server (`crashes.jsonl`), a new one said once in Activity |
   | `intercom` | The app can hold an intercom call | Kept with the screen's Android health |
+  | `intercom_camera` | The app can show the front camera in a call, and the tablet has one (0.24.0 and later) | Kept with the screen's Android health; a call shows the camera only when this is said and the tablet's switch is on |
   | `distribution` | `direct` or `play`: how the app was installed. A Play install updates itself, and the server never installs over it | The server does not install over a `play` app (`panels/android.py`) |
   | `voice`, `speaker` | The voice satellite's and speaker's own state (below) | The screen's page in the admin |
   | `presence`, `presence_paused` | Person and dog counts, or why counting rests (`dark`) | Presence, below |
@@ -587,6 +588,38 @@ As built:
   stops or its reason changes. Recognizing *who* a face is stays Frigate's
   business, on the server side; that *a* face is at the glass, for waking,
   the tablet sees itself, from the same camera session (face wake, below).
+
+### The camera in an intercom call (#242)
+
+Since 0.24.0 a tablet can show its front camera to the other end of a live
+intercom call ([INTERCOM.md](INTERCOM.md#a-tablets-camera-in-a-call)), when
+the household turned that on for the tablet. It is off as it comes, and with
+it off the app does nothing new.
+
+The app does it, not the page: Android gives a WebView no camera unless the
+app passes the permission through, and the page's camera would then fight the
+app's own for it. So `CallCamera.kt` follows the call's `intercom` directive
+as `Intercom.kt` does for the sound:
+
+- **When** (`CallCameraPlan`): the view says `video.send` and `video.native`
+  and not `video.off`, the call is live, the kiosk is in front and the tablet
+  is not hot. Anything else closes the camera.
+- **One owner of the camera** (`CameraHandover`, `CameraOwners`): a call
+  first, then the security camera's stream, then the app's own small camera
+  for face wake, the motion sensor and counting. Before the call opens the
+  camera, face wake and the others close theirs and the stream ends
+  (`camera_error` says "paused for a call"); when the call closes it they
+  start again by themselves.
+- **What is sent**: a JPEG about eight times a second, at most 640 wide,
+  turned upright for the way the tablet is held (`CallFrame`), on
+  `WS /api/intercom/video?call=<id>&send=1`. The camera opens when the server
+  has taken that socket and closes when it ends. Every other picture is also
+  handed to the page (`homeframe-call-camera`), which shows it mirrored beside
+  "Your camera is on".
+- **The permission**: asked by Android the first time a live call needs it,
+  once a call. Refused, the page says the call is sound only.
+
+Nothing is recorded or kept on the tablet.
 
 ## Motion sensor
 

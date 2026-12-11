@@ -1406,7 +1406,7 @@ features:
     tier: recommended
     maturity: stable
     standalone: full
-    summary: The shopping list on the kitchen screen, with check-off and add.
+    summary: The shopping list on the kitchen screen, with check-off and add, grouped by aisle once a meal's ingredients go on it.
     devices: [wall, tablet, phone]
     enable:
       admin: "Boards → To-do tile"
@@ -2253,12 +2253,41 @@ features:
     help_article: getting-started
     depends_on: []
 
+  - id: ok_to_wake
+    name: OK-to-wake clock
+    tier: optional
+    maturity: beta
+    standalone: limited
+    standalone_note: "The clock shows on the screen by its times. No light follows it, and it cannot start early from a sleep signal."
+    maturity_note: >-
+      The clock's stages, its settings and its pictures are unit-tested and
+      drawn in a browser, but it has not yet run night after night on a real
+      screen in a child's room. If the picture turns at the wrong time, is too
+      bright, or a light does not follow, tell us on GitHub which screen it is.
+    summary: A screen in a child's room shows a moon until the wake time, then a sun, so a child who cannot read a clock knows when it is OK to get up.
+    devices: [wall, tablet]
+    builds_on: [night_mode]
+    enable:
+      admin: "a screen's page → Night and resting → OK-to-wake clock"
+    help_article: ok-to-wake
+    depends_on:
+      - id: home_assistant
+        required: false
+        adds: A light that changes color with the pictures.
+        user_explanation: With Home Assistant, pick a light that follows the clock.
+        when_missing: The clock shows on the screen only.
+      - id: bed_sensor
+        required: false
+        adds: The moon as soon as the room is asleep, before its set time.
+        user_explanation: A screen that follows a sleep signal starts the moon when the room goes to sleep.
+        when_missing: The moon comes up at its set time.
+
   - id: meal_plan
     name: Meal plan
     tier: optional
     maturity: stable
     standalone: full
-    summary: The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients sent to your shopping list.
+    summary: The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients reviewed and sent to your shopping list by aisle.
     devices: [wall, tablet, phone]
     enable:
       admin: "Settings → Connections → Mealie"
@@ -2279,7 +2308,7 @@ features:
     tier: optional
     maturity: stable
     standalone: full
-    summary: Look up a recipe on the kitchen screen and cook step by step with timers.
+    summary: Look up a recipe on the kitchen screen, cook step by step with timers, and add its ingredients to the shopping list.
     devices: [wall, tablet, phone]
     enable:
       admin: "Settings → Connections → Mealie"
@@ -2415,6 +2444,28 @@ features:
     enable:
       admin: "Features → AI assistants, then a key under Settings → API and assistants"
     help_article: ai-assistants
+    depends_on: []
+
+  # ==========================================================================
+  # About this house's Homeframe
+  # ==========================================================================
+
+  - id: household_report
+    name: Household report
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person.
+    # While it is off nothing is counted or kept (system/household_report.py).
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      Built and unit-tested; not yet run for weeks in a real house. If a number looks wrong (a screen you know was on all day shown as off, a feature you use shown as never used), tell us on GitHub. Turning it off and deleting what it kept is always one click under Settings → System → Household report.
+    standalone: full
+    summary: >-
+      A private report for you, kept on this server and never sent anywhere: which screens were on over the last 7 and 30 days, how often each one recovered by itself, whether updates worked, and which features the house uses. Off until you turn it on.
+    devices: [admin]
+    enable:
+      admin: "Settings → System → Household report"
+    help_article: household-report
     depends_on: []
 
   # ==========================================================================

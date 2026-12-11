@@ -4,6 +4,7 @@
 
 import { NAME, el, setText } from '../../core/dom.js';
 import { friendlyName, isUnavailable } from '../../core/format.js';
+import { t } from '../../core/i18n.js';
 import { openKeyboardFor } from '../../core/keyboard.js';
 import { openControlSheet } from '../../core/sheet.js';
 import { createTile, updateTile } from '../base.js';
@@ -102,23 +103,43 @@ export function todoListFace(ctx) {
   });
   addRow.hidden = ctx.config?.allow_add === false;
 
-  const state = { items: [], loading: true };
+  // `aisles`: the house's aisle order, when this list is grouped (it has had a
+  // meal's ingredients, or grouping is on for it); null and it is a plain list.
+  const state = { items: [], aisles: null, loading: true };
   const paint = () => {
     const hideCompleted = ctx.config?.hide_completed === true;
     const visible = hideCompleted
       ? state.items.filter((item) => item.status !== 'completed')
       : state.items;
+    list.classList.toggle('is-grouped', Boolean(state.aisles));
+    const rows = state.aisles
+      ? groupByAisle(visible, state.aisles).flatMap((group) => [
+        el('li', {
+          class: 'hd-todo__aisle',
+          attrs: { 'data-aisle': group.aisle },
+          children: [el('h3', { text: t(`aisle.${group.aisle}`) })],
+        }),
+        ...group.items.map((item) => buildItem(item, ctx, load, state.aisles)),
+      ])
+      : visible.map((item) => buildItem(item, ctx, load));
     list.replaceChildren(
       ...(state.loading
         ? [el('li', { class: 'hd-todo__empty', text: 'Loading…' })]
         : visible.length
-          ? visible.map((item) => buildItem(item, ctx, load))
+          ? rows
           : [el('li', { class: 'hd-todo__empty', text: 'Nothing on the list' })]),
     );
   };
   const load = async () => {
     try {
-      state.items = await ctx.api.getTodoItems(entityId);
+      if (ctx.api.getTodoList) {
+        const body = await ctx.api.getTodoList(entityId);
+        state.items = body?.items ?? [];
+        state.aisles = Array.isArray(body?.aisles) && body.aisles.length ? body.aisles : null;
+      } else {
+        state.items = await ctx.api.getTodoItems(entityId);
+        state.aisles = null;
+      }
     } catch {
       state.items = [];
     } finally {
@@ -150,7 +171,18 @@ export function todoListFace(ctx) {
   return { title, root: el('div', { class: 'hd-todo', children: [list, addRow] }), reload: load };
 }
 
-function buildItem(item, ctx, reload) {
+/** Items under their aisles, in the house's order; an empty aisle is left out.
+ *  An item with no aisle, or one the order does not know, is "other". */
+export function groupByAisle(items, order) {
+  const known = new Set(order);
+  const aisleOf = (item) => (known.has(item.aisle) ? item.aisle : 'other');
+  const aisles = known.has('other') ? order : [...order, 'other'];
+  return aisles
+    .map((aisle) => ({ aisle, items: items.filter((item) => aisleOf(item) === aisle) }))
+    .filter((group) => group.items.length);
+}
+
+function buildItem(item, ctx, reload, aisles = null) {
   const completed = item.status === 'completed';
   const checkbox = el('input', {
     class: 'hd-todo__check',
@@ -181,6 +213,29 @@ function buildItem(item, ctx, reload) {
     children: [
       checkbox,
       el('span', { class: 'hd-todo__summary', text: item.summary ?? '', attrs: { ...NAME } }),
-    ],
+      aisles ? aisleMove(item, ctx, reload, aisles) : null,
+    ].filter(Boolean),
   });
+}
+
+/** A grouped list's item, moved to the aisle this house's store keeps it in:
+ *  remembered by the server for the next time the item is added. */
+function aisleMove(item, ctx, reload, aisles) {
+  const move = el('select', {
+    class: 'hd-select hd-todo__move',
+    attrs: { 'aria-label': t('aisle.move', { item: item.summary ?? '' }) },
+    children: aisles.map((aisle) => el('option', { attrs: { value: aisle }, text: t(`aisle.${aisle}`) })),
+  });
+  move.value = aisles.includes(item.aisle) ? item.aisle : 'other';
+  move.addEventListener('pointerdown', (event) => event.stopPropagation());
+  move.addEventListener('change', async (event) => {
+    event.stopPropagation();
+    try {
+      await ctx.api.groceryMove(ctx.config.entity_id, item.summary, move.value);
+    } catch (error) {
+      ctx.notify?.(error?.message ?? t('aisle.error.move'), 'error');
+    }
+    reload();
+  });
+  return move;
 }

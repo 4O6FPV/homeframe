@@ -4,6 +4,7 @@ The TV sends, over its screens socket (tv_api.py):
 
   alert_action {key, index, service?}  -> alert_result {key, index, ok, error?}
   alert_dismiss {key}
+  door_reply {key, index}              -> door_reply_result {key, index, ok, code?, error?}
 
 **A button runs here, not on the TV.** The TV names the chip and which of its
 buttons; the service is the one this server (or Home Assistant, through it)
@@ -16,6 +17,12 @@ that TV's room, as it always has on the chips' reminder buttons.
 A remedy (alerts/remedy.py, `resolves`) leaves the chip up: the TV says
 "Locking…" and the watcher takes it down everywhere when the door has actually
 locked. A jammed lock is then still on the screen, which is the point.
+
+A doorbell's chip with a speaker at the door carries `replies` (#261,
+moments/doorbell.py): `door_reply` says the one the TV names, if this server
+sent that TV that chip with them, with the walls' limits (`code` "too_soon"
+when one was said a moment ago). What was said comes to every TV holding the
+chip as `door_said` {key, text}.
 
 A Home Assistant alert's own action button (`house_action`, alerts/house.py)
 is run as the walls' tap runs it (`run_action`): the script, then the alert
@@ -52,7 +59,9 @@ class AlertActions:
     def handle(self, tv: dict[str, Any], msg: dict[str, Any]) -> None:
         """Run it in a task: a lock can take seconds to answer, and the TV's
         socket loop (heartbeats, its HA states) must not wait on it."""
-        coro = self.action(tv, msg) if msg.get("type") == "alert_action" else self.dismiss(tv, msg)
+        kind = msg.get("type")
+        coro = (self.action(tv, msg) if kind == "alert_action"
+                else self.door_reply(tv, msg) if kind == "door_reply" else self.dismiss(tv, msg))
         task = asyncio.get_running_loop().create_task(self._guarded(coro, tv["id"]))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
@@ -130,6 +139,28 @@ class AlertActions:
         return await self._reply(
             tv, {**reply, "ok": error is None, **({"error": error} if error else {})}
         )
+
+    async def door_reply(self, tv: dict[str, Any], msg: dict[str, Any]) -> dict[str, Any]:
+        """Say quick reply `index` of the doorbell chip `key` at the door."""
+        from homeframe.intercom.calls import IntercomError
+        from homeframe.moments.doorbell import doorbell_of
+
+        key = str(msg.get("key") or "")[:160]
+        index = msg.get("index")
+        reply: dict[str, Any] = {"type": "door_reply_result", "key": key, "index": index}
+        offered = (hub.chip(tv["id"], key) or {}).get("replies") or []
+        code = error = None
+        if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(offered):
+            code, error = "bad_reply", "That alert has changed"
+        else:
+            try:
+                await doorbell_of(self._ctx).tv_reply(
+                    tv["id"], str(tv.get("name") or tv["id"]), key, index)
+            except IntercomError as exc:
+                code, error = exc.code, str(exc)
+        health.log_event(tv["id"], "door_reply", f"{key}: {index}" + (f" {code}" if code else ""))
+        return await self._reply(
+            tv, {**reply, "ok": code is None, **({"code": code, "error": error} if code else {})})
 
     async def dismiss(self, tv: dict[str, Any], msg: dict[str, Any]) -> str:
         """Back on the TV. Returns what it meant: house, rule or local."""

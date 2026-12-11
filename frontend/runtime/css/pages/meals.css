@@ -281,3 +281,71 @@
 /* The recipe book, opened from the meal plan's "Recipes" (pages/recipes.js). */
 .hd-meals__recipes { display: inline-flex; align-items: center; gap: calc(8px * var(--hd-scale)); }
 .hd-meals__book { flex: 1; min-width: 0; min-height: 0; display: flex; }
+
+/* --- meals to groceries: the review sheet (pages/groceries-sheet.js) --------- */
+/* Its own layer over the page that opened it (Meals or a recipe): a card of
+   ingredients under their aisles, each with a tick and an aisle picker. */
+
+.hd-groc {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px * var(--hd-scale));
+  background: var(--hd-scrim);
+}
+.hd-groc__card {
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px * var(--hd-scale));
+  width: min(100%, calc(560px * var(--hd-scale)));
+  max-height: 100%;
+  padding: calc(18px * var(--hd-scale));
+  border-radius: var(--hd-radius);
+  color: var(--hd-text);
+  background: var(--hd-surface);
+}
+.hd-groc__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: calc(8px * var(--hd-scale)); }
+.hd-groc__title { margin: 0; font-size: var(--hd-font-lg); font-weight: 700; }
+.hd-groc__meta,
+.hd-groc__status,
+.hd-groc__note { font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-groc__status { margin: 0; }
+.hd-groc__status:empty { display: none; }
+.hd-groc__listrow { display: flex; align-items: center; gap: calc(10px * var(--hd-scale)); font-size: var(--hd-font-sm); }
+.hd-groc__listrow[hidden] { display: none; }
+.hd-groc__list { flex: 1; min-width: 0; }
+.hd-groc__rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.hd-groc__rows::-webkit-scrollbar { display: none; }
+.hd-groc__aislehead {
+  margin: 0;
+  padding-block: calc(10px * var(--hd-scale)) calc(2px * var(--hd-scale));
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+.hd-groc__row { display: flex; align-items: center; gap: calc(8px * var(--hd-scale)); min-height: var(--hd-touch-min); }
+.hd-groc__pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: calc(12px * var(--hd-scale)); min-height: var(--hd-touch-min); cursor: pointer; }
+.hd-groc__text { display: flex; flex-direction: column; min-width: 0; }
+.hd-groc__name { overflow-wrap: anywhere; }
+.hd-groc__aisle {
+  flex: none;
+  max-width: 38%;
+  padding-block: 0;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+}
+.hd-groc__foot { display: flex; justify-content: flex-end; gap: calc(8px * var(--hd-scale)); flex: none; }
+/* On a recipe: the button under its ingredients, and what it did. */
+.hd-recipe__shop { display: flex; flex-direction: column; align-items: flex-start; gap: calc(6px * var(--hd-scale)); flex: none; }
+.hd-recipe__shopnote { margin: 0; font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-recipe__shopnote:empty { display: none; }

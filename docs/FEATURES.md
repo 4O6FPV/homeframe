@@ -20,13 +20,13 @@ A feature marked **Beta** is built and covered by tests, but has not yet run on 
 
 When only part of a feature is new, the whole feature carries the badge and the note names the part. The Homeframe tablet app, for example, runs every day, but its face wake, burn-in shift, auto brightness and motion sensor have not yet run on a real tablet.
 
-Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, and a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
+Beta now: the tablet app's face wake, burn-in shift, auto brightness and motion sensor (`tablet_app`), people and pets seen by a tablet (`tablet_presence`), e-ink displays, both TRMNL and ESPHome (`eink_displays`), countdowns (`countdowns`), a tablet as a speaker (`tablet_speaker`), which has played in sync on one real tablet but not yet for weeks, a wall screen's camera as a security camera (`wall_camera`), which has streamed from one real mini PC but not yet for weeks, the OK-to-wake clock for a child's room (`ok_to_wake`), which has not yet run night after night on a real screen, and the household report (`household_report`), which has not yet run for weeks in a real house. Installing Homeframe as a Home Assistant add-on is also new: it is marked experimental in Home Assistant's add-on store until it has had real installs (see [HARDWARE.md](HARDWARE.md)). So is the Homeframe integration from HACS: it is tested under Home Assistant's own test harness, but has not yet been installed from a published release.
 
 ## Features by tier
 
 - **Core** (10): `boards` Boards on screens · `rooms` Rooms · `phone_view` Homeframe on phones · `alerts` Alerts · `photos` Photos and resting screens · `send_photo` Send a photo to a screen · `notes` Family notes and messages · `night_mode` Screens at night · `security_pin` PIN for locks, garage and alarm · `backup` Backup and restore
 - **Recommended** (12): `wall_screens` Raspberry Pi wall screens · `tablet_app` Homeframe tablet app (beta) · `tv_app` Homeframe on TVs · `screens_in_home_assistant` Screens in Home Assistant · `weather` Weather · `calendar` Calendar · `todo_lists` Shopping and to-do lists · `morning_brief` Morning brief · `countdowns` Countdowns (beta) · `rules` Rules · `alarms` Wake-up alarms and sleep sounds · `network_discovery` Found on the network
-- **Optional** (46): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
+- **Optional** (48): `battery_care` Tablet battery care · `fully_kiosk_tablets` Fully Kiosk tablets (older) · `tv_buttons` TV one-press buttons · `tv_remote` TV remote on tablets and phones · `eink_displays` E-ink displays (beta) · `frames` Frames (photo-only screens) (beta) · `calendar_editing` Add and edit events on a screen · `calendar_feed` Calendar on your phone · `trips` Trip countdown · `commute` Commute and leave-by · `car` Car on the screens · `blinds` Blinds and garage · `thermostat` Heating and cooling · `vacuum` Robot vacuum · `energy` Energy use · `guest_board` Guest board · `room_presence` Where is everyone · `sleep_detection` Sleep and occupancy · `tablet_presence` People and pets seen by a tablet (beta) · `cameras` Cameras on screens · `camera_popups` Camera popups · `doorbell_from_automations` Show a camera from an automation · `greeting_by_name` Greeting by name · `tablet_camera` Tablet as a security camera · `wall_camera` Wall screen as a security camera (beta) · `intercom` Intercom · `announcements` Announcements from automations · `music` Music on screens · `music_mode` Whole-home music · `tv_music` Music on the TV and "move it here" · `seasons` Seasonal rows on TVs · `plex_rows` Plex rows on TVs · `requests` Requests and Coming soon · `watch_on_tv` Watch on TV · `media_center` Media center tile · `chores` Chores and rewards · `kids` Kids' profiles · `ok_to_wake` OK-to-wake clock (beta) · `meal_plan` Meal plan · `recipes` Recipes and cook mode · `voice_search` Search by voice · `tablet_voice` Tablet as a voice assistant · `tablet_speaker` Tablet as a speaker (beta) · `your_own_scripts` Your own scripts · `ai_assistants` AI assistants (beta) · `household_report` Household report (beta) · `remote_access` Use Homeframe away from home · `community_gallery` Community gallery
 
 ## The external systems
 
@@ -418,7 +418,7 @@ The household's calendar in your phone's own calendar app, by a private read-onl
 
 ### Shopping and to-do lists (`todo_lists`)
 
-The shopping list on the kitchen screen, with check-off and add.
+The shopping list on the kitchen screen, with check-off and add, grouped by aisle once a meal's ingredients go on it.
 
 - **Tier:** Recommended · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -843,9 +843,23 @@ Children get their own chores and points without a Home Assistant account; they 
 - **Builds on:** `chores`
 - **Needs:** nothing beyond Homeframe
 
+### OK-to-wake clock (`ok_to_wake`)
+
+A screen in a child's room shows a moon until the wake time, then a sun, so a child who cannot read a clock knows when it is OK to get up.
+
+- **Tier:** Optional · **Shows on:** wall, tablet
+- **Without Home Assistant:** Works, with less. The clock shows on the screen by its times. No light follows it, and it cannot start early from a sleep signal.
+- **Beta:** The clock's stages, its settings and its pictures are unit-tested and drawn in a browser, but it has not yet run night after night on a real screen in a child's room. If the picture turns at the wrong time, is too bright, or a light does not follow, tell us on GitHub which screen it is.
+- **Turn it on:** a screen's page → Night and resting → OK-to-wake clock
+- **Builds on:** `night_mode`
+- **Needs:** nothing beyond Homeframe
+- **Better with:**
+  - Home Assistant (`home_assistant`): A light that changes color with the pictures. Missing: The clock shows on the screen only.
+  - A bed or sleep sensor (`bed_sensor`): The moon as soon as the room is asleep, before its set time. Missing: The moon comes up at its set time.
+
 ### Meal plan (`meal_plan`)
 
-The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients sent to your shopping list.
+The week's meals on the screens and phones, tonight's dinner on the glance, and the ingredients reviewed and sent to your shopping list by aisle.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -857,7 +871,7 @@ The week's meals on the screens and phones, tonight's dinner on the glance, and 
 
 ### Recipes and cook mode (`recipes`)
 
-Look up a recipe on the kitchen screen and cook step by step with timers.
+Look up a recipe on the kitchen screen, cook step by step with timers, and add its ingredients to the shopping list.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -925,6 +939,16 @@ Let an AI assistant that speaks MCP show messages, switch boards and keep the li
 - **Without Home Assistant:** Works fully
 - **Beta:** Built and tested with an MCP client library; not yet run with a real assistant (Claude, ChatGPT and others) on a real house. If an assistant cannot connect or does something you did not ask, revoke its key under Settings → API and assistants and tell us on GitHub which assistant it was.
 - **Turn it on:** Features → AI assistants, then a key under Settings → API and assistants. Never switched on by an upgrade or by the setup guide.
+- **Needs:** nothing beyond Homeframe
+
+### Household report (`household_report`)
+
+A private report for you, kept on this server and never sent anywhere: which screens were on over the last 7 and 30 days, how often each one recovered by itself, whether updates worked, and which features the house uses. Off until you turn it on.
+
+- **Tier:** Optional · **Shows on:** admin
+- **Without Home Assistant:** Works fully
+- **Beta:** Built and unit-tested; not yet run for weeks in a real house. If a number looks wrong (a screen you know was on all day shown as off, a feature you use shown as never used), tell us on GitHub. Turning it off and deleting what it kept is always one click under Settings → System → Household report.
+- **Turn it on:** Settings → System → Household report. Never switched on by an upgrade or by the setup guide.
 - **Needs:** nothing beyond Homeframe
 
 ### Use Homeframe away from home (`remote_access`)

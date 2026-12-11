@@ -23,7 +23,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.models.panel import Panel
-from homeframe.rules import brightness
+from homeframe.rules import brightness, okwake
 
 log = get_logger(__name__)
 
@@ -184,6 +184,20 @@ class ScreenScheduler:
         # panel_id -> the level last sent to a tablet Frame that has a dimmer
         # window (`_follow_dimmer`): the window's edges reach a lit screen.
         self._dimmer_sent: dict[str, int] = {}
+        # The ok-to-wake clock (#136, rules/okwake.py). panel_id -> the stage
+        # the last `desired_state` rested it for; absent when the clock has
+        # no say, or something outranks it (a person, an override).
+        self._okwake_stage: dict[str, str] = {}
+        # panel_id -> what its page was last told of the clock (the schedule
+        # and the backlight level): a change in either is sent again, though
+        # the target, the black page under the picture, is the same.
+        self._okwake_sent: dict[str, tuple] = {}
+        # panel_id -> the stage its light was last set for (None: none). A
+        # light changes only on a stage this process saw begin: the first
+        # sight after a start is a baseline, so a restart at 2 AM does not
+        # turn a lamp back on that somebody turned off.
+        self._okwake_light: dict[str, str | None] = {}
+        self._light_tasks: set[asyncio.Task] = set()
         # The loop `start()` ran on, so the synchronous panel CRUD handlers —
         # which run in the threadpool, where there is no running loop — can
         # still schedule a subscription refresh onto it.
@@ -623,6 +637,7 @@ class ScreenScheduler:
     def desired_state(self, panel: Panel, now: datetime | None = None) -> str:
         now = now or self._clock()
         policy = panel.screen
+        self._okwake_stage.pop(panel.id, None)
 
         # A panel that cannot be woken must not be put to sleep.
         #
@@ -674,7 +689,13 @@ class ScreenScheduler:
         # tick read "night" and put the sleeping face back over their hand.
         # `night_idle_seconds` existed on the model for exactly this and had no
         # consumer here; only the Pi agent's local backlight policy read it.
-        if self.is_night(panel, now):
+        #
+        # The ok-to-wake clock (#136) rests the screen the same way, on its
+        # picture instead of the night's face, from its own start to the end
+        # of its OK time: a tap still gets the board for `night_idle_seconds`.
+        night = self.is_night(panel, now)
+        wake_stage = self.okwake_stage(panel, now, night=night)
+        if night or wake_stage is not None:
             if policy.night_idle_seconds > 0:
                 last = self._last_activity.get(panel.id)
                 if last is None:
@@ -687,6 +708,13 @@ class ScreenScheduler:
                     return self._decide(panel, AWAKE, "first_tick")
                 if (now - last).total_seconds() < policy.night_idle_seconds:
                     return self._decide(panel, AWAKE, "night_grace")
+            if wake_stage is not None:
+                # A lit black page; the page draws the picture over it
+                # (`_apply` says so in the directive). `black` and not a mode
+                # of its own, so an agent or an older page that has never
+                # heard of the clock rests dark, and nothing else.
+                self._okwake_stage[panel.id] = wake_stage
+                return self._decide(panel, "black", f"ok_to_wake:{wake_stage}")
             return self._decide(panel, policy.night_mode, "night")
 
         # Somebody is standing there, so the clock does not run.
@@ -722,6 +750,71 @@ class ScreenScheduler:
 
         return self._decide(panel, AWAKE, "activity")
 
+    # --- the ok-to-wake clock (#136) ---------------------------------------
+
+    def okwake_stage(
+        self, panel: Panel, now: datetime | None = None, *, night: bool | None = None
+    ) -> str | None:
+        """The clock's stage for this screen now (rules/okwake.py), or None."""
+        if not panel.screen.ok_to_wake.enabled:
+            return None
+        now = now or self._clock()
+        if night is None:
+            night = self.is_night(panel, now)
+        return okwake.stage(panel.screen, now, asleep=night)
+
+    def _okwake_face(self, panel: Panel, target: str) -> tuple[dict[str, Any], int] | None:
+        """What the page is told with the black page it rests on, and the
+        backlight under it; None when this rest is not the clock's."""
+        at = self._okwake_stage.get(panel.id)
+        if target != "black" or at is None:
+            return None
+        if at == okwake.OK:
+            # Time to get up: the level the screen wears at this hour.
+            night = self.is_night(panel)
+            level = panel.screen.night_brightness if night else self._day_level(panel)
+        else:
+            level = okwake.face_level(panel.screen)
+        return {**okwake.schedule(panel.screen), "stage": at}, level
+
+    def _okwake_follow_light(self, panel: Panel) -> None:
+        """Set the clock's light on a stage this process saw begin."""
+        config = panel.screen.ok_to_wake
+        if not config.enabled or not config.light:
+            self._okwake_light.pop(panel.id, None)
+            return
+        at = self.okwake_stage(panel)
+        if panel.id not in self._okwake_light:
+            self._okwake_light[panel.id] = at
+            return
+        if self._okwake_light[panel.id] == at:
+            return
+        self._okwake_light[panel.id] = at
+        call = okwake.light_call(config, at)
+        if call is None or self._services is None:
+            return
+        service, data = call
+        caller = f"{okwake.CALLER_PREFIX}{panel.id}"
+
+        async def send() -> None:
+            try:
+                await self._services.call(
+                    "light", service, service_data=data,
+                    target={"entity_id": config.light}, caller=caller,
+                )
+            except Exception as exc:  # noqa: BLE001 - the picture turns either way
+                log.warning("ok_to_wake_light_failed", panel=panel.id, error=str(exc))
+
+        log.info("ok_to_wake_light", panel=panel.id, stage=at or "done", service=service)
+        coro = send()
+        try:
+            task = asyncio.get_running_loop().create_task(coro)
+        except RuntimeError:
+            coro.close()  # no loop (a synchronous caller): nothing could be called
+            return
+        self._light_tasks.add(task)
+        task.add_done_callback(self._light_tasks.discard)
+
     def _decide(self, panel: Panel, target: str, reason: str) -> str:
         """Record why, so the transition line can say it."""
         self._reason[panel.id] = reason
@@ -733,8 +826,11 @@ class ScreenScheduler:
         for panel in self._panels.list():
             try:
                 changed += self._apply(panel, self.desired_state(panel))
-                self._follow_brightness(panel)
-                self._follow_dimmer(panel)
+                if panel.id not in self._okwake_sent:
+                    # Under the ok-to-wake picture the level is the clock's.
+                    self._follow_brightness(panel)
+                    self._follow_dimmer(panel)
+                self._okwake_follow_light(panel)
             except Exception:  # noqa: BLE001 - one bad panel must not stop the rest
                 log.exception("screen_panel_failed", panel=panel.id)
         return changed
@@ -932,6 +1028,7 @@ class ScreenScheduler:
             )
         # Forget first, so `_apply` re-asserts even an unchanged target — an
         # external command deserves a fresh directive, not a short-circuit.
+        self._okwake_stage.pop(panel_id, None)
         self._applied.pop(panel_id, None)
         self._apply(panel, target, reason=f"force:{source}")
 
@@ -1021,7 +1118,13 @@ class ScreenScheduler:
 
     def _apply(self, panel: Panel, target: str, *, reason: str | None = None) -> int:
         previous = self._applied.get(panel.id)
-        if previous == target:
+        # The ok-to-wake picture rides on the black page (#136): a rest that
+        # becomes the clock's, stops being it, or whose schedule or level
+        # changed is a new instruction though the target reads the same.
+        face = self._okwake_face(panel, target)
+        told = (face[0], face[1]) if face is not None else None
+        had_face = panel.id in self._okwake_sent
+        if previous == target and told == self._okwake_sent.get(panel.id):
             return 0
         if panel.id in self._guessed:
             if target == AWAKE:
@@ -1086,6 +1189,12 @@ class ScreenScheduler:
                 # direct instruction; `auto` follows the theme (the artifact's
                 # per-theme rest tokens); `light` forces the light face.
                 appearance=getattr(panel.screen, "idle_appearance", "dark"),
+                # The clock's numbers and the server's time, so the page turns
+                # the picture by itself (frontend runtime/okwake.js).
+                okwake=(
+                    {**face[0], "now": int(_aware(self._clock()).timestamp() * 1000)}
+                    if face is not None else None
+                ),
             )
 
         # The tablet app keeps no night of its own (the Pi agent dims itself on
@@ -1099,7 +1208,19 @@ class ScreenScheduler:
         # A screen whose brightness follows an entity (#85) is sent that level
         # the same way, a Pi included: its agent puts its own full day level
         # back on waking. A Pi's night is still its agent's.
-        if target not in ("off", "dim"):
+        if face is not None:
+            # Every kind of screen, a Pi included: its agent's own night level
+            # is the ceiling, and the clock's may be lower (`face_level`).
+            self._directives.brightness(panel.id, face[1])
+        elif target not in ("off", "dim"):
+            if had_face and target != AWAKE and panel.platform != "android":
+                # Out of the clock's rest onto another face: the level for
+                # the hour, which nothing else puts back on a Pi.
+                self._directives.brightness(
+                    panel.id,
+                    panel.screen.night_brightness if self.is_night(panel)
+                    else self._day_level(panel),
+                )
             if panel.platform == "android":
                 night = self.is_night(panel)
                 if night:
@@ -1132,8 +1253,13 @@ class ScreenScheduler:
         ) or (panel.kind in ("fully", "kiosk") and not panel.is_online)
         if delivered == 0:
             self._applied.pop(panel.id, None)
+            self._okwake_sent.pop(panel.id, None)
         else:
             self._applied[panel.id] = target
+            if told is not None:
+                self._okwake_sent[panel.id] = told
+            else:
+                self._okwake_sent.pop(panel.id, None)
 
         if delivered == 0 or agent_missing:
             if not retrying:
@@ -1162,7 +1288,9 @@ class ScreenScheduler:
         else:
             self._rested_at[panel.id] = now
         log.info("panel_screen_target", panel=panel.id, target=target, reason=reason)
-        self._restart_screen_on_wake(panel, previous, target, now)
+        if previous != target:
+            # (The clock's picture changing over the same black page is no wake.)
+            self._restart_screen_on_wake(panel, previous, target, now)
         if self.on_target is not None:
             try:
                 self.on_target(panel.id, target, self.is_night(panel, now), reason)

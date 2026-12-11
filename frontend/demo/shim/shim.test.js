@@ -143,6 +143,14 @@ describe('the demo house\'s meals (#88)', () => {
     expect(week.days[3].meals).toHaveLength(0);
     const shop = at(meals, 'POST', '/api/mealie/mealplan/shopping', { start: '2026-12-02', days: 7 }).body;
     expect(shop.added).toHaveLength(2);
+    // Meals to groceries: a review by aisle, then the list reads with aisles.
+    expect(meals.listed([{ summary: 'Bananas' }])).toEqual({ items: [{ summary: 'Bananas' }] });
+    const review = at(meals, 'POST', '/api/groceries/review', { recipe: 'turkey-chili' }).body;
+    expect(review.items.find((i) => i.key === 'onion')).toMatchObject({ aisle: 'produce', checked: true });
+    expect(review.items.map((i) => i.aisle)).toEqual([...review.items.map((i) => i.aisle)].sort((a, b) => review.aisles.indexOf(a) - review.aisles.indexOf(b)));
+    const sent = at(meals, 'POST', '/api/groceries/add', { list: 'todo.shopping_list', items: [{ text: '1 onion', key: 'onion', aisle: 'produce' }, { text: '1 tsp cumin', key: 'cumin', aisle: 'pantry' }] }).body;
+    expect(sent.added).toEqual(['1 onion', '1 tsp cumin']);
+    expect(meals.listed([{ summary: 'Bananas' }, { summary: '1 tsp cumin' }]).items.map((i) => i.aisle)).toEqual(['produce', 'pantry']);
     const cook = at(meals, 'POST', '/api/cook/progress/apple-crisp/step', { step: 1, done: true }).body;
     expect(cook.progress['apple-crisp'].done).toEqual([1]);
     expect(pushed.at(-1).type).toBe('cook');

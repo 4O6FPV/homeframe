@@ -723,6 +723,7 @@ select {
   background: var(--amber);
 }
 .happen-icon--night::before { border-radius: 50%; box-shadow: inset -4px -2px 0 0 var(--panel); background: transparent; border: 0; inset: 5px; box-shadow: inset 3px -2px 0 0 var(--amber); }
+.happen-icon--okwake::before { inset: 5px; box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--amber); }
 .happen-icon--weather::before { border-radius: 0; inset: 5px 4px 6px; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
 .happen-icon--timer::before { border-radius: 2px; inset: 6px 9px; }
 .happen-icon--note::before { border-radius: 2px; inset: 6px 6px 8px; }

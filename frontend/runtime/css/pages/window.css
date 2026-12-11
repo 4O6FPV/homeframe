@@ -1319,6 +1319,9 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
   --hd-accent: var(--hd-win-hosted-accent); --hd-accent-soft: var(--hd-win-fg-a14); --hd-accent-ink: var(--hd-win-solid-ink);
   --hd-surface: var(--hd-win-fg-a6); --hd-surface-2: var(--hd-win-fg-a10);
   --hd-surface-raised: var(--hd-win-fg-a8); --hd-border: var(--hd-win-fg-a12);
+  /* For a panel a hosted face lays over its own content (the "play on" picker,
+     music mode's sheets): the see-through surface would show what is under it. */
+  --hd-surface-solid: var(--hd-win-sheet);
   --tile-hue: var(--hd-accent);
 }
 /* The choices (Find music, Music mode, Watch something) always start at the

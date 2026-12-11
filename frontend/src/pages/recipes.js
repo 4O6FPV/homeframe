@@ -34,6 +34,9 @@ import { searchBox } from '../core/searchbox.js';
 import { cookMethod } from './cook.js';
 import { ownsPage } from './music/model.js';
 import { RECIPES_WIDGET } from './kitchen.js';
+import { t } from '../core/i18n.js';
+import { openGroceryReview } from './groceries-sheet.js';
+import { groceriesWords } from './groceries-words.js';
 
 /**
  * A recipe picture at the size it is drawn. Pictures are stored at import size
@@ -139,6 +142,33 @@ export async function fillRecipe(detail, ctx, summary, { onBack, backLabel = 'Re
       .addEventListener('error', () => hero.classList.add('is-blank'));
   }
 
+  /* Its ingredients onto the shopping list, reviewed first (groceries-sheet.js):
+   * the same sheet the meal plan's week opens, for this one recipe. */
+  const shopNote = el('p', { class: 'hd-recipe__shopnote', attrs: { role: 'status' } });
+  const shopWords = el('span', { text: t('groceries.open.recipe') });
+  // Said again once this screen's language has its words (English is here already).
+  groceriesWords().then(() => setText(shopWords, t('groceries.open.recipe')));
+  const shopRow = el('div', {
+    class: 'hd-recipe__shop',
+    children: [
+      el('button', {
+        class: 'hd-btn hd-recipe__shopbtn',
+        attrs: { type: 'button' },
+        children: [iconEl(ICONS.checkboxMarked, { size: 20 }), shopWords],
+        on: {
+          click: () => {
+            setText(shopNote, '');
+            openGroceryReview(ctx, detail, {
+              recipe: recipe.slug || summary.slug,
+              entityId: typeof ctx.config?.todo === 'string' ? ctx.config.todo : ctx.config?.todo?.entity,
+            }, { onAdded: (text) => setText(shopNote, text) });
+          },
+        },
+      }),
+      shopNote,
+    ],
+  });
+
   detail.replaceChildren(
     hero,
     el('div', {
@@ -155,7 +185,8 @@ export async function fillRecipe(detail, ctx, summary, { onBack, backLabel = 'Re
                   el('li', { class: 'hd-recipe__ingredient', text: line, attrs: { ...NAME } })),
               })
               : el('span', { class: 'hd-recipe__none', text: 'None listed' }),
-          ],
+            recipe.ingredients?.length && ctx.api.groceryReview ? shopRow : null,
+          ].filter(Boolean),
         }),
         method.root,
       ],

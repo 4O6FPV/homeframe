@@ -1,5 +1,6 @@
 package app.homeframe.tablet
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -80,6 +81,8 @@ class KioskActivity : Activity(), KioskHost {
     private var demoWeb: WebView? = null
     /** The after-pairing permissions screen while it shows. */
     private var access: AccessPanel? = null
+    /** Who hears the answer to the camera question a call asked ([askCamera]). */
+    private var cameraAsked: ((Boolean) -> Unit)? = null
     private var senses: Senses? = null
     private val ui = Handler(Looper.getMainLooper())
     private val exitTaps = ExitTapDetector()
@@ -312,6 +315,8 @@ class KioskActivity : Activity(), KioskHost {
         senses?.start()
         ui.removeCallbacks(tick)
         ui.post(tick)
+        // A live call that shows the camera: the page is in front again to say so.
+        CallCamera.refresh()
     }
 
     /** Just paired: what the tablet may use (AccessPanel), then the panel. */
@@ -328,6 +333,20 @@ class KioskActivity : Activity(), KioskHost {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         access?.refresh()
+        if (requestCode == REQUEST_CALL_CAMERA) {
+            val done = cameraAsked
+            cameraAsked = null
+            done?.invoke(CameraStreamer.permitted(this))
+        }
+    }
+
+    /** A call wants to show the camera and the app may not use it: Android's own question, once. */
+    override fun askCamera(done: (Boolean) -> Unit) {
+        if (CameraStreamer.permitted(this)) { done(true); return }
+        cameraAsked?.invoke(false)
+        cameraAsked = done
+        runCatching { requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CALL_CAMERA) }
+            .onFailure { cameraAsked = null; done(false) }
     }
 
     @Deprecated("Only the home-role request comes back here")
@@ -339,6 +358,8 @@ class KioskActivity : Activity(), KioskHost {
 
     override fun onPause() {
         Panel.foreground = false
+        // The page cannot say "Your camera is on" from behind: a call's camera closes.
+        CallCamera.refresh()
         ui.removeCallbacks(tick)
         senses?.stop()
         endRamp()
@@ -920,6 +941,7 @@ class KioskActivity : Activity(), KioskHost {
         private const val CORNER_DP = 96f
         private const val TICK_MS = 500L
         private const val RAMP_STEP_MS = 50L
+        private const val REQUEST_CALL_CAMERA = 4713
         const val EXTRA_HOME = "home"
         /** Show the access screen (what the tablet may use) over the panel. */
         const val EXTRA_ACCESS = "access"

@@ -475,9 +475,10 @@ assistant), `ok`, `speech` to say, and what was sent: `to` (names), `ids`,
 `voice/action` is a household action by voice (#131,
 [HOME-ASSISTANT.md](HOME-ASSISTANT.md#household-actions-by-voice)), what the
 integration's `HomeframeShowCamera`, `HomeframeShowOnScreen`,
-`HomeframeAddToList` and `HomeframeWhatsOn` intents call. `action` is
-`show_camera` (`camera`, `screen`, `seconds`), `show` (`what`: `calendar`,
-`photos` or `brief`; `screen`), `add_to_list` (`item`, `list`) or `whats_on`
+`HomeframeClearScreen`, `HomeframeAddToList` and `HomeframeWhatsOn` intents
+call. `action` is `show_camera` (`camera`, `screen`, `seconds`), `show`
+(`what`: `calendar`, `photos`, `brief`, or on a TV `weather` or `cameras`;
+`screen`), `clear` (`screen`), `add_to_list` (`item`, `list`) or `whats_on`
 (`who`: a person or a room), with the words as said (`text`) and where it was
 said (`panel`, `esphome`, `satellite`, `device`, `area`, `person`, and `scoped`
 when it came through the scoped agent). Homeframe finds the camera, the

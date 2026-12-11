@@ -39,6 +39,7 @@ import { ApiAndAssistants } from './automation/ApiAndAssistants';
 import { Messages, TvApp } from './Screens';
 import { MessageHistory, SendMessage } from './PersonMessages';
 import { ScreenSoftware } from './ScreenSoftware';
+import { HouseholdReport } from './system/HouseholdReport';
 import { ReportProblem } from './system/ReportProblem';
 import { UpdateCentre } from './system/UpdateCentre';
 import { Rooms } from './Rooms';
@@ -154,7 +155,7 @@ export function SettingsSection({
           </>
         );
       }
-      if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><ReportProblem /><About /></>;
+      if (tab === 'system') return <><UpdateCentre /><RunSetupAgain /><ScreenSoftware /><TvApp /><HouseholdReport /><ReportProblem /><About /></>;
       if (tab === 'activity') return <><Activity /><MessageHistory /></>;
       if (tab === 'integrations') return <ApiAndAssistants />;
       if (tab === 'moments') return <Moments />;

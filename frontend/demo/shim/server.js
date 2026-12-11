@@ -695,6 +695,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       for (const line of added) house.todo('add_item', { item: line });
       return added;
     },
+    listItems: () => house.todoItems().filter((item) => item.status !== 'completed').map((item) => String(item.summary ?? '')),
   });
 
   const ROUTES = [
@@ -724,7 +725,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       if (us && w) for (const key of ['temperature', 'high', 'low']) if (typeof w[key] === 'number') w[key] = Math.round(w[key] * 9 / 5 + 32);
       return { status: hit.status, body };
     }],
-    ['GET', /^\/api\/ha\/todo$/, () => json({ items: house.todoItems() })],
+    ['GET', /^\/api\/ha\/todo$/, () => json(meals.listed(house.todoItems()))],
     ['GET', /^\/api\/ha\/state$/, (u) => {
       const st = house.states[u.searchParams.get('entity_id')];
       return st ? json(view({ [st.entity_id]: st })[st.entity_id]) : json({ detail: 'Not found' }, 404);

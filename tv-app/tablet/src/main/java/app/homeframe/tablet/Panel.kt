@@ -30,6 +30,11 @@ interface KioskHost {
     fun alarmSnoozes(done: (String?) -> Unit)
     /** Runs a script in the page (the voice satellite's `homeframe-voice` events); nothing without a page. */
     fun runScript(js: String)
+    /**
+     * Ask the person for the camera permission, for a call that shows the camera
+     * ([CallCamera]); [done] hears whether the app has it now.
+     */
+    fun askCamera(done: (Boolean) -> Unit)
     /** The admin made this a room's screen or someone's own app (#90, [UsePolicy]). */
     fun useChanged(use: String)
 }

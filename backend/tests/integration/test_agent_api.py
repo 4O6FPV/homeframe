@@ -1162,3 +1162,48 @@ def test_a_frame_without_a_touchscreen_can_still_go_dark(provisioned, app) -> No
     assert any({"type": "screensaver", "state": "on", "mode": "black"}.items() <= d.items()
                for d in seen)
     assert {"type": "screen_power", "on": False} in seen
+
+
+def test_an_admin_sets_an_ok_to_wake_clock_and_the_screen_is_told(provisioned, app) -> None:
+    """#136: saved on the screen's own settings, off until then, and the page
+    gets the clock's numbers with the rest it draws its picture over."""
+    from datetime import datetime, timedelta
+
+    client, _token = provisioned
+    ctx = app.state.ctx
+    assert ctx.panels.get("kitchen").screen.ok_to_wake.enabled is False
+
+    # On needs a start: its own, or the screen's night.
+    refused = client.patch("/api/panels/kitchen", json={"screen": {
+        "ok_to_wake": {"enabled": True}}})
+    assert refused.status_code == 422, refused.text
+    not_a_light = client.patch("/api/panels/kitchen", json={"screen": {
+        "ok_to_wake": {"enabled": True, "start": "19:00", "light": "switch.lamp"}}})
+    assert not_a_light.status_code == 422, not_a_light.text
+
+    saved = client.patch("/api/panels/kitchen", json={"screen": {
+        "night_idle_seconds": 0,
+        "ok_to_wake": {"enabled": True, "start": "19:00", "weekday_time": "06:45",
+                       "weekend_time": "08:00", "almost_minutes": 10, "ok_minutes": 45,
+                       "brightness": 3},
+    }})
+    assert saved.status_code == 200, saved.text
+    clock = ctx.panels.get("kitchen").screen.ok_to_wake
+    assert (clock.enabled, clock.weekday_time, clock.weekend_time) == (True, "06:45", "08:00")
+    assert clock.light is None
+
+    screens = ctx.screens
+    now = datetime.fromisoformat("2026-07-27 21:00:00")
+    screens._clock = lambda: now
+    screens._last_activity["kitchen"] = now - timedelta(hours=1)
+    sent: list[dict] = []
+    ctx.directives.subscribe("kitchen", sent.append, kind="browser")
+    screens.tick()
+    saver = [d for d in sent if d["type"] == "screensaver"][-1]
+    assert saver["mode"] == "black"
+    assert {key: saver["okwake"][key] for key in ("stage", "weekday", "weekend", "start",
+                                                   "almost_minutes", "ok_minutes")} == {
+        "stage": "night", "weekday": "06:45", "weekend": "08:00", "start": "19:00",
+        "almost_minutes": 10, "ok_minutes": 45,
+    }
+    assert client.get("/api/panels/kitchen/screen").json()["target"] == "black"

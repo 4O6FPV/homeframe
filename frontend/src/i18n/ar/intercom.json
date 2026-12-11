@@ -30,6 +30,7 @@
   "intercom.action.cameraOff": "إيقاف الكاميرا",
   "intercom.action.cameraOn": "تشغيل الكاميرا",
   "intercom.video.self": "كاميرتك تعمل",
+  "intercom.video.denied": "لا يُسمح لـ Homeframe باستخدام كاميرا هذا الجهاز اللوحي، لذا هذه المكالمة صوت فقط. لإظهارها اسمح لـ Homeframe باستخدام الكاميرا من إعدادات الجهاز اللوحي.",
   "intercom.video.peer": "الكاميرا: {name}",
   "intercom.error.generic": "لم يتم ذلك",
   "intercom.error.connection": "فقدت المكالمة اتصالها",

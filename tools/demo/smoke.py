@@ -265,6 +265,7 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
         "reminder": ("wall", ".hd-win__attn-row"),
         "music": ("wall", ".hd-detail"),
         "night": ("bedside", ".hd-win--bedside.is-night"),
+        "okwake": ("bedside", ".hd-okwake[data-stage]"),
     }
     for name, (_device, selector) in events.items():
         page.goto(f"{base}/demo/?device=wall&time=day")

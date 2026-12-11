@@ -37,6 +37,7 @@ from homeframe.core.settings import Settings
 from homeframe.frigate.client import FrigateClient
 from homeframe.frigate.config import FrigateConfigStore
 from homeframe.fully.bridge import FullyBridge
+from homeframe.groceries.store import GroceryStore
 from homeframe.ha import oauth
 from homeframe.ha.client import HAClient
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION, HAConfigStore
@@ -139,6 +140,8 @@ class AppContext:
     music_config: MusicConfigStore
     mealie: Mealie
     mealie_config: MealieConfigStore
+    # Meals to groceries: staples, aisle order and each list's aisles (groceries/).
+    groceries: GroceryStore
     overseerr_config: OverseerrConfigStore
     immich_config: ImmichConfigStore
     tv_connection: TvConnectionStore
@@ -254,6 +257,8 @@ class AppContext:
     # OAuth sign-in for MCP clients: the connected assistants, the clients and
     # the limits (automation/oauth.py, #71). Built in `build`.
     oauth: Any = None
+    # The household report (opt-in, local; system/household_report.py).
+    household_report: Any = None
     # Who may do what: kid, guest and simple profiles (permissions/,
     # docs/PERMISSIONS.md). Built in `build`; its check is `services.gate`.
     permissions: Any = None
@@ -303,6 +308,9 @@ class AppContext:
         # Credentials per call, like Frigate and Music Assistant: re-pointing
         # Mealie in the admin takes effect without a restart.
         mealie = Mealie(mealie_config.credentials)
+        groceries = GroceryStore(
+            store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
+        )
 
         overseerr_config = OverseerrConfigStore(
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION),
@@ -435,6 +443,7 @@ class AppContext:
             music_config=music_config,
             mealie=mealie,
             mealie_config=mealie_config,
+            groceries=groceries,
             overseerr_config=overseerr_config,
             immich_config=immich_config,
             tv_connection=tv_connection,
@@ -493,6 +502,11 @@ class AppContext:
         from homeframe.core import asked_restarts
 
         asked_restarts.reset()
+        # The household report (opt-in, local): the one the hooks count into.
+        from homeframe.system import household_report
+
+        context.household_report = household_report.for_context(context)
+        household_report.bind(context.household_report)
         from homeframe.permissions.service import Permissions
 
         context.permissions = Permissions(

@@ -30,6 +30,11 @@ object Urls {
         server.trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
             "/api/intercom/ws?call=" + URLEncoder.encode(callId, "UTF-8")
 
+    /** One call's picture socket, for the app to send its camera's on (`send=1`: it is shown none). */
+    fun intercomVideo(server: String, callId: String): String =
+        server.trimEnd('/').replaceFirst("https://", "wss://").replaceFirst("http://", "ws://") +
+            "/api/intercom/video?call=" + URLEncoder.encode(callId, "UTF-8") + "&send=1"
+
     /** Where a walkie-talkie message goes. */
     fun intercomClip(server: String, callId: String): String =
         "${server.trimEnd('/')}/api/intercom/calls/${URLEncoder.encode(callId, "UTF-8")}/clip"
@@ -486,6 +491,8 @@ data class DeviceState(
     val motionSource: String? = null,
     /** The app can hold an intercom call: it has the microphone permission (Intercom.kt). */
     val intercom: Boolean? = null,
+    /** The app can show the front camera in a call, and the tablet has one (CallCamera.kt). */
+    val intercomCamera: Boolean? = null,
     /** People and dogs counted on the tablet; null (absent) while presence is not looking. */
     val presence: PresenceReport? = null,
     /**
@@ -537,6 +544,7 @@ data class DeviceState(
         mediaVolume?.let { put("media_volume", it.coerceIn(0, 100)) }
         callVolume?.let { put("call_volume", it.coerceIn(0, 100)) }
         intercom?.let { put("intercom", it) }
+        intercomCamera?.let { put("intercom_camera", it) }
         motion?.let { put("motion", it) }
         motionSource?.let { put("motion_source", it) }
         presence?.let { put("presence", it.toJson()) }

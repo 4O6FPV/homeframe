@@ -821,6 +821,40 @@ def test_only_who_the_door_rings_for_may_reply(house) -> None:
     assert speaker.said == []
 
 
+def test_a_tv_replies_while_the_door_rings_and_every_screen_is_told(house) -> None:
+    # A TV is not one of the call's ends (#261): its chip's reply is said all the same.
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    said = asyncio.run(s.door_reply_tv(call.id, "living", "Living room TV", 2))
+    assert said == {"text": "No thanks", "by": "Living room TV", "count": 1}
+    assert speaker.said == [("No thanks", "tv:living")]
+    assert call.active and last(h.heard, "bedside")["door"]["said"] == said
+    # The house's one-at-a-time limit is shared with the screens.
+    with pytest.raises(IntercomError) as soon:
+        asyncio.run(s.door_reply_tv(call.id, "living", "Living room TV", 0))
+    assert (soon.value.status, soon.value.code) == (429, "too_soon")
+    h.clock.t += DOOR_REPLY_EVERY_SECONDS
+    for bad in (3, -1, True, "1"):
+        with pytest.raises(IntercomError) as none:
+            asyncio.run(s.door_reply_tv(call.id, "living", "Living room TV", bad))
+        assert none.value.code == "bad_reply"
+    # Somebody has the door: the TV's chip is gone, and so is its say.
+    s.answer(call.id, kitchenpi(h))
+    with pytest.raises(IntercomError) as over:
+        asyncio.run(s.door_reply_tv(call.id, "living", "Living room TV", 0))
+    assert (over.value.status, over.value.code) == (409, "not_ringing")
+    with pytest.raises(IntercomError) as gone:
+        asyncio.run(s.door_reply_tv("nope", "living", "Living room TV", 0))
+    assert gone.value.code == "not_ringing"
+    # No speaker at the door: nothing to say with.
+    plain = ring(h)
+    with pytest.raises(IntercomError) as none:
+        asyncio.run(s.door_reply_tv(plain.id, "living", "Living room TV", 0))
+    assert none.value.code == "no_speaker"
+
+
 def test_the_screen_that_took_the_door_replies_while_its_camera_is_up(house) -> None:
     s, h = house.service, house
     with_pages(h)
@@ -1478,3 +1512,118 @@ def test_a_tablet_with_its_page_open_sees_the_wall(house) -> None:
         "send": False, "receive": True, "upside_down": False}
     assert last(h.heard, "bedside")["audio"] == "native"
     assert last(h.heard, "wall")["video"] == {"send": True, "receive": False, "upside_down": True}
+
+
+# --- a tablet's own camera in a call (#242) -----------------------------------------
+
+
+def camera_tablet(h, panel_id: str = "bedside", *, on: bool = True, app: bool = True,
+                  page: bool = True, auto: bool = False):
+    """A tablet with its camera-in-calls switch `on`, an app that said it can
+    send the front camera (`app`), and its page open (`page`); its end."""
+    old = h.ctx.panels.get(panel_id)
+    h.ctx.panels.panels[panel_id] = Panel(
+        id=panel_id, name=old.name, room_id=old.room_id, intercom_auto_answer=auto,
+        intercom_camera=on,
+        android=AndroidHealth(
+            platform="android", intercom=True, intercom_camera=True if app else None),
+    )
+    if page:
+        h.bus.subscribe(
+            panel_id, lambda d: h.heard.setdefault(f"{panel_id}-page", []).append(d),
+            kind="browser")
+    return h.service.screen_end(h.ctx.panels.get(panel_id))
+
+
+def test_a_tablet_shows_its_camera_only_while_the_call_is_live(house) -> None:
+    s, h = house.service, house
+    tab = camera_tablet(h)
+    call = s.place(tab, "user:alex")
+    # Ringing: no camera, on either end.
+    assert call["video"] == NO_VIDEO
+    s.answer(call["id"], phone(h))
+    # The app has the camera (`native`), turned upright by the app itself.
+    assert last(h.heard, "bedside")["video"] == {
+        "send": True, "receive": False, "upside_down": False, "native": True, "off": False}
+    assert last(h.heard, "alex")["video"] == {"send": False, "receive": True, "upside_down": False}
+    # No wall agent's `camera_hold` for a tablet: the app hands over itself.
+    assert not [d for d in h.heard["bedside"] if d["type"] == "camera_hold"]
+
+    seen, back = [], []
+    s.attach_video(call["id"], phone(h), seen.append)
+    # The tablet's page is shown the other end's pictures; the app's socket
+    # only sends, and never takes the page's place.
+    s.attach_video(call["id"], tab, back.append)
+    detach = s.attach_video(call["id"], tab, lambda data: None, send_only=True)
+    assert s.picture(call["id"], tab, JPEG) is True
+    assert seen == [JPEG] and back == []
+    detach()
+    assert (call["id"], tab.key) in s._pictures
+    # A send-only socket is a tablet's alone.
+    with pytest.raises(IntercomError):
+        s.attach_video(call["id"], phone(h), seen.append, send_only=True)
+
+    s.hangup(call["id"], phone(h))
+    assert last(h.heard, "bedside")["video"] == NO_VIDEO
+    h.clock.t += 1
+    assert s.picture(call["id"], tab, JPEG) is False
+
+
+def test_stop_camera_on_a_tablet_tells_the_app_and_drops_its_pictures(house) -> None:
+    s, h = house.service, house
+    tab = camera_tablet(h)
+    call = s.place(tab, "user:alex")
+    # Not while it rings: nothing changes.
+    assert s.camera_off(call["id"], tab)["video"] == NO_VIDEO
+    s.answer(call["id"], phone(h))
+    seen = []
+    s.attach_video(call["id"], phone(h), seen.append)
+    told = len(rang(h.heard, "bedside"))
+    view = s.camera_off(call["id"], tab)
+    assert view["video"]["send"] is True and view["video"]["off"] is True
+    # The app (and the page) hear it at once, and a late picture goes nowhere.
+    assert len(rang(h.heard, "bedside")) == told + 1
+    assert last(h.heard, "bedside")["video"]["off"] is True
+    assert s.picture(call["id"], tab, JPEG) is False and seen == []
+    # The other end's choice is not this one's to make.
+    assert s.camera_on(call["id"], phone(h))["video"] == {
+        "send": False, "receive": True, "upside_down": False}
+    assert last(h.heard, "bedside")["video"]["off"] is True
+    assert s.camera_on(call["id"], tab)["video"]["off"] is False
+    assert s.picture(call["id"], tab, JPEG) is True and seen == [JPEG]
+
+
+@pytest.mark.parametrize("why", ["switch_off", "old_app", "no_page", "auto_answer"])
+def test_a_tablet_shows_no_camera_without(house, why) -> None:
+    s, h = house.service, house
+    tab = camera_tablet(
+        h, on=why != "switch_off", app=why != "old_app", page=why != "no_page",
+        auto=why == "auto_answer")
+    if why == "auto_answer":
+        # A call that answered itself opens the microphone, never the camera.
+        call = s.place(phone(h), "room:bedroom")
+    else:
+        call = s.place(tab, "user:alex")
+        s.answer(call["id"], phone(h))
+    assert last(h.heard, "bedside")["state"] == "live"
+    assert last(h.heard, "bedside")["video"] == NO_VIDEO
+    assert last(h.heard, "alex")["video"] == NO_VIDEO
+    with pytest.raises(IntercomError):
+        s.attach_video(call["id"], tab, lambda data: None, send_only=True)
+
+
+def test_two_tablets_see_each_other(house) -> None:
+    s, h = house.service, house
+    one = camera_tablet(h, "bedside")
+    two = camera_tablet(h, "lounge")
+    call = s.place(one, "room:living_room")
+    s.answer(call["id"], two)
+    for who in ("bedside", "lounge"):
+        assert last(h.heard, who)["video"] == {
+            "send": True, "receive": True, "upside_down": False, "native": True, "off": False}
+    at_one, at_two = [], []
+    s.attach_video(call["id"], one, at_one.append)
+    s.attach_video(call["id"], two, at_two.append)
+    assert s.picture(call["id"], one, JPEG) is True
+    assert s.picture(call["id"], two, JPEG) is True
+    assert at_one == [JPEG] and at_two == [JPEG]

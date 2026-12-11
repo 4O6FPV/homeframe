@@ -126,6 +126,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     board_migrate.run(ctx)
     local_time_daily = asyncio.create_task(_reemit_local_time_daily(ctx))
+    # The household report's look at the screens (does nothing while it is off).
+    from homeframe.system import household_report
+
+    house_report = asyncio.create_task(household_report.run(ctx, ctx.household_report))
     legacy = ctx.panels.legacy_token_panels()
     if legacy:
         # Each of these still costs an Argon2 verify per junk token until it
@@ -320,6 +324,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         local_time_daily.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await local_time_daily
+        house_report.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await house_report
+        ctx.household_report.flush()
         await tablet_app.stop()
         await chores_of(ctx).stop()
         await trips_of(ctx).stop()
@@ -401,6 +409,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(StaticGZipMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(AuditMiddleware)
+    # Feature use for the household report (opt-in; system/household_report.py).
+    from homeframe.system.household_report import FeatureUseMiddleware
+
+    app.add_middleware(FeatureUseMiddleware)
     # The hosted read-only demo refuses changes (core/demo.py); off elsewhere.
     if settings.demo_readonly:
         from homeframe.core.demo import DemoReadOnlyMiddleware

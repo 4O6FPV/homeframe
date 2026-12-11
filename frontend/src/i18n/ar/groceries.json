@@ -1,0 +1,19 @@
+{
+  "groceries.open.recipe": "أضف المكونات إلى القائمة",
+  "groceries.title": "إضافة المكونات",
+  "groceries.loading": "جارٍ قراءة الوصفات…",
+  "groceries.from": "{count, plural, one {من وصفة واحدة} two {من وصفتين} few {من # وصفات} many {من # وصفة} other {من # وصفة}}",
+  "groceries.list": "أضف إلى",
+  "groceries.staple": "متوفر دائمًا",
+  "groceries.already": "موجود في القائمة",
+  "groceries.none.planned": "لا توجد وجبات مخططة من اليوم فصاعدًا للتسوق لها",
+  "groceries.none.ingredients": "لا توجد مكونات مدرجة",
+  "groceries.none.list": "لا توجد قائمة تسوق للإضافة إليها",
+  "groceries.cancel": "إلغاء",
+  "groceries.add": "{count, plural, =0 {لا شيء للإضافة} one {أضف عنصرًا واحدًا} two {أضف عنصرين} few {أضف # عناصر} many {أضف # عنصرًا} other {أضف # عنصر}}",
+  "groceries.adding": "جارٍ الإضافة…",
+  "groceries.added": "{count, plural, one {أُضيف عنصر واحد إلى {list}} two {أُضيف عنصران إلى {list}} few {أُضيفت # عناصر إلى {list}} many {أُضيف # عنصرًا إلى {list}} other {أُضيف # عنصر إلى {list}}}",
+  "groceries.added.some": "{count, plural, one {أُضيف عنصر واحد إلى {list}} two {أُضيف عنصران إلى {list}} few {أُضيفت # عناصر إلى {list}} many {أُضيف # عنصرًا إلى {list}} other {أُضيف # عنصر إلى {list}}} · تعذّرت إضافة {failed}",
+  "groceries.error.review": "تعذّرت قراءة المكونات",
+  "groceries.error.add": "تعذّرت الإضافة إلى قائمة التسوق"
+}

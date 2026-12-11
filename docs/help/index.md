@@ -21,7 +21,7 @@
 - [Blinds and garage](blinds-and-covers.md) · [Heating and cooling](thermostat.md) · [Robot vacuum](vacuum.md) · [Energy](energy.md)
 
 ## People and presence
-- [Room presence](room-presence.md) · [Bermuda](bermuda.md) · [Bluetooth proxies](bluetooth-proxies.md) · [Presence sensors](occupancy-sensors.md) · [Bed and sleep sensors](sleep-sensors.md)
+- [Room presence](room-presence.md) · [Bermuda](bermuda.md) · [Bluetooth proxies](bluetooth-proxies.md) · [Presence sensors](occupancy-sensors.md) · [Bed and sleep sensors](sleep-sensors.md) · [OK-to-wake clock](ok-to-wake.md)
 
 ## Cameras
 - [Frigate](frigate.md) · [go2rtc](go2rtc.md) · [Face recognition](face-recognition.md) · [Frigate+](frigate-plus.md) · [LLM Vision](llm-vision.md)
@@ -43,4 +43,4 @@
 - [Community gallery](community-gallery.md)
 
 ## Keeping it running
-- [Updating Homeframe](server-updates.md) · [Screen updates](screen-updates.md) · [Reporting a problem](report-a-problem.md)
+- [Updating Homeframe](server-updates.md) · [Screen updates](screen-updates.md) · [Reporting a problem](report-a-problem.md) · [Household report](household-report.md)

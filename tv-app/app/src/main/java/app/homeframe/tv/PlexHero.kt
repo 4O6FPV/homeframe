@@ -189,7 +189,8 @@ fun PlexHero(look: Look, machine: String) {
 }
 
 @Composable
-fun HeroButton(label: String, look: Look, modifier: Modifier = Modifier, primary: Boolean = false, onClick: () -> Unit) {
+fun HeroButton(label: String, look: Look, modifier: Modifier = Modifier, primary: Boolean = false,
+               maxLines: Int = Int.MAX_VALUE, onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = modifier.spokenButton(spoken(label)), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         // Primary is stronger glass with an edge, never a white fill: a white Resume button on the
         // preview looked highlighted while the highlight was on a poster below it, two highlights
@@ -203,6 +204,7 @@ fun HeroButton(label: String, look: Look, modifier: Modifier = Modifier, primary
             focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent))),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f, pressedScale = 1.06f * PRESSED)) {
         Text(label, Modifier.padding(26.dp, 10.dp), fontFamily = LocalLook.current.font, fontWeight = FontWeight.Medium,
-            fontSize = androidx.compose.ui.unit.TextUnit(19f, androidx.compose.ui.unit.TextUnitType.Sp))
+            fontSize = androidx.compose.ui.unit.TextUnit(19f, androidx.compose.ui.unit.TextUnitType.Sp),
+            maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
 }

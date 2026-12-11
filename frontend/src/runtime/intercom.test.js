@@ -142,6 +142,66 @@ describe('the intercom', () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
+  it("a tablet shows its app's camera: the words while it sends, Stop camera through the server, a refusal said once", async () => {
+    const notify = vi.fn();
+    const getUserMedia = vi.fn();
+    const intercomAction = vi.fn((id, action) => Promise.resolve(call({
+      state: 'live', answered_ms: Date.now(),
+      video: { send: true, receive: false, native: true, off: action === 'camera_off' },
+    })));
+    const win = {
+      isSecureContext: true,
+      location: window.location,
+      WebSocket: class { constructor() { this.readyState = 1; } close() {} },
+      document: { createElement: () => ({ getContext: () => null }) },
+      navigator: { mediaDevices: { getUserMedia } },
+      addEventListener: window.addEventListener.bind(window),
+      removeEventListener: window.removeEventListener.bind(window),
+    };
+    const say = (detail) => window.dispatchEvent(new CustomEvent('homeframe-call-camera', { detail }));
+    const picture = 'data:image/jpeg;base64,/9j/4AAQ';
+    ui = createIntercom({ api: { intercom: () => Promise.resolve({}), intercomAction }, win, notify });
+    setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
+    const tile = document.querySelector('.hd-intercom-video');
+    const names = () => [...ui.root.querySelectorAll('button')].map((b) => b.textContent);
+    setIntercomCall(call({ state: 'live', answered_ms: Date.now(), video: { send: true, receive: false, native: true, off: false } }));
+    await flush();
+    // The page opens no camera, and says nothing until the app does.
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(tile.hidden).toBe(true);
+    expect(names()).toEqual(['Hang up']);
+    say({ call: 'c1', state: 'on', picture });
+    expect(tile.hidden).toBe(false);
+    expect(tile.textContent).toContain('Your camera is on');
+    const own = tile.querySelector('img.hd-intercom-video__self-picture');
+    expect(own.hidden).toBe(false);
+    expect(own.getAttribute('src')).toBe(picture);
+    expect(own.classList.contains('is-mirrored')).toBe(true);
+    expect(tile.querySelector('video.hd-intercom-video__self-picture').hidden).toBe(true);
+    expect(names()).toEqual(['Stop camera', 'Hang up']);
+    // Stop camera: gone at once, and the server is asked (the app follows its answer).
+    ui.root.querySelector('button').click();
+    expect(tile.hidden).toBe(true);
+    expect(intercomAction).toHaveBeenCalledWith('c1', 'camera_off');
+    await flush();
+    expect(names()).toEqual(['Start camera', 'Hang up']);
+    say({ call: 'c1', state: 'on', picture });
+    expect(tile.hidden).toBe(true);
+    ui.root.querySelector('button').click();
+    expect(intercomAction).toHaveBeenCalledWith('c1', 'camera_on');
+    await flush();
+    say({ call: 'c1', state: 'on', picture });
+    expect(tile.hidden).toBe(false);
+    expect(notify).not.toHaveBeenCalled();
+    // The person refused the app the camera: said once, and the call goes on.
+    say({ call: 'c1', state: 'denied' });
+    say({ call: 'c1', state: 'denied' });
+    expect(tile.hidden).toBe(true);
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify.mock.calls[0][0]).toContain('sound only');
+    expect(names()).toEqual(['Hang up']);
+  });
+
   it('takes who does the audio from the call itself, when it says', () => {
     setIntercomOverview({ can_call: true, audio: 'native', calls: [] });
     setIntercomCall(call());

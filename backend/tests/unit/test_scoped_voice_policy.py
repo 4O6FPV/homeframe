@@ -224,7 +224,7 @@ def _action(pol, intent, **kwargs):
 
 @pytest.mark.parametrize("profile", ["kid", "guest"])
 @pytest.mark.parametrize("intent", ["HomeframeShowCamera", "HomeframeShowOnScreen",
-                                    "HomeframeWhatsOn"])
+                                    "HomeframeWhatsOn", "HomeframeClearScreen"])
 def test_a_household_action_reaches_only_the_screens_own_room(profile, intent) -> None:
     pol = policy(profile, allow=(*DEFAULT_VOICE[profile], "cameras"))
     # The scoped agent's first check: the profile's voice is on; where is asked later.

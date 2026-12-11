@@ -114,6 +114,10 @@ export const serviceConnectionsApi = {
   /** Where the meal plan's "Add to shopping list" goes: HA's to-do list or Mealie's own. */
   getMealSettings: () => request<MealSettings>('GET', '/api/mealie/meal-settings'),
   saveMealSettings: (body: MealSettings) => request<MealSettings>('PUT', '/api/mealie/meal-settings', body),
+  /** Meals to groceries: the house's staples, aisle order, and aisle headings per list. */
+  getGroceries: () => request<GrocerySettings>('GET', '/api/groceries/settings'),
+  saveGroceries: (body: { staples?: string[]; aisle_order?: string[]; grouping?: Record<string, GroupingMode> }) =>
+    request<GrocerySettings>('PUT', '/api/groceries/settings', body),
   mealieShoppingLists: () =>
     request<{ lists: Array<{ id: string; name: string }> }>('GET', '/api/mealie/shopping-lists'),
 
@@ -159,6 +163,17 @@ export const frigateApi = {
   saveCameraNames: (names: Record<string, string>) =>
     request<{ names: Record<string, string> }>('PUT', '/api/frigate/camera-names', { names }),
 };
+
+/** A list's aisle headings: once it has had a meal's ingredients, always, or never. */
+export type GroupingMode = 'auto' | 'on' | 'off';
+
+/** GET /api/groceries/settings */
+export interface GrocerySettings {
+  aisles: string[];
+  staples: string[];
+  aisle_order: string[];
+  lists: Record<string, { grouping: GroupingMode; fed: boolean }>;
+}
 
 /** GET /api/mealie/meal-settings — `entity` empty: the screen's board's list, else todo.shopping_list. */
 export interface MealSettings {

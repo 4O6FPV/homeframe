@@ -134,6 +134,20 @@ class CameraPolicy {
     }
 }
 
+/**
+ * Who may open the front camera. One owner at a time, in this order: an intercom call
+ * showing the camera ([CallCamera]), the security-camera stream ([CameraStreamer]), then
+ * the app's own small camera for face wake, the motion sensor and counting ([FaceSense]).
+ */
+object CameraOwners {
+    /** The stream may run: never while a call has the camera. */
+    fun stream(wanted: Boolean, callHolds: Boolean): Boolean = wanted && !callHolds
+
+    /** [FaceSense]'s own camera may be open: something wants it, and neither of the others has the camera. */
+    fun own(wanted: Boolean, streamerHolds: Boolean, callHolds: Boolean): Boolean =
+        wanted && !streamerHolds && !callHolds
+}
+
 /** Choosing what the camera and encoder run at, from what the camera offers. */
 object CameraChoice {
     /**

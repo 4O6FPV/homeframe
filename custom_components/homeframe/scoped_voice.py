@@ -71,6 +71,7 @@ NO_TARGETS: frozenset[str] = frozenset({
     # Homeframe finds their cameras, screens, lists and people itself, and
     # checks where they reach when they run (#131, intent.py).
     "HomeframeShowCamera", "HomeframeShowOnScreen", "HomeframeAddToList", "HomeframeWhatsOn",
+    "HomeframeClearScreen",
 })
 #: Set while the scoped agent hands a request on to the built-in agent, so an
 #: intent of ours that runs then tells Homeframe it came through the scoped

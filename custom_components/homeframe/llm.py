@@ -16,6 +16,7 @@ from homeassistant.helpers.llm import LLM_API_ASSIST, IntentTool, LLMContext, To
 from .const import (
     DOMAIN,
     INTENT_ADD_TO_LIST,
+    INTENT_CLEAR_SCREEN,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -33,6 +34,7 @@ LLM_INTENTS = {
     INTENT_SHOW_ON_SCREEN: ("Show something on a screen", _ADDS),
     INTENT_ADD_TO_LIST: ("Add to a Homeframe list", _ADDS),
     INTENT_WHATS_ON: ("What is on the calendar", _READ_ONLY),
+    INTENT_CLEAR_SCREEN: ("Take it off a screen", _ADDS),
 }
 
 

@@ -51,3 +51,26 @@
 .hd-todo__add[hidden] { display: none; }
 .hd-todo__input { flex: 1; min-width: 0; }
 
+
+/* A list that has had a meal's ingredients reads by aisle (the house's order):
+   a quiet heading over each aisle's items, and a small picker to move one. */
+.hd-todo__aisle {
+  margin: 0;
+  padding: calc(10px * var(--hd-scale)) calc(6px * var(--hd-scale)) calc(2px * var(--hd-scale));
+  font-size: calc(11.5px * var(--hd-scale) * var(--hd-text-scale, 1));
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hd-text-dim);
+}
+.hd-todo__aisle h3 { margin: 0; font: inherit; letter-spacing: inherit; }
+.hd-todo__move {
+  flex: none;
+  max-width: 40%;
+  min-height: var(--hd-touch-min);
+  padding-block: 0;
+  font-size: var(--hd-font-sm);
+  color: var(--hd-text-dim);
+  background: transparent;
+  border-color: transparent;
+}

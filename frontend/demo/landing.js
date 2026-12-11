@@ -852,7 +852,7 @@ hear((message) => {
 /* --- the living house ------------------------------------------------------ */
 
 /** Which screen an event is best seen on, when the stage shows none. */
-const EVENT_SCREEN = { note: 'tablet', night: 'bedside' };
+const EVENT_SCREEN = { note: 'tablet', night: 'bedside', okwake: 'bedside' };
 
 async function screenFor(name) {
   const want = EVENT_SCREEN[name];

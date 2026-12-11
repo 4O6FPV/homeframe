@@ -209,5 +209,19 @@
   "photo.failed.other": "لم يتم الإرسال",
   "alarm.sunrise.name": "ضوء الاستيقاظ",
   "alarm.sunrise.next": "المنبه الساعة {time}",
-  "alarm.sunrise.hide": "اضغط للإخفاء"
+  "alarm.sunrise.hide": "اضغط للإخفاء",
+  "okwake.night": "ما زال الوقت ليلًا",
+  "okwake.almost": "اقترب الوقت",
+  "okwake.ok": "يمكنك النهوض الآن",
+  "aisle.produce": "الخضار والفواكه",
+  "aisle.bakery": "المخبوزات",
+  "aisle.meat_fish": "اللحوم والأسماك",
+  "aisle.dairy": "الألبان",
+  "aisle.pantry": "المؤن",
+  "aisle.frozen": "المجمدات",
+  "aisle.drinks": "المشروبات",
+  "aisle.household": "مستلزمات المنزل",
+  "aisle.other": "أخرى",
+  "aisle.move": "قسم {item}",
+  "aisle.error.move": "تعذّر نقل العنصر"
 }

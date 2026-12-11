@@ -11,6 +11,7 @@ from homeframe.api.panel_ws.scope import (
     MUSIC_ASSISTANT_VERBS,
 )
 from homeframe.ha.service import PinRequired, ServiceCallError, entity_refs
+from homeframe.system import household_report
 
 
 class ServiceCallMixin:
@@ -154,6 +155,9 @@ class ServiceCallMixin:
             await self._send(frame)
             return
 
+        if result.ok:
+            # The household report's count of a board being used (opt-in).
+            household_report.used_service(domain)
         await self._send(
             {
                 "type": "result",

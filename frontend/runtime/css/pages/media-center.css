@@ -274,7 +274,8 @@
   gap: calc(6px * var(--hd-scale));
   padding: var(--hd-gap);
   border-radius: var(--hd-radius) var(--hd-radius) 0 0;
-  background: var(--hd-surface);
+  /* Solid where the host says its surface is see-through (the wall's wide sheet). */
+  background: var(--hd-surface-solid, var(--hd-surface));
   border: 1px solid var(--hd-border);
   z-index: 3;
 }

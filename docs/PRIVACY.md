@@ -136,6 +136,22 @@ A Raspberry Pi or mini PC screen, from its Device page
   The server keeps neither the one-time password nor the public key. Who
   turned it on and off is written to the activity log.
 
+## Household report (admin only, optional)
+
+Off unless an admin turns it on (**Settings**, then **System**, then
+**Household report**; [help](help/household-report.md)).
+
+- While it is off, nothing is counted and nothing is kept.
+- While it is on, your server keeps one small record a day, for 90 days: for
+  each shared screen, how much of the day it was online, how many times it
+  recovered by itself and whether its updates worked; and for each feature,
+  roughly how often it was used that day. No names, no people, no times of
+  day, nothing about what was played, said or shown, and no phone that is one
+  person's own.
+- It stays on your server. Homeframe never sends it anywhere. You can
+  download it as a file; nothing happens to that file unless you share it.
+- **Delete the report data** removes every day that was kept, at once.
+
 ## Special access
 
 The apps may ask for Android's usage access (to know which app is in front, so

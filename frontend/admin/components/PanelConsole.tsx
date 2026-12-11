@@ -496,6 +496,7 @@ export function SoundLevelsEditor({ panel }: { panel: PanelInfo }) {
 /** Intercom calls to this tablet: rung and answered by hand, unless the household says otherwise. */
 export function IntercomEditor({ panel }: { panel: PanelInfo }) {
   const [auto, setAuto] = useState(Boolean(panel.intercom_auto_answer));
+  const [camera, setCamera] = useState(Boolean(panel.intercom_camera));
   const { status, run } = useAction();
   return (
     <section className="flex flex-col gap-xs" aria-label="Intercom">
@@ -517,8 +518,21 @@ export function IntercomEditor({ panel }: { panel: PanelInfo }) {
             });
           }}
         />
+        <Check
+          label={t('admin.screen.intercomCamera')}
+          checked={camera}
+          onChange={(event) => {
+            const on = event.target.checked;
+            run('Saving…', async () => {
+              await api.updatePanel(panel.id, { intercom_camera: on });
+              setCamera(on);
+              return t(on ? 'admin.screen.intercomCamera.saidOn' : 'admin.screen.intercomCamera.saidOff');
+            });
+          }}
+        />
         <Status status={status} />
       </div>
+      <p className="m-0 text-xs">{t('admin.screen.intercomCamera.hint')}</p>
     </section>
   );
 }

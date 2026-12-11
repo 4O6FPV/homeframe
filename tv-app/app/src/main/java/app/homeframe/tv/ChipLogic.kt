@@ -17,12 +17,18 @@ data class Alert(val key: String, val kind: String, val title: String, val messa
                  /** Re-sent on reconnect: shown on the home screen, not popped over what's playing. */
                  val resend: Boolean = false,
                  /** The doorbell (#142): its camera opens picture-in-picture over what's playing. */
-                 val pip: Boolean = false)
+                 val pip: Boolean = false,
+                 /** The doorbell's quick replies (#261), for a door with a speaker: as the hub sent
+                  *  them, so a reply's place here is the index the hub is told. Empty: none shown. */
+                 val replies: List<String> = emptyList())
 
 /** A chip's button, left to right; the first one is under OK when the chip pops up. */
 data class ChipButton(val label: String, val does: Does, val index: Int = -1) {
-    enum class Does { ACTION, CAMERA, PLEX, DISMISS }
+    enum class Does { ACTION, CAMERA, PLEX, DISMISS, REPLY }
 }
+
+/** Under a doorbell chip after a quick reply: what was [said] at the door, or why not ([code]). */
+data class DoorNote(val said: String = "", val code: String = "")
 
 /** A remedy on its way (the hub ran it; the alert hasn't cleared yet), or one that didn't work. */
 data class Working(val label: String, val since: Long, val error: String = "")
@@ -36,6 +42,39 @@ object ChipLogic {
     const val WORKING_MS = 45_000L
     /** The remote counts as in use for this long after a press (in any app). */
     const val REMOTE_IDLE_MS = 1_500L
+
+    /** A doorbell chip shows this many quick replies at most (the hub keeps no more). */
+    const val MAX_REPLIES = 6
+    /** Two to a row under the chip's own buttons, each cut short with an ellipsis. */
+    const val REPLIES_PER_ROW = 2
+    /** What was said at the door, or why not, stays under the chip this long. */
+    const val SAID_MS = 6_000L
+    /** No answer from the hub to a reply in this long: it didn't work, and the buttons work again. */
+    const val REPLY_WAIT_MS = 10_000L
+
+    /**
+     * The quick replies of a doorbell's chip: only the doorbell's, only text, six at most. A
+     * hub from before #261, a door with no speaker and a test ring send none.
+     */
+    fun replies(d: Map<String, Any?>): List<String> =
+        if (d["kind"] != "doorbell") emptyList()
+        else (d["replies"] as? List<*>).orEmpty().take(MAX_REPLIES).map { (it as? String)?.trim().orEmpty() }
+
+    /**
+     * The reply buttons as the remote walks them: rows of two under the chip's own buttons, so
+     * Down from the button under OK reaches the first reply and the chip's first button keeps
+     * the highlight when it pops up. Each keeps the hub's index for it.
+     */
+    fun replyRows(a: Alert): List<List<ChipButton>> =
+        a.replies.mapIndexedNotNull { i, words -> if (words.isEmpty()) null else ChipButton(words, ChipButton.Does.REPLY, i) }
+            .chunked(REPLIES_PER_ROW)
+
+    /** One reply at a time: not while the last one waits for the hub's answer. */
+    fun mayReply(sentAt: Long?, now: Long): Boolean = sentAt == null || now - sentAt >= REPLY_WAIT_MS
+
+    fun replyMessage(key: String, index: Int): JsonObject = buildJsonObject {
+        put("type", "door_reply"); put("key", key); put("index", index)
+    }
 
     @Suppress("UNCHECKED_CAST")
     fun parse(d: Map<String, Any?>, now: Long = System.currentTimeMillis(), access: MusicAccess = MusicAccess()): Alert {
@@ -55,7 +94,7 @@ object ChipLogic {
         return Alert((d["key"] as? String)?.takeIf { it.isNotEmpty() } ?: "$kind-$title", kind, title,
             d["message"] as? String ?: "", d["camera"] as? String ?: "",
             if (secs <= 0) Long.MAX_VALUE else now + secs * 1000, acts, shownAt = if (resend) 0L else now,
-            resend = resend, pip = d["pip"] == true || d["pip"] == "true")
+            resend = resend, pip = d["pip"] == true || d["pip"] == "true", replies = replies(d))
     }
 
     /**

@@ -15,7 +15,20 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const read = (path) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-const shell = read('./index.html').replace(/<!--[\s\S]*?-->/g, '');
+/** The shell with its comments cut out, by position: no pattern to get around. */
+const uncommented = (html) => {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = html.indexOf('<!--', at);
+    if (open === -1) return out + html.slice(at);
+    out += html.slice(at, open);
+    const close = html.indexOf('-->', open + 4);
+    if (close === -1) return out;
+    at = close + 3;
+  }
+};
+const shell = uncommented(read('./index.html'));
 
 describe('the shell before its style sheet', () => {
   it('declares a dark color scheme only, so the unpainted page is dark', () => {

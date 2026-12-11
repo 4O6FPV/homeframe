@@ -90,6 +90,59 @@ export interface ProblemReportSettings {
   crash_summaries_available: boolean;
 }
 
+/** One screen over a period of the household report (backend system/household_report.py). */
+export interface HouseReportScreen {
+  key: string;
+  source: 'panel' | 'tv';
+  id: string;
+  /** null: a screen that has since been removed. */
+  name: string | null;
+  active_days: number;
+  /** null: no day of the period has it. */
+  uptime_percent: number | null;
+  online_minutes: number;
+  self_restarts: number;
+  watchdog_recoveries: number;
+  reconnects: number;
+  asked_restarts: number;
+  updates: { tried: number; ok: number };
+}
+
+export interface HouseReportFeature {
+  id: string;
+  name: string;
+  enabled: boolean;
+  help_article: string;
+  /** false: a feature nobody "uses" by doing something (the weather). */
+  counted: boolean;
+  used_days: number | null;
+  uses: 'none' | 'few' | 'some' | 'many' | null;
+  last_used: string | null;
+}
+
+export interface HouseReportPeriod {
+  days: number;
+  days_recorded: number;
+  from: string | null;
+  to: string | null;
+  screens_total: number;
+  screens_active: number;
+  screens: HouseReportScreen[];
+  updates: { tried: number; ok: number };
+  features: HouseReportFeature[];
+}
+
+/** Settings → System → Household report: opt-in, kept on this server only. */
+export interface HouseReport {
+  enabled: boolean;
+  stays_local: true;
+  keep_days: number;
+  sample_minutes: number;
+  days_kept: number;
+  since: string | null;
+  periods: Record<'7' | '30', HouseReportPeriod>;
+}
+
 /** A port this server could not have and the one it used instead (backend listen.py). */
 export interface MovedPort {
   listener: 'web' | 'tv' | 'ingress';
@@ -113,4 +166,9 @@ export const systemApi = {
   problemReportSettings: () => request<ProblemReportSettings>('GET', '/api/problem-report/settings'),
   saveProblemReportSettings: (settings: Omit<ProblemReportSettings, 'crash_summaries_available'>) =>
     request<ProblemReportSettings>('PUT', '/api/problem-report/settings', settings),
+  houseReport: () => request<HouseReport>('GET', '/api/household-report'),
+  setHouseReport: (enabled: boolean) => request<HouseReport>('PUT', '/api/household-report', { enabled }),
+  deleteHouseReport: () => request<HouseReport>('DELETE', '/api/household-report/data'),
+  downloadHouseReport: (format: 'json' | 'csv') =>
+    request<{ file_name: string; file_text: string }>('GET', `/api/household-report/download?format=${format}`),
 };

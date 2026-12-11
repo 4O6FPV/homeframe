@@ -132,6 +132,13 @@
     <string name="announce_title">Announcement</string>
     <!-- A remote hint: OK or the Back button closes this -->
     <string name="hint_ok_back_close">"OK or Back  close"</string>
+    <!-- A doorbell alert's quick replies, said at the door's speaker (Alerts.kt) -->
+    <string name="door_reply_label">Say at the door</string>
+    <!-- %1$s is the reply that was said, such as "Be right there" -->
+    <string name="door_said">Said at the door: “%1$s”</string>
+    <string name="door_reply_wait">Give the last one a moment</string>
+    <string name="door_reply_over">The doorbell is no longer ringing</string>
+    <string name="door_reply_failed">The speaker at the door didn\'t take it</string>
     <!-- The connection notification (HubService.kt) -->
     <string name="notify_channel">Connection to your home</string>
     <string name="notify_channel_desc">Shown while Homeframe is connected to your Homeframe server.</string>

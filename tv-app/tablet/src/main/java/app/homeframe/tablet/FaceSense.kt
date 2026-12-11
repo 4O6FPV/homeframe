@@ -76,6 +76,8 @@ object FaceSense : FaceWake {
     @Volatile var watching = false; private set
     /** The security-camera stream holds the camera; frames come from it, if at all. */
     @Volatile private var streamerHolds = false
+    /** An intercom call shows the camera ([CallCamera]): nothing here opens it until the call lets go. */
+    @Volatile private var callHolds = false
     /** The stream's session has the face output running. */
     @Volatile private var streamTap = false
     /** Why our own camera is not looking, while it should be. */
@@ -139,6 +141,18 @@ object FaceSense : FaceWake {
         done.await(5, TimeUnit.SECONDS)
     }
 
+    /**
+     * A call wants the camera (before it opens it), or has let it go (after it closed
+     * it): as [streamerHolds], and waits the same way for our own camera to close.
+     */
+    fun callHolds(on: Boolean) {
+        if (on == callHolds) return
+        callHolds = on
+        val done = CountDownLatch(1)
+        handler.post { sync(); done.countDown() }
+        done.await(5, TimeUnit.SECONDS)
+    }
+
     /** The stream's session started or stopped with the face output in it. */
     fun streamTap(on: Boolean) { streamTap = on }
 
@@ -162,7 +176,7 @@ object FaceSense : FaceWake {
     }
 
     /** Presence is looking now: wanted, our own camera open, and the stream not holding it. */
-    val presenceRunning: Boolean get() = presenceOwn && ownOpen && !streamerHolds
+    val presenceRunning: Boolean get() = presenceOwn && ownOpen && !streamerHolds && !callHolds
 
     /** `motion` and `motion_source` in the report: null while no frames are read and it is off. */
     fun motionReport(): Pair<Boolean?, String?> {
@@ -193,7 +207,7 @@ object FaceSense : FaceWake {
      */
     private fun sync() {
         handler.removeCallbacks(retry)
-        val wantOwn = (watching || motionOwn || presenceOwn) && !streamerHolds && ::app.isInitialized
+        val wantOwn = CameraOwners.own(watching || motionOwn || presenceOwn, streamerHolds, callHolds) && ::app.isInitialized
         if (wantOwn && own == null) {
             if (!CameraStreamer.permitted(app)) {
                 ownError = "no camera permission"
@@ -314,6 +328,8 @@ internal class OwnFaceCamera private constructor(private val reader: ImageReader
             handler: Handler,
             onFrame: (Image, Int) -> Unit,
             onFailed: (String) -> Unit,
+            /** Frames a second asked of the camera: 5 for faces, more for a call's picture ([CallCamera]). */
+            fps: Int = 5,
         ): OwnFaceCamera? {
             val mgr = ctx.getSystemService(CameraManager::class.java) ?: return null.also { onFailed("no camera") }
             val id = runCatching { FaceSense.frontId(mgr) }.getOrNull() ?: return null.also { onFailed("no front camera") }
@@ -323,7 +339,7 @@ internal class OwnFaceCamera private constructor(private val reader: ImageReader
             val sizes = map.getOutputSizes(ImageFormat.YUV_420_888)?.map { it.width to it.height }.orEmpty()
             val (w, h) = CameraChoice.size(sizes, 640 to 480) ?: return null.also { onFailed("no camera sizes") }
             val range = CameraChoice.fpsRange(
-                chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { it.lower to it.upper }.orEmpty(), 5,
+                chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)?.map { it.lower to it.upper }.orEmpty(), fps,
             )
             val reader = ImageReader.newInstance(w, h, ImageFormat.YUV_420_888, 2)
             val cam = OwnFaceCamera(reader)

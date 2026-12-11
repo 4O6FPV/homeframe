@@ -35,6 +35,7 @@ import {
 } from './recipes.js';
 import { formatLocale, t } from '../core/i18n.js';
 import './meals-words.js';
+import { openGroceryReview } from './groceries-sheet.js';
 import { dinnerLine, isoDay } from './meals-day.js';
 
 // The glance's two (pages/window-meals.js) live in ./meals-day.js: this page is
@@ -368,23 +369,16 @@ export function createMealsFace(ctx) {
     }
   }
 
-  async function shop() {
+  /** The week's ingredients, reviewed before they go on the list (groceries-sheet.js). */
+  function shop() {
     if (!state.week) return;
-    shopButton.disabled = true;
-    say(t('meals.shop.adding'));
-    try {
-      const result = await ctx.api.shopForMeals({
-        start: state.week.start,
-        days: state.week.days.length,
-        today: isoDay(now()),
-        entityId: typeof config.todo === 'string' ? config.todo : config.todo?.entity,
-      });
-      if (!state.destroyed) say(shoppingSummary(result));
-    } catch (error) {
-      if (!state.destroyed) say(error?.message ?? t('meals.error.shop'));
-    } finally {
-      shopButton.disabled = false;
-    }
+    say('');
+    openGroceryReview(ctx, root, {
+      start: state.week.start,
+      days: state.week.days.length,
+      today: isoDay(now()),
+      entityId: typeof config.todo === 'string' ? config.todo : config.todo?.entity,
+    }, { onAdded: (text) => { if (!state.destroyed) say(text); } });
   }
 
   /* --- the planner ----------------------------------------------------------- */

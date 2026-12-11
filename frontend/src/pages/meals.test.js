@@ -314,16 +314,17 @@ describe('the planner', () => {
 });
 
 describe('the shopping', () => {
-  it("sends the week, today and the board's list, and says what happened", async () => {
-    const { face, ctx } = mount({ config: { todo: 'todo.groceries' } });
+  it("opens the review for the week, today and the board's list (groceries-sheet.test.js)", async () => {
+    const groceryReview = vi.fn().mockResolvedValue({ available: true, lists: [], list: '', recipes: 0, aisles: [], items: [] });
+    const { face } = mount({ config: { todo: 'todo.groceries' }, api: { groceryReview } });
     await face._loaded;
     face.root.querySelector('.hd-meals__shop').click();
     await flush();
-    expect(ctx.api.shopForMeals).toHaveBeenCalledWith({
-      start: '2026-11-02', days: 7, today: '2026-11-02', entityId: 'todo.groceries',
+    await flush();
+    expect(groceryReview).toHaveBeenCalledWith({
+      start: '2026-11-02', days: 7, today: '2026-11-02', entityId: 'todo.groceries', list: '',
     });
-    expect(face.root.querySelector('.hd-meals__note').textContent)
-      .toBe('Added 2 items to the shopping list · 1 already there');
+    expect(face.root.querySelector('.hd-groc')).not.toBeNull();
   });
 });
 

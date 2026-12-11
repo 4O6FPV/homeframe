@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { OPEN_TRIES_MS, PICTURE_EVERY_MS, STALE_MS, pictureSize, startCallVideo } from './intercom-video.js';
+import { NATIVE_CAMERA_EVENT, OPEN_TRIES_MS, PICTURE_EVERY_MS, STALE_MS, pictureSize, startCallVideo } from './intercom-video.js';
 
 /** A window with a socket, a camera that answers as told, and canvases that keep what was drawn. */
 function fakeWindow({ camera = () => Promise.reject(new Error('NotReadableError')), secure = true } = {}) {
@@ -173,5 +173,97 @@ describe("a wall's camera in a call", () => {
     await settle();
     vi.advanceTimersByTime(PICTURE_EVERY_MS);
     expect(drawn[0]).toEqual(['turn', -1, 0, 0, -1, 640, 360]);
+  });
+});
+
+describe("a tablet's camera in a call, held by its app", () => {
+  let video;
+  afterEach(() => { video?.close(); video = null; vi.useRealTimers(); });
+
+  /** A window that can hear the app, with the fake socket and camera of the wall's tests. */
+  function tabletWindow() {
+    const made = fakeWindow({ camera: (stream) => Promise.resolve(stream()) });
+    const target = new EventTarget();
+    made.win.addEventListener = target.addEventListener.bind(target);
+    made.win.removeEventListener = target.removeEventListener.bind(target);
+    made.say = (detail) => target.dispatchEvent(new CustomEvent(NATIVE_CAMERA_EVENT, { detail }));
+    return made;
+  }
+  const image = () => ({ src: '', removeAttribute(name) { if (name === 'src') this.src = ''; } });
+  const PICTURE = 'data:image/jpeg;base64,/9j/4AAQ';
+
+  it('never opens a camera itself, and shows what the app says it sent', async () => {
+    vi.useFakeTimers();
+    const { win, sockets, say } = tabletWindow();
+    const localImage = image();
+    const onChange = vi.fn();
+    video = startCallVideo('abc', { win, send: true, native: true, localImage, onChange });
+    await settle();
+    expect(win.navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+    expect(video.sending).toBe(false);
+    expect(video.wanted).toBe(true);
+    // Another call's, or something that is no picture: not shown.
+    say({ call: 'other', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(false);
+    say({ call: 'abc', state: 'on', picture: 'javascript:alert(1)' });
+    expect(localImage.src).toBe('');
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(true);
+    expect(localImage.src).toBe(PICTURE);
+    expect(sockets[0].sent).toEqual([]);
+    // The app goes quiet (it crashed, the kiosk left the front): the words go.
+    vi.advanceTimersByTime(STALE_MS + 1100);
+    expect(video.sending).toBe(false);
+    expect(localImage.src).toBe('');
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('Stop camera asks the server, shows off at once and ignores a late picture', () => {
+    const { win, say } = tabletWindow();
+    const localImage = image();
+    const onCamera = vi.fn();
+    video = startCallVideo('abc', { win, send: true, native: true, localImage, onCamera });
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    video.setCamera(false);
+    expect(onCamera).toHaveBeenCalledWith(false);
+    expect(video.sending).toBe(false);
+    expect(video.wanted).toBe(false);
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(false);
+    // The server's word of the choice is followed too (turned back on elsewhere).
+    video.setOff(false);
+    expect(video.wanted).toBe(true);
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(true);
+    // Hung up: nothing more is heard.
+    video.close();
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(false);
+  });
+
+  it('a call that starts with the camera off waits for Start camera', () => {
+    const { win, say } = tabletWindow();
+    video = startCallVideo('abc', { win, send: true, native: true, off: true });
+    expect(video.wanted).toBe(false);
+    say({ call: 'abc', state: 'on', picture: PICTURE });
+    expect(video.sending).toBe(false);
+  });
+
+  it('knows the app was refused the camera, said before or after it listens', () => {
+    const { win, say } = tabletWindow();
+    const onChange = vi.fn();
+    video = startCallVideo('abc', { win, send: true, native: true, onChange });
+    expect(video.denied).toBe(false);
+    say({ call: 'abc', state: 'denied' });
+    expect(video.denied).toBe(true);
+    expect(video.sending).toBe(false);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    video.close();
+    win.__hfCallCamera = { call: 'abc', state: 'denied' };
+    video = startCallVideo('abc', { win, send: true, native: true });
+    expect(video.denied).toBe(true);
+    video.close();
+    video = startCallVideo('next', { win, send: true, native: true });
+    expect(video.denied).toBe(false);
   });
 });

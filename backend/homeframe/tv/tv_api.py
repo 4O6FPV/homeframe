@@ -626,7 +626,7 @@ async def tv_socket(ws: WebSocket) -> None:
                 await ws.send_json(
                     await bundle_for(db.q("select * from tvs where id = ?", tv["id"])[0])
                 )
-            elif kind in ("alert_action", "alert_dismiss"):
+            elif kind in ("alert_action", "alert_dismiss", "door_reply"):
                 # A chip's button or Back, from the remote (tv/alert_actions.py).
                 if alert_actions is not None:
                     alert_actions.handle(tv, msg)

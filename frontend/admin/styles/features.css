@@ -236,3 +236,8 @@
 .hda-walk__step > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); font-weight: 650; }
 .hda-walk__step > header::before { counter-increment: walk; content: counter(walk) '.'; color: var(--color-ink-2); }
 .hda-walk__done { margin: 0; font-weight: 600; }
+
+/* Settings → Connections → Mealie → Groceries: the aisle order and each list's aisle headings. */
+.hda-groc-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-width: 22rem; }
+.hda-groc-order li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; }
+.hda-groc-list { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; max-width: 30rem; }

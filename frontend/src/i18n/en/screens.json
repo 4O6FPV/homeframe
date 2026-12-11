@@ -209,5 +209,19 @@
   "photo.failed.other": "That did not go through",
   "alarm.sunrise.name": "Wake light",
   "alarm.sunrise.next": "Alarm at {time}",
-  "alarm.sunrise.hide": "Tap to hide"
+  "alarm.sunrise.hide": "Tap to hide",
+  "okwake.night": "Still night",
+  "okwake.almost": "Almost time",
+  "okwake.ok": "OK to get up",
+  "aisle.produce": "Produce",
+  "aisle.bakery": "Bakery",
+  "aisle.meat_fish": "Meat & fish",
+  "aisle.dairy": "Dairy",
+  "aisle.pantry": "Pantry",
+  "aisle.frozen": "Frozen",
+  "aisle.drinks": "Drinks",
+  "aisle.household": "Household",
+  "aisle.other": "Other",
+  "aisle.move": "Aisle for {item}",
+  "aisle.error.move": "Could not move the item"
 }

@@ -208,6 +208,8 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   The demo house shows what is new: the Bedside screen's board is the
   bedside template's night face, Alex's morning brief has two commutes, the
   Hall tablet is on the largest text step, and there are two countdowns.
+  The household report (Settings, System) holds a made-up month
+  (`system/household_report.py`, `sample_days`), the same every time.
 - **Drift check:** `tools/demo/drift.py` compares the shapes (keys and kinds
   of values, never the values) of the committed capture with a fresh one, per
   GET, per socket and event frame type, and the e-ink list, and fails saying
@@ -267,7 +269,9 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   door, with the front door's camera on its card and **I'll get it**; the
   camera picture is painted, `pictures.js`), a timer running out (the
   timer alert and its Stop), new music (music mode, opened from the screen's
-  menu), the night (the bedside face), a calendar reminder (a message held on
+  menu), the night (the bedside face), an OK-to-wake clock for a child's room (the
+  rest a screen with one is sent, on a made-up schedule that runs moon,
+  rising sun and sun within two minutes), a calendar reminder (a message held on
   the screens), a sample official weather alert (made up, and it says so: on
   the weather line, in the weather sheet in full, and on the attention card)
   and a note to the kitchen screen (the note under the weather

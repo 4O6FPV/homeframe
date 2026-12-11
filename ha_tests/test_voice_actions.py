@@ -34,6 +34,7 @@ from homeassistant.setup import async_setup_component
 
 from custom_components.homeframe.const import (
     INTENT_ADD_TO_LIST,
+    INTENT_CLEAR_SCREEN,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -43,13 +44,14 @@ from custom_components.homeframe.const import (
 from custom_components.homeframe.intent import NO_ACTION, NOT_CONNECTED_ACTION
 from custom_components.homeframe.scoped_voice import Tablet
 
-from .conftest import API, posted
+from .conftest import API, SCREENS, posted
 from .harness import AiohttpClientMocker, MockConfigEntry
 from .test_scoped_voice import YES, _agent
 
 SENTENCES = (Path(__file__).parent.parent / "custom_components" / "homeframe" / "sentences"
              / "en")
-OURS = (INTENT_SHOW_CAMERA, INTENT_SHOW_ON_SCREEN, INTENT_ADD_TO_LIST, INTENT_WHATS_ON)
+OURS = (INTENT_SHOW_CAMERA, INTENT_SHOW_ON_SCREEN, INTENT_ADD_TO_LIST, INTENT_WHATS_ON,
+        INTENT_CLEAR_SCREEN)
 SHOWN = {"handled": True, "ok": True,
          "speech": "Okay, the front door camera is on the kitchen screen."}
 KID_NO = {"handled": True, "ok": False, "speech": "That needs a grown-up.", "why": "room",
@@ -171,6 +173,12 @@ async def test_two_cameras_in_the_area_are_asked_about(
     ("show the family calendar on the kitchen tablet", "calendar", "kitchen tablet"),
     ("put the photos on the tv", "photos", "tv"),
     ("show the morning brief on the bedroom tv", "brief", "bedroom tv"),
+    # On a TV (#241).
+    ("put the calendar on the TV", "calendar", "TV"),
+    ("put the weather on the living room TV", "weather", "living room TV"),
+    ("show me the forecast on the tv", "weather", "tv"),
+    ("show the cameras on the tv", "cameras", "tv"),
+    ("pull up all the cameras on the living room tv", "cameras", "living room tv"),
 ])
 async def test_the_calendar_the_photos_and_the_brief_on_a_screen(
     hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
@@ -192,6 +200,38 @@ async def test_an_item_for_a_homeframe_list(
         "Added milk to the shopping list.")
     assert [_what(body) for body in _actions(aioclient_mock)] == [
         {"action": "add_to_list", "item": "milk", "list": "shopping"}]
+
+
+@pytest.mark.parametrize(("said", "screen"), [
+    ("take it off the TV", "tv"),
+    ("take that off the living room TV", "living room tv"),
+    ("clear the living room tv", "living room tv"),
+    ("close the tv", "tv"),
+    ("get it off the kitchen screen", "kitchen screen"),
+    ("close that", None),
+    ("take it down", None),
+])
+async def test_take_it_off_the_tv_and_close_that(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    said: str, screen: str | None,
+) -> None:
+    aioclient_mock.post(f"{API}/voice/action", json={
+        "handled": True, "ok": True, "speech": "Okay, the TV is clear."})
+    assert await _say(hass, said, kitchen) == "Okay, the TV is clear."
+    [body] = _actions(aioclient_mock)
+    assert _what(body) == {"action": "clear", **({"screen": screen} if screen else {})}
+    # With no screen said, Homeframe is told where it was said.
+    assert body["device"] == kitchen and body["area"] == "kitchen"
+
+
+@pytest.mark.parametrize("said", [
+    "close the garage door", "close the blinds", "turn off the tv", "clear the table"])
+async def test_closing_anything_else_is_not_ours(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker, said: str
+) -> None:
+    aioclient_mock.post(f"{API}/voice/action", json=SHOWN)
+    await _say(hass, said, kitchen)
+    assert _actions(aioclient_mock) == []
 
 
 class _HassListAdd(intent.IntentHandler):
@@ -225,6 +265,83 @@ async def test_a_home_assistant_list_is_left_to_home_assistants_own_intent(
     assert await _say(hass, "add sweep the hall to the chores list", kitchen) == (
         "Added by Home Assistant")
     assert theirs.added == [("chores list", "sweep the hall")]
+
+
+def _polled(config_entry: MockConfigEntry, *, own: list[str] | None, held: bool) -> None:
+    """What the last poll said voice may decide without asking (#241)."""
+    seen = config_entry.runtime_data.coordinator.data
+    seen.own_lists = None if own is None else frozenset(own)
+    seen.voice_held = held
+
+
+async def test_a_home_assistant_list_is_added_without_asking_homeframe(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """One hop (#241): the poll said which lists are Homeframe's and that no
+    voice is held to a profile, so a list that is not Homeframe's goes straight
+    to Home Assistant's own intent."""
+    aioclient_mock.post(f"{API}/voice/action", json={
+        "handled": True, "ok": True, "speech": "Added milk to the shopping list."})
+    theirs = _HassListAdd()
+    intent.async_register(hass, theirs)
+    _polled(config_entry, own=["shopping", "errands"], held=False)
+    assert await _say(hass, "add sweep the hall to the chores list", kitchen) == (
+        "Added by Home Assistant")
+    assert theirs.added == [("chores list", "sweep the hall")]
+    assert _actions(aioclient_mock) == []
+    # A list of Homeframe's own is still Homeframe's, by its name or its id.
+    assert await _say(hass, "add milk to the shopping list", kitchen) == (
+        "Added milk to the shopping list.")
+    assert await _say(hass, "add stamps to my Errands list", kitchen) == (
+        "Added milk to the shopping list.")
+    assert [body["list"].casefold() for body in _actions(aioclient_mock)] == [
+        "shopping", "errands"]
+    assert len(theirs.added) == 1
+
+
+@pytest.mark.parametrize(("own", "held"), [
+    (None, False),          # a server that does not say: asked, as before
+    (["shopping"], True),   # a Kid or Guest voice somewhere: Homeframe decides
+])
+async def test_homeframe_is_still_asked_when_the_poll_cannot_settle_it(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry, own: list[str] | None, held: bool,
+) -> None:
+    aioclient_mock.post(f"{API}/voice/action", json=KID_NO)
+    theirs = _HassListAdd()
+    intent.async_register(hass, theirs)
+    _polled(config_entry, own=own, held=held)
+    assert await _say(hass, "add candy to the chores list", kitchen) == KID_NO["speech"]
+    assert len(_actions(aioclient_mock)) == 1 and theirs.added == []
+
+
+async def test_a_list_home_assistant_does_not_have_is_asked_of_homeframe_after_all(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A list made in Homeframe since the last poll is not lost."""
+    aioclient_mock.post(f"{API}/voice/action", json={
+        "handled": True, "ok": True, "speech": "Added tape to the hardware list."})
+    _polled(config_entry, own=["shopping"], held=False)
+    assert await _say(hass, "add tape to the hardware list", kitchen) == (
+        "Added tape to the hardware list.")
+    assert len(_actions(aioclient_mock)) == 1
+
+
+async def test_the_poll_carries_what_voice_may_decide(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    config_entry: MockConfigEntry,
+) -> None:
+    coordinator = config_entry.runtime_data.coordinator
+    # The fixture's server says nothing about voice: every request is asked.
+    assert coordinator.data.own_lists is None and coordinator.data.voice_held is True
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{API}/screens", json={
+        **SCREENS, "voice": {"lists": ["Shopping", "to do"], "held": False}})
+    await coordinator.async_refresh()
+    assert coordinator.data.own_lists == frozenset({"shopping", "to do"})
+    assert coordinator.data.voice_held is False
 
 
 async def test_a_title_for_the_download_list_is_still_a_request(
@@ -401,4 +518,5 @@ def test_the_sentences_ship_with_the_integration() -> None:
     assert all(data["lists"][name] == {"wildcard": True}
                for name in ("camera", "screen", "item", "list", "who"))
     views = {block["slots"]["what"] for block in data["intents"][INTENT_SHOW_ON_SCREEN]["data"]}
-    assert views == {"calendar", "photos", "brief"}
+    assert views == {"calendar", "photos", "brief", "weather", "cameras"}
+    assert data["lists"]["room"] == {"wildcard": True}

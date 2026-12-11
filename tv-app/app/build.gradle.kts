@@ -46,7 +46,7 @@ android {
         applicationId = "app.homeframe.tv"
         minSdk = 30
         targetSdk = 35
-        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.16.3").removePrefix("v")
+        versionName = (System.getenv("HF_VERSION_NAME") ?: "0.16.4").removePrefix("v")
         versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)
         // A test build that can show a pretend music mode session (MusicModeFake), never a store build
         buildConfigField("boolean", "MUSIC_FAKE", if (System.getenv("HF_MUSIC_FAKE") == "1") "true" else "false")

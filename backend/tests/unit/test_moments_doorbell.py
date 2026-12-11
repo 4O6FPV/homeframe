@@ -6,6 +6,8 @@ from __future__ import annotations
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from homeframe.moments import doorbell as bell_mod
 from homeframe.moments.doorbell import (
     Doorbell,
@@ -453,6 +455,84 @@ def test_a_door_with_a_speaker_rings_with_its_quick_replies(monkeypatch) -> None
                         lambda _ctx: MomentSettings(doorbell_replies=[]))
     moment.ring(porch)
     assert "replies" not in ctx.calls.doors[-1]
+
+
+def test_the_tvs_chips_carry_the_replies_only_for_a_door_with_a_speaker(monkeypatch) -> None:
+    from homeframe.moments.settings import MomentSettings
+
+    settings = MomentSettings(doorbell_replies=["Be right there", "No thanks"])
+    tvs = [TvView("living", "living_room"), TvView("den", "den", cameras=False)]
+    moment, ctx = moment_with(monkeypatch, settings=settings, gathered=(tvs, []))
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+    moment.ring(BELL)
+    assert all("replies" not in message["data"] for message, _tvs in ctx.house.tv)
+    ctx.house.tv.clear()
+    moment.ring(porch)
+    assert [message["data"]["replies"] for message, _tvs in ctx.house.tv] == [
+        ["Be right there", "No thanks"]] * 2
+    # A test ring says nothing at the door: its chip is as it was.
+    ctx.house.tv.clear()
+    moment.ring(porch, test=True, tvs=True)
+    assert ctx.house.tv and all("replies" not in message["data"] for message, _tvs in ctx.house.tv)
+
+
+class TvCalls(Calls):
+    def __init__(self) -> None:
+        super().__init__()
+        self.tv_replies: list[tuple] = []
+
+    async def door_reply_tv(self, call_id, tv_id, name, index):
+        self.tv_replies.append((call_id, tv_id, name, index))
+        return {"text": "No thanks", "by": name, "count": 1}
+
+
+def test_a_tvs_reply_is_said_for_the_ring_its_chip_is_of(monkeypatch) -> None:
+    from homeframe.intercom.calls import IntercomError
+
+    moment, ctx = moment_with(monkeypatch, calls=TvCalls())
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+    # Nothing has rung: no chip of ours to reply from.
+    with pytest.raises(IntercomError) as none:
+        asyncio.run(moment.tv_reply("living", "Living room TV", porch.key, 1))
+    assert none.value.code == "not_ringing"
+    moment.ring(porch)
+    for key in (porch.key, f"{porch.key}-words"):
+        said = asyncio.run(moment.tv_reply("living", "Living room TV", key, 1))
+        assert said["text"] == "No thanks"
+    assert ctx.calls.tv_replies == [("call-1", "living", "Living room TV", 1)] * 2
+    with pytest.raises(IntercomError):
+        asyncio.run(moment.tv_reply("living", "Living room TV", "doorbell-elsewhere", 1))
+
+
+def test_what_was_said_goes_to_each_tv_holding_the_chip_with_replies(monkeypatch) -> None:
+    from homeframe.tv import pubsub
+
+    sent: list[tuple[str, dict]] = []
+
+    async def send(tv_id, message):
+        sent.append((tv_id, message))
+        return True
+
+    hub = SimpleNamespace(send=send, chips={
+        "living": {BELL.key: {"replies": ["No thanks"]}},
+        "den": {f"{BELL.key}-words": {"replies": ["No thanks"]}},
+        "old": {BELL.key: {"actions": []}},
+        "office": {"timer-Tea": {"replies": ["x"]}},
+    })
+    monkeypatch.setattr(pubsub, "hub", hub)
+    moment, ctx = moment_with(monkeypatch)
+    ctx.services = Services()
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+    assert asyncio.run(moment.say(porch, "No thanks")) is None
+    assert sent == [
+        ("living", {"type": "door_said", "key": BELL.key, "text": "No thanks"}),
+        ("den", {"type": "door_said", "key": f"{BELL.key}-words", "text": "No thanks"}),
+    ]
+    # Not said: the TVs are told nothing.
+    sent.clear()
+    ctx.services = Services(ok=False)
+    assert asyncio.run(moment.say(porch, "No thanks")) == "failed"
+    assert sent == []
 
 
 def test_a_media_player_at_the_door_is_spoken_to_by_text_to_speech(monkeypatch) -> None:

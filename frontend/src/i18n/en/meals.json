@@ -5,7 +5,7 @@
   "meals.shop.added": "{count, plural, one {Added # item to the shopping list} other {Added # items to the shopping list}}",
   "meals.shop.addedMealie": "{count, plural, one {Added # item to the Mealie list} other {Added # items to the Mealie list}}",
   "meals.shop.already": "{count} already there",
-  "meals.shop.button": "Add to shopping list",
+  "meals.shop.button": "Add this week’s ingredients",
   "meals.title": "Meal plan",
   "meals.name": "Meals",
   "meals.week.previous": "Previous week",

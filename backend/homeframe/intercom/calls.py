@@ -25,6 +25,16 @@ see cameras, and only while somebody's page is there to show it. The wall's
 agent is told to keep the camera for the page that long (`camera_hold`), so a
 house camera stream on the same device stands down and comes back after.
 
+**A tablet's camera in a call** (`_tablet_camera`): the same, by the same
+rules, for a tablet whose household turned on `Panel.intercom_camera` and
+whose app said it can (0.24.0). A WebView is given no camera, so the app opens
+the front camera and sends the pictures itself (`/video?send=1`), its own
+security-camera stream, face wake and counting standing down for that long;
+the call's view says `video.native`, and the page shows the app's word of it
+("Your camera is on", the person's own picture). Stop camera there asks the
+server (`camera_off`), the app follows the view, and pictures from an end
+that turned its camera off are dropped.
+
 **Who is called** (`reach`): a room (`room:<id>`), a person wherever they are
 (`person:<person entity>`), one phone (`user:<id>`), one screen (`panel:<id>`)
 or everyone (`everyone`). A room is every tablet in it, a person is the tablets
@@ -235,6 +245,12 @@ class Call:
     upside_down: set[str] = field(default_factory=set)
     # When the wall's agent was last told to keep the camera for its page.
     held_at: float | None = None
+    # Those of `video` that are tablets: the app opens the camera and sends
+    # the pictures, not the page (a WebView there is given no camera).
+    video_native: set[str] = field(default_factory=set)
+    # Those of `video` whose person turned the camera off in this call (a
+    # tablet's Stop camera: the page asks, the app follows).
+    camera_off: set[str] = field(default_factory=set)
 
     @property
     def active(self) -> bool:
@@ -1128,7 +1144,31 @@ class Intercom:
             self._ringing_here(call, end)
         if not self.rights(end)["answer"]:
             raise IntercomError(403, "This profile doesn't answer calls", "not_permitted")
-        if not 0 <= index < len(call.replies):
+        await self._say_reply(call, end, index)
+        return self.view(call, end.key)
+
+    async def door_reply_tv(
+        self, call_id: str, tv_id: str, name: str, index: int
+    ) -> dict[str, Any]:
+        """A quick reply from a TV's doorbell chip (#261). A TV is not one of
+        the call's ends (the doorbell reaches it as a chip, moments/doorbell.py),
+        so it may reply while the door still rings, under its own permissions
+        profile (`tv:<id>`); the limits and what every screen is told are
+        `door_reply`'s. Returns `door.said`."""
+        call = self._calls.get(call_id)
+        if call is None or call.mode != "doorbell" or call.state != "ringing":
+            raise IntercomError(409, "That call isn't ringing here", "not_ringing")
+        if call.say is None or not call.replies:
+            raise IntercomError(409, "There is no speaker at this door", "no_speaker")
+        end = End(f"tv:{tv_id}", "screen", name)
+        if not self.rights(end)["answer"]:
+            raise IntercomError(403, "This profile doesn't answer calls", "not_permitted")
+        await self._say_reply(call, end, index)
+        return dict((call.door or {}).get("said") or {})
+
+    async def _say_reply(self, call: Call, end: End, index: int) -> None:
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(
+                call.replies):
             raise IntercomError(422, "No such reply", "bad_reply")
         now = self._clock()
         if call.said_count >= DOOR_REPLY_MAX or (
@@ -1150,7 +1190,6 @@ class Intercom:
             call.door["said"] = {"text": words, "by": end.name, "count": call.said_count}
         if call.active:
             self._push(call)
-        return self.view(call, end.key)
 
     def cancel_door(self, call_id: str) -> bool:
         """The ring is taken back (the house's own automation rang its screens
@@ -1530,13 +1569,34 @@ class Intercom:
             # (the household's choice). It never opens the camera.
             return False
         panel = self._ctx.panels.get(end.bus)
-        if panel is None or not self._wall_av(panel)[1]:
+        if panel is None or not (self._wall_av(panel)[1] or self._tablet_camera(panel)):
             return False
         return (
             peer.kind in ("screen", "phone")
             and bool(peer.bus)
             and self._ctx.directives.has_browser(peer.bus)
             and self._sees_cameras(peer)
+        )
+
+    def _tablet_camera(self, panel: Any) -> bool:
+        """A tablet that shows its front camera in calls: the household turned
+        that on (`Panel.intercom_camera`), its app said it can (0.24.0, a
+        tablet with a front camera), and both the app (it sends the pictures)
+        and the page (it says "Your camera is on") are there."""
+        if getattr(panel, "platform", None) != "android":
+            return False
+        if not getattr(panel, "intercom_camera", False):
+            return False
+        android = getattr(panel, "android", None)
+        said = (
+            android.get("intercom_camera")
+            if isinstance(android, dict)
+            else getattr(android, "intercom_camera", None)
+        )
+        return (
+            bool(said)
+            and self._ctx.directives.has_agent(panel.id)
+            and self._ctx.directives.has_browser(panel.id)
         )
 
     def _plan_video(self, call: Call) -> None:
@@ -1550,7 +1610,11 @@ class Intercom:
         }
         for end in pair:
             panel = self._ctx.panels.get(end.bus) if end.key in call.video else None
-            if getattr(getattr(panel, "camera_stream", None), "upside_down", False):
+            if panel is not None and getattr(panel, "platform", None) == "android":
+                # The app turns its pictures upright itself, whichever way
+                # the tablet is held.
+                call.video_native.add(end.key)
+            elif getattr(getattr(panel, "camera_stream", None), "upside_down", False):
                 call.upside_down.add(end.key)
         if call.video:
             log.info("intercom_call_video", call=call.id, ends=sorted(call.video))
@@ -1565,23 +1629,51 @@ class Intercom:
             return
         call.held_at = self._clock() if on else None
         for end in (call.caller, call.callee):
-            if end.key in call.video and end.bus:
+            if end.key in call.video and end.key not in call.video_native and end.bus:
                 self._ctx.directives.send(end.bus, {
                     "type": "camera_hold", "owner": "intercom",
                     "seconds": CAMERA_HOLD_SECONDS if on else 0,
                 })
 
+    def set_camera(self, call_id: str, end: End, on: bool) -> dict[str, Any]:
+        """The person at `end` turns their camera off, or back on, in this
+        call. A tablet's page asks this (its app has the camera, and follows
+        the call's view); a wall's page closes its own camera itself."""
+        call = self._get(call_id, end.key)
+        if call.state != "live" or end.key not in call.video:
+            return self.view(call, end.key)
+        if on == (end.key not in call.camera_off):
+            return self.view(call, end.key)
+        if on:
+            call.camera_off.discard(end.key)
+        else:
+            call.camera_off.add(end.key)
+        self._push(call)
+        return self.view(call, end.key)
+
+    def camera_off(self, call_id: str, end: End) -> dict[str, Any]:
+        return self.set_camera(call_id, end, False)
+
+    def camera_on(self, call_id: str, end: End) -> dict[str, Any]:
+        return self.set_camera(call_id, end, True)
+
     def attach_video(
-        self, call_id: str, end: End, push: Callable[[bytes], None],
+        self, call_id: str, end: End, push: Callable[[bytes], None], *, send_only: bool = False,
     ) -> Callable[[], None]:
         """This end's socket for the pictures: it sends its own camera's, or
         is shown the other end's, as `view` said. An end with neither has no
-        business here."""
+        business here. `send_only` is a tablet's app: it sends its camera's
+        pictures and is shown none (the tablet's page has the socket the
+        other end's arrive on, and keeps it)."""
         call = self._get(call_id, end.key)
         if call.mode != "live" or call.state != "live" or not call.party(end.key):
             raise IntercomError(409, "That call has ended", "ended")
         if not call.video:
             raise IntercomError(409, "This call has no camera", "no_video")
+        if send_only:
+            if end.key not in call.video_native:
+                raise IntercomError(409, "This call has no camera", "no_video")
+            return lambda: None
         self._pictures[(call.id, end.key)] = push
 
         def detach() -> None:
@@ -1594,6 +1686,8 @@ class Intercom:
         """One picture from `end`'s camera, to the other end. Never kept."""
         call = self._calls.get(call_id)
         if call is None or call.state != "live" or end.key not in call.video:
+            return False
+        if end.key in call.camera_off:
             return False
         if not data or len(data) > MAX_PICTURE_BYTES or data[:2] != b"\xff\xd8":
             return False
@@ -1735,6 +1829,14 @@ class Intercom:
                 "send": live and end_key in call.video,
                 "receive": live and peer.key in call.video and peer.key != end_key,
                 "upside_down": live and end_key in call.upside_down,
+                # A tablet: its app opens the camera and sends the pictures
+                # (`native`), the page shows what the app says of it, and
+                # `off` is the person there having turned it off in this call.
+                **(
+                    {"native": True, "off": end_key in call.camera_off}
+                    if live and end_key in call.video_native
+                    else {}
+                ),
             },
         }
 

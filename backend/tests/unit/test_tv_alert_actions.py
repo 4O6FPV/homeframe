@@ -393,3 +393,45 @@ async def test_a_message_from_the_socket_is_answered_in_a_task(tvhub) -> None:
     for _ in range(5):
         await asyncio.sleep(0)
     assert services.calls and tvhub.sockets["living"].sent[-1]["ok"] is True
+
+
+# --- the doorbell's quick replies from the remote (#261) ------------------------
+
+
+class Bell:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.asked: list[tuple] = []
+        self.error = error
+
+    async def tv_reply(self, tv_id, name, key, index):
+        self.asked.append((tv_id, name, key, index))
+        if self.error:
+            raise self.error
+        return {"text": "No thanks", "by": name, "count": 1}
+
+
+async def test_a_tv_says_only_a_reply_its_doorbell_chip_was_sent_with(tvhub) -> None:
+    from homeframe.intercom.calls import IntercomError
+
+    bell = Bell()
+    actions = AlertActions(SimpleNamespace(_doorbell_moment=bell))
+    tv = {**LIVING, "name": "Living room TV"}
+    await tvhub.send("living", command("show_alert", {
+        "key": "doorbell-front", "kind": "doorbell", "replies": ["Be right there", "No thanks"]}))
+    await tvhub.send("living", command("show_alert", {"key": "doorbell-back", "kind": "doorbell"}))
+    said = await actions.door_reply(tv, {"type": "door_reply", "key": "doorbell-front", "index": 1})
+    assert said == {"type": "door_reply_result", "key": "doorbell-front", "index": 1, "ok": True}
+    assert bell.asked == [("living", "Living room TV", "doorbell-front", 1)]
+    assert tvhub.sockets["living"].sent[-1]["type"] == "door_reply_result"
+    # Not one of that chip's replies, a chip with none, a chip another TV has: refused here.
+    for who, key, index in ((tv, "doorbell-front", 2), (tv, "doorbell-front", True),
+                            (tv, "doorbell-back", 0), ({"id": "bedroom"}, "doorbell-front", 0)):
+        refused = await actions.door_reply(who, {"type": "door_reply", "key": key, "index": index})
+        assert (refused["ok"], refused["code"]) == (False, "bad_reply")
+    assert len(bell.asked) == 1
+    # The house's limit comes back with its code, for the TV to say in its own words.
+    bell.error = IntercomError(429, "Give the last one a moment", "too_soon")
+    soon = await actions.door_reply(tv, {"type": "door_reply", "key": "doorbell-front", "index": 0})
+    assert (soon["ok"], soon["code"], soon["error"]) == (
+        False, "too_soon", "Give the last one a moment")
+    assert tvhub.chip("living", "doorbell-front") is not None, "the chip stays up"

@@ -15,6 +15,9 @@
 
   var root = document.documentElement;
   var base = root.getAttribute('data-base') || '';
+  // The server writes a path prefix here ("" or "/something"). Anything else
+  // is not ours and must never reach location.replace.
+  if (!/^(\/[A-Za-z0-9._~-]+)*$/.test(base)) base = '';
 
   // Too old even for this (no JSON, XHR, classList or flexbox): the page that
   // says so. Before anything else, in the oldest syntax there is.

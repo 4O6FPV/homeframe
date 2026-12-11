@@ -105,6 +105,14 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
                 Alerts.onResult(obj["key"]?.jsonPrimitive?.content ?: "", obj["ok"]?.jsonPrimitive?.booleanOrNull == true,
                     obj["error"]?.jsonPrimitive?.contentOrNull ?: "", obj["index"]?.jsonPrimitive?.intOrNull)
             }
+            // a doorbell's quick reply (#261): the hub's answer, and what was said at the door
+            "door_reply_result" -> scope.launch(Dispatchers.Main) {
+                Alerts.onReply(obj["key"]?.jsonPrimitive?.contentOrNull ?: "", obj["ok"]?.jsonPrimitive?.booleanOrNull == true,
+                    obj["code"]?.jsonPrimitive?.contentOrNull ?: "")
+            }
+            "door_said" -> scope.launch(Dispatchers.Main) {
+                Alerts.onSaid(obj["key"]?.jsonPrimitive?.contentOrNull ?: "", obj["text"]?.jsonPrimitive?.contentOrNull ?: "")
+            }
         }
     }
 

@@ -163,13 +163,15 @@ response variable.
 
 #### Household actions by voice
 
-Four things a household asks for aloud are standard Home Assistant intents, so
-they work with whatever voice setup the house has (#131):
+Five things a household asks for aloud are standard Home Assistant intents, so
+they work with whatever voice setup the house has (#131, #241):
 
 | Say | Intent | What happens |
 | --- | --- | --- |
 | "Show the front door camera on the kitchen screen", "... on the TV" | `HomeframeShowCamera` (`camera`, `screen`) | The camera's live picture for a minute, as `homeframe.show_camera` shows it |
-| "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos` or `brief`; `screen`) | A wall screen or tablet opens its calendar or goes to its photos; a TV shows its morning screen or its slideshow |
+| "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos`, `brief`, `weather` or `cameras`; `screen`) | A wall screen or tablet opens its calendar or goes to its photos; a TV shows its morning screen or its slideshow |
+| "Put the calendar on the TV", "put the weather on the TV", "show the cameras on the living room TV" | `HomeframeShowOnScreen`, as above | The TV opens its morning screen (today's events), its weather page or its camera wall |
+| "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board |
 | "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
 | "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
 
@@ -199,19 +201,37 @@ What the words mean:
   room TV"; a room alone is every screen in it), "the TV" (the one in the room
   you are in, else the house's only one) or "everywhere". With no screen said,
   it is the screens of the room the satellite is in.
+- **On the TV**: one camera is `HomeframeShowCamera` ("show the driveway
+  camera on the TV"); "the cameras" is the TV's camera wall. "The calendar" on
+  a TV is its morning screen, where a TV lists today's events; said for a room
+  with a wall screen too, the wall opens its calendar and the TV is left
+  alone. A TV is not switched on or woken any differently than by
+  `homeframe.tv_command`, and while something is playing in another app the
+  TV holds the weather, the morning screen, the slideshow and "take it off"
+  until it stops, as it does for every screen change. A Kid or Guest screen's
+  voice reaches only its own room's screens, and the camera wall only where
+  that profile's voice may show cameras. The shopping and to-do lists have no
+  TV page yet, so there is no "put the shopping list on the TV".
 - **A list**: Homeframe adds to its own lists. Any other list is handed to Home
   Assistant's own to-do intent (`HassListAddItem`), exactly as if Homeframe's
   sentence were not there; if all your lists are Home Assistant's, delete the
-  `HomeframeAddToList` block from the file.
+  `HomeframeAddToList` block from the file. The integration learns which lists
+  are Homeframe's with its regular poll of the screens, so an item for a Home
+  Assistant list goes straight to Home Assistant without asking Homeframe
+  first. Homeframe is still asked every time while any screen is a Kid or
+  Guest screen (or holds unknown voices to a profile), because only Homeframe
+  knows which voice may add to lists; with a Homeframe server older than this,
+  it is asked every time too.
 - **What's on today** is for the room it was asked in, a room, or a person. A
   person's own calendar is said where the screens would show it: asked by
   them, in the room they are in, or anywhere when **Their brief on every
   screen** is ticked for them (Rooms & people). Otherwise the answer is "Sam's
   calendar is private."
 
-Not every screen shows everything yet: a TV has no calendar page, and a wall
-screen shows the morning brief by itself in the morning but not on request. The
-answer says so ("The TV can't show the calendar.").
+Not every screen shows everything yet: the weather page and the camera wall
+are a TV's, and a wall screen shows the morning brief by itself in the morning
+but not on request. The answer says so ("The kitchen screen can't show the
+weather.").
 
 **Permissions.** Homeframe checks every one of these when it runs, whichever
 way it was heard. From a Kid or Guest screen's room (its tablet, or a satellite

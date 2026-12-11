@@ -405,7 +405,10 @@ async def todo_items(
         ctx, "todo", "get_items", {"entity_id": entity_id}, {}
     )
     items = (response.get(entity_id) or {}).get("items", []) if response else []
-    return {"entity_id": entity_id, "items": items}
+    # A list that has had a meal's ingredients reads with each item's aisle and
+    # the house's aisle order (groceries/store.py); any other list as before.
+    aisles = ctx.groceries.annotate(entity_id, items)
+    return {"entity_id": entity_id, "items": items, **(aisles or {})}
 
 
 @router.post("/todo/add")

@@ -5,7 +5,7 @@
   "meals.shop.added": "{count, plural, =0 {لم يُضف شيء إلى قائمة التسوق} one {أُضيف عنصر واحد إلى قائمة التسوق} two {أُضيف عنصران إلى قائمة التسوق} few {أُضيفت # عناصر إلى قائمة التسوق} many {أُضيف # عنصرًا إلى قائمة التسوق} other {أُضيف # عنصر إلى قائمة التسوق}}",
   "meals.shop.addedMealie": "{count, plural, =0 {لم يُضف شيء إلى قائمة Mealie} one {أُضيف عنصر واحد إلى قائمة Mealie} two {أُضيف عنصران إلى قائمة Mealie} few {أُضيفت # عناصر إلى قائمة Mealie} many {أُضيف # عنصرًا إلى قائمة Mealie} other {أُضيف # عنصر إلى قائمة Mealie}}",
   "meals.shop.already": "{count} موجودة بالفعل",
-  "meals.shop.button": "إضافة إلى قائمة التسوق",
+  "meals.shop.button": "أضف مكونات هذا الأسبوع",
   "meals.title": "خطة الوجبات",
   "meals.name": "الوجبات",
   "meals.week.previous": "الأسبوع السابق",

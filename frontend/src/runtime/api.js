@@ -429,6 +429,16 @@ export function createApi() {
     shopForMeals: ({ start, days = 7, today, entityId }) =>
       postJson('/api/mealie/mealplan/shopping', { start, days, today, entity_id: entityId ?? null }),
 
+    /* Meals to groceries (pages/groceries-sheet.js, backend api/groceries.py):
+     * what a recipe or the week would add, reviewed, then added in aisle order. */
+    groceryReview: ({ recipe = '', start = null, days = 7, today = null, list = '', entityId = null }) =>
+      postJson('/api/groceries/review', { recipe, start, days, today, list, entity_id: entityId ?? null }),
+    groceryAdd: ({ list, items, entityId = null }) =>
+      postJson('/api/groceries/add', { list, items, entity_id: entityId ?? null }),
+    /** An item put in another aisle, remembered for next time. */
+    groceryMove: (entityId, item, aisle) =>
+      postJson('/api/groceries/aisle', { entity_id: entityId, item, aisle }),
+
     /* Cook mode (pages/cook.js, backend api/cook.py): steps done per recipe
      * and the kitchen's timers, kept by the server so every screen agrees.
      * Each answers the whole cook state, as the `cook` push does. */
@@ -746,6 +756,11 @@ export function createApi() {
       const data = await getJson('/api/ha/todo', { entity_id: entityId });
       return data.items ?? [];
     },
+
+    /** The list whole: `aisles` (the house's order) and each item's `aisle`
+     *  when the list is grouped (it has had a meal's ingredients), else just
+     *  `items` (backend groceries/store.py). */
+    getTodoList: (entityId) => getJson('/api/ha/todo', { entity_id: entityId }),
 
     addTodoItem: (entityId, item) => postJson('/api/ha/todo/add', { entity_id: entityId, item }),
 

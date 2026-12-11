@@ -36,6 +36,7 @@ import { TvRow } from './Tvs';
 import { TokenReveal, type Issued } from './TokenReveal';
 import { isolate } from '../../src/core/format.js';
 import { kioskKindLine } from '../lib/kiosk';
+import { OK_TO_WAKE_DEFAULTS, OkToWakeFields, okToWakeNeedsStart } from './screen/OkToWakeFields';
 
 // --- panels ----------------------------------------------------------------
 
@@ -119,6 +120,8 @@ export function ScreenPolicyEditor({
     brightness_follows: panel.screen?.brightness_follows ?? '',
     brightness_min: panel.screen?.brightness_min ?? 10,
     brightness_max: panel.screen?.brightness_max ?? 100,
+    // The ok-to-wake clock (#136): off until somebody turns it on.
+    ok_to_wake: { ...OK_TO_WAKE_DEFAULTS, ...(panel.screen?.ok_to_wake ?? {}) },
   }));
   const { status, run } = useAction();
   const set = (patch: Partial<typeof draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -132,6 +135,9 @@ export function ScreenPolicyEditor({
   // the field and holds the save, rather than being dropped while the
   // message says the wall was updated.
   const halfNight = Boolean(draft.night_start) !== Boolean(draft.night_end);
+  const hasNight = Boolean(draft.night_start && draft.night_end);
+  // The ok-to-wake clock needs a start, said under its field; the save waits.
+  const clockNeedsStart = okToWakeNeedsStart(draft.ok_to_wake, hasNight);
   const save = () =>
     run('Saving…', async () => {
       const start = draft.night_start || null;
@@ -307,6 +313,13 @@ export function ScreenPolicyEditor({
         </Field>
       </div>
 
+      <OkToWakeFields
+        value={draft.ok_to_wake}
+        onChange={(next) => set({ ok_to_wake: next })}
+        hasNight={hasNight}
+        nightBrightness={draft.night_brightness}
+      />
+
       {/* Only a screen an agent drives (a Pi, the tablet app) takes a level. */}
       {(panel.kind ?? 'agent') === 'agent' && (
         <div className={FIELD_FLOW}>
@@ -348,7 +361,7 @@ export function ScreenPolicyEditor({
       )}
 
       <div className="hda-row">
-        <Button variant="primary" state={saving ? 'loading' : 'idle'} disabled={saving} onClick={save}>
+        <Button variant="primary" state={saving ? 'loading' : 'idle'} disabled={saving || clockNeedsStart} onClick={save}>
           {saving ? 'Saving…' : 'Save'}
         </Button>
         <Button onClick={onClose}>Cancel</Button>

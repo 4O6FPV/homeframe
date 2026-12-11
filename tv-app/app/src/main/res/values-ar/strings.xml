@@ -117,6 +117,12 @@
     <!-- إعلان وتنبيه كاميرا فوق المعروض (Announce.kt, Alerts.kt) -->
     <string name="announce_title">إعلان</string>
     <string name="hint_ok_back_close">"OK أو رجوع  إغلاق"</string>
+    <!-- ردود سريعة تُقال عند مكبّر الصوت بجوار الباب (Alerts.kt) -->
+    <string name="door_reply_label">قل عند الباب</string>
+    <string name="door_said">قيل عند الباب: «%1$s»</string>
+    <string name="door_reply_wait">انتظر لحظة حتى ينتهي الرد السابق</string>
+    <string name="door_reply_over">توقف رنين جرس الباب</string>
+    <string name="door_reply_failed">لم يستجب مكبّر الصوت عند الباب</string>
     <!-- إشعار الاتصال (HubService.kt) -->
     <string name="notify_channel">الاتصال بمنزلك</string>
     <string name="notify_channel_desc">يظهر ما دام Homeframe متصلًا بخادم Homeframe لديك.</string>

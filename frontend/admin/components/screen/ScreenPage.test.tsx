@@ -297,6 +297,42 @@ describe('a screen’s page', () => {
     expect(patch.screen).toMatchObject({ wake_for_weather: true, wake_for_weather_at_night: false });
   });
 
+  it('offers an OK-to-wake clock, off until asked, and holds the save until it has a start (#136)', async () => {
+    mocks.updatePanel.mockResolvedValue(KITCHEN);
+    page();
+    const editor = await screen.findByTestId('screen-policy-editor');
+    const on = within(editor).getByLabelText('Show an OK-to-wake clock on this screen') as HTMLInputElement;
+    expect(on.checked).toBe(false);
+    expect(within(editor).queryByLabelText('School days (Mon to Fri)')).toBeNull();
+    fireEvent.click(on);
+    // This screen has no night of its own to start the moon with.
+    expect(within(editor).getByText('Give a time, or set this screen’s night above.')).toBeTruthy();
+    expect((within(editor).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(editor).getByLabelText(/^Moon from/), { target: { value: '19:00' } });
+    fireEvent.change(within(editor).getByLabelText('School days (Mon to Fri)'), { target: { value: '06:45' } });
+    fireEvent.change(within(editor).getByLabelText(/^Almost time, minutes before/), { target: { value: '90' } });
+    // No light is touched unless one is picked: its levels are not offered.
+    expect(within(editor).queryByLabelText('OK to get up %')).toBeNull();
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalled());
+    const [, patch] = mocks.updatePanel.mock.calls[0] as [string, Partial<PanelInfo>];
+    expect(patch.screen?.ok_to_wake).toEqual({
+      enabled: true, weekday_time: '06:45', weekend_time: '07:30', start: '19:00',
+      almost_minutes: 60, ok_minutes: 30, brightness: 5,
+      light: null, light_night: 0, light_almost: 10, light_ok: 40,
+    });
+  });
+
+  it('leaves the OK-to-wake clock off when nobody touches it (#136)', async () => {
+    mocks.updatePanel.mockResolvedValue(KITCHEN);
+    page();
+    const editor = await screen.findByTestId('screen-policy-editor');
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalled());
+    const [, patch] = mocks.updatePanel.mock.calls[0] as [string, Partial<PanelInfo>];
+    expect(patch.screen?.ok_to_wake?.enabled).toBe(false);
+  });
+
   it('offers no limits until an entity is followed', async () => {
     page();
     const editor = await screen.findByTestId('screen-policy-editor');

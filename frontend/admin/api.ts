@@ -148,7 +148,7 @@ export type {
 export type { MessageDeliver, MessagePrivacy, MessageScreen, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
-  AddonUpdate, DeviceApp, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
+  AddonUpdate, DeviceApp, HouseReport, HouseReportFeature, HouseReportPeriod, HouseReportScreen, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState,
   UpdateCentre, UpdateHelper, UpdatePolicy,
 } from './api/system';
 export type {
@@ -235,6 +235,7 @@ export type {
   StayOpen,
   ScreenNow,
   BacklightControl,
+  OkToWake,
 } from './api/panels';
 export type {
   FitSuggestion, FitSuggestions, FitTarget, FitToScreen,

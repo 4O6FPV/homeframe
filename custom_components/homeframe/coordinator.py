@@ -32,6 +32,12 @@ class HomeframeScreens:
     # Whether to announce the server on this network for new screens
     # (relay.py). Absent on a server older than the switch: yes.
     relay: bool = True
+    # What voice may decide without asking Homeframe (#241, intent.py): the
+    # words Homeframe's own lists answer to, or None on a server that does not
+    # say (ask every time); and whether any screen's voice is held to a Kid,
+    # Guest or cautious profile (ask every time then, too).
+    own_lists: frozenset[str] | None = None
+    voice_held: bool = True
 
 
 @dataclass
@@ -74,7 +80,12 @@ class HomeframeCoordinator(DataUpdateCoordinator[HomeframeScreens]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except HomeframeError as err:
             raise UpdateFailed(f"Homeframe did not answer: {err}") from err
+        voice = body.get("voice")
+        lists = voice.get("lists") if isinstance(voice, dict) else None
         return HomeframeScreens(
+            own_lists=(frozenset(str(name).casefold() for name in lists)
+                       if isinstance(lists, list) else None),
+            voice_held=not isinstance(voice, dict) or voice.get("held") is not False,
             screens={
                 str(screen["id"]): screen
                 for screen in body.get("screens", [])

@@ -71,7 +71,7 @@ export function installMenu(w) {
   }
   // Both are loaded on demand (pages/kitchen.js): `part` makes an open wait for
   // the chunk rather than keep a stand-in (window-open.js openKept).
-  const recipesPage = () => hosted('recipes', recipesWidget, {}, 'Recipes', 'list', kitchen);
+  const recipesPage = () => hosted('recipes', recipesWidget, { todo: shoppingList() }, 'Recipes', 'list', kitchen);
   // Its shopping button feeds this board's list; a different list is a different page.
   const mealsPage = () => hosted(`meals:${shoppingList() ?? ''}`, mealsWidget, { todo: shoppingList() }, 'Meals', 'food', kitchen);
 

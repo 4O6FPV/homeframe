@@ -113,6 +113,10 @@ def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") ->
     step("commutes", lambda: _commutes(c))
     step("larger text", lambda: _text_size(c))
     step("countdowns", lambda: _countdowns(c))
+    # A made-up month for Settings → System → Household report (the features
+    # step switched it on, as it does every feature).
+    step("household report", lambda: c.post(
+        "/api/household-report/demo-sample").raise_for_status())
     step("setup finished", lambda: c.put("/api/setup/progress", json={
         "current_step": "done", "finished": True}).raise_for_status())
     beat(base, tokens)

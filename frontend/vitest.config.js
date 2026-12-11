@@ -20,7 +20,7 @@ process.env.TZ = process.env.HOMEFRAME_TEST_TZ || 'UTC';
  *    and a promise from outside the context takes more turns to settle inside;
  *  - retention measures what the collector can still reach, which is asked of
  *    a heap that holds this file alone;
- *  - Home and window-time assign `process.env.TZ`, the one thing a test here
+ *  - Home, window-time and the ok-to-wake stages assign `process.env.TZ`, the one thing a test here
  *    changes that belongs to the process, not to the file's context.
  *
  * A file that fails in the vm project for a reason like these is added here,
@@ -35,6 +35,7 @@ const OWN_PROCESS = [
   'src/runtime/retention.test.js',
   'admin/components/Home.test.tsx',
   'src/pages/window-time.test.js',
+  'src/core/okwake.test.js',
 ];
 
 // `.js` in admin too: the stylesheet-collision test reads files off disk,

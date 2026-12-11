@@ -23,7 +23,8 @@ speaker fetches it; the token is single-call, random and gone in ten minutes.
 frames, relayed to the other end and kept nowhere.
 `/api/intercom/video?call=<id>`: a wall's camera in the call (#242), one JPEG
 a frame, relayed to the other end's page and kept nowhere. Only on a call
-whose view says `video`.
+whose view says `video`. A tablet's app sends its front camera's the same way
+(`&send=1`: it is shown none, the tablet's page is).
 """
 
 from __future__ import annotations
@@ -172,6 +173,9 @@ def act(
         "decline": service.decline,
         "hangup": service.hangup,
         "send": service.finish_recording,
+        # A tablet's Stop camera and Start camera in a live call (#242).
+        "camera_off": service.camera_off,
+        "camera_on": service.camera_on,
     }
     verb = verbs.get(action)
     if verb is None:
@@ -191,7 +195,9 @@ def clip_file(name: str, ctx: AppContext = Depends(get_context)) -> Response:
     return Response(data, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
-async def _relay(websocket: WebSocket, call: str, *, video: bool) -> None:
+async def _relay(
+    websocket: WebSocket, call: str, *, video: bool, send_only: bool = False,
+) -> None:
     """One end's socket of a live call: its frames to the other end, the
     other end's to it, until the call is over. Sound, or (`video`) a wall's
     camera pictures; nothing of either is kept."""
@@ -222,7 +228,10 @@ async def _relay(websocket: WebSocket, call: str, *, video: bool) -> None:
         queue.put_nowait(data)
 
     try:
-        detach = (service.attach_video if video else service.attach)(call, end, push)
+        if video:
+            detach = service.attach_video(call, end, push, send_only=send_only)
+        else:
+            detach = service.attach(call, end, push)
     except IntercomError:
         await websocket.close(code=4409)
         return
@@ -277,5 +286,8 @@ async def audio(
 async def video(
     websocket: WebSocket,
     call: str = Query(..., max_length=32),
+    send: bool = Query(False),
 ) -> None:
-    await _relay(websocket, call, video=True)
+    # `send=1`: a tablet's app, which sends its camera's pictures and is shown
+    # none (its page has the socket the other end's arrive on).
+    await _relay(websocket, call, video=True, send_only=send)

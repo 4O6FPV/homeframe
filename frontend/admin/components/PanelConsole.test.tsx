@@ -97,6 +97,18 @@ describe('the panel console', () => {
     expect(screen.queryByRole('button', { name: /Restart screen/ })).toBeNull();
   });
 
+  it('shows a tablet\'s camera in calls only once turned on, off as it comes (#242)', async () => {
+    mocks.updatePanel.mockResolvedValue({});
+    const tablet = { ...PANEL, platform: 'android', health: { agent_version: '0.24.0' }, android: {} } as unknown as PanelInfo;
+    render(<PanelConsole panel={tablet} onClose={() => {}} />);
+    const box = await screen.findByRole('checkbox', { name: 'Show this tablet’s camera in calls' });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('kitchen', { intercom_camera: true }));
+    expect(await screen.findByText('The camera is shown while a call is live.')).toBeTruthy();
+    expect(screen.getByText(/never while it rings/)).toBeTruthy();
+  });
+
   it('shows a tablet app panel its battery and lockdown, and no Pi controls', async () => {
     mocks.tabletInstall.mockResolvedValue({ ok: true, apk: 'homeframe-tablet-1.apk' });
     mocks.tabletUpdateWhenIdle.mockResolvedValue({ queued: ['kitchen'] });

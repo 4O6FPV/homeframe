@@ -20,6 +20,15 @@
  * Nothing here records, and the camera is open only while `sending` is true:
  * the page shows the person their own picture for exactly that long
  * (runtime/intercom.js).
+ *
+ * A tablet (`video.native`): its WebView is given no camera, so the Homeframe
+ * app opens the front camera and sends the pictures itself (tablet
+ * CallCamera.kt). This page opens nothing; the app tells it what it does on
+ * the window (`homeframe-call-camera`: `{call, state, picture}`), a few times
+ * a second with the picture it just sent while the camera is on, and the page
+ * shows exactly that: the person's own picture and "Your camera is on" while
+ * those keep coming, nothing once they stop. Stop camera asks the server
+ * (`onCamera`), whose answer the app follows.
  */
 
 import { wsUrl } from '../core/base.js';
@@ -32,6 +41,8 @@ export const PICTURE_QUALITY = 0.6;
 export const OPEN_TRIES_MS = [0, 1500, 3000, 6000];
 /** No picture this long: the other end's camera is off, and its picture goes. */
 export const STALE_MS = 3000;
+/** What the tablet app says of its camera in a call, on the window and (the last of it) in `window.__hfCallCamera`. */
+export const NATIVE_CAMERA_EVENT = 'homeframe-call-camera';
 /** More than this waiting to be sent: the link is slow, and a picture is skipped. */
 const BACKLOG_BYTES = 256 * 1024;
 
@@ -65,21 +76,29 @@ async function decode(win, data) {
  *
  * - `local`: a <video> for this end's own camera (the person sees what is sent).
  * - `remote`: a <canvas> the other end's pictures are drawn on.
- * - `onChange()`: `sending` or `showing` changed.
+ * - `onChange()`: `sending`, `showing` or `denied` changed.
+ * - `native`: the tablet app has the camera (see above). `localImage` is an
+ *   <img> for the picture it sent, `off` the person's choice as the server
+ *   holds it, `onCamera(on)` asks the server to change it.
  *
- * Returns { sending, showing, wanted, setCamera(on), close() }. Never throws,
- * and never says anything: a camera that cannot be had leaves `sending` false.
+ * Returns { sending, showing, wanted, denied, setCamera(on), setOff(off),
+ * close() }. Never throws, and never says anything: a camera that cannot be
+ * had leaves `sending` false (`denied`: the tablet's person refused the app
+ * the camera, which the caller says once).
  */
 export function startCallVideo(callId, {
   win = window, send = false, receive = false, upsideDown = false, local = null, remote = null,
   onChange = () => {}, tries = OPEN_TRIES_MS,
+  native = false, off = false, localImage = null, onCamera = () => {},
 } = {}) {
   let closed = false;
   let stream = null;
   let sending = false;
   let showing = false;
   // The person's own choice, on this call: the camera stays off once they turned it off.
-  let wanted = Boolean(send);
+  let wanted = Boolean(send) && !(native && off);
+  let denied = false;
+  let nativeAt = 0;
   let lastAt = 0;
   let busy = false;
   let sendTimer = null;
@@ -116,9 +135,38 @@ export function startCallVideo(callId, {
       decode(win, event.data).then(draw, () => {});
     };
   }
-  const staleTimer = receive ? setInterval(() => {
+  const staleTimer = (receive || (native && send)) ? setInterval(() => {
     if (showing && Date.now() - lastAt > STALE_MS) { showing = false; changed(); }
+    // The app stopped saying its camera is on: it is not.
+    if (native && sending && Date.now() - nativeAt > STALE_MS) nativeSaid({ call: callId, state: 'off' });
   }, 1000) : null;
+
+  /** The tablet app's word of its camera, for this call. */
+  function nativeSaid(detail) {
+    if (closed || !native || !send || !detail || detail.call !== callId) return;
+    if (detail.state === 'on' && wanted) {
+      nativeAt = Date.now();
+      if (localImage && typeof detail.picture === 'string' && detail.picture.startsWith('data:image/jpeg;base64,')) {
+        localImage.src = detail.picture;
+      }
+      denied = false;
+      if (!sending) { sending = true; changed(); }
+      return;
+    }
+    const wasSending = sending;
+    const wasDenied = denied;
+    sending = false;
+    denied = detail.state === 'denied';
+    localImage?.removeAttribute?.('src');
+    if (wasSending || wasDenied !== denied) changed();
+  }
+  const onNative = (event) => nativeSaid(event?.detail);
+  if (native && send) {
+    win.addEventListener?.(NATIVE_CAMERA_EVENT, onNative);
+    // Said before this page was listening (a refusal is said once).
+    const said = win.__hfCallCamera;
+    if (said?.state === 'denied' && said.call === callId) denied = true;
+  }
 
   function sendOne() {
     if (busy || !sending || !socket || socket.readyState !== 1 || socket.bufferedAmount > BACKLOG_BYTES) return;
@@ -160,6 +208,7 @@ export function startCallVideo(callId, {
 
   async function openCamera() {
     openTimer = null;
+    if (native) return; // the app's camera, never this page's
     if (closed || !wanted || stream || !canUseCamera(win)) return;
     let got = null;
     try {
@@ -200,15 +249,36 @@ export function startCallVideo(callId, {
     get showing() { return showing; },
     /** The camera is on, or being opened: what the person last chose. */
     get wanted() { return wanted; },
+    /** A tablet whose person refused the app the camera: the call is sound only. */
+    get denied() { return denied; },
     /** The person turns their camera off, or back on, for this call. */
     setCamera(on) {
       if (closed || !send) return;
+      if (native) {
+        // The server keeps the choice and tells the app; off shows at once.
+        if (!on) nativeSaid({ call: callId, state: 'off' });
+        wanted = Boolean(on);
+        try { onCamera(Boolean(on)); } catch { /* the caller says its own errors */ }
+        return;
+      }
       wanted = Boolean(on);
       if (!wanted) stopCamera();
       else if (!stream && !openTimer) { attempt = 0; openCamera(); }
     },
+    /** A tablet: the person's choice as the server now holds it. */
+    setOff(isOff) {
+      if (closed || !native || !send || wanted === !isOff) return;
+      if (isOff) nativeSaid({ call: callId, state: 'off' });
+      wanted = !isOff;
+      changed();
+    },
     close() {
       if (closed) return;
+      if (native) {
+        win.removeEventListener?.(NATIVE_CAMERA_EVENT, onNative);
+        if (localImage) localImage.removeAttribute?.('src');
+        sending = false;
+      }
       stopCamera();
       closed = true;
       wanted = false;

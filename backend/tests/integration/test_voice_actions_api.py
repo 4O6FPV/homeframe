@@ -197,11 +197,141 @@ def test_the_brief_and_the_photos_on_a_tv(admin_client, house) -> None:
 
 
 def test_what_a_screen_cannot_show_is_said(app, admin_client, house) -> None:
-    assert ask(admin_client, house, "show", what="calendar", screen="tv")["speech"] == (
-        "The TV can't show the calendar.")
     assert ask(admin_client, house, "show", what="brief", screen="kitchen")["speech"] == (
         "The kitchen screen can't show the morning brief.")
+    assert ask(admin_client, house, "show", what="weather", screen="kitchen")["speech"] == (
+        "The kitchen screen can't show the weather.")
     assert trail(app, "voice.show") == [] and house.tv == []
+    with without_session(admin_client) as anon:
+        response = anon.post("/api/integration/v1/voice/action", headers=house.bearer,
+                             json={"action": "show", "what": "shopping", "screen": "tv"})
+    assert response.status_code == 422
+
+
+# --- on the TV (#241) ---------------------------------------------------------
+
+
+def test_the_calendar_on_the_tv_is_its_morning_screen(app, admin_client, house) -> None:
+    # Said in the kitchen, which has no TV: the house's only one.
+    answer = ask(admin_client, house, "show", what="calendar", screen="the TV", area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == "Okay, today's calendar is on the TV."
+    message, sent_to = house.tv[-1]
+    assert message["action"] == "show_morning" and sent_to == ["lounge-tv"]
+    assert {"type": "open", "path": "calendar"} not in house.kitchen
+    [entry] = trail(app, "voice.show")
+    assert entry["target"] == "calendar" and entry["detail"]["screens"] == ["tv:lounge-tv"]
+
+
+@pytest.mark.parametrize(("what", "command", "speech"), [
+    ("weather", "show_weather", "Okay, the weather is on the living room TV."),
+    ("cameras", "show_cameras", "Okay, the cameras are on the living room TV."),
+    ("photos", "start_screensaver", "Okay, the photos are on the living room TV."),
+    ("brief", "show_morning", "Okay, the morning brief is on the living room TV."),
+])
+def test_a_view_on_a_tv_by_its_room(admin_client, house, what, command, speech) -> None:
+    answer = ask(admin_client, house, "show", what=what, screen="living room tv",
+                 area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == speech
+    [(message, sent_to)] = house.tv
+    assert message["action"] == command and sent_to == ["lounge-tv"]
+
+
+def test_the_tv_is_the_one_in_the_room_else_the_only_one_else_asked(
+        admin_client, house, monkeypatch) -> None:
+    den = {"id": "den-tv", "name": "Den", "room": "hall", "state": "{}"}
+    monkeypatch.setattr(targets, "tv_rows", lambda: [dict(TV), den])
+    seen: list[tuple[str, list[str] | None]] = []
+
+    async def broadcast(message, rooms=None):
+        seen.append((message["action"], rooms))
+        return list(rooms or [])
+
+    monkeypatch.setattr(pubsub.hub, "broadcast", broadcast)
+    # Two TVs: the one in the room it was said in.
+    answer = ask(admin_client, house, "show", what="weather", screen="tv", area="hall")
+    assert answer["speech"] == "Okay, the weather is on the hall TV."
+    assert seen[-1] == ("show_weather", ["den-tv"])
+    # By its room, from anywhere.
+    answer = ask(admin_client, house, "show", what="weather", screen="living room TV",
+                 area="hall")
+    assert seen[-1] == ("show_weather", ["lounge-tv"])
+    # Said where there is none, with two to choose from: which one is asked.
+    count = len(seen)
+    assert ask(admin_client, house, "show", what="weather", screen="tv", area="kitchen"
+               )["speech"] == "There's no TV in the kitchen."
+    assert ask(admin_client, house, "show", what="weather", screen="tv")["speech"] == "Which TV?"
+    assert len(seen) == count
+
+
+def test_a_rooms_wall_takes_the_calendar_and_its_tv_is_left_alone(
+        admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(targets, "tv_rows", lambda: [
+        {"id": "kitchen-tv", "name": "Kitchen TV", "room": "kitchen", "state": "{}"}])
+    answer = ask(admin_client, house, "show", what="calendar", screen="kitchen")
+    assert answer["speech"] == "Okay, the calendar is on the kitchen screen."
+    assert {"type": "open", "path": "calendar"} in house.kitchen and house.tv == []
+
+
+def test_take_it_off_the_tv_is_its_home_screen(app, admin_client, house) -> None:
+    answer = ask(admin_client, house, "clear", screen="tv", area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == "Okay, the TV is clear."
+    [(message, sent_to)] = house.tv
+    assert message["action"] == "go_home" and sent_to == ["lounge-tv"]
+    [entry] = trail(app, "voice.clear")
+    assert entry["detail"]["screens"] == ["tv:lounge-tv"]
+    # No screen to clear is said plainly.
+    assert ask(admin_client, house, "clear", screen="hall")["speech"] == (
+        "There's no screen in the hall.")
+    assert ask(admin_client, house, "clear")["speech"] == "Which screen?"
+
+
+def test_close_that_clears_the_room_it_was_said_in(app, admin_client, house) -> None:
+    assert ask(admin_client, house, "show_camera", camera="front_door", area="kitchen")["ok"]
+    before = len(house.kitchen)
+    answer = ask(admin_client, house, "clear", area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == "Okay, the kitchen screen is clear."
+    assert len(house.kitchen) > before and house.tv == []
+    assert len(trail(app, "automation.clear_screens")) == 1
+
+
+@pytest.mark.adversarial
+def test_a_kid_voice_shows_and_clears_only_its_own_room_and_no_camera_wall(
+        app, admin_client, house) -> None:
+    assign(admin_client, "kid")
+    for action, body in (("show", {"what": "weather", "screen": "tv"}),
+                         ("show", {"what": "calendar", "screen": "living room tv"}),
+                         ("clear", {"screen": "tv"}),
+                         ("clear", {"screen": "everywhere"})):
+        answer = ask(admin_client, house, action, text="said by a kid", **body, **KID)
+        assert answer["ok"] is False and answer["profile"] == "kid", (action, body)
+        assert answer["why"] == "room"
+    # Every camera at once is a camera: off as the profile comes, in its own room too.
+    answer = ask(admin_client, house, "show", what="cameras", text="show the cameras", **KID)
+    assert answer["ok"] is False and answer["why"] == "kind"
+    assert house.tv == [] and trail(app, "voice.clear") == []
+    assert ask(admin_client, house, "clear", **KID)["ok"] is True
+
+
+# --- what the integration may decide without asking (#241) ---------------------------
+
+
+def _voice_facts(admin_client, house) -> dict:
+    with without_session(admin_client) as anon:
+        response = anon.get("/api/integration/v1/screens", headers=house.bearer)
+    assert response.status_code == 200, response.text
+    return response.json()["voice"]
+
+
+def test_the_poll_names_homeframes_own_lists_and_whether_a_voice_is_held(
+        admin_client, house) -> None:
+    facts = _voice_facts(admin_client, house)
+    assert facts["held"] is False
+    assert "shopping" in facts["lists"] and "costco" not in facts["lists"]
+    # Each is a word `add_to_list` itself takes for a Homeframe list.
+    for name in facts["lists"]:
+        assert ask(admin_client, house, "add_to_list", item="x", list=name)["handled"] is True
+    assign(admin_client, "kid")
+    assert _voice_facts(admin_client, house)["held"] is True
 
 
 # --- lists ------------------------------------------------------------------------------

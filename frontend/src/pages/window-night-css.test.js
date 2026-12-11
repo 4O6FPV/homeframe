@@ -36,3 +36,19 @@ describe('the alert pill answers the finger', () => {
     expect(css).toMatch(/\.hd-win\.is-night \.hd-win__pill\.is-attention\.is-pressed \{/);
   });
 });
+
+describe('a panel over a hosted face is solid', () => {
+  it('the wide sheet names a solid surface and the "play on" picker and music mode\'s sheets use it', () => {
+    const css = readRuntimeCss();
+    const rule = (selector) => {
+      const at = css.indexOf(selector);
+      return at === -1 ? '' : css.slice(at, css.indexOf('}', at));
+    };
+    // The palette rule for hosted faces, not the first rule with that selector.
+    const at = css.indexOf('--hd-surface: var(--hd-win-fg-a6)');
+    expect(css.slice(css.lastIndexOf('{', at), css.indexOf('}', at))).toMatch(/--hd-surface-solid: var\(--hd-win-sheet\)/);
+    for (const selector of ['.hd-mc__picker {', '.hd-mm__sheetbox {', '.hd-mm__confirmbox {']) {
+      expect(rule(selector), selector).toMatch(/background: var\(--hd-surface-solid, var\(--hd-surface\)\)/);
+    }
+  });
+});

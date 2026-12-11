@@ -82,6 +82,8 @@ INTENT_CATEGORIES: dict[str, str] = {
 SHOW_CAMERA_INTENT = "HomeframeShowCamera"
 ROOM_INTENTS: frozenset[str] = frozenset({
     SHOW_CAMERA_INTENT, "HomeframeShowOnScreen", "HomeframeWhatsOn",
+    # "Take it off the TV" (#241): its own room's screens, as showing is.
+    "HomeframeClearScreen",
 })
 #: Intents that act on named things: each target is checked.
 TARGET_INTENTS: frozenset[str] = frozenset({

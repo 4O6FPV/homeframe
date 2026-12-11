@@ -26,6 +26,53 @@ class ChipLogicTest {
         assertEquals("Locking…", ChipLogic.workingLabel(act))
     }
 
+    private val bellWithSpeaker = mapOf("key" to "doorbell-front_door", "kind" to "doorbell",
+        "title" to "Someone is at the front door", "camera" to "front_door", "pip" to true, "actions" to emptyList<Any>(),
+        "replies" to listOf("Be right there", "Leave it at the door", "No thanks"))
+
+    @Test fun aDoorWithASpeakerOffersItsQuickRepliesUnderTheChipsOwnButtons() {
+        val a = ChipLogic.parse(bellWithSpeaker, now = 0L)
+        assertEquals(listOf("Be right there", "Leave it at the door", "No thanks"), a.replies)
+        // OK is still the chip's own first button: the replies are a walk Down from it, two to a row
+        assertEquals(ChipButton.Does.CAMERA, ChipLogic.buttons(a)[0].does)
+        assertTrue(ChipLogic.buttons(a).none { it.does == ChipButton.Does.REPLY })
+        val rows = ChipLogic.replyRows(a)
+        assertEquals(listOf(listOf(0, 1), listOf(2)), rows.map { row -> row.map { it.index } })
+        assertEquals("Leave it at the door", rows[0][1].label)
+        assertTrue(rows.flatten().all { it.does == ChipButton.Does.REPLY })
+        assertEquals("""{"type":"door_reply","key":"doorbell-front_door","index":2}""",
+            ChipLogic.replyMessage(a.key, rows[1][0].index).toString())
+    }
+
+    @Test fun noRepliesFromAnOlderHubADoorWithoutASpeakerOrAnotherKindOfChip() {
+        // an older hub, a door with no speaker, a test ring: the chip as it always was
+        val plain = ChipLogic.parse(bellWithSpeaker - "replies", now = 0L)
+        assertTrue(plain.replies.isEmpty() && ChipLogic.replyRows(plain).isEmpty())
+        assertEquals(ChipLogic.buttons(ChipLogic.parse(bellWithSpeaker, now = 0L)), ChipLogic.buttons(plain))
+        assertTrue(ChipLogic.parse(bellWithSpeaker + ("replies" to "No thanks"), now = 0L).replies.isEmpty())
+        assertTrue(ChipLogic.parse(bellWithSpeaker + ("replies" to emptyList<String>()), now = 0L).replies.isEmpty())
+        // only the doorbell's chip: a lock alert that somehow carried some shows none
+        assertTrue(ChipLogic.parse(lock + ("replies" to listOf("No thanks")), now = 0L).replies.isEmpty())
+    }
+
+    @Test fun sixRepliesAtMostAndEachKeepsTheHubsIndex() {
+        val many = ChipLogic.parse(bellWithSpeaker + ("replies" to (1..9).map { "Reply $it" }), now = 0L)
+        assertEquals(ChipLogic.MAX_REPLIES, many.replies.size)
+        assertEquals(listOf(2, 2, 2), ChipLogic.replyRows(many).map { it.size })
+        // something that is not words, or blank, is left out without moving the others' indexes
+        val odd = ChipLogic.parse(bellWithSpeaker + ("replies" to listOf("  ", 7, " No thanks ")), now = 0L)
+        assertEquals(listOf(ChipButton("No thanks", ChipButton.Does.REPLY, 2)), ChipLogic.replyRows(odd).flatten())
+        // a long one is kept whole (80 characters upstream); the button cuts it short on screen
+        val long = "x".repeat(80)
+        assertEquals(long, ChipLogic.replyRows(ChipLogic.parse(bellWithSpeaker + ("replies" to listOf(long)), now = 0L))[0][0].label)
+    }
+
+    @Test fun oneReplyAtATimeUntilTheHubAnswersOrItTakesTooLong() {
+        assertTrue(ChipLogic.mayReply(null, 1_000L))
+        assertFalse(ChipLogic.mayReply(1_000L, 1_500L))
+        assertTrue(ChipLogic.mayReply(1_000L, 1_000L + ChipLogic.REPLY_WAIT_MS))
+    }
+
     @Test fun theDoorbellOpensItsCameraOverAFilmOnly() {
         val bell = ChipLogic.parse(mapOf("key" to "doorbell-front_door", "kind" to "doorbell",
             "title" to "Someone is at the front door", "camera" to "front_door", "pip" to true), now = 0L)

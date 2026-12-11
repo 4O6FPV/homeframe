@@ -504,6 +504,28 @@ export interface FoundScreens {
   note: string;
 }
 
+/** The ok-to-wake clock for a child's room (#136, backend models/panel.py `OkToWake`). */
+export interface OkToWake {
+  enabled: boolean;
+  /** Monday to Friday mornings, "HH:MM". */
+  weekday_time: string;
+  /** Saturday and Sunday mornings, "HH:MM". */
+  weekend_time: string;
+  /** When the night picture starts; null: with the screen's night. */
+  start: string | null;
+  /** The almost-time picture, minutes before the wake time; 0: none. */
+  almost_minutes: number;
+  /** How long the OK picture stays. */
+  ok_minutes: number;
+  /** Backlight under the night picture, %; never above the screen's night level. */
+  brightness: number;
+  /** A light that follows the stages; null: none. Its level at each, %; 0 is off. */
+  light: string | null;
+  light_night: number;
+  light_almost: number;
+  light_ok: number;
+}
+
 export interface ScreenPolicy {
   idle_seconds: number;
   idle_mode: 'ambient' | 'clock' | 'black' | 'off' | 'dim' | 'photos' | string;
@@ -522,6 +544,8 @@ export interface ScreenPolicy {
   wake_for_weather?: boolean;
   /** In its quiet hours too, and then only for an Extreme alert. */
   wake_for_weather_at_night?: boolean;
+  /** The ok-to-wake clock; off unless turned on. */
+  ok_to_wake?: OkToWake;
   /** HA entity whose states decide night (input_select.sleep_state); the window is the fallback. */
   night_follows?: string | null;
   /** The followed entity's states that mean night. */
@@ -840,6 +864,8 @@ export interface PanelInfo {
   screen_restart_on_wake?: boolean;
   /** Tablets: intercom calls connect after the chime, without Answer. */
   intercom_auto_answer?: boolean;
+  /** Tablets: the front camera is shown to the other end while a call is live (#242). Off as it comes. */
+  intercom_camera?: boolean;
   /** A soft chime when a message arrives on this screen (backend messages/chime.py). */
   message_chime?: boolean;
   /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */

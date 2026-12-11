@@ -398,13 +398,14 @@ class VoiceAction(BaseModel):
     person by name, holds a Kid or Guest screen's voice to its profile, and
     answers `speech`."""
 
-    action: Literal["show_camera", "show", "add_to_list", "whats_on"]
+    action: Literal["show_camera", "show", "add_to_list", "whats_on", "clear"]
     #: show_camera: the camera's name (Frigate's, Home Assistant's object id,
     #: or what the household calls it).
     camera: str = Field(default="", max_length=128)
-    #: show: the calendar, the photos or the morning brief.
-    what: Literal["calendar", "photos", "brief"] | None = None
-    #: show_camera, show: a screen's name, a room, "the TV"; unset: the screens
+    #: show: the calendar, the photos or the morning brief; on a TV the
+    #: weather and the camera wall too (#241).
+    what: Literal["calendar", "photos", "brief", "weather", "cameras"] | None = None
+    #: show_camera, show, clear: a screen's name, a room, "the TV"; unset: the screens
     #: of the room it was said in.
     screen: str = Field(default="", max_length=128)
     seconds: int = Field(default=60, ge=5, le=3600)
@@ -435,13 +436,14 @@ async def voice_action(
 ) -> dict[str, Any]:
     """"Show the front door camera on the kitchen screen", "put the calendar on
     the living room screen", "add milk to the shopping list", "what's on
-    today?": the integration's intents (#131). `handled` false: not Homeframe's
-    (a Home Assistant list); else `ok` and `speech` to say."""
+    today?", "take it off the TV": the integration's intents (#131, #241).
+    `handled` false: not Homeframe's (a Home Assistant list); else `ok` and
+    `speech` to say."""
     from homeframe.automation.core import integration_write_allowed
     from homeframe.voice.actions import voice_actions_of
 
     # A camera and a list item are automation actions, counted when they run.
-    if body.action == "show" and not integration_write_allowed(token.id):
+    if body.action in ("show", "clear") and not integration_write_allowed(token.id):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Too many changes from this key; wait a minute.")
     return await voice_actions_of(ctx).run(
@@ -534,7 +536,17 @@ def screens(
         relay = software_of(ctx).relay_policy().enabled
     except Exception:  # noqa: BLE001 - a setting must not fail the poll
         relay = True
-    return {**screens_listing(ctx), "relay": relay}
+    from homeframe.voice.actions import voice_facts
+
+    try:
+        voice = voice_facts(ctx)
+    except Exception:  # noqa: BLE001 - without it the integration asks every time
+        log.exception("integration_voice_facts_failed")
+        voice = None
+    # `voice`: what the integration may answer without asking (#241): the
+    # words Homeframe's own lists answer to, and whether any screen's voice is
+    # held to a profile (voice/actions.py `voice_facts`).
+    return {**screens_listing(ctx), "relay": relay, **({"voice": voice} if voice else {})}
 
 
 class ScreenWatchBody(BaseModel):

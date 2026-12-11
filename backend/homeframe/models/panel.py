@@ -499,6 +499,9 @@ class AndroidHealth(BaseModel):
     call_volume: int | None = Field(default=None, ge=0, le=100)
     # The app can hold an intercom call (app ≥0.9.0, intercom/calls.py).
     intercom: bool | None = None
+    # The app can send the tablet's front camera in a call, and the tablet has
+    # one (app >=0.24.0, intercom/calls.py `_tablet_camera`).
+    intercom_camera: bool | None = None
     # The tablet's own charge limit as the server last found it over ADB
     # (panels/charge_limit.py). The server's findings, not the app's: a report
     # carries them forward rather than blanking them (storage/panels.py).
@@ -825,6 +828,61 @@ KIOSK_REF = r"^[A-Za-z0-9_.:-]{1,64}(/[A-Za-z0-9_.:-]{1,64}){0,3}$"
 ScreenMode = Literal["ambient", "clock", "black", "dim", "night", "off", "photos"]
 
 
+class OkToWake(BaseModel):
+    """An ok-to-wake clock for a child's room (#136), on this screen.
+
+    From the night face's start until the wake time the resting screen shows
+    a moon; for `almost_minutes` before the wake time a rising sun; from the
+    wake time, for `ok_minutes`, a full sun. A picture and a color for each,
+    so a child who cannot read knows whether it is time to get up. Off unless
+    turned on: a screen without it behaves as it always did.
+
+    Times are local "HH:MM", as the night window's are. The stage is worked
+    out in rules/okwake.py, and again on the screen from the same numbers
+    (frontend core/okwake.js), so the picture turns on time even when the
+    server cannot be reached at that minute.
+    """
+
+    enabled: bool = False
+    # Monday to Friday mornings, and Saturday and Sunday mornings.
+    weekday_time: str = Field(default="07:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    weekend_time: str = Field(default="07:30", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # When the night face starts. None: at the screen's night start
+    # (`ScreenPolicy.night_start`). A screen that follows a sleep signal
+    # (`night_follows`) starts it earlier, when the signal says asleep.
+    start: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    # The "almost time" picture, this long before the wake time. 0: none.
+    almost_minutes: int = Field(default=15, ge=0, le=60)
+    # How long the "OK to get up" picture stays before the screen goes back
+    # to what it does by day.
+    ok_minutes: int = Field(default=30, ge=5, le=240)
+    # The backlight under the night and almost-time pictures, in percent.
+    # Never above the screen's own `night_brightness` (rules/okwake.py
+    # `face_level`): the lower of the two is what is sent.
+    brightness: int = Field(default=5, ge=1, le=100)
+    # A Home Assistant light that follows the stages. None: no light is
+    # touched. Its brightness at each stage, in percent; 0 turns it off.
+    light: str | None = Field(default=None, max_length=255)
+    light_night: int = Field(default=0, ge=0, le=100)
+    light_almost: int = Field(default=10, ge=0, le=100)
+    light_ok: int = Field(default=40, ge=0, le=100)
+
+    @field_validator("start", mode="before")
+    @classmethod
+    def _no_start_is_none(cls, value: Any) -> Any:
+        return value or None
+
+    @field_validator("light")
+    @classmethod
+    def _light_is_a_light(cls, entity_id: str | None) -> str | None:
+        if not entity_id:
+            return None
+        entity_id = validate_entity_ids([entity_id])[0]
+        if not entity_id.startswith("light."):
+            raise ValueError("ok_to_wake.light must be a light entity")
+        return entity_id
+
+
 class ScreenPolicy(BaseModel):
     """Per-panel screen behavior — the settings that differ room to room.
 
@@ -953,6 +1011,9 @@ class ScreenPolicy(BaseModel):
     # a bedroom's default is to be left alone.
     wake_for_weather_at_night: bool = False
 
+    # The ok-to-wake clock for a child's room (#136). Off by default.
+    ok_to_wake: OkToWake = Field(default_factory=OkToWake)
+
     @field_validator("wake_on")
     @classmethod
     def _wake_entities_are_real_ids(cls, wake_on: list[str]) -> list[str]:
@@ -974,6 +1035,10 @@ class ScreenPolicy(BaseModel):
             raise ValueError("night_start and night_end must be set together")
         if self.brightness_min > self.brightness_max:
             raise ValueError("brightness_min cannot be above brightness_max")
+        if self.ok_to_wake.enabled and not (self.ok_to_wake.start or self.night_start):
+            raise ValueError(
+                "ok_to_wake needs a start time, or a night window on the screen"
+            )
         return self
 
     @property
@@ -1145,6 +1210,11 @@ class Panel(BaseModel):
     # Answer (intercom/calls.py). Off unless the household turns it on; the
     # red on-call bar shows either way.
     intercom_auto_answer: bool = False
+    # A tablet's front camera in a live intercom call (#242): the app sends it
+    # while the call is live, never while it rings or on a call that answered
+    # itself, and the page says so. Off until turned on. A wall's is
+    # `ScreenAv.intercom_camera`.
+    intercom_camera: bool = False
     # A soft chime when a message arrives on this screen (messages/chime.py);
     # the house's own setting and a silent message still win.
     message_chime: bool = True
@@ -1383,6 +1453,7 @@ class Panel(BaseModel):
             "screen_usb_port": self.screen_usb_port,
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
+            "intercom_camera": self.intercom_camera,
             "message_chime": self.message_chime,
             "text_size": self.text_size,
             "locale": self.locale,
