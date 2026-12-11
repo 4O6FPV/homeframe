@@ -86,6 +86,9 @@ USES: tuple[str, ...] = ("room", "personal")
 #: What the Homeframe app runs on, as it says: the admin names it "Sam's phone"
 #: or "Sam's tablet" from this.
 FORMS: tuple[str, ...] = ("phone", "tablet")
+#: What the Homeframe app runs as, when it says ("ios": the iPad app, ios-app/).
+#: An app that says nothing is the Android one, as every app was before.
+APP_PLATFORMS: tuple[str, ...] = ("android", "ios")
 
 #: Devices whose code the admin's waiting list carries (#108): someone holds
 #: them while setting them up, so the admin sees the code on the card and on
@@ -170,6 +173,8 @@ class Pending:
     use: str | None = None
     #: The Homeframe app: "phone" or "tablet", as it says (None for anything else).
     form: str | None = None
+    #: The Homeframe app: "android" or "ios", as it says (None: it did not).
+    platform: str | None = None
     #: The invite it came with: the app scanned this admin's QR code (#108).
     invite: str | None = None
     event: asyncio.Event = field(default_factory=asyncio.Event)
@@ -178,13 +183,17 @@ class Pending:
         """What the admin sees about the waiting device: never the secret."""
         return {
             "kind": self.kind,
-            "kind_label": KIND_LABELS.get(self.kind, self.kind),
+            "kind_label": (
+                "The Homeframe app (iPad)" if self.platform == "ios"
+                else KIND_LABELS.get(self.kind, self.kind)
+            ),
             "label": self.label,
             "address": self.ip,
             "expires_in": max(0, round(self.expires - now)),
             "setup_key": self.setup_commit is not None,
             **({"use": self.use} if self.use else {}),
             **({"form": self.form} if self.form else {}),
+            **({"platform": self.platform} if self.platform else {}),
             **({"invite": self.invite} if self.invite else {}),
             **(
                 {
@@ -232,11 +241,14 @@ class PairingBook:
         use: str | None = None,
         form: str | None = None,
         invite: str | None = None,
+        platform: str | None = None,
     ) -> tuple[Pending, str]:
         """A new code for a device, and the secret only it will hold.
         `setup` is a screen's setup-key offer (nonce, commitment, address);
         `use` what the Homeframe app was chosen for on its first screen (#90),
-        `form` whether it is a phone or a tablet; `invite` the token from the
+        `form` whether it is a phone or a tablet, `platform` whether it is the
+        Android app or the iOS one (a word not known is dropped); `invite` the
+        token from the
         admin's QR code (#108), used up here. One that is unknown, used or
         expired is ignored: the device still gets its code."""
         if kind not in KINDS:
@@ -282,6 +294,7 @@ class PairingBook:
             setup_src=setup[3] if setup else None,
             use=use if kind == "tablet" and use in USES else None,
             form=form if kind == "tablet" and form in FORMS else None,
+            platform=platform if kind == "tablet" and platform in APP_PLATFORMS else None,
             invite=self._use_invite(invite, now),
         )
         self._by_id[pending.id] = pending

@@ -186,6 +186,10 @@ would notice adds a line here; the release moves them under a new version.
   - The screen's page in the admin says it shows the basic view, and how many of its board's tiles (cameras, speakers, TVs, timers) have no basic version.
   - It keeps the screen's permissions: a profile's limits, the board's own scope, and no PIN-guarded tile can be switched from it.
   - Browsers that run the full boards (Safari 15.4+, Chrome 93+) see no change. Not yet checked on a real iPad: see `docs/BASIC-FACE.md` for what to try.
+- **Groundwork for an iPad app (#92):** the server now knows a screen that
+  says it is the Homeframe app on iOS, and shows it in the admin as a tablet
+  with its battery and app version. The app itself is in development and not
+  released yet ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
 - Basic view: leaving the page (to the full screen, to pairing, to the "too old" page) uses addresses relative to the page itself.
 - Inbox on a wall screen: an unexpected failure while approving is answered in fixed words and logged.
 - **Wall screens:** the "where to play" choices on the Watch page, and music mode's room and confirm sheets, are solid now. They let the posters show through.

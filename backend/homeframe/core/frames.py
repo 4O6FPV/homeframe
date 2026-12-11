@@ -395,7 +395,7 @@ def fit_choice(ctx: Any, panel: Any) -> tuple[str, bool]:
 def page_dims(panel: Any) -> bool:
     """Whether the page must draw the dim itself: no backlight it can set."""
     health = getattr(panel, "health", None)
-    if getattr(panel, "platform", None) == "android":
+    if getattr(panel, "platform", None) in ("android", "ios"):
         return False
     return getattr(health, "backlight", None) not in DIMMABLE_BACKLIGHTS
 

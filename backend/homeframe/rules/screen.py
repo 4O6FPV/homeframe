@@ -22,7 +22,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeframe.core.logging import get_logger
-from homeframe.models.panel import Panel
+from homeframe.models.panel import APP_PLATFORMS, Panel
 from homeframe.rules import brightness, okwake
 
 log = get_logger(__name__)
@@ -888,7 +888,7 @@ class ScreenScheduler:
         is that entity's.
         """
         windowed = self._windowed(panel)
-        if panel.platform != "android" or self._follows(panel) or (
+        if panel.platform not in APP_PLATFORMS or self._follows(panel) or (
             not windowed and panel.id not in self._dimmer_sent
         ):
             self._dimmer_sent.pop(panel.id, None)
@@ -933,7 +933,7 @@ class ScreenScheduler:
             # entity's level again.
             if sent is not None:
                 del self._followed[panel.id]
-                if panel.platform == "android":
+                if panel.platform in APP_PLATFORMS:
                     self._directives.brightness(panel.id, panel.screen.night_brightness)
             return
         level = self.followed_level(panel)
@@ -1213,7 +1213,7 @@ class ScreenScheduler:
             # is the ceiling, and the clock's may be lower (`face_level`).
             self._directives.brightness(panel.id, face[1])
         elif target not in ("off", "dim"):
-            if had_face and target != AWAKE and panel.platform != "android":
+            if had_face and target != AWAKE and panel.platform not in APP_PLATFORMS:
                 # Out of the clock's rest onto another face: the level for
                 # the hour, which nothing else puts back on a Pi.
                 self._directives.brightness(
@@ -1221,7 +1221,7 @@ class ScreenScheduler:
                     panel.screen.night_brightness if self.is_night(panel)
                     else self._day_level(panel),
                 )
-            if panel.platform == "android":
+            if panel.platform in APP_PLATFORMS:
                 night = self.is_night(panel)
                 if night:
                     # Night's level stands until morning, when the entity's

@@ -213,7 +213,7 @@ export function glassRungs(panel: PanelInfo, now = Date.now()): Rung[] {
     face,
   ];
   // The touchscreen is the Pi agent's to judge; a tablet's app has no say.
-  if (panel.platform !== 'android') rungs.push(touchRung(panel));
+  if (panel.platform !== 'android' && panel.platform !== 'ios') rungs.push(touchRung(panel));
   const restarts = restartRung(
     health.restarts, health.last_restart, now, health.restarts_asked, health.last_restart_asked,
   );

@@ -58,7 +58,8 @@ def turned_by(panel: Panel) -> TurnedBy:
     turning itself on top of a display the agent (or the install) already
     turned would turn it twice.
     """
-    if panel.platform == "android":
+    if panel.platform in ("android", "ios"):
+        # The app, on Android or iOS: it turns with the device.
         return "android"
     if panel.kind == "agent" and panel.health.agent_version:
         return "agent"

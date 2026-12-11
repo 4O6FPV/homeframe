@@ -148,7 +148,7 @@ def device_kind(panel: dict[str, Any]) -> DeviceKind:
     if panel.get("kind") == "kiosk":
         # TouchKio runs on a Pi with a monitor; every other adopted app on Android.
         return "wall" if panel.get("kiosk_app") == "touchkio" else "tablet"
-    if _get(panel.get("android"), "platform") == "android":
+    if _get(panel.get("android"), "platform") in ("android", "ios"):
         return "phone" if _is_phone(panel) else "tablet"
     # A Pi's agent has spoken: its own stamp, its version, or a merged
     # `last_seen` from before the stamps split with no browser stamp beside it.

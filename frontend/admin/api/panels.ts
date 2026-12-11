@@ -608,7 +608,8 @@ export interface FullyHealth {
  */
 export interface AndroidHealth {
   reported_at?: string | null;
-  platform?: 'android';
+  /** `ios`: the iPad app (ios-app/), which sends the battery's rungs only. */
+  platform?: 'android' | 'ios';
   battery?: number | null;
   plugged?: boolean | null;
   battery_temp_c?: number | null;
@@ -932,10 +933,11 @@ export interface PanelInfo {
   locale?: string | null;
   /**
    * What runs an agent panel: `pi`, `pc` for a mini PC (the same agent on an
-   * x86-64 processor), or `android` for the Homeframe tablet app.
+   * x86-64 processor), `android` for the Homeframe tablet app, or `ios` for
+   * the iPad app (in development: a room's screen, nothing over ADB).
    * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).
    */
-  platform?: 'pi' | 'pc' | 'android' | null;
+  platform?: 'pi' | 'pc' | 'android' | 'ios' | null;
   /** The tablet app's own report; null on a Pi and on a Fully tablet. */
   android?: AndroidHealth | null;
   /** Whether the tablet app's hidden exit has a PIN (the PIN itself is never sent here). */

@@ -134,7 +134,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
   const roomBoard = roomOf(panel.room_id)?.board_id ?? null;
   const shownBoard = panel.frame ? FRAME_BOARD : panel.dashboard_id ?? roomBoard;
   const kind: DeviceKind = screen?.kind === 'phone' || (!screen && panel.form === 'phone') ? 'phone'
-    : panel.kind === 'fully' || panel.platform === 'android' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
+    : panel.kind === 'fully' || panel.platform === 'android' || panel.platform === 'ios' || (panel.kind === 'kiosk' && panel.kiosk_app !== 'touchkio')
       ? 'tablet' : (screen?.kind as DeviceKind | undefined) ?? 'wall';
   const viewport = panel.browser_report?.viewport;
   const kindLine = [
@@ -670,6 +670,19 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
   const [installing, setInstalling] = useState(false);
   const fully = (panel.kind ?? 'agent') === 'fully';
   const tablet = panel.platform === 'android';
+  if (panel.platform === 'ios') {
+    // The iPad app (ios-app/, in development): set up on the iPad itself, so
+    // nothing here installs it, and nothing of a Pi's applies (its agent's
+    // update, its touchscreen, its sound, video on the screen).
+    return (
+      <>
+        <h2 className="hda-sr-only">Device</h2>
+        <p className="m-0 max-w-(--measure) text-sm text-ink-2">{t('admin.screen.ipad.note')}</p>
+        <DeviceHealth panel={panel} />
+        <PanelConsole panel={panel} onClose={() => undefined} hideAudio />
+      </>
+    );
+  }
   if (panel.kind === 'kiosk') {
     return (
       <>
@@ -748,7 +761,7 @@ function Diagnostics({ panel, onChanged }: { panel: PanelInfo; onChanged: () => 
         ) : null}
         {typeof fps === 'number' ? <><dt>Frames per second</dt><dd>{Math.round(fps)}</dd></> : null}
         {typeof memory === 'number' ? <><dt>Memory</dt><dd>{Math.round(memory)} MB</dd></> : null}
-        <dt>{panel.platform === 'android' ? 'App' : 'Agent'}</dt><dd>{panel.health?.agent_version ? <Id>{panel.health.agent_version}</Id> : 'none'}</dd>
+        <dt>{panel.platform === 'android' || panel.platform === 'ios' ? 'App' : 'Agent'}</dt><dd>{panel.health?.agent_version ? <Id>{panel.health.agent_version}</Id> : 'none'}</dd>
       </dl>
       <div className="hda-row flex-wrap gap-sm">
         <Button onClick={async () => {

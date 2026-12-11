@@ -229,7 +229,7 @@ def targets(ctx: Any) -> dict[str, Any]:
             "name": panel.name,
             "kind": (
                 "tablet"
-                if panel.kind in ("fully", "kiosk") or panel.platform == "android"
+                if panel.kind in ("fully", "kiosk") or panel.platform in ("android", "ios")
                 else "wall"
             ),
             "room": panel.room_id,

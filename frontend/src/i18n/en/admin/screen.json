@@ -134,6 +134,7 @@
   "admin.screen.batteryLevel": "Battery {level}",
   "admin.screen.batteryHealth": "Health {health}",
   "admin.screen.appVersion": "App {version}",
+  "admin.screen.ipad.note": "This iPad runs the Homeframe app for iPad, which is still in development. It shows its board, stays on, and dims and rests with the house. To set it up again, open the app’s settings on the iPad (five taps in the top left corner) and pair it by code.",
   "admin.screen.unknownValue": "unknown",
   "admin.screen.historyFailed": "Could not read the history: {error}",
   "admin.screen.basic.note": "This screen shows the basic view. Its browser is too old for the full boards (older than Safari 15.4), so it gets the time, the weather, the next events and its board’s lights and switches.",

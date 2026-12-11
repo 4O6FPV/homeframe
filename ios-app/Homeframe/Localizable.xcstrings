@@ -1,0 +1,570 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "offline.message": {
+      "comment": "The waiting face, while the board will not load.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach your Homeframe server. Trying again…"
+          }
+        }
+      }
+    },
+    "offline.retry": {
+      "comment": "The waiting face: try now.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        }
+      }
+    },
+    "pin.field": {
+      "comment": "The exit PIN field's label.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PIN"
+          }
+        }
+      }
+    },
+    "pin.open": {
+      "comment": "The exit PIN prompt: the button that opens the settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open"
+          }
+        }
+      }
+    },
+    "pin.prompt": {
+      "comment": "The exit PIN prompt: what to type.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the exit PIN set for this screen in the Homeframe admin."
+          }
+        }
+      }
+    },
+    "pin.title": {
+      "comment": "The exit PIN prompt: heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Admin PIN"
+          }
+        }
+      }
+    },
+    "pin.wrong": {
+      "comment": "The exit PIN prompt: the PIN did not match.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wrong PIN"
+          }
+        }
+      }
+    },
+    "removed.message": {
+      "comment": "The server refused this iPad's key: what to do.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Homeframe server no longer knows this iPad. Pair it again to bring it back."
+          }
+        }
+      }
+    },
+    "removed.pair": {
+      "comment": "The server refused this iPad's key: forget it and ask for a new code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pair again"
+          }
+        }
+      }
+    },
+    "removed.retry": {
+      "comment": "The server refused this iPad's key: try the saved key once more.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        }
+      }
+    },
+    "removed.title": {
+      "comment": "The server refused this iPad's key: heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This screen was removed"
+          }
+        }
+      }
+    },
+    "settings.cancel": {
+      "comment": "Cancel a dialog.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "settings.done": {
+      "comment": "Close the settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "settings.guidedAccess.body": {
+      "comment": "The hidden settings: how to lock the iPad to the app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To stop people from leaving the board, turn on Guided Access in Settings → Accessibility on this iPad. Then, with Homeframe open, triple-click the top button (or the Home button)."
+          }
+        }
+      }
+    },
+    "settings.guidedAccess.title": {
+      "comment": "The hidden settings: the Guided Access note's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep the iPad on this screen"
+          }
+        }
+      }
+    },
+    "settings.reload": {
+      "comment": "The hidden settings: load the page again.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reload the board"
+          }
+        }
+      }
+    },
+    "settings.screen": {
+      "comment": "The hidden settings: this screen's id in the admin.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen"
+          }
+        }
+      }
+    },
+    "settings.server": {
+      "comment": "The hidden settings: the server's address.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server"
+          }
+        }
+      }
+    },
+    "settings.title": {
+      "comment": "The hidden settings: heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homeframe settings"
+          }
+        }
+      }
+    },
+    "settings.unpair": {
+      "comment": "The hidden settings: forget the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpair this iPad"
+          }
+        }
+      }
+    },
+    "settings.unpair.confirm": {
+      "comment": "The confirmation's button.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpair"
+          }
+        }
+      }
+    },
+    "settings.unpair.message": {
+      "comment": "The confirmation's body.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app forgets your Homeframe server and asks for a new code. Remove the screen in the admin too, under Screens."
+          }
+        }
+      }
+    },
+    "settings.unpair.title": {
+      "comment": "The confirmation's title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unpair this iPad?"
+          }
+        }
+      }
+    },
+    "settings.version": {
+      "comment": "The hidden settings: the app's version.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App version"
+          }
+        }
+      }
+    },
+    "setup.address.placeholder": {
+      "comment": "First run: an example address. Do not translate.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "192.168.0.20:8080"
+          }
+        }
+      }
+    },
+    "setup.address.prompt": {
+      "comment": "First run: the address field's label.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Type the address you open the Homeframe admin at."
+          }
+        }
+      }
+    },
+    "setup.badAddress": {
+      "comment": "First run: the typed address could not be read.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That isn’t an address. Try one like 192.168.0.20:8080."
+          }
+        }
+      }
+    },
+    "setup.cantReach": {
+      "comment": "First run: the server did not answer; %@ is its address.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach %@. Check the address, and that this iPad is on your home network."
+          }
+        }
+      }
+    },
+    "setup.code.instructions": {
+      "comment": "First run: above the pairing code. Screens and Add a screen are the admin's own names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Homeframe admin, open Screens → Add a screen. Choose this iPad under Found on your network, or enter this code:"
+          }
+        }
+      }
+    },
+    "setup.code.spoken": {
+      "comment": "First run: the code for VoiceOver; %@ is the code, a character at a time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code %@"
+          }
+        }
+      }
+    },
+    "setup.connect": {
+      "comment": "First run: the button that asks the typed server for a code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect"
+          }
+        }
+      }
+    },
+    "setup.connecting": {
+      "comment": "First run: before the code arrives.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asking your server for a code…"
+          }
+        }
+      }
+    },
+    "setup.couldNotSave": {
+      "comment": "First run: the keychain refused the key.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This iPad couldn’t save its key. Try pairing again."
+          }
+        }
+      }
+    },
+    "setup.localNetwork": {
+      "comment": "First run: a hint under an empty search.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If your server isn’t found, allow Homeframe to find devices on your local network: Settings → Privacy & Security → Local Network."
+          }
+        }
+      }
+    },
+    "setup.looking": {
+      "comment": "First run: while the network is searched.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for your Homeframe server on this network…"
+          }
+        }
+      }
+    },
+    "setup.lostServer": {
+      "comment": "First run: the server stopped answering while the code was shown.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lost the server for a moment. Asking for a new code…"
+          }
+        }
+      }
+    },
+    "setup.nothingAnswered": {
+      "comment": "First run: the search found nothing.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Homeframe server answered on this network."
+          }
+        }
+      }
+    },
+    "setup.otherServer": {
+      "comment": "First run: the button that goes back to choosing a server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use another server"
+          }
+        }
+      }
+    },
+    "setup.refused.network": {
+      "comment": "First run: the server answered 403.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server only gives codes to screens on your home network."
+          }
+        }
+      }
+    },
+    "setup.refused.other": {
+      "comment": "First run: another refusal; %@ is the HTTP status.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server answered %@."
+          }
+        }
+      }
+    },
+    "setup.refused.tooMany": {
+      "comment": "First run: the server answered 429.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Too many codes asked for. Wait a few minutes, then try again."
+          }
+        }
+      }
+    },
+    "setup.refused.tooOld": {
+      "comment": "First run: the server answered 404.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That server is too old to pair by code. Update it, then try again."
+          }
+        }
+      }
+    },
+    "setup.searchAgain": {
+      "comment": "First run: the button that searches the network again.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search again"
+          }
+        }
+      }
+    },
+    "setup.server": {
+      "comment": "First run: under the code; %@ is the server's address.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server: %@"
+          }
+        }
+      }
+    },
+    "setup.title": {
+      "comment": "First run: the screen's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up Homeframe"
+          }
+        }
+      }
+    },
+    "setup.tryingKnown": {
+      "comment": "First run: nothing announced itself, so known addresses are tried.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying the server this iPad used before, and homeframe.local…"
+          }
+        }
+      }
+    },
+    "setup.whichServer": {
+      "comment": "First run: above the list of servers found.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one Homeframe server answered. Which one is yours?"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

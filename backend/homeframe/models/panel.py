@@ -420,8 +420,15 @@ class KioskDeviceHealth(BaseModel):
 
 
 # What an agent's report may call itself; a mini PC's agent is the Pi's and
-# says nothing, so `Panel.platform` reads its processor (`PC_ARCHES`).
-AgentPlatform = Literal["pi", "android"]
+# says nothing, so `Panel.platform` reads its processor (`PC_ARCHES`). `ios` is
+# the iPad app (ios-app/, in development): a room's screen that speaks the same
+# protocol and has none of what the server does to an Android tablet over ADB.
+AgentPlatform = Literal["pi", "android", "ios"]
+#: The Homeframe apps: they follow the server's directives and keep no schedule
+#: of their own (rules/screen.py sends each level), they turn with the device,
+#: and nothing of the Linux agent's applies. What only an Android tablet has
+#: (ADB, the voice satellite, the camera stream) asks for "android" by name.
+APP_PLATFORMS = frozenset({"android", "ios"})
 #: The processors of a mini PC, as `uname -m` and Debian name them
 #: (provision/hardware.py tiers by the same two).
 PC_ARCHES = frozenset({"x86_64", "amd64"})
@@ -1428,10 +1435,10 @@ class Panel(BaseModel):
 
     @property
     def platform(self) -> str | None:
-        """`pi`, `pc` or `android` for an agent panel, `None` for a Fully tablet.
+        """`pi`, `pc`, `android` or `ios` for an agent panel, `None` for a Fully tablet.
 
-        The tablet app says it is one. The Linux agent is the same on a Pi and
-        on a mini PC, so the processor it reports tells them apart: x86-64 is
+        The tablet app says it is one, and which. The Linux agent is the same
+        on a Pi and on a mini PC, so the processor it reports tells them apart: x86-64 is
         a PC. An agent that never said (an old one, or before its first
         report) is a Pi.
         """
@@ -1442,8 +1449,8 @@ class Panel(BaseModel):
         said = android.get("platform") if isinstance(android, dict) else getattr(
             android, "platform", None
         )
-        if said == "android":
-            return "android"
+        if said in APP_PLATFORMS:
+            return said
         return "pc" if (getattr(self, "arch", None) or "").lower() in PC_ARCHES else "pi"
 
     def to_record(self) -> dict[str, Any]:

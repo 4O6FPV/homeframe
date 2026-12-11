@@ -1,0 +1,8 @@
+// Copy to Config/Local.xcconfig (git ignores it) to run on a real iPad.
+// The simulator needs none of this.
+
+// Your Apple Developer team id (ten characters; developer.apple.com, Membership details).
+DEVELOPMENT_TEAM = ABCDE12345
+
+// A bundle id your team can register, if app.homeframe.ios is not yours to use.
+// HF_BUNDLE_ID = com.example.homeframe

@@ -62,6 +62,10 @@ to Home Assistant as the `homeframe_tv_activity` event and to the other TVs.
 Nothing in Home Assistant has to be written by hand for any of it
 ([HOME-ASSISTANT.md](HOME-ASSISTANT.md#what-homeframe-needs-in-home-assistant)).
 
+**iPad app** (`ios-app/`, in development, not yet released). A room's screen
+on the same protocol as the tablet app, less everything the server does to an
+Android tablet over ADB ([IPAD-APP.md](IPAD-APP.md)).
+
 **Tablet app** (the Homeframe tablet app, `tv-app/tablet`). Replaces Fully
 Kiosk on a wall tablet ([TABLET-APP.md](TABLET-APP.md)). It speaks the screen
 agent's protocol, so the server sees an ordinary `agent` panel whose report

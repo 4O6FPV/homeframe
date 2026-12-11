@@ -351,3 +351,36 @@ that was plainly resting. The two directives now mean two different things:
   name the rule, entity and action. A fresh install's seeded `panel_offline`
   rule ships with `notify: true`; an existing store keeps its record.
 
+
+## Update — 2026-12-11, a third agent platform: `ios` (#92)
+
+The iPad app (`ios-app/`, in development) joins as an endpoint under the same
+rule: it holds its bootstrap pair (`server_url` in the app's defaults,
+`device_token` in the keychain) and nothing else. Everything is additive, so
+every existing endpoint keeps working unchanged:
+
+- **`POST /api/agent/report` `platform` may be `"ios"`** beside `"android"`
+  and `"pi"`. The iPad sends the keys of the Android app that an iPad can say
+  truthfully: `screen_state`, `brightness`, `agent_version` (the app's),
+  `touched`, `app_foreground`, `battery`, `plugged`, `charging`, `network`.
+  Not `power_ok` or `lockdown` (iPadOS switches no backlight off for an app,
+  and Guided Access is the iPad's own), nor free storage and uptime (Apple
+  allows an app to read those only for uses that stay on the device). The
+  server keeps them in the record the Android app's go in (`android`, with
+  `platform: "ios"`), and `Panel.platform` answers `ios`.
+- **A `platform` word the server does not know is "not said"**, never a
+  refused report: the same rule as an out-of-range vital. Before this, a
+  newer app's word answered 422 to every heartbeat and the screen read as
+  offline while it was plainly on the wall.
+- **`POST /api/pair/start` may carry `platform`** (`"ios"`) for `kind:
+  "tablet"`, so the record is an iPad's from the adoption on, before its first
+  report. Left out, or a word not known, is the Android app, as every app
+  before said nothing.
+- **What `ios` is served:** `kiosk_path`, `heartbeat_seconds`, `screen`,
+  `exit_pin` in the config, and the scheduler's `screen_power`, `screensaver`
+  and `brightness` directives with each level sent (as to the Android app:
+  neither keeps a dimming schedule of its own). Never a Pi's keys (`rotation`,
+  `timezone`, `discovery`, the agent's update) and never what only an Android
+  tablet has (`display`, `voice`, `speaker`, `volume`, `camera`, anything over
+  ADB). An iPad cannot be someone's own app yet: a claim or a change to
+  `use: "personal"` is refused.

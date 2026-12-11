@@ -1,0 +1,106 @@
+# Homeframe for iPad
+
+**In development, not yet released.** A Swift and SwiftUI app that makes an
+iPad a room's screen, the way the Android tablet app (`tv-app/tablet`) does
+for an Android tablet: it pairs with your Homeframe server by code, shows the
+room's board full screen, keeps the screen on, and follows the server's
+brightness and rest. What it does and does not do yet, for the people who will
+use it: [docs/IPAD-APP.md](../docs/IPAD-APP.md).
+
+No third-party dependencies, iPad only for now (iPadOS 17 or later), English
+only with every string in a String Catalog.
+
+## Build and test in the simulator
+
+You need a Mac with Xcode 16 or later (the project was made with Xcode 26).
+No Apple Developer account, no signing and no extra tools:
+
+```bash
+cd ios-app
+
+# Build for the simulator.
+xcodebuild -project Homeframe.xcodeproj -scheme Homeframe \
+  -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+# Run the unit tests on an iPad simulator (pick one from: xcrun simctl list devices).
+xcodebuild test -project Homeframe.xcodeproj -scheme Homeframe \
+  -sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPad (A16)' \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+
+# Install and start it in a booted simulator.
+xcrun simctl boot 'iPad (A16)'
+xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/Homeframe.app
+xcrun simctl launch booted app.homeframe.ios
+```
+
+Or open `Homeframe.xcodeproj` in Xcode, choose an iPad simulator and press Run.
+
+The tests never touch a network: the server's endpoints are a small fake in
+the test target (`HomeframeTests/Doubles.swift`). They are not part of
+`scripts/ci.sh`, which runs on Linux: run them on a Mac before you change
+anything here.
+
+### A server to pair with
+
+Any Homeframe server the simulator can reach, for example the demo
+([docs/DEMO.md](../docs/DEMO.md)). In a debug build these launch arguments
+skip the steps that need a real network:
+
+| Argument | What it does |
+| --- | --- |
+| `-hf.debug.server http://192.0.2.10:8080` | Asks that server for a code at once, without searching the network |
+| `-hf.debug.skipDiscovery YES` | Skips the search of the network |
+| `-hf.debug.reset YES` | Forgets a saved pairing at launch |
+| `-hf.debug.roomServer http://192.0.2.10:8080` | Starts as a room's screen of that server without pairing (nothing is saved) |
+
+```bash
+xcrun simctl launch booted app.homeframe.ios -hf.debug.server http://192.0.2.10:8080
+```
+
+Then adopt the code it shows under **Screens → Add a screen** in the admin.
+
+## On a real iPad
+
+Signing is yours, and none of it is in this repository. Copy
+`Config/Local.xcconfig.example` to `Config/Local.xcconfig` (git ignores it) and
+put your Apple Developer team id in it, and a bundle id of your own if
+`app.homeframe.ios` is not yours to register. Then choose your iPad in Xcode
+and press Run.
+
+## How it is laid out
+
+| Folder | What |
+| --- | --- |
+| `Homeframe/Core` | The logic with no UIKit in it: addresses, the pairing answers, directives, the screen's state, the report. All unit-tested. |
+| `Homeframe/Net` | The server's endpoints: pairing (`/api/pair/…`), the agent protocol (`/api/agent/config`, `/report`, `/ws`), finding the server (Bonjour, then known names). |
+| `Homeframe/Store` | What the iPad keeps: the server's address in the app's defaults, the device key in the keychain (a simulator build made without signing has no keychain, so there, and only there, the key falls back to the app's defaults). Nothing else ([ENDPOINT-CONTRACT.md](../ENDPOINT-CONTRACT.md)). |
+| `Homeframe/UI` | The screens: first run, the board (a `WKWebView`), the waiting face, the hidden settings. |
+| `Homeframe/*.swift` | The models that join them: `AppModel`, `PairingModel`, `RoomModel`. |
+| `HomeframeTests` | XCTest, with the fake server and a fake glass. |
+| `Config` | Build settings, `Info.plist`, and the example of the untracked signing file. |
+
+Strings: add one to `Homeframe/L10n.swift` with its id and its US English, and
+to `Homeframe/Localizable.xcstrings` with a comment for translators (Xcode
+adds it when it builds the app).
+
+## How it talks to the server
+
+The same way the Android tablet app does; nothing on the server is special to
+the iPad except knowing the word `ios`:
+
+1. **Pairing** (`docs/ADD-A-SCREEN.md`, "the pairing protocol"):
+   `POST /api/pair/start` with `kind: "tablet"`, `platform: "ios"`, then
+   `POST /api/pair/wait` until the admin adopts the code. The answer carries
+   the screen's id and its device key.
+2. **The board:** `<server>/panel?token=<key>` in a full-screen web view.
+3. **The agent protocol:** `GET /api/agent/config`, `POST /api/agent/report`
+   every 30 seconds (`platform: "ios"`, the app's version, the battery), and
+   the directive socket `WS /api/agent/ws` for `screen_power`, `screensaver`,
+   `brightness`, `navigate` and `reload`.
+
+The hidden settings are five taps in the top left corner within three
+seconds, as on Android. Unlike Android, they open without a PIN when the admin
+set none for the screen: an iPad has no ADB for the server to set it up again
+through, and the kiosk lock on an iPad is Guided Access
+([docs/IPAD-APP.md](../docs/IPAD-APP.md)).

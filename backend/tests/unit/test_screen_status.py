@@ -67,6 +67,8 @@ def test_the_tablet_app_and_fully_are_tablets() -> None:
         ss.device_kind(panel(agent_last_seen=iso(5), android={"platform": "android"})) == "tablet"
     )
     assert ss.device_kind(panel(kind="fully")) == "tablet"
+    # The iPad app (ios-app/) says "ios" where the Android one says "android".
+    assert ss.device_kind(panel(agent_last_seen=iso(5), android={"platform": "ios"})) == "tablet"
 
 
 # --- the browser screen (the P0-1 bug) -----------------------------------------

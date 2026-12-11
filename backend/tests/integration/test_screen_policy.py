@@ -2043,18 +2043,18 @@ def _levels(bus, panel_id):
     return [d["percent"] for d in bus.for_panel(panel_id) if d["type"] == "brightness"]
 
 
-def _follower(panels, *, android: bool, at="2026-07-26 12:00:00", **policy):
+def _follower(panels, *, android: bool, at="2026-07-26 12:00:00", platform="android", **policy):
     panels.save(
         Panel(
             id="hall",
             name="Hall",
             kind="agent",
-            android={"platform": "android"} if android else None,
-            screen=ScreenPolicy(
-                idle_seconds=600, idle_mode="ambient",
-                brightness_follows="sensor.hall_lux", brightness_min=10, brightness_max=90,
-                **policy,
-            ),
+            android={"platform": platform} if android else None,
+            screen=ScreenPolicy(**{
+                "idle_seconds": 600, "idle_mode": "ambient",
+                "brightness_follows": "sensor.hall_lux", "brightness_min": 10,
+                "brightness_max": 90, **policy,
+            }),
         )
     )
     states = RoomStates()
@@ -2067,6 +2067,27 @@ def _follower(panels, *, android: bool, at="2026-07-26 12:00:00", **policy):
 def test_the_brightness_entity_is_watched(panels) -> None:
     sched, *_ = _follower(panels, android=True)
     assert "sensor.hall_lux" in sched.watched_entities()
+
+
+def test_the_ipad_app_is_sent_its_levels_as_the_android_app_is(panels) -> None:
+    # It keeps no dimming schedule either (ios-app/): the level for the hour
+    # is the server's to send, on waking by day and by night.
+    sched, bus, _states, _clock = _follower(
+        panels, android=True, platform="ios", brightness_follows=None,
+        night_start="22:00", night_end="06:00", night_brightness=7,
+    )
+    sched.note_activity("hall", source="test")
+    sched.tick()
+    day = _levels(bus, "hall")
+    assert day and day[-1] > 7
+
+    sched, bus, _states, _clock = _follower(
+        panels, android=True, platform="ios", at="2026-07-26 23:30:00", brightness_follows=None,
+        night_start="22:00", night_end="06:00", night_brightness=7,
+    )
+    sched.note_activity("hall", source="touch")
+    sched.tick()
+    assert _levels(bus, "hall")[-1] == 7
 
 
 def test_a_tablet_wears_the_level_its_entity_asks_for(panels) -> None:

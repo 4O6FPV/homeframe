@@ -66,6 +66,8 @@ const LOCKDOWN: Record<string, string> = {
 /** The tablet app's own rungs, in a line of chips; unknown says so. */
 export function TabletFacts({ panel }: { panel: PanelInfo }) {
   const android = panel.android ?? {};
+  // The iPad app says the battery's level and its charger, and no more.
+  const ipad = android.platform === 'ios';
   const hot = typeof android.battery_temp_c === 'number' && android.battery_temp_c >= 45;
   const worn = Boolean(android.battery_health && !['good', 'unknown'].includes(android.battery_health));
   // "Only when nobody is home" holding the camera off is the setting working, not a fault.
@@ -76,11 +78,15 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
     <ul className="m-0 flex list-none flex-wrap gap-xs p-0 text-xs" aria-label="Tablet">
       <li className="hda-chip">{t('admin.screen.batteryLevel', { level: typeof android.battery === 'number' ? `${android.battery}%` : t('admin.screen.unknownValue') })}</li>
       <li className="hda-chip">{android.plugged === true ? 'Plugged in' : android.plugged === false ? 'On battery' : 'Charger unknown'}</li>
-      <li className={`hda-chip ${hot ? 'hda-chip--warn' : ''}`}>
-        {typeof android.battery_temp_c === 'number' ? formatTemperature(android.battery_temp_c, { digits: 1 }) : 'Temperature unknown'}
-      </li>
-      <li className={`hda-chip ${worn ? 'hda-chip--warn' : ''}`}>{t('admin.screen.batteryHealth', { health: android.battery_health ?? t('admin.screen.unknownValue') })}</li>
-      <li className="hda-chip">{android.lockdown ? LOCKDOWN[android.lockdown] ?? android.lockdown : 'Lockdown unknown'}</li>
+      {ipad ? null : (
+        <>
+          <li className={`hda-chip ${hot ? 'hda-chip--warn' : ''}`}>
+            {typeof android.battery_temp_c === 'number' ? formatTemperature(android.battery_temp_c, { digits: 1 }) : 'Temperature unknown'}
+          </li>
+          <li className={`hda-chip ${worn ? 'hda-chip--warn' : ''}`}>{t('admin.screen.batteryHealth', { health: android.battery_health ?? t('admin.screen.unknownValue') })}</li>
+          <li className="hda-chip">{android.lockdown ? LOCKDOWN[android.lockdown] ?? android.lockdown : 'Lockdown unknown'}</li>
+        </>
+      )}
       <li className="hda-chip">{t('admin.screen.appVersion', { version: panel.health?.agent_version ?? t('admin.screen.unknownValue') })}</li>
       {(panel.camera_stream?.enabled || typeof android.camera_streaming === 'boolean') && (
         <li className={`hda-chip ${panel.camera_stream?.enabled && !android.camera_streaming && !waiting && !paused ? 'hda-chip--warn' : ''}`}>
@@ -1026,9 +1032,12 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
   const fully = (panel.kind ?? 'agent') === 'fully';
   // The Homeframe tablet app: an agent with no Pi under it.
   const tablet = panel.platform === 'android';
+  // The iPad app (in development): the app's battery and exit PIN, and
+  // nothing of a Pi's (its USB port) or of an Android tablet's over ADB.
+  const ipad = panel.platform === 'ios';
   // A Pi or PC screen as a house camera: offered only where its agent reports a camera; one
   // already set up stays in view (the camera unplugged), so it can be turned off.
-  const wallCamera = !tablet && !fully && (Boolean(panel.has_camera)
+  const wallCamera = !tablet && !ipad && !fully && (Boolean(panel.has_camera)
     || Boolean(panel.camera_stream?.has_url) || (panel.camera_stream?.mode ?? 'off') !== 'off');
   // The computer behind the screen, by name: a mini PC runs the Pi's agent.
   const computer = panel.platform === 'pc' ? 'PC' : 'Pi';
@@ -1201,7 +1210,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
             )}
           </>
         )}
-        {panel.kind !== 'fully' && !tablet && !usbPort && (
+        {panel.kind !== 'fully' && !tablet && !ipad && !usbPort && (
           <Button
             size="tiny"
             title={`For a screen powered from the ${computer}'s USB: lets Restart screen turn it off and on`}
@@ -1210,7 +1219,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
             Set up Restart screen
           </Button>
         )}
-        {panel.kind !== 'fully' && !tablet && usbPort && (
+        {panel.kind !== 'fully' && !tablet && !ipad && usbPort && (
           <Button
             size="tiny"
             title={`Turns the screen's power off and on from the ${computer}'s USB, for a monitor that has gone blank while the ${computer} still draws`}
@@ -1225,7 +1234,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
             Restart screen
           </Button>
         )}
-        {panel.kind !== 'fully' && !tablet && usbPort && (
+        {panel.kind !== 'fully' && !tablet && !ipad && usbPort && (
           <label
             className="hda-row gap-xs items-center text-sm"
             title="For a monitor that sometimes stays black when it should come back on: restarts it each time it wakes, a few dark seconds instead of a stuck screen"
@@ -1252,9 +1261,9 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
         <Button size="tiny" onClick={onClose}>Close</Button>
       </div>
 
-      {tablet && <TabletFacts panel={panel} />}
+      {(tablet || ipad) && <TabletFacts panel={panel} />}
       {tablet && <BatteryCareEditor panel={panel} />}
-      {tablet && <ExitPinEditor panel={panel} />}
+      {(tablet || ipad) && <ExitPinEditor panel={panel} />}
       {tablet && <CameraStreamEditor panel={panel} />}
       {wallCamera && <CameraStreamEditor panel={panel} wall />}
       {tablet && <DisplayCareEditor panel={panel} />}

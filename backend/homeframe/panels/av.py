@@ -191,7 +191,7 @@ class TestResult(BaseModel):
 
 def is_wall(panel: Panel) -> bool:
     """A screen whose own agent can do this: a Pi or a PC, not a tablet."""
-    return (panel.kind or "agent") == "agent" and panel.platform != "android"
+    return (panel.kind or "agent") == "agent" and panel.platform in ("pi", "pc")
 
 
 def _wall(ctx: AppContext, panel_id: str) -> Panel:

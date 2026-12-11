@@ -16,7 +16,7 @@ import { t } from '../../../src/core/i18n.js';
 
 /** A Raspberry Pi with the Homeframe agent, as against a tablet or a plain browser. */
 function isPi(panel: PanelInfo): boolean {
-  return (panel.kind ?? 'agent') === 'agent' && panel.platform !== 'android';
+  return (panel.kind ?? 'agent') === 'agent' && panel.platform !== 'android' && panel.platform !== 'ios';
 }
 
 export function DeviceHealth({ panel }: { panel: PanelInfo }) {

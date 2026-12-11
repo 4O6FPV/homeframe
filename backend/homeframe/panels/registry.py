@@ -173,7 +173,7 @@ def _watch(ctx: AppContext, panel: Panel) -> dict:
     """Whether this screen's hardware may play video itself (#234), and when
     not, why, as a reason code the admin puts into words; and what it plays."""
     service = getattr(ctx, "wall_watch", None)
-    if service is None or panel.platform == "android":
+    if service is None or panel.platform in ("android", "ios"):
         return {"watch_capable": False, "watch_why_not": "not-a-pc"}
     from homeframe.panels.tiering import top_tier_shortfall
 
@@ -393,6 +393,8 @@ def update(
         patch.get("screen_usb_port") or patch.get("screen_restart_on_wake")
     ):
         raise Invalid("A screen run by another screen app is not restarted from a USB port")
+    if patch.get("rotation") and panel.platform == "ios":
+        raise Invalid("The iPad app turns with the iPad")
     if patch.get("rotation") and panel.platform == "android":
         raise Invalid(
             "The tablet app turns with its own orientation (Display care), and "

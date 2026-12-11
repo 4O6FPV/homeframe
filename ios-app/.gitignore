@@ -1,0 +1,9 @@
+# Signing: a team id and a bundle id are the builder's own (Config/Local.xcconfig.example).
+Config/Local.xcconfig
+
+# Xcode's own state and build output.
+build/
+DerivedData/
+*.xcresult
+xcuserdata/
+*.xcuserstate

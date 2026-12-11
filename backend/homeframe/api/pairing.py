@@ -3,7 +3,7 @@
 The device, unauthenticated (it has nothing yet):
 
   GET  /pair               the page a browser shows the code on (homeframe/pages/pair.*)
-  POST /api/pair/start     {kind, label?, use?, form?, invite?}
+  POST /api/pair/start     {kind, label?, use?, form?, platform?, invite?}
                            → {pair_id, secret, code, expires_in, invited}
   POST /api/pair/wait      {pair_id, secret} → held up to 25 s;
                            {status: waiting | expired | paired, …}
@@ -78,6 +78,9 @@ class StartRequest(BaseModel):
     use: str | None = Field(default=None, max_length=16)
     #: The Homeframe app: "phone" or "tablet", for the name the admin suggests.
     form: str | None = Field(default=None, max_length=16)
+    #: The Homeframe app: "android" or "ios" (the iPad app). None is Android,
+    #: as every app before said nothing; a word we do not know is ignored.
+    platform: str | None = Field(default=None, max_length=16)
     #: The token from the admin's QR code (#108), when the app scanned it.
     invite: str | None = Field(default=None, max_length=64)
 
@@ -159,7 +162,8 @@ def start(
             else None
         )
         pending, secret = ctx.pairing.start(
-            body.kind, body.label, ip, setup=offer, use=body.use, form=body.form, invite=body.invite
+            body.kind, body.label, ip, setup=offer, use=body.use, form=body.form,
+            invite=body.invite, platform=body.platform,
         )
     except PairingError as exc:
         raise _refuse(exc) from exc
@@ -382,6 +386,12 @@ def _use_for(
         )
     if body.use == "room":
         return {"use": "room"}
+    if pending.platform == "ios":
+        # The iPad app is a room's screen only so far (ios-app/README.md).
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The iPad app is a screen for a room; it cannot be someone's own yet.",
+        )
     if not body.user_id or ctx.users.get(body.user_id) is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose whose app this is."
@@ -443,7 +453,8 @@ def _bind_panel(
     if pending.kind == "tablet" and panel.android is None:
         # The Homeframe app: known as one from the start, so the admin offers
         # what an app can be before its first report (#90).
-        use = {**(use or {}), "android": {"platform": "android"}}
+        # The iPad app says it is one, so nothing Android-only is offered.
+        use = {**(use or {}), "android": {"platform": pending.platform or "android"}}
     if pending.kind == "tablet" and pending.form:
         # A phone or a tablet, as the app said (#108): the admin calls it so.
         use = {**(use or {}), "form": pending.form}

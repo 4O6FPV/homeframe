@@ -20,7 +20,7 @@ import itertools
 import json
 import re
 import time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from anyio import to_thread
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, status
@@ -35,7 +35,9 @@ from homeframe.core.logging import get_logger
 from homeframe.core.screen_status import SYSFS_BACKLIGHTS
 from homeframe.core.timezone import house_zone_name
 from homeframe.models.panel import (
+    APP_PLATFORMS,
     DISK_LOW_MB,
+    AgentPlatform,
     AndroidHealth,
     BacklightControl,
     DdcMonitor,
@@ -631,9 +633,11 @@ class AgentReport(BaseModel):
     screen_shown: bool | None = None
     screen_why_not: str | None = Field(default=None, max_length=64)
     # The Homeframe tablet app (docs/TABLET-APP.md) speaks this protocol and
-    # says so: `platform` "android", and the rungs only a tablet has. A Pi
+    # says so: `platform` "android", and the rungs only a tablet has. The iPad
+    # app (ios-app/) says "ios" and sends the battery's. A word the server
+    # does not know is read as not said (`_known_platform`). A Pi
     # agent sends none of these, and `None` is read as a Pi.
-    platform: Literal["pi", "android"] | None = None
+    platform: AgentPlatform | None = None
     # A Pi agent (>= 0.4.0): what it runs on, OS packages waiting, and how its
     # last over-the-air update went (provision/updates.py).
     hardware: Hardware | None = None
@@ -753,6 +757,14 @@ class AgentReport(BaseModel):
         # A name this server does not know is "not said", never a refused heartbeat.
         return value if value in TRANSFORMS else None
 
+    @field_validator("platform", mode="before")
+    @classmethod
+    def _known_platform(cls, value: Any) -> Any:
+        # An app newer than this server, or somebody else's client: a platform
+        # word we do not know is "not said", never a refused heartbeat (the
+        # screen would read as offline while it is plainly on the wall).
+        return value if value in get_args(AgentPlatform) else None
+
     @field_validator("presence_paused", mode="before")
     @classmethod
     def _short_reason(cls, value: Any) -> Any:
@@ -760,11 +772,11 @@ class AgentReport(BaseModel):
         return value[:32] if isinstance(value, str) else value
 
     def android(self) -> AndroidHealth | None:
-        """The tablet's own rungs, when the app sent them."""
-        if self.platform != "android":
+        """The tablet's own rungs, when the app sent them (Android or iOS)."""
+        if self.platform not in APP_PLATFORMS:
             return None
         return AndroidHealth(
-            platform="android",
+            platform=self.platform,
             battery=self.battery,
             plugged=self.plugged,
             battery_temp_c=self.battery_temp_c,
@@ -1120,7 +1132,7 @@ async def agent_report(
 
     # The Pi agent's version. A tablet's `agent_version` is its Android app's,
     # which updates from the tablet APK store (panels/android.py), not by scp.
-    shipped = shipped_agent_version() if body.platform != "android" else None
+    shipped = shipped_agent_version() if body.platform not in APP_PLATFORMS else None
     if (
         body.agent_version
         and shipped
@@ -1263,7 +1275,7 @@ async def agent_report(
     # with the wrong answer.
     dashboard_id = ctx.presence.resolve_for_panel(updated)
     # Before the tuning: a Pi's first report says what it is, and its tier follows.
-    software = _software(ctx, updated, body) if updated.platform != "android" else {}
+    software = _software(ctx, updated, body) if updated.platform not in APP_PLATFORMS else {}
     return {
         "ok": True,
         "heartbeat_seconds": 30,
@@ -1424,7 +1436,8 @@ def _note_crashes(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
         if body.platform == "android" and crashes.counted(ctx, panel.id, body.crashes):
             crashes.note(ctx, kind="tablet", device_id=panel.id, name=panel.name,
                          detail=body.last_crash or "", app_version=body.agent_version)
-        elif body.platform != "android" and body.safe_mode and not panel.health.safe_mode:
+        elif body.platform not in APP_PLATFORMS and body.safe_mode \
+                and not panel.health.safe_mode:
             crashes.note(ctx, kind="screen", device_id=panel.id, name=panel.name,
                          detail="The browser kept failing; the screen went into safe mode.",
                          app_version=body.agent_version)
@@ -1435,7 +1448,7 @@ def _note_crashes(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
 def _software(ctx: AppContext, panel: Panel, body: AgentReport) -> dict:
     """A Pi's update, OS-update schedule and whether now is a safe time to
     restart, on every heartbeat (§16.3). An old agent ignores the keys."""
-    if body.platform == "android" or not body.agent_version:
+    if body.platform in APP_PLATFORMS or not body.agent_version:
         return {}
     shipped = shipped_agent_version()
     book = software_of(ctx)

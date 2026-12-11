@@ -42,7 +42,7 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
   const { status, run, busy } = useAction();
   const backlight: BacklightControl = panel.backlight_control ?? 'auto';
   // A Pi or a mini PC with Homeframe's agent: a tablet's backlight is its own.
-  const hasBacklightRow = panel.kind === 'agent' && panel.platform !== 'android';
+  const hasBacklightRow = panel.kind === 'agent' && panel.platform !== 'android' && panel.platform !== 'ios';
   const confirmed = panel.health?.backlight_mode;
   // An HDMI or DisplayPort monitor: whether its brightness goes over the cable (#59).
   const ddc = panel.health?.ddc;
@@ -91,7 +91,7 @@ export function IgnoreTouch({ panel, onChanged }: { panel: PanelInfo; onChanged:
     });
   };
 
-  const screens = panel.platform === 'android' ? null : panel.health?.touchscreens;
+  const screens = panel.platform === 'android' || panel.platform === 'ios' ? null : panel.health?.touchscreens;
 
   return (
     <div className="hda-stack" data-touch="">
