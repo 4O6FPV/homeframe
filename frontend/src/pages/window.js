@@ -110,7 +110,7 @@ import { installPhoto } from './window-photo-menu.js';
 import { installPlaying } from './window-playing.js';
 import { installRooms } from './window-rooms.js';
 import { installTiles } from './window-tiles.js';
-import { onOpenRequest } from '../runtime/open-request.js';
+import { onCloseRequest, onOpenRequest } from '../runtime/open-request.js';
 /** core/settle.js on the window board: off until it costs no frame (see below). */
 const SETTLE_BOARD = false;
 
@@ -388,6 +388,8 @@ function createWindowFace(ctx) {
   globalThis.addEventListener?.('homeframe-preview', onPreview);
   // "Put the calendar on this screen", asked by voice (runtime/open-request.js).
   const stopOpenRequests = onOpenRequest((path) => w.openPath?.(path));
+  // "Close that", asked by voice: the open sheet, if there is one.
+  const stopCloseRequests = onCloseRequest(() => { if (w.nav?.isOpen()) w.closeSheet(); });
   loadPeople().catch(() => {});
   // Last, once everything a callback can reach exists: both answer at once on
   // a page that has been running (a live publish), not only later.
@@ -508,6 +510,7 @@ function createWindowFace(ctx) {
       w.stopPower();
       globalThis.removeEventListener?.('homeframe-preview', onPreview);
       stopOpenRequests();
+      stopCloseRequests();
       clearTimeout(previewTimer);
       // Counted, not toggled: a republish mounts the new window before the old
       // one's teardown runs, and a plain remove here brought the classic

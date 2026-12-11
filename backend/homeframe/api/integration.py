@@ -404,7 +404,7 @@ class VoiceAction(BaseModel):
     camera: str = Field(default="", max_length=128)
     #: show: the calendar, the photos or the morning brief; on a TV the
     #: weather and the camera wall too (#241).
-    what: Literal["calendar", "photos", "brief", "weather", "cameras"] | None = None
+    what: Literal["calendar", "photos", "brief", "weather", "cameras", "shopping"] | None = None
     #: show_camera, show, clear: a screen's name, a room, "the TV"; unset: the screens
     #: of the room it was said in.
     screen: str = Field(default="", max_length=128)

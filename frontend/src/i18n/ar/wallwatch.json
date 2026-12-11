@@ -34,11 +34,15 @@
   "wallWatch.subtitlesForced": "{name} (إجبارية)",
   "wallWatch.subtitlesPreparing": "جارٍ تجهيز الترجمة…",
   "wallWatch.subtitlesFailed": "تعذّر عرض هذه الترجمة.",
+  "wallWatch.captions": "الترجمة النصية",
+  "wallWatch.captionsOn": "الترجمة النصية مفعّلة. تظهر عندما تتوفر في الفيديو.",
+  "wallWatch.captionsOff": "الترجمة النصية متوقفة.",
   "wallWatch.audio": "الصوت",
   "wallWatch.audioAndSubtitles": "الصوت والترجمة",
   "wallWatch.audioMono": "أحادي",
   "wallWatch.audioStereo": "ستيريو",
   "wallWatch.audioDefault": "الافتراضي",
   "wallWatch.audioSwitching": "جارٍ تبديل الصوت…",
-  "wallWatch.audioFailed": "تعذّر تبديل الصوت."
+  "wallWatch.audioFailed": "تعذّر تبديل الصوت.",
+  "wallWatch.audioOnly": "تشغّل هذه الشاشة مسارًا صوتيًا واحدًا فقط من مسارات هذا الفيلم: {name}. لسماع مسار آخر، شغّله على تلفاز."
 }

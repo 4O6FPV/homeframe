@@ -390,6 +390,61 @@ def heard(ctx: AppContext, panel: Panel, report: Any) -> None:
                           error=None if live else now.get("why"))
 
 
+# --- a tablet's camera in a call, as the admin is told it --------------------------
+
+#: The tablet app that first sends the front camera in an intercom call
+#: (docs/TABLET-APP.md, "The camera in an intercom call").
+CALL_CAMERA_SINCE = (0, 24, 0)
+#: The app's own phrase (`camera_error`) while a call has the camera and the
+#: security stream waits for it (tablet app AgentService).
+PAUSED_FOR_CALL = "paused for a call"
+
+
+def _said(holder: Any, key: str) -> Any:
+    """A field of a record's part, which is a plain dict when the record was
+    loaded without validation."""
+    return holder.get(key) if isinstance(holder, dict) else getattr(holder, key, None)
+
+
+def _app_version(text: Any) -> tuple[int, ...] | None:
+    parts = (text if isinstance(text, str) else "").strip().split(".")
+    if len(parts) < 2 or not all(part.isdigit() for part in parts[:3]):
+        return None
+    return tuple(int(part) for part in parts[:3])
+
+
+def call_camera(panel: Panel) -> dict[str, Any] | None:
+    """Whether a tablet can show its camera in a call, for the admin, which
+    used to show the switch on and nothing happening (#242). None for
+    anything but a tablet with the app.
+
+    `state` is `ready` (the app said it can), `no_camera` (the app said the
+    tablet has no front camera), `app_too_old` (the app is older than the one
+    that can, so it says nothing) or `unknown` (no report yet, or a version
+    this cannot read: nothing is claimed). `needs` is the first app that can,
+    and `paused_stream` says the security stream is waiting for a call to
+    give the camera back."""
+    if panel.platform != "android":
+        return None
+    android = panel.android
+    able = _said(android, "intercom_camera") if android is not None else None
+    version = _app_version(_said(panel.health, "agent_version"))
+    if able is True:
+        state = "ready"
+    elif able is False:
+        state = "no_camera"
+    elif version is not None and version < CALL_CAMERA_SINCE:
+        state = "app_too_old"
+    else:
+        state = "unknown"
+    error = _said(android, "camera_error") if android is not None else None
+    return {
+        "state": state,
+        "needs": ".".join(str(part) for part in CALL_CAMERA_SINCE),
+        "paused_stream": error == PAUSED_FOR_CALL,
+    }
+
+
 def forget(ctx: AppContext, panel_id: str) -> None:
     """A deleted panel's stream URL goes with it."""
     ctx.secrets.delete(url_key(panel_id))

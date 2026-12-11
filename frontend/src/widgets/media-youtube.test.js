@@ -1,14 +1,15 @@
 /**
  * YouTube on the Watch page (#265, media-youtube.js): a link plays, words
  * search only with the household's key, the place is asked when there is more
- * than one, refusals are said plainly, and nothing here touches YouTube.
+ * than one, refusals are said plainly, and nothing here touches YouTube but
+ * a search result's picture, from YouTube's picture host alone.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { registerCatalog } from '../core/i18n.js';
 import screenWords from '../i18n/en/screens.json';
-import { createYoutubePart, isVideo } from './media-youtube.js';
+import { createYoutubePart, isVideo, thumbnail } from './media-youtube.js';
 
 registerCatalog('en', screenWords);
 
@@ -129,6 +130,70 @@ describe('search', () => {
     expect(api.youtubePlay).toHaveBeenCalledWith({
       url: 'aaaaaaaaaaa', screen: 'desk', title: 'A DJ Set', channel: 'Some Channel', live: true,
     });
+  });
+
+  it('shows each result’s picture from YouTube’s picture host, lazily, and the row is still one button', async () => {
+    const picture = 'https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg';
+    api.youtubeSearch.mockResolvedValue({ results: [
+      { video_id: 'aaaaaaaaaaa', title: 'A DJ Set', channel: 'Some Channel', live: false, thumbnail: picture },
+      { video_id: 'bbbbbbbbbbb', title: 'No picture', channel: '', live: false, thumbnail: null },
+      { video_id: 'ccccccccccc', title: 'Elsewhere', channel: '', live: false, thumbnail: 'https://example.com/x.jpg' },
+    ] });
+    const part = mount({ search: true, screens: [DESK] });
+    submit(part, 'live dj set');
+    await flush();
+    const rows = [...part._refs.results.children];
+    const img = rows[0].querySelector('img.hd-yt__thumb');
+    expect(img.getAttribute('src')).toBe(picture);
+    // Fetched only as the row nears the view, decoded off the main thread,
+    // and YouTube is not told which page asked.
+    expect(img.getAttribute('loading')).toBe('lazy');
+    expect(img.getAttribute('decoding')).toBe('async');
+    expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
+    // Its size is said ahead (16:9), so the list does not jump when it arrives.
+    expect(Number(img.getAttribute('width')) / Number(img.getAttribute('height'))).toBeCloseTo(16 / 9);
+    // The title beside it names the video: the picture adds nothing to read out.
+    expect(img.getAttribute('alt')).toBe('');
+    expect(rows[1].querySelector('img')).toBeNull();
+    expect(rows[2].querySelector('img')).toBeNull();
+    // Focus and a press are the row's, as before: one button, nothing focusable inside.
+    for (const row of rows) {
+      expect(row.tagName).toBe('BUTTON');
+      expect(row.querySelector('a, button, [tabindex]')).toBeNull();
+    }
+    rows[0].focus();
+    expect(document.activeElement).toBe(rows[0]);
+    img.click();
+    await flush();
+    expect(api.youtubePlay).toHaveBeenCalledWith(expect.objectContaining({ url: 'aaaaaaaaaaa', screen: 'desk' }));
+  });
+
+  it('a picture that does not load leaves the row as words', async () => {
+    api.youtubeSearch.mockResolvedValue({ results: [
+      { video_id: 'aaaaaaaaaaa', title: 'A DJ Set', channel: '', live: false, thumbnail: 'https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg' },
+    ] });
+    const part = mount({ search: true, screens: [DESK] });
+    submit(part, 'live dj set');
+    await flush();
+    const row = part._refs.results.children[0];
+    row.querySelector('img').dispatchEvent(new Event('error'));
+    expect(row.querySelector('img')).toBeNull();
+    expect(row.querySelector('.hd-yt__title').textContent).toBe('A DJ Set');
+  });
+
+  it('loads a picture from nowhere but YouTube’s picture host', () => {
+    expect(thumbnail('https://i.ytimg.com/vi/x/mqdefault.jpg')).not.toBeNull();
+    for (const bad of [
+      'http://i.ytimg.com/vi/x/mqdefault.jpg', 'https://example.com/i.ytimg.com/x.jpg',
+      'https://ytimg.com.example.com/x.jpg', 'https://evil-ytimg.com/x.jpg',
+      'javascript:alert(1)', 'data:image/png;base64,AAAA', '', null, undefined, 7,
+    ]) expect(thumbnail(bad)).toBeNull();
+  });
+
+  it('the recent row has no pictures: nothing is loaded from YouTube until somebody searches', () => {
+    const part = mount({ search: true, screens: [DESK], recent: [{ video_id: 'aaaaaaaaaaa', title: 'Before', channel: '', live: false }] });
+    expect(part._refs.recent.children).toHaveLength(1);
+    expect(part.querySelector('img')).toBeNull();
   });
 
   it('says when the day’s searches are used up', async () => {

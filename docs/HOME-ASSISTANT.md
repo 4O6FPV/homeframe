@@ -169,9 +169,9 @@ they work with whatever voice setup the house has (#131, #241):
 | Say | Intent | What happens |
 | --- | --- | --- |
 | "Show the front door camera on the kitchen screen", "... on the TV" | `HomeframeShowCamera` (`camera`, `screen`) | The camera's live picture for a minute, as `homeframe.show_camera` shows it |
-| "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos`, `brief`, `weather` or `cameras`; `screen`) | A wall screen or tablet opens its calendar or goes to its photos; a TV shows its morning screen or its slideshow |
+| "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos`, `brief`, `weather` or `cameras`; `screen`) | A wall screen or tablet opens its calendar or its weather, or goes to its photos; a TV shows its morning screen or its slideshow |
 | "Put the calendar on the TV", "put the weather on the TV", "show the cameras on the living room TV" | `HomeframeShowOnScreen`, as above | The TV opens its morning screen (today's events), its weather page or its camera wall |
-| "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board |
+| "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board and closes the sheet that is open on it (the calendar you asked for, a menu left open). "Close that" said to a tablet closes that tablet's sheet; said to another satellite, the sheets on the screens of its room. With nothing open, nothing happens |
 | "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
 | "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
 

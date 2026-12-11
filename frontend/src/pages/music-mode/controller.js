@@ -17,6 +17,7 @@ import {
   setMusicMode,
 } from '../../core/music-mode.js';
 import { addedWords } from '../../core/music-access.js';
+import { isolate } from '../../core/format.js';
 import { t } from '../../core/i18n.js';
 
 /** A reply that is itself a session (or carries one) is taken as the newest state. */
@@ -316,12 +317,24 @@ export function createMusicModeController({ api, notify = () => {} } = {}) {
     /**
      * A wall screen's sound as the session's source (#265), in the rooms the
      * session already has. Drawn at once; the server's answer is the truth.
+     *
+     * With `rooms` (the start view: no session yet) it starts one in those
+     * rooms. Nothing is drawn ahead there: the screen has to answer first,
+     * and a start view that turned into a player and back would say "Music
+     * mode ended" over a session that never was. A room the server left out
+     * (somebody asleep, its speaker busy) is said by name.
      */
-    playScreenSound(source) {
-      return run(t('music.screenSound.failed'), (draft) => {
+    async playScreenSound(source, rooms = null) {
+      const fresh = Array.isArray(rooms) && rooms.length > 0;
+      const reply = await run(t('music.screenSound.failed'), fresh ? null : (draft) => {
         if (draft.screen_sound) draft.screen_sound = { ...draft.screen_sound, on: { screen: source.screen, name: source.name, silenced: false, left_out: [] } };
         return draft;
-      }, () => api.screenSoundStart(null, source.screen), { key: 'screen-sound', onError: (error) => notify(error?.message || t('music.screenSound.failed'), 'error') });
+      }, () => api.screenSoundStart(fresh ? rooms : null, source.screen), { key: 'screen-sound', onError: (error) => notify(error?.message || t('music.screenSound.failed'), 'error') });
+      const out = (reply?.left_out ?? []).filter((entry) => entry?.name);
+      if (fresh && out.length) {
+        notify(t('music.screenSound.leftOut', { rooms: out.map((entry) => isolate(entry.name)).join(', ') }), 'info');
+      }
+      return reply;
     },
 
     /** Stop it: the session it was the source of ends. */

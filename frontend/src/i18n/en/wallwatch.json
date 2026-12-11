@@ -34,11 +34,15 @@
   "wallWatch.subtitlesForced": "{name} (forced)",
   "wallWatch.subtitlesPreparing": "Preparing subtitles…",
   "wallWatch.subtitlesFailed": "These subtitles could not be shown.",
+  "wallWatch.captions": "Captions",
+  "wallWatch.captionsOn": "Captions on. They show when the video has them.",
+  "wallWatch.captionsOff": "Captions off.",
   "wallWatch.audio": "Audio",
   "wallWatch.audioAndSubtitles": "Audio and subtitles",
   "wallWatch.audioMono": "Mono",
   "wallWatch.audioStereo": "Stereo",
   "wallWatch.audioDefault": "Default",
   "wallWatch.audioSwitching": "Switching audio…",
-  "wallWatch.audioFailed": "The audio could not be switched."
+  "wallWatch.audioFailed": "The audio could not be switched.",
+  "wallWatch.audioOnly": "This screen plays only one of this film's audio tracks: {name}. To hear another, play it on a TV."
 }

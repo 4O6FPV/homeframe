@@ -70,6 +70,8 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
   const worn = Boolean(android.battery_health && !['good', 'unknown'].includes(android.battery_health));
   // "Only when nobody is home" holding the camera off is the setting working, not a fault.
   const waiting = Boolean(android.camera_error?.startsWith('waiting:'));
+  // A call has the camera and gives it back: the stream waiting for that is not a fault either.
+  const paused = !android.camera_streaming && Boolean(panel.call_camera?.paused_stream);
   return (
     <ul className="m-0 flex list-none flex-wrap gap-xs p-0 text-xs" aria-label="Tablet">
       <li className="hda-chip">{t('admin.screen.batteryLevel', { level: typeof android.battery === 'number' ? `${android.battery}%` : t('admin.screen.unknownValue') })}</li>
@@ -81,10 +83,12 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
       <li className="hda-chip">{android.lockdown ? LOCKDOWN[android.lockdown] ?? android.lockdown : 'Lockdown unknown'}</li>
       <li className="hda-chip">{t('admin.screen.appVersion', { version: panel.health?.agent_version ?? t('admin.screen.unknownValue') })}</li>
       {(panel.camera_stream?.enabled || typeof android.camera_streaming === 'boolean') && (
-        <li className={`hda-chip ${panel.camera_stream?.enabled && !android.camera_streaming && !waiting ? 'hda-chip--warn' : ''}`}>
+        <li className={`hda-chip ${panel.camera_stream?.enabled && !android.camera_streaming && !waiting && !paused ? 'hda-chip--warn' : ''}`}>
           {android.camera_streaming
             ? 'Camera streaming'
-            : `Camera not streaming${android.camera_error ? `: ${android.camera_error}` : ''}`}
+            : paused
+              ? t('admin.screen.cameraPaused.chip')
+              : `Camera not streaming${android.camera_error ? `: ${android.camera_error}` : ''}`}
         </li>
       )}
       {typeof android.motion === 'boolean' && (
@@ -493,11 +497,28 @@ export function SoundLevelsEditor({ panel }: { panel: PanelInfo }) {
   );
 }
 
+/**
+ * Why this tablet's camera cannot be in a call, in a sentence: its app is from
+ * before the camera in calls, or it has no front camera. Nothing when it can,
+ * or when the server cannot tell (#242: the switch used to sit on with nothing said).
+ */
+export function callCameraWords(panel: PanelInfo): string | null {
+  const said = panel.call_camera;
+  if (said?.state === 'app_too_old') {
+    return t('admin.screen.intercomCamera.appTooOld', {
+      version: panel.health?.agent_version ?? t('admin.screen.unknownValue'), needs: said.needs,
+    });
+  }
+  if (said?.state === 'no_camera') return t('admin.screen.intercomCamera.noCamera');
+  return null;
+}
+
 /** Intercom calls to this tablet: rung and answered by hand, unless the household says otherwise. */
 export function IntercomEditor({ panel }: { panel: PanelInfo }) {
   const [auto, setAuto] = useState(Boolean(panel.intercom_auto_answer));
   const [camera, setCamera] = useState(Boolean(panel.intercom_camera));
   const { status, run } = useAction();
+  const cannot = callCameraWords(panel);
   return (
     <section className="flex flex-col gap-xs" aria-label="Intercom">
       <h3 className="m-0 text-sm">Intercom</h3>
@@ -526,12 +547,15 @@ export function IntercomEditor({ panel }: { panel: PanelInfo }) {
             run('Saving…', async () => {
               await api.updatePanel(panel.id, { intercom_camera: on });
               setCamera(on);
+              // Turned on where it cannot work yet: the reason below is the answer, not "is shown".
+              if (on && cannot) return t('admin.screen.intercomCamera.saidOnNotYet');
               return t(on ? 'admin.screen.intercomCamera.saidOn' : 'admin.screen.intercomCamera.saidOff');
             });
           }}
         />
         <Status status={status} />
       </div>
+      {cannot && <p className="m-0 text-xs" role="note" aria-label={t('admin.screen.intercomCamera.whyLabel')}>{cannot}</p>}
       <p className="m-0 text-xs">{t('admin.screen.intercomCamera.hint')}</p>
     </section>
   );
@@ -802,6 +826,9 @@ export function CameraStreamEditor({ panel, wall = false }: { panel: PanelInfo; 
           Streams only while every household person is known to be out, as this server sees them; unknown counts as
           home. {houseWords(saved.presence)}
         </p>
+      )}
+      {!wall && panel.call_camera?.paused_stream && !panel.android?.camera_streaming && (
+        <p className="m-0 text-xs" role="note" aria-label={t('admin.screen.cameraPaused.label')}>{t('admin.screen.cameraPaused')}</p>
       )}
       {wall && <p className="m-0 text-xs" role="note">{t('admin.houseCamera.sharing')}</p>}
       {wall && (

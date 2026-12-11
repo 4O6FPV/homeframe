@@ -9,6 +9,9 @@ import {
   NOTICE_MS,
   PREPARING_AFTER_MS,
   SPEAKER_SEND_MS,
+  SUBTITLE_ASK_MS,
+  SUBTITLE_LEAD_S,
+  SUBTITLE_PART_S,
   SWITCHING_AFTER_MS,
   topCueKeeper,
   WALL_SOUND_EVENT,
@@ -552,6 +555,132 @@ describe('subtitles', () => {
   });
 });
 
+describe('subtitles still being read out of a large film (#242)', () => {
+  const BASE = '/api/media/here/tick/subtitles/12.vtt';
+  const SLOW = [
+    { id: '11', kind: 'text', src: '/api/media/here/tick/subtitles/11.vtt', label: 'English', lang: 'en', on: false },
+    { id: '12', kind: 'text', src: BASE, label: 'French', lang: 'fr', on: false, slow: true },
+  ];
+  const cc = (player) => player.node.querySelector('.hd-watch__btn--cc');
+  const choices = (player) => [...player.node.querySelectorAll('.hd-watch__choice')];
+  const message = (player) => player.node.querySelector('.hd-watch__message').textContent;
+  const slowTrack = (player) => player.node.querySelectorAll('track')[1];
+  const pick = (player, at) => { cc(player).click(); choices(player)[at].click(); };
+  let state;
+
+  beforeEach(() => {
+    state = { ready: false, reading: true };
+    api.mediaHereSubtitles = vi.fn(() => Promise.resolve({ src: PLEX.src, hls: false, fallback: PLEX.fallback, restart: false }));
+    api.mediaHereSubtitleState = vi.fn(() => Promise.resolve(state));
+  });
+
+  it('shows the part around where the film is at once, then the whole track when it is read', async () => {
+    const player = openPlayer({ ...PLEX, subtitles: SLOW }, { api });
+    playing(player);
+    const video = videoOf(player);
+    media(video, { currentTime: 1200.7, duration: 5400 });
+    // Not asked for until it is chosen.
+    expect(slowTrack(player).getAttribute('src')).toBe(BASE);
+    pick(player, 2);
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=1200`);
+    expect(slowTrack(player).dataset.mode).toBe('showing');
+    // A part is a second or two: said only if it takes longer.
+    expect(message(player)).toBe('');
+    vi.advanceTimersByTime(PREPARING_AFTER_MS + 50);
+    expect(message(player)).toBe('Preparing subtitles…');
+    slowTrack(player).dispatchEvent(new Event('load'));
+    expect(message(player)).toBe('');
+    // The film plays on all the while.
+    expect(video.getAttribute('src')).toBe(PLEX.src);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+
+    // Asked now and then whether the whole track is there.
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS + 50);
+    expect(api.mediaHereSubtitleState).toHaveBeenCalledWith('tick', '12');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=1200`);
+    state = { ready: true, reading: false };
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS);
+    expect(slowTrack(player).getAttribute('src')).toBe(BASE);
+    // It is like any other track from here: nothing more is asked, wherever the film goes.
+    const asked = api.mediaHereSubtitleState.mock.calls.length;
+    media(video, { currentTime: 4000 });
+    say(video, 'seeked');
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS * 3);
+    expect(api.mediaHereSubtitleState.mock.calls.length).toBe(asked);
+    expect(slowTrack(player).getAttribute('src')).toBe(BASE);
+  });
+
+  it('asks for another part when the film is sought out of this one, or nears its end', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SLOW }, { api });
+    playing(player);
+    const video = videoOf(player);
+    media(video, { currentTime: 600, duration: 5400, seeking: false });
+    pick(player, 2);
+    slowTrack(player).dispatchEvent(new Event('load'));
+    // Inside the part: nothing is asked again.
+    media(video, { currentTime: 600 + 60 });
+    say(video, 'timeupdate');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=600`);
+    // Sought far ahead, and back before it.
+    media(video, { currentTime: 3000 });
+    say(video, 'seeked');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=3000`);
+    slowTrack(player).dispatchEvent(new Event('load'));
+    media(video, { currentTime: 100 });
+    say(video, 'seeked');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=100`);
+    // While that part is on its way, playing on does not ask again and again.
+    media(video, { currentTime: 100 + SUBTITLE_PART_S });
+    say(video, 'timeupdate');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=100`);
+    slowTrack(player).dispatchEvent(new Event('load'));
+    // Played to near the part's end: the next one.
+    const near = 100 - SUBTITLE_LEAD_S + SUBTITLE_PART_S - 10;
+    media(video, { currentTime: near });
+    say(video, 'timeupdate');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=${near}`);
+  });
+
+  it('goes on with parts when the whole read failed, and stops asking when turned off', async () => {
+    state = { ready: false, reading: false };
+    const player = openPlayer({ ...PLEX, subtitles: SLOW }, { api });
+    playing(player);
+    media(videoOf(player), { currentTime: 50, duration: 5400, seeking: false });
+    pick(player, 2);
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS * 4);
+    expect(api.mediaHereSubtitleState).toHaveBeenCalledTimes(1);
+    media(videoOf(player), { currentTime: 2000 });
+    say(videoOf(player), 'seeked');
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=2000`);
+
+    // Chosen again, it asks again; Off, and nothing is asked.
+    state = { ready: false, reading: true };
+    pick(player, 2);
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS + 50);
+    expect(api.mediaHereSubtitleState).toHaveBeenCalledTimes(2);
+    pick(player, 0);
+    await vi.advanceTimersByTimeAsync(SUBTITLE_ASK_MS * 4);
+    expect(api.mediaHereSubtitleState).toHaveBeenCalledTimes(2);
+    expect(slowTrack(player).dataset.mode).toBe('disabled');
+  });
+
+  it('a slow track Plex has selected starts from where the film resumes', () => {
+    const subtitles = [SLOW[0], { ...SLOW[1], on: true }];
+    const player = openPlayer({ ...PLEX, resume_ms: 754_000, subtitles }, { api });
+    expect(slowTrack(player).getAttribute('src')).toBe(`${BASE}?at=754`);
+    expect(slowTrack(player).dataset.mode).toBe('showing');
+  });
+
+  it('a track read before is asked for whole, as it always was', () => {
+    const player = openPlayer({ ...PLEX, subtitles: [SLOW[0], { ...SLOW[1], slow: false }] }, { api });
+    playing(player);
+    media(videoOf(player), { currentTime: 1200, duration: 5400 });
+    pick(player, 2);
+    expect(slowTrack(player).getAttribute('src')).toBe(BASE);
+    expect(api.mediaHereSubtitleState).not.toHaveBeenCalled();
+  });
+});
+
 describe('subtitles placed at the top', () => {
   /** A stand-in for the <video>: one track on show, with the cues given. */
   function fakeVideo(cues) {
@@ -777,15 +906,91 @@ describe('audio tracks', () => {
     expect(parts(player)[0][1].map(([label, , on]) => [label, on])).toEqual([['English', 'false'], ['Japanese', 'true']]);
   });
 
-  it('where the browser plays no converted stream, only the file’s own track is there: no choice', async () => {
+  it('where the browser plays no converted stream and lists no tracks, the picker says which one plays', async () => {
     hlsNative = false;
     const audio = [{ ...AUDIO[0], on: false }, { ...AUDIO[1], on: true }];
     const player = openPlayer({ ...PLEX, audio }, { api });
     await settle();
+    say(videoOf(player), 'loadedmetadata');
     playing(player);
     expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
     expect(api.mediaHereAudio).not.toHaveBeenCalled();
+    // The button is there, named for the audio, and opens one honest line: no rows to tap.
+    expect(cc(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-label')).toBe('Audio');
+    key('a');
+    expect(sheet(player).hidden).toBe(false);
+    expect(parts(player)).toEqual([['Audio', []]]);
+    const line = player.node.querySelector('.hd-watch__only');
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).toBe('This screen plays only one of this film\'s audio tracks: English. To hear another, play it on a TV.');
+    key('a');
+    expect(sheet(player).hidden).toBe(true);
+  });
+
+  it('a film with one audio track says nothing of it there either', async () => {
+    hlsNative = false;
+    const player = openPlayer({ ...PLEX, audio: [AUDIO[0]] }, { api });
+    await settle();
+    say(videoOf(player), 'loadedmetadata');
+    playing(player);
     expect(cc(player).hidden).toBe(true);
+  });
+
+  it('where the browser lists the file’s tracks itself, it switches them itself and Plex is not asked', async () => {
+    hlsNative = false;
+    // Three tracks, two a browser decodes (the second is Dolby Digital: not listed by it).
+    const audio = [
+      { ...AUDIO[0], plays: true },
+      { ...AUDIO[1], plays: false },
+      { ...AUDIO[2], label: 'Commentary', plays: true },
+    ];
+    const player = openPlayer({ ...PLEX, audio }, { api });
+    await settle();
+    const own = [{ enabled: true }, { enabled: false }];
+    media(videoOf(player), { audioTracks: own });
+    say(videoOf(player), 'loadedmetadata');
+    playing(player);
+    expect(cc(player).hidden).toBe(false);
+    key('a');
+    expect(parts(player)).toEqual([['Audio', [
+      ['English', 'Stereo · AAC · Default', 'true'],
+      ['Commentary', 'Mono · Opus', 'false'],
+    ]]]);
+    expect(player.node.querySelector('.hd-watch__only').hidden).toBe(true);
+    choice(player, 'Commentary').click();
+    await settle();
+    expect(own.map((each) => each.enabled)).toEqual([false, true]);
+    // The film is not started again, and nothing is asked of the server.
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    expect(api.mediaHereAudio).not.toHaveBeenCalled();
+    cc(player).click();
+    expect(parts(player)[0][1].map(([label, , on]) => [label, on])).toEqual([['English', 'false'], ['Commentary', 'true']]);
+  });
+
+  it('a browser’s list that does not line up with the film’s tracks is not guessed at', async () => {
+    hlsNative = false;
+    const audio = [{ ...AUDIO[0], plays: true }, { ...AUDIO[1], plays: false }];
+    const player = openPlayer({ ...PLEX, audio }, { api });
+    await settle();
+    media(videoOf(player), { audioTracks: [{ enabled: true }, { enabled: false }] });
+    say(videoOf(player), 'loadedmetadata');
+    playing(player);
+    key('a');
+    expect(parts(player)).toEqual([['Audio', []]]);
+    expect(player.node.querySelector('.hd-watch__only').hidden).toBe(false);
+  });
+
+  it('a browser that plays converted streams is asked nothing new: the list is the server’s', async () => {
+    const audio = AUDIO.map((track) => ({ ...track, plays: track.id !== '22' }));
+    const player = openPlayer({ ...PLEX, audio }, { api });
+    await settle();
+    media(videoOf(player), { audioTracks: [{ enabled: true }, { enabled: false }] });
+    say(videoOf(player), 'loadedmetadata');
+    playing(player);
+    cc(player).click();
+    expect(parts(player)[0][1].map(([label]) => label)).toEqual(['English', 'Japanese', 'Track 3']);
+    expect(player.node.querySelector('.hd-watch__only').hidden).toBe(true);
   });
 
   it('a film Plex converts whole starts with Plex’s track, and another restarts its stream', async () => {

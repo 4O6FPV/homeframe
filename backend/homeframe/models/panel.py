@@ -1466,6 +1466,9 @@ class Panel(BaseModel):
             "screen_restart_on_wake": self.screen_restart_on_wake,
             "intercom_auto_answer": self.intercom_auto_answer,
             "intercom_camera": self.intercom_camera,
+            # Whether the tablet can do that, and why not (an app too old, no
+            # front camera): null for anything but a tablet with the app.
+            "call_camera": _call_camera(self),
             "message_chime": self.message_chime,
             "text_size": self.text_size,
             "locale": self.locale,
@@ -1703,6 +1706,13 @@ class IssuedToken:
 
     token: str
     hash: str
+
+
+def _call_camera(panel: Panel) -> dict[str, Any] | None:
+    # Imported here: panels/tablet_camera.py imports this module.
+    from homeframe.panels.tablet_camera import call_camera
+
+    return call_camera(panel)
 
 
 def issue_token() -> IssuedToken:

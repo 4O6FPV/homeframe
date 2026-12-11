@@ -163,7 +163,10 @@ export function createIntercom({
     children: [peerPicture],
     on: { click: () => tile.classList.toggle('is-large') },
   });
-  const selfPicture = el('video', { class: 'hd-intercom-video__self-picture', attrs: { playsinline: '', 'aria-hidden': 'true' } });
+  // This end's own picture is shown as a mirror shows it, on a wall as on a
+  // tablet: a hand raised on the right rises on the right. Only the preview is
+  // turned (CSS); what the other end is sent is not.
+  const selfPicture = el('video', { class: 'hd-intercom-video__self-picture is-mirrored', attrs: { playsinline: '', 'aria-hidden': 'true' } });
   selfPicture.muted = true;
   // A tablet's own picture comes from its app, a few a second (intercom-video.js): mirrored, as a mirror is.
   const selfImage = el('img', { class: 'hd-intercom-video__self-picture is-mirrored', attrs: { alt: '', 'aria-hidden': 'true' } });

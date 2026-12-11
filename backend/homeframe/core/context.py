@@ -54,6 +54,7 @@ from homeframe.kiosk.mqtt import KioskMqtt
 from homeframe.kiosk.panel_assistant import HomeAssistantKiosks
 from homeframe.mealie.client import Mealie
 from homeframe.mealie.config import MealieConfigStore
+from homeframe.media.subtitle_cache import SubtitleCache
 from homeframe.media.wallwatch import WallWatchService
 from homeframe.media.watch import WatchOrchestrator, WatchTargetStore
 from homeframe.media.youtube import YouTubeService
@@ -596,6 +597,8 @@ class AppContext:
             directives=context.directives,
             plex=lambda: seasons.library,
             tier_of=_screen_tier,
+            # Subtitle tracks read out of films, kept across restarts.
+            shelf=SubtitleCache(settings.data_dir / "cache" / "subtitles"),
         )
 
         def _sound_rooms(panel: Any) -> bool:

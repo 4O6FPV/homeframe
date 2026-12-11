@@ -1,7 +1,9 @@
 """Household actions by voice (#131): "show the front door camera on the kitchen
 screen", "put the calendar on the living room screen", "add milk to the
 shopping list", "what's on today?"; and on a TV (#241) the weather, the camera
-wall and today's calendar too, with "take it off the TV" to put it away.
+wall and today's calendar too, with "take it off the TV" to put it away. A
+wall screen or tablet opens its own calendar, weather and shopping list sheets,
+and "close that" closes whatever sheet is open on it.
 
 The Homeframe integration registers these as standard Home Assistant intents
 (custom_components/homeframe/intent.py: `HomeframeShowCamera`,
@@ -57,6 +59,16 @@ VIEWS: dict[str, str] = {
     "brief": "the morning brief",
     "weather": "the weather",
     "cameras": "the cameras",
+    "shopping": "the shopping list",
+}
+#: The sheet a wall screen or tablet opens for a view: a route of its window
+#: face (frontend runtime/open-request.js lists the same ones). A screen whose
+#: board has no such sheet (no weather set up, the shopping list hidden) stays
+#: as it is.
+WALL_VIEW: dict[str, str] = {
+    "calendar": "calendar",
+    "weather": "weather",
+    "shopping": "shopping",
 }
 #: The TV app's command for each view (tv/tv_api.py). A TV has no calendar
 #: page of its own: its morning screen is where it lists today's events, so
@@ -387,9 +399,13 @@ class VoiceActions:
         intent = INTENTS["show"]
         what = str(body.get("what") or "")
         if what not in VIEWS:
-            return _no("I can show the calendar, the weather, the cameras, the photos or "
-                       "the morning brief.")
+            return _no("I can show the calendar, the weather, the shopping list, the cameras, "
+                       "the photos or the morning brief.")
         target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        if what == "shopping" and (
+                refused := self._refused(body, who, policy, INTENTS["add_to_list"])):
+            # The list itself is the lists category's, as adding to it is.
+            return refused
         if what == "cameras":
             # Every camera at once is held as one camera is (cameras ticked).
             refused = self._refused(
@@ -405,19 +421,19 @@ class VoiceActions:
         reached: list[str] = []
         able = False
         for panel in target.panels:
-            if what == "calendar":
+            if what in WALL_VIEW:
                 able = True
                 # Awake first: a sheet under a resting screen is seen by nobody.
                 self._force(panel.id, "awake")
-                if ctx.directives.send(panel.id, {"type": "open", "path": "calendar"}):
+                if ctx.directives.send(panel.id, {"type": "open", "path": WALL_VIEW[what]}):
                     reached.append(panel.id)
             elif what == "photos":
                 able = True
                 if getattr(panel, "frame", None) is not None or self._force(panel.id, "photos"):
                     reached.append(panel.id)
         command = TV_VIEW.get(what)
-        if what == "calendar" and target.panels:
-            # A room's wall has the calendar itself; its TV is left alone.
+        if what in WALL_VIEW and target.panels:
+            # A room's wall has the calendar (the weather) itself; its TV is left alone.
             command = None
         if command and target.tvs:
             able = True
@@ -443,8 +459,11 @@ class VoiceActions:
     async def _clear(self, body: dict[str, Any], caller: Caller, who: str | None,
                      policy: Any) -> dict[str, Any]:
         """"Take it off the TV", "close that": a TV goes back to its home
-        screen; a wall or tablet drops the camera or message over its board."""
-        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        screen; a wall or tablet drops the camera or message over its board
+        and closes the sheet that is open on it. With nothing open it stays as
+        it is, and the answer is the same calm one."""
+        said = str(body.get("screen") or "")
+        target = find_screens(self._ctx, said, self._here(body))
         if refused := self._refused(body, who, policy, INTENTS["clear"], rooms=target.rooms):
             return refused
         if target.problem:
@@ -462,6 +481,14 @@ class VoiceActions:
                 reached += list(result.get("walls", []))
             except ActionError as exc:
                 log.info("voice_action_failed", action="clear", reason=exc.message)
+            # The open sheet (the calendar somebody asked for, a menu left
+            # open). "Close that" with no screen named, said to a wall screen
+            # or tablet itself: that screen's sheet only, not every screen's
+            # in the room. The page closes what is open and ignores the rest.
+            heard = None if said.strip() else self._heard_by(body)
+            for panel in [p for p in target.panels if p.id == heard] or target.panels:
+                if ctx.directives.send(panel.id, {"type": "close"}) and panel.id not in reached:
+                    reached.append(panel.id)
         tvs: list[str] = []
         if target.tvs:
             sent = await screen_targets.to_tvs(
@@ -478,6 +505,15 @@ class VoiceActions:
             )
         return {"handled": True, "ok": True, "screens": reached,
                 "speech": f"Okay, {target.name} is clear."}
+
+    def _heard_by(self, body: dict[str, Any]) -> str | None:
+        """The wall screen or tablet that heard it, when the satellite is one."""
+        from homeframe.voice.scoped import scoped_voice_of
+
+        try:
+            return scoped_voice_of(self._ctx)._panel_for(body)  # noqa: SLF001
+        except Exception:  # noqa: BLE001 - a satellite that is no screen
+            return None
 
     def _force(self, panel_id: str, state: str) -> bool:
         """A screen state through the scheduler (rules/screen.py), as a rule's."""

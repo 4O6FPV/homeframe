@@ -18,7 +18,10 @@ around that:
   default), so an answer is kept for `SEARCH_KEPT_S`, the day's searches are
   counted and stop at `DAILY_SEARCHES`, and a key YouTube says is used up is
   left alone until the quota's own midnight (Pacific time). Only videos that
-  may be embedded are asked for.
+  may be embedded are asked for. A result carries the address of YouTube's
+  own small picture of the video (`thumbnail`), only ever on YouTube's
+  picture host: the page shows it straight from there, and the server never
+  fetches or keeps one.
 - **Recently played.** The last `RECENT_KEPT` videos sent to any screen, for
   the Watch page's row: the id, and the title once a search or the player
   has said it. An entry older than `RECENT_DAYS` is dropped (YouTube's
@@ -34,6 +37,7 @@ from collections import OrderedDict
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -78,6 +82,33 @@ def _quota_day(now: datetime) -> str:
     return now.astimezone(zone).date().isoformat()
 
 
+#: The sizes `search.list` offers, the one a wall's row wants first: 320x180
+#: is sharp at the row's size on a 1080p wall and a tenth of the largest.
+_THUMBNAILS = ("medium", "high", "default")
+_THUMBNAIL_HOST = "ytimg.com"
+
+
+def thumbnail_url(snippet: dict[str, Any]) -> str | None:
+    """The address of YouTube's picture of a video, or None: https, on
+    YouTube's picture host and nowhere else, whatever the answer says."""
+    offered = snippet.get("thumbnails")
+    if not isinstance(offered, dict):
+        return None
+    for size in _THUMBNAILS:
+        url = (offered.get(size) or {}).get("url") if isinstance(offered.get(size), dict) else None
+        if not isinstance(url, str) or len(url) > 300:
+            continue
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+            plain = parts.username is None and parts.password is None and parts.port is None
+        except ValueError:
+            continue
+        if parts.scheme == "https" and plain and host.endswith("." + _THUMBNAIL_HOST):
+            return url
+    return None
+
+
 def _result(item: Any) -> dict[str, Any] | None:
     """One of `search.list`'s items as the page lists it, YouTube's words unchanged."""
     if not isinstance(item, dict):
@@ -92,6 +123,7 @@ def _result(item: Any) -> dict[str, Any] | None:
         "title": str(snippet.get("title") or "")[:200],
         "channel": str(snippet.get("channelTitle") or "")[:120],
         "live": snippet.get("liveBroadcastContent") == "live",
+        "thumbnail": thumbnail_url(snippet),
     }
 
 

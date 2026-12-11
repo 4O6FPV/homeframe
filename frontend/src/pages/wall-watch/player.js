@@ -36,18 +36,26 @@
  * - **Subtitles (#242).** The CC button opens a picker of the film's tracks
  *   and Off (backend media/wallwatch.py `subtitle_tracks`), by touch or by
  *   keys (C, the arrows, Enter). A text track is a `<track>` the server
- *   gives as WebVTT; one inside the film's file is read out of it first, and
- *   the player says "Preparing subtitles" while that takes. A picture track
+ *   gives as WebVTT; one inside the film's file is read out of it first.
+ *   That takes up to two minutes for a large film, so until it is done the
+ *   page shows the part of the track around where the film is (`showPart`),
+ *   and the player says "Preparing subtitles" only for the second or two a
+ *   part takes; a track read once is kept by the server. A picture track
  *   is drawn into the picture by Plex, so choosing one starts the film's
  *   converted stream from where it was, and is offered only where this
  *   browser plays one. The choice is kept by Plex for the title. YouTube's
- *   subtitles are its own player's.
+ *   captions are its own player's: the bar's CC there turns them on or off
+ *   (C does too) by asking that player, and the screen remembers which
+ *   (./captions.js).
  * - **Audio tracks (#242).** A film with more than one audio track lists
  *   them in the same picker, above the subtitles (A opens it there). A
  *   browser plays one track of a file and cannot be told another, so any
  *   other comes in Plex's converted stream, started from where the film
  *   was, and is offered only where this browser plays one. The choice is
  *   kept by Plex for the title (backend media/wallwatch.py `audio_tracks`).
+ *   Where it plays none, the browser's own list of the file's tracks is
+ *   the switch if it has one (`ownTracks`), and otherwise the picker says
+ *   which one track plays here, where it used to show nothing.
  * - **Now Playing.** What plays here is published (core/watching.js), and the
  *   board's Now Playing card draws it like any other playback.
  * - **This screen's sound in other rooms (#265).** Where the household turned
@@ -66,6 +74,7 @@ import { lazySheet } from '../../core/lazy.js';
 import { onRest } from '../../core/rest.js';
 import { getWatching, setWatching } from '../../core/watching.js';
 import words from '../../i18n/en/wallwatch.json';
+import { captionLanguage, captionsRemembered, rememberCaptions } from './captions.js';
 import { createSoundRooms } from './sound-rooms.js';
 
 registerCatalog('en', words);
@@ -88,6 +97,17 @@ const KEEP_AWAKE_MS = 30_000;
 export const DUCK_MS = 8000;
 /** "Preparing subtitles" is said once they have taken this long, not before. */
 export const PREPARING_AFTER_MS = 900;
+/**
+ * A subtitle track still being read out of a large film (`slow`): the page
+ * is given the part of it around where the film is, `SUBTITLE_PART_S` long
+ * from `SUBTITLE_LEAD_S` before that moment (backend media/wallwatch.py has
+ * the same two numbers), and asks every `SUBTITLE_ASK_MS` whether the whole
+ * track is there. A part is asked for again this long before it runs out.
+ */
+export const SUBTITLE_PART_S = 180;
+export const SUBTITLE_LEAD_S = 15;
+export const SUBTITLE_ASK_MS = 2500;
+const SUBTITLE_RENEW_S = 30;
 /** "Switching audio" is said once the new sound has taken this long. */
 export const SWITCHING_AFTER_MS = 900;
 /** How long "could not be shown" stays. */
@@ -142,12 +162,17 @@ export function clock(seconds) {
 }
 
 /** The embed's address: the privacy-enhanced host, the video's id and nothing of the link's. */
-export function youtubeEmbedUrl(videoId, { start = 0, origin = globalThis.location?.origin ?? '' } = {}) {
+export function youtubeEmbedUrl(videoId, { start = 0, origin = globalThis.location?.origin ?? '', captions = false, language = '' } = {}) {
   if (!/^[A-Za-z0-9_-]{11}$/.test(String(videoId))) return null;
   const query = new URLSearchParams({
     enablejsapi: '1', autoplay: '1', playsinline: '1', rel: '0', fs: '0', origin,
   });
   if (start > 0) query.set('start', String(Math.floor(start)));
+  // Captions (./captions.js), by the player's own parameters: shown from the
+  // start where this screen has them on, and in the screen's language where
+  // the video has that one, whenever they are shown.
+  if (captions) query.set('cc_load_policy', '1');
+  if (/^[a-z]{2,3}$/.test(language)) query.set('cc_lang_pref', language);
   return `${YOUTUBE_ORIGIN}/embed/${videoId}?${query}`;
 }
 
@@ -254,14 +279,20 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
         forced: Boolean(entry.forced),
         on: Boolean(entry.on),
         node: null,
+        // Still to be read out of the film: shown a part at a time until it is.
+        slow: Boolean(entry.slow),
+        src: entry.src,
+        span: null,
+        loading: false,
       };
       if (!track.picture) {
         const attrs = { kind: 'subtitles', src: entry.src, label: track.label };
         if (entry.lang) attrs.srclang = String(entry.lang);
         track.node = el('track', { attrs });
         // Read out of the film by the server: it arrives when it arrives.
-        track.node.addEventListener('load', () => { if (chosen === track) setPreparing(false); });
+        track.node.addEventListener('load', () => { track.loading = false; if (chosen === track) setPreparing(false); });
         track.node.addEventListener('error', () => {
+          track.loading = false;
           if (chosen !== track) return;
           show(null);
           onNotice?.('wallWatch.subtitlesFailed');
@@ -273,8 +304,8 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   // The film's audio tracks. The file itself gives a browser one of them
   // (`direct`); any other is in Plex's converted stream, so it is offered
   // only where this browser plays that. One track is no choice.
-  const sounds = (Array.isArray(item.audio) ? item.audio : [])
-    .filter((entry) => entry && entry.id != null && (entry.direct || playsHls()))
+  const everySound = (Array.isArray(item.audio) ? item.audio : [])
+    .filter((entry) => entry && entry.id != null)
     .map((entry, at) => ({
       id: String(entry.id),
       label: String(entry.label ?? '').trim() || t('wallWatch.subtitleTrack', { n: at + 1 }),
@@ -283,7 +314,32 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       default: Boolean(entry.default),
       on: Boolean(entry.on),
       direct: Boolean(entry.direct),
+      plays: Boolean(entry.plays),
     }));
+  let sounds = everySound.filter((track) => track.direct || playsHls());
+  // Where this browser plays no converted stream (#242), a choice is still
+  // there if the browser lists the file's tracks itself (`audioTracks`:
+  // Chromium with its AudioVideoTracks feature on, measured in 159): then
+  // it switches them itself, at once, with nothing asked of Plex. It lists
+  // the ones it decodes, in the file's order, which is the order of the
+  // server's `plays` ones; if the two do not line up, nothing is guessed.
+  // With no way at all, the picker says which one track plays, not nothing.
+  let own = null;
+  let onlyOne = null;
+  function ownTracks() {
+    if (playsHls() || converted() || everySound.length < 2) return;
+    const listed = video.audioTracks;
+    const decodes = everySound.filter((track) => track.plays);
+    if (listed && listed.length > 1 && listed.length === decodes.length) {
+      own = listed;
+      sounds = decodes;
+      heard = decodes[[...listed].findIndex((each) => each.enabled)] ?? decodes[0];
+      onlyOne = null;
+    } else {
+      onlyOne = sounds.find((track) => track.direct) ?? null;
+    }
+    if (began) onChange();
+  }
   // The one heard: the file's own while the file plays as it is, else the
   // one Plex has selected for the title (its conversion plays that).
   let heard = (item.hls ? sounds.find((track) => track.on) : sounds.find((track) => track.direct)) ?? sounds[0] ?? null;
@@ -328,8 +384,63 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   // language), over what was set before: the choice here is put back.
   video.textTracks?.addEventListener?.('change', apply);
   const topCues = topCueKeeper(video);
+  /* A track still being read out of the film (#242). Reading a large film's
+   * track takes 30 seconds to two minutes, and the page used to wait for it
+   * with nothing to show. Now it asks for the part around where the film is,
+   * which the server reads in a second or two, and for the next part when
+   * the film nears the end of this one or is sought out of it; meanwhile it
+   * asks whether the whole track is there, and takes it when it is. */
+  let askTimer = null;
+  const place = () => Math.max(0, Math.floor(video.currentTime || resumeAt || 0));
+  function showPart(track) {
+    const at = place();
+    track.span = [at - SUBTITLE_LEAD_S, at - SUBTITLE_LEAD_S + SUBTITLE_PART_S];
+    track.loading = true;
+    track.node.setAttribute('src', `${track.src}?at=${at}`);
+    setPreparing(true);
+  }
+  function stopAsking() {
+    clearInterval(askTimer);
+    askTimer = null;
+  }
+  function askFor(track) {
+    stopAsking();
+    askTimer = setInterval(async () => {
+      let state = null;
+      try { state = await api?.mediaHereSubtitleState?.(item.ticket, track.id); } catch { return; /* asked again */ }
+      if (chosen !== track || !track.slow) return;
+      if (state?.ready) {
+        // The whole track: from here on it is like any other.
+        track.slow = false;
+        track.span = null;
+        stopAsking();
+        track.node.setAttribute('src', track.src);
+      } else if (!state?.reading) {
+        stopAsking(); // the read failed: parts as the film goes are what there is
+      }
+    }, SUBTITLE_ASK_MS);
+  }
+  /** The film moved: a part that no longer covers it (or soon will not) is asked for again. */
+  function keepPart({ sought = false } = {}) {
+    const track = chosen;
+    if (!track?.slow || !track.span || (track.loading && !sought)) return;
+    // A film started again (another audio track) is at 0 until it is put back where it was.
+    if (!sought && (resumeAt > 0 || video.seeking)) return;
+    const at = video.currentTime || 0;
+    if (at < track.span[0] || at > track.span[1] - SUBTITLE_RENEW_S) showPart(track);
+  }
+  video.addEventListener('timeupdate', () => keepPart());
+  video.addEventListener('seeked', () => keepPart({ sought: true }));
   function show(track) {
     chosen = track;
+    stopAsking();
+    if (chosen?.slow) {
+      // Its address first: shown with the old one, the whole track would be asked for and waited on.
+      showPart(chosen);
+      apply();
+      askFor(chosen);
+      return;
+    }
     apply();
     // LOADED is 2: a track shown before is there already.
     setPreparing(Boolean(chosen?.node) && chosen.node.readyState !== 2);
@@ -410,6 +521,15 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   async function chooseSound(id) {
     const track = sounds.find((entry) => entry.id === String(id)) ?? null;
     if (!track || track === (switching ?? heard)) return;
+    if (own) {
+      // The browser's own switch: the new one on before the old one is off.
+      const at = sounds.indexOf(track);
+      own[at].enabled = true;
+      [...own].forEach((each, index) => { if (index !== at) each.enabled = false; });
+      heard = track;
+      onChange();
+      return;
+    }
     const turn = ++askedSound;
     setSwitching(track);
     let answer = null;
@@ -445,6 +565,7 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
 
   video.addEventListener('loadedmetadata', () => {
     if (resumeAt > 0) { video.currentTime = resumeAt; resumeAt = 0; }
+    ownTracks();
   });
   for (const name of ['playing', 'pause', 'waiting', 'timeupdate', 'volumechange', 'durationchange', 'seeked']) {
     video.addEventListener(name, () => onChange());
@@ -512,14 +633,17 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       tracks: sounds.length > 1 ? sounds.map(({ id, label, format, channels, default: usual }) => ({ id, label, format, channels, default: usual })) : [],
       chosen: (switching ?? heard)?.id ?? null,
       switching: Boolean(switching) && Date.now() - switchingSince >= SWITCHING_AFTER_MS,
+      // The one track this screen can play of a film that has more (no way to switch here).
+      only: onlyOne ? onlyOne.label : null,
     }),
     chooseAudio: chooseSound,
-    destroy() { clearTimeout(preparingTimer); clearTimeout(switchingTimer); video.pause?.(); video.removeAttribute('src'); video.load?.(); },
+    destroy() { stopAsking(); clearTimeout(preparingTimer); clearTimeout(switchingTimer); video.pause?.(); video.removeAttribute('src'); video.load?.(); },
   };
 }
 
-function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis }) {
-  const src = youtubeEmbedUrl(item.video_id, { start: Number(item.start_s) || 0 });
+function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, target = globalThis }) {
+  let captioned = Boolean(captions);
+  const src = youtubeEmbedUrl(item.video_id, { start: Number(item.start_s) || 0, captions: captioned, language: captionLanguage() });
   const frame = el('iframe', { class: 'hd-watch__frame' });
   frame.setAttribute('title', t('wallWatch.youtubeFrame'));
   // Scripts and its own origin (the player needs both), and nothing that
@@ -588,6 +712,10 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis 
     setVolume: (level) => { info.volume = Math.round(level * 100); call('setVolume', info.volume); },
     muted: () => Boolean(info.muted),
     setMuted: (muted) => { info.muted = muted; call(muted ? 'mute' : 'unMute'); },
+    /** Whether captions were asked for: YouTube does not say whether a video has any. */
+    captions: () => captioned,
+    /** The player's own captions module, loaded or put away: it draws them. */
+    setCaptions: (on) => { captioned = Boolean(on); call(captioned ? 'loadModule' : 'unloadModule', 'captions'); },
     destroy() {
       clearInterval(listening);
       target.removeEventListener('message', onMessage);
@@ -658,6 +786,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
   ccBtn.hidden = true;
   ccBtn.setAttribute('aria-haspopup', 'true');
   ccBtn.setAttribute('aria-expanded', 'false');
+  // A YouTube video's captions are its own player's: one button, on or off,
+  // as this screen last had them (./captions.js).
+  const captionsBtn = youtube
+    ? button('wallWatch.captions', null, () => setCaptions(!engine.captions()), { class: 'hd-watch__btn--cc', text: 'CC' })
+    : null;
   // The picker: the film's audio tracks where there is a choice, then Off
   // and its subtitle tracks, one of each chosen.
   const part = (key, group) => el('div', {
@@ -666,7 +799,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
   });
   const audioChoices = el('div', { class: 'hd-watch__choices', attrs: { role: 'radiogroup', 'aria-label': t('wallWatch.audio') } });
   const choices = el('div', { class: 'hd-watch__choices', attrs: { role: 'radiogroup', 'aria-label': t('wallWatch.subtitles') } });
+  // Said where this screen cannot switch: which track plays, and where another can be heard.
+  const audioOnly = el('p', { class: 'hd-watch__only', attrs: { dir: 'auto' } });
+  audioOnly.hidden = true;
   const audioPart = part('wallWatch.audio', audioChoices);
+  audioPart.append(audioOnly);
   const subtitlePart = part('wallWatch.subtitles', choices);
   const sheet = el('div', {
     class: 'hd-watch__sheet',
@@ -685,7 +822,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     : null;
   const bar = el('div', {
     class: 'hd-watch__bar',
-    children: [backBtn, playBtn, forwardBtn, time, liveMark, seek, ccBtn, rooms?.button ?? null, muteBtn, level, sizeBtn, closeBtn],
+    children: [backBtn, playBtn, forwardBtn, time, liveMark, seek, ccBtn, captionsBtn, rooms?.button ?? null, muteBtn, level, sizeBtn, closeBtn],
   });
   const node = el('div', {
     class: ['hd-watch', youtube ? 'hd-watch--youtube' : 'hd-watch--video'],
@@ -699,9 +836,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     onEnded: () => { ended = true; close(); },
     onFailed: (why) => fail(why),
     onNotice: (key) => notify(key),
+    captions: youtube && captionsRemembered(),
     api,
   });
   stage.append(engine.node);
+  paintCaptions();
 
   /* --- controls ---------------------------------------------------------- */
 
@@ -767,6 +906,20 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     paint();
   }
   function setMuted(muted) { engine.setMuted(muted); paint(); }
+  /** The CC of a YouTube video: lit and pressed while captions are asked for. */
+  function paintCaptions() {
+    if (!captionsBtn) return;
+    const on = engine.captions();
+    captionsBtn.dataset.on = String(on);
+    captionsBtn.setAttribute('aria-pressed', String(on));
+  }
+  /** YouTube's captions on or off, kept for this screen's next video. */
+  function setCaptions(on) {
+    if (!captionsBtn) return;
+    engine.setCaptions(on);
+    rememberCaptions(on);
+    notify(on ? 'wallWatch.captionsOn' : 'wallWatch.captionsOff');
+  }
 
   /* --- subtitles: the picker ------------------------------------------------ */
 
@@ -812,7 +965,9 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
   ].filter(Boolean).join(' · ');
   function drawChoices() {
     const sound = engine.audio?.() ?? NO_AUDIO;
-    audioPart.hidden = !sound.tracks.length;
+    audioPart.hidden = !sound.tracks.length && !sound.only;
+    audioOnly.hidden = !sound.only;
+    audioOnly.textContent = sound.only ? t('wallWatch.audioOnly', { name: sound.only }) : '';
     drawGroup(audioChoices, sound.tracks.map((track) => ({ id: track.id, label: track.label, detail: audioDetail(track) })), sound.chosen, (id) => engine.chooseAudio?.(id));
     const now = engine.subtitles?.() ?? NO_SUBTITLES;
     subtitlePart.hidden = !now.tracks.length;
@@ -921,14 +1076,16 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     muteBtn.setAttribute('aria-label', t(silent ? 'wallWatch.unmute' : 'wallWatch.mute'));
     muteBtn.replaceChildren(iconEl(silent ? ICONS.volumeOff : ICONS.volumeHigh, { size: 28 }));
     level.value = String(Math.round(loudness() * 100));
+    paintCaptions();
     const subs = engine.subtitles?.() ?? NO_SUBTITLES;
     const sound = engine.audio?.() ?? NO_AUDIO;
-    ccBtn.hidden = !subs.tracks.length && !sound.tracks.length;
+    const hasSound = Boolean(sound.tracks.length || sound.only);
+    ccBtn.hidden = !subs.tracks.length && !hasSound;
     ccBtn.dataset.on = String(subs.chosen !== null);
     ccWord.hidden = !subs.tracks.length;
-    ccWave.toggleAttribute('hidden', !sound.tracks.length);
-    ccBtn.setAttribute('aria-label', t(!sound.tracks.length ? 'wallWatch.subtitles' : subs.tracks.length ? 'wallWatch.audioAndSubtitles' : 'wallWatch.audio'));
-    const drawn = `${subs.chosen}|${subs.tracks.length}|${sound.chosen}|${sound.tracks.length}`;
+    ccWave.toggleAttribute('hidden', !hasSound);
+    ccBtn.setAttribute('aria-label', t(!hasSound ? 'wallWatch.subtitles' : subs.tracks.length ? 'wallWatch.audioAndSubtitles' : 'wallWatch.audio'));
+    const drawn = `${subs.chosen}|${subs.tracks.length}|${sound.chosen}|${sound.tracks.length}|${sound.only ?? ''}`;
     if (sheetOpen() && drawn !== choices.dataset.drawn) drawChoices();
     choices.dataset.drawn = drawn;
     if (!started) message.textContent = t('wallWatch.starting');
@@ -1119,7 +1276,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
       ArrowLeft: () => seekBy(-BACK_S), ArrowRight: () => seekBy(FORWARD_S),
       ArrowUp: () => setVolume(loudness() + 0.05), ArrowDown: () => setVolume(loudness() - 0.05),
       m: () => setMuted(!engine.muted()),
-      c: () => toggleSheet(),
+      c: () => (youtube ? setCaptions(!engine.captions()) : toggleSheet()),
       a: () => toggleSheet({ at: 'audio' }),
       f: () => setMode('mini'),
       Escape: () => close(),

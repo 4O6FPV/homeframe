@@ -60,7 +60,7 @@ describe('the words', () => {
   });
 
   it('has words for every reason the server sends, and none for one it does not know', () => {
-    for (const why of ['unavailable', 'tv_sound', 'excluded', 'asleep', 'busy', 'own_speakers']) {
+    for (const why of ['unavailable', 'tv_sound', 'asleep', 'busy', 'own_speakers']) {
       expect(whyWords({ why })).not.toBe('');
       expect(whyWords({ why })).not.toContain('music.screenSound');
     }

@@ -451,7 +451,10 @@ class FollowLink:
             return Sighting(away=True)
         if placement.room is None:
             return Sighting()
-        return Sighting(room=placement.room, confident=placement.confidence != LOW)
+        # Since when, where the service can say (a stand-in may not).
+        since = getattr(where, "there_since", None)
+        return Sighting(room=placement.room, confident=placement.confidence != LOW,
+                        since=since(person_id) if since is not None else None)
 
     def room_name(self, room_id: str) -> str:
         where = self._where()
@@ -519,6 +522,10 @@ def music_mode_of(ctx: Any) -> MusicMode:
         settings = SettingsStore(ctx.store.collection(COLLECTION, current_version=SCHEMA_VERSION))
         service = MusicMode(ctx.music, settings, Link(ctx))
         service.follow.house = FollowLink(ctx)
+        where = getattr(ctx, "where", None)
+        if where is not None and hasattr(where, "listen"):
+            # The person moved: looked at now, not at following's next tick.
+            where.listen(service.follow.nudge)
         ctx._music_mode = service  # noqa: SLF001
         # A wall screen's sound as a source (music/screen_sound.py): what the
         # screens are told of it, and its capture stopped with the session.
@@ -543,6 +550,17 @@ def screen_sound_of(ctx: Any) -> Any:
             ctx, mode=lambda: music_mode_of(ctx), asleep=FollowLink(ctx).asleep)
         ctx._screen_sound = service  # noqa: SLF001
     return service
+
+
+def screen_sound_switched(ctx: Any) -> None:
+    """The household's "a screen's sound in other rooms" switch moved
+    (api/features.py): a running stream stops, and screens with music mode
+    open are told what is offered now. A house whose music session was never
+    made has nobody to tell, and is not made for this."""
+    screen_sound_of(ctx).feature_changed()
+    mode = getattr(ctx, "_music_mode", None)
+    if mode is not None:
+        mode.changed()
 
 
 def _guest_badges(ctx: Any) -> bool:

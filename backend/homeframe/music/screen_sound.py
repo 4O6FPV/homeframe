@@ -31,10 +31,11 @@ played, or the feature is turned off. A screen is offered only when its
 agent says it can (`capable` in its report): the stream's unit, ffmpeg and
 the sound server are there.
 
-**Rooms it stays out of**, as music that follows a person does: a room
-where somebody is in bed or asleep, a speaker that is playing something else,
-a room excluded from following, and a room with no usable speaker. Who may
-start it is the music's own rule (a Kid's hours, a guest's "queue only"):
+**Rooms it stays out of**: a room where somebody is in bed or asleep, a
+speaker that is playing something else, and a room with no usable speaker.
+A room on music mode's "never follow" list can be picked: that list is about
+music moving after a person by itself, and here somebody chose the room. Who
+may start it is the music's own rule (a Kid's hours, a guest's "queue only"):
 the route asks the house's profiles as every music mode command does.
 """
 
@@ -63,7 +64,7 @@ _SWITCH_TTL = 5.0
 READY_WAIT = 12.0
 DEFAULT_PORT = 8797
 #: Why a room is not played in (the picker says each in words).
-LEFT_OUT = ("unavailable", "tv_sound", "excluded", "asleep", "busy", "own_speakers")
+LEFT_OUT = ("unavailable", "tv_sound", "asleep", "busy", "own_speakers")
 
 
 class ScreenSoundReport(BaseModel):
@@ -230,8 +231,6 @@ class ScreenSoundService:
             return "unavailable"
         if room.id in mode.rooms_in:
             return None
-        if room.id in mode.settings.follow.excluded_rooms:
-            return "excluded"
         with contextlib.suppress(Exception):  # unknown is not asleep
             if self._asleep(room.id):
                 return "asleep"
@@ -400,8 +399,9 @@ class ScreenSoundService:
         return mode.state()
 
     def feature_changed(self) -> None:
-        """The household switch moved: read it again, and a session that is
-        no longer allowed loses its stream."""
+        """The household switch moved (api/features.py says so at once): read
+        it again, and a session that is no longer allowed loses its stream
+        now, not at its screen's next report."""
         self._switch = None
         if self._session is not None and not self.enabled():
             self._mode().set_live(None)

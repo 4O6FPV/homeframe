@@ -345,8 +345,9 @@ async def test_play_here_offers_the_films_subtitle_tracks_under_the_ticket() -> 
     assert answer["subtitles"] == [
         {"id": "11", "kind": "text", "src": f"{base}/11.vtt", "label": "English", "lang": "en",
          "forced": False, "on": True},
+        # Inside the film's file, and not read out of it yet (`slow`).
         {"id": "12", "kind": "text", "src": f"{base}/12.vtt", "label": "French · Signs",
-         "lang": "fr", "forced": True, "on": False},
+         "lang": "fr", "forced": True, "on": False, "slow": True},
         # A picture track has no file: it is asked for, and Plex draws it in.
         {"id": "13", "kind": "picture", "src": None, "label": "English 2", "lang": "en",
          "forced": False, "on": False},
@@ -561,12 +562,14 @@ async def test_another_audio_track_comes_from_plexs_conversion_and_the_files_own
     token = answer["ticket"]
     assert answer["src"].endswith("/file")
     assert answer["audio"] == [
+        # `plays`: a track a browser decodes, so one a browser that lists a
+        # file's tracks itself can switch to with nothing asked of Plex.
         {"id": "21", "label": "English", "lang": "en", "format": "AAC", "channels": 2,
-         "default": True, "on": True, "direct": True},
+         "default": True, "on": True, "direct": True, "plays": True},
         {"id": "22", "label": "Japanese", "lang": "ja", "format": "Dolby Digital", "channels": 6,
-         "default": False, "on": False, "direct": False},
+         "default": False, "on": False, "direct": False, "plays": False},
         {"id": "23", "label": "English · Commentary", "lang": "en", "format": "DTS-HD MA",
-         "channels": 8, "default": False, "on": False, "direct": False},
+         "channels": 8, "default": False, "on": False, "direct": False, "plays": False},
     ]
     ticket = made.ticket(token, "kitchen")
     first_session = ticket.session
@@ -644,6 +647,8 @@ async def test_a_converted_film_plays_the_track_plex_has_selected_and_any_other_
     assert answer["hls"] is True
     assert [(t["id"], t["on"], t["direct"]) for t in answer["audio"]] == [
         ("21", True, False), ("22", False, False), ("23", False, False)]
+    # Converted whole: the browser is given none of the file's own tracks.
+    assert not any(t["plays"] for t in answer["audio"])
     assert (await made.choose_audio(token, "kitchen", "21"))["restart"] is False
     chosen = await made.choose_audio(token, "kitchen", "22")
     assert chosen["hls"] is True and chosen["restart"] is True

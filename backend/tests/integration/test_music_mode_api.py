@@ -324,3 +324,20 @@ def test_a_screens_sound_is_off_until_the_household_turns_it_on(admin_client: Ad
     # Somebody who is not a screen has to say which screen is meant.
     assert admin_client.post("/api/music/mode/screen-sound/start",
                              json={"rooms": ["kitchen"]}).status_code == 422
+
+
+def test_switching_a_screens_sound_off_tells_its_service_at_once(admin_client: AdminClient, app,
+                                                                 configured) -> None:
+    """Features → off is heard by the service then (the stream stops and it is
+    no longer offered), not when its cached answer or a screen's report says."""
+    from homeframe.music.mode_link import screen_sound_of
+
+    sound = screen_sound_of(app.state.ctx)
+    assert sound.enabled() is False
+    assert admin_client.put("/api/features/screen_sound",
+                            json={"enabled": True}).status_code == 200
+    # Read at once: without the switch's word this stays False for seconds.
+    assert sound.enabled() is True
+    assert admin_client.put("/api/features/screen_sound",
+                            json={"enabled": False}).status_code == 200
+    assert sound.enabled() is False

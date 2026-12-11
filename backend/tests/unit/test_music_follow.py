@@ -74,12 +74,16 @@ class FakeHouse:
     def minute(self, now):
         return self.clock
 
-    def put(self, room, *, confident=True, away=False):
-        self.where["ana"] = Sighting(room, away=away, confident=confident)
+    def put(self, room, *, confident=True, away=False, since=None):
+        self.where["ana"] = Sighting(room, away=away, confident=confident, since=since)
 
 
 @pytest.fixture
 def home(tmp_path):
+    return make_home(tmp_path)
+
+
+def make_home(tmp_path):
     music, link, house = FakeMusic(), FakeLink(), FakeHouse()
     music.players["p-living"] = player("p-living", 60)
     music.players["p-bedroom"] = player("p-bedroom", 15)

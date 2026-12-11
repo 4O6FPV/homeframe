@@ -409,6 +409,36 @@ class MusicMode:
         except Exception:  # noqa: BLE001 - a disk hiccup must not stop the music
             log.exception("music_mode_follow_volumes_save_failed")
 
+    @property
+    def started_at(self) -> float | None:
+        return self._started_at if self._active else None
+
+    @property
+    def playing(self) -> bool:
+        """The session's queue is playing, by Music Assistant's last word."""
+        return self._active and (self._queue or {}).get("state") == "playing"
+
+    def load_follow_kept(self) -> dict[str, Any]:
+        try:
+            return self._settings.load_follow()
+        except Exception:  # noqa: BLE001 - nothing kept is not an error
+            return {}
+
+    def save_follow_kept(self, kept: dict[str, Any] | None) -> None:
+        try:
+            self._settings.save_follow(kept)
+        except Exception:  # noqa: BLE001 - a disk hiccup must not stop the music
+            log.exception("music_mode_follow_save_failed")
+
+    async def _resumed(self) -> None:
+        """After a restart: read the speakers, then go on following whoever
+        was being followed if that still makes sense (music/follow.py)."""
+        await self._resync(reconcile=True)
+        try:
+            self.follow.restore()
+        except Exception:  # noqa: BLE001 - the session itself is picked up regardless
+            log.exception("music_mode_follow_restore_failed")
+
     async def follow_set(self, on: bool, person: str | None = None,
                          by: str = "") -> dict[str, Any]:
         """Turn "Follow <name>" on or off for this session."""
@@ -888,7 +918,7 @@ class MusicMode:
             self._native = {str(k): str(v) for k, v in (record.get("native") or {}).items()}
             self._touched = time.time()
             self._start_ticker()
-            self._spawn(self._resync(reconcile=True))
+            self._spawn(self._resumed())
             log.info("music_mode_resumed", rooms=self._rooms_in)
 
     async def stop(self) -> None:
@@ -897,6 +927,7 @@ class MusicMode:
             if task is not None:
                 task.cancel()
         self._runner = self._ticker = None
+        self.follow.shutting_down()
         self.follow.clear()
 
     def _save(self) -> None:

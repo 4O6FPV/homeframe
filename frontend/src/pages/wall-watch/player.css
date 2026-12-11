@@ -141,6 +141,9 @@
   color: rgb(255 255 255 / 72%);
 }
 .hd-watch__choices { display: flex; flex-direction: column; gap: 2px; }
+/* Where this screen cannot switch the audio: one plain line, not a list. */
+.hd-watch__only { margin: 0; padding: .2em .8em .7em; font-size: .9em; line-height: 1.35; color: rgb(255 255 255 / 86%); }
+.hd-watch__only[hidden] { display: none; }
 .hd-watch__choice {
   flex: none;
   display: flex;

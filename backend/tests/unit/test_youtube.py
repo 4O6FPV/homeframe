@@ -21,6 +21,7 @@ from homeframe.media.youtube import (
     YouTubeError,
     YouTubeService,
     _quota_day,
+    thumbnail_url,
 )
 from homeframe.permissions.http import categories
 from homeframe.storage.json_store import RecordNotFound
@@ -83,7 +84,11 @@ def make(*, on: bool = True, handler: Any = None, now: list[float] | None = None
         return httpx.Response(200, json={"items": [
             {"id": {"videoId": VIDEO}, "snippet": {
                 "title": "A DJ Set", "channelTitle": "Some Channel",
-                "liveBroadcastContent": "live"}},
+                "liveBroadcastContent": "live",
+                "thumbnails": {
+                    "default": {"url": f"https://i.ytimg.com/vi/{VIDEO}/default.jpg"},
+                    "medium": {"url": f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg"},
+                    "high": {"url": f"https://i.ytimg.com/vi/{VIDEO}/hqdefault.jpg"}}}},
             {"id": {"videoId": "bbbbbbbbbbb"},
              "snippet": {"title": "Another", "channelTitle": "Ch"}},
             {"id": {"channelId": "not-a-video"}, "snippet": {"title": "A channel"}},
@@ -154,8 +159,10 @@ def test_search_asks_for_embeddable_videos_and_gives_youtubes_words_unchanged() 
     it.service.set_key(KEY)
     found = asyncio.run(it.service.search("  live   dj set "))
     assert found == [
-        {"video_id": VIDEO, "title": "A DJ Set", "channel": "Some Channel", "live": True},
-        {"video_id": "bbbbbbbbbbb", "title": "Another", "channel": "Ch", "live": False},
+        {"video_id": VIDEO, "title": "A DJ Set", "channel": "Some Channel", "live": True,
+         "thumbnail": f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg"},
+        {"video_id": "bbbbbbbbbbb", "title": "Another", "channel": "Ch", "live": False,
+         "thumbnail": None},
     ]
     asked = it.seen[0].url
     assert asked.host == "www.googleapis.com" and asked.path == "/youtube/v3/search"
@@ -163,6 +170,33 @@ def test_search_asks_for_embeddable_videos_and_gives_youtubes_words_unchanged() 
         "part": "snippet", "type": "video", "videoEmbeddable": "true", "safeSearch": "moderate",
         "maxResults": "12", "q": "live dj set", "key": KEY,
     }
+
+
+def test_a_results_picture_is_only_ever_on_youtubes_picture_host() -> None:
+    """The page loads it as it is given: an answer that names another host,
+    plain http, a port or a sign-in is not passed on."""
+    def of(url: Any, size: str = "medium") -> str | None:
+        return thumbnail_url({"thumbnails": {size: {"url": url}}})
+
+    good = f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg"
+    assert of(good) == good
+    assert of(good, "high") == good and of(good, "default") == good
+    # The middle size first: it is what a wall's row is drawn at.
+    assert thumbnail_url({"thumbnails": {
+        "high": {"url": good.replace("mq", "hq")}, "medium": {"url": good}}}) == good
+    for bad in (
+        good.replace("https://", "http://"),
+        "https://example.com/vi/x/mqdefault.jpg",
+        "https://ytimg.com.example.com/x.jpg",
+        "https://notytimg.com/x.jpg",
+        "https://user:pw@i.ytimg.com/x.jpg",
+        "https://i.ytimg.com:8443/x.jpg",
+        "https://i.ytimg.com/" + "x" * 300,
+        "javascript:alert(1)", "", None, 7,
+    ):
+        assert of(bad) is None, bad
+    assert thumbnail_url({}) is None and thumbnail_url({"thumbnails": "no"}) is None
+    assert thumbnail_url({"thumbnails": {"medium": "no"}}) is None
 
 
 def test_the_same_search_is_answered_from_memory_for_a_while() -> None:

@@ -46,9 +46,8 @@
 .hd-yt__list { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
 .hd-yt__row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: calc(4px * var(--hd-scale)) calc(10px * var(--hd-scale));
+  align-items: center;
+  gap: calc(12px * var(--hd-scale));
   min-height: var(--hd-touch-min);
   padding: calc(8px * var(--hd-scale)) calc(12px * var(--hd-scale));
   border: 1px solid var(--hd-border);
@@ -57,6 +56,26 @@
   color: var(--hd-text);
   font: inherit;
   text-align: start;
+}
+/* A search result's picture, YouTube's own (16:9), read from across a room
+   on a wall and no wider than a third of a phone's row. Its box is there
+   before the picture is, so the list does not jump as pictures arrive. */
+.hd-yt__thumb {
+  flex: none;
+  width: min(calc(128px * var(--hd-scale)), 34%);
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: calc(6px * var(--hd-scale));
+  background: var(--hd-surface);
+}
+.hd-yt__words {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: calc(4px * var(--hd-scale)) calc(10px * var(--hd-scale));
+  min-width: 0;
 }
 .hd-yt__title { flex: 1 1 60%; min-width: 0; overflow-wrap: anywhere; }
 .hd-yt__channel { color: var(--hd-text-dim); font-size: var(--hd-font-sm); }

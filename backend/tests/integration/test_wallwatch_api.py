@@ -243,8 +243,9 @@ def test_a_subtitle_file_is_served_as_webvtt_only_from_the_tickets_list(
         assert play["subtitles"] == [
             {"id": "11", "kind": "text", "src": f"{base}/subtitles/11.vtt", "label": "English",
              "lang": "en", "forced": False, "on": False},
+            # Inside the film's file, and not read out of it yet.
             {"id": "12", "kind": "text", "src": f"{base}/subtitles/12.vtt", "label": "French",
-             "lang": "fr", "forced": False, "on": False},
+             "lang": "fr", "forced": False, "on": False, "slow": True},
             {"id": "13", "kind": "picture", "src": None, "label": "German", "lang": "de",
              "forced": False, "on": False}]
 
@@ -264,6 +265,42 @@ def test_a_subtitle_file_is_served_as_webvtt_only_from_the_tickets_list(
         assert len(plex) == before
         # Another screen has no use for this one's ticket.
         assert raw.get(f"{base}/subtitles/11.vtt", headers=as_panel(raw, hall)).status_code == 404
+
+
+def test_a_page_that_says_where_the_film_is_gets_that_part_at_once(
+    admin_client: AdminClient, kitchen: str, plex: list
+) -> None:
+    read: list[tuple] = []
+
+    async def extract(fetch, index, codec="", start=None, length=None, timeout=None):
+        read.append((index, start, length))
+        if start is None:
+            return "WEBVTT\n\n00:01.000 --> 00:02.000\nthe whole track\n"
+        return "WEBVTT\n\n20:01.000 --> 20:02.000\na part\n"
+
+    watch = admin_client.raw.app.state.ctx.wall_watch
+    watch._extract = extract  # noqa: SLF001 - ffmpeg itself is the unit tests'
+    hall = screen(admin_client, "hall", performance_tier="max")
+    with without_session(admin_client) as raw:
+        me = as_panel(raw, kitchen)
+        play = raw.post("/api/media/here/play", headers=me,
+                        json={"media_type": "movie", "title": "A Film", "year": 2020}).json()
+        base = f"/api/media/here/{play['ticket']}/subtitles"
+        got = raw.get(f"{base}/12.vtt", params={"at": 1200.5}, headers=me)
+        assert got.status_code == 200 and got.headers["content-type"].startswith("text/vtt")
+        assert got.text.endswith("a part\n")
+        assert got.headers["x-homeframe-subtitles"] == "part"
+        assert got.headers["cache-control"] == "private, no-store"
+        # The part around that moment was read, and the whole track behind it.
+        assert (2, 1185.5, 180.0) in read
+        # A track that is a file of its own needs no reading; a picture track has no state.
+        assert raw.get(f"{base}/11/state", headers=me).json() == {"ready": True, "reading": False}
+        assert raw.get(f"{base}/13/state", headers=me).status_code == 404
+        assert raw.get(f"{base}/999/state", headers=me).status_code == 404
+        assert raw.get(f"{base}/12/state", headers=as_panel(raw, hall)).status_code == 404
+        # A place that is no place in a film is refused before anything is read.
+        assert raw.get(f"{base}/12.vtt", params={"at": -1}, headers=me).status_code == 422
+        assert raw.get(f"{base}/12.vtt", params={"at": "soon"}, headers=me).status_code == 422
 
 
 def test_a_track_inside_the_file_is_read_out_by_the_server(
@@ -287,6 +324,15 @@ def test_a_track_inside_the_file_is_read_out_by_the_server(
         assert got.status_code == 200 and got.headers["content-type"].startswith("text/vtt")
         assert got.text.endswith("Bonjour\n")
         assert got.headers["cache-control"] == "private, no-store"
+        assert read == [2]
+
+        # Read once: the page is told it is there, and asking with a place in
+        # the film gets the whole track, not a part of it.
+        state = raw.get(f"/api/media/here/{play['ticket']}/subtitles/12/state", headers=me)
+        assert state.json() == {"ready": True, "reading": False}
+        again = raw.get(play["subtitles"][1]["src"], params={"at": 1200}, headers=me)
+        assert again.text.endswith("Bonjour\n")
+        assert again.headers["x-homeframe-subtitles"] == "whole"
         assert read == [2]
 
         # A read that fails is said plainly, with nothing of ffmpeg's or Plex's in it.
@@ -348,9 +394,9 @@ def test_choosing_an_audio_track_saves_it_in_plex_and_plays_plexs_conversion(
         base = f"/api/media/here/{play['ticket']}"
         assert play["audio"] == [
             {"id": "21", "label": "English", "lang": "en", "format": "AAC", "channels": 2,
-             "default": True, "on": True, "direct": True},
+             "default": True, "on": True, "direct": True, "plays": True},
             {"id": "22", "label": "French", "lang": "fr", "format": "Dolby Digital",
-             "channels": 6, "default": False, "on": False, "direct": False},
+             "channels": 6, "default": False, "on": False, "direct": False, "plays": False},
         ]
 
         chosen = raw.post(f"{base}/audio", headers=me, json={"id": "22"})

@@ -23,7 +23,7 @@ import { createRoomChip } from '../music/room-chip.js';
 import '../music/words.js';
 
 /** Why a room cannot be picked: the codes the server sends. */
-export const WHY = new Set(['unavailable', 'tv_sound', 'excluded', 'asleep', 'busy', 'own_speakers']);
+export const WHY = new Set(['unavailable', 'tv_sound', 'asleep', 'busy', 'own_speakers']);
 
 /** "Kitchen screen's sound": the source's name, from the screen's. */
 export function sourceName(name) {

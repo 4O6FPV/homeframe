@@ -15,8 +15,10 @@ second copy of it. Detection only reads (features/detect.py).
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
+import anyio.from_thread
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 
@@ -269,7 +271,31 @@ def switch_feature(
         detail={"enabled": body.enabled},
         request=request,
     )
+    _switched(ctx, feature_id)
     return {"id": feature_id, "enabled": body.enabled}
+
+
+def _switched(ctx: AppContext, feature_id: str) -> None:
+    """A switch whose feature holds something running hears of it at once. A
+    screen's sound in rooms (music/screen_sound.py): the stream stops and the
+    screens stop offering it now, not at the screen's next report."""
+    if feature_id != "screen_sound":
+        return
+
+    def tell() -> None:
+        # The switch is saved whatever happens here; the rest catches up by
+        # itself (the screen's next report, the session's next push).
+        with contextlib.suppress(Exception):
+            from homeframe.music.mode_link import screen_sound_switched
+
+            screen_sound_switched(ctx)
+
+    try:
+        # This route runs on a worker thread, and the music session's push
+        # is the event loop's: told there.
+        anyio.from_thread.run_sync(tell)
+    except RuntimeError:  # not on a worker thread (called directly)
+        tell()
 
 
 def enabled_ids(request: Request, ctx: AppContext) -> list[str]:

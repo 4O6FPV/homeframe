@@ -51,6 +51,8 @@ LISTENER_KEY = "frigate-where"
 TICK_SECONDS = 10.0
 # A changed reason with the same room and confidence is said at most this often.
 PUBLISH_EVERY = 30.0
+# A look scheduled for the end of a wait runs this long after it (seconds).
+DUE_SLACK = 0.05
 
 
 class WhereIsEveryone:
@@ -78,6 +80,11 @@ class WhereIsEveryone:
         self._dirty: set[str] = set()
         # Slugs whose sensor was taken out of Home Assistant while publishing is off.
         self._retired: set[str] = set()
+        # Told the ids of the people whose answer moved, as it moves (`listen`).
+        self._listeners: list[Callable[[list[str]], None]] = []
+        # The look scheduled for when a wait for a room to hold ends (`_arm`).
+        self._due_timer: asyncio.TimerHandle | None = None
+        self._due_at: float | None = None
 
     # --- wiring -------------------------------------------------------------
 
@@ -96,6 +103,19 @@ class WhereIsEveryone:
         if self._tick is not None:
             self._tick.cancel()
             self._tick = None
+        self._disarm()
+
+    def listen(self, listener: Callable[[list[str]], None]) -> Callable[[], None]:
+        """Call `listener` with the ids of the people whose answer just moved
+        (music/follow.py acts on it rather than on its next look). It runs
+        where the decision was made, so it must not block."""
+        self._listeners.append(listener)
+
+        def unlisten() -> None:
+            if listener in self._listeners:
+                self._listeners.remove(listener)
+
+        return unlisten
 
     def attach(self, bridge: Any, prefix: str = "frigate") -> None:
         """Hear Frigate's faces on the bridge's broker connection."""
@@ -282,6 +302,56 @@ class WhereIsEveryone:
                          confidence=placement.confidence, reason=placement.reason)
             if person_id in moved or force:
                 self._publish(person_id, force=force)
+        if moved:
+            for listener in list(self._listeners):
+                try:
+                    listener(sorted(moved))
+                except Exception:  # noqa: BLE001 - a listener must not stop the deciding
+                    log.exception("where_listener_failed")
+        self._arm(now)
+
+    # --- looking again the moment a wait ends -------------------------------------
+
+    def next_look(self, now: float) -> float | None:
+        """Seconds until a room somebody is waiting to be moved to will have
+        held long enough; None when nobody is waiting. Without this the move
+        was only seen at the next tick, up to `TICK_SECONDS` late."""
+        due = self._model.next_due(now)
+        return None if due is None else max(0.0, due - now)
+
+    def _arm(self, now: float) -> None:
+        loop = self._loop
+        wait = self.next_look(now)
+        if loop is None or loop.is_closed():
+            return
+        due = None if wait is None else now + wait
+        if due == self._due_at:
+            return
+        self._due_at = due
+        # Decisions are also made off the loop (the state stream's callback).
+        loop.call_soon_threadsafe(self._set_timer, wait)
+
+    def _set_timer(self, wait: float | None) -> None:
+        if self._due_timer is not None:
+            self._due_timer.cancel()
+            self._due_timer = None
+        if wait is not None and self._loop is not None and self._unlisten is not None:
+            # A little past the moment, so the dwell reads as met.
+            self._due_timer = self._loop.call_later(wait + DUE_SLACK, self._due)
+
+    def _disarm(self) -> None:
+        if self._due_timer is not None:
+            self._due_timer.cancel()
+        self._due_timer = None
+        self._due_at = None
+
+    def _due(self) -> None:
+        self._due_timer = None
+        self._due_at = None
+        try:
+            self._evaluate(self._clock())
+        except Exception:  # noqa: BLE001 - the tick looks again
+            log.exception("where_due_failed")
 
     def _publish(self, person_id: str, force: bool = False) -> None:
         if person_id not in self._people:
@@ -381,6 +451,11 @@ class WhereIsEveryone:
     def placement_of(self, person_id: str) -> Placement:
         """As `placement`, by the person's id (`person_alex`)."""
         return self._model.placement(person_id)
+
+    def there_since(self, person_id: str) -> float | None:
+        """Since when the person has been in the room they are placed in
+        (where/model.py `there_since`)."""
+        return self._model.there_since(person_id)
 
     def room_signals(self) -> list[tuple[str, str, bool]]:
         """Each placed person: their id, their name, and whether a watch or a

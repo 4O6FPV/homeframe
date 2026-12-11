@@ -388,6 +388,15 @@
   margin: 0;
   color: var(--hd-text-dim);
 }
+/* On the start view, under the rooms picked there: a second way to start,
+   set apart from "Start music mode" and quieter than it. */
+.hd-mm__sound--start {
+  width: 100%;
+  padding-top: calc(14px * var(--hd-scale));
+  border-top: 1px solid var(--hd-border);
+}
+.hd-mm__sound--start .hd-mm__soundstate { color: var(--hd-text-dim); font-weight: 600; }
+.hd-mm__soundstart[aria-disabled='true'] { opacity: 0.45; }
 
 /* --- the panel: up next, rooms, search, playlists, lyrics ---------------- */
 

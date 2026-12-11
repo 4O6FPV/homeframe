@@ -4,14 +4,18 @@
  * fetched only once the server says the household's "YouTube on wall
  * screens" is on (backend api/youtube.py), with its own styles and words.
  *
- * Nothing here loads anything from YouTube. A video plays in YouTube's own
- * embedded player on a screen that may play video itself and allows YouTube
- * (pages/wall-watch/player.js); this part only says which video and where:
+ * A video plays in YouTube's own embedded player on a screen that may play
+ * video itself and allows YouTube (pages/wall-watch/player.js); this part
+ * only says which video and where. The one thing it loads from YouTube is a
+ * search result's small picture (`thumbnail`, from YouTube's picture host and
+ * nowhere else, with no referrer, and only as its row nears the view). A
+ * house with no API key has no search, and this part then loads nothing from
+ * YouTube at all:
  *
  * - **A link or an id** typed or pasted into the field plays at once.
  * - **Words** are a search where the household's own YouTube API key is set
  *   in the admin (the server asks YouTube; the key never reaches a page).
- *   Results are YouTube's words as they came, and say so.
+ *   Results are YouTube's words and pictures as they came, and say so.
  * - **Where**: this screen where it may, else (a phone, a Pi) the screens
  *   that may; with more than one, the card's "play on" sheet asks.
  * - **Recently played** in the house, with Clear.
@@ -37,6 +41,26 @@ export function isVideo(text, { ids = true } = {}) {
   const typed = String(text ?? '').trim();
   if (!typed || /\s/.test(typed)) return false;
   return LINK.test(typed) || (ids && VIDEO_ID.test(typed));
+}
+
+/** YouTube's picture host: the only place a result's picture is loaded from. */
+const PICTURE_HOST = /^https:\/\/[a-z0-9-]+\.ytimg\.com\//;
+
+/**
+ * A search result's picture, or null where it has none this page will load.
+ * It is beside the title that names the video, so it says nothing of its own
+ * to a screen reader. Lazy: a row below the fold fetches nothing until it is
+ * scrolled near. The size is said ahead so the row does not jump when the
+ * picture arrives; one that fails to load leaves the row as words alone.
+ */
+export function thumbnail(url) {
+  if (typeof url !== 'string' || !PICTURE_HOST.test(url)) return null;
+  const picture = el('img', {
+    class: 'hd-yt__thumb',
+    attrs: { src: url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: '160', height: '90' },
+  });
+  picture.addEventListener('error', () => picture.remove(), { once: true });
+  return picture;
 }
 
 const FAILED = {
@@ -149,9 +173,15 @@ export function createYoutubePart({ status, api, here, ask }) {
       class: 'hd-yt__row',
       attrs: { type: 'button', dir: 'auto' },
       children: [
-        el('span', { class: 'hd-yt__title', text: video.title || t('youtube.untitled') }),
-        video.live ? el('span', { class: 'hd-yt__live', text: t('youtube.live') }) : null,
-        video.channel ? el('span', { class: 'hd-yt__channel', text: video.channel }) : null,
+        thumbnail(video.thumbnail),
+        el('span', {
+          class: 'hd-yt__words',
+          children: [
+            el('span', { class: 'hd-yt__title', text: video.title || t('youtube.untitled') }),
+            video.live ? el('span', { class: 'hd-yt__live', text: t('youtube.live') }) : null,
+            video.channel ? el('span', { class: 'hd-yt__channel', text: video.channel }) : null,
+          ],
+        }),
       ],
     });
     line.addEventListener('click', () => play(video));

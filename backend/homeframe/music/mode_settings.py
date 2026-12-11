@@ -22,6 +22,7 @@ from homeframe.storage.json_store import JsonCollection, RecordNotFound
 SETTINGS_RECORD_ID = "settings"
 SESSION_RECORD_ID = "session"
 VOLUMES_RECORD_ID = "follow_volumes"
+FOLLOW_RECORD_ID = "follow"
 COLLECTION = "music_mode"
 SCHEMA_VERSION = 1
 
@@ -191,3 +192,17 @@ class SettingsStore:
 
     def save_volumes(self, rooms: dict[str, int]) -> None:
         self._col.put(VOLUMES_RECORD_ID, {"rooms": rooms})
+
+    # Who a session is following, so a restart can go on following them
+    # (music/follow_keep.py). Only there while following is on.
+    def load_follow(self) -> dict[str, Any]:
+        try:
+            return self._col.get(FOLLOW_RECORD_ID)
+        except RecordNotFound:
+            return {}
+
+    def save_follow(self, kept: dict[str, Any] | None) -> None:
+        if kept is not None:
+            self._col.put(FOLLOW_RECORD_ID, kept)
+        elif self._col.exists(FOLLOW_RECORD_ID):
+            self._col.delete(FOLLOW_RECORD_ID)

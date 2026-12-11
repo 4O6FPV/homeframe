@@ -126,8 +126,10 @@ html.hd-win-night .hd-intercom__btn.is-answer { background: var(--hd-win-call-ni
   background: var(--hd-win-fg-a14);
 }
 .hd-intercom-video__self-picture.is-upside-down { transform: rotate(180deg); }
-/* A tablet's own picture, as a mirror shows it. What is sent is not mirrored. */
+/* This end's own picture, as a mirror shows it. What is sent is not mirrored. */
 .hd-intercom-video__self-picture.is-mirrored { transform: scaleX(-1); }
+/* Upside down and mirrored at once: half a turn, then left for right, is top for bottom. */
+.hd-intercom-video__self-picture.is-upside-down.is-mirrored { transform: scaleY(-1); }
 .hd-intercom-video__self-picture[hidden] { display: none; }
 .hd-intercom-video__on { flex: none; width: .7em; height: .7em; border-radius: 50%; background: var(--hd-win-call-answer); }
 .hd-intercom-video__self-label { white-space: nowrap; }

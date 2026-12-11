@@ -148,6 +148,9 @@ class Placement:
     since: float | None = None
     # What the watch or phone proposes, and since when (the debug view's).
     candidate: str | None = None
+    # Waiting for the proposed room to hold: when it will have (where/service.py
+    # looks again then rather than at its next tick). None: nothing to wait for.
+    due: float | None = None
 
 
 @dataclass
@@ -272,6 +275,20 @@ class WhereModel:
     def placement(self, person_id: str) -> Placement:
         return self._placements.get(person_id, Placement())
 
+    def there_since(self, person_id: str) -> float | None:
+        """Since when the person has been in the room they are placed in: from
+        when their watch or phone first said that room, when it is the one
+        saying it; else from when they were placed there. (The placement's
+        own `since` is later by the dwell the decision waited.)"""
+        placement = self.placement(person_id)
+        person = next((p for p in self._house.people if p.id == person_id), None)
+        if person is None or placement.room in (None, AWAY):
+            return placement.since
+        room, _source, since = self._candidate(person)
+        if room == placement.room and placement.since is not None and since <= placement.since:
+            return since
+        return placement.since
+
     def placements(self) -> dict[str, Placement]:
         return dict(self._placements)
 
@@ -340,6 +357,11 @@ class WhereModel:
         return None if self._transition_seen is None else max(0.0, now - self._transition_seen)
 
     # --- the decision -------------------------------------------------------------
+
+    def next_due(self, now: float) -> float | None:
+        """When the soonest wait for a room to hold ends, if any still lies ahead."""
+        ahead = [p.due for p in self._placements.values() if p.due is not None and p.due > now]
+        return min(ahead) if ahead else None
 
     def evaluate(self, now: float) -> list[str]:
         """Decide everyone afresh; the ids whose answer (room, confidence or
@@ -448,14 +470,18 @@ class WhereModel:
         if held >= tuning.override_seconds and here_occupied is not True:
             return Placement(candidate, LOW, f"{what} for a long while, and {here_name} "
                              "is empty", candidate=candidate)
+        due = None
         if occupied is False:
+            # Its own sensor seeing someone is an event, and decides then.
             wait = "its sensors see no one"
         elif cross_floor and not floor_evidence:
             wait = "another floor and no one on the stairs"
+            due = since + dwell
         else:
             wait = "waiting for it to hold"
+            due = since + dwell
         return Placement(here, LOW, f"{what}, staying in {here_name}: {wait}",
-                         candidate=candidate)
+                         candidate=candidate, due=due)
 
     def _candidate(self, person: PersonSpec) -> tuple[str | None, str, float]:
         """(room, which device, since when it has said so)."""

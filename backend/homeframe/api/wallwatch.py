@@ -19,7 +19,7 @@ import re
 from typing import Any, Literal
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from starlette.background import BackgroundTask
 from starlette.responses import StreamingResponse
@@ -234,20 +234,29 @@ async def poster(
 async def subtitles(
     token: str,
     stream_id: str,
+    at: float | None = Query(default=None, ge=0, le=172_800),
     ctx: AppContext = Depends(get_context),
     panel: Any = Depends(the_screen),
 ) -> Response:
     """One of the film's text subtitle tracks, as WebVTT (media/wallwatch.py
     `subtitle_tracks`): only a stream the ticket listed, never an address
     from the page. A track inside the film's file is read out of it first,
-    which can take a while for a large film: the page says so and waits."""
+    which can take a while for a large film. With `at` (where the film is,
+    in seconds) the answer does not wait for that: it is the whole track
+    where it was read out before, else the few minutes around that moment
+    (`X-Homeframe-Subtitles: part`), and the page asks `.../state` for when
+    the whole is there. Without `at` it waits for the whole, as it always did."""
     ticket = _ticket(ctx, token, panel)
     track = ticket.subtitle(stream_id)
     if track is None or track["kind"] == "picture":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such subtitles")
     if track["kind"] == "inside":
+        whole = True
         try:
-            text = await ctx.wall_watch.subtitle_inside(ticket, track)
+            if at is None:
+                text = await ctx.wall_watch.subtitle_inside(ticket, track)
+            else:
+                text, whole = await ctx.wall_watch.subtitle_window(ticket, track, at)
         except (subtitle_extract.ExtractFailed, PlexError, httpx.HTTPError) as exc:
             log.info("wall_watch_subtitles_failed", code=getattr(exc, "code", "unreachable"))
             raise HTTPException(
@@ -257,7 +266,8 @@ async def subtitles(
         return Response(
             text,
             media_type="text/vtt; charset=utf-8",
-            headers={"Cache-Control": "private, no-store"},
+            headers={"Cache-Control": "private, no-store",
+                     "X-Homeframe-Subtitles": "whole" if whole else "part"},
         )
     try:
         async with ctx.seasons.library.client() as client:
@@ -295,6 +305,25 @@ async def subtitles(
         media_type="text/vtt; charset=utf-8",
         headers={"Cache-Control": "private, no-store"},
     )
+
+
+@router.get("/api/media/here/{token}/subtitles/{stream_id}/state")
+async def subtitles_state(
+    token: str,
+    stream_id: str,
+    ctx: AppContext = Depends(get_context),
+    panel: Any = Depends(the_screen),
+) -> dict:
+    """Where the read of a track inside the film stands, for a page showing
+    a part of it: `ready` (the whole track is there now) or `reading`. A
+    track that needs no reading is ready."""
+    ticket = _ticket(ctx, token, panel)
+    track = ticket.subtitle(stream_id)
+    if track is None or track["kind"] == "picture":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such subtitles")
+    if track["kind"] != "inside":
+        return {"ready": True, "reading": False}
+    return ctx.wall_watch.subtitle_state(ticket, track)
 
 
 class SubtitleChoice(BaseModel):

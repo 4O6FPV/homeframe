@@ -21,7 +21,10 @@ bold, line breaks and top/middle/bottom are kept, the rest is dropped.
 Reading a track out of a Matroska file means reading the file from end to
 end (its subtitles lie between the picture's packets), at the speed of the
 disk and the network between Plex and this server: seconds for an episode,
-a minute or more for a large film. No picture or sound is decoded.
+a minute or more for a large film. No picture or sound is decoded. So the
+whole track is read once and kept (media/subtitle_cache.py), and until it is
+there the page is given the few minutes around where the film is
+(`from_film` with `start` and `length`), which is a read of that part only.
 """
 
 from __future__ import annotations
@@ -175,17 +178,36 @@ def _styled(script: str) -> str:
 
 
 async def from_film(
-    fetch: Fetch, index: int, *, codec: str = "", timeout: float = EXTRACT_TIMEOUT_S
+    fetch: Fetch, index: int, *, codec: str = "", timeout: float = EXTRACT_TIMEOUT_S,
+    start: float | None = None, length: float | None = None,
 ) -> str:
     """Stream `index` of the film (ffmpeg's numbering, which is Plex's), as
     WebVTT. `codec` is Plex's name for the track's format: an ASS/SSA track is
     read out as it is and converted here, with what of its styling WebVTT
-    can say."""
+    can say.
+
+    `start` and `length` (seconds) read only that part of the film: ffmpeg
+    goes to `start` by the file's own index and stops `length` later, so a
+    few minutes of a two-hour film are a few seconds' read, not the whole
+    file's. Its cues carry the film's times, as the whole track's do."""
     styled = codec in STYLED
     fmt = "ass" if styled else "webvtt"
+    # ffmpeg goes to `start` by the file's index (`-ss` before the input)
+    # and stops at `start + length` (`-to` after it), keeping the film's own
+    # times (`-copyts`). Each of the three was measured on ffmpeg 6.1: a
+    # length said before the input read a subtitle track on to the film's
+    # end, and without `-copyts` a line being said at `start` moved every
+    # cue after it later by as long as it had been showing.
+    seek: list[str] = []
+    stop: list[str] = []
+    if start is not None and length is not None:
+        start = max(0.0, float(start))
+        seek = ["-copyts", "-ss", f"{start:.3f}"]
+        stop = ["-to", f"{start + max(1.0, float(length)):.3f}"]
     async with _Door(fetch) as door:
         text = await _ffmpeg(
-            ["-i", door.url, "-map", f"0:{int(index)}", "-c:s", fmt, "-f", fmt, "pipe:1"],
+            [*seek, "-i", door.url, *stop, "-map", f"0:{int(index)}", "-c:s", fmt, "-f", fmt,
+             "pipe:1"],
             stdin=None, timeout=timeout, starts="[Script Info]" if styled else "WEBVTT",
         )
     return _styled(text) if styled else text

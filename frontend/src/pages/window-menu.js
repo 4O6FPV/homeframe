@@ -640,7 +640,7 @@ export function installMenu(w) {
     cameras: () => openCameraGrid(),
     music: () => w.speakers().length && w.openFindMusic(w.roomSpeaker() ?? w.speakers()[0]),
     watch: () => w.openWatch(),
-    shopping: () => openShopping(),
+    shopping: () => shown('shopping') && shoppingList() && openShopping(),
     recipes: () => w.openKept(recipesPage()),
     meals: () => w.openKept(mealsPage()),
     calendar: () => openCalendar(),

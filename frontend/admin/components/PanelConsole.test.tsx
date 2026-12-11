@@ -109,6 +109,58 @@ describe('the panel console', () => {
     expect(screen.getByText(/never while it rings/)).toBeTruthy();
   });
 
+  it('says why a tablet\'s camera is not in calls: an app too old, or no front camera (#242)', async () => {
+    mocks.updatePanel.mockResolvedValue({});
+    const old = {
+      ...PANEL, platform: 'android', health: { agent_version: '0.23.3' }, android: {}, intercom_camera: false,
+      call_camera: { state: 'app_too_old', needs: '0.24.0', paused_stream: false },
+    } as unknown as PanelInfo;
+    const { unmount } = render(<PanelConsole panel={old} onClose={() => {}} />);
+    const why = await screen.findByRole('note', { name: 'Camera in calls' });
+    expect(why.textContent).toBe('This tablet’s app is 0.23.3. Showing its camera in calls needs 0.24.0 or newer, so its calls are sound only until the app is updated.');
+    // Turning it on is kept, and is not said to be working.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show this tablet’s camera in calls' }));
+    expect(await screen.findByText('Saved. This tablet cannot show its camera yet; the reason is below.')).toBeTruthy();
+    unmount();
+
+    const blind = {
+      ...PANEL, platform: 'android', health: { agent_version: '0.24.0' }, android: {},
+      call_camera: { state: 'no_camera', needs: '0.24.0', paused_stream: false },
+    } as unknown as PanelInfo;
+    const second = render(<PanelConsole panel={blind} onClose={() => {}} />);
+    expect((await screen.findByRole('note', { name: 'Camera in calls' })).textContent)
+      .toBe('This tablet says it has no front camera, so its calls are sound only.');
+    second.unmount();
+
+    // Able, or not known: nothing is claimed.
+    for (const state of ['ready', 'unknown']) {
+      const fine = {
+        ...PANEL, platform: 'android', health: { agent_version: '0.24.0' }, android: {},
+        call_camera: { state, needs: '0.24.0', paused_stream: false },
+      } as unknown as PanelInfo;
+      const third = render(<PanelConsole panel={fine} onClose={() => {}} />);
+      await screen.findByRole('checkbox', { name: 'Show this tablet’s camera in calls' });
+      expect(screen.queryByRole('note', { name: 'Camera in calls' })).toBeNull();
+      third.unmount();
+    }
+  });
+
+  it('says a tablet\'s security stream is paused for a call, not broken (#242)', async () => {
+    const tablet = {
+      ...PANEL, platform: 'android', health: { agent_version: '0.24.0' },
+      android: { camera_streaming: false, camera_error: 'paused for a call' },
+      call_camera: { state: 'ready', needs: '0.24.0', paused_stream: true },
+      camera_stream: { enabled: true, mode: 'always', only_when_plugged: true, resolution: '1280x720', fps: 5, bitrate_kbps: 1200, url: 'rtsp://192.0.2.10:8554/hall_tablet', has_url: true },
+    } as unknown as PanelInfo;
+    render(<PanelConsole panel={tablet} onClose={() => {}} />);
+    const chips = await screen.findByRole('list', { name: 'Tablet' });
+    const chip = [...chips.querySelectorAll('li')].find((li) => li.textContent?.includes('Camera'));
+    expect(chip?.textContent).toBe('Camera paused for a call');
+    expect(chip?.className).not.toContain('hda-chip--warn');
+    expect(screen.getByRole('note', { name: 'Stream paused' }).textContent)
+      .toBe('Paused: a call on this tablet is using the camera. The stream starts again when the call ends.');
+  });
+
   it('shows a tablet app panel its battery and lockdown, and no Pi controls', async () => {
     mocks.tabletInstall.mockResolvedValue({ ok: true, apk: 'homeframe-tablet-1.apk' });
     mocks.tabletUpdateWhenIdle.mockResolvedValue({ queued: ['kitchen'] });

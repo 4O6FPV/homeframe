@@ -30,9 +30,10 @@ says so: "Nobody can be followed yet."
 
 - **It waits until it is sure.** The person has to be in the new room for
   about 10 seconds, on a reading Homeframe trusts, before anything moves.
-  Where is everyone has its own wait before it places someone, so expect the
-  music to arrive well under a minute after you do, not the instant you
-  walk in.
+  Where is everyone has its own wait before it places someone (about 30
+  seconds in a room with a presence sensor), and that wait counts: the music
+  moves the moment Where is everyone is sure, not 10 seconds after. Expect it
+  about half a minute after you walk in, not the instant you do.
 - **It does not bounce.** Going straight back to the room you just left takes
   longer (30 seconds), so two rooms next to each other do not trade the music
   while a Bluetooth reading flips between them.
@@ -63,6 +64,17 @@ The music stays in the last room, and the screen says why, when the new room:
 - is a room the person's **profile** may not use, or it is outside the hours
   their profile may play music (kids and guests);
 - is a **bedroom at night**, unless you allowed that bedroom.
+
+## If the server restarts
+
+A Homeframe update or restart in the middle of a session does not end the
+following. When the server is back it goes on following the same person, with
+the same rooms, as long as the music is still playing and the server was gone
+for less than 10 minutes. Otherwise following is simply off, and you can tap
+**Follow** again. A restart never starts or resumes music by itself.
+
+For this, Homeframe keeps who is being followed and which rooms are theirs
+while following is on. It is removed when following or the session ends.
 
 ## Leaving home
 

@@ -7,9 +7,10 @@ Play a YouTube video on a wall screen: paste a link on the screen, send one from
 - **On the Watch page**, a **YouTube** part: a field for a link (or a search), and the videos played here recently.
 - **Paste or type a link** on the screen with the on-screen keyboard, and press **Play**. Any YouTube link works (a video, a Short, a live stream, a `youtu.be` link); a link with a start time starts there.
 - **Send it from your phone**: open the Watch page on the phone, paste the link, and choose the screen. A screen that cannot play video itself (a Raspberry Pi, a tablet) sends to one that can in the same way.
-- **Search**, if you add your own YouTube API key (below). Results are YouTube's, and a live stream is marked **LIVE**.
+- **Search**, if you add your own YouTube API key (below). Results are YouTube's, each with YouTube's small picture of the video, and a live stream is marked **LIVE**.
 - **Recently played here**: the last 12 videos played in the house, to play again. **Clear** empties the row.
-- **The player**: YouTube's own, with its own controls, captions and quality settings, and its ads. Homeframe's bar sits under it: play and pause, back and forward, a seek bar, mute and volume, shrink to the corner, close. A live stream shows **LIVE** in place of the seek bar. When the video ends the player closes and you are back where you started it; Homeframe does not go on to another video.
+- **The player**: YouTube's own, with its own controls, captions and quality settings, and its ads. Homeframe's bar sits under it: play and pause, back and forward, a seek bar, captions, mute and volume, shrink to the corner, close. A live stream shows **LIVE** in place of the seek bar. When the video ends the player closes and you are back where you started it; Homeframe does not go on to another video.
+- **Captions**: the **CC** button in Homeframe's bar (or C on a keyboard) turns YouTube's captions on or off. They are YouTube's own, in the screen's language where the video has that one, and a video with no captions shows none. Each screen remembers its own choice, so the next video there starts the same way.
 - Everything a wall screen's video does for a film, it does for YouTube: it pauses for a call or the doorbell, shows in Now Playing, and can be paused or stopped from the admin and from Home Assistant. See [Watch on a wall screen](watch-on-a-wall-screen.md).
 
 ## Do you need it?
@@ -58,8 +59,8 @@ Homeframe does not download videos, does not play them any other way than in You
 
 This is the one part of the Watch page that reaches outside your home.
 
-- **While a video plays**, the screen loads YouTube's player from `youtube-nocookie.com` (YouTube's privacy-enhanced address), and Google sees the screen's internet address and what is played, as for any embedded YouTube video. Nothing on a screen connects to YouTube until a video is played there.
-- **When you search**, your Homeframe server sends the words you searched for to YouTube's API with your key. Nothing else about you or your house is sent.
+- **While a video plays**, the screen loads YouTube's player from `youtube-nocookie.com` (YouTube's privacy-enhanced address), and Google sees the screen's internet address and what is played, as for any embedded YouTube video. Nothing on a screen connects to YouTube until a video is played there, with one exception: search results (next).
+- **When you search**, your Homeframe server sends the words you searched for to YouTube's API with your key. Nothing else about you or your house is sent. The screen or phone showing the results then loads each result's small picture straight from YouTube's picture address (`i.ytimg.com`), so Google sees that device's internet address and which pictures it loaded, but not which page asked. A house with no API key has no search and loads no pictures.
 - **Recently played** is kept on your server: each video's id, and its title and channel once known. An entry is dropped after 30 days, and **Clear** (on the Watch page, or under **Settings**, **Integrations**, **YouTube search**) removes them all at once.
 - YouTube's API and its player are used under the [YouTube Terms of Service](https://www.youtube.com/t/terms); what Google does with what it receives is in the [Google Privacy Policy](https://policies.google.com/privacy).
 
@@ -72,5 +73,7 @@ The YouTube part follows the same rule as the rest of watching: a Kid screen out
 - **There is no YouTube part on the Watch page**: **YouTube on wall screens** is off under **Features**, or this screen's profile does not allow watching right now.
 - **"No screen in this house can play YouTube yet"**: no screen has both **Play video on this screen itself** and **Allow YouTube videos** on. Only a top-tier mini PC offers them.
 - **"That screen is not connected right now"**: the screen you sent to is off or offline.
+- **Captions do not show**: the video has none, or none YouTube will show in an embedded player. The **CC** button asks YouTube for them; it cannot tell whether a video has any.
+- **A search result has no picture**: YouTube sent none, or the device could not reach `i.ytimg.com`. The row still plays.
 - **The field says "Paste a YouTube link" and will not search**: no API key is set. See [Search](#search-optional).
 - **"YouTube did not accept the API key"**: check that **YouTube Data API v3** is enabled for the key's project, and that the key has no restriction that excludes your server.

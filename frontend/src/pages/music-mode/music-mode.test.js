@@ -68,6 +68,31 @@ describe('starting', () => {
   });
 });
 
+describe('a screen\'s sound from the start view (#265)', () => {
+  it('is not on the start view of a house that never turned it on', async () => {
+    const view = mount();
+    await wait();
+    expect(view.root.querySelector('.hd-mm__start').hidden).toBe(false);
+    expect(view.root.querySelector('.hd-mm__sound--start').hidden).toBe(true);
+    expect(view.root.querySelector('.hd-mm__soundstart')).toBeNull();
+  });
+
+  it('with it on, starts a screen\'s sound in the rooms picked there', async () => {
+    const view = mount({ preferRooms: ['Kitchen speaker'] });
+    await wait();
+    const start = vi.fn(() => new Promise(() => {}));
+    server.api.screenSoundStart = start;
+    setMusicMode({ ...getMusicMode(), screen_sound: { sources: [{ screen: 'hall-screen', name: 'Hall' }], on: null } });
+    const part = view.root.querySelector('.hd-mm__sound--start');
+    expect(part.hidden).toBe(false);
+    view.root.querySelector('.hd-mm__start [data-room="office"]').click();
+    part.querySelector('.hd-mm__soundstart').click();
+    expect(start).toHaveBeenCalledWith(['kitchen', 'office'], 'hall-screen');
+    // "Start music mode" is still its own button, untouched.
+    expect(view.root.querySelector('.hd-mm__startbtn').disabled).toBe(false);
+  });
+});
+
 describe('a running session', () => {
   beforeEach(async () => {
     server.seed({ rooms: ['kitchen', 'office'] });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { _resetMusicMode, getMusicMode, setMusicMode } from '../../core/music-mode.js';
 import { createMusicModeController } from './controller.js';
-import { createScreenSound, sourceName } from './screen-sound.js';
+import { createScreenSound, createScreenSoundStart, sourceName } from './screen-sound.js';
 
 const wait = (ms = 15) => new Promise((resolve) => setTimeout(resolve, ms));
 const KITCHEN = { screen: 'kitchen-screen', name: 'Kitchen' };
@@ -31,7 +31,7 @@ describe('a screen\'s sound in music mode', () => {
   it('is not there until the household turns the feature on', () => {
     part.paint(session(null));
     expect(part.root.hidden).toBe(true);
-    // Nor outside a session: the player on the screen is the way to start one.
+    // Nor outside a session: the start view has its own part (below).
     part.paint(session(block(), false));
     expect(part.root.hidden).toBe(true);
   });
@@ -66,6 +66,88 @@ describe('a screen\'s sound in music mode', () => {
   });
 });
 
+describe('started from music mode with nothing playing yet', () => {
+  const ROOMS = [{ id: 'office', name: 'Office', available: true }, { id: 'den', name: 'Den', available: true }];
+  const idle = (screenSound, rooms = ROOMS) => ({ active: false, rooms, screen_sound: screenSound });
+  let controller;
+  let picked;
+  let part;
+
+  beforeEach(() => {
+    controller = { playScreenSound: vi.fn(() => Promise.resolve({})) };
+    picked = ['office'];
+    part = createScreenSoundStart({ controller, rooms: () => picked });
+  });
+
+  it('is not there until the household turns the feature on, or with no screen that can', () => {
+    part.paint(idle(null));
+    expect(part.root.hidden).toBe(true);
+    part.paint(idle(block({ sources: [] })));
+    expect(part.root.hidden).toBe(true);
+    // Nor before the session is known, nor in a house with no rooms to play in.
+    part.paint(null);
+    expect(part.root.hidden).toBe(true);
+    part.paint(idle(block(), []));
+    expect(part.root.hidden).toBe(true);
+  });
+
+  it('is the live view\'s part once a session is on', () => {
+    part.paint({ ...idle(block()), active: true });
+    expect(part.root.hidden).toBe(true);
+  });
+
+  it('offers each screen by name, and a press starts it in the rooms picked', () => {
+    part.paint(idle(block()));
+    expect(part.root.hidden).toBe(false);
+    const buttons = [...part.root.querySelectorAll('.hd-mm__soundstart')];
+    expect(buttons.map((b) => b.textContent)).toEqual(['Play Kitchen screen’s sound', 'Play Hall screen’s sound']);
+    expect(buttons.every((b) => b.getAttribute('aria-disabled') === 'false')).toBe(true);
+    expect(part.root.querySelector('.hd-mm__soundnote').textContent).toContain('whatever that screen plays');
+    buttons[1].click();
+    expect(controller.playScreenSound).toHaveBeenCalledWith(HALL, ['office']);
+  });
+
+  it('with no room picked it starts nothing and says what to do first', () => {
+    picked = [];
+    part.paint(idle(block()));
+    const button = part.root.querySelector('.hd-mm__soundstart');
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    button.click();
+    expect(controller.playScreenSound).not.toHaveBeenCalled();
+    expect(part.root.querySelector('.hd-mm__soundnote').textContent).toContain('Pick rooms above first');
+    // A room picked: the same press works.
+    picked = ['den'];
+    part.paint(idle(block()));
+    part.root.querySelector('.hd-mm__soundstart').click();
+    expect(controller.playScreenSound).toHaveBeenCalledWith(KITCHEN, ['den']);
+  });
+
+  it('says Starting while the screen answers, and takes one start at a time', async () => {
+    let answer;
+    controller.playScreenSound = vi.fn(() => new Promise((resolve) => { answer = resolve; }));
+    part.paint(idle(block()));
+    part.root.querySelector('.hd-mm__soundstart').click();
+    expect(part.root.querySelector('.hd-mm__soundnote').textContent).toBe('Starting…');
+    part.root.querySelector('.hd-mm__soundstart').click();
+    expect(controller.playScreenSound).toHaveBeenCalledTimes(1);
+    answer(null);
+    await wait();
+    // It did not start (the controller said why): the way in is back.
+    expect(part.root.querySelector('.hd-mm__soundstart').getAttribute('aria-disabled')).toBe('false');
+    expect(part.root.querySelector('.hd-mm__soundnote').textContent).not.toContain('Starting');
+  });
+
+  it('keeps the keyboard\'s place when it draws again', () => {
+    document.body.append(part.root);
+    part.paint(idle(block()));
+    part.root.querySelectorAll('.hd-mm__soundstart')[1].focus();
+    picked = [];
+    part.paint(idle(block()));
+    expect(document.activeElement).toBe(part.root.querySelectorAll('.hd-mm__soundstart')[1]);
+    part.root.remove();
+  });
+});
+
 describe('the controller\'s verbs', () => {
   const state = (over = {}) => ({
     active: true, rooms: [{ id: 'office', name: 'Office', in: true, available: true, volume: 30, muted: false }],
@@ -82,6 +164,36 @@ describe('the controller\'s verbs', () => {
     createMusicModeController({ api }).playScreenSound(KITCHEN);
     expect(api.screenSoundStart).toHaveBeenCalledWith(null, 'kitchen-screen');
     expect(getMusicMode().screen_sound.on).toMatchObject(KITCHEN);
+  });
+
+  it('with rooms it starts a session there, draws nothing ahead, and names a room left out', async () => {
+    setMusicMode(state({ active: false, rooms: [{ id: 'office', name: 'Office', in: false, available: true, volume: 30, muted: false }] }));
+    const notify = vi.fn();
+    let answer;
+    const api = { screenSoundStart: vi.fn(() => new Promise((resolve) => { answer = resolve; })) };
+    const done = createMusicModeController({ api, notify }).playScreenSound(KITCHEN, ['office', 'den']);
+    expect(api.screenSoundStart).toHaveBeenCalledWith(['office', 'den'], 'kitchen-screen');
+    // Still the start view until the screen has answered.
+    expect(getMusicMode().active).toBe(false);
+    expect(getMusicMode().screen_sound.on).toBeNull();
+    const on = { ...KITCHEN, silenced: false, left_out: [] };
+    answer({
+      ...state({ screen_sound: block({ on }) }),
+      left_out: [{ room: 'den', name: 'Den', why: 'asleep' }],
+    });
+    await done;
+    expect(getMusicMode().active).toBe(true);
+    expect(getMusicMode().screen_sound.on).toMatchObject(KITCHEN);
+    expect(notify).toHaveBeenCalledWith('Not playing in Den right now.', 'info');
+  });
+
+  it('a start from the start view that is refused leaves the start view and says why', async () => {
+    setMusicMode(state({ active: false }));
+    const notify = vi.fn();
+    const api = { screenSoundStart: vi.fn(() => Promise.reject(new Error('The screen did not start sharing its sound'))) };
+    await createMusicModeController({ api, notify }).playScreenSound(KITCHEN, ['office']);
+    expect(notify).toHaveBeenCalledWith('The screen did not start sharing its sound', 'error');
+    expect(getMusicMode().active).toBe(false);
   });
 
   it('a refusal is said and the drawing goes back', async () => {

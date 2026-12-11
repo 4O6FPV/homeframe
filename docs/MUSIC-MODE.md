@@ -229,6 +229,18 @@ off), `no_signal` (409), `person_needed`, `unknown_person`, `not_paused`
 Settings: `follow` in the settings below (`FollowSettings`,
 music/mode_settings.py).
 
+Following looks when "Where is everyone" moves the person (it listens for
+that), when a wait it is counting ends, and every 2 s regardless. The dwell
+counts from when the person's watch or phone first said the room, so the time
+"Where is everyone" took to be sure is not waited twice. While it is on, who
+is followed and which rooms are theirs are kept in the `music_mode`
+collection, record `follow` (music/follow_keep.py), and removed when following
+or the session ends. A server restart mid-session picks following up again
+with the session, unless the record is older than 10 minutes, belongs to
+another session, the queue is not playing, the feature is off, or the person
+has no room signal any more: then it is dropped. Picking up never sends a
+play.
+
 Playlists (outside the session): `GET /api/music/playlists`,
 `GET /api/music/playlists/{id}/tracks`, `POST /api/music/playlists {name}`,
 `POST /api/music/playlists/{id}/tracks {uris}`,

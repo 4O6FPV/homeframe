@@ -688,6 +688,13 @@ export function createApi() {
     mediaHereSubtitles: (ticket, id) =>
       postJson(`/api/media/here/${encodeURIComponent(ticket)}/subtitles`, { id }, 20_000),
 
+    /**
+     * Whether a subtitle track being read out of a large film is whole yet
+     * (`ready`), or still being read (`reading`); the page shows a part of it meanwhile.
+     */
+    mediaHereSubtitleState: (ticket, id) =>
+      getJson(`/api/media/here/${encodeURIComponent(ticket)}/subtitles/${encodeURIComponent(id)}/state`),
+
     /** The viewer's audio track for a playback: one of the ticket's tracks. */
     mediaHereAudio: (ticket, id) =>
       postJson(`/api/media/here/${encodeURIComponent(ticket)}/audio`, { id }, 20_000),

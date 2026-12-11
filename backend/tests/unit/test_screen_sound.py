@@ -265,18 +265,40 @@ async def test_the_picker_says_what_each_room_would_do(home) -> None:
 # --- the rooms it stays out of -----------------------------------------------------------
 
 
-async def test_not_into_a_room_that_is_asleep_busy_or_excluded(home) -> None:
+async def test_not_into_a_room_that_is_asleep_or_busy(home) -> None:
     home.sleeping.add("bedroom")
     home.music.players["p-living"]["playback_state"] = "playing"
-    home.store.save(ModeSettings(rooms=ROOMS, idle_minutes=0, leader_order=["office"],
-                                 follow=FollowSettings(excluded_rooms=["kitchen"])))
-    state = await home.sound.start("hall-screen", ["office", "bedroom", "living", "kitchen"])
+    state = await home.sound.start("hall-screen", ["office", "bedroom", "living"])
     assert rooms_in(home.mode) == ["office"]
     assert {entry["room"]: entry["why"] for entry in state["left_out"]} == {
-        "bedroom": "asleep", "living": "busy", "kitchen": "excluded"}
+        "bedroom": "asleep", "living": "busy"}
     with pytest.raises(ModeError) as refused:
         await home.sound.start("hall-screen", ["bedroom"])
     assert refused.value.code == "no_rooms"
+
+
+async def test_a_never_follow_room_can_be_picked_by_hand(home) -> None:
+    """That list keeps music from moving into a room by itself. Somebody who
+    picks the room chose it."""
+    home.store.save(ModeSettings(rooms=ROOMS, idle_minutes=0, leader_order=["office"],
+                                 follow=FollowSettings(excluded_rooms=["office"])))
+    choices = await home.sound.choices("hall-screen")
+    assert {room["id"]: room["why"] for room in choices["rooms"]}["office"] is None
+    state = await home.sound.start("hall-screen", ["office"])
+    assert rooms_in(home.mode) == ["office"] and state["left_out"] == []
+
+
+async def test_it_starts_with_no_music_session_and_nothing_playing(home) -> None:
+    """From music mode's start view: no session yet, the rooms picked there.
+    The session it makes has the screen's sound as its source."""
+    assert home.mode.active is False
+    offered = home.mode.state()["screen_sound"]
+    assert offered["on"] is None
+    assert {"screen": "hall-screen", "name": "Hall screen"} in offered["sources"]
+    state = await home.sound.start("hall-screen", ["office", "bedroom"])
+    assert state["active"] is True and rooms_in(home.mode) == ["office", "bedroom"]
+    assert state["screen_sound"]["on"]["screen"] == "hall-screen"
+    assert len(home.plays()) == 1
 
 
 async def test_an_unknown_room_or_screen_is_refused(home) -> None:
@@ -376,3 +398,19 @@ async def test_turning_the_feature_off_stops_the_capture(home) -> None:
     assert home.sound.served(home.hall) == {"screen_sound": {"on": False, "rev": ""}}
     assert home.sound.reply(home.hall) == {"screen_sound_rev": ""}
     assert home.mode.state()["screen_sound"] is None
+
+
+async def test_the_switch_in_the_admin_is_heard_at_once(home) -> None:
+    """Features → off (api/features.py) stops the stream then, and screens
+    with music mode open are told: not at the screen's next report."""
+    from homeframe.music.mode_link import screen_sound_switched
+
+    await home.sound.start("hall-screen", ["office"])
+    told = home.told("hall-screen")
+    home.ctx._screen_sound = home.sound  # noqa: SLF001 - as mode_link keeps it
+    home.ctx._music_mode = home.mode  # noqa: SLF001
+    home.on = False
+    screen_sound_switched(home.ctx)
+    assert home.mode.live is None
+    assert home.told("hall-screen") == told + 1
+    assert home.sound.agent_block(home.hall) == {"on": False, "rev": ""}

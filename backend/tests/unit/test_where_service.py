@@ -153,6 +153,42 @@ async def test_a_state_change_moves_them_after_the_dwell(where, ctx) -> None:
     assert lanes["room:kitchen"][-1][1] == "on"
 
 
+async def test_the_move_is_decided_when_the_dwell_ends_not_at_the_next_tick(where, ctx) -> None:
+    clock = where._clock  # noqa: SLF001
+    heard: list[list[str]] = []
+    unlisten = where.listen(heard.append)
+    assert where.next_look(clock.now) is None  # nobody is waiting on a room
+    clock.now = 1_100.0
+    ctx.states.set(WATCH, "Kitchen")
+    assert where.next_look(clock.now) is None  # its sensors see no one: their event decides
+    clock.now = 1_102.0
+    ctx.states.set(KITCHEN_RADAR, "on")
+    assert where.next_look(clock.now) == 28.0  # the watch's 30 s, to the second
+    clock.now = 1_130.0
+    where._due()  # noqa: SLF001 - what the timer set for that moment runs
+    assert where.room_of("person.alex") == "kitchen"
+    assert heard[-1] == ["person_alex"]
+    assert where.next_look(clock.now) is None
+    # Following counts its own dwell from when the watch got there, not from now.
+    assert where.placement_of("person_alex").since == 1_130.0
+    assert where.there_since("person_alex") == 1_100.0
+    unlisten()
+    told = len(heard)
+    clock.now = 1_200.0
+    ctx.states.set(HOME, "off")
+    assert where.room_of("person.alex") == "away" and len(heard) == told
+
+
+async def test_a_listener_that_fails_does_not_stop_the_deciding(where, ctx) -> None:
+    def broken(_ids: list[str]) -> None:
+        raise RuntimeError("no")
+
+    where.listen(broken)
+    where._clock.now = 1_100.0  # noqa: SLF001
+    ctx.states.set(HOME, "off")
+    assert where.room_of("person.alex") == "away"
+
+
 async def test_an_area_that_is_no_room_shows_as_such_on_the_timeline(where, ctx) -> None:
     ctx.states.set(WATCH, "Attic")
     assert where.lanes(1)["lanes"]["person_alex:watch"][-1][1] == "?Attic"

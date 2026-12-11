@@ -135,7 +135,8 @@ def test_the_key_is_checked_kept_as_a_secret_and_never_sent_back(
         found = raw.get("/api/media/youtube/search", params={"q": "dj set"}, headers=headers)
         assert found.status_code == 200 and KEY not in found.text
         assert found.json()["results"] == [
-            {"video_id": VIDEO, "title": "A DJ Set", "channel": "Ch", "live": False}]
+            {"video_id": VIDEO, "title": "A DJ Set", "channel": "Ch", "live": False,
+             "thumbnail": None}]
         # A screen cannot read or set the key.
         assert raw.get("/api/media/youtube/config", headers=headers).status_code in (401, 403)
         tried = raw.post("/api/media/youtube/config", json={"api_key": KEY}, headers=headers)

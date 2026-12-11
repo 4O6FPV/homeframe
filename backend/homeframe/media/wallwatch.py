@@ -24,7 +24,11 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
     and served as WebVTT;
   - a text track inside the film's file (`inside`) is read out of it by
     ffmpeg on this server (media/subtitle_extract.py), once, and kept for
-    the next time it is asked for;
+    the next time it is asked for, on disk (media/subtitle_cache.py). The
+    read of a large film takes 30 seconds to two minutes and goes on in the
+    background: until it is done the page is given the few minutes of the
+    track around where the film is (`subtitle_window`), read in a second
+    or two, and asks when the whole is there (`subtitle_state`);
   - a picture track (PGS, VobSub, DVB: `picture`) cannot become text. Plex
     burns it into a converted picture, so choosing one swaps a file that was
     playing as it is for Plex's conversion, and choosing anything else
@@ -88,6 +92,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from homeframe.core.logging import get_logger
 from homeframe.media import subtitle_extract
+from homeframe.media.subtitle_cache import SubtitleCache
 from homeframe.models.tiers import capabilities_for
 
 log = get_logger(__name__)
@@ -122,6 +127,15 @@ SUBTITLE_LIMIT = 40
 SUBTITLE_BYTES = 2_000_000
 #: Tracks read out of films, kept for the next ask (a replay, a second screen).
 EXTRACTS_KEPT = 8
+#: Until a track is read out whole, the page is given the part of it around
+#: where the film is: from `WINDOW_LEAD_S` before that moment (the line being
+#: said now), `WINDOW_S` long. Reading a part is a read of that part of the
+#: file only, so it is there in a second or two (frontend player.js has the
+#: same two numbers). A part that takes longer than `WINDOW_TIMEOUT_S` is
+#: given up, and the whole track waited for, as before.
+WINDOW_S = 180.0
+WINDOW_LEAD_S = 15.0
+WINDOW_TIMEOUT_S = 45.0
 
 #: No film has more audio tracks than this worth listing.
 AUDIO_LIMIT = 40
@@ -525,6 +539,7 @@ class WallWatchService:
         tier_of: Callable[[Any], str],
         clock: Callable[[], float] = time.monotonic,
         extract: Callable[..., Any] = subtitle_extract.from_film,
+        shelf: SubtitleCache | None = None,
     ) -> None:
         self._panels = panels
         self._directives = directives
@@ -544,6 +559,10 @@ class WallWatchService:
         self._extracts: OrderedDict[tuple[str, str], str] = OrderedDict()
         #: The read each ticket is waiting for: one at a time per screen.
         self._extracting: dict[str, tuple[tuple[str, str], asyncio.Task[str]]] = {}
+        #: The same tracks on disk, which a restart does not lose.
+        self._shelf = shelf or SubtitleCache(None)
+        #: Whole reads that failed: not started again for every part asked for.
+        self._unreadable: set[tuple[str, str]] = set()
         #: media/youtube.py's service (#265), set once it exists: told what is
         #: sent to a screen and what its player calls it.
         self.youtube: Any = None
@@ -683,15 +702,25 @@ class WallWatchService:
                     "lang": track["lang"],
                     "forced": track["forced"],
                     "on": track["on"],
+                    # Still to be read out of the film: the page asks for the
+                    # part around where the film is, then for the whole.
+                    **({"slow": True} if self._slow(ticket, track) else {}),
                 }
                 for track in ticket.subtitles
             ],
             # The film's audio tracks, for the same picker. `on` is the one
             # Plex would play; `direct` is the one the file itself gives a
             # browser. Any other is asked for with `choose_audio`.
+            # `plays`: a track of the file a browser can decode. A browser
+            # that lists a file's tracks itself (`audioTracks`) lists those,
+            # in this order: how a screen whose browser plays no converted
+            # stream still gets a choice (the page's `ownTracks`).
             "audio": [
-                {key: track[key] for key in
-                 ("id", "label", "lang", "format", "channels", "default", "on", "direct")}
+                {
+                    **{key: track[key] for key in
+                       ("id", "label", "lang", "format", "channels", "default", "on", "direct")},
+                    "plays": direct and (not track["codec"] or track["codec"] in DIRECT_AUDIO),
+                }
                 for track in ticket.audio
             ],
         }
@@ -890,31 +919,116 @@ class WallWatchService:
                 audio=sound == wanted or not wanted, burn=burned == ticket.burn,
             )
 
-    async def subtitle_inside(self, ticket: Ticket, track: dict[str, Any]) -> str:
-        """A text track inside the film's file, as WebVTT: read out once and
-        kept. One read at a time per screen: asking for another track drops
-        the read still running for the last one."""
-        key = (ticket.part_key, track["id"])
+    @staticmethod
+    def _track_key(ticket: Ticket, track: dict[str, Any]) -> tuple[str, str]:
+        return (ticket.part_key, track["id"])
+
+    def _kept(self, key: tuple[str, str], codec: str) -> str | None:
+        """The whole track, if it was read out before: from memory, else
+        from disk (and then in memory too)."""
         with self._lock:
             kept = self._extracts.get(key)
             if kept is not None:
                 self._extracts.move_to_end(key)
                 return kept
+        kept = self._shelf.get((*key, codec))
+        if kept is not None:
+            self._keep(key, kept)
+        return kept
+
+    def _keep(self, key: tuple[str, str], text: str) -> None:
+        with self._lock:
+            self._extracts[key] = text
+            self._extracts.move_to_end(key)
+            while len(self._extracts) > EXTRACTS_KEPT:
+                self._extracts.popitem(last=False)
+
+    def _slow(self, ticket: Ticket, track: dict[str, Any]) -> bool:
+        """A track inside the file that has not been read out yet."""
+        if track["kind"] != "inside":
+            return False
+        key = self._track_key(ticket, track)
+        with self._lock:
+            if key in self._extracts:
+                return False
+        return not self._shelf.has((*key, track["codec"]))
+
+    def _reading(
+        self, ticket: Ticket, track: dict[str, Any], key: tuple[str, str]
+    ) -> asyncio.Task[str]:
+        """The whole read of this track, started if it is not running. One
+        read at a time per screen: asking for another track drops the read
+        still running for the last one."""
+        with self._lock:
             running = self._extracting.get(ticket.token)
             if running is not None and running[0] != key:
                 running[1].cancel()
                 running = None
             if running is None:
                 task = asyncio.ensure_future(self._read_inside(ticket, track, key))
+                # Nobody may be waiting for it (the page has a part of the
+                # track meanwhile): its failure is logged, never unheard.
+                task.add_done_callback(_heard)
                 self._extracting[ticket.token] = running = (key, task)
+        return running[1]
+
+    async def subtitle_inside(self, ticket: Ticket, track: dict[str, Any]) -> str:
+        """A text track inside the film's file, as WebVTT: read out once and
+        kept. One read at a time per screen: asking for another track drops
+        the read still running for the last one."""
+        key = self._track_key(ticket, track)
+        kept = self._kept(key, track["codec"])
+        if kept is not None:
+            return kept
         # Shielded: a page that asks twice (a reload) shares the one read.
-        task = running[1]
+        task = self._reading(ticket, track, key)
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
             if not task.cancelled():
                 raise  # the asker went away; the read carries on for the next ask
             raise subtitle_extract.ExtractFailed("dropped") from None
+
+    async def subtitle_window(
+        self, ticket: Ticket, track: dict[str, Any], at: float
+    ) -> tuple[str, bool]:
+        """The track for a film that is at `at` seconds, at once: the whole
+        of it where it was read out before (`True`), else the part around
+        that moment (`False`) while the whole is read in the background for
+        the next ask. The part is a read of that part of the file only.
+
+        A part that cannot be had (a file with no index to go by, a read too
+        slow) is not the end: the whole track is waited for, as it was
+        before there were parts."""
+        key = self._track_key(ticket, track)
+        kept = self._kept(key, track["codec"])
+        if kept is not None:
+            return kept, True
+        if key not in self._unreadable:
+            self._reading(ticket, track, key)
+        try:
+            text = await self._extract(
+                subtitle_extract.plex_fetch(self._plex(), ticket.part_key), track["index"],
+                codec=track["codec"], start=max(0.0, at - WINDOW_LEAD_S), length=WINDOW_S,
+                timeout=WINDOW_TIMEOUT_S,
+            )
+        except subtitle_extract.ExtractFailed as exc:
+            log.info("wall_watch_subtitles_part_failed", code=exc.code)
+            return await self.subtitle_inside(ticket, track), True
+        return text, False
+
+    def subtitle_state(self, ticket: Ticket, track: dict[str, Any]) -> dict[str, bool]:
+        """Where the whole read of a track stands, for a page showing a part
+        of it: `ready` (ask for the track again, it is whole now) or
+        `reading`. Neither: the read failed or was dropped, and the page
+        goes on with parts."""
+        key = self._track_key(ticket, track)
+        with self._lock:
+            ready = key in self._extracts
+            running = self._extracting.get(ticket.token)
+            reading = running is not None and running[0] == key
+        ready = ready or self._shelf.has((*key, track["codec"]))
+        return {"ready": ready, "reading": reading and not ready}
 
     async def _read_inside(
         self, ticket: Ticket, track: dict[str, Any], key: tuple[str, str]
@@ -925,16 +1039,20 @@ class WallWatchService:
                 subtitle_extract.plex_fetch(self._plex(), ticket.part_key), track["index"],
                 codec=track["codec"],
             )
+        except subtitle_extract.ExtractFailed:
+            self._unreadable.add(key)
+            raise
         finally:
             with self._lock:
                 current = self._extracting.get(ticket.token)
                 if current is not None and current[0] == key:
                     self._extracting.pop(ticket.token, None)
         log.info("wall_watch_subtitles_read", seconds=round(self._clock() - started, 1))
-        with self._lock:
-            self._extracts[key] = text
-            while len(self._extracts) > EXTRACTS_KEPT:
-                self._extracts.popitem(last=False)
+        self._keep(key, text)
+        self._unreadable.discard(key)
+        # A small file, written off the loop: the next play, and the next
+        # start of this server, find it.
+        await asyncio.to_thread(self._shelf.put, (*key, track["codec"]), text)
         return text
 
     def ticket(self, token: str, panel_id: str) -> Ticket:
@@ -1124,6 +1242,17 @@ class WallWatchService:
             with self._lock:
                 self._drop_for(panel.id)
                 self._sessions.pop(panel.id, None)
+
+
+def _heard(task: asyncio.Task[str]) -> None:
+    """A background read's end, so its failure is not an exception nobody
+    took: said in the log once, by what kind it was."""
+    if task.cancelled():
+        return
+    exc = task.exception()
+    if exc is not None:
+        log.info("wall_watch_subtitles_read_failed",
+                 code=getattr(exc, "code", type(exc).__name__))
 
 
 def _decided(answer: Any) -> tuple[str, str | None] | None:

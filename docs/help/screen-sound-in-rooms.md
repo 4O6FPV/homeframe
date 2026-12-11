@@ -36,9 +36,13 @@ A screen that cannot share its sound is not offered.
 - **From the player.** While something plays on the screen's
   [Watch page](watch-on-a-wall-screen.md), tap **Play this sound in rooms**,
   pick the rooms, and tap **Play in these rooms**.
-- **From music mode.** While music mode is on, **Play Kitchen screen's
-  sound** (with your screen's name) plays it in the rooms music mode is
-  already using. It replaces the music that was playing.
+- **From music mode, with nothing playing yet.** Open music mode, pick the
+  rooms, and tap **Play Kitchen screen's sound** (with your screen's name)
+  under them. The screen does not have to be playing anything: the rooms
+  then play whatever it plays next.
+- **From music mode, while it is on.** The same button plays the screen's
+  sound in the rooms music mode is already using. It replaces the music
+  that was playing.
 - **To stop,** tap **Stop playing in rooms** in the player or in music mode,
   or end music mode. The rooms go back to how they were, as they do when
   music mode ends.
@@ -76,15 +80,21 @@ speaker, the screen keeps its own sound.
 
 ## Rooms it stays out of
 
-The picker shows these rooms and says why they cannot be picked:
+The picker shows these rooms and says why they cannot be picked. Started
+from music mode, a room like this is left out and the screen says which:
 
 - a room where the sound comes from the **TV**: a TV cannot join the
   speakers' group, so it could not play in step with them;
 - a room with somebody **in bed or asleep** (needs
   [sleep sensors](sleep-sensors.md));
 - a room whose speaker is **playing something else**;
-- a room on music mode's **never follow** list;
 - a room whose speaker is **not available**.
+
+A room on music mode's **never follow** list can be picked. That list keeps
+music from moving into a room by itself; here you chose the room.
+
+Turning the feature off under **Features** stops a screen's sound in the
+rooms at once.
 
 Who may start it follows the same rules as the rest of the music: a Kid
 screen outside its music hours, or a Guest screen that may only add to the

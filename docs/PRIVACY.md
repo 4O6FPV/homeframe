@@ -29,7 +29,10 @@ played. Your Homeframe server sends YouTube nothing, with one exception that
 is also off until you set it up: **YouTube search**
 (docs/help/youtube-on-wall-screens.md). If you turn on "YouTube on wall
 screens" and add your own YouTube Data API key, your server sends the words
-you search for to YouTube's API, with your key, and nothing else. That part
+you search for to YouTube's API, with your key, and nothing else. The device
+showing the results loads each result's small picture from YouTube's picture
+address (`i.ytimg.com`), which tells Google that device's internet address
+and which pictures it loaded. That part
 of Homeframe uses YouTube API Services: the
 [YouTube Terms of Service](https://www.youtube.com/t/terms) apply to it, and
 what Google does with what it receives is described in the

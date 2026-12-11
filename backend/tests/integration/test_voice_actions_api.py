@@ -199,13 +199,89 @@ def test_the_brief_and_the_photos_on_a_tv(admin_client, house) -> None:
 def test_what_a_screen_cannot_show_is_said(app, admin_client, house) -> None:
     assert ask(admin_client, house, "show", what="brief", screen="kitchen")["speech"] == (
         "The kitchen screen can't show the morning brief.")
-    assert ask(admin_client, house, "show", what="weather", screen="kitchen")["speech"] == (
-        "The kitchen screen can't show the weather.")
+    assert ask(admin_client, house, "show", what="shopping", screen="tv")["speech"] == (
+        "The TV can't show the shopping list.")
     assert trail(app, "voice.show") == [] and house.tv == []
     with without_session(admin_client) as anon:
         response = anon.post("/api/integration/v1/voice/action", headers=house.bearer,
-                             json={"action": "show", "what": "shopping", "screen": "tv"})
+                             json={"action": "show", "what": "recipes", "screen": "tv"})
     assert response.status_code == 422
+
+
+# --- a wall screen's own sheets, and "close that" (#241) ------------------------
+
+
+@pytest.mark.parametrize(("what", "speech"), [
+    ("weather", "Okay, the weather is on the kitchen screen."),
+    ("shopping", "Okay, the shopping list is on the kitchen screen."),
+])
+def test_the_weather_and_the_shopping_list_open_on_the_wall_that_heard(
+        app, admin_client, house, what, speech) -> None:
+    # Nothing but "show the weather", said in the kitchen.
+    answer = ask(admin_client, house, "show", what=what, area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == speech
+    assert house.kitchen[-1] == {"type": "open", "path": what}
+    assert house.tv == [] and house.playroom == []
+    [entry] = trail(app, "voice.show")
+    assert entry["target"] == what and entry["detail"]["screens"] == ["kitchen-wall"]
+
+
+def test_a_rooms_wall_takes_the_weather_and_its_tv_is_left_alone(
+        app, admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(targets, "tv_rows", lambda: [{**TV, "room": "kitchen"}])
+    answer = ask(admin_client, house, "show", what="weather", screen="kitchen")
+    assert answer["speech"] == "Okay, the weather is on the kitchen screen."
+    assert {"type": "open", "path": "weather"} in house.kitchen and house.tv == []
+    # Named, the TV still shows its own.
+    answer = ask(admin_client, house, "show", what="weather", screen="kitchen tv")
+    assert answer["ok"] is True and house.tv[-1][0]["action"] == "show_weather"
+
+
+def test_close_that_closes_the_sheet_on_the_wall_and_is_calm_with_nothing_open(
+        app, admin_client, house) -> None:
+    assert ask(admin_client, house, "show", what="calendar", area="kitchen")["ok"]
+    answer = ask(admin_client, house, "clear", area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == "Okay, the kitchen screen is clear."
+    assert house.kitchen[-1] == {"type": "close"}
+    # Again, with nothing open: the same calm answer, the screen only told to
+    # close (which is nothing there), never woken, and nothing else touched.
+    before = len(house.kitchen)
+    answer = ask(admin_client, house, "clear", area="kitchen")
+    assert answer["ok"] is True and answer["speech"] == "Okay, the kitchen screen is clear."
+    sent = house.kitchen[before:]
+    assert {"type": "close"} in sent
+    assert not [d for d in sent if d.get("type") in ("open", "screensaver", "popup_widget")]
+    assert house.tv == [] and house.playroom == []
+
+
+def test_close_that_said_to_a_tablet_closes_its_own_sheet(app, admin_client, house) -> None:
+    answer = ask(admin_client, house, "clear", **KID)
+    assert answer["ok"] is True
+    assert {"type": "close"} in house.playroom
+    assert {"type": "close"} not in house.kitchen
+
+
+def test_a_screen_that_is_away_is_said_so(app, admin_client, house) -> None:
+    app.state.ctx.panels.save_room(Room(id="den", name="Den"))
+    assert admin_client.post("/api/panels", json={"id": "den-wall", "name": "Den wall"}
+                             ).status_code == 201
+    panel = app.state.ctx.panels.get("den-wall")
+    app.state.ctx.panels.save(panel.model_copy(update={"room_id": "den"}))
+    assert ask(admin_client, house, "show", what="weather", screen="den")["speech"] == (
+        "The den screen isn't connected right now.")
+
+
+@pytest.mark.adversarial
+def test_a_kid_voice_opens_the_shopping_list_only_with_lists_ticked(
+        app, admin_client, house) -> None:
+    assign(admin_client, "kid")
+    answer = ask(admin_client, house, "show", what="shopping", text="show the shopping list",
+                 screen="kitchen", **KID)
+    assert answer["ok"] is False and answer["profile"] == "kid"
+    assert {"type": "open", "path": "shopping"} not in house.kitchen
+    # Its own room's weather is the weather category's, as on a TV.
+    answer = ask(admin_client, house, "show", what="weather", text="show the weather", **KID)
+    assert answer["ok"] is True and house.playroom[-1] == {"type": "open", "path": "weather"}
 
 
 # --- on the TV (#241) ---------------------------------------------------------

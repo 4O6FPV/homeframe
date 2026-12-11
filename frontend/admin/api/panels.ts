@@ -875,6 +875,16 @@ export interface PanelInfo {
   intercom_auto_answer?: boolean;
   /** Tablets: the front camera is shown to the other end while a call is live (#242). Off as it comes. */
   intercom_camera?: boolean;
+  /**
+   * Whether a tablet can show its camera in a call, and why not (backend
+   * panels/tablet_camera.py `call_camera`); null for anything but a tablet app.
+   * `paused_stream`: its security stream is waiting for a call to end.
+   */
+  call_camera?: {
+    state: 'ready' | 'app_too_old' | 'no_camera' | 'unknown';
+    needs: string;
+    paused_stream: boolean;
+  } | null;
   /** A soft chime when a message arrives on this screen (backend messages/chime.py). */
   message_chime?: boolean;
   /** Larger text: how big this screen draws its words (a person's own step wins on their phone). */

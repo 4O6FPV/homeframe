@@ -28,7 +28,7 @@ import { withBase } from '../core/base.js';
 import { sendToFrame } from '../core/frame-bus.js';
 import { forgetWander } from './home-wander.js';
 import { applyRotation } from './rotation.js';
-import { requestOpen } from './open-request.js';
+import { requestClose, requestOpen } from './open-request.js';
 import { onWatchDirective } from './wall-watch.js';
 
 /** Builds the overlay host and subscribes to directives, from the boot's shared `rt` (runtime/index.js). */
@@ -289,6 +289,13 @@ export function wireDirectives(rt) {
           if (screensaver?.active) screensaver.exit({ via: 'open' });
           connection.noteActivity?.();
         }
+        break;
+
+      case 'close':
+        // "Close that", said to this screen or its room (backend
+        // voice/actions.py): the face closes the sheet that is open; with
+        // none open nothing happens, and a resting screen is left resting.
+        requestClose();
         break;
 
       case 'watch':

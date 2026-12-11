@@ -92,6 +92,8 @@ describe('the intercom', () => {
     expect(tile.querySelector('.hd-intercom-video__self').hidden).toBe(false);
     expect(tile.textContent).toContain('Your camera is on');
     expect(tile.querySelector('.hd-intercom-video__peer').hidden).toBe(true);
+    // Its own picture is a mirror's (the preview only: what is sent is drawn from the camera, unturned).
+    expect(tile.querySelector('video.hd-intercom-video__self-picture').classList.contains('is-mirrored')).toBe(true);
     const names = () => [...ui.root.querySelectorAll('button')].map((b) => b.textContent);
     expect(names()).toEqual(['Stop camera', 'Hang up']);
     // The other end's picture arrives: shown, named, and a tap makes it big.
