@@ -109,6 +109,8 @@ class Doorbell:
     area: str | None
     #: The camera as the screens and the TVs name it (Frigate's name); "" none.
     camera: str = ""
+    #: The speaker out there (a media player or a voice satellite); "" none.
+    speaker: str = ""
 
     @property
     def key(self) -> str:
@@ -212,9 +214,11 @@ def discover(
     only: list[str] | None = None,
     cameras_set: dict[str, str] | None = None,
     frigate: list[str] | None = None,
+    speakers_set: dict[str, str] | None = None,
 ) -> list[Doorbell]:
     """The house's doorbells, each with its camera. `only`: just these entities
-    (the admin named them); `cameras_set`: a camera the admin picked for one."""
+    (the admin named them); `cameras_set`: a camera the admin picked for one;
+    `speakers_set`: the speaker at one's door, where the admin set one."""
     entities = list(entities)
     cameras = [e for e in entities if e.domain == "camera"]
     named = set(only or [])
@@ -239,7 +243,8 @@ def discover(
         camera = (cameras_set or {}).get(info.entity_id)
         if camera is None:
             camera = camera_for(info, cameras, frigate)
-        out.append(Doorbell(info.entity_id, info.name or info.entity_id, info.area_id, camera))
+        out.append(Doorbell(info.entity_id, info.name or info.entity_id, info.area_id, camera,
+                            (speakers_set or {}).get(info.entity_id, "")))
     return out
 
 
@@ -462,7 +467,8 @@ class DoorbellMoment:
         snapshot = getattr(getattr(self._ctx, "registry", None), "snapshot", None)
         entities = list((getattr(snapshot, "entities", None) or {}).values())
         return discover(entities, only=settings.doorbell_entities,
-                        cameras_set=settings.doorbell_cameras, frigate=self._frigate_names())
+                        cameras_set=settings.doorbell_cameras, frigate=self._frigate_names(),
+                        speakers_set=settings.doorbell_speakers)
 
     async def refresh(self) -> None:
         """Find the doorbells again and hold their states (a registry change)."""
@@ -633,6 +639,11 @@ class DoorbellMoment:
                 camera=bell.camera, on_end=lambda ended: self._call_ended(bell, ended),
                 **({"test": True, "silent": silent, "only": only, "anyway": anyway,
                     "skipped": skipped} if test else {}),
+                # A speaker out there: the card has the quick replies (#211).
+                # Never on a test ring: nothing is said at the door for a trial.
+                **({"replies": list(settings.doorbell_replies),
+                    "say": lambda words, by: self.say(bell, words, by=by)}
+                   if bell.speaker and settings.doorbell_replies and not test else {}),
             )
         except Exception:  # noqa: BLE001 - the TVs and the phones still hear of it
             log.exception("doorbell_call_failed", entity=bell.entity_id)
@@ -674,6 +685,49 @@ class DoorbellMoment:
                  call=call.id if call is not None else None, rung=sorted(e.key for e in rung),
                  tvs=len(decided.tvs_camera) + len(decided.tvs_plain), phones=sent)
         return decided
+
+    def _tts(self) -> str:
+        """Home Assistant's text-to-speech, for a media player (a voice
+        satellite speaks with its own): the first `tts` entity, by id."""
+        snapshot = getattr(getattr(self._ctx, "registry", None), "snapshot", None)
+        found = sorted(e.entity_id for e in (getattr(snapshot, "entities", None) or {}).values()
+                       if e.domain == "tts" and not getattr(e, "disabled", False))
+        return found[0] if found else ""
+
+    async def say(self, bell: Doorbell, words: str, *, by: str = "") -> str | None:
+        """Say `words` at the door's speaker (a quick reply, #211): a voice
+        satellite announces them (`assist_satellite.announce`, the intercom's
+        own way to a speaker), a media player is spoken to by Home Assistant's
+        text-to-speech (`tts.speak`). None when said, else why not:
+        `no_speaker`, `no_tts` (a media player, and Home Assistant has no
+        text-to-speech), `failed`."""
+        speaker = bell.speaker
+        if not speaker:
+            return "no_speaker"
+        caller = f"doorbell:{by}" if by else "doorbell"
+        try:
+            if speaker.startswith("assist_satellite."):
+                result = await self._ctx.services.call(
+                    "assist_satellite", "announce", service_data={"message": words},
+                    target={"entity_id": speaker}, caller=caller)
+            else:
+                tts = self._tts()
+                if not tts:
+                    log.info("doorbell_reply_no_tts", entity=bell.entity_id)
+                    return "no_tts"
+                result = await self._ctx.services.call(
+                    "tts", "speak",
+                    service_data={"media_player_entity_id": speaker, "message": words},
+                    target={"entity_id": tts}, caller=caller)
+        except Exception as exc:  # noqa: BLE001 - the card says it was not said
+            log.info("doorbell_reply_failed", entity=bell.entity_id, error=str(exc)[:200])
+            return "failed"
+        if not getattr(result, "ok", False):
+            log.info("doorbell_reply_failed", entity=bell.entity_id,
+                     error=str(getattr(result, "error", ""))[:200])
+            return "failed"
+        log.info("doorbell_reply_said", entity=bell.entity_id, by=by or None)
+        return None
 
     def _warm_camera(self, camera: str) -> None:
         """The door camera's stream is made ready now, before anyone has touched
@@ -773,7 +827,8 @@ class DoorbellMoment:
     def status(self) -> list[dict[str, Any]]:
         """For the admin: each doorbell found and its camera."""
         return [{"entity_id": b.entity_id, "name": b.name, "area": b.area,
-                 "camera": b.camera or None, "says": f"Someone is at {b.place}"}
+                 "camera": b.camera or None, "speaker": b.speaker or None,
+                 "says": f"Someone is at {b.place}"}
                 for b in (self.bells.values() if self.bells else self.found())]
 
 

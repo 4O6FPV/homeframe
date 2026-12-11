@@ -11,7 +11,16 @@
       safe area rather than about scaling.
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <!--
+      Dark only, and on purpose: this is what the browser paints before the
+      style sheet has come, and nothing is painted until it has. With "light"
+      here a Raspberry Pi (which reports a light preference) showed a white
+      page between its dark Starting page and the board for as long as the
+      sheet took on slow Wi-Fi (#217). It decides nothing once the page
+      runs: the boot script and core/theme.js set `color-scheme` on the root
+      element for the theme, light ones included.
+    -->
+    <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0f14" />
     <!-- Declared empty so a dev server never asks for /favicon.ico; the server swaps in the real icons (api/runtime.py root_assets). -->
     <link rel="icon" href="data:," />

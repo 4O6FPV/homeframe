@@ -178,7 +178,15 @@ export function createIntercom({
 
   // The door's part of the card: its camera and who is there (doorbell.js).
   let gone = false;
-  const door = createDoorbell({ root, line, rt, renderCamera, repaint: () => { if (!gone) paint(); } });
+  const door = createDoorbell({
+    root, line, rt, renderCamera, repaint: () => { if (!gone) paint(); },
+    // A quick reply at the door (#211): the ring stays; the card says what was said.
+    reply: api?.intercomDoorReply ? async (call, index) => {
+      const view = await api.intercomDoorReply(call.id, index);
+      if (!gone && getIntercom().call?.id === view?.id) setIntercomCall(view);
+      return view;
+    } : null,
+  });
   // The doorbell rings once per ring: the door has rung already.
   let dingFor = null;
   let shownId = null;

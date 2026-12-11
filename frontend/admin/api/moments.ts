@@ -7,6 +7,10 @@ export interface MomentSettings {
   doorbell_entities: string[];
   /** A doorbell's camera by its entity id; '' for the words alone. */
   doorbell_cameras: Record<string, string>;
+  /** The speaker at a doorbell's door, by the doorbell's entity id; none: no quick replies. */
+  doorbell_speakers: Record<string, string>;
+  /** What one tap on the ring's card says at the door, in order. */
+  doorbell_replies: string[];
   doorbell_phones: boolean;
   dinner: boolean;
   dinner_text: string;
@@ -29,6 +33,7 @@ export interface FoundDoorbell {
   name: string;
   area: string | null;
   camera: string | null;
+  speaker?: string | null;
   says: string;
 }
 
@@ -52,6 +57,10 @@ export interface MomentsOverview {
   /** The kitchen in use: the room chosen, else the one called Kitchen. */
   kitchen: string | null;
   cameras: string[];
+  /** What could speak at a door: media players and voice satellites. */
+  speakers?: { entity_id: string; name: string }[];
+  /** Whether Home Assistant has a text-to-speech (a media player needs one). */
+  tts?: boolean;
 }
 
 export interface DoorbellTest {

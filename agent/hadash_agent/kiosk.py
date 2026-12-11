@@ -78,6 +78,7 @@ class KioskController:
         clock: Callable[[], float] = time.monotonic,
         evaluator: Callable[[str, str], str | None] | None = None,
         capturer: Callable[[str], bool] | None = None,
+        navigator: Callable[[str, str], str | None] | None = None,
         uptime: Callable[[], float] | None = None,
         ledger: RecoveryLedger | None = None,
         on_safe_mode: Callable[[], None] | None = None,
@@ -121,6 +122,10 @@ class KioskController:
         self._evaluator = evaluator
         self._evaluator_resolved = evaluator is not None
         self._capturer = capturer
+        # How a page is sent to a URL where it stands (`_cdp_navigate`): None
+        # when it went, else why not. Resolved on first use, as the evaluator.
+        self._navigator = navigator
+        self._navigator_resolved = navigator is not None
         # A reboot request the uptime floor held back: its reason, whether
         # the watchdog (as against a flag change or a reload) asked for it,
         # and whether the deferral has been said in the log this episode.
@@ -381,15 +386,31 @@ class KioskController:
     def navigate(self, url: str) -> bool:
         """Point the kiosk at a new URL ('navigate/reload').
 
-        Open-then-close, in that order, so the glass is never blank between the
-        two: the new page is created first, then every page that was already
-        open is retired. The close half is not tidiness — `/json/new` *creates
+        Within one server the page that is up is sent there where it stands
+        (`_open`): the board to another board, a reload, the code page to
+        the board, the next pairing code. Chromium then keeps the old page
+        on the glass until the new one has drawn, where a new tab can be a
+        blank page for as long as the server takes to answer (#217).
+
+        From anywhere else (a file: the Starting page, the offline page; the
+        agent's own setup page; another server) it is a new tab, as it
+        always was. Chromium holds the old picture only within one origin:
+        sent in place from a file, a board that waits on its style sheet
+        was white until the sheet came, where the new tab was not (measured
+        in the Pi lab, tools/pilab/nav-check.sh).
+
+        The new tab is also what is left when the page cannot be sent
+        (nothing to send, no DevTools client, a renderer that does not
+        answer). It is open-then-close, in that order:
+        the new page is created first, then every page that was already open
+        is retired. The close half is not tidiness — `/json/new` *creates
         a target*, it does not re-point one, and before the close existed every
         navigate left the previous dashboard fully alive behind the wall.
         Occluded pages under cage report themselves visible, so Chromium never
         throttles them: the kitchen was found running two complete dashboards,
         the hidden one decoding its own camera stream, at ~18% of a core for
-        fifteen hours. Hidden is not stopped; closed is.
+        fifteen hours. Hidden is not stopped; closed is. Either way one page
+        is left.
         """
         if not url.startswith(("http://", "https://")):
             # A file:// or javascript: URL arriving over MQTT would be a way to
@@ -413,12 +434,28 @@ class KioskController:
         return self._open(url)
 
     def _open(self, url: str) -> bool:
-        """Open `url` in a new page and retire every page that was open."""
-        stale = [
-            t["id"]
+        """Put `url` on the glass and leave it the only page.
+
+        The page that is up (the first DevTools lists, the one `current_url`
+        reports) is navigated in place when `url` is on the server it is
+        already on, and the pages behind it are closed. Otherwise, or if
+        that cannot be done, `url` is opened in a new page and every page
+        that was open is retired, the hung one included.
+        """
+        pages = [
+            t
             for t in (self._targets() or [])
             if t.get("type") == "page" and isinstance(t.get("id"), str)
         ]
+        stale = [t["id"] for t in pages]
+        if pages:
+            why_not = self._navigate_in_place(pages[0], url)
+            if why_not is None:
+                closed = sum(1 for target_id in stale[1:] if self._close_target(target_id))
+                log.info("kiosk_navigated", url=_bare(url), closed=closed, how="in-place")
+                return True
+            # Never the URL: a DevTools error can quote it, token and all.
+            log.info("kiosk_navigate_new_page", url=_bare(url), why=why_not)
         try:
             # PUT, and it is load-bearing: Chromium removed GET for /json/new in
             # M111 and answers it with an error ever since. This path had been
@@ -428,8 +465,10 @@ class KioskController:
             # same way: the first real caller arrived and the wall went blank.
             # Quoted: urllib drops a `#fragment` from the request line, and
             # the setup page's token (and the code page's code) ride there.
-            # Chromium unescapes the query of /json/new.
-            target = urllib.parse.quote(url, safe=":/?&=+,;@%")
+            # Chromium unescapes the query of /json/new. `&` is quoted too:
+            # left bare, the address was cut at the first one, and a page
+            # with two parameters lost the second (seen in the Pi lab).
+            target = urllib.parse.quote(url, safe=":/?=+,;@%")
             self._opener(f"http://127.0.0.1:{self._port}/json/new?{target}", 5.0, method="PUT")
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
             # Token stripped, same as the success line below: a failure path
@@ -438,8 +477,34 @@ class KioskController:
             log.error("navigate_failed", url=_bare(url), error=str(exc))
             return False
         closed = sum(1 for target_id in stale if self._close_target(target_id))
-        log.info("kiosk_navigated", url=_bare(url), closed=closed)
+        log.info("kiosk_navigated", url=_bare(url), closed=closed, how="new-page")
         return True
+
+    def _navigate_in_place(self, page: dict, url: str) -> str | None:
+        """Send `page` to `url` where it stands: None when it went, else why
+        it did not (and nothing was changed)."""
+        if not _same_origin(page.get("url"), url):
+            return "another-origin"
+        ws_url = page.get("webSocketDebuggerUrl")
+        if not isinstance(ws_url, str) or not ws_url:
+            return "no-debugger-url"
+        if not self._navigator_resolved:
+            self._navigator_resolved = True
+            try:
+                import websocket  # type: ignore[import-untyped]  # noqa: F401
+            except ImportError:
+                self._navigator = None
+            else:
+                port = self._port
+                self._navigator = lambda ws, to: _cdp_navigate(
+                    ws, to, origin=f"http://127.0.0.1:{port}"
+                )
+        if self._navigator is None:
+            return "no-devtools-client"
+        try:
+            return self._navigator(ws_url, url)
+        except Exception as exc:  # noqa: BLE001 - the new page is the answer to any of it
+            return f"error:{type(exc).__name__}"
 
     def _close_target(self, target_id: str) -> bool:
         try:
@@ -485,10 +550,9 @@ class KioskController:
         page = next((t for t in targets if t.get("type") == "page"), None)
         if not page or not page.get("id"):
             return self.restart()
-        # No CDP WebSocket round trip: re-navigating to the same URL is a reload
-        # for our purposes and needs no second protocol implementation — and
-        # because navigate retires the page it replaces, a reload is a clean
-        # swap rather than one more tab.
+        # Re-navigating to the same URL is a reload for our purposes and
+        # needs no second code path: the page is loaded again where it
+        # stands, or, when it does not answer, swapped for a new one.
         url = page.get("url")
         return self.navigate(url) if isinstance(url, str) else self.restart()
 
@@ -958,6 +1022,24 @@ class KioskController:
         self._last_alive = self._clock()
 
 
+def _same_origin(here: Any, there: str) -> bool:
+    """Whether two addresses are http(s) pages of one server: the moves for
+    which Chromium keeps the old page drawn until the new one has drawn."""
+    if not isinstance(here, str):
+        return False
+    try:
+        a, b = urllib.parse.urlsplit(here), urllib.parse.urlsplit(there)
+        return (
+            a.scheme in ("http", "https")
+            and a.scheme == b.scheme
+            and bool(a.hostname)
+            and a.hostname == b.hostname
+            and a.port == b.port
+        )
+    except ValueError:
+        return False
+
+
 def _bare(url: str) -> str:
     """`url` as it may be logged: no query (the panel's token rides there)
     and no fragment (a pairing code, or the setup page's own token: the
@@ -996,6 +1078,99 @@ def _cdp_evaluate(
                 return value if isinstance(value, str) else None
     except Exception:  # noqa: BLE001 - any failure means "could not answer"
         return None
+    finally:
+        if sock is not None:
+            try:
+                sock.close()
+            except OSError:
+                pass
+
+
+#: How long the page has to answer a one-line script before it is taken for
+#: hung, and how long DevTools has to say what became of the navigation.
+NAVIGATE_ALIVE_SECONDS = 3.0
+NAVIGATE_ANSWER_SECONDS = 2.0
+
+
+def _cdp_navigate(
+    ws_url: str,
+    url: str,
+    *,
+    origin: str,
+    alive_timeout: float = NAVIGATE_ALIVE_SECONDS,
+    answer_timeout: float = NAVIGATE_ANSWER_SECONDS,
+) -> str | None:
+    """Send the page behind `ws_url` to `url` in place (`Page.navigate`).
+
+    None when the navigation was started; otherwise a word for why not, and
+    the caller opens a new page instead. Three things decide it:
+
+    - The page must first answer a one-line script. The browser process
+      takes `Page.navigate` for a renderer that is frozen or gone, and then
+      nothing is drawn: a page that cannot say "1" is left to the new-page
+      path, which starts a renderer of its own and closes this one.
+    - DevTools answers `Page.navigate` once the server has, so on a slow
+      link no answer inside `answer_timeout` is the ordinary case, not a
+      failure: the navigation is on its way and the old page stays up
+      meanwhile (the point of all this). A page that failed to load
+      (`errorText`) is where a new page would have ended too.
+    - An answer with no `loaderId` is a navigation inside the document: the
+      same page with another `#fragment` (the code page's next code, the
+      setup page's next token). A new page would have loaded it afresh, so
+      it is loaded again.
+    """
+    import websocket  # type: ignore[import-untyped]  # caller checked importability
+
+    sock = None
+    try:
+        sock = websocket.create_connection(ws_url, timeout=alive_timeout, origin=origin)
+        timed_out = (getattr(websocket, "WebSocketTimeoutException", TimeoutError), TimeoutError)
+
+        def call(call_id: int, method: str, params: dict, timeout: float) -> dict | None:
+            """The reply to one call; None when none came in time."""
+            sock.settimeout(timeout)
+            sock.send(json.dumps({"id": call_id, "method": method, "params": params}))
+            deadline = time.monotonic() + timeout
+            while True:
+                try:
+                    reply = json.loads(sock.recv())
+                except timed_out:
+                    return None
+                if isinstance(reply, dict) and reply.get("id") == call_id:
+                    return reply
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return None
+                sock.settimeout(left)
+
+        alive = call(1, "Runtime.evaluate", {"expression": "1", "returnByValue": True}, alive_timeout)
+        if alive is None:
+            return "page-silent"
+        if ((alive.get("result") or {}).get("result") or {}).get("value") != 1:
+            return "page-dead"
+        went = call(2, "Page.navigate", {"url": url}, answer_timeout)
+        if went is None:
+            return None
+        if "error" in went:
+            return "navigate-refused"
+        result = went.get("result") or {}
+        if result.get("errorText"):
+            log.warning("kiosk_navigation_error", url=_bare(url), error=str(result["errorText"])[:80])
+        elif not result.get("loaderId"):
+            # Once the page is at the new address: a reload sent before
+            # that loads the old one again, and the move is lost.
+            deadline = time.monotonic() + answer_timeout
+            call_id = 3
+            while time.monotonic() < deadline:
+                at = call(call_id, "Runtime.evaluate", {"expression": "location.href", "returnByValue": True}, answer_timeout)
+                call_id += 1
+                if at is None or ((at.get("result") or {}).get("result") or {}).get("value") == url:
+                    break
+                time.sleep(0.1)
+            call(call_id, "Page.reload", {}, answer_timeout)
+        return None
+    except Exception as exc:  # noqa: BLE001 - any failure means "open a new page"
+        return f"devtools:{type(exc).__name__}"
     finally:
         if sock is not None:
             try:

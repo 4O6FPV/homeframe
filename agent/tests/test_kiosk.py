@@ -1179,3 +1179,317 @@ def test_a_page_that_cannot_be_asked_answers_nothing() -> None:
     assert no_page.ask_page("q()") is None
     down, _r, _c = controller(fail=True, evaluator=lambda _ws, _e: "{}")
     assert down.ask_page("q()") is None
+
+
+# --- navigating the page where it stands (#217) ------------------------------
+
+
+NAV_OLD = {
+    "type": "page",
+    "id": "old",
+    "url": "http://192.0.2.71:8080/agent/code",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/old",
+}
+NAV_BOOT = {
+    "type": "page",
+    "id": "boot",
+    "url": "about:blank",
+    "webSocketDebuggerUrl": "ws://127.0.0.1:9222/devtools/page/boot",
+}
+
+
+class TestNavigateInPlace:
+    """A new tab can be a blank page until the server answers. Within one
+    server the page that is up is sent to the new URL where it stands, and
+    Chromium keeps it drawn until the new one has. From anywhere else, and
+    when that cannot be done, it is the new tab."""
+
+    def _kiosk(self, targets, navigator, **kwargs):
+        requests = []
+
+        def opener(url, _timeout, method="GET"):
+            requests.append((method, url))
+            if url.endswith("/json/list"):
+                return json.dumps(targets).encode()
+            return b""
+
+        kiosk = KioskController(
+            runner=FakeRunner(), opener=opener, navigator=navigator, **kwargs
+        )
+        return kiosk, requests
+
+    def test_the_page_that_is_up_is_sent_there_and_no_tab_is_opened(self):
+        sent = []
+        kiosk, requests = self._kiosk(
+            [NAV_OLD, NAV_BOOT, {"type": "other", "id": "worker"}],
+            lambda ws, url: sent.append((ws, url)),
+        )
+        assert kiosk.navigate("http://192.0.2.71:8080/panel?token=tok#x") is True
+        # The first page listed, the one current_url() reports, whole URL.
+        assert sent == [(NAV_OLD["webSocketDebuggerUrl"], "http://192.0.2.71:8080/panel?token=tok#x")]
+        assert not [url for _m, url in requests if "/json/new" in url]
+        # Still one page afterwards: the ones behind it are closed, it is not.
+        assert [url for _m, url in requests if "/json/close/" in url] == [
+            "http://127.0.0.1:9222/json/close/boot"
+        ]
+
+    @pytest.mark.parametrize("why", ["page-silent", "page-dead", "navigate-refused", "devtools:OSError"])
+    def test_a_page_that_cannot_be_sent_is_replaced_by_a_new_one(self, why):
+        kiosk, requests = self._kiosk([NAV_OLD, NAV_BOOT], lambda _ws, _url: why)
+        assert kiosk.navigate("http://192.0.2.71:8080/x") is True
+        assert ("PUT", "http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/x") in requests
+        # The hung page is retired with the rest, after the new one exists.
+        assert [url for _m, url in requests if "/json/close/" in url] == [
+            "http://127.0.0.1:9222/json/close/old",
+            "http://127.0.0.1:9222/json/close/boot",
+        ]
+
+    def test_a_navigator_that_raises_is_a_new_page_not_a_crash(self):
+        def navigator(_ws, _url):
+            raise RuntimeError("socket fell over")
+
+        kiosk, requests = self._kiosk([NAV_OLD], navigator)
+        assert kiosk.navigate("http://192.0.2.71:8080/x") is True
+        assert ("PUT", "http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/x") in requests
+
+    def test_no_page_and_no_debugger_url_go_the_new_page_way(self):
+        called = []
+
+        def navigator(_ws, url):
+            called.append(url)
+
+        empty, requests = self._kiosk([], navigator)
+        assert empty.navigate("http://192.0.2.71:8080/x") is True
+        assert ("PUT", "http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/x") in requests
+        # On the same server, but DevTools gave no socket for it.
+        bare, requests = self._kiosk([{"type": "page", "id": "1", "url": "http://192.0.2.71:8080/agent/code"}], navigator)
+        assert bare.navigate("http://192.0.2.71:8080/x") is True
+        assert ("PUT", "http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/x") in requests
+        assert called == []
+
+    def test_the_offline_page_goes_up_in_a_new_page(self):
+        """A file is another origin than the server's page."""
+        sent = []
+        kiosk, requests = self._kiosk([NAV_OLD], lambda _ws, url: sent.append(url))
+        kiosk.local_page = "file:///var/lib/hadash/offline.html"
+        assert kiosk.show_local() is True
+        assert sent == []
+        assert ("PUT", "http://127.0.0.1:9222/json/new?file:///var/lib/hadash/offline.html") in requests
+
+    @pytest.mark.parametrize(
+        "here",
+        [
+            "file:///usr/lib/hadash-kiosk/starting.html",  # the boot page
+            "file:///var/lib/hadash/offline/index.html",  # the offline page
+            "http://127.0.0.1:41234/#tok",  # the agent's own setup page
+            "about:blank",
+            "chrome-error://chromewebdata/",
+            "https://192.0.2.71:8080/agent/code",  # another scheme
+            "http://192.0.2.71:8081/agent/code",  # another port
+            "http://192.0.2.72:8080/agent/code",  # another host
+        ],
+    )
+    def test_from_anywhere_but_the_same_server_it_is_a_new_page(self, here):
+        """Chromium keeps the old page drawn only within one origin: sent in
+        place from a file, a board waiting on its style sheet was white
+        until it came (the Pi lab), where a new tab was not."""
+        sent = []
+        page = {**NAV_OLD, "url": here}
+        kiosk, requests = self._kiosk([page], lambda _ws, url: sent.append(url))
+        assert kiosk.navigate("http://192.0.2.71:8080/panel?token=tok") is True
+        assert sent == []
+        assert ("PUT", "http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/panel?token=tok") in requests
+        assert [url for _m, url in requests if "/json/close/" in url] == ["http://127.0.0.1:9222/json/close/old"]
+
+    @pytest.mark.parametrize(
+        "here",
+        [
+            "http://192.0.2.71:8080/agent/code#K7P-4QX",
+            "http://192.0.2.71:8080/dashboards/kitchen?token=tok",
+            "http://192.0.2.71:8080/",
+        ],
+    )
+    def test_within_the_server_it_is_in_place(self, here):
+        sent = []
+        kiosk, requests = self._kiosk([{**NAV_OLD, "url": here}], lambda _ws, url: sent.append(url))
+        assert kiosk.navigate("http://192.0.2.71:8080/panel?token=tok") is True
+        assert sent == ["http://192.0.2.71:8080/panel?token=tok"]
+        assert not [url for _m, url in requests if "/json/new" in url]
+
+    def test_a_reload_loads_the_same_page_again_where_it_stands(self):
+        sent = []
+        kiosk, requests = self._kiosk([NAV_OLD], lambda _ws, url: sent.append(url))
+        assert kiosk.reload() is True
+        assert sent == [NAV_OLD["url"]]
+        assert not [url for _m, url in requests if "/json/new" in url]
+
+    def test_local_files_are_still_refused_before_any_of_it(self):
+        sent = []
+        kiosk, _requests = self._kiosk([NAV_OLD], lambda _ws, url: sent.append(url))
+        assert kiosk.navigate("file:///etc/shadow") is False
+        assert kiosk.navigate("javascript:alert(1)") is False
+        assert sent == []
+
+    def test_neither_way_logs_the_token(self, caplog):
+        import logging
+
+        for navigator in (lambda _ws, _url: None, lambda _ws, _url: "page-silent"):
+            kiosk, _requests = self._kiosk([NAV_OLD], navigator)
+            with caplog.at_level(logging.DEBUG):
+                assert kiosk.navigate("http://192.0.2.71:8080/panel?token=abc-secret#K7P-4QX")
+        assert "kiosk_navigated" in caplog.text
+        assert "abc-secret" not in caplog.text and "K7P-4QX" not in caplog.text
+
+
+class _CdpSocket:
+    """A DevTools page socket that answers from a script: each call's method
+    maps to a reply's body, to None (never answered: recv times out), to an
+    exception to raise, or to a function of the call that gives one of those."""
+
+    def __init__(self, script):
+        self.script = script
+        self.sent = []
+        self.inbox = []
+        self.closed = False
+        self.timeouts = []
+
+    def settimeout(self, timeout):
+        self.timeouts.append(timeout)
+
+    def send(self, raw):
+        message = json.loads(raw)
+        self.sent.append(message)
+        answer = self.script.get(message["method"])
+        if callable(answer):
+            answer = answer(message)
+        if isinstance(answer, Exception):
+            raise answer
+        # An event nobody asked for first: replies are matched by id.
+        self.inbox.append(json.dumps({"method": "Inspector.detached"}))
+        if answer is not None:
+            self.inbox.append(json.dumps({"id": message["id"], **answer}))
+
+    def recv(self):
+        if not self.inbox:
+            raise TimeoutError("timed out")
+        return self.inbox.pop(0)
+
+    def close(self):
+        self.closed = True
+
+
+@pytest.fixture
+def cdp(monkeypatch):
+    """`_cdp_navigate` against a scripted socket; returns (run, sockets)."""
+    import sys
+
+    from hadash_agent.kiosk import _cdp_navigate
+
+    sockets = []
+    module = types.ModuleType("websocket")
+
+    def run(script, url="http://192.0.2.71:8080/panel?token=tok", refuse=False):
+        def create_connection(ws_url, **kwargs):
+            if refuse:
+                raise OSError("connection refused")
+            sock = _CdpSocket(script)
+            sock.url, sock.kwargs = ws_url, kwargs
+            sockets.append(sock)
+            return sock
+
+        module.create_connection = create_connection
+        monkeypatch.setitem(sys.modules, "websocket", module)
+        return _cdp_navigate(
+            "ws://127.0.0.1:9222/devtools/page/old", url, origin="http://127.0.0.1:9222"
+        )
+
+    return run, sockets
+
+
+ALIVE = {"result": {"result": {"type": "number", "value": 1}}}
+
+
+def test_cdp_navigate_asks_the_page_first_then_sends_it(cdp) -> None:
+    run, sockets = cdp
+    assert run({"Runtime.evaluate": ALIVE, "Page.navigate": {"result": {"frameId": "f", "loaderId": "l"}}}) is None
+    (sock,) = sockets
+    assert [m["method"] for m in sock.sent] == ["Runtime.evaluate", "Page.navigate"]
+    assert sock.sent[1]["params"] == {"url": "http://192.0.2.71:8080/panel?token=tok"}
+    # Chromium refuses the socket to any origin but the one the unit allows.
+    assert sock.kwargs["origin"] == "http://127.0.0.1:9222"
+    assert sock.closed
+
+
+def test_cdp_navigate_leaves_a_hung_page_to_a_new_tab(cdp) -> None:
+    """The browser process takes Page.navigate for a frozen renderer and
+    nothing is drawn: a page that cannot answer "1" is never sent anywhere."""
+    run, sockets = cdp
+    assert run({"Runtime.evaluate": None}) == "page-silent"
+    assert [m["method"] for m in sockets[-1].sent] == ["Runtime.evaluate"]
+    assert sockets[-1].closed
+    # A crashed page answers with an error, not with the value.
+    assert run({"Runtime.evaluate": {"error": {"message": "Target crashed"}}}) == "page-dead"
+    assert [m["method"] for m in sockets[-1].sent] == ["Runtime.evaluate"]
+
+
+def test_cdp_navigate_takes_no_answer_from_a_slow_server_as_on_its_way(cdp) -> None:
+    """DevTools answers Page.navigate when the server has: on the slow link
+    this is for, that is later than anybody should wait. Opening a new tab
+    then would be the white page again."""
+    run, sockets = cdp
+    assert run({"Runtime.evaluate": ALIVE, "Page.navigate": None}) is None
+    assert sockets[-1].closed
+
+
+def test_cdp_navigate_reloads_when_only_the_fragment_changed(cdp) -> None:
+    """The code page's next code: Chromium moves within the document (no
+    loaderId) and the page would keep drawing the old one. The reload waits
+    for the move: sent before it, it loads the old address again (seen in
+    the Pi lab: the old code stayed up)."""
+    run, sockets = cdp
+    url = "http://192.0.2.71:8080/agent/code#K7P-4QX"
+    at = iter(["http://192.0.2.71:8080/agent/code#OLD-COD", url])
+
+    def evaluate(message):
+        if message["params"]["expression"] == "1":
+            return ALIVE
+        return {"result": {"result": {"type": "string", "value": next(at)}}}
+
+    script = {"Runtime.evaluate": evaluate, "Page.navigate": {"result": {"frameId": "f"}}, "Page.reload": {"result": {}}}
+    assert run(script, url=url) is None
+    assert [m["method"] for m in sockets[-1].sent] == [
+        "Runtime.evaluate", "Page.navigate", "Runtime.evaluate", "Runtime.evaluate", "Page.reload",
+    ]
+
+
+def test_cdp_navigate_counts_a_page_that_failed_to_load_as_sent(cdp, caplog) -> None:
+    """Chromium's error page is up in the same tab; a new tab would only show
+    the same one. Said in the log, without the token."""
+    import logging
+
+    run, sockets = cdp
+    failed = {"result": {"frameId": "f", "loaderId": "l", "errorText": "net::ERR_CONNECTION_REFUSED"}}
+    with caplog.at_level(logging.DEBUG):
+        assert run({"Runtime.evaluate": ALIVE, "Page.navigate": failed}) is None
+    assert [m["method"] for m in sockets[-1].sent] == ["Runtime.evaluate", "Page.navigate"]
+    assert "ERR_CONNECTION_REFUSED" in caplog.text and "token" not in caplog.text
+
+
+def test_cdp_navigate_says_why_not_for_everything_else(cdp) -> None:
+    run, sockets = cdp
+    refused = {"error": {"code": -32000, "message": "Cannot navigate to invalid URL"}}
+    assert run({"Runtime.evaluate": ALIVE, "Page.navigate": refused}) == "navigate-refused"
+    assert run({"Runtime.evaluate": OSError("broken pipe")}) == "devtools:OSError"
+    assert sockets[-1].closed
+    assert run({}, refuse=True) == "devtools:OSError"
+
+
+def test_a_new_page_keeps_every_parameter_of_its_address(monkeypatch) -> None:
+    """Chromium cut /json/new's address at the first bare `&`: a page with
+    two parameters lost the second (seen in the Pi lab)."""
+    opened: list[str] = []
+    kiosk = KioskController(cdp_port=9222)
+    monkeypatch.setattr(kiosk, "_targets", lambda *a, **k: [])
+    monkeypatch.setattr(kiosk, "_opener", lambda url, *_a, **_k: opened.append(url))
+    assert kiosk.navigate("http://192.0.2.71:8080/panel?view=wall&token=tok")
+    assert opened == ["http://127.0.0.1:9222/json/new?http://192.0.2.71:8080/panel?view=wall%26token=tok"]

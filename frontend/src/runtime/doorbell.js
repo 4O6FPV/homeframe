@@ -15,6 +15,10 @@
  *   every other screen stops ringing and says who has it); the camera stays
  *   here until Done. **Dismiss** stops it in this room.
  *
+ * - **Quick replies** (#211), for a door with a speaker (`door.replies`): one
+ *   tap says "Be right there" out there. The ring stays as it is; the card
+ *   says what was said for a moment, on every screen still showing it.
+ *
  * Nothing here is `live` in the intercom's sense: no microphone opens, unless
  * somebody presses Talk (runtime/camera-talk.js), for a camera that takes sound.
  *
@@ -33,6 +37,8 @@ import { doorbellWords } from './doorbell-words.js';
 
 /** The door's camera stays up this long on the screen that answered. */
 export const DOOR_WATCH_MS = 120_000;
+/** What was just said at the door stays on the card this long. */
+export const DOOR_SAID_MS = 6000;
 /** A falling third, held: a doorbell's ding-dong ([frequency, delay] pairs). */
 export const DING_DONG = [[659.25, 0], [523.25, 0.45]];
 
@@ -75,6 +81,12 @@ export function doorNote(call) {
   return [test, call?.door?.who?.package ? t('doorbell.who.package') : ''].filter(Boolean).join(' · ');
 }
 
+/** The quick replies this door's card offers: only a door with a speaker has any. Pure. */
+export function doorReplies(call) {
+  const list = isDoor(call) && Array.isArray(call.door?.replies) ? call.door.replies : [];
+  return list.filter((words) => typeof words === 'string' && words);
+}
+
 /** The chime's turn: once for the ring, and once more for each press while it rings. Silent for a silent test. Pure. */
 export const dingKey = (call) => (call?.door?.silent ? null : `${call.id}:${call.door?.rings ?? 1}`);
 
@@ -99,10 +111,73 @@ function linkStyles(doc) {
  *   its renderer's widget context for the live picture. Without one (a test,
  *   a page with no board) the card has the words alone.
  * @param {(name: string) => HTMLElement} [options.renderCamera] the live picture, for tests
+ * @param {(call: object, index: number) => Promise<object>} [options.reply] say
+ *   a quick reply at the door; resolves with the call as the server sees it now
  */
-export function createDoorbell({ root, line, rt = null, renderCamera = null, repaint = null }) {
+export function createDoorbell({ root, line, rt = null, renderCamera = null, repaint = null, reply = null }) {
   const note = el('p', { class: 'hd-intercom__door-who' });
   note.hidden = true;
+  // The quick replies, and under them what was just said (or why it was not).
+  const replies = el('div', { class: 'hd-intercom__door-replies', attrs: { role: 'group' } });
+  const saidNote = el('p', { class: 'hd-intercom__door-said', attrs: { role: 'status' } });
+  replies.hidden = true;
+  saidNote.hidden = true;
+  let offered = '';
+  let sending = false;
+  let saidKey = null;
+  let saidTimer = null;
+
+  function say(words) {
+    clearTimeout(saidTimer);
+    setText(saidNote, words);
+    saidNote.hidden = !words;
+    if (words) saidTimer = setTimeout(() => say(''), DOOR_SAID_MS);
+  }
+
+  async function send(call, index) {
+    if (sending || !reply) return;
+    sending = true;
+    for (const one of replies.children) one.disabled = true;
+    try {
+      await reply(call, index);
+    } catch (error) {
+      const code = error?.detail?.code ?? error?.code;
+      say(t(code === 'too_soon' ? 'doorbell.reply.wait' : 'doorbell.reply.failed'));
+    } finally {
+      sending = false;
+      for (const one of replies.children) one.disabled = false;
+    }
+  }
+
+  function showReplies(call) {
+    const list = reply ? doorReplies(call) : [];
+    const key = `${call.id}\n${list.join('\n')}`;
+    if (key !== offered) {
+      offered = key;
+      replies.setAttribute('aria-label', t('doorbell.reply.label'));
+      replies.replaceChildren(...list.map((words, index) => el('button', {
+        class: 'hd-intercom__btn hd-intercom__door-reply',
+        attrs: { type: 'button', 'data-control': '' },
+        text: words,
+        on: { click: () => send(call, index) },
+      })));
+      for (const one of replies.children) one.disabled = sending;
+    }
+    replies.hidden = !list.length;
+    // What somebody said out there, once per reply, on every screen that shows the ring.
+    const said = call.door?.said;
+    const now = said?.text ? `${call.id}:${said.count ?? 0}` : null;
+    if (now && now !== saidKey) say(t('doorbell.reply.said', { text: isolate(String(said.text)) }));
+    saidKey = now ?? saidKey;
+  }
+
+  function hideReplies() {
+    replies.hidden = true;
+    replies.remove();
+    saidNote.remove();
+    say('');
+    offered = '';
+  }
   let camera = null; // { name, built }
   let asked = false;
 
@@ -165,6 +240,11 @@ export function createDoorbell({ root, line, rt = null, renderCamera = null, rep
       const words = doorNote(call);
       setText(note, words);
       note.hidden = !words;
+      if (replies.parentNode !== root) {
+        note.after(replies);
+        replies.after(saidNote);
+      }
+      showReplies(call);
       showCamera(call);
     },
     /** Take it off the card: the stream stops. */
@@ -172,6 +252,7 @@ export function createDoorbell({ root, line, rt = null, renderCamera = null, rep
       dropCamera();
       note.hidden = true;
       note.remove();
+      hideReplies();
     },
     get camera() {
       return camera?.built.sections[0] ?? null;

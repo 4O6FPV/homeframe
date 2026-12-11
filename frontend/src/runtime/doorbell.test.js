@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { clearIntercomCall, getIntercom, setIntercomCall, setIntercomOverview } from '../core/intercom.js';
 import { eventAt, intercomSheet, missedLine } from '../pages/window-intercom.js';
-import { dingKey, doorLine, doorNote } from './doorbell.js';
+import { dingKey, DOOR_SAID_MS, doorLine, doorNote, doorReplies } from './doorbell.js';
 import { createIntercom, DOOR_WATCH_EVENT } from './intercom.js';
 
 /* The doorbell is a call from the door (#135, backend intercom/calls.py
@@ -316,5 +316,90 @@ describe('a missed doorbell in the Intercom sheet', () => {
     await flush();
     expect(api.intercomMissedSeen).toHaveBeenCalledTimes(1);
     expect(api.intercomCall).not.toHaveBeenCalled();
+  });
+});
+
+describe('quick replies at the door (#211)', () => {
+  let ui;
+  const REPLIES = ['Be right there', 'Leave it at the door', 'No thanks'];
+  const mount = (intercomDoorReply) => {
+    ui = createIntercom({ api: { intercom: vi.fn().mockResolvedValue({ calls: [], missed: [] }), intercomDoorReply } });
+    return ui;
+  };
+  const replyButtons = () => [...ui.root.querySelectorAll('.hd-intercom__door-reply')];
+  const saidLine = () => ui.root.querySelector('.hd-intercom__door-said');
+  afterEach(() => {
+    ui?.destroy();
+    ui = null;
+    clearIntercomCall();
+    setIntercomOverview({ calls: [], missed: [] });
+    vi.useRealTimers();
+  });
+
+  it('offers none for a door without a speaker', () => {
+    expect(doorReplies(ring())).toEqual([]);
+    expect(doorReplies(withDoor({ replies: REPLIES }))).toEqual(REPLIES);
+    expect(doorReplies({ ...withDoor({ replies: REPLIES }), mode: 'live' })).toEqual([]);
+    mount(vi.fn());
+    setIntercomCall(ring());
+    expect(replyButtons()).toEqual([]);
+    expect([...ui.root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(["I'll get it", 'Dismiss']);
+  });
+
+  it('says one at the door on a tap, says so for a moment, and goes on ringing', async () => {
+    vi.useFakeTimers();
+    const call = withDoor({ replies: REPLIES });
+    const send = vi.fn().mockImplementation(async () => withDoor({ replies: REPLIES, said: { text: 'Leave it at the door', by: 'Kitchen', count: 1 } }));
+    mount(send);
+    setIntercomCall(call);
+    expect(replyButtons().map((b) => b.textContent)).toEqual(REPLIES);
+    expect(ui.root.querySelector('.hd-intercom__door-replies').getAttribute('aria-label')).toBe('Say at the door');
+    expect(saidLine().hidden).toBe(true);
+    replyButtons()[1].click();
+    // Not twice while it is on its way.
+    expect(replyButtons().every((b) => b.disabled)).toBe(true);
+    replyButtons()[0].click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('d1', 1);
+    expect(strip(saidLine().textContent)).toBe('Said at the door: “Leave it at the door”');
+    expect(saidLine().hidden).toBe(false);
+    // The ring is still the ring: the card, its replies and its own buttons.
+    expect(getIntercom().call.state).toBe('ringing');
+    expect(ui.root.hidden).toBe(false);
+    expect(replyButtons().every((b) => !b.disabled)).toBe(true);
+    expect([...ui.root.querySelectorAll('.hd-intercom__actions button')].map((b) => b.textContent)).toEqual(["I'll get it", 'Dismiss']);
+    // A repaint (who is there, learned later) does not say it again.
+    await vi.advanceTimersByTimeAsync(DOOR_SAID_MS + 10);
+    expect(saidLine().hidden).toBe(true);
+    setIntercomCall(withDoor({ replies: REPLIES, said: { text: 'Leave it at the door', by: 'Kitchen', count: 1 }, who: { names: ['Sam'], person: true, package: false } }));
+    expect(saidLine().hidden).toBe(true);
+    // What another screen said shows here too.
+    setIntercomCall(withDoor({ replies: REPLIES, said: { text: 'No thanks', by: 'Hall', count: 2 } }));
+    expect(strip(saidLine().textContent)).toBe('Said at the door: “No thanks”');
+  });
+
+  it('says when it was not said, and why a second tap waits', async () => {
+    const send = vi.fn().mockRejectedValueOnce(Object.assign(new Error('x'), { detail: { code: 'too_soon' } }))
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { detail: { code: 'speaker_failed' } }));
+    mount(send);
+    setIntercomCall(withDoor({ replies: REPLIES }));
+    replyButtons()[0].click();
+    await flush();
+    expect(saidLine().textContent).toBe('Give the last one a moment');
+    replyButtons()[0].click();
+    await flush();
+    expect(saidLine().textContent).toBe("The speaker at the door didn't take it");
+    expect(getIntercom().call.state).toBe('ringing');
+  });
+
+  it('keeps the replies on the screen that took the door, and drops them with the card', () => {
+    mount(vi.fn());
+    const watching = withDoor({ replies: REPLIES, by: 'Kitchen' }, { state: 'ended', reason: 'answered' });
+    setIntercomCall(watching);
+    expect(replyButtons().map((b) => b.textContent)).toEqual(REPLIES);
+    // Taken elsewhere: the note alone, no replies.
+    setIntercomCall(withDoor({ replies: REPLIES, by: 'Kitchen' }, { id: 'd2', state: 'ended', reason: 'answered_elsewhere' }));
+    expect(replyButtons()).toEqual([]);
   });
 });

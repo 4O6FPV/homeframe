@@ -77,6 +77,40 @@ def test_the_admin_can_name_the_doorbells_and_a_camera() -> None:
     assert [(b.entity_id, b.camera) for b in found] == [("binary_sensor.gate_button", "drive")]
 
 
+def test_the_admin_can_set_the_speaker_at_a_door() -> None:
+    entities = [
+        entity("event.front_door_doorbell", "Front Door Doorbell", device_class="doorbell"),
+        entity("event.back_door_doorbell", "Back Door Doorbell", device_class="doorbell"),
+    ]
+    found = discover(entities, speakers_set={"event.front_door_doorbell": "media_player.porch"})
+    assert [(b.entity_id, b.speaker) for b in found] == [
+        ("event.back_door_doorbell", ""), ("event.front_door_doorbell", "media_player.porch")]
+
+
+def test_the_speaker_and_the_replies_as_the_settings_keep_them() -> None:
+    from pydantic import ValidationError
+
+    from homeframe.moments.settings import DOOR_REPLIES, MomentSettings
+
+    # As it comes: no speaker anywhere (nothing changes), three replies ready.
+    fresh = MomentSettings()
+    assert fresh.doorbell_speakers == {} and fresh.doorbell_replies == list(DOOR_REPLIES)
+    kept = MomentSettings(
+        doorbell_speakers={"event.front_door_doorbell": " assist_satellite.porch ",
+                           "event.back_door_doorbell": ""},
+        doorbell_replies=["  On   my way ", "", "No thanks", "On my way"])
+    assert kept.doorbell_speakers == {"event.front_door_doorbell": "assist_satellite.porch"}
+    assert kept.doorbell_replies == ["On my way", "No thanks"]
+    for wrong in ({"doorbell_speakers": {"event.front_door_doorbell": "light.porch"}},
+                  {"doorbell_replies": ["x" * 81]},
+                  {"doorbell_replies": [f"Reply {n}" for n in range(7)]}):
+        try:
+            MomentSettings(**wrong)
+        except ValidationError:
+            continue
+        raise AssertionError(f"{wrong} was kept")
+
+
 def test_nothing_disabled_and_nothing_that_is_not_a_button() -> None:
     assert discover([
         entity("event.front_doorbell", device_class="doorbell", disabled=True),
@@ -377,6 +411,81 @@ def test_a_test_ring_is_marked_and_tells_no_phone_and_no_tv_unless_asked(monkeyp
     moment.test_ring(tvs=True)
     [(chip, tvs)] = ctx.house.tv
     assert tvs == ["living"] and chip["data"]["title"].startswith("Test: ")
+
+
+# --- quick replies at the door (#211) ----------------------------------------------
+
+
+class Services:
+    """Home Assistant's services, as the door's speaker is reached: never a real one."""
+
+    def __init__(self, ok=True) -> None:
+        self.ok = ok
+        self.calls: list[tuple] = []
+
+    async def call(self, domain, service, *, service_data=None, target=None, caller=""):
+        self.calls.append((domain, service, service_data, target, caller))
+        return SimpleNamespace(ok=self.ok, error=None if self.ok else "no")
+
+
+def test_a_door_with_a_speaker_rings_with_its_quick_replies(monkeypatch) -> None:
+    from homeframe.moments.settings import MomentSettings
+
+    settings = MomentSettings(doorbell_replies=["Be right there", "No thanks"])
+    moment, ctx = moment_with(monkeypatch, settings=settings)
+    # No speaker out there: the ring is as it always was.
+    moment.ring(BELL)
+    assert "replies" not in ctx.calls.doors[-1] and "say" not in ctx.calls.doors[-1]
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+    moment.ring(porch)
+    door = ctx.calls.doors[-1]
+    assert door["replies"] == ["Be right there", "No thanks"]
+    # What the intercom says a reply with is this door's speaker.
+    ctx.services = Services()
+    assert asyncio.run(door["say"]("No thanks", "panel:kitchen-wall")) is None
+    assert ctx.services.calls == [(
+        "assist_satellite", "announce", {"message": "No thanks"},
+        {"entity_id": "assist_satellite.porch"}, "doorbell:panel:kitchen-wall")]
+    # A test ring says nothing at the door, and with no replies kept there are none.
+    moment.ring(porch, test=True)
+    assert "replies" not in ctx.calls.doors[-1]
+    monkeypatch.setattr("homeframe.moments.settings.load",
+                        lambda _ctx: MomentSettings(doorbell_replies=[]))
+    moment.ring(porch)
+    assert "replies" not in ctx.calls.doors[-1]
+
+
+def test_a_media_player_at_the_door_is_spoken_to_by_text_to_speech(monkeypatch) -> None:
+    moment, ctx = moment_with(monkeypatch)
+    ctx.services = Services()
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "media_player.porch")
+    # Home Assistant has no text-to-speech: nothing is called, and it says why.
+    ctx.registry = SimpleNamespace(snapshot=SimpleNamespace(entities={}))
+    assert asyncio.run(moment.say(porch, "Be right there")) == "no_tts"
+    assert ctx.services.calls == []
+    ctx.registry.snapshot.entities = {
+        "tts.piper": entity("tts.piper"), "tts.cloud": entity("tts.cloud"),
+        "tts.gone": entity("tts.gone", disabled=True),
+    }
+    assert asyncio.run(moment.say(porch, "Be right there")) is None
+    assert ctx.services.calls == [(
+        "tts", "speak", {"media_player_entity_id": "media_player.porch",
+                         "message": "Be right there"},
+        {"entity_id": "tts.cloud"}, "doorbell")]
+
+
+def test_a_speaker_that_fails_is_said_so_and_no_speaker_is_nothing(monkeypatch) -> None:
+    moment, ctx = moment_with(monkeypatch)
+    porch = Doorbell(BELL.entity_id, BELL.name, BELL.area, BELL.camera, "assist_satellite.porch")
+    ctx.services = Services(ok=False)
+    assert asyncio.run(moment.say(porch, "Be right there")) == "failed"
+
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("offline")
+
+    ctx.services = SimpleNamespace(call=broken)
+    assert asyncio.run(moment.say(porch, "Be right there")) == "failed"
+    assert asyncio.run(moment.say(BELL, "Be right there")) == "no_speaker"
 
 
 def test_the_phone_of_someone_out_is_told_unless_it_is_ringing(monkeypatch) -> None:

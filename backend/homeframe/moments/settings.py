@@ -22,6 +22,12 @@ RECORD_ID = "settings"
 SCHEMA_VERSION = 1
 DINNER_TEXT = "Dinner's ready."
 _CAMERA = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+#: What a tap says at the door, as it comes (docs/MOMENTS.md "Quick replies").
+DOOR_REPLIES = ("Be right there", "Leave it at the door", "No thanks")
+DOOR_REPLIES_MAX = 6
+DOOR_REPLY_LENGTH = 80
+#: What can speak at a door: a media player or a voice satellite.
+SPEAKER_DOMAINS = ("media_player", "assist_satellite")
 
 
 class MomentSettings(BaseModel):
@@ -33,6 +39,14 @@ class MomentSettings(BaseModel):
     doorbell_entities: list[str] = Field(default_factory=list, max_length=16)
     #: A doorbell's camera, by its entity id, when the one found is not it.
     doorbell_cameras: dict[str, str] = Field(default_factory=dict, max_length=16)
+    #: The speaker at a doorbell's door, by the doorbell's entity id: a
+    #: `media_player` or an `assist_satellite` out there. None for a doorbell:
+    #: no quick replies on its ring (as before #211).
+    doorbell_speakers: dict[str, str] = Field(default_factory=dict, max_length=16)
+    #: The quick replies on the ring's card, in order: one tap says one at the
+    #: door's speaker. Shown only for a doorbell that has a speaker.
+    doorbell_replies: list[str] = Field(default_factory=lambda: list(DOOR_REPLIES),
+                                        max_length=DOOR_REPLIES_MAX)
     #: The phones of whoever is out get "Someone is at the front door".
     doorbell_phones: bool = True
     #: When it rings, the server has the door camera's stream ready for a few
@@ -90,6 +104,34 @@ class MomentSettings(BaseModel):
             if camera and not _CAMERA.match(camera):
                 raise ValueError(f"{camera!r} is not a camera name")
             out[entity_id] = camera
+        return out
+
+    @field_validator("doorbell_speakers")
+    @classmethod
+    def _speakers(cls, values: dict[str, str]) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for entity_id, speaker in values.items():
+            validate_entity_ids([entity_id])
+            speaker = str(speaker).strip()
+            if not speaker:
+                continue
+            validate_entity_ids([speaker])
+            if speaker.split(".", 1)[0] not in SPEAKER_DOMAINS:
+                raise ValueError(f"{speaker!r} is not a media player or a voice satellite")
+            out[entity_id] = speaker
+        return out
+
+    @field_validator("doorbell_replies")
+    @classmethod
+    def _replies(cls, values: list[str]) -> list[str]:
+        out: list[str] = []
+        for value in values:
+            words = " ".join(str(value).split())
+            if not words or words in out:
+                continue
+            if len(words) > DOOR_REPLY_LENGTH:
+                raise ValueError(f"A quick reply is {DOOR_REPLY_LENGTH} characters at most.")
+            out.append(words)
         return out
 
     @field_validator("dinner_text")

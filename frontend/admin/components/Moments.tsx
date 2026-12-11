@@ -11,6 +11,7 @@
  * offers to take it back.
  */
 
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { api } from '../api';
@@ -19,6 +20,10 @@ import { t } from '../../src/core/i18n.js';
 import { useAction } from './action';
 import { Section } from './Shell';
 import { Button, Check, Field, FieldGroup, Input, Note, Select, Status } from './ui/ad';
+
+/** As the server keeps them (backend moments/settings.py). */
+const REPLIES_MAX = 6;
+const REPLY_LENGTH = 80;
 
 export function Moments() {
   const [overview, setOverview] = useState<MomentsOverview | null>(null);
@@ -96,6 +101,18 @@ export function Moments() {
     set('doorbell_entities', next.length === all.length && all.every((e) => next.includes(e)) ? [] : next);
   };
 
+  // Quick replies at the door (#211). A saved record from before them has neither key.
+  const speakers = form.doorbell_speakers ?? {};
+  const replies = form.doorbell_replies ?? [];
+  const setReply = (index: number, words: string) => set('doorbell_replies', replies.map((one, i) => (i === index ? words : one)));
+  const moveReply = (index: number, to: number) => {
+    const next = [...replies];
+    const [moved] = next.splice(index, 1);
+    if (moved === undefined) return;
+    next.splice(to, 0, moved);
+    set('doorbell_replies', next);
+  };
+
   return (
     <>
       <Section id="moments" title={t('admin.moments.title')} hint={t('admin.moments.hint')}>
@@ -128,8 +145,60 @@ export function Moments() {
                 <option value="">{t('admin.moments.doorbell.noCamera')}</option>
               </Select>
             </Field>
+            <Field label={t('admin.moments.doorbell.speaker')} htmlFor={`moments-speaker-${bell.entity_id}`}
+              hint={speakers[bell.entity_id]?.startsWith('media_player.') && overview.tts === false
+                ? t('admin.moments.doorbell.speakerNoTts') : t('admin.moments.doorbell.speakerHint')}>
+              <Select id={`moments-speaker-${bell.entity_id}`}
+                value={speakers[bell.entity_id] ?? ''}
+                onChange={(event) => {
+                  const next = { ...speakers };
+                  if (event.target.value) next[bell.entity_id] = event.target.value;
+                  else delete next[bell.entity_id];
+                  set('doorbell_speakers', next);
+                }}>
+                <option value="">{t('admin.moments.doorbell.speakerNone')}</option>
+                {(overview.speakers ?? []).map((speaker) => (
+                  <option key={speaker.entity_id} value={speaker.entity_id}>{speaker.name}</option>
+                ))}
+                {speakers[bell.entity_id] && !(overview.speakers ?? []).some((s) => s.entity_id === speakers[bell.entity_id])
+                  ? <option value={speakers[bell.entity_id]}>{speakers[bell.entity_id]}</option> : null}
+              </Select>
+            </Field>
           </div>
         )) : <p>{t('admin.moments.doorbell.none')}</p>}
+        {Object.keys(speakers).length ? (
+          <FieldGroup legend={t('admin.moments.doorbell.replies')} hint={t('admin.moments.doorbell.repliesHint')}>
+            {replies.map((words, index) => (
+              // By position: the words are what is being typed.
+              // eslint-disable-next-line react/no-array-index-key
+              <div key={index} className="hda-row">
+                <Input value={words} maxLength={REPLY_LENGTH}
+                  aria-label={t('admin.moments.doorbell.reply', { number: index + 1 })}
+                  onChange={(event) => setReply(index, event.target.value)} />
+                <Button size="tiny" variant="quiet" icon disabled={index === 0}
+                  aria-label={t('admin.moments.doorbell.replyUp', { number: index + 1 })}
+                  onClick={() => moveReply(index, index - 1)}>
+                  <ArrowUp aria-hidden="true" size={16} />
+                </Button>
+                <Button size="tiny" variant="quiet" icon disabled={index === replies.length - 1}
+                  aria-label={t('admin.moments.doorbell.replyDown', { number: index + 1 })}
+                  onClick={() => moveReply(index, index + 1)}>
+                  <ArrowDown aria-hidden="true" size={16} />
+                </Button>
+                <Button size="tiny" variant="quiet" icon
+                  aria-label={t('admin.moments.doorbell.replyRemove', { number: index + 1 })}
+                  onClick={() => set('doorbell_replies', replies.filter((_, i) => i !== index))}>
+                  <Trash2 aria-hidden="true" size={16} />
+                </Button>
+              </div>
+            ))}
+            {replies.length < REPLIES_MAX ? (
+              <div className="hda-row">
+                <Button onClick={() => set('doorbell_replies', [...replies, ''])}>{t('admin.moments.doorbell.replyAdd')}</Button>
+              </div>
+            ) : null}
+          </FieldGroup>
+        ) : null}
         <Check label={t('admin.moments.doorbell.phones')} checked={form.doorbell_phones}
           onChange={(event) => set('doorbell_phones', event.target.checked)} />
         <Field label={t('admin.moments.doorbell.tryTitle')} htmlFor="moments-try-screen" hint={t('admin.moments.doorbell.tryHint')}>

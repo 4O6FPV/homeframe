@@ -22,6 +22,7 @@ const mocked = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
 const overview = (over: Partial<MomentsOverview> = {}): MomentsOverview => ({
   settings: {
     doorbell: true, doorbell_entities: [], doorbell_cameras: {}, doorbell_phones: true,
+    doorbell_speakers: {}, doorbell_replies: ['Be right there', 'Leave it at the door', 'No thanks'],
     dinner: true, dinner_text: "Dinner's ready.", guest_lights: false, guest_wifi: true,
     morning_wake: true, morning_wake_next: true, morning_kitchen: true, kitchen_room: '', morning_lights: false,
     morning_lights_off: 'end', morning_lights_off_minutes: 10, morning_lights_off_no_sensor: false,
@@ -36,6 +37,8 @@ const overview = (over: Partial<MomentsOverview> = {}): MomentsOverview => ({
   screens: [{ id: 'kitchen-wall', name: 'Kitchen wall' }, { id: 'hall-tab', name: 'Hall tab' }],
   kitchen: 'kitchen',
   cameras: ['front_door', 'garden'],
+  speakers: [{ entity_id: 'assist_satellite.porch', name: 'Porch satellite' }, { entity_id: 'media_player.porch', name: 'Porch speaker' }],
+  tts: false,
   ...over,
 });
 
@@ -102,6 +105,37 @@ describe('What Homeframe does on its own', () => {
     expect(sent.doorbell_cameras).toEqual({ 'event.front_door_doorbell': 'garden' });
     expect(sent.dinner_text).toBe('Supper!');
     expect(await screen.findByText('Saved.')).toBeTruthy();
+  });
+
+  it('sets the speaker at the door, and then its quick replies', async () => {
+    mocked.moments!.mockResolvedValue(overview());
+    mocked.saveMoments!.mockImplementation(async (settings) => overview({ settings }));
+    render(<Moments />);
+    const speaker = await screen.findByLabelText(/^Speaker at the door/) as HTMLSelectElement;
+    // None as it comes: no quick replies to edit, and nothing changes on the ring.
+    expect(speaker.value).toBe('');
+    expect(screen.queryByLabelText('Reply 1')).toBeNull();
+    fireEvent.change(speaker, { target: { value: 'media_player.porch' } });
+    // A media player needs Home Assistant's text-to-speech, and this house has none.
+    expect(screen.getByText(/Home Assistant has none yet/)).toBeTruthy();
+    fireEvent.change(speaker, { target: { value: 'assist_satellite.porch' } });
+    expect(screen.queryByText(/Home Assistant has none yet/)).toBeNull();
+    expect((screen.getByLabelText('Reply 1') as HTMLInputElement).value).toBe('Be right there');
+    // Reorder, remove, change, add.
+    fireEvent.click(screen.getByRole('button', { name: 'Move reply 3 up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove reply 1' }));
+    fireEvent.change(screen.getByLabelText('Reply 2'), { target: { value: 'Leave it by the gate' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a reply' }));
+    fireEvent.change(screen.getByLabelText('Reply 3'), { target: { value: 'One minute' } });
+    expect((screen.getByRole('button', { name: 'Move reply 1 up' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.saveMoments).toHaveBeenCalled());
+    const sent = mocked.saveMoments!.mock.calls[0]![0];
+    expect(sent.doorbell_speakers).toEqual({ 'event.front_door_doorbell': 'assist_satellite.porch' });
+    expect(sent.doorbell_replies).toEqual(['No thanks', 'Leave it by the gate', 'One minute']);
+    // Back to none: the setting goes, the feature is off.
+    fireEvent.change(screen.getByLabelText(/^Speaker at the door/), { target: { value: '' } });
+    expect(screen.queryByLabelText('Reply 1')).toBeNull();
   });
 
   it('says which rooms the morning lit and what each waits for', async () => {

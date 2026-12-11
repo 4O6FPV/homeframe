@@ -467,6 +467,8 @@ export function createApi() {
     dinnerReady: () => postJson('/api/moments/dinner', {}),
     /* A Guest screen's Wi-Fi card (backend api/moments.py). */
     wifi: () => getJson('/api/moments/wifi', {}, 10_000),
+    /** A quick reply at the door (#211): the ring's `door.replies[reply]`, said at its speaker. */
+    intercomDoorReply: (id, reply) => postJson(`/api/intercom/calls/${encodeURIComponent(id)}/door-reply`, { reply }),
     intercomAction: (id, action) => postJson(`/api/intercom/calls/${encodeURIComponent(id)}/${action}`, {}),
     /** A walkie-talkie message from a phone's browser, as a WAV. */
     async intercomClip(id, wav) {

@@ -67,7 +67,7 @@ from __future__ import annotations
 import asyncio
 import secrets
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -104,6 +104,13 @@ CAMERA_HOLD_SECONDS = 45
 CAMERA_HOLD_EVERY = 15
 # Ended calls stay answerable to "what happened" this long, then go.
 ENDED_KEEP_SECONDS = 60
+# A door answered keeps its quick replies while its camera is up on the screen
+# that has it (the page's DOOR_WATCH_MS, two minutes), and a little longer.
+DOOR_REPLY_KEEP_SECONDS = 130
+# One quick reply at a time at the door (#211): the next one waits this long,
+# whoever taps it, and a ring takes this many in all.
+DOOR_REPLY_EVERY_SECONDS = 5.0
+DOOR_REPLY_MAX = 8
 # A missed call is offered for calling back this long, the newest few.
 MISSED_KEEP_SECONDS = 24 * 3600
 MISSED_KEEP = 20
@@ -212,6 +219,12 @@ class Call:
     # How many times the button was pressed while it rang: each is a chime.
     rings: int = 1
     plain: set[str] = field(default_factory=set)
+    # A door with a speaker (#211): the quick replies its card offers, and how
+    # one is said out there (`say(words, by)`: None when said, else why not).
+    replies: tuple[str, ...] = ()
+    say: Callable[[str, str], Awaitable[str | None]] | None = None
+    said_at: float | None = None
+    said_count: int = 0
     # Told once when the call ends (the doorbell clears its TVs' chips).
     on_end: Callable[[Call], None] | None = None
     # The ends that show their camera to the other while it is live (a wall
@@ -969,6 +982,8 @@ class Intercom:
         only: str | None = None,
         anyway: bool = False,
         skipped: list[dict[str, str]] | None = None,
+        replies: list[str] | tuple[str, ...] = (),
+        say: Callable[[str, str], Awaitable[str | None]] | None = None,
     ) -> Call | None:
         """The doorbell rang: ring every end that may answer, at once. The
         rules are a call's own: an end whose access has ended is not rung, a
@@ -983,7 +998,10 @@ class Intercom:
         all (no phones). `anyway` (a test only): rings the screens despite
         quiet hours. `skipped`, when given, is filled with why each screen
         did not ring: {"screen": panel id, "name", "why": quiet | busy |
-        no_page | access}."""
+        no_page | access}.
+
+        `replies` with `say` (a door with a speaker, #211): the quick replies
+        the card offers, and how one is said out there (`door_reply`)."""
         ringing = next((c for c in self._calls.values()
                         if c.active and c.caller.key == door.key), None)
         if ringing is not None:
@@ -1026,6 +1044,7 @@ class Intercom:
             door={"place": place, "camera": camera, "who": None},
             plain={e.key for e in rung if not self._sees_cameras(e)}, on_end=on_end,
             test=test, silent=silent,
+            replies=tuple(replies) if say is not None else (), say=say,
         )
         self._calls[call.id] = call
         log.info("intercom_door_rang", call=call.id, door=door.key, rung=sorted(call.ringing),
@@ -1093,6 +1112,45 @@ class Intercom:
             self._ctx.directives.send(
                 end.bus, {"type": "intercom", "call": self.view(call, end.key)})
         return True
+
+    async def door_reply(self, call_id: str, end: End, index: int) -> dict[str, Any]:
+        """A quick reply (#211): say the door's `index`th reply at its speaker.
+        For whoever may take the door: an end it rings on, and the one that
+        answered while its camera is still up. The card stays as it is; every
+        end still showing the ring is told what was said and by whom
+        (`door.said`). One at a time for the whole house (429 `too_soon`),
+        and no more than a few a ring."""
+        call = self._get(call_id, end.key)
+        if call.mode != "doorbell" or call.say is None or not call.replies:
+            raise IntercomError(409, "There is no speaker at this door", "no_speaker")
+        has_it = call.reason == "answered" and call.picked and call.callee.key == end.key
+        if not has_it:
+            self._ringing_here(call, end)
+        if not self.rights(end)["answer"]:
+            raise IntercomError(403, "This profile doesn't answer calls", "not_permitted")
+        if not 0 <= index < len(call.replies):
+            raise IntercomError(422, "No such reply", "bad_reply")
+        now = self._clock()
+        if call.said_count >= DOOR_REPLY_MAX or (
+                call.said_at is not None and now - call.said_at < DOOR_REPLY_EVERY_SECONDS):
+            raise IntercomError(429, "Give the last one a moment", "too_soon")
+        words = call.replies[index]
+        # Counted before it is said: a second tap meanwhile waits its turn.
+        before = call.said_at
+        call.said_at, call.said_count = now, call.said_count + 1
+        why = await call.say(words, end.key)
+        if why is not None:
+            call.said_at, call.said_count = before, call.said_count - 1
+            if why == "no_tts":
+                raise IntercomError(
+                    503, "Home Assistant has no text-to-speech for that speaker", "no_tts")
+            raise IntercomError(502, "The speaker at the door didn't take it", "speaker_failed")
+        log.info("intercom_door_replied", call=call.id, by=end.key, reply=index)
+        if call.door is not None:
+            call.door["said"] = {"text": words, "by": end.name, "count": call.said_count}
+        if call.active:
+            self._push(call)
+        return self.view(call, end.key)
 
     def cancel_door(self, call_id: str) -> bool:
         """The ring is taken back (the house's own automation rang its screens
@@ -1579,7 +1637,9 @@ class Intercom:
                     if now - since > AUDIO_GRACE_SECONDS:
                         self._end(call, "dropped")
                         break
-            elif call.state == "ended" and now - (call.ended or now) > ENDED_KEEP_SECONDS:
+            elif call.state == "ended" and now - (call.ended or now) > (
+                    DOOR_REPLY_KEEP_SECONDS if call.replies and call.reason == "answered"
+                    else ENDED_KEEP_SECONDS):
                 self._calls.pop(call.id, None)
         for token, (_, expires) in list(self._clips.items()):
             if expires < now:
@@ -1636,6 +1696,9 @@ class Intercom:
             door["test"] = call.test
             door["silent"] = call.silent
             door["rings"] = call.rings
+            if call.replies:
+                # A speaker at the door: what one tap says there (#211).
+                door["replies"] = list(call.replies)
             out["door"] = door
         return out
 

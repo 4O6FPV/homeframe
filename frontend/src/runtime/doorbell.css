@@ -14,6 +14,13 @@
 .hd-intercom__door-cam { width: min(100%, 92vh); max-height: none; flex: none; align-self: center; }
 .hd-intercom__door-cam[hidden], .hd-intercom__door-who[hidden] { display: none; }
 .hd-intercom__door-who { margin: 0; font-size: .8em; color: var(--hd-win-fg-a62); }
+/* The quick replies (#211): a row of their own between the line and the
+   card's own buttons, wrapping on a narrow glass; quieter than "I'll get it". */
+.hd-intercom__door-replies { display: flex; flex-wrap: wrap; justify-content: center; gap: .5em; }
+.hd-intercom__door-replies[hidden], .hd-intercom__door-said[hidden] { display: none; }
+.hd-intercom.is-card .hd-intercom__door-reply { min-width: 0; font-size: .85em; }
+.hd-intercom__door-reply:disabled { opacity: .55; }
+.hd-intercom__door-said { margin: 0; font-size: .8em; color: var(--hd-win-fg-a62); }
 /* Answered here: the camera stays, the card stops asking. */
 .hd-intercom.is-door[data-state='ended'] { border-color: var(--hd-win-fg-a16); }
 html.hd-win-night .hd-intercom.is-door .hd-intercom__door-cam { filter: brightness(.45); }

@@ -1,7 +1,7 @@
 """Signature moments (moments/, docs/MOMENTS.md).
 
   GET  /api/moments                        admin: the settings, the doorbells found with their
-                                           cameras, what is left to Home Assistant, the
+                                           cameras and speakers, what is left to Home Assistant, the
                                            guests' Wi-Fi (never its password), the rooms
   PUT  /api/moments/settings               admin: change them
   POST /api/moments/doorbell/test          admin: "Try it": ring as a press would, marked a test
@@ -70,10 +70,23 @@ def _cameras(ctx: AppContext) -> list[str]:
     return sorted(names)
 
 
+def _speakers(ctx: AppContext) -> tuple[list[dict[str, str]], bool]:
+    """What could speak at a door (media players and voice satellites, by
+    name), and whether Home Assistant has a text-to-speech for a media player."""
+    snapshot = getattr(getattr(ctx, "registry", None), "snapshot", None)
+    entities = [e for e in (getattr(snapshot, "entities", None) or {}).values()
+                if not e.disabled]
+    found = [{"entity_id": e.entity_id, "name": e.name or e.entity_id}
+             for e in entities if e.domain in moment_settings.SPEAKER_DOMAINS]
+    return (sorted(found, key=lambda s: (s["name"].lower(), s["entity_id"])),
+            any(e.domain == "tts" for e in entities))
+
+
 def _overview(ctx: AppContext) -> dict[str, Any]:
     settings = moment_settings.load(ctx)
     rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
     wifi = moment_settings.wifi(ctx)
+    speakers, tts = _speakers(ctx)
     left = moment_settings.lights_left_to_house(ctx)
     return {
         "settings": settings.model_dump(mode="json"),
@@ -92,6 +105,10 @@ def _overview(ctx: AppContext) -> dict[str, Any]:
         "rooms": [{"id": i, "name": n} for i, n in sorted(rooms.items(), key=lambda p: p[1])],
         "kitchen": house.kitchen(ctx, settings.kitchen_room),
         "cameras": _cameras(ctx),
+        # For "Speaker at the door" (#211): what could speak there, and whether
+        # a media player among them could be spoken to (`tts.speak`).
+        "speakers": speakers,
+        "tts": tts,
     }
 
 

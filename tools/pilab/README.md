@@ -98,6 +98,43 @@ line that says so; and neither the code nor a token is in what the agent
 logged. It does not boot anything: the kiosk unit starting the browser on its
 "Starting" page is the VM's part (below, with a server that answers).
 
+## 3b. The agent sends the kiosk to a board on a slow link
+
+```sh
+COMPOSITOR=cage BROWSER_IMAGE=mcr.microsoft.com/playwright/python:v1.62.0-noble ./nav-check.sh
+COMPOSITOR=labwc BROWSER_IMAGE=... ./nav-check.sh
+```
+
+`nav-check.sh` starts the kiosk of section 1 (the emulated compositor, a
+native browser on its socket, on the "Starting" page) and runs the agent's
+own code from this tree in the browser's container: `pair_offline.py`, then
+`nav_check.py`, against a stand-in server that takes six seconds (#217: a
+Pi 3 on slow Wi-Fi went from its dark Starting page to a light blank screen
+and then to its board). All the while `glass_watch.py` takes the
+compositor's output with `grim` and says for each stretch whether a white
+page was on the glass. The pictures of each change and a line a picture are
+left in `WORK/out/nav-<compositor>`.
+
+Two things are held:
+
+- **Which way the agent sends the page.** Within one server, in place: the
+  old page stays up until the new one has drawn. From a file (the offline
+  page, the Starting page) and for a hung or crashed page, a new tab. Also
+  the code page's next code, a reload, the board after an adoption, and,
+  after the browser is stopped and started, the boot page to the board.
+- **What the board's shell paints before its style sheet has come**
+  (`frontend/runtime/index.html`, served from this tree with a slow stand-in
+  sheet). Sent in place from a file, by hand, Chromium keeps no old picture:
+  the shell as it was (`color-scheme: light dark`) is white until the sheet
+  comes, which is the control, and the shell as it is (`dark`) stays dark.
+  With a light theme the loaded page is the same picture with either
+  (`light-theme-shell-before.jpg` and `-now.jpg`, compared byte for byte).
+
+One stretch is said and not judged: the shell as it was in a new tab is not
+white here. This lab's browser draws in software, and a new tab that has
+drawn nothing leaves the last picture on the output, where a Pi showed the
+white page.
+
 ## 4. A whole Pi: boot, display, touch, backlight, pairing
 
 ```sh

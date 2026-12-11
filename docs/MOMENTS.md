@@ -34,6 +34,15 @@ Somebody presses the doorbell, and:
   Frigate knows ("Sam is at the front door") and says when it sees a package.
   Without Frigate, without face recognition, or before Frigate is sure, it
   says "Someone": nothing needs setting up.
+- **Quick replies**, when there is a speaker at the door: set **Speaker at
+  the door** for the doorbell (Settings, *What Homeframe does on its own*) to a
+  media player or voice satellite out there, and the card gets a row of
+  replies: "Be right there", "Leave it at the door", "No thanks". One tap says
+  it at the door; the ring goes on, so you can still take it or dismiss it,
+  and the screen that took the door keeps the replies while its camera is up.
+  Change, reorder, add or remove the replies in the same place (up to 6). With
+  no speaker set there are no replies, and the ring is as it always was. See
+  [INTERCOM.md](INTERCOM.md#quick-replies-at-the-door).
 - **The TVs in rooms that are awake** show it too. Over a film or a show
   playing in another app, the camera opens picture-in-picture in a corner,
   with its sound; on the TV's home screen it is the alert chip with the
@@ -225,6 +234,8 @@ them and `PUT /api/moments/settings` changes them, all at once:
 | `doorbell` | on | The doorbell rings on the screens, the TVs and the phones of whoever is out. |
 | `doorbell_entities` | empty | The doorbells to listen to. Empty: every doorbell Home Assistant has. |
 | `doorbell_cameras` | empty | A doorbell's camera, by its entity id (`{"event.front_door_doorbell": "porch"}`), when the one found is not it. Empty camera: the words alone. |
+| `doorbell_speakers` | empty | The speaker at a doorbell's door, by the doorbell's entity id (`{"event.front_door_doorbell": "media_player.porch"}`): a `media_player` or an `assist_satellite`. None for a doorbell: no quick replies on its ring. |
+| `doorbell_replies` | "Be right there", "Leave it at the door", "No thanks" | The quick replies, in the card's order: up to 6, 80 characters each. Shown only for a doorbell with a speaker. |
 | `doorbell_phones` | on | The phones of whoever is out get it. |
 | `doorbell_warm` | on | When it rings, the server holds the door camera's stream open for about twelve seconds, so the picture on the card starts at once. Costs a few seconds of LAN traffic per ring, no decode. |
 | `dinner` | on | **Dinner's ready** in the screens' menus. |

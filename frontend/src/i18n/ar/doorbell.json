@@ -15,5 +15,9 @@
   "doorbell.ended.elsewhere": "{name} ذاهب لفتح الباب",
   "doorbell.ended.missed": "جرس باب فائت عند {place}",
   "doorbell.missed.entry": "جرس الباب عند {place} · {time}",
-  "doorbell.missed.quiet": "جرس الباب عند {place} · {time} · أثناء ساعات الهدوء"
+  "doorbell.missed.quiet": "جرس الباب عند {place} · {time} · أثناء ساعات الهدوء",
+  "doorbell.reply.label": "قل عند الباب",
+  "doorbell.reply.said": "قيل عند الباب: «{text}»",
+  "doorbell.reply.wait": "انتظر لحظة حتى ينتهي الرد السابق",
+  "doorbell.reply.failed": "لم يستجب مكبّر الصوت عند الباب"
 }

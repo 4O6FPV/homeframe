@@ -17,6 +17,9 @@ from homeframe.intercom.calls import (
     AUDIO_GRACE_SECONDS,
     CAMERA_HOLD_EVERY,
     CAMERA_HOLD_SECONDS,
+    DOOR_REPLY_EVERY_SECONDS,
+    DOOR_REPLY_KEEP_SECONDS,
+    DOOR_REPLY_MAX,
     DOOR_RING_SECONDS,
     MAX_CALL_SECONDS,
     MAX_PICTURE_BYTES,
@@ -735,6 +738,146 @@ def test_who_is_there_is_not_sent_to_a_screen_that_is_in_a_call_since(house) -> 
     # The tablet app stops its audio on any "ended" view: the door's is held back.
     assert s.door_who(call.id, {"names": ["Sam"], "person": True, "package": False})
     assert last(h.heard, "lounge")["id"] == talk["id"]
+
+
+# --- quick replies at the door (#211) ----------------------------------------------
+
+
+class Speaker:
+    """The door's speaker, as moments/doorbell.py `say` answers the intercom."""
+
+    def __init__(self) -> None:
+        self.said: list[tuple[str, str]] = []
+        self.why: str | None = None
+
+    async def __call__(self, words: str, by: str) -> str | None:
+        if self.why is None:
+            self.said.append((words, by))
+        return self.why
+
+
+REPLIES = ["Be right there", "Leave it at the door", "No thanks"]
+
+
+def test_a_door_without_a_speaker_has_no_replies(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    call = ring(h)
+    assert "replies" not in last(h.heard, "kitchenpi")["door"]
+    with pytest.raises(IntercomError) as none:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (none.value.status, none.value.code) == (409, "no_speaker")
+
+
+def test_a_quick_reply_is_said_at_the_door_and_the_ring_goes_on(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    assert last(h.heard, "kitchenpi")["door"]["replies"] == REPLIES
+    view = asyncio.run(s.door_reply(call.id, kitchenpi(h), 1))
+    assert speaker.said == [("Leave it at the door", "panel:kitchenpi")]
+    # Still ringing, here and everywhere; every screen is told what was said.
+    assert view["state"] == "ringing" and call.active
+    assert set(call.ringing) == {"panel:bedside", "panel:lounge", "panel:kitchenpi", "user:alex"}
+    for who in ("kitchenpi", "bedside", "alex"):
+        assert last(h.heard, who)["door"]["said"] == {
+            "text": "Leave it at the door", "by": "Kitchen Pi", "count": 1}
+    # One at a time for the whole house, then the next.
+    with pytest.raises(IntercomError) as soon:
+        asyncio.run(s.door_reply(call.id, bedside(h), 0))
+    assert (soon.value.status, soon.value.code) == (429, "too_soon")
+    h.clock.t += DOOR_REPLY_EVERY_SECONDS
+    asyncio.run(s.door_reply(call.id, bedside(h), 0))
+    assert speaker.said[-1] == ("Be right there", "panel:bedside")
+    # Only one of the ring's own replies.
+    h.clock.t += DOOR_REPLY_EVERY_SECONDS
+    with pytest.raises(IntercomError) as bad:
+        asyncio.run(s.door_reply(call.id, bedside(h), 3))
+    assert (bad.value.status, bad.value.code) == (422, "bad_reply")
+    assert len(speaker.said) == 2
+
+
+def test_only_who_the_door_rings_for_may_reply(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    # Dismissed here: no longer this screen's door.
+    s.decline(call.id, kitchenpi(h))
+    with pytest.raises(IntercomError) as gone:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (gone.value.status, gone.value.code) == (409, "not_ringing")
+    # A profile that no longer answers calls does not speak at the door either.
+    h.profiles["panel:bedside"] = profile("guest", ended=True)
+    with pytest.raises(IntercomError) as refused:
+        asyncio.run(s.door_reply(call.id, bedside(h), 0))
+    assert (refused.value.status, refused.value.code) == (403, "not_permitted")
+    # A screen the door never rang knows no such call.
+    stranger = add_tablet(h, "den", "garage")
+    with pytest.raises(IntercomError) as unknown:
+        asyncio.run(s.door_reply(call.id, stranger, 0))
+    assert unknown.value.status == 404
+    assert speaker.said == []
+
+
+def test_the_screen_that_took_the_door_replies_while_its_camera_is_up(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    s.answer(call.id, kitchenpi(h))
+    view = asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (view["state"], view["reason"]) == ("ended", "answered")
+    assert view["door"]["said"]["text"] == "Be right there"
+    # The others stopped ringing: the door is the kitchen's now.
+    with pytest.raises(IntercomError) as late:
+        asyncio.run(s.door_reply(call.id, bedside(h), 0))
+    assert (late.value.status, late.value.code) == (409, "answered_elsewhere")
+    # Kept while the camera is up on that screen, then gone.
+    h.clock.t += DOOR_REPLY_KEEP_SECONDS - 1
+    s.tick()
+    asyncio.run(s.door_reply(call.id, kitchenpi(h), 2))
+    h.clock.t += 2
+    s.tick()
+    with pytest.raises(IntercomError) as over:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 2))
+    assert over.value.status == 404
+    assert [words for words, _ in speaker.said] == ["Be right there", "No thanks"]
+
+
+def test_a_speaker_that_did_not_take_it_says_so_and_may_be_tried_again(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    speaker.why = "failed"
+    with pytest.raises(IntercomError) as failed:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (failed.value.status, failed.value.code) == (502, "speaker_failed")
+    speaker.why = "no_tts"
+    with pytest.raises(IntercomError) as no_tts:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (no_tts.value.status, no_tts.value.code) == (503, "no_tts")
+    assert "said" not in last(h.heard, "kitchenpi")["door"]
+    # Nothing was said: the next tap is not made to wait.
+    speaker.why = None
+    asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert speaker.said == [("Be right there", "panel:kitchenpi")]
+
+
+def test_a_ring_takes_only_so_many_replies(house) -> None:
+    s, h = house.service, house
+    with_pages(h)
+    speaker = Speaker()
+    call = ring(h, replies=REPLIES, say=speaker)
+    for _ in range(DOOR_REPLY_MAX):
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+        h.clock.t += DOOR_REPLY_EVERY_SECONDS
+    with pytest.raises(IntercomError) as enough:
+        asyncio.run(s.door_reply(call.id, kitchenpi(h), 0))
+    assert (enough.value.status, enough.value.code) == (429, "too_soon")
+    assert len(speaker.said) == DOOR_REPLY_MAX
 
 
 def test_dismissed_in_one_room_it_rings_on_in_the_others(house) -> None:

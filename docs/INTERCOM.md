@@ -159,11 +159,24 @@ The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#th
 - **Profiles**: a screen whose access has ended is not rung. A Guest or Kid screen rings and may take it. A profile without **Cameras** gets the words alone: no picture, and no names.
 - **Busy**: a screen in a call, with an alarm ringing, or with another door ringing on it, is not rung; it keeps the ring as a missed doorbell, with its picture. A real press takes a test ring down first.
 - **Calling out while it rings**: a screen may place an intercom call while the door rings on it. The ring stops on that screen alone, as Dismiss would there, and goes on elsewhere.
-- **No microphone opens.** Taking the door is not a live call: the visitor is not heard and cannot hear you. See "Not yet".
+- **No microphone opens.** Taking the door is not a live call: the visitor is not heard and cannot hear you talk. With a speaker at the door you can answer with a quick reply (below). See "Not yet" for talking.
+
+### Quick replies at the door
+
+A doorbell with a **Speaker at the door** (Settings, What Homeframe does on its own; [MOMENTS.md](MOMENTS.md#the-settings-that-shape-them)) rings with a row of quick replies on its card: "Be right there", "Leave it at the door", "No thanks", or the household's own (up to 6).
+
+- **One tap says it at the door.** A voice satellite announces the words itself (`assist_satellite.announce`, the way the intercom reaches a room's speaker); a media player is spoken to by Home Assistant's text-to-speech (`tts.speak`, with the first `tts` entity Home Assistant has). A media player in a house with no text-to-speech cannot say anything: the settings page says so, and the card says the speaker did not take it.
+- **The ring goes on.** A reply does not take or dismiss the door. The card says "Said at the door: …" for a few seconds, on every screen that still shows the ring, so two people do not answer twice.
+- **Who may reply**: whoever the door rings for, by the rule for taking it: a screen or phone it is ringing on, and the screen that took it, while its camera is up (about two minutes). A screen that dismissed it, one whose access has ended, and one the door never rang cannot.
+- **One at a time**: after a reply, the next one waits 5 seconds, whoever taps it (`429 too_soon`), and a ring takes 8 in all.
+- **A test ring has no replies**: "Try it" never says anything at the door.
+- With no speaker set for a doorbell, its ring has no replies and nothing changes.
 
 On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorbell"` and a `door` object:
 
 - **Try it** (admin, Settings, What Homeframe does on its own): `POST /api/moments/doorbell/test` rings as a press would, with the same quiet hours and profiles, and marks the card "Test ring". Body `{silent, screen, tvs}`: `silent` shows the card without the chime, `screen` is one panel id to ring instead of all (no phones then), `tvs` also shows it on the TVs (they do not for a test). A test is never a missed call and sends no phone message. It works with no doorbell or camera: the card has the words alone.
+- `POST /api/intercom/calls/{id}/door-reply` with `{reply}` (an index into the ring's `door.replies`) says that reply at the door and answers with the call as it is now. `409 no_speaker` for a door without one, `409 not_ringing` or `answered_elsewhere` when the door is not this end's, `422 bad_reply`, `429 too_soon`, `502 speaker_failed`, `503 no_tts`.
+- A door with a speaker also carries `replies` (the words, in order) in `door`, and `said` (`{text, by, count}`) once one was said. Neither key is there for a door without a speaker.
 - `door`: `{place, camera, who, by, test, silent, rings}`. `rings` counts presses while it rings (each chimes). `camera` is Frigate's name for the door's camera, or empty. `who` is `{names, person, package}` or null, sent again when Frigate learns more. `by` is the screen that took it.
 - `state` is `ringing`, then `ended`; never `live`. `reason`: `answered` (on the screen that took it), `answered_elsewhere`, `declined` (dismissed there), `no_answer`, `cancelled` (the house's own automation rang the screens, so Homeframe took its ring back).
 - A missed ring's `from.kind` is `doorbell`, and it carries `camera` when the screen may see cameras.
@@ -175,6 +188,8 @@ On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorb
 - A wall's echo: the browser's echo cancellation is on for a wall's microphone, and a microphone array cancels its own; how a plain USB microphone beside a loud speaker sounds is unmeasured.
 - A missed call to everyone, or to a room, is not sent to anyone's phone.
 - The notification's words ("Missed call from Kitchen") are English, as a doorbell's are.
-- **Talking to the visitor, and quick replies** ("Be right there", "Please leave it at the door"): Homeframe has no way to play sound at the door yet. It needs either the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a speaker at the door that Home Assistant can play to (a `media_player` or `assist_satellite` picked per doorbell, with the spoken-message path the intercom already uses for a room's speaker).
+- **Talking to the visitor.** Quick replies say a fixed line at the door's speaker; your own voice does not go there yet. That needs the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a recorded message sent to the door's speaker.
+- **Quick replies on the TV.** The TV app shows the doorbell as its own chip and picture-in-picture, without the replies.
+- The quick replies are said in the words the household wrote; they are not translated per screen.
 - The door's camera stream is started when the ring arrives, on the snapshot. No stream is kept running while nobody is at the door.
 - Whether Frigate is asked who is there has no setting of its own: it is asked whenever Frigate is set up and the doorbell has a camera.

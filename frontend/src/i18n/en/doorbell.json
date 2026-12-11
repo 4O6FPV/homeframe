@@ -15,5 +15,9 @@
   "doorbell.ended.elsewhere": "{name} is getting the door",
   "doorbell.ended.missed": "Missed doorbell at {place}",
   "doorbell.missed.entry": "Doorbell at {place} · {time}",
-  "doorbell.missed.quiet": "Doorbell at {place} · {time} · during quiet hours"
+  "doorbell.missed.quiet": "Doorbell at {place} · {time} · during quiet hours",
+  "doorbell.reply.label": "Say at the door",
+  "doorbell.reply.said": "Said at the door: “{text}”",
+  "doorbell.reply.wait": "Give the last one a moment",
+  "doorbell.reply.failed": "The speaker at the door didn't take it"
 }

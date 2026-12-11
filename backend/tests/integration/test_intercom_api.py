@@ -355,3 +355,40 @@ def test_a_wall_with_its_intercom_on_calls_a_tablet_and_its_camera_is_relayed(
             hung = anon.post(f"/api/intercom/calls/{call_id}/hangup", headers=wall)
             assert hung.json()["state"] == "ended"
         assert [d["seconds"] for d in heard if d["type"] == "camera_hold"][-1] == 0
+
+
+def test_a_quick_reply_is_said_at_the_door_through_the_route(two_tablets, app) -> None:
+    """`POST /calls/{id}/door-reply` (#211): its own route, not the generic
+    action's; the speaker here is a stand-in, never Home Assistant."""
+    admin, tokens = two_tablets
+    ctx = app.state.ctx
+    # A door rings a page: the screens' pages are open.
+    for panel_id in tokens:
+        ctx.directives.subscribe(panel_id, lambda directive: None, kind="browser")
+    said: list[tuple[str, str]] = []
+
+    async def say(words: str, by: str) -> None:
+        said.append((words, by))
+
+    service = intercom_of(ctx)
+    call = service.ring_door(
+        service.door_end("event.front_door_doorbell", "the front door"),
+        place="the front door", replies=["Be right there", "No thanks"], say=say)
+    assert call is not None
+    with without_session(admin) as anon:
+        bedside = as_panel(anon, tokens["bedside"])
+        ringing = anon.get("/api/intercom", headers=bedside).json()["calls"]
+        assert ringing[0]["door"]["replies"] == ["Be right there", "No thanks"]
+        path = f"/api/intercom/calls/{call.id}/door-reply"
+        sent = anon.post(path, json={"reply": 1}, headers=bedside)
+        assert sent.status_code == 200, sent.text
+        assert sent.json()["state"] == "ringing"
+        assert sent.json()["door"]["said"]["text"] == "No thanks"
+        assert said == [("No thanks", "panel:bedside")]
+        # Straight after, from another screen: one at a time.
+        again = anon.post(path, json={"reply": 0}, headers=as_panel(anon, tokens["lounge"]))
+        assert again.status_code == 429 and again.json()["detail"]["code"] == "too_soon"
+        assert anon.post(path, json={}, headers=bedside).status_code == 422
+        # Nobody without a screen or a sign-in speaks at the door.
+        assert anon.post(path, json={"reply": 0}).status_code in (401, 403)
+    assert len(said) == 1

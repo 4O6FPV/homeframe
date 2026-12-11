@@ -9,6 +9,10 @@ forgets this end's missed calls.
 Every answer is the asker's own view of the call; the other end hears of it
 as an `intercom` directive.
 
+`POST /api/intercom/calls/{id}/door-reply` {reply}: a quick reply at the door
+(#211), one of the ring's own (`door.replies`), said at the door's speaker by
+whoever the door rings for; the ring stays as it is.
+
 `POST /api/intercom/calls/{id}/clip`: the walkie-talkie message, a WAV. The
 tablet app sends it with its device token in the header, as it sends its
 heartbeat; a phone sends it with its session.
@@ -30,6 +34,7 @@ import re
 from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request, Response, WebSocket
+from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_viewer, ws_origin_allowed
 from homeframe.core.context import AppContext
@@ -128,6 +133,28 @@ async def clip(call_id: str, request: Request, ctx: AppContext = Depends(get_con
     service, end = _asker(ctx, who)
     try:
         return await service.send_clip(call_id, end, body)
+    except IntercomError as error:
+        raise _fail(error) from error
+
+
+class DoorReplyBody(BaseModel):
+    #: Which of the ring's quick replies (`door.replies`), from 0.
+    reply: int = Field(ge=0, le=63)
+
+
+# Before the generic route too, for the same reason.
+@router.post("/calls/{call_id}/door-reply")
+async def door_reply(
+    call_id: str,
+    body: DoorReplyBody,
+    ctx: AppContext = Depends(get_context),
+    who=Depends(require_viewer),
+) -> dict:
+    """A quick reply at the door (#211): one of the ring's own replies, said at
+    the door's speaker. The ring stays as it is."""
+    service, end = _asker(ctx, who)
+    try:
+        return await service.door_reply(call_id, end, body.reply)
     except IntercomError as error:
         raise _fail(error) from error
 

@@ -2,7 +2,7 @@
 # The Pi lab unattended, on the machine that has Docker and KVM: every stage
 # from this tree, one after another, each with a result line.
 #
-#   tools/pilab/nightly.sh [stage ...]    matrix taps adopt vm (default: all four)
+#   tools/pilab/nightly.sh [stage ...]    matrix taps adopt vm (default: all four); nav
 #   tools/pilab/nightly.sh --cleanup      stop what a run left (containers, the VM)
 #
 #   matrix   matrix.sh: every kiosk start suspected in #189, on Raspberry Pi
@@ -10,6 +10,9 @@
 #   taps     taps.py --skip-window against this tree's demo server
 #   adopt    pair_offline.py: a new screen whose server cannot be reached,
 #            then can; the agent's own page on a real browser (#252)
+#   nav      nav-check.sh under cage and under labwc: the agent sends the
+#            kiosk to a board on a slow link, and the glass is watched for a
+#            white page (#217). Not in the default run: by name only.
 #   vm       the whole Pi under KVM: boot-check.sh, then panel_check.py a
 #            stage at a time (devices pair themes touch rest backlight
 #            fallback relisten; PILAB_VM_STAGES names others, `offline`
@@ -208,6 +211,27 @@ run_adopt() {
   fi
 }
 
+# The agent's navigation on a slow link, on the glass of a kiosk under each
+# compositor (#217: nav-check.sh).
+run_nav() {
+  local t0 c rc bin bad=""
+  bin=$(browser_bin)
+  if [ -z "$bin" ]; then stage nav fail 0 "no Chromium in $BROWSER_IMAGE"; return; fi
+  if ! docker image inspect pilab-pios:trixie >/dev/null 2>&1; then stage nav fail 0 "no pilab-pios:trixie image (the matrix stage builds it)"; return; fi
+  rm -rf "$LOGS/nav"; mkdir -p "$LOGS/nav"
+  for c in cage labwc; do
+    t0=$SECONDS
+    COMPOSITOR=$c BROWSER_IMAGE=$BROWSER_IMAGE BROWSER_BIN=$bin WORK=$PILAB_HOME/work timeout -k 30 900 "$HERE/nav-check.sh" >"$LOGS/nav-$c.log" 2>&1
+    rc=$?
+    cp -r "$PILAB_HOME/work/out/nav-$c" "$LOGS/nav/$c" 2>/dev/null
+    if [ "$rc" -eq 0 ]; then
+      stage "nav-$c" ok $((SECONDS - t0)) "$(grep -c '^ok ' "$LOGS/nav-$c.log") lines ok"
+    else
+      stage "nav-$c" fail $((SECONDS - t0)) "$(why '^FAIL' "$LOGS/nav-$c.log")"
+    fi
+  done
+}
+
 run_vm() {
   local t0=$SECONDS recipe have name rc keep
   if [ "${PILAB_REUSE:-}" = 1 ]; then
@@ -286,7 +310,8 @@ for s in $STAGES; do
     taps) run_taps ;;
     adopt) run_adopt ;;
     vm) run_vm ;;
-    *) stage "$s" fail 0 "no such stage (matrix, taps, adopt, vm)" ;;
+    nav) run_nav ;;
+    *) stage "$s" fail 0 "no such stage (matrix, taps, adopt, vm, nav)" ;;
   esac
 done
 echo "::pilab-done:: $FAILED"
