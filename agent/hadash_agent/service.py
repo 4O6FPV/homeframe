@@ -58,6 +58,7 @@ from hadash_agent.restarts import RestartLedger
 from hadash_agent.safemode import RecoveryLedger, with_safe_flags
 from hadash_agent.server import ServerClient
 from hadash_agent.software import Software
+from hadash_agent.soundshare import ScreenSound, lan_address
 from hadash_agent.support import Support
 from hadash_agent.touch import (
     TouchWatcher,
@@ -400,6 +401,15 @@ class ScreenAgent:
         self.camera_hold = CameraHold(self.camera_use)
         # Whether the kiosk's own sound server is up (lib/sound.sh), as last seen.
         self._sound_server = False
+        # This screen's sound in other rooms (soundshare.py): its own unit,
+        # started only while the server says somebody asked for it.
+        self.screen_sound = ScreenSound(
+            self.software.run_dir,
+            sound_server=lambda: self._sound_server,
+            address=lambda: lan_address(self.config.server_url),
+            resync=self._want_config,
+            on_change=self._kick.set,
+        )
         # The voice satellite (voice.py): its own unit, started only while
         # the admin has it on for this screen.
         self.voice = voice or VoiceService(
@@ -624,6 +634,9 @@ class ScreenAgent:
         self.house_camera.set_zone(payload.get("timezone"))
         self.house_camera.apply_settings(payload.get("camera"))
         self.house_camera.heard_reply(payload)
+        # This screen's sound in other rooms (soundshare.py): the same shape.
+        self.screen_sound.apply_settings(payload.get("screen_sound"))
+        self.screen_sound.heard_reply(payload)
         # The house's time zone (housezone.py). Absent or null: an older
         # server, or a house that never chose one; the screen keeps its own.
         if payload.get("timezone"):
@@ -856,6 +869,7 @@ class ScreenAgent:
             self.voice.not_heard()
             self.looking.not_heard()
             self.house_camera.not_heard()
+            self.screen_sound.not_heard()
         if reply:
             self._apply_server_config(reply)
             self._software_after(reply)
@@ -1021,7 +1035,8 @@ class ScreenAgent:
         try:
             wanted, self._av_wanted = self._av_wanted, False
             return {**self.av.report_fields(wanted), **self.voice.report_fields(),
-                    **self.looking.report_fields(), **self.house_camera.report_fields()}
+                    **self.looking.report_fields(), **self.house_camera.report_fields(),
+                    **self.screen_sound.report_fields()}
         except Exception as exc:  # noqa: BLE001 - never lose a report over it
             log.warning("av_report_failed", error=str(exc))
             return {}
@@ -1529,6 +1544,7 @@ class ScreenAgent:
                 self.sync()
             self.camera_hold.expire()
             self.house_camera.ensure()
+            self.screen_sound.ensure()
         except Exception as exc:  # noqa: BLE001 - never lose a tick over it
             log.warning("house_camera_tick_failed", error=str(exc))
         # Remote access went on, off or past its deadline: said at once.
@@ -1896,6 +1912,7 @@ class ScreenAgent:
         self.looking.stop()
         self.camera_hold.release()
         self.house_camera.stop()
+        self.screen_sound.stop()
 
 
 def disk_free_mb(path: str = "/") -> float | None:

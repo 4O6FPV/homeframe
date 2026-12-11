@@ -45,6 +45,7 @@ hadash_install_updates() { # source-dir server-url
   local sound_unit
   for sound_unit in hadash-audio.service hadash-audio-session.service hadash-audio-pulse.service \
                     hadash-voice.service hadash-voice.path \
+                    hadash-screensound.service hadash-screensound.path \
                     hadash-camera.service hadash-camera.path; do
     install -m 0644 -o "$owner" -g "$group" "$src/systemd/$sound_unit" "$lib/$sound_unit"
   done

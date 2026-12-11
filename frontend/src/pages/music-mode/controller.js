@@ -313,6 +313,25 @@ export function createMusicModeController({ api, notify = () => {} } = {}) {
       }, () => api.musicModeFollowResume(), { key: 'follow', onError: (error) => notify(error?.message || t('music.follow.resumeFailed'), 'error') });
     },
 
+    /**
+     * A wall screen's sound as the session's source (#265), in the rooms the
+     * session already has. Drawn at once; the server's answer is the truth.
+     */
+    playScreenSound(source) {
+      return run(t('music.screenSound.failed'), (draft) => {
+        if (draft.screen_sound) draft.screen_sound = { ...draft.screen_sound, on: { screen: source.screen, name: source.name, silenced: false, left_out: [] } };
+        return draft;
+      }, () => api.screenSoundStart(null, source.screen), { key: 'screen-sound', onError: (error) => notify(error?.message || t('music.screenSound.failed'), 'error') });
+    },
+
+    /** Stop it: the session it was the source of ends. */
+    stopScreenSound() {
+      return run(t('music.screenSound.stopFailed'), (draft) => {
+        if (draft.screen_sound) draft.screen_sound = { ...draft.screen_sound, on: null };
+        return draft;
+      }, () => api.screenSoundStop(), { key: 'screen-sound', onError: (error) => notify(error?.message || t('music.screenSound.stopFailed'), 'error') });
+    },
+
     end() {
       return run('Ending music mode', (draft) => {
         draft.active = false;

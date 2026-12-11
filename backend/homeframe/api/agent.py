@@ -227,6 +227,11 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # or a wall's agent only: the one place its URL, a secret, leaves the
         # server. Never in a heartbeat's reply (`_wall_av` carries its mark).
         **({"camera": _camera(ctx, panel)} if _streams_camera(panel) else {}),
+        # This screen's sound in other rooms (music/screen_sound.py): the
+        # stream's token, to the one screen serving it. Not in a heartbeat's
+        # reply (`_wall_av` carries its mark), and nothing while the feature
+        # is off.
+        **(_screen_sound(ctx).served(panel) if _is_wall(panel) else {}),
         # Tablet display care (models/panel.py `TabletDisplay`): face wake,
         # auto brightness and the burn-in shift, which the app runs itself.
         **({"display": _display(panel)} if panel.platform == "android" else {}),
@@ -386,7 +391,23 @@ def _wall_av(ctx: AppContext, panel: Panel) -> dict:
         # down when they changed reads its config again.
         "camera_rev": tablet_camera.rev(ctx, panel),
         **({"av_wanted": True} if av.wanted(ctx, panel) else {}),
+        # This screen's sound in other rooms (music/screen_sound.py): the
+        # session it is serving, so one that ended while its socket was down
+        # is stopped within one report. Nothing while the feature is off.
+        **_screen_sound(ctx).reply(panel),
     }
+
+
+def _screen_sound(ctx: AppContext) -> Any:
+    from homeframe.music.mode_link import screen_sound_of
+
+    return screen_sound_of(ctx)
+
+
+def _is_wall(panel: Panel) -> bool:
+    from homeframe.panels import av
+
+    return av.is_wall(panel)
 
 
 def _streams_camera(panel: Panel) -> bool:
@@ -675,6 +696,9 @@ class AgentReport(BaseModel):
     # A wall's house camera: how its stream is going (panels/tablet_camera.py
     # `heard`). Loose here, as `av` is; codes only, never an address.
     house_camera: dict[str, Any] | None = None
+    # A wall's sound for other rooms: whether it can serve it, and how the
+    # stream is going (music/screen_sound.py `ScreenSoundReport`).
+    screen_sound: dict[str, Any] | None = None
     # How root's sound setup on the screen stands (agent 0.7.3): running,
     # done, or failed and why. Loose here, read in panels/av.py.
     sound_setup: dict[str, Any] | None = None
@@ -1024,6 +1048,8 @@ async def agent_report(
         from homeframe.panels import tablet_camera
 
         tablet_camera.heard(ctx, updated, body.house_camera)
+    if body.screen_sound is not None and _is_wall(updated):
+        _screen_sound(ctx).heard(updated, body.screen_sound)
     if body.remote_access is not None:
         from homeframe.panels import av as wall_av
         from homeframe.panels import support

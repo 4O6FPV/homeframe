@@ -215,6 +215,60 @@
   .hd-watch__sheet { margin-inline: .8em; }
 }
 
+/* This screen's sound in other rooms (#265, sound-rooms.js): the way in
+   wears the bar's button, lit while the rooms play; the picker is a panel of
+   the window's own surface over the picture, so music mode's room chips read
+   on it as they do in music mode. */
+.hd-watch__btn--rooms[data-on='true'] { background: #fff; color: #000; }
+.hd-watch__rooms {
+  --hd-watch-target: max(56px, var(--hd-touch-min, 56px));
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: end;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: .6em;
+  width: min(30em, calc(100% - 2.4em));
+  max-height: calc(100% - var(--hd-watch-target) - 3em);
+  margin: 0 1.2em calc(var(--hd-watch-target) + 1.6em);
+  padding: 1em 1.1em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--hd-border);
+  border-radius: var(--hd-radius-lg, 18px);
+  background: var(--hd-surface-solid, var(--hd-surface));
+  color: var(--hd-text);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 55%);
+}
+.hd-watch__rooms[hidden], .hd-watch__rooms [hidden] { display: none; }
+.hd-watch__rooms-title { margin: 0; font-size: 1.1em; font-weight: 650; }
+.hd-watch__rooms-note, .hd-watch__rooms-why { margin: 0; color: var(--hd-text-dim); font-size: .9em; line-height: 1.4; }
+.hd-watch__rooms-why { padding: 0; list-style: none; }
+.hd-watch__rooms-status { margin: 0; min-height: 1.4em; font-size: .95em; }
+.hd-watch__rooms-status:empty { display: none; }
+.hd-watch__rooms-chips, .hd-watch__rooms-acts { display: flex; flex-wrap: wrap; gap: .5em; }
+.hd-watch__rooms-acts { justify-content: flex-end; }
+.hd-watch__rooms-act {
+  min-width: var(--hd-watch-target);
+  min-height: var(--hd-watch-target);
+  padding: 0 1.1em;
+  border: 1px solid var(--hd-border);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.hd-watch__rooms-act.is-primary { border-color: transparent; background: var(--hd-accent); color: var(--hd-accent-ink); }
+.hd-watch__rooms-act:disabled { opacity: .45; cursor: default; }
+.hd-watch__rooms-act:focus-visible { outline: 3px solid var(--hd-accent); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .hd-watch__rooms { margin-inline: .8em; }
+}
+
 /* Playing and untouched: the controls and the title step out of the picture. */
 .hd-watch--video.is-quiet .hd-watch__bar,
 .hd-watch--video.is-quiet .hd-watch__title { opacity: 0; pointer-events: none; }

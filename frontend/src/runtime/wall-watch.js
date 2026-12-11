@@ -3,7 +3,8 @@
  *
  * A capable mini PC (the server's `onscreen_video` capability) whose own
  * "Watch on this screen" is on is told so in the hello (`watch`); every other
- * screen is told null. The player itself (pages/wall-watch/player.js, its
+ * screen is told null. With `sound_rooms` in it, the household has "a screen's
+ * sound in other rooms" on (#265) and the player offers it. The player itself (pages/wall-watch/player.js, its
  * styles and words) is a chunk of its own, fetched the first time something
  * is played here. It is deliberately not a `lazyPart`: those are fetched
  * ahead on every screen, and a screen that may not watch must never
@@ -72,6 +73,8 @@ export async function playHere(item) {
     api: rt?.api,
     volume: allowed.volume,
     speaker,
+    // This screen's sound in other rooms (#265): the household has it on.
+    soundRooms: allowed.sound_rooms === true,
     notify: rt?.notify,
     // Somebody watching is somebody here: the screen does not rest under a film.
     keepAwake: () => { rt?.activity?.touch?.(); rt?.connection?.noteActivity?.(); },

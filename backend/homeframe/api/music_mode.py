@@ -396,6 +396,77 @@ def _permissions(request: Request) -> Any:
 _session_routes(screens_router, _service, viewer_or_tv, _permissions)
 
 
+# --- a wall screen's sound as the source (music/screen_sound.py, #265) ---------
+
+SCREEN_ID = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+
+
+class ScreenSoundBody(BaseModel):
+    # Whose sound; left out, the screen that asks.
+    screen: str | None = Field(default=None, pattern=SCREEN_ID)
+    # Where; left out, the rooms the session already plays in.
+    rooms: list[str] | None = Field(default=None, max_length=64)
+
+
+def _screen_sound(request: Request) -> Any:
+    from homeframe.music.mode_link import screen_sound_of
+
+    return screen_sound_of(get_context(request))
+
+
+def _screen_of(by: Any, named: str | None) -> str:
+    """The screen whose sound is meant: the one named, else the panel asking."""
+    if named:
+        return named
+    if type(by).__name__ == "Panel" and getattr(by, "id", None):
+        return str(by.id)
+    raise HTTPException(422, {"error": "Which screen?", "code": "no_screen"})
+
+
+def _may_use_music(request: Request, mode: MusicMode, by: Any, action: str,
+                   args: dict[str, Any]) -> None:
+    """The music's own rule (a Kid's hours, a guest's "queue only"), as for
+    every other session command."""
+    try:
+        music_access(_permissions(request), by, "music", f"mode/{action}")
+    except HTTPException:
+        mode.record(action, args, who(by), error="not_permitted")
+        raise
+
+
+@screens_router.get("/screen-sound")
+async def screen_sound_choices(request: Request,
+                               screen: str | None = Query(None, pattern=SCREEN_ID),
+                               by: Any = Depends(viewer_or_tv)) -> dict:
+    """The rooms a screen's sound can be played in, for its picker.
+    `available: false` wherever the feature is off or the screen cannot."""
+    service = _screen_sound(request)
+    if not service.enabled():
+        return {"available": False}
+    return await _run(service.choices(_screen_of(by, screen)))
+
+
+@screens_router.post("/screen-sound/start")
+async def screen_sound_start(body: ScreenSoundBody, request: Request,
+                             mode: MusicMode = Depends(_service),
+                             by: Any = Depends(viewer_or_tv)) -> dict:
+    """Play a screen's sound in rooms. Refused while the feature is off."""
+    service = _screen_sound(request)
+    screen = _screen_of(by, body.screen)
+    args = {"screen": screen, "rooms": body.rooms}
+    _may_use_music(request, mode, by, "screen_sound", args)
+    return await _command(mode, by, "screen_sound", args, service.start(screen, body.rooms))
+
+
+@screens_router.post("/screen-sound/stop")
+async def screen_sound_stop(request: Request, mode: MusicMode = Depends(_service),
+                            by: Any = Depends(viewer_or_tv)) -> dict:
+    """Stop it: the session it was the source of ends, and the screen stops
+    serving its sound."""
+    _may_use_music(request, mode, by, "screen_sound_stop", {})
+    return await _command(mode, by, "screen_sound_stop", {}, _screen_sound(request).stop())
+
+
 # --- the TVs' listener ---------------------------------------------------------
 
 # Bound by tv/server.py: the TV listener is its own app, without the main

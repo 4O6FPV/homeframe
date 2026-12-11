@@ -595,6 +595,14 @@ export function createApi() {
     musicModeFollow: (on, person) => postJson('/api/music/mode/follow', { on, ...(person ? { person } : {}) }),
     musicModeFollowResume: () => postJson('/api/music/mode/follow/resume', {}),
     musicModeEnd: () => postJson('/api/music/mode/end', {}),
+    /* A wall screen's sound in rooms (#265, backend music/screen_sound.py).
+     * No `screen`: the screen that asks. No `rooms`: the session's own. */
+    screenSoundChoices: (screen) => getJson('/api/music/mode/screen-sound', screen ? { screen } : {}),
+    screenSoundStart: (rooms, screen) => postJson('/api/music/mode/screen-sound/start', {
+      ...(screen ? { screen } : {}),
+      ...(rooms ? { rooms } : {}),
+    }),
+    screenSoundStop: () => postJson('/api/music/mode/screen-sound/stop', {}),
 
     /* Playlists, outside the session: browse, open, create, add and remove. */
     musicPlaylists: () => getJson('/api/music/playlists', {}, 30_000),

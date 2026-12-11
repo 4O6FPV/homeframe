@@ -245,6 +245,13 @@ class MusicMode:
         # "Follow me" (music/follow.py): off until a screen turns it on for a
         # session; its house (presence, sleep, profiles) is bound by mode_link.py.
         self.follow = Follow(self)
+        # A live source (music/screen_sound.py: a wall screen's own sound,
+        # one stream to the session's leader). None unless that feature is on
+        # and somebody started one. `screen_sound_view` is what the screens
+        # are told about it (None: the household has it off).
+        self._live: dict[str, Any] | None = None
+        self.on_live_end: Callable[[], None] | None = None
+        self.screen_sound_view: Callable[[], dict[str, Any] | None] = lambda: None
         self._reset_state()
         self._players: dict[str, dict] = {}
         self._discovered_rooms: list[RoomSetting] | None = None
@@ -334,6 +341,41 @@ class MusicMode:
 
     def changed(self) -> None:
         self._mark()
+
+    # --- a live source (music/screen_sound.py) ---------------------------------
+
+    @property
+    def live(self) -> dict[str, Any] | None:
+        return self._live
+
+    def set_live(self, live: dict[str, Any] | None) -> None:
+        """The session's sound is a live stream (`uri`, the `token` in it,
+        its `name`): one play on the leader, every other room joined to it.
+        None: no longer (nobody is told through `on_live_end`)."""
+        self._live = dict(live) if live else None
+        self._mark()
+
+    def _end_live(self) -> None:
+        """The live source is over (the session ended, or something else was
+        played): whoever serves it is told to stop."""
+        if self._live is None:
+            return
+        self._live = None
+        if self.on_live_end is not None:
+            with contextlib.suppress(Exception):
+                self.on_live_end()
+
+    def _is_live(self, uri: Any) -> bool:
+        token = (self._live or {}).get("token")
+        return bool(token) and token in str(uri or "")
+
+    def _live_item(self, item: dict[str, Any]) -> dict[str, Any]:
+        """The live stream as a screen is told of it: its name, and never
+        its address (which carries the stream's token)."""
+        live = self._live or {}
+        return {**item, "uri": f"screen-sound:{live.get('screen', '')}",
+                "title": str(live.get("name") or ""), "artist": "", "album": "",
+                "image": None, "duration": None, "live": True}
 
     def room_available(self, room: RoomSetting) -> bool:
         return self._available(room)
@@ -675,6 +717,8 @@ class MusicMode:
         now_playing = None
         if queue and queue.get("current_item"):
             item = queue_item(queue["current_item"], 1024)
+            if (self._is_live(item["uri"]) or self._is_live(item["title"])):
+                item = self._live_item(item)
             timeline = self._timeline(queue, now)
             now_playing = {
                 "state": queue.get("state") or "idle",
@@ -683,6 +727,7 @@ class MusicMode:
                 "duration": item["duration"],
                 "position": round(timeline["position"], 3),
                 "position_at": round(timeline["at"], 3),
+                **({"live": True} if item.get("live") else {}),
             }
         return {
             "active": self._active,
@@ -699,10 +744,19 @@ class MusicMode:
             "consistency": self.consistency(membership),
             # "Follow me": None while the household switch is off (music/follow.py).
             "follow": self.follow.view(),
+            # A wall screen's sound as a source: None while the household
+            # switch is off (music/screen_sound.py).
+            "screen_sound": self._screen_sound(),
             "updated_at": round(now, 3),
             # The server's clock as this was sent: screens draw the position on it.
             "now": round(now, 3),
         }
+
+    def _screen_sound(self) -> dict[str, Any] | None:
+        try:
+            return self.screen_sound_view()
+        except Exception:  # noqa: BLE001 - the session's state never fails over it
+            return None
 
     def _queue_view(self, queue: dict | None) -> dict[str, Any]:
         """`items` is a window of the queue; `index` is the current track's
@@ -717,6 +771,10 @@ class MusicMode:
             if not 0 <= index < len(self._items):
                 index = None
         items = [queue_item(i, 128) for i in self._items]
+        if self._live is not None:
+            items = [
+                self._live_item(i) if self._is_live(i["uri"]) or self._is_live(i["title"]) else i
+                for i in items]
         if self.guest_badges():
             # "Added by" for the hosts (#67): the songs guests added.
             for item in items:
@@ -1132,6 +1190,15 @@ class MusicMode:
         if not chosen:
             raise ModeError("No rooms to play in", code="no_rooms")
         self.touch()
+        if uri and not self._is_live(uri):
+            self._end_live()
+        if self._live is not None:
+            # A live stream plays in step only in the speakers' own group: a
+            # room whose sound is its TV would pull a second copy of it.
+            chosen = [r for r in chosen if r.audio == "speaker"]
+            if not chosen:
+                raise ModeError("Those rooms cannot play a screen's sound in step",
+                                code="not_in_step", status=409)
         if self._active:
             await self.change_rooms(add=[r.id for r in chosen])
             if uri:
@@ -1438,6 +1505,12 @@ class MusicMode:
         self.touch()
         adding = [self._room(r) for r in add or [] if r not in self._rooms_in]
         removing = [self._room(r) for r in remove or [] if r in self._rooms_in]
+        if self._live is not None and any(r.audio == "tv" for r in adding):
+            # See `start`: one stream, one group.
+            adding = [r for r in adding if r.audio != "tv"]
+            if not adding and not removing:
+                raise ModeError("That room cannot play a screen's sound in step",
+                                code="not_in_step", status=409)
         if adding or removing:
             self._disturb()
         async with self._lock:
@@ -1723,6 +1796,7 @@ class MusicMode:
             # a 17 s end (2026-11-27). A start waits for them (_tvs_closed).
             self._close_tvs_later(closing)
             self._reset_state()
+            self._end_live()
             self._save()
             if self._ticker is not None:
                 self._ticker.cancel()
@@ -1883,6 +1957,8 @@ class MusicMode:
         self.touch()
         if enqueue not in ("play", "next", "add", "replace", "replace_next"):
             raise ModeError(f"Unknown enqueue mode {enqueue!r}")
+        if enqueue in ("play", "replace") and not self._is_live(uri):
+            self._end_live()
         await self._cmd("player_queues/play_media",
                         {"queue_id": self._leader, "media": uri, "option": enqueue})
         if enqueue in ("play", "replace"):
@@ -1924,6 +2000,13 @@ class MusicMode:
             raise ModeError(f"Unknown queue action {action!r}")
         await self._refresh_items()
         return self.state()
+
+    async def refresh_rooms(self) -> None:
+        """The rooms and their speakers as they are now, for something that is
+        about to choose among them (music/screen_sound.py)."""
+        await self._ensure_rooms()
+        with contextlib.suppress(MusicError):
+            await self._refresh_players()
 
     async def snapshot(self) -> dict[str, Any]:
         """GET: the state, read fresh when nothing has been heard yet."""
@@ -2030,6 +2113,10 @@ class MusicMode:
         """A suspect that lasts `STALL_GRACE` (a track's end at once) is
         confirmed and the stream restarted (`_restart_stream`)."""
         now = now or time.time()
+        if self._live is not None:
+            # A live stream has no length and no position to stall at.
+            self._suspect = None
+            return
         reason = self._stream_stall()
         if reason is None:
             self._suspect = None

@@ -535,6 +535,9 @@ class WallWatchService:
         self._tickets: dict[str, Ticket] = {}
         self._sessions: dict[str, dict[str, Any]] = {}
         self._extract = extract
+        #: Whether a screen's sound may be played in rooms (#265), bound by
+        #: core/context.py: off until the household turns the feature on.
+        self.sound_rooms: Callable[[Any], bool] = lambda panel: False
         #: The background looks at ended conversions (`_reap`), kept so none is dropped.
         self._reaping: set[asyncio.Task[None]] = set()
         #: Tracks read out of films, by (file, stream): the newest `EXTRACTS_KEPT`.
@@ -561,7 +564,17 @@ class WallWatchService:
         settings = getattr(panel, "wall_watch", None)
         if panel is None or settings is None or not settings.enabled or not self.capable(panel):
             return None
-        return {"youtube": bool(settings.youtube), "volume": int(settings.volume)}
+        return {"youtube": bool(settings.youtube), "volume": int(settings.volume),
+                # The household has "a screen's sound in rooms" on (#265,
+                # music/screen_sound.py): the player asks whether this screen
+                # can. Absent everywhere else.
+                **({"sound_rooms": True} if self._sound_rooms(panel) else {})}
+
+    def _sound_rooms(self, panel: Any) -> bool:
+        try:
+            return bool(self.sound_rooms(panel))
+        except Exception:  # noqa: BLE001 - not knowing is "no"
+            return False
 
     def _require(self, panel_id: str, *, youtube: bool = False) -> Any:
         panel = self._panel(panel_id)

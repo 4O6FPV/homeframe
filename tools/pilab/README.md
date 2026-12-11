@@ -219,6 +219,44 @@ and `run-scenario.sh` keep to two cores at the lowest priority
 runner, `scripts/pilab-nightly.sh --stages "..."` takes the runner from CI for
 the length of the run ("Every night", below).
 
+## 5. Can a screen's browser sound be captured and served as a stream?
+
+```sh
+OUT=/tmp/audio-lab ./audio-capture/run.sh        # LAB_SECONDS=40 CPUS=2
+```
+
+For "the video stays on the wall, its sound plays in the rooms" (#265, phase
+B). `audio-capture/` is a Debian 13 container with the sound packages the
+Homeframe PC image ships (`image/pc/live/packages.txt`: PipeWire with its
+PulseAudio server, WirePlumber, `pulseaudio-utils`, `ffmpeg`) and Debian's
+Chromium. It has no sound card and makes no sound: a null sink stands in for
+the screen's speaker. `lab.py` starts Chromium as the kiosk does (sound
+without a gesture) on a page that beeps every 2 seconds, captures the sink's
+monitor with `ffmpeg -f pulse`, serves it over HTTP on the loopback behind a
+token and only while a listener is connected, fetches it as a speaker would,
+and prints one `RESULT` line per codec: beeps heard, the delay from a beep
+sounding in the page to arriving at the listener, and the capture's CPU.
+
+What it said (x86-64, 2 CPUs of a busy host, 30 s per codec):
+
+| codec | delay, page to listener | capture CPU (one core) |
+|-------|-------------------------|------------------------|
+| MP3 192k | 0.16 s (0.13 to 0.20) | 4.5% |
+| FLAC | 0.52 s | 3.5% |
+| WAV | 0.09 s (0.06 to 0.14) | 3.6% |
+
+Every beep arrived, a wrong token got 403, and the capture ended when its
+listener left. Nothing new is needed on the image.
+
+**What it cannot cover:** a real speaker's own buffer (Music Assistant and
+the speakers behind it hold seconds of a radio-style stream before playing
+it, so the rooms would be seconds behind the picture, not the 0.2 s measured
+here), the stream crossing the house's network, and muting the screen's own
+speaker while the monitor still carries the sound (here a muted sink, or one
+at volume 0, had a silent monitor too: the screen's speaker has to be
+silenced another way, such as playing the browser into a null sink that only
+the capture reads).
+
 ## What only the hardware can say
 
 - labwc on the Pi's own display driver (vc4, a DSI panel that is powered

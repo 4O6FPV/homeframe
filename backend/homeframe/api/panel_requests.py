@@ -115,6 +115,8 @@ class UpdatePanelRequest(BaseModel):
     wall_watch: WallWatch | None = None
     # Now Playing on this screen (#202, models/panel.py): false turns it off.
     now_playing: bool | None = None
+    # Its own speakers kept while its sound plays in rooms (#265, models/panel.py).
+    sound_keep_speakers: bool | None = None
     # What stays open through it (models/stay_open.py); null follows the house.
     home_stay_open: list[StayOpen] | None = Field(default=None, max_length=10)
     # Battery care: the tablet's own charge limit (`builtin`), a smart plug

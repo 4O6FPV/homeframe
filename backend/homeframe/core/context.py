@@ -598,6 +598,14 @@ class AppContext:
             tier_of=_screen_tier,
         )
 
+        def _sound_rooms(panel: Any) -> bool:
+            from homeframe.music.mode_link import screen_sound_of
+            from homeframe.panels.av import is_wall
+
+            return is_wall(panel) and screen_sound_of(context).enabled()
+
+        context.wall_watch.sound_rooms = _sound_rooms
+
         def _youtube_on() -> bool:
             from homeframe.features import registry
             from homeframe.features.gates import FeatureGates

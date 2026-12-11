@@ -300,3 +300,27 @@ def test_the_household_switch_offers_follow_and_says_when_nobody_can_be_followed
     response = admin_client.post("/api/music/mode/follow", json={"on": True})
     assert response.status_code == 409
     assert response.json()["detail"]["code"] == "no_signal"
+
+
+# --- a wall screen's sound as the source (music/screen_sound.py, #265) ---------------
+
+
+def test_a_screens_sound_is_off_until_the_household_turns_it_on(admin_client: AdminClient,
+                                                                configured, music) -> None:
+    """Opt-in: with the feature off nothing is offered, a start is refused,
+    and nothing is asked of a speaker or a screen."""
+    assert admin_client.get("/api/music/mode").json()["screen_sound"] is None
+    choices = admin_client.get("/api/music/mode/screen-sound", params={"screen": "kitchen"})
+    assert choices.status_code == 200 and choices.json() == {"available": False}
+    response = admin_client.post("/api/music/mode/screen-sound/start",
+                                 json={"screen": "kitchen", "rooms": ["kitchen"]})
+    assert response.status_code == 403
+    assert response.json()["detail"]["code"] == "feature_off"
+    assert not [cmd for cmd, _ in music.sent if cmd == "player_queues/play_media"]
+    # The refusal is in the command log, and stopping what never started is nothing.
+    log = admin_client.get("/api/music/mode/log").json()
+    assert "screen_sound" in json.dumps(log) and "feature_off" in json.dumps(log)
+    assert admin_client.post("/api/music/mode/screen-sound/stop").json()["active"] is False
+    # Somebody who is not a screen has to say which screen is meant.
+    assert admin_client.post("/api/music/mode/screen-sound/start",
+                             json={"rooms": ["kitchen"]}).status_code == 422

@@ -659,7 +659,9 @@ async def test_state_shape(house) -> None:
     assert state["queue"]["index"] == 0
     assert set(state) == {"active", "rooms", "volume", "all_muted", "now_playing", "queue",
                           "shuffle", "repeat", "started_at", "updated_at", "now", "consistency",
-                          "follow"}
+                          "follow", "screen_sound"}
+    # A screen's sound as the source (#265): nothing until the household turns it on.
+    assert state["screen_sound"] is None
 
 
 async def test_events_update_the_picture_and_the_clock_alone_does_not_push(house) -> None:

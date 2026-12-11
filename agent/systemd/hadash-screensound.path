@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the Homeframe screen sound stream while it is switched on
+
+[Path]
+PathExists=/run/hadash/screensound-on
+Unit=hadash-screensound.service
+
+[Install]
+WantedBy=multi-user.target

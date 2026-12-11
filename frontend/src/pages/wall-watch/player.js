@@ -50,6 +50,10 @@
  *   kept by Plex for the title (backend media/wallwatch.py `audio_tracks`).
  * - **Now Playing.** What plays here is published (core/watching.js), and the
  *   board's Now Playing card draws it like any other playback.
+ * - **This screen's sound in other rooms (#265).** Where the household turned
+ *   that on (`soundRooms`), the bar has a way into its room picker
+ *   (./sound-rooms.js). It is the screen's sound the rooms get, whatever
+ *   plays: the player is not asked, paused, hidden or changed by it.
  */
 
 import sheetUrl from './player.css?url';
@@ -62,6 +66,7 @@ import { lazySheet } from '../../core/lazy.js';
 import { onRest } from '../../core/rest.js';
 import { getWatching, setWatching } from '../../core/watching.js';
 import words from '../../i18n/en/wallwatch.json';
+import { createSoundRooms } from './sound-rooms.js';
 
 registerCatalog('en', words);
 registerCatalogLoaders(import.meta.glob(['../../i18n/*/wallwatch.json', '!../../i18n/en/**'], { import: 'default' }));
@@ -603,7 +608,7 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, target = globalThis 
  *   speaker level, 0-100, and how to set it), `keepAwake()`, `onClose(player)`, `root`
  * @returns {{ close: Function, command: Function, node: HTMLElement }}
  */
-export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, onClose, root = document.body } = {}) {
+export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms = false, keepAwake, onClose, root = document.body } = {}) {
   const youtube = item.kind === 'youtube';
   let closed = false;
   let started = false;
@@ -673,15 +678,20 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   const level = el('input', { class: 'hd-watch__volume', attrs: { type: 'range', min: '0', max: '100', value: String(volume), step: '1', 'aria-label': t('wallWatch.volume') } });
   const sizeBtn = button('wallWatch.shrink', ICONS.chevronDown, () => setMode(mode === 'full' ? 'mini' : 'full'));
   const closeBtn = button('wallWatch.close', ICONS.close, () => close());
+  // This screen's sound in other rooms (#265): there only where the household
+  // turned it on, and shown once the server says this screen can.
+  const rooms = soundRooms && typeof api?.screenSoundChoices === 'function'
+    ? createSoundRooms({ api, wake: () => wake(), onOpen: () => closeSheet({ refocus: false }) })
+    : null;
   const bar = el('div', {
     class: 'hd-watch__bar',
-    children: [backBtn, playBtn, forwardBtn, time, liveMark, seek, ccBtn, muteBtn, level, sizeBtn, closeBtn],
+    children: [backBtn, playBtn, forwardBtn, time, liveMark, seek, ccBtn, rooms?.button ?? null, muteBtn, level, sizeBtn, closeBtn],
   });
   const node = el('div', {
     class: ['hd-watch', youtube ? 'hd-watch--youtube' : 'hd-watch--video'],
     attrs: { role: 'dialog', 'aria-label': t('wallWatch.label') },
     dataset: { mode, state: LOADING },
-    children: [stage, title, message, bar, sheet],
+    children: [stage, title, message, bar, sheet, rooms?.panel ?? null],
   });
 
   const engine = (youtube ? youtubeEngine : videoEngine)(item, {
@@ -815,6 +825,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   /** Open the picker at the subtitles, or (`at: 'audio'`) at the audio tracks. */
   function openSheet({ at = 'subtitles' } = {}) {
     if (ccBtn.hidden || mode !== 'full') return;
+    rooms?.close({ refocus: false });
     sheet.hidden = false;
     ccBtn.setAttribute('aria-expanded', 'true');
     drawChoices();
@@ -845,7 +856,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
   function setMode(next) {
     mode = next;
     node.dataset.mode = mode;
-    if (mode !== 'full') closeSheet({ refocus: false });
+    if (mode !== 'full') { closeSheet({ refocus: false }); rooms?.close({ refocus: false }); }
     sizeBtn.setAttribute('aria-label', t(mode === 'full' ? 'wallWatch.shrink' : 'wallWatch.expand'));
     sizeBtn.replaceChildren(iconEl(mode === 'full' ? ICONS.chevronDown : ICONS.chevronUp, { size: 28 }));
     if (!closed && !failed) publish(engine.state());
@@ -873,7 +884,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     if (youtube || failed) return;
     quietTimer = setTimeout(() => {
       // Not from under a viewer who is choosing a track.
-      if (sheetOpen()) { wake(); return; }
+      if (sheetOpen() || rooms?.isOpen()) { wake(); return; }
       if (engine.state() === PLAYING && mode === 'full') node.classList.add('is-quiet');
       placeTopCues();
     }, QUIET_MS);
@@ -883,6 +894,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     if (mode === 'mini') { setMode('full'); return; }
     // A touch beside the picker puts it away, and does nothing else.
     if (sheetOpen()) { closeSheet(); return; }
+    if (rooms?.isOpen()) { rooms.close(); return; }
     if (node.classList.contains('is-quiet')) wake();
     else { toggle(); wake(); }
   });
@@ -1079,6 +1091,16 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
     // In the picker the arrows move between its choices, Enter and Space
     // press the one in focus (the button's own doing), and Escape or Back
     // puts the picker away, not the film.
+    // The room picker has the keys while it is open: Escape or Back puts it
+    // away, and everything else is its own buttons'.
+    if (rooms?.isOpen()) {
+      if (!['Escape', 'GoBack', 'BrowserBack'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      rooms.close();
+      wake();
+      return;
+    }
     if (sheetOpen()) {
       const inSheet = {
         ArrowUp: () => stepChoice(-1), ArrowDown: () => stepChoice(1),
@@ -1152,6 +1174,10 @@ export function openPlayer(item, { api, volume = 40, speaker = null, keepAwake, 
 
   const controller = { node, close, command, hold, release, fail, get mode() { return mode; }, setMode };
   root.append(node);
+  if (rooms) {
+    cleanups.push(() => rooms.destroy());
+    rooms.load();
+  }
   // With a speaker level of the screen's own, the player adds none of its own.
   engine.setVolume(house !== null ? 1 : Math.max(0, Math.min(1, Number(volume) / 100)));
   title.textContent = engine.title();

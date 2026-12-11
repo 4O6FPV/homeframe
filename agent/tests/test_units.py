@@ -221,6 +221,51 @@ def test_root_installs_the_house_camera_unit_with_the_agents_python_and_real_gro
         AGENT_DIR / "lib" / "updates.sh").read_text()
 
 
+# --- the screen sound stream: its own unit, bounded, never without the agent ---
+
+
+def test_the_screen_sound_unit_is_bounded_and_carries_no_token() -> None:
+    """The stream runs an encoder: it must never starve the board, never
+    outlive the agent that hears "stopped", never have its token on a command
+    line, and always give the screen's speaker its sound back."""
+    unit = directives("hadash-screensound.service")
+    assert "User=__AGENT_USER__" in unit and "SupplementaryGroups=audio" in unit
+    assert "MemoryMax=96M" in unit and "CPUQuota=25%" in unit and "Nice=10" in unit
+    assert "NoNewPrivileges=true" in unit and "ProtectSystem=strict" in unit
+    assert "ReadWritePaths=/run/hadash" in unit and "UMask=0077" in unit
+    assert "ExecCondition=/usr/bin/test -e /run/hadash/screensound-on" in unit
+    assert "BindsTo=hadash-agent.service" in unit
+    start = next(d for d in unit if d.startswith("ExecStart="))
+    assert start == ("ExecStart=__AGENT_PYTHON__ -m hadash_agent.soundstream "
+                     "/run/hadash/screensound.json /run/hadash/screensound-state.json")
+    assert "ExecStopPost=-__AGENT_PYTHON__ -m hadash_agent.soundstream --restore" in unit
+    assert not any(d.startswith("EnvironmentFile=") for d in unit)
+    assert not any("token" in d.lower() for d in unit)
+    path = directives("hadash-screensound.path")
+    assert "PathExists=/run/hadash/screensound-on" in path
+    assert "Unit=hadash-screensound.service" in path
+
+
+def test_root_installs_the_screen_sound_unit_with_the_sound() -> None:
+    script = (AGENT_DIR / "lib" / "sound.sh").read_text()
+    body = script[script.index("hadash_ensure_screensound() {"):
+                  script.index("hadash_ensure_camera() {")]
+    # A bundle from before it has nothing to install; that is not a failure.
+    assert ('[[ -f "$source/hadash-screensound.service" && -f "$source/hadash-screensound.path" ]]'
+            " || return 0") in body
+    assert '[[ "$python" =~ ^/[A-Za-z0-9._/-]+/bin/python$ ]] || return 1' in body
+    assert "systemctl enable --now hadash-screensound.path" in body
+    # Sound never waits on it.
+    sound = script[script.index("hadash_ensure_sound() {"):
+                   script.index("hadash_ensure_screensound() {")]
+    assert 'hadash_ensure_screensound "$source" "$user" "$live" \\\n    || echo' in sound
+    helper = (SYSTEMD / "hadash-helper").read_text()
+    for name in ("hadash-screensound.service", "hadash-screensound.path"):
+        assert f'("systemd/{name}", "lib", "{name}", 0o644),' in helper
+    assert "hadash-screensound.service hadash-screensound.path \\\n" in (
+        AGENT_DIR / "lib" / "updates.sh").read_text()
+
+
 # --- the kiosk command line, pinned ------------------------------------------
 
 

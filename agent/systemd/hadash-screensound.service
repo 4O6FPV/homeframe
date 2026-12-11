@@ -1,0 +1,51 @@
+[Unit]
+Description=Homeframe screen sound (this screen's sound, served to the house's speakers)
+# Run only while somebody is playing this screen's sound in other rooms: the
+# agent keeps /run/hadash/screensound-on while the server says so, and writes
+# the settings (a token, a secret; the port) to /run/hadash/screensound.json,
+# readable by its own user only (hadash_agent/soundshare.py). The agent runs
+# as the same user, so it stops this with a signal.
+ConditionPathExists=__AGENT_PYTHON__
+# Never without the agent: it is the agent that hears "stopped". When the
+# agent stops, this stops.
+BindsTo=hadash-agent.service
+After=hadash-agent.service hadash-audio-pulse.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__AGENT_USER__
+Group=__AGENT_USER__
+SupplementaryGroups=audio
+Environment=PYTHONUNBUFFERED=1
+Environment=XDG_RUNTIME_DIR=/run/hadash-audio
+Environment=PULSE_SERVER=unix:/run/hadash-audio/pulse/native
+# Off again (the flag gone): the start is skipped, and that is not a failure
+# to restart from.
+ExecCondition=/usr/bin/test -e /run/hadash/screensound-on
+# No token here: the stream reads it from the file.
+ExecStart=__AGENT_PYTHON__ -m hadash_agent.soundstream /run/hadash/screensound.json /run/hadash/screensound-state.json
+# However it ended, the screen's own speaker has its sound back.
+ExecStopPost=-__AGENT_PYTHON__ -m hadash_agent.soundstream --restore
+Restart=always
+RestartSec=3
+TimeoutStopSec=10
+# The settings file holds the token: nothing this writes is for others.
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Its state, for the agent to read. Nothing else is writable.
+ReadWritePaths=/run/hadash
+# One MP3 encoder took about 5% of a core in the lab. It must never starve
+# the board the screen is for: a quarter of a core at most, behind the
+# browser, and a hard memory ceiling.
+CPUQuota=25%
+Nice=10
+MemoryMax=96M
+LogRateLimitIntervalSec=30s
+LogRateLimitBurst=100

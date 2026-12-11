@@ -35,6 +35,8 @@ import { createMusicModeController } from './controller.js';
 import { matchRooms } from './match.js';
 import { createFinders } from './find.js';
 import { createFollow } from './follow.js';
+import { createScreenSound } from './screen-sound.js';
+import { musicWords } from '../music/words.js';
 import { createLyrics, lyricsOf } from './lyrics.js';
 import { createActionSheet, iconButton, textButton } from './parts.js';
 import { createPlayer } from './player.js';
@@ -47,8 +49,12 @@ import { musicModeTier, readSurface } from './tier.js';
  * board's own callers do not pull this screen into the start-up bundle. */
 export { matchRooms };
 
-/** The screen's stylesheet, linked once; settles when it applies (screen.js waits for it). */
-export const styles = () => lazySheet(sheetUrl);
+/**
+ * The screen's stylesheet, linked once; settles when it applies (screen.js
+ * waits for it). With it, the words of "a screen's sound" (./screen-sound.js,
+ * i18n/<tag>/music.json) in this screen's language: English is in this chunk.
+ */
+export const styles = () => Promise.all([lazySheet(sheetUrl), musicWords()]);
 
 export const END_MESSAGE =
   'Playback stops in every room, the rooms are ungrouped, each room’s volume goes back to where it was before, and any TV goes back to what it was doing.';
@@ -258,6 +264,8 @@ export function createMusicModeView({
     const levels = tier.layout === 'minimal' || limited ? null : phone ? createRoomList({ controller }) : createRoomLevels({ controller });
     // "Follow me": shown only where the household turned it on (./follow.js).
     const follow = tier.layout === 'minimal' || limited ? null : createFollow({ controller });
+    // A wall screen's sound as the source: the same (./screen-sound.js).
+    const screenSound = tier.layout === 'minimal' || limited ? null : createScreenSound({ controller });
     // Up next builds what can be in view with the screen (the rest comes after, ./queue.js).
     const queue = tier.layout === 'minimal' ? null : createQueue({
       controller,
@@ -356,7 +364,7 @@ export function createMusicModeView({
     const playerCol = el('div', {
       class: 'hd-mm__col',
       attrs: phone ? { id: 'hd-mm-now' } : {},
-      children: [player.root, chips?.root, follow?.root, queue && tier.layout !== 'full' && !phone ? tabs : null],
+      children: [player.root, chips?.root, follow?.root, screenSound?.root, queue && tier.layout !== 'full' && !phone ? tabs : null],
     });
     // A phone: the middle (now playing, or the pane, which alone scrolls) over the tab bar.
     const live = el('div', { class: 'hd-mm__live', children: phone ? [playerCol, panel, tabs] : [playerCol, panel] });
@@ -485,6 +493,7 @@ export function createMusicModeView({
         chips?.paint(session.rooms);
         levels?.paint(phone ? session : session.rooms);
         follow?.paint(session);
+        screenSound?.paint(session);
         queue?.paint(session);
         if (lyrics) {
           lyrics.paint(session);

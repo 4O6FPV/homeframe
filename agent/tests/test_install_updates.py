@@ -38,7 +38,8 @@ def _source(tmp_path: Path, key: str | None = KEY) -> Path:
     shutil.copy(AGENT_DIR / "voice" / "requirements.txt", src / "voice" / "requirements.txt")
     for unit in ("hadash-audio.service", "hadash-audio-session.service", "hadash-audio-pulse.service",
                  "hadash-voice.service", "hadash-voice.path",
-                 "hadash-camera.service", "hadash-camera.path"):
+                 "hadash-camera.service", "hadash-camera.path",
+                 "hadash-screensound.service", "hadash-screensound.path"):
         shutil.copy(AGENT_DIR / "systemd" / unit, src / "systemd" / unit)
     if key is not None:
         (src / "update-key.pem").write_text(key)

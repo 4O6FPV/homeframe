@@ -1251,6 +1251,12 @@ class Panel(BaseModel):
     backlight_control: BacklightControl = "auto"
     # Video on this screen itself (#234): off until somebody turns it on.
     wall_watch: WallWatch = Field(default_factory=WallWatch)
+    # This screen's sound played in other rooms (#265, music/screen_sound.py),
+    # when its own room is one of them: the screen's speakers are silenced
+    # and the room's speaker plays, so every room is in step. True keeps the
+    # screen's own speakers instead (they run ahead of the other rooms) and
+    # leaves the room's speaker out.
+    sound_keep_speakers: bool = False
     # Now Playing on this screen (#128, #202): the card above the tiles while
     # music plays in its room, and the quiet line when it rests. On unless
     # somebody turns it off for this screen.
@@ -1473,6 +1479,7 @@ class Panel(BaseModel):
             "backlight_control": self.backlight_control,
             "wall_watch": self.wall_watch.model_dump(),
             "now_playing": self.now_playing,
+            "sound_keep_speakers": self.sound_keep_speakers,
             "room_id": self.room_id,
             "dashboard_id": self.dashboard_id,
             "photos_from": self.photos_from,

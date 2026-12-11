@@ -142,6 +142,7 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         **_speaker_status(ctx, panel),
         **looking_camera.public(ctx, panel),
         **_watch(ctx, panel),
+        **_sound_rooms(ctx, panel),
         **basic_face.public(ctx, panel),
     }
 
@@ -154,6 +155,18 @@ def _speaker_status(ctx: AppContext, panel: Panel) -> dict:
     from homeframe.panels import android
 
     return {"speaker_status": android.speaker_status(ctx, panel)}
+
+
+def _sound_rooms(ctx: AppContext, panel: Panel) -> dict:
+    """`sound_rooms`: this screen's sound can be played in other rooms (#265,
+    music/screen_sound.py): the household has the feature on and the screen's
+    agent says it can. Absent everywhere else."""
+    try:
+        from homeframe.music.mode_link import screen_sound_of
+
+        return {"sound_rooms": True} if screen_sound_of(ctx).offered(panel) else {}
+    except Exception:  # noqa: BLE001 - a list of screens never fails over it
+        return {}
 
 
 def _watch(ctx: AppContext, panel: Panel) -> dict:

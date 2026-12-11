@@ -2133,6 +2133,33 @@ features:
         user_explanation: Give bedrooms a bed or sleep sensor under Sleep and occupancy.
         when_missing: Bedrooms are only kept out of by the night hours.
 
+  - id: screen_sound
+    name: A screen's sound in other rooms
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person. And
+    # then only while somebody has started it from a screen.
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      The stream was measured in a lab with no speakers, and the rooms, the rules and the stopping are unit-tested against made-up speakers, but it has not yet played on a real speaker in a real house. Expect the other rooms to run a second or two behind the picture, and tell us on GitHub if rooms drift apart from each other, the sound drops out, or the screen stays silent after you stop.
+    standalone: "no"
+    summary: >-
+      Whatever a wall screen is playing out loud (a film, a video, a live show) also plays on the speakers of the rooms you pick, while the picture stays on the screen. The rooms play in step with each other, a second or two behind the picture. Off until you turn it on here, and then only while somebody has started it.
+    devices: [wall]
+    builds_on: [music_mode, wall_screens]
+    enable:
+      admin: "Screens → the screen → Sound in other rooms (which speakers play in the screen's own room)"
+    help_article: screen-sound-in-rooms
+    depends_on:
+      - id: music_assistant
+        required: true
+        user_explanation: Needs Music Assistant, and a speaker set for each room under Household → Music.
+        when_missing: There are no rooms to play the screen's sound in.
+      - id: sonos
+        required: false
+        adds: Reliable grouping of Sonos speakers, so the rooms stay in step.
+        user_explanation: Add Sonos to Home Assistant if you have Sonos speakers.
+        when_missing: Grouping goes through Music Assistant only.
   - id: tv_music
     name: Music on the TV and "move it here"
     tier: optional

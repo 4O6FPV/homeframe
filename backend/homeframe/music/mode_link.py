@@ -520,9 +520,28 @@ def music_mode_of(ctx: Any) -> MusicMode:
         service = MusicMode(ctx.music, settings, Link(ctx))
         service.follow.house = FollowLink(ctx)
         ctx._music_mode = service  # noqa: SLF001
+        # A wall screen's sound as a source (music/screen_sound.py): what the
+        # screens are told of it, and its capture stopped with the session.
+        sound = screen_sound_of(ctx)
+        service.screen_sound_view = sound.view
+        service.on_live_end = sound.live_ended
         service.guest_badges = lambda: _guest_badges(ctx)
         service.resume()
         _start_tv_volume_mirror(ctx, service)
+    return service
+
+
+def screen_sound_of(ctx: Any) -> Any:
+    """The house's screen-sound service (music/screen_sound.py), made on
+    first use. Making it starts nothing, and does not make the music session:
+    a screen's agent is answered from here on every report."""
+    service = getattr(ctx, "_screen_sound", None)
+    if service is None:
+        from homeframe.music.screen_sound import ScreenSoundService
+
+        service = ScreenSoundService(
+            ctx, mode=lambda: music_mode_of(ctx), asleep=FollowLink(ctx).asleep)
+        ctx._screen_sound = service  # noqa: SLF001
     return service
 
 

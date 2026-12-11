@@ -196,6 +196,9 @@ _SELF_FILES = (
     # The house camera's unit templates (lib/sound.sh `hadash_ensure_camera`).
     ("systemd/hadash-camera.service", "lib", "hadash-camera.service", 0o644),
     ("systemd/hadash-camera.path", "lib", "hadash-camera.path", 0o644),
+    # The screen sound stream's (lib/sound.sh `hadash_ensure_screensound`).
+    ("systemd/hadash-screensound.service", "lib", "hadash-screensound.service", 0o644),
+    ("systemd/hadash-screensound.path", "lib", "hadash-screensound.path", 0o644),
     ("systemd/hadash-sound.path", "units", "hadash-sound.path", 0o644),
     ("systemd/hadash-sound.service", "units", "hadash-sound.service", 0o644),
     ("systemd/hadash-support-logs.path", "units", "hadash-support-logs.path", 0o644),

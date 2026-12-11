@@ -76,6 +76,38 @@ hadash_ensure_sound() {
   # on it: a screen works without.
   hadash_ensure_camera "$source" "$user" "$live" \
     || echo "    the house camera was not set up: the screen works without it" >&2
+  # The screen's sound as a stream for the house's speakers: the same.
+  hadash_ensure_screensound "$source" "$user" "$live" \
+    || echo "    the screen sound stream was not set up: the screen works without it" >&2
+}
+
+# hadash_ensure_screensound <source-dir> <user> <live: 1|0>
+# This screen's sound served to the house's speakers
+# (hadash_agent/soundstream.py) as a unit of its own, off until the agent
+# switches it on. It needs ffmpeg (the camera's package) and pactl (the sound
+# server's); the unit runs the agent's own Python, as the agent's user.
+hadash_ensure_screensound() {
+  local source="$1" user="$2" live="${3:-1}" python unit
+  # A bundle from before it has no unit to install.
+  [[ -f "$source/hadash-screensound.service" && -f "$source/hadash-screensound.path" ]] || return 0
+  python="${HADASH_AGENT_PYTHON:-}"
+  if [[ -z "$python" ]]; then
+    python="$(sed -n 's|^ExecStart=\(/[^ ]*/bin/python\) -m hadash_agent .*|\1|p' \
+      /etc/systemd/system/hadash-agent.service 2>/dev/null | head -n 1)"
+  fi
+  [[ "$python" =~ ^/[A-Za-z0-9._/-]+/bin/python$ ]] || return 1
+  for unit in hadash-screensound.service hadash-screensound.path; do
+    sed -e "s|__AGENT_USER__|$user|g" -e "s|__AGENT_PYTHON__|$python|g" \
+        "$source/$unit" > "/etc/systemd/system/$unit.new" || return 1
+    chmod 0644 "/etc/systemd/system/$unit.new"
+    mv -f "/etc/systemd/system/$unit.new" "/etc/systemd/system/$unit"
+  done
+  if [[ "$live" == 1 ]]; then
+    systemctl daemon-reload
+    systemctl enable --now hadash-screensound.path || return 1
+  else
+    systemctl enable hadash-screensound.path || return 1
+  fi
 }
 
 # hadash_ensure_camera <source-dir> <user> <live: 1|0>

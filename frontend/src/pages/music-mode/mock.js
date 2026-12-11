@@ -286,6 +286,13 @@ export function createMockMusicServer({
       commit();
       return ok();
     }),
+    /* A screen's sound in rooms (#265): off in this made-up house, as in a
+     * real one that never turned it on (no `screen_sound` in the state). */
+    screenSoundChoices: () => answer(() => ({ available: false })),
+    screenSoundStart: () => answer(() => {
+      throw Object.assign(new Error('Playing a screen’s sound in rooms is turned off'), { status: 403 });
+    }),
+    screenSoundStop: () => answer(() => ok()),
     musicModeEnd: () => answer(() => {
       stopFollow();
       session = { ...session, active: false, now_playing: null, queue: { index: -1, items: [] }, rooms: roomsOf() };

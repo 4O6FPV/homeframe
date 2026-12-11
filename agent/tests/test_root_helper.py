@@ -1687,6 +1687,7 @@ NEW_FILES = {
        for name in ("hadash-audio.service", "hadash-audio-session.service",
                     "hadash-audio-pulse.service", "hadash-voice.service", "hadash-voice.path",
                     "hadash-camera.service", "hadash-camera.path",
+                    "hadash-screensound.service", "hadash-screensound.path",
                     "hadash-audio-quirks.path", "hadash-audio-quirks.service")},
 }
 

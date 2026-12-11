@@ -52,6 +52,7 @@ import { BasicFaceNote } from './BasicFaceNote';
 import { DeviceHealth } from './DeviceHealth';
 import { IgnoreTouch } from './IgnoreTouch';
 import { NowPlayingRow } from './NowPlayingRow';
+import { SoundInRoomsRow } from './SoundInRoomsRow';
 import { WallWatch } from './WallWatch';
 import { languageLabel, ScreenLanguage, useHouseLanguage } from '../ScreenLanguage';
 import { FrameSection } from './FrameSettings';
@@ -646,6 +647,8 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
         <StayOpenRow panel={panel} onSave={onSave} />
         {/* Now Playing (#202): a wall's or a tablet's card; a phone has its mini player, a Frame no board. */}
         {personal || panel.frame ? null : <NowPlayingRow panel={panel} onSave={onSave} />}
+        {/* Its sound in other rooms (#265): only where the feature is on and the screen can. */}
+        <SoundInRoomsRow panel={panel} onSave={onSave} />
         {panel.use === 'personal' ? null : <PhotosFromRow panel={panel} rooms={rooms} onSave={onSave} />}
       </div>
 
