@@ -10,6 +10,17 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.5]
+
+A large release. Wall screens can play YouTube and send their sound to other
+rooms (both beta, off until you turn them on), music can follow a person from
+room to room, and calls and films on a wall got a round of fixes. Family
+features grew: the household inbox on a wall, meals to groceries, chore goals,
+streaks, rotations and allowance wallets, pets and trash day. Very old iPads
+get a basic view, FreeKiosk tablets can be added without MQTT, and there is
+groundwork for an iPad app. The Home Assistant integration has one security
+fix, below.
+
 - **Household inbox: approve on a wall screen (#136), beta:** in a house that turns it on, each wall screen's menu gets an **Inbox** entry that lists what the inbox proposed and nobody has decided yet. An adult taps the ones they mean, presses **Approve** or **Decline**, and types their PIN once for the lot. Off until you check Household → Inbox → Inbox settings → **Approve on wall screens**.
   - **An adult's PIN, every time:** the same PIN that approves a reward on the chore chart, checked by the server. The decision is written down as that adult, with their permissions. A child has no adult's PIN, so a child cannot approve what they shared, and five wrong PINs pause the screen for a few minutes.
   - **What a wall shows:** the title of each proposal, when and where. Never the photo or the email, and nothing is edited on a wall.
@@ -191,9 +202,18 @@ would notice adds a line here; the release moves them under a new version.
   with its battery and app version. The app itself is in development and not
   released yet ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
 - Basic view: leaving the page (to the full screen, to pairing, to the "too old" page) uses addresses relative to the page itself.
-- **Home Assistant integration:** the API token is typed into a password field when you set up, confirm a found server or renew the token. The `notify` option of `homeframe.alert` and `homeframe.clear_alert` now takes notify services only (`notify.<name>`); anything else is refused, and the notification is sent with the caller's own permissions.
+- **Home Assistant integration:** the API token is typed into a password field when you set up, confirm a found server or renew the token.
 - Inbox on a wall screen: an unexpected failure while approving is answered in fixed words and logged.
 - **Wall screens:** the "where to play" choices on the Watch page, and music mode's room and confirm sheets, are solid now. They let the posters show through.
+
+### Security
+
+- **Home Assistant integration:** the `notify` option of `homeframe.alert` and
+  `homeframe.clear_alert` passed any service it was given on to Home
+  Assistant, so a user allowed to call those actions could reach a service
+  they were not allowed to call themselves. It takes notify services only now
+  (`notify.<name>`); anything else is refused, and the notification is sent
+  with the caller's own permissions.
 
 ## [0.3.4]
 
