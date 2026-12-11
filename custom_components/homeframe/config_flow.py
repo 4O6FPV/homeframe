@@ -22,6 +22,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_URL
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 
@@ -34,6 +35,9 @@ from .api import (
 )
 from .const import CONF_TOKEN, DOMAIN
 from .relay import relayed_url
+
+# The token is a credential: typed into a password field, never shown in clear text.
+TOKEN_FIELD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,7 +82,7 @@ class HomeframeConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema({vol.Required(CONF_URL): str, vol.Required(CONF_TOKEN): str}),
+                vol.Schema({vol.Required(CONF_URL): str, vol.Required(CONF_TOKEN): TOKEN_FIELD}),
                 user_input or {CONF_URL: self._url or ""},
             ),
             errors=errors,
@@ -135,7 +139,7 @@ class HomeframeConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="zeroconf_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): TOKEN_FIELD}),
             description_placeholders={"url": self._url},
             errors=errors,
         )
@@ -194,7 +198,7 @@ class HomeframeConfigFlow(ConfigFlow, domain=DOMAIN):
                 )
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): TOKEN_FIELD}),
             description_placeholders={"url": entry.data[CONF_URL]},
             errors=errors,
         )

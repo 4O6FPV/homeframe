@@ -7,7 +7,7 @@ from .conftest import device_for
 import pytest
 import voluptuous as vol
 
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
@@ -234,3 +234,40 @@ async def test_notify_person_says_who_is_unknown_and_answers_where_it_went(
         "person": "person.sam", "message": "Hi",
     }, blocking=True, return_response=True)
     assert response["status"] == "waiting" and response["id"] == "0123456789ab"
+
+
+@pytest.mark.parametrize("action", ["alert", "clear_alert"])
+@pytest.mark.parametrize(
+    "service", ["homeassistant.restart", "script.open_garage", "notifyx.phone", "notify"]
+)
+async def test_the_notify_option_takes_notify_services_only(
+    hass: HomeAssistant,
+    loaded_entry: MockConfigEntry,
+    aioclient_mock: AiohttpClientMocker,
+    action: str,
+    service: str,
+) -> None:
+    """Anything outside the notify domain is refused by the schema, before the
+    house is told anything and before any service is called."""
+    domain = service.split(".", 1)[0]
+    other = async_mock_service(hass, domain, service.split(".", 1)[-1])
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, action, {
+            "key": "washer_done", "notify": ["notify.mobile_app_phone", service],
+        }, blocking=True)
+    assert other == []
+    assert posted(aioclient_mock, "alert") == []
+
+
+async def test_the_notify_option_calls_with_the_callers_context(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    phones = async_mock_service(hass, "notify", "mobile_app_phone")
+    context = Context(user_id="someone")
+    await hass.services.async_call(DOMAIN, "alert", {
+        "key": "washer_done", "notify": ["notify.mobile_app_phone"],
+    }, blocking=True, context=context)
+    await hass.services.async_call(DOMAIN, "clear_alert", {
+        "key": "washer_done", "notify": ["notify.mobile_app_phone"],
+    }, blocking=True, context=context)
+    assert [call.context.user_id for call in phones] == ["someone", "someone"]

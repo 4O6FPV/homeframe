@@ -25,6 +25,7 @@ import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import (
+    Context,
     Event,
     HomeAssistant,
     ServiceCall,
@@ -98,6 +99,18 @@ _ACTION = vol.Schema(
     }
 )
 
+NOTIFY_DOMAIN = "notify"
+
+
+def _notify_service(value: Any) -> str:
+    """A service of the notify domain and nothing else: the notify option only
+    ever sends a notification, whoever calls the action."""
+    service = cv.service(value)
+    if service.split(".", 1)[0] != NOTIFY_DOMAIN:
+        raise vol.Invalid(f"{service} is not a notify service (notify.<name>)")
+    return service
+
+
 ALERT_SCHEMA = vol.Schema(
     {
         _ENTRY: cv.string,
@@ -110,7 +123,7 @@ ALERT_SCHEMA = vol.Schema(
         vol.Optional(ATTR_CAMERA): cv.string,
         vol.Optional(ATTR_SECONDS, default=0): vol.All(vol.Coerce(int), vol.Range(min=0)),
         vol.Optional(ATTR_ACTIONS, default=[]): vol.All(cv.ensure_list, [_ACTION]),
-        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [cv.service]),
+        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [_notify_service]),
     }
 )
 
@@ -118,7 +131,7 @@ CLEAR_ALERT_SCHEMA = vol.Schema(
     {
         _ENTRY: cv.string,
         vol.Required(ATTR_KEY): vol.All(cv.string, vol.Length(min=1, max=120)),
-        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [cv.service]),
+        vol.Optional(ATTR_NOTIFY, default=[]): vol.All(cv.ensure_list, [_notify_service]),
     }
 )
 
@@ -356,12 +369,18 @@ async def _send(entry: Any, method: str, payload: dict[str, Any]) -> dict[str, A
         ) from err
 
 
-async def _notify(hass: HomeAssistant, services: list[str], data: dict[str, Any]) -> None:
+async def _notify(
+    hass: HomeAssistant, services: list[str], data: dict[str, Any], context: Context | None = None
+) -> None:
     """Phones, as the old notify wrapper did: tagged by the alert's key, so a
-    clear takes the notification away again."""
+    clear takes the notification away again. Only notify services are called
+    (the schema refuses anything else; checked again here), with the caller's
+    context so Home Assistant applies the caller's own permissions."""
     for service in services:
         domain, name = service.split(".", 1)
-        await hass.services.async_call(domain, name, data, blocking=True)
+        if domain != NOTIFY_DOMAIN:
+            continue
+        await hass.services.async_call(domain, name, data, blocking=True, context=context)
 
 
 def _remember(hass: HomeAssistant, key: str, services: list[str]) -> None:
@@ -372,8 +391,10 @@ def _remember(hass: HomeAssistant, key: str, services: list[str]) -> None:
         notified.pop(next(iter(notified)))
 
 
-async def _clear_phones(hass: HomeAssistant, key: str, services: list[str]) -> None:
-    await _notify(hass, services, {"message": "clear_notification", "data": {"tag": key}})
+async def _clear_phones(
+    hass: HomeAssistant, key: str, services: list[str], context: Context | None = None
+) -> None:
+    await _notify(hass, services, {"message": "clear_notification", "data": {"tag": key}}, context)
 
 
 @callback
@@ -383,7 +404,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         key = str(event.data.get("key") or "")
         services = hass.data.get(NOTIFIED, {}).pop(key, None)
         if services:
-            await _clear_phones(hass, key, services)
+            await _clear_phones(hass, key, services, event.context)
 
     hass.bus.async_listen(EVENT_ALERT_DISMISSED, dismissed)
 
@@ -407,7 +428,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 "title": call.data[ATTR_TITLE] or call.data[ATTR_KEY],
                 "message": call.data[ATTR_MESSAGE] or call.data[ATTR_TITLE] or call.data[ATTR_KEY],
                 "data": {"tag": call.data[ATTR_KEY]},
-            })
+            }, call.context)
         return result if call.return_response else None
 
     async def clear_alert(call: ServiceCall) -> ServiceResponse:
@@ -416,7 +437,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         remembered = hass.data.get(NOTIFIED, {}).pop(call.data[ATTR_KEY], [])
         phones = list(dict.fromkeys([*call.data[ATTR_NOTIFY], *remembered]))
         if phones:
-            await _clear_phones(hass, call.data[ATTR_KEY], phones)
+            await _clear_phones(hass, call.data[ATTR_KEY], phones, call.context)
         return result if call.return_response else None
 
     async def show_camera(call: ServiceCall) -> ServiceResponse:

@@ -191,6 +191,7 @@ would notice adds a line here; the release moves them under a new version.
   with its battery and app version. The app itself is in development and not
   released yet ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
 - Basic view: leaving the page (to the full screen, to pairing, to the "too old" page) uses addresses relative to the page itself.
+- **Home Assistant integration:** the API token is typed into a password field when you set up, confirm a found server or renew the token. The `notify` option of `homeframe.alert` and `homeframe.clear_alert` now takes notify services only (`notify.<name>`); anything else is refused, and the notification is sent with the caller's own permissions.
 - Inbox on a wall screen: an unexpected failure while approving is answered in fixed words and logged.
 - **Wall screens:** the "where to play" choices on the Watch page, and music mode's room and confirm sheets, are solid now. They let the posters show through.
 

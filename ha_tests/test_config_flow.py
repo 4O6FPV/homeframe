@@ -216,3 +216,16 @@ async def test_the_add_on_s_offer_replaces_the_network_card_asking_for_a_token(
         DOMAIN, context={"source": SOURCE_ZEROCONF}, data=_discovery(host="192.0.2.21", port=8095)
     )
     assert again["type"] is FlowResultType.ABORT
+
+
+async def test_the_token_is_typed_into_a_password_field(hass: HomeAssistant) -> None:
+    """The user step, the discovered-server step and the new-token step all ask
+    for the token in a password field."""
+    from custom_components.homeframe import config_flow
+    from homeassistant.helpers.selector import TextSelector, TextSelectorType
+
+    field = config_flow.TOKEN_FIELD
+    assert isinstance(field, TextSelector)
+    assert field.config["type"] == TextSelectorType.PASSWORD
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["data_schema"].schema[CONF_TOKEN] is field
