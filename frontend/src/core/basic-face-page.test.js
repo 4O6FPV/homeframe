@@ -254,7 +254,7 @@ describe('the basic face: asking the server', () => {
     expect(text('note')).toBe('This screen is no longer paired.');
     expect(location.replace).not.toHaveBeenCalled();
     tick(8000);
-    expect(location.replace).toHaveBeenCalledWith('/in/pair');
+    expect(location.replace).toHaveBeenCalledWith('pair');
     expect(requests).toHaveLength(1);
   });
 
@@ -537,7 +537,7 @@ describe('the basic face: the PIN pad', () => {
 describe('the basic face: which browser stays', () => {
   it('sends a browser that can run the boards to its board', () => {
     open(model(), { modern: true, base: '/in' });
-    expect(location.replace).toHaveBeenCalledWith('/in/panel');
+    expect(location.replace).toHaveBeenCalledWith('panel');
     expect(text('title')).toBe('');
   });
 
@@ -549,7 +549,7 @@ describe('the basic face: which browser stays', () => {
 
   it('sends a browser too old even for this to the page that says so', () => {
     open(model(), { win: { XMLHttpRequest: undefined } });
-    expect(location.replace).toHaveBeenCalledWith('/pages/unsupported.html');
+    expect(location.replace).toHaveBeenCalledWith('pages/unsupported.html');
     expect(text('title')).toBe('');
     expect(requests).toEqual([]);
   });

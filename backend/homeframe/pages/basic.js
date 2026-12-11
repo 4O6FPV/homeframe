@@ -18,8 +18,10 @@
 
   var root = document.documentElement;
   var base = root.getAttribute('data-base') || '';
-  // The server writes a path prefix here ("" or "/something"). Anything else
-  // is not ours and must never reach location.replace.
+  // The server writes a path prefix here ("" or "/something"), used for this
+  // page's own requests. Leaving the page never uses it: this page lives at
+  // <prefix>/basic, so 'panel', 'pair' and 'pages/...' are its neighbors, and
+  // nothing read from the page reaches location.replace.
   if (!/^(\/[A-Za-z0-9._~-]+)*$/.test(base)) base = '';
 
   // Too old even for this (no JSON, XHR, classList or flexbox): the page that
@@ -27,14 +29,14 @@
   var style = root.style;
   if (!window.JSON || !window.XMLHttpRequest || !document.querySelector
       || !('classList' in root) || !('flex' in style || 'webkitFlex' in style)) {
-    location.replace(base + '/pages/unsupported.html');
+    location.replace('pages/unsupported.html');
     return;
   }
   // New enough for the boards (the iPad was updated): the full screen. `keep=1`
   // stays here, for looking at this page from a current browser.
   if (typeof [].at === 'function' && typeof Object.hasOwn === 'function'
       && !/[?&]keep=1(&|$)/.test(location.search)) {
-    location.replace(base + '/panel');
+    location.replace('panel');
     return;
   }
 
@@ -328,7 +330,7 @@
       if (status_ === 401) {
         // Unpaired in the admin: say so, then show a code to pair again.
         note(model ? model.words.unpaired : '');
-        setTimeout(function () { location.replace(base + '/pair'); }, 8000);
+        setTimeout(function () { location.replace('pair'); }, 8000);
         return;
       }
       failures += 1;
