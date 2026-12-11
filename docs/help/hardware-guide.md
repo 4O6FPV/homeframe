@@ -35,6 +35,8 @@ An Android tablet with Android 11 or later, running the [Homeframe tablet app](a
 
 iPads and older tablets work as a browser screen, without screen-off or wake.
 
+An iPad too old for the boards (iPad Air 1st generation, iPad mini 2 and 3, or any iPad on iOS 12 to 15.3) still works as a simple screen. Open `/pair` on it and add it like any screen: it shows the **basic view**, with the time, the weather, the next events and the room's lights, fans and switches. Cameras, music, the TV remote and timers are left out, and the screen's page in the admin says how many tiles that is. An iPad Air 2, iPad mini 4 or newer can update to iPadOS 15.8 (Settings → General → Software Update) and run the full boards.
+
 Amazon Fire tablets are untested. Fire OS 8 is built on Android 11, so the tablet app may install; otherwise a Fire tablet works as a browser screen. A report helps others decide ([GitHub #27](https://github.com/homeframe/homeframe/issues/27)).
 
 ## TVs

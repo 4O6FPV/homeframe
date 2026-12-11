@@ -28,6 +28,12 @@ from homeframe.core.screensavers import apply_to_walls
 from homeframe.kiosk import apps
 from homeframe.kiosk.adapter import KioskAdapter, KioskError, KioskStatus
 from homeframe.kiosk.bridge import remote_key
+from homeframe.kiosk.freekiosk_rest import (
+    BAD_ADDRESS,
+    is_rest_ref,
+    parse_address,
+)
+from homeframe.kiosk.freekiosk_rest import remote_record as rest_record
 from homeframe.models.panel import Panel, ScreenPolicy
 from homeframe.panels.auth import kiosk_url
 
@@ -51,21 +57,35 @@ def build_adapter(
         from homeframe.kiosk.kiosk_satellite import KioskSatelliteAdapter
 
         return KioskSatelliteAdapter(ctx.kiosk_ha, ref, remote)
+    if app_id == "freekiosk" and is_rest_ref(ref):
+        from homeframe.kiosk.freekiosk_rest import FreeKioskRestAdapter
+
+        return FreeKioskRestAdapter(remote) if remote else None  # type: ignore[arg-type]
     from homeframe.kiosk.mqtt import adapter_for
 
     return adapter_for(app_id, ctx.kiosk_mqtt, ref)
 
 
-def stored_remote(ctx: AppContext, panel_id: str) -> dict[str, Any] | None:
+def stored_remote(ctx: AppContext, panel_id: str, *, rest: bool = False) -> dict[str, Any] | None:
+    raw = ctx.secrets.get(remote_key(panel_id))
+    if rest:
+        from homeframe.kiosk.freekiosk_rest import read_remote as read_rest
+
+        return read_rest(raw)  # type: ignore[return-value]
     from homeframe.kiosk.kiosk_satellite import read_remote
 
-    return read_remote(ctx.secrets.get(remote_key(panel_id)))
+    return read_remote(raw)
 
 
 def adapter_for_panel(ctx: AppContext, panel: Panel) -> KioskAdapter | None:
     if panel.kind != "kiosk" or not panel.kiosk_app or not panel.kiosk_ref:
         return None
-    remote = stored_remote(ctx, panel.id) if panel.kiosk_app == "kiosk_satellite" else None
+    if panel.kiosk_app == "freekiosk" and is_rest_ref(panel.kiosk_ref):
+        remote = stored_remote(ctx, panel.id, rest=True)
+    elif panel.kiosk_app == "kiosk_satellite":
+        remote = stored_remote(ctx, panel.id)
+    else:
+        remote = None
     return build_adapter(ctx, panel.kiosk_app, panel.kiosk_ref, remote=remote)
 
 
@@ -99,12 +119,28 @@ async def remote_login(
     return {"url": base, "token": token, "typed": bool(address and address.strip())}
 
 
+def rest_target(
+    app_id: str, address: str | None, api_key: str | None
+) -> tuple[str, dict[str, Any]]:
+    """The reference and the stored record of a FreeKiosk reached by its REST
+    API, from what the admin typed. Raises Invalid in the admin's words."""
+    if app_id != "freekiosk":
+        raise Invalid("Only FreeKiosk can be added through a REST API.")
+    parsed = parse_address(address)
+    if parsed is None:
+        raise Invalid(BAD_ADDRESS)
+    base, ref = parsed
+    return ref, {"url": base, "key": (api_key or "").strip()}
+
+
 def check_ref(app_id: str, ref: str) -> str:
     """The reference as stored, or Invalid in the admin's words."""
     app = apps.get(app_id)
     if app is None or app_id not in apps.ADOPTED:
         raise Invalid("Choose one of the screen apps Homeframe can adopt.")
     ref = ref.strip().strip("/")
+    if is_rest_ref(ref):
+        raise Invalid("Choose the REST API way in, and give the tablet's address.")
     if app.transport == "mqtt" and "/" not in ref:
         # The id alone, under the app's default prefix: `lobby` -> `freekiosk/lobby`.
         ref = f"{app.topic_prefix}/{ref}"
@@ -178,17 +214,24 @@ async def test(
     *,
     password: str | None = None,
     address: str | None = None,
+    rest: bool = False,
+    api_key: str | None = None,
 ) -> dict[str, Any]:
     """Never raises: always a message, like Fully's and Frigate's tests.
+
+    With `rest`, a FreeKiosk is asked through its REST API at `address`.
 
     For Kiosk Satellite with its remote admin password, the login is tried
     too; the token it gives is not kept.
     """
+    remote = None
     try:
-        ref = check_ref(app_id, ref)
+        if rest:
+            ref, remote = rest_target(app_id, address, api_key)
+        else:
+            ref = check_ref(app_id, ref)
     except Invalid as exc:
         return {"ok": False, "error": str(exc)}
-    remote = None
     if app_id == "kiosk_satellite" and password:
         try:
             remote = await remote_login(ctx, ref, password, address)
@@ -197,7 +240,7 @@ async def test(
     adapter = build_adapter(ctx, app_id, ref, remote=remote)
     if adapter is None:
         return {"ok": False, "error": "Homeframe cannot reach that app."}
-    if apps.APPS[app_id].transport == "mqtt":
+    if apps.APPS[app_id].transport == "mqtt" and not rest:
         ctx.kiosk_mqtt.follow(app_id, ref)
     try:
         status = await adapter.status()
@@ -229,6 +272,8 @@ async def adopt(
     request: Any,
     password: str | None = None,
     address: str | None = None,
+    rest: bool = False,
+    api_key: str | None = None,
 ) -> tuple[Panel, str, str, str | None]:
     """Make the screen record and point the app at it.
 
@@ -239,7 +284,11 @@ async def adopt(
     """
     from homeframe.api.dashboards import require_window_board
 
-    ref = check_ref(app_id, ref)
+    rest_remote = None
+    if rest:
+        ref, rest_remote = rest_target(app_id, address, api_key)
+    else:
+        ref = check_ref(app_id, ref)
     require_window_board(ctx, dashboard_id)
     if any(p.kind == "kiosk" and (p.kiosk_app, p.kiosk_ref) == (app_id, ref)
            for p in ctx.panels.list()):
@@ -264,6 +313,8 @@ async def adopt(
     ctx.kiosks.store_url(panel.id, url)
 
     device_error: str | None = None
+    if rest_remote is not None:
+        ctx.secrets.set(remote_key(panel.id), rest_record(rest_remote["url"], rest_remote["key"]))
     if app_id == "kiosk_satellite" and password:
         from homeframe.kiosk.kiosk_satellite import remote_record
 

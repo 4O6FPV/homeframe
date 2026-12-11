@@ -135,6 +135,17 @@ describe('the weather', () => {
     expect(text(root, '.hd-ambient__wx')).toContain('90°F');
   });
 
+  it('says an official weather alert in effect in a line under the readings (#240)', () => {
+    const alert = {
+      id: 'example-1', event: 'Winter Storm Warning', headline: '', severity: 'severe',
+      until: new Date(Date.now() + 3 * 3600_000).toISOString(),
+    };
+    const home = STATES['weather.home'];
+    const { root } = mount({ ...STATES, 'weather.home': { ...home, attributes: { ...home.attributes, alerts: [alert] } } });
+    expect(text(root, '.hd-ambient__wx .hd-wxalert')).toMatch(/^Winter Storm Warning · Severe · until /);
+    expect(mount().root.querySelector('.hd-wxalert')).toBeNull();
+  });
+
   it('shows nothing at all when there is no weather entity', () => {
     const { root } = mount({ 'person.alex': STATES['person.alex'] });
     expect(text(root, '.hd-ambient__wx')).toBe('');

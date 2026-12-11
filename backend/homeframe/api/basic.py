@@ -1,0 +1,123 @@
+"""The basic face's three routes (panels/basic_face.py, docs/BASIC-FACE.md, #77).
+
+  GET  /basic            the page (homeframe/pages/basic.*), for a paired screen
+  GET  /api/basic/face   its model, asked again every 20 seconds
+  POST /api/basic/tile   {key, on}: a tap on one of the page's own tiles
+
+All three are the screen's own: its device token (the pairing's cookie), and
+nothing of another screen. The board editor, a person's session and a guest
+have the full screens; without a screen's token the page is the one that says
+what an old browser can do (pages/unsupported.html).
+
+Who is sent here is decided in the browser, by what it can do, as #63's check
+was (pages/wall-boot.js, pages/pair.js): a browser that runs the boards never
+asks for any of this.
+"""
+
+from __future__ import annotations
+
+import html
+import json
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from pydantic import BaseModel, Field
+
+from homeframe.api.pages import page_html
+from homeframe.api.panels import authenticate_panel_async
+from homeframe.api.runtime import _set_csrf_cookie, _set_panel_cookies
+from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
+from homeframe.auth.deps import get_context, require_csrf
+from homeframe.auth.ingress import ingress_path
+from homeframe.core.context import AppContext
+from homeframe.core.languages import direction
+from homeframe.core.locale import house_locale
+from homeframe.core.logging import get_logger
+from homeframe.eink.words import word
+from homeframe.panels.basic_face import build, faces_of
+
+log = get_logger(__name__)
+
+router = APIRouter(tags=["basic"])
+
+
+class TileTap(BaseModel):
+    #: The tile's key on the screen's board (core/arrange.py `tile_keys`), as
+    #: the model gave it. Never an entity: the server decides what it reaches.
+    key: str = Field(min_length=1, max_length=200)
+    on: bool
+
+
+def _no_store(response: Response) -> Response:
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+def _inline(model: dict | None) -> str:
+    """JSON safe inside a `<script>` block: no `<`, `>` or `&` as themselves."""
+    text = json.dumps(model, ensure_ascii=False)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+@router.get("/basic", response_class=HTMLResponse, include_in_schema=False)
+async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
+    panel = await authenticate_panel_async(request, ctx)
+    prefix = ingress_path(request.scope)
+    if panel is None:
+        # Not a paired screen (a person's old phone, a stranger): the page that
+        # says what an old browser can do, and where a screen is paired.
+        return _no_store(
+            RedirectResponse(f"{prefix}/pages/unsupported.html", status.HTTP_303_SEE_OTHER)
+        )
+    query_token = request.query_params.get("token")
+    if query_token:
+        # As the boards do (api/runtime.py): the key moves from the address to
+        # the cookie, and only the key that worked is kept.
+        response = RedirectResponse(f"{prefix}/basic", status.HTTP_303_SEE_OTHER)
+        winner = ctx.panels.authenticate(query_token, allow_legacy=True)
+        if winner is not None and winner.id == panel.id:
+            _set_panel_cookies(response, request, ctx, query_token)
+        return _no_store(response)
+
+    locale = house_locale(ctx.appearance.get(), screen=panel.locale)
+    try:
+        model = await faces_of(ctx).model(panel)
+    except Exception:  # noqa: BLE001 - the page asks again by itself
+        log.exception("basic_face_model_failed", panel_id=panel.id)
+        model = None
+    body = (
+        page_html("basic.html")
+        .replace("__LANG__", html.escape(locale, quote=True))
+        .replace("__DIR__", direction(locale))
+        .replace("__PREFIX__", html.escape(prefix, quote=True))
+        .replace("__CSRF_COOKIE__", CSRF_COOKIE_NAME)
+        .replace("__CSRF_HEADER__", CSRF_HEADER_NAME)
+        .replace("__BUILD__", build())
+        .replace("__TITLE__", html.escape(word(locale, "basic_title")))
+        # Last: a board's own words must never be read as a placeholder.
+        .replace("__MODEL__", _inline(model))
+    )
+    response = HTMLResponse(body)
+    _set_csrf_cookie(response, request, ctx)
+    return _no_store(response)
+
+
+@router.get("/api/basic/face", include_in_schema=False)
+async def basic_face(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
+    panel = await authenticate_panel_async(request, ctx)
+    if panel is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
+    return _no_store(JSONResponse(await faces_of(ctx).model(panel)))
+
+
+@router.post("/api/basic/tile", include_in_schema=False)
+async def basic_tile(
+    body: TileTap,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    _csrf: None = Depends(require_csrf),
+) -> Response:
+    panel = await authenticate_panel_async(request, ctx)
+    if panel is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
+    return _no_store(JSONResponse(await faces_of(ctx).switch(panel, body.key, body.on)))

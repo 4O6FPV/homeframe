@@ -268,7 +268,9 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   camera picture is painted, `pictures.js`), a timer running out (the
   timer alert and its Stop), new music (music mode, opened from the screen's
   menu), the night (the bedside face), a calendar reminder (a message held on
-  the screens) and a note to the kitchen screen (the note under the weather
+  the screens), a sample official weather alert (made up, and it says so: on
+  the weather line, in the weather sheet in full, and on the attention card)
+  and a note to the kitchen screen (the note under the weather
   and the announcement card). Each is the frame the real server sends, sent to
   the screen's own socket, so the screen answers with its real parts; when the
   capture holds the real server's frames for an event, those are sent.
@@ -298,7 +300,7 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   | `ha` | `1` (with Home Assistant), `0` (without) |
   | `text` | `standard`, `large`, `larger` (the screen's text size) |
   | `tour` | a tour step, from 1 |
-  | `event` | `doorbell`, `timer`, `music`, `night`, `reminder`, `note`: starts it once the screen is up |
+  | `event` | `doorbell`, `timer`, `music`, `night`, `reminder`, `weather`, `note`: starts it once the screen is up |
   | `tv`, `eink`, `setup` | `web`; `4`; `pair`, `ha`, `have`, `starter` |
 
   The first demo's `phase=` and `solo=1` still work.

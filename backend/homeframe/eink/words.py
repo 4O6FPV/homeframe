@@ -97,6 +97,17 @@ WORDS: dict[str, dict[str, str]] = {
         "feed_chore": "Chore: {name}",
         "feed_chore_for": "Chore for {person}: {name}",
         "feed_shift_for": "{person}: {label}",
+        # The basic face's (panels/basic_face.py, #77): the small page an old
+        # iPad shows, sent with its words already said.
+        "basic_title": "Basic view",
+        "basic_reconnecting": "Reconnecting…",
+        "basic_unpaired": "This screen is no longer paired.",
+        "basic_no_board": (
+            "This screen doesn’t have a board yet. Pick one in the admin, under Screens."
+        ),
+        "basic_unavailable": "Unavailable",
+        "basic_not_allowed": "Not allowed on this screen",
+        "basic_failed": "That didn’t work. Try again.",
     },
     "ar": {
         "coming_up": "القادم",
@@ -149,6 +160,15 @@ WORDS: dict[str, dict[str, str]] = {
         "feed_chore": "مهمة: {name}",
         "feed_chore_for": "مهمة {person}: {name}",
         "feed_shift_for": "{person}: {label}",
+        "basic_title": "العرض الأساسي",
+        "basic_reconnecting": "جارٍ إعادة الاتصال…",
+        "basic_unpaired": "هذه الشاشة لم تعد مقترنة.",
+        "basic_no_board": (
+            "لا توجد لوحة لهذه الشاشة بعد. اختر واحدة من الإدارة، ضمن الشاشات."
+        ),
+        "basic_unavailable": "غير متاح",
+        "basic_not_allowed": "غير مسموح على هذه الشاشة",
+        "basic_failed": "لم ينجح ذلك. حاول مرة أخرى.",
     },
 }
 

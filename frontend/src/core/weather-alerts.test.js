@@ -11,7 +11,8 @@ import { closeAllDetails } from '../detail/screen.js';
 import { openEntityDetail } from '../detail/entity.js';
 import { weatherSheet } from '../pages/window-house.js';
 import { tier2Widgets } from '../widgets/tier2.js';
-import { alertBanner, alertDetails, alertLine, alertsOf } from './weather-alerts.js';
+import { createCorner } from '../pages/frame-corner.js';
+import { alertBanner, alertDetails, alertLine, alertsIn, alertsOf } from './weather-alerts.js';
 
 const now = new Date();
 const at = (hours, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
@@ -177,5 +178,29 @@ describe('the window', () => {
     const said = lines(sky([STORM, WIND]));
     expect(said.filter((text) => /^Winter Storm Warning · Severe · until .* · \+1 more$/.test(text))).toHaveLength(1);
     expect(lines(sky()).some((text) => text.includes('Warning'))).toBe(false);
+  });
+});
+
+describe('a face with no weather tile (#240)', () => {
+  it('finds the alerts on the weather entity it names, else on any weather entity in view', () => {
+    const states = { 'weather.homeframe': sky([STORM]), 'weather.elsewhere': sky(), 'light.desk': { state: 'on' } };
+    expect(alertsIn(states, 'weather.homeframe').map((a) => a.event)).toEqual(['Winter Storm Warning']);
+    expect(alertsIn(states, 'weather.elsewhere').map((a) => a.event)).toEqual(['Winter Storm Warning']);
+    expect(alertsIn(states).map((a) => a.event)).toEqual(['Winter Storm Warning']);
+    expect(alertsIn({ 'weather.elsewhere': sky() })).toEqual([]);
+    expect(alertsIn(undefined)).toEqual([]);
+  });
+
+  it('a Frame says the alert in a line under its weather, and no line without one', () => {
+    const corner = createCorner({ weather: true });
+    const line = corner.root.querySelector('.hd-frame__alert');
+    corner.states({ 'weather.homeframe': sky([STORM, WIND]) }, {});
+    expect(line.textContent).toMatch(/^Winter Storm Warning · Severe · until .* · \+1 more$/);
+    expect(line.classList.contains('is-blank')).toBe(false);
+    corner.states({ 'weather.homeframe': sky() }, {});
+    expect(line.textContent).toBe('');
+    expect(line.classList.contains('is-blank')).toBe(true);
+    // A Frame that shows no weather shows no alert line either.
+    expect(createCorner({ time: true }).root.querySelector('.hd-frame__alert')).toBeNull();
   });
 });

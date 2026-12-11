@@ -194,6 +194,34 @@ def test_a_displays_alerts_are_its_rooms_worst_first_then_the_ones_due() -> None
     assert got[0].key == "house:leak|" and got[1].key == "doors_unlocked|lock.front"
 
 
+def test_official_weather_alerts_join_the_band_once_each() -> None:
+    watcher = _Watcher(
+        [
+            {"rule_id": "house:weather-alert-abc", "entity_id": "", "kind": "weather",
+             "name": "Winter Storm Warning", "text": "Winter Storm Warning — until noon",
+             "severity": "warning"},
+        ],
+        [],
+    )
+    official = [
+        {"id": "example-1", "event": "Tornado Warning", "severity": "extreme"},
+        {"id": "example-2", "event": "Winter Storm Warning", "severity": "severe"},
+        {"id": "example-3", "event": "Wind Advisory", "severity": "minor"},
+    ]
+    ctx = SimpleNamespace(alert_watcher=watcher,
+                          local=SimpleNamespace(official_alerts=lambda: official))
+    got = alerts_for(ctx, "kitchen")
+    # The storm is on the attention card already: said once, in the card's words.
+    assert [(a.key, a.title, a.severity) for a in got] == [
+        ("weather|example-1", "Tornado Warning", "critical"),
+        ("house:weather-alert-abc|", "Winter Storm Warning — until noon", "warning"),
+        ("weather|example-3", "Wind Advisory", "info"),
+    ]
+    # No official alerts, or a read that fails: the band is as it was.
+    ctx.local = SimpleNamespace(official_alerts=lambda: 1 / 0)
+    assert [a.title for a in alerts_for(ctx, "kitchen")] == ["Winter Storm Warning — until noon"]
+
+
 def test_an_alert_read_that_fails_is_no_alerts() -> None:
     class Broken:
         def current(self):

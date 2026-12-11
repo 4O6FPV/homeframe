@@ -19,6 +19,7 @@ import httpx
 import pytest
 
 from homeframe.alerts.house import HouseContracts
+from homeframe.models.panel import ScreenPolicy
 from homeframe.standalone import weather
 from homeframe.standalone import weather_alerts as wa
 from homeframe.standalone import weather_providers as wp
@@ -399,19 +400,28 @@ async def test_a_place_nws_has_no_forecast_for_is_never_asked_for_alerts(tmp_pat
 class World:
     """A house: its screens, its house alerts, and what the feed holds."""
 
-    def __init__(self, *, announce: bool = True, alerts: bool = True) -> None:
+    def __init__(self, *, announce: bool = True, alerts: bool = True,
+                 store: Any = None, wake: dict[str, tuple[bool, bool]] | None = None) -> None:
         self.night: set[str] = set()
+        self.woke: list[tuple[str, str]] = []
         self.pushes: list[int] = []
         self.tv: list[tuple[str, str, list[str] | None]] = []
         self.feed = wa.Feed()
         place = WeatherSource(name="Washington", latitude=POINT[0], longitude=POINT[1],
                               provider="nws", alerts=alerts, alerts_announce=announce)
         self.place = place
-        panels = [SimpleNamespace(id="kitchen", room_id="kitchen"),
-                  SimpleNamespace(id="bedroom", room_id="bedroom")]
+        panels = [
+            SimpleNamespace(id=name, room_id=name, screen=ScreenPolicy(
+                wake_for_weather=(wake or {}).get(name, (False, False))[0],
+                wake_for_weather_at_night=(wake or {}).get(name, (False, False))[1]))
+            for name in ("kitchen", "bedroom")
+        ]
         self.ctx = SimpleNamespace(
             panels=SimpleNamespace(list=lambda: panels),
-            screens=SimpleNamespace(is_night=lambda panel: panel.id in self.night),
+            screens=SimpleNamespace(
+                is_night=lambda panel: panel.id in self.night,
+                force=lambda panel_id, target, source: self.woke.append((panel_id, source)),
+            ),
             alert_watcher=SimpleNamespace(push=lambda: self.pushes.append(1)),
             local=SimpleNamespace(alerts=self.feed,
                                   config=lambda: SimpleNamespace(weather=place)),
@@ -423,6 +433,8 @@ class World:
 
         self.house.tv_send = tv_send
         self.ctx.house = self.house
+        if store is not None:
+            self.ctx.store = store
         self.announcer = wa.Announcer(self.ctx)
 
     async def look(self, *features: dict[str, Any]) -> list[dict[str, Any]]:
@@ -509,3 +521,108 @@ async def test_a_card_dismissed_in_the_kitchen_is_not_raised_when_the_bedroom_wa
     await world.house.dismiss(card["key"], caller="kitchen")
     world.night = set()
     assert await world.look(alert(1)) == []
+
+
+# --- told once, across a restart ------------------------------------------------------------
+
+
+async def _settle() -> None:
+    """Let the TV chips' tasks run."""
+    import asyncio
+
+    for _ in range(3):
+        await asyncio.sleep(0)
+
+
+async def test_after_a_restart_a_standing_alert_is_not_told_again(tmp_path: Path) -> None:
+    store = JsonStore(tmp_path / "store")
+    first = World(store=store, wake={"kitchen": (True, False)})
+    card = (await first.look(alert(1)))[0]
+    await _settle()
+    assert [t[0] for t in first.tv] == ["show_alert"] and first.woke == [("kitchen", "weather")]
+
+    # The server restarts: a new house, a new announcer, the same store.
+    again = World(store=JsonStore(tmp_path / "store"), wake={"kitchen": (True, False)})
+    # Before the service has answered, nothing is told and nothing forgotten.
+    await again.announcer.tick()
+    assert again.house.wire() == []
+    again.feed._read_at = time.time()  # noqa: SLF001 - the service answered
+    # The alert still stands (here as an update): its card is back on the
+    # walls, with no TV chip and no screen woken.
+    cards = await again.look(alert(2, message_type="Update", references=(1,)))
+    await _settle()
+    assert [c["key"] for c in cards] == [card["key"]]
+    assert again.tv == [] and again.woke == []
+    # It ends: the card goes, and the store forgets it.
+    assert await again.look() == []
+    assert JsonStore(tmp_path / "store").collection(
+        wa.TOLD_COLLECTION, revisions=False).get(wa.TOLD_ID)["told"] == []
+    # The same kind of alert another day is news again.
+    assert len(await again.look(alert(5))) == 1
+
+
+async def test_a_card_dismissed_before_a_restart_stays_away_after_it(tmp_path: Path) -> None:
+    first = World(store=JsonStore(tmp_path / "store"))
+    card = (await first.look(alert(1)))[0]
+    await first.house.dismiss(card["key"], caller="kitchen")
+    await first.look(alert(1))
+
+    again = World(store=JsonStore(tmp_path / "store"))
+    again.feed._read_at = time.time()  # noqa: SLF001
+    assert await again.look(alert(1)) == []
+    await _settle()
+    assert again.tv == []
+    # Risen to Extreme: that is news, restart or not.
+    cards = await again.look(alert(2, message_type="Update", references=(1,), severity="Extreme"))
+    assert [c["severity"] for c in cards] == ["critical"]
+
+
+async def test_what_was_told_is_forgotten_once_the_alert_has_ended(tmp_path: Path) -> None:
+    first = World(store=JsonStore(tmp_path / "store"))
+    await first.look(alert(1))
+    record = JsonStore(tmp_path / "store").collection(
+        wa.TOLD_COLLECTION, revisions=False).get(wa.TOLD_ID)
+    (told,) = record["told"]
+    assert told["until"] > time.time() and told["event"] == "winter storm warning"
+    # Read back long after the alert's end: nothing is remembered.
+    ctx = SimpleNamespace(store=JsonStore(tmp_path / "store"))
+    later = wa.Announcer(ctx, clock=lambda: told["until"] + 1)
+    assert later._told == []  # noqa: SLF001
+
+
+# --- waking a screen --------------------------------------------------------------------------
+
+
+async def test_no_screen_is_woken_unless_it_asked() -> None:
+    world = World()
+    await world.look(alert(1), alert(7, event="Tornado Warning", severity="Extreme"))
+    assert world.woke == []
+
+
+async def test_a_screen_that_asked_is_woken_once_per_alert_and_not_for_a_lesser_one() -> None:
+    world = World(wake={"kitchen": (True, False)})
+    await world.look(alert(9, event="Wind Advisory", severity="Moderate"))
+    assert world.woke == []
+    await world.look(alert(1))
+    assert world.woke == [("kitchen", "weather")]
+    # The same alert, and an update to it: not again. Its rise to Extreme: once more.
+    await world.look(alert(1))
+    await world.look(alert(2, message_type="Update", references=(1,)))
+    assert len(world.woke) == 1
+    await world.look(alert(3, message_type="Update", references=(2,), severity="Extreme"))
+    assert world.woke == [("kitchen", "weather")] * 2
+
+
+async def test_at_night_a_screen_stays_dark_unless_it_asked_for_extreme_alerts() -> None:
+    world = World(wake={"kitchen": (True, False), "bedroom": (True, True)})
+    world.night = {"kitchen", "bedroom"}
+    # Severe at night: nobody is told, nobody is woken, whatever they chose.
+    await world.look(alert(1))
+    assert world.woke == []
+    # Extreme at night: only the screen that asked for that.
+    await world.look(alert(7, event="Tornado Warning", severity="Extreme"), alert(1))
+    assert world.woke == [("bedroom", "weather")]
+    # Morning: the Severe alert that waited is told now, by day, to both.
+    world.night = set()
+    await world.look(alert(7, event="Tornado Warning", severity="Extreme"), alert(1))
+    assert world.woke[1:] == [("kitchen", "weather"), ("bedroom", "weather")]

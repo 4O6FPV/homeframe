@@ -10,7 +10,7 @@ Homeframe is written in US English, and speaks British English too. Its screens 
 | Admin | `frontend/src/i18n/en/admin/<feature>.json`, one file per feature (below) | the same |
 | TV app | `tv-app/app/src/main/res/values/strings.xml` | Android string resources |
 | Tablet app | `tv-app/tablet/src/main/res/values/strings.xml` | Android string resources |
-| E-ink faces | `backend/homeframe/eink/words.py` (`WORDS`, per language) | plain strings with `{placeholders}` |
+| E-ink faces, and the basic view for old iPads (`basic_*`, [BASIC-FACE.md](BASIC-FACE.md)) | `backend/homeframe/eink/words.py` (`WORDS`, per language) | plain strings with `{placeholders}` |
 
 A language is a sibling folder (`frontend/src/i18n/de/screens.json`) or an Android `values-de/strings.xml`. The folder's name is the locale (`ar`, `de`, `pt-BR`). Nothing registers it by hand: `frontend/src/core/i18n.js` finds every `i18n/<locale>/screens.json` when the bundle is built (`import.meta.glob`), and the admin finds every `i18n/<locale>/admin.json` the same way (`admin/components/Shell.tsx`). Each is its own small file in the build, fetched only by a screen or an admin that says that language, so a wall carries English and the one language it speaks, never all of them. A screen paints in English until the file arrives, then redraws.
 

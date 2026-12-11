@@ -11,7 +11,7 @@ is treated like any other on the Screens page.
 | App | Reached through | Found by | Show a board | Screen off | Brightness | Reload | Battery |
 |---|---|---|---|---|---|---|---|
 | Fully Kiosk Browser | its REST API (address and password) | the network sweep (port 2323) | yes, kept across restarts | yes | yes | yes | yes |
-| FreeKiosk | MQTT, `freekiosk/<name>/…` | its retained `availability` and `state` | yes, kept across restarts (`set/mode`) | yes (dims to black without device owner, device admin or accessibility) | yes | yes | yes |
+| FreeKiosk | MQTT, `freekiosk/<name>/…`, or its REST API (address and API key) | its retained `availability` and `state` | yes, kept across restarts (`set/mode`) | yes (dims to black without device owner, device admin or accessibility) | yes | yes | yes |
 | TouchKio (Pi) | MQTT, `touchkio/rpi_<id>/…` | its retained `kiosk/state` | yes, sent again after a restart | yes | where the backlight allows | yes | where the hardware has one |
 | WallPanel | MQTT, `wallpanel/<base>/…` | its retained `connection` and `state` | yes, sent again after it reconnects | **no** | yes | yes | yes |
 | Panel Assistant | Home Assistant entities (`light.<panel>_screen`, `button.<panel>_reload_dashboard`) | the entities its integration makes | **no**, Home Assistant dashboards only | yes | yes | yes | **no** |
@@ -64,7 +64,9 @@ token, and sends the app the screen's own page, `/panel?token=…`. Opening that
 page is the pairing: there is no code to type on the screen. The page carries
 the token, so it lives in the encrypted secret store (`kiosk.<id>.url`), never
 in the record, a log line or an API response after the one that creates it.
-It is shredded when the screen is deleted. MQTT apps use Homeframe's own
+It is shredded when the screen is deleted. A FreeKiosk added through its REST
+API (#72, kiosk/freekiosk_rest.py) has the reference `rest:<host>:<port>`, and
+its address and API key are kept the same way (`kiosk.<id>.remote`). MQTT apps use Homeframe's own
 broker connection, and Panel Assistant and Kiosk Satellite use Homeframe's
 Home Assistant connection.
 
@@ -138,9 +140,9 @@ tablet (`tests/integration/test_kiosk_adopt.py`). No test talks to a device.
 
 ## Not done
 
-- FreeKiosk's REST API (an alternative to MQTT, with an API key) is not used:
-  MQTT gives discovery with nothing to type, and one transport is one thing
-  to keep right.
+- FreeKiosk through its REST API is not discovered: the tablet's address and
+  API key are typed. It also cannot be changed after adding (a new address or
+  key means removing the screen and adding it again).
 - Kiosk Satellite's start page setting is not changed: its key is not
   documented, so the page is sent again after a restart instead.
 - Kiosk Satellite without Home Assistant (its remote admin alone) is not

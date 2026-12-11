@@ -42,7 +42,8 @@ import { onHaAway } from '../core/health.js';
 import { awayReason, houseGate } from './window-away.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
-import { glyph, idsOf, snapshotFor } from './window-common.js';
+import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
+import { alertLine, alertsIn } from '../core/weather-alerts.js';
 import { leaveByLine } from './window-day.js';
 import { chip, chips, optimistic, row, rowLevel, rowName, rowOpen, rows, lineWords, stateWords, switchButton } from './window-parts.js';
 import { choreLine, choresIo } from './window-chores.js';
@@ -226,6 +227,10 @@ export function installPhone(w, doc = globalThis.document) {
       const people = peopleIds.map((id) => ({ id, state: states?.[id]?.state }));
       setText(who, whoIsHome(people, (p) => w.personName?.(p.id, states?.[p.id]) ?? p.id));
       const out = [];
+      // An official weather alert in effect (core/weather-alerts.js), first:
+      // the phone has no weather of its own here, but this is the house's news.
+      const official = alertsIn(states, idOf(config.weather) ?? w.live.dashboard?.chrome?.weather_entity);
+      if (official.length) out.push(['alert', alertLine(official)]);
       for (const extra of config.lines ?? []) {
         const s = states?.[extra.entity];
         const said = lineWords(s);

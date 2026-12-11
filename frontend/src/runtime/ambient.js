@@ -36,6 +36,7 @@ import { everyMinute } from '../core/minute.js';
 import { settleRepaint } from '../core/motion.js';
 import { ICONS, iconForEntity } from '../core/icons.js';
 import { conditionLabel, isNightNow } from '../core/weather.js';
+import { alertBanner, alertsIn } from '../core/weather-alerts.js';
 import { avatarStyle, loadPeople, onPeopleLoaded, personFor } from '../core/people.js';
 import { formatLocale } from '../core/i18n.js';
 import { onNowPlayingShown } from '../core/now-playing-pref.js';
@@ -299,6 +300,11 @@ export class AmbientScreen {
         ],
       }));
     }
+
+    // An official weather alert in effect (core/weather-alerts.js): a line of
+    // its own under the readings, so the resting wall says it too.
+    const official = alertBanner(alertsIn(states, entityId));
+    if (official) blocks.push(official);
 
     this._refs.weather.replaceChildren(...blocks);
   }

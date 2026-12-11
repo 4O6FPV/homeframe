@@ -57,6 +57,7 @@ import { motionProfile } from '../core/motion.js';
 import { musicAccess, onMusicAccess } from '../core/music-access.js';
 import { nowPlayingShown, onNowPlayingShown } from '../core/now-playing-pref.js';
 import { getMusicMode, onMusicMode } from '../core/music-mode.js';
+import { onUpNext } from '../core/up-next-signal.js';
 import { setBackground } from '../core/picture-bg.js';
 import { groupOf, isMusic, playerPhase } from '../core/playing.js';
 import { createProgressDriver } from '../core/progress.js';
@@ -207,6 +208,8 @@ export { watchingTimeline };
 export const QUEUE_ASK_GAP_MS = 5000;
 /** How old a list may be before opening it asks again. */
 export const QUEUE_FRESH_MS = 20_000;
+/** While the list is open: how often it is asked again, in case a change was missed (#241). */
+export const QUEUE_POLL_MS = 30_000;
 
 /** A speaker of Music Assistant's (its Home Assistant integration says so). */
 export const hasOwnQueue = (state) => 'mass_player_type' in (state?.attributes ?? {});
@@ -217,11 +220,16 @@ export const hasOwnQueue = (state) => 'mass_player_type' in (state?.attributes ?
  * (`api.musicUpNext`, backend music/upnext.py, which shares one answer between
  * the screens of a room).
  *
- * No timer. `want(entity, track)` asks when the speaker or its track is not
+ * No timer while the list is closed. `want(entity, track)` asks when the speaker or its track is not
  * the one the list is for; `refresh()` asks again when somebody opens a list
  * that has grown old. Never two asks at once, and never two within
  * `QUEUE_ASK_GAP_MS`: a speaker whose title flaps cannot make a storm. A
  * failed ask is no queue, said once.
+ *
+ * A queue edited without a track change (#241): the server says so
+ * (`poke(queueId)`, from its `up_next` frame), and a list that is open asks
+ * every `QUEUE_POLL_MS` besides. An answer that lists the same songs as the
+ * last one does not call `changed`, so nothing repaints.
  *
  * @param {(entity: string, limit: number) => Promise<object>} ask
  * @param {() => void} changed called when the list is in
@@ -235,6 +243,12 @@ export function createSpeakerQueue(ask, changed, { limit = UP_NEXT, now = () => 
   let asking = false;
   let again = false;
   let timer = null;
+  let queueId = '';
+  let askedOnce = false;
+  let open = false;
+  let poll = null;
+
+  const sign = (list) => list.map((item) => `${item.id}|${item.title}|${item.artist}`).join('\n');
 
   function run() {
     asking = true;
@@ -244,13 +258,16 @@ export function createSpeakerQueue(ask, changed, { limit = UP_NEXT, now = () => 
       asking = false;
       if (forKey === key) {
         const list = Array.isArray(reply?.items) ? reply.items : [];
+        queueId = String(reply?.queue_id ?? queueId);
+        const before = sign(items);
         items = list
           .filter((item) => item && item.title)
           // An answer a moment behind the speaker still lists the song now playing.
           .filter((item, at) => !(at === 0 && track && item.title === track))
           .slice(0, limit)
           .map((item) => ({ id: String(item.id ?? ''), title: item.title, artist: item.artist ?? '' }));
-        changed();
+        if (sign(items) !== before || !askedOnce) changed();
+        askedOnce = true;
       }
       // The speaker moved on while this was out: once more, for where it is now.
       const more = again && key !== null && key !== forKey;
@@ -270,7 +287,28 @@ export function createSpeakerQueue(ask, changed, { limit = UP_NEXT, now = () => 
     }, wait);
   }
 
+  function startPoll() {
+    if (poll || !open || key === null) return;
+    poll = setInterval(() => { if (key !== null) soon(); }, QUEUE_POLL_MS);
+  }
+
+  function stopPoll() {
+    clearInterval(poll);
+    poll = null;
+  }
+
   return {
+    /** The server says this queue was edited: ask again, if it is the one listed. */
+    poke(id) {
+      if (key === null || (id && queueId && id !== queueId)) return;
+      soon();
+    },
+    /** Whether somebody has the list open: only then is it asked again on a timer. */
+    setOpen(on) {
+      open = Boolean(on);
+      if (open) startPoll();
+      else stopPoll();
+    },
     /** The list for this speaker's track; asks when it is another than before. */
     want(nextEntity, nextTrack) {
       const next = `${nextEntity}|${nextTrack}`;
@@ -280,16 +318,20 @@ export function createSpeakerQueue(ask, changed, { limit = UP_NEXT, now = () => 
       key = next;
       entity = nextEntity;
       track = nextTrack;
+      startPoll();
       soon();
     },
     /** Nothing followed that has a queue: forget the list, and ask nothing more. */
     drop() {
       clearTimeout(timer);
       timer = null;
+      stopPoll();
       key = null;
       entity = null;
       track = '';
       items = [];
+      queueId = '';
+      askedOnce = false;
     },
     /** Somebody opened the list: ask again when it is old. */
     refresh() {
@@ -451,6 +493,7 @@ export function createNowPlayingCard(w) {
     root.classList.toggle('has-next', shown);
     // A list somebody opens is read again when it has grown old.
     if (shown && !bound) speakerQueue?.refresh();
+    speakerQueue?.setOpen(shown && !bound);
   }
 
   function toggle() {
@@ -537,12 +580,16 @@ export function createNowPlayingCard(w) {
     if (signature === queueSignature) return;
     queueSignature = signature;
     setText(queueTitle, t('nowPlaying.upNext'));
+    const scrolled = [queue.scrollTop ?? 0, list.scrollTop ?? 0];
     list.replaceChildren(...items.map((item) => el('li', {
       children: [
         el('b', { text: item.title, attrs: { ...NAME } }),
         item.artist ? el('span', { text: item.artist, attrs: { ...NAME } }) : null,
       ].filter(Boolean),
     })));
+    // A list that changed while somebody reads it stays where they are.
+    queue.scrollTop = scrolled[0];
+    list.scrollTop = scrolled[1];
   }
 
   function paint(states = latest ?? w.live.states ?? {}) {
@@ -645,6 +692,7 @@ export function createNowPlayingCard(w) {
   const stops = [
     onMusicMode(repaint), onMusicAccess(repaint), onRest(repaint), onWake(repaint), onWatching(repaint),
     onNowPlayingShown(repaint),
+    onUpNext((id) => { if (!bound) speakerQueue?.poke(id); }),
   ];
   w.awayPainters?.add(repaint);
 

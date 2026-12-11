@@ -63,12 +63,41 @@ class StateStore:
         # newly connecting panel can wait for real state instead of rendering
         # an empty dashboard and filling in a beat later.
         self._snapshot_event = asyncio.Event()
+        # Official weather alerts read from Home Assistant's alert entities
+        # (standalone/ha_alerts.py), shown on its weather entities.
+        self._weather_alerts: list[dict[str, Any]] = []
 
     # --- reads -------------------------------------------------------------
 
     def get(self, entity_id: str) -> StateDict | None:
         local = self._local_state(entity_id)
-        return local if local is not None else self._states.get(entity_id)
+        return local if local is not None else self._dressed(entity_id, self._states.get(entity_id))
+
+    # --- official weather alerts on Home Assistant's weather entities ----------
+
+    def set_weather_alerts(self, alerts: list[dict[str, Any]]) -> None:
+        """The official alerts the household's Home Assistant alert entities
+        carry (standalone/ha_alerts.py): every Home Assistant weather entity a
+        screen shows gets them as its `alerts` attribute, as Homeframe's own
+        weather entity has its service's, so one banner serves both."""
+        if alerts == self._weather_alerts:
+            return
+        self._weather_alerts = list(alerts)
+        self._emit({
+            entity_id: state for entity_id, state in self._states.items()
+            if entity_id.startswith("weather.")
+        })
+
+    def _dressed(self, entity_id: str, state: StateDict | None) -> StateDict | None:
+        if (
+            state is None
+            or not self._weather_alerts
+            or not entity_id.startswith("weather.")
+            or self._owned_locally(entity_id)  # Homeframe's own carries its own
+        ):
+            return state
+        return {**state, "attributes": {**(state.get("attributes") or {}),
+                                        "alerts": self._weather_alerts}}
 
     def get_many(self, entity_ids: Iterable[str]) -> dict[str, StateDict]:
         out: dict[str, StateDict] = {}
@@ -126,6 +155,8 @@ class StateStore:
     def _emit(self, changes: dict[str, StateDict | None]) -> None:
         if not changes:
             return
+        if self._weather_alerts:
+            changes = {e: self._dressed(e, s) for e, s in changes.items()}
         for listener in list(self._listeners):
             try:
                 listener(changes)

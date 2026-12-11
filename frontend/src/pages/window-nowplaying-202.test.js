@@ -11,8 +11,9 @@ import { setMusicAccess } from '../core/music-access.js';
 import { _resetMusicMode, setMusicMode } from '../core/music-mode.js';
 import { nowPlayingShown, onNowPlayingShown, setNowPlayingShown } from '../core/now-playing-pref.js';
 import { setResting } from '../core/rest.js';
+import { signalUpNext } from '../core/up-next-signal.js';
 import {
-  boxesMeet, cardState, createNowPlayingCard, createSpeakerQueue, hasOwnQueue, QUEUE_ASK_GAP_MS, QUEUE_FRESH_MS,
+  boxesMeet, cardState, createNowPlayingCard, createSpeakerQueue, hasOwnQueue, QUEUE_ASK_GAP_MS, QUEUE_FRESH_MS, QUEUE_POLL_MS,
   REST_SETTLE_MS, restWords,
 } from './window-nowplaying.js';
 
@@ -333,5 +334,71 @@ describe('the card, with its follow-ups', () => {
     expect(card.rest.hidden).toBe(false);
     setNowPlayingShown(false);
     expect(card.rest.hidden).toBe(true);
+  });
+});
+
+describe('a queue edited without a track change (#241)', () => {
+  it('asks again when the server says so, and repaints only when the songs differ', async () => {
+    let now = 0;
+    const lists = [NEXT, NEXT, NEXT.slice(1)];
+    const ask = vi.fn(async () => ({ queue_id: 'ma_den', items: lists[Math.min(ask.mock.calls.length - 1, 2)] }));
+    const changed = vi.fn();
+    vi.useFakeTimers();
+    const queue = createSpeakerQueue(ask, changed, { now: () => now });
+    queue.want(DEN, 'Blue Hour');
+    await settle();
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    // Another room's queue is not this one's.
+    now += QUEUE_ASK_GAP_MS;
+    queue.poke('ma_kitchen');
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // The same songs again: asked, but nothing repaints.
+    queue.poke('ma_den');
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(changed).toHaveBeenCalledTimes(1);
+
+    // A song removed: repaints.
+    now += QUEUE_ASK_GAP_MS;
+    queue.poke('ma_den');
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(changed).toHaveBeenCalledTimes(2);
+    queue.drop();
+    vi.useRealTimers();
+  });
+
+  it('asks on a timer only while the list is open', async () => {
+    let now = 0;
+    const ask = vi.fn(async () => ({ items: NEXT }));
+    vi.useFakeTimers();
+    const queue = createSpeakerQueue(ask, () => {}, { now: () => now });
+    queue.want(DEN, 'Blue Hour');
+    await settle();
+    now += QUEUE_POLL_MS;
+    vi.advanceTimersByTime(QUEUE_POLL_MS * 3);
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    queue.setOpen(true);
+    now += QUEUE_POLL_MS;
+    vi.advanceTimersByTime(QUEUE_POLL_MS);
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+
+    queue.setOpen(false);
+    now += QUEUE_POLL_MS;
+    vi.advanceTimersByTime(QUEUE_POLL_MS * 3);
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    queue.drop();
+    vi.useRealTimers();
+  });
+
+  it('a signal that nobody listens to is harmless', () => {
+    expect(() => signalUpNext('ma_den')).not.toThrow();
   });
 });

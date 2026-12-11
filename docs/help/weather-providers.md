@@ -41,11 +41,28 @@ With the **National Weather Service** chosen, Homeframe also reads its official 
 - **On the screens:** a line under the weather on the window, and a banner on the weather tile: what the alert is, how severe (Extreme, Severe, Moderate or Minor), and until when. With several alerts, the most severe comes first and the line says how many more there are.
 - **The full text:** open the weather sheet (House → Weather, or press and hold the weather tile). Each alert is there as the National Weather Service wrote it, with what to do. Long alerts scroll.
 - **The attention card:** off until you turn it on. Settings → **Calendars & weather** → **Weather** → **Official alerts** → **Also raise Severe and Extreme alerts on the attention card**. Each alert is raised once. An update raises it again only if it became more severe. A Severe alert waits while a room is in its quiet hours (the room is asleep, or its screen is in its night) and shows when the room wakes. An Extreme alert, such as a tornado warning, shows at once on every screen. The card goes when the alert ends or is canceled, or when someone dismisses it.
+- **Other screens:** a phone's status card, a Frame's corner (under its weather line) and the resting wall screen say the alert in one line. An e-ink display shows it in its alert band. The Homeframe TV app shows the attention card's chip when that is turned on; it has no alert line of its own yet.
+- **Waking a screen:** off for every screen until you turn it on. Open the screen in the admin, then its screen settings (where its night is set) → **Severe weather** → **Wake this screen for a Severe or Extreme alert**. The screen turns on when the attention card is raised for its room, so the attention card must be on too. There is no sound and the brightness is not changed. The screen rests again after its usual idle time. In its quiet hours (its night, or its room asleep) the screen stays dark, unless you also tick **Also at night or while the room is asleep, for Extreme alerts only**. Leave that off for a bedroom you want left alone. At night the screen stays on for its night idle time (1 minute unless you changed it).
+- **After a restart:** Homeframe remembers which alerts it already raised. An alert that is still in effect after the server restarts is not raised again: its card comes back on the wall screens if nobody dismissed it, with no new chip on the TVs and no screen woken.
 - **Turning alerts off:** clear **Show official alerts on the weather tile and in its sheet** in the same place.
 
 Homeframe asks for alerts at most every 5 minutes, so a new alert can take that long to appear. If the service does not answer, the alerts already showing stay until their own end time, and the admin says why under **Official alerts**. Homeframe is not a replacement for a weather radio or your phone's emergency alerts.
 
-Other services have no official alerts in Homeframe yet. With another service, or outside the United States, nothing is asked and nothing is shown.
+Other services have no official alerts of their own in Homeframe yet. With another service, or outside the United States, nothing is asked and nothing is shown, unless you have an alerts integration in Home Assistant (next).
+
+## Official alerts from Home Assistant
+
+If Home Assistant already has your official alerts, Homeframe can read them from there. This works with any weather source, including a weather entity from Home Assistant. Settings → **Calendars & weather** → **Weather** → **Official alerts from Home Assistant**, then pick the integration's entities:
+
+| Integration | Where | Pick |
+| --- | --- | --- |
+| [NWS Alerts](https://github.com/finity69x2/nws_alerts) (a custom integration, from HACS) | United States | Its sensor (`sensor.nws_alerts` unless you renamed it). Every alert in it is read. |
+| [MeteoAlarm](https://www.home-assistant.io/integrations/meteoalarm/) | Europe | Its binary sensor. It carries one warning at a time: the most severe for your region. |
+| [Deutscher Wetterdienst (DWD) Weather Warnings](https://www.home-assistant.io/integrations/dwd_weather_warnings/) | Germany | Its current warning level sensor, and the advance warning level sensor if you want those too. Level 1 shows as Minor, 2 as Moderate, 3 as Severe and 4 as Extreme. |
+
+The alerts then show like the National Weather Service's: on the weather tile and line of any weather entity, in the weather sheet in full, on the other screens, and on the attention card if you tick **Also raise Severe and Extreme alerts on the attention card** there. Waking a screen works the same way. The words are the integration's, in the language it gives them.
+
+Nothing is read until you pick an entity. An entity of any other kind is ignored. If Home Assistant or the entity is unavailable for a while, the alerts already showing stay until their own end time. Homeframe looks once a minute, so a new alert can take that long to appear.
 
 ## When a service does not answer
 

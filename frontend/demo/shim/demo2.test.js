@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeWindow, createServer } from './server.js';
-import { doorbellRing, eventFrames, houseAlert } from './events.js';
+import { doorbellRing, eventFrames, houseAlert, sampleWeatherAlert } from './events.js';
 import words from '../../src/i18n/en/demo.json';
 
 const here = import.meta.dirname;
@@ -78,6 +78,25 @@ describe('the living house (events.js)', () => {
     expect(Object.keys(made.door).sort()).toEqual(Object.keys(real.door).sort());
     expect(Object.keys(made.peer).sort()).toEqual(Object.keys(real.peer).sort());
     expect(real.door.camera).toBe(made.door.camera);
+  });
+
+  it('a sample weather alert goes on the weather entity and the attention card, and says it is not real', async () => {
+    const alert = sampleWeatherAlert();
+    // The shape the server puts on a weather entity (backend standalone/weather_alerts.py `_WIRE`).
+    expect(Object.keys(alert).sort()).toEqual(['area', 'certainty', 'description', 'event', 'headline', 'id',
+      'instruction', 'onset', 'sender', 'sent', 'severity', 'until', 'urgency']);
+    expect(new Date(alert.until).getTime()).toBeGreaterThan(Date.now());
+    expect(`${alert.headline} ${alert.description} ${alert.instruction}`).toMatch(/demo/i);
+    expect(alert.area).toBe('Example County');
+    const [onEntity, card] = eventFrames('weather');
+    expect(onEntity).toMatchObject({ type: 'weather_alerts', alerts: [{ id: 'demo-weather-alert', severity: 'severe' }] });
+    expect(card.alerts[0]).toMatchObject({ key: 'weather-alert-demo', kind: 'weather', severity: 'warning', name: alert.event });
+
+    const capture = { captured_at: new Date().toISOString(), http: {}, sockets: {} };
+    const server = createServer({ capture });
+    expect(await server.fire('weather')).toBe(true);
+    const live = await server.request('GET', new URL('http://demo/api/alerts/live'), '');
+    expect(live.body.alerts.map((a) => a.key)).toEqual(['weather-alert-demo']);
   });
 
   it('the screen takes the ring or dismisses it, and each press rings anew', async () => {
@@ -162,7 +181,7 @@ describe('the demo pages', () => {
     expect(missing).toEqual([]);
     // The ids built from a name: every device, time, event and tour step has its words.
     for (const id of ['wall', 'tablet', 'bedside', 'phone', 'tv', 'eink', 'admin', 'setup', 'build']) expect(words[`demo.device.${id}`]).toBeTruthy();
-    for (const id of ['doorbell', 'timer', 'music', 'night', 'reminder', 'note']) {
+    for (const id of ['doorbell', 'timer', 'music', 'night', 'reminder', 'weather', 'note']) {
       expect(words[`demo.event.${id}.button`]).toBeTruthy();
       expect(words[`demo.event.${id}.toast`]).toBeTruthy();
     }

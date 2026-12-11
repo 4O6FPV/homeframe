@@ -197,6 +197,11 @@ class LocalSources:
         self.weather_from = ""
         #: The official alerts for the place (standalone/weather_alerts.py).
         self.alerts = weather_alerts.Feed()
+        #: Official alerts read from Home Assistant's entities (standalone/ha_alerts.py),
+        #: whether every chosen entity has answered, and those that cannot be read now.
+        self.ha_alerts: list[dict[str, Any]] = []
+        self.ha_alerts_read = True
+        self.ha_alerts_unread: list[str] = []
         # The accounts' access tokens (memory only) and the sign-ins under way.
         self._transport = transport
         self.tokens = accounts.AccessTokens()
@@ -886,11 +891,34 @@ class LocalSources:
         attributes["notices"] = self._weather.get("notices")
         # Official alerts in effect, most severe first; left out when there is none.
         attributes.pop("alerts", None)
-        alerts = self.alerts.wire()
+        alerts = self.official_alerts()
         if alerts:
             attributes["alerts"] = alerts
         self._weather["state"]["attributes"] = attributes
         self._put(WEATHER_ENTITY, self._weather["state"]["state"], attributes)
+
+    def official_alerts(self) -> list[dict[str, Any]]:
+        """Every official alert in effect, as the screens get them, most severe
+        first: the service's own and those read from Home Assistant."""
+        from homeframe.standalone import ha_alerts
+
+        if not self.ha_alerts:
+            return self.alerts.wire()
+        return ha_alerts.wire(ha_alerts.in_order(
+            [*self.alerts.items, *self.ha_alerts], now=datetime.fromtimestamp(self._now(), UTC)
+        ))
+
+    def set_ha_alerts(
+        self, items: list[dict[str, Any]], *, read: bool = True, unread: list[str] | None = None
+    ) -> None:
+        """What Home Assistant's alert entities say now (standalone/ha_alerts.py `Watch`)."""
+        changed = items != self.ha_alerts
+        self.ha_alerts = items
+        self.ha_alerts_read = read
+        self.ha_alerts_unread = list(unread or [])
+        place = self.config().weather
+        if changed and place is not None:
+            self._put_weather(place)
 
     async def refresh_alerts(self) -> list[dict[str, Any]]:
         """The official alerts for the place (standalone/weather_alerts.py): read

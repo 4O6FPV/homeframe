@@ -164,6 +164,10 @@ export interface ScreenNow {
 export interface KioskRemoteAdmin {
   password?: string;
   address?: string;
+  /** FreeKiosk through its REST API (#72): `address` is the tablet's, `ref` is not used. */
+  transport?: 'mqtt' | 'rest';
+  /** FreeKiosk's API key: sent once, kept encrypted, never returned. */
+  api_key?: string;
 }
 
 export type TouchFault = 'stream' | 'off_screen';
@@ -207,6 +211,8 @@ export interface KioskAppInfo {
   durable_url: boolean;
   /** What the app keeps doing itself on the screen (Kiosk Satellite: voice, speaker). */
   handles?: Array<'voice' | 'speaker'>;
+  /** Also reachable through its own REST API, with no MQTT broker (FreeKiosk, #72). */
+  rest?: boolean;
 }
 
 export interface KioskFound {
@@ -512,6 +518,10 @@ export interface ScreenPolicy {
   wake_on_during_night?: boolean;
   /** Hold the board up while any `wake_on` sensor reads on — a still person counts. */
   stay_awake_while_present?: boolean;
+  /** Wake for a Severe or Extreme official weather alert when its attention card is raised here. Off unless chosen. */
+  wake_for_weather?: boolean;
+  /** In its quiet hours too, and then only for an Extreme alert. */
+  wake_for_weather_at_night?: boolean;
   /** HA entity whose states decide night (input_select.sleep_state); the window is the fallback. */
   night_follows?: string | null;
   /** The followed entity's states that mean night. */
@@ -1084,6 +1094,22 @@ export interface PanelInfo {
   browser_clock_skew_s?: number | null;
   /** The page's own heartbeat account of itself (panel_ws.browser_report). */
   browser_report?: BrowserReport | null;
+  /**
+   * Set while a browser too old for the boards shows this screen's basic page
+   * (backend panels/basic_face.py, issue 77); absent for every other screen.
+   */
+  basic_face?: BasicFaceReport | null;
+}
+
+/** What a screen's basic page last showed, and what of its board it left out. */
+export interface BasicFaceReport {
+  at: string;
+  shown: number;
+  /** Tiles with no basic version (a camera, a speaker, a TV, a timer). */
+  skipped: number;
+  skipped_kinds: Record<string, number>;
+  /** Its page asked within the last two minutes. */
+  attached: boolean;
 }
 
 /** The ways a screen restarts itself (backend models/panel.py `RESTART_KINDS`). */

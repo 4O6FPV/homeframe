@@ -716,8 +716,11 @@ class AppContext:
 
         context.local.on_tick(lambda: paperless.pull(context))
         # Severe and Extreme official weather alerts on the attention card (#62).
+        # Before it, the alerts Home Assistant's own alert entities carry (#240).
+        from homeframe.standalone.ha_alerts import Watch
         from homeframe.standalone.weather_alerts import Announcer
 
+        context.local.on_tick(Watch(context).tick)
         context.local.on_tick(Announcer(context).tick)
         ha.on_connect(lambda: context.directives.ha_status(True))
         ha.on_disconnect(lambda: context.directives.ha_status(False))
@@ -922,7 +925,10 @@ def _kiosk_bridge(context: AppContext, secret_store) -> KioskBridge:
 
     def on_broker(panel) -> bool:
         app = kiosk_apps.get(panel.kiosk_app)
-        return bool(app and app.transport == "mqtt" and panel.kiosk_ref)
+        return bool(
+            app and app.transport == "mqtt" and panel.kiosk_ref
+            and not panel.kiosk_ref.startswith("rest:")
+        )
 
     def follow(panel) -> None:
         if on_broker(panel):

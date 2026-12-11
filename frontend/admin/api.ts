@@ -201,6 +201,7 @@ export type {
   LastLook,
   LookingPolicy,
   BrowserReport,
+  BasicFaceReport,
   PanelEvent,
   AndroidHealth,
   BatteryCareMode,

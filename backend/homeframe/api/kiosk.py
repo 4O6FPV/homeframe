@@ -29,12 +29,18 @@ class KioskTestRequest(BaseModel):
     )
     # A topic root (`freekiosk/lobby`) or the id alone, or a Home Assistant
     # device id. Checked by kiosk/adopt.py `check_ref`.
-    ref: str = Field(min_length=1, max_length=200)
+    ref: str = Field(default="", max_length=200)
     # Kiosk Satellite only: its remote admin password, used once to log in
     # (the token is what is kept), and its address when Home Assistant does
     # not say it. Never stored, logged or echoed.
     password: str | None = Field(default=None, max_length=256)
     address: str | None = Field(default=None, max_length=256)
+
+
+    # FreeKiosk only: reach it through its REST API at `address` (then `ref` is
+    # not used) with its API key, kept encrypted, never echoed or logged.
+    transport: str = Field(default="mqtt", pattern=r"^(mqtt|rest)$")
+    api_key: str | None = Field(default=None, max_length=256)
 
 
 class KioskRemoteRequest(BaseModel):
@@ -73,7 +79,8 @@ async def kiosk_test(
 ) -> dict:
     """Ask the app how its screen is, saving nothing. Never an error status."""
     return await adopt.test(
-        ctx, body.app, body.ref, password=body.password or None, address=body.address
+        ctx, body.app, body.ref, password=body.password or None, address=body.address,
+        rest=body.transport == "rest", api_key=body.api_key,
     )
 
 
@@ -99,6 +106,8 @@ async def kiosk_adopt(
         request=request,
         password=body.password or None,
         address=body.address,
+        rest=body.transport == "rest",
+        api_key=body.api_key,
     )
     from homeframe.core import starter
 

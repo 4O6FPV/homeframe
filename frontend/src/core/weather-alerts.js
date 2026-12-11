@@ -22,6 +22,21 @@ export function alertsOf(state, now = Date.now()) {
   return Array.isArray(list) ? list.filter((a) => a && !(a.until && new Date(a.until) <= now)) : [];
 }
 
+/**
+ * The alerts for a face that has no weather tile (the phone, a Frame, the
+ * resting wall): on the weather entity it names, else on the first weather
+ * entity in view that carries any.
+ */
+export function alertsIn(states, weatherId = null, now = Date.now()) {
+  const named = weatherId ? alertsOf(states?.[weatherId], now) : [];
+  if (named.length) return named;
+  for (const id of Object.keys(states ?? {}).filter((key) => key.startsWith('weather.')).sort()) {
+    const found = alertsOf(states[id], now);
+    if (found.length) return found;
+  }
+  return [];
+}
+
 /** "Severe · until 2 PM" (another day: "until Fri 2 PM"), with what is known. */
 function facts(alert, now = new Date()) {
   const at = alert.until ? new Date(alert.until) : null;

@@ -35,7 +35,7 @@ const APPS = [
     capabilities: { set_url: yes, screen_on: yes, screen_off: yes, brightness: yes, reload: yes, battery: yes },
   },
   {
-    id: 'freekiosk', name: 'FreeKiosk', transport: 'mqtt', help: 'freekiosk', topic_prefix: 'freekiosk', android: true, durable_url: true,
+    id: 'freekiosk', name: 'FreeKiosk', transport: 'mqtt', rest: true, help: 'freekiosk', topic_prefix: 'freekiosk', android: true, durable_url: true,
     capabilities: { set_url: yes, screen_on: yes, screen_off: yes, brightness: yes, reload: yes, battery: yes },
   },
   {
@@ -93,6 +93,36 @@ describe('adopting a screen that runs a kiosk app', () => {
       id: 'lobby', name: 'lobby', app: 'freekiosk', ref: 'freekiosk/lobby', room_id: 'hall',
     }));
     expect(await screen.findByTestId('kiosk-url')).toBeTruthy();
+  });
+
+  it('adopts FreeKiosk through its REST API with an address and a key, no topic', async () => {
+    mocks.testKiosk.mockResolvedValue({ ok: true, ref: 'rest:192.0.2.40:8080', status: { online: true } });
+    mocks.adoptKiosk.mockResolvedValue({
+      panel: { id: 'hall-tablet', name: 'Hall tablet' }, token: 'tok', kiosk_url: 'http://hf.example.com/panel?token=tok',
+      device_configured: true, device_error: null, note: 'sent',
+    });
+    render(<AdoptKiosk />);
+    await screen.findByRole('list', { name: 'Screen apps found' });
+    await waitFor(() => expect(screen.getByRole('option', { name: 'REST API (address + API key)' })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/^How Homeframe reaches it/), { target: { value: 'rest' } });
+    expect(screen.queryByLabelText(/^MQTT topic/)).toBeNull();
+
+    const test = screen.getByRole('button', { name: 'Test' });
+    expect((test as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText(/^Tablet address/), { target: { value: '192.0.2.40' } });
+    fireEvent.change(screen.getByLabelText(/^API key/), { target: { value: 'secret-key' } });
+    fireEvent.click(test);
+    await screen.findByText('FreeKiosk answered.');
+    expect(mocks.testKiosk).toHaveBeenCalledWith({
+      app: 'freekiosk', ref: '', transport: 'rest', address: '192.0.2.40', api_key: 'secret-key',
+    });
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Hall tablet' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add screen' }));
+    await waitFor(() => expect(mocks.adoptKiosk).toHaveBeenCalledWith({
+      id: 'hall_tablet', name: 'Hall tablet', app: 'freekiosk', ref: '',
+      transport: 'rest', address: '192.0.2.40', api_key: 'secret-key',
+    }));
   });
 
   it('says what an app cannot do, and the way to the full set', async () => {

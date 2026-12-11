@@ -653,6 +653,31 @@ def css_reading_tests(root: Path) -> tuple[str, ...]:
 
 
 FE_TEST_DIRS = ("frontend/src", "frontend/runtime", "frontend/admin", "frontend/tools", "frontend/demo")
+
+# The pages the server sends itself (homeframe/pages: sign in, pair, the basic
+# face). Some have frontend tests that read them off disk: the script run in
+# jsdom (src/core/login-page.test.js, basic-face-page.test.js) and the
+# old-WebKit guard (tools/old-webkit.test.js, issue 77). No import leads from
+# the page to its test, so a changed page names them.
+SERVED_PAGES = "backend/homeframe/pages/"
+
+
+@functools.lru_cache(maxsize=64)
+def page_reading_tests(root: Path, name: str) -> tuple[str, ...]:
+    """Frontend test files that name the served page `name` (`basic.js`)."""
+    out = []
+    needle = re.compile(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])")
+    for base in FE_TEST_DIRS:
+        d = root / base
+        for f in sorted(d.rglob("*")) if d.is_dir() else []:
+            if "node_modules" in f.parts or not f.is_file() or not FE_TEST_NAME.search(f.name):
+                continue
+            try:
+                if needle.search(f.read_text(encoding="utf-8", errors="ignore")):
+                    out.append(f.relative_to(root).as_posix())
+            except OSError:
+                continue
+    return tuple(out)
 DISK_READERS = re.compile(r"""from\s+['"](?:node:)?fs(?:/promises)?['"]|require\(['"](?:node:)?fs|import\.meta\.glob"""
                           r"""|readRuntimeCss|readFileSync|readdirSync""")
 FS_USERS = re.compile(r"""from\s+['"](?:node:)?fs(?:/promises)?['"]|require\(['"](?:node:)?fs""")
@@ -841,6 +866,12 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
                 hits = {t: m for m in users for t in idx().tests_referencing(m)}
                 for t, m in sorted(hits.items()):
                     plan.add_test(t, idx().test_area[t], f"imports {m}, which reads {name}")
+                if path.startswith(SERVED_PAGES) and exists:
+                    readers = page_reading_tests(root, name)
+                    plan.fe_related.extend(readers)
+                    if readers:
+                        plan.fe_why.append(f"{path}: the {len(readers)} frontend test file(s) that read "
+                                           "the page off disk (its script in jsdom, the old-WebKit guard)")
                 before = sum(len(v) for v in plan.py_tests.values())
                 _mention(plan, idx, path)
                 if not hits and sum(len(v) for v in plan.py_tests.values()) == before:

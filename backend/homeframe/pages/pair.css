@@ -3,7 +3,8 @@
 main.pair { max-width: 560px; text-align: center; }
 .code {
   margin: 8px 0 6px; font-family: var(--mono); font-weight: 700;
-  font-size: clamp(44px, 12vw, 96px); letter-spacing: .08em; line-height: 1.1;
+  /* The first is for a browser without clamp() (iOS 12: the basic face's). */
+  font-size: 64px; font-size: clamp(44px, 12vw, 96px); letter-spacing: .08em; line-height: 1.1;
   color: var(--ink); font-variant-numeric: tabular-nums;
 }
 .code.done { color: var(--accent-text); }

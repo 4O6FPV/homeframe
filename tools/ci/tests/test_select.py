@@ -192,6 +192,30 @@ class ImageTests(unittest.TestCase):
         )
 
 
+class ServedPageTests(unittest.TestCase):
+    """A page the server sends itself (homeframe/pages) has frontend tests that
+    read it off disk: a changed page runs them (issue 77's old-WebKit guard)."""
+
+    def test_the_basic_face_runs_its_guard_and_its_page_test(self) -> None:
+        for name in ("basic.js", "basic.css", "basic.html"):
+            with self.subTest(name=name):
+                data = plan_for(f"backend/homeframe/pages/{name}")
+                self.assertNotEqual(data["fe_mode"], "none")
+                self.assertIn("frontend/tools/old-webkit.test.js", data["fe_related"])
+        related = plan_for("backend/homeframe/pages/basic.js")["fe_related"]
+        self.assertIn("frontend/src/core/basic-face-page.test.js", related)
+
+    def test_another_page_runs_the_tests_that_name_it_and_no_others(self) -> None:
+        related = plan_for("backend/homeframe/pages/login.js")["fe_related"]
+        self.assertIn("frontend/src/core/login-page.test.js", related)
+        self.assertNotIn("frontend/tools/old-webkit.test.js", related)
+        # A picture is read by no frontend test: the frontend suite stays out of it.
+        self.assertEqual(plan_for("backend/homeframe/pages/icon-192.png")["fe_mode"], "none")
+
+    def test_a_python_module_does_not(self) -> None:
+        self.assertEqual(plan_for("backend/homeframe/api/pages.py")["fe_mode"], "none")
+
+
 class TranslationCoverageTests(unittest.TestCase):
     def test_catalogs_and_their_sources_run_it(self) -> None:
         for path in ("frontend/src/i18n/ar/screens.json", "frontend/src/i18n/en/admin/health.json",

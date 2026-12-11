@@ -33,6 +33,9 @@ from tests.doubles.mock_fully import DEFAULT_PASSWORD, mock_fully
 from tests.integration.test_mqtt_bridge import FakeTransport
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "kiosk"
+# The window is 00:00 to 23:59, and `is_night` is `start <= now < end`, so the tests
+# below pin the scheduler clock to midday (`midday_clock`) instead of trusting it.
+pytestmark = pytest.mark.usefixtures("midday_clock")
 ALWAYS_NIGHT = {"night_start": "00:00", "night_end": "23:59", "night_idle_seconds": 0}
 
 
@@ -512,3 +515,89 @@ def test_only_a_kiosk_satellite_screen_takes_a_remote_admin(admin_client, app) -
     assert admin_client.post(
         "/api/panels/nobody/kiosk/remote", json={"password": "x"}
     ).status_code == 404
+
+
+# --- FreeKiosk through its REST API (#72) -------------------------------------
+
+
+@pytest.fixture
+def rest_tablet(monkeypatch):
+    import httpx
+
+    from homeframe.kiosk import freekiosk_rest as fk
+    from tests.unit.test_freekiosk_rest import FakeTablet
+
+    fake = FakeTablet()
+    monkeypatch.setattr(fk, "transport", httpx.MockTransport(fake))
+    return fake
+
+
+REST = {"transport": "rest", "address": "192.0.2.40"}
+
+
+def test_freekiosk_rest_test_needs_the_right_key(admin_client, rest_tablet) -> None:
+    bad = admin_client.post(
+        "/api/panels/kiosk/test", json={"app": "freekiosk", **REST, "api_key": "nope"}
+    ).json()
+    assert bad["ok"] is False and "API key" in bad["error"]
+    good = admin_client.post(
+        "/api/panels/kiosk/test", json={"app": "freekiosk", **REST, "api_key": "test-key-123"}
+    ).json()
+    assert good["ok"] is True and good["ref"] == "rest:192.0.2.40:8080"
+    assert "test-key-123" not in json.dumps(good)
+    assert admin_client.get("/api/panels").json()["panels"] == []
+
+
+def test_freekiosk_rest_is_adopted_driven_and_forgotten(admin_client, app, rest_tablet) -> None:
+    from homeframe.kiosk.bridge import remote_key
+
+    body = adopt(admin_client, "freekiosk", "", api_key="test-key-123", **REST)
+    assert body["device_configured"] is True
+    assert body["panel"]["kiosk_ref"] == "rest:192.0.2.40:8080"
+    mode = [b for _m, path, b in rest_tablet.requests if path == "/api/mode"]
+    assert mode == [{"mode": "webview", "url": body["kiosk_url"]}]
+    ctx = app.state.ctx
+    stored = json.loads(ctx.secrets.get(remote_key("hall")))
+    assert stored == {"url": "http://192.0.2.40:8080", "key": "test-key-123"}
+    assert "test-key-123" not in json.dumps(ctx.panels.get("hall").public())
+    assert "test-key-123" not in json.dumps(body)
+
+    again = admin_client.post(
+        "/api/panels/kiosk",
+        json={"id": "hall2", "name": "Again", "app": "freekiosk",
+              "api_key": "test-key-123", **REST},
+    )
+    assert again.status_code == 409
+
+    assert admin_client.delete("/api/panels/hall").status_code == 200
+    assert not ctx.secrets.has(remote_key("hall"))
+
+
+async def test_freekiosk_rest_screen_is_polled_and_commanded(
+    admin_client, app, rest_tablet
+) -> None:
+    adopt(admin_client, "freekiosk", "", api_key="test-key-123", **REST)
+    ctx = app.state.ctx
+    panel = ctx.panels.get("hall")
+    await ctx.kiosks.poll_once()
+    hall = ctx.panels.get("hall")
+    assert hall.is_online is True
+    assert hall.health.agent_version == "FreeKiosk 2.1.0"
+    assert hall.kiosk_health.battery_level == 85
+    await ctx.kiosks.adapter(panel).screen(False)
+    assert ("POST", "/api/screen/off", None) in rest_tablet.requests
+
+
+def test_a_rest_reference_cannot_be_typed_as_an_mqtt_topic(admin_client) -> None:
+    response = admin_client.post(
+        "/api/panels/kiosk/test", json={"app": "freekiosk", "ref": "rest:192.0.2.40:8080"}
+    ).json()
+    assert response["ok"] is False
+
+
+def test_rest_is_freekiosk_only_and_needs_an_address(admin_client) -> None:
+    for body in (
+        {"app": "touchkio", **REST},
+        {"app": "freekiosk", "transport": "rest", "address": "not an address"},
+    ):
+        assert admin_client.post("/api/panels/kiosk/test", json=body).json()["ok"] is False

@@ -1,0 +1,148 @@
+/* The basic face (basic.html, docs/BASIC-FACE.md), for WebKit as old as iOS 12.
+   Held to that by frontend/src/core/basic-face-guard.test.js: no gap, clamp(),
+   min()/max(), :is()/:where()/:has(), logical properties, inset, aspect-ratio,
+   color-mix(), nesting or container queries. Flexbox with margins, vmin sizes
+   under px fallbacks, and five colors the server sends (basic.js writes them
+   to these custom properties, which iOS has had since 9.3). */
+html {
+  --ground: #0b0e13; --surface: #131920; --ink: #eaeef4; --dim: #8e9aa8;
+  --accent: #eda63f; --accent-ink: #16110a;
+  height: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+* { -webkit-box-sizing: border-box; box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  margin: 0; overflow: hidden;
+  background: #0b0e13; background: var(--ground);
+  color: #eaeef4; color: var(--ink);
+  font: 18px/1.35 -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  cursor: default;
+}
+.face {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  padding: 28px;
+  -webkit-transition: -webkit-transform 2s ease; transition: transform 2s ease;
+}
+.main, .side { -webkit-flex: 1 1 0; flex: 1 1 0; min-width: 0; min-height: 0; }
+.main {
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: center; justify-content: center;
+  padding: 12px;
+}
+.side {
+  display: -webkit-flex; display: flex;
+  -webkit-flex-direction: column; flex-direction: column;
+  -webkit-justify-content: center; justify-content: center;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+}
+p, ul, h1 { margin: 0; padding: 0; }
+.title {
+  font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase;
+  color: #8e9aa8; color: var(--dim);
+}
+.clock {
+  font-size: 150px; font-size: 21vmin; font-weight: 200; line-height: 1.05;
+  letter-spacing: -0.02em; white-space: nowrap;
+  -webkit-font-feature-settings: "tnum"; font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+}
+.ampm {
+  margin-left: 12px; font-size: 30px; font-size: 4.2vmin; font-weight: 500; letter-spacing: 0;
+  color: #8e9aa8; color: var(--dim);
+}
+[dir="rtl"] .ampm { margin-left: 0; margin-right: 12px; }
+.date { font-size: 28px; font-size: 3.8vmin; font-weight: 500; }
+.weather {
+  display: -webkit-flex; display: flex;
+  -webkit-align-items: center; align-items: center;
+  margin-top: 28px;
+}
+.temp { font-size: 64px; font-size: 9vmin; font-weight: 300; line-height: 1; }
+.sky { margin-left: 18px; font-size: 22px; font-size: 3vmin; }
+[dir="rtl"] .sky { margin-left: 0; margin-right: 18px; }
+.sky span { display: block; }
+.hilo { color: #8e9aa8; color: var(--dim); }
+.events { margin-top: 24px; list-style: none; font-size: 20px; font-size: 2.7vmin; }
+.events li {
+  margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.events .when { margin-right: 12px; color: #8e9aa8; color: var(--dim); }
+[dir="rtl"] .events .when { margin-right: 0; margin-left: 12px; }
+
+.tiles {
+  display: -webkit-flex; display: flex;
+  -webkit-flex-wrap: wrap; flex-wrap: wrap;
+  -webkit-align-content: center; align-content: center;
+}
+.tile {
+  display: block; width: 46%; margin: 2%; min-height: 100px; padding: 16px 20px;
+  text-align: left; font: inherit; color: inherit;
+  background: #131920; background: var(--surface);
+  border: 2px solid transparent; border-radius: 18px;
+  -webkit-appearance: none; appearance: none;
+}
+[dir="rtl"] .tile { text-align: right; }
+.tile span { display: block; overflow: hidden; }
+.tile-state { white-space: nowrap; text-overflow: ellipsis; }
+.tile-label { font-size: 22px; font-size: 3vmin; font-weight: 600; line-height: 1.2; word-wrap: break-word; }
+.tile-state { margin-top: 6px; font-size: 19px; font-size: 2.6vmin; color: #8e9aa8; color: var(--dim); }
+button.tile { cursor: pointer; touch-action: manipulation; }
+button.tile:active { opacity: .7; }
+button.tile:focus { outline: 2px solid transparent; }
+.tile.on {
+  background: #eda63f; background: var(--accent);
+  color: #16110a; color: var(--accent-ink);
+}
+.tile.on .tile-state { color: #16110a; color: var(--accent-ink); opacity: .8; }
+.tile.busy { opacity: .7; }
+
+.note {
+  position: absolute; left: 0; right: 0; bottom: 14px;
+  text-align: center; font-size: 17px;
+  color: #8e9aa8; color: var(--dim);
+}
+
+/* Night (the screen's own night, or the house asleep): the server sends the
+   theme's night colors; here the page also goes quiet. A tile that is on is
+   an outline, not a lamp. */
+.night .weather, .night .events, .night .title { display: none; }
+.night .tile { background: transparent; border-color: #131920; border-color: var(--surface); }
+.night .tile.on {
+  background: transparent; color: inherit;
+  border-color: #eda63f; border-color: var(--accent);
+}
+.night .tile.on .tile-state { color: #eda63f; color: var(--accent); opacity: 1; }
+
+/* A board with no tile the page can show: the clock takes the screen. */
+.no-tiles .side { display: none; }
+.no-tiles .main { -webkit-align-items: center; align-items: center; text-align: center; }
+
+@media (orientation: landscape) {
+  .face { -webkit-flex-direction: row; flex-direction: row; }
+  .main { padding: 12px 28px; }
+}
+@media (orientation: portrait) {
+  .main { -webkit-flex: 0 0 auto; flex: 0 0 auto; padding-top: 3vh; padding-bottom: 3vh; }
+  .side { -webkit-justify-content: flex-start; justify-content: flex-start; }
+  .clock { font-size: 190px; font-size: 26vmin; }
+}
+/* A phone-sized window (the page is for iPads; it must still be readable). */
+@media (max-width: 560px) {
+  .face { padding: 14px; }
+  .tile { min-height: 84px; padding: 14px; }
+  .title { font-size: 13px; }
+  .tile-label { font-size: 17px; }
+  .tile-state { font-size: 15px; }
+  .date { font-size: 18px; }
+  .events { font-size: 15px; }
+  .sky { font-size: 16px; }
+}

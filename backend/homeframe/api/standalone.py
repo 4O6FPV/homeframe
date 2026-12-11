@@ -52,6 +52,7 @@ from homeframe.standalone.model import (
     CalendarAccount,
     CalendarSource,
     Countdown,
+    HaWeatherAlerts,
     LocalList,
     StandaloneConfig,
     WeatherSource,
@@ -118,6 +119,14 @@ def _public(ctx: AppContext) -> dict[str, Any]:
                 "rain_soon": weather_now.get("rain_soon"),
                 "notices": weather_now.get("notices"),
             },
+        },
+        # Official alerts read from Home Assistant's alert entities
+        # (standalone/ha_alerts.py): the entities, how many alerts are in
+        # effect, and the entities that cannot be read now.
+        "ha_alerts": {
+            **config.ha_alerts.model_dump(mode="json"),
+            "now": len(ctx.local.ha_alerts),
+            "unread": list(ctx.local.ha_alerts_unread),
         },
         "lists": [
             {
@@ -691,6 +700,38 @@ async def set_weather_alerts(
         detail={"alerts": body.alerts, "announce": body.alerts and body.announce},
     )
     await ctx.local.refresh_alerts()
+    ctx.local.poke()
+    return _public(ctx)
+
+
+class HaAlertsBody(BaseModel):
+    #: Home Assistant entities of an alerts integration (standalone/ha_alerts.py).
+    entities: list[str] = Field(default_factory=list, max_length=6)
+    #: Severe and Extreme alerts also raise the attention card.
+    announce: bool = False
+
+
+@router.put("/weather/ha-alerts")
+async def set_ha_weather_alerts(
+    body: HaAlertsBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    """Official weather alerts from Home Assistant's alert entities (#240):
+    which entities, and whether the severe ones raise the attention card."""
+    try:
+        chosen = HaWeatherAlerts(
+            entities=body.entities, announce=body.announce and bool(body.entities)
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Not an entity id.") from exc
+
+    ctx.local.store.update(lambda config: setattr(config, "ha_alerts", chosen))
+    ctx.audit.record(
+        actor=admin.id, action="standalone.weather.ha_alerts", request=request,
+        detail={"entities": len(chosen.entities), "announce": chosen.announce},
+    )
     ctx.local.poke()
     return _public(ctx)
 

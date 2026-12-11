@@ -943,6 +943,16 @@ class ScreenPolicy(BaseModel):
     # unaffected: this defers to `wake_on_during_night` exactly as waking does.
     stay_awake_while_present: bool = False
 
+    # Wake for a Severe or Extreme official weather alert when its attention
+    # card is raised for this screen's room (standalone/weather_alerts.py
+    # `Announcer`). Off by default: nothing wakes a screen that did not ask.
+    # No sound and no brightness change; the idle rule rests it again.
+    wake_for_weather: bool = False
+    # In the screen's quiet hours (its night, or its room asleep) it stays
+    # dark even so, unless this is on, and then only for an Extreme alert:
+    # a bedroom's default is to be left alone.
+    wake_for_weather_at_night: bool = False
+
     @field_validator("wake_on")
     @classmethod
     def _wake_entities_are_real_ids(cls, wake_on: list[str]) -> list[str]:

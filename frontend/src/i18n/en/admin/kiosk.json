@@ -81,5 +81,13 @@
   "admin.kiosk.appName.panel_assistant": "Panel Assistant",
   "admin.kiosk.appName.touchkio": "TouchKio",
   "admin.kiosk.appName.wallpanel": "WallPanel",
-  "admin.kiosk.appName.kiosk_satellite": "Kiosk Satellite"
+  "admin.kiosk.appName.kiosk_satellite": "Kiosk Satellite",
+  "admin.kiosk.via.label": "How Homeframe reaches it",
+  "admin.kiosk.via.hint": "MQTT needs a broker. The REST API talks to the tablet directly.",
+  "admin.kiosk.via.mqtt": "MQTT broker",
+  "admin.kiosk.via.rest": "REST API (address + API key)",
+  "admin.kiosk.rest.address.label": "Tablet address",
+  "admin.kiosk.rest.address.hint": "Its address on your network, like 192.168.0.40. The port is 8080 unless you changed it in FreeKiosk.",
+  "admin.kiosk.rest.key.label": "API key",
+  "admin.kiosk.rest.key.hint": "Optional if FreeKiosk has none set. Turn on Enable REST API in FreeKiosk under Settings → Advanced. The key is kept encrypted and is not shown again."
 }

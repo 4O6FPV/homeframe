@@ -11,7 +11,9 @@
 //
 // First, the browser itself. Too old to run the screens at all (Safari before
 // 15.4, Chrome before 93: no Array.prototype.at, Object.hasOwn): it is sent to
-// a page that says so and what to do, instead of sitting on a blank board. Old
+// the basic face (/basic, docs/BASIC-FACE.md), which a paired screen can still
+// show; anyone else is told there what to do, instead of sitting on a blank
+// board. Old
 // enough to lack only color-mix() (an iPad on iOS 15, Chrome before 111): its
 // stylesheet is swapped for the copy the build makes without color-mix()
 // (frontend/scripts/legacy-css.mjs), before anything is painted.
@@ -19,7 +21,7 @@
   var r = document.documentElement;
   var me = document.currentScript;
   if (typeof [].at !== 'function' || typeof Object.hasOwn !== 'function') {
-    if (me && me.src) location.replace(me.src.replace(/wall-boot\.js(\?.*)?$/, 'unsupported.html'));
+    if (me && me.src) location.replace(me.src.replace(/pages\/wall-boot\.js(\?.*)?$/, 'basic'));
     return;
   }
   var mixes = false;

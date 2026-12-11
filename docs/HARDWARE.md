@@ -54,19 +54,25 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 | Samsung Galaxy Tab A9+ (SM-X210), Android 16, Fully Kiosk Browser 1.61 | Tested | Kiosk mode, motion wake through the front camera, kept plugged in. |
 | Other Android tablets with Fully Kiosk Browser (Plus license) | Not yet reported | Fully's remote admin must be on, with a password. |
 | iPad or other tablets, as a plain browser screen | Limited | No screen-off or wake control. |
+| iPad Air (1st generation), iPad mini 2 and 3, and any iPad on iOS 12 to 15.3 | Basic view, not yet reported | The time, the weather and the room's lights ([the basic view](BASIC-FACE.md)). Checked in tests, not yet on a real iPad. |
 
 ### Older tablets
 
-A browser screen needs **Safari 15.4 or later** (iOS or iPadOS 15.4) or **Chrome 93 or
-later**. A browser older than that is told so at pairing (`/pair`) and on its board,
-with what to do, instead of showing a blank page.
+The full boards need **Safari 15.4 or later** (iOS or iPadOS 15.4) or **Chrome 93 or
+later**. An older browser that is paired as a screen shows the
+[basic view](BASIC-FACE.md) instead: the time and date, the weather, the next events,
+and the board's lights, fans and switches. It is told so at pairing (`/pair`). An older
+browser that is not a screen (someone signed in on an old phone) is told what to do,
+instead of showing a blank page.
 
 - **iPad Air 2, iPad mini 4, iPad (5th generation) and newer** can update to iPadOS 15.8
   or later (Settings → General → Software Update) and run the screens. On iPadOS 15
   (and Chrome before 111) the board gets a stylesheet without `color-mix()`: tints are
   plainer, everything stays visible and works. Checked in WebKit 15.4 and Chromium
   97 and 106 builds, not yet on a real iPad: a device report is welcome.
-- **iPad Air (1st generation), iPad mini 2 and 3** stop at iOS 12 and can't run them.
+- **iPad Air (1st generation), iPad mini 2 and 3** stop at iOS 12 and can't run the
+  boards. Paired as a screen, they show the basic view. Not yet checked on a real
+  iPad: a device report is welcome.
 - **Android:** Chrome and Android System WebView update from the Play Store; Android 7
   and later get a recent enough Chrome.
 

@@ -307,12 +307,29 @@ class Countdown(BaseModel):
         return value
 
 
+class HaWeatherAlerts(BaseModel):
+    """Official weather alerts read from Home Assistant entities
+    (standalone/ha_alerts.py): none unless the household picked some."""
+
+    entities: list[str] = Field(default_factory=list, max_length=6)
+    #: Severe and Extreme alerts are also raised on the attention card.
+    announce: bool = False
+
+    @field_validator("entities")
+    @classmethod
+    def _entities(cls, value: list[str]) -> list[str]:
+        from homeframe.ha.entity_ids import validate_entity_ids
+
+        return list(dict.fromkeys(validate_entity_ids(value)))
+
+
 class StandaloneConfig(BaseModel):
     id: str = STANDALONE_RECORD_ID
     schema_version: int = STANDALONE_SCHEMA_VERSION
     mode: Mode = "unset"
     calendars: list[CalendarSource] = Field(default_factory=list)
     weather: WeatherSource | None = None
+    ha_alerts: HaWeatherAlerts = Field(default_factory=HaWeatherAlerts)
     lists: list[LocalList] = Field(default_factory=list)
     countdowns: list[Countdown] = Field(default_factory=list)
     accounts: list[CalendarAccount] = Field(default_factory=list)

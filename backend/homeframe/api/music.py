@@ -260,7 +260,18 @@ async def play(
             )
     except MusicError as exc:
         raise _fail(exc) from exc
+    _queues_changed(ctx, targets)
     return {"ok": True}
+
+
+def _queues_changed(ctx: AppContext, queue_ids: list[str]) -> None:
+    """A queue was edited through Homeframe: the Now Playing lists are read
+    again at once, not on the next track (#241, music/upnext.py)."""
+    from homeframe.music.upnext import up_next_of
+
+    service = up_next_of(ctx)
+    for queue_id in queue_ids:
+        service.changed(queue_id)
 
 
 async def _guest_play(ctx: AppContext, access: dict, payload: PlayRequest,
@@ -295,6 +306,7 @@ async def _guest_play(ctx: AppContext, access: dict, payload: PlayRequest,
         raise guest_refused(exc) from exc
     except MusicError as exc:
         raise _fail(exc) from exc
+    _queues_changed(ctx, [player_id])
     return {"ok": True,
             "added": {k: added[k] for k in ("position", "in_line", "waiting", "limit")}}
 

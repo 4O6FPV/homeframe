@@ -7,7 +7,7 @@ import asyncio
 from types import SimpleNamespace
 
 from homeframe.music.client import MusicError
-from homeframe.music.upnext import KEEP_S, UpNext, up_next_of
+from homeframe.music.upnext import KEEP_S, WATCH_S, UpNext, up_next_of
 
 
 def _item(n: int, name: str, artist: str = "") -> dict:
@@ -44,6 +44,14 @@ class FakeMusic:
         return None
 
 
+class FakeDirectives:
+    def __init__(self) -> None:
+        self.sent: list[dict] = []
+
+    def send_all(self, message: dict) -> None:
+        self.sent.append(message)
+
+
 def _ctx(music, *, platform="music_assistant", attributes=None):
     entities = {
         "media_player.kitchen": SimpleNamespace(platform=platform, unique_id="ma_kitchen"),
@@ -54,6 +62,7 @@ def _ctx(music, *, platform="music_assistant", attributes=None):
         music=music,
         registry=SimpleNamespace(get_entity=entities.get),
         states=SimpleNamespace(get=states.get),
+        directives=FakeDirectives(),
     )
 
 
@@ -62,6 +71,7 @@ async def test_the_next_songs_after_the_one_playing() -> None:
     said = await UpNext(_ctx(music)).read("media_player.kitchen", 2)
     assert said == {
         "available": True,
+        "queue_id": "ma_kitchen",
         "current": {"title": "So What"},
         "items": [
             {"id": "q2", "title": "Freddie Freeloader", "artist": "Miles Davis"},
@@ -93,7 +103,7 @@ async def test_a_queue_that_is_not_playing_has_nothing_next() -> None:
     music = FakeMusic()
     music.queue = {**music.queue, "state": "idle"}
     said = await UpNext(_ctx(music)).read("media_player.kitchen")
-    assert said == {"available": True, "current": None, "items": []}
+    assert said == {"available": True, "queue_id": "ma_kitchen", "current": None, "items": []}
     assert [c[0] for c in music.commands] == ["player_queues/get"]
 
 
@@ -147,10 +157,67 @@ async def test_a_server_that_is_away_is_no_queue_and_is_not_asked_again_at_once(
     reader = UpNext(_ctx(music))
     for _ in range(3):
         assert await reader.read("media_player.kitchen") == {
-            "available": False, "current": None, "items": []}
+            "available": False, "queue_id": "ma_kitchen", "current": None, "items": []}
     assert len(music.commands) == 1
 
 
 def test_one_reader_per_server() -> None:
     ctx = _ctx(FakeMusic())
     assert up_next_of(ctx) is up_next_of(ctx)
+
+
+# --- queue edits without a track change (#241) ----------------------------------
+
+
+async def test_a_queue_event_tells_the_screens_that_listed_it(monkeypatch) -> None:
+    monkeypatch.setattr("homeframe.music.upnext.PUSH_GAP_S", 0.01)
+    music = FakeMusic()
+    ctx = _ctx(music)
+    reader = UpNext(ctx)
+    await reader.read("media_player.kitchen")
+    for event in ("queue_items_updated", "queue_updated", "queue_items_updated"):
+        music.listeners[0]({"event": event, "object_id": "ma_kitchen"})
+    await asyncio.sleep(0.1)
+    # One push for a burst of events, and the next read is fresh.
+    assert ctx.directives.sent == [{"type": "up_next", "queue_id": "ma_kitchen"}]
+    music.commands.clear()
+    await reader.read("media_player.kitchen")
+    assert [c[0] for c in music.commands] == ["player_queues/get", "player_queues/items"]
+
+
+async def test_a_queue_nobody_asked_about_reads_and_pushes_nothing(monkeypatch) -> None:
+    monkeypatch.setattr("homeframe.music.upnext.PUSH_GAP_S", 0.01)
+    music = FakeMusic()
+    ctx = _ctx(music)
+    reader = UpNext(ctx)
+    await reader.read("media_player.kitchen")
+    music.commands.clear()
+    reader.changed("ma_bedroom")
+    music.listeners[0]({"event": "queue_items_updated", "object_id": "ma_bedroom"})
+    await asyncio.sleep(0.1)
+    assert ctx.directives.sent == []
+    assert music.commands == []
+
+
+async def test_a_queue_not_asked_about_lately_is_not_pushed(monkeypatch) -> None:
+    monkeypatch.setattr("homeframe.music.upnext.PUSH_GAP_S", 0.01)
+    now = [0.0]
+    ctx = _ctx(FakeMusic())
+    reader = UpNext(ctx, clock=lambda: now[0])
+    await reader.read("media_player.kitchen")
+    now[0] += WATCH_S + 1
+    reader.changed("ma_kitchen")
+    await asyncio.sleep(0.1)
+    assert ctx.directives.sent == []
+
+
+async def test_an_edit_made_through_homeframe_is_pushed_at_once(monkeypatch) -> None:
+    monkeypatch.setattr("homeframe.music.upnext.PUSH_GAP_S", 0.01)
+    from homeframe.api.music import _queues_changed
+
+    music = FakeMusic()
+    ctx = _ctx(music)
+    await up_next_of(ctx).read("media_player.kitchen")
+    _queues_changed(ctx, ["ma_kitchen"])
+    await asyncio.sleep(0.1)
+    assert ctx.directives.sent == [{"type": "up_next", "queue_id": "ma_kitchen"}]

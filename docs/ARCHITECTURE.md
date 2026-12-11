@@ -112,6 +112,14 @@ source's last day (`where/timeline.py`). `scripts/where-replay.py` replays a
 house's recorded history through the same model to tune it
 ([WHERE-IS-EVERYONE.md](WHERE-IS-EVERYONE.md)).
 
+**The basic view** (`backend/homeframe/panels/basic_face.py`, `api/basic.py`,
+`pages/basic.*`, [BASIC-FACE.md](BASIC-FACE.md)). A browser too old for the
+screen runtime (iOS 12 to 15.3) that is paired as a screen gets a small ES5
+page instead: the time, the weather, the next events and the board's plain
+tiles. The server makes its model from the same board, states and permissions
+the runtime uses, with the words already said, and the page polls for it; a
+tap names a tile, never an entity.
+
 **E-ink displays** (`backend/homeframe/eink/`, [E-INK.md](E-INK.md)). Battery
 e-paper screens that wake, download one picture and sleep. The server draws
 the picture (Pillow) from the display's room's board, at the panel's size and

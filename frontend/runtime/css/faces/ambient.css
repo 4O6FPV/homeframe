@@ -291,6 +291,15 @@
   flex-wrap: wrap;
 }
 .hd-ambient__wx:empty { display: none; }
+/* An official weather alert in effect (core/weather-alerts.js): its own line
+ * under the readings, in the resting screen's dim ink, with no box. */
+.hd-ambient__wx .hd-wxalert {
+  flex-basis: 100%;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  color: var(--scr-dim);
+}
 .hd-ambient__b { display: inline-flex; align-items: baseline; gap: 0.42em; color: var(--scr-dim); }
 .hd-ambient__b svg {
   color: var(--scr-dim);

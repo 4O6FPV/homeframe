@@ -48,6 +48,7 @@ import { RungStrip, rungsFor } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { HandledByApp, SatelliteRemote } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
+import { BasicFaceNote } from './BasicFaceNote';
 import { DeviceHealth } from './DeviceHealth';
 import { IgnoreTouch } from './IgnoreTouch';
 import { NowPlayingRow } from './NowPlayingRow';
@@ -204,6 +205,7 @@ export function ScreenPage({ id, tab = '', dashboards, go }: {
         onRemoved={() => { refreshHouse(); go(''); }}
       />
       <p className="hda-object__kind">{kindLine}</p>
+      <BasicFaceNote report={panel.basic_face} />
 
       <nav className="hda-pagetabs" aria-label={`${isolate(panel.name)} pages`}>
         {TABS.map((entry) => (

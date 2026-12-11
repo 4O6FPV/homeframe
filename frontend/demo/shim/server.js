@@ -13,6 +13,7 @@
 
 import { createMockMusicServer } from '../../src/pages/music-mode/mock.js';
 import { createHouse } from './house.js';
+import { createQueues } from './queues.js';
 import { eventsBetween, forecast, shifter, sunUp } from './time.js';
 import { DOOR_CAMERA, eventFrames } from './events.js';
 import { hear, read, tell, write } from './shared.js';
@@ -218,6 +219,11 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     for (const frame of frames) if (frame.type === 'states') Object.assign(initial, frame.states);
   }
   const house = createHouse({ states: initial, sunUp: () => sunUp(clock()) });
+  // The demo's speakers are Music Assistant's, so the Now Playing card has a queue to list.
+  for (const [entity] of SPEAKERS) {
+    const st = house.states[entity];
+    if (st) st.attributes = { ...(st.attributes ?? {}), mass_player_type: 'player' };
+  }
   // The house is kept as captured (metric); a screen in a °F language sees it in US units (units.js).
   const appearance = Object.values(sockets).flat().find((f) => f.type === 'hello')?.appearance;
   const us = imperial(appearance, new URLSearchParams(globalThis.location?.search ?? '').get('locale'), deviceLocales());
@@ -409,6 +415,8 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     ['Northbound', 'Cedar & Pine', 'Overland'], ['Glass Garden', 'Juniper Avenue', 'Low Sun'],
     ['Morning Light', 'The Demo Band', 'Quiet Hours'], ['Kitchen Radio', 'Cedar & Pine', 'Overland'],
   ];
+  // What is up next on each speaker (shim/queues.js, #241).
+  const queues = createQueues({ tracks: TRACKS, stateOf: (entity) => house.states[entity], push: (m) => pushAll(m) });
   const cover = (album) => `https://covers.example/${encodeURIComponent(album)}.jpg`;
   const library = () => ({ shelves: {
     recent: TRACKS.map(([name, artist, album], i) => ({ uri: `library://track/r${i}`, name, kind: 'track', artist, album, image: cover(album) })),
@@ -485,7 +493,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
   let notes = copy(http['/api/notes/here']?.body?.notes ?? []);
   const pushAlerts = () => pushAll({ type: 'alerts', alerts: copy(liveAlerts) });
 
-  /** Something happens in the house: `doorbell`, `timer`, `reminder`, `note`, `music`. */
+  /** Something happens in the house: `doorbell`, `timer`, `reminder`, `weather`, `note`, `music`. */
   async function fire(name, { text = '' } = {}) {
     if (name === 'music') {
       // A new playlist everywhere, as music mode starts it (docs/MUSIC-MODE.md).
@@ -508,6 +516,9 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
         // Each press is a ring of its own, now: it dings again, and the screen can take it.
         doorCall = { ...copy(frame.call), id: `demo-doorbell-${(doorRings += 1)}`, started_ms: clock().getTime() };
         pushAll({ type: 'intercom', call: copy(doorCall) });
+      } else if (frame.type === 'weather_alerts') {
+        // Not a frame of the server's: it puts them on the weather entity, and the screens hear that.
+        house.weatherAlerts(copy(frame.alerts));
       } else if (frame.type === 'alerts') {
         const keys = new Set(frame.alerts.map((a) => a.key ?? a.rule_id));
         liveAlerts = [...frame.alerts, ...liveAlerts.filter((a) => !keys.has(a.key ?? a.rule_id))];
@@ -734,9 +745,17 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       const run = MUSIC_MODE[m[1]];
       return run ? json(await run(b)) : json({ detail: 'Not found' }, 404);
     }],
+    ['GET', /^\/api\/music\/up-next$/, (u) => json(queues.read(u.searchParams.get('entity'), Number(u.searchParams.get('limit')) || 3))],
     ['POST', /^\/api\/music\/play$/, (u, b) => {
       // A speaker plays it (no sound in the demo): its tile and the dock follow.
       const ids = b.player_ids ?? [b.player_id];
+      if (b.enqueue === 'add' || b.enqueue === 'next') {
+        for (const id of ids) {
+          const entity = SPEAKERS.find(([e]) => `demo-${e.split('.')[1]}` === id)?.[0];
+          if (entity) queues.edit(entity, b.enqueue, b.uri);
+        }
+        return json({ ok: true });
+      }
       const track = TRACKS[Math.abs([...String(b.uri)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % TRACKS.length];
       for (const id of ids) {
         const entity = SPEAKERS.find(([e]) => `demo-${e.split('.')[1]}` === id)?.[0];

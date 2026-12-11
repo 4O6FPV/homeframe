@@ -439,6 +439,27 @@ def test_official_alerts_are_shown_by_default_and_the_attention_card_is_a_choice
                              json=body).status_code in (401, 403)
 
 
+def test_alert_entities_from_home_assistant_are_a_choice_and_none_by_default(
+    admin_client: AdminClient, services: dict
+) -> None:
+    start = admin_client.get("/api/standalone").json()["ha_alerts"]
+    assert start == {"entities": [], "announce": False, "now": 0, "unread": []}
+    body = {"entities": ["sensor.nws_alerts", "sensor.nws_alerts"], "announce": True}
+    saved = admin_client.put("/api/standalone/weather/ha-alerts", json=body)
+    assert saved.status_code == 200, saved.text
+    got = saved.json()["ha_alerts"]
+    assert (got["entities"], got["announce"]) == (["sensor.nws_alerts"], True)
+    assert admin_client.put("/api/standalone/weather/ha-alerts",
+                            json={"entities": ["not an entity"]}).status_code == 422
+    # No entities: the attention card is off with them.
+    cleared = admin_client.put("/api/standalone/weather/ha-alerts",
+                               json={"entities": [], "announce": True}).json()["ha_alerts"]
+    assert (cleared["entities"], cleared["announce"]) == ([], False)
+    with without_session(admin_client) as anonymous:
+        assert anonymous.put("/api/standalone/weather/ha-alerts",
+                             json=body).status_code in (401, 403)
+
+
 def test_a_key_is_needed_checked_kept_secret_and_never_sent_back(
     admin_client: AdminClient, services: dict
 ) -> None:

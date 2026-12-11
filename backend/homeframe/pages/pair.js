@@ -77,7 +77,8 @@ function wait() {
       clearInterval(ticking);
       codeEl.classList.add('done');
       say('Paired. Opening this screen’s board…');
-      location.replace(data.next || '/panel');
+      // A browser too old for the boards goes straight to the basic face.
+      location.replace(tooOld ? '/basic' : (data.next || '/panel'));
     } else if (data.status === 'expired') {
       start();
     } else {
@@ -91,19 +92,26 @@ function wait() {
   });
 }
 
-// A browser too old to run the screens (wall-boot.js checks the same) gets no
-// code: a pairing that ends on a blank board helps nobody. It is told why.
+// A browser too old to run the screens (wall-boot.js checks the same) still
+// pairs: it shows the basic face (basic.js, docs/BASIC-FACE.md), and is told so
+// under its code. One too old even to ask for a code (before iOS 10.3: this
+// page's own fetch) gets no code and is told why, as every old browser was.
 var tooOld = typeof [].at !== 'function' || typeof Object.hasOwn !== 'function';
-if (tooOld) {
+var tooOldToPair = typeof fetch !== 'function' || typeof Promise !== 'function'
+  || typeof ''.padStart !== 'function';
+if (tooOldToPair) {
   codeEl.textContent = '';
   say('');
-  fail('This browser is too old to show a Homeframe board. It needs Safari 15.4 or later '
+  fail('This browser is too old for Homeframe. The boards need Safari 15.4 or later '
     + '(an iPad Air 2, iPad mini 4 or newer can update to iPadOS 15.8 in Settings → General → '
-    + 'Software Update) or Chrome 93 or later. An iPad that stops at iOS 12 (iPad Air, iPad mini 2 '
-    + 'and 3) can’t run it.');
+    + 'Software Update) or Chrome 93 or later. The basic view needs iOS 12 or later.');
   codeEl.hidden = true;
   var sub = document.querySelector('.sub');
   if (sub) sub.hidden = true;
 } else {
+  if (tooOld) {
+    var basic = document.getElementById('basic');
+    if (basic) basic.hidden = false;
+  }
   start();
 }

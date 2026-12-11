@@ -13,6 +13,9 @@
  *   reminder  a calendar reminder: the house alert (captured), else a held message
  *   note      a note for the kitchen: the note under the weather and the
  *             announcement card over the board (tv/notes.py, alerts/house.py display)
+ *   weather   an official weather alert, made up: on the weather entity as the
+ *             server puts it (standalone/weather_alerts.py), so the banner and
+ *             the full text show, and on the attention card as a Severe one is
  *
  * When the capture holds the real server's frames for an event (capture.json
  * `events`, tools/demo/capture.py), those are sent; otherwise they are made
@@ -36,6 +39,30 @@ export function houseAlert({ key, title, message = '', kind = 'info', camera = n
     key,
     rooms,
     action: null,
+  };
+}
+
+/**
+ * A sample official weather alert, in the shape the server puts on a weather
+ * entity (standalone/weather_alerts.py `_WIRE`). Made up from end to end: no
+ * such county, no such office, and the text says so.
+ */
+export function sampleWeatherAlert({ now = Date.now() } = {}) {
+  const at = (hours) => new Date(now + hours * 3600_000).toISOString();
+  return {
+    id: 'demo-weather-alert',
+    event: t('demo.event.weather.title'),
+    headline: t('demo.event.weather.headline'),
+    severity: 'severe',
+    urgency: 'expected',
+    certainty: 'likely',
+    onset: at(0),
+    until: at(3),
+    sent: at(0),
+    area: t('demo.event.weather.area'),
+    sender: t('demo.event.weather.sender'),
+    description: t('demo.event.weather.description'),
+    instruction: t('demo.event.weather.instruction'),
   };
 }
 
@@ -97,10 +124,22 @@ export function eventFrames(name, { captured = null, notes = [], now = Date.now(
         { type: 'toast', title: t('demo.event.note.title'), message: words, seconds: 20, tone: 'info' },
       ];
     }
+    case 'weather': {
+      // On the weather entity (the banner, the sheet's full text), and as the
+      // server raises a Severe one on the attention card when the household asked.
+      const alert = sampleWeatherAlert({ now });
+      return [
+        { type: 'weather_alerts', alerts: [alert] },
+        { type: 'alerts', alerts: [houseAlert({
+          key: 'weather-alert-demo', kind: 'weather', severity: 'warning',
+          title: alert.event, message: alert.headline,
+        })] },
+      ];
+    }
     default:
       return [];
   }
 }
 
 /** The events a visitor can start, in the order the landing page offers them. */
-export const EVENTS = ['doorbell', 'timer', 'music', 'night', 'reminder', 'note'];
+export const EVENTS = ['doorbell', 'timer', 'music', 'night', 'reminder', 'weather', 'note'];

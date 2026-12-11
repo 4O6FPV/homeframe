@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="__LANG__" dir="__DIR__" data-base="__PREFIX__" data-csrf-cookie="__CSRF_COOKIE__" data-csrf-header="__CSRF_HEADER__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- The basic face (docs/BASIC-FACE.md): what a paired screen shows in a
+     browser too old for the boards (iOS 12 to 15.3). ES5, no modules, no
+     bundle; its words arrive already said, in the model below and on every
+     poll. The old-WebKit guard (frontend/src/core/basic-face-guard.test.js)
+     holds this file, basic.css and basic.js to what iOS 12 can run. -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="format-detection" content="telephone=no">
+<title>__TITLE__ · Homeframe</title>
+<link rel="icon" href="__PREFIX__/pages/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="__PREFIX__/pages/apple-touch-icon.png">
+<link rel="stylesheet" href="__PREFIX__/pages/basic.css?v=__BUILD__">
+</head>
+<body>
+<main class="face" id="face" data-screen-state="basic">
+  <div class="main">
+    <p class="title" id="title"></p>
+    <h1 class="clock"><span id="time">&nbsp;</span><span class="ampm" id="ampm"></span></h1>
+    <p class="date" id="date"></p>
+    <div class="weather" id="weather" hidden>
+      <span class="temp" id="temp"></span>
+      <span class="sky"><span id="cond"></span><span class="hilo" id="hilo"></span></span>
+    </div>
+    <ul class="events" id="events" hidden></ul>
+  </div>
+  <div class="side" id="side">
+    <div class="tiles" id="tiles"></div>
+  </div>
+  <p class="note" id="note" role="status" hidden></p>
+</main>
+<script type="application/json" id="basic-model">__MODEL__</script>
+<script src="__PREFIX__/pages/basic.js?v=__BUILD__"></script>
+</body>
+</html>

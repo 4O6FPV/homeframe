@@ -375,6 +375,7 @@ def alerts_for(ctx, room_id: str | None) -> list[Watched]:
         text = str(alert.get("text") or alert.get("name") or "").strip()
         if text:
             live.append(Watched(_key(alert), text, str(alert.get("severity") or "info")))
+    live += official_for(ctx, current)
     live.sort(key=lambda a: -SEVERITY_RANK.get(a.severity, -1))
     due = [
         Watched(_key(alert), str(alert.get("text") or "").strip() or _key(alert),
@@ -383,6 +384,35 @@ def alerts_for(ctx, room_id: str | None) -> list[Watched]:
         if _for_room(alert, room_id) and isinstance(alert.get("due_in"), int)
     ]
     return live + due
+
+
+#: An official weather alert's severity (CAP) as the alert band's.
+_OFFICIAL_SEVERITY = {"extreme": "critical", "severe": "warning"}
+
+
+def official_for(ctx, current: list[dict]) -> list[Watched]:
+    """The official weather alerts in effect (standalone/weather_alerts.py), by
+    their event's name, for the alert band: the house's news, so every room's.
+    One already on the attention card (`current`) is not said twice."""
+    local = getattr(ctx, "local", None)
+    if local is None or not hasattr(local, "official_alerts"):
+        return []
+    try:
+        official = list(local.official_alerts())
+    except Exception as exc:  # noqa: BLE001 - as an alert read: not worth a blank face
+        log.info("eink_weather_alerts_unread", error=str(exc))
+        return []
+    told = {
+        str(alert.get("name") or "").casefold()
+        for alert in current
+        if alert.get("kind") == "weather"
+    }
+    return [
+        Watched(f"weather|{alert['id']}", alert["event"],
+                _OFFICIAL_SEVERITY.get(alert["severity"], "info"))
+        for alert in official
+        if alert.get("event") and alert["event"].casefold() not in told
+    ]
 
 
 async def trip_for(ctx) -> str | None:

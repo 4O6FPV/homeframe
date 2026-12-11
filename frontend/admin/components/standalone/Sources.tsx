@@ -17,6 +17,7 @@ import type {
 import type { PersonInfo } from '../../api';
 import { t } from '../../../src/core/i18n.js';
 import { useAction, StatusLine } from '../action';
+import { EntityListPicker } from '../EntityPicker';
 import { HelpLink } from '../help/HelpSheet';
 import { Section } from '../Shell';
 import { refreshFeatures } from '../features/useFeatures';
@@ -169,6 +170,7 @@ function WeatherSection({ state, onChange }: { state: StandaloneState; onChange:
           <WeatherService weather={weather} onChange={onChange} />
         </div>
       ) : null}
+      {state.ha_configured ? <HaWeatherAlerts state={state} onChange={onChange} /> : null}
       <div className="hda-fields hda-fields--pair">
         <Field label={weather ? t('admin.solo.weather.change') : t('admin.solo.weather.town')}>
           <Input
@@ -281,6 +283,47 @@ function WeatherAlerts({ weather, onChange }: { weather: LocalWeather; onChange:
       ) : null}
       <StatusLine status={status} />
     </Field>
+  );
+}
+
+/** Official alerts read from Home Assistant's alert entities (#240): none
+ *  unless some are picked; the attention card only when asked for. */
+function HaWeatherAlerts({ state, onChange }: { state: StandaloneState; onChange: (next: StandaloneState) => void }) {
+  const { status, run } = useAction();
+  const chosen: NonNullable<StandaloneState['ha_alerts']> = state.ha_alerts ?? { entities: [], announce: false };
+  const save = (entities: string[], announce: boolean) => run(t('admin.solo.saving'), async () => {
+    onChange(await api.setHaWeatherAlerts(entities, announce));
+    return t('admin.solo.saved');
+  });
+  return (
+    <div className="hda-fields">
+      <Field
+        as="div"
+        label={t('admin.solo.weather.haAlerts.label')}
+        hint={<>{t('admin.solo.weather.haAlerts.hint')} <HelpLink article="weather">{t('admin.solo.howItWorks')}</HelpLink></>}
+      >
+        <EntityListPicker
+          label={t('admin.solo.weather.haAlerts.picker')}
+          domains={['sensor', 'binary_sensor']}
+          value={chosen.entities}
+          onChange={(ids) => void save(ids, chosen.announce)}
+        />
+        {chosen.entities.length ? (
+          <>
+            <Check
+              label={t('admin.solo.weather.alerts.announce')}
+              checked={chosen.announce}
+              onChange={(event) => void save(chosen.entities, event.target.checked)}
+            />
+            <p className="m-0">{t('admin.solo.weather.alerts.announceHint')}</p>
+            {chosen.unread?.length
+              ? <Note tone="alert">{t('admin.solo.weather.haAlerts.unread', { count: chosen.unread.length })}</Note>
+              : <p className="m-0">{t('admin.solo.weather.alerts.now', { count: chosen.now ?? 0 })}</p>}
+          </>
+        ) : null}
+        <StatusLine status={status} />
+      </Field>
+    </div>
   );
 }
 

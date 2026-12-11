@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   features: vi.fn(),
   setWeatherProvider: vi.fn(),
   setWeatherAlerts: vi.fn(),
+  setHaWeatherAlerts: vi.fn(),
   startSignIn: vi.fn(),
   pollSignIn: vi.fn(),
   finishSignIn: vi.fn(),
@@ -39,6 +40,12 @@ vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();
   return { ...real, api: { ...real.api, ...mocks } };
 });
+// The entity picker asks the server for the house's entities: a stand-in that picks one.
+vi.mock('../EntityPicker', () => ({
+  EntityListPicker: ({ value, onChange, label }: { value: string[]; onChange: (ids: string[]) => void; label: string }) => (
+    <button type="button" onClick={() => onChange([...value, 'sensor.nws_alerts'])}>{`${label}: ${value.join(', ') || 'none'}`}</button>
+  ),
+}));
 
 import { _setFeatures, isOn } from '../features/useFeatures';
 import { Features } from '../features/Features';
@@ -251,6 +258,28 @@ describe('weather services', () => {
     fireEvent.click(screen.getByLabelText(/Show official alerts/));
     await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenLastCalledWith(false, true));
     await waitFor(() => expect(screen.queryByLabelText(/Also raise Severe and Extreme alerts/)).toBeNull());
+  });
+
+  it('alert entities from Home Assistant: offered with Home Assistant, none until picked (#240)', async () => {
+    mocks.standalone.mockResolvedValue({ ...EMPTY });
+    const { unmount } = render(<StandaloneSources />);
+    await screen.findByRole('button', { name: 'Find' });
+    expect(screen.queryByText('Official alerts from Home Assistant')).toBeNull();
+    unmount();
+
+    const full = { ...EMPTY, ha_configured: true, ha_alerts: { entities: [], announce: false, now: 0, unread: [] } };
+    const picked = { ...full, ha_alerts: { entities: ['sensor.nws_alerts'], announce: false, now: 1, unread: [] } };
+    mocks.standalone.mockResolvedValue(full);
+    mocks.setHaWeatherAlerts.mockResolvedValue(picked);
+    render(<StandaloneSources />);
+    expect(screen.queryByLabelText(/Also raise Severe and Extreme alerts/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alert entities: none' }));
+    await waitFor(() => expect(mocks.setHaWeatherAlerts).toHaveBeenCalledWith(['sensor.nws_alerts'], false));
+    expect(await screen.findByText('1 alert in effect now.')).toBeTruthy();
+    mocks.setHaWeatherAlerts.mockResolvedValue({ ...picked, ha_alerts: { ...picked.ha_alerts, announce: true, unread: ['sensor.nws_alerts'] } });
+    fireEvent.click(screen.getByLabelText(/Also raise Severe and Extreme alerts/));
+    await waitFor(() => expect(mocks.setHaWeatherAlerts).toHaveBeenLastCalledWith(['sensor.nws_alerts'], true));
+    expect(await screen.findByText(/1 entity cannot be read right now\./)).toBeTruthy();
   });
 
   it('official alerts are not offered with another service, and a failed read is said', async () => {

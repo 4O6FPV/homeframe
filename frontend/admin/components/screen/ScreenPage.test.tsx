@@ -281,6 +281,22 @@ describe('a screen’s page', () => {
     expect(patch.screen).toMatchObject({ brightness_follows: 'sensor.hall_lux', brightness_min: 15, brightness_max: 80 });
   });
 
+  it('wakes for severe weather only when asked, and offers the night only then (#240)', async () => {
+    mocks.updatePanel.mockResolvedValue(KITCHEN);
+    page();
+    const editor = await screen.findByTestId('screen-policy-editor');
+    const wake = within(editor).getByLabelText('Wake this screen for a Severe or Extreme alert') as HTMLInputElement;
+    const night = 'Also at night or while the room is asleep, for Extreme alerts only';
+    expect(wake.checked).toBe(false);
+    expect(within(editor).queryByLabelText(night)).toBeNull();
+    fireEvent.click(wake);
+    expect((within(editor).getByLabelText(night) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalled());
+    const [, patch] = mocks.updatePanel.mock.calls[0] as [string, Partial<PanelInfo>];
+    expect(patch.screen).toMatchObject({ wake_for_weather: true, wake_for_weather_at_night: false });
+  });
+
   it('offers no limits until an entity is followed', async () => {
     page();
     const editor = await screen.findByTestId('screen-policy-editor');

@@ -20,7 +20,7 @@ from homeframe.fully.client import FullyError
 from homeframe.models.panel import Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
-from homeframe.panels import charge_limit, looking_camera, personal
+from homeframe.panels import basic_face, charge_limit, looking_camera, personal
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
 
@@ -103,6 +103,8 @@ def listing(ctx: AppContext) -> list[dict]:
             **_voice_held(ctx, panel),
             **_speaker_status(ctx, panel),
             **looking_camera.public(ctx, panel),
+            # An old iPad on the basic page (panels/basic_face.py, #77); absent otherwise.
+            **basic_face.public(ctx, panel),
         }
         for panel in ctx.panels.list()
     ]
@@ -140,6 +142,7 @@ def public(ctx: AppContext, panel: Panel) -> dict:
         **_speaker_status(ctx, panel),
         **looking_camera.public(ctx, panel),
         **_watch(ctx, panel),
+        **basic_face.public(ctx, panel),
     }
 
 
@@ -224,6 +227,9 @@ def _screen_connected(ctx: AppContext, panel: Panel) -> bool | None:
     says what it does know.
     """
     if ctx.directives.has_browser(panel.id):
+        return True
+    # An old iPad's basic page has no socket: it asks every 20 seconds instead.
+    if basic_face.is_attached(ctx, panel.id):
         return True
     # An adopted kiosk app's browser is the same: not a process we supervise.
     return None if panel.kind in ("fully", "kiosk") else False

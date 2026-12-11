@@ -114,7 +114,7 @@ dependencies:
     name: National weather services and OpenWeatherMap
     kind: service
     what_it_is: Instead of Open-Meteo, the US National Weather Service, MET Norway (yr), Germany's DWD (through Bright Sky), or OpenWeatherMap with your own key. Homeframe asks the one you choose about your town and nothing else, and falls back to Open-Meteo when it does not answer.
-    why_you_might_want_it: A forecast from your own country's forecasters, or from a service you already use. In the United States, the National Weather Service's official alerts too.
+    why_you_might_want_it: A forecast from your own country's forecasters, or from a service you already use. In the United States, the National Weather Service's official alerts too, and a screen can wake for a Severe or Extreme one if you turn that on.
     setup_link: help:weather-providers
     help_article: weather-providers
     detect:
@@ -191,7 +191,7 @@ dependencies:
     kind: ha_integration
     core: true
     what_it_is: A weather entity in Home Assistant. New installs get one from Met.no, and others such as OpenWeatherMap work the same way.
-    why_you_might_want_it: The weather and forecast on screens, the morning brief and the e-ink displays.
+    why_you_might_want_it: The weather and forecast on screens, the morning brief and the e-ink displays. With an alerts integration in Home Assistant (NWS Alerts, MeteoAlarm or DWD weather warnings), its official alerts too, once you pick its entities.
     setup_link: https://www.home-assistant.io/integrations/met/
     help_article: weather
     detect:

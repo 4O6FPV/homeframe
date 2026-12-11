@@ -185,7 +185,9 @@ def test_an_old_browser_gets_a_stylesheet_it_can_draw_or_a_page_that_says_why(
 ) -> None:
     """An iPad on iOS 15 (no color-mix()) has its stylesheet swapped for the
     build's legacy copy before the first paint; one too old to run the screens
-    at all is sent to a plain page that says what to do, not left blank."""
+    at all is sent to the basic face (tests/integration/test_basic_face.py),
+    which sends whoever is not a paired screen to a plain page that says what
+    to do, not left blank."""
     import re
 
     publish(admin_client)
@@ -195,7 +197,9 @@ def test_an_old_browser_gets_a_stylesheet_it_can_draw_or_a_page_that_says_why(
     script = admin_client.get(boot.group(1)).text
     assert "color-mix(in srgb, red 50%, blue)" in script
     assert ".legacy.css" in script
-    assert "unsupported.html" in script
+    assert "'basic'" in script
+    assert "unsupported.html" not in script
+    assert "unsupported.html" in admin_client.get("/pages/basic.js").text
     page = admin_client.get("/pages/unsupported.html")
     assert page.status_code == 200
     assert "Safari 15.4" in page.text

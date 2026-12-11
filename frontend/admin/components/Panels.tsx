@@ -110,6 +110,8 @@ export function ScreenPolicyEditor({
     wake_on: panel.screen?.wake_on ?? [],
     wake_on_during_night: panel.screen?.wake_on_during_night ?? false,
     stay_awake_while_present: panel.screen?.stay_awake_while_present ?? false,
+    wake_for_weather: panel.screen?.wake_for_weather ?? false,
+    wake_for_weather_at_night: panel.screen?.wake_for_weather_at_night ?? false,
     night_follows: panel.screen?.night_follows ?? '',
     night_states: (panel.screen?.night_states ?? ['asleep']).join(', '),
     wake_states: (panel.screen?.wake_states ?? ['awake']).join(', '),
@@ -284,6 +286,24 @@ export function ScreenPolicyEditor({
             checked={draft.stay_awake_while_present}
             onChange={(e) => set({ stay_awake_while_present: e.target.checked })}
           />
+        </Field>
+        <Field
+          label={t('admin.screen.policy.wakeWeather.label')}
+          hint={t('admin.screen.policy.wakeWeather.hint')}
+          as="div"
+        >
+          <Check
+            label={t('admin.screen.policy.wakeWeather.on')}
+            checked={draft.wake_for_weather}
+            onChange={(e) => set({ wake_for_weather: e.target.checked })}
+          />
+          {draft.wake_for_weather ? (
+            <Check
+              label={t('admin.screen.policy.wakeWeather.night')}
+              checked={draft.wake_for_weather_at_night}
+              onChange={(e) => set({ wake_for_weather_at_night: e.target.checked })}
+            />
+          ) : null}
         </Field>
       </div>
 

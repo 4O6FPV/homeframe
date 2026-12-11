@@ -4,6 +4,7 @@
  */
 
 import { onAlarms, setAlarms } from '../core/alarms.js';
+import { signalUpNext } from '../core/up-next-signal.js';
 import { setSleepSound } from '../core/sleep-sound.js';
 import { setIntercomCall } from '../core/intercom.js';
 import { createCriticalWake, onAlerts, setAlerts } from '../core/alerts.js';
@@ -196,6 +197,12 @@ export function wireDirectives(rt) {
         // server's order, and a screen left showing a session that is over
         // is the one thing worse than a moment of a stale one.
         setMusicMode(directive.state, Date.now(), { fresh: directive.state?.active === false });
+        break;
+
+      case 'up_next':
+        // A speaker's queue was edited without a track change (backend
+        // music/upnext.py): an open Now Playing list asks again (#241).
+        signalUpNext(directive.queue_id);
         break;
 
       case 'alarms':

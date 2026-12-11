@@ -9,7 +9,8 @@ Sources, read when this was written (December 2026):
 
 - Fully Kiosk Browser: its REST API (fully/client.py has the details).
 - FreeKiosk: docs/MQTT.md in RushB-fr/freekiosk — `{base}/{id}/set/{entity}`,
-  a retained JSON `state`, a retained `availability`.
+  a retained JSON `state`, a retained `availability`; or its REST API,
+  docs/rest-api.md (kiosk/freekiosk_rest.py, #72).
 - TouchKio: js/integration.js in leukipp/touchkio — `touchkio/rpi_<id>/…`,
   `display/power/set`, `display/brightness/set`, `page_url/set`,
   `refresh/execute`, retained `…/state` topics, `kiosk/state` "Terminated"
@@ -72,6 +73,9 @@ class KioskApp:
     #: What the app keeps doing itself on the screen ("voice", "speaker"): the
     #: screen's page says so, and Homeframe does not set them up there.
     handles: tuple[str, ...] = ()
+    #: Also reachable through the app's own REST API, for a house with no
+    #: MQTT broker (kiosk/freekiosk_rest.py).
+    rest: bool = False
 
     def public(self) -> dict:
         return {
@@ -94,6 +98,7 @@ class KioskApp:
             "android": self.android,
             "durable_url": self.durable_url,
             "handles": list(self.handles),
+            "rest": self.rest,
         }
 
 
@@ -122,6 +127,7 @@ APPS: dict[str, KioskApp] = {
             help="freekiosk",
             topic_prefix="freekiosk",
             android=True,
+            rest=True,
         ),
         KioskApp(
             id="kiosk_satellite",

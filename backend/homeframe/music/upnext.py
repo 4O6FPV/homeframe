@@ -18,7 +18,13 @@ Cheap on purpose, since every screen in a room asks about the same speaker:
   together wait on one read, and a failure is kept as long as an answer, so a
   server that is away is not asked again by every screen. Music Assistant's
   own queue events drop the kept answer, so a changed queue is read fresh.
-- A screen asks when its track changes, never on a timer (the card's rule).
+- A screen asks when its track changes, and again when told the queue changed:
+  a queue edit without a track change (a song removed, moved, added, played
+  next) drops the kept answer and, for a queue somebody read lately, pushes a
+  small `up_next` frame to the screens, which ask again (#241). Nothing is
+  read or pushed for a queue nobody has asked about. A screen with the list
+  open also asks now and then (a safety net for a missed event); a screen
+  with it closed asks nothing.
 """
 
 from __future__ import annotations
@@ -37,6 +43,10 @@ log = get_logger(__name__)
 KEEP_S = 20.0
 # The most songs kept (and so the most a screen can ask for).
 MOST = 10
+# A queue somebody asked about this lately is worth a push when it changes.
+WATCH_S = 120.0
+# Events of one queue within this are one push (a reorder is several).
+PUSH_GAP_S = 1.0
 # The integration that provides Music Assistant's players in Home Assistant.
 PLATFORM = "music_assistant"
 
@@ -52,6 +62,10 @@ class UpNext:
         # queue id -> the read under way, shared by everybody who asks meanwhile
         self._reading: dict[str, asyncio.Future] = {}
         self._heard: Any = None
+        # queue id -> when a screen last asked about it
+        self._asked: dict[str, float] = {}
+        # queue ids with a push waiting out PUSH_GAP_S
+        self._pushing: set[str] = set()
 
     # --- which queue --------------------------------------------------------
 
@@ -85,7 +99,36 @@ class UpNext:
 
     def _on_event(self, message: dict) -> None:
         if message.get("event") in ("queue_updated", "queue_items_updated"):
-            self._kept.pop(str(message.get("object_id") or ""), None)
+            self.changed(str(message.get("object_id") or ""))
+
+    def changed(self, queue_id: str) -> None:
+        """This queue changed (Music Assistant said so, or Homeframe edited
+        it): the kept answer is dropped, and the screens that listed it are
+        told to ask again, when somebody asked about it lately."""
+        if not queue_id:
+            return
+        self._kept.pop(queue_id, None)
+        asked = self._asked.get(queue_id)
+        if asked is None or self._clock() - asked > WATCH_S or queue_id in self._pushing:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._pushing.add(queue_id)
+        loop.call_later(PUSH_GAP_S, self._push, queue_id)
+
+    def _push(self, queue_id: str) -> None:
+        self._pushing.discard(queue_id)
+        self._kept.pop(queue_id, None)
+        directives = getattr(self._ctx, "directives", None)
+        send = getattr(directives, "send_all", None)
+        if not callable(send):
+            return
+        try:
+            send({"type": "up_next", "queue_id": queue_id})
+        except Exception:  # noqa: BLE001 - a nudge never breaks the music
+            log.exception("up_next_push_failed")
 
     async def read(self, entity_id: str, limit: int = 3) -> dict[str, Any]:
         """The next `limit` songs on this speaker's queue: `{available,
@@ -98,8 +141,10 @@ class UpNext:
         if queue_id is None:
             return dict(_NONE)
         self._listen(music)
+        self._asked[queue_id] = self._clock()
         answer = await self._answer(music, queue_id)
-        return {**answer, "items": answer["items"][: max(1, min(limit, MOST))]}
+        count = max(1, min(limit, MOST))
+        return {**answer, "queue_id": queue_id, "items": answer["items"][:count]}
 
     async def _answer(self, music: Any, queue_id: str) -> dict[str, Any]:
         kept = self._kept.get(queue_id)

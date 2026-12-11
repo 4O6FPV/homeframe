@@ -70,6 +70,8 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
   const [tested, setTested] = useState(null as KioskTestResult | null);
   const [password, setPassword] = useState('');
   const [address, setAddress] = useState('');
+  const [via, setVia] = useState('mqtt' as 'mqtt' | 'rest');
+  const [apiKey, setApiKey] = useState('');
   const [issued, setIssued] = useState(null as Issued | null);
   const test = useAction();
   const add = useAction();
@@ -90,6 +92,7 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
   const haDevices = (found?.found ?? []).filter((entry) => entry.app === appId);
   const busy = test.status?.tone === 'busy' || add.status?.tone === 'busy';
   const satellite = appId === 'kiosk_satellite';
+  const rest = via === 'rest' && Boolean(app?.rest);
   const satelliteAt = haDevices.find((entry) => entry.ref === ref)?.address ?? null;
 
   const choose = (next: KioskAppId, nextRef = '', nextName = '') => {
@@ -99,6 +102,8 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
     setTested(null);
     setPassword('');
     setAddress('');
+    setVia('mqtt');
+    setApiKey('');
   };
 
   // A Kiosk Satellite found on the network: its Home Assistant device, when
@@ -114,14 +119,20 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill, loaded]);
 
+  /** FreeKiosk through its REST API: the tablet's address and key, no topic. */
+  const restBody = () => (rest
+    ? { transport: 'rest' as const, address: address.trim(), ...(apiKey ? { api_key: apiKey } : {}) }
+    : {});
+  const canTest = rest ? Boolean(address.trim()) : Boolean(ref.trim());
+
   const remote = () => (satellite && password ? { password, ...(address.trim() ? { address: address.trim() } : {}) } : {});
 
   const runTest = () => test.run(t('admin.kiosk.testing'), async () => {
     setTested(null);
-    const result = await api.testKiosk({ app: appId as AdoptedKioskApp, ref: ref.trim(), ...remote() });
+    const result = await api.testKiosk({ app: appId as AdoptedKioskApp, ref: rest ? '' : ref.trim(), ...remote(), ...restBody() });
     if (!result.ok) throw new Error(result.error ?? t('admin.kiosk.noAnswer'));
     setTested(result);
-    if (result.ref) setRef(result.ref);
+    if (result.ref && !rest) setRef(result.ref);
     const status = result.status;
     const said = status && typeof status.battery_level === 'number'
       ? t('admin.kiosk.foundBattery', { app: app?.name ?? '', battery: status.battery_level })
@@ -136,10 +147,11 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
       id,
       name: name.trim(),
       app: appId as AdoptedKioskApp,
-      ref: (tested?.ref ?? ref).trim(),
+      ref: rest ? '' : (tested?.ref ?? ref).trim(),
       ...(room ? { room_id: room } : {}),
       ...(board ? { dashboard_id: board } : {}),
       ...remote(),
+      ...restBody(),
     });
     setIssued({ id: result.panel.id, token: result.token, url: result.kiosk_url, note: result.note });
     choose(appId);
@@ -185,7 +197,7 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
               {haDevices.map((entry) => <option key={entry.ref} value={entry.ref}>{entry.name}</option>)}
             </Select>
           </Field>
-        ) : appId !== 'fully' ? (
+        ) : appId !== 'fully' && !rest ? (
           <Field
             label={t('admin.kiosk.topic.label')}
             hint={t('admin.kiosk.topic.hint', { example: `${app?.topic_prefix ?? appId}/…` })}
@@ -200,6 +212,39 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
           </Field>
         ) : null}
       </div>
+
+      {app?.rest ? (
+        <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
+          <Field label={t('admin.kiosk.via.label')} hint={t('admin.kiosk.via.hint')}>
+            <Select value={via} onChange={(event) => { setVia(event.target.value as 'mqtt' | 'rest'); setTested(null); }}>
+              <option value="mqtt">{t('admin.kiosk.via.mqtt')}</option>
+              <option value="rest">{t('admin.kiosk.via.rest')}</option>
+            </Select>
+          </Field>
+        </div>
+      ) : null}
+
+      {rest ? (
+        <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
+          <Field label={t('admin.kiosk.rest.address.label')} hint={t('admin.kiosk.rest.address.hint')}>
+            <Input
+              mono
+              value={address}
+              autoComplete="off"
+              placeholder="192.168.0.40:8080"
+              onChange={(event) => { setAddress(event.target.value); setTested(null); }}
+            />
+          </Field>
+          <Field label={t('admin.kiosk.rest.key.label')} hint={t('admin.kiosk.rest.key.hint')}>
+            <Input
+              type="password"
+              value={apiKey}
+              autoComplete="off"
+              onChange={(event) => { setApiKey(event.target.value); setTested(null); }}
+            />
+          </Field>
+        </div>
+      ) : null}
 
       {satellite ? (
         <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
@@ -247,7 +292,7 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
             </Field>
           </div>
           <div className="hda-row">
-            <Button disabled={!ref.trim() || busy} onClick={runTest}>{t('admin.kiosk.test')}</Button>
+            <Button disabled={!canTest || busy} onClick={runTest}>{t('admin.kiosk.test')}</Button>
             <Button
               variant="primary"
               disabled={!tested || !/[a-z0-9]/i.test(name) || busy}

@@ -166,6 +166,8 @@ export interface StandaloneState {
   ha_configured: boolean;
   calendars: LocalCalendar[];
   weather: LocalWeather | null;
+  /** Official alerts read from Home Assistant's alert entities: which, also on the attention card, how many now, which cannot be read. */
+  ha_alerts?: { entities: string[]; announce: boolean; now?: number; unread?: string[] };
   lists: LocalList[];
   countdowns: CountdownItem[];
   /** Google and Microsoft 365 accounts signed in for their calendars. */
@@ -225,6 +227,8 @@ export const standaloneApi = {
     request<StandaloneState>('PUT', `${base}/weather/provider`, { provider, ...(apiKey ? { api_key: apiKey } : {}) }),
   setWeatherAlerts: (alerts: boolean, announce: boolean) =>
     request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce }),
+  setHaWeatherAlerts: (entities: string[], announce: boolean) =>
+    request<StandaloneState>('PUT', `${base}/weather/ha-alerts`, { entities, announce }),
   startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste'; tasks?: boolean }) =>
     request<SignInStarted>('POST', `${base}/accounts/start`, body),
   pollSignIn: (flow: string) => request<SignInPoll>('POST', `${base}/accounts/poll`, { flow }),

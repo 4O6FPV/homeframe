@@ -33,13 +33,15 @@ from tests.doubles.mock_fully import DEFAULT_PASSWORD, MockFully, mock_fully
 from tests.integration.test_mqtt_bridge import FakeTransport
 
 # A window that is always "night", so a policy decision is deterministic no
-# matter when the suite runs. (Only 23:59 itself falls outside; a test that
-# starts in that minute has other problems.)
+# matter when the suite runs (the clock is pinned to midday, see below).
 #
 # `night_idle_seconds: 0` because these tests want the *settled* night state:
 # night now grants a grace window after the last activity, and a scheduler that
 # has never seen a panel counts "never" as just-active — so with the default 60s
 # the first poll after registration would find every tablet lawfully awake.
+# The window is 00:00 to 23:59, and `is_night` is `start <= now < end`, so the tests
+# below pin the scheduler clock to midday (`midday_clock`) instead of trusting it.
+pytestmark = pytest.mark.usefixtures("midday_clock")
 ALWAYS_NIGHT = {"night_start": "00:00", "night_end": "23:59", "night_idle_seconds": 0}
 
 

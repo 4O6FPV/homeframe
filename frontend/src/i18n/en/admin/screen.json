@@ -21,6 +21,10 @@
   "admin.screen.policy.brightnessFollows.min": "Dimmest %",
   "admin.screen.policy.brightnessFollows.max": "Brightest %",
   "admin.screen.policy.brightnessFollows.note": "Brightness follows {entity} in Home Assistant, so the tablet’s own light sensor is not used for it. Change that under Night and resting.",
+  "admin.screen.policy.wakeWeather.label": "Severe weather",
+  "admin.screen.policy.wakeWeather.hint": "Turns the screen on when a Severe or Extreme official weather alert is raised on the attention card for its room. No sound. The screen rests again by its usual idle time. Needs official alerts on the attention card (Settings, Calendars & weather).",
+  "admin.screen.policy.wakeWeather.on": "Wake this screen for a Severe or Extreme alert",
+  "admin.screen.policy.wakeWeather.night": "Also at night or while the room is asleep, for Extreme alerts only",
   "admin.screen.now.label": "Screen now",
   "admin.screen.now.on": "On",
   "admin.screen.now.off": "Off",
@@ -95,5 +99,8 @@
   "admin.screen.batteryHealth": "Health {health}",
   "admin.screen.appVersion": "App {version}",
   "admin.screen.unknownValue": "unknown",
-  "admin.screen.historyFailed": "Could not read the history: {error}"
+  "admin.screen.historyFailed": "Could not read the history: {error}",
+  "admin.screen.basic.note": "This screen shows the basic view. Its browser is too old for the full boards (older than Safari 15.4), so it gets the time, the weather, the next events and its board’s lights and switches.",
+  "admin.screen.basic.skipped": "{count, plural, one {# tile of its board has no basic version and is left out.} other {# tiles of its board have no basic version and are left out.}}",
+  "admin.screen.basic.help": "What old iPads get"
 }

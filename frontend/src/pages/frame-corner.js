@@ -13,6 +13,7 @@ import { formatTime } from '../core/format.js';
 import { formatLocale, t } from '../core/i18n.js';
 import { captionText } from '../core/photo-caption.js';
 import { nextEventLine, splitClock, weatherLine } from './window-day.js';
+import { alertLine, alertsIn } from '../core/weather-alerts.js';
 
 /** First `weather.` entity in view, when the Frame names none. */
 function firstWeather(states) {
@@ -26,12 +27,15 @@ export function createCorner(extras = {}) {
   const time = el('div', { class: 'hd-frame__time' });
   const date = el('div', { class: 'hd-frame__date' });
   const weather = el('div', { class: 'hd-frame__line hd-frame__weather' });
+  // An official weather alert in effect (core/weather-alerts.js), under the weather.
+  const alert = el('div', { class: 'hd-frame__line hd-frame__alert is-blank', attrs: { role: 'status' } });
   const event = el('div', { class: 'hd-frame__line hd-frame__event' });
   const caption = el('div', { class: 'hd-frame__line hd-frame__caption' });
   const parts = [
     extras.time !== false && time,
     extras.date && date,
     extras.weather && weather,
+    extras.weather && alert,
     extras.next_event && event,
     // Today's memories say so (#122) even on a Frame with no captions.
     (extras.caption || extras.memories) && caption,
@@ -67,6 +71,8 @@ export function createCorner(extras = {}) {
       const id = config.weather ?? firstWeather(states);
       setText(weather, weatherLine(id ? states[id] : null));
       weather.classList.toggle('is-blank', !weather.textContent);
+      setText(alert, alertLine(alertsIn(states, id)));
+      alert.classList.toggle('is-blank', !alert.textContent);
     },
     events(list) {
       state.events = Array.isArray(list) ? list : [];

@@ -36,13 +36,16 @@ wrapped into, so it wraps to the screen instead.
 (alerts/house.py: the walls' attention card, the TVs' chip) when the household
 turned that on: once per event, an update only when its severity rose, never
 in a room whose screens are in their quiet hours unless it is Extreme, and
-taken down when the alert ends or is canceled.
+taken down when the alert ends or is canceled. What it told is kept in the
+store, so a restart tells nothing twice. A wall screen whose owner asked
+(`ScreenPolicy.wake_for_weather`) is woken when the card is raised.
 """
 
 from __future__ import annotations
 
 import hashlib
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -195,6 +198,11 @@ class Feed:
         self._read_at = 0.0
         self._outside = False
 
+    @property
+    def read(self) -> bool:
+        """Whether the service has answered for this place since the start."""
+        return self._outside or self._read_at > 0
+
     def wire(self) -> list[dict[str, Any]]:
         """The alerts as the screens get them."""
         return [{key: alert[key] for key in _WIRE} for alert in self.items[:MAX_ALERTS]]
@@ -265,6 +273,13 @@ KEY_PREFIX = "weather-alert-"
 MAX_CARD_SECONDS = 24 * 3600
 
 
+#: Where what was told is kept across a restart: one record, no history.
+TOLD_COLLECTION = "weather_alerts_told"
+TOLD_ID = "told"
+#: The most alert ids remembered for one event (an event updated all day).
+MAX_TOLD_IDS = 60
+
+
 @dataclass
 class _Told:
     """One event the household was told about."""
@@ -274,6 +289,20 @@ class _Told:
     event: str
     ids: set[str] = field(default_factory=set)
     rooms: set[str] = field(default_factory=set)
+    #: When this is forgotten if the alert is not seen again (epoch seconds):
+    #: the alert's own end, or a day after it was last seen with none.
+    until: float = 0.0
+    #: Somebody dismissed the card (or it ran out): a restart does not put it back.
+    dismissed: bool = False
+    #: Read from the store and not seen in the feed since.
+    restored: bool = False
+
+    def record(self) -> dict[str, Any]:
+        return {
+            "key": self.key, "rank": self.rank, "event": self.event,
+            "ids": sorted(self.ids)[:MAX_TOLD_IDS], "rooms": sorted(self.rooms),
+            "until": self.until, "dismissed": self.dismissed,
+        }
 
 
 def _rank(alert: dict[str, Any]) -> int:
@@ -292,23 +321,109 @@ class Announcer:
       the room wakes, if the alert still stands and nobody dismissed it. An
       Extreme alert goes to every screen at once.
     - Gone when the alert ends, is canceled, or stops being Severe.
+    - The same for the alerts read from Home Assistant's alert entities
+      (standalone/ha_alerts.py), when the household asked for those.
+    - A wall screen that asked (`ScreenPolicy.wake_for_weather`, off unless
+      its owner turned it on) is woken when a card is raised for its room:
+      through the screen scheduler, as a rule or the morning does, so its own
+      idle rule rests it again. In its quiet hours it is left dark, unless the
+      alert is Extreme and the screen also asked for that
+      (`wake_for_weather_at_night`). No sound, no brightness change.
 
-    What was told is kept in memory: after a restart, an alert still in effect
-    is told once more.
+    What was told is kept in the store (`TOLD_COLLECTION`) until the alert
+    ends: after a restart, an alert still in effect is not told again. Its
+    card is put back on the walls (unless it was dismissed) without a TV chip
+    and without waking a screen. Until the service has answered once, what
+    was told is kept rather than taken for ended.
     """
 
-    def __init__(self, ctx: Any) -> None:
+    def __init__(self, ctx: Any, *, clock: Any = time.time) -> None:
         self._ctx = ctx
+        self._clock = clock
         self._told: list[_Told] = []
+        self._saved: list[dict[str, Any]] | None = None
+        self._load()
+
+    # --- kept across a restart -------------------------------------------------------
+
+    def _collection(self) -> Any:
+        store = getattr(self._ctx, "store", None)
+        if store is None:
+            return None
+        try:
+            return store.collection(TOLD_COLLECTION, revisions=False)
+        except Exception:  # noqa: BLE001 - a store that cannot keep it: memory only
+            log.exception("weather_alert_told_store_failed")
+            return None
+
+    def _load(self) -> None:
+        collection = self._collection()
+        if collection is None:
+            return
+        try:
+            records = list(dict(collection.get(TOLD_ID)).get("told") or [])
+        except Exception:  # noqa: BLE001 - nothing was ever told
+            return
+        now = self._clock()
+        for record in records:
+            try:
+                told = _Told(
+                    key=str(record["key"]), rank=int(record["rank"]), event=str(record["event"]),
+                    ids={str(i) for i in record.get("ids") or []},
+                    rooms={str(r) for r in record.get("rooms") or []},
+                    until=float(record.get("until") or 0),
+                    dismissed=bool(record.get("dismissed")), restored=True,
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+            if told.key.startswith(KEY_PREFIX) and told.until > now:
+                self._told.append(told)
+        self._saved = [told.record() for told in self._told]
+
+    def _save(self) -> None:
+        records = [told.record() for told in self._told]
+        if records == (self._saved or []):
+            return
+        collection = self._collection()
+        if collection is None:
+            return
+        try:
+            collection.put(TOLD_ID, {"told": records})
+            self._saved = records
+        except Exception:  # noqa: BLE001 - told in memory all the same
+            log.exception("weather_alert_told_save_failed")
+
+    def _seen(self, told: _Told, alert: dict[str, Any], now: float) -> None:
+        """When it may be forgotten: the alert's end, else a day from now
+        (moved on only when half of that has gone, to keep the store quiet)."""
+        until = _when(alert["until"])
+        if until is not None:
+            told.until = until.timestamp()
+        elif told.until - now < MAX_CARD_SECONDS / 2:
+            told.until = now + MAX_CARD_SECONDS
+
+    # --- each look -------------------------------------------------------------------
 
     async def tick(self) -> None:
         local = getattr(self._ctx, "local", None)
         house = getattr(self._ctx, "house", None)
         if local is None or house is None:
             return
-        place = local.config().weather
-        wanted = place is not None and place.alerts and place.alerts_announce
-        loud = [a for a in local.alerts.items if a["severity"] in LOUD] if wanted else []
+        now = self._clock()
+        config = local.config()
+        place = config.weather
+        nws = place is not None and place.alerts and place.alerts_announce
+        # Those read from Home Assistant's alert entities (standalone/ha_alerts.py).
+        chosen = getattr(config, "ha_alerts", None)
+        ha = bool(getattr(chosen, "announce", False) and getattr(chosen, "entities", None))
+        found = [
+            *(local.alerts.items if nws else []),
+            *(getattr(local, "ha_alerts", []) if ha else []),
+        ]
+        loud = sorted(
+            (a for a in found if a["severity"] in LOUD),
+            key=lambda a: SEVERITIES.index(a["severity"]),
+        )
         standing: list[_Told] = []
         for alert in loud:  # most severe first
             ids = {alert["id"], *alert["references"]}
@@ -318,8 +433,16 @@ class Announcer:
             )
             if told is not None and _rank(alert) <= told.rank:
                 told.ids |= ids
+                self._seen(told, alert, now)
                 if told not in standing:
                     standing.append(told)
+                    if told.restored:
+                        # Told before the restart: its card comes back, quietly.
+                        told.restored = False
+                        if not told.dismissed:
+                            self._raise(house, told, alert, told.rooms, tvs=False)
+                    elif told.key not in house.alerts:
+                        told.dismissed = True
                     self._widen(house, told, alert)
                 continue
             rooms = self._rooms(alert["severity"] == "extreme")
@@ -341,14 +464,54 @@ class Announcer:
                 ids=ids,
                 rooms=rooms,
             )
+            self._seen(new, alert, now)
             self._raise(house, new, alert, rooms)
+            self._wake(alert, rooms)
             self._told.append(new)
             standing.append(new)
             log.info("weather_alert_told", severity=alert["severity"], rooms=sorted(rooms))
+        # Before the service's first answer since the start, what the store
+        # remembers is still in effect as far as anyone knows.
+        unread = (nws and not getattr(local.alerts, "read", True)) or (
+            ha and not getattr(local, "ha_alerts_read", True)
+        )
         for told in [t for t in self._told if t not in standing]:
+            if told.restored and unread and told.until > now:
+                continue
             # Ended, canceled, no longer Severe, or the household turned this off.
             await house.dismiss(told.key, caller="weather")
             self._told.remove(told)
+        self._save()
+
+    def _wake(self, alert: dict[str, Any], rooms: set[str]) -> None:
+        """Wake the wall screens that asked to be woken for this (see the class)."""
+        screens = getattr(self._ctx, "screens", None)
+        if screens is None or not hasattr(screens, "force"):
+            return
+        from homeframe.messages.world import _panel_quiet  # noqa: PLC0415
+
+        try:
+            panels = list(self._ctx.panels.list())
+        except Exception:  # noqa: BLE001 - screens that cannot be listed are not woken
+            return
+        told = {room.casefold() for room in rooms}
+        for panel in panels:
+            policy = getattr(panel, "screen", None)
+            if not getattr(policy, "wake_for_weather", False):
+                continue
+            if "all" not in told and (getattr(panel, "room_id", None) or "").casefold() not in told:
+                continue
+            if _panel_quiet(self._ctx, panel) and not (
+                alert["severity"] == "extreme"
+                and getattr(policy, "wake_for_weather_at_night", False)
+            ):
+                log.info("weather_alert_wake_left", panel=panel.id, reason="quiet hours")
+                continue
+            try:
+                screens.force(panel.id, "awake", source="weather")
+                log.info("weather_alert_woke", panel=panel.id, severity=alert["severity"])
+            except Exception:  # noqa: BLE001 - the card is up all the same
+                log.exception("weather_alert_wake_failed", panel=panel.id)
 
     def _raise(self, house: Any, told: _Told, alert: dict[str, Any], rooms: set[str],
                *, tvs: bool = True) -> None:

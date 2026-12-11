@@ -183,6 +183,14 @@ export function createHouse({ states: initial, sunUp }) {
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    /** Official weather alerts on every weather entity, as the server puts them (events.js `weather`). */
+    weatherAlerts(alerts) {
+      const changed = {};
+      for (const id of Object.keys(states).filter((key) => key.startsWith('weather.'))) {
+        changed[id] = set(id, { state: states[id].state, attributes: { ...states[id].attributes, alerts } });
+      }
+      publish(changed);
+    },
     /** A service call from a screen: the house answers it, the screens hear. */
     call(domain, service, target, data = {}) {
       if (domain === 'scene' && service === 'turn_on') {

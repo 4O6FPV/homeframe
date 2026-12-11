@@ -279,3 +279,23 @@ def admin_client(app: FastAPI) -> Iterator[AdminClient]:
         )
         assert response.status_code == 201, response.text
         yield AdminClient(client, response.json()["csrf_token"])
+
+
+@pytest.fixture
+def midday_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every screen scheduler reads local time 12:00, whatever the real clock says.
+
+    For tests that want a night window to hold "always" (`ALWAYS_NIGHT`): no
+    window value covers all 24 hours (`is_night` is `start <= now < end`), so
+    the clock is pinned inside it instead. A scheduler's clock is read, never
+    set, so a property that ignores assignment pins the ones tests build too.
+    """
+    from datetime import UTC, datetime
+
+    from homeframe.rules.screen import ScreenScheduler
+
+    noon = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(
+        ScreenScheduler, "_clock", property(lambda self: (lambda: noon), lambda self, value: None),
+        raising=False,
+    )
