@@ -174,6 +174,14 @@ def bind(ctx: Any) -> None:
     trips = trips_of(ctx)
     tv_api.trip_countdown = trips.next
     trips.on_change(tvs.push_all)
+    # Official weather alerts on the TVs that asked (tv/weather_alerts.py, #240):
+    # in their config, sent again when the alerts change, and the waking.
+    from homeframe.tv.weather_alerts import TvWeatherAlerts
+
+    ctx.tv_weather = TvWeatherAlerts(ctx)
+    tv_api.weather_alerts = ctx.tv_weather.for_tv
+    if getattr(ctx, "local", None) is not None:
+        ctx.local.on_tick(ctx.tv_weather.tick)
 
     async def before_command(tv_id: str, message: dict[str, Any]) -> None:
         if message.get("action") == "show_morning":

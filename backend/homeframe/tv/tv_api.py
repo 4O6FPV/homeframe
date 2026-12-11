@@ -206,6 +206,9 @@ async def brief_for(tv: dict[str, Any], cfg: dict[str, Any]) -> dict[str, Any] |
 # The trip countdown (trips/service.py `next`), bound at startup; a bare TV app
 # (tests) has none and its TVs get no countdown.
 trip_countdown: Any = None
+# The official weather alerts a TV's config carries (tv/weather_alerts.py
+# `for_tv`, #240): [] for a TV that does not show them. Bound at startup.
+weather_alerts: Any = None
 
 
 async def trip_for() -> dict[str, Any] | None:
@@ -406,6 +409,7 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
             saver, shapes, photo_rules, today=today,
             salt=f"tv:{tv['id']}:{today.isoformat()}", birthdays=birthdays, who=drawn)
         captions = {**captions, **said}
+    official = weather_alerts(cfg) if weather_alerts is not None else []
     return {
         "type": "config",
         "tv": {"id": tv["id"], "room": tv["room"], "name": tv["name"]},
@@ -437,6 +441,9 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         **({"brief": brief} if brief else {}),
         # The house's next trip (trips/): "Vietnam in 4 days", on Up next and the morning screen.
         **({"trip": trip} if trip else {}),
+        # Official weather alerts in effect (tv/weather_alerts.py, #240), for a TV
+        # that shows them; absent for every other TV and when there is none.
+        **({"weather_alerts": official} if official else {}),
         # "For Halloween" and the like: only while a season is on and has the titles for it.
         "seasonal": seasonal.rows() if seasonal is not None else [],
         # Requested in Overseerr and not in Plex yet, for a TV that shows it.

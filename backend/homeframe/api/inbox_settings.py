@@ -54,10 +54,17 @@ def put_settings(
     store = settings_of(ctx)
     before = store.get()
     store.save(chosen, openai_key=body.openai_key, imap_password=body.imap_password)
+    if chosen.wall_approvals != before.wall_approvals:
+        # The Features list says what the house uses (features/gates.py).
+        from homeframe.features.gates import switch_on_use
+        from homeframe.inbox.settings import WALL_FEATURE
+
+        switch_on_use(ctx, WALL_FEATURE, chosen.wall_approvals)
     ctx.audit.record(
         actor=f"user:{admin.id}", action="inbox.settings", request=request,
         detail={"provider": chosen.provider, "was": before.provider,
-                "retention_days": chosen.retention_days, "email": chosen.email.enabled},
+                "retention_days": chosen.retention_days, "email": chosen.email.enabled,
+                "wall_approvals": chosen.wall_approvals},
     )
     return store.to_public()
 

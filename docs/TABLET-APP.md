@@ -280,7 +280,10 @@ browser opens can send them.
   allows, so a Kid approves a list item, never an event), and
   `POST /api/agent/personal/inbox/{id}/proposals/{pid}` approves (with
   `edits`: a title, a day, a wall-clock start time; the event keeps its
-  length) or rejects one.
+  length) or rejects one. The edit is fuller since #136 (`InboxWords.
+  fullEdits`): an event's place and calendar, whether it still repeats, a
+  list item's list and a meal's slot, each sent only when it was changed. The
+  calendars and lists offered are Quick add's (`Quick.choices()`).
   **Show on a screen now**: `to=show` with `target=screen:<id>` and
   `seconds` (60, or 600 for **Until dismissed**: the card also goes on a tap
   there) is `pictures/send.py`, as a signed-in phone's photo send, the sender

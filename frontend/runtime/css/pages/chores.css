@@ -111,3 +111,20 @@
 .hd-timers { display: grid; gap: 1.1em; min-width: 0; }
 .hd-timers__row .hd-win__row-level { font-variant-numeric: tabular-nums; font-size: 1.15em; }
 .hd-timers__empty { margin: 0; padding: 1em 0; color: var(--hd-win-fg-a62); }
+
+/* Picture routines (#136). A step's picture: small on its row, large when the
+   routine is walked one step at a time. A drawing takes the text's color; a
+   photo fills its rounded square. */
+.hd-chores__pic { flex: none; display: grid; place-items: center; width: 2.2em; height: 2.2em; border-radius: var(--hd-win-r-1em); overflow: hidden; }
+.hd-chores__pic svg { width: 78%; height: 78%; }
+.hd-chores__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hd-chores__pic--big { width: min(16em, 46vmin); height: min(16em, 46vmin); background: var(--hd-win-fg-a5); border: 1px solid var(--hd-win-fg-a12); }
+.hd-chores__stepper { display: grid; gap: 1em; justify-items: center; text-align: center; }
+.hd-chores__step-text { margin: 0; font-size: 2em; line-height: 1.15; overflow-wrap: anywhere; }
+.hd-chores__step-done { min-width: min(14em, 100%); min-height: max(4.2em, calc(var(--hd-touch-min, 48px) * 1.6)); justify-content: center; font-size: 1.4em; }
+
+/* The household inbox on a wall (window-inbox.js): the chart's rows and PIN
+   pad, under one quiet line that says what the ticks are for. */
+.hd-inboxwall { display: grid; gap: 1em; }
+.hd-inboxwall__hint { margin: 0; color: var(--hd-win-fg-a62); }
+.hd-inboxwall__actions { margin-top: .4em; }

@@ -119,6 +119,9 @@ class Policy:
     #: Live temporary grants made concrete (#126, grants.py): each allows
     #: what it names on top of the above, until its time.
     grants: tuple[GrantRule, ...] = ()
+    #: Domains an admin denied this one person (#150, `with_denials`): refused
+    #: whatever the profile, an allow or a live grant says. Deny wins.
+    denied: frozenset[str] = frozenset()
 
     @property
     def granted_doors(self) -> bool:
@@ -132,7 +135,8 @@ class Refusal:
     #: What the glass says (REASONS).
     reason: str
     #: Why, for the audit trail: sensitive, target, kind, room, destructive,
-    #: hours, settings, cameras, ended, request (asking Seerr, #103).
+    #: hours, settings, cameras, ended, request (asking Seerr, #103), override
+    #: (an admin denied this one person the thing, #150).
     why: str
 
     @property
@@ -243,6 +247,78 @@ def with_grants(policy: Policy, grants: Iterable[object]) -> Policy:
     if rules:
         changes["grants"] = (*policy.grants, *rules)
     return replace(policy, **changes) if changes else policy  # type: ignore[arg-type]
+
+
+def with_allows(policy: Policy | None, overrides: dict[str, str]) -> Policy | None:
+    """`policy` with one person's `allow` overrides added (#150).
+
+    An allow is a kind (in the rooms the profile already has), the cameras or
+    the music in full, exactly as a temporary grant without rooms adds them,
+    less one thing: a Kid's TV and music hours stay. It is never a lock, the
+    alarm, a garage door, a gate or a door (the check refuses those before it
+    reads a kind), never a scene or a script, and it does nothing for Admin and
+    Adult, who have no policy to add to.
+    """
+    if policy is None:
+        return None
+    domains = policy.domains
+    changes: dict[str, object] = {}
+    for capability, effect in overrides.items():
+        if effect != "allow":
+            continue
+        if capability == "cameras":
+            changes["cameras"] = True
+        elif capability == "music":
+            changes["music"] = "full"
+        elif capability in KINDS and capability != "scenes" and domains is not None:
+            domains = domains | frozenset(KINDS[capability])
+    if domains is not policy.domains:
+        changes["domains"] = domains
+    return replace(policy, **changes) if changes else policy  # type: ignore[arg-type]
+
+
+def with_denials(policy: Policy | None, profile: str, overrides: dict[str, str], *,
+                 ended: bool = False) -> Policy | None:
+    """`policy` with one person's `deny` overrides taken away (#150). Applied
+    last, after the allows and the live grants, so a deny wins over all three.
+
+    Admin and Adult have no policy; one that is denied something gets a policy
+    that restricts that alone (as one given less of the music does, #67).
+    Denying TV and music (`media`) also takes the music: it is the same kind.
+    """
+    denied = [capability for capability, effect in overrides.items() if effect == "deny"]
+    if not denied:
+        return policy
+    if policy is None:
+        policy = Policy(profile=profile, domains=None, sensitive=True, rooms=None,
+                        destructive=True, settings=True, cameras=True, ended=ended)
+    domains = policy.domains
+    gone: frozenset[str] = policy.denied
+    changes: dict[str, object] = {}
+    for capability in denied:
+        if capability == "cameras":
+            changes["cameras"] = False
+        elif capability == "music":
+            changes["music"] = "none"
+        elif capability in KINDS:
+            gone = gone | frozenset(KINDS[capability])
+            if capability == "media":
+                changes["music"] = "none"
+    if gone:
+        changes["denied"] = gone
+        if domains is not None:
+            changes["domains"] = domains - gone
+    return replace(policy, **changes) if changes else policy  # type: ignore[arg-type]
+
+
+def _denied(policy: Policy, domain: str, service: str, refs: set[str], facts: Facts) -> bool:
+    """Whether this call touches a kind an admin denied this person (#150)."""
+    if not policy.denied:
+        return False
+    if any(_domain_of(ref, facts) in policy.denied or ref.partition(".")[0] in policy.denied
+           for ref in refs):
+        return True
+    return domain in policy.denied
 
 
 def _granted(policy: Policy, domain: str, service: str, refs: set[str], facts: Facts) -> bool:
@@ -408,6 +484,12 @@ def _check_one(
     if "all" in refs:
         other_targets = True
         refs = refs - {"all"}
+    if _denied(policy, domain, service, refs, facts):
+        # One person's deny override (#150): before the grants, so it wins.
+        return _reason(policy, "override")
+    if policy.denied and other_targets:
+        # An area, a device or `all` could reach what was denied: refused too.
+        return _reason(policy, "override")
     if not other_targets and _granted(policy, domain, service, refs, facts):
         # A live temporary grant names every one of these things (#126).
         return None
@@ -468,6 +550,8 @@ def check_category(
         if policy.ended:
             return _reason(policy, "ended")
         if category == "media":
+            if "media_player" in policy.denied:
+                return _reason(policy, "override")
             if policy.domains is not None and "media_player" not in policy.domains:
                 return _reason(policy, "kind")
             if now is not None and policy.media_hours and not in_hours(now, policy.media_hours):

@@ -3,5 +3,10 @@
   "admin.tv.keyboard.use": "Use the on-screen keyboard",
   "admin.tv.keyboard.working": "Working: setting the on-screen keyboard…",
   "admin.tv.keyboard.done": "✓ The TV uses its on-screen keyboard again.",
+  "admin.tv.weather.label": "Severe weather",
+  "admin.tv.weather.hint": "Official weather alerts on this TV. Each choice is off until you turn it on. The line goes in “Weather and house alerts” on the home screen and under the conditions on the weather screen. Waking turns the TV on when a Severe or Extreme alert’s attention card is raised for its room, with no sound. Quiet hours are the TV’s bedtime hours (22:00 to 06:00 unless changed), while its room is asleep, and while a wall screen in its room is in its night. Needs official alerts, and for waking the attention card (Settings, Calendars & weather).",
+  "admin.tv.weather.line": "Show official weather alerts on this TV",
+  "admin.tv.weather.wake": "Wake this TV for a Severe or Extreme alert",
+  "admin.tv.weather.night": "Also in its quiet hours, for Extreme alerts only",
   "admin.tv.entitiesFailed": "Home Assistant's entity list is not available ({error}); the pickers are empty until it is."
 }

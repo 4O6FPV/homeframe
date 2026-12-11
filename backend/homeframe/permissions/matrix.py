@@ -36,8 +36,30 @@ def _door_kind(entity_id: str, fact: Any) -> str | None:
     return None
 
 
+#: The override behind each column (#150, model.py OVERRIDE_CAPABILITIES):
+#: the capabilities whose `allow` or `deny` decides that cell. A deny of TV and
+#: music takes the music with it.
+_OVERRIDES: dict[str, tuple[str, ...]] = {
+    "lights": ("lights",),
+    "climate": ("climate",),
+    "cameras": ("cameras",),
+    "music": ("music", "media"),
+    "calendar": ("calendars",),
+}
+
+
+def override_of(column: str, overrides: dict[str, str]) -> str | None:
+    """`deny`, `allow` or None: what this person's overrides say of a column.
+    Deny wins where two meet (music allowed, TV and music denied)."""
+    said = {overrides.get(capability) for capability in _OVERRIDES.get(column, ())}
+    if "deny" in said:
+        return "deny"
+    return "allow" if overrides.get(_OVERRIDES.get(column, ("",))[0]) == "allow" else None
+
+
 def cells(policies: list[Policy], *, admin: bool, facts: Any,
-          grants: Iterable[Any] = ()) -> dict[str, dict[str, Any]]:
+          grants: Iterable[Any] = (),
+          overrides: dict[str, str] | None = None) -> dict[str, dict[str, Any]]:
     """One row of the matrix: per capability, `level` (all, some, none; music
     full, queue, none), `rooms` (None: every room), `things` (entity ids a
     grant names), `grants` (the live grants behind it: id and until) and the
@@ -78,11 +100,22 @@ def cells(policies: list[Policy], *, admin: bool, facts: Any,
     level = "none" if ended else music_level(policies)
     hours = any(policy.media_hours for policy in policies)
     out["music"] = {"level": level, "hours": hours and level != "none", "grants": granted("music")}
-    calendar = not ended and all(p.domains is None or "calendar" in p.domains for p in policies)
+    calendar = not ended and all(
+        "calendar" not in p.denied and (p.domains is None or "calendar" in p.domains)
+        for p in policies)
     out["calendar"] = {"level": "all" if calendar else "none",
                        "delete": calendar and all(p.destructive for p in policies),
                        "grants": granted("calendars")}
-    out["admin"] = {"level": "all" if admin and not policies else "none", "grants": []}
+    # An admin denied one thing (#150) is an admin still: the admin pages go
+    # by the account's role.
+    still = bool(overrides) and all(p.profile in ("admin", "adult") for p in policies)
+    out["admin"] = {"level": "all" if admin and (not policies or still) else "none",
+                    "grants": []}
+    for column, cell in out.items():
+        # `allow` or `deny` when an override decides this cell (people only).
+        said = override_of(column, overrides or {})
+        if said is not None:
+            cell["override"] = said
     return out
 
 
@@ -94,6 +127,12 @@ def _roomed(policies: list[Policy], domains: tuple[str, ...], ended: bool) -> di
     things: set[str] | None = None
     for policy in policies:
         mine_rooms: set[str] | None
+        if set(domains) & policy.denied:
+            # Denied this one person (#150): no room, no grant, no thing.
+            things = set()
+            every = False
+            rooms = set()
+            continue
         if policy.domains is None or set(domains) <= policy.domains:
             mine_rooms = None if policy.rooms is None else set(policy.rooms)
         else:

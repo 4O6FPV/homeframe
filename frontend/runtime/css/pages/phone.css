@@ -136,6 +136,21 @@
 .hd-ph__lines { display: grid; gap: .35em; color: var(--hd-win-fg-a80); font-size: .95em; }
 .hd-ph__line { display: flex; align-items: flex-start; gap: .55em; }
 .hd-ph__line svg { width: 1.05em; height: 1.05em; flex: none; margin-top: .15em; opacity: .75; }
+/* The official alert's line opens the alerts in full (#240): a button that
+   reads as the line it was, with a finger's height to press. */
+button.hd-ph__line--open {
+  position: relative;
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+button.hd-ph__line--open::after { content: ''; position: absolute; inset: -.7em 0; }
 
 /* Security: the Doors sheet's rows, on the page. */
 .hd-ph__security .hd-win__row { gap: .5em; }

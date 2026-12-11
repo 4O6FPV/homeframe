@@ -292,7 +292,7 @@ export interface ArrangeLayer {
 }
 
 /** The screen shapes that can have an arrangement of their own (#149, src/core/arrange.js `SHAPES`). */
-export type ArrangeShape = 'phone' | 'tv';
+export type ArrangeShape = 'phone' | 'tablet' | 'tv';
 
 /** A board's own arrangement, and each shape's own in place of it (#149). */
 export interface Arrange extends ArrangeLayer {

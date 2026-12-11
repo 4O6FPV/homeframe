@@ -21,7 +21,7 @@ Homeframe shows official alerts (watches and warnings) on the weather tile, in t
 - **An alerts integration in Home Assistant:** NWS Alerts (United States), MeteoAlarm (Europe) or Deutscher Wetterdienst weather warnings (Germany). Pick its entities under Settings → **Calendars & weather** → **Weather** → **Official alerts from Home Assistant** ([how](weather-providers.md#official-alerts-from-home-assistant)). They then show on any weather entity, Home Assistant's included.
 - **The US National Weather Service chosen for Homeframe's own forecast:** its alerts for your town come with it ([Weather services](weather-providers.md#official-alerts-united-states)).
 
-A weather entity from Home Assistant carries no alerts by itself, so with neither of these nothing is shown. Severe and Extreme alerts can also be raised on the attention card, and a screen can be woken for them; both are off until you turn them on.
+A weather entity from Home Assistant carries no alerts by itself, so with neither of these nothing is shown. Severe and Extreme alerts can also be raised on the attention card, and a screen or a TV can be woken for them; both are off until you turn them on. A TV says the alert on its home and weather screens once you turn that on for it. On a phone, tap the alert's line to read it in full. The details are under [Weather services](weather-providers.md#official-alerts-united-states).
 
 ## Common problems
 

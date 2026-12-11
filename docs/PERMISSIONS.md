@@ -168,6 +168,60 @@ their rooms. Precisely:
 Only people have rooms of their own; a screen's room is where it is, and a
 record that gives a screen rooms is refused.
 
+## One person's overrides
+
+A profile is shared: changing what Kid may do changes it for every Kid. An
+**override** changes one kind of thing for **one person**, over their profile.
+On [Who can do what](#who-can-do-what), choose the person, then under
+**Overrides for** them pick what and **Always allowed** or **Never allowed**,
+press **Add override**, and save the page. Each override is listed there with
+**Clear**; a cell an override decides says **Override: allowed** or
+**Override: not allowed**; clearing it puts the person back on their profile.
+
+What an override can be: a kind of thing (lights, switches, fans, blinds,
+heating and cooling, TV and music, lists, calendars, vacuums), the cameras, or
+the music. That is the whole list. It is **never** a lock, the alarm, a garage
+door, a gate or a door, never a scene or a script, never one thing by name and
+never the admin pages: a record that asks for one of those is refused when it
+is saved (422), and the check would not read it if it were stored by hand.
+
+The order, and **deny wins**:
+
+1. The person's profile (and their [own rooms](#a-persons-own-rooms)).
+2. **Always allowed** adds the kind in the rooms the profile already has (the
+   cameras; the music in full). It adds nothing an admin could not give as a
+   [temporary grant](#temporary-access) without a confirmation, it keeps a
+   Kid's TV and music hours, and it does nothing for an Adult or an Admin, who
+   already have all of it.
+3. Live temporary grants.
+4. **Never allowed** takes the kind away, last, so it wins over the profile,
+   over **Always allowed** and over a temporary grant, including one that
+   names the very thing. Denying **TV and music** takes the music with it.
+
+Where it holds:
+
+- **On the person's own phone and sign-in**, like their own rooms and grants.
+  An Adult or Admin who is denied something gets a policy that restricts that
+  alone; everything else, the front door included, is as before. A call aimed
+  at a room or a device instead of named things could reach what was denied,
+  so it is refused for that person too.
+- **By voice, where the house's voice ID knows a Kid or Guest person:** what
+  they are denied leaves their voice too. An allow adds nothing by voice, as a
+  grant adds nothing. An Adult's voice is Home Assistant's own assistant and
+  is not held by a deny.
+- **Not at a shared screen:** a wall's taps are the wall's. An allow never
+  loosens a Kid or Guest screen the person stands at, and a deny does not
+  follow them to an Adult wall. A guest past their last day gets nothing.
+- **Not inside a scene or a script:** an Adult denied the lights can still run
+  a scene that switches them. Homeframe does not look inside one for this.
+
+Only an admin sets or clears one, and each change is a line in **Settings →
+Activity** ("Alex set an override: Sam may never see the cameras."). Stored in
+the `permissions` record as `overrides` (person, then capability, then `allow`
+or `deny`); a house with none stores nothing and behaves as before. If the
+record is ever unreadable, every **Never allowed** that still reads is kept
+and every **Always allowed** is dropped.
+
 ## Temporary access
 
 An admin can give a **person or a screen** one more thing **until a time**:
@@ -221,11 +275,57 @@ the same test as [the hard rule](#the-hard-rule)) is **sensitive**:
   Wi-Fi.** A grant stored for a Guest who later became a Kid opens nothing.
 - **Never by voice:** the scoped voice ignores grants; a lock by voice is
   refused as always.
+- **Asked again at the check:** a grant stored for a TV or the visitors that
+  names a lock is not read, whatever the record says.
 - The board shows the Doors sheet's controls while such a grant lasts; the
   server still refuses every door it does not name.
 
 Stored as its own record, `permission_grants`, beside `permissions` (in
 backups): the live grants and the last 50 that ended.
+
+### On a TV
+
+A grant to a TV is drawn as well as enforced. While it lasts, the things it
+names join the TV's **quick controls** (after its own), so a lamp the TV's
+setup never listed has a control to press, and a control its profile hid comes
+back. The TV's config says what was given and until when (`access.granted`).
+When the grant is given, ended early or runs out, the server sends the TV its
+config again within seconds, and the control leaves the screen; whatever a TV
+still draws, the server refuses the press from the grant's time on. A grant of
+a kind of thing (the lights in a room) has no one control to add: the TV's own
+buttons for that kind work while it lasts. A TV is never given a lock.
+
+## Who tapped a shared screen
+
+A wall does not know who is standing at it, and Homeframe does not guess. What
+it can say, it writes down. Whenever a **guarded control** runs from a screen
+(a lock, the alarm, a garage door, a gate or a door, or anything a board asks
+a PIN for), **Settings → Activity** gets a line that says who, as far as that
+is known:
+
+| What happened | What Activity says |
+| --- | --- |
+| A PIN was typed and was right | "Someone at the screen “Kitchen” opened “Front Door Lock” with Alex's PIN." The name is the account the PIN belongs to. |
+| No PIN was asked for | "Someone at the screen “Kitchen” locked “Front Door Lock”. No PIN was asked for, so there is no name." |
+| The screen is a person's own app | "Sam locked “Front Door Lock” from their own app, “Sam's phone”." |
+| A wrong PIN was typed | "Someone at the screen “Kitchen” typed a wrong PIN for “Front Door Lock”." |
+
+Precisely:
+
+- **Never from presence.** Who is home, who is in the room, whose phone is
+  nearby and who is signed in elsewhere are not used. A name comes only from a
+  PIN that was typed or from the sign-in of a personal app.
+- **A PIN names its account, not a face.** Anyone who knows Alex's PIN is
+  written down as Alex's PIN. Today a wall accepts one PIN, the house's (the
+  first account that set one), so the line tells a PIN-confirmed use from an
+  unconfirmed one; it does not tell two adults apart.
+- **The PIN is never written:** not in the audit trail, not in the logs.
+- **No check changed.** The PIN is asked for and verified exactly as before,
+  the profile is still asked first, and a refused tap is a refusal
+  ([Refusals are written down](#refusals-are-written-down)), not one of these.
+
+The audit action is `control.guarded`; its detail carries `by` (`pin`,
+`account` or `nobody`), `account`, `screen` and `what`.
 
 ## Unknown voices on an Adult tablet
 
@@ -261,8 +361,9 @@ something the server would not do. Choose a name to read each cell as a
 sentence ("Mia can turn lights on and off in Bedroom.", "The screen can use
 Front Door Lock. Given until 9:00 PM.") and where it applies.
 
-It edits what decides it: the row's profile, a person's own rooms, and **Give
-for a while** per cell (a temporary grant). A change not yet saved is shown as
+It edits what decides it: the row's profile, a person's own rooms, a person's
+[overrides](#one-persons-overrides), and **Give for a while** per cell (a
+temporary grant). A change not yet saved is shown as
 it would be: the server works the table out for the unsaved copy without
 saving anything (`POST /api/permissions/matrix`).
 
@@ -685,13 +786,15 @@ These are the defaults for now; the owner may revisit them.
 ## Not covered (yet)
 
 - **Who is tapping a shared screen.** A wall does not know who tapped it, so a
-  person's rooms, limits and grants apply on their phone and by voice, not to
-  taps on a shared screen (the screen's profile holds there).
-- **Grants by voice.** The scoped voice does not use temporary grants at all,
-  so a grant never opens anything by voice.
-- **What a TV draws for a grant.** A TV is checked on the server with its
-  grants, but its config still draws by its profile, so a granted control may
-  not be drawn there.
+  person's rooms, limits, overrides and grants apply on their phone and by
+  voice, not to taps on a shared screen (the screen's profile holds there).
+  A guarded control used from a wall is [written down](#who-tapped-a-shared-screen)
+  with the PIN's account when one was typed; each adult having a PIN of their
+  own that a wall accepts is not built.
+- **Grants by voice.** The scoped voice does not use temporary grants or
+  allow overrides at all, so neither opens anything by voice.
+- **"Until 9:00 PM" on the TV.** A TV draws a granted control while the grant
+  lasts and is sent when it ends, but it does not yet show the time beside it.
 
 - **Home Assistant's own app and dashboards.** This is Homeframe's screens only.
 - **What a screen can see.** Profiles decide what may be *done*; a Guest screen

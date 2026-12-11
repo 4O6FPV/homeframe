@@ -197,6 +197,11 @@
     <string name="inbox_edit_title">عدّله، ثم وافق</string>
     <string name="inbox_pick_day">اختر يومًا</string>
     <string name="inbox_pick_time">اختر وقتًا</string>
+    <string name="inbox_edit_location">المكان</string>
+    <string name="inbox_edit_calendar">التقويم: %1$s</string>
+    <string name="inbox_edit_list">القائمة: %1$s</string>
+    <string name="inbox_edit_slot">الوجبة: %1$s</string>
+    <string name="inbox_edit_repeats">يتكرر (%1$s)</string>
     <string name="inbox_failed">تعذّرت إضافته. حاول مرة أخرى.</string>
     <string name="inbox_added">أُضيف: %1$s</string>
     <string name="inbox_rejected">رُفض: %1$s</string>

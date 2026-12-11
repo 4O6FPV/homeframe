@@ -19,6 +19,9 @@ from homeframe.models.person import PetSpecies
 # Ids become keys in the stored records and segments in URLs.
 ITEM_ID_PATTERN = r"^[a-z0-9][a-z0-9_-]{0,47}$"
 PERSON_REF_PATTERN = r"^[a-z0-9][a-z0-9_]{0,96}$"
+# A routine step's picture: a built-in drawing by name, or a picture-library
+# photo by its ref (pictures/send.py PICK_REF: an upload or one of Immich's).
+STEP_PICTURE_PATTERN = r"^(icon:[a-z][A-Za-z0-9]{0,31}|photo:[iubr]/[A-Za-z0-9._-]{1,128})$"
 
 # A chore nobody owns (#157): "anyone" where a person's id would be. It is on
 # everybody's chart under "Up for grabs", and whoever does it gets the points.
@@ -249,6 +252,15 @@ class Routine(BaseModel):
     # Earned once a day, when the last step is ticked.
     points: int = Field(default=0, ge=0, le=1000)
     active: bool = True
+    # A picture for a step (#136), by the step's place in `steps`: "" for none,
+    # "icon:<name>" for one of the built-in drawings (frontend
+    # core/routine-icons.js; a name this build does not draw shows nothing), or
+    # "photo:<ref>" for a photo already in the picture library. Shorter than
+    # `steps` is fine: the rest have none. Empty on every routine made before.
+    pictures: list[str] = Field(default_factory=list, max_length=20)
+    # The chart offers the routine one step at a time: a big picture, the
+    # step's words and one Done button. Off unless chosen.
+    one_at_a_time: bool = False
 
     @field_validator("steps")
     @classmethod
@@ -257,6 +269,38 @@ class Routine(BaseModel):
         if any(not step or len(step) > 60 for step in steps):
             raise ValueError("each step is 1-60 characters")
         return steps
+
+    @field_validator("pictures")
+    @classmethod
+    def _pictures(cls, value: list[str]) -> list[str]:
+        pictures = [picture.strip() for picture in value]
+        for picture in pictures:
+            if picture and not re.fullmatch(STEP_PICTURE_PATTERN, picture):
+                raise ValueError("a step's picture is a built-in icon or a library photo")
+        return pictures
+
+    @model_validator(mode="after")
+    def _pictures_fit(self) -> Routine:
+        # Never more pictures than steps, and no tail of empty ones: cut rather
+        # than refused, so a routine whose steps were shortened still saves.
+        pictures = self.pictures[: len(self.steps)]
+        while pictures and not pictures[-1]:
+            pictures.pop()
+        self.pictures = pictures
+        return self
+
+    def picture(self, index: int) -> dict[str, str] | None:
+        """What the chart draws for step `index`: `{"icon": name}`, or
+        `{"url": where the screen fetches the photo}`; None for no picture."""
+        said = self.pictures[index] if index < len(self.pictures) else ""
+        kind, _, ref = said.partition(":")
+        if kind == "icon" and ref:
+            return {"icon": ref}
+        if kind == "photo" and ref:
+            from homeframe.pictures.library import picture_url
+
+            return {"url": picture_url(ref, "sd")}
+        return None
 
 
 class Reward(BaseModel):

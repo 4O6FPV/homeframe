@@ -33,6 +33,12 @@
  * whoever has it, and its row says who is next, when it was swapped for this
  * turn, and when the person whose turn it would be is away.
  *
+ * Picture routines (#136): a step can carry a picture (a built-in drawing or a
+ * photo from the house's library), small on its row. A routine set to go one
+ * step at a time gets a Start button: then the sheet shows one step, its
+ * picture large, its words and one big Done, and moves on by itself until the
+ * last step is ticked. The rows stay underneath for anyone who wants them.
+ *
  * Allowance wallets (#136): where the house keeps them, the chart says what a
  * person's wallet holds, on a screen the server lets see it (a grown-up's
  * phone, the child's own, or a wall the parents allowed). The amounts are
@@ -40,7 +46,8 @@
  * them. A record, not a payment: nothing here moves money.
  */
 
-import { el, NAME } from '../core/dom.js';
+import { el, icon as iconEl, NAME } from '../core/dom.js';
+import { routineIcon } from '../core/routine-icons.js';
 import { revealWhenDecoded } from '../core/picture-bg.js';
 import { formatTime, firstChars, isolate } from '../core/format.js';
 import { formatMoney } from '../core/money.js';
@@ -191,6 +198,51 @@ function face(person) {
   return circle;
 }
 
+/**
+ * The chart's pieces, for a sheet that looks like it (window-inbox.js: the
+ * household inbox's rows and its grown-up's PIN). Built here so each class
+ * name has one module that makes it (component-names.test.js).
+ */
+export const chartParts = {
+  body: () => el('div', { class: 'hd-chores__body' }),
+  empty: (text) => el('p', { class: 'hd-chores__empty', text }),
+  list: (children) => el('div', { class: 'hd-chores__list', children }),
+  /** A row with the chart's tick: pressed is ticked. */
+  row: ({ on = false, name, words = '' }) => el('button', {
+    class: ['hd-chores__item', on ? 'is-done' : null],
+    attrs: { type: 'button', 'data-control': '', 'aria-pressed': String(on) },
+    children: [tick(), rowName(name), Object.assign(rowLevel(), { textContent: words })],
+  }),
+  /** The PIN pad's frame: what is asked, the dots, the keys, the way out. */
+  pin: ({ title, dots, keys, cancel }) => el('div', {
+    class: 'hd-chores__pin',
+    children: [label(title), dots, el('div', { class: 'hd-chores__keys', children: keys }), chips([cancel])],
+  }),
+  pinDots: () => el('div', { class: 'hd-chores__pin-dots', attrs: { 'aria-live': 'polite' }, text: ' ' }),
+};
+
+/** A step's picture, or null: one of the built-in drawings, or a library photo
+ *  (whole once decoded; one that does not load leaves its place empty). */
+export function stepPicture(picture, extraClass = null) {
+  if (!picture) return null;
+  if (picture.icon) {
+    const glyph = routineIcon(picture.icon);
+    return glyph ? el('span', { class: ['hd-chores__pic', extraClass], attrs: { 'aria-hidden': 'true' }, children: [iconEl(glyph)] }) : null;
+  }
+  if (!picture.url) return null;
+  const holder = el('span', { class: ['hd-chores__pic', 'hd-chores__pic--photo', extraClass], attrs: { 'aria-hidden': 'true' } });
+  holder.append(revealWhenDecoded(el('img', {
+    attrs: { alt: '', decoding: 'async', src: picture.url },
+    on: { error: (event) => event.target.remove() },
+  })));
+  return holder;
+}
+
+/** The step a routine is on: the first not ticked yet, or -1 when all are. */
+export function nextStep(routine) {
+  return (routine?.steps ?? []).findIndex((step) => !step.done);
+}
+
 /** The tick a row carries: a ring, filled when done (drawn in CSS). */
 const tick = () => el('span', { class: 'hd-chores__tick', attrs: { 'aria-hidden': 'true' } });
 
@@ -204,6 +256,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   let asking = null; // { reward, digits } while the PIN pad is open
   let armedPet = null; // the pet whose second "fed" tap is being waited for
   let picking = false; // while the chosen person's goal is being picked
+  let stepping = null; // the routine walked one step at a time, by id
   let money = null; // { currency, wallets: { person: { balance } } }, where this screen may see it
   let gone = false;
   let timer = null;
@@ -294,7 +347,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       const node = el('button', {
         class: ['hd-chores__item', 'hd-chores__item--step', step.done ? 'is-done' : null],
         attrs: { type: 'button', 'data-control': '', 'aria-pressed': String(step.done) },
-        children: [tick(), el('span', { class: 'hd-chores__num', text: String(index + 1) }), rowName(step.text)],
+        children: [tick(), el('span', { class: 'hd-chores__num', text: String(index + 1) }), stepPicture(step.picture), rowName(step.text)].filter(Boolean),
       });
       node.addEventListener('click', () => {
         if (!fresh(`step:${routine.id}:${index}`)) return;
@@ -305,10 +358,41 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     });
     const said = routine.done ? 'All done' : [windowWords(routine.window), routine.points ? `+${routine.points}` : '']
       .filter(Boolean).join(' · ');
+    // One step at a time (#136): a way in, above the rows, until it is done.
+    const at = nextStep(routine);
+    const start = routine.one_at_a_time && !routine.done && at >= 0
+      ? chips([chip(t(at === 0 ? 'chores.routine.start' : 'chores.routine.resume', { name: isolate(routine.name), step: at + 1 }),
+        () => { stepping = routine.id; draw(); }, { solid: true })])
+      : null;
     return el('div', {
       class: ['hd-chores__routine', routine.done ? 'is-done' : null],
-      children: [label(said ? `${isolate(routine.name)} · ${said}` : routine.name), el('div', { class: 'hd-chores__list', children: steps })],
+      children: [label(said ? `${isolate(routine.name)} · ${said}` : routine.name), start, el('div', { class: 'hd-chores__list', children: steps })].filter(Boolean),
     });
+  }
+
+  /** One step of a routine, large: its picture, its words, one Done. */
+  function stepper(routine) {
+    const index = nextStep(routine);
+    const step = routine.steps[index];
+    const done = chip(t('chores.routine.done'), () => {
+      if (!fresh(`stepper:${routine.id}:${index}`)) return;
+      const last = routine.steps.filter((s) => !s.done).length === 1;
+      void act(node, () => io.step(routine.id, index, true), t('chores.notSaved')).then((ok) => {
+        if (ok && last && !gone) say(t('chores.routine.finished', { name: isolate(routine.name) }));
+      });
+    }, { solid: true });
+    done.classList.add('hd-chores__step-done');
+    const node = el('div', {
+      class: 'hd-chores__stepper',
+      children: [
+        label(t('chores.routine.count', { name: isolate(routine.name), step: index + 1, total: routine.steps.length })),
+        stepPicture(step.picture, 'hd-chores__pic--big'),
+        el('p', { class: 'hd-chores__step-text', text: step.text, attrs: { ...NAME, 'aria-live': 'polite' } }),
+        done,
+        chips([chip(t('chores.routine.all'), () => { stepping = null; draw(); })]),
+      ].filter(Boolean),
+    });
+    return node;
   }
 
   /** A chore up for grabs (an away person's, or one for anyone), offered to
@@ -511,7 +595,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
         el('span', { text: person.due ? `${person.due} to do` : 'All done' }),
         person.streak ? el('span', { class: 'hd-chores__streak', text: streakWords(person.streak) }) : null,
       ].filter(Boolean) })],
-      on: { click: () => { chosen = person.id; asking = null; picking = false; draw(); } },
+      on: { click: () => { chosen = person.id; asking = null; picking = false; stepping = null; draw(); } },
     })));
     const person = view.people.find((p) => p.id === chosen);
     if (!person) {
@@ -526,6 +610,13 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       body.replaceChildren(...goalPicker(person));
       return;
     }
+    // Walking a routine: this person's, still due today and not finished; else the chart.
+    const walked = stepping ? person.routines.find((r) => r.id === stepping && !r.done && nextStep(r) >= 0) : null;
+    if (walked) {
+      body.replaceChildren(stepper(walked));
+      return;
+    }
+    stepping = null;
     const chores = person.chores.length
       ? el('div', { class: 'hd-chores__list', children: person.chores.map(choreRow) })
       : null;

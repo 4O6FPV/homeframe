@@ -198,23 +198,50 @@
       "labels": ["Timer", "Lights"]
     },
     {
-      "name": "a shape nobody arranges for (a tablet) draws the board's",
+      "name": "a shape nobody arranged for (a tablet) draws the board's",
       "arrange": {"order": ["light"], "tiles": {}, "shapes": {"phone": {"order": [], "tiles": {}}}},
       "shape": "tablet",
+      "layer": {"order": ["light"], "tiles": {}}
+    },
+    {
+      "name": "a tablet's own layer, in place of the board's (#240)",
+      "arrange": {
+        "order": ["light"], "tiles": {"light": {"size": "l"}},
+        "shapes": {"tablet": {"order": ["timer:timer.oven"], "tiles": {"light": {"size": "s"}}}}
+      },
+      "shape": "tablet",
+      "layer": {"order": ["timer:timer.oven"], "tiles": {"light": {"size": "s"}}}
+    },
+    {
+      "name": "a phone beside a tablet's own layer draws the board's",
+      "arrange": {"order": ["light"], "tiles": {}, "shapes": {"tablet": {"order": [], "tiles": {"light": {"hidden": true}}}}},
+      "shape": "phone",
+      "layer": {"order": ["light"], "tiles": {}}
+    },
+    {
+      "name": "a shape that is not one (an e-ink display) draws the board's",
+      "arrange": {"order": ["light"], "tiles": {}, "shapes": {"phone": {"order": [], "tiles": {}}}},
+      "shape": "eink",
       "layer": {"order": ["light"], "tiles": {}}
     }
   ],
   "shape_of": [
-    {"form": null, "device_class": "pi-hdmi", "shape": null},
-    {"form": null, "device_class": "tablet", "shape": null},
-    {"form": "tablet", "device_class": "tablet", "shape": null},
-    {"form": null, "device_class": "other", "shape": null},
-    {"form": null, "device_class": null, "shape": null},
-    {"form": null, "device_class": "phone", "shape": "phone"},
-    {"form": "phone", "device_class": "pi-hdmi", "shape": "phone"},
-    {"form": "phone", "device_class": "tv", "shape": "phone"},
-    {"form": "tablet", "device_class": "phone", "shape": "phone"},
-    {"form": null, "device_class": "tv", "shape": "tv"}
+    {"form": null, "device_class": "pi-hdmi", "glass": null, "shape": null},
+    {"form": null, "device_class": "tablet", "glass": null, "shape": "tablet"},
+    {"form": "tablet", "device_class": "tablet", "glass": null, "shape": "tablet"},
+    {"form": "tablet", "device_class": "pi-hdmi", "glass": null, "shape": "tablet"},
+    {"form": "tablet", "device_class": "tv", "glass": null, "shape": "tv"},
+    {"form": null, "device_class": "other", "glass": null, "shape": null},
+    {"form": null, "device_class": null, "glass": null, "shape": null},
+    {"form": null, "device_class": "phone", "glass": null, "shape": "phone"},
+    {"form": "phone", "device_class": "pi-hdmi", "glass": null, "shape": "phone"},
+    {"form": "phone", "device_class": "tv", "glass": null, "shape": "phone"},
+    {"form": "tablet", "device_class": "phone", "glass": null, "shape": "phone"},
+    {"form": null, "device_class": "tv", "glass": null, "shape": "tv"},
+    {"form": null, "device_class": "pi-hdmi", "glass": "phone", "shape": "phone"},
+    {"form": null, "device_class": "tablet", "glass": "phone", "shape": "phone"},
+    {"form": null, "device_class": "tv", "glass": "phone", "shape": "phone"},
+    {"form": null, "device_class": "pi-hdmi", "glass": "wall", "shape": null}
   ],
   "decide": [
     {"name": "no rule", "when": null, "now": "12:00", "states": {}, "decide": true},

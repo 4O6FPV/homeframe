@@ -28,7 +28,7 @@ When an item has been read, the phone of whoever may decide says **3 things from
 - where it goes: the calendar (the person's own when it is for one person who has one, otherwise the household calendar you chose), the list, or the meal plan;
 - how sure the reader was (**Sure**, **Likely**, **Check this**) and the words in the document it came from, so you can see why.
 
-**Approve** adds it. **Edit** lets you change the title, the day, the time, the place, the calendar or the list first. **Reject** keeps it out. When every proposal on an item is decided, the item is done. **Read again** asks once more and keeps what you already approved or rejected.
+**Approve** adds it. **Edit** lets you change the title, the day, the time, the place, the calendar or the list first. The Homeframe app on a phone offers the same edits: the title, the day and time, the place, the calendar, whether it repeats, the list, and a meal's slot. **Reject** keeps it out. When every proposal on an item is decided, the item is done. **Read again** asks once more and keeps what you already approved or rejected.
 
 Times are worked out for your house's time zone, including daylight saving time. A flyer that names another zone ("3 PM Eastern") is changed to yours, and the proposal says so. "Every Tuesday" becomes a repeating event, which you can turn back into a single one when you edit it.
 
@@ -40,7 +40,26 @@ Approving adds to the house as the person who pressed it, so their [permissions]
 - On someone's phone, an adult whose profile may use the calendar sees the whole inbox and approves it.
 - A **Kid** can share into the inbox and sees what they shared. They may approve a list item if their profile allows lists, but never a calendar event: the phone says to ask an adult.
 
+- On a wall screen, nobody, until you turn that on (below). Then an adult approves with their PIN.
+
 Every reading, approval, edit and rejection is written down on the item and in Settings → **Activity**.
+
+## Approve on a wall screen (beta)
+
+Off until you turn it on: Household → Inbox → **Inbox settings** → **Approve on wall screens**. Then the menu of each wall screen and tablet has an **Inbox** entry that says how many things wait.
+
+1. Open the menu on the screen and press **Inbox**. Each thing that waits is a row: what it is, when and where.
+2. Tap the rows you mean (or **Choose all**), then **Approve** or **Decline**.
+3. Type your PIN on the keypad. One PIN decides everything you chose.
+
+The PIN is an adult's own, the same one that approves a reward on the chore chart. Each adult sets theirs in the admin under **Account**. The server checks it, and what was approved is written down under that adult's name, with their permissions: an adult whose profile does not add to calendars cannot approve an event here either. A child has no adult's PIN, so a child cannot approve what they shared. After five wrong PINs a screen waits a few minutes before it takes another.
+
+Two things to know before you turn it on:
+
+- Anyone standing at the screen can read the titles of what waits ("Spring concert, Thursday 6:30 PM"). The photo or email itself is never shown on a wall.
+- Nothing is edited on a wall. To change a proposal first, use your phone or the admin.
+
+Someone's own Homeframe app keeps its own inbox and does not get this entry. To turn it off again, clear the checkbox, or switch off **Inbox approvals on wall screens** under Features.
 
 ## Privacy
 

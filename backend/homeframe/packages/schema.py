@@ -34,6 +34,10 @@ FORMAT_FLOOR = "0.1.0"
 #: Homeframe" and not that the file can't be read. 0.3.1 and 0.3.2 wrote such
 #: files with the format's floor; they read as before, a floor is never required.
 ARRANGE_FLOOR = "0.3.1"
+#: A tablet's own arrangement (`shapes.tablet`, #240) is read from the release
+#: after 0.3.4. Such a file still asks for ARRANGE_FLOOR: stamp it with that
+#: release's number once it has one (as #200 did for the arrangement itself),
+#: or an install running this tree could not read back its own file.
 
 #: Tile kinds a board can lead with: a candidate key's part before the colon
 #: (core/window_plan.py). Anything else is a widget a newer Homeframe has.
@@ -219,10 +223,10 @@ class SharedLayer(_Closed):
 
 
 class SharedArrange(SharedLayer):
-    """A shared board's arrangement: its own layer, and a phone's or a TV's own
-    in place of it (core/arrange.py `resolve`)."""
+    """A shared board's arrangement: its own layer, and a phone's, a tablet's
+    or a TV's own in place of it (core/arrange.py `resolve`)."""
 
-    shapes: dict[Literal["phone", "tv"], SharedLayer] = {}
+    shapes: dict[Literal["phone", "tablet", "tv"], SharedLayer] = {}
 
 
 class Layout(_Closed):

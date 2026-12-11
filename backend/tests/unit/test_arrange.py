@@ -65,10 +65,13 @@ def test_resolve(case: dict) -> None:
 
 
 @pytest.mark.parametrize(
-    "case", CASES["shape_of"], ids=lambda c: f"{c['form']}/{c['device_class']}"
+    "case", CASES["shape_of"], ids=lambda c: f"{c['form']}/{c['device_class']}/{c['glass']}"
 )
 def test_shape_of(case: dict) -> None:
-    assert arrange.shape_of(form=case["form"], device_class=case["device_class"]) == case["shape"]
+    assert (
+        arrange.shape_of(form=case["form"], device_class=case["device_class"], glass=case["glass"])
+        == case["shape"]
+    )
 
 
 def test_no_layer_leaves_the_tiles_themselves() -> None:
@@ -313,7 +316,7 @@ def test_shapes_round_trip_each_stored_as_a_layer() -> None:
     "bad",
     [
         # Not a shape a board can arrange for.
-        {"shapes": {"tablet": {"order": []}}},
+        {"shapes": {"eink": {"order": []}}},
         {"shapes": {"watch": {}}},
         # A shape's layer is checked like the board's.
         {"shapes": {"phone": {"tiles": {"light": {"size": "huge"}}}}},

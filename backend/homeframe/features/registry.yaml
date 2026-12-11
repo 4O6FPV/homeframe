@@ -2386,6 +2386,25 @@ features:
         user_explanation: A screen that follows a sleep signal starts the moon when the room goes to sleep.
         when_missing: The moon comes up at its set time.
 
+  - id: inbox_wall
+    name: Inbox approvals on wall screens
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: checking it under Inbox settings does it.
+    opt_in: true
+    maturity: beta
+    standalone: full
+    maturity_note: >-
+      Built and covered by tests, but not yet used on a real wall screen in a
+      real house. If the list is hard to read from where you stand, the keypad
+      misses a press, or something was added that you did not choose, tell us
+      on GitHub which screen it was.
+    summary: A wall screen's menu lists what the household inbox proposed and nobody has decided yet; an adult taps the ones they mean and approves or declines them with their PIN. Off until you check it under Inbox settings.
+    devices: [wall, tablet]
+    enable:
+      admin: "Household → Inbox → Inbox settings → Approve on wall screens"
+    help_article: household-inbox
+    depends_on: []
+
   - id: meal_plan
     name: Meal plan
     tier: optional

@@ -1,7 +1,8 @@
 /**
  * Inbox settings (#52): who reads the inbox (off, Home Assistant's AI Task, or
  * an AI server of the household's own), how long originals are kept, and the
- * optional email mailbox. A key or a password is never shown back: the form
+ * optional email mailbox, and whether wall screens offer what waits (decided
+ * there with an adult's PIN; off unless checked). A key or a password is never shown back: the form
  * says one is stored, and an empty field keeps it.
  */
 
@@ -136,6 +137,9 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
             </Field>
           </div>
         ) : null}
+      </FieldGroup>
+      <FieldGroup legend={t('admin.inbox.settings.wall')} hint={t('admin.inbox.settings.wallHint')}>
+        <Check label={t('admin.inbox.settings.wallOn')} checked={Boolean(form.wall_approvals)} onChange={(e) => set({ wall_approvals: e.target.checked })} />
       </FieldGroup>
       {/* The privacy note is said once, where things are added (InboxPage). */}
       <div className="flex flex-wrap gap-2">

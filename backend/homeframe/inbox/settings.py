@@ -32,6 +32,8 @@ RECORD_ID = "household_inbox"
 OPENAI_KEY = "inbox.openai_key"  # noqa: S105 - key name, not a credential
 IMAP_PASSWORD = "inbox.imap_password"  # noqa: S105 - key name, not a credential
 SENDERS_MAX = 20
+#: The feature registry's entry for approving on a wall (features/registry.yaml).
+WALL_FEATURE = "inbox_wall"
 
 
 class EmailSettings(BaseModel):
@@ -79,6 +81,9 @@ class InboxSettings(BaseModel):
     default_calendar: str = Field(default="", max_length=255,
                                   pattern=r"^(|calendar\.[a-z0-9_]+)$")
     email: EmailSettings = Field(default_factory=EmailSettings)
+    #: Wall screens offer the waiting proposals, decided with an adult's PIN
+    #: (api/inbox_wall.py). Off on every new and upgraded Homeframe.
+    wall_approvals: bool = False
 
     @field_validator("openai_url")
     @classmethod

@@ -85,3 +85,23 @@ export function alertDetails(alerts) {
     })),
   });
 }
+
+/**
+ * The alerts by themselves in a sheet (pages/window-open.js `openBuilt`), for
+ * a face with no weather sheet of its own (the phone's alert line, #240).
+ * `find(states)` gives the alerts in effect; with none left it says so.
+ */
+export function alertsSheet(find) {
+  const body = el('div');
+  let last = null;
+  const paint = (states) => {
+    const alerts = find(states) ?? [];
+    const key = JSON.stringify(alerts);
+    if (key === last) return;
+    last = key;
+    body.replaceChildren(alerts.length
+      ? alertDetails(alerts)
+      : el('p', { text: t('weather.alert.none') }));
+  };
+  return { title: t('weather.alert.title'), icon: 'alert', wide: true, sections: [body], paint };
+}

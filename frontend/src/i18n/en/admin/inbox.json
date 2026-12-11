@@ -117,5 +117,8 @@
   "admin.inbox.settings.sendersHint": "One per line. Empty: anyone who knows the mailbox’s address.",
   "admin.inbox.settings.save": "Save inbox settings",
   "admin.inbox.settings.test": "Test reading",
-  "admin.inbox.settings.testEmail": "Test the mailbox"
+  "admin.inbox.settings.testEmail": "Test the mailbox",
+  "admin.inbox.settings.wall": "On wall screens",
+  "admin.inbox.settings.wallHint": "A wall screen's menu gets an Inbox entry that lists what waits. Approving or declining there needs the PIN of an adult (each adult sets theirs under Account), and is written down as that adult. Anyone at the screen can read the titles, so leave this off if a flyer's contents should stay between adults. Nothing is edited on a wall.",
+  "admin.inbox.settings.wallOn": "Approve on wall screens (beta)"
 }

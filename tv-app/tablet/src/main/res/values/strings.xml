@@ -203,6 +203,11 @@
     <string name="inbox_edit_name">Title</string>
     <string name="inbox_pick_day">Pick a day</string>
     <string name="inbox_pick_time">Pick a time</string>
+    <string name="inbox_edit_location">Place</string>
+    <string name="inbox_edit_calendar">Calendar: %1$s</string>
+    <string name="inbox_edit_list">List: %1$s</string>
+    <string name="inbox_edit_slot">Meal: %1$s</string>
+    <string name="inbox_edit_repeats">Repeats (%1$s)</string>
     <string name="inbox_failed">It could not be added. Try again.</string>
     <string name="inbox_added">Added: %1$s</string>
     <string name="inbox_rejected">Rejected: %1$s</string>

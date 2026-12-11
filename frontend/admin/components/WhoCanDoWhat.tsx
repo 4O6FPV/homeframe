@@ -10,6 +10,13 @@
  * saving it. The row edits what decides it: the profile, a person's own rooms,
  * and, per cell, a temporary grant.
  *
+ * A person's row also holds their overrides (#150): one kind of thing always
+ * allowed or never allowed for that one person, whatever their profile says.
+ * A cell an override decides says so, each override is listed with Clear,
+ * and they are saved (and previewed) with the rest of the page. Never
+ * allowed wins wherever rules meet; the server refuses an override for a
+ * lock, the alarm, a garage door, a scene or a script.
+ *
  * `TemporaryAccess` gives a person or a screen something until a time and
  * lists what is given, with Revoke. A lock, the alarm or a garage door is
  * never ticked for you and needs a second, explicit confirmation: the server
@@ -22,7 +29,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   api, ApiError,
   type DoorThing, type Grant, type GrantCapability, type Matrix, type MatrixCapability, type MatrixCell, type MatrixRow,
-  type NewGrant, type PermissionsConfig, type PermissionsView, type ProfileId,
+  type NewGrant, type OverrideCapability, type OverrideEffect, type PermissionsConfig, type PermissionsView, type ProfileId,
 } from '../api';
 import { formatLocale, t } from '../../src/core/i18n.js';
 import { StatusLine, useAction } from './action';
@@ -90,6 +97,60 @@ export function cellSentence(view: PermissionsView, row: MatrixRow, capability: 
   return t(`${base}.${cell.level}`, { name }) + given;
 }
 
+/** One person's overrides (#150): each listed with Clear, and a small form to add one. */
+function Overrides({ view, id, name, profile, mine, setMine }: {
+  view: PermissionsView; id: string; name: string; profile: ProfileId;
+  mine: Partial<Record<OverrideCapability, OverrideEffect>>;
+  setMine: (next: Partial<Record<OverrideCapability, OverrideEffect>>) => void;
+}) {
+  const capabilities = view.override_capabilities ?? [];
+  const [capability, setCapability] = useState<OverrideCapability>(capabilities[0] ?? 'lights');
+  const [effect, setEffect] = useState<OverrideEffect>('deny');
+  const what = (c: OverrideCapability) => t(`admin.permissions.grants.capability.${c}`);
+  const set = capabilities.filter((c) => mine[c]);
+  const clear = (c: OverrideCapability) => setMine(Object.fromEntries(Object.entries(mine).filter(([key]) => key !== c)));
+  return (
+    <FieldGroup legend={t('admin.permissions.overrides.legend', { name })} hint={t('admin.permissions.overrides.hint')}>
+      {set.length ? (
+        <ul className="m-0 grid list-none gap-xs p-0" aria-label={t('admin.permissions.overrides.listFor', { name })}>
+          {set.map((c) => (
+            <li key={c} className="hda-row" data-override={c} data-effect={mine[c]}>
+              <span className="hda-grow" dir="auto">
+                {t(`admin.permissions.overrides.line.${mine[c]}`, { what: what(c) })}
+              </span>
+              <Button size="sm" aria-label={t('admin.permissions.overrides.clearNamed', { name, what: what(c) })}
+                onClick={() => clear(c)}>
+                {t('admin.permissions.overrides.clear')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-sm text-ink-2">{t('admin.permissions.overrides.none', { name })}</p>}
+      <Field label={t('admin.permissions.overrides.what')}>
+        <Select id={`matrix-${id}-override-what`} aria-label={t('admin.permissions.overrides.whatFor', { name })} value={capability}
+          onChange={(event) => setCapability(event.target.value as OverrideCapability)}>
+          {capabilities.map((c) => <option key={c} value={c}>{what(c)}</option>)}
+        </Select>
+      </Field>
+      <Field label={t('admin.permissions.overrides.rule')}>
+        <Select id={`matrix-${id}-override-rule`} aria-label={t('admin.permissions.overrides.ruleFor', { name })} value={effect}
+          onChange={(event) => setEffect(event.target.value as OverrideEffect)}>
+          <option value="deny">{t('admin.permissions.overrides.effect.deny')}</option>
+          <option value="allow">{t('admin.permissions.overrides.effect.allow')}</option>
+        </Select>
+      </Field>
+      {effect === 'allow' && (profile === 'adult' || profile === 'admin')
+        ? <Note>{t('admin.permissions.overrides.adultAllow')}</Note> : null}
+      <div className="hda-row">
+        <Button size="sm" aria-label={t('admin.permissions.overrides.addNamed', { name })}
+          onClick={() => setMine({ ...mine, [capability]: effect })}>
+          {t('admin.permissions.overrides.add')}
+        </Button>
+      </div>
+    </FieldGroup>
+  );
+}
+
 /** Where a row's answers hold, in words. */
 function whereWords(row: MatrixRow): string {
   if (row.kind === 'person') return t('admin.permissions.matrix.where.person', { name: row.name });
@@ -118,6 +179,13 @@ function Row({ view, row, draft, setDraft, onGive, open, onOpen }: {
     const now = draft.people[personId] ?? { profile: 'adult' as ProfileId };
     setDraft({ ...draft, people: { ...draft.people, [personId]: { ...now, rooms } } });
   };
+  // Overrides are a person's, and only where the server knows them (#150).
+  const overridable = person && Boolean(view.override_capabilities?.length);
+  const overrides = overridable ? (draft.overrides?.[personId] ?? {}) : {};
+  const setOverrides = (mine: Partial<Record<OverrideCapability, OverrideEffect>>) => {
+    const rest = Object.fromEntries(Object.entries(draft.overrides ?? {}).filter(([key]) => key !== personId));
+    setDraft({ ...draft, overrides: Object.keys(mine).length ? { ...rest, [personId]: mine } : rest });
+  };
   return (
     <>
       <tr data-row={row.key}>
@@ -134,13 +202,19 @@ function Row({ view, row, draft, setDraft, onGive, open, onOpen }: {
             </Select>
           </span>
           {row.ended ? <span className="block text-sm text-alert">{t('admin.permissions.ended')}</span> : null}
+          {Object.keys(overrides).length
+            ? <span className="block text-sm text-ink-2" data-has-overrides>{t('admin.permissions.overrides.has')}</span> : null}
         </th>
         {CAPABILITIES.map((capability) => {
           const cell = row.cells[capability];
-          const sentence = cellSentence(view, row, capability);
+          const overridden = cell.override ? ` ${t('admin.permissions.overrides.say')}` : '';
+          const sentence = cellSentence(view, row, capability) + overridden;
           return (
-            <td key={capability} data-cell={capability} data-level={cell.level} title={sentence}>
+            <td key={capability} data-cell={capability} data-level={cell.level} data-override={cell.override} title={sentence}>
               <span className={cell.level === 'none' ? 'text-ink-2' : undefined}>{cellLabel(view, capability, cell)}</span>
+              {cell.override
+                ? <span className="block text-sm font-semibold" aria-hidden="true">{t(`admin.permissions.overrides.badge.${cell.override}`)}</span>
+                : null}
               <span className="sr-only">{sentence}</span>
             </td>
           );
@@ -159,7 +233,10 @@ function Row({ view, row, draft, setDraft, onGive, open, onOpen }: {
                     : false;
                   return (
                     <li key={capability} className="hda-row">
-                      <span className="hda-grow" dir="auto">{cellSentence(view, row, capability)}</span>
+                      <span className="hda-grow" dir="auto">
+                        {cellSentence(view, row, capability)}
+                        {row.cells[capability].override ? ` ${t('admin.permissions.overrides.say')}` : ''}
+                      </span>
                       {grantable && row.cells[capability].level !== 'all' && row.cells[capability].level !== 'full'
                         && !refusedForever && profile !== 'adult' && profile !== 'admin' ? (
                           <Button size="sm" aria-label={t('admin.permissions.matrix.giveNamed', {
@@ -182,6 +259,9 @@ function Row({ view, row, draft, setDraft, onGive, open, onOpen }: {
                   ))}
                 </FieldGroup>
               ) : null}
+              {overridable
+                ? <Overrides view={view} id={id} name={name} profile={profile} mine={overrides} setMine={setOverrides} />
+                : null}
             </div>
           </td>
         </tr>

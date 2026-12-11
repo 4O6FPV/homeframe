@@ -94,6 +94,8 @@ export interface InboxSettings {
   retention_days: number;
   default_calendar: string;
   email: EmailSettings;
+  /** Wall screens offer the waiting proposals, decided with an adult's PIN. */
+  wall_approvals?: boolean;
   has_openai_key?: boolean;
   has_imap_password?: boolean;
 }

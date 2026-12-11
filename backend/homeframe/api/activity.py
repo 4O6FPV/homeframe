@@ -236,6 +236,19 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
     if action == "permissions.refused" and getattr(ctx, "permissions", None) is not None:
         # A kid's or a guest's screen refused something (docs/PERMISSIONS.md).
         return ctx.permissions.sentence(entry)
+    if action == "control.guarded" and getattr(ctx, "permissions", None) is not None:
+        # A lock, the alarm, the garage or a PIN-guarded control used from a
+        # screen, and who it was as far as a PIN or a sign-in says (#150).
+        try:
+            return ctx.permissions.guarded_sentence(entry)
+        except Exception:  # noqa: BLE001 - a sentence is never worth a failed page
+            return None
+    if action == "permissions.override" and getattr(ctx, "permissions", None) is not None:
+        # One person allowed or denied a thing over their profile (#150).
+        try:
+            return ctx.permissions.override_sentence(entry)
+        except Exception:  # noqa: BLE001 - a sentence is never worth a failed page
+            return None
     if action.startswith("permissions.grant") and getattr(ctx, "permissions", None) is not None:
         # A temporary grant given, taken back or run out (#126).
         try:

@@ -141,6 +141,67 @@ describe('Who can do what', () => {
     expect(mocked.savePermissions.mock.lastCall?.[0].people.person_mia).toEqual({ profile: 'kid', rooms: ['bedroom', 'hall'] });
   });
 
+  it('adds an override for one person, shows it as one, and clears it (#150)', async () => {
+    const base = view({ overrides: { person_mia: { climate: 'allow' } } });
+    const withOverrides: PermissionsView = {
+      ...base,
+      override_capabilities: ['lights', 'switches', 'fans', 'covers', 'climate', 'media', 'lists', 'calendars', 'vacuums', 'cameras', 'music'],
+      matrix: {
+        ...base.matrix!,
+        rows: base.matrix!.rows.map((r) => (r.key === 'person:person_mia'
+          ? { ...r, overrides: { climate: 'allow' as const }, cells: { ...r.cells, climate: { ...all, override: 'allow' as const } } }
+          : r)),
+      },
+    };
+    mocked.getPermissions.mockResolvedValue(withOverrides);
+    render(<Permissions />);
+    const table = await screen.findByRole('table', { name: 'Who can do what' });
+    const mia = within(table).getByRole('button', { name: 'Mia' }).closest('tr') as HTMLElement;
+    // The cell an override decides says so, and the row is marked.
+    expect(within(mia).getByText('Override: allowed')).toBeTruthy();
+    expect(within(mia).getByText('Has overrides')).toBeTruthy();
+    expect(within(mia).getByText(/Mia can change the heating and cooling in every room\. An override for this person decides this\./)).toBeTruthy();
+    const hall = within(table).getByRole('button', { name: 'Hall' }).closest('tr') as HTMLElement;
+    expect(within(hall).queryByText('Has overrides')).toBeNull();
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Mia' }));
+    const group = screen.getByRole('group', { name: 'Overrides for Mia' });
+    const list = within(group).getByRole('list', { name: 'Mia’s overrides' });
+    expect(within(list).getByText('Always allowed: change the heating and cooling')).toBeTruthy();
+    // No lock, alarm, scene or particular thing is offered.
+    const what = within(group).getByRole('combobox', { name: 'What to override for Mia' }) as HTMLSelectElement;
+    expect([...what.options].map((o) => o.value)).toEqual(withOverrides.override_capabilities);
+    // Deny is what the form starts on.
+    expect((within(group).getByRole('combobox', { name: 'Rule for Mia' }) as HTMLSelectElement).value).toBe('deny');
+    fireEvent.change(what, { target: { value: 'cameras' } });
+    fireEvent.click(within(group).getByRole('button', { name: 'Add an override for Mia' }));
+    expect(within(list).getByText('Never allowed: see the cameras')).toBeTruthy();
+    await waitFor(() => expect(mocked.previewMatrix).toHaveBeenCalled());
+    expect(mocked.previewMatrix.mock.lastCall?.[0].overrides).toEqual({ person_mia: { climate: 'allow', cameras: 'deny' } });
+
+    fireEvent.click(within(group).getByRole('button', { name: 'Clear Mia’s override: change the heating and cooling' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.savePermissions).toHaveBeenCalledOnce());
+    expect(mocked.savePermissions.mock.lastCall?.[0].overrides).toEqual({ person_mia: { cameras: 'deny' } });
+  });
+
+  it('offers no overrides on a server that has none, nor for a screen', async () => {
+    const first = render(<Permissions />);
+    let table = await screen.findByRole('table', { name: 'Who can do what' });
+    fireEvent.click(within(table).getByRole('button', { name: 'Mia' }));
+    expect(screen.queryByRole('group', { name: 'Overrides for Mia' })).toBeNull();
+    first.unmount();
+
+    mocked.getPermissions.mockResolvedValue({ ...view(), override_capabilities: ['lights', 'cameras'] });
+    render(<Permissions />);
+    table = await screen.findByRole('table', { name: 'Who can do what' });
+    fireEvent.click(within(table).getByRole('button', { name: 'Hall' }));
+    expect(screen.getByRole('list', { name: 'What Hall can do' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: /^Overrides for/ })).toBeNull();
+    fireEvent.click(within(table).getByRole('button', { name: 'Mia' }));
+    expect(within(screen.getByRole('group', { name: 'Overrides for Mia' })).getByText('No overrides. Mia goes by their profile.')).toBeTruthy();
+  });
+
   it('gives a lock only after an explicit confirmation, with the server’s token', async () => {
     mocked.createGrant
       .mockRejectedValueOnce(new (ApiError as unknown as new (m: string, s: number, d: unknown) => Error)('confirm', 428, {

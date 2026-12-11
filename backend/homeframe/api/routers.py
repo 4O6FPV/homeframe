@@ -54,6 +54,7 @@ NAMES: tuple[str, ...] = (
     "inbox",
     "inbox_phone",
     "inbox_settings",
+    "inbox_wall",
     "integrations",
     "intercom",
     "kiosk",

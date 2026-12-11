@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, grabWords, personColour, streakNote, streakWords, turnWords, unlockWords, windowWords,
+  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, grabWords, nextStep, personColour, stepPicture, streakNote, streakWords, turnWords, unlockWords, windowWords,
 } from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
@@ -517,5 +517,81 @@ describe('allowance wallets (#136)', () => {
     expect(broken.root.querySelector('.hd-chores__wallet')).toBeNull();
     expect(items(broken.root).length).toBeGreaterThan(0);
     expect(broken.say).not.toHaveBeenCalled();
+  });
+});
+
+describe('picture routines (#136)', () => {
+  /** Robin's bedtime, one step at a time, with a drawing, a photo and a plain step. */
+  function walked(done = []) {
+    const view = today();
+    const robin = view.people[1];
+    robin.routines = [{ id: 'bedtime', name: 'Bedtime', points: 1, window: {}, one_at_a_time: true,
+      done: done.length === 3,
+      steps: [
+        { text: 'Teeth', done: done.includes(0), picture: { icon: 'teeth' } },
+        { text: 'Pajamas', done: done.includes(1), picture: { url: '/api/wallpapers/img/u/pajamas.jpg?size=sd' } },
+        { text: 'Story', done: done.includes(2) },
+      ] }];
+    return view;
+  }
+
+  it('draws a built-in picture or a library photo, and nothing for a name it does not know', () => {
+    expect(stepPicture({ icon: 'teeth' }).querySelector('svg')).not.toBeNull();
+    expect(stepPicture({ url: '/api/wallpapers/img/u/a.jpg?size=sd' }).querySelector('img').getAttribute('src')).toBe('/api/wallpapers/img/u/a.jpg?size=sd');
+    expect(stepPicture({ icon: 'not-drawn-yet' })).toBeNull();
+    expect(stepPicture(undefined)).toBeNull();
+    expect(nextStep({ steps: [{ done: true }, { done: false }] })).toBe(1);
+    expect(nextStep({ steps: [{ done: true }] })).toBe(-1);
+  });
+
+  it('a routine that uses neither looks as it always did', async () => {
+    const { root } = await mount({ today: vi.fn(async () => today()) });
+    expect(root.querySelector('.hd-chores__pic')).toBeNull();
+    expect(chipNamed(root, 'Start')).toBeUndefined();
+    expect(root.querySelector('.hd-chores__stepper')).toBeNull();
+  });
+
+  it('shows a step\u2019s picture small on its row, and offers to start', async () => {
+    const { root } = await mount({ today: vi.fn(async () => walked()) });
+    expect(root.querySelectorAll('.hd-chores__item--step .hd-chores__pic')).toHaveLength(2);
+    expect(chipNamed(root, 'Start')).toBeDefined();
+  });
+
+  it('walks one step at a time with one big Done, then goes back to the chart', async () => {
+    const answers = [walked([0]), walked([0, 1]), walked([0, 1, 2])];
+    const io = { today: vi.fn(async () => walked()), step: vi.fn(async () => answers.shift()) };
+    const { root, say } = await mount(io);
+    chipNamed(root, 'Start').click();
+    const stepper = () => root.querySelector('.hd-chores__stepper');
+    expect(stepper().querySelector('.hd-chores__step-text').textContent).toBe('Teeth');
+    expect(stepper().textContent).toContain('step 1 of 3');
+    expect(stepper().querySelector('.hd-chores__pic--big svg')).not.toBeNull();
+    expect(items(root)).toHaveLength(0);
+    stepper().querySelector('.hd-chores__step-done').click();
+    await flush();
+    expect(io.step).toHaveBeenLastCalledWith('bedtime', 0, true);
+    expect(stepper().querySelector('.hd-chores__step-text').textContent).toBe('Pajamas');
+    expect(stepper().querySelector('.hd-chores__pic--big img')).not.toBeNull();
+    stepper().querySelector('.hd-chores__step-done').click();
+    await flush();
+    expect(stepper().querySelector('.hd-chores__step-text').textContent).toBe('Story');
+    expect(stepper().querySelector('.hd-chores__pic')).toBeNull();
+    stepper().querySelector('.hd-chores__step-done').click();
+    await flush();
+    expect(io.step).toHaveBeenLastCalledWith('bedtime', 2, true);
+    expect(stepper()).toBeNull();
+    expect(say).toHaveBeenCalledWith(expect.stringContaining('is all done'));
+    expect(items(root).length).toBeGreaterThan(0);
+  });
+
+  it('picks up where it was left, and the rows are one tap away', async () => {
+    const { root } = await mount({ today: vi.fn(async () => walked([0])) });
+    const resume = chipNamed(root, 'Carry on');
+    expect(resume.textContent).toContain('step 2');
+    resume.click();
+    expect(root.querySelector('.hd-chores__step-text').textContent).toBe('Pajamas');
+    chipNamed(root, 'See every step').click();
+    expect(root.querySelector('.hd-chores__stepper')).toBeNull();
+    expect(items(root).length).toBeGreaterThan(0);
   });
 });

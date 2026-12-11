@@ -29,6 +29,7 @@ from typing import Any
 import pytest
 from PIL import Image
 
+from homeframe.api import inbox_settings, inbox_wall
 from homeframe.inbox.email import take
 from homeframe.inbox.readers import Document
 from homeframe.inbox.service import service_of
@@ -319,3 +320,150 @@ def test_a_forwarded_email_becomes_items_from_allowed_senders_only(app) -> None:
     assert added[0]["text"].startswith("Subject: Field trip")
     assert "The field trip is on Friday." in added[0]["text"]
     assert take(app.state.ctx, raw, ["someone@example.com"]) == []
+
+
+# --- on a wall screen (#136, api/inbox_wall.py) ---------------------------------------
+
+WALL_PIN = "4826"
+
+
+@pytest.fixture
+def wall_token(connected: AdminClient, app, monkeypatch) -> str:
+    """A room's screen, by its own token; the admin has a PIN."""
+    from homeframe.api import chores as chores_api
+
+    monkeypatch.setattr(chores_api, "PIN_LIMITER", chores_api.RateLimiter(5, 300))
+    ctx = app.state.ctx
+    ctx.users.set_pin(ctx.users.get("admin"), WALL_PIN)
+    connected.post("/api/panels", json={"id": "kitchen", "name": "Kitchen"})
+    return connected.post("/api/panels/kitchen/token").json()["token"]
+
+
+def _as_wall(raw, token: str) -> dict[str, str]:
+    from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
+
+    raw.cookies.set(CSRF_COOKIE_NAME, "wall-csrf")
+    return {"X-Panel-Token": token, CSRF_HEADER_NAME: "wall-csrf"}
+
+
+def _wall_on(admin: AdminClient) -> None:
+    saved = admin.put("/api/inbox-settings", json={"wall_approvals": True})
+    assert saved.status_code == 200 and saved.json()["wall_approvals"] is True
+
+
+def test_a_wall_is_told_nothing_until_the_house_turns_it_on(
+    connected: AdminClient, reader: FakeReader, wall_token: str
+) -> None:
+    assert connected.get("/api/inbox-settings").json()["wall_approvals"] is False
+    assert inbox_wall.router.prefix == "/api/wall-inbox" and inbox_settings.router is not None
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    chosen = [{"item": item["id"], "proposal": item["proposals"][2]["id"]}]
+    with without_session(connected) as raw:
+        wall = _as_wall(raw, wall_token)
+        assert raw.get("/api/wall-inbox", headers=wall).json() == {
+            "enabled": False, "count": 0, "items": []}
+        refused = raw.post("/api/wall-inbox/decide", headers=wall,
+                           json={"action": "approve", "pin": WALL_PIN, "proposals": chosen})
+        assert refused.status_code == 403 and refused.json()["detail"]["code"] == "off"
+    features = {f["id"]: f for f in connected.get("/api/features").json()["features"]}
+    assert features["inbox_wall"]["enabled"] is False
+    _wall_on(connected)
+    features = {f["id"]: f for f in connected.get("/api/features").json()["features"]}
+    assert features["inbox_wall"]["enabled"] is True
+
+
+def test_an_adults_pin_approves_and_declines_on_a_wall(
+    connected: AdminClient, ha: MockHA, reader: FakeReader, wall_token: str
+) -> None:
+    _wall_on(connected)
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    concert, soccer, slip = item["proposals"]
+    with without_session(connected) as raw:
+        wall = _as_wall(raw, wall_token)
+        box = raw.get("/api/wall-inbox", headers=wall).json()
+        assert box["enabled"] is True and box["count"] == 3
+        assert [p["title"] for p in box["items"][0]["proposals"]] == [
+            "Spring concert", "Soccer practice", "Sign the permission slip"]
+        assert "source" not in box["items"][0]["proposals"][0], "a wall is told little"
+        body = {"action": "approve",
+                "proposals": [{"item": item["id"], "proposal": concert["id"]},
+                              {"item": item["id"], "proposal": slip["id"]}]}
+        asked = raw.post("/api/wall-inbox/decide", headers=wall, json=body)
+        assert asked.status_code == 403 and asked.json()["detail"]["code"] == "pin_required"
+        wrong = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": "0000"})
+        assert wrong.status_code == 403 and wrong.json()["detail"]["code"] == "pin_wrong"
+        assert not [c for c in ha.service_calls if c.service == "create_event"]
+        added = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": WALL_PIN})
+        assert added.status_code == 200, added.text
+        answer = added.json()
+        assert answer["done"] == 2 and answer["failed"] == [] and answer["count"] == 1
+        declined = raw.post("/api/wall-inbox/decide", headers=wall, json={
+            "action": "reject", "pin": WALL_PIN,
+            "proposals": [{"item": item["id"], "proposal": soccer["id"]},
+                          {"item": "nope", "proposal": "gone"}]})
+        assert declined.status_code == 200, declined.text
+        assert declined.json()["count"] == 0 and declined.json()["done"] == 1
+        assert declined.json()["failed"][0]["item"] == "nope"
+    (create,) = [c for c in ha.service_calls if c.service == "create_event"]
+    assert create.service_data["summary"] == "Spring concert"
+    after = next(i for i in connected.get("/api/inbox").json()["items"] if i["id"] == item["id"])
+    assert after["status"] == "done"
+    assert [p["status"] for p in after["proposals"]] == ["approved", "rejected", "approved"]
+    assert {h["caller"] for h in after["history"] if h["what"] != "read"} == {"user:admin"}
+
+
+def test_a_child_cannot_approve_at_a_wall_and_guesses_are_cut_off(
+    connected: AdminClient, ha: MockHA, reader: FakeReader, wall_token: str, app
+) -> None:
+    """A child's account has no adult's PIN: their own PIN is not one, and a
+    Kid's own app is told the wall's inbox is off."""
+    _wall_on(connected)
+    headers = _phone(connected)
+    ctx = app.state.ctx
+    marked = connected.patch("/api/people/person_sam",
+                             json={"kid": True, "entity_id": "person.sam"})
+    assert marked.status_code == 200, marked.text
+    assert ctx.people.get("person_sam").kid is True
+    ctx.users.set_pin(ctx.users.get("sam"), "1357")
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    body = {"action": "approve",
+            "proposals": [{"item": item["id"], "proposal": item["proposals"][2]["id"]}]}
+    with without_session(connected) as raw:
+        wall = _as_wall(raw, wall_token)
+        assert raw.get("/api/wall-inbox", headers=headers).json()["enabled"] is False
+        own = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": "1357"})
+        assert own.status_code == 403 and own.json()["detail"]["code"] == "pin_wrong"
+        for guess in ("0001", "0002", "0003", "0004"):
+            raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": guess})
+        cut = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": WALL_PIN})
+        assert cut.status_code == 429
+    assert not [c for c in ha.service_calls if c.service == "add_item"]
+
+
+def test_a_phone_edits_the_place_the_list_and_the_repeat_before_approving(
+    connected: AdminClient, ha: MockHA, reader: FakeReader
+) -> None:
+    """The fuller edit the app sends (#136, InboxLogic.kt `fullEdits`): only what
+    changed, and the item's history says which fields."""
+    headers = _phone(connected)
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    with without_session(connected) as raw:
+        box = raw.get("/api/agent/personal/inbox", headers=headers).json()
+        _, soccer, slip = box["items"][0]["proposals"]
+        assert soccer["calendar"] == "calendar.family" and slip["list"].startswith("todo.")
+        url = f"/api/agent/personal/inbox/{item['id']}/proposals"
+        once = raw.post(f"{url}/{soccer['id']}", headers=headers, json={
+            "action": "approve", "edits": {"title": "Soccer tryout", "location": "North field",
+                                           "rrule": ""}})
+        assert once.status_code == 200, once.text
+        approved = once.json()["proposals"][1]
+        assert approved["status"] == "approved" and approved["location"] == "North field"
+        assert approved["repeat"] == "" and approved["rrule"] == ""
+        bad = raw.post(f"{url}/{slip['id']}", headers=headers, json={
+            "action": "approve", "edits": {"list": "light.kitchen"}})
+        assert bad.status_code == 422, bad.text
+    (create,) = [c for c in ha.service_calls if c.service == "create_event"]
+    assert create.service_data["summary"] == "Soccer tryout"
+    assert create.service_data["location"] == "North field"
+    after = next(i for i in connected.get("/api/inbox").json()["items"] if i["id"] == item["id"])
+    assert set(after["proposals"][1]["edited"]) >= {"title", "location", "rrule"}

@@ -73,8 +73,14 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
         viewer_key: str | None = None,
         viewer_user: str | None = None,
         previewing: bool = False,
+        glass: str | None = None,
     ) -> None:
         self._ws = websocket
+        # What a browser said of its own glass (`?glass=phone`, #240): a wall's
+        # board opened in a phone's browser draws the phones' arrangement
+        # (core/arrange.py `shape_of`). Never a paired screen's: its form and
+        # its board's screen size say what it is.
+        self._glass = glass
         # The board editor's draft preview (an admin's session, `?draft=1`):
         # the one socket that may ask for more entities (`preview_watch`).
         self._previewing = previewing

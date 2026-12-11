@@ -390,15 +390,17 @@ class BasicFaces:
 
     # --- the PIN (FR-SEC-5) -------------------------------------------------------
 
-    def _pin_hash(self) -> str | None:
-        """The house's PIN as stored, as the socket finds it; None when none is set."""
+    def _pin_owner(self) -> Any | None:
         ctx = self._ctx
         try:
-            owner = next((ctx.users.get(user_id) for user_id in ctx.users_with_pin()), None)
+            return next((ctx.users.get(user_id) for user_id in ctx.users_with_pin()), None)
         except Exception:  # noqa: BLE001 - no PIN known is "cannot be switched"
             log.exception("basic_face_pin_unread")
             return None
-        return getattr(owner, "pin_hash", None) or None
+
+    def _pin_hash(self) -> str | None:
+        """The house's PIN as stored, as the socket finds it; None when none is set."""
+        return getattr(self._pin_owner(), "pin_hash", None) or None
 
     async def _guarded(
         self, panel: Panel, locale: str, pin: str | None, call
@@ -769,10 +771,12 @@ class BasicFaces:
     ) -> dict[str, Any]:
         """One call through the funnel, answered in the page's words. A wrong
         PIN is raised (`PinRequired`) for `_guarded` to count."""
+        # Whose PIN it is, for the audit trail once it was typed (#150).
+        pin_user = getattr(self._pin_owner(), "id", None) if pin_hash is not None else None
         try:
             result = await self._ctx.services.call(
                 domain, service, target={"entity_id": entities}, caller=caller,
-                pin=pin, pin_hash=pin_hash,
+                pin=pin, pin_hash=pin_hash, pin_user=pin_user,
             )
         except PinRequired:
             raise

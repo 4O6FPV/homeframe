@@ -618,7 +618,12 @@ fun AtHome(cfg: TvConfig, look: Look, states: Map<String, EntityState>, guest: B
             val at = runCatching { java.time.OffsetDateTime.parse(h.time).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
             InfoPanel.Line("Rain likely around ${at?.let(Fmt::hour)?.lowercase() ?: "soon"}", icon = "☂")
         }
-    val lines = (listOfNotNull(rainSoon) + InfoPanel.lines(cfg.info_panel, states, guest, cfg, Prefs.room) + listOfNotNull(tomorrow)).take(max)
+    // an official weather alert in effect (#240), first; none unless this TV's editor turned them on
+    val alerts = Repo.bundle.collectAsState().value.weather_alerts
+    val words = weatherAlertWords()
+    val official = alerts.takeIf { "alerts" in cfg.info_panel }?.let { WeatherAlerts.line(it, words) }
+        ?.let { InfoPanel.Line(it, alert = WeatherAlerts.loud(alerts), icon = "!") }
+    val lines = (listOfNotNull(official, rainSoon) + InfoPanel.lines(cfg.info_panel, states, guest, cfg, Prefs.room) + listOfNotNull(tomorrow)).take(max)
     if (lines.isEmpty()) return
     Column(Modifier.width(380.dp).glass(look).padding(22.dp, 18.dp)) {
         CardTitle(stringResource(R.string.home_at_home), look)

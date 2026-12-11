@@ -4,7 +4,10 @@
                           rooms to assign, and the last refusals
   PUT /api/permissions    save the record (refused when another admin saved
                           since this copy was read: 409; refused when a newly
-                          approved scene or script touches a lock: 422, #65)
+                          approved scene or script touches a lock: 422, #65).
+                          `overrides` allows or denies one person one kind
+                          of thing over their profile (#150): 422 for anything
+                          but the catalog's `override_capabilities`
   POST /api/permissions/matrix
                           who can do what (#126) for an unsaved copy of the
                           record: the page's preview of a change
@@ -41,11 +44,12 @@ from homeframe.permissions.matrix import CAPABILITIES as MATRIX_CAPABILITIES
 from homeframe.permissions.model import (
     PermissionsConfig,
     kinds_catalog,
+    overrides_catalog,
     profiles_catalog,
     voice_catalog,
 )
 from homeframe.permissions.policy import is_sensitive
-from homeframe.permissions.service import VISITORS, Conflict
+from homeframe.permissions.service import OVERRIDE, VISITORS, Conflict
 
 log = get_logger(__name__)
 
@@ -202,6 +206,8 @@ def _body(ctx: AppContext) -> dict[str, Any]:
         "grants": [_grant_view(g) for g in permissions.grants()],
         "grant_capabilities": list(GRANT_CAPABILITIES),
         "door_things": _door_things(ctx),
+        # What one person can be allowed or denied over their profile (#150).
+        "override_capabilities": overrides_catalog(),
     }
 
 
@@ -300,6 +306,7 @@ def put_permissions(
             "Value error, ")
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail=message) from None
     _refuse_unsafe_scenes(ctx, config)
+    overrides_before = ctx.permissions.get().overrides
     try:
         saved = ctx.permissions.save(
             config, revision=revision if isinstance(revision, int) else None)
@@ -327,6 +334,17 @@ def put_permissions(
                 "people": saved.model_dump(mode="json")["people"]},
         request=request,
     )
+    # Each override added, changed or cleared is a line of its own (#150).
+    for person in sorted(set(overrides_before) | set(saved.overrides)):
+        was, now = overrides_before.get(person) or {}, saved.overrides.get(person) or {}
+        for capability in sorted(set(was) | set(now)):
+            if was.get(capability) != now.get(capability):
+                ctx.audit.record(
+                    actor=admin.id, action=OVERRIDE, target=f"person:{person}",
+                    detail={"person": person, "capability": capability,
+                            "effect": now.get(capability), "was": was.get(capability)},
+                    request=request,
+                )
     _look_for_sentences(ctx, wait=True)
     return _body(ctx)
 

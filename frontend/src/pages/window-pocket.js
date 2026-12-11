@@ -21,12 +21,14 @@
  * wall never matches. The phone face (window-phone.js) has its own page.
  */
 
+import { PHONE_GLASS } from '../core/arrange.js';
 import { el } from '../core/dom.js';
 import { onRest } from '../core/rest.js';
 import { glyph } from './window-common.js';
 
-/** A phone upright (under 600 CSS px wide) or on its side (under 460 tall). */
-export const POCKET_QUERY = '(max-width: 599px), (max-height: 459px)';
+/** A phone upright (under 600 CSS px wide) or on its side (under 460 tall): the
+ *  same glass the server is told of for the arrangement (core/arrange.js). */
+export const POCKET_QUERY = PHONE_GLASS;
 
 /**
  * Mark the face `is-pocket` while the glass is phone-sized, and keep `has-more`

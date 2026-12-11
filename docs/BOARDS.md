@@ -54,7 +54,7 @@ The arrangement is `Dashboard.arrange` (`backend/homeframe/models/dashboard.py`)
 
 ### One arrangement per shape (#149)
 
-`arrange.shapes` holds a whole layer (`order`, `tiles`, `copies`) for a screen shape, `phone` or `tv`:
+`arrange.shapes` holds a whole layer (`order`, `tiles`, `copies`) for a screen shape, `phone`, `tablet` (#240) or `tv`:
 
 ```json
 "arrange": {
@@ -67,7 +67,8 @@ The arrangement is `Dashboard.arrange` (`backend/homeframe/models/dashboard.py`)
 ```
 
 - **In place of, not merged.** `resolve(arrange, shape)` (`resolveArrange` on the frontend) gives the one layer a shape draws: the shape's own where there is one, else the board's. Nothing is merged, so removing a rule or showing a hidden tile on one shape never needs a way to "undo" the board's. A shape's layer that says nothing means the tiles as generated on that shape.
-- **Which shape a screen is.** `shape_of(form, device_class)`: `phone` when the Homeframe app paired as a phone (`Panel.form`) or the board's screen size has device class `phone`; `tv` when the board's screen size has device class `tv`; otherwise none, and the screen draws the board's layer. E-ink displays always draw the board's.
+- **Which shape a screen is.** `shape_of(form, device_class, glass)`: `phone` when the Homeframe app paired as a phone (`Panel.form`), the board's screen size has device class `phone`, or a browser says its glass is phone-sized; `tv` when the board's screen size has device class `tv`; `tablet` when the app paired as a tablet or the board's screen size has device class `tablet`; otherwise none, and the screen draws the board's layer. E-ink displays always draw the board's.
+- **A wall's board in a phone's browser (#240).** The page adds `glass=phone` to its socket's address while its glass is phone-sized (`glassOf`, the same media query as the pocket layout, `PHONE_GLASS`), so the board is laid out for the pocket and arranged for phones. Only a browser is believed: a paired screen (a device token) is what it paired as, so a small upright wall panel keeps the board's layer.
 - **The server resolves.** The panel socket's hello (`backend/homeframe/api/panel_ws/hello.py`) hands a screen `dashboard.arrange` already resolved, without `shapes`, so the runtime draws one layer as it always did. The admin resolves the same way for its preview. Both sides are tested against the `resolve` and `shape_of` cases in `backend/tests/fixtures/arrange_cases.json`.
 - **Stored as before.** `shapes` is left out of the record while empty, and a record without it resolves to the very same layer for every shape: boards saved before this load, store and draw unchanged.
 - **One subscription.** The rules of every shape's layer are in the board's subscription.
@@ -101,7 +102,7 @@ The rules' entities are in the board's subscription (`collect_entity_ids`), so a
 
 ### The preview
 
-Arrange mode's preview is the real runtime in a device frame (`DevicePreview`) at the shape chosen: the board's own screen, an upright tablet (800 x 1280), a TV (1920 x 1080) or a phone-sized glass (412 x 915). It loads the board's saved draft with `?draft=1&arrange=draft`, and the admin posts the unsaved arrangement to it as it changes (`frontend/src/runtime/preview-arrange.js`): the board is drawn again with it at once. The admin posts the layer the previewed shape draws (`resolveArrange`): "This screen" is the shape the board's screen size says. The pin is honored only on a draft load, which needs an admin's session, and only from the same-origin page that framed it; a wall never listens.
+Arrange mode's preview is the real runtime in a device frame (`DevicePreview`) at the shape chosen: the board's own screen, an upright tablet (800 x 1280), a TV (1920 x 1080), a phone-sized glass (412 x 915), or a person's phone face at home or away (`?face=phone`, `?face=phone-away`: the window mounted with its phone context set to away, `awayBoard`, never written to the board). It loads the board's saved draft with `?draft=1&arrange=draft`, and the admin posts the unsaved arrangement to it as it changes (`frontend/src/runtime/preview-arrange.js`): the board is drawn again with it at once. The admin posts the layer the previewed shape draws (`resolveArrange`): "This screen" is the shape the board's screen size says. The pin is honored only on a draft load, which needs an admin's session, and only from the same-origin page that framed it; a wall never listens.
 
 A rule added in the editor decides before the draft is saved (#149): the preview asks the server, over its draft socket, for the entities the posted rules read (`{"type": "preview_watch", "entity_ids": [...]}`), their states come back as a `state_changed`, and the board is drawn again so the rule is decided before the paint. Only a draft preview's socket is answered (an admin's session); on any other socket the message is ignored, so a wall's subscription is always exactly its published board's.
 

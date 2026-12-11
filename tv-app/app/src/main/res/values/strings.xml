@@ -64,6 +64,13 @@
     <string name="weather_next_hours">Next hours</string>
     <string name="weather_this_week">This week</string>
     <string name="weather_today">Today</string>
+    <!-- An official weather alert's line (WeatherAlerts.kt): how severe, until when (%1$s: a time, with the weekday on another day), how many more -->
+    <string name="weather_alert_extreme">Extreme</string>
+    <string name="weather_alert_severe">Severe</string>
+    <string name="weather_alert_moderate">Moderate</string>
+    <string name="weather_alert_minor">Minor</string>
+    <string name="weather_alert_until">until %1$s</string>
+    <string name="weather_alert_more">+%1$d more</string>
     <!-- The sleep timer menu (SleepMenu.kt) -->
     <string name="sleep_title">Sleep timer</string>
     <!-- %1$s: minutes and seconds, 12:30 -->

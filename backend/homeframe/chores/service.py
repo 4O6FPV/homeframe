@@ -483,9 +483,11 @@ class ChoreService:
                     "points": r.points,
                     "window": r.window.model_dump(),
                     "steps": [
-                        {"text": text, "done": i in ticked.get(r.id, [])}
+                        {"text": text, "done": i in ticked.get(r.id, []),
+                         **({"picture": r.picture(i)} if r.picture(i) else {})}
                         for i, text in enumerate(r.steps)
                     ],
+                    **({"one_at_a_time": True} if r.one_at_a_time else {}),
                     "done": r.id in record["routines_done"],
                 }
                 for r in routines

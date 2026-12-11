@@ -231,3 +231,36 @@ def test_the_backup_carries_the_chart_and_the_points(admin_client, family) -> No
     assert config["chores_ledger"]["entries"][0]["points"] == 4
     people = {p["id"] for p in admin_client.get("/api/backup").json()["people"]}
     assert family in people
+
+
+def test_a_routine_s_steps_carry_pictures_only_where_someone_chose_them(
+    admin_client, family
+) -> None:
+    """Step pictures and one step at a time (#136): nothing in the chart's
+    answer changes for a routine that uses neither."""
+    plain = {"id": "bedtime", "name": "Bedtime", "person": family, "steps": ["Teeth", "Story"],
+             "schedule": {"kind": "daily"}}
+    assert admin_client.put("/api/chores/setup/routines/bedtime", json=plain).status_code == 200
+    people = admin_client.get("/api/chores/today").json()["people"]
+    (kid,) = [p for p in people if p["id"] == family]
+    (bedtime,) = kid["routines"]
+    assert bedtime["steps"] == [{"text": "Teeth", "done": False}, {"text": "Story", "done": False}]
+    assert "one_at_a_time" not in bedtime
+    stored = admin_client.get("/api/chores/setup").json()["routines"][0]
+    assert stored["pictures"] == [] and stored["one_at_a_time"] is False
+
+    bad = admin_client.put("/api/chores/setup/routines/bedtime", json={
+        **plain, "pictures": ["https://example.com/x.png"]})
+    assert bad.status_code == 422
+    saved = admin_client.put("/api/chores/setup/routines/bedtime", json={
+        **plain, "one_at_a_time": True,
+        "pictures": ["icon:teeth", "photo:u/abc123.jpg", "icon:bed", ""]})
+    assert saved.status_code == 200, saved.text
+    stored = admin_client.get("/api/chores/setup").json()["routines"][0]
+    assert stored["pictures"] == ["icon:teeth", "photo:u/abc123.jpg"], "never more than steps"
+    people = admin_client.get("/api/chores/today").json()["people"]
+    (kid,) = [p for p in people if p["id"] == family]
+    (bedtime,) = kid["routines"]
+    assert bedtime["one_at_a_time"] is True
+    assert bedtime["steps"][0]["picture"] == {"icon": "teeth"}
+    assert bedtime["steps"][1]["picture"] == {"url": "/api/wallpapers/img/u/abc123.jpg?size=sd"}

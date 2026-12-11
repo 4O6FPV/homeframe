@@ -12,7 +12,7 @@ import { openEntityDetail } from '../detail/entity.js';
 import { weatherSheet } from '../pages/window-house.js';
 import { tier2Widgets } from '../widgets/tier2.js';
 import { createCorner } from '../pages/frame-corner.js';
-import { alertBanner, alertDetails, alertLine, alertsIn, alertsOf } from './weather-alerts.js';
+import { alertBanner, alertDetails, alertLine, alertsIn, alertsOf, alertsSheet } from './weather-alerts.js';
 
 const now = new Date();
 const at = (hours, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
@@ -202,5 +202,57 @@ describe('a face with no weather tile (#240)', () => {
     expect(line.classList.contains('is-blank')).toBe(true);
     // A Frame that shows no weather shows no alert line either.
     expect(createCorner({ time: true }).root.querySelector('.hd-frame__alert')).toBeNull();
+  });
+});
+
+describe('the phone\'s alert line (#240)', () => {
+  const phone = async (state) => {
+    const { default: widget } = await import('../pages/window.js');
+    const root = widget.render({
+      states: { 'weather.homeframe': state },
+      config: { tiles: [], face: 'phone', weather: { entity: 'weather.homeframe' } },
+      callService: () => {},
+    });
+    document.body.append(root);
+    return root;
+  };
+
+  it('is a button that opens every alert in full, as text', async () => {
+    const root = await phone(sky([STORM, WIND]));
+    const line = root.querySelector('.hd-ph__lines .hd-ph__line');
+    expect(line.tagName).toBe('BUTTON');
+    expect(line.getAttribute('type')).toBe('button');
+    expect(line.textContent).toMatch(/^Winter Storm Warning · Severe · until .* · \+1 more$/);
+    expect(line.getAttribute('aria-label')).toMatch(/^Winter Storm Warning .*\. Read the full alert$/);
+    expect(root.querySelector('.hd-wxalert__full')).toBeNull();
+    line.click();
+    const full = [...root.querySelectorAll('.hd-win__overlay .hd-wxalert__full')];
+    expect(full.map((node) => node.querySelector('h3').textContent)).toEqual([STORM.headline, WIND.headline]);
+    expect(full[0].textContent).toContain('Travel only in an emergency.');
+    expect(full[0].querySelector('img, b')).toBeNull();
+    expect(window.pwned).toBeUndefined();
+    root._face.destroy();
+  });
+
+  it('is not there without an alert', async () => {
+    const root = await phone(sky());
+    expect(root.querySelector('.hd-ph__line--open')).toBeNull();
+    root._face.destroy();
+  });
+
+  it('the sheet follows the alerts while it is open, and says when none is left', () => {
+    let alerts = [STORM];
+    const sheet = alertsSheet(() => alerts);
+    sheet.paint({});
+    const [body] = sheet.sections;
+    expect(sheet.title).toBe('Official alerts');
+    expect(body.querySelectorAll('.hd-wxalert__full')).toHaveLength(1);
+    const first = body.firstChild;
+    sheet.paint({});
+    expect(body.firstChild).toBe(first);
+    alerts = [];
+    sheet.paint({});
+    expect(body.querySelector('.hd-wxalert__full')).toBeNull();
+    expect(body.textContent).toBe('No official alerts in effect now.');
   });
 });

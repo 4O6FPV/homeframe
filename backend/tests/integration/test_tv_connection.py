@@ -167,3 +167,32 @@ def test_a_tv_is_sent_the_houses_trip_and_nothing_without_one(app, monkeypatch) 
 
     monkeypatch.setattr(tv_api, "trip_countdown", trip)
     assert asyncio.run(tv_api.bundle_for(tv))["trip"]["text"] == "Vietnam in 4 days"
+
+
+def test_a_tv_is_sent_official_weather_alerts_only_when_it_shows_them(app, monkeypatch) -> None:
+    """#240: off for every TV until its editor turns it on, and absent with no alert."""
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from homeframe.tv import tv_api
+    from homeframe.tv.weather_alerts import TvWeatherAlerts
+
+    alerts: list[dict] = []
+    local = SimpleNamespace(official_alerts=lambda: alerts)
+    service = TvWeatherAlerts(SimpleNamespace(local=local))
+    monkeypatch.setattr(tv_api, "appearance", app.state.ctx.appearance)
+    monkeypatch.setattr(tv_api, "screensavers", app.state.ctx.screensavers)
+    monkeypatch.setattr(tv_api, "weather_alerts", service.for_tv)
+
+    def tv(**cfg) -> dict:
+        return {"id": "office", "room": "office", "name": "Office",
+                "config": json.dumps({"notes": False, **cfg})}
+
+    assert "weather_alerts" not in asyncio.run(tv_api.bundle_for(tv(weather_alerts=True)))
+    alerts.append({"event": "Winter Storm Warning", "severity": "severe", "headline": "Snow",
+                   "until": "2026-12-11T20:00:00+00:00", "description": "Heavy snow."})
+    assert "weather_alerts" not in asyncio.run(tv_api.bundle_for(tv()))
+    sent = asyncio.run(tv_api.bundle_for(tv(weather_alerts=True)))["weather_alerts"]
+    assert sent == [{"event": "Winter Storm Warning", "severity": "severe", "headline": "Snow",
+                     "until": "2026-12-11T20:00:00+00:00"}]

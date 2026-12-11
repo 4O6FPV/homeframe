@@ -96,6 +96,29 @@ def phone_decider(ctx: Any, panel: Any, account: Any) -> Decider:
                    only_by=None if sees_all else f"user:{account.id}")
 
 
+def wall_decider(ctx: Any, user: Any) -> Decider:
+    """An adult who typed their PIN at a wall (api/inbox_wall.py): what their
+    own profile lets them add, as on their phone, and the whole inbox."""
+    from homeframe.panels import quick
+
+    who = f"user:{user.id}"
+    permissions = getattr(ctx, "permissions", None)
+    try:
+        policies = list(permissions.policies_for(who)) if permissions is not None else []
+    except Exception:  # noqa: BLE001 - a profile that cannot be read restricts nothing new
+        log.exception("inbox_wall_policies_failed", user=user.id)
+        policies = []
+    may: set[str] = set()
+    if not quick._ended(policies):  # noqa: SLF001
+        if quick.may(policies, "todo"):
+            may.add("todo")
+        if "guest" not in quick._profiles(policies):  # noqa: SLF001
+            may.add("meal")
+        if quick.may(policies, "calendar"):
+            may.add("calendar")
+    return Decider(caller=who, name=getattr(user, "name", "") or user.id, may=frozenset(may))
+
+
 def _find(record: dict[str, Any], proposal_id: str) -> dict[str, Any]:
     for proposal in record.get("proposals") or []:
         if proposal.get("id") == proposal_id:

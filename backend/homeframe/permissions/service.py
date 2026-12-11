@@ -32,6 +32,7 @@ from homeframe.permissions.grants import (
     validate_new,
 )
 from homeframe.permissions.model import (
+    OVERRIDE_CAPABILITIES,
     PERMISSIONS_RECORD_ID,
     PERMISSIONS_SCHEMA_VERSION,
     RESTRICTED,
@@ -40,6 +41,7 @@ from homeframe.permissions.model import (
     PermissionsConfig,
 )
 from homeframe.permissions.policy import (
+    SENSITIVE_DOMAINS,
     Fact,
     Policy,
     Refusal,
@@ -50,6 +52,8 @@ from homeframe.permissions.policy import (
     may_play_next,
     music_level,
     policy_for,
+    with_allows,
+    with_denials,
     with_grants,
 )
 from homeframe.permissions.voice import VoicePolicy
@@ -69,6 +73,12 @@ PREVIEW_PREFIX = "as:"
 GRANTED = "permissions.grant"
 REVOKED = "permissions.grant_revoke"
 EXPIRED = "permissions.grant_expired"
+#: The audit trail's action for one person's override set or cleared (#150).
+OVERRIDE = "permissions.override"
+#: The audit trail's action for a guarded control used from a screen (#150):
+#: a lock, the alarm, a garage door, a gate or a door, or anything the board
+#: asks a PIN for. `outcome` "refused" is a wrong PIN.
+GUARDED = "control.guarded"
 #: Expired grants are looked for (and written down) at most this often.
 EXPIRY_SWEEP_S = 30.0
 
@@ -86,6 +96,8 @@ class Permissions:
         self._quiet: dict[tuple[str, str, str], float] = {}
         self._grants: GrantsRecord | None = None
         self._swept = 0.0
+        #: TVs whose grant ran out since anyone asked (permissions/expiry.py).
+        self._ended_tvs: set[str] = set()
         #: Signs a sensitive grant's confirmation (grants.py `confirm_token`).
         self._confirm_secret = secrets.token_bytes(32)
         from homeframe.permissions.scenes import SceneGuard
@@ -233,6 +245,17 @@ class Permissions:
                               for g in self.grants_record().grants])
         for grant in due:
             self._audit(EXPIRED, "homeframe", grant)
+        # A TV still draws what it was given until it is told (#150).
+        tvs = {grant.to.removeprefix("tv:") for grant in due if grant.to.startswith("tv:")}
+        if tvs:
+            with self._lock:
+                self._ended_tvs |= tvs
+
+    def take_ended_tvs(self) -> list[str]:
+        """The TVs whose grant ran out since this was last asked, once each."""
+        with self._lock:
+            ended, self._ended_tvs = sorted(self._ended_tvs), set()
+        return ended
 
     def confirm_token(self, grant: Grant) -> str:
         from homeframe.permissions.grants import confirm_token
@@ -277,6 +300,20 @@ class Permissions:
             return f"{by} ended {who}’s permission to {what}."
         return f"{who}’s permission to {what} ran out at {when}."
 
+    def override_sentence(self, entry: dict[str, Any]) -> str:
+        """An override's audit entry in the admin's words (Activity, #150)."""
+        detail = entry.get("detail") or {}
+        who = self._grantee(f"person:{detail.get('person') or ''}")
+        what = self._grant_words({"capability": detail.get("capability")})
+        actor = str(entry.get("actor") or "")
+        by = self.who(actor if ":" in actor else f"user:{actor}")
+        effect = detail.get("effect")
+        if effect == "allow":
+            return f"{by} set an override: {who} may always {what}."
+        if effect == "deny":
+            return f"{by} set an override: {who} may never {what}."
+        return f"{by} cleared an override: {who} goes by their profile to {what}."
+
     def _grantee(self, to: str) -> str:
         if to.startswith("person:"):
             ident = to.removeprefix("person:")
@@ -319,6 +356,7 @@ class Permissions:
         other._cached = PermissionsConfig.model_validate(config.model_dump(mode="json"))
         other._lock = threading.Lock()
         other._swept = float("inf")
+        other._ended_tvs = set()
         other._ctx = _NoAudit(self._ctx)
         return other
 
@@ -337,8 +375,11 @@ class Permissions:
                 "key": f"person:{pid}", "kind": "person", "name": person.get("name") or pid,
                 "profile": assignment.profile, "rooms": list(assignment.rooms),
                 "ended": any(p.ended for p in policies),
+                # This person's overrides (#150), as stored.
+                "overrides": self.get().overrides_of(pid),
                 "cells": cells(policies, admin=admin, facts=self.facts,
-                               grants=self.live_grants(f"person:{pid}")),
+                               grants=self.live_grants(f"person:{pid}"),
+                               overrides=self.get().overrides_of(pid)),
             })
         for screen in screens:
             key = str(screen["key"])
@@ -414,11 +455,23 @@ class Permissions:
             scenes=self.scenes.allowed(options.scenes) if options is not None else (),
             own_rooms=assignment.rooms,
         )
+        # One person's overrides (#150): the allows first, then the grants,
+        # then the denials, so a deny wins over both. People only.
+        overrides = (config.overrides_of(grants_of.removeprefix("person:"))
+                     if grants_of and grants_of.startswith("person:") else {})
+        if overrides:
+            policy = with_allows(policy, overrides)
         if policy is not None and grants_of:
             self.note_expired()
             live = self.live_grants(grants_of)
+            if not grants_of.startswith(("person:", "panel:")):
+                # The hard rule, asked again at the check: a TV and the
+                # visitors are never given a lock, whatever is stored (#150).
+                live = [grant for grant in live if not grant.sensitive]
             if live:
                 policy = with_grants(policy, live)
+        if overrides:
+            policy = with_denials(policy, assignment.profile, overrides, ended=ended)
         return policy
 
     def screen_assignment(self, key: str) -> Assignment:
@@ -551,6 +604,85 @@ class Permissions:
         refusal = Refusal(profile=profile, reason="guest_music", why=why)
         self._write_down(caller, refusal, "music", [what])
         return refusal
+
+    # --- who used a guarded control (#150) -----------------------------------
+
+    def note_guarded(self, caller: str, domain: str, service: str, refs: set[str], *,
+                     pin_checked: bool, pin_user: str | None, ok: bool) -> None:
+        """`ServiceCaller`'s witness: write down a guarded control used from a
+        screen, with who it was as far as Homeframe knows.
+
+        Guarded is a call the board asked a PIN for, or one on a lock, the
+        alarm, a garage door, a gate or a door. Who is one of three things,
+        and never a guess from who is home or in the room:
+
+        - `pin`: a PIN was typed and was right; `account` is whose PIN it is.
+          That is the PIN's owner, which is all a PIN can say.
+        - `account`: the screen is somebody's own app (#90); `account` is them.
+        - `nobody`: a shared screen and no PIN. "Someone at <screen>".
+
+        The PIN itself is never passed here, kept or written.
+        """
+        kind, _, ident = (caller or "").partition(":")
+        if kind != "panel" or not ident:
+            return
+        if not pin_checked and not (
+            domain in SENSITIVE_DOMAINS or "garage" in f"{domain}.{service}"
+            or any(is_sensitive(ref, self.facts(ref)) for ref in refs)
+        ):
+            return
+        by, account = "nobody", None
+        if pin_checked and ok and pin_user:
+            by, account = "pin", pin_user
+        else:
+            from homeframe.panels.personal import owner
+
+            mine = owner(self._ctx, self._ctx.panels.get(ident))
+            if mine is not None:
+                by, account = "account", mine.id
+        targets = sorted(refs)[:8]
+        what = f"{domain}.{service}"
+        key = (caller, f"guarded:{what}:{by}:{account}:{ok}", ",".join(targets))
+        now = time.monotonic()
+        with self._lock:
+            last = self._quiet.get(key)
+            # The same tap again within a few seconds is one line, not ten.
+            if last is not None and now - last < GUARDED_QUIET_S:
+                return
+            self._quiet[key] = now
+        audit = getattr(self._ctx, "audit", None)
+        if audit is None:
+            return
+        audit.record(
+            actor=caller, action=GUARDED, target=targets[0] if targets else what,
+            detail={"what": what, "targets": targets, "by": by, "account": account,
+                    "screen": ident, "asked": pin_checked},
+            outcome="ok" if ok else "refused",
+        )
+
+    def guarded_sentence(self, entry: dict[str, Any]) -> str:
+        """A guarded control's audit entry in the admin's words (Activity)."""
+        detail = entry.get("detail") or {}
+        target = str(entry.get("target") or "")
+        fact = self.facts(target) if "." in target else None
+        thing = f"“{(fact.name if fact is not None and fact.name else target)}”"
+        more = len(detail.get("targets") or []) - 1
+        if more > 0:
+            thing += f" and {more} more"
+        panel = self._ctx.panels.get(str(detail.get("screen") or ""))
+        screen = f"the screen “{panel.name}”" if panel is not None else "a screen since removed"
+        account = self._ctx.users.get(str(detail.get("account") or "")) \
+            if detail.get("account") else None
+        name = account.name if account is not None else "an account since removed"
+        verb = _GUARDED_VERBS.get(str(detail.get("what") or "").partition(".")[2], "used")
+        if entry.get("outcome") == "refused":
+            return f"Someone at {screen} typed a wrong PIN for {thing}."
+        by = detail.get("by")
+        if by == "pin":
+            return f"Someone at {screen} {verb} {thing} with {name}’s PIN."
+        if by == "account":
+            return f"{name} {verb} {thing} from their own app, “{panel.name if panel else '?'}”."
+        return f"Someone at {screen} {verb} {thing}. No PIN was asked for, so there is no name."
 
     def short_name(self, caller: str) -> str:
         """A caller in a few words, for a queue badge: the screen's name, the
@@ -742,7 +874,13 @@ class Permissions:
         policy = self._policy(assignment, room)
         if policy is None:
             return None
-        return replace(self._voice_policy(policy, room), rooms=frozenset(assignment.rooms))
+        voice = replace(self._voice_policy(policy, room), rooms=frozenset(assignment.rooms))
+        # What an admin denied this person (#150) their voice loses too. An
+        # allow adds nothing by voice, as a temporary grant adds nothing.
+        gone = {_VOICE_OF.get(capability, capability)
+                for capability, effect in self.get().overrides_of(person_id).items()
+                if effect == "deny"}
+        return replace(voice, allow=voice.allow - gone) if gone else voice
 
     def default_voice_policy(self, profile: str) -> VoicePolicy | None:
         """A profile's voice with no screen: a satellite Homeframe can't place."""
@@ -787,6 +925,21 @@ class Permissions:
         """A Simple screen wears the Clear theme with the largest text."""
         return any(policy.profile == "simple" for policy in policies)
 
+
+#: An override's capability as the scoped voice's category (model.py
+#: VOICE_CATEGORIES), where the two differ: TV and music is the voice's music.
+_VOICE_OF: dict[str, str] = {"media": "music"}
+
+#: The same guarded tap again within this many seconds is not written again.
+GUARDED_QUIET_S = 3.0
+#: A guarded call's service in a word (Activity); anything else is "used".
+_GUARDED_VERBS: dict[str, str] = {
+    "unlock": "opened", "lock": "locked", "open": "opened",
+    "open_cover": "opened", "close_cover": "closed", "stop_cover": "stopped",
+    "alarm_disarm": "disarmed", "alarm_arm_home": "armed", "alarm_arm_away": "armed",
+    "alarm_arm_night": "armed", "alarm_arm_vacation": "armed",
+    "alarm_arm_custom_bypass": "armed",
+}
 
 #: The screens' other routes, as a refusal names them.
 _ROUTE_WORDS: dict[str, str] = {
@@ -844,8 +997,24 @@ def _salvaged(raw: Any) -> PermissionsConfig:
             except ValueError:
                 # Unreadable: the strictest profile, rather than none at all.
                 keep[part][str(key)] = Assignment(profile="guest", expires=date(2000, 1, 1))
+    # A deny only ever closes things, so each one that still reads is kept;
+    # an allow opens things, so none is.
+    denies: dict[str, dict[str, str]] = {}
+    stored = (raw or {}).get("overrides")
+    for person, mine in (stored.items() if isinstance(stored, dict) else ()):
+        if not isinstance(mine, dict):
+            continue
+        kept = {str(capability): "deny" for capability, effect in mine.items()
+                if effect == "deny" and capability in OVERRIDE_CAPABILITIES}
+        if kept:
+            denies[str(person)] = kept
     try:
         revision = (raw or {}).get("revision", 0)
+        try:
+            return PermissionsConfig.model_validate(
+                {**keep, "overrides": denies, "revision": revision})
+        except ValueError:
+            log.exception("permissions_overrides_unreadable")
         return PermissionsConfig.model_validate({**keep, "revision": revision})
     except ValueError:
         return PermissionsConfig()

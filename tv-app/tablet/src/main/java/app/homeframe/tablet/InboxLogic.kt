@@ -72,6 +72,9 @@ data class InboxProposal(
     val error: String,
     /** Whether this person may approve it (a Kid: not an event). */
     val may: Boolean,
+    /** Where it goes: an event's calendar, a list item's list (entity ids). */
+    val calendar: String = "",
+    val list: String = "",
 ) {
     val waiting get() = status == "proposed"
 
@@ -86,6 +89,7 @@ data class InboxProposal(
             due = o.str("due").orEmpty(), date = o.str("date").orEmpty(), slot = o.str("slot").orEmpty(),
             warnings = (o["warnings"] as? JsonArray).orEmpty().mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content },
             error = o.str("error").orEmpty(), may = o.bool("may") ?: false,
+            calendar = o.str("calendar").orEmpty(), list = o.str("list").orEmpty(),
         )
     }
 }
@@ -104,6 +108,15 @@ data class InboxEntry(val id: String, val title: String, val note: String, val b
         }
     }
 }
+
+/** What the fuller edit changes beyond the title, the day and the time; null: left as it was. */
+data class InboxMore(
+    val location: String? = null,
+    val calendar: String? = null,
+    val list: String? = null,
+    val slot: String? = null,
+    val once: Boolean = false,
+)
 
 /** The proposals in words, and the edits the phone sends. */
 object InboxWords {
@@ -151,6 +164,30 @@ object InboxWords {
         if (p.kind == "meal" && date != null) put("date", date.toString())
         if (p.kind == "todo" && date != null) put("due", date.toString())
     }
+
+    /**
+     * The fuller edit (#136): [edits], and what else the person changed. An event's
+     * place and calendar, a list item's list, a meal's slot; `once` turns an event that
+     * repeats into a single one. Only what differs from the proposal is sent, so the
+     * server's history says what was edited.
+     */
+    fun fullEdits(p: InboxProposal, title: String, date: LocalDate?, time: String?, more: InboxMore): JsonObject = buildJsonObject {
+        edits(p, title, date, time).forEach { (key, value) -> put(key, value) }
+        when (p.kind) {
+            "event" -> {
+                more.location?.trim()?.takeIf { it != p.location }?.let { put("location", it.take(255)) }
+                more.calendar?.takeIf { it.isNotBlank() && it != p.calendar }?.let { put("calendar", it) }
+                if (more.once && p.repeat.isNotBlank()) put("rrule", "")
+            }
+            "todo" -> more.list?.takeIf { it.isNotBlank() && it != p.list }?.let { put("list", it) }
+            "meal" -> more.slot?.takeIf { it.isNotBlank() && it != p.slot }?.let { put("slot", it) }
+        }
+    }
+
+    /** What a picker's button says: the chosen one's name, else the id made readable. */
+    fun nameOf(id: String, choices: List<Choice>): String =
+        choices.firstOrNull { it.id == id }?.name
+            ?: id.substringAfter('.').replace('_', ' ').replaceFirstChar { it.uppercase() }
 
     /** The day an edit starts from: the proposal's own. */
     fun dayOf(p: InboxProposal): LocalDate? = runCatching {

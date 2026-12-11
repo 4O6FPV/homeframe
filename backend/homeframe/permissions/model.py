@@ -64,6 +64,18 @@ KINDS: dict[str, tuple[str, ...]] = {
 #: Kinds a Kid or Guest profile can never be given. Locks, the alarm and the
 #: garage are no kind at all: they are `simple_locks`, Simple's alone.
 FORBIDDEN_KINDS: frozenset[str] = frozenset({"scenes"})
+#: What an admin can allow or deny one person, over that person's profile
+#: (#150, docs/PERMISSIONS.md "One person's overrides"): the kinds a temporary
+#: grant can be, the cameras and the music. Never scenes and scripts, never
+#: particular things by name, and so never a lock, the alarm, a garage door,
+#: a gate or a door: an override reaches no further than a grant an admin
+#: could give without a confirmation.
+OVERRIDE_CAPABILITIES: tuple[str, ...] = (
+    *(kind for kind in KINDS if kind not in FORBIDDEN_KINDS), "cameras", "music",
+)
+#: `allow` adds it to what the person's profile has; `deny` takes it away,
+#: whatever the profile, an allow or a temporary grant says: deny wins.
+OverrideEffect = Literal["allow", "deny"]
 #: The TV and music kind, which Kid's hours apply to.
 MEDIA_DOMAINS: frozenset[str] = frozenset(KINDS["media"])
 
@@ -328,6 +340,10 @@ class PermissionsConfig(BaseModel):
     #: the last voice it recognized (`person.alex`, a name, or `name@<epoch>`).
     #: Empty: no voice ID, and a Kid screen's voice is always a kid's.
     voice_speaker_entity: str = Field(default="", max_length=160)
+    #: One person's overrides (#150): person id, then capability
+    #: (OVERRIDE_CAPABILITIES), then `allow` or `deny`. Empty on every install
+    #: until an admin adds one, and then nothing else changes.
+    overrides: dict[str, dict[str, OverrideEffect]] = Field(default_factory=dict)
     revision: int = Field(default=0, ge=0)
     schema_version: int = PERMISSIONS_SCHEMA_VERSION
 
@@ -354,6 +370,33 @@ class PermissionsConfig(BaseModel):
             if value.unknown_voice is not None:
                 raise ValueError("Unknown voices are a screen's option")
         return {key: value for key, value in values.items() if not value.is_default}
+
+    @field_validator("overrides")
+    @classmethod
+    def _overrides(
+        cls, values: dict[str, dict[str, OverrideEffect]]
+    ) -> dict[str, dict[str, OverrideEffect]]:
+        if len(values) > 200:
+            raise ValueError("at most 200 people have overrides")
+        for person, mine in values.items():
+            if not _PERSON_KEY.match(person):
+                raise ValueError(f"{person!r} is not a person")
+            unknown = sorted(set(mine) - set(OVERRIDE_CAPABILITIES))
+            if unknown:
+                # Refused, not dropped (the hard rule, and scenes, #65): nobody
+                # should believe an override gave somebody the front door.
+                raise ValueError(
+                    f"An override can't be {' or '.join(unknown)}: only "
+                    f"{', '.join(OVERRIDE_CAPABILITIES)}. Locks, the alarm, garage doors, "
+                    "gates, doors, scenes and scripts are never an override")
+        # In the catalog's order; a person with none is not stored.
+        return {person: {capability: mine[capability] for capability in OVERRIDE_CAPABILITIES
+                         if capability in mine}
+                for person, mine in values.items() if mine}
+
+    def overrides_of(self, person_id: str | None) -> dict[str, str]:
+        """This person's overrides (capability to `allow` or `deny`)."""
+        return dict(self.overrides.get(person_id) or {}) if person_id else {}
 
     @field_validator("options")
     @classmethod
@@ -400,7 +443,7 @@ class PermissionsConfig(BaseModel):
         return any(
             a.profile in RESTRICTED or a.music in ("queue", "none")
             for a in (*self.screens.values(), *self.people.values())
-        )
+        ) or any(effect == "deny" for mine in self.overrides.values() for effect in mine.values())
 
     @property
     def unknown_voices(self) -> bool:
@@ -450,6 +493,11 @@ def voice_catalog() -> dict[str, object]:
         "defaults": {profile: list(allowed) for profile, allowed in DEFAULT_VOICE.items()},
         "rooms": sorted(VOICE_DOMAINS),
     }
+
+
+def overrides_catalog() -> list[str]:
+    """What an override can be, in the page's order (#150)."""
+    return list(OVERRIDE_CAPABILITIES)
 
 
 def kinds_catalog() -> list[dict[str, object]]:

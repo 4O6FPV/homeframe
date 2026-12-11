@@ -481,7 +481,7 @@ MAX_TILES = 6
 MAX_TILE_COPIES = 8
 #: The screen shapes that can have an arrangement of their own (#149,
 #: core/arrange.py `SHAPES`, frontend/src/core/arrange.js `SHAPES`).
-ArrangeShape = Literal["phone", "tv"]
+ArrangeShape = Literal["phone", "tablet", "tv"]
 
 
 class TileWhen(BaseModel):

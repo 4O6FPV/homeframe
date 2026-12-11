@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { MAX_COPIES, SHAPES, applyArrange, arrangeConfig, copyKey, decide, expandTiles, hasLayer, outsideTime, resolveArrange, ruleEntities, shapeOf, tileKeys } from './arrange.js';
+import { MAX_COPIES, PHONE_GLASS, SHAPES, applyArrange, arrangeConfig, copyKey, decide, expandTiles, glassOf, hasLayer, outsideTime, resolveArrange, ruleEntities, shapeOf, tileKeys } from './arrange.js';
 
 /* The server's cases (backend/tests/unit/test_arrange.py reads the same file):
  * a wall and the e-ink picture the server draws decide alike. */
@@ -33,8 +33,8 @@ describe('arrange: the shared cases', () => {
     expect(layer).toEqual(c.layer);
     if (c.tiles) expect(applyArrange(c.tiles, layer).map((t) => t.label)).toEqual(c.labels);
   });
-  it.each(CASES.shape_of)('a screen of form $form and class $device_class is shape $shape', (c) => {
-    expect(shapeOf({ form: c.form, deviceClass: c.device_class })).toBe(c.shape);
+  it.each(CASES.shape_of)('a screen of form $form, class $device_class and glass $glass is shape $shape', (c) => {
+    expect(shapeOf({ form: c.form, deviceClass: c.device_class, glass: c.glass })).toBe(c.shape);
   });
 });
 
@@ -54,9 +54,18 @@ describe('arrange: a shape\'s own arrangement (#149)', () => {
     // The board's layer, unresolved, is still what a screen without the server's pick draws.
     expect(arrangeConfig({ tiles: [{ kind: 'light', entity: 'light.a', label: 'L' }] }, shaped).tiles[0].size).toBe('l');
   });
-  it('arranges for phones and TVs', () => {
-    expect(SHAPES).toEqual(['phone', 'tv']);
+  it('arranges for phones, tablets and TVs', () => {
+    expect(SHAPES).toEqual(['phone', 'tablet', 'tv']);
     expect(shapeOf()).toBe(null);
+  });
+  it('says a phone-sized glass is one, and nothing of any other (#240)', () => {
+    const win = (matches) => ({ asked: [], matchMedia(query) { this.asked.push(query); return { matches }; } });
+    const phone = win(true);
+    expect(glassOf(phone)).toBe('phone');
+    expect(phone.asked).toEqual([PHONE_GLASS]);
+    expect(glassOf(win(false))).toBe(null);
+    expect(glassOf({})).toBe(null);
+    expect(glassOf({ matchMedia() { throw new Error('no'); } })).toBe(null);
   });
   it('reads the rule entities of every shape\'s layer', () => {
     const shaped = {

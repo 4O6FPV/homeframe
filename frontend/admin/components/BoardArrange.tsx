@@ -12,7 +12,7 @@
  * beside the generated tiles, so regenerating them keeps it.
  *
  * One board, one arrangement, unless a shape is given its own (#149): "Arrange
- * for" picks all screens, phones or TVs. A shape starts from the arrangement
+ * for" picks all screens, phones, tablets (#240) or TVs. A shape starts from the arrangement
  * all screens have now and is its own from then on (`arrange.shapes`, drawn in
  * place of the board's on that shape); removing it puts that shape back on
  * the board's.
@@ -321,7 +321,7 @@ export function BoardArrange({ dashboard, context, onChange, scope: scopeProp, o
       )}
       {!follows && offTheRow.length > 0 && (
         <Note tone="alert">
-          {t(scope === 'tv' ? 'admin.arrange.offTheRow.tv' : 'admin.arrange.offTheRow', {
+          {t(scope === 'tv' || scope === 'tablet' ? `admin.arrange.offTheRow.${scope}` : 'admin.arrange.offTheRow', {
             count: offTheRow.length,
             labels: offTheRow.map((row) => isolate(rowLabel(row))).join(', '),
           })}

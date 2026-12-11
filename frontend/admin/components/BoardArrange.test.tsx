@@ -271,7 +271,24 @@ describe('An arrangement for one shape of screen (#149)', () => {
   it('arranges for all screens until a shape is picked', () => {
     render(<Harness spy={() => undefined} />);
     expect(within(scopes()).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')]))
-      .toEqual([['All screens', 'true'], ['Phones', 'false'], ['TVs', 'false']]);
+      .toEqual([['All screens', 'true'], ['Phones', 'false'], ['Tablets', 'false'], ['TVs', 'false']]);
+  });
+
+  it('gives tablets an arrangement of their own, beside the others (#240)', () => {
+    const spy = vi.fn();
+    const start = { order: BASE, tiles: { light: { size: 'l' as const } }, shapes: { phone: { order: [], tiles: {} } } };
+    render(<Harness start={start} spy={spy} />);
+    pick('Tablets');
+    expect(screen.getByText(/Tablets show the arrangement for all screens/)).toBeTruthy();
+    expect(list()).toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange tablets separately' }));
+    const made = spy.mock.calls.at(-1)![0] as Arrange;
+    expect(made.shapes!.tablet).toEqual({ order: BASE, tiles: { light: { size: 'l' } } });
+    expect(made.shapes!.phone).toEqual({ order: [], tiles: {} });
+    expect(screen.getByRole('status').textContent).toBe('Tablets now have their own arrangement, started from the one for all screens.');
+    fireEvent.click(screen.getByRole('button', { name: /Remove the tablets/ }));
+    expect((spy.mock.calls.at(-1)![0] as Arrange).shapes).toEqual({ phone: { order: [], tiles: {} } });
   });
 
   it('shows that a shape follows all screens, and changes nothing by looking', () => {

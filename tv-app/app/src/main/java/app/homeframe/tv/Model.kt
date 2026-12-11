@@ -255,6 +255,9 @@ data class Bundle(
     val tv_activity: List<OtherTv> = emptyList(),
     /** The house's next trip (the server's trips/), absent when there is none within its horizon. */
     val trip: TripCountdown? = null,
+    /** Official weather alerts in effect (the server's tv/weather_alerts.py, #240), most severe first;
+     *  only for a TV whose editor turned them on. Absent: none, and no line. */
+    val weather_alerts: List<WeatherAlert> = emptyList(),
     /** The theme this TV wears (the server's themes/tv.py, Looks.kt); absent: the app's own look. */
     val world: World? = null,
     /** Search's "Not in your library · Request it" (SeerrSearch.kt); absent (an older hub): hidden. */
@@ -277,6 +280,14 @@ data class Bundle(
 @Serializable data class TripCountdown(val text: String = "", val name: String = "", val first_day: String = "",
                                        val last_day: String = "", val days: Int = 0, val phase: String = "",
                                        val days_until: Int = 0)
+
+/**
+ * One official weather alert as the server sends it: what ([event], the service's own word for it),
+ * its [headline], how severe (extreme, severe, moderate, minor or unknown) and [until] when (ISO
+ * 8601; empty: no end named). The words are the weather service's, shown as given.
+ */
+@Serializable data class WeatherAlert(val event: String = "", val headline: String = "", val severity: String = "",
+                                      val until: String = "")
 
 /** Another TV's latest activity, as the server passes it on. */
 @Serializable data class OtherTv(val tv: String = "", val room: String = "", val state: String = "",

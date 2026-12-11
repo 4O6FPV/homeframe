@@ -14,6 +14,14 @@ first place, the way a wall's board is served (`Permissions.board_for`):
   garage and doors as status only), `blocked` (the things in its config and
   its room it may never switch), `ask` (the words a refusal uses) and `ended`.
 
+A temporary grant to the TV (#126, #150) is drawn as well as enforced: the
+things it names join the TV's quick controls while it lasts, so a lamp the
+TV's config never listed has a control to press, and `access.granted` says
+what was given and until when (`until`, and `until_ms` for the app's clock).
+The server sends the config again when the grant is given, ended or runs out
+(permissions/expiry.py), and refuses the call from that moment whatever the
+TV still draws.
+
 Hours are left out, as on the walls: TV time comes and goes, and a button
 that vanished at 19:30 would be stranger than one that says so when pressed.
 """
@@ -25,7 +33,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.ha.service import entity_refs
-from homeframe.permissions.policy import Policy, blocked, check_call
+from homeframe.permissions.policy import Policy, blocked, check_call, is_sensitive
 from homeframe.tv import actions as tv_actions
 
 log = get_logger(__name__)
@@ -130,6 +138,52 @@ def _button_ok(policies: list[Policy], facts: Any, cfg: dict[str, Any], room: st
     return check_call(policies, domain, service, refs, facts=facts, now=None) is None
 
 
+def _live_grants(permissions: Any, tv_id: str) -> list[Any]:
+    """The grants that hold for this TV right now; none when they can't be read."""
+    read = getattr(permissions, "live_grants", None)
+    if read is None:
+        return []
+    try:
+        return list(read(f"tv:{tv_id}"))
+    except Exception:  # noqa: BLE001 - a TV without its grants draws its profile
+        log.exception("tv_access_grants_failed", tv=tv_id)
+        return []
+
+
+def granted_things(permissions: Any, tv_id: str, policies: list[Policy]) -> list[str]:
+    """The things a live grant names for this TV that it may switch now: asked
+    of the same check a press gets, so a lock, or a thing the grant does not
+    reach, is never drawn (a TV is never given a lock at all)."""
+    out: list[str] = []
+    for grant in _live_grants(permissions, tv_id):
+        if getattr(grant, "capability", None) != "things":
+            continue
+        for entity in getattr(grant, "entities", ()):
+            if entity in out or is_sensitive(entity, permissions.facts(entity)):
+                continue
+            if not blocked(policies, entity, permissions.facts):
+                out.append(entity)
+    return out
+
+
+def granted(permissions: Any, tv_id: str) -> list[dict[str, Any]]:
+    """`access.granted`: each live grant to this TV, for the app to say
+    "until 9:00 PM" beside what it draws."""
+    out = []
+    for grant in _live_grants(permissions, tv_id):
+        names = {}
+        for entity in getattr(grant, "entities", ()):
+            fact = permissions.facts(entity)
+            names[entity] = fact.name if fact is not None and fact.name else entity
+        out.append({
+            "id": grant.id, "capability": grant.capability,
+            "entities": list(grant.entities), "names": names, "rooms": list(grant.rooms),
+            "until": grant.until.isoformat(),
+            "until_ms": int(grant.until.timestamp() * 1000),
+        })
+    return out
+
+
 def access_for(
     permissions: Any, ctx: Any, tv: dict[str, Any], cfg: dict[str, Any]
 ) -> dict[str, Any]:
@@ -139,7 +193,10 @@ def access_for(
         return dict(OPEN)
     room = str(tv.get("room") or "")
     facts = permissions.facts
+    given = granted(permissions, tv["id"])
     return {
+        # Only while something is given: a TV with no grant is told what it was.
+        **({"granted": given} if given else {}),
         "profile": policies[0].profile,
         "doors": "status" if any(not p.sensitive for p in policies) else "full",
         "blocked": sorted(e for e in candidates(ctx, cfg, room)
@@ -159,6 +216,9 @@ def shape_config(permissions: Any, tv: dict[str, Any], cfg: dict[str, Any]) -> d
     out = copy.copy(cfg)
     out["quick_controls"] = [i for i in cfg.get("quick_controls") or []
                              if not blocked(policies, str(i), facts)]
+    # What a live grant names is drawn while it lasts (#150), after the TV's own.
+    out["quick_controls"] += [entity for entity in granted_things(permissions, tv["id"], policies)
+                              if entity not in out["quick_controls"]]
     out["quick_actions"] = [qa for qa in cfg.get("quick_actions") or []
                             if isinstance(qa, dict) and _button_ok(
                                 policies, facts, cfg, room, str(qa.get("action") or ""))]

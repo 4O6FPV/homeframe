@@ -9,6 +9,7 @@ alerts). Every alert here is made up: the office, the ids and the storms.
 
 from __future__ import annotations
 
+import asyncio
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -611,6 +612,27 @@ async def test_a_screen_that_asked_is_woken_once_per_alert_and_not_for_a_lesser_
     assert len(world.woke) == 1
     await world.look(alert(3, message_type="Update", references=(2,), severity="Extreme"))
     assert world.woke == [("kitchen", "weather")] * 2
+
+
+async def test_the_tvs_are_asked_to_wake_once_per_alert_when_its_card_is_raised() -> None:
+    """#240: the TVs that asked are woken by the same rule (tv/weather_alerts.py
+    decides which, and their quiet hours)."""
+    world = World()
+    calls: list[tuple[str, set[str]]] = []
+
+    class Tvs:
+        async def wake(self, told: dict[str, Any], rooms: set[str]) -> list[str]:
+            calls.append((told["severity"], set(rooms)))
+            return []
+
+    world.ctx.tv_weather = Tvs()
+    await world.look(alert(9, event="Wind Advisory", severity="Moderate"))
+    await asyncio.sleep(0)
+    assert calls == []
+    await world.look(alert(1))
+    await world.look(alert(1))
+    await asyncio.sleep(0)
+    assert calls == [("severe", {"all"})]
 
 
 async def test_at_night_a_screen_stays_dark_unless_it_asked_for_extreme_alerts() -> None:

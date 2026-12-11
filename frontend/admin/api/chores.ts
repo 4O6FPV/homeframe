@@ -114,6 +114,10 @@ export interface Routine {
   window: DueWindow;
   points: number;
   active: boolean;
+  /** A picture per step, by its place: '', 'icon:<name>' or 'photo:<library ref>' (#136). */
+  pictures?: string[];
+  /** The chart walks it one step at a time, with one big Done. */
+  one_at_a_time?: boolean;
 }
 
 export interface Reward {

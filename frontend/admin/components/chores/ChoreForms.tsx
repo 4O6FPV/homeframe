@@ -10,6 +10,7 @@ import type {
   Chore, ChoreMember, ChoreSuggestions, DueWindow, Pet, Reward, Routine, Schedule, ScheduleKind,
 } from '../../api/chores';
 import { blankTrigger, HouseFields, TriggerFields, triggerOk } from './HouseForms';
+import { StepPictures } from './StepPictures';
 import { Button, Check, Field, FIELD_FLOW, Input, RowForm, Segmented, Select, Textarea } from '../ui/ad';
 import { formatLocale, t } from '../../../src/core/i18n.js';
 
@@ -223,6 +224,10 @@ export function RoutineForm({ initial, people, isNew, saving, onSave, onCancel }
   const [draft, setDraft] = useState(initial);
   const [stepsText, setStepsText] = useState(initial.steps.join('\n'));
   const steps = stepsText.split('\n').map((s) => s.trim()).filter(Boolean);
+  // A step's picture, by its words: a step moved in the list keeps its own.
+  const [pictures, setPictures] = useState<Record<string, string>>(
+    () => Object.fromEntries(initial.steps.map((step, index) => [step, initial.pictures?.[index] ?? ''])),
+  );
   const ok = Boolean(draft.name.trim() && draft.person) && steps.length > 0 && steps.length <= 20
     && steps.every((s) => s.length <= 60) && scheduleOk(draft.schedule) && windowOk(draft.window);
   return (
@@ -235,11 +240,15 @@ export function RoutineForm({ initial, people, isNew, saving, onSave, onCancel }
       <Field label="Steps" hint="One a line, in order. Up to 20.">
         <Textarea rows={5} value={stepsText} placeholder={'Pajamas\nTeeth\nStory'} onChange={(e) => setStepsText(e.target.value)} />
       </Field>
+      {steps.length ? <StepPictures steps={steps} pictures={pictures} onChange={setPictures} /> : null}
+      <Field as="div" label={t('admin.chores.routine.oneAtATime')} hint={t('admin.chores.routine.oneAtATimeHint')}>
+        <Check label={t('admin.chores.routine.oneAtATimeOn')} checked={Boolean(draft.one_at_a_time)} onChange={(e) => setDraft({ ...draft, one_at_a_time: e.target.checked })} />
+      </Field>
       <div className={FIELD_FLOW}>
         <ScheduleFields value={draft.schedule} onChange={(schedule) => setDraft({ ...draft, schedule })} />
         <WindowFields value={draft.window} onChange={(window) => setDraft({ ...draft, window })} />
       </div>
-      <Actions ok={ok} saving={saving} isNew={isNew} onSave={() => onSave({ ...draft, name: draft.name.trim(), steps })} onCancel={onCancel} />
+      <Actions ok={ok} saving={saving} isNew={isNew} onSave={() => onSave({ ...draft, name: draft.name.trim(), steps, pictures: steps.map((step) => pictures[step] ?? '') })} onCancel={onCancel} />
     </RowForm>
   );
 }

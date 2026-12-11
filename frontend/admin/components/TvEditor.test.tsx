@@ -128,6 +128,26 @@ describe('the TV editor', () => {
     expect(bar.getByRole('button', { name: 'Save and resend' })).toBeTruthy();
   });
 
+  it('leaves official weather alerts off until each choice is turned on (#240)', async () => {
+    mocks.saveConfig.mockImplementation(async (_id: string, patch: Partial<TvConfig>) => ({
+      ok: true, pushed: true, config: { ...CONFIG, ...patch },
+    }));
+    render(<TvEditor id="office" onBack={() => {}} />);
+    await waitFor(() => group('Layout'));
+    const box = (name: string) => screen.queryByLabelText(name) as HTMLInputElement | null;
+    expect(box('Show official weather alerts on this TV')!.checked).toBe(false);
+    expect(box('Wake this TV for a Severe or Extreme alert')!.checked).toBe(false);
+    // The night choice is offered only to a TV that wakes at all.
+    expect(box('Also in its quiet hours, for Extreme alerts only')).toBeNull();
+    fireEvent.click(box('Show official weather alerts on this TV')!);
+    fireEvent.click(box('Wake this TV for a Severe or Extreme alert')!);
+    expect(box('Also in its quiet hours, for Extreme alerts only')!.checked).toBe(false);
+    const bar = within(screen.getByText('Office', { selector: 'h2' }).parentElement!);
+    fireEvent.click(bar.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.saveConfig).toHaveBeenCalledTimes(1));
+    expect(mocks.saveConfig).toHaveBeenCalledWith('office', { weather_alerts: true, wake_for_weather: true });
+  });
+
   it('sets the language on this TV, or gives it back to the house (#95)', async () => {
     mocks.saveConfig.mockImplementation(async (_id: string, patch: Partial<TvConfig>) => ({
       ok: true, pushed: true, config: { ...CONFIG, ...patch },

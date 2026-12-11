@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { arrangeRemount, startArrangePreview } from './preview-arrange.js';
+import { arrangeRemount, awayBoard, startArrangePreview } from './preview-arrange.js';
 
 function frame() {
   const parent = { postMessage: vi.fn() };
@@ -74,6 +74,40 @@ describe('Arrange mode live preview (#121)', () => {
     };
     expect(build('?draft=1&arrange=draft&face=phone')).toMatchObject({ id: 'wall', device_class: 'phone', orientation: 'portrait', scale: 1 });
     expect(build('?draft=1&arrange=draft')).toEqual({ id: 'wall', device_class: 'pi-hdmi', scale: 2 });
+  });
+
+  it("mounts a person's away face when the frame asks for it, and leaves the board as the server sent it (#240)", () => {
+    const board = {
+      id: 'mine',
+      pages: [{ id: 'home', widgets: [
+        { id: 'w', type: 'window', config: { tiles: [], phone: { context: 'home', cameras: ['front'] } } },
+        { id: 'c', type: 'clock', config: {} },
+      ] }],
+    };
+    const mount = vi.fn();
+    const rt = {
+      connection: { dashboard: board, profile: { id: 'wall', device_class: 'pi-hdmi' }, states: {}, on: () => {} },
+      renderer: { mount, pageId: 'home' },
+      mountGate: { run: (_reason, fn) => fn() },
+    };
+    arrangeRemount(rt, null, '?draft=1&arrange=draft&face=phone-away')({ order: ['light'] });
+    const [mounted, profile] = mount.mock.calls[0];
+    expect(profile).toMatchObject({ device_class: 'phone', orientation: 'portrait' });
+    expect(mounted.arrange).toEqual({ order: ['light'] });
+    expect(mounted.pages[0].widgets[0].config.phone).toEqual({ context: 'away', cameras: ['front'] });
+    expect(mounted.pages[0].widgets[1]).toBe(board.pages[0].widgets[1]);
+    // The connection's board keeps its own context: only what was mounted is the away face.
+    expect(rt.connection.dashboard.pages[0].widgets[0].config.phone.context).toBe('home');
+    expect(board.pages[0].widgets[0].config.phone.context).toBe('home');
+  });
+
+  it('gives a board with no phone key the away sections, and never a board that keeps the wall face', () => {
+    const plain = { pages: [{ widgets: [{ type: 'window', config: { tiles: [] } }] }] };
+    expect(awayBoard(plain).pages[0].widgets[0].config.phone).toEqual({ context: 'away' });
+    const wall = { pages: [{ widgets: [{ type: 'window', config: { phone: false } }] }] };
+    expect(awayBoard(wall).pages[0].widgets[0]).toBe(wall.pages[0].widgets[0]);
+    expect(awayBoard(null)).toBe(null);
+    expect(awayBoard({ id: 'x' })).toEqual({ id: 'x' });
   });
 
   describe('a rule added in the editor decides before it is saved (#149)', () => {

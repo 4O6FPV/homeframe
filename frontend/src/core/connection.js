@@ -14,6 +14,7 @@
 
 import { noteServiceCall } from './interactionlog.js';
 import { refusalWords } from './access.js';
+import { glassOf } from './arrange.js';
 import { FOLLOWS, screenWeather } from './weather-units.js';
 import { wsUrl } from '../core/base.js';
 
@@ -359,6 +360,11 @@ export class PanelConnection {
     if (this.pageId) params.set('page_id', this.pageId);
     if (this.draft) params.set('draft', '1');
     if (this.as) params.set('as', this.as);
+    // A phone-sized glass says so (#240): a browser showing a wall's board
+    // draws the phones' arrangement. Read at each open, so a turned or
+    // resized glass is right from its next socket.
+    const glass = glassOf();
+    if (glass) params.set('glass', glass);
     return wsUrl(`/ws/panel?${params}`);
   }
 

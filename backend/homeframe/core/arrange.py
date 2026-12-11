@@ -21,7 +21,7 @@ up to date with it, goes dormant when that tile leaves the board and comes back
 with it. Hiding the original does not hide its copies.
 
 One screen shape can have an arrangement of its own (#149): `arrange.shapes`
-(`phone`, `tv`) holds a whole layer that a screen of that shape draws in place
+(`phone`, `tablet`, `tv`) holds a whole layer that a screen of that shape draws in place
 of the board's (`resolve`). A shape without one draws the board's, exactly as
 before. The server picks the layer for the screen asking (`shape_of`, the
 panel socket's hello), so a screen only ever gets the one it draws.
@@ -46,7 +46,7 @@ from typing import Any
 
 SIZES = ("s", "m", "l")
 #: The screen shapes that can have their own arrangement (`arrange.shapes`).
-SHAPES = ("phone", "tv")
+SHAPES = ("phone", "tablet", "tv")
 _LAYER_KEYS = ("order", "tiles", "copies")
 UNSURE = ("unavailable", "unknown", "")
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -121,16 +121,23 @@ def has_layer(arrange: Mapping[str, Any] | None) -> bool:
 # --- a shape's own layer --------------------------------------------------------
 
 
-def shape_of(*, form: str | None = None, device_class: str | None = None) -> str | None:
+def shape_of(
+    *, form: str | None = None, device_class: str | None = None, glass: str | None = None
+) -> str | None:
     """Which shape a screen is, for `resolve`: `phone` (the Homeframe app on a
-    phone, or a board made for a phone-sized screen), `tv` (a board made for a
-    TV), or None for every other screen (a wall, a tablet, an e-ink display).
-    `form` is what the app said it runs on, `device_class` the board's screen
-    size's."""
-    if form == "phone" or device_class == "phone":
+    phone, a board made for a phone-sized screen, or any board on a phone-sized
+    glass: a wall's board opened in a phone's browser, #240), `tv` (a board
+    made for a TV), `tablet` (the Homeframe app on a tablet, or a board made
+    for a tablet, #240), or None for every other screen (a wall, an e-ink
+    display). `form` is what the app said it runs on, `device_class` the
+    board's screen size's, `glass` what the page said of its own glass
+    (`phone` when it is phone-sized, frontend/src/pages/window-pocket.js)."""
+    if form == "phone" or device_class == "phone" or glass == "phone":
         return "phone"
     if device_class == "tv":
         return "tv"
+    if form == "tablet" or device_class == "tablet":
+        return "tablet"
     return None
 
 

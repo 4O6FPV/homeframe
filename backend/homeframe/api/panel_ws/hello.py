@@ -141,11 +141,13 @@ class HelloMixin:
         )
         if record.get("arrange"):
             # The arrangement this screen's shape draws (#149, core/arrange.py):
-            # a phone's or a TV's own where the board has one, else the board's.
+            # a phone's, a tablet's or a TV's own where the board has one, else
+            # the board's.
             profile = self._ctx.profiles.get(self._dashboard.profile_id)
             shape = arrange.shape_of(
                 form=getattr(panel, "form", None),
                 device_class=getattr(profile, "device_class", None),
+                glass=getattr(self, "_glass", None),
             )
             record = {**record, "arrange": arrange.resolve(record["arrange"], shape)}
         policies = self._policies()

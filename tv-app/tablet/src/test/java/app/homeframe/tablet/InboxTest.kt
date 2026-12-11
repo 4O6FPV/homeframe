@@ -67,4 +67,38 @@ class InboxTest {
         assertEquals(JsonPrimitive("2026-03-13"), allDay["end"])
         assertEquals(LocalDate.of(2026, 3, 9), InboxWords.dayOf(event(true, "2026-03-09", "2026-03-12")))
     }
+
+    @Test fun `a fuller edit sends only what was changed`() {
+        val p = event(false, "2026-03-12T18:30:00-07:00", "2026-03-12T19:30:00-07:00")
+            .copy(location = "School hall", repeat = "every Thursday", calendar = "calendar.family")
+        val same = InboxWords.fullEdits(p, "Concert", null, null,
+            InboxMore(location = "School hall", calendar = "calendar.family"))
+        assertEquals(setOf("title"), same.keys)
+        val moved = InboxWords.fullEdits(p, "Concert", LocalDate.of(2026, 3, 13), null,
+            InboxMore(location = " Gym ", calendar = "calendar.sam", once = true))
+        assertEquals(JsonPrimitive("Gym"), moved["location"])
+        assertEquals(JsonPrimitive("calendar.sam"), moved["calendar"])
+        assertEquals(JsonPrimitive(""), moved["rrule"])
+        assertEquals(JsonPrimitive("2026-03-13T18:30"), moved["start"])
+        // A place cleared is sent as empty; an event that never repeated has no rule to drop.
+        val cleared = InboxWords.fullEdits(p.copy(repeat = ""), "Concert", null, null, InboxMore(location = "", once = true))
+        assertEquals(JsonPrimitive(""), cleared["location"])
+        assertFalse("rrule" in cleared)
+    }
+
+    @Test fun `a list item changes its list and a meal its slot`() {
+        val slip = event(false, "", "").copy(kind = "todo", list = "todo.shopping")
+        assertEquals(JsonPrimitive("todo.school"),
+            InboxWords.fullEdits(slip, "Slip", null, null, InboxMore(list = "todo.school", calendar = "calendar.x"))["list"])
+        assertFalse("calendar" in InboxWords.fullEdits(slip, "Slip", null, null, InboxMore(calendar = "calendar.x")))
+        val chili = event(false, "", "").copy(kind = "meal", date = "2026-03-12", slot = "dinner")
+        assertEquals(JsonPrimitive("lunch"), InboxWords.fullEdits(chili, "Chili", null, null, InboxMore(slot = "lunch"))["slot"])
+        assertFalse("slot" in InboxWords.fullEdits(chili, "Chili", null, null, InboxMore(slot = "dinner")))
+    }
+
+    @Test fun `a picker names what is chosen, or makes the id readable`() {
+        val choices = listOf(Choice("calendar.family", "Family"))
+        assertEquals("Family", InboxWords.nameOf("calendar.family", choices))
+        assertEquals("School runs", InboxWords.nameOf("calendar.school_runs", choices))
+    }
 }

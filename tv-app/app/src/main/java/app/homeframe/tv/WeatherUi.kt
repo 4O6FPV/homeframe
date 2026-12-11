@@ -93,10 +93,26 @@ private fun DrawScope.cloud(c: Color, center: Offset, s: Float) {
 
 private fun parseTime(s: String) = runCatching { OffsetDateTime.parse(s).atZoneSameInstant(ZoneId.systemDefault()) }.getOrNull()
 
+/** The words an official weather alert's line is said in (WeatherAlerts.kt), in this TV's language. */
+@Composable
+fun weatherAlertWords(): WeatherAlerts.Words = WeatherAlerts.Words(
+    severity = mapOf(
+        "extreme" to stringResource(R.string.weather_alert_extreme),
+        "severe" to stringResource(R.string.weather_alert_severe),
+        "moderate" to stringResource(R.string.weather_alert_moderate),
+        "minor" to stringResource(R.string.weather_alert_minor),
+    ),
+    until = stringResource(R.string.weather_alert_until),
+    more = stringResource(R.string.weather_alert_more),
+)
+
 /** The full forecast: now, the next 12 hours, and the week. Back returns home. */
 @Composable
 fun WeatherScreen(look: Look) {
     val w by Repo.weather.collectAsState()
+    // an official alert in effect (#240): one line under the conditions; none unless this TV shows them
+    val bundle by Repo.bundle.collectAsState()
+    val official = WeatherAlerts.line(bundle.weather_alerts, weatherAlertWords())
     val ww = w
     val focus = remember { FocusRequester() }
     // its own dark backing: photo wallpapers made the thin text hard to read
@@ -118,7 +134,11 @@ fun WeatherScreen(look: Look) {
                 ww.wind?.let { T(stringResource(R.string.weather_wind, it.toInt().toString(), ww.windUnit), 22, look.sub) }
             }
         }
-        Spacer(Modifier.height(36.dp))
+        if (official != null) {
+            Spacer(Modifier.height(10.dp))
+            T("⚠  $official", 22, look.attention)
+        }
+        Spacer(Modifier.height(if (official != null) 18.dp else 36.dp))
         if (ww.hoursAhead().isNotEmpty()) {
             T(stringResource(R.string.weather_next_hours), 20, look.sub, FontWeight.Medium)
             Spacer(Modifier.height(12.dp))

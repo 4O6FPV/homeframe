@@ -76,7 +76,12 @@ function clean(config: PermissionsConfig): PermissionsConfig {
   const keep = (rows: PermissionsConfig['screens']) => Object.fromEntries(
     Object.entries(rows).filter(([, a]) => !isDefault(a)).map(([key, a]) => [key, tidy(a)]),
   );
-  return { ...config, screens: keep(config.screens), people: keep(config.people) };
+  // A person with no override left is not stored (#150); a server before
+  // overrides is sent none.
+  const overrides = config.overrides === undefined ? {} : {
+    overrides: Object.fromEntries(Object.entries(config.overrides).filter(([, mine]) => Object.keys(mine).length)),
+  };
+  return { ...config, screens: keep(config.screens), people: keep(config.people), ...overrides };
 }
 
 const MUSIC: MusicLevel[] = ['full', 'queue', 'none'];

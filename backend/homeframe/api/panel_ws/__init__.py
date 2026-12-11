@@ -198,6 +198,9 @@ async def panel_websocket(
             else (panel.user_id if personal_owner(ctx, panel) is not None else None)
         ),
         previewing=bool(previewing),
+        # A browser on a phone-sized glass (#240): the phones' arrangement.
+        # A paired screen is what it paired as, whatever its page says.
+        glass="phone" if panel is None and websocket.query_params.get("glass") == "phone" else None,
     )
     log.info(
         "panel_connected",

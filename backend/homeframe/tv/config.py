@@ -51,6 +51,13 @@ BASE: dict[str, Any] = {
     # ("proxy", Phase 4). Set per TV in the admin; the app falls back to direct after 60 s.
     "ha_transport": "direct",
     "alerts": True,
+    # Official weather alerts (tv/weather_alerts.py, #240), each off until the
+    # TV's editor turns it on: the alert in effect said on the home screen's
+    # alerts line and on the weather screen; the TV woken for a Severe or
+    # Extreme one; and, for Extreme ones only, in its quiet hours too.
+    "weather_alerts": False,
+    "wake_for_weather": False,
+    "wake_for_weather_at_night": False,
     "info_panel": [
         "alerts",
         "now_playing",
@@ -220,6 +227,9 @@ def merge(cfg: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
     for key in NOTE_LISTS:
         if key in patch:
             out[key] = clean_notes(key, patch[key])
+    for key in WEATHER_SWITCHES:
+        if key in patch and not isinstance(patch[key], bool):
+            raise Invalid(f"{key} must be true or false")
     if "locale" in patch:
         try:
             out["locale"] = validate_screen_locale(patch["locale"])
@@ -227,6 +237,9 @@ def merge(cfg: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
             raise Invalid(str(exc)) from exc
     return out
 
+
+# The official weather alert switches (BASE): on or off, nothing else.
+WEATHER_SWITCHES = ("weather_alerts", "wake_for_weather", "wake_for_weather_at_night")
 
 # The morning and night notes a TV can be given (BASE): how many, and how long each.
 NOTE_LISTS = ("morning_notes", "night_notes")

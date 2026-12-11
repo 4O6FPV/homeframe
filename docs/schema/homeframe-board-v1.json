@@ -181,7 +181,7 @@
     },
     "SharedArrange": {
       "additionalProperties": false,
-      "description": "A shared board's arrangement: its own layer, and a phone's or a TV's own\nin place of it (core/arrange.py `resolve`).",
+      "description": "A shared board's arrangement: its own layer, and a phone's, a tablet's\nor a TV's own in place of it (core/arrange.py `resolve`).",
       "properties": {
         "order": {
           "default": [],
@@ -224,6 +224,7 @@
           "propertyNames": {
             "enum": [
               "phone",
+              "tablet",
               "tv"
             ]
           },

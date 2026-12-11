@@ -54,6 +54,12 @@
     <string name="weather_next_hours">Next hours</string>
     <string name="weather_this_week">This week</string>
     <string name="weather_today">Today</string>
+    <string name="weather_alert_extreme">Extreme</string>
+    <string name="weather_alert_severe">Severe</string>
+    <string name="weather_alert_moderate">Moderate</string>
+    <string name="weather_alert_minor">Minor</string>
+    <string name="weather_alert_until">until %1$s</string>
+    <string name="weather_alert_more">+%1$d more</string>
     <string name="sleep_title">Sleep timer</string>
     <string name="sleep_off_in">TV turns off in %1$s</string>
     <string name="sleep_off_after">TV turns off after…</string>

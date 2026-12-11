@@ -23,14 +23,22 @@ import { BoardProposalNote, proposalContent, withProposal, type ProposalContent 
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
  *  one board must also fit. Sizes in CSS px, as those screens report them. */
-type Shape = 'board' | 'tablet' | 'tv' | 'phone' | 'person';
+type Shape = 'board' | 'tablet' | 'tv' | 'phone' | 'person' | 'away';
 const SHAPES: Record<Exclude<Shape, 'board'>, { kind: DeviceKind; width: number; height: number }> = {
   tablet: { kind: 'tablet', width: 800, height: 1280 },
   tv: { kind: 'tv', width: 1920, height: 1080 },
   phone: { kind: 'phone', width: 412, height: 915 },
   /** A person's phone: the face a signed-in phone draws (pages/window-phone.js), not the wall board at a phone's size. */
   person: { kind: 'phone', width: 412, height: 915 },
+  /** The same face while its person is out (#240): the away sections, whatever context the board is set to. */
+  away: { kind: 'phone', width: 412, height: 915 },
 };
+/** What the preview's frame asks of the runtime (runtime/preview-arrange.js): the board's draft, arranged, and for a person's phone its face. */
+const previewQuery = (shape: Shape): Record<string, string> => ({
+  draft: '1',
+  arrange: 'draft',
+  ...(shape === 'person' ? { face: 'phone' } : shape === 'away' ? { face: 'phone-away' } : {}),
+});
 
 
 /**
@@ -96,7 +104,7 @@ export function BoardEditor({
   const [scope, setScope] = useState<ArrangeScope>('all');
   /** The arrangement the previewed shape draws (#149): a phone's or a TV's own where the board has
    *  one, as the server picks it for a real screen; "This screen" is the shape the board was made for. */
-  const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape === 'person' ? 'phone' : shape;
+  const previewShape = shape === 'board' ? shapeOf({ deviceClass: profile?.device_class }) : shape === 'person' || shape === 'away' ? 'phone' : shape;
   const draftArrange = editor.dashboard.arrange ?? null;
   /** Whether phones or TVs have an arrangement of their own, so "all screens" is not every screen. */
   const ownShapes = Object.keys(draftArrange?.shapes ?? {}).length > 0;
@@ -573,6 +581,7 @@ export function BoardEditor({
                 { value: 'tv', label: t('admin.arrange.shape.tv') },
                 { value: 'phone', label: t('admin.arrange.shape.phone') },
                 { value: 'person', label: t('admin.arrange.shape.person') },
+                { value: 'away', label: t('admin.arrange.shape.away') },
               ]}
               onChange={setShape}
             />
@@ -584,7 +593,7 @@ export function BoardEditor({
               height={shape === 'board' ? profile?.height : SHAPES[shape].height}
               stage={stage}
               title={t('admin.arrange.previewTitle', { name: isolate(editor.dashboard.name) })}
-              query={shape === 'person' ? { draft: '1', arrange: 'draft', face: 'phone' } : { draft: '1', arrange: 'draft' }}
+              query={previewQuery(shape)}
               arrange={previewArrange}
             />
             <StageStrip value={stage} onChange={setStage} label={t('admin.arrange.stage')} />

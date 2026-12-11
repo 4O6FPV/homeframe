@@ -10,6 +10,10 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Household inbox: approve on a wall screen (#136), beta:** in a house that turns it on, each wall screen's menu gets an **Inbox** entry that lists what the inbox proposed and nobody has decided yet. An adult taps the ones they mean, presses **Approve** or **Decline**, and types their PIN once for the lot. Off until you check Household → Inbox → Inbox settings → **Approve on wall screens**.
+  - **An adult's PIN, every time:** the same PIN that approves a reward on the chore chart, checked by the server. The decision is written down as that adult, with their permissions. A child has no adult's PIN, so a child cannot approve what they shared, and five wrong PINs pause the screen for a few minutes.
+  - **What a wall shows:** the title of each proposal, when and where. Never the photo or the email, and nothing is edited on a wall.
+- **Household inbox: fuller edits from the phone (#136):** **Edit** on a proposal in the Homeframe app now also changes an event's place and calendar, turns an event that repeats into a single one, moves a list item to another list, and changes a meal's slot, before you approve it. Until now the phone changed only the title, the day and the time.
 - **Meals to groceries (#136):** a recipe has **Add ingredients to the list**, and the meal plan's button is now **Add this week's ingredients**. Both open a review sheet first: every ingredient is ticked, grouped by aisle, and nothing is added until you press Add. Untick what you already have, and pick the list if the house has more than one (the last one used is remembered).
   - The same ingredient from several recipes is one line with the amounts added up ("Onion (3)", "Stock (1 1/2 cups)"). Amounts are only added when that is exact (the same unit, US volumes with each other, ounces with pounds, metric with metric); otherwise they stand side by side ("Flour (2 cups + 200 g)").
   - What the house always has (salt, pepper, water and oil to start with) and what is already on the list are shown unticked. Edit the always-have list and your store's aisle order under Settings → Connections → Mealie → Groceries.
@@ -21,6 +25,9 @@ would notice adds a line here; the release moves them under a new version.
   - **A light that follows (optional):** pick a Home Assistant light and it turns deep amber at night, amber when it is almost time and green when it is OK to get up, at the brightness you set for each (0 is off). No light is touched unless you pick one.
   - The screen turns the picture by itself, so the sun comes up on time even if the server cannot be reached at that minute.
   - The demo has a sample: **OK to wake** under "Make something happen".
+- **Routines in pictures, one step at a time (#136):** a routine's step can carry a picture, and the chart can walk a child through the routine one step at a time. Both are set per routine under Household → Chores, and a routine that uses neither looks as it always has.
+  - **A picture for a step:** a built-in drawing (a toothbrush, clothes, a backpack, a book, a bath, a bed and others) or a photo from an album you already have under Pictures. Nothing is uploaded from the routine's form.
+  - **One step at a time:** check **Show one step at a time** and the routine gets a **Start** button on the chart. It shows one step with its picture large, its words and one big **Done** button, moves on by itself, and picks up where it was left. **See every step** goes back to the list.
 - **Chores: goals (#136):** a person can save for one reward at a time. Their
   chart shows a progress bar and how many points are left, and says so calmly
   when the goal is reached; a grown-up then approves it as before. A parent
@@ -45,6 +52,13 @@ would notice adds a line here; the release moves them under a new version.
   keeping only: Homeframe moves no money and connects to no payment service.
   The currency follows the house language. A child sees only their own
   balance, and walls show none unless a parent allows it.
+- **Overrides for one person (#150):** on Permissions → Who can do what, an admin can set one kind of thing (lights, heating, the cameras, the music and so on) to **Always allowed** or **Never allowed** for one person, over their profile.
+  Never allowed wins over the profile, over Always allowed and over temporary access. An override is never a lock, the alarm, a garage door, a scene or a script.
+  Nothing changes until you add one.
+- **A TV shows what it was given for a while (#150):** a particular thing given to a TV under Temporary access joins that TV's quick controls until the grant ends, then leaves within seconds. The server refuses it from that moment either way.
+  A lock grant stored for a TV or the visitors is no longer read at all, whatever the record says.
+- **Who used a lock from a wall screen (#150):** when a lock, the alarm, a garage door or any PIN-guarded control is used from a screen, Settings → Activity now says who as far as Homeframe knows: the account whose PIN was typed, the owner of a personal app, or "someone at" that screen when no PIN was asked for. A wrong PIN is listed too.
+  Nobody is named from who is home, and the PIN is never stored.
 - **Chores for anyone (#157):** a chore can be for **Anyone (up for grabs)** instead of one person.
   It is on everybody's chart under Up for grabs, and whoever marks it done, on a wall or a phone, gets the points.
   Nothing changes until you make one: Household → Chores → Add a chore → For.
@@ -75,8 +89,16 @@ would notice adds a line here; the release moves them under a new version.
   - *Sign out of your provider when signing out of Homeframe* sends the browser on to your provider's sign-out address (RP-initiated logout). It is off until you turn it on, because the return address has to be registered at your provider first.
   - *Let your provider sign people out of Homeframe* accepts back-channel logout: when someone signs out at your provider, or you end their session there, they are signed out here too. It does nothing until you give your provider the address shown on the page. A sign-in made with a Homeframe password is never ended by your provider.
   - Test now says whether your provider has a sign-out address and whether it sends back-channel logout. What differs between Authelia, Authentik and Keycloak is in `docs/OIDC-PROVIDERS.md`.
+- **Arrange: tablets, the away face, and a wall board in a phone's browser (#240):**
+  - **An arrangement for tablets.** Boards → a board → **Arrange tiles** → **Arrange for** now offers **Tablets** beside Phones and TVs. Tablets keep showing the arrangement for all screens until you press **Arrange tablets separately**. A tablet is the Homeframe app on a tablet, or a board whose screen size is a tablet's.
+  - **Preview the away face.** The preview has **Phone, person's away face**: the sections a person's phone shows while they are out, without leaving the house.
+  - **A wall board opened in a phone's browser** now shows the phones' arrangement, where the board has one. Before, it showed the arrangement for all screens in the phone layout.
 - **Kids' drawings among the photos (#240, beta):** an album of a child's drawings, photographed or scanned, can be marked in **Design → Pictures** with **Drawings by** and the child's name. Every screen that shows that album then shows each drawing whole (never cropped to the glass), with the name and the month under it ("Mia · March 2024"), one after every few photos. The photo rules' filters and "Fit to this screen" leave drawings alone, and with No repeats they have a round of their own. Off until an album is marked; an album nobody marked is an album of photos as before. See docs/help/kids-drawings.md.
 - **TVs follow the photo rules (#240):** a TV's slideshow now follows its screensaver's (or its room's) **Favor recent photos**, **On this day**, **Birthdays** and **No repeats**, as walls and Frames do; before, a TV took the filters only. Memories come from the TV's own albums and say so ("On this day · 2021"). No repeats needs TV app 0.16.5: the TV remembers what it showed, across restarts, until every photo has had its turn. A TV whose rules have none of these on is sent the same list as before.
+- **Weather alerts: the full text on a phone, and the alert on TVs (#240):**
+  - **On a phone, tap the alert's line** on the status card to read every official alert in effect in full, as the weather service wrote it.
+  - **The alert on a TV**, off for every TV until you turn it on: open the TV in the admin → **Severe weather** → **Show official weather alerts on this TV**. The alert is then said in the home screen's "Weather and house alerts" line and on the TV's weather screen. Needs the TV app from this release.
+  - **Wake a TV for severe weather**, off for every TV until you turn it on, in the same place: **Wake this TV for a Severe or Extreme alert**. The TV turns on when the alert's attention card is raised for its room, with no sound. In its quiet hours (its bedtime hours, 22:00 to 06:00 unless changed, its room asleep, or a wall screen in its room in its night) it stays off unless you also choose **Also in its quiet hours, for Extreme alerts only**.
 - **Weather alerts: wake a screen, more screens, and alerts from Home Assistant (#240):**
   - **Wake a screen for severe weather**, off for every screen until you turn it on: in a screen's settings, **Severe weather** → **Wake this screen for a Severe or Extreme alert**. The screen turns on when the alert's attention card is raised for its room, with no sound, and rests again after its usual idle time. In its night, or while its room is asleep, it stays dark unless you also choose **Also at night or while the room is asleep, for Extreme alerts only**.
   - **Raised once, also across a restart:** Homeframe remembers which alerts it already raised. After the server restarts, an alert still in effect is not raised again; its card returns to the wall screens if nobody dismissed it.

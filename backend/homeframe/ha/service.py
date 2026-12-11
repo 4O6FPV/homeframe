@@ -147,6 +147,11 @@ def other_targets(service_data: Any, target: Any) -> bool:
 #: `gate(caller, domain, service, refs, other_targets)`: None to go ahead, else
 #: a refusal with `.words` and `.reason` (permissions/service.py).
 Gate = Callable[[str, str, str, set[str], bool], Any]
+#: `witness(caller, domain, service, refs, pin_checked=, pin_user=, ok=)`: told
+#: of every call that ran (and every wrong PIN), so a guarded one from a shared
+#: screen is written down with who it was (#150, permissions/service.py). It
+#: never gets the PIN itself.
+Witness = Callable[..., Any]
 
 
 class PinRequired(ServiceCallError):
@@ -175,6 +180,20 @@ class ServiceCaller:
         # permissions exist. Here, at the one funnel every control passes, so a
         # refusal does not depend on which screen, sheet or route asked.
         self.gate: Gate | None = None
+        # Who used a guarded control from a shared screen (#150), set beside it.
+        self.witness: Witness | None = None
+
+    def _tell(self, caller: str, domain: str, service: str, service_data: Any, target: Any,
+              *, pin_checked: bool, pin_user: str | None, ok: bool) -> None:
+        """Tell the witness; the audit trail is never worth a failed call."""
+        if self.witness is None:
+            return
+        try:
+            self.witness(caller, domain, service, entity_refs(service_data, target),
+                         pin_checked=pin_checked, pin_user=pin_user if pin_checked else None,
+                         ok=ok)
+        except Exception:  # noqa: BLE001
+            log.exception("service_call_witness_failed", caller=caller)
 
     def check(
         self, caller: str, domain: str, service: str, service_data: Any, target: Any
@@ -221,7 +240,10 @@ class ServiceCaller:
         caller: str = "unknown",
         pin: str | None = None,
         pin_hash: str | None = None,
+        pin_user: str | None = None,
     ) -> ServiceCallResult:
+        """`pin_user` is the account `pin_hash` belongs to: only ever written
+        to the audit trail, and only when that PIN was typed and was right."""
         service_data = service_data or {}
         target = target or {}
         self._validate(domain, service, service_data, target)
@@ -244,6 +266,10 @@ class ServiceCaller:
             if not pin or not verify_password(pin_hash, pin):
                 log.warning("service_call_pin_rejected", caller=caller,
                             domain=domain, service=service)
+                if pin:
+                    # A wrong PIN (not the first, PIN-less ask) is written down.
+                    self._tell(caller, domain, service, service_data, target,
+                               pin_checked=True, pin_user=None, ok=False)
                 raise PinRequired()
 
         try:
@@ -277,6 +303,8 @@ class ServiceCaller:
             service=service,
             target=target,
         )
+        self._tell(caller, domain, service, service_data, target,
+                   pin_checked=pin_hash is not None, pin_user=pin_user, ok=True)
         return ServiceCallResult(ok=True)
 
     async def command(

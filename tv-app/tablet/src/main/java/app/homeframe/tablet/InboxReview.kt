@@ -15,6 +15,7 @@ import android.text.InputType
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import kotlinx.coroutines.launch
@@ -85,6 +86,9 @@ class InboxActivity : SheetActivity() {
         if (answer == null) {
             say(getString(R.string.inbox_offline)); finish(); return@launch
         }
+        // The calendars and lists an edit can choose from are Quick add's: asked again here,
+        // quietly, so a calendar added since the app last opened is offered.
+        launch { Quick.refreshChoices(this@InboxActivity) }
         val wanted = intent.getStringExtra(EXTRA_ITEM)
         entries = InboxEntry.parseAll(answer).sortedBy { if (it.id == wanted) 0 else 1 }
         build()
@@ -160,14 +164,81 @@ class InboxActivity : SheetActivity() {
             }
             box.addView(pickTime)
         }
+        // The fuller edit (#136): where it is, where it goes, and whether it repeats.
+        val choices = Quick.choices()
+        var calendar = p.calendar
+        var list = p.list
+        var slot = p.slot
+        var place: EditText? = null
+        var repeats: CheckBox? = null
+        fun pick(heading: Int, options: List<Choice>, chosen: (Choice) -> Unit) {
+            AlertDialog.Builder(this).setTitle(heading)
+                .setItems(options.map { it.name }.toTypedArray()) { _, i -> chosen(options[i]) }
+                .setNegativeButton(R.string.quick_cancel, null).show()
+        }
+        when (p.kind) {
+            "event" -> {
+                place = EditText(this).apply {
+                    setText(p.location); hint = getString(R.string.inbox_edit_location)
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                }
+                box.addView(place, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                if (choices.calendars.size > 1 || choices.calendars.any { it.id != p.calendar }) {
+                    val button = detail(getString(R.string.inbox_edit_calendar, InboxWords.nameOf(calendar, choices.calendars))) {}
+                    button.setOnClickListener {
+                        pick(R.string.quick_choose_calendar, choices.calendars) {
+                            calendar = it.id; button.text = getString(R.string.inbox_edit_calendar, it.name)
+                        }
+                    }
+                    box.addView(button)
+                }
+                if (p.repeat.isNotBlank()) {
+                    repeats = CheckBox(this).apply {
+                        text = getString(R.string.inbox_edit_repeats, p.repeat); isChecked = true
+                        minHeight = dp(48); minimumHeight = dp(48)
+                    }
+                    box.addView(repeats)
+                }
+            }
+            "todo" -> if (choices.lists.size > 1 || choices.lists.any { it.id != p.list }) {
+                val button = detail(getString(R.string.inbox_edit_list, InboxWords.nameOf(list, choices.lists))) {}
+                button.setOnClickListener {
+                    pick(R.string.quick_choose_list, choices.lists) {
+                        list = it.id; button.text = getString(R.string.inbox_edit_list, it.name)
+                    }
+                }
+                box.addView(button)
+            }
+            "meal" -> if (choices.slots.size > 1) {
+                val button = detail(getString(R.string.inbox_edit_slot, slotWords(slot))) {}
+                button.setOnClickListener {
+                    pick(R.string.quick_choose_slot, choices.slots.map { Choice(it, slotWords(it)) }) {
+                        slot = it.id; button.text = getString(R.string.inbox_edit_slot, it.name)
+                    }
+                }
+                box.addView(button)
+            }
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.inbox_edit_title)
-            .setView(box)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.inbox_approve) { _, _ ->
-                if (field.text.isNotBlank()) decide(entry, p, "approve", InboxWords.edits(p, field.text.toString(), day, time))
+                if (field.text.isNotBlank()) {
+                    val more = InboxMore(location = place?.text?.toString(), calendar = calendar, list = list, slot = slot,
+                        once = repeats?.isChecked == false)
+                    decide(entry, p, "approve", InboxWords.fullEdits(p, field.text.toString(), day, time, more))
+                }
             }
             .setNegativeButton(R.string.quick_cancel, null)
             .show()
+    }
+
+    private fun slotWords(s: String) = when (s) {
+        "breakfast" -> getString(R.string.quick_slot_breakfast)
+        "lunch" -> getString(R.string.quick_slot_lunch)
+        "dinner" -> getString(R.string.quick_slot_dinner)
+        "side" -> getString(R.string.quick_slot_side)
+        else -> s.replaceFirstChar { it.uppercase() }
     }
 
     private fun decide(entry: InboxEntry, p: InboxProposal, action: String, edits: JsonObject?) {

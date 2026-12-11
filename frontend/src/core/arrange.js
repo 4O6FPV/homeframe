@@ -17,7 +17,7 @@
  * its own, so it is always the generated tile as it is now.
  *
  * One screen shape can have an arrangement of its own (#149):
- * `arrange.shapes` (`phone`, `tv`) holds a whole layer drawn in place of the
+ * `arrange.shapes` (`phone`, `tablet`, `tv`) holds a whole layer drawn in place of the
  * board's (`resolveArrange`). The server picks the layer for the screen asking,
  * so a screen is only ever handed the one it draws; the admin resolves the
  * same way for its preview and its list.
@@ -113,22 +113,42 @@ export function hasLayer(arrange) {
 /* --- a shape's own layer -------------------------------------------------- */
 
 /** The screen shapes that can have their own arrangement (`arrange.shapes`). */
-export const SHAPES = ['phone', 'tv'];
+export const SHAPES = ['phone', 'tablet', 'tv'];
 const LAYER_KEYS = ['order', 'tiles', 'copies'];
 
 /**
  * Which shape a screen is, for `resolveArrange`: `phone` (the Homeframe app on
- * a phone, or a board made for a phone-sized screen), `tv` (a board made for a
- * TV), or null for every other screen. `form` is what the app said it runs
- * on, `deviceClass` the board's screen size's.
+ * a phone, a board made for a phone-sized screen, or any board on a
+ * phone-sized glass, #240), `tv` (a board made for a TV), `tablet` (the
+ * Homeframe app on a tablet, or a board made for a tablet, #240), or null for
+ * every other screen. `form` is what the app said it runs on, `deviceClass`
+ * the board's screen size's, `glass` what the page says of its own glass
+ * (`glassOf`).
  *
- * @param {{ form?: string | null, deviceClass?: string | null }} [screen]
- * @returns {'phone' | 'tv' | null}
+ * @param {{ form?: string | null, deviceClass?: string | null, glass?: string | null }} [screen]
+ * @returns {'phone' | 'tablet' | 'tv' | null}
  */
-export function shapeOf({ form = null, deviceClass = null } = {}) {
-  if (form === 'phone' || deviceClass === 'phone') return 'phone';
+export function shapeOf({ form = null, deviceClass = null, glass = null } = {}) {
+  if (form === 'phone' || deviceClass === 'phone' || glass === 'phone') return 'phone';
   if (deviceClass === 'tv') return 'tv';
+  if (form === 'tablet' || deviceClass === 'tablet') return 'tablet';
   return null;
+}
+
+/** A phone-sized glass: upright (under 600 CSS px wide) or on its side (under 460 tall). */
+export const PHONE_GLASS = '(max-width: 599px), (max-height: 459px)';
+
+/**
+ * What the page says of its own glass, for the server's `shape_of` (#240):
+ * `phone` on a phone-sized glass, else null. A wall's board opened in a phone's
+ * browser then draws the phones' arrangement; a paired screen is never asked.
+ */
+export function glassOf(win = globalThis) {
+  try {
+    return win?.matchMedia?.(PHONE_GLASS)?.matches ? 'phone' : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

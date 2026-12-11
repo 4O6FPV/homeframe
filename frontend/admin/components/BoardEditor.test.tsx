@@ -126,6 +126,23 @@ describe('Arrange mode’s restore, one scope at a time (#200)', () => {
     await waitFor(() => expect(saved().arrange).toEqual({ ...ALL, shapes: { phone: { order: [], tiles: {} } } }));
   });
 
+  it('previews a tablet\'s own arrangement on the tablet, and a person\'s phone face at home and away (#240)', () => {
+    render(<BoardEditor initial={{ ...ROOM, arrange: ALL } as unknown as Dashboard} profiles={[]} onClose={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Arrange tiles' }));
+    const shapes = within(screen.getByRole('group', { name: 'Preview on' }));
+    const framed = () => new URL((document.querySelector('iframe') as HTMLIFrameElement).src, 'http://x').searchParams;
+    // Arranging for tablets moves the preview to a tablet.
+    fireEvent.click(within(screen.getByRole('group', { name: 'Arrange for' })).getByRole('button', { name: 'Tablets' }));
+    expect(shapes.getByRole('button', { name: 'Tablet upright' }).getAttribute('aria-pressed')).toBe('true');
+    expect(framed().get('face')).toBeNull();
+    fireEvent.click(shapes.getByRole('button', { name: 'Phone, person’s face' }));
+    expect(framed().get('face')).toBe('phone');
+    fireEvent.click(shapes.getByRole('button', { name: 'Phone, person’s away face' }));
+    expect(framed().get('face')).toBe('phone-away');
+    expect(framed().get('draft')).toBe('1');
+    expect(framed().get('arrange')).toBe('draft');
+  });
+
   it('offers one plain restore when no shape has its own arrangement', () => {
     render(<BoardEditor initial={{ ...ROOM, arrange: ALL } as unknown as Dashboard} profiles={[]} onClose={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: 'Arrange tiles' }));

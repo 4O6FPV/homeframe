@@ -21,6 +21,7 @@ import { todoListFace } from '../widgets/tier2.js';
 import { kitchen, mealsWidget, recipesWidget } from './kitchen.js';
 import { choresIo, choresSheet } from './window-chores.js';
 import { t } from '../core/i18n.js';
+import { getJson } from '../runtime/api.js';
 import { canOpenAppSettings, openAppSettings } from '../core/app-bridge.js';
 import { callDinner } from './window-dinner.js';
 import { hasWifiCard } from '../core/wifi-card.js';
@@ -43,6 +44,8 @@ export const wallSoundPart = lazyPart('wall sound sheet', () => import('./window
 export const menuSheetsPart = lazyPart('menu sheets', () => import('./window-menu-sheets.js'));
 /** How long an answer about the wall's sound stands before the menu asks again. */
 const WALL_SOUND_ASK_MS = 30_000;
+/** How often, at most, a wall asks whether the household inbox is offered here. */
+const INBOX_ASK_MS = 60_000;
 
 /** The house-menu part of a window face: `w` is the face's shared state (pages/window.js). */
 export function installMenu(w) {
@@ -440,10 +443,25 @@ export function installMenu(w) {
   };
   const openTimers = () => withMenuSheets(({ timersSheet }) => w.openBuilt(timersSheet(w.live.api, { say: (text) => w.showNote?.(text, 'info') }), { back: openHouse, route: 'timers' }));
 
+  // The household inbox on this wall (window-inbox.js): offered only in a house
+  // that turned its wall approvals on. Asked as the menu is set up and, at most
+  // once a minute, as it opens; a failed ask offers nothing. The sheet's code
+  // is on demand, so the ask is a plain GET here.
+  let inboxWaiting = null; // null: not offered; else how many proposals wait
+  let inboxAsked = 0;
+  const askInbox = () => {
+    if (w.phone || Date.now() - inboxAsked < INBOX_ASK_MS) return;
+    inboxAsked = Date.now();
+    getJson('/api/wall-inbox').then((v) => { inboxWaiting = v?.enabled ? Number(v.count) || 0 : null; }, () => { inboxWaiting = null; });
+  };
+  const openInbox = () => withMenuSheets(({ inboxSheet, inboxWallIo }) => w.openBuilt(
+    inboxSheet(inboxWallIo, { say: (text) => w.showNote?.(text, 'info'), onCount: (n) => { inboxWaiting = n; } }), { back: openHouse, route: 'inbox' }));
+
   // Entries this board leaves out of the menu (window.js `menu_hide`).
   const hidden = new Set(config.menu_hide ?? []);
   const shown = (key) => !hidden.has(key);
   if (shown('chores')) askChores();
+  askInbox();
 
   // A screen with a volume (the tablet app; a Pi's answer is a 409) gets it in
   // the menu: in an enclosure its own buttons are out of reach (2026-11-03).
@@ -489,6 +507,7 @@ export function installMenu(w) {
   /** What the house menu offers now, in order: `[label, icon, open, key]`. */
   function houseEntries() {
     askWallSound();
+    askInbox();
     const entry = (label, iconName, open, key = null, extra = {}) => ({ label, iconName, open, key: key ?? label.toLowerCase().replace(/[^a-z]+/g, '-'), ...extra });
     // What music mode's entry opens: asked on the press (built ahead) and on the click.
     const musicModeRequest = () => {
@@ -524,6 +543,8 @@ export function installMenu(w) {
       houseWeather() && entry('Weather', 'weather', openWeather, 'weather'),
       housePeople().length && entry('People', 'person', () => openPeople(openHouse), 'people'),
       shown('chores') && choresHere() && entry('Chores', 'checkboxMarked', openChores, 'chores'),
+      // What the inbox's reader proposed, for a grown-up's PIN: only where the house turned it on.
+      inboxWaiting !== null && entry(inboxWaiting ? t('inboxWall.menu', { count: inboxWaiting }) : t('inboxWall.title'), 'list', openInbox, 'inbox'),
       shown('timers') && w.live.api?.cookTimerStart && entry(t('timers.title'), 'timer', openTimers, 'timers'),
       // `house`: what it opens is all Home Assistant's, so it grays while that is away (window-away.js).
       w.houseClimate().length && entry('Heating & cooling', 'climate', () => w.openClimate(), 'climate', { house: true }),
@@ -627,6 +648,7 @@ export function installMenu(w) {
     people: () => openPeople(openHouse),
     chores: () => openChores(),
     timers: () => openTimers(),
+    inbox: () => inboxWaiting !== null && openInbox(),
     climate: () => w.openClimate(),
     rooms: () => openRooms(),
     wifi: () => hasWifiCard() && openWifi(),

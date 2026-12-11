@@ -9,7 +9,7 @@ from collections.abc import Iterator
 
 import pytest
 
-from tests.conftest import AdminClient
+from tests.conftest import AdminClient, without_session
 from tests.doubles.boards import window_board
 from tests.doubles.mock_ha import VALID_TOKEN, MockHA, build_house_state, threaded_mock_ha
 
@@ -331,7 +331,7 @@ def test_shapes_are_saved_published_and_stored_beside_the_boards_layer(
 
 def test_a_shape_nobody_arranges_for_is_refused(admin_client: AdminClient) -> None:
     body = window_board("kitchen", tiles=TILES)
-    body["arrange"] = {"shapes": {"tablet": {"order": ["light"]}}}
+    body["arrange"] = {"shapes": {"eink": {"order": ["light"]}}}
     assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
     body["arrange"] = {"shapes": {"phone": {"tiles": {"light": {"size": "huge"}}}}}
     assert admin_client.put("/api/dashboards/kitchen", json=body).status_code == 422
@@ -360,6 +360,53 @@ def test_a_screen_is_handed_the_layer_its_shape_draws(lit: AdminClient) -> None:
     assert on_phone is not None and "shapes" not in on_phone
     assert on_phone["order"] == ["timer:timer.oven", "light"]
     assert on_phone["tiles"]["camera:front_door"]["hidden"] is True
+
+
+def test_a_tablet_is_handed_the_tablets_own_layer(lit: AdminClient) -> None:
+    """#240: a board made for a tablet draws the tablets' arrangement; a wall
+    showing the same arrangement keeps the board's."""
+    own = {"order": ["light"], "tiles": {"light": {"size": "l"}}}
+    shaped = {**LAYER, "shapes": {"tablet": own}}
+    for board_id, profile_id in (("kitchen", "pi-15in-1080p"), ("held", "ipad")):
+        body = window_board(board_id, tiles=TILES, profile_id=profile_id)
+        body["arrange"] = shaped
+        assert lit.put(f"/api/dashboards/{board_id}", json=body).status_code == 200
+        _publish(lit, board_id)
+    stored = lit.get("/api/dashboards/held").json()["arrange"]
+    assert stored["shapes"]["tablet"]["order"] == ["light"]
+
+    on_tablet = _hello_arrange(lit, "held")
+    assert on_tablet is not None and "shapes" not in on_tablet
+    assert on_tablet["order"] == ["light"] and on_tablet["tiles"]["light"]["size"] == "l"
+    wall = _hello_arrange(lit, "kitchen")
+    assert wall is not None and wall["order"] == LAYER["order"] and "shapes" not in wall
+
+
+def test_a_wall_board_in_a_phones_browser_is_handed_the_phones_layer(lit: AdminClient) -> None:
+    """#240: a browser on a phone-sized glass says so (`glass=phone`) and draws
+    the phones' arrangement of a wall's board; any other glass, and any other
+    word, draws the board's. A paired screen is what it paired as, whatever its
+    page says."""
+    body = window_board("kitchen", tiles=TILES, profile_id="pi-15in-1080p")
+    body["arrange"] = SHAPED
+    assert lit.put("/api/dashboards/kitchen", json=body).status_code == 200
+    _publish(lit)
+
+    in_phone = _hello_arrange(lit, "kitchen", "&glass=phone")
+    assert in_phone is not None and "shapes" not in in_phone
+    assert in_phone["order"] == ["timer:timer.oven", "light"]
+    for query in ("", "&glass=wall", "&glass=tablet", "&glass="):
+        on_wall = _hello_arrange(lit, "kitchen", query)
+        assert on_wall is not None and on_wall["order"] == LAYER["order"], query
+
+    token = lit.post(
+        "/api/panels", json={"id": "kiosk", "name": "Kiosk", "dashboard_id": "kitchen"}
+    ).json()["token"]
+    with without_session(lit) as anon:
+        url = f"/ws/panel?dashboard_id=kitchen&glass=phone&token={token}"
+        with anon.websocket_connect(url) as ws:
+            hello = ws.receive_json()
+    assert hello["type"] == "hello" and hello["dashboard"]["arrange"]["order"] == LAYER["order"]
 
 
 def test_a_board_without_shapes_is_handed_its_arrangement_as_before(lit: AdminClient) -> None:

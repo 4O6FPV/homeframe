@@ -868,6 +868,26 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
               onChange={(event) => set('goodnight_now', event.target.checked)}
             />
             <Check label="Show pop-up alerts on this TV" checked={cfg.alerts !== false} onChange={(event) => set('alerts', event.target.checked)} />
+            {/* Official weather alerts (#240): each choice off until it is turned on. */}
+            <Field as="div" label={t('admin.tv.weather.label')} hint={t('admin.tv.weather.hint')}>
+              <Check
+                label={t('admin.tv.weather.line')}
+                checked={cfg.weather_alerts === true}
+                onChange={(event) => set('weather_alerts', event.target.checked)}
+              />
+              <Check
+                label={t('admin.tv.weather.wake')}
+                checked={cfg.wake_for_weather === true}
+                onChange={(event) => set('wake_for_weather', event.target.checked)}
+              />
+              {cfg.wake_for_weather === true ? (
+                <Check
+                  label={t('admin.tv.weather.night')}
+                  checked={cfg.wake_for_weather_at_night === true}
+                  onChange={(event) => set('wake_for_weather_at_night', event.target.checked)}
+                />
+              ) : null}
+            </Field>
             <Field label="Opening a camera pop-up while something plays">
               <Select value={cfg.camera_alert_mode ?? 'pip'} onChange={(event) => set('camera_alert_mode', event.target.value)}>
                 <option value="pip">Camera big, keep watching</option>

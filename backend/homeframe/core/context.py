@@ -272,6 +272,10 @@ class AppContext:
     # Who may do what: kid, guest and simple profiles (permissions/,
     # docs/PERMISSIONS.md). Built in `build`; its check is `services.gate`.
     permissions: Any = None
+    # Official weather alerts on the TVs (tv/weather_alerts.py, #240): the line
+    # a TV that asked shows, and waking one that asked. Set when the TV
+    # runtime is wired (tv/server.py); None without it.
+    tv_weather: Any = None
     # What each optional dependency is doing, for the admin (core/dependency_status.py).
     status: StatusBoard = field(default_factory=StatusBoard)
     # What the forwarded-headers middleware saw of a proxy in front (core/forwarded.py).
@@ -533,6 +537,8 @@ class AppContext:
             context, store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
         )
         services.gate = context.permissions.gate
+        # Who used a guarded control from a shared screen (#150).
+        services.witness = context.permissions.note_guarded
         # Each approved scene and script is checked as Home Assistant connects
         # and whenever its registries change (#65, permissions/scenes.py).
         ha.on_connect(context.permissions.scenes.schedule)

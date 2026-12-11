@@ -195,6 +195,12 @@ export interface TvConfig {
   voice_search?: boolean;
   /** Goodnight from this TV runs at once (it asks first); otherwise it says it counts down. */
   goodnight_now?: boolean;
+  /** Official weather alerts (#240), each off until turned on: said on the TV's home and weather screens. */
+  weather_alerts?: boolean;
+  /** Wake this TV for a Severe or Extreme official alert. */
+  wake_for_weather?: boolean;
+  /** ...in its quiet hours too, for Extreme alerts only. */
+  wake_for_weather_at_night?: boolean;
   /** The morning brief's rotating notes ("{pets}" names the pets); empty: the app's built-in ones. */
   morning_notes?: string[];
   /** The night board's rotating notes, the same way. */

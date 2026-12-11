@@ -31,7 +31,7 @@
 - [Plex and Seasons](plex.md) · [Watch on a wall screen](watch-on-a-wall-screen.md) · [YouTube on wall screens](youtube-on-wall-screens.md) · [Plex rows publisher](plex-rows-publisher.md) · [Overseerr](overseerr.md) · [Immich](immich.md) · [Mealie](mealie.md)
 
 ## Voice
-- [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md) · [Voice on Kid and Guest tablets](scoped-voice.md)
+- [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md) · [Voice on Kid and Guest tablets](scoped-voice.md) · [Who can do what, one person at a time](who-can-do-what.md)
 
 ## Screens
 - [Raspberry Pi](raspberry-pi.md) · [Turning a screen](screen-rotation.md) · [Microphone, speaker and camera](wall-screen-sound.md) · [Device health](device-health.md) · [Look inside a screen](look-inside-a-screen.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [A tablet as a speaker](tablet-speaker.md) · [The app on your phone](phone-app.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Kiosk Satellite](kiosk-satellite.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md) · [Frames](frames.md) · [Kids' drawings](kids-drawings.md)

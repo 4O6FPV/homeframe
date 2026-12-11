@@ -10,6 +10,18 @@ Rewards go further too: [a goal to save for](#a-goal-to-save-for), [streaks](#st
 
 No. Chores work without any of this. Sensor chores, unlocks and "away" need Home Assistant. Rotations, pets, goals, streaks and allowance wallets work without it.
 
+## A routine in pictures, one step at a time
+
+A routine is a checklist in order for one person: getting ready, bedtime. For a child who cannot read yet, each step can carry a picture, and the chart can show one step at a time.
+
+1. Household → Chores → **Add a routine** (or **Edit** on one you have), and write its steps, one a line.
+2. Under **A picture for each step**, choose a picture for the steps that should have one: a built-in drawing (a toothbrush, clothes, a backpack, a book, a bed and others), or **A photo from your library**. The photos come from the albums you already have under Pictures, so a photo of your child's own toothbrush or shoes works well. Nothing is uploaded from this form.
+3. To walk through it, check **Show one step at a time**.
+
+On the chart, a step's picture shows small on its row. A routine set to one step at a time gets a **Start** button: the chart then shows one step with its picture large, the step's words and one big **Done** button. Each press of Done ticks that step and moves to the next. After the last one the chart comes back, and the routine's points are added as usual. **See every step** goes back to the list at any time, and a routine left halfway picks up at the step it was on.
+
+Both are off until you choose them: a routine with no pictures and the box clear looks as it always has.
+
 ## A sensor creates the chore
 
 The dishwasher finishes, and "Empty the dishwasher" appears for whoever's turn it is.

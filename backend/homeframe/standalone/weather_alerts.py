@@ -43,6 +43,7 @@ store, so a restart tells nothing twice. A wall screen whose owner asked
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 import time
@@ -310,6 +311,13 @@ def _rank(alert: dict[str, Any]) -> int:
     return len(SEVERITIES) - SEVERITIES.index(alert["severity"])
 
 
+async def _guarded_tv_wake(tvs: Any, alert: dict[str, Any], rooms: set[str]) -> None:
+    try:
+        await tvs.wake(alert, rooms)
+    except Exception:  # noqa: BLE001 - a TV that cannot be woken is a TV, not the walls
+        log.exception("weather_alert_tv_wake_failed")
+
+
 class Announcer:
     """Severe and Extreme alerts on the attention card, when the household asked.
 
@@ -329,6 +337,8 @@ class Announcer:
       idle rule rests it again. In its quiet hours it is left dark, unless the
       alert is Extreme and the screen also asked for that
       (`wake_for_weather_at_night`). No sound, no brightness change.
+    - A TV that asked is woken then too (tv/weather_alerts.py, #240), by the
+      same rule, with its own quiet hours.
 
     What was told is kept in the store (`TOLD_COLLECTION`) until the alert
     ends: after a restart, an alert still in effect is not told again. Its
@@ -342,6 +352,7 @@ class Announcer:
         self._clock = clock
         self._told: list[_Told] = []
         self._saved: list[dict[str, Any]] | None = None
+        self._tv_wakes: set[asyncio.Task[None]] = set()
         self._load()
 
     # --- kept across a restart -------------------------------------------------------
@@ -467,6 +478,7 @@ class Announcer:
             self._seen(new, alert, now)
             self._raise(house, new, alert, rooms)
             self._wake(alert, rooms)
+            self._wake_tvs(alert, rooms)
             self._told.append(new)
             standing.append(new)
             log.info("weather_alert_told", severity=alert["severity"], rooms=sorted(rooms))
@@ -512,6 +524,20 @@ class Announcer:
                 log.info("weather_alert_woke", panel=panel.id, severity=alert["severity"])
             except Exception:  # noqa: BLE001 - the card is up all the same
                 log.exception("weather_alert_wake_failed", panel=panel.id)
+
+    def _wake_tvs(self, alert: dict[str, Any], rooms: set[str]) -> None:
+        """Wake the TVs that asked (tv/weather_alerts.py, #240), in a task: a
+        TV is woken over ADB, which may take seconds, and the walls do not wait."""
+        tvs = getattr(self._ctx, "tv_weather", None)
+        if tvs is None:
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        task = loop.create_task(_guarded_tv_wake(tvs, alert, set(rooms)))
+        self._tv_wakes.add(task)
+        task.add_done_callback(self._tv_wakes.discard)
 
     def _raise(self, house: Any, told: _Told, alert: dict[str, Any], rooms: set[str],
                *, tvs: bool = True) -> None:

@@ -87,8 +87,17 @@ export interface PermissionsConfig {
   guest_badges: boolean;
   /** The house's voice ID: an entity whose state names who spoke last (#68). */
   voice_speaker_entity?: string;
+  /** One person's overrides (#150): person id, then capability, then allow or deny. Absent from an older server. */
+  overrides?: Record<string, Partial<Record<OverrideCapability, OverrideEffect>>>;
   revision: number;
 }
+
+/** What one person can be allowed or denied over their profile (#150; backend model.py OVERRIDE_CAPABILITIES). */
+export type OverrideCapability =
+  | 'lights' | 'switches' | 'fans' | 'covers' | 'climate' | 'media' | 'lists' | 'calendars' | 'vacuums'
+  | 'cameras' | 'music';
+/** `deny` wins over the profile, an allow and a temporary grant. */
+export type OverrideEffect = 'allow' | 'deny';
 
 /** A profile as the server describes it; its words are the admin catalog's. */
 export interface ProfileInfo {
@@ -142,6 +151,8 @@ export interface MatrixCell {
   delete?: boolean;
   /** Music: only in TV and music hours. */
   hours?: boolean;
+  /** An override for this person decides the cell (#150). */
+  override?: OverrideEffect;
 }
 
 export interface MatrixRow {
@@ -155,6 +166,8 @@ export interface MatrixRow {
   /** A screen's room. */
   room?: string | null;
   unknown_voice?: 'kid' | 'guest' | null;
+  /** A person's overrides, as the server read them (#150). */
+  overrides?: Partial<Record<OverrideCapability, OverrideEffect>>;
   cells: Record<MatrixCapability, MatrixCell>;
 }
 
@@ -257,6 +270,8 @@ export interface PermissionsView {
   grants?: Grant[];
   grant_capabilities?: GrantCapability[];
   door_things?: DoorThing[];
+  /** What an override can be (#150); absent from an older server, which has none. */
+  override_capabilities?: OverrideCapability[];
 }
 
 export const permissionsApi = {

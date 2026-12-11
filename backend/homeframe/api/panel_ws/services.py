@@ -112,6 +112,7 @@ class ServiceCallMixin:
         # flag is still honored, so a client may ask for the check on more
         # than the board demands, never less.
         pin_hash = None
+        pin_user = None
         if message.get("require_pin") or refs & self._pin_entities:
             owner = next(
                 (self._ctx.users.get(user_id) for user_id in self._ctx.users_with_pin()),
@@ -129,6 +130,8 @@ class ServiceCallMixin:
                 )
                 return
             pin_hash = owner.pin_hash
+            # Whose PIN this is: for the audit trail, once it was typed (#150).
+            pin_user = owner.id
 
         try:
             result = await self._ctx.services.call(
@@ -139,6 +142,7 @@ class ServiceCallMixin:
                 caller=self._caller,
                 pin=message.get("pin"),
                 pin_hash=pin_hash,
+                pin_user=pin_user,
             )
         except PinRequired as exc:
             await self._send(

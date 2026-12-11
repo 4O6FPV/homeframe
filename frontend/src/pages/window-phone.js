@@ -43,7 +43,7 @@ import { awayReason, houseGate } from './window-away.js';
 import { formatTime, friendlyName, isolate } from '../core/format.js';
 import { formatList, t } from '../core/i18n.js';
 import { glyph, idOf, idsOf, snapshotFor } from './window-common.js';
-import { alertLine, alertsIn } from '../core/weather-alerts.js';
+import { alertLine, alertsIn, alertsSheet } from '../core/weather-alerts.js';
 import { leaveByLine } from './window-day.js';
 import { chip, chips, optimistic, row, rowLevel, rowName, rowOpen, rows, lineWords, stateWords, switchButton } from './window-parts.js';
 import { choreLine, choresIo } from './window-chores.js';
@@ -213,6 +213,11 @@ export function installPhone(w, doc = globalThis.document) {
     return node;
   };
 
+  /* The official weather alerts in effect, and their sheet: the full text of
+   * each, kept current while it is open (an alert that ends leaves it). */
+  const officialAlerts = (states) => alertsIn(states, idOf(config.weather) ?? w.live.dashboard?.chrome?.weather_entity);
+  const openAlerts = () => w.openBuilt?.(alertsSheet(officialAlerts));
+
   /* --- status: all secure or what needs you, who is home, the person's lines --- */
   function statusCard() {
     const who = el('div', { class: 'hd-ph__who' });
@@ -229,8 +234,8 @@ export function installPhone(w, doc = globalThis.document) {
       const out = [];
       // An official weather alert in effect (core/weather-alerts.js), first:
       // the phone has no weather of its own here, but this is the house's news.
-      const official = alertsIn(states, idOf(config.weather) ?? w.live.dashboard?.chrome?.weather_entity);
-      if (official.length) out.push(['alert', alertLine(official)]);
+      const official = officialAlerts(states);
+      if (official.length) out.push(['alert', alertLine(official), 'alerts']);
       for (const extra of config.lines ?? []) {
         const s = states?.[extra.entity];
         const said = lineWords(s);
@@ -241,9 +246,16 @@ export function installPhone(w, doc = globalThis.document) {
         if (text) out.push(['car', text]);
       }
       if (w.changed('phone-lines', JSON.stringify(out))) {
-        lines.replaceChildren(...out.map(([iconName, text]) => el('div', {
-          class: 'hd-ph__line', children: [glyph(iconName), el('span', { text })],
-        })));
+        lines.replaceChildren(...out.map(([iconName, text, opens]) => (opens === 'alerts'
+          // The alert's line opens every alert in full (#240): the line has
+          // room for the first one's name only.
+          ? el('button', {
+            class: ['hd-ph__line', 'hd-ph__line--open'],
+            attrs: { type: 'button', 'data-control': '', 'aria-label': t('weather.alert.open', { line: text }) },
+            children: [glyph(iconName), el('span', { text })],
+            on: { click: openAlerts },
+          })
+          : el('div', { class: 'hd-ph__line', children: [glyph(iconName), el('span', { text })] }))));
       }
     });
     return node;

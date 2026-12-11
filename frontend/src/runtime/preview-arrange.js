@@ -19,8 +19,11 @@
  *
  * A person's phone face (#149): with `?face=phone` on the frame's URL the board
  * is mounted as a phone draws it, the page a person scrolls (pages/window-phone.js),
- * not the wall board on a phone-sized glass. Preview only, like the rest here:
- * a wall never reads it.
+ * not the wall board on a phone-sized glass. `?face=phone-away` is that face
+ * while its person is out (#240): the board's window is mounted with its phone
+ * context set to away, so the away sections (security, cameras first, lights
+ * left on) can be checked without leaving the house. Preview only, like the
+ * rest here: a wall never reads it.
  *
  * The message is `{ type: 'homeframe:preview', arrange }` (an arrangement, or
  * null for none). On start this page posts `{ type: 'homeframe:preview-ready' }`
@@ -57,8 +60,30 @@ function phoneProfile(profile) {
  * (so a later remount, a hello after a reconnect, keeps it) and the renderer
  * mounts it through the gate. Nothing to draw yet: it waits for the hello.
  */
+/**
+ * The board with its window's phone face set to away: the sections a phone
+ * shows while its person is out. A board that keeps the wall face on phones
+ * (`phone: false`) is left as it is, and a board's own `sections` stay its own.
+ */
+export function awayBoard(dashboard) {
+  if (!dashboard?.pages) return dashboard;
+  return {
+    ...dashboard,
+    pages: dashboard.pages.map((page) => ({
+      ...page,
+      widgets: (page.widgets ?? []).map((widget) => {
+        if (widget?.type !== 'window' || widget.config?.phone === false) return widget;
+        const phone = widget.config?.phone && typeof widget.config.phone === 'object' ? widget.config.phone : {};
+        return { ...widget, config: { ...widget.config, phone: { ...phone, context: 'away' } } };
+      }),
+    })),
+  };
+}
+
 export function arrangeRemount(rt, pageId = null, search = globalThis.location?.search ?? '') {
-  const phoneFace = new URLSearchParams(search).get('face') === 'phone';
+  const face = new URLSearchParams(search).get('face');
+  const away = face === 'phone-away';
+  const phoneFace = face === 'phone' || away;
   let wanted;
   /** Rule entities asked of the server on this socket, and those still unheard of. */
   let asked = new Set();
@@ -68,7 +93,10 @@ export function arrangeRemount(rt, pageId = null, search = globalThis.location?.
     if (!connection.dashboard || wanted === undefined) return;
     connection.dashboard = { ...connection.dashboard, arrange: wanted };
     mountGate.run('preview-arrange', () => {
-      renderer.mount(connection.dashboard, phoneFace ? phoneProfile(connection.profile) : connection.profile,
+      // The away face is drawn from the board, never written back to it: a
+      // later remount starts from the board as the server sent it.
+      renderer.mount(away ? awayBoard(connection.dashboard) : connection.dashboard,
+        phoneFace ? phoneProfile(connection.profile) : connection.profile,
         connection.states, renderer.pageId ?? pageId);
     });
   };
