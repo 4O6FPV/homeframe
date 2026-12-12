@@ -10,6 +10,12 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The iPhone and iPad app, still in development (#92):** as a screen for a
+  room it now rings its alarms when its board cannot (the server away, the
+  page stuck), with its own Snooze and Dismiss, and can be called on the
+  intercom like an Android tablet. On a device that is not kept in Guided
+  Access an alarm is a notification that sounds once
+  ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
 - **The iPhone and iPad app, still in development (#92):** it is now one app
   for both, built for old devices (iOS and iPadOS 15 and later), with the
   Android app's two uses: someone's personal app, or a screen for a room.
@@ -21,6 +27,14 @@ would notice adds a line here; the release moves them under a new version.
   Raspberry Pi.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
+- **A clearer front door:** the README and the docs home now say first what
+  Homeframe is and whom it is for, show the doorbell and Dinner's ready near
+  the top, link straight to moments in the live demo, and have a short section
+  for homes without Home Assistant. A new page, How Homeframe is different
+  (`docs/COMPARE.md`), says what you get and when a dashboard in a kiosk
+  browser, a finished family calendar display or a smart display is the
+  better choice. The release now checks that every published
+  image, the demo included, can be pulled while signed out.
 - **Wall screens with two Wi-Fi radios:** a screen with a USB Wi-Fi adapter beside
   its onboard radio no longer drops off the network every five minutes. The
   Wi-Fi keeper reset every radio whenever one sat idle; it now leaves them

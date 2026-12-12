@@ -1,0 +1,37 @@
+# The iPhone and iPad app (ios-app/, docs/IPAD-APP.md): built for the
+# simulator and its unit tests run, only when the app or this file changes.
+# The work is ios-app/scripts/test.sh, which is also what you run on a Mac.
+# GitHub's macOS minutes are free on a public repository.
+
+name: ios
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/ios.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test (iOS simulator)
+    # macos-15 ships Xcode 16.x; the project needs 16 or later (synchronized
+    # folders, project format 77). Move to a newer image when it is the default.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and run the unit tests
+        run: ios-app/scripts/test.sh

@@ -15,6 +15,8 @@ struct BoardWebView: UIViewRepresentable {
     let onTouch: (CGPoint) -> Void
     /// The personal board's menu asked for the app's settings.
     var onSettings: () -> Void = {}
+    /// A room's screen: how its alarms ask the page what it is ringing.
+    var page: PageBridge?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -47,6 +49,7 @@ struct BoardWebView: UIViewRepresentable {
         let touches = TouchObserver(target: context.coordinator, action: #selector(Coordinator.touched(_:)))
         touches.delegate = context.coordinator
         view.addGestureRecognizer(touches)
+        page?.attach(view)
         return view
     }
 

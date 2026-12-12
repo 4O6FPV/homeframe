@@ -36,6 +36,18 @@
           }
         }
       }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Why iOS asks for the microphone: intercom calls between rooms, on a screen for a room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Homeframe uses the microphone for intercom calls between rooms, only while a call is on or you record a message."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

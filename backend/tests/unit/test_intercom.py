@@ -225,6 +225,23 @@ def test_the_directory_is_rooms_with_a_microphone_or_a_puck_and_phones(house) ->
     assert house.service.can_talk(house.ctx.panels.get("kitchenpi")) is False
 
 
+def test_an_iphone_or_ipad_as_a_rooms_screen_is_an_end_like_a_tablet(house) -> None:
+    """The iOS app (ios-app/) does a call's audio itself, as the Android app
+    does, and says so the same way: `platform: "ios"` with `intercom`. Before
+    it says so (no microphone permission yet) it is no end at all."""
+    def ipad(said: bool | None) -> Panel:
+        panel = Panel(id="lounge", name="Lounge", room_id="living_room", platform="ios",
+                      android=AndroidHealth(platform="ios", intercom=said))
+        house.ctx.panels.panels["lounge"] = panel
+        return panel
+
+    assert house.service.can_talk(ipad(None)) is False
+    assert house.service.can_talk(ipad(True)) is True
+    house.service.place(bedside(house), "room:living_room")
+    ring = last(house.heard, "lounge")
+    assert ring["state"] == "ringing" and ring["audio"] == "native"
+
+
 def test_a_call_rings_is_answered_relays_and_hangs_up(house) -> None:
     s, h = house.service, house
     call = s.place(bedside(h), "room:living_room")

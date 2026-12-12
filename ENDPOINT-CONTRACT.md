@@ -423,3 +423,27 @@ device can be someone's own app.
 
 Where the Android app does not yet do something written here, it can adopt
 the same field: nothing above is iOS-only except the `guided_access` word.
+
+
+## Update — 2026-12-12, `ios` rings alarms and holds intercom calls (#92)
+
+Nothing new on the wire: the iPhone and iPad app, as a room's screen, now
+uses what the Android app uses, and the server lets it.
+
+- **Alarms:** it reads the `alarms` block of the config and of every report's
+  reply (`upcoming`, `ringing`, `rules`, `zone`, `covered_ms`), which was
+  already served to every platform, answers a ring with
+  `POST /api/agent/alarms/{id}/snooze|dismiss` and `{at}`, asks the page what
+  it rings (`window.__homeframeAlarmRinging`, `__homeframeAlarmSnoozed`) and
+  tells it what was answered (`__homeframeAlarmAnswered`). It fetches sounds
+  from `/api/alarms/sounds/<id>/file`. The `alarms` directive makes it report
+  at once.
+- **Intercom:** its report carries `intercom` (true once iOS allows the
+  microphone). **The one server change:** a screen whose `platform` is `ios`
+  and that says `intercom` is an end like an Android tablet (`can_talk`,
+  intercom/calls.py); before, only `android` was. Its call views say
+  `audio: "native"`, and it uses `WS /api/intercom/ws?call=<id>` and
+  `POST /api/intercom/calls/<id>/clip` with `X-Panel-Token`.
+- **Not sent by `ios`:** `intercom_camera`, `call_volume`, `media_volume`.
+  The device keeps the served alarms and its unsent presses in the app's
+  defaults: operational state the server gave it, not configuration.

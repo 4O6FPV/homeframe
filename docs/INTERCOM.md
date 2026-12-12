@@ -8,6 +8,7 @@ called, rings, relays the audio and ends the call; the screens draw it; nothing 
 | End | Calls | Is called | How |
 |---|---|---|---|
 | Homeframe tablet app (≥ 0.9.0) | yes | live | The app does the audio: microphone with Android's echo cancellation, speakerphone. |
+| Homeframe on an iPhone or iPad, as a screen for a room (in development) | yes | live | The app does the audio, as the tablet app does: microphone with iOS's echo cancellation, the speaker. It needs the microphone allowed ([the app](IPAD-APP.md#intercom-on-a-screen-for-a-room)). No camera in a call. |
 | A signed-in phone | yes | live | The browser does the audio. It needs the https address for the microphone; over plain http the phone only listens. |
 | A Home Assistant voice satellite (`assist_satellite.*` in an area) | no | message | The caller speaks a message, played there through `assist_satellite.announce`. "Okay Nabu, reply …" there comes back to the caller as text, spoken on a tablet. |
 | A wall screen (a Pi or mini PC with Homeframe's agent) with **Intercom calls on this screen** on | yes | live | Its page does the audio, as a phone's browser does, with the microphone and speaker chosen for the screen ([wall screen sound](help/wall-screen-sound.md)). Off as it comes; it needs a microphone and its page open. With **Show this screen's camera in calls** on as well, the other end sees its camera ([below](#a-wall-screens-camera-in-a-call)). |

@@ -458,6 +458,24 @@ jobs:
             *-packages.txt
           retention-days: 7
 
+  # A new GHCR package starts private, and the build above cannot tell: it is
+  # signed in. Ask the registry signed out, the way the README's
+  # `docker run ghcr.io/<owner>/homeframe-demo`, `docker compose pull` and
+  # Home Assistant do. Red here means: make the package public
+  # (docs/RELEASING.md). The release itself does not wait for this job.
+  public-images:
+    name: The images pull signed out
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Anonymous pull check
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/check-public-images.sh "$GITHUB_REPOSITORY_OWNER" "$TAG"
+
   publish:
     name: GitHub release
     needs: [tv-app, image]

@@ -106,6 +106,7 @@ nav:
   - Getting started:
       - Getting started: help/getting-started.md
       - Try the demo: DEMO.md
+      - How Homeframe is different: COMPARE.md
       - Install the server: INSTALL.md
       - Choosing your features: help/choosing-your-features.md
       - Without Home Assistant: STANDALONE.md

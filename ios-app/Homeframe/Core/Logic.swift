@@ -105,6 +105,8 @@ struct DeviceReport: Equatable {
     var network: String?
     /// Guided Access holds the device to this app; nil when it cannot be told.
     var guidedAccess: Bool?
+    /// The app can hold an intercom call: it may use the microphone. Nil as someone's own app.
+    var intercom: Bool?
 
     var json: [String: Any] {
         var out: [String: Any] = [
@@ -119,6 +121,7 @@ struct DeviceReport: Equatable {
         if let plugged { out["plugged"] = plugged }
         if let charging { out["charging"] = charging }
         if let network, network == "wifi" || network == "ethernet" { out["network"] = network }
+        if let intercom { out["intercom"] = intercom }
         if let guidedAccess { out["lockdown"] = guidedAccess ? "guided_access" : "none" }
         return out
     }

@@ -12,4 +12,4 @@ Short, honest answers to the questions people ask before they build a screen for
 
 All the pictures are from the demo house, a made-up family in a five-room home. You can [try the live demo](https://homeframe.github.io/homeframe/demo/) in your browser, or run the same house yourself (see [Try the demo](../DEMO.md)).
 
-For a feature-by-feature comparison with other projects, see [Competitors](../COMPETITORS.md). To install, start with [Getting started](../help/getting-started.md).
+For what you get and when something else is the better choice, see [How Homeframe is different](../COMPARE.md). For a feature-by-feature comparison with other projects, see [Competitors](../COMPETITORS.md). To install, start with [Getting started](../help/getting-started.md).

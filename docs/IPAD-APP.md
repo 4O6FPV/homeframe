@@ -84,6 +84,67 @@ the Guided Access steps, and **Unpair this device**.
   and tries again by itself.
 - **Reports in**: the app's version, the battery, whether it is charging, and
   whether Guided Access is on.
+- **Rings its alarms**, and **holds intercom calls**: the two sections below.
+
+Someone's personal app does neither by itself, as on Android: there the board
+rings and calls the way it does in any browser, while it is open.
+
+## Alarms on a screen for a room
+
+An alarm set for the screen rings on its board, as
+on every screen. The app adds what the Android app adds: its own copy of the
+next rings, so an alarm still rings when the board cannot ring it.
+
+- **With the app in front** (a room's screen always is, and Guided Access
+  keeps it there): at the alarm's time the board rings it. If the server
+  cannot be reached, or the board stays silent for eight seconds, the app
+  rings it itself: its own screen with the time, the alarm's words, **Snooze**
+  and **Dismiss**, and a sound that rises from quiet. A press made while the
+  server is away is kept and sent when it is back; a snooze rings again on
+  the device either way. An alarm answered on another screen stops here too.
+- **Longer than two days without the server:** the app works the next rings
+  out from each alarm's days and time, in the house's time zone, for as long
+  as the server stays away.
+- **With the app not in front** (someone pressed Home, on a device without
+  Guided Access): iOS runs no timer for an app it has put aside. Each ring
+  ahead also waits as a notification, so iOS shows the alarm and plays a
+  sound **once, for up to 30 seconds**. It does not ring on, it is silent
+  when the device is muted or a Focus hides it, and it needs the
+  notification permission, which iOS asks for when the screen first has an
+  alarm. Opening the app rings the alarm properly. **For an alarm you rely
+  on, keep the screen in Guided Access.**
+- **An app that was closed** (swiped away, or the device restarted and the
+  app not opened): only the notifications are left.
+- **The sound.** The app plays the alarm's own sound when it is an MP3, WAV
+  or AAC file. The sounds that come with Homeframe are Ogg files, which iOS's
+  player does not read: for those the app's own ring is two beeps a second.
+  (The board's ring is the board's business and is not changed by this.)
+- **How loud.** It rings with the ring/silent switch on silent, at up to the
+  alarm's volume as a share of the device's own volume. An app cannot turn
+  the device's volume up: set it once, with the buttons.
+
+## Intercom on a screen for a room
+
+A room's screen with the microphone allowed is an [intercom](INTERCOM.md) end
+like an Android tablet: it can be called, by room or with everyone, and can
+call from its board's menu. The board shows the call; the app does the sound,
+with iOS's echo cancellation, through the speaker.
+
+- **The microphone.** iOS asks for it once, when the app first runs as a
+  room's screen. Refused, the screen is not offered as somebody to call, and
+  has no Intercom entry. Change it in the device's **Settings → Homeframe**.
+- **A message to a room's voice speaker** is recorded in the app (up to 20
+  seconds) and sent, and the spoken reply is read out.
+- **Not yet:** the device's camera in a call, and an own level for a call's
+  sound (the device's volume buttons set it).
+
+**What has been proven where.** All of this ran in the iOS simulator against
+a demo server (iOS 26.2 and 16.0): the alarms end to end, a call ringing,
+connecting and ending. No real iPhone or iPad has run it yet, so the sound
+itself is unproven: how the alarm sounds and rises, a notification's sound,
+the microphone and the echo cancellation in a call (the simulator's host has
+no microphone, so the app only listened), and the behavior under a real
+Guided Access session.
 
 ## Old devices
 
@@ -107,6 +168,14 @@ the Guided Access steps, and **Unpair this device**.
 ## Not yet
 
 Notifications for your messages while the app is closed, home-screen widgets
-and Lock Screen controls, alarms that ring when the server is away, the voice
-assistant, the device as a speaker or a camera, intercom calls, and the
-admin's remote view. The Android app has these.
+and Lock Screen controls, the voice assistant, the device as a speaker or a
+camera, sleep sounds played by the app, and the admin's remote view. The
+Android app has these.
+
+## For developers: build and tests
+
+`ios-app/scripts/test.sh` builds the app for the iOS simulator and runs its
+unit tests on a Mac (no signing, Xcode 16 or later); GitHub runs the same
+script on a macOS runner whenever `ios-app/` changes. The tests cover the
+app's logic against a fake server, in the simulator only; nothing here is
+proven on a real iPhone or iPad. See [ios-app/README.md](../ios-app/README.md).

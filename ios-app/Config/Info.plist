@@ -40,6 +40,8 @@
 	<string>Homeframe uses the camera only while you scan the setup code shown in the Homeframe admin.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Homeframe finds your Homeframe server on your home network and shows its screens.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Homeframe uses the microphone for intercom calls between rooms, only while a call is on or you record a message.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

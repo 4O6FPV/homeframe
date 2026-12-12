@@ -1,6 +1,54 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "alarm.dismiss": {
+      "comment": "The app's own alarm ring: stop it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dismiss"
+          }
+        }
+      }
+    },
+    "alarm.notification.body": {
+      "comment": "An alarm's notification, shown when the app is not open in front.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Homeframe to snooze or dismiss it."
+          }
+        }
+      }
+    },
+    "alarm.snooze": {
+      "comment": "The app's own alarm ring: ring again later. %lld is the minutes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze %lld min"
+          }
+        }
+      }
+    },
+    "alarm.title": {
+      "comment": "The app's own alarm ring, and its notification, when the alarm has no label.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alarm"
+          }
+        }
+      }
+    },
     "exit.disabled": {
       "comment": "Five taps in the corner of a room's screen with no exit PIN set.",
       "extractionState": "manual",

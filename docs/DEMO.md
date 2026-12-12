@@ -27,8 +27,6 @@ The first start takes about half a minute while the demo house is set up; the
 container's log says `demo: ready` when it is done. Stop it with Ctrl+C.
 Nothing is kept: every start is a new demo house.
 
-(Until the first release is published, build the image yourself, below.)
-
 ## What is in the demo house
 
 - **Home Assistant** (a mock inside the container, on its loopback): five
@@ -397,6 +395,7 @@ painted frame with Chrome's screencast, and writes into `docs/media/`:
 | `homeframe-tour.mp4` | The tour, about 100 seconds, H.264 1280×720, no sound, under 10 MB |
 | `homeframe-tour.png` | Its poster frame |
 | `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp` | Each scene as a short looping animated WebP, under 3 MB |
+| `tv.webp` | The TV app's home, morning brief, music mode, Plex preview and weather as a crossfade loop. Not filmed: made with ffmpeg from the store screenshots (`docs/store/graphics/screenshots/tv-*.png`, 960×540, 10 frames a second), until a TV scene can be filmed |
 | `social-card.png` | 1280×640, for the repository's social preview (Settings → Social preview) |
 | `moment-doorbell.webp`, `moment-dinner.webp` | The doorbell and Dinner's ready ([MOMENTS.md](MOMENTS.md)), filmed with `--only doorbell,dinner`: loops only, kept out of the tour video (`tour: false`) |
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// What arrives on `WS /api/agent/ws`, in the Pi agent's shapes
 /// (backend core/directives.py; tv-app/tablet Directives.kt). The ones this
-/// first version does not act on (volume, screenshot, remote_tap, intercom…)
+/// app does not act on (volume, screenshot, remote_tap…)
 /// are `ignored`, as an agent ignores any directive it does not know.
 enum Directive: Equatable {
     /// `{"type":"screen_power","on":bool}`: the backlight, not the page.
@@ -17,6 +17,11 @@ enum Directive: Equatable {
     case reconfigure
     /// `{"type":"use","use":"room"|"personal"}`: the admin changed what the app is for (#90).
     case use(Use)
+    /// `{"type":"intercom","call":{…}}`: a call to or from this screen changed (IntercomEngine).
+    case intercom(IntercomCall)
+    /// `{"type":"alarms"}`: the house's alarms changed (set, ringing, answered): report now,
+    /// so the reply's `alarms` block is here at once.
+    case alarmsChanged
     /// The server checking on us; answered with `{"type":"pong"}`.
     case ping
     case ignored(type: String?)
@@ -50,6 +55,13 @@ enum Directive: Equatable {
         case "use":
             guard let use = Use.parse(object["use"] as? String) else { return .ignored(type: type) }
             return .use(use)
+        case "intercom":
+            guard let call = (object["call"] as? [String: Any]).flatMap(IntercomCall.from) else {
+                return .ignored(type: type)
+            }
+            return .intercom(call)
+        case "alarms":
+            return .alarmsChanged
         case "ping":
             return .ping
         default:

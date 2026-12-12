@@ -2,8 +2,9 @@
 
 Three kinds of end, by what their microphone can do today:
 
-- **screen**: the Homeframe tablet app (`Panel.platform` android, reporting
-  `intercom`). Live both ways; the app does the audio, the page draws.
+- **screen**: the Homeframe app as a room's screen (`Panel.platform` android
+  or ios, reporting `intercom`). Live both ways; the app does the audio, the
+  page draws.
   And a wall screen (a Pi or a PC with Homeframe's agent) whose household
   turned its intercom on (`ScreenAv.intercom`, off as it comes) and whose
   sound server lists a microphone: its page does the audio, as a phone's does.
@@ -82,6 +83,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from homeframe.core.logging import get_logger
+from homeframe.models.panel import APP_PLATFORMS
 from homeframe.rules.presence import viewer_key
 
 log = get_logger(__name__)
@@ -378,8 +380,10 @@ class Intercom:
             if isinstance(android, dict)
             else getattr(android, "intercom", None)
         )
+        # The Homeframe app, Android's or the iPhone and iPad one (ios-app/):
+        # either says `intercom` once it may use the microphone.
         return (
-            getattr(panel, "platform", None) == "android"
+            getattr(panel, "platform", None) in APP_PLATFORMS
             and bool(said)
             and self._ctx.directives.has_agent(panel.id)
         )

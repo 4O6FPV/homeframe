@@ -73,6 +73,8 @@ final class RoomModel: ObservableObject {
     private let appVersion: String
     private let form: String
     private let runsSocket: Bool
+    /// A room's screen's alarms and intercom (Room/RoomFeatures.swift); none as someone's own app.
+    let features: RoomFeatures?
     /// The key was refused: the screen was removed in the admin, or paired again.
     var onRejected: () -> Void = {}
     /// Five taps in the corner of a room's screen.
@@ -84,7 +86,8 @@ final class RoomModel: ObservableObject {
 
     init(pairing: Pairing, use: Use = .room, glass: Glass, transport: Transport,
          appVersion: String, form: String = "tablet", known: KnownServers = KnownServers(),
-         runsSocket: Bool = true) {
+         runsSocket: Bool = true, features: RoomFeatures? = nil) {
+        self.features = use == .room ? features : nil
         self.pairing = pairing
         self.use = use
         self.glass = glass
@@ -131,6 +134,7 @@ final class RoomModel: ObservableObject {
             return
         }
         glass.keepAwake(true)
+        features?.start(wake: { [weak self] in self?.wake() })
         tasks.append(Task { await self.heartbeats() })
         if runsSocket { tasks.append(Task { await self.directives() }) }
     }
@@ -141,6 +145,7 @@ final class RoomModel: ObservableObject {
         retry?.cancel()
         checkIn?.cancel()
         guard use == .room else { return }
+        features?.stop()
         glass.keepAwake(false)
         glass.restoreBrightness()
     }
@@ -159,7 +164,7 @@ final class RoomModel: ObservableObject {
         switch await client().fetchConfig() {
         case .ok(let object): adopt(object)
         case .rejected: onRejected()
-        case .unreachable: break
+        case .unreachable: features?.alarms.unreachable()
         }
     }
 
@@ -171,12 +176,15 @@ final class RoomModel: ObservableObject {
             screenState: controller.reportedState, brightness: controller.brightness,
             appVersion: appVersion, touched: wasTouched, appForeground: reading.foreground,
             battery: reading.battery, plugged: reading.plugged, charging: reading.charging,
-            network: reading.network, guidedAccess: reading.guidedAccess)
+            network: reading.network, guidedAccess: reading.guidedAccess,
+            intercom: features?.canIntercom())
         switch await client().report(report) {
         case .ok(let object): adopt(object)
         case .rejected: onRejected()
         // The touch is still news for the report that does arrive.
-        case .unreachable: touched = touched || wasTouched
+        case .unreachable:
+            touched = touched || wasTouched
+            features?.alarms.unreachable()
         }
     }
 
@@ -188,6 +196,7 @@ final class RoomModel: ObservableObject {
             return
         }
         if config.kioskPath != before.kioskPath { goHome() }
+        features?.alarms.heard(object)
     }
 
     private func directives() async {
@@ -263,7 +272,17 @@ final class RoomModel: ObservableObject {
             return
         }
         guard use == .room else { return }
+        if directive == .alarmsChanged {
+            Task { await self.reportOnce() }
+            return
+        }
+        if features?.handle(directive) == true { return }
         perform(controller.handle(directive))
+    }
+
+    /// An alarm rings here: the glass comes on for it, as for a touch.
+    private func wake() {
+        perform(controller.onTouch())
     }
 
     private func perform(_ actions: [ScreenAction]) {
@@ -306,12 +325,15 @@ final class RoomModel: ObservableObject {
             checkInNow()
             return
         }
+        features?.alarms.foregrounded()
         // Wear the server's level again.
         glass.setBrightness(percent: blackout ? 0 : controller.brightness, rampMs: 0)
     }
 
     func backgrounded() {
-        if use == .room { glass.restoreBrightness() }
+        guard use == .room else { return }
+        features?.alarms.backgrounded()
+        glass.restoreBrightness()
     }
 
     /// What the settings say about Guided Access, read when they open.
@@ -326,6 +348,7 @@ final class RoomModel: ObservableObject {
 
     func pageLoaded() {
         offline = false
+        features?.page.loaded()
         loadBackoff.reset()
         retry?.cancel()
     }

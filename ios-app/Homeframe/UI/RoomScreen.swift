@@ -28,7 +28,7 @@ struct RoomScreen: View {
                 url: room.pageURL, reloads: room.reloads, use: room.use, servers: room.servers,
                 onLoaded: { room.pageLoaded() }, onFailed: { room.pageFailed() },
                 onTouch: { point in room.touch(x: point.x, y: point.y) },
-                onSettings: openSettings)
+                onSettings: openSettings, page: room.features?.page)
             if room.offline {
                 WaitingFace(retry: { room.retryNow() }, settings: kiosk ? nil : openSettings)
                     .cover(room: room)
@@ -40,6 +40,10 @@ struct RoomScreen: View {
                 Color.black
                     .cover(room: room)
                     .accessibilityHidden(true)
+            }
+            if let alarms = room.features?.alarms {
+                // The app's own ring, when the board cannot ring the alarm itself.
+                AlarmRingingView(alarms: alarms)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: room.offline)

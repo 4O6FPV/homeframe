@@ -136,7 +136,8 @@ final class AppModel: ObservableObject {
         let screen = RoomModel(
             pairing: pairing, use: use, glass: glass, transport: transport,
             appVersion: device.appVersion, form: device.form, known: store.known,
-            runsSocket: liveSockets)
+            runsSocket: liveSockets,
+            features: liveSockets ? RoomFeatures.make(use: use, pairing: pairing, transport: transport) : nil)
         screen.onRejected = { [weak self] in self?.rejected() }
         screen.onSettingsAsked = { [weak self] in self?.askSettings() }
         screen.onUseChanged = { [weak self] use in self?.become(use) }
@@ -214,6 +215,7 @@ final class AppModel: ObservableObject {
     /// Forget the server and start over at the first screen's question.
     func unpair() {
         screen?.stop()
+        if liveSockets { RoomFeatures.forgetAll() }
         store.clear()
         settingsShown = false
         pinAsked = false

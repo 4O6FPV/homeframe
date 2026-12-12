@@ -207,9 +207,13 @@ Pages by `.github/workflows/docs.yml` on every push to main that touches the
 docs; once, set Settings → Pages → Source to **GitHub Actions**. Build it
 locally with `pip install -r docs/requirements.txt && mkdocs build --strict`.
 
-After the first release, make the two GHCR packages public (GitHub →
-Packages → each package → Package settings → Change visibility): a new package
-is private, and Home Assistant and `docker compose pull` cannot read it.
+After the first release, make the GHCR packages public (`homeframe`,
+`homeframe-addon`, `homeframe-demo`, `homeframe-updater`; GitHub → Packages →
+each package → Package settings → Change visibility): a new package is
+private, and Home Assistant, `docker compose pull` and the README's demo
+command cannot read it. The release workflow's **public-images** job checks
+this on every tag by asking the registry signed out, and so does
+`scripts/check-public-images.sh <owner> X.Y.Z` on any machine.
 
 ### Signing keys: who holds what
 
@@ -525,8 +529,12 @@ from `main` when CI on that commit is green, on a branch `release-X.Y.Z`;
       `git push origin --delete release-X.Y.Z`.
 - [ ] CI, CodeQL and the docs workflow are green on `main` at the tagged
       commit.
+- [ ] The workflow's **public-images** job is green, or
+      `scripts/check-public-images.sh <owner> X.Y.Z` passes: the server,
+      add-on, demo and updater images all answer while signed out of GitHub
+      (the packages are public).
 - [ ] `docker pull ghcr.io/<owner>/homeframe:X.Y.Z` and `…-addon:X.Y.Z` work
-      while signed out of GitHub (the packages are public), on amd64 and arm64.
+      while signed out of GitHub, on amd64 and arm64.
 - [ ] Home Assistant offers the add-on update (Settings → Apps → Homeframe;
       **Check for updates** in the app store's ⋮ menu).
 - [ ] HACS offers the integration update.
