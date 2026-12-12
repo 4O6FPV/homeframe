@@ -5,3 +5,4 @@ main.unsupported ul { padding-left: 1.2em; margin: 0 0 16px; }
 main.unsupported li { margin-bottom: 8px; }
 main.unsupported .hint { color: var(--dim); margin: 0; }
 main.unsupported a { color: var(--accent-text); font-weight: 600; }
+html[dir="rtl"] main.unsupported ul { padding-left: 0; padding-right: 1.2em; }

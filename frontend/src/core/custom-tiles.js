@@ -85,6 +85,26 @@ export function canSandbox(win = globalThis) {
 }
 
 /**
+ * WebKit (Safari, and every browser on an iPad or iPhone): no tile runs there
+ * yet. The sandbox test saw WebKit open a connection to a host named inside a
+ * tile's frame that it could not explain, and a host name alone can carry data
+ * (docs/CUSTOM-TILES.md). No feature is both unique to WebKit and present in
+ * every build of it (iOS, Safari on a Mac, Playwright's WebKit), so this reads
+ * the user agent: WebKit says AppleWebKit and, unlike every Chromium-based
+ * browser and web view, no Chrome. `GestureEvent` (WebKit on iOS only) catches
+ * an iPad asking for the desktop site under another name. Unsure: WebKit.
+ */
+export function isWebKit(win = globalThis) {
+  try {
+    if (typeof win.GestureEvent === 'function') return true;
+    const ua = String(win.navigator?.userAgent ?? '');
+    return /AppleWebKit\//.test(ua) && !/(Chrome|Chromium|Edg|OPR|SamsungBrowser)\//.test(ua);
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Where a message to the board's window came from, for one tile's frame:
  * `relay` (the frame itself: Homeframe's relay, the only window the board
  * listens to), `inside` (the tile's own document, or a frame it made: it has

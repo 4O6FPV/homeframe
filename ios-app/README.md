@@ -112,8 +112,9 @@ Then adopt the code it shows under **Screens → Add a screen** in the admin.
 
 `HomeframeUITests` (its own scheme, not part of `Homeframe`'s tests) drives
 the paired personal app in a simulator for the taps `simctl` cannot make: the
-notification questions, a message's banner, the settings, the widget gallery,
-a chore's tick, the control. Each test is one step; a server must be running
+notification questions, a message's banner (iOS 16 and later), quick add, the
+household inbox from its notification, the settings, the widget gallery, a
+chore's tick, the control. Each test is one step; a server must be running
 and the app paired to a person first. `TEST_RUNNER_HF_SHOTS=<folder>` keeps a
 screenshot of each step:
 
@@ -151,7 +152,8 @@ free personal team can still sign the app.
 
 A first version of an app for Apple TV lives in the same project
 ([docs/APPLE-TV.md](../docs/APPLE-TV.md): what it does, and what tvOS does
-not allow). It has only run in the simulator. tvOS 17 or later; Xcode needs
+not allow). It has only run in the simulator (unit tests on tvOS 17.5, 18.5
+and 26.2). tvOS 17 or later; Xcode needs
 its tvOS platform installed (Xcode → Settings → Components).
 
 ```bash

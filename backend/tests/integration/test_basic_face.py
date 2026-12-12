@@ -516,6 +516,44 @@ def test_a_home_screen_icon_opens_the_basic_view_without_the_pairing_cookie(hous
         assert icon.get("/api/notes/here").status_code in (401, 403)
 
 
+def test_the_pass_in_an_address_opens_the_page_alone_and_the_address_is_told_to_nobody(
+    house, ha, capfd
+) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        # In the address of the page's own routes it is no pass at all: only the
+        # page's address ever carries it, so only the page reads it from one.
+        assert icon.get(f"/api/basic/face?home={home}").status_code == 401
+        tapped = icon.post(f"/api/basic/tile?home={home}", json={"key": "x", "on": True})
+        assert tapped.status_code in (401, 403)
+        scene = icon.post(f"/api/basic/scene?home={home}", json={"key": "x"})
+        assert scene.status_code in (401, 403)
+        assert not icon.cookies.get("hadash_basic_home")
+        # The page: never kept, and no referrer goes with anything it asks for.
+        opened = icon.get(f"/basic?home={home}", follow_redirects=False)
+        assert opened.status_code == 200
+        assert opened.headers["referrer-policy"] == "no-referrer"
+        assert '<meta name="referrer" content="no-referrer">' in opened.text
+        assert "no-store" in opened.headers["cache-control"]
+        # The cookie it rides from here on: not for scripts, and for this site's own requests.
+        cookie = next(
+            line for line in opened.headers.get_list("set-cookie")
+            if line.startswith("hadash_basic_home=")
+        )
+        assert "httponly" in cookie.lower() and "samesite=lax" in cookie.lower()
+        # A pass that opens nothing is sent on without it, and the same goes for its referrer.
+        icon.cookies.clear()  # else the cookie just given opens it
+        refused = icon.get("/basic?home=not-a-pass", follow_redirects=False)
+        assert refused.status_code == 303 and "home=" not in refused.headers["location"]
+        assert refused.headers["referrer-policy"] == "no-referrer"
+    # Never written to the server's log (uvicorn's access log is off; nothing logs an address).
+    out, err = capfd.readouterr()
+    assert home not in out and home not in err
+
+
 def test_a_home_screen_pass_ends_with_the_screens_key(house) -> None:
     admin, token = house
     with without_session(admin) as safari:

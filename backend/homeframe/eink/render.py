@@ -54,7 +54,11 @@ Weight = Literal["regular", "bold"]
 ImageFormat = Literal["png", "bmp", "png8"]
 
 MIN_SIZE = 64
-MAX_SIZE = 2048
+# 2560 a side: room for the Kindle Scribe (1860x2480 upright), drawn at its own
+# pixels rather than scaled. The face is pure Pillow on 8-bit layers, so a
+# picture this size costs a few of its own size in memory and is bounded in
+# time and memory by a test (tests/unit/test_eink_render.py, "largest").
+MAX_SIZE = 2560
 
 BLACK = 0
 WHITE = 255

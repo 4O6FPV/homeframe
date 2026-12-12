@@ -1,4 +1,7 @@
 <!doctype html>
+<!-- Its words are English here and are replaced, run for run, by the house's
+     language when the page is served (api/pages.py `said`, eink/words.py):
+     keep each sentence on one line, as words.py has it. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -15,13 +18,11 @@
 <body>
 <main class="pair">
   <h1>Homeframe<small>new screen</small></h1>
-  <p class="sub">In the admin, open <strong>Screens → Add a screen</strong> and
-  type this code under <strong>Enter the code on the screen</strong>.</p>
+  <p class="sub">In the admin, open <strong>Screens → Add a screen</strong> and type this code under <strong>Enter the code on the screen</strong>.</p>
   <p class="code" id="code" aria-live="polite">······</p>
   <p class="hint" id="state" role="status">Asking the server for a code…</p>
   <p class="error" id="err" role="alert" hidden></p>
-  <p class="hint" id="basic" hidden>This browser is too old for the full boards, so this
-  screen will show the basic view: the time, the weather and the room’s lights.</p>
+  <p class="hint" id="basic" hidden>This browser is too old for the full boards, so this screen will show the basic view: the time, the weather and the room’s lights.</p>
 </main>
 </body>
 </html>

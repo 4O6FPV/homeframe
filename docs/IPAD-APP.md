@@ -125,8 +125,11 @@ next rings, so an alarm still rings when the board cannot ring it.
   the server away it plays its own copy of the 22 sounds that come with
   Homeframe (AAC copies in the app, all CC0); a sound you uploaded yourself
   has no copy in the app, and falls back to two beeps a second. The
-  notification's sound is still the beeps. (The board's ring is the board's
-  business and is not changed by this.)
+  notification plays the alarm's own sound too (its first 29 seconds; iOS
+  allows no more): the server's file when iOS can read it, else the app's
+  copy, else the beeps. (The board's ring is the board's business and is not
+  changed by this.) Heard by nobody yet: the simulator only showed the
+  notification carrying the sound file.
 - **How loud.** It rings with the ring/silent switch on silent, at up to the
   alarm's volume as a share of the device's own volume. An app cannot turn
   the device's volume up: set it once, with the buttons.
@@ -179,6 +182,9 @@ What is different on iOS, plainly:
 - **An alarm or an intercom call wins.** While either has the device, the
   button answers "busy".
 - **Not someone's own app.** A personal app is never a satellite.
+- **Replies start at once.** A spoken reply starts playing while it is still
+  downloading; a format that cannot be played in pieces plays when the whole
+  file is in.
 
 **Not yet proven on a real device.** This was built on a Mac without a
 microphone: the protocol was run against the library Home Assistant itself
@@ -249,8 +255,33 @@ gone through Apple. To try it with your own Apple Developer account:
 
 A message's words then pass through Apple's servers on the way to the phone.
 
-Not yet: a notification for the household inbox ("3 things from the school
-flyer"), which waits for an inbox screen in the app.
+### The household inbox
+
+When something shared to the household inbox (as on the [tablet app](TABLET-APP.md)) proposes
+things for you to decide, the phone says so once: "3 things from the school
+flyer". A tap opens the inbox in the app at that item, where each proposal is
+approved, changed then approved (name, day, time, place, calendar or list,
+"only once" for one that repeats) or rejected. The server says what you may
+approve: on a Kid's phone an event says to ask an adult. It also opens from
+the app's settings, **Household inbox**. The notification follows the
+**Notifications** switch, and comes again only when the item proposes more.
+
+### Quick add
+
+The plus in the corner of the board adds an event, a task, a list item or a
+meal in two taps: today, the next half hour, your own calendar, the list you
+used last. It offers only what your profile may add. With no connection it
+waits in the app (listed in the settings) and is added once, when the server
+answers again; if the server then refuses it, a notification says so.
+`homeframe://quick` (or `/event`, `/task`, `/todo`, `/meal`) opens it from a
+Shortcut.
+
+Not yet: Share to Homeframe (the share sheet), which needs an extension of
+its own and a signed build to share its key.
+
+Run in the iOS simulator on iOS 16.0 and 26.2 against a demo server: the
+inbox's notification, the tap into the inbox, an approval; a list item from
+quick add. Not on a real device.
 
 ### Widgets
 
@@ -268,8 +299,16 @@ often; about every twenty minutes at best) and shows what it last knew when
 the server cannot be reached. On a device that is a screen for a room, or not
 set up, it says **Open Homeframe to set up**.
 
-Not yet: a tick made with no connection is not kept for later (the Android
-app queues it).
+A tick made with no connection shows at once and waits in the app group; it
+is sent once when the server answers again (by the app or the widget). It
+loses, and is dropped, when the chore has moved on since: ticked elsewhere,
+a later tick of the same chore, or another day.
+
+**iOS 16:** the extension draws every size, the Lock Screen's included (iOS
+16.0 simulator logs), but the simulator's widget gallery is empty for every
+app on 16.0, Apple's own too, and its Lock Screen cannot be customized, so no
+widget was placed there. Placed and used on iOS 26.2 only; the Lock Screen
+widgets are unproven until a real device.
 
 ### A button in Control Center (iOS 18 and later)
 
@@ -299,7 +338,7 @@ that locks, opens the garage or sets the alarm.
 
 ## Not yet
 
-Quick add and Share to Homeframe, the household inbox, a wake word for the
+Share to Homeframe, a wake word for the
 voice assistant (it is tap to talk), the device as a speaker or a camera, and
 sleep sounds played by the app. The Android app has these.
 

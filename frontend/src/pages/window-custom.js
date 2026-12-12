@@ -12,7 +12,7 @@
  * checks every message.
  */
 
-import { BUDGET, canSandbox, crashGuard, createBridge, messageFrom } from '../core/custom-tiles.js';
+import { BUDGET, canSandbox, crashGuard, createBridge, isWebKit, messageFrom } from '../core/custom-tiles.js';
 import { withBase } from '../core/base.js';
 import { el, NAME } from '../core/dom.js';
 import { t as tr } from '../core/i18n.js';
@@ -162,6 +162,11 @@ export function customTile(tile, w) {
     }
     if (!canSandbox() || document.documentElement.dataset.tier === 'low') {
       fallback(tr('window.custom.notHere'));
+      return;
+    }
+    // Not in WebKit yet (core/custom-tiles.js `isWebKit`): no frame, so nothing of the tile is fetched.
+    if (isWebKit()) {
+      fallback(tr('window.custom.notInBrowser'));
       return;
     }
     const verdict = guard.verdict();

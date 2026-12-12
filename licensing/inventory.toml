@@ -233,6 +233,15 @@ where = "repository only (tests)"
 shipped = false
 paths = ["backend/tests/*"]
 
+[[item]]
+name = "iOS app test tone (synthesised)"
+kind = "media"
+licence = "LicenseRef-Project"
+copyright = "The Homeframe authors (a 2-second 440 Hz sine, encoded with ffmpeg)"
+where = "repository only (tests)"
+shipped = false
+paths = ["ios-app/HomeframeTests/Fixtures/*.mp3"]
+
 # --- models -----------------------------------------------------------------
 
 [[item]]

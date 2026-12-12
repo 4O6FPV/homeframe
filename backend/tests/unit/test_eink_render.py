@@ -317,6 +317,48 @@ def test_impossible_sizes_and_levels_are_refused() -> None:
         Spec(800, 480, 3)
 
 
+#: Drawn in a fresh process, so its peak memory is the render's and nothing else's.
+_LARGEST = """
+import resource, sys, time
+from datetime import datetime
+from homeframe.eink.face import sample_face
+from homeframe.eink.render import Spec, encode, render
+face = sample_face(datetime(2026, 10, 31, 14, 5))
+render(face, Spec(800, 480, 2))  # fonts and caches loaded before the measure
+before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+started = time.monotonic()
+spec = Spec(1860, 2480, 16, "floyd")
+image = render(face, spec)
+png, _ = encode(image, "png8", 16)
+took = time.monotonic() - started
+grew = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before
+print(image.size[0], image.size[1], len(png), round(took, 2), grew // 1024)
+"""
+
+
+def test_the_largest_size_a_kindle_scribe_is_drawn_whole_in_bounded_time_and_memory() -> None:
+    """MAX_SIZE is 2560 for the Kindle Scribe (1860x2480 upright): its own pixels,
+    16 grays and the costlier dither, timed and its peak memory read in a process
+    of its own. The bounds are a few times what it takes, for a busy machine."""
+    import subprocess
+    import sys
+
+    out = subprocess.run(  # noqa: S603 - this interpreter, a fixed script
+        [sys.executable, "-c", _LARGEST], capture_output=True, text=True, timeout=120, check=True
+    ).stdout.split()
+    width, height, png_bytes, grew_mb = int(out[0]), int(out[1]), int(out[2]), int(out[4])
+    seconds = float(out[3])
+    note = f"{seconds} s, +{grew_mb} MB peak, {png_bytes} bytes"
+    assert (width, height) == (1860, 2480), note
+    assert seconds < 20, note
+    assert grew_mb < 200, note
+    assert png_bytes < 4_000_000, note
+    # The limit itself: 2560 drawn, one more refused.
+    assert render(face(), Spec(2560, 64)).size == (2560, 64)
+    with pytest.raises(ValueError):
+        Spec(2561, 1440)
+
+
 def test_the_trip_countdown_sits_under_the_date_in_the_header() -> None:
     plain = Face(**{**face().__dict__, "trip": None})
     counted = Face(**{**plain.__dict__, "trip": "Vietnam · day 3 of 15"})

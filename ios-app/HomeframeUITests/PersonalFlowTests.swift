@@ -27,6 +27,15 @@ final class PersonalFlowTests: XCTestCase {
 
     private var said: String { ProcessInfo.processInfo.environment["HF_TEXT"] ?? "Dinner is ready" }
 
+    /// The message's notification on the system's side. iOS 17 and later give
+    /// a banner its own text elements; iOS 16 gives the whole banner one
+    /// element whose label holds the app, the title and the text. Any element
+    /// of SpringBoard's whose label holds the message matches both.
+    private var notification: XCUIElement {
+        springboard.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", said)).firstMatch
+    }
+
     /// The app's own question, then iOS's: both answered yes.
     func testAllowNotifications() {
         app.launch()
@@ -46,8 +55,7 @@ final class PersonalFlowTests: XCTestCase {
     /// a tap on it marks it seen. Send the message (`HF_TEXT`) before this runs.
     func testMessageArrivesAndATapMarksItSeen() {
         app.launch()
-        let banner = springboard.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS %@", said)).firstMatch
+        let banner = notification
         XCTAssertTrue(banner.waitForExistence(timeout: 90), "the message shows as a notification")
         shot("message-1-banner")
         banner.tap()
@@ -60,10 +68,61 @@ final class PersonalFlowTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.0))
         top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
-        let note = springboard.staticTexts.containing(
-            NSPredicate(format: "label CONTAINS %@", said)).firstMatch
+        let note = notification
         XCTAssertTrue(note.waitForExistence(timeout: 20), "the message is in Notification Center")
         shot("message-3-notification-center")
+    }
+
+    /// Quick add from the plus over the board: a list item (`HF_TEXT`) added
+    /// and the sheet closed. Check the server's list after.
+    func testQuickAddAListItem() {
+        app.launch()
+        let plus = app.buttons["quick-add"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 20), "the plus over the board")
+        plus.tap()
+        let field = app.textFields["quick-title"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "quick add opens")
+        let kind = app.segmentedControls.buttons["To-do"]
+        if kind.exists { kind.tap() }
+        field.tap()
+        field.typeText(said)
+        shot("quick-1-typed")
+        app.navigationBars.buttons["Add"].tap()
+        // "Added to …" shows for under a second before the sheet closes: a
+        // slow query can miss it. A refusal keeps the sheet open with its words.
+        let words = app.staticTexts["quick-said"]
+        if words.waitForExistence(timeout: 3) {
+            shot("quick-2-added")
+            XCTAssertFalse(words.label.hasPrefix("Couldn"), "the server took it: \(words.label)")
+        }
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "the sheet closes, so nothing was refused")
+        shot("quick-3-closed")
+    }
+
+    /// The household inbox: its notification ("2 things from …", `HF_INBOX`)
+    /// shows, a tap opens the inbox at that item, and the first proposal this
+    /// person may approve is approved through the edit sheet (so a proposal
+    /// with no list gets the one the sheet shows).
+    func testInboxNotificationOpensTheInbox() {
+        app.launch()
+        let headline = ProcessInfo.processInfo.environment["HF_INBOX"] ?? "things from"
+        let note = springboard.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", headline)).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 90), "the inbox's notification shows")
+        shot("inbox-1-notification")
+        note.tap()
+        let approve = app.buttons["Approve"].firstMatch
+        XCTAssertTrue(approve.waitForExistence(timeout: 15), "the inbox opens with a proposal to approve")
+        shot("inbox-2-open")
+        app.buttons["Edit"].firstMatch.tap()
+        let sheetApprove = app.navigationBars.buttons["Approve"]
+        XCTAssertTrue(sheetApprove.waitForExistence(timeout: 10), "the edit sheet")
+        shot("inbox-3-edit")
+        sheetApprove.tap()
+        let words = app.staticTexts["inbox-said"]
+        XCTAssertTrue(words.waitForExistence(timeout: 15), "the inbox says what happened")
+        XCTAssertTrue(words.label.hasPrefix("Added"), "approved: \(words.label)")
+        shot("inbox-4-approved")
     }
 
     /// The settings (opened at launch by `-hf.debug.settings YES`): the

@@ -154,11 +154,12 @@ final class WidgetLoaderTests: XCTestCase {
         XCTAssertEqual(body["client_id"] as? String, "tick-1")
         XCTAssertEqual(files.snapshot.chores?.map(\.done), [true, false])
 
-        // Refused (a Kid may not untick): nothing changes on the widget.
+        // Refused (a Kid may not untick): the tick is dropped, nothing changes on the widget.
         server.doAnswer = (403, ["detail": "Ask a grown-up."])
         let refused = await loader(server, files).tick(choreId: "a", done: false)
-        XCTAssertNil(refused)
+        XCTAssertEqual(refused?.map(\.done), [true, false])
         XCTAssertEqual(files.snapshot.chores?.map(\.done), [true, false])
+        XCTAssertTrue(loader(server, files).outbox.items.isEmpty)
     }
 
     func testTheControlRunsItsSceneAndSaysWhyNot() async {

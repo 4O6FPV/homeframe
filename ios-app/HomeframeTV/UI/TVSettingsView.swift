@@ -29,7 +29,8 @@ struct TVSettingsView: View {
                 .frame(width: 800, alignment: .leading)
                 VStack(alignment: .leading, spacing: 18) {
                     TVCard(title: TVL10n.settingsLimitsTitle) {
-                        ForEach([TVL10n.limitOpenOnly, TVL10n.limitDoorbell, TVL10n.limitCameras,
+                        ForEach([TVL10n.limitOpenOnly, TVL10n.limitDoorbell,
+                                 house.config.cameraLiveBase.isEmpty ? TVL10n.limitCameras : TVL10n.limitCamerasLive,
                                  TVL10n.limitAdmin], id: \.self) { words in
                             HStack(alignment: .firstTextBaseline, spacing: 14) {
                                 Circle().fill(TVStyle.sub).frame(width: 8, height: 8)

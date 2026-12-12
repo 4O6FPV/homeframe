@@ -11,8 +11,10 @@
  * - a tree that is not a tree (tree.js) is dropped here; the latest good one
  *   goes to the frame, no more often than the budget;
  * - the tile's worker is asked for a beat. One that does not answer (a loop
- *   that never yields), floods, or keeps sending what is not the protocol is
- *   terminated at once, and the frame is told why.
+ *   that never yields), answers late too much of the time (a thread kept
+ *   busy: the one sign of a tile's processor time, and of memory it is
+ *   filling, that can be seen from outside it), floods, or keeps sending what
+ *   is not the protocol is terminated at once, and the frame is told why.
  *
  * A worker has no page: nothing here can be reached by the tile but through
  * the messages it posts. */
@@ -20,9 +22,20 @@
   'use strict';
   var API = 2;
   var BUDGET = {
-    // A beat this often; this many in a row unanswered and the tile's worker is terminated.
-    beatMs: 1500,
-    missedBeats: 2,
+    // A beat this often, one at a time. One still unanswered after this long is a
+    // loop that never yields: the tile's worker is terminated.
+    beatMs: 100,
+    deadMs: 3000,
+    // The busy budget. How long each beat waited for its answer is how long the
+    // tile's thread was busy with something else; an idle tile answers in a
+    // millisecond or two (the allowance is for that). More than this much
+    // waiting within the window and the tile's worker is terminated.
+    busyMs: 2500,
+    busyWindowMs: 5000,
+    busyAllowanceMs: 10,
+    // A tick that comes this late means this thread was kept waiting itself (a
+    // device under load, a page that was frozen): nothing is held against the tile for it.
+    heldMs: 50,
     // Messages from the tile, of any kind: more than this in the window is a flood.
     messages: 120,
     messagesWindowMs: 10000,
@@ -45,7 +58,12 @@
   var stamps = [];
   var beatN = 0;
   var awaiting = null;
-  var missed = 0;
+  var sentAt = 0;
+  var countFrom = 0;
+  var ticksWaited = 0;
+  var lastTick = 0;
+  var greeted = false;
+  var waits = [];
   var beatTimer = null;
   var pendingTree = null;
   var renderTimer = null;
@@ -124,15 +142,36 @@
     toFrame({ type: 'render', tree: tree });
   }
 
+  /** `ms` more of waiting for the tile's thread; true when that breaks the busy budget. */
+  function waited(ms, now) {
+    // Counted from the tile's first word: a browser starting a worker is not the tile being busy.
+    if (!greeted) return false;
+    if (ms > BUDGET.busyAllowanceMs) waits.push([now, ms - BUDGET.busyAllowanceMs]);
+    while (waits.length && now - waits[0][0] >= BUDGET.busyWindowMs) waits.shift();
+    var sum = 0;
+    for (var i = 0; i < waits.length; i += 1) sum += waits[i][1];
+    return sum > BUDGET.busyMs;
+  }
+
+  function busy() {
+    toFrame({ type: 'log', text: 'stopped: the tile kept its thread busy for more than ' + BUDGET.busyMs + ' ms of ' + BUDGET.busyWindowMs });
+    stop('unresponsive');
+  }
+
   function fromTile(event) {
     if (stopped) return;
-    if (overBudget()) { stop('flood'); return; }
     var m = event.data;
-    if (!m || typeof m !== 'object' || m.v !== API || typeof m.type !== 'string') { strike(); return; }
-    if (m.type === 'beat') {
-      if (m.n === awaiting) { awaiting = null; missed = 0; }
+    // The answer to the beat that is out: one per beat, so not part of the tile's own message budget.
+    if (m && typeof m === 'object' && m.v === API && m.type === 'beat' && awaiting !== null && m.n === awaiting) {
+      var now = Date.now();
+      awaiting = null;
+      if (waited(now - countFrom, now)) busy();
       return;
     }
+    if (overBudget()) { stop('flood'); return; }
+    if (!m || typeof m !== 'object' || m.v !== API || typeof m.type !== 'string') { strike(); return; }
+    // A beat nobody asked for.
+    if (m.type === 'beat') return;
     if (m.type === 'render') {
       var checked = HomeframeTree.check(m.tree);
       if (!checked.ok) {
@@ -146,6 +185,7 @@
     }
     if (m.type === 'hello') {
       if (typeof m.api !== 'number') { strike(); return; }
+      greeted = true;
       toFrame({ type: 'hello', api: m.api });
       return;
     }
@@ -161,12 +201,22 @@
 
   function beat() {
     if (stopped) return;
+    var now = Date.now();
+    var held = lastTick && now - lastTick > BUDGET.beatMs + BUDGET.heldMs;
+    lastTick = now;
     if (awaiting !== null) {
-      missed += 1;
-      if (missed >= BUDGET.missedBeats) { stop('unresponsive'); return; }
+      ticksWaited += 1;
+      // Never on one tick's word: after a pause of this thread's own, the answer may be a moment behind.
+      if (ticksWaited >= 3 && now - sentAt >= BUDGET.deadMs) { stop('unresponsive'); return; }
+      if (!held && waited(now - countFrom, now)) { busy(); return; }
+      countFrom = now;
+      return;
     }
     beatN += 1;
     awaiting = beatN;
+    sentAt = now;
+    countFrom = now;
+    ticksWaited = 0;
     toTile({ type: 'beat', n: beatN });
   }
 

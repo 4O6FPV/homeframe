@@ -41,14 +41,24 @@ Android TV, and no later version can change these.
 - **Lights and scenes.** The room's lights switch on and off, with buttons to
   dim and brighten; scenes and the quick actions set for the TV in the admin
   run from the home screen.
-- **Cameras.** A grid of the cameras, and one camera full screen. These are
-  **still pictures, refreshed** (about every 4 seconds in the grid, every
-  second full screen), not live video: the server offers its cameras to TVs
-  as RTSP, which tvOS cannot play. The screen says so, and marks a picture
-  that has stopped updating.
+- **Cameras.** A grid of the cameras, and one camera full screen. The grid is
+  **still pictures, refreshed** about every 4 seconds. One camera full screen
+  is **live video** when the server offers it: the server repackages the
+  camera's go2rtc stream as HLS (the video copied as it is, no sound, a few
+  seconds behind), because tvOS plays neither RTSP nor WebRTC. The server
+  needs `ffmpeg` for that (the Homeframe image has it). Until the first frame,
+  and whenever live video does not start or stops, the screen shows the still
+  picture refreshed every second and says so, then tries live video again
+  half a minute later. A TV gets live video only for the cameras it shows.
+  A TV whose profile has no cameras (a Guest TV) is sent none, and the server
+  refuses it every camera picture, event and stream.
+- The app reaches the server and Frigate over plain HTTP by IP address or by
+  hostname (App Transport Security allows any address for this app).
 - **Music.** What is playing, play and pause, next and previous, and the
   volume. With Homeframe's music mode it shows the full-screen player, with
-  shuffle, repeat and the rooms the music plays in. The Siri Remote's
+  shuffle, repeat and the rooms the music plays in. The music screen
+  searches the Music Assistant library and plays a result or adds it to the
+  queue; the queue screen plays a song now or next, moves, removes or clears. The Siri Remote's
   Play/Pause button works on these screens.
 - **The morning brief.** The greeting, the weather, today's events and the
   rest of what the brief carries, when opened from the home screen or sent
@@ -59,8 +69,7 @@ Android TV, and no later version can change these.
   keep a connection to the house, so it is as old as the last time the app
   was open, and each camera picture carries its time.
 
-Not in this version: searching the music library or editing the queue,
-changing anything about a camera, the photo screensaver, intercom, voice, and
+Not in this version: changing anything about a camera, the photo screensaver, intercom, voice, and
 the sensors' details beyond people and doors.
 
 ## Setting it up
@@ -85,9 +94,17 @@ changes it), the same one Android TVs use.
   the morning brief and the Top Shelf. Music mode was driven against a
   stand-in for the server's TV listener, because the demo has no music
   server.
+- The unit tests pass in the tvOS 17.5, 18.5 and 26.2 simulators.
+- Music search and the queue were driven with the simulator's remote against
+  a stand-in for the server (no real Music Assistant).
+- Live camera video was run in the tvOS 26.2 simulator against a demo server
+  with a test stream: the server answered the playlist and segments, the
+  player took the stream and fetched segments steadily, but **the simulator
+  never moved the picture** (the same for a reference HLS server, so it is
+  the simulator, not this stream), and the app went back to stills as it
+  should. Moving live video is unproven until a real Apple TV.
 - **Nothing is proven on a real Apple TV**, with a real Siri Remote, on a real
-  network or against a real house. Signing, the App Store and tvOS 17 and 18
-  are untried.
+  network or against a real house. Signing and the App Store are untried.
 
 ## For developers
 

@@ -163,7 +163,9 @@ The sizes are from TRMNL's own model table
 turned upright. Readers whose entry there does not match their panel (Kindle
 2024, Paperwhite 6th generation, Kobo Glo and Aura H2O) are under "Another
 Kindle" or "Another Kobo", with the size set in Settings. The Kindle Scribe
-(2480×1860) is larger than the renderer draws (2048 a side).
+is "Another Kindle" at 1860×2480: the renderer draws up to 2560 a side, so it
+gets its own pixels, not a scaled picture (time and memory at that size are
+held by a test).
 
 Known limits: KOReader's plugin stops asking while the reader is suspended; a
 Kobo Libra Colour is drawn in grays; a jailbreak is at its owner's risk.

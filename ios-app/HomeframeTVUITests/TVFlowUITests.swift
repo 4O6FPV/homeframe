@@ -33,6 +33,14 @@ final class TVFlowUITests: XCTestCase {
         }
     }
 
+    /// Left or right along a row until `id` has the focus.
+    private func walk(to id: String) {
+        for direction in [XCUIRemote.Button.left, .right] {
+            var steps = 0
+            while focused != id && steps < 6 { press(direction); steps += 1 }
+        }
+    }
+
     /// The one element that has the focus, by its identifier or label.
     private var focused: String {
         let element = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
@@ -206,8 +214,9 @@ final class TVFlowUITests: XCTestCase {
         press(.select)
         sleep(2)
         XCTAssertNotEqual(volume.label, was, "Louder raised the volume")
-        press(.right)
-        XCTAssertTrue(rooms.hasFocus, "then the rooms, was on \(focused)")
+        press(.down)
+        walk(to: "music-rooms")
+        XCTAssertTrue(rooms.hasFocus, "then the rooms in the row below, was on \(focused)")
         press(.select)
         sleep(2)
         shot("mode-4-rooms")
@@ -223,6 +232,98 @@ final class TVFlowUITests: XCTestCase {
         sleep(1)
         XCTAssertTrue(rooms.hasFocus, "Menu closes the rooms and comes back, was on \(focused)")
         shot("mode-6-back")
+    }
+
+    /// Music mode's queue and the library's search, by the remote alone: the
+    /// queue opens on the next song, Select asks what to do with a song and
+    /// "Play next" moves it; the search box takes typing, the results take the
+    /// focus, and Select on a song adds it to the queue.
+    func testMusicQueueAndSearchByRemote() {
+        app.launchArguments += ["-hf.debug.screen", "music"]
+        app.launch()
+        let play = app.buttons["music-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 30), "music mode is on")
+        sleep(2)
+        press(.down, 2)
+        walk(to: "music-queue")
+        XCTAssertEqual(focused, "music-queue", "Down twice reaches the row with the queue")
+        shot("queue-0-stage")
+        press(.select)
+        sleep(2)
+        XCTAssertTrue(focused.hasPrefix("queue-"), "the queue opens with the focus on a song, got \(focused)")
+        let start = focused
+        shot("queue-1-open")
+        press(.down)
+        let chosen = focused
+        XCTAssertNotEqual(chosen, start, "Down moves along the queue")
+        let song = app.buttons[chosen].label
+        let above = app.buttons[start]
+        XCTAssertNotEqual(above.label, song)
+        press(.select)
+        sleep(2)
+        shot("queue-2-options")
+        XCTAssertTrue(app.buttons["Play next"].exists, "Select asks what to do with the song")
+        // The options: Play now, Play next, …; the arrows move between them.
+        var steps = 0
+        while focused != "Play next" && steps < 5 { press(.down); steps += 1 }
+        XCTAssertEqual(focused, "Play next")
+        press(.select)
+        sleep(2)
+        XCTAssertEqual(above.label, song, "Play next moved it up to be next")
+        XCTAssertFalse(focused.isEmpty, "something has the focus after the move")
+        shot("queue-3-moved")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, "music-queue", "Menu closes the queue and comes back")
+
+        press(.right)
+        XCTAssertEqual(focused, "music-search")
+        press(.select)
+        sleep(2)
+        let box = app.textFields["search-box"]
+        XCTAssertTrue(box.exists, "the search opens")
+        XCTAssertTrue(box.hasFocus, "with the focus on its box, was on \(focused)")
+        shot("search-1-open")
+        press(.select)
+        sleep(2)
+        shot("search-2-keyboard")
+        app.typeText("blue")
+        // The keyboard's Done, by the remote, searches.
+        steps = 0
+        while focused != "done" && steps < 6 { press(.down); steps += 1 }
+        XCTAssertEqual(focused, "done")
+        press(.select)
+        sleep(4)
+        shot("search-3-results")
+        XCTAssertTrue(focused.hasPrefix("result-"), "the results take the focus, got \(focused)")
+        // Down the rows to a song.
+        steps = 0
+        while !focused.hasPrefix("result-tracks-") && steps < 6 { press(.down); steps += 1 }
+        XCTAssertTrue(focused.hasPrefix("result-tracks-"), "Down reaches the songs, got \(focused)")
+        press(.right)
+        XCTAssertTrue(focused.hasPrefix("result-tracks-"), "Right moves along the row")
+        let picked = app.buttons[focused].label
+        press(.select)
+        sleep(2)
+        shot("search-4-options")
+        steps = 0
+        while focused != "Add to the queue" && steps < 5 { press(.down); steps += 1 }
+        XCTAssertEqual(focused, "Add to the queue")
+        press(.select)
+        sleep(2)
+        shot("search-5-added")
+        XCTAssertTrue(app.otherElements["banner"].exists || app.staticTexts["Added to the queue"].exists,
+                      "it says the song was added")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, "music-search", "Menu closes the search and comes back")
+        press(.left)
+        press(.select)
+        sleep(2)
+        let last = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'queue-' AND identifier != 'queue-clear'"))
+        XCTAssertEqual(last.element(boundBy: last.count - 1).label.components(separatedBy: ",")[0],
+                       picked.components(separatedBy: ",")[0], "and it is at the end of the queue")
+        shot("search-6-queue")
     }
 
     /// The Top Shelf: with Homeframe on the Apple TV Home Screen's top row and

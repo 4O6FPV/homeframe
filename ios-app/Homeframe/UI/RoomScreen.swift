@@ -33,6 +33,10 @@ struct RoomScreen: View {
                 // The voice satellite's microphone button, while the server has it on.
                 VoiceButton(voice: voice)
             }
+            if !kiosk, !room.offline {
+                // Someone's own app: quick add, without leaving the board.
+                QuickAddButton()
+            }
             if room.offline {
                 WaitingFace(retry: { room.retryNow() }, settings: kiosk ? nil : openSettings)
                     .cover(room: room)

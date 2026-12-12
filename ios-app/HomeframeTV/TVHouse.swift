@@ -219,6 +219,14 @@ final class TVHouse: ObservableObject {
         CameraLogic.snapshot(base: config.cameraSnapshotBase, hub: server.hub, camera: camera, height: height)
     }
 
+    /// The camera's live video and the headers its player sends; nil when the
+    /// server offers none, and the camera is shown as stills.
+    func liveVideo(_ camera: String) -> (url: URL, headers: [String: String])? {
+        guard let url = CameraLogic.live(base: config.cameraLiveBase, hub: server.hub, camera: camera)
+        else { return nil }
+        return (url, CameraLogic.liveHeaders(url, hub: server.hub, token: pairing.token))
+    }
+
     func cameraName(_ camera: String) -> String { CameraLogic.name(camera, names: config.cameraNames) }
 
     var wallpaperURL: URL? {
@@ -357,6 +365,66 @@ final class TVHouse: ObservableObject {
                 say(TVL10n.musicMode, TVL10n.serverNotAnswering)
             }
         }
+    }
+
+    // MARK: the library and the queue
+
+    /// Whether this TV can search the library: the house has Music Assistant
+    /// and the TV may at least add songs.
+    var canSearchMusic: Bool {
+        !config.maEntry.isEmpty && (bundle.access.musicFull || bundle.access.musicCanAdd)
+    }
+
+    /// Search the library; nil when the search got no answer.
+    func searchMusic(_ query: String) async -> [MusicGroup]? {
+        guard let message = MusicLibrary.searchMessage(entry: config.maEntry, query: query) else { return [] }
+        return MusicLibrary.groups(await hub.request(message, timeout: 30))
+    }
+
+    /// What Select offers on a search result, here and now.
+    func picks(_ item: MusicItem) -> [MusicPick] {
+        MusicLibrary.picks(item, session: session, access: bundle.access,
+                           speaker: MusicLibrary.defaultSpeaker(config, states: states))
+    }
+
+    /// Play a search result the way that was picked.
+    func play(_ item: MusicItem, _ pick: MusicPick) {
+        switch pick {
+        case .session(let enqueue):
+            Task {
+                let reply = await server.musicReply("/play", body: MusicLibrary.playBody(uri: item.uri, enqueue: enqueue))
+                switch reply.answer {
+                case .ok(let next):
+                    if let next { take(next) }
+                    if enqueue != "play" {
+                        say(item.name, MusicLibrary.addedPosition(reply.body).map(TVL10n.musicAddedPlace) ?? TVL10n.musicAdded)
+                    }
+                case .refused(let words):
+                    say(TVL10n.musicMode, words ?? TVL10n.musicRefused)
+                case .unreachable:
+                    say(TVL10n.musicMode, TVL10n.serverNotAnswering)
+                }
+            }
+        case .speaker(let speaker, let enqueue):
+            Task {
+                let answer = await hub.request(MusicLibrary.playMessage(item, speaker: speaker, enqueue: enqueue))
+                if answer?["ok"].bool == true {
+                    say(item.name, enqueue == "replace" ? TVL10n.musicSent : TVL10n.musicAdded)
+                } else {
+                    say(TVL10n.didNotWork, answer?["error"].string ?? TVL10n.serverNotAnswering)
+                }
+            }
+        }
+    }
+
+    /// A queued song's option (play now, next, up, down, remove).
+    func queue(_ action: QueueAction, index: Int) {
+        guard let session, let body = MusicLibrary.queueBody(session, index: index, action: action) else { return }
+        music("/queue", body)
+    }
+
+    func clearQueue() {
+        music("/queue", MusicLibrary.clearBody)
     }
 
     func stepVolume(up: Bool, room: MusicRoom? = nil) {

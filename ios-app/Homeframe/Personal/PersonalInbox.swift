@@ -50,6 +50,12 @@ final class PersonalPrefs {
         static let pushToken = "hf.personal.pushToken"
         static let tileEntity = "hf.personal.tileEntity"
         static let tileName = "hf.personal.tileName"
+        static let inboxNotified = "hf.personal.inboxNotified"
+        static let quickChoices = "hf.personal.quickChoices"
+        static let quickKind = "hf.personal.quickKind"
+        static let quickCalendar = "hf.personal.quickCalendar"
+        static let quickList = "hf.personal.quickList"
+        static let quickTaskList = "hf.personal.quickTaskList"
     }
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
@@ -89,9 +95,48 @@ final class PersonalPrefs {
         set { defaults.set(newValue, forKey: Key.tileName) }
     }
 
+    /// The inbox items already notified, as "id=count" (`InboxNotifyPolicy`).
+    var inboxNotified: [String] {
+        get { defaults.stringArray(forKey: Key.inboxNotified) ?? [] }
+        set { defaults.set(newValue, forKey: Key.inboxNotified) }
+    }
+
+    /// What quick add offers, as the server last said it (JSON); nil before it has.
+    var quickChoices: [String: Any]? {
+        get {
+            defaults.data(forKey: Key.quickChoices)
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        }
+        set {
+            defaults.set(newValue.flatMap { try? JSONSerialization.data(withJSONObject: $0) }, forKey: Key.quickChoices)
+        }
+    }
+
+    /// What quick add was last used for, and where it went: next time's start.
+    var quickKind: String {
+        get { defaults.string(forKey: Key.quickKind) ?? "" }
+        set { defaults.set(newValue, forKey: Key.quickKind) }
+    }
+
+    var quickCalendar: String {
+        get { defaults.string(forKey: Key.quickCalendar) ?? "" }
+        set { defaults.set(newValue, forKey: Key.quickCalendar) }
+    }
+
+    var quickList: String {
+        get { defaults.string(forKey: Key.quickList) ?? "" }
+        set { defaults.set(newValue, forKey: Key.quickList) }
+    }
+
+    var quickTaskList: String {
+        get { defaults.string(forKey: Key.quickTaskList) ?? "" }
+        set { defaults.set(newValue, forKey: Key.quickTaskList) }
+    }
+
     /// Unpaired: nothing of the last pairing's is kept.
     func forget() {
-        for key in [Key.notified, Key.asked, Key.tileEntity, Key.tileName] {
+        for key in [Key.notified, Key.asked, Key.tileEntity, Key.tileName, Key.inboxNotified,
+                    Key.quickChoices, Key.quickKind, Key.quickCalendar, Key.quickList, Key.quickTaskList] {
             defaults.removeObject(forKey: key)
         }
     }

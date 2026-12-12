@@ -35,7 +35,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from homeframe.api.pages import page_html
+from homeframe.api.pages import said_for_house
 from homeframe.api.panels import PANEL_TOKEN_COOKIE
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
 from homeframe.auth.deps import _client_ip, get_context, require_admin
@@ -138,9 +138,10 @@ def _no_store(response: Any) -> Any:
 
 
 @router.get("/pair", response_class=HTMLResponse, include_in_schema=False)
-def pair_page() -> HTMLResponse:
-    """The page a new screen opens. Holds nothing: the code arrives by fetch."""
-    return _no_store(HTMLResponse(page_html("pair.html")))
+def pair_page(ctx: AppContext = Depends(get_context)) -> HTMLResponse:
+    """The page a new screen opens, in the house's language. Holds nothing:
+    the code arrives by fetch."""
+    return _no_store(HTMLResponse(said_for_house("pair.html", ctx)))
 
 
 @router.post("/api/pair/start")

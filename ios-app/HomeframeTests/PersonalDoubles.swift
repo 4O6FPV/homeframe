@@ -25,6 +25,10 @@ final class PersonalServer: @unchecked Sendable {
     var tileAnswer: (Int, [String: Any]) = (200, ["ok": true])
     var tileChoices: [[String: Any]] = [["entity_id": "scene.goodnight", "name": "Goodnight"]]
     var pushAnswer: (Int, [String: Any]) = (200, ["ok": true, "enabled": false])
+    /// `GET /api/agent/personal/quick`, `GET /api/agent/personal/inbox`, and a decision's answer.
+    var quickAnswer: (Int, [String: Any]) = (200, [:])
+    var inboxAnswer: (Int, [String: Any]) = (200, ["items": []])
+    var decideAnswer: (Int, [String: Any]) = (200, [:])
     /// Hosts that do not answer at all.
     var deadHosts: Set<String> = []
     var validToken = "key-1"
@@ -63,9 +67,12 @@ final class PersonalServer: @unchecked Sendable {
         case "/api/agent/personal": return (200, personal)
         case "/api/agent/personal/do": return doAnswer
         case "/api/agent/personal/push": return pushAnswer
+        case "/api/agent/personal/quick": return quickAnswer
+        case "/api/agent/personal/inbox": return inboxAnswer
         case "/api/agent/tile":
             return call.method == "POST" ? tileAnswer : (200, ["choices": tileChoices])
         default:
+            if call.path.hasPrefix("/api/agent/personal/inbox/") { return decideAnswer }
             if call.path.hasPrefix("/api/messages/"), call.path.hasSuffix("/seen") {
                 // The server's CSRF check: a cookie and a header that match.
                 let nonce = call.headers["X-CSRF-Token"] ?? ""
@@ -91,6 +98,10 @@ final class FakeMessageNotifier: Notifying {
         return true
     }
     func post(_ note: LocalNote) async { posted.append(note) }
+    var shown: [PlainNote] = []
+    func show(_ note: PlainNote) async { shown.append(note) }
+    var clearedIdentifiers: [String] = []
+    func clear(identifiers: [String]) { clearedIdentifiers += identifiers }
     func clear(messageIds: [String]?) { cleared.append(messageIds) }
 }
 

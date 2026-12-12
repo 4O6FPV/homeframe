@@ -16,6 +16,17 @@ struct LocalNote: Equatable {
     var body: String
 }
 
+/// A notification that is not a message's: the household inbox has something
+/// to decide, or something added with no connection was refused later.
+struct PlainNote: Equatable {
+    var identifier: String
+    var title: String
+    var body: String
+    var thread: String
+    /// What a tap needs to know.
+    var info: [String: String] = [:]
+}
+
 /// The phone's notifications. The app's is `UNUserNotificationCenter`
 /// (`SystemNotifier`); the tests' records what was asked.
 protocol Notifying: AnyObject {
@@ -23,8 +34,11 @@ protocol Notifying: AnyObject {
     /// The system's own question; true when allowed.
     func request() async -> Bool
     func post(_ note: LocalNote) async
+    func show(_ note: PlainNote) async
     /// Take the app's message notifications off the phone: those named, or all of them.
     func clear(messageIds: [String]?)
+    /// Take these notifications off the phone, by their identifiers.
+    func clear(identifiers: [String])
 }
 
 /// What the app's notifications are called, the same for one it posts itself
@@ -89,6 +103,20 @@ final class SystemNotifier: Notifying {
         content.userInfo = [NotificationNames.messageKey: note.messageId]
         try? await center.add(UNNotificationRequest(
             identifier: NotificationNames.identifier(note.messageId), content: content, trigger: nil))
+    }
+
+    func show(_ note: PlainNote) async {
+        let content = UNMutableNotificationContent()
+        content.title = note.title
+        content.body = note.body
+        content.sound = .default
+        content.threadIdentifier = note.thread
+        content.userInfo = note.info
+        try? await center.add(UNNotificationRequest(identifier: note.identifier, content: content, trigger: nil))
+    }
+
+    func clear(identifiers: [String]) {
+        center.removeDeliveredNotifications(withIdentifiers: identifiers)
     }
 
     func clear(messageIds: [String]?) {

@@ -253,6 +253,17 @@ def camera_addresses(frigate_config: Any) -> dict[str, str]:
     }
 
 
+def live_base() -> str:
+    """Where a TV asks for a camera's live video as HLS (`<base>/<camera>/live.m3u8`,
+    tv/frigate_proxy.py): this server, relative, when there is a Frigate connection and
+    the ffmpeg that repackages its streams; empty when not, and the TV keeps to stills.
+    Only an Apple TV reads it: an Android TV plays `camera_stream_base` (RTSP) itself."""
+    if _frigate_config is None or _frigate_config.get() is None or _frigate is None:
+        return ""
+    hls = getattr(_frigate, "hls", None)
+    return TV_FRIGATE_PATH if hls is not None and hls.available() else ""
+
+
 async def frigate_cameras() -> list[str] | None:
     """The cameras Frigate has on, in its order: empty without a Frigate connection,
     None when Frigate has not answered since the server started (config.effective_cameras

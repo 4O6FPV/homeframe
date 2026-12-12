@@ -2,6 +2,10 @@
 <html lang="__LANG__" dir="__DIR__" data-base="__PREFIX__" data-csrf-cookie="__CSRF_COOKIE__" data-csrf-header="__CSRF_HEADER__" data-home="__HOME__">
 <head>
 <meta charset="utf-8">
+<!-- The address may hold the Home Screen pass: it goes with nothing this page
+     asks for or leads to. Also sent as a header (api/basic.py); this one
+     still holds behind a proxy that drops headers. -->
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <!-- The basic face (docs/BASIC-FACE.md): what a paired screen shows in a
      browser too old for the boards (iOS 12 to 15.3). ES5, no modules, no

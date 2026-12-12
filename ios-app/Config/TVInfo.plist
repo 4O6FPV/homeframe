@@ -40,10 +40,11 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSAppTransportSecurity</key>
+	<!-- Plain HTTP to the house's server and Frigate, by IP or hostname. Only this key:
+	     NSAllowsLocalNetworking beside it makes tvOS ignore NSAllowsArbitraryLoads, and
+	     a Frigate addressed by hostname (nvr.lan) was then refused (-1022). -->
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSBonjourServices</key>

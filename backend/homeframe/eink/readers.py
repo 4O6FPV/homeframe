@@ -34,8 +34,9 @@ The sizes are the panels' own pixels, upright, from TRMNL's model table
 a Kobo want portrait pixels is read from the two scripts, not seen on a
 device: `EinkDisplay.rotation` turns the picture for a reader on its side.
 Models whose table entry does not match the panel (Kindle 2024, Paperwhite
-6th generation, Kobo Glo and Aura H2O) and the Kindle Scribe (2480x1860, over
-the renderer's 2048) are left to "Other", with the size typed.
+6th generation, Kobo Glo and Aura H2O) and the Kindle Scribe (1860x2480
+upright, within the renderer's 2560 a side) are left to "Other", with the size
+typed.
 """
 
 from __future__ import annotations

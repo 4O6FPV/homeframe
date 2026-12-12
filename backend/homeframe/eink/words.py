@@ -116,6 +116,56 @@ WORDS: dict[str, dict[str, str]] = {
         "basic_pin_delete": "Delete",
         "basic_battery_low": "Low",
         "basic_battery_ok": "Normal",
+        # The pairing page's and the "too old" page's (api/pages.py `said`): the
+        # English here is the text in pages/pair.html, pages/pair.js and
+        # pages/unsupported.html, character for character; another language's
+        # takes its place when the page is served (tests/unit/test_page_words.py).
+        "pair_title": "Pair this screen",
+        "pair_new": "new screen",
+        "pair_sub": (
+            "In the admin, open <strong>Screens → Add a screen</strong> and type this code "
+            "under <strong>Enter the code on the screen</strong>."
+        ),
+        "pair_asking": "Asking the server for a code…",
+        "pair_basic": (
+            "This browser is too old for the full boards, so this screen will show the "
+            "basic view: the time, the weather and the room’s lights."
+        ),
+        "pair_waiting": "Waiting for the admin… This code works for {time} more.",
+        "pair_refused": "The server said no.",
+        "pair_unreachable": "Could not reach the server.",
+        "pair_retry": "Trying again shortly…",
+        "pair_paired": "Paired. Opening this screen’s board…",
+        "pair_lost": "Lost the server for a moment.",
+        "pair_too_old": (
+            "This browser is too old for Homeframe. The boards need Safari 15.4 or later "
+            "(an iPad Air 2, iPad mini 4 or newer can update to iPadOS 15.8 in Settings → "
+            "General → Software Update) or Chrome 93 or later. The basic view needs iOS 12 "
+            "or later."
+        ),
+        "old_title": "This browser is too old",
+        "old_this": "this screen",
+        "old_sub": "This browser is too old to show a Homeframe board.",
+        "old_needs": (
+            "Homeframe needs <strong>Safari 15.4</strong> or later (iOS or iPadOS 15.4), "
+            "or <strong>Chrome 93</strong> or later."
+        ),
+        "old_newer": (
+            "<strong>iPad Air 2, iPad mini 4, and newer:</strong> update in Settings → "
+            "General → Software Update (they can go to iPadOS 15.8 or later), then open "
+            "this page again."
+        ),
+        "old_older": (
+            "<strong>iPad Air (first generation), iPad mini 2 and 3:</strong> these stop at "
+            "iOS 12 and can’t run the full boards. As a screen they show the basic view "
+            "(the time, the weather and the room’s lights): "
+            "<a href=\"../pair\">pair this iPad as a screen</a>."
+        ),
+        "old_android": (
+            "<strong>Android:</strong> update Chrome or Android System WebView from the "
+            "Play Store."
+        ),
+        "old_after": "After updating, open this screen’s address again.",
     },
     "ar": {
         "coming_up": "القادم",
@@ -185,6 +235,49 @@ WORDS: dict[str, dict[str, str]] = {
         "basic_pin_delete": "حذف",
         "basic_battery_low": "منخفضة",
         "basic_battery_ok": "طبيعية",
+        "pair_title": "إقران هذه الشاشة",
+        "pair_new": "شاشة جديدة",
+        "pair_sub": (
+            "في الإدارة، افتح <strong>الشاشات ← إضافة شاشة</strong> واكتب هذا الرمز "
+            "في خانة <strong>أدخل الرمز الظاهر على الشاشة</strong>."
+        ),
+        "pair_asking": "جارٍ طلب رمز من الخادم…",
+        "pair_basic": (
+            "هذا المتصفح أقدم من أن يعرض اللوحات الكاملة، لذا ستعرض هذه الشاشة العرض "
+            "الأساسي: الوقت والطقس وأضواء الغرفة."
+        ),
+        "pair_waiting": "في انتظار المسؤول… يبقى هذا الرمز صالحًا لمدة {time}.",
+        "pair_refused": "رفض الخادم الطلب.",
+        "pair_unreachable": "تعذّر الوصول إلى الخادم.",
+        "pair_retry": "ستُعاد المحاولة بعد قليل…",
+        "pair_paired": "تم الإقران. جارٍ فتح لوحة هذه الشاشة…",
+        "pair_lost": "انقطع الاتصال بالخادم للحظة.",
+        "pair_too_old": (
+            "هذا المتصفح أقدم من أن يشغّل Homeframe. تحتاج اللوحات إلى Safari 15.4 أو أحدث "
+            "(يمكن تحديث iPad Air 2 و iPad mini 4 وما بعدهما إلى iPadOS 15.8 من الإعدادات ← "
+            "عام ← تحديث البرامج) أو Chrome 93 أو أحدث. يحتاج العرض الأساسي إلى iOS 12 "
+            "أو أحدث."
+        ),
+        "old_title": "هذا المتصفح قديم جدًا",
+        "old_this": "هذه الشاشة",
+        "old_sub": "هذا المتصفح أقدم من أن يعرض لوحة Homeframe.",
+        "old_needs": (
+            "يحتاج Homeframe إلى <strong>Safari 15.4</strong> أو أحدث (iOS أو iPadOS 15.4)، "
+            "أو <strong>Chrome 93</strong> أو أحدث."
+        ),
+        "old_newer": (
+            "<strong>iPad Air 2 و iPad mini 4 وما بعدهما:</strong> حدّث من الإعدادات ← عام ← "
+            "تحديث البرامج (تصل إلى iPadOS 15.8 أو أحدث)، ثم افتح هذه الصفحة مرة أخرى."
+        ),
+        "old_older": (
+            "<strong>iPad Air (الجيل الأول) و iPad mini 2 و 3:</strong> تتوقف عند iOS 12 "
+            "ولا تستطيع تشغيل اللوحات الكاملة. كشاشة تعرض العرض الأساسي (الوقت والطقس "
+            "وأضواء الغرفة): <a href=\"../pair\">أقرن هذا الـ iPad كشاشة</a>."
+        ),
+        "old_android": (
+            "<strong>Android:</strong> حدّث Chrome أو Android System WebView من متجر Play."
+        ),
+        "old_after": "بعد التحديث، افتح عنوان هذه الشاشة مرة أخرى.",
     },
 }
 

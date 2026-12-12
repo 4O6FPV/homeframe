@@ -261,6 +261,42 @@ final class CameraLogicTests: XCTestCase {
         XCTAssertNil(CameraLogic.snapshot(base: "/api/tv/frigate", hub: "", camera: "x", height: 1))
     }
 
+    func testLiveVideoIsTheServersPlaylistWhenItOffersOne() {
+        let hub = "http://192.0.2.7:8520"
+        let url = CameraLogic.live(base: "/api/tv/frigate", hub: hub, camera: "back yard")
+        XCTAssertEqual(url?.absoluteString, "http://192.0.2.7:8520/api/tv/frigate/back%20yard/live.m3u8")
+        XCTAssertNil(CameraLogic.live(base: "", hub: hub, camera: "front_door"), "an older server: stills")
+        XCTAssertNil(CameraLogic.live(base: "/api/tv/frigate", hub: "", camera: "front_door"))
+        XCTAssertNil(CameraLogic.live(base: "rtsp://192.0.2.9:8554", hub: hub, camera: "front_door"),
+                     "never the RTSP address the Android TV app plays")
+        // The player sends the TV's key with the playlist and each segment, to the server only.
+        XCTAssertEqual(CameraLogic.liveHeaders(url!, hub: hub, token: "k1"), ["x-device-token": "k1"])
+        XCTAssertEqual(CameraLogic.liveHeaders(URL(string: "http://192.0.2.9:5000/x/live.m3u8")!, hub: hub, token: "k1"), [:])
+        XCTAssertEqual(CameraLogic.liveHeaders(url!, hub: hub, token: ""), [:])
+        var config = TVConfig(J(text: #"{"camera_live_base": "/api/tv/frigate"}"#))
+        XCTAssertEqual(config.cameraLiveBase, "/api/tv/frigate")
+        config = TVConfig(J(text: "{}"))
+        XCTAssertEqual(config.cameraLiveBase, "")
+    }
+
+    func testStillsStayUpUntilLiveVideoShowsAndComeBackWhenItStops() {
+        XCTAssertEqual(CameraLogic.phase(.starting, after: .waited(3)), .starting)
+        XCTAssertEqual(CameraLogic.phase(.starting, after: .playing), .live)
+        XCTAssertEqual(CameraLogic.phase(.starting, after: .waited(CameraLogic.liveStartSeconds)), .failed,
+                       "it never started: say so and show stills")
+        XCTAssertEqual(CameraLogic.phase(.starting, after: .failed), .failed)
+        XCTAssertEqual(CameraLogic.phase(.live, after: .waited(2)), .live, "a short stall is ridden out")
+        XCTAssertEqual(CameraLogic.phase(.live, after: .waited(CameraLogic.liveStallSeconds)), .failed)
+        XCTAssertEqual(CameraLogic.phase(.live, after: .failed), .failed)
+        XCTAssertEqual(CameraLogic.phase(.failed, after: .waited(99)), .failed)
+        XCTAssertEqual(CameraLogic.phase(.failed, after: .playing), .live)
+        // No live video on offer: nothing the player says changes that.
+        for event in [LiveEvent.playing, .failed, .waited(99)] {
+            XCTAssertEqual(CameraLogic.phase(.stills, after: event), .stills)
+        }
+        XCTAssertLessThan(CameraLogic.liveStallSeconds, CameraLogic.liveStartSeconds)
+    }
+
     func testTheKeyGoesOnlyToTheServer() {
         let hub = "http://192.0.2.7:8520"
         XCTAssertTrue(CameraLogic.needsKey(URL(string: "http://192.0.2.7:8520/api/tv/frigate/a/latest.webp")!, hub: hub))

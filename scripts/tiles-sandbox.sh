@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The custom tiles' sandbox, in a real browser (#42, docs/CUSTOM-TILES.md):
-# frontend/e2e/custom-tiles-sandbox.spec.mjs runs hostile tiles in Chromium
+# frontend/e2e/custom-tiles-sandbox.spec.mjs runs hostile tiles in Chromium,
+# Firefox and WebKit (frontend/playwright.tiles.config.mjs)
 # against the frame document and policy the server's own code builds
 # (backend/homeframe/tiles/frame.py) and the board's bridge
 # (frontend/src/core/custom-tiles.js), and fails when a tile reaches the
@@ -9,6 +10,7 @@
 #
 #   scripts/tiles-sandbox.sh [OUT]
 #   PW_ARGS='-g "name lookups"' scripts/tiles-sandbox.sh    more arguments for playwright
+#   PW_ARGS='--project=webkit' scripts/tiles-sandbox.sh    one engine (chromium, firefox, webkit)
 #   HF_TILES_MEMORY=1 PW_ARGS='-g memory' scripts/tiles-sandbox.sh   the memory tiles, under a 3 GB limit
 #
 # One container at reduced CPU weight: the Playwright image of the pinned
@@ -16,7 +18,7 @@
 # that reaches nothing but the spec's own servers). Needs frontend/node_modules as
 # scripts/ci.sh installs them. Run it on the CI runner (ci.sh `step
 # tiles-sandbox`), not on a house server. Exit status: nonzero on any failed
-# check. About a minute.
+# check. About seven minutes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -48,7 +50,7 @@ docker run --rm --label homelab.ephemeral=true "${LIMITS[@]}" --ipc=host --netwo
   -e CI=1 -e PW_ARGS -e HF_TILES_MEMORY -e NO_COLOR=1 -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -v "$ROOT/frontend:/w/frontend:ro" -v "$ROOT/backend/homeframe/tiles:/w/backend/homeframe/tiles:ro" \
   -v "$OUT:/out" -w /w/frontend "$PW_IMAGE" \
-  sh -c 'nice -n 10 npx playwright test --config playwright.config.mjs --output /out/results ${PW_ARGS:-} '"$SPEC"' >/out/sandbox.log 2>&1; rc=$?; \
+  sh -c 'nice -n 10 npx playwright test --config playwright.tiles.config.mjs --output /out/results ${PW_ARGS:-} '"$SPEC"' >/out/sandbox.log 2>&1; rc=$?; \
          chown -R '"$(id -u):$(id -g)"' /out; exit $rc' || rc=$?
 cat "$OUT/sandbox.log" 2>/dev/null || true
 exit $rc

@@ -30,6 +30,8 @@ enum NotificationRoute: Equatable {
     /// An alarm's notification tapped or cleared: the app picks the ring up itself.
     case alarmOpened
     case message(String)
+    /// The household inbox's notification tapped: the item to decide.
+    case inbox(String)
     case other
 
     static func of(identifier: String, action: String, userInfo: [AnyHashable: Any]) -> NotificationRoute {
@@ -40,6 +42,10 @@ enum NotificationRoute: Equatable {
         if action != UNNotificationDismissActionIdentifier,
            let id = NotificationNames.messageId(userInfo: userInfo, identifier: identifier) {
             return .message(id)
+        }
+        if action == UNNotificationDefaultActionIdentifier,
+           let item = InboxNames.itemId(userInfo: userInfo, identifier: identifier) {
+            return .inbox(item)
         }
         return .other
     }

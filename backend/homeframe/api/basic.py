@@ -75,17 +75,28 @@ def _inline(model: dict | None) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
-async def _screen(request: Request, ctx: AppContext) -> Panel | None:
+def _private(response: Response) -> Response:
+    """For the page, whose address may carry the Home Screen pass: never kept,
+    and its address is told to nobody. No `Referer` goes with anything the page
+    asks for or leads to, this server's own routes included (a reverse proxy
+    that logs referrers would otherwise hold the pass once per request)."""
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return _no_store(response)
+
+
+async def _screen(request: Request, ctx: AppContext, *, address: bool = False) -> Panel | None:
     """The screen asking: by its key, else by the Home Screen pass in the
-    address or in the cookie the page was given for it."""
+    cookie the page was given for it. The pass in the address counts for the
+    page alone (`address`), which is what an icon opens: the page's own
+    requests ride the cookie, so no address of theirs ever needs to carry it."""
     panel = await authenticate_panel_async(request, ctx)
     if panel is not None:
         return panel
-    for presented in (
-        request.query_params.get(home_link.QUERY),
-        request.cookies.get(home_link.COOKIE),
-    ):
-        panel = home_link.panel_for(ctx, presented)
+    presented = [request.cookies.get(home_link.COOKIE)]
+    if address:
+        presented.insert(0, request.query_params.get(home_link.QUERY))
+    for one in presented:
+        panel = home_link.panel_for(ctx, one)
         if panel is not None:
             return panel
     return None
@@ -93,12 +104,12 @@ async def _screen(request: Request, ctx: AppContext) -> Panel | None:
 
 @router.get("/basic", response_class=HTMLResponse, include_in_schema=False)
 async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
-    panel = await _screen(request, ctx)
+    panel = await _screen(request, ctx, address=True)
     prefix = ingress_path(request.scope)
     if panel is None and request.query_params.get(home_link.QUERY):
         # A Home Screen icon whose screen was deleted or paired again: the
         # page that pairs it, not the one about old browsers.
-        return _no_store(RedirectResponse(f"{prefix}/pair", status.HTTP_303_SEE_OTHER))
+        return _private(RedirectResponse(f"{prefix}/pair", status.HTTP_303_SEE_OTHER))
     if panel is None:
         # Not a paired screen (a person's old phone, a stranger): the page that
         # says what an old browser can do, and where a screen is paired.
@@ -113,7 +124,7 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
         winner = ctx.panels.authenticate(query_token, allow_legacy=True)
         if winner is not None and winner.id == panel.id:
             _set_panel_cookies(response, request, ctx, query_token)
-        return _no_store(response)
+        return _private(response)
 
     locale = house_locale(ctx.appearance.get(), screen=panel.locale)
     # The page puts this in its own address (basic.js), so "Add to Home
@@ -151,7 +162,7 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
             secure=secure_cookies(request, ctx.settings),
             path="/",
         )
-    return _no_store(response)
+    return _private(response)
 
 
 @router.get("/api/basic/face", include_in_schema=False)

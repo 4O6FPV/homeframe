@@ -209,6 +209,111 @@ final class TVHouseTests: XCTestCase {
         XCTAssertEqual(server.calls("/api/music/mode/volume")[0].body["level"].int, 33)
     }
 
+    /// The bundle of these tests as the house's own TV, with Music Assistant and a speaker.
+    private func fullBundle() -> [String: Any] {
+        var bundle = J(text: TVBundleTests.bundle).raw as! [String: Any]
+        bundle["access"] = ["music": "full"]
+        var config = bundle["config"] as? [String: Any] ?? [:]
+        config["ma_entry"] = "entry1"
+        config["music_player"] = "media_player.den"
+        bundle["config"] = config
+        return bundle
+    }
+
+    func testTheLibraryIsSearchedAndAResultGoesIntoMusicModesQueue() async {
+        let server = FakeTVServer()
+        let playing = J(text: MusicLibraryTests.session).raw as! [String: Any]
+        server.answers["/api/music/mode"] = (200, playing)
+        server.answers["/api/music/mode/play"] = (200, playing)
+        server.answers["/api/music/mode/queue"] = (200, playing)
+        let (house, socket, _) = await house(server)
+        socket.say(fullBundle())
+        await until("full, with a library") { house.canSearchMusic && house.bundle.access.musicFull }
+        await until("session") { house.session?.active == true }
+
+        async let search = house.searchMusic("miles")
+        await until("asked") { !socket.sent(type: "ha_call").isEmpty }
+        let asked = socket.sent(type: "ha_call")[0]
+        XCTAssertEqual(asked["service"].str, "search")
+        XCTAssertEqual(asked["service_data"]["config_entry_id"].str, "entry1")
+        XCTAssertEqual(asked["service_data"]["name"].str, "miles")
+        var answer = J(text: MusicLibraryTests.found).raw as! [String: Any]
+        answer["type"] = "ha_result"
+        answer["id"] = asked["id"].int!
+        socket.say(answer)
+        let groups = await search
+        XCTAssertEqual(groups?.map(\.id), ["playlists", "artists", "albums", "tracks"])
+
+        // Music mode is on: a result goes into its queue.
+        let song = groups![3].items[0]
+        XCTAssertEqual(house.picks(song), [.session("play"), .session("next"), .session("add")])
+        house.play(song, .session("next"))
+        await until("sent") { !server.calls("/api/music/mode/play").isEmpty }
+        let sent = server.calls("/api/music/mode/play")[0]
+        XCTAssertEqual(sent.body["uri"].str, "library://track/1")
+        XCTAssertEqual(sent.body["enqueue"].str, "next")
+        XCTAssertEqual(sent.token, "k1")
+        await until("said") { house.banner?.title == "So What" }
+
+        // The queue's own commands.
+        house.queue(.next, index: 5)
+        await until("moved") { server.calls("/api/music/mode/queue").count == 1 }
+        XCTAssertEqual(server.calls("/api/music/mode/queue")[0].body["action"].str, "move")
+        XCTAssertEqual(server.calls("/api/music/mode/queue")[0].body["item_id"].str, "f")
+        XCTAssertEqual(server.calls("/api/music/mode/queue")[0].body["to"].int, 3)
+        house.queue(.play, index: 2 + 40)  // not in the queue: nothing is sent
+        house.clearQueue()
+        await until("cleared") { server.calls("/api/music/mode/queue").count == 2 }
+        XCTAssertEqual(server.calls("/api/music/mode/queue")[1].body["action"].str, "clear")
+    }
+
+    func testWithMusicModeOffAResultPlaysOnTheRoomsSpeaker() async {
+        let (house, socket, server) = await house()
+        socket.say(fullBundle())
+        await until("full, with a library") { house.canSearchMusic && house.bundle.access.musicFull }
+        let album = MusicItem(type: "album", uri: "library://album/7", name: "Kind of Blue")
+        XCTAssertEqual(house.picks(album).first, .speaker("media_player.den", enqueue: "replace"))
+        house.play(album, .speaker("media_player.den", enqueue: "replace"))
+        await until("asked") { socket.sent(type: "ha_call").contains { $0["service"].str == "play_media" } }
+        let call = socket.sent(type: "ha_call").first { $0["service"].str == "play_media" }!
+        XCTAssertEqual(call["service_data"]["entity_id"].str, "media_player.den")
+        XCTAssertEqual(call["service_data"]["media_id"].str, "library://album/7")
+        XCTAssertFalse(call["return_response"].exists)
+        socket.say(["type": "ha_result", "id": call["id"].int!, "ok": false, "error": "not this TV's: media_player.den"])
+        await until("the refusal is said") { house.banner?.message == "not this TV's: media_player.den" }
+        XCTAssertTrue(server.calls("/api/music/mode/play").isEmpty)
+        // A search that never gets an answer is a failed search, not an empty one.
+        socket.hangUp()
+        await until("down") { !house.hubConnected }
+        let nothing = await house.searchMusic("miles")
+        XCTAssertNil(nothing)
+    }
+
+    func testAGuestsTVAddsASongAndHearsItsPlaceInLine() async {
+        let server = FakeTVServer()
+        var playing = J(text: MusicLibraryTests.session).raw as! [String: Any]
+        server.answers["/api/music/mode"] = (200, playing)
+        playing["added"] = ["position": 3, "in_line": 2, "waiting": 1, "limit": 3]
+        server.answers["/api/music/mode/play"] = (200, playing)
+        let (house, socket, _) = await house(server)
+        var bundle = fullBundle()
+        bundle["access"] = ["music": "queue", "play_next": false]
+        socket.say(bundle)
+        await until("a guest's, with a library") { house.canSearchMusic && house.bundle.access.musicCanAdd }
+        await until("session") { house.session?.active == true }
+        let song = MusicItem(type: "track", uri: "library://track/1", name: "So What")
+        XCTAssertEqual(house.picks(song), [.session("add")])
+        house.play(song, .session("add"))
+        await until("said") { house.banner?.title == "So What" }
+        XCTAssertEqual(house.banner?.message, TVL10n.musicAddedPlace(3))
+        XCTAssertEqual(server.calls("/api/music/mode/play")[0].body["enqueue"].str, "add")
+        // The queue itself stays the hosts'.
+        house.banner = nil
+        house.clearQueue()
+        await until("refused here") { house.banner != nil }
+        XCTAssertTrue(server.calls("/api/music/mode/queue").isEmpty)
+    }
+
     func testItFollowsAServerThatMoved() async {
         var moved: [String] = []
         let (house, socket, _) = await house(moved: { moved.append($0) })

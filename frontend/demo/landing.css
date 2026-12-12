@@ -763,9 +763,11 @@ select {
 
 .toast {
   position: fixed;
+  /* Placed by landing.js (`placeToast`) where it covers no control. */
   left: 50%;
-  bottom: 96px;
+  top: 0;
   z-index: 25;
+  max-width: min(560px, calc(100vw - 24px));
   padding: 10px 18px;
   border-radius: 12px;
   background: var(--ink);

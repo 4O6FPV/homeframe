@@ -67,6 +67,23 @@ struct PersonalSettingsSections: View {
             messages = runtime.sync?.prefs.notifyMessages ?? true
             Task { await runtime.refreshPermission() }
         }
+        if let sync = runtime.sync {
+            Section {
+                NavigationLink(InboxL10n.inboxTitle) { InboxView(sync: sync, focus: nil, close: nil) }
+            }
+            let waiting = sync.outbox.items
+            if !waiting.isEmpty {
+                Section {
+                    ForEach(waiting) { item in
+                        Text(item.label.isEmpty ? InboxL10n.kind(QuickKind.of(item.kind)) : item.label)
+                    }
+                } header: {
+                    Text(InboxL10n.quickWaiting)
+                } footer: {
+                    Text(InboxL10n.quickQueued)
+                }
+            }
+        }
         Section {
             NavigationLink {
                 TileChooser(runtime: runtime)

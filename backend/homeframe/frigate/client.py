@@ -28,6 +28,7 @@ from websockets.exceptions import WebSocketException
 from homeframe.core.logging import get_logger
 from homeframe.core.redirects import same_host_redirects
 from homeframe.frigate.config import Camera, FrigateConfigStore, parse_cameras
+from homeframe.frigate.hls import HlsRestreams
 
 log = get_logger(__name__)
 
@@ -94,6 +95,9 @@ class FrigateClient:
         # Remembered after the first successful negotiation so the fallback is
         # not re-walked on every camera tap.
         self._webrtc_path: str | None = None
+        # A stream repackaged as HLS for a player that takes nothing else
+        # (an Apple TV): go2rtc's RTSP restream through ffmpeg (frigate/hls.py).
+        self.hls = HlsRestreams(self._restream_url)
         # The streams being held open ahead of a viewer (`warm`), by name.
         self._warming: dict[str, asyncio.Task] = {}
         # Told when the cameras Frigate has change (a camera added, removed,

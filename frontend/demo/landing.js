@@ -271,11 +271,47 @@ function viewLink() {
 
 let toastTimer = 0;
 let toastHide = 0;
-/** A line at the foot of the page; `extra` (a node) goes under it, and keeps it up longer. */
+/** What a visitor can press or type in on the landing page (the screens' frames included). */
+const CONTROLS = 'button, a[href], input, select, textarea, iframe, summary, [role="radio"], [role="button"], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Where the toast goes: over no control of the page. Tried in order: the
+ * stage's floor, then down from its top, then the notice in the header, then
+ * the foot of the window; the first place that covers nothing wins (the
+ * stage's floor when none is free, as on a phone filled by its screen).
+ */
+function placeToast(box) {
+  const { width, height } = box.getBoundingClientRect();
+  const gap = 12;
+  const covered = [];
+  for (const node of document.querySelectorAll(CONTROLS)) {
+    if (box.contains(node) || node.closest('[hidden]')) continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.width && rect.height && getComputedStyle(node).visibility !== 'hidden'
+        && Number(getComputedStyle(node).opacity) > 0) covered.push(rect);
+  }
+  const free = (left, top) => top >= 0 && top + height <= innerHeight && covered.every((r) =>
+    r.right <= left || r.left >= left + width || r.bottom <= top || r.top >= top + height);
+  const spots = [];
+  const room = stage.getBoundingClientRect();
+  if (room.height) {
+    const cx = room.left + room.width / 2;
+    for (let top = room.bottom - height - gap; top >= room.top + gap; top -= 24) spots.push([cx, top]);
+  }
+  const notice = document.querySelector('.top .notice')?.getBoundingClientRect();
+  if (notice?.height) spots.push([notice.left + notice.width / 2, notice.top + (notice.height - height) / 2]);
+  spots.push([innerWidth / 2, innerHeight - height - gap]);
+  const [cx, top] = spots.find(([x, y]) => free(x - width / 2, y)) || spots[0];
+  box.style.left = `${Math.round(Math.min(Math.max(cx, width / 2 + gap), innerWidth - width / 2 - gap))}px`;
+  box.style.top = `${Math.round(Math.max(top, gap))}px`;
+}
+
+/** A line over no control; `extra` (a node) goes under it, and keeps it up longer. */
 function toast(text, extra = null) {
   const box = $('toast');
   box.replaceChildren(document.createTextNode(text), ...(extra ? [extra] : []));
   box.hidden = false;
+  placeToast(box);
   clearTimeout(toastTimer);
   clearTimeout(toastHide);
   requestAnimationFrame(() => box.classList.add('is-on'));

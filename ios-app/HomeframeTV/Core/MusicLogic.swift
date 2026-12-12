@@ -14,6 +14,7 @@ struct MusicRoom: Equatable, Identifiable {
 
 struct MusicTrack: Equatable, Identifiable {
     var id: String
+    var uri = ""
     var title: String
     var artist: String
     var album: String
@@ -41,8 +42,12 @@ struct MusicSession: Equatable {
     var rooms: [MusicRoom] = []
     var volume = 0
     var nowPlaying: MusicNowPlaying?
+    /// The playing item's place in `queue` (-1 outside it). `queue` is a
+    /// window of the whole queue: it starts `queueOffset` in, of `queueTotal`.
     var queueIndex = -1
     var queue: [MusicTrack] = []
+    var queueOffset = 0
+    var queueTotal = 0
     var shuffle = false
     var `repeat` = "off"
     /// The server's clock (seconds) when this state was sent.
@@ -69,10 +74,12 @@ struct MusicSession: Equatable {
         }
         queueIndex = s["queue"]["index"].int ?? -1
         queue = s["queue"]["items"].array.map { item in
-            MusicTrack(id: item["id"].str, title: item["title"].str, artist: item["artist"].str,
-                       album: item["album"].str, image: item["image"].string,
+            MusicTrack(id: item["id"].str, uri: item["uri"].str, title: item["title"].str,
+                       artist: item["artist"].str, album: item["album"].str, image: item["image"].string,
                        duration: item["duration"].number ?? 0)
         }
+        queueOffset = s["queue"]["offset"].int ?? 0
+        queueTotal = s["queue"]["total"].int ?? queue.count
         shuffle = s["shuffle"].bool ?? false
         `repeat` = s["repeat"].string ?? "off"
         now = s["now"].number ?? 0

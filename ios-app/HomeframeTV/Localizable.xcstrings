@@ -337,14 +337,62 @@
         }
       }
     },
-    "cameras.full.hint" : {
-      "comment" : "One camera full screen: what the remote does, and that it is not live video.",
+    "cameras.full.stills" : {
+      "comment" : "One camera full screen on a server that offers no live video.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Left and right: another camera  ·  Stills, refreshed every second"
+            "value" : "Stills, refreshed every second"
+          }
+        }
+      }
+    },
+    "cameras.full.switch" : {
+      "comment" : "One camera full screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left and right: another camera"
+          }
+        }
+      }
+    },
+    "cameras.live" : {
+      "comment" : "One camera full screen: the picture is live video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live"
+          }
+        }
+      }
+    },
+    "cameras.live.failed" : {
+      "comment" : "One camera full screen: live video did not start or stopped, and stills are shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live video isn’t available. Stills, refreshed every second."
+          }
+        }
+      }
+    },
+    "cameras.live.starting" : {
+      "comment" : "One camera full screen: stills are shown while live video starts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting live video…"
           }
         }
       }
@@ -381,6 +429,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Still pictures, refreshed every few seconds"
+          }
+        }
+      }
+    },
+    "cameras.stills.thenLive" : {
+      "comment" : "The cameras screen on a server that offers live video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stills here, refreshed every few seconds  ·  Select a camera to watch it live"
           }
         }
       }
@@ -697,6 +757,42 @@
         }
       }
     },
+    "music.addSongs" : {
+      "comment" : "A guest's TV: the button and screen that search for a song to add to the queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add songs"
+          }
+        }
+      }
+    },
+    "music.added" : {
+      "comment" : "Said after a song was added.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added to the queue"
+          }
+        }
+      }
+    },
+    "music.added.place" : {
+      "comment" : "Said after a guest's song was added; %lld is its place in line.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Added. It is number %lld in line."
+          }
+        }
+      }
+    },
     "music.end" : {
       "comment" : "The button that ends the session.",
       "extractionState" : "manual",
@@ -829,6 +925,114 @@
         }
       }
     },
+    "music.pick.add" : {
+      "comment" : "A search result's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add to the queue"
+          }
+        }
+      }
+    },
+    "music.pick.here" : {
+      "comment" : "A search result's option outside music mode, when the speaker has no name to say.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play here"
+          }
+        }
+      }
+    },
+    "music.pick.in" : {
+      "comment" : "A search result's option outside music mode; %@ is the speaker's room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play in %@"
+          }
+        }
+      }
+    },
+    "music.pick.next" : {
+      "comment" : "A search result's or a queued song's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play next"
+          }
+        }
+      }
+    },
+    "music.pick.noSpeaker" : {
+      "comment" : "A search result was chosen and the house has no speaker for this TV.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is no speaker to play on."
+          }
+        }
+      }
+    },
+    "music.pick.notAllowed" : {
+      "comment" : "A TV that may not use music chose a search result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music is not available on this screen."
+          }
+        }
+      }
+    },
+    "music.pick.notPlaying" : {
+      "comment" : "A guest's TV chose a song with no music mode on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music is not playing right now. Your host can start it."
+          }
+        }
+      }
+    },
+    "music.pick.now" : {
+      "comment" : "A search result's or a queued song's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play now"
+          }
+        }
+      }
+    },
+    "music.pick.songsOnly" : {
+      "comment" : "A guest's TV chose an album, a playlist or an artist.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guests can add songs one at a time."
+          }
+        }
+      }
+    },
     "music.play" : {
       "comment" : "The play button, for VoiceOver.",
       "extractionState" : "manual",
@@ -861,6 +1065,198 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previous"
+          }
+        }
+      }
+    },
+    "music.queue" : {
+      "comment" : "The button and screen for music mode's queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queue"
+          }
+        }
+      }
+    },
+    "music.queue.clear" : {
+      "comment" : "The button that empties the queue, and the dialog's button that confirms it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the queue"
+          }
+        }
+      }
+    },
+    "music.queue.clear.ask" : {
+      "comment" : "The dialog before the queue is emptied.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the queue? The song playing now stays."
+          }
+        }
+      }
+    },
+    "music.queue.down" : {
+      "comment" : "A queued song's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move down"
+          }
+        }
+      }
+    },
+    "music.queue.empty" : {
+      "comment" : "The queue screen with no songs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing queued yet."
+          }
+        }
+      }
+    },
+    "music.queue.empty.guest" : {
+      "comment" : "A guest's queue screen with no songs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing queued yet. Add songs to start one."
+          }
+        }
+      }
+    },
+    "music.queue.hint" : {
+      "comment" : "The queue screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select a song to play it now, move it or remove it"
+          }
+        }
+      }
+    },
+    "music.queue.hint.guest" : {
+      "comment" : "A guest's queue screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This TV can see the queue, not change it."
+          }
+        }
+      }
+    },
+    "music.queue.keep" : {
+      "comment" : "The dialog's button that leaves the queue as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the queue"
+          }
+        }
+      }
+    },
+    "music.queue.keepPlaying" : {
+      "comment" : "The only option of the song that is playing now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep playing"
+          }
+        }
+      }
+    },
+    "music.queue.now" : {
+      "comment" : "Beside the queue's song that is playing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing now"
+          }
+        }
+      }
+    },
+    "music.queue.place" : {
+      "comment" : "Under the queue's heading: the playing song's place, then how many there are.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Song %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "music.queue.played" : {
+      "comment" : "Beside a song of the queue that has already played.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Played"
+          }
+        }
+      }
+    },
+    "music.queue.remove" : {
+      "comment" : "A queued song's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove from the queue"
+          }
+        }
+      }
+    },
+    "music.queue.showing" : {
+      "comment" : "Under the queue's heading when the queue is longer than what is listed; how many are listed, then how many there are.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "music.queue.up" : {
+      "comment" : "A queued song's option.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move up"
           }
         }
       }
@@ -1009,6 +1405,162 @@
         }
       }
     },
+    "music.search" : {
+      "comment" : "The button and screen that search the music library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search"
+          }
+        }
+      }
+    },
+    "music.search.albums" : {
+      "comment" : "A row of search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Albums"
+          }
+        }
+      }
+    },
+    "music.search.artists" : {
+      "comment" : "A row of search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artists"
+          }
+        }
+      }
+    },
+    "music.search.failed" : {
+      "comment" : "A search got no answer from the server or Home Assistant.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The search didn’t answer. Select the box to try again."
+          }
+        }
+      }
+    },
+    "music.search.hint" : {
+      "comment" : "The search screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the box to type or dictate  ·  Select a result to play it"
+          }
+        }
+      }
+    },
+    "music.search.hint.guest" : {
+      "comment" : "A guest's search screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select the box to type or dictate  ·  Select a song to add it to the queue"
+          }
+        }
+      }
+    },
+    "music.search.nothing" : {
+      "comment" : "A search found nothing; %@ is what was typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing found for “%@”"
+          }
+        }
+      }
+    },
+    "music.search.playlists" : {
+      "comment" : "A row of search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playlists"
+          }
+        }
+      }
+    },
+    "music.search.prompt" : {
+      "comment" : "The search box's placeholder.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search music"
+          }
+        }
+      }
+    },
+    "music.search.radio" : {
+      "comment" : "A row of search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radio"
+          }
+        }
+      }
+    },
+    "music.search.searching" : {
+      "comment" : "While the library is searched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Searching…"
+          }
+        }
+      }
+    },
+    "music.search.songs" : {
+      "comment" : "A row of search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Songs"
+          }
+        }
+      }
+    },
+    "music.sent" : {
+      "comment" : "Said after a search result was sent to a speaker outside music mode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to the speaker"
+          }
+        }
+      }
+    },
     "music.shuffle" : {
       "comment" : "The shuffle button; %@ is On or Off.",
       "extractionState" : "manual",
@@ -1149,6 +1701,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cameras are still pictures refreshed every few seconds, not live video."
+          }
+        }
+      }
+    },
+    "settings.limit.cameras.live" : {
+      "comment" : "Settings, what an Apple TV does differently: cameras, on a server that offers live video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One camera full screen is live video, a few seconds behind. The cameras together are still pictures, refreshed every few seconds."
           }
         }
       }

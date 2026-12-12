@@ -1,11 +1,70 @@
 import Foundation
 
+/// What one camera full screen shows.
+enum LivePhase: Equatable {
+    /// The server offers no live video (or it failed): Frigate's latest frame, refreshed.
+    case stills
+    /// Live video was asked for and has not shown a frame yet: stills meanwhile.
+    case starting
+    case live
+    /// Live video did not start or stopped: stills, and another try later.
+    case failed
+}
+
+/// What the player says while a camera's live video is up.
+enum LiveEvent: Equatable {
+    /// The first frame is on screen, or frames came back after a stall.
+    case playing
+    /// The player gave up (the server refused, the stream ended).
+    case failed
+    /// No frame for this many seconds.
+    case waited(TimeInterval)
+}
+
 /// Where a camera's pictures come from: the address the server works out from
 /// its Frigate connection (config `camera_snapshot_base`; CamerasActivity.kt
 /// `CameraUrls`). The server also sends an RTSP stream address for the Android
-/// TV app's player; tvOS's player cannot play RTSP, so this app shows Frigate's
-/// latest frame and asks for a new one every few seconds.
+/// TV app's player; tvOS's player cannot play RTSP. One camera full screen is
+/// live video as HLS through the server when it offers that (config
+/// `camera_live_base`, backend tv/frigate_proxy.py); the grid, and a camera
+/// whose live video does not start, show Frigate's latest frame, asked for
+/// again every few seconds.
 enum CameraLogic {
+    /// How long live video may take to show its first frame, and how long it
+    /// may stall, before the screen says so and goes back to stills.
+    static let liveStartSeconds: TimeInterval = 25
+    static let liveStallSeconds: TimeInterval = 12
+    /// After a failure, live video is tried again this much later.
+    static let liveRetrySeconds: TimeInterval = 30
+
+    /// The camera's live video (an HLS playlist) on the server; nil when the
+    /// server offers none: an older server, no Frigate, or no ffmpeg there.
+    static func live(base: String, hub: String, camera: String) -> URL? {
+        guard base.trimmingCharacters(in: .whitespaces).hasPrefix("/") || base.hasPrefix("http"),
+              let root = Self.base(base, hub: hub),
+              let name = camera.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)
+        else { return nil }
+        return URL(string: "\(root)/\(name)/live.m3u8")
+    }
+
+    /// The headers the player sends with the playlist and every segment: the
+    /// TV's key, and only to the server's own addresses.
+    static func liveHeaders(_ url: URL, hub: String, token: String) -> [String: String] {
+        needsKey(url, hub: hub) && !token.isEmpty ? ["x-device-token": token] : [:]
+    }
+
+    /// What the screen shows after `event`, having shown `was`.
+    static func phase(_ was: LivePhase, after event: LiveEvent) -> LivePhase {
+        switch (was, event) {
+        case (.stills, _): return .stills
+        case (_, .playing): return .live
+        case (_, .failed): return .failed
+        case (.starting, .waited(let seconds)): return seconds >= liveStartSeconds ? .failed : .starting
+        case (.live, .waited(let seconds)): return seconds >= liveStallSeconds ? .failed : .live
+        case (.failed, .waited): return .failed
+        }
+    }
+
     /// Seconds between frames: one camera full screen, and the grid.
     static let fullInterval: TimeInterval = 1
     static let gridInterval: TimeInterval = 4

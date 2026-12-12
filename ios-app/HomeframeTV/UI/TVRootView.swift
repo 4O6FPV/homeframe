@@ -40,18 +40,7 @@ struct TVHouseView: View {
                     }
                 }
         }
-        .overlay(alignment: .topTrailing) {
-            if let banner = house.banner {
-                TVBannerView(banner: banner, house: house)
-                    .padding(.top, TVStyle.marginY)
-                    .padding(.trailing, TVStyle.marginX)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-                    .task(id: banner.id) {
-                        try? await Task.sleep(nanoseconds: UInt64(banner.seconds * 1_000_000_000))
-                        if house.banner?.id == banner.id { house.banner = nil }
-                    }
-            }
-        }
+        .tvBanner(house)
         .overlay(alignment: .top) {
             if house.ready && !house.hubConnected {
                 Label(TVL10n.reconnecting, systemImage: "wifi.exclamationmark")
@@ -64,8 +53,35 @@ struct TVHouseView: View {
                     .accessibilityIdentifier("reconnecting")
             }
         }
-        .animation(.easeOut(duration: 0.25), value: house.banner)
     }
+}
+
+/// The server's words (a doorbell, a note, a refusal) over a screen. A screen
+/// presented over the others (music's queue, its search) carries its own, or
+/// what is said would be hidden under it.
+private struct TVBannerOverlay: ViewModifier {
+    @ObservedObject var house: TVHouse
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .topTrailing) {
+                if let banner = house.banner {
+                    TVBannerView(banner: banner, house: house)
+                        .padding(.top, TVStyle.marginY)
+                        .padding(.trailing, TVStyle.marginX)
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                        .task(id: banner.id) {
+                            try? await Task.sleep(nanoseconds: UInt64(banner.seconds * 1_000_000_000))
+                            if house.banner?.id == banner.id { house.banner = nil }
+                        }
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: house.banner)
+    }
+}
+
+extension View {
+    func tvBanner(_ house: TVHouse) -> some View { modifier(TVBannerOverlay(house: house)) }
 }
 
 /// A doorbell, a note, a refusal: said over the open app for a few seconds.

@@ -1,9 +1,25 @@
 import BackgroundTasks
 import Combine
+import Network
 import SwiftUI
 import UIKit
 import UserNotifications
 import WidgetKit
+
+/// A sheet of someone's own app over its board.
+enum PersonalSheet: Identifiable, Equatable {
+    /// Quick add, starting on this kind (nil: the last one used).
+    case quick(QuickKind?)
+    /// The household inbox, this item first.
+    case inbox(String?)
+
+    var id: String {
+        switch self {
+        case .quick(let kind): return "quick-" + (kind?.rawValue ?? "")
+        case .inbox(let item): return "inbox-" + (item ?? "")
+        }
+    }
+}
 
 /// What makes someone's own app more than its board: its notifications, the
 /// check with the server while it is closed, its widgets and its control.
@@ -19,12 +35,16 @@ final class PersonalRuntime: NSObject, ObservableObject {
     @Published private(set) var permission: NotifyPermission = .notAsked
     /// The control's scene, for the settings.
     @Published private(set) var tileName = ""
+    /// Quick add or the household inbox, over the board.
+    @Published var sheet: PersonalSheet?
 
     private(set) var sync: PersonalSync?
     private let notifier = SystemNotifier()
     private var watching: AnyCancellable?
     private var ticking: Task<Void, Never>?
     private var active = false
+    private var network: NWPathMonitor?
+    private var online = true
 
     /// iOS's name for the background check (Info.plist `BGTaskSchedulerPermittedIdentifiers`).
     static var refreshTask: String { AppGroup.appBundleId + ".refresh" }
@@ -63,6 +83,32 @@ final class PersonalRuntime: NSObject, ObservableObject {
         }
         sync.publishLink()
         Task { await self.refreshPermission(register: true) }
+        watchNetwork()
+    }
+
+    /// The network came back while the app runs: check now, which also sends
+    /// what was added or ticked with no connection.
+    private func watchNetwork() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { path in
+            let reachable = path.status == .satisfied
+            Task { @MainActor in PersonalRuntime.shared.network(reachable: reachable) }
+        }
+        monitor.start(queue: DispatchQueue(label: "app.homeframe.personal.network"))
+        network = monitor
+    }
+
+    private func network(reachable: Bool) {
+        let cameBack = reachable && !online
+        online = reachable
+        guard cameBack, active, sync?.personal == true else { return }
+        Task { await self.sync?.poll(recheckLan: true) }
+    }
+
+    /// Open quick add or the household inbox over the board (someone's own app only).
+    func show(_ sheet: PersonalSheet) {
+        guard sync?.personal == true else { return }
+        self.sheet = sheet
     }
 
     private static func reloadWidgets() {
@@ -133,6 +179,8 @@ final class PersonalRuntime: NSObject, ObservableObject {
         // What the phone was told while closed is on the board now.
         notifier.clear(messageIds: nil)
         Task { await self.refreshPermission() }
+        // Quick add opens with what is current.
+        Task { await sync.refreshQuickChoices() }
         startTicking()
     }
 
@@ -180,7 +228,13 @@ final class PersonalRuntime: NSObject, ObservableObject {
 
     /// `homeframe://message/<id>`: a notification of Home Assistant's app or
     /// ntfy was tapped. The board is open; the message is seen.
+    /// `homeframe://quick` and `homeframe://inbox` open the app's own sheets.
     func open(_ url: URL) {
+        switch PersonalLink.of(url) {
+        case .quick(let kind): return show(.quick(kind))
+        case .inbox(let item): return show(.inbox(item))
+        case nil: break
+        }
         guard let id = MessageLink.id(url) else { return }
         Task { await self.sync?.seen(id) }
     }
@@ -247,15 +301,19 @@ extension PersonalRuntime: UNUserNotificationCenterDelegate {
         // Read here, as text: a notification's own dictionary does not cross to the main actor.
         let ring = request.content.userInfo["ring"] as? String
         let message = NotificationNames.messageId(userInfo: request.content.userInfo, identifier: identifier)
-        await PersonalRuntime.respond(identifier: identifier, action: action, ring: ring, message: message)
+        let inbox = InboxNames.itemId(userInfo: request.content.userInfo, identifier: identifier)
+        await PersonalRuntime.respond(identifier: identifier, action: action, ring: ring, message: message,
+                                      inbox: inbox)
     }
 
     /// Hands a response to whose it is, and returns once it is dealt with.
     @MainActor
-    static func respond(identifier: String, action: String, ring: String?, message: String?) async {
+    static func respond(identifier: String, action: String, ring: String?, message: String?,
+                        inbox: String? = nil) async {
         var userInfo: [AnyHashable: Any] = [:]
         if let ring { userInfo["ring"] = ring }
         if let message { userInfo[NotificationNames.messageKey] = message }
+        if let inbox { userInfo[InboxNames.itemKey] = inbox }
         switch NotificationRoute.of(identifier: identifier, action: action, userInfo: userInfo) {
         case .alarm:
             await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
@@ -266,6 +324,8 @@ extension PersonalRuntime: UNUserNotificationCenterDelegate {
             }
         case .message(let id):
             await PersonalRuntime.shared.sync?.seen(id)
+        case .inbox(let item):
+            PersonalRuntime.shared.show(.inbox(item))
         case .alarmOpened, .other:
             break
         }
@@ -309,6 +369,21 @@ struct PersonalAppModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: $runtime.askingNotify) { NotifyAsk(runtime: runtime) }
+            .background(
+                // A second sheet needs a view of its own to hang from.
+                Color.clear.sheet(item: $runtime.sheet) { sheet in
+                    if let sync = runtime.sync {
+                        switch sheet {
+                        case .quick(let kind):
+                            QuickAddView(sync: sync, start: kind) { runtime.sheet = nil }
+                        case .inbox(let item):
+                            NavigationView {
+                                InboxView(sync: sync, focus: item, close: { runtime.sheet = nil })
+                            }
+                            .navigationViewStyle(.stack)
+                        }
+                    }
+                })
             .onChange(of: scenePhase) { phase in
                 if phase == .active {
                     runtime.becameActive()

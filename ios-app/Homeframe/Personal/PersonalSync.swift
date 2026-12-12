@@ -79,8 +79,117 @@ final class PersonalSync {
         switch await client.personal(form: form) {
         case .unreachable: return .unreachable
         case .rejected: return .rejected
-        case .ok(_, let object): return .answered(posted: await absorb(object))
+        case .ok(_, let object):
+            let posted = await absorb(object)
+            // The server answers: what was added or ticked with no connection goes now.
+            await flushOutbox()
+            return .answered(posted: posted)
         }
+    }
+
+    // MARK: the offline queue, quick add
+
+    /// The queue of what waits to be sent (Shared/Outbox.swift), over this app's addresses.
+    var outbox: Outbox {
+        let store = store
+        return Outbox(files: files, token: { store.load()?.token }, send: send, bases: {
+            guard let pairing = store.load() else { return [] }
+            let known = store.known
+            return ServerChoice.order(lan: pairing.serverURL, publicURL: known.publicURL,
+                                      lastGood: known.lastGood, recheckLan: false)
+        })
+    }
+
+    /// Send what waits. What the server refused for good is said once, as a
+    /// notification, unless a sheet in front says it itself (`quiet`).
+    @discardableResult
+    func flushOutbox(quiet: Set<String> = []) async -> Outbox.Report {
+        guard personal else { return Outbox.Report() }
+        let report = await outbox.flush()
+        if report.changedChores || !report.lost.isEmpty { reloadWidgets() }
+        let tell = report.dropped.filter { !quiet.contains($0.id) }
+        if !tell.isEmpty, await notifier.permission() == .allowed {
+            for item in tell {
+                await notifier.show(PlainNote(
+                    identifier: InboxNames.droppedPrefix + item.id, title: InboxL10n.outboxDropped(item.label),
+                    body: report.said[item.id] ?? "", thread: InboxNames.thread))
+            }
+        }
+        return report
+    }
+
+    /// Quick add: queue it and try to send it now. `.retry` when it waits in
+    /// the queue for a connection; with `.drop`, the server's words.
+    func submit(_ item: Pending) async -> (Outcome, String?) {
+        guard personal else { return (.drop, nil) }
+        outbox.add(item)
+        let report = await flushOutbox(quiet: [item.id])
+        return (report.outcomes[item.id] ?? .retry, report.said[item.id])
+    }
+
+    /// What quick add offers, as last known; `known` false before the server ever said.
+    var quickChoices: (choices: QuickChoices, known: Bool) {
+        guard let kept = prefs.quickChoices else { return (QuickChoices(), false) }
+        return (QuickChoices.from(kept), true)
+    }
+
+    /// Ask the server what quick add offers now (a calendar added since, a new profile).
+    @discardableResult
+    func refreshQuickChoices() async -> QuickChoices? {
+        guard personal, let answer = await client()?.quickChoices() else { return nil }
+        prefs.quickChoices = answer
+        return QuickChoices.from(answer)
+    }
+
+    // MARK: the household inbox
+
+    /// The household inbox's notifications: an item that is new, or that was read again and proposes more.
+    private func notifyInbox(_ waiting: [InboxWaiting]) async -> Int {
+        let known = prefs.inboxNotified
+        let fresh = InboxNotifyPolicy.fresh(waiting, known: known)
+        var posted = 0
+        if !fresh.isEmpty, prefs.notifyMessages {
+            // Not allowed (yet): kept for when notifications are.
+            guard await notifier.permission() == .allowed else { return 0 }
+            for item in fresh {
+                await notifier.show(PlainNote(
+                    identifier: InboxNames.identifier(item.id),
+                    title: item.headline.trimmingCharacters(in: .whitespaces).isEmpty ? InboxL10n.inboxTitle : item.headline,
+                    body: InboxL10n.inboxNotifyText, thread: InboxNames.thread,
+                    info: [InboxNames.itemKey: item.id]))
+                posted += 1
+            }
+        }
+        prefs.inboxNotified = InboxNotifyPolicy.remembered(waiting, known: known)
+        return posted
+    }
+
+    /// What the household inbox holds for this person.
+    enum InboxAnswer: Equatable {
+        case items([InboxEntry])
+        case away
+    }
+
+    func inbox() async -> InboxAnswer {
+        guard let result = await client()?.inbox(), result.ok else { return .away }
+        return .items(InboxEntry.parseAll(result.object))
+    }
+
+    /// Approve (with edits) or reject one proposal: the item as it is after,
+    /// or the server's words for why not (nil: it did not answer).
+    enum Decided: Equatable {
+        case done(InboxEntry)
+        case failed(String?)
+    }
+
+    func decide(item: String, proposal: String, approve: Bool, edits: [String: Any]? = nil) async -> Decided {
+        guard let result = await client()?.decide(item: item, proposal: proposal, approve: approve, edits: edits),
+              let status = result.status else { return .failed(nil) }
+        guard (200..<300).contains(status) else { return .failed(result.detail.map { String($0.prefix(200)) }) }
+        let entry = InboxEntry.from(result.object, id: result.object["id"] as? String ?? item)
+        // Nothing of it left to decide: its notification has done its work.
+        if !entry.proposals.contains(where: \.waiting) { notifier.clear(identifiers: [InboxNames.identifier(item)]) }
+        return .done(entry)
     }
 
     /// What an answer of `GET /api/agent/personal` means for the phone.
@@ -102,7 +211,8 @@ final class PersonalSync {
         let snapshot = before.merged(object, at: Date())
         files.save(snapshot)
         if snapshot.nextEvent != before.nextEvent { reloadWidgets() }
-        return await notify(InboxMessage.parseAll(object["messages"]))
+        let messages = await notify(InboxMessage.parseAll(object["messages"]))
+        return messages + (await notifyInbox(InboxWaiting.parseAll(object["inbox"])))
     }
 
     private func notify(_ messages: [InboxMessage]) async -> Int {
@@ -164,6 +274,7 @@ final class PersonalSync {
     /// Unpaired: nothing of the pairing is left on the phone.
     func forget() {
         notifier.clear(messageIds: nil)
+        outbox.clear()
         prefs.forget()
         publishLink()
     }

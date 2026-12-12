@@ -35,12 +35,17 @@ struct TVServer: Sendable {
 
     /// `GET /api/music/mode` (no body) or `POST /api/music/mode<path>`.
     func music(_ path: String = "", body: [String: Any]? = nil) async -> MusicAnswer {
+        await musicReply(path, body: body).answer
+    }
+
+    /// The same call, with the reply's own bytes (a guest's add says its place in line).
+    func musicReply(_ path: String, body: [String: Any]?) async -> (answer: MusicAnswer, body: Data) {
         guard let request = request("/api/music/mode" + path, body: body),
-              let (data, response) = try? await transport.send(request) else { return .unreachable }
+              let (data, response) = try? await transport.send(request) else { return (.unreachable, Data()) }
         guard (200..<300).contains(response.statusCode) else {
-            return .refused(MusicLogic.errorText(data))
+            return (.refused(MusicLogic.errorText(data)), data)
         }
-        return .ok(MusicLogic.replySession(J(data: data)))
+        return (.ok(MusicLogic.replySession(J(data: data))), data)
     }
 
     /// A picture's bytes; the key goes only to the server's own addresses

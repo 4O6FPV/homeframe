@@ -253,10 +253,6 @@ enum TVL10n {
     static var camerasStills: String {
         String(localized: "cameras.stills", defaultValue: "Still pictures, refreshed every few seconds")
     }
-    /// One camera full screen: what the remote does, and that it is not live video.
-    static var cameraFullHint: String {
-        String(localized: "cameras.full.hint", defaultValue: "Left and right: another camera  ·  Stills, refreshed every second")
-    }
     /// Over a camera's picture when a refresh failed.
     static var cameraNotAnswering: String {
         String(localized: "cameras.notAnswering", defaultValue: "Not answering. This is the last picture.")
@@ -608,6 +604,198 @@ enum TVL10n {
     /// A weather condition.
     static var weatherWindy: String {
         String(localized: "weather.windy", defaultValue: "Windy")
+    }
+    /// The button and screen for music mode's queue.
+    static var queue: String {
+        String(localized: "music.queue", defaultValue: "Queue")
+    }
+    /// The button and screen that search the music library.
+    static var search: String {
+        String(localized: "music.search", defaultValue: "Search")
+    }
+    /// A guest's TV: the button and screen that search for a song to add to the queue.
+    static var addSongs: String {
+        String(localized: "music.addSongs", defaultValue: "Add songs")
+    }
+    /// The search box's placeholder.
+    static var searchPrompt: String {
+        String(localized: "music.search.prompt", defaultValue: "Search music")
+    }
+    /// The search screen: what the remote does.
+    static var searchHint: String {
+        String(localized: "music.search.hint", defaultValue: "Select the box to type or dictate  ·  Select a result to play it")
+    }
+    /// A guest's search screen: what the remote does.
+    static var searchHintGuest: String {
+        String(localized: "music.search.hint.guest", defaultValue: "Select the box to type or dictate  ·  Select a song to add it to the queue")
+    }
+    /// While the library is searched.
+    static var searchSearching: String {
+        String(localized: "music.search.searching", defaultValue: "Searching…")
+    }
+    /// A search found nothing; %@ is what was typed.
+    static func searchNothing(_ value: String) -> String {
+        String(format: String(localized: "music.search.nothing", defaultValue: "Nothing found for “%@”"), value)
+    }
+    /// A search got no answer from the server or Home Assistant.
+    static var searchFailed: String {
+        String(localized: "music.search.failed", defaultValue: "The search didn’t answer. Select the box to try again.")
+    }
+    /// A row of search results.
+    static var searchPlaylists: String {
+        String(localized: "music.search.playlists", defaultValue: "Playlists")
+    }
+    /// A row of search results.
+    static var searchArtists: String {
+        String(localized: "music.search.artists", defaultValue: "Artists")
+    }
+    /// A row of search results.
+    static var searchAlbums: String {
+        String(localized: "music.search.albums", defaultValue: "Albums")
+    }
+    /// A row of search results.
+    static var searchSongs: String {
+        String(localized: "music.search.songs", defaultValue: "Songs")
+    }
+    /// A row of search results.
+    static var searchRadio: String {
+        String(localized: "music.search.radio", defaultValue: "Radio")
+    }
+    /// A search result's or a queued song's option.
+    static var pickPlayNow: String {
+        String(localized: "music.pick.now", defaultValue: "Play now")
+    }
+    /// A search result's or a queued song's option.
+    static var pickPlayNext: String {
+        String(localized: "music.pick.next", defaultValue: "Play next")
+    }
+    /// A search result's option.
+    static var pickAdd: String {
+        String(localized: "music.pick.add", defaultValue: "Add to the queue")
+    }
+    /// A search result's option outside music mode; %@ is the speaker's room.
+    static func pickPlayIn(_ value: String) -> String {
+        String(format: String(localized: "music.pick.in", defaultValue: "Play in %@"), value)
+    }
+    /// A guest's TV chose a song with no music mode on.
+    static var pickNotPlaying: String {
+        String(localized: "music.pick.notPlaying", defaultValue: "Music is not playing right now. Your host can start it.")
+    }
+    /// A guest's TV chose an album, a playlist or an artist.
+    static var pickSongsOnly: String {
+        String(localized: "music.pick.songsOnly", defaultValue: "Guests can add songs one at a time.")
+    }
+    /// A TV that may not use music chose a search result.
+    static var pickNotAllowed: String {
+        String(localized: "music.pick.notAllowed", defaultValue: "Music is not available on this screen.")
+    }
+    /// A search result was chosen and the house has no speaker for this TV.
+    static var pickNoSpeaker: String {
+        String(localized: "music.pick.noSpeaker", defaultValue: "There is no speaker to play on.")
+    }
+    /// Said after a song was added.
+    static var musicAdded: String {
+        String(localized: "music.added", defaultValue: "Added to the queue")
+    }
+    /// Said after a guest's song was added; %lld is its place in line.
+    static func musicAddedPlace(_ value: Int) -> String {
+        String(format: String(localized: "music.added.place", defaultValue: "Added. It is number %lld in line."), value)
+    }
+    /// Said after a search result was sent to a speaker outside music mode.
+    static var musicSent: String {
+        String(localized: "music.sent", defaultValue: "Sent to the speaker")
+    }
+    /// Beside the queue's song that is playing.
+    static var queueNow: String {
+        String(localized: "music.queue.now", defaultValue: "Playing now")
+    }
+    /// Beside a song of the queue that has already played.
+    static var queuePlayed: String {
+        String(localized: "music.queue.played", defaultValue: "Played")
+    }
+    /// Under the queue's heading when the queue is longer than what is listed; how many are listed, then how many there are.
+    static func queueShowing(_ value1: Int, _ value2: Int) -> String {
+        String(format: String(localized: "music.queue.showing", defaultValue: "Showing %1$lld of %2$lld"), value1, value2)
+    }
+    /// Under the queue's heading: the playing song's place, then how many there are.
+    static func queuePlace(_ value1: Int, _ value2: Int) -> String {
+        String(format: String(localized: "music.queue.place", defaultValue: "Song %1$lld of %2$lld"), value1, value2)
+    }
+    /// The button that empties the queue, and the dialog's button that confirms it.
+    static var queueClear: String {
+        String(localized: "music.queue.clear", defaultValue: "Clear the queue")
+    }
+    /// The dialog before the queue is emptied.
+    static var queueClearAsk: String {
+        String(localized: "music.queue.clear.ask", defaultValue: "Clear the queue? The song playing now stays.")
+    }
+    /// The dialog's button that leaves the queue as it is.
+    static var queueKeep: String {
+        String(localized: "music.queue.keep", defaultValue: "Keep the queue")
+    }
+    /// The queue screen with no songs.
+    static var queueEmpty: String {
+        String(localized: "music.queue.empty", defaultValue: "Nothing queued yet.")
+    }
+    /// A guest's queue screen with no songs.
+    static var queueEmptyGuest: String {
+        String(localized: "music.queue.empty.guest", defaultValue: "Nothing queued yet. Add songs to start one.")
+    }
+    /// The queue screen: what the remote does.
+    static var queueHint: String {
+        String(localized: "music.queue.hint", defaultValue: "Select a song to play it now, move it or remove it")
+    }
+    /// A guest's queue screen.
+    static var queueHintGuest: String {
+        String(localized: "music.queue.hint.guest", defaultValue: "This TV can see the queue, not change it.")
+    }
+    /// A queued song's option.
+    static var queueMoveUp: String {
+        String(localized: "music.queue.up", defaultValue: "Move up")
+    }
+    /// A queued song's option.
+    static var queueMoveDown: String {
+        String(localized: "music.queue.down", defaultValue: "Move down")
+    }
+    /// A queued song's option.
+    static var queueRemove: String {
+        String(localized: "music.queue.remove", defaultValue: "Remove from the queue")
+    }
+    /// The only option of the song that is playing now.
+    static var queueKeepPlaying: String {
+        String(localized: "music.queue.keepPlaying", defaultValue: "Keep playing")
+    }
+    /// A search result's option outside music mode, when the speaker has no name to say.
+    static var pickPlayHere: String {
+        String(localized: "music.pick.here", defaultValue: "Play here")
+    }
+    /// One camera full screen: the picture is live video.
+    static var cameraLive: String {
+        String(localized: "cameras.live", defaultValue: "Live")
+    }
+    /// One camera full screen: stills are shown while live video starts.
+    static var cameraLiveStarting: String {
+        String(localized: "cameras.live.starting", defaultValue: "Starting live video…")
+    }
+    /// One camera full screen: live video did not start or stopped, and stills are shown.
+    static var cameraLiveFailed: String {
+        String(localized: "cameras.live.failed", defaultValue: "Live video isn’t available. Stills, refreshed every second.")
+    }
+    /// One camera full screen on a server that offers no live video.
+    static var cameraStillsEachSecond: String {
+        String(localized: "cameras.full.stills", defaultValue: "Stills, refreshed every second")
+    }
+    /// One camera full screen: what the remote does.
+    static var cameraSwitchHint: String {
+        String(localized: "cameras.full.switch", defaultValue: "Left and right: another camera")
+    }
+    /// The cameras screen on a server that offers live video.
+    static var camerasStillsThenLive: String {
+        String(localized: "cameras.stills.thenLive", defaultValue: "Stills here, refreshed every few seconds  ·  Select a camera to watch it live")
+    }
+    /// Settings, what an Apple TV does differently: cameras, on a server that offers live video.
+    static var limitCamerasLive: String {
+        String(localized: "settings.limit.cameras.live", defaultValue: "One camera full screen is live video, a few seconds behind. The cameras together are still pictures, refreshed every few seconds.")
     }
 
     /// Under the Cameras tile: how many cameras.

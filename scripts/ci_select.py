@@ -652,7 +652,7 @@ def is_outage_trigger(path: str) -> bool:
 # sandbox spec (scripts/tiles-sandbox.sh) runs when one changes.
 TILES_SANDBOX_FILES = ("scripts/tiles-sandbox.sh", "frontend/e2e/custom-tiles-sandbox.spec.mjs",
                        "frontend/src/core/custom-tiles.js", "frontend/src/pages/window-custom.js",
-                       "frontend/playwright.config.mjs", "frontend/package-lock.json")
+                       "frontend/playwright.tiles.config.mjs", "frontend/package-lock.json")
 
 
 def is_tiles_sandbox_trigger(path: str) -> bool:

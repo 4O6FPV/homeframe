@@ -145,6 +145,426 @@
         }
       }
     },
+    "inbox.added": {
+      "comment": "The household inbox: a proposal was approved; %@ is its title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added: %@"
+          }
+        }
+      }
+    },
+    "inbox.allDay": {
+      "comment": "An inbox proposal's day, for an all-day event; %@ is the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (all day)"
+          }
+        }
+      }
+    },
+    "inbox.approve": {
+      "comment": "An inbox proposal: add it as it is.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Approve"
+          }
+        }
+      }
+    },
+    "inbox.askAdult": {
+      "comment": "An inbox proposal this person may not approve.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An adult approves calendar events. Ask one, or reject it."
+          }
+        }
+      }
+    },
+    "inbox.check": {
+      "comment": "How sure the reader was of a proposal: not very.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check this"
+          }
+        }
+      }
+    },
+    "inbox.close": {
+      "comment": "Close the household inbox.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
+    "inbox.due": {
+      "comment": "An inbox proposal's due date; %@ is the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due %@"
+          }
+        }
+      }
+    },
+    "inbox.edit": {
+      "comment": "An inbox proposal: change it first.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit"
+          }
+        }
+      }
+    },
+    "inbox.edit.calendar": {
+      "comment": "The inbox's edit sheet: an event's calendar.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar"
+          }
+        }
+      }
+    },
+    "inbox.edit.day": {
+      "comment": "The inbox's edit sheet: the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        }
+      }
+    },
+    "inbox.edit.list": {
+      "comment": "The inbox's edit sheet: a list item's list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        }
+      }
+    },
+    "inbox.edit.location": {
+      "comment": "The inbox's edit sheet: an event's place.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Place"
+          }
+        }
+      }
+    },
+    "inbox.edit.name": {
+      "comment": "The inbox's edit sheet: the proposal's title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title"
+          }
+        }
+      }
+    },
+    "inbox.edit.once": {
+      "comment": "The inbox's edit sheet: make an event that repeats a single one.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only once"
+          }
+        }
+      }
+    },
+    "inbox.edit.slot": {
+      "comment": "The inbox's edit sheet: which meal of the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal"
+          }
+        }
+      }
+    },
+    "inbox.edit.time": {
+      "comment": "The inbox's edit sheet: an event's start time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Time"
+          }
+        }
+      }
+    },
+    "inbox.edit.title": {
+      "comment": "The inbox's edit sheet: its title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change it, then approve"
+          }
+        }
+      }
+    },
+    "inbox.failed": {
+      "comment": "The household inbox: approving did not work.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It could not be added. Try again."
+          }
+        }
+      }
+    },
+    "inbox.for": {
+      "comment": "An inbox proposal: who it is for; %@ is their names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For %@"
+          }
+        }
+      }
+    },
+    "inbox.from": {
+      "comment": "An inbox item's heading; %1$@ is its title, %2$@ who shared it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "inbox.kind.event": {
+      "comment": "An inbox proposal's kind.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        }
+      }
+    },
+    "inbox.kind.meal": {
+      "comment": "An inbox proposal's kind.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal"
+          }
+        }
+      }
+    },
+    "inbox.kind.todo": {
+      "comment": "An inbox proposal's kind.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List item"
+          }
+        }
+      }
+    },
+    "inbox.likely": {
+      "comment": "How sure the reader was of a proposal: fairly.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Likely"
+          }
+        }
+      }
+    },
+    "inbox.loading": {
+      "comment": "The household inbox while it asks the server.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading…"
+          }
+        }
+      }
+    },
+    "inbox.nothing": {
+      "comment": "The household inbox with no proposals.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing waits to be decided."
+          }
+        }
+      }
+    },
+    "inbox.notify.text": {
+      "comment": "The household inbox's notification, under its headline.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap to approve, edit or reject each one."
+          }
+        }
+      }
+    },
+    "inbox.offline": {
+      "comment": "The household inbox when the server cannot be reached.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homeframe did not answer. Try again in a moment."
+          }
+        }
+      }
+    },
+    "inbox.reject": {
+      "comment": "An inbox proposal: do not add it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reject"
+          }
+        }
+      }
+    },
+    "inbox.rejected": {
+      "comment": "The household inbox: a proposal was rejected; %@ is its title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejected: %@"
+          }
+        }
+      }
+    },
+    "inbox.repeats": {
+      "comment": "An inbox proposal that repeats; %@ says how.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repeats (%@)"
+          }
+        }
+      }
+    },
+    "inbox.retry": {
+      "comment": "The household inbox: ask the server again.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again"
+          }
+        }
+      }
+    },
+    "inbox.shared": {
+      "comment": "An inbox item with no title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Something shared"
+          }
+        }
+      }
+    },
+    "inbox.sure": {
+      "comment": "How sure the reader was of a proposal: very.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sure"
+          }
+        }
+      }
+    },
+    "inbox.title": {
+      "comment": "The household inbox's title, a settings row, and its notification's title when the item has no words.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household inbox"
+          }
+        }
+      }
+    },
     "notify.allow": {
       "comment": "The notification question: yes.",
       "extractionState": "manual",
@@ -241,6 +661,18 @@
         }
       }
     },
+    "outbox.dropped": {
+      "comment": "A notification: something added with no connection was refused later; %@ is what it was.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add “%@”"
+          }
+        }
+      }
+    },
     "pin.field": {
       "comment": "The exit PIN field's label.",
       "extractionState": "manual",
@@ -297,6 +729,402 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wrong PIN"
+          }
+        }
+      }
+    },
+    "quick.add": {
+      "comment": "Quick add: the button that adds it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
+    "quick.added": {
+      "comment": "Quick add: it was added; %@ is the calendar's or the list's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to %@"
+          }
+        }
+      }
+    },
+    "quick.added.meal": {
+      "comment": "Quick add: a meal was added.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to the meal plan"
+          }
+        }
+      }
+    },
+    "quick.added.plain": {
+      "comment": "Quick add: it was added, and the place has no name to say.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        }
+      }
+    },
+    "quick.allDay": {
+      "comment": "Quick add: the switch for an event with no time of day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All day"
+          }
+        }
+      }
+    },
+    "quick.calendar": {
+      "comment": "Quick add: which calendar an event goes to.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calendar"
+          }
+        }
+      }
+    },
+    "quick.cancel": {
+      "comment": "Quick add and the inbox's edit: leave without changing anything.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        }
+      }
+    },
+    "quick.day": {
+      "comment": "Quick add: an all-day event's or a meal's day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Day"
+          }
+        }
+      }
+    },
+    "quick.due": {
+      "comment": "Quick add: a task's due date.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due"
+          }
+        }
+      }
+    },
+    "quick.failed": {
+      "comment": "Quick add: the server refused; %1$@ is what was typed, %2$@ the server's reason.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t add “%1$@”: %2$@"
+          }
+        }
+      }
+    },
+    "quick.hasDue": {
+      "comment": "Quick add: the switch for a task's due date.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Due date"
+          }
+        }
+      }
+    },
+    "quick.hint.event": {
+      "comment": "Quick add: the text field's hint for an event.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s happening?"
+          }
+        }
+      }
+    },
+    "quick.hint.meal": {
+      "comment": "Quick add: the text field's hint for a meal.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s the meal?"
+          }
+        }
+      }
+    },
+    "quick.hint.task": {
+      "comment": "Quick add: the text field's hint for a task.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What needs doing?"
+          }
+        }
+      }
+    },
+    "quick.hint.todo": {
+      "comment": "Quick add: the text field's hint for a list item.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an item"
+          }
+        }
+      }
+    },
+    "quick.kind.event": {
+      "comment": "Quick add: a calendar event.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Event"
+          }
+        }
+      }
+    },
+    "quick.kind.meal": {
+      "comment": "Quick add: a meal on the meal plan.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal"
+          }
+        }
+      }
+    },
+    "quick.kind.task": {
+      "comment": "Quick add: a to-do with a due date.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Task"
+          }
+        }
+      }
+    },
+    "quick.kind.todo": {
+      "comment": "Quick add: an item on a list.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To-do"
+          }
+        }
+      }
+    },
+    "quick.kinds": {
+      "comment": "Quick add: the picker of what to add, for VoiceOver.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to add"
+          }
+        }
+      }
+    },
+    "quick.list": {
+      "comment": "Quick add: which list an item or a task goes to.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List"
+          }
+        }
+      }
+    },
+    "quick.noDueKept": {
+      "comment": "Quick add: under a task's list that cannot keep a due date.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This list keeps no due dates. The task is added without one."
+          }
+        }
+      }
+    },
+    "quick.nothingAllowed": {
+      "comment": "Quick add: this person's permissions allow none of the kinds.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your profile can’t add anything from your phone."
+          }
+        }
+      }
+    },
+    "quick.open": {
+      "comment": "The plus button over the personal board, for VoiceOver, and a settings row.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick add"
+          }
+        }
+      }
+    },
+    "quick.queued": {
+      "comment": "Quick add: the server did not answer, so it waits in the app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No connection right now. It will be added when you’re back online."
+          }
+        }
+      }
+    },
+    "quick.slot": {
+      "comment": "Quick add: which meal of the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meal"
+          }
+        }
+      }
+    },
+    "quick.slot.breakfast": {
+      "comment": "A meal of the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Breakfast"
+          }
+        }
+      }
+    },
+    "quick.slot.dinner": {
+      "comment": "A meal of the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dinner"
+          }
+        }
+      }
+    },
+    "quick.slot.lunch": {
+      "comment": "A meal of the day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lunch"
+          }
+        }
+      }
+    },
+    "quick.slot.side": {
+      "comment": "A meal of the day: a side dish.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side"
+          }
+        }
+      }
+    },
+    "quick.title": {
+      "comment": "Quick add: the sheet's title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Homeframe"
+          }
+        }
+      }
+    },
+    "quick.waiting": {
+      "comment": "Settings: the heading of what was added with no connection.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to be sent"
+          }
+        }
+      }
+    },
+    "quick.when": {
+      "comment": "Quick add: an event's day and time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts"
           }
         }
       }

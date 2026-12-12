@@ -105,14 +105,12 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
     /// The app's alarm ring or a call has the audio session: leave it alone.
     var keepsSession: () -> Bool = { false }
 
-    /// A reply larger than this is not speech.
-    static let maxBytes = 32 * 1024 * 1024
+    /// A reply that sends nothing for this long is given up.
     static let fetchLimit: TimeInterval = 60
-    /// Nothing kept: no cache, no cookies.
-    private static let session = URLSession(configuration: .ephemeral)
 
+    private let sink: ReplySink = EngineReplySink()
+    private var stream: ReplyStream?
     private var playing: AVAudioPlayer?
-    private var fetch: Task<Void, Never>?
     private var queue: [URL] = []
     private var done: (@MainActor (Bool) -> Void)?
     private var limit: DispatchWorkItem?
@@ -138,34 +136,34 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
         next()
     }
 
-    /// Fetched whole, then played: Home Assistant's speech is a short file,
-    /// and its server answers no byte ranges, which a streaming player needs.
+    /// Played while it downloads (ReplyStream.swift): a long answer starts
+    /// at its first words. A sound that cannot be decoded in pieces is played
+    /// from the whole file once it is here, as every reply was before.
     private func next() {
         playing = nil
         guard !queue.isEmpty else { return finish(true) }
         let url = queue.removeFirst()
-        fetch = Task { [weak self] in
-            let data = await Self.fetched(url)
-            guard !Task.isCancelled, let self, self.done != nil else { return }
-            self.fetch = nil
-            guard let data, let player = try? AVAudioPlayer(data: data) else {
-                NSLog("HfVoice: a reply would not play")
-                return self.finish(false)
+        let stream = ReplyStream(sink: sink) { [weak self] end in
+            guard let self, self.done != nil else { return }
+            self.stream = nil
+            switch end {
+            case .played:
+                self.next()
+            case .failed:
+                NSLog("HfVoice: a reply broke off")
+                self.finish(false)
+            case .unplayed(let data):
+                guard let data, let player = try? AVAudioPlayer(data: data) else {
+                    NSLog("HfVoice: a reply would not play")
+                    return self.finish(false)
+                }
+                player.delegate = self
+                self.playing = player
+                if !player.play() { self.finish(false) }
             }
-            player.delegate = self
-            self.playing = player
-            if !player.play() { self.finish(false) }
         }
-    }
-
-    /// The sound at a web address, or nil: not there, not in time, too large.
-    private static func fetched(_ url: URL) async -> Data? {
-        var request = URLRequest(url: url)
-        request.timeoutInterval = fetchLimit
-        guard let (data, response) = try? await session.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              !data.isEmpty, data.count <= maxBytes else { return nil }
-        return data
+        self.stream = stream
+        stream.start(url, timeout: Self.fetchLimit)
     }
 
     private func finish(_ played: Bool) {
@@ -179,8 +177,8 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
     private func endPlayer() {
         limit?.cancel()
         limit = nil
-        fetch?.cancel()
-        fetch = nil
+        stream?.cancel()
+        stream = nil
         queue = []
         playing?.stop()
         playing = nil
@@ -249,7 +247,7 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
 
     /// Gives the session back once nothing of the satellite's plays.
     private func release() {
-        guard playing == nil, fetch == nil, tone == nil, ringer == nil, !keepsSession() else { return }
+        guard playing == nil, stream == nil, tone == nil, ringer == nil, !keepsSession() else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     }
 }

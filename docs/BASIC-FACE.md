@@ -140,9 +140,19 @@ So the basic view keeps a **Home Screen pass** in its own address (#148,
   and nothing else (not the boards, not the agent's routes), and it stops working
   when the screen gets a new key (paired again, replaced) or is deleted; the icon
   then opens the pairing page.
+- Only the page's own address counts: the page's requests (`/api/basic/face`,
+  a tap, a scene) are opened by the cookie alone, and refuse a pass in theirs.
+- The page and its redirects say `Referrer-Policy: no-referrer` (a header, and
+  a `<meta name="referrer">` for a proxy that drops headers): nothing the page
+  loads or leads to is told its address. It is never cached (`no-store`), and
+  the cookie is `HttpOnly` and `SameSite=Lax`.
 - It is in the address on purpose, so it is visible to whoever holds the iPad,
-  like the page itself. Homeframe writes no access log; a reverse proxy in front
-  of it may, and its log then holds the pass.
+  like the page itself, and in a screenshot of Safari's address bar or Safari's
+  history on that iPad. It cannot be taken out of the address: the icon is made
+  from the address, and a Home Screen page that has lost its cookies has
+  nothing else. It has no date; to end it, pair the screen again or delete it.
+  Homeframe writes no access log (tested: the pass is never in the server's
+  output); a reverse proxy in front of it may, and its log then holds the pass.
 
 Checked in tests: a browser with no cookies at all opens `/basic?home=<pass>`,
 polls and taps; with its cookies emptied it opens again; a changed pass, a new key
@@ -164,7 +174,11 @@ e-ink faces ([TRANSLATING.md](TRANSLATING.md)), counted with them under "E-ink"
 in the coverage. A test holds every language in `WORDS` to all of them, so a new
 language cannot arrive with a half-English basic view; a language Homeframe has
 no words for falls back to English. The pairing page (`/pair`) and the "too old"
-page are English only: a screen has no language before it is paired.
+page (`/pages/unsupported.html`) are said in the house's language, from the same
+table (a screen has no language of its own before it is paired): the files are
+the English pages, and `api/pages.py` (`said`) puts the language's words in place
+of the English ones as it serves them, with `lang` and `dir` on `<html>`. A test
+holds the English in the table to the files, character for character.
 
 ### The old-WebKit guard
 

@@ -41,6 +41,34 @@ def test_the_page_is_public_and_never_cached(admin_client: AdminClient) -> None:
         assert raw.get("/pages/pair.js").status_code == 200
 
 
+def test_the_pairing_page_and_the_too_old_page_are_said_in_the_houses_language(
+    admin_client: AdminClient,
+) -> None:
+    """A screen that is not paired has no language of its own: the house's."""
+    look = admin_client.get("/api/appearance").json()
+    look["locale"] = "ar"
+    assert admin_client.put("/api/appearance", json=look).status_code == 200
+    with without_session(admin_client) as raw:
+        page = raw.get("/pair")
+        old = raw.get("/pages/unsupported.html")
+    assert page.status_code == 200 and old.status_code == 200
+    assert '<html lang="ar" dir="rtl"' in page.text
+    assert "شاشة جديدة" in page.text and "new screen" not in page.text
+    assert "Enter the code on the screen" not in page.text
+    assert "data-words=" in page.text and "في انتظار المسؤول" in page.text
+    assert '<html lang="ar" dir="rtl"' in old.text
+    assert "Safari 15.4" in old.text and "هذا المتصفح قديم جدًا" in old.text
+    assert "This browser is too old" not in old.text
+    assert 'href="../pair"' in old.text
+    assert "no-store" in old.headers["cache-control"]
+    # English again: the files as they are.
+    look["locale"] = "en-GB"
+    assert admin_client.put("/api/appearance", json=look).status_code == 200
+    with without_session(admin_client) as raw:
+        assert "Enter the code on the screen" in raw.get("/pair").text
+        assert "This browser is too old to show" in raw.get("/pages/unsupported.html").text
+
+
 def test_a_browser_is_paired_by_its_code_and_gets_its_key_as_a_cookie(
     app: FastAPI, admin_client: AdminClient
 ) -> None:

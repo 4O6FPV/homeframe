@@ -31,6 +31,41 @@ would notice adds a line here; the release moves them under a new version.
 - **FreeKiosk over REST (#148):** a tablet that has an API key when none was
   typed now says so, instead of "refused the API key". FreeKiosk announces
   nothing on the network, so its address is still typed.
+- **iPhone and iPad app (#267):** the household inbox's notification and the
+  inbox itself (approve, change, reject), and quick add from a plus on the
+  board, both as in the Android app. Quick adds and chore ticks made with no
+  connection wait in the app and go once when the server answers. An alarm's
+  notification plays the alarm's own sound, and a spoken reply starts while
+  it downloads. Run in the iOS simulator only.
+- **Apple TV app: live camera video (#268, not released):** one camera full
+  screen plays live video on an Apple TV, through the server as HLS (the
+  camera's go2rtc stream repackaged by ffmpeg, video copied, no sound), with
+  the refreshed still picture until it starts and whenever it stops. A TV
+  gets only the cameras it shows, and a Guest TV none. The grid stays still
+  pictures. The simulator fetched the stream but never moved the picture, so
+  moving video is unproven until a real Apple TV.
+- **TV cameras and Guest profiles (#268):** a TV whose profile has no cameras
+  (Guest) is now sent no cameras and refused camera stills and events, as a
+  Guest screen already was; a TV's events are only those of the cameras it
+  shows, and a still only of a camera Frigate has. The Apple TV app now loads
+  stills from a Frigate addressed by hostname, not only by IP.
+- **Apple TV app: music search and the queue (#268, not released):** the music
+  screen searches the Music Assistant library (Select on the box types or
+  dictates) and plays a result into music mode's queue, or on the room's
+  speaker when music mode is off. The queue lists what is coming; Select on a
+  song plays it now, plays it next, moves it or removes it, and the queue can
+  be cleared. A guest's TV sees the queue and adds songs one at a time. Run in
+  the simulator against a stand-in for the server, not a real Music Assistant.
+- **Custom tiles:** a tile that keeps its thread busy, computing or filling
+  memory, is now stopped within about five seconds instead of running for as
+  long as it is on a board, and a loop that never yields is ended within about
+  three. The sandbox tests now run in Firefox as well as Chromium. Custom tiles
+  don't run in Safari or on iPads and iPhones yet; the card says so.
+- **Old iPads and e-readers:** the pairing page and the "too old" page are in
+  the house's language. A Kindle Scribe is drawn at its own 1860×2480 pixels
+  (the e-ink limit is now 2560 a side). The basic view's Home Screen pass is
+  read only from the page's own address, is never sent on as a referrer, and
+  never reaches a log.
 - **Custom tiles, in beta and off until you switch them on (#42):** add a
   tile someone else wrote from a file (**Design → Custom tiles**), see
   everything it asks for, then place it on a board under **Arrange tiles**,
@@ -130,6 +165,8 @@ would notice adds a line here; the release moves them under a new version.
   Fahrenheit, with new ones for chores and the calendar, and the tour video
   is 60 seconds with the doorbell first. The demo's e-ink board now
   reads Fahrenheit for visitors who do, like the other screens.
+- **Demo:** the message that says what just happened no longer covers the
+  "Make something happen" buttons or any other control.
 - **A clearer front door:** the README and the docs home now say first what
   Homeframe is and whom it is for, show the doorbell and Dinner's ready near
   the top, link straight to moments in the live demo, and have a short section

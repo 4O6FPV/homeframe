@@ -58,9 +58,13 @@ struct TVConfig: Equatable {
     var cameras: [String] = []
     var cameraNames: [String: String] = [:]
     var cameraSnapshotBase = ""
+    /// Where a camera's live video (HLS) is asked for; empty when the server offers none.
+    var cameraLiveBase = ""
     var cameraMessage = ""
     var musicPlayer = ""
     var musicPlayers: [String] = []
+    /// Music Assistant's entry in Home Assistant: what a library search names. Empty: no library.
+    var maEntry = ""
     var morningNotes: [String] = []
     var entities = HouseEntities()
 
@@ -91,9 +95,11 @@ struct TVConfig: Equatable {
         cameras = c["cameras"].strings
         cameraNames = c["camera_names"].stringMap
         cameraSnapshotBase = c["camera_snapshot_base"].str
+        cameraLiveBase = c["camera_live_base"].str
         cameraMessage = c["camera_message"].str
         musicPlayer = c["music_player"].str
         musicPlayers = c["music_players"].strings
+        maEntry = c["ma_entry"].str
         morningNotes = c["morning_notes"].strings
         entities = HouseEntities(c["entities"])
     }
@@ -148,6 +154,8 @@ struct HouseEntities: Equatable {
 /// what it may not do.
 struct TVAccess: Equatable {
     var music = "full"
+    /// "Queue only" may also put a song next (the profile's own option).
+    var playNext = true
     var profile: String?
     var doors = "full"
     var blocked: [String] = []
@@ -157,6 +165,7 @@ struct TVAccess: Equatable {
 
     init(_ a: J) {
         music = a["music"].string ?? "full"
+        playNext = a["play_next"].bool ?? true
         profile = a["profile"].string
         doors = a["doors"].string ?? "full"
         blocked = a["blocked"].strings
@@ -166,6 +175,9 @@ struct TVAccess: Equatable {
     /// An unknown level (a newer server) is full, as the walls read it.
     var musicFull: Bool { !["queue", "none"].contains(music) }
     var musicVisible: Bool { music != "none" }
+    /// A guest's TV: it sees what plays and the queue, and adds songs one at a time.
+    var musicCanAdd: Bool { music == "queue" }
+    var musicPlayNext: Bool { musicFull || playNext }
 
     static let doorDomains: Set<String> = ["lock", "alarm_control_panel"]
 

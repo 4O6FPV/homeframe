@@ -107,9 +107,10 @@ final class RoomFeatures {
     /// The app's own: notifications, the audio session, a real socket.
     static func live(pairing: Pairing, transport: Transport) -> RoomFeatures {
         let page = PageBridge()
+        let sounds = AlarmSounds(server: pairing.serverURL)
         let alarms = AlarmCenter(
-            store: AlarmStore(), notifier: AlarmNotifications(),
-            sounder: AlarmSounder(sounds: AlarmSounds(server: pairing.serverURL)), page: page,
+            store: AlarmStore(), notifier: AlarmNotifications(sounds: sounds),
+            sounder: AlarmSounder(sounds: sounds), page: page,
             server: AlarmClient(base: pairing.serverURL, token: pairing.token, transport: transport))
         AlarmNotificationActions.attach(alarms)
         #if DEBUG

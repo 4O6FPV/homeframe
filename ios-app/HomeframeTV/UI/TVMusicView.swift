@@ -2,11 +2,18 @@ import SwiftUI
 
 /// Music: what is playing, the remote's transport, and music mode's rooms
 /// (MusicModeUi.kt, over the same `/api/music/mode` calls). The TV makes no
-/// sound of its own: the rooms' speakers play. Searching the library, the
-/// playlists and editing the queue are not in this version.
+/// sound of its own: the rooms' speakers play. The queue and the library's
+/// search open over it (TVMusicLibraryView.swift); the playlists' own pane is
+/// not in this version.
 struct TVMusicView: View {
+    /// What opens over the music screen.
+    enum Panel: String, Identifiable {
+        case rooms, queue, search
+        var id: String { rawValue }
+    }
+
     @ObservedObject var house: TVHouse
-    @State private var showRooms = false
+    @State private var panel: Panel?
     @FocusState private var focus: String?
 
     var body: some View {
@@ -21,7 +28,16 @@ struct TVMusicView: View {
             }
         }
         .onPlayPauseCommand { house.playPause() }
-        .fullScreenCover(isPresented: $showRooms) { TVMusicRoomsView(house: house) }
+        .fullScreenCover(item: $panel) { panel in
+            Group {
+                switch panel {
+                case .rooms: TVMusicRoomsView(house: house)
+                case .queue: TVMusicQueueView(house: house)
+                case .search: TVMusicSearchView(house: house)
+                }
+            }
+            .tvBanner(house)
+        }
         .task { await house.refreshMusic() }
         .toolbar(.hidden, for: .navigationBar)
     }
@@ -103,18 +119,34 @@ struct TVMusicView: View {
                     .frame(minWidth: 190)
                     .accessibilityIdentifier("music-volume")
                 TVPillButton(title: TVL10n.volumeUp, symbol: "speaker.plus.fill") { house.stepVolume(up: true) }
-                TVPillButton(title: TVL10n.roomsAndVolume, symbol: "hifispeaker.2.fill") { showRooms = true }
-                    .padding(.leading, 18)
-                    .accessibilityIdentifier("music-rooms")
-                TVPillButton(title: TVL10n.endMusicMode, symbol: nil) { house.music("/end", [:]) }
             }
             .disabled(!full)
             .focusSection()
+            HStack(spacing: 22) {
+                TVPillButton(title: TVL10n.roomsAndVolume, symbol: "hifispeaker.2.fill") { panel = .rooms }
+                    .disabled(!full)
+                    .accessibilityIdentifier("music-rooms")
+                // A guest's TV keeps these two: it sees the queue, and may add songs to it.
+                TVPillButton(title: TVL10n.queue, symbol: "list.bullet") { panel = .queue }
+                    .focused($focus, equals: "queue")
+                    .accessibilityIdentifier("music-queue")
+                if house.canSearchMusic {
+                    TVPillButton(title: full ? TVL10n.search : TVL10n.addSongs, symbol: "magnifyingglass") {
+                        panel = .search
+                    }
+                    .accessibilityIdentifier("music-search")
+                }
+                TVPillButton(title: TVL10n.endMusicMode, symbol: nil) { house.music("/end", [:]) }
+                    .disabled(!full)
+                    .padding(.leading, 18)
+            }
+            .focusSection()
+            .padding(.top, 18)
             TVHint(words: full ? TVL10n.musicHint : TVL10n.musicNotYours).padding(.top, 18)
         }
         .padding(.horizontal, TVStyle.marginX)
         .padding(.vertical, TVStyle.marginY)
-        .defaultFocus($focus, "play")
+        .defaultFocus($focus, full ? "play" : "queue")
     }
 
     private func upNext(_ session: MusicSession) -> some View {
@@ -183,21 +215,31 @@ struct TVMusicView: View {
         .accessibilityIdentifier("music-idle")
     }
 
-    /// Start music mode in this room or everywhere: only with rooms the server knows of.
+    /// Start music mode in this room or everywhere (only with rooms the server
+    /// knows of), and search the library for something to play.
     @ViewBuilder private var startButtons: some View {
-        if house.bundle.access.musicFull, let rooms = house.session?.rooms, !rooms.isEmpty {
+        let rooms = house.session?.rooms ?? []
+        if house.bundle.access.musicFull, !rooms.isEmpty || house.canSearchMusic {
             HStack(spacing: 22) {
-                if let mine = MusicLogic.myRoom(house.session, tvId: house.tvId), mine.available {
-                    TVPillButton(title: TVL10n.musicStartHere(mine.name), symbol: "music.note.house.fill") {
-                        house.music("/start", MusicLogic.startBody(room: mine.id))
-                    }
+                if house.canSearchMusic {
+                    TVPillButton(title: TVL10n.search, symbol: "magnifyingglass") { panel = .search }
+                        .accessibilityIdentifier("music-search")
                 }
-                TVPillButton(title: TVL10n.musicStartEverywhere, symbol: "house.fill") {
-                    house.music("/start", MusicLogic.startBody(room: nil))
-                }
-                .accessibilityIdentifier("music-start-all")
+                if !rooms.isEmpty { startRooms }
             }
         }
+    }
+
+    @ViewBuilder private var startRooms: some View {
+        if let mine = MusicLogic.myRoom(house.session, tvId: house.tvId), mine.available {
+            TVPillButton(title: TVL10n.musicStartHere(mine.name), symbol: "music.note.house.fill") {
+                house.music("/start", MusicLogic.startBody(room: mine.id))
+            }
+        }
+        TVPillButton(title: TVL10n.musicStartEverywhere, symbol: "house.fill") {
+            house.music("/start", MusicLogic.startBody(room: nil))
+        }
+        .accessibilityIdentifier("music-start-all")
     }
 }
 

@@ -46,8 +46,10 @@ struct PersonalClient {
         var object: [String: Any] = [:]
 
         var ok: Bool { status.map { (200..<300).contains($0) } ?? false }
-        /// The server's own words for a refusal.
-        var detail: String? { object["detail"] as? String }
+        /// The server's own words for a refusal: `detail`, or its `error`.
+        var detail: String? {
+            object["detail"] as? String ?? (object["detail"] as? [String: Any])?["error"] as? String
+        }
     }
 
     private func request(_ base: String, _ path: String, body: [String: Any]? = nil) -> URLRequest? {
@@ -96,12 +98,40 @@ struct PersonalClient {
         return Result(status: nil)
     }
 
-    /// `POST /api/agent/personal/do`: a chore ticked on the widget. `clientId`
-    /// makes the server do it once however often it is sent. The answer
-    /// carries their chores as they are now.
-    func tickChore(id: String, done: Bool, clientId: String) async -> Result {
-        await post("/api/agent/personal/do",
-                   ["kind": "chore", "chore_id": id, "done": done, "client_id": clientId])
+    /// `POST /api/agent/personal/do`: one action of the offline queue, with
+    /// its `client_id` in it (Outbox.swift).
+    func act(_ action: [String: Any]) async -> Result {
+        await post("/api/agent/personal/do", action)
+    }
+
+    /// A read that answers JSON, from the first address that answers at all:
+    /// the status (nil: none answered) and the object.
+    private func get(_ path: String) async -> Result {
+        for base in bases {
+            guard let request = request(base, path), let (data, response) = try? await send(request) else { continue }
+            return Result(status: response.statusCode, object: object(data) ?? [:])
+        }
+        return Result(status: nil)
+    }
+
+    /// `GET /api/agent/personal/quick`: what quick add offers this person, and the defaults.
+    func quickChoices() async -> [String: Any]? {
+        let result = await get("/api/agent/personal/quick")
+        return result.ok ? result.object : nil
+    }
+
+    /// `GET /api/agent/personal/inbox`: the household inbox's proposals for this person.
+    func inbox() async -> Result { await get("/api/agent/personal/inbox") }
+
+    /// `POST /api/agent/personal/inbox/{id}/proposals/{pid}`: approve (with
+    /// edits) or reject one. The answer is the item as it is now.
+    func decide(item: String, proposal: String, approve: Bool, edits: [String: Any]? = nil) async -> Result {
+        let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        guard let item = item.addingPercentEncoding(withAllowedCharacters: safe),
+              let proposal = proposal.addingPercentEncoding(withAllowedCharacters: safe) else { return Result(status: nil) }
+        var body: [String: Any] = ["action": approve ? "approve" : "reject"]
+        if approve, let edits, !edits.isEmpty { body["edits"] = edits }
+        return await post("/api/agent/personal/inbox/\(item)/proposals/\(proposal)", body)
     }
 
     /// `POST /api/agent/tile`: run the control's scene or script. The server
@@ -192,7 +222,10 @@ struct WidgetLoader {
     func load(widgets: [String]) async -> WidgetContent {
         let link = files.link
         guard link.personal else { return .setup }
-        guard let token = token(), !link.bases.isEmpty else { return .ready(files.snapshot) }
+        guard let token = token(), !link.bases.isEmpty else { return .ready(shown(files.snapshot)) }
+        // Ticks made with no connection go first, so the answer below has them.
+        let outbox = outbox
+        if outbox.items.contains(where: { $0.kind == "chore" }) { _ = await outbox.flush(kinds: ["chore"]) }
         let client = PersonalClient(bases: link.bases, token: token, send: send)
         switch await client.personal(widgets: widgets) {
         case .ok(let base, let object):
@@ -207,28 +240,34 @@ struct WidgetLoader {
                 next.lastGood = base
                 files.save(next)
             }
-            return .ready(snapshot)
+            return .ready(shown(snapshot))
         case .rejected, .unreachable:
-            return .ready(files.snapshot)
+            return .ready(shown(files.snapshot))
         }
     }
 
-    /// A chore ticked on the widget: the server's list after it, kept; nil when it did not go.
-    func tick(choreId: String, done: Bool, clientId: String = UUID().uuidString) async -> [ChoreItem]? {
+    /// What was kept, with the ticks still waiting to be sent already on it.
+    private func shown(_ snapshot: WidgetSnapshot) -> WidgetSnapshot {
+        var next = snapshot
+        if let chores = snapshot.chores { next.chores = ChoreTicks.applied(chores, queue: outbox.items) }
+        return next
+    }
+
+    /// The queue of what waits to be sent, over this loader's files and calls.
+    var outbox: Outbox { Outbox(files: files, token: token, send: send, now: now) }
+
+    /// A chore ticked on the widget: queued, so it shows at once, and sent
+    /// now when the server answers (else when it next does). Their chores as
+    /// the widget shows them after it; nil on a device that is not someone's
+    /// own app.
+    func tick(choreId: String, done: Bool, clientId: String = Outbox.newId()) async -> [ChoreItem]? {
         let link = files.link
-        guard link.personal, let token = token() else { return nil }
-        let result = await PersonalClient(bases: link.bases, token: token, send: send)
-            .tickChore(id: choreId, done: done, clientId: clientId)
-        guard result.ok else { return nil }
-        var snapshot = files.snapshot
-        if let chores = ChoreItem.parseAll(result.object["chores"]) {
-            snapshot.chores = chores
-        } else if let at = snapshot.chores?.firstIndex(where: { $0.id == choreId }) {
-            snapshot.chores?[at].done = done
-        }
-        snapshot.updatedAt = now()
-        files.save(snapshot)
-        return snapshot.chores
+        guard link.personal else { return nil }
+        let name = files.snapshot.chores?.first { $0.id == choreId }?.name ?? ""
+        let outbox = outbox
+        outbox.add(.tick(choreId: choreId, name: name, done: done, id: clientId, at: now()))
+        _ = await outbox.flush(kinds: ["chore"])
+        return ChoreTicks.applied(files.snapshot.chores ?? [], queue: outbox.items)
     }
 
     /// What pressing the control came to.

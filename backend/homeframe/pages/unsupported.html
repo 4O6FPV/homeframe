@@ -7,7 +7,10 @@
      before 93) ends up when it is not a paired screen, or is too old even for
      the basic face (wall-boot.js sends it to /basic, which sends it here),
      instead of leaving it on a blank board.
-     Plain HTML and CSS: it has to work on the oldest iPad that opens it. -->
+     Plain HTML and CSS: it has to work on the oldest iPad that opens it.
+     Its words are English here and are replaced, run for run, by the house's
+     language when the page is served (api/pages.py `said`, eink/words.py):
+     keep each sentence on one line, as words.py has it. -->
 <title>This browser is too old · Homeframe</title>
 <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -19,15 +22,10 @@
 <main class="unsupported" data-screen-state="unsupported">
   <h1>Homeframe<small>this screen</small></h1>
   <p class="sub">This browser is too old to show a Homeframe board.</p>
-  <p>Homeframe needs <strong>Safari 15.4</strong> or later (iOS or iPadOS 15.4),
-  or <strong>Chrome 93</strong> or later.</p>
+  <p>Homeframe needs <strong>Safari 15.4</strong> or later (iOS or iPadOS 15.4), or <strong>Chrome 93</strong> or later.</p>
   <ul>
-    <li><strong>iPad Air 2, iPad mini 4, and newer:</strong> update in Settings → General →
-    Software Update (they can go to iPadOS 15.8 or later), then open this page again.</li>
-    <li><strong>iPad Air (first generation), iPad mini 2 and 3:</strong> these stop at
-    iOS 12 and can’t run the full boards. As a screen they show the basic view (the
-    time, the weather and the room’s lights): <a href="../pair">pair this iPad as a
-    screen</a>.</li>
+    <li><strong>iPad Air 2, iPad mini 4, and newer:</strong> update in Settings → General → Software Update (they can go to iPadOS 15.8 or later), then open this page again.</li>
+    <li><strong>iPad Air (first generation), iPad mini 2 and 3:</strong> these stop at iOS 12 and can’t run the full boards. As a screen they show the basic view (the time, the weather and the room’s lights): <a href="../pair">pair this iPad as a screen</a>.</li>
     <li><strong>Android:</strong> update Chrome or Android System WebView from the Play Store.</li>
   </ul>
   <p class="hint">After updating, open this screen’s address again.</p>

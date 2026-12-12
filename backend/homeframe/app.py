@@ -369,6 +369,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await ctx.engine.stop()
         await ctx.stop_mqtt()
         await ctx.stop_ha()
+        await ctx.frigate.hls.close()
         log.info("shutdown")
 
 

@@ -25,6 +25,7 @@ messages, same status codes. A TV cannot tell which server it reached.
 from __future__ import annotations
 
 import asyncio
+import copy
 import datetime
 import hashlib
 import hmac
@@ -139,6 +140,29 @@ def tv_for_token(token: str | None) -> dict[str, Any]:
     if row is None:
         raise HTTPException(401, "unknown device token")
     return row
+
+
+def cameras_allowed(tv: dict[str, Any], path: str | None = None) -> bool:
+    """Whether this TV's profile includes the cameras (a Guest TV's does not, as a
+    Guest screen is refused /api/frigate/: permissions/http.py). With `path`, a
+    refusal is written down as the screens' routes are (Permissions.check_route)."""
+    if permissions is None:
+        return True
+    caller = f"tv:{tv['id']}"
+    try:
+        if path is not None:
+            return permissions.check_route(caller, ["cameras"], path) is None
+        return all(policy.cameras for policy in permissions.policies_for(caller))
+    except Exception:  # noqa: BLE001 - an unreadable profile shows no camera
+        log.exception("tv_camera_access_unread", tv=tv["id"])
+        return False
+
+
+#: What a TV is told about the cameras; all of it left empty for one that may not see them.
+CAMERA_KEYS_EMPTY: dict[str, Any] = {
+    "cameras": [], "camera_favorites": [], "camera_stream_base": "",
+    "camera_snapshot_base": "", "camera_live_base": "",
+}
 
 
 def notes_for(room: str) -> list[dict[str, Any]]:
@@ -348,10 +372,18 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     cfg["cameras_mode"] = config.camera_mode(cfg)
     cfg["cameras"] = config.effective_cameras(cfg, frigate)
     cameras_sent[tv["id"]] = cfg["cameras"]
+    # Live video as HLS through this server, for a TV that plays nothing else (tvOS).
+    cfg["camera_live_base"] = defaults.live_base()
     names = camera_names() if camera_names is not None else {}
     cfg["camera_names"] = {
         **names, **{c: camera_label(c, names) for c in [*(frigate or []), *cfg["cameras"]]}
     }
+    if not cameras_allowed(tv):
+        # A profile without the cameras (Guest): no camera, and no address to reach one
+        # (the RTSP base can carry go2rtc's login).
+        cfg.update(copy.deepcopy(CAMERA_KEYS_EMPTY))
+        cfg["camera_names"] = {}
+        cameras_sent[tv["id"]] = []
     # Optional: a Home Assistant webhook the TV also posts what it is doing to, for a
     # house whose own YAML reads it (tv/activity.py has the built-in way).
     webhook = _setting("activity_webhook", activity_webhook_file())

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { applyArrange, tileKeys } from './arrange.js';
-import { API, BUDGET, REASONS, checkMessage, crashGuard, createBridge, createBudget, messageFrom, slotState, withCustomTiles } from './custom-tiles.js';
+import { API, BUDGET, REASONS, checkMessage, crashGuard, createBridge, createBudget, isWebKit, messageFrom, slotState, withCustomTiles } from './custom-tiles.js';
 import { tileAllowed, setFeaturesOff } from './features.js';
 
 /* Custom tiles (#42, docs/CUSTOM-TILES.md). The tile's code is hostile in
@@ -472,5 +472,27 @@ describe('custom tiles: a tile that froze the page', () => {
     expect(guard.verdict()).toBeNull();
     expect(() => { guard.loading(); guard.proven(); guard.keepOff(); guard.running(); guard.left(); }).not.toThrow();
     expect(crashGuard(placement(), null).verdict()).toBeNull();
+  });
+});
+
+describe('isWebKit: no tile runs in WebKit yet', () => {
+  const as = (userAgent, extra = {}) => ({ navigator: { userAgent }, ...extra });
+  it('is WebKit for Safari, an iPad, Chrome and Firefox on iOS, and an iPad asking for the desktop site', () => {
+    for (const ua of [
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+      'Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1 Mobile/15E148 Safari/604.1',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/123.0 Mobile/15E148 Safari/604.1',
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/124.0 Mobile/15E148 Safari/605.1.15',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    ]) expect(isWebKit(as(ua)), ua).toBe(true);
+    expect(isWebKit(as('Mozilla/5.0 (Windows NT 10.0) Chrome/120.0', { GestureEvent: function GestureEvent() {} }))).toBe(true);
+  });
+  it('is not WebKit for Chromium, its web views, Edge and Firefox', () => {
+    for (const ua of [
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (Linux; Android 12; SM-T500 Build/SP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Safari/537.36',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0',
+      'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
+    ]) expect(isWebKit(as(ua)), ua).toBe(false);
   });
 });

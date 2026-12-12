@@ -4,7 +4,9 @@ import UserNotifications
 /// What a ring's notification says and when; pure, for the tests.
 enum AlarmNotice {
     static let prefix = "hf.alarm."
-    /// iOS plays at most 30 seconds of a notification's own sound.
+    /// iOS plays at most 30 seconds of a notification's own sound. This is
+    /// the app's tone, for a ring whose own sound it has no readable copy of
+    /// (AlarmNoticeSound.swift makes the others).
     static let soundName = "homeframe-alarm.wav"
     static let soundSeconds = 29
 
@@ -22,20 +24,36 @@ enum AlarmNotice {
                                 from: Date(timeIntervalSince1970: Double(ring.at) / 1000))
     }
 
+    /// What a waiting notification was made from: the ring's text, and the
+    /// sound file it plays when it has one of its own.
+    static func mark(_ ring: AlarmRing, soundFile: String = "") -> String {
+        soundFile.isEmpty ? Wire.text(ring.json) : Wire.text(ring.json) + "\n" + soundFile
+    }
+
+    /// The same, read back from a waiting notification.
+    static func mark(userInfo: [AnyHashable: Any]) -> String {
+        let ring = userInfo["ring"] as? String ?? ""
+        let file = userInfo["sound_file"] as? String ?? ""
+        return file.isEmpty ? ring : ring + "\n" + file
+    }
+
     /// Which waiting notifications to take out and which rings to add, from
-    /// what waits now (identifier → the ring's text it was made from).
-    static func diff(pending: [String: String], wanted: [AlarmRing]) -> (remove: [String], add: [AlarmRing]) {
+    /// what waits now (identifier → its `mark`). `soundFile` names the file a
+    /// ring's notification plays ("" for none of its own).
+    static func diff(pending: [String: String], wanted: [AlarmRing],
+                     soundFile: (AlarmRing) -> String = { _ in "" }) -> (remove: [String], add: [AlarmRing]) {
         let keep = Dictionary(wanted.map { (identifier($0), $0) }, uniquingKeysWith: { first, _ in first })
         let remove = pending.keys.filter { $0.hasPrefix(prefix) && keep[$0] == nil }.sorted()
-        // A ring whose label or sound changed is set again.
-        let add = wanted.filter { pending[identifier($0)] != Wire.text($0.json) }
+        // A ring whose label or sound changed is set again, and one whose
+        // sound's file is there now and was not (an upload fetched since).
+        let add = wanted.filter { pending[identifier($0)] != mark($0, soundFile: soundFile($0)) }
         return (remove, add)
     }
 }
 
 /// The rings ahead, as local notifications: what an iPhone or iPad has for an
-/// alarm when the app is not in front. iOS shows it and plays its sound once
-/// (up to 30 seconds); it cannot ring on and on, and it is silent when the
+/// alarm when the app is not in front. iOS shows it and plays the alarm's own
+/// sound once (up to 30 seconds, AlarmNoticeSound.swift); it cannot ring on and on, and it is silent when the
 /// device is muted or in a Focus that hides it. Opening the app rings it
 /// properly.
 ///
@@ -44,8 +62,14 @@ enum AlarmNotice {
 @MainActor
 final class AlarmNotifications: AlarmNotifying {
     private let center = UNUserNotificationCenter.current()
+    private let sounds: AlarmNoticeSounds
     private var asked = false
     private var soundWritten = false
+
+    /// `sounds`: the app's copies of the server's sound files, when it keeps any.
+    init(sounds: AlarmSounds? = nil) {
+        self.sounds = AlarmNoticeSounds.forApp(sounds: sounds)
+    }
 
     /// Launch argument `-hf.debug.quietPermissions YES` (debug builds): never
     /// put up a permission question, for runs nobody is there to answer.
@@ -59,22 +83,36 @@ final class AlarmNotifications: AlarmNotifying {
 
     func replace(with rings: [AlarmRing]) {
         let center = center
-        let sound = notificationSound()
+        let tone = notificationSound()
+        let sounds = sounds
         // The question first: iOS refuses a notification added before its answer.
         allowed(asking: !rings.isEmpty) {
+          // Each ring's own sound as a file iOS plays for a notification
+          // (made once, off the main thread); the tone for one it cannot read.
+          let wanted = Set(rings.map(\.sound))
+          var files: [String: String] = [:]
+          for sound in wanted { files[sound] = sounds.name(for: sound) }
+          sounds.prune(keeping: wanted)
+          let own = files
           center.getPendingNotificationRequests { requests in
             var pending: [String: String] = [:]
             for request in requests where request.identifier.hasPrefix(AlarmNotice.prefix) {
-                pending[request.identifier] = request.content.userInfo["ring"] as? String ?? ""
+                pending[request.identifier] = AlarmNotice.mark(userInfo: request.content.userInfo)
             }
-            let (remove, add) = AlarmNotice.diff(pending: pending, wanted: rings)
+            let (remove, add) = AlarmNotice.diff(pending: pending, wanted: rings) { own[$0.sound] ?? "" }
             if !remove.isEmpty { center.removePendingNotificationRequests(withIdentifiers: remove) }
             for ring in add {
                 let content = UNMutableNotificationContent()
                 content.title = AlarmNotice.title(ring)
                 content.body = L10n.alarmNotificationBody
-                content.sound = sound
-                content.userInfo = ["ring": Wire.text(ring.json)]
+                var info = ["ring": Wire.text(ring.json)]
+                if let file = own[ring.sound] {
+                    content.sound = UNNotificationSound(named: UNNotificationSoundName(file))
+                    info["sound_file"] = file
+                } else {
+                    content.sound = tone
+                }
+                content.userInfo = info
                 content.threadIdentifier = "hf.alarm"
                 // Snooze and Dismiss on the notification itself (AlarmNotificationActions.swift).
                 content.categoryIdentifier = AlarmNotice.category
@@ -140,12 +178,14 @@ final class AlarmNotifications: AlarmNotifying {
             options.insert(.provisional)
         }
         #endif
-        guard asking, !asked, !quiet else { return then() }
+        // Never on the main thread: `then` may write a sound's file.
+        let later: @Sendable () -> Void = { DispatchQueue.global(qos: .utility).async(execute: then) }
+        guard asking, !asked, !quiet else { return later() }
         asked = true
         let center = center
         center.getNotificationSettings { settings in
-            guard settings.authorizationStatus == .notDetermined else { return then() }
-            center.requestAuthorization(options: options) { _, _ in then() }
+            guard settings.authorizationStatus == .notDetermined else { return later() }
+            center.requestAuthorization(options: options) { _, _ in later() }
         }
     }
 

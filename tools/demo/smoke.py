@@ -165,6 +165,30 @@ HOVERED = """() => {
   return { cursor: el ? getComputedStyle(el).cursor : null, tag: el ? el.tagName : null,
            device: root.hasAttribute('data-device'), root: getComputedStyle(root).cursor };
 }"""
+# The landing page's controls (the screens' frames among them) that the shown
+# toast's box overlaps, plus any 'Make something happen' button whose middle is
+# not itself at the top: both empty when the toast covers nothing.
+TOAST_COVERS = """() => {
+  const toast = document.getElementById('toast').getBoundingClientRect();
+  const sel = 'button, a[href], input, select, textarea, iframe, summary, [role="radio"], [role="button"], [tabindex]:not([tabindex="-1"])';
+  const name = (e) => `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : ''} ${(e.textContent || '').trim().slice(0, 24)}`;
+  const out = [];
+  for (const e of document.querySelectorAll(sel)) {
+    if (e.closest('#toast') || e.closest('[hidden]')) continue;
+    const r = e.getBoundingClientRect();
+    const style = getComputedStyle(e);
+    if (!r.width || !r.height || style.visibility === 'hidden' || Number(style.opacity) === 0) continue;
+    if (r.right > toast.left && r.left < toast.right && r.bottom > toast.top && r.top < toast.bottom) out.push(name(e));
+  }
+  for (const b of document.querySelectorAll('.happen-button')) {
+    const r = b.getBoundingClientRect();
+    if (!r.width) continue;
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    if (top && !b.contains(top)) out.push(`under ${name(top)}: ${name(b)}`);
+  }
+  return out;
+}"""
+
 LIGHTS = """() => JSON.stringify(Object.fromEntries(Object.entries(window.__demo.house.states)
   .filter(([id]) => id.startsWith('light.')).map(([id, s]) => [id, [s.state, s.attributes?.brightness ?? null]])))"""
 
@@ -298,6 +322,32 @@ def mouse_checks(browser, base, out: Path, checks: Checks, errors, outside, orig
         page.screenshot(path=str(out / "mouse-chore.png"))
     else:
         checks.check(False, "mouse: the chore chart has a chore to do")
+
+    # Make something happen, with the mouse: the toast that says what happened
+    # covers no control (it once sat on the row of buttons it answers), and the
+    # next button is still the thing under the mouse.
+    page.goto(f"{base}/demo/?device=wall&room=kitchen&time=day")
+    if wait_ready(page) and has(page, ".happen-button"):
+        page.wait_for_timeout(1500)
+        buttons = page.locator(".happen-button:visible")
+        for index in range(min(3, buttons.count())):
+            button = buttons.nth(index)
+            label = (button.text_content() or "").strip()
+            box = button.bounding_box()
+            if not box:
+                checks.check(False, f"mouse: the happen button {label!r} has a place on the page")
+                continue
+            page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            if not has(page, ".toast.is-on", 15000):
+                checks.check(False, f"mouse: {label!r} says what happened")
+                continue
+            page.wait_for_timeout(300)   # its arrival: in place
+            under = page.evaluate(TOAST_COVERS)
+            checks.check(not under, f"mouse: the toast after {label!r} covers no control (it covers: {under})")
+            page.screenshot(path=str(out / f"mouse-toast-{index}.png"))
+            page.wait_for_timeout(3200)  # gone before the next press
+    else:
+        checks.check(False, "mouse: the landing page has its 'Make something happen' buttons")
 
     # A first visit, the tour up and pointing at the screen: the screen under it still takes the mouse.
     ctx.close()
