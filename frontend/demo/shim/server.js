@@ -14,7 +14,7 @@
 import { createMockMusicServer } from '../../src/pages/music-mode/mock.js';
 import { createHouse } from './house.js';
 import { createQueues } from './queues.js';
-import { eventsBetween, forecast, shifter, sunUp } from './time.js';
+import { calendarEvents, eventsBetween, forecast, shifter, sunUp } from './time.js';
 import { DOOR_CAMERA, eventFrames } from './events.js';
 import { hear, read, tell, write } from './shared.js';
 import { deviceLocales, t } from '../../src/core/i18n.js';
@@ -216,7 +216,13 @@ export function composeWindow(dashboard, plan, pick) {
   return board;
 }
 
-export function createServer({ capture, base = '', device = 'wall', clock = () => new Date(), textSize = null, fresh = false, newRooms = false, night = false }) {
+/**
+ * `night`: the landing page's Night (the window's own night, held). `awake`: its
+ * Day or Evening, asked for outright: the board is not in its own night and the
+ * sun is where the time of day says, whatever the visitor's hour (a demo opened
+ * at midnight on "Day" showed a dark, dimmed board).
+ */
+export function createServer({ capture, base = '', device = 'wall', clock = () => new Date(), textSize = null, fresh = false, newRooms = false, night = false, awake = null }) {
   const shift = shifter(capture.captured_at, clock().getTime());
   const http = {};
   for (const [key, entry] of Object.entries(capture.http)) http[key] = { status: entry.status, body: shift(entry.body) };
@@ -231,7 +237,7 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
   for (const frames of Object.values(sockets)) {
     for (const frame of frames) if (frame.type === 'states') Object.assign(initial, frame.states);
   }
-  const house = createHouse({ states: initial, sunUp: () => sunUp(clock()) });
+  const house = createHouse({ states: initial, sunUp: () => (awake ? awake === 'day' : sunUp(clock())) });
   // The demo's speakers are Music Assistant's, so the Now Playing card has a queue to list.
   for (const [entity] of SPEAKERS) {
     const st = house.states[entity];
@@ -303,6 +309,14 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       for (const page of out.dashboard.pages ?? []) {
         for (const widget of page.widgets ?? []) {
           if (widget.type === 'window' && !widget.config.face) Object.assign(widget.config, { face: 'bedside', rest: 'dark' });
+        }
+      }
+    }
+    if (awake) {
+      // No hours of its own night (pages/window-day.js isNightFor: from === until is never).
+      for (const page of out.dashboard.pages ?? []) {
+        for (const widget of page.widgets ?? []) {
+          if (widget.type === 'window') widget.config.night = { ...(widget.config.night ?? {}), entity: null, from: '00:00', until: '00:00' };
         }
       }
     }
@@ -742,6 +756,19 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       const body = copy(hit.body);
       const w = body?.brief?.weather;
       if (us && w) for (const key of ['temperature', 'high', 'low']) if (typeof w[key] === 'number') w[key] = Math.round(w[key] * 9 / 5 + 32);
+      // Its events are the calendar's own, on the visitor's day (time.js): the captured
+      // ones, moved to now, said the dentist was at another hour than the calendar did.
+      if (Array.isArray(body?.brief?.events)) {
+        const now = clock();
+        const today = (iso) => new Date(iso).toDateString() === now.toDateString();
+        const kept = new Set(body.brief.events.map((event) => event.uid));
+        body.brief.events = calendarEvents(now)
+          .filter((event) => kept.has(event.uid) && event.start.includes('T') && today(event.start))
+          .map((event) => ({
+            title: event.summary, start: event.start, start_ms: Date.parse(event.start), all_day: false,
+            ...(event.location ? { location: event.location } : {}), calendar: event.entity_id, uid: event.uid,
+          }));
+      }
       return { status: hit.status, body };
     }],
     ['GET', /^\/api\/ha\/todo$/, () => json(meals.listed(house.todoItems()))],
@@ -749,6 +776,12 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       const st = house.states[u.searchParams.get('entity_id')];
       return st ? json(view({ [st.entity_id]: st })[st.entity_id]) : json({ detail: 'Not found' }, 404);
     }],
+    // The chore chart (pages/window-chores.js): a check sticks until the page is
+    // loaded again, the points and the goal count up, and a day that is all done
+    // unlocks what it was holding, as chores/service.py does.
+    ['GET', /^\/api\/chores\/today$/, () => json(choresToday())],
+    ['POST', /^\/api\/chores\/([^/]+)\/done$/, (u, b, m) => choreDone(decodeURIComponent(m[1]), b.done !== false)],
+    ['POST', /^\/api\/chores\/routines\/([^/]+)\/steps\/(\d+)$/, (u, b, m) => choreStep(decodeURIComponent(m[1]), Number(m[2]), b.done !== false)],
     ['POST', /^\/api\/ha\/todo\/(add|update|remove)$/, (u, b, m) => {
       const service = { add: 'add_item', update: 'update_item', remove: 'remove_item' }[m[1]];
       house.todo(service, { item: b.item, status: b.status, rename: b.rename });
@@ -907,6 +940,51 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
       misses.push(`${method} ${url.pathname}: ${error}`);
       return json({ detail: 'The demo could not answer that.' }, 500);
     }
+  }
+
+  let chart = null;
+  function choresToday() {
+    chart ??= copy(http['/api/chores/today']?.body ?? { people: [] });
+    return chart;
+  }
+  function choresSettle(person, points) {
+    person.points = Math.max(0, (person.points ?? 0) + points);
+    if (person.goal) {
+      person.goal.have = person.points;
+      person.goal.to_go = Math.max(0, person.goal.cost - person.points);
+      person.goal.reached = person.goal.to_go === 0;
+    }
+    person.due = (person.chores ?? []).filter((c) => c.state !== 'done').length;
+    const all = person.due === 0 && (person.routines ?? []).every((r) => r.done);
+    for (const unlock of person.unlocks ?? []) unlock.state = all ? 'unlocked' : 'locked';
+  }
+  function choreDone(id, done) {
+    const today = choresToday();
+    for (const person of today.people ?? []) {
+      const chore = (person.chores ?? []).find((c) => c.id === id);
+      if (!chore) continue;
+      if ((chore.state === 'done') !== done) {
+        chore.was = done ? chore.state : chore.was;
+        chore.state = done ? 'done' : (chore.was ?? 'open');
+        choresSettle(person, done ? chore.points ?? 0 : -(chore.points ?? 0));
+      }
+      return json(today);
+    }
+    return json({ detail: 'Not in the demo house' }, 404);
+  }
+  function choreStep(id, index, done) {
+    const today = choresToday();
+    for (const person of today.people ?? []) {
+      const routine = (person.routines ?? []).find((r) => r.id === id);
+      const step = routine?.steps?.[index];
+      if (!step) continue;
+      const was = routine.done;
+      step.done = done;
+      routine.done = routine.steps.every((each) => each.done);
+      choresSettle(person, routine.done === was ? 0 : (routine.done ? 1 : -1) * (routine.points ?? 0));
+      return json(today);
+    }
+    return json({ detail: 'Not in the demo house' }, 404);
   }
 
   async function answer(method, url, bodyText) {

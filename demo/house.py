@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from tests.doubles.mock_ha import MockHA, MockHAState, ServiceCall
@@ -146,10 +147,15 @@ SENSOR_DOMAINS = ("sensor", "binary_sensor")
 SHOPPING = ["Oat milk", "Bananas", "Coffee beans", "Birthday candles"]
 
 
+#: The house's own time zone (the mock Home Assistant's, tests/doubles/mock_ha.py):
+#: "Dinner at 7 PM" is 7 PM there, on every screen and on the e-ink boards.
+HOUSE_ZONE = ZoneInfo("America/New_York")
+
+
 def _events(today: date) -> dict[str, list[dict[str, Any]]]:
     def at(days: int, hour: int, minute: int = 0) -> str:
         moment = datetime.combine(today + timedelta(days=days), datetime.min.time()).replace(
-            hour=hour, minute=minute, tzinfo=UTC)
+            hour=hour, minute=minute, tzinfo=HOUSE_ZONE)
         return moment.isoformat()
 
     def event(uid: str, summary: str, start: str, end: str, location: str = "") -> dict[str, Any]:
@@ -238,7 +244,7 @@ def build_demo_state(now: datetime | None = None) -> MockHAState:
     }
     return MockHAState(
         states=states, entity_registry=registry, device_registry=devices, area_registry=areas,
-        calendar_events=_events(now.date()), todo_items={"todo.shopping_list": todo},
+        calendar_events=_events(now.astimezone(HOUSE_ZONE).date()), todo_items={"todo.shopping_list": todo},
         forecasts=_forecasts(now), services=services,
     )
 
@@ -330,6 +336,49 @@ RING_DOORBELL = ("demo", "ring_doorbell")
 DOORBELL = "event.front_door_doorbell"
 
 
+#: The demo's own service: the house as a US Home Assistant reports it (°F, mph,
+#: inHg). The house is metric as it starts; the capture asks for this once, last,
+#: so the server draws the e-ink boards a US visitor is shown (tools/demo/capture.py).
+US_UNITS = ("demo", "us_units")
+_SET_POINTS = ("temperature", "current_temperature", "target_temp_low", "target_temp_high",
+               "min_temp", "max_temp")
+
+
+def _fahrenheit(celsius: float) -> int:
+    return round(celsius * 9 / 5 + 32)
+
+
+async def us_units(mock: MockHA) -> None:
+    metric = {entity_id for entity_id, current in mock.state.states.items()
+              if (current.get("attributes") or {}).get("temperature_unit") == "°C"}
+    for key, forecast in mock.state.forecasts.items():
+        if key[0] not in metric:  # asked twice: already a US house
+            continue
+        mock.state.forecasts[key] = [
+            {**entry, **{name: _fahrenheit(entry[name]) for name in ("temperature", "templow")
+                         if isinstance(entry.get(name), (int, float))}}
+            for entry in forecast]
+    for entity_id, current in list(mock.state.states.items()):
+        attrs = dict(current.get("attributes") or {})
+        state = current["state"]
+        domain = entity_id.split(".")[0]
+        if domain == "weather" and attrs.get("temperature_unit") == "°C":
+            attrs.update(temperature=_fahrenheit(attrs["temperature"]), temperature_unit="°F",
+                         wind_speed=round(attrs.get("wind_speed", 0) / 1.609344),
+                         wind_speed_unit="mph",
+                         pressure=round(attrs.get("pressure", 1013) * 0.02953, 2),
+                         pressure_unit="inHg")
+        elif domain == "sensor" and attrs.get("unit_of_measurement") == "°C":
+            state = str(_fahrenheit(float(state)))
+            attrs["unit_of_measurement"] = "°F"
+        elif domain == "climate" and not attrs.get("demo_us"):
+            attrs.update({name: _fahrenheit(attrs[name]) for name in _SET_POINTS
+                          if isinstance(attrs.get(name), (int, float))}, demo_us=True)
+        else:
+            continue
+        await mock.set_state(entity_id, state, attrs)
+
+
 async def ring_doorbell(mock: MockHA) -> None:
     current = mock.state.states.get(DOORBELL) or {"attributes": {}}
     attrs = {**current["attributes"], "event_type": "ring"}
@@ -381,6 +430,9 @@ def react(mock: MockHA):
             return
         if call.domain == "timer":
             await timer(call)
+            return
+        if (call.domain, call.service) == US_UNITS:
+            await us_units(mock)
             return
         if (call.domain, call.service) == RING_DOORBELL:
             await ring_doorbell(mock)

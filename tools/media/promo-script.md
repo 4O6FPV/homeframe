@@ -1,4 +1,4 @@
-# Homeframe promo script (60–75 s)
+# Homeframe promo script: a day in the house (about 70 s)
 
 The voiceover and on-screen captions for `homeframe-promo.mp4`
 (`scripts/media-record.sh --promo`). Calm and confident, never hype. Short lines.
@@ -13,31 +13,32 @@ first, then copy them across.
 
 | # | Time | Shot | VO | Caption |
 | --- | --- | --- | --- | --- |
-| 1 | 0:00–0:05 | Title card: the brand mark, then the line | Every screen in your home. One calm system. | **Every screen in your home.** / One calm system. |
-| 2 | 0:05–0:11 | Quick cuts: a dark old tablet, a phone, a TV, each showing nothing useful (the demo's "Setting up" screen, a blank board) | Tablets in drawers. A different app on every screen. A wall display that does one thing. | Too many screens. / None of them talk. |
-| 3 | 0:11–0:19 | The living-room wall, slow push-in; tap the lights, a light goes off | Homeframe turns them into one system. The room at a glance: the weather, the family calendar, and the lights, a tap away. | The room, at a glance. |
-| 4 | 0:19–0:26 | Day → evening → night on the same wall | Calm by day. And at night, really dark. | Calm by day. / **Really dark at night.** |
-| 5 | 0:26–0:33 | Kitchen tablet: menu, then Music mode, then every room, then Start | Music mode puts one queue in any room, or every room. | One queue. Every room. |
-| 6 | 0:33–0:40 | "Pick your look": one card, the living-room wall in six themes side by side (Artifact, Linen, Cinema, Paper, Playroom, Night Hotel), each named | Eleven themes, for the whole house, one room, or a single screen. | **Pick your look** / Eleven themes. For the house, a room, or one screen. |
-| 7 | 0:40–0:46 | Phone in hand: close the blinds; then the TV across the room, in the same theme | The same house on your phone. And on the TV. | Your phone. / Your TV. |
-| 8 | 0:46–0:55 | Admin: add a screen (a Pi found on the network), pick a theme, Features | Set it all up from one web page. Add a tablet or TV in minutes. Turn on only what you need. | Set up in minutes. / From one web page. |
-| 9 | 0:55–1:02 | The wall again, pull back to show it in its frame; Home Assistant and open-source badges | Built on your Home Assistant. Free, and open source. No subscription. | Works with Home Assistant. / **Free & open source.** |
-| 10 | 1:02–1:08 | End card: the brand mark, "Try the live demo", the URL | Try the live demo. Right in your browser. | **Try the live demo** / homeframe.github.io/homeframe/demo |
+| 1 | 0:00–0:05 | Title card: the brand mark, then the line | One home. Every screen in it. Here is a day in the house. | **The family's screens for your home.** / A day in the house. |
+| 2 | 0:05–0:12 | Morning: the kitchen wall, slow push-in on the morning brief | Morning. The kitchen wall has the weather, the family calendar, and who needs to leave when. | Morning. / The day, at a glance. |
+| 3 | 0:12–0:19 | The doorbell rings: the door's camera opens on the wall | The doorbell rings, and the door's camera is on every screen where someone is awake. | The doorbell rings. / The camera, on every screen. |
+| 4 | 0:19–0:27 | Jamie's chore chart: three chores checked, the points and the goal count up | After school, chores get checked off on the wall, and the points add up toward a goal. | Chores, checked off. / Points toward a goal. |
+| 5 | 0:27–0:33 | The house menu, then Dinner's ready | Dinner's ready. One tap, and everyone at home hears it, wherever they are. | **Dinner's ready.** / One tap. Everyone hears it. |
+| 6 | 0:33–0:40 | Phone in hand: the blinds; then the TV across the room | In the evening, the same house is on your phone. And on the TV. | Your phone. / Your TV. |
+| 7 | 0:40–0:45 | The living-room wall, evening into night | And at night, every screen goes really dark. | **Really dark at night.** |
+| 8 | 0:45–0:54 | A new screen shows its code; the admin types it; the screen opens its board | An old tablet, a Raspberry Pi, a TV, an e-ink display. Each one is added with a code, from one web page. | Old tablets. A Pi. A TV. E-ink. / Added with a code. |
+| 9 | 0:54–1:00 | The wall in the evening, pull back | It runs with your Home Assistant, or on its own. Free and open source. No subscription. | With Home Assistant, or on its own. / **Free & open source.** |
+| 10 | 1:00–1:05 | End card: the brand mark, "Try the live demo", the URL | Try the live demo. Right in your browser. | **Try the live demo** / homeframe.github.io/homeframe/demo |
 
-About 120 words, which is roughly 55 s of speech at a calm pace, inside about
-68 s of picture.
+About 142 words, which is roughly 60 s of speech at a calm pace, inside about
+70 s of picture. The 30-second cut is the title, the doorbell, Dinner's ready,
+the night and the end card.
 
 ## Notes for the reviewer
 
-- **One theme (#53):** every shot wears Artifact. Cutting between themes
-  mid-tour changed the fonts from view to view, which a viewer found jarring;
-  the themes appear once, side by side and named, in line 6.
-
-- **Line 2 (the "problem" beat):** the demo has no messy real-world footage. It
-  shows the demo's own "Setting up" and empty screens. To keep it purely
-  positive, drop line 2 and start line 3 at 0:05.
-- **"In minutes" (line 8):** honest for a browser or tablet screen. A Pi takes
-  longer the first time, because it has to be imaged.
+- **One theme (#53):** every shot wears Artifact.
+- **The order is a day:** morning, the doorbell, after school, dinner, the
+  evening, the night; then how a screen is added and what it costs. The
+  moments a family notices come before anything about setup.
+- **"Every screen where someone is awake" (line 3):** the doorbell stays off
+  screens in rooms that are asleep ([MOMENTS.md](../../docs/MOMENTS.md)).
+- **Speaking it again:** the words changed, so the voice files must be made
+  again before the promo is rendered (`--tts elevenlabs`, the approved voice
+  below; `--tts silent` films it with no voice, to check the timing).
 - **"No subscription":** true, and it is the family-hub selling point against
   paid wall calendars.
 - **Voice:** ElevenLabs "Eric (Smooth, Trustworthy)", a premade voice, chosen

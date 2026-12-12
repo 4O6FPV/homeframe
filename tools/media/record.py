@@ -2,7 +2,7 @@
 and the social card, made by a script, regenerated at each release.
 
     python3 record.py SITE_DIR OUT_DIR [--tour tour.json] [--music FILE]
-                      [--only SCENE,...] [--keep]
+                      [--only SCENE,...] [--tight] [--keep]
 
 SITE_DIR is the built demo (`npm run build:demo`, its demo/ folder inside),
 served here as GitHub Pages serves it (tools/demo/smoke.py). A headless
@@ -17,6 +17,13 @@ every frame the page paints, with its time. ffmpeg then makes:
   OUT_DIR/<gif>.webp              each scene that names a `gif`: a short loop,
                                   animated WebP, < 3 MB
   OUT_DIR/social-card.png         1280x640, for the repository's social preview
+
+`--tight` films the loops alone, for the README: the stage's tight mode
+(`?stage=1&tight=1`: the screen fills the frame, its caption in a band of its
+own under it), each scene at its own shape (tour.json `tight.viewport`, or a
+scene's own `tight.viewport`: a phone is filmed upright), the caption up for the
+whole loop. No tour video and no social card in that run. Everything is filmed
+in US English (the browser's language), so the demo house reads Fahrenheit.
 
 `--music FILE` lays a soft track under the tour (faded in and out); off by
 default, and the repository ships none: use one you may share (CC0).
@@ -38,7 +45,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlencode
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -75,7 +82,9 @@ class Recorder:
         except Exception:  # noqa: BLE001 - the session closed under us at the end
             pass
 
-    def start(self) -> None:
+    def start(self, size: tuple[int, int] | None = None) -> None:
+        if size:
+            self.size = size
         w, h = self.size
         self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 92,
                                                "maxWidth": w, "maxHeight": h, "everyNthFrame": 1})
@@ -116,12 +125,42 @@ def duration(path: Path) -> float:
     return float(out.stdout.strip())
 
 
+#: The demo house's time zone (the mock Home Assistant's, backend/tests/doubles/mock_ha.py).
+ZONE = "America/New_York"
+
+
+def pin_clock(spec: dict, site: Path) -> datetime:
+    """The one moment everything is filmed at, written back to `spec["clock"]`.
+
+    `clock: "capture"` (the default) is the moment the demo house was captured
+    (frontend/demo/fixtures/capture.json `captured_at`, which the built site
+    carries in themes.json): the boards then show the house exactly as
+    captured, the same day, events and hours as the e-ink pictures the server
+    drew then. Anything else is an ISO time (UTC unless it carries an offset).
+    The browser reads it in the house's time zone (`timezone`)."""
+    clock = spec.get("clock", "capture")
+    if clock == "capture":
+        at = json.loads((site / "demo" / "themes.json").read_text()).get("captured_at")
+        if not at:
+            raise SystemExit("film: the built demo does not say when it was captured (themes.json)")
+        now = datetime.fromisoformat(at)
+    else:
+        now = datetime.fromisoformat(clock)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    spec["clock"] = now.isoformat()
+    spec.setdefault("timezone", ZONE)
+    return now
+
+
 class Tour:
-    def __init__(self, page: Page, base: str, spec: dict) -> None:
+    def __init__(self, page: Page, base: str, spec: dict, tight: bool = False) -> None:
         self.page = page
         self.base = base
         self.spec = spec
         self.loaded: dict | None = None
+        #: Filmed tight (the README's loops): the stage's `tight=1`.
+        self.tight = tight
 
     def frame(self):
         return self.page.frame_locator("#frame")
@@ -154,8 +193,8 @@ class Tour:
             # carried the last scene's sheets, pins or music over is not this scene.
             want = {"device": "wall", **step["stage"]}
             # Each scene starts at the tour's own hour (a scene before may have moved it).
-            page.clock.set_system_time(datetime.fromisoformat(self.spec.get("clock", "2026-06-12T09:41:00")))
-            page.goto(f"{self.base}/demo/?stage=1&{urlencode(want)}")
+            page.clock.set_system_time(datetime.fromisoformat(self.spec["clock"]))
+            page.goto(f"{self.base}/demo/?stage=1&{'tight=1&' if self.tight else ''}{urlencode(want)}")
             self.loaded = want
             self.wait_ready()
         elif "wait" in step:
@@ -173,8 +212,11 @@ class Tour:
         elif "clock" in step:
             # The house's hour, for the scenes about the time of day (the screen
             # asks the clock, the demo's sun follows it).
-            day = datetime.fromisoformat(self.spec.get("clock", "2026-06-12T09:41:00")).date()
-            page.clock.set_system_time(datetime.fromisoformat(f"{day}T{step['clock']}:00"))
+            # In the browser's own zone (the house's): the film's day, at this hour.
+            hour, minute = (int(part) for part in step["clock"].split(":"))
+            at = page.evaluate("""([day, h, m]) => { const d = new Date(day); d.setHours(h, m, 0, 0); return d.getTime(); }""",
+                               [self.spec["clock"], hour, minute])
+            page.clock.set_system_time(datetime.fromtimestamp(at / 1000, timezone.utc))
         elif "phase" in step:
             page.evaluate("(p) => window.demoStage.phase(p)", step["phase"])
             self.wait_ready(settle=False)
@@ -255,9 +297,10 @@ def encode_hero(clips: list[Path], out: Path, work: Path, music: Path | None, si
     print(f"record: {out.name}: {total:.1f} s, {out.stat().st_size / 1e6:.1f} MB")
 
 
-def encode_loop(clip: Path, out: Path) -> None:
-    """A scene as a looping animated WebP, as small as it must be."""
+def encode_loop(clip: Path, out: Path, widest: int = 1280) -> None:
+    """A scene as a looping animated WebP, as small as it must be; never wider than it was filmed."""
     for width, fps, quality in ((1280, 25, 80), (1120, 24, 74), (960, 20, 70), (800, 15, 62), (640, 12, 55)):
+        width = min(width, widest)
         ffmpeg("-i", str(clip), "-vf", f"fps={fps},scale={width}:-2:flags=lanczos",
                "-c:v", "libwebp_anim", "-lossless", "0", "-q:v", str(quality),
                "-compression_level", "6", "-loop", "0", "-an", str(out))
@@ -268,29 +311,14 @@ def encode_loop(clip: Path, out: Path) -> None:
     print(f"record: {out.name}: {out.stat().st_size / 1e6:.2f} MB")
 
 
-def social_card(page: Page, base: str, out: Path, still: Path) -> None:
-    """1280x640: the lockup, the line, and the wall."""
-    shot = base64.b64encode(still.read_bytes()).decode()
+def social_card(page: Page, base: str, out: Path, tour: Tour) -> None:
+    """1280x640: the lockup, the line, and five screens on one morning (hero.py)."""
+    from hero import composite, take_screens
+
+    shots = take_screens(tour, page)
     page.set_viewport_size({"width": 1280, "height": 640})
     page.goto(f"{base}/demo/?stage=1")
-    page.evaluate("""(shot) => {
-      document.body.innerHTML = `
-        <div style="position:fixed;inset:0;display:grid;grid-template-columns:520px 1fr;align-items:center;
-          background:radial-gradient(800px 500px at 80% 30%, #eda63f22, transparent 70%), #0b0e13;
-          font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#eceef1">
-          <div style="padding:0 0 0 64px">
-            <img src="./brand/lockup-dark.svg" style="width:340px;height:auto;display:block;margin-bottom:34px">
-            <div style="font-size:40px;font-weight:650;letter-spacing:-.02em;line-height:1.12">Every screen in your home, one calm system.</div>
-            <div style="margin-top:18px;font-size:20px;color:#9aa4b1;line-height:1.4">Walls, tablets, phones and TVs, run by your own Home Assistant. Open source.</div>
-          </div>
-          <div style="position:relative;height:100%">
-            <img src="data:image/png;base64,${shot}" style="position:absolute;left:8px;top:50%;width:700px;
-              transform:translateY(-50%);border-radius:18px;border:10px solid #050608;box-shadow:0 30px 80px #000c">
-          </div>
-        </div>`;
-    }""", shot)
-    page.wait_for_timeout(800)
-    page.screenshot(path=str(out), scale="css")
+    composite(page, shots, out, card=True)
     print(f"record: {out.name}")
 
 
@@ -301,6 +329,8 @@ def main() -> int:
     parser.add_argument("--tour", type=Path, default=HERE / "tour.json")
     parser.add_argument("--music", type=Path, default=None)
     parser.add_argument("--only", default="", help="film these scenes only (a comma list): no hero")
+    parser.add_argument("--tight", action="store_true",
+                        help="the README's loops only, filmed tight: the screen fills the frame")
     parser.add_argument("--keep", action="store_true", help="keep the frames and clips (in OUT/work)")
     parser.add_argument("--outro-url", default="",
                         help="the live demo's address on the closing card (default: tour.json's)")
@@ -309,6 +339,7 @@ def main() -> int:
         raise SystemExit("record: needs ffmpeg (tools/media/Dockerfile)")
 
     spec = json.loads(args.tour.read_text())
+    pin_clock(spec, args.site)
     if args.outro_url:
         spec["outro_url"] = args.outro_url
     if "REPLACE" in spec.get("outro_url", "").upper():
@@ -316,7 +347,11 @@ def main() -> int:
                          "pass --outro-url owner.github.io/repo/demo (it is filmed into the video)")
     only = {s for s in args.only.split(",") if s}
     scenes = [s for s in spec["scenes"] if not only or s["name"] in only]
+    if args.tight:
+        scenes = [s for s in scenes if s.get("gif") and s.get("tight") is not False]
     vw, vh = spec.get("viewport", [1280, 720])
+    if args.tight:
+        vw, vh = spec.get("tight", {}).get("viewport", [1280, 860])
     scale = float(spec.get("scale", 1.5))
     physical = (round(vw * scale), round(vh * scale))
     args.out.mkdir(parents=True, exist_ok=True)
@@ -327,8 +362,11 @@ def main() -> int:
     clips: list[tuple[dict, Path]] = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--force-color-profile=srgb", "--hide-scrollbars"])
+        # US English whatever the machine: the demo house reads Fahrenheit and 12-hour
+        # times where the browser's language says so (frontend/demo/shim/units.js).
         ctx = browser.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=scale,
-                                  reduced_motion="no-preference")
+                                  reduced_motion="no-preference", locale="en-US",
+                                  timezone_id=spec["timezone"])
         page = ctx.new_page()
         page.on("pageerror", lambda e: print(f"record: page error: {e}"))
         # The same tour, the same frames: a seeded Math.random (the wallpaper's
@@ -336,15 +374,33 @@ def main() -> int:
         ctx.add_init_script("""(() => { let a = 0x9e3779b9; Math.random = () => {
           a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
           t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();""")
-        page.clock.install(time=datetime.fromisoformat(spec.get("clock", "2026-06-12T09:41:00")))
-        tour = Tour(page, base, spec)
+        page.clock.install(time=datetime.fromisoformat(spec["clock"]))
+        tour = Tour(page, base, spec, tight=args.tight)
         recorder = Recorder(page, work / "frames", physical)
         recorder.start()
+        widths: dict[str, int] = {}
         for scene in scenes:
+            steps = list(scene["steps"])
+            if args.tight:
+                # Its own shape (a phone upright), and the screencast at that size.
+                w, h = (scene.get("tight") or {}).get("viewport", [vw, vh])
+                recorder.stop()
+                page.set_viewport_size({"width": w, "height": h})
+                recorder.start((round(w * scale), round(h * scale)))
+                widths[scene["name"]] = w
             for step in scene.get("setup", []):
                 tour.run(step)
+            if args.tight:
+                # The caption is up before the loop starts and stays to its end: a loop
+                # whose caption fades in and out blinks at the seam.
+                first = next((i for i, st in enumerate(steps) if st.get("caption")), None)
+                if first is not None:
+                    tour.run(steps[first])
+                    page.wait_for_timeout(700)
+                    steps = [st for i, st in enumerate(steps) if i != first]
+                steps = [st for st in steps if not ("caption" in st and not st["caption"])]
             start = time.time()
-            for step in scene["steps"]:
+            for step in steps:
                 tour.run(step)
             end = time.time()
             clip = work / f"{len(clips):02d}-{scene['name']}.mp4"
@@ -352,18 +408,18 @@ def main() -> int:
             recorder.clip(start, end, clip)
             clips.append((scene, clip))
         recorder.stop()
-        # A still of the wall for the social card.
-        still = work / "wall.png"
-        tour.run({"stage": {"device": "wall", "room": "living_room", "theme": "artifact", "phase": "day"}})
-        page.locator("#frame").screenshot(path=str(still))
-        social_card(page, base, args.out / "social-card.png", still)
+        if not args.tight:
+            # The five screens, one morning, for the social card (tools/media/hero.py).
+            page.set_viewport_size({"width": vw, "height": vh})
+            social_card(page, base, args.out / "social-card.png", tour)
         browser.close()
     server.shutdown()
 
     for scene, clip in clips:
-        if scene.get("gif"):
-            encode_loop(clip, args.out / f"{scene['gif']}.webp")
-    if not only:
+        if scene.get("gif") and (args.tight or scene.get("tight") is False or not spec.get("tight")):
+            # A scene the tight run films keeps that loop: the wide run does not write over it.
+            encode_loop(clip, args.out / f"{scene['gif']}.webp", widths.get(scene["name"], 1280))
+    if not only and not args.tight:
         hero = args.out / "homeframe-tour.mp4"
         # A scene with `tour: false` is its loop alone (a moment, docs/MOMENTS.md).
         encode_hero([c for scene, c in clips if scene.get("tour", True)], hero, work, args.music,

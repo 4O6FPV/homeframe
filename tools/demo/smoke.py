@@ -177,6 +177,8 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
         toured = False
     checks.check(toured, "tour: starts on a first visit")
     checks.check(has(frame_of(page), ".hd-canvas > *"), "landing: the wall screen draws in its frame")
+    checks.check("phase=day" in (page.locator("#frame").get_attribute("src") or ""),
+                 "landing: a first visit opens at Day, whatever the hour")
     checks.check(page.locator(".tour-ring").count() == 1, "tour: points at a real element (its ring is on the page)")
     page.screenshot(path=str(out / "tour-1.png"))
     page.locator("[data-tour=next]").click()
@@ -264,6 +266,8 @@ def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, or
         "timer": ("wall", ".hd-win__attn-stop"),
         "reminder": ("wall", ".hd-win__attn-row"),
         "music": ("wall", ".hd-detail"),
+        "chores": ("wall", ".hd-chores__body"),
+        "dinner": ("wall", "text=Told Alex and Jamie."),
         "night": ("bedside", ".hd-win--bedside.is-night"),
         "okwake": ("bedside", ".hd-okwake[data-stage]"),
     }

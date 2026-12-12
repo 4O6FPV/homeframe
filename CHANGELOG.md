@@ -54,6 +54,17 @@ would notice adds a line here; the release moves them under a new version.
   See `docs/APPLE-TV.md`.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
+- **A demo that makes the case:** the live demo opens at Day whatever the
+  hour, its tour is now the pitch in a minute (the doorbell, Dinner's ready,
+  the family's chores, the TV, the night), and Dinner's ready, Chores and
+  Morning are under "Make something happen"; checking a chore off there counts
+  its points. The Docker demo opens on a Start here page (a wall screen, a
+  phone, the admin) and its house now has one of every kind of screen: a TV,
+  an e-ink display, a tablet that keeps its kiosk app, a guest, and photos on
+  resting screens. The README's clips are filmed tight, in US English and
+  Fahrenheit, with new ones for chores and the calendar, and the tour video
+  is 60 seconds with the doorbell first. The demo's e-ink board now
+  reads Fahrenheit for visitors who do, like the other screens.
 - **A clearer front door:** the README and the docs home now say first what
   Homeframe is and whom it is for, show the doorbell and Dinner's ready near
   the top, link straight to moments in the live demo, and have a short section

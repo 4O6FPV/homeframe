@@ -67,10 +67,13 @@ function demoFiles() {
       }
       // The landing page's themes: the catalog, and each compiled theme on its own,
       // so the landing page never loads the whole capture (a phone's first load).
+      // The house's language and units, for the landing page's own choices (the e-ink picture).
+      const look = Object.values(capture.sockets ?? {}).flat().find((f) => f?.type === 'hello')?.appearance ?? {};
+      const houseLook = { locale: look.locale, temperature_unit: look.temperature_unit };
       const catalog = (capture.http['/api/themes']?.body?.themes ?? []).filter((t) => t.shipped)
         .map(({ id, name, description, swatch }) => ({ id, name, description, swatch }));
       this.emitFile({ type: 'asset', fileName: 'demo/themes.json', source: JSON.stringify({
-        themes: catalog, eink: capture.eink ?? [], rooms: capture.http['/api/rooms']?.body?.rooms?.map(({ id, name, board_id: board }) => ({ id, name, board })) ?? [] }) });
+        themes: catalog, eink: capture.eink ?? [], captured_at: capture.captured_at, appearance: houseLook, rooms: capture.http['/api/rooms']?.body?.rooms?.map(({ id, name, board_id: board }) => ({ id, name, board })) ?? [] }) });
       for (const { id } of catalog) {
         const compiled = capture.http[`/api/themes/${id}`]?.body?.compiled;
         if (compiled) this.emitFile({ type: 'asset', fileName: `demo/themes/${id}.json`, source: JSON.stringify(compiled) });

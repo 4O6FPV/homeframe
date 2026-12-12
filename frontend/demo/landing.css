@@ -229,6 +229,17 @@ select {
 }
 
 .about { margin: 8px 0 0; color: var(--dim); font-size: 13px; }
+.about[hidden] { display: none; }
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
 
 .actions { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
 
@@ -728,6 +739,9 @@ select {
 .happen-icon--timer::before { border-radius: 2px; inset: 6px 9px; }
 .happen-icon--note::before { border-radius: 2px; inset: 6px 6px 8px; }
 .happen-icon--music::before { border-radius: 0 0 50% 50%; inset: 6px 8px 5px; }
+.happen-icon--dinner::before { border-radius: 0 0 50% 50%; inset: 9px 5px 6px; }
+.happen-icon--chores::before { border-radius: 1px; inset: 6px 7px 8px 6px; background: transparent; border: solid var(--amber); border-width: 0 0 3px 3px; transform: rotate(-45deg); }
+.happen-icon--morning::before { border-radius: 50% 50% 0 0; inset: 8px 5px 8px; }
 
 .note-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
 .note-form[hidden] { display: none; }
@@ -944,6 +958,34 @@ html[data-stage-only] body { display: block; }
 html[data-stage-only] .layout { display: block; height: 100vh; }
 html[data-stage-only] .stage-wrap { display: block; height: 100vh; }
 html[data-stage-only] .stage { height: 100vh; }
+
+/* Filmed tight (the README's loops, ?stage=1&tight=1): the screen fills the frame,
+   with a band under it for the caption, so no caption ever covers the glass or
+   is cut by the frame's edge; the room's props (the switch plate, the console)
+   are out of the picture, the hand stays under the phone. */
+html[data-tight] .scene { inset: 0 0 var(--tight-band, 15%) 0; overflow: hidden; }
+html[data-tight] .stage::before { display: none; }
+html[data-tight] .plate, html[data-tight] .splash, html[data-tight] .console { display: none; }
+html[data-tight] .caption {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  max-width: none;
+  height: var(--tight-band, 15%);
+  transform: none;
+  display: grid;
+  align-content: center;
+  padding: 0 4%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #0b0e13;
+  font-size: clamp(16px, 3.1vw, 40px);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-tight] .caption.is-on { transform: none; }
+html[data-tight] .caption small { font-size: 0.6em; }
 
 /* Phones and narrow windows: the stage first, then what to make happen, then the switches. */
 @media (max-width: 900px) {

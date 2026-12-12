@@ -15,6 +15,9 @@
  *   gallery reaches a preview (runtime/preview-theme.js).
  * - The living house (shim/events.js): the doorbell, a timer, music, the night,
  *   a reminder, a note, sent to the screen's own socket.
+ * - The time of day is Day unless the link or the visitor says otherwise (a demo
+ *   opened at midnight used to greet with a dark screen); a line under the
+ *   switch points at Night. `time=auto` (Now) follows the visitor's own hour.
  * - Every state has a link: ?device=&room=&theme=&time=&ha=0|1&text=&tour=&event=
  *   (and &tv=web, &eink=4, &setup=…); "Copy link" copies the one on screen.
  * - A gallery entry (?gallery=<id>, the docs site's "Try in the demo"): read from
@@ -35,7 +38,8 @@ import { t } from './words.js';
 import { DEVICES, DEVICE_ORDER, buildScene, fitScene } from './landing/scenes.js';
 import { createTour, tourSeen } from './landing/tour.js';
 import { hear, read, write, forgetAll } from './shim/shared.js';
-import { EVENTS } from './shim/events.js';
+import { EVENTS, ON_SCREEN } from './shim/events.js';
+import { imperial } from './shim/units.js';
 
 /* --- what the page can show ------------------------------------------------ */
 
@@ -63,7 +67,7 @@ const state = {
   room: params.get('room'),
   theme: params.get('theme') ?? 'artifact',
   // `phase` and `solo` are the first demo's names for `time` and `ha=0`.
-  time: pick(params.get('time') ?? params.get('phase'), TIMES, 'auto'),
+  time: pick(params.get('time') ?? params.get('phase'), TIMES, 'day'),
   ha: !(params.get('ha') === '0' || params.get('solo') === '1'),
   text: pick(params.get('text'), TEXTS, 'standard'),
   tv: params.get('tv') === 'web' ? 'web' : 'app',
@@ -177,6 +181,12 @@ async function applyGallery(entry) {
 
 const stageOnly = params.get('stage') === '1';
 if (stageOnly) document.documentElement.dataset.stageOnly = '';
+// The README's loops (tools/media/record.py --tight): the screen fills the frame,
+// its caption in a band of its own under it, nothing of the room but the wall.
+const tight = stageOnly && params.get('tight') === '1';
+if (tight) document.documentElement.dataset.tight = '';
+/** How much of the scene a device takes when filmed tight. */
+const TIGHT_FILL = { phone: [0.9, 0.97], admin: [1, 1] };
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage');
@@ -228,7 +238,7 @@ function linkQuery() {
   const query = new URLSearchParams({ device: state.device });
   if (state.room) query.set('room', state.room);
   if (state.theme !== 'artifact' && !isGalleryTheme(state.theme)) query.set('theme', state.theme);
-  if (state.time !== 'auto') query.set('time', state.time);
+  if (state.time !== 'day') query.set('time', state.time);
   if (!state.ha) query.set('ha', '0');
   if (state.text !== 'standard') query.set('text', state.text);
   if (state.device === 'tv' && state.tv === 'web') query.set('tv', 'web');
@@ -236,6 +246,7 @@ function linkQuery() {
   if (state.device === 'setup') query.set('setup', state.setup);
   if (state.tour !== null) query.set('tour', String(state.tour + 1));
   if (stageOnly) query.set('stage', '1');
+  if (tight) query.set('tight', '1');
   // The entry, while it is what is shown: a theme while it is worn (another theme
   // picked is that theme's link); a board with the theme picked said outright, so
   // the entry's own theme does not come back in its place.
@@ -304,6 +315,7 @@ function makePane(device, box, { label, css = null, fill = null } = {}) {
   const scene = buildScene(device);
   // Beside another pane, a page can be laid out narrower (bigger on the stage).
   if (css || fill) scene.spec = { ...scene.spec, ...(css ? { css } : {}), ...(fill ? { fill } : {}) };
+  else if (tight) scene.spec = { ...scene.spec, fill: TIGHT_FILL[device] ?? [0.95, 0.95] };
   box.append(scene.root);
   const pane = { device, scene, box, frame: null, pending: null, ready: false, waiters: [], label };
   panes.push(pane);
@@ -590,7 +602,12 @@ async function showTvApp(pane) {
 function showEink(pane) {
   const glass = pane.scene.glass;
   const room = state.room ?? 'hall';
-  const shots = catalog.eink ?? [];
+  // Drawn by the server, so not converted in the browser: the picture taken with the
+  // house in the visitor's units (tools/demo/capture.py `eink_us`), when there is one.
+  const us = imperial(catalog.appearance, params.get('locale'), navigator.languages ?? []);
+  const all = catalog.eink ?? [];
+  const mine = all.filter((s) => (s.units === 'us') === us);
+  const shots = mine.length ? mine : all.filter((s) => !s.units);
   const shot = shots.find((s) => s.room_id === room && s.levels === state.eink)
     ?? shots.find((s) => s.levels === state.eink) ?? shots[0];
   const old = glass.querySelector('img');
@@ -854,6 +871,46 @@ hear((message) => {
 /** Which screen an event is best seen on, when the stage shows none. */
 const EVENT_SCREEN = { note: 'tablet', night: 'bedside', okwake: 'bedside' };
 
+/** A wall-sized board in the kitchen, by day, loaded fresh (nothing open on it). */
+async function kitchenByDay(extra = null) {
+  const device = isBoard(state.device) && state.device !== 'bedside' ? state.device : narrow ? 'phone' : 'wall';
+  state.device = device;
+  state.room = 'kitchen';
+  state.ha = true;
+  if (state.time !== 'day') state.time = 'day';
+  paint();
+  remember();
+  await show();
+  if (extra) {
+    await loadFrame(primary, boardUrl(device, 'kitchen', extra), { title: t('demo.frame.screen', { device: t(`demo.device.${device}`) }) });
+  }
+  return primary;
+}
+
+/** What a person does on the screen itself (shim/events.js ON_SCREEN). */
+async function onScreen(name) {
+  if (name === 'morning') {
+    // The board's own morning brief, whatever the hour (runtime/preview-pins.js).
+    await kitchenByDay({ morning: '1' });
+    return;
+  }
+  const pane = await kitchenByDay();
+  // The screen's menu, then its entry, as a person presses them.
+  if (!(await clickInFrame('.hd-win__more', pane))) return;
+  await pause(500);
+  if (name === 'dinner') {
+    await clickInFrame('[data-entry="dinner"]', pane);
+    return;
+  }
+  if (await clickInFrame('[data-entry="chores"]', pane)) {
+    await pause(700);
+    // The child with a chart: chores, a bedtime routine, points.
+    const doc = pane.frame?.contentDocument;
+    const jamie = doc && [...doc.querySelectorAll('button, [role=button], [role=tab]')].find((b) => b.textContent.trim() === 'Jamie');
+    jamie?.click();
+  }
+}
+
 async function screenFor(name) {
   const want = EVENT_SCREEN[name];
   if (want && state.device !== want) {
@@ -884,6 +941,11 @@ async function happen(name, { text = '' } = {}) {
     await screenFor('night');
     if (state.time !== 'night') setTime('night');
     toast(t('demo.event.night.toast'));
+    return;
+  }
+  if (ON_SCREEN.includes(name)) {
+    await onScreen(name);
+    toast(t(`demo.event.${name}.toast`));
     return;
   }
   const pane = await screenFor(name);
@@ -1027,6 +1089,7 @@ function paintSwitches() {
   radios($('has'), [['1', t('demo.ha.yes')], ['0', t('demo.ha.no')]], state.ha ? '1' : '0', (v) => setHa(v === '1'), 'ha');
   radios($('texts'), TEXTS.map((id) => [id, t(`demo.text.${id}`)]), state.text, setText, 'text');
   $('ha-about').textContent = state.ha ? t('demo.ha.yes.about') : t('demo.ha.no.about');
+  paintTimePointer();
   const room = $('room');
   if (!room.options.length) {
     for (const r of catalog.rooms) room.add(new Option(r.name, r.id));
@@ -1075,6 +1138,24 @@ function paintSwitches() {
   $('theme-about').textContent = catalog.themes.find((th) => th.id === state.theme)?.description ?? '';
   $('happen-group').hidden = ['setup', 'build'].includes(state.device);
   paintEvents();
+}
+
+/** One line under the time of day: where Night is (said as "it's night where you are" when it is). */
+function paintTimePointer() {
+  const line = $('time-about');
+  line.hidden = state.time === 'night';
+  if (line.hidden || line.childElementCount) return;
+  const hour = new Date().getHours();
+  const link = document.createElement('button');
+  link.type = 'button';
+  link.className = 'linkish';
+  link.id = 'time-pointer';
+  link.textContent = t('demo.time.pointer.link');
+  link.addEventListener('click', () => {
+    if (isBoard(state.device)) setTime('night');
+    else happen('night');
+  });
+  line.append(t(hour >= 21 || hour < 6 ? 'demo.time.pointer.late' : 'demo.time.pointer'), ' ', link);
 }
 
 /** The room the scene is lit for: the chosen time, or the visitor's own hour. */
@@ -1182,28 +1263,34 @@ async function clickInFrame(selector, pane = primary) {
 
 const deviceButton = (id) => document.querySelector(`button[data-device='${id}']`);
 
+/** The kitchen's board for a tour step: fresh, by day, on the wall (a phone on a phone). */
+const tourKitchen = () => kitchenByDay();
+
+/*
+ * The tour is the pitch in a minute (the reasons, not the interface): a room at
+ * a glance, the doorbell, Dinner's ready, the family's chores, the TV, the
+ * night, the phone, a new screen by its code, and where to go next. Each step
+ * leaves something for the visitor to press.
+ */
 const TOUR = [
-  { id: 'glance', target: () => primary?.frame ?? stage,
-    enter: async () => { if (!isBoard(state.device)) await setDevice(narrow ? 'phone' : 'wall', { room: null }); } },
-  { id: 'sheets', target: () => inFrame('.hd-win__overlay, .hd-win__tile--light, .hd-win__tile'),
-    enter: async () => {
-      if (!isBoard(state.device)) await setDevice(narrow ? 'phone' : 'wall', { room: null });
-      await clickInFrame('.hd-win__tile--light, .hd-win__tile');
-    } },
-  { id: 'music', target: () => document.querySelector('[data-event=music]'),
-    enter: async () => happen('music') },
-  { id: 'night', target: () => $('times'),
-    enter: async () => { if (!isBoard(state.device)) await setDevice(narrow ? 'phone' : 'wall', { room: null }); await setTime('night'); } },
-  { id: 'themes', target: () => $('themes'),
-    enter: async () => { if (state.time === 'night') await setTime('auto'); } },
-  { id: 'phone', target: () => primary?.scene.device ?? deviceButton('phone'),
-    enter: async () => setDevice('phone', { room: null }) },
+  { id: 'glance', target: () => inFrame('.hd-win__tile--light') ?? primary?.frame ?? stage,
+    enter: tourKitchen },
+  { id: 'doorbell', target: () => inFrame('.hd-intercom__door-cam, .hd-intercom'),
+    enter: async () => { await tourKitchen(); await happen('doorbell'); } },
+  { id: 'dinner', target: () => inFrame('[data-entry="dinner"]'),
+    enter: async () => { const pane = await tourKitchen(); await clickInFrame('.hd-win__more', pane); } },
+  { id: 'family', target: () => inFrame('.hd-detail, .hd-win__overlay'),
+    enter: async () => onScreen('chores') },
   { id: 'tv', target: () => primary?.scene.device ?? deviceButton('tv'),
     enter: async () => setDevice('tv', { room: null }) },
-  { id: 'admin', target: () => primary?.frame ?? deviceButton('admin'),
-    enter: async () => setDevice('admin') },
-  { id: 'setup', target: () => sceneHost.querySelector('.stepper') ?? deviceButton('setup'),
+  { id: 'night', target: () => primary?.scene.device ?? $('times'),
+    enter: async () => { state.time = 'night'; await setDevice('bedside', { room: null }); } },
+  { id: 'phone', target: () => primary?.scene.device ?? deviceButton('phone'),
+    enter: async () => { state.time = 'day'; await setDevice('phone', { room: null }); } },
+  { id: 'setup', target: () => $('setup-help') ?? deviceButton('setup'),
     enter: async () => { state.setup = 'pair'; await setDevice('setup'); } },
+  { id: 'yours', target: () => document.querySelector('.foot a') ?? $('devices'),
+    enter: async () => { state.time = 'day'; await setDevice(narrow ? 'phone' : 'wall', { room: null }); } },
 ].map((step) => ({ ...step, title: t(`demo.tour.${step.id}.title`), body: t(`demo.tour.${step.id}.body`) }));
 
 const tour = createTour({
@@ -1434,7 +1521,7 @@ async function start() {
     const response = await fetch('./themes.json');
     if (response.ok) {
       const body = await response.json();
-      catalog = { themes: body.themes ?? [], eink: body.eink ?? [], rooms: body.rooms?.length ? body.rooms : FALLBACK_ROOMS };
+      catalog = { themes: body.themes ?? [], eink: body.eink ?? [], appearance: body.appearance ?? null, rooms: body.rooms?.length ? body.rooms : FALLBACK_ROOMS };
     }
   } catch {
     // The rooms the demo house is known to have; no themes to pick.

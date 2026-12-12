@@ -3,8 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeWindow, createServer } from './server.js';
-import { doorbellRing, eventFrames, houseAlert, sampleWeatherAlert } from './events.js';
+import { EVENTS, ON_SCREEN, doorbellRing, eventFrames, houseAlert, sampleWeatherAlert } from './events.js';
 import { okWakeStage } from '../../src/core/okwake.js';
+import { isNightFor } from '../../src/pages/window-day.js';
 import words from '../../src/i18n/en/demo.json';
 
 const here = import.meta.dirname;
@@ -165,9 +166,50 @@ describe('the living house (events.js)', () => {
     expect(frames[1]).toMatchObject({ type: 'toast', message: 'Back at six' });
   });
 
+  it('sends no frame for what a person presses on the screen itself (Dinner\'s ready, Chores, the morning)', () => {
+    for (const name of ON_SCREEN) {
+      expect(EVENTS).toContain(name);
+      expect(eventFrames(name)).toEqual([]);
+    }
+  });
+
   it('prefers the frames the real server sent when the capture has them', () => {
     const captured = { timer: [{ type: 'alerts', alerts: [{ rule_id: 'house:real' }] }] };
     expect(eventFrames('timer', { captured })).toBe(captured.timer);
+  });
+});
+
+describe('the time of day a visitor asks for (the landing page opens at Day)', () => {
+  const capture = JSON.parse(read('../fixtures/capture.json'));
+  const midnight = () => new Date(2026, 5, 12, 0, 30);
+
+  /** The board a screen is given when it opens its socket. */
+  async function boardAt(options) {
+    const server = createServer({ capture, clock: midnight, ...options });
+    const frames = [];
+    const session = server.socket(new URL('http://demo/ws/panel?dashboard_id=kitchen-window'), { receive: (f) => frames.push(f) });
+    await new Promise((done) => setTimeout(done, 120));
+    session.close();
+    const hello = frames.find((f) => f.type === 'hello');
+    const states = frames.find((f) => f.type === 'states').states;
+    const windows = hello.dashboard.pages.flatMap((page) => page.widgets).filter((w) => w.type === 'window');
+    return { windows, sun: states['sun.sun'].state, frames };
+  }
+
+  it('Day at half past midnight is a day board: no night of its own, the sun up', async () => {
+    const { windows, sun, frames } = await boardAt({ awake: 'day' });
+    expect(windows.length).toBeGreaterThan(0);
+    for (const w of windows) expect(isNightFor(w.config, {}, midnight())).toBe(false);
+    expect(sun).toBe('above_horizon');
+    expect(frames.some((f) => f.type === 'preview')).toBe(false);
+  });
+
+  it('Evening is awake with the sun down; Now follows the visitor\'s own hour', async () => {
+    const evening = await boardAt({ awake: 'evening' });
+    for (const w of evening.windows) expect(isNightFor(w.config, {}, midnight())).toBe(false);
+    expect(evening.sun).toBe('below_horizon');
+    const now = await boardAt({});
+    for (const w of now.windows) expect(isNightFor(w.config, {}, midnight())).toBe(true);
   });
 });
 
@@ -213,11 +255,16 @@ describe('the demo pages', () => {
     expect(missing).toEqual([]);
     // The ids built from a name: every device, time, event and tour step has its words.
     for (const id of ['wall', 'tablet', 'bedside', 'phone', 'tv', 'eink', 'admin', 'setup', 'build']) expect(words[`demo.device.${id}`]).toBeTruthy();
-    for (const id of ['doorbell', 'timer', 'music', 'night', 'okwake', 'reminder', 'weather', 'note']) {
+    expect(EVENTS).toEqual(expect.arrayContaining(['doorbell', 'dinner', 'chores', 'morning']));
+    for (const id of EVENTS) {
       expect(words[`demo.event.${id}.button`]).toBeTruthy();
       expect(words[`demo.event.${id}.toast`]).toBeTruthy();
     }
-    for (const id of ['glance', 'sheets', 'music', 'night', 'themes', 'phone', 'tv', 'admin', 'setup']) {
+    // The tour is the pitch: the doorbell second, then Dinner's ready and the family's chores.
+    const tour = [...read('../landing.js').matchAll(/\{ id: '(\w+)', target:/g)].map((m) => m[1]);
+    expect(tour.slice(0, 4)).toEqual(['glance', 'doorbell', 'dinner', 'family']);
+    expect(tour).toHaveLength(9);
+    for (const id of tour) {
       expect(words[`demo.tour.${id}.title`]).toBeTruthy();
       expect(words[`demo.tour.${id}.body`]).toBeTruthy();
     }
@@ -241,5 +288,62 @@ describe('YouTube on wall screens in the demo (#265)', () => {
     expect(played.status).toBe(409);
     expect(played.body.detail.error).toMatch(/demo does not load YouTube/);
     expect(read('./server.js')).not.toMatch(/youtube(-nocookie)?\.com|ytimg|googleapis/);
+  });
+});
+
+describe('checking a chore off in the demo (chores/service.py, in memory)', () => {
+  const today = () => ({
+    people: [{
+      id: 'person_jamie', points: 0, due: 2,
+      chores: [{ id: 'feed-the-cat', points: 2, state: 'late' }, { id: 'homework', points: 3, state: 'later' }],
+      routines: [{ id: 'bedtime', points: 1, done: false, steps: [{ text: 'Brush teeth', done: false }] }],
+      unlocks: [{ id: 'screen-time', state: 'locked' }],
+      goal: { cost: 10, have: 0, to_go: 10, reached: false },
+    }],
+  });
+  const url = (path) => new URL(`http://demo${path}`);
+
+  it('keeps the check, counts the points toward the goal, and unlocks when the day is done', async () => {
+    const capture = { captured_at: new Date().toISOString(), http: { '/api/chores/today': { status: 200, body: today() } }, sockets: {} };
+    const server = createServer({ capture });
+    const jamie = async (method, path, body = '') => (await server.request(method, url(path), body)).body.people[0];
+    let now = await jamie('POST', '/api/chores/feed-the-cat/done', '{"done":true}');
+    expect(now).toMatchObject({ points: 2, due: 1, goal: { have: 2, to_go: 8 } });
+    expect(now.chores[0].state).toBe('done');
+    expect(now.unlocks[0].state).toBe('locked');
+    await jamie('POST', '/api/chores/homework/done', '{"done":true}');
+    now = await jamie('POST', '/api/chores/routines/bedtime/steps/0', '{"done":true}');
+    expect(now).toMatchObject({ points: 6, due: 0 });
+    expect(now.unlocks[0].state).toBe('unlocked');
+    // Unchecked again: the chore is as it was, and the day is no longer done.
+    now = await jamie('POST', '/api/chores/feed-the-cat/done', '{"done":false}');
+    expect(now.chores[0].state).toBe('late');
+    expect(now).toMatchObject({ points: 4, due: 1 });
+    expect(now.unlocks[0].state).toBe('locked');
+    expect((await jamie('GET', '/api/chores/today')).points).toBe(4);
+    expect(server.misses).toEqual([]);
+  });
+
+  it('refuses a chore the demo house does not have', async () => {
+    const capture = { captured_at: new Date().toISOString(), http: { '/api/chores/today': { status: 200, body: today() } }, sockets: {} };
+    const server = createServer({ capture });
+    expect((await server.request('POST', url('/api/chores/nope/done'), '{}')).status).toBe(404);
+  });
+});
+
+describe("the morning brief's events in the demo", () => {
+  it('are the calendar\'s own, at the same hours, whenever the visitor comes', async () => {
+    const capturedAt = '2026-12-01T14:04:06.000+00:00';
+    const brief = { brief: { events: [
+      { title: 'Dentist (Sam)', start: '2026-12-01T15:30:00-05:00', all_day: false, calendar: 'calendar.family', uid: 'f1' },
+      { title: 'Dinner with the neighbors', start: '2026-12-01T19:00:00-05:00', all_day: false, calendar: 'calendar.family', uid: 'f2' },
+    ] } };
+    const capture = { captured_at: capturedAt, http: { '/api/brief/here': { status: 200, body: brief } }, sockets: {} };
+    // Three days and 37 minutes on: the captured hours, moved to now, would be 37 minutes off.
+    const later = () => new Date('2026-12-04T09:41:00');
+    const server = createServer({ capture, clock: later });
+    const { body } = await server.request('GET', new URL('http://demo/api/brief/here'), '');
+    const hours = body.brief.events.map((event) => [event.title, new Date(event.start).getHours(), new Date(event.start).getMinutes(), new Date(event.start).getDate()]);
+    expect(hours).toEqual([['Dentist (Sam)', 15, 30, 4], ['Dinner with the neighbors', 19, 0, 4]]);
   });
 });

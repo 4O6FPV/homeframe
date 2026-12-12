@@ -70,6 +70,7 @@ ADMIN_ROUTES = [
     "/screens/eink", "/screens/health",
     "/screens/panel/kitchen", "/screens/panel/kitchen/device", "/screens/panel/hall",
     "/screens/panel/living-room", "/screens/panel/office", "/screens/panel/bedroom",
+    "/screens/panel/den-tablet", "/screens/tv/living-room",
     "/rooms", "/rooms/kitchen", "/rooms/bedroom", "/people", "/people/where", "/people/accounts",
     "/people/permissions",
     "/design", "/design/themes", "/design/templates", "/design/look", "/design/pictures",
@@ -111,7 +112,7 @@ ADMIN_GETS = [
     "/api/rules/{rule}", "/api/rules/{rule}/history",
     "/api/help", "/api/help/{article}",
     "/api/tv-hub/albums", "/api/tv-hub/health", "/api/tv-hub/icons", "/api/tv-hub/notes",
-    "/api/tv-hub/seasons", "/api/tv-hub/tvs", "/api/tv-hub/vehicles", "/api/tv-hub/immich/status",
+    "/api/tv-hub/seasons", "/api/tv-hub/tvs", "/api/tv-hub/tvs/living-room", "/api/tv-hub/vehicles", "/api/tv-hub/immich/status",
     "/api/tv-hub/immich/albums", "/api/tv-hub/deploy-when-idle", "/api/tv-hub/ha/entities",
 ]
 
@@ -375,8 +376,9 @@ def the_guide(page: Page, rec: Recorder, csrf: dict) -> None:
                      data={"current_step": "done", "finished": True})
 
 
-def eink(page: Page, out_dir: Path) -> list[dict]:
-    """The e-ink board as the server draws it, one PNG per EINK entry."""
+def eink(page: Page, out_dir: Path, units: str | None = None) -> list[dict]:
+    """The e-ink board as the server draws it, one PNG per EINK entry. `units`:
+    the house reports US units by now (`eink_us`), and the files say so."""
     out_dir.mkdir(parents=True, exist_ok=True)
     listed = []
     for room, levels, dither in EINK:
@@ -386,10 +388,28 @@ def eink(page: Page, out_dir: Path) -> list[dict]:
         if r.status != 200 or not r.headers.get("content-type", "").startswith("image/png"):
             print(f"capture: e-ink {room} {levels}: {r.status}")
             continue
-        name = f"{room}-{levels}.png" if dither == "ordered" else f"{room}-{levels}-{dither}.png"
+        name = f"{room}-{levels}" if dither == "ordered" else f"{room}-{levels}-{dither}"
+        name = f"{name}-{units}.png" if units else f"{name}.png"
         (out_dir / name).write_bytes(r.body())
         listed.append({"file": f"eink/{name}", "room_id": room, "width": 800, "height": 480,
-                       "levels": levels, "dither": dither})
+                       "levels": levels, "dither": dither, **({"units": units} if units else {})})
+    return listed
+
+
+def eink_us(browser, out_dir: Path) -> list[dict]:
+    """The same boards for a visitor who reads Fahrenheit: the demo house turns
+    into a US Home Assistant (demo/house.py `us_units`) and the server draws them
+    again. Last of all: nothing else in the capture sees the house in US units
+    (the screens' own numbers are converted in the browser, shim/units.js)."""
+    ctx = new_context(browser, viewport={"width": 1280, "height": 800})
+    ha = ctx.new_page()
+    admin = ctx.new_page()
+    sign_in(admin, ADMIN)
+    ha.evaluate(_HA_CALLS, {"url": HA_WS, "token": HA_TOKEN,
+                            "calls": [{"domain": "demo", "service": "us_units"}]})
+    admin.wait_for_timeout(3000)
+    listed = eink(admin, out_dir, units="us")
+    ctx.close()
     return listed
 
 
@@ -622,6 +642,7 @@ def main(out: Path, tokens: dict[str, str]) -> int:
 
         # Last: the house doing things, so nothing above sees them.
         happened = events(browser, rec, tokens)
+        listed_eink += eink_us(browser, out.parent / "eink")
         browser.close()
 
     panels = {}

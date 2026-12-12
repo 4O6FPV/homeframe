@@ -22,7 +22,8 @@ SOURCE = ROOT / "docs/store/graphics/screenshots"
 OUT = ROOT / "frontend/demo/media"
 MANIFEST = OUT / "tv-shots.json"
 #: The order the demo's TV shows them in, and the width it shows them at.
-ORDER = ["tv-home", "tv-weather", "tv-plex-preview", "tv-music-playlists", "tv-music-mode", "tv-morning-brief"]
+# The screens taken in US English and Fahrenheit first: the demo and the tour video open on them.
+ORDER = ["tv-music-mode", "tv-weather", "tv-music-playlists", "tv-home", "tv-plex-preview", "tv-morning-brief"]
 WIDTH = 1280
 
 

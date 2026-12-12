@@ -21,7 +21,7 @@ meals), photos when nobody is using it, and a really dark screen at night. One
 small server drives them all, and you set everything up from a web page. No
 subscription, no account, no YAML.
 
-![The living room TV's home screen: the day, who is home, the room's lights, music and what is new to watch](docs/store/graphics/screenshots/tv-home.png)
+![Five screens of one made-up house: the living room TV in music mode, the kitchen wall with the morning's weather and calendar, the bedside clock, a phone, and the hall's e-ink board](docs/media/hero.png)
 
 <p align="center">
   <a href="https://homeframe.github.io/homeframe/demo/"><img src="docs/media/try-the-live-demo.svg" alt="Try the live demo" height="56"></a>
@@ -116,8 +116,10 @@ and the admin tells you what is missing and links to help
 
 | | |
 | --- | --- |
-| ![The TV app: the home screen, the morning brief, music mode, a Plex preview and the weather](docs/media/tv.webp) | ![The kids' chores on a wall screen: today's chores, a bedtime routine and points](docs/images/chores-kid.png) |
-| **On the TV** — the home screen, the morning brief, music mode and the weather | **Family** — chores, routines and rewards, on the wall the kids walk past |
+| ![Jamie's chores checked off on the kitchen wall: the points and the goal count up](docs/media/chores.webp) | ![The family calendar on the kitchen wall: the coming days as a list, then the month](docs/media/calendar.webp) |
+| **Chores** — checked off on the wall the kids walk past, with points toward a goal | **The family calendar** — your own calendars, with dinner and trash day beside them |
+| ![The TV app: music mode, the weather and the playlists](docs/media/tv.webp) | ![The living room's wall screen: the lights' sheet opens and a light goes off](docs/media/wall.webp) |
+| **On the TV** — music mode, the weather and the playlists, from across the room | **On the wall** — the room's lights, blinds, heating and music, a tap away |
 | ![Music mode on a kitchen tablet: every room, one queue](docs/media/music.webp) | ![Beside the bed: a deep red clock that stays dark](docs/media/bedside.webp) |
 | **Music mode** — one queue in any set of rooms | **Beside the bed** — the next alarm, the lights, and deep red at night |
 | ![Closing the blinds from a phone](docs/media/phone.webp) | ![The hall's board on an e-ink panel](docs/media/eink.webp) |
@@ -223,7 +225,7 @@ No Home Assistant needed, one minute:
 docker run --rm -p 8080:8080 ghcr.io/homeframe/homeframe-demo
 ```
 
-Then open <http://localhost:8080/admin> and sign in as `demo` / `homeframe-demo`.
+Then open <http://localhost:8080> and pick a screen, a phone or the admin (`demo` / `homeframe-demo`).
 It is the real server with a made-up family in a five-room house, played by a
 mock Home Assistant; nothing leaves your machine. Sign in as `sam` and open
 `/panel` to see a board. Cameras, your photos, music and the TV app need the

@@ -16,6 +16,10 @@
  *   weather   an official weather alert, made up: on the weather entity as the
  *             server puts it (standalone/weather_alerts.py), so the banner and
  *             the full text show, and on the attention card as a Severe one is
+ *   dinner    Dinner's ready, pressed in the screen's menu (moments/dinner.py):
+ *             no frame, the landing page presses it (ON_SCREEN below)
+ *   chores    the family's chore chart, opened from the screen's menu
+ *   morning   the board's morning brief, whatever the hour
  *   okwake    an ok-to-wake clock for a child's room (#136): the rest the
  *             server sends a screen with one (rules/screen.py), on a made-up
  *             schedule a visitor can watch through: the moon now, the sun
@@ -165,4 +169,12 @@ export function eventFrames(name, { captured = null, notes = [], now = Date.now(
 }
 
 /** The events a visitor can start, in the order the landing page offers them. */
-export const EVENTS = ['doorbell', 'timer', 'music', 'night', 'okwake', 'reminder', 'weather', 'note'];
+export const EVENTS = ['doorbell', 'dinner', 'chores', 'morning', 'timer', 'music', 'night', 'okwake', 'reminder', 'weather', 'note'];
+
+/**
+ * The ones a person starts on the screen itself, so the landing page does it
+ * the way they would (landing.js `happen`) and no frame is sent: Dinner's ready
+ * and Chores from the screen's menu, the morning as the board's own morning
+ * brief (`?morning=1`, runtime/preview-pins.js).
+ */
+export const ON_SCREEN = ['dinner', 'chores', 'morning'];

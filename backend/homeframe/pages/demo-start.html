@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Start here · Homeframe demo</title>
+<link rel="icon" href="/pages/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/pages/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="stylesheet" href="/pages/font.css">
+<link rel="stylesheet" href="/pages/auth.css">
+<link rel="stylesheet" href="/pages/demo-start.css">
+<script src="/pages/demo-start.js" defer></script>
+</head>
+<body>
+<!-- The try-it demo's front door (docs/DEMO.md): served at / only by the demo
+     image (HOMEFRAME_INSTALL=demo, api/admin.py `root`). The accounts are the
+     demo's public ones, made by its seeder (demo/seed.py). -->
+<main>
+  <h1>Homeframe<small>demo</small></h1>
+  <p class="sub">A made-up family's house on the real server. <strong>Start here:</strong></p>
+  <p class="error" id="err" role="alert" hidden></p>
+  <ul class="starts">
+    <li>
+      <button type="button" data-user="sam" data-next="/panel">A wall screen</button>
+      <p>The living room's board, as Sam. Tap the lights; open the menu for chores, the calendar and Dinner's ready.</p>
+    </li>
+    <li>
+      <button type="button" data-user="sam" data-next="/panel" data-phone>A phone</button>
+      <p>The same room in a phone-sized window.</p>
+    </li>
+    <li>
+      <button type="button" data-user="demo" data-next="/admin">The admin</button>
+      <p>Screens, rooms, people, themes and features. Start with Screens.</p>
+    </li>
+  </ul>
+  <p class="hint">
+    Each button signs you in with the demo's own accounts: <code>demo</code> (the admin) and
+    <code>sam</code> (a family member), password <code>homeframe-demo</code>.
+    <a href="/login">Sign in yourself</a>. Nothing is kept: every start is a new demo house.
+  </p>
+</main>
+</body>
+</html>

@@ -40,7 +40,8 @@ try {
 
 const server = createServer({ capture, base: root, device, textSize: params.get('text'), fresh: ['welcome', 'ha', 'have'].includes(params.get('step')),
   newRooms: params.has('step'),
-  night: params.get('phase') === 'night' });
+  night: params.get('phase') === 'night',
+  awake: ['day', 'evening'].includes(params.get('phase')) ? params.get('phase') : null });
 const ours = (url) => url.origin === window.location.origin
   && (url.pathname.startsWith(`${root}/api/`) || url.pathname.startsWith('/api/'));
 

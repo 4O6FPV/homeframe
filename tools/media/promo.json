@@ -1,5 +1,5 @@
 {
-  "about": "The promo (scripts/media-record.sh --promo; tools/media/promo.py): beats of voiceover (vo), kinetic captions and shots, timed by the voice and cut on the music's beat. The words come from tools/media/promo-script.md: change them there, then here. A caption's `at` is the phrase of the voiceover it arrives with. `cut` lists the beats of the 30-second cutdown. The whole tour wears one theme (Artifact): themes change only in the \"Pick your look\" card (the `themes` beat), several side by side, never between views (#53).",
+  "about": "The promo (scripts/media-record.sh --promo; tools/media/promo.py): a day in the house (morning, the doorbell, chores, dinner, the evening, the night), in beats of voiceover (vo), kinetic captions and shots, timed by the voice and cut on the music's beat. The words come from tools/media/promo-script.md: change them there, then here. A caption's `at` is the phrase of the voiceover it arrives with. `cut` lists the beats of the 30-second cutdown. The whole tour wears one theme (Artifact): themes change only in the \"Pick your look\" card (the `themes` beat), several side by side, never between views (#53).",
   "voice": {
     "elevenlabs": "cjVigY5qzO86Huf0OWal",
     "kokoro": "af_heart",
@@ -19,22 +19,21 @@
     720
   ],
   "scale": 1.5,
-  "clock": "2026-06-12T09:41:00",
+  "clock": "capture",
   "lead_in": 0.35,
   "tail": 0.55,
   "outro_url": "homeframe.github.io/homeframe/demo",
   "cut": [
     "title",
-    "wall",
+    "doorbell",
+    "dinner",
     "night",
-    "music",
-    "themes",
     "end"
   ],
   "beats": [
     {
       "name": "title",
-      "vo": "Every screen in your home. One calm system.",
+      "vo": "One home. Every screen in it. Here is a day in the house.",
       "setup": [
         {
           "stage": {
@@ -52,240 +51,184 @@
         }
       ],
       "card": {
-        "title": "Every screen in your home.",
-        "sub": "One calm system."
+        "title": "The family's screens for your home.",
+        "sub": "A day in the house."
       },
       "captions": [],
       "min": 4.2,
       "cut_min": 3.5
     },
     {
-      "name": "problem",
-      "vo": "Tablets in drawers. A different app on every screen. A wall display that does one thing.",
-      "setup": [
-        {
-          "card": {
-            "kind": "screens",
-            "title": "",
-            "sub": ""
-          }
-        }
-      ],
-      "card": {
-        "kind": "screens",
-        "title": "Too many screens.",
-        "sub": "None of them talk to each other."
-      },
-      "captions": [],
-      "min": 6.5
-    },
-    {
-      "name": "wall",
-      "vo": "Homeframe turns them into one system. The room at a glance: the weather, the family calendar, and the lights, a tap away.",
+      "name": "morning",
+      "vo": "Morning. The kitchen wall has the weather, the family calendar, and who needs to leave when.",
       "setup": [
         {
           "stage": {
             "device": "wall",
-            "room": "living_room",
+            "room": "kitchen",
             "theme": "artifact",
             "phase": "day"
           }
         }
       ],
-      "push": 1.07,
+      "push": 1.06,
       "captions": [
         {
-          "text": "One system.",
-          "at": "Homeframe"
+          "text": "Morning.",
+          "at": "Morning"
         },
         {
-          "text": "The room, at a glance.",
-          "at": "The room"
+          "text": "The day, at a glance.",
+          "at": "The kitchen wall"
         }
       ],
-      "steps": [
-        {
-          "wait": 3.6
-        },
-        {
-          "tap": ".hd-win__tile--light:visible >> nth=0"
-        },
-        {
-          "wait": 1.3
-        },
-        {
-          "tap": ".hd-win__switch:visible >> nth=0"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "tap": ".hd-win__switch:visible >> nth=0"
-        }
-      ],
-      "min": 9.5,
-      "cut_min": 7
+      "steps": [],
+      "min": 7.5
     },
     {
-      "name": "night",
-      "vo": "Calm by day. And at night, really dark.",
+      "name": "doorbell",
+      "vo": "The doorbell rings, and the door's camera is on every screen where someone is awake.",
       "setup": [
         {
           "stage": {
             "device": "wall",
-            "room": "living_room",
-            "theme": "artifact",
-            "phase": "day"
-          }
-        }
-      ],
-      "captions": [
-        {
-          "text": "Calm by day.",
-          "at": "Calm by day"
-        },
-        {
-          "text": "Really dark at night.",
-          "at": "And at night",
-          "strong": true
-        }
-      ],
-      "steps": [
-        {
-          "wait": 1.0
-        },
-        {
-          "clock": "19:20"
-        },
-        {
-          "phase": "evening"
-        },
-        {
-          "wait": 0.6
-        },
-        {
-          "clock": "23:40"
-        },
-        {
-          "phase": "night"
-        }
-      ],
-      "min": 7.5,
-      "cut_min": 5,
-      "cut_steps": [
-        {
-          "wait": 0.8
-        },
-        {
-          "clock": "23:40"
-        },
-        {
-          "at": "And at night",
-          "phase": "night"
-        }
-      ]
-    },
-    {
-      "name": "music",
-      "vo": "Music mode puts one queue in any room, or every room.",
-      "setup": [
-        {
-          "stage": {
-            "device": "tablet",
             "room": "kitchen",
             "theme": "artifact",
             "phase": "day"
           }
         },
         {
-          "tap": ".hd-win__more:visible >> nth=0"
-        },
-        {
-          "wait": 0.8
+          "wait": 0.6
         }
       ],
-      "push": 1.05,
       "captions": [
         {
-          "text": "Music mode.",
-          "at": "Music mode"
+          "text": "The doorbell rings.",
+          "at": "The doorbell"
         },
         {
-          "text": "One queue. Every room.",
-          "at": "one queue"
+          "text": "The camera, on every screen.",
+          "at": "and the door's"
         }
       ],
       "steps": [
         {
-          "tap": ".hd-win__chip:visible:has-text('Music mode') >> nth=0"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "tap": ".hd-roomchip--house"
-        },
-        {
           "wait": 0.5
         },
         {
-          "tap": ".hd-mm__startbtn"
+          "happen": "doorbell"
         }
       ],
-      "min": 7.5,
+      "min": 7,
       "cut_min": 5
     },
     {
-      "name": "themes",
-      "vo": "Eleven themes, for the whole house, one room, or a single screen.",
+      "name": "chores",
+      "vo": "After school, chores get checked off on the wall, and the points add up toward a goal.",
       "setup": [
         {
           "stage": {
             "device": "wall",
-            "room": "living_room",
+            "room": "kitchen",
             "theme": "artifact",
             "phase": "day"
           }
         },
         {
-          "card": {
-            "kind": "looks",
-            "themes": [
-              "artifact",
-              "linen",
-              "cinema",
-              "paper",
-              "playroom",
-              "night-hotel"
-            ],
-            "title": "",
-            "sub": ""
+          "wait": 0.5
+        },
+        {
+          "tap": ".hd-win__more"
+        },
+        {
+          "wait": 0.8
+        },
+        {
+          "tap": "[data-entry=\"chores\"]"
+        },
+        {
+          "wait": 1.0
+        }
+      ],
+      "captions": [
+        {
+          "text": "Chores, checked off.",
+          "at": "After school"
+        },
+        {
+          "text": "Points toward a goal.",
+          "at": "and the points"
+        }
+      ],
+      "steps": [
+        {
+          "wait": 1.6
+        },
+        {
+          "tap": ":text-is('Feed the cat'):visible >> nth=0"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "tap": ":text-is('Empty the dishwasher'):visible >> nth=0"
+        },
+        {
+          "wait": 1.2
+        },
+        {
+          "tap": ":text-is('Homework'):visible >> nth=0"
+        }
+      ],
+      "min": 7.5
+    },
+    {
+      "name": "dinner",
+      "vo": "Dinner's ready. One tap, and everyone at home hears it, wherever they are.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "kitchen",
+            "theme": "artifact",
+            "phase": "day"
           }
         },
         {
-          "wait": 5.0
+          "wait": 0.5
+        },
+        {
+          "tap": ".hd-win__more"
+        },
+        {
+          "wait": 0.8
         }
       ],
-      "card": {
-        "kind": "looks",
-        "themes": [
-          "artifact",
-          "linen",
-          "cinema",
-          "paper",
-          "playroom",
-          "night-hotel"
-        ],
-        "title": "Pick your look",
-        "sub": "Eleven themes. For the house, a room, or one screen."
-      },
-      "captions": [],
-      "min": 7.5,
+      "captions": [
+        {
+          "text": "Dinner's ready.",
+          "at": "Dinner's ready",
+          "strong": true
+        },
+        {
+          "text": "One tap. Everyone hears it.",
+          "at": "One tap"
+        }
+      ],
+      "steps": [
+        {
+          "wait": 0.8
+        },
+        {
+          "tap": "[data-entry=\"dinner\"]"
+        }
+      ],
+      "min": 6.5,
       "cut_min": 5
     },
     {
       "name": "devices",
-      "vo": "The same house on your phone. And on the TV.",
+      "vo": "In the evening, the same house is on your phone. And on the TV.",
       "setup": [
         {
           "stage": {
@@ -299,7 +242,7 @@
       "captions": [
         {
           "text": "Your phone.",
-          "at": "The same house"
+          "at": "the same house"
         },
         {
           "text": "Your TV.",
@@ -329,48 +272,8 @@
       "min": 6.5
     },
     {
-      "name": "setup",
-      "vo": "Set it all up from one web page. Add a tablet or TV in minutes. Turn on only what you need.",
-      "setup": [
-        {
-          "stage": {
-            "device": "admin"
-          }
-        },
-        {
-          "admin": "#/screens/add"
-        },
-        {
-          "wait": 1.0
-        }
-      ],
-      "captions": [
-        {
-          "text": "Set up in minutes.",
-          "at": "Set it all up"
-        },
-        {
-          "text": "From one web page.",
-          "at": "Add a tablet"
-        }
-      ],
-      "steps": [
-        {
-          "at": "Turn on only",
-          "admin": "#/features"
-        },
-        {
-          "wait": 1.0
-        },
-        {
-          "scroll": 420
-        }
-      ],
-      "min": 8.5
-    },
-    {
-      "name": "open",
-      "vo": "Built on your Home Assistant. Free, and open source. No subscription.",
+      "name": "night",
+      "vo": "And at night, every screen goes really dark.",
       "setup": [
         {
           "stage": {
@@ -379,13 +282,96 @@
             "theme": "artifact",
             "phase": "evening"
           }
+        },
+        {
+          "clock": "19:20"
+        },
+        {
+          "phase": "evening"
+        },
+        {
+          "wait": 0.6
+        }
+      ],
+      "captions": [
+        {
+          "text": "Really dark at night.",
+          "at": "And at night",
+          "strong": true
+        }
+      ],
+      "steps": [
+        {
+          "wait": 1.0
+        },
+        {
+          "clock": "23:40"
+        },
+        {
+          "phase": "night"
+        }
+      ],
+      "min": 5.5,
+      "cut_min": 4.5
+    },
+    {
+      "name": "setup",
+      "vo": "An old tablet, a Raspberry Pi, a TV, an e-ink display. Each one is added with a code, from one web page.",
+      "setup": [
+        {
+          "stage": {
+            "device": "setup",
+            "setup": "pair",
+            "theme": "artifact",
+            "phase": "day"
+          }
+        }
+      ],
+      "captions": [
+        {
+          "text": "Old tablets. A Pi. A TV. E-ink.",
+          "at": "An old tablet"
+        },
+        {
+          "text": "Added with a code.",
+          "at": "Each one"
+        }
+      ],
+      "steps": [
+        {
+          "at": "Each one",
+          "pair": true
+        }
+      ],
+      "min": 9
+    },
+    {
+      "name": "open",
+      "vo": "It runs with your Home Assistant, or on its own. Free and open source. No subscription.",
+      "setup": [
+        {
+          "stage": {
+            "device": "wall",
+            "room": "living_room",
+            "theme": "artifact",
+            "phase": "evening"
+          }
+        },
+        {
+          "clock": "19:20"
+        },
+        {
+          "phase": "evening"
+        },
+        {
+          "wait": 0.6
         }
       ],
       "push": 0.94,
       "captions": [
         {
-          "text": "Works with Home Assistant.",
-          "at": "Built on"
+          "text": "With Home Assistant, or on its own.",
+          "at": "It runs"
         },
         {
           "text": "Free & open source.",
@@ -420,5 +406,6 @@
       "min": 5,
       "cut_min": 4
     }
-  ]
+  ],
+  "timezone": "America/New_York"
 }

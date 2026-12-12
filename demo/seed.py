@@ -114,6 +114,14 @@ def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") ->
     step("larger text", lambda: _text_size(c))
     step("countdowns", lambda: _countdowns(c))
     step("trash day", lambda: _trash_day(c))
+    # Every kind of screen the README names (#pitch): a tablet that keeps its
+    # kiosk app, a TV, an e-ink display, a guest's screen, and photos at rest.
+    step("kiosk tablet", lambda: tokens.update(_kiosk_tablet(c)))
+    step("tv", lambda: _tv(c, tokens_file))
+    step("e-ink", lambda: _eink(c, tokens_file, base))
+    step("guest", lambda: _guest(c))
+    step("photos at rest", lambda: _photos(c))
+    tokens_file.write_text(json.dumps(tokens))
     # A made-up month for Settings → System → Household report (the features
     # step switched it on, as it does every feature).
     step("household report", lambda: c.post(
@@ -121,6 +129,7 @@ def seed(base: str, tokens_file: Path, ha_url: str = "http://127.0.0.1:8123") ->
     step("setup finished", lambda: c.put("/api/setup/progress", json={
         "current_step": "done", "finished": True}).raise_for_status())
     beat(base, tokens)
+    step("e-ink check-in", lambda: beat_extras(base, tokens_file))
     return tokens
 
 
@@ -300,6 +309,90 @@ def _trash_day(c: httpx.Client, today: date | None = None) -> None:
     c.put("/api/standalone/trash", json={
         "weekday": today.weekday(), "recycling": "alternate",
         "recycling_starts": today.isoformat()}).raise_for_status()
+
+
+#: The tablet that already ran Fully Kiosk (demo/kiosk.py plays its remote admin).
+KIOSK = ("den-tablet", "Den tablet", "office")
+#: The living room's Android TV, and what its app says when it checks in.
+TV = ("living-room", "living_room", "Living room TV")
+TV_HELLO = {"type": "hello", "version": "0.16.5", "model": "Android TV", "android": "14",
+            "home_visible": True, "awake": True, "ha_connected": True, "wifi_rssi_dbm": -58,
+            "network": "wifi", "uptime_s": 3 * 86400}
+EINK_NAME = "Hall e-ink"
+
+
+def extras_file(tokens_file: Path) -> Path:
+    """The TV's token and the e-ink display's key, beside the screens' tokens."""
+    return tokens_file.with_name("demo-extras.json")
+
+
+def _extras(tokens_file: Path, **more: str) -> None:
+    path = extras_file(tokens_file)
+    have = json.loads(path.read_text()) if path.is_file() else {}
+    path.write_text(json.dumps({**have, **more}))
+
+
+def _kiosk_tablet(c: httpx.Client) -> dict[str, str]:
+    from demo import kiosk
+
+    panel_id, name, room = KIOSK
+    made = c.post("/api/panels/fully", json={
+        "id": panel_id, "name": name, "host": f"{kiosk.HOST}:{kiosk.PORT}",
+        "password": kiosk.PASSWORD, "room_id": room})
+    made.raise_for_status()
+    return {panel_id: made.json()["token"]}
+
+
+def _tv(c: httpx.Client, tokens_file: Path) -> None:
+    tv_id, room, name = TV
+    made = c.post("/api/tv-hub/tvs", json={"id": tv_id, "room": room, "name": name})
+    if made.status_code >= 400:
+        log.warning("demo: tv refused: %s", made.text[:300])
+    made.raise_for_status()
+    _extras(tokens_file, tv_id=tv_id, tv_token=made.json()["token"])
+
+
+def _eink(c: httpx.Client, tokens_file: Path, base: str) -> None:
+    made = c.post("/api/eink/esphome", json={
+        "name": EINK_NAME, "model": "waveshare_75_esp32", "server": base, "room_id": "hall"})
+    made.raise_for_status()
+    body = made.json()
+    _extras(tokens_file, eink_id=body["display"]["id"], eink_key=body["key"])
+
+
+def _guest(c: httpx.Client, today: date | None = None) -> None:
+    """Grandma Rose is staying for a week: a Guest, whose stay ends by itself
+    (docs/PERMISSIONS.md), and the guest Wi-Fi a Guest screen shows as a code."""
+    today = today or date.today()
+    made = c.post("/api/people", json={"name": "Grandma Rose"})
+    made.raise_for_status()
+    person = made.json().get("id") or made.json().get("person", {}).get("id")
+    config = c.get("/api/permissions").json()["config"]
+    config.setdefault("people", {})[person] = {
+        "profile": "guest", "expires": (today + timedelta(days=7)).isoformat()}
+    c.put("/api/permissions", json=config).raise_for_status()
+    c.put("/api/moments/wifi", json={
+        "ssid": "Rivera-Guest", "password": "welcome-home", "security": "WPA"}).raise_for_status()
+
+
+def _photos(c: httpx.Client) -> None:
+    """A resting screen is a photo frame: the pictures the server ships
+    (pictures/samples, painted landscapes), until a house adds its own."""
+    c.put("/api/screensavers/default", json={
+        "name": "Default", "albums": ["bundled"], "style": "frame",
+        "start_after_minutes": 5, "interval_seconds": 20}).raise_for_status()
+
+
+def beat_extras(base: str, tokens_file: Path) -> None:
+    """The e-ink display asks for its next picture, as a real one does."""
+    path = extras_file(tokens_file)
+    if not path.is_file():
+        return
+    extras = json.loads(path.read_text())
+    if extras.get("eink_id"):
+        with httpx.Client(base_url=base, timeout=20, headers=demo_headers()) as dev:
+            dev.get(f"/api/eink/device/{extras['eink_id']}/next", headers={
+                "X-Homeframe-Key": extras["eink_key"], "X-Battery-Voltage": "4.1", "X-Rssi": "-61"})
 
 
 def _agent_version() -> str:

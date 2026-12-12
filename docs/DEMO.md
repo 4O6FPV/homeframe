@@ -16,7 +16,9 @@ screens, no accounts.
 docker run --rm -p 8080:8080 ghcr.io/homeframe/homeframe-demo
 ```
 
-Then open **http://localhost:8080/admin** and sign in:
+Then open **http://localhost:8080**. The demo's **Start here** page has three
+buttons, each signing you in: a wall screen, a family member's phone, and the
+admin. To sign in yourself (at `/admin`, or `/panel` for a screen):
 
 | User | Password | What it is |
 | --- | --- | --- |
@@ -38,10 +40,18 @@ Nothing is kept: every start is a new demo house.
 - **Homeframe**, set up the way the guided setup leaves it: a room for each
   area, a board for each room, every feature switched on (those that need
   something the demo house lacks, like Frigate or Plex, say what is missing),
-  and five screens:
+  and one of each kind of screen:
   - Kitchen wall and Living room wall: Raspberry Pis whose agents report in;
   - Hall tablet and Office desk: browsers checking in;
+  - Den tablet: a tablet that keeps its kiosk app (Fully Kiosk, played by
+    `demo/kiosk.py` on the container's loopback);
+  - Living room TV: an Android TV whose app checks in (`demo/run.py`);
+  - Hall e-ink: an ESPHome display asking for its next picture;
   - Bedside: added but never opened, so it shows "Setting up".
+- **A guest:** Grandma Rose is staying for a week with the Guest profile, which
+  ends by itself, and the guest Wi-Fi is set, so a Guest screen shows its code.
+- **Photos at rest:** a resting screen is a photo frame of the painted
+  landscapes the server ships.
 - **Family:** Jamie is a kid with chores (feed the cat, homework, tidy your
   room), a bedtime routine, a reward that is their goal, a four-day streak and an allowance wallet; the dishwasher finishing puts "Empty
   the dishwasher" on the chart, Sam (away) has a chore up for grabs and is passed over for "Set the table", which goes round by the day, the cat
@@ -53,9 +63,10 @@ Nothing is kept: every start is a new demo house.
   (the night face), and the Hall tablet is on larger text.
 
 What the demo cannot show: real cameras, photos from your library, music from
-Music Assistant, and the TV app (a TV needs a real Android TV, but the TV app
-has the demo house built in: [In the apps](#in-the-apps)). The screens in
-the admin are simulated check-ins, not real devices.
+Music Assistant, and the TV app itself (the TV in the admin is a check-in with
+no TV behind it; the TV app has the demo house built in:
+[In the apps](#in-the-apps)). The screens in the admin are simulated
+check-ins, not real devices.
 
 ### Look at a screen
 
@@ -192,7 +203,11 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
     grays (ordered dithering), drawn by the server's own renderer
     (`/api/eink/preview.png`) and saved beside the file as
     `fixtures/eink/<room>-<levels>.png`; each entry is `{file, room_id, width,
-    height, levels, dither}`.
+    height, levels, dither}`. The pictures are drawn, not converted in the
+    browser, so they are taken twice: as the house is (metric), and last of
+    all with the house as a US Home Assistant (`demo.us_units`,
+    `demo/house.py`), saved as `<room>-<levels>-us.png` with `units: "us"`.
+    The landing page shows the set that matches the visitor's units.
   - `events`: what the kitchen's screen is sent when the house does something,
     each cleared before the next and captured last, so nothing else sees it:
     `doorbell` (the call the server rings the screens with, with the front
@@ -291,9 +306,13 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   beside it reloads with it.
 - **The tour** (`landing/tour.js`): on a first visit, nine short notes, each
   pinned to a real element (the screen, a tile in it, a switch) and placed
-  again every frame, so they never drift: the room at a glance, sheets, music,
-  day into night, themes, the phone, the TV, the admin and setup. Skip or
+  again every frame, so they never drift. It is the pitch in a minute: the
+  room at a glance, the doorbell, Dinner's ready, the family's chores, the TV,
+  the night, the phone, adding a screen, and making it yours. Skip or
   Escape ends it for good (localStorage); **Take the tour** starts it again.
+- **The time of day:** a first visit opens at **Day** whatever the hour (a
+  visitor at night would otherwise meet a dark screen), with one line under
+  the switch pointing at **Night**; **Now** follows the visitor's clock.
 - **Links:** every view has one, kept in the address bar as you go, and
   **Copy link to this view** copies it:
 
@@ -302,11 +321,11 @@ in `frontend/src/i18n/en/demo.json`, through `t()` like the product's.
   | `device` | `wall`, `tablet`, `bedside`, `phone`, `tv`, `eink`, `admin`, `setup`, `build` |
   | `room` | a room's id (`living_room`, `kitchen`, `hall`, `bedroom`, `office`) |
   | `theme` | a theme's id (`artifact`, `linen`, `cinema`…) |
-  | `time` | `auto` (the visitor's hour), `day`, `evening`, `night` |
+  | `time` | `day` (the default), `evening`, `night`, `auto` (the visitor's hour) |
   | `ha` | `1` (with Home Assistant), `0` (without) |
   | `text` | `standard`, `large`, `larger` (the screen's text size) |
   | `tour` | a tour step, from 1 |
-  | `event` | `doorbell`, `timer`, `music`, `night`, `reminder`, `weather`, `note`: starts it once the screen is up |
+  | `event` | `doorbell`, `dinner`, `chores`, `morning`, `timer`, `music`, `night`, `reminder`, `weather`, `note`: starts it once the screen is up |
   | `tv`, `eink`, `setup` | `web`; `4`; `pair`, `ha`, `have`, `starter` |
 
   The first demo's `phase=` and `solo=1` still work.
@@ -392,20 +411,25 @@ painted frame with Chrome's screencast, and writes into `docs/media/`:
 
 | File | What it is |
 | --- | --- |
-| `homeframe-tour.mp4` | The tour, about 100 seconds, H.264 1280×720, no sound, under 10 MB |
+| `homeframe-tour.mp4` | The tour, about 60 seconds, the doorbell first, H.264 1280×720, no sound, under 10 MB |
 | `homeframe-tour.png` | Its poster frame |
-| `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp` | Each scene as a short looping animated WebP, under 3 MB |
-| `tv.webp` | The TV app's home, morning brief, music mode, Plex preview and weather as a crossfade loop. Not filmed: made with ffmpeg from the store screenshots (`docs/store/graphics/screenshots/tv-*.png`, 960×540, 10 frames a second), until a TV scene can be filmed |
+| `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp`, `chores.webp`, `calendar.webp` | Each scene as a short looping animated WebP, under 3 MB, filmed tight (`--tight`): the screen fills the picture and the caption sits in a band under it, so it reads at the README's width |
+| `hero.png` | Five screens, one morning (`tools/media/hero.py`, taken by `scripts/media-record.sh --stills docs/media --only hero`): the README's top picture. The same five are on the social card |
+| `tv.webp` | The TV app's music mode, its playlists and the weather as a crossfade loop (the three store screenshots in US English and Fahrenheit). Not filmed: made with ffmpeg from the store screenshots (`docs/store/graphics/screenshots/tv-*.png`, 960×540, 10 frames a second), until a TV scene can be filmed |
 | `social-card.png` | 1280×640, for the repository's social preview (Settings → Social preview) |
-| `moment-doorbell.webp`, `moment-dinner.webp` | The doorbell and Dinner's ready ([MOMENTS.md](MOMENTS.md)), filmed with `--only doorbell,dinner`: loops only, kept out of the tour video (`tour: false`) |
+| `moment-doorbell.webp`, `moment-dinner.webp` | The doorbell and Dinner's ready ([MOMENTS.md](MOMENTS.md)): the tour video's first two scenes, and loops of their own |
 
 The tour's scenes, steps and captions are data (`tour.json`): edit the words
-there. The clock is fixed and the page's randomness seeded, so every run films
+there. The clock is one moment for everything filmed, the loops, the video, the
+hero and the promo: the moment the demo house was captured (`"clock":
+"capture"`), read in the house's time zone, US English and Fahrenheit, so every
+screen in a picture shows the same day, weather and events as the e-ink boards
+the server drew then. The page's randomness is seeded, so every run films
 the same house at the same moment (frame timing still follows the machine's
 load).
 `--outro-url owner.github.io/repo/demo` names the live demo on the closing
 card (it is filmed in, so a tree still holding the owner placeholders must pass
-it); `--only music` films one scene's loop; `--music FILE` lays a soft track under
+it); `--tight` films the loops alone, large (`scripts/media-record.sh --tight`); `--only music` films one scene's loop; `--music FILE` lays a soft track under
 the video (off by default, and none is shipped: use one you may share, such
 as a CC0 track). The `media` workflow films it again on each release and
 attaches the files to the run.

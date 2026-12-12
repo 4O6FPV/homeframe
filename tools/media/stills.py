@@ -9,6 +9,7 @@ same seeded Math.random as the tour, so a retake of the same house looks the sam
   OUT_DIR/chores-kid.png         Jamie's chore chart on the living room wall (help/chores.md)
   OUT_DIR/device-health.png      Screens -> Device health (help/device-health.md)
   OUT_DIR/add-screen-pairing.png a new screen's code typed in the admin (help/getting-started.md)
+  OUT_DIR/hero.png               five screens, one morning: the README's top picture (tools/media/hero.py)
 
 Nothing here comes from a real house: the demo's people, screens and addresses
 are made up (demo/house.py).
@@ -24,7 +25,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from record import Tour, serve, sync_playwright  # noqa: E402
+from record import Tour, pin_clock, serve, sync_playwright  # noqa: E402
 
 WALL = {"stage": {"device": "wall", "room": "living_room", "theme": "artifact", "phase": "day"}}
 
@@ -54,7 +55,17 @@ def add_screen_pairing(tour: Tour, page, out: Path) -> None:
     page.screenshot(path=str(out))
 
 
+def hero(tour: Tour, page, out: Path) -> None:
+    from hero import composite, take_screens
+
+    shots = take_screens(tour, page)
+    page.goto(f"{tour.base}/demo/?stage=1")
+    composite(page, shots, out)
+    page.set_viewport_size({"width": 1280, "height": 720})
+
+
 STILLS = {
+    "hero": hero,
     "chores-kid": chores_kid,
     "device-health": device_health,
     "add-screen-pairing": add_screen_pairing,
@@ -68,19 +79,21 @@ def main() -> int:
     parser.add_argument("--only", default="", help="take these stills only (a comma list)")
     args = parser.parse_args()
     spec = json.loads((HERE / "tour.json").read_text())
+    pin_clock(spec, args.site)
     names = [n for n in STILLS if not args.only or n in args.only.split(",")]
     args.out.mkdir(parents=True, exist_ok=True)
     server, base = serve(args.site)
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--force-color-profile=srgb", "--hide-scrollbars"])
         ctx = browser.new_context(viewport={"width": 1280, "height": 720}, device_scale_factor=1.5,
-                                  reduced_motion="no-preference")
+                                  reduced_motion="no-preference", locale="en-US",
+                                  timezone_id=spec["timezone"])
         page = ctx.new_page()
         page.on("pageerror", lambda e: print(f"stills: page error: {e}"))
         ctx.add_init_script("""(() => { let a = 0x9e3779b9; Math.random = () => {
           a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
           t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();""")
-        page.clock.install(time=datetime.fromisoformat(spec.get("clock", "2026-06-12T09:41:00")))
+        page.clock.install(time=datetime.fromisoformat(spec["clock"]))
         tour = Tour(page, base, spec)
         for name in names:
             STILLS[name](tour, page, args.out / f"{name}.png")

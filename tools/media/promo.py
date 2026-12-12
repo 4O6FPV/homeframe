@@ -38,7 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from record import FPS, Recorder, Tour, ffmpeg, serve, sync_playwright, duration  # noqa: E402
+from record import FPS, Recorder, Tour, pin_clock, ffmpeg, serve, sync_playwright, duration  # noqa: E402
 
 PROMO_MAX_BYTES = 15 * 1024 * 1024
 
@@ -108,13 +108,14 @@ def film(site: Path, spec: dict, slots: list[dict], work: Path, viewport: list[i
     clips = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(args=["--force-color-profile=srgb", "--hide-scrollbars"])
-        ctx = browser.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=scale)
+        ctx = browser.new_context(viewport={"width": vw, "height": vh}, device_scale_factor=scale,
+                                  locale="en-US", timezone_id=spec["timezone"])
         ctx.add_init_script("""(() => { let a = 0x9e3779b9; Math.random = () => {
           a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
           t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();""")
         page = ctx.new_page()
         page.on("pageerror", lambda e: print(f"promo: page error: {e}"))
-        page.clock.install(time=datetime.fromisoformat(spec.get("clock", "2026-06-12T09:41:00")))
+        page.clock.install(time=datetime.fromisoformat(spec["clock"]))
         tour = Tour(page, base, spec)
         recorder = Recorder(page, frames, physical)
         recorder.start()
@@ -224,6 +225,7 @@ def main() -> int:
     parser.add_argument("--keep", action="store_true")
     args = parser.parse_args()
     spec = json.loads(args.promo.read_text())
+    pin_clock(spec, args.site)
     if args.outro_url:
         spec["outro_url"] = args.outro_url
     if "REPLACE" in spec.get("outro_url", "").upper():

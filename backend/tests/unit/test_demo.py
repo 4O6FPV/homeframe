@@ -189,3 +189,56 @@ def test_demo_clock_runs_on_from_the_moment_set():
 def test_demo_clock_is_the_real_one_when_unset(monkeypatch):
     monkeypatch.delenv(clock.NOW, raising=False)
     assert clock.freeze() is False
+
+
+def test_demo_kiosk_tablet_keeps_the_start_url_it_is_given():
+    """The stand-in Fully Kiosk (demo/kiosk.py) answers the bridge's commands:
+    the start URL it is set comes back as the page it shows, or the server
+    would set it again on every poll (fully/bridge.py)."""
+    from demo.kiosk import FakeFully
+
+    tablet = FakeFully()
+    saved = tablet.answer({"cmd": ["setStringSetting"], "key": ["startURL"],
+                           "value": ["http://127.0.0.1:8080/panel?token=t"]})
+    assert saved["status"] == "OK"
+    info = tablet.answer({"cmd": ["getDeviceInfo"]})
+    assert info["startUrl"] == info["currentPageUrl"] == "http://127.0.0.1:8080/panel?token=t"
+    assert info["screenOn"] is True and info["isInScreensaver"] is False
+    assert tablet.answer({"cmd": ["screenOn"]})["status"] == "OK"
+
+
+def test_demo_image_copies_the_kiosk_stand_in():
+    from pathlib import Path
+
+    dockerfile = (Path(__file__).resolve().parents[3] / "deploy" / "Dockerfile").read_text()
+    assert "demo/kiosk.py" in dockerfile
+
+
+async def test_demo_house_turns_into_a_us_home_assistant_once():
+    """`demo.us_units` (the capture's last call, for the e-ink boards a US
+    visitor is shown): the weather, its forecast, the thermostat and the
+    temperature sensors in °F, and asking twice changes nothing more."""
+    state = house.build_demo_state()
+    mock = MockHA(token=house.DEMO_HA_TOKEN, state=state)
+    hook = house.react(mock)
+    for _ in range(2):
+        await hook(ServiceCall("demo", "us_units", {}, {}))
+    weather = state.states["weather.forecast_home"]["attributes"]
+    assert weather["temperature"] == 54 and weather["temperature_unit"] == "°F"
+    assert weather["wind_speed_unit"] == "mph" and weather["wind_speed"] == 9
+    daily = state.forecasts[("weather.forecast_home", "daily")][0]
+    assert (daily["temperature"], daily["templow"]) == (55, 41)
+    kitchen = state.states["sensor.kitchen_temperature"]
+    assert kitchen["state"] == "70" and kitchen["attributes"]["unit_of_measurement"] == "°F"
+    thermostat = next(s for i, s in state.states.items() if i.startswith("climate."))
+    assert thermostat["attributes"]["temperature"] == 70
+
+
+def test_demo_house_events_are_at_the_house_s_own_hours():
+    """Dinner with the neighbors is at 7 PM where the house is, not 7 PM UTC:
+    the brief, the calendar and the e-ink board then say the same hour."""
+    from datetime import UTC, datetime
+
+    state = house.build_demo_state(datetime(2026, 12, 1, 14, 0, tzinfo=UTC))
+    dinner = next(e for e in state.calendar_events["calendar.family"] if e["uid"] == "f2")
+    assert dinner["start"] == "2026-12-01T19:00:00-05:00"

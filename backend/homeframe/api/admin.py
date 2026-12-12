@@ -23,13 +23,14 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
-from homeframe.api.pages import icon_links
+from homeframe.api.pages import icon_links, page_html
 from homeframe.auth.deps import current_user, get_context
 from homeframe.auth.ingress import ingress_path
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.core.settings import Settings
+from homeframe.system.server_update import install_path
 
 log = get_logger(__name__)
 
@@ -57,14 +58,23 @@ def mount_admin_assets(app, settings: Settings) -> None:
         app.mount("/admin-assets", StaticFiles(directory=assets), name="admin-assets")
 
 
-@router.get("/", include_in_schema=False)
-def root(ctx: AppContext = Depends(get_context)) -> RedirectResponse:
+@router.get("/", include_in_schema=False, response_model=None)
+def root(ctx: AppContext = Depends(get_context)) -> HTMLResponse | RedirectResponse:
     """A bare hostname should land somewhere useful.
 
     Whoever types the server's address into a browser is an operator, not a
     panel — a panel is pointed at its dashboard URL explicitly. A 404 at the
     root is a working system that looks broken.
+
+    The try-it demo (docs/DEMO.md) is the exception: its visitor is not an
+    operator and has no account in mind, and a sign-in form told them nothing.
+    They get a "Start here" page: a wall screen, a phone and the admin, each
+    one press away with the demo's public accounts (pages/demo-start.html).
     """
+    if install_path() == "demo":
+        response = HTMLResponse(page_html("demo-start.html"))
+        response.headers["Cache-Control"] = "no-store"
+        return response
     return RedirectResponse(url="/admin", status_code=307)
 
 

@@ -28,7 +28,7 @@ from pathlib import Path
 from tests.doubles import mock_ha
 from websockets.asyncio.client import connect
 
-from demo import clock, house, seed
+from demo import clock, house, kiosk, seed
 
 log = logging.getLogger("homeframe.demo")
 HA_PORT = 8123
@@ -66,6 +66,38 @@ async def hold_screen(port: int, token: str, board: str, stop: asyncio.Event) ->
                         break
         except Exception as error:  # noqa: BLE001 - reconnect, as a browser would
             log.debug("demo: board socket dropped: %s", error)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=5)
+        except TimeoutError:
+            pass
+
+
+#: The port the demo's TV checks in on (the TV listener, tv/server.py), loopback
+#: use only: the image publishes 8080 alone.
+TV_PORT = 8520
+
+
+async def hold_tv(tokens_file: Path, stop: asyncio.Event) -> None:
+    """The living room TV's app, checking in the way the real one does: its
+    socket held open on the TV listener, a heartbeat every half minute."""
+    path = seed.extras_file(tokens_file)
+    extras = json.loads(path.read_text()) if path.is_file() else {}
+    token = extras.get("tv_token")
+    if not token:
+        return
+    port = os.environ.get("HOMEFRAME_TV_PORT", str(TV_PORT))
+    hello = dict(seed.TV_HELLO)
+    while not stop.is_set():
+        try:
+            async with connect(f"ws://127.0.0.1:{port}/api/tv/ws?token={token}", max_size=None) as socket:
+                await socket.send(json.dumps(hello))
+                while not stop.is_set():
+                    try:
+                        await asyncio.wait_for(socket.recv(), timeout=30)
+                    except TimeoutError:
+                        await socket.send(json.dumps({**hello, "type": "heartbeat"}))
+        except Exception as error:  # noqa: BLE001 - reconnect, as the app would
+            log.debug("demo: TV socket dropped: %s", error)
         try:
             await asyncio.wait_for(stop.wait(), timeout=5)
         except TimeoutError:
@@ -155,6 +187,10 @@ async def main() -> int:
     os.environ.setdefault("HOMEFRAME_DEMO_SEED_KEY", secrets.token_urlsafe(32))
     # The demo's clock, when one is set: here (the house's dates, the seeder's)
     # and in the server, which starts on the same time (demo/clock.py).
+    # The TV listener, for the demo's own TV (hold_tv); and the tablet that keeps
+    # its kiosk app (demo/kiosk.py), which must answer before the seeder adopts it.
+    os.environ.setdefault("HOMEFRAME_TV_PORT", str(TV_PORT))
+    await kiosk.serve()
     frozen = clock.freeze()
     house_ha = await start_house()
     log.info("demo: the demo house's Home Assistant is up (mock, 127.0.0.1:%d)", HA_PORT)
@@ -179,8 +215,9 @@ async def main() -> int:
         boards = await asyncio.to_thread(seed.pi_boards, base)
         screens = [asyncio.create_task(hold_screen(port, tokens[pid], board, stop))
                    for pid, board in boards.items() if pid in tokens]
+        screens.append(asyncio.create_task(hold_tv(tokens_file, stop)))
         log.info(
-            "demo: ready. Open http://localhost:%d/admin and sign in as %s / %s",
+            "demo: ready. Open http://localhost:%d (Start here; the admin is %s / %s)",
             port, seed.DEMO_USER, seed.DEMO_PASSWORD,
         )
         while not stop.is_set() and outages.running():
@@ -191,6 +228,7 @@ async def main() -> int:
                     continue
                 try:
                     await asyncio.to_thread(seed.beat, base, tokens)
+                    await asyncio.to_thread(seed.beat_extras, base, tokens_file)
                 except Exception as error:  # noqa: BLE001 - a missed beat must not end the demo
                     log.warning("demo: check-in failed: %s", error)
         for task in screens:
