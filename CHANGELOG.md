@@ -208,6 +208,10 @@ would notice adds a line here; the release moves them under a new version.
 - **Arabic admin, a person's messages:** the person page's message routing and
   phone-notification messages are translated into Arabic. Contributed by
   hussamgalal999 (PR #273).
+- **Arabic admin, a house without Home Assistant:** the iCloud, Nextcloud and
+  CalDAV account pages, the task-manager and Paperless-ngx connections, and
+  the connected-services card are translated into Arabic. Contributed by
+  hussamgalal999 (PR #274).
 - **The live demo works with a mouse:** the pointer no longer disappears over
   the demo's screens (they took the web page for a wall panel, which hides
   it), what can be pressed shows the hand and lifts under it, and Day without
