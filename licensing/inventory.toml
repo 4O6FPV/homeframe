@@ -215,7 +215,7 @@ kind = "media"
 licence = "LicenseRef-Project"
 where = "repository and docs site"
 paths = ["docs/media/*"]
-notes = "Made by tools/media/record.py from the in-browser demo: the project's own screens, the bundled sample pictures and the brand mark, set in Plus Jakarta Sans (SIL OFL 1.1). No music."
+notes = "Made by tools/media/record.py from the in-browser demo: the project's own screens, the bundled sample pictures and the brand mark, set in Plus Jakarta Sans (SIL OFL 1.1). The tour and loops have no sound. The narrated video (homeframe-promo.mp4) adds the CC0 music listed above and a voice-over read by an ElevenLabs voice from the project's own script."
 
 [[item]]
 name = "In-browser demo pictures: the TV app's screens and the e-ink renders (demo house)"

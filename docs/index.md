@@ -98,9 +98,9 @@ display or a smart display is the better choice.
 | ![The same wall in five of the eleven themes](media/themes.webp) | ![Adding a screen: it shows a code, you type it in the admin](media/setup.webp) |
 | **Eleven themes**, for the house, a room or one screen | **Adding a screen is a code**: the screen shows it, you type it |
 
-<video controls muted playsinline preload="metadata" poster="media/homeframe-tour.png" width="100%">
-  <source src="media/homeframe-tour.mp4" type="video/mp4">
-  <a href="media/homeframe-tour.mp4">The Homeframe tour (MP4, 60 seconds)</a>
+<video controls playsinline preload="metadata" poster="media/homeframe-promo.png" width="100%">
+  <source src="media/homeframe-promo.mp4" type="video/mp4">
+  <a href="media/homeframe-promo.mp4">A day in the house (MP4, 70 seconds, with narration)</a>
 </video>
 
 Everything here shows the demo house. The loops are filmed by a script, never

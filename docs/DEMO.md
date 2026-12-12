@@ -423,6 +423,8 @@ painted frame with Chrome's screencast, and writes into `docs/media/`:
 | --- | --- |
 | `homeframe-tour.mp4` | The tour, about 60 seconds, the doorbell first, H.264 1280×720, no sound, under 10 MB |
 | `homeframe-tour.png` | Its poster frame |
+| `homeframe-promo.mp4` | The narrated video, about 70 seconds: a day in the house with a voice-over and music, H.264 1920×1080 with AAC sound (`scripts/media-record.sh --promo`, then copied here). The README and the docs home show this one |
+| `homeframe-promo.png`, `homeframe-promo-play.png` | Its poster frame (the doorbell scene) and the same frame with a play button for the README |
 | `wall.webp`, `day-night.webp`, `themes.webp`, `music.webp`, `phone.webp`, `living.webp`, `bedside.webp`, `eink.webp`, `admin.webp`, `setup.webp`, `chores.webp`, `calendar.webp` | Each scene as a short looping animated WebP, under 3 MB, filmed tight (`--tight`): the screen fills the picture and the caption sits in a band under it, so it reads at the README's width |
 | `hero.png` | Five screens, one morning (`tools/media/hero.py`, taken by `scripts/media-record.sh --stills docs/media --only hero`): the README's top picture. The same five are on the social card |
 | `tv.webp` | The TV app's music mode, its playlists and the weather as a crossfade loop (the three store screenshots in US English and Fahrenheit). Not filmed: made with ffmpeg from the store screenshots (`docs/store/graphics/screenshots/tv-*.png`, 960×540, 10 frames a second), until a TV scene can be filmed |
@@ -447,7 +449,7 @@ attaches the files to the run.
 GitHub's README shows a video player only for a file uploaded through
 GitHub's editor (a `user-attachments` link), not for an MP4 in the repository.
 So the README shows the loops (images, which GitHub animates) and a poster
-with a play button (`docs/media/homeframe-tour-play.png`) that opens the MP4
+with a play button (`docs/media/homeframe-promo-play.png`) that opens the narrated MP4
 on the docs site, which is always the current cut. An uploaded player would
 have to be uploaded again by hand after every new cut, so the README does not
 use one. The poster is the tour's own poster frame with the button drawn on

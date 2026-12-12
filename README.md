@@ -21,6 +21,10 @@ meals), photos when nobody is using it, and a really dark screen at night. One
 small server drives them all, and you set everything up from a web page. No
 subscription, no account, no YAML.
 
+<a href="https://homeframe.github.io/homeframe/media/homeframe-promo.mp4"><img src="docs/media/homeframe-promo-play.png" alt="Play the 70-second video with narration: a day in the house, from the morning to the doorbell to bedtime" width="100%"></a>
+
+<p align="center"><sub>A day in the house, in 70 seconds, with sound.</sub></p>
+
 ![Five screens of one made-up house: the living room TV in music mode, the kitchen wall with the morning's weather and calendar, the bedside clock, a phone, and the hall's e-ink board](docs/media/hero.png)
 
 <p align="center">
@@ -129,9 +133,7 @@ and the admin tells you what is missing and links to help
 | ![Every screen in the house, and how each is doing](docs/images/device-health.png) | ![The living room's wall screen: the doorbell, a timer and a note arrive](docs/media/living.webp) |
 | **Every screen's health on one page** — and what to do when one looks wrong | **The house speaks up** — a timer, a note, the doorbell |
 
-The whole tour, in one minute:
-
-<a href="https://homeframe.github.io/homeframe/media/homeframe-tour.mp4"><img src="docs/media/homeframe-tour-play.png" alt="Play the one-minute tour: the doorbell rings on the kitchen's wall screen" width="100%"></a>
+There is also [a silent one-minute tour](https://homeframe.github.io/homeframe/media/homeframe-tour.mp4) of the demo.
 
 Everything here shows the demo house. The loops are filmed by a script
 (`tools/media/record.py`), never by hand; the TV pictures are the TV app's
