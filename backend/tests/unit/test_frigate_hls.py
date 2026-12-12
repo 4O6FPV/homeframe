@@ -109,9 +109,10 @@ async def test_one_ffmpeg_serves_every_watcher_and_stops_when_they_go(ffmpeg):
     with pytest.raises(HlsUnavailable):
         await live.segment("garden", "init.mp4")  # not running
     # Nobody asks any more: it is stopped and its folder goes.
+    # (`running()` empties before the folder is removed in a thread: wait for both.)
     for _ in range(40):
         await asyncio.sleep(0.1)
-        if not live.running():
+        if not live.running() and not folder.exists():
             break
     assert live.running() == []
     assert started[0].returncode == -9 and not folder.exists()
