@@ -140,8 +140,10 @@ See [E-INK.md](E-INK.md#a-kindle-or-kobo).
 Homeframe has no driver for any relay. A wall panel's relay, buttons and
 sensors are the entities its own Home Assistant integration makes, and the
 admin links them to the screen: the screen's page → **Device** → **Its own
-controls**, one entity id per line (`Panel.own_entities`: switch, light,
-cover, fan, climate, button, event, sensor, binary sensor; twelve at most).
+controls**, picked from Home Assistant's entities with the admin's entity
+picker, never typed (`Panel.own_entities`: switch, light, cover, fan, climate,
+button, event, sensor, binary sensor; twelve at most). A house without Home
+Assistant has none to pick, and the field says so.
 
 - The room's board then offers its relays and readings as tiles (**Rooms →
   the room → Window**; `core/window_plan.py`, keys `own:<entity>`). They are

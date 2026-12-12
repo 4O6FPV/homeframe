@@ -10,6 +10,9 @@
  * never drives them itself: linking them here offers the relays and readings
  * as tiles on the room's board (Rooms → the room → Window), through Home
  * Assistant. A button's presses are for Home Assistant's automations.
+ *
+ * They are picked from Home Assistant's entities (EntityListPicker), never
+ * typed. A house without Home Assistant has none to pick: the field says so.
  */
 
 import { useEffect, useState } from 'react';
@@ -19,24 +22,18 @@ import type { OwnedDevice } from '../../api/panels';
 import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
 import { useAction } from '../action';
-import { Button, Select, Status, Textarea } from '../ui/ad';
+import { EntityListPicker } from '../EntityPicker';
+import { Button, Select, Status } from '../ui/ad';
 
-/** Home Assistant's own rule for an entity id, and the kinds a screen can have. */
-const ENTITY = /^(switch|light|cover|fan|climate|button|event|sensor|binary_sensor)\.[a-z0-9]+(_[a-z0-9]+)*$/;
+/** The kinds of entity a screen can have of its own (models/panel.py OWN_ENTITY_DOMAINS). */
+export const OWN_DOMAINS = ['switch', 'light', 'cover', 'fan', 'climate', 'button', 'event', 'sensor', 'binary_sensor'];
 const MAX = 12;
 
-export function entitiesFrom(text: string): string[] {
-  const seen: string[] = [];
-  for (const line of text.split(/[\s,]+/)) {
-    const id = line.trim().toLowerCase();
-    if (id && !seen.includes(id)) seen.push(id);
-  }
-  return seen;
-}
-
 export function OwnDevice({ panel, onChanged }: { panel: PanelInfo; onChanged: () => void }) {
-  const [devices, setDevices] = useState<OwnedDevice[] | null>(null);
-  const [text, setText] = useState((panel.own_entities ?? []).join('\n'));
+  const [devices, setDevices] = useState(null as OwnedDevice[] | null);
+  const [ids, setIds] = useState(panel.own_entities ?? []);
+  // null until known; a house without Home Assistant has no entities to pick.
+  const [hasHa, setHasHa] = useState(null as boolean | null);
   const model = useAction();
   const own = useAction();
   useEffect(() => {
@@ -46,15 +43,15 @@ export function OwnDevice({ panel, onChanged }: { panel: PanelInfo; onChanged: (
       .then(() => api.ownedDevices())
       .then((body) => { if (live) setDevices((body?.devices ?? []).filter((one) => one.way !== 'none')); })
       .catch(() => { if (live) setDevices([]); });
+    Promise.resolve()
+      .then(() => api.standalone())
+      .then((state) => { if (live) setHasHa(state?.ha_configured !== false); })
+      .catch(() => { if (live) setHasHa(true); });
     return () => { live = false; };
   }, []);
 
   const device = devices?.find((one) => one.id === panel.device_model) ?? null;
-  const ids = entitiesFrom(text);
-  const bad = ids.filter((id) => !ENTITY.test(id));
-  const problem = bad.length > 0
-    ? t('admin.owned.own.bad', { entity: bad[0] })
-    : ids.length > MAX ? t('admin.owned.own.tooMany', { max: MAX }) : null;
+  const problem = ids.length > MAX ? t('admin.owned.own.tooMany', { max: MAX }) : null;
   const changed = ids.join('\n') !== (panel.own_entities ?? []).join('\n');
 
   const choose = (next: string) => {
@@ -68,7 +65,7 @@ export function OwnDevice({ panel, onChanged }: { panel: PanelInfo; onChanged: (
   const save = () => {
     void own.run(t('admin.owned.saving'), async () => {
       const saved = await api.updatePanel(panel.id, { own_entities: ids }, panel.revision);
-      setText((saved.own_entities ?? []).join('\n'));
+      setIds(saved.own_entities ?? []);
       onChanged();
       return t('admin.owned.own.saved', { count: (saved.own_entities ?? []).length });
     });
@@ -98,28 +95,31 @@ export function OwnDevice({ panel, onChanged }: { panel: PanelInfo; onChanged: (
           <Status status={model.status} />
         </div>
       </div>
-      <div className="hda-frow">
-        <label className="hda-frow__label" htmlFor={`own-entities-${panel.id}`}>{t('admin.owned.own.label')}</label>
+      <div className="hda-frow" data-own-entities="">
+        <span className="hda-frow__label">{t('admin.owned.own.label')}</span>
         <div className="hda-frow__control">
-          <Textarea
-            id={`own-entities-${panel.id}`}
-            mono
-            rows={Math.max(3, Math.min(8, ids.length + 1))}
-            value={text}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={`own-entities-${panel.id}-hint`}
-            onChange={(event) => setText(event.target.value)}
-          />
-          <p className="hda-frow__from" id={`own-entities-${panel.id}-hint`}>{t('admin.owned.own.hint')}</p>
-          {device ? <p className="hda-frow__from" data-own-entities-of="">{device.entities}</p> : null}
-          {problem ? <p className="hda-frow__from" role="alert">{problem}</p> : null}
-          <div className="hda-row">
-            <Button size="sm" variant="primary" disabled={!changed || Boolean(problem) || own.busy}
-              state={own.busy ? 'loading' : 'idle'} onClick={save}>
-              {t('admin.owned.own.save')}
-            </Button>
-          </div>
-          <Status status={own.status} />
+          {hasHa === false ? (
+            <p className="hda-frow__from" data-own-no-ha="">{t('admin.owned.own.noHa')}</p>
+          ) : (
+            <>
+              <EntityListPicker
+                label={t('admin.owned.own.pick')}
+                domains={OWN_DOMAINS}
+                value={ids}
+                onChange={setIds}
+              />
+              <p className="hda-frow__from">{t('admin.owned.own.hint')}</p>
+              {device ? <p className="hda-frow__from" data-own-entities-of="">{device.entities}</p> : null}
+              {problem ? <p className="hda-frow__from" role="alert">{problem}</p> : null}
+              <div className="hda-row">
+                <Button size="sm" variant="primary" disabled={!changed || Boolean(problem) || own.busy}
+                  state={own.busy ? 'loading' : 'idle'} onClick={save}>
+                  {t('admin.owned.own.save')}
+                </Button>
+              </div>
+              <Status status={own.status} />
+            </>
+          )}
         </div>
       </div>
     </div>

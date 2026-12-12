@@ -1,7 +1,14 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ ownedDevices: vi.fn(), updatePanel: vi.fn() }));
+const mocks = vi.hoisted(() => ({ ownedDevices: vi.fn(), updatePanel: vi.fn(), standalone: vi.fn() }));
+const picker = vi.hoisted(() => ({ last: null as null | { label: string; domains?: string[]; value: string[]; onChange: (ids: string[]) => void } }));
+vi.mock('../EntityPicker', () => ({
+  EntityListPicker: (props: { label: string; domains?: string[]; value: string[]; onChange: (ids: string[]) => void }) => {
+    picker.last = props;
+    return <p>{props.label} picker: {props.value.join(' ')}</p>;
+  },
+}));
 vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();
   return { ...real, api: { ...real.api, ...mocks } };
@@ -11,7 +18,7 @@ import { registerCatalog } from '../../../src/core/i18n.js';
 import adminWords from '../../../src/i18n/en/admin';
 import type { PanelInfo } from '../../api';
 import type { OwnedDevice, OwnedDevices as Catalog } from '../../api/panels';
-import { entitiesFrom, OwnDevice } from './OwnDevice';
+import { OWN_DOMAINS, OwnDevice } from './OwnDevice';
 import { OwnedDevices } from './OwnedDevices';
 
 registerCatalog('en', adminWords);
@@ -45,6 +52,8 @@ const CATALOG: Catalog = {
 
 beforeEach(() => {
   mocks.ownedDevices.mockReset().mockResolvedValue(CATALOG);
+  mocks.standalone.mockReset().mockResolvedValue({ ha_configured: true });
+  picker.last = null;
   mocks.updatePanel.mockReset();
 });
 
@@ -108,12 +117,6 @@ describe('a screen: its device and its own controls', () => {
     id: 'hall', name: 'Hall', revision: 4, device_model: null, own_entities: [], ...over,
   }) as unknown as PanelInfo;
 
-  it('reads entity ids one per line, once each', () => {
-    expect(entitiesFrom(' switch.Hall_Display \nevent.hall_button_1, switch.hall_display\n')).toEqual([
-      'switch.hall_display', 'event.hall_button_1',
-    ]);
-  });
-
   it('offers only devices that can be a screen, and saves the one chosen', async () => {
     const changed = vi.fn();
     mocks.updatePanel.mockResolvedValue(panel({ device_model: 'nspanel_pro' }));
@@ -133,23 +136,40 @@ describe('a screen: its device and its own controls', () => {
     expect(screen.getByText('The relay as a switch, each button as an event entity.')).toBeTruthy();
   });
 
-  it('links its relays and buttons, and refuses what is not one', async () => {
+  it('picks its relays and buttons from Home Assistant, never typed', async () => {
     mocks.updatePanel.mockResolvedValue(panel({ own_entities: ['switch.hall_display', 'event.hall_display_button_1'] }));
-    render(<OwnDevice panel={panel()} onChanged={() => undefined} />);
-    const box = await screen.findByLabelText('Its own controls');
+    render(<OwnDevice panel={panel({ own_entities: ['switch.hall_display'] })} onChanged={() => undefined} />);
+    const field = document.querySelector('[data-own-entities]') as HTMLElement;
+    // No box to type ids into.
+    expect(field.querySelector('textarea')).toBeNull();
+    expect(picker.last?.label).toBe('Its relays, buttons and sensors');
+    expect(picker.last?.domains).toEqual(OWN_DOMAINS);
+    expect(picker.last?.value).toEqual(['switch.hall_display']);
     const save = screen.getByRole('button', { name: 'Save its controls' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
 
-    fireEvent.change(box, { target: { value: 'lock.front_door' } });
-    expect(screen.getByRole('alert').textContent).toContain('lock.front_door is not a switch');
-    expect(save.disabled).toBe(true);
-
-    fireEvent.change(box, { target: { value: 'switch.hall_display\nevent.hall_display_button_1' } });
+    act(() => picker.last!.onChange(['switch.hall_display', 'event.hall_display_button_1']));
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
     await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith(
       'hall', { own_entities: ['switch.hall_display', 'event.hall_display_button_1'] }, 4,
     ));
     expect(await screen.findByText('Saved. 2 entities are linked.')).toBeTruthy();
+  });
+
+  it('holds a screen to twelve', () => {
+    render(<OwnDevice panel={panel()} onChanged={() => undefined} />);
+    act(() => picker.last!.onChange(Array.from({ length: 13 }, (_, n) => `switch.relay_${n}`)));
+    expect(screen.getByRole('alert').textContent).toContain('At most 12');
+    expect((screen.getByRole('button', { name: 'Save its controls' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says why there is nothing to pick in a house without Home Assistant', async () => {
+    mocks.standalone.mockResolvedValue({ ha_configured: false });
+    render(<OwnDevice panel={panel()} onChanged={() => undefined} />);
+    expect(await screen.findByText(/this house is not connected to one/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save its controls' })).toBeNull();
+    // The device itself can still be chosen.
+    expect(screen.getByLabelText('Device')).toBeTruthy();
   });
 });
