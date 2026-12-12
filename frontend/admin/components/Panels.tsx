@@ -420,6 +420,9 @@ export function ScreenList({ dashboards }: { dashboards: DashboardSummary[] }) {
     const timer = setInterval(() => void refresh(), 10_000);
     return () => clearInterval(timer);
   }, [refresh]);
+  // Small ESP32 touchscreens (#58) keep their own records; the house status has
+  // each one's name, room and health, and their page has the rest.
+  const touchscreens = (house?.screens ?? []).filter((screen) => screen.source === 'esp');
   const roomName = (id: string | null | undefined) => rooms.find((room) => room.id === id)?.name ?? (id ? roomLabel(id) : '—');
   /** The name of the board this room's screens show, if the room has one. */
   const roomBoardName = (id: string | null | undefined) => {
@@ -436,7 +439,7 @@ export function ScreenList({ dashboards }: { dashboards: DashboardSummary[] }) {
         {loadError ? <Status status={{ tone: 'error', message: loadError }} /> : null}
         {panels === null ? (
           <p className="hda-empty">Loading screens…</p>
-        ) : panels.length === 0 && tvs.length === 0 ? (
+        ) : panels.length === 0 && tvs.length === 0 && touchscreens.length === 0 ? (
           <EmptyState
             title="No screens yet"
             action={<a className="hda-btn hda-btn--primary" href="#/screens/add">Add a screen</a>}
@@ -487,6 +490,24 @@ export function ScreenList({ dashboards }: { dashboards: DashboardSummary[] }) {
                   </tr>
                 );
               })}
+              {touchscreens.map((screen) => (
+                <tr key={`esp-${screen.id}`} data-esp={screen.id}>
+                  <td className={NAME_CELL}>
+                    <a className="hda-table__name block text-base" href={screen.href} dir="auto">{screen.name}</a>
+                    <span className="hda-table__meta">{KIND_WORDS[screen.kind]}</span>
+                  </td>
+                  <td data-label="Room">{screen.room_id ? roomName(screen.room_id) : t('admin.esp.row.noRoom')}</td>
+                  <td data-label="Status" className={STATUS_CELL}>
+                    <ScreenStatusCell source="esp" id={screen.id} sentenceClassName={STATUS_SENTENCE} />
+                  </td>
+                  <td data-label="Shows">{t('admin.esp.shows')}</td>
+                  <td>
+                    <div className={ACTIONS}>
+                      <a className="hda-btn hda-btn--sm" href={screen.href} aria-label={t('admin.esp.openNamed', { name: screen.name })}>{t('admin.esp.open')}</a>
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {tvs.map((tv) => (
                 <TvRow
                   key={`tv-${tv.id}`}

@@ -113,6 +113,7 @@ nav:
       - Connecting Home Assistant: help/home-assistant.md
       - Rooms and areas: help/rooms-and-areas.md
       - Arranging a board: help/arranging-boards.md
+      - Custom tiles: help/custom-tiles.md
       - People: help/people.md
       - Chores the house knows about: help/chores.md
       - Trash day: help/trash-day.md
@@ -182,6 +183,7 @@ nav:
           - Panel Assistant: help/panel-assistant.md
           - WallPanel: help/wallpanel.md
           - Screens that already run a kiosk app: ADOPT-KIOSKS.md
+          - Devices people already own: ADOPT-DEVICES.md
           - Smart plug: help/smart-plug.md
           - Old iPads, the basic view: BASIC-FACE.md
       - What keeps working offline: OFFLINE.md
@@ -195,6 +197,8 @@ nav:
       - E-ink:
           - E-ink displays: E-INK.md
           - E-ink help: help/eink-displays.md
+          - Small ESP32 touchscreens: ESP32-SCREENS.md
+          - Small touchscreens help: help/esp32-touchscreens.md
           - Frames: help/frames.md
           - Kids' drawings: help/kids-drawings.md
           - ESPHome: help/esphome.md
@@ -203,6 +207,7 @@ nav:
       - Features and what they need: FEATURES.md
       - Use cases: USE-CASES.md
       - Boards: BOARDS.md
+      - Custom tiles: CUSTOM-TILES.md
       - The day:
           - Weather: help/weather.md
           - Calendars: help/calendars.md

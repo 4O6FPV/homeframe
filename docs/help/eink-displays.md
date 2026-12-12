@@ -7,6 +7,8 @@ A battery e-ink display shows a calm picture of the day (weather, the week's eve
 - **TRMNL firmware** displays: TRMNL OG (800×480), TRMNL X, and other boards running TRMNL's open firmware. No coding: type Homeframe's address in the display's Wi-Fi setup.
 - **ESPHome** boards: the Seeed reTerminal E1001, and a Waveshare 7.5-inch panel on its ESP32 driver board. Homeframe writes the configuration; you flash it from the [ESPHome](esphome.md) add-on.
 
+- **Kindle and Kobo e-readers** that can run a TRMNL client (TRMNL's own for Kindle, Kobo or KOReader). A Kindle needs a jailbreak. Not yet run on a real reader: Screens → E-ink → **Add a Kindle or Kobo** shows the key and address to put in the client's files.
+
 ## What to set up, and where
 
 Screens → Add a screen → **E-ink**, and follow the steps for your display. A TRMNL display shows a code; type it in Homeframe. [TRMNL's bring-your-own-server guide](https://docs.usetrmnl.com/go/diy/byos).

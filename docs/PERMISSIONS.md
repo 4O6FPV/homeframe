@@ -387,6 +387,14 @@ a hand-written request is refused the same way a tap is. The checks sit at:
 
 A refused action never reaches Home Assistant.
 
+## Custom tiles
+
+A custom tile ([CUSTOM-TILES.md](CUSTOM-TILES.md), off until switched on) is code that did not come with Homeframe, so it gets less than any profile, never more:
+
+- It reads only the entities an admin bound to it on that board, and calls only the actions an admin ticked there. The server checks every call against that (`tiles/grants.py`) before anything else.
+- A call that passes then goes through everything on this page like any press on that screen: the board's scope, the screen's or person's profile, the hours, the hard rule. A custom tile on a Kid screen can do no more than the Kid.
+- Locks, the alarm, garage doors, gates and doors are **never** switchable by a custom tile, and neither are scripts, scenes or automations. A temporary grant to a person does not extend to a tile, and a tile can never supply a PIN.
+
 ## What the screen shows
 
 The screen hides what is not allowed where it can and explains when asked:

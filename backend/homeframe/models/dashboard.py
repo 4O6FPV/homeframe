@@ -598,6 +598,50 @@ class Arrange(ArrangeLayer):
     shapes: dict[ArrangeShape, ArrangeLayer] = Field(default_factory=dict)
 
 
+#: How many custom tiles one board holds (#42). A room's row draws six tiles;
+#: each custom tile is a frame of its own, the heaviest thing a tile can be.
+MAX_CUSTOM_TILES = 3
+
+
+class CustomTilePlacement(BaseModel):
+    """One custom tile on a board (#42, tiles/grants.py): which installed
+    package, pinned by its content hash, and what an admin gave it. The tile
+    reads the entities bound here and nothing else, and may call only the
+    actions listed here; code with another hash is never run under this
+    approval."""
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
+    tile: str = Field(pattern=r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$", min_length=3, max_length=40)
+    hash: str = Field(pattern=r"^[0-9a-f]{64}$")
+    label: str = Field(default="", max_length=40)
+    # The manifest's slot -> the entity an admin bound to it.
+    entities: dict[str, str] = Field(default_factory=dict, max_length=8)
+    # The manifest's slot -> the `domain.service` actions an admin approved.
+    actions: dict[str, list[str]] = Field(default_factory=dict, max_length=8)
+
+    @field_validator("entities")
+    @classmethod
+    def _entities(cls, value: dict[str, str]) -> dict[str, str]:
+        for slot, entity_id in value.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", slot):
+                raise ValueError(f"Not a tile's entity name: {slot!r}")
+            if not ENTITY_ID_RE.match(entity_id):
+                raise ValueError(f"Not an entity: {entity_id!r}")
+        return value
+
+    @field_validator("actions")
+    @classmethod
+    def _actions(cls, value: dict[str, list[str]]) -> dict[str, list[str]]:
+        for slot, actions in value.items():
+            if not re.fullmatch(r"[a-z][a-z0-9_]{0,31}", slot):
+                raise ValueError(f"Not a tile's entity name: {slot!r}")
+            if len(actions) > 6 or any(
+                not re.fullmatch(r"[a-z_]{1,40}\.[a-z_]{1,40}", action) for action in actions
+            ):
+                raise ValueError(f"Not a list of actions: {actions!r}")
+        return value
+
+
 class Dashboard(BaseModel):
     id: str = Field(pattern=ID_PATTERN)
     name: str = Field(min_length=1, max_length=128)
@@ -744,6 +788,12 @@ class Dashboard(BaseModel):
     # Beside the pages, never in them, so regenerating the tiles keeps it; a
     # record from before it (None) is drawn exactly as it always was.
     arrange: Arrange | None = None
+    # Custom tiles placed on this board (#42, docs/CUSTOM-TILES.md): beside the
+    # pages like the arrangement, so regenerating the room's tiles keeps them.
+    # Left out of the record while empty: a board without one is stored as it was.
+    custom_tiles: list[CustomTilePlacement] = Field(
+        default_factory=list, max_length=MAX_CUSTOM_TILES
+    )
     pages: list[Page] = Field(default_factory=list, max_length=MAX_PAGES)
     version: int = Field(default=1, ge=1)
     # Increments on every write, where `version` increments only on publish.
@@ -764,6 +814,18 @@ class Dashboard(BaseModel):
             if entity_id not in out:
                 out.append(entity_id)
         return out
+
+    @field_validator("custom_tiles")
+    @classmethod
+    def _unique_custom_tiles(
+        cls, value: list[CustomTilePlacement]
+    ) -> list[CustomTilePlacement]:
+        seen: set[str] = set()
+        for placement in value:
+            if placement.id in seen:
+                raise ValueError(f"Two custom tiles are called {placement.id!r}")
+            seen.add(placement.id)
+        return value
 
     @field_validator("pages")
     @classmethod
@@ -786,6 +848,8 @@ class Dashboard(BaseModel):
                     one.pop("copies", None)
             if not layer.get("shapes"):
                 layer.pop("shapes", None)
+        if not record.get("custom_tiles"):
+            record.pop("custom_tiles", None)
         return record
 
     @property
@@ -899,6 +963,11 @@ def collect_entity_ids(dashboard: Dashboard, page_id: str | None = None) -> set[
             if ENTITY_ID_RE.match(entity_id):
                 entity_ids.add(entity_id)
 
+    # What the board's custom tiles were given to read (#42): the screen holds
+    # these states and hands each tile only its own (tiles/grants.py).
+    for placement in getattr(dashboard, "custom_tiles", None) or []:
+        entity_ids.update(placement.entities.values())
+
     # A camera background is a live stream and needs its entity too (§6¾).
     for background in (dashboard.background, dashboard.background.night_variant):
         if background and background.kind == "camera" and ENTITY_ID_RE.match(background.value):
@@ -993,7 +1062,46 @@ def control_scope(dashboard: Dashboard) -> tuple[set[str], set[str]]:
                 action.get("entity_id"), button.entity_id, action.get("target"), pin_required
             )
 
-    return allowed - _read_only(dashboard), pin_required
+    return allowed - _read_only(dashboard) - _custom_read_only(dashboard), pin_required
+
+
+def _custom_read_only(dashboard: Dashboard) -> set[str]:
+    """What a custom tile (#42) only reads: an entity bound to a slot with no
+    approved action, that nothing else on the board names, is seen and never
+    commanded from this board. Placing a tile that shows the porch light's
+    state must not make the porch light switchable from that wall."""
+    placements = getattr(dashboard, "custom_tiles", None) or []
+    if not placements:
+        return set()
+    reads: set[str] = set()
+    acts: set[str] = set()
+    for placement in placements:
+        for slot, entity_id in placement.entities.items():
+            (acts if placement.actions.get(slot) else reads).add(entity_id)
+    if not reads - acts:
+        return set()
+    without = dashboard.model_copy(update={"custom_tiles": []})
+    return reads - acts - collect_entity_ids(without, None)
+
+
+def custom_tile_only(dashboard: Dashboard) -> set[str]:
+    """What this board commands only through a custom tile (#42): an entity
+    bound to a slot with an approved action that nothing else on the board
+    names. It is in `control_scope` so the tile's approved calls pass the
+    board's scope; a call that is not that tile's is refused for it
+    (api/panel_ws/services.py), so the screen's token is worth what the tile
+    was given and no more, and nothing at all while the feature is off."""
+    placements = getattr(dashboard, "custom_tiles", None) or []
+    acts = {
+        entity_id
+        for placement in placements
+        for slot, entity_id in placement.entities.items()
+        if placement.actions.get(slot)
+    }
+    if not acts:
+        return set()
+    without = dashboard.model_copy(update={"custom_tiles": []})
+    return acts - collect_entity_ids(without, None)
 
 
 def _read_only(dashboard: Dashboard) -> set[str]:

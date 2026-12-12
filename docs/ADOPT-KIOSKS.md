@@ -142,8 +142,19 @@ tablet (`tests/integration/test_kiosk_adopt.py`). No test talks to a device.
 ## Not done
 
 - FreeKiosk through its REST API is not discovered: the tablet's address and
-  API key are typed. It also cannot be changed after adding (a new address or
-  key means removing the screen and adding it again).
+  API key are typed (they can be changed later on the screen's page, #263).
+  There is nothing documented to find it by (#148): FreeKiosk announces
+  nothing on the network. Its repository at version 2.1.1 (commit 3c39e7b,
+  read 2026-12-12) has no mDNS, NSD, zeroconf or SSDP code, and its docs
+  ([rest-api.md](https://github.com/RushB-fr/freekiosk/blob/main/docs/rest-api.md),
+  [MQTT.md](https://github.com/RushB-fr/freekiosk/blob/main/docs/MQTT.md))
+  name only Home Assistant's MQTT discovery, which the MQTT way in already
+  reads. The REST port is 8080, which many things answer on, and
+  `GET /api/health` needs the key when one is set, so the network sweep has no
+  documented answer to tell a FreeKiosk by. The typed way says which part is
+  wrong instead: no answer at the address, an API key that was not typed
+  ("This FreeKiosk asks for an API key"), a wrong key, control commands
+  switched off, or something that is not FreeKiosk.
 - Kiosk Satellite's start page setting is not changed: its key is not
   documented, so the page is sent again after a restart instead.
 - Kiosk Satellite without Home Assistant (its remote admin alone) is not

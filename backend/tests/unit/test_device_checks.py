@@ -122,6 +122,27 @@ def test_an_update_waiting_warns_and_google_play_is_fine() -> None:
     assert check["params"] == {"version": "0.19.0", "latest": "0.20.0"}
     play = item(software={**item()["software"], "behind": True, "via_play": True})
     assert by_id(dc.run(play, LIVE))["update"]["reason"] == "play"
+    # The Amazon Appstore keeps its installs up to date the same way (#91).
+    amazon = item(
+        software={**item()["software"], "behind": True, "via_play": True, "store": "amazon"}
+    )
+    check = by_id(dc.run(amazon, LIVE))["update"]
+    assert (check["result"], check["reason"]) == ("ok", "amazon")
+
+
+def test_a_tv_that_cannot_draw_over_other_apps_says_so_without_a_warning() -> None:
+    """#91: alerts show only inside the app; a Fire TV has no setting for it."""
+    tv = item(source="tv", kind="tv", alerts_over_apps=False, fire_os=False)
+    found = dc.run(tv, LIVE)
+    assert (by_id(found)["alerts"]["result"], by_id(found)["alerts"]["reason"]) == ("ok", "in_app")
+    # Never the verdict: nothing is broken.
+    assert all(c["id"] != "alerts" for c in found["checks"] if c["result"] in dc.ORDER)
+    fire = dc.run(item(source="tv", kind="tv", alerts_over_apps=False, fire_os=True), LIVE)
+    assert by_id(fire)["alerts"]["reason"] == "in_app_fire_tv"
+    # Allowed, an older app that does not say, and a tablet: nothing is said.
+    assert "alerts" not in by_id(dc.run(item(source="tv", kind="tv", alerts_over_apps=True), LIVE))
+    assert "alerts" not in by_id(dc.run(item(source="tv", kind="tv", alerts_over_apps=None), LIVE))
+    assert "alerts" not in by_id(dc.run(item(alerts_over_apps=False), LIVE))
 
 
 def test_a_low_battery_off_its_charger_fails() -> None:

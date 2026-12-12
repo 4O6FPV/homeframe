@@ -13,6 +13,7 @@ const KIND_FEATURE = {
   climate: 'thermostat',
   cover: 'blinds',
   pets: 'pets_fed',
+  custom: 'custom_tiles',
 };
 
 let off = null;

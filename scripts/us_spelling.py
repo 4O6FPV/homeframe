@@ -239,6 +239,7 @@ _TO_US_PROSE_RE = _pattern(r"\w/.@#$")  # in prose: "dark-grey" is words
 KEEP = re.compile(
     r"Open Font Licen[cs]e|SIL Open|Apache Licen[cs]e|Mozilla Public Licen[cs]e|GNU \w+ Public Licen[cs]e"
     r"|Creative Commons|LICENCE|Colour Blind|Licence-Ref"
+    r"|Libra Colour|Clara Colour"  # Kobo's product names
 )
 
 

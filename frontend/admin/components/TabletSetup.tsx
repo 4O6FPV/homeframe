@@ -24,6 +24,8 @@ import { GuideStep, On } from './guide/GuideStep';
 import { useAction } from './action';
 import { parseAddress, type Address } from './TvSetup';
 import { isolate } from '../../src/core/format.js';
+import { t } from '../../src/core/i18n.js';
+import type { OwnedDevice } from '../api/panels';
 
 type Step = 'screen' | 'need' | 'debugging' | 'pair' | 'install' | 'provision' | 'home' | 'owner' | 'check';
 const STEPS: Step[] = ['screen', 'need', 'debugging', 'pair', 'install', 'provision', 'home', 'owner', 'check'];
@@ -120,6 +122,20 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
   const id = made?.id ?? '';
   const address = parseAddress(addressText, null);
   const switching = panel?.kind === 'fully';
+  // A device somebody already owned (#148): one that must keep the home app
+  // it came with (a Shelly Wall Display) gets no home-app step and no owner step.
+  const [devices, setDevices] = useState([] as OwnedDevice[]);
+  const [deviceId, setDeviceId] = useState(panel?.device_model ?? '');
+  useEffect(() => {
+    let live = true;
+    // Without the catalog the guide is the ordinary one.
+    Promise.resolve()
+      .then(() => api.ownedDevices())
+      .then((body) => { if (live) setDevices((body?.devices ?? []).filter((one) => one.way === 'app')); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const keepHome = Boolean(devices.find((one) => one.id === deviceId)?.keep_home);
 
   useEffect(() => {
     if (id && step !== 'screen' && step !== 'check') writeSaved(id, { step, address: addressText });
@@ -130,7 +146,7 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
 
   return (
     <div className="hda-stack min-w-0 max-w-(--measure)" data-step={step}>
-      {step === 'screen' && <ScreenStep number={at} onCreated={(created) => { setMade(created); onAdded?.(); setStep('need'); }} />}
+      {step === 'screen' && <ScreenStep number={at} devices={devices} onCreated={(created, device) => { setMade(created); setDeviceId(device); onAdded?.(); setStep('need'); }} />}
 
       {step === 'need' && (
         <Step
@@ -195,7 +211,25 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
         <ProvisionStep number={at} id={id} address={address} switching={switching} back={go('install')} next={go('home')} />
       )}
 
-      {step === 'home' && (
+      {step === 'home' && keepHome && (
+        <RunStep
+          number={at}
+          title={t('admin.owned.tablet.keepHome.title')}
+          lines={[t('admin.owned.tablet.keepHome.why'), t('admin.owned.tablet.keepHome.what')]}
+          label={t('admin.owned.tablet.keepHome.action')}
+          busyLabel={t('admin.owned.tablet.keepHome.busy')}
+          action={async () => {
+            const missing = await notGranted(id, address);
+            return missing.length
+              ? t('admin.owned.tablet.keepHome.missing', { missing: missing.join(', ') })
+              : t('admin.owned.tablet.keepHome.done');
+          }}
+          back={go('provision')}
+          next={go('check')}
+        />
+      )}
+
+      {step === 'home' && !keepHome && (
         <RunStep
           number={at}
           title="Make it the home screen"
@@ -207,8 +241,7 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
           busyLabel="Setting up…"
           action={async () => {
             await api.tabletHome(id, target(address));
-            const granted = await api.tabletPermissions(id, target(address));
-            const missing = Object.entries(granted.granted).filter(([, ok]) => !ok).map(([name]) => name.replace(/_/g, ' '));
+            const missing = await notGranted(id, address);
             return missing.length ? `Home screen set. Not granted: ${missing.join(', ')}.` : 'Home screen set, and everything granted.';
           }}
           back={go('provision')}
@@ -216,14 +249,14 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
         />
       )}
 
-      {step === 'owner' && <OwnerStep number={at} id={id} address={address} back={go('home')} next={go('check')} />}
+      {step === 'owner' && !keepHome && <OwnerStep number={at} id={id} address={address} back={go('home')} next={go('check')} />}
 
       {step === 'check' && (
         <CheckStep
           number={at}
           id={id}
           name={made?.name ?? ''}
-          back={go('owner')}
+          back={go(keepHome ? 'home' : 'owner')}
           onDone={() => { writeSaved(id, null); onClose?.(); }}
         />
       )}
@@ -233,7 +266,18 @@ export function TabletSetup({ panel, foundAt, onAdded, onClose }: {
 
 const target = (address: Address | null) => (address ? { ip: address.ip, port: address.port } : {});
 
-function ScreenStep({ number, onCreated }: { number: number; onCreated: (made: { id: string; name: string }) => void }) {
+/** Grants the app what it needs on a wall; the names of what Android did not give. */
+async function notGranted(id: string, address: Address | null): Promise<string[]> {
+  const granted = await api.tabletPermissions(id, target(address));
+  return Object.entries(granted.granted).filter(([, ok]) => !ok).map(([name]) => name.replace(/_/g, ' '));
+}
+
+function ScreenStep({ number, devices, onCreated }: {
+  number: number;
+  devices: OwnedDevice[];
+  onCreated: (made: { id: string; name: string }, device: string) => void;
+}) {
+  const [device, setDevice] = useState('');
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [room, setRoom] = useState('');
   const [id, setId] = useState('');
@@ -246,7 +290,9 @@ function ScreenStep({ number, onCreated }: { number: number; onCreated: (made: {
     run('Adding…', async () => {
       // The token this returns is not shown: the app is handed its own over ADB.
       await api.createPanel({ id: id.trim(), name: name.trim(), ...(room ? { room_id: room } : {}) });
-      onCreated({ id: id.trim(), name: name.trim() });
+      // Before any step that could make it the home app: the server refuses that for such a device.
+      if (device) await api.updatePanel(id.trim(), { device_model: device });
+      onCreated({ id: id.trim(), name: name.trim() }, device);
       return `${isolate(name.trim())} added.`;
     });
   return (
@@ -264,6 +310,14 @@ function ScreenStep({ number, onCreated }: { number: number; onCreated: (made: {
             {rooms.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
           </Select>
         </Field>
+        {devices.length > 0 ? (
+          <Field label={t('admin.owned.tablet.device')} hint={t('admin.owned.tablet.device.hint')}>
+            <Select value={device} onChange={(event) => setDevice(event.target.value)}>
+              <option value="">{t('admin.owned.tablet.device.none')}</option>
+              {devices.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+            </Select>
+          </Field>
+        ) : null}
       </div>
       <div className="hda-row">
         <Button variant="primary" disabled={busy || !id.trim() || !name.trim()} state={busy ? 'loading' : 'idle'} onClick={() => void add()}>

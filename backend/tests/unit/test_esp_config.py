@@ -1,0 +1,356 @@
+"""The ESPHome config Homeframe writes for a small ESP32 touchscreen (#58).
+
+ESPHome's own checker reads the same sample rooms in CI (scripts/esphome-check.sh);
+these hold what a checker cannot know: that the room's controls are the ones on
+the screen, that the rows fit the panel, and what a name the fonts cannot draw
+becomes.
+"""
+
+from __future__ import annotations
+
+import pytest
+import yaml
+
+from homeframe.esp.boards import BOARDS, ESPHOME_VERSION
+from homeframe.esp.config import (
+    MAX_LABEL,
+    Climate,
+    Controls,
+    Light,
+    Media,
+    Scene,
+    Spec,
+    config_yaml,
+    device_name,
+    label,
+    layout_for,
+    needs,
+    screen_text,
+    secret_name,
+    secrets_lines,
+    tiles_of,
+    valid_server,
+)
+from homeframe.esp.samples import CASES, FULL, LONG, samples
+
+
+class _Tagged(str):
+    pass
+
+
+class Loader(yaml.SafeLoader):
+    """ESPHome's own tags (`!secret`, `!lambda`), kept as tagged strings."""
+
+
+def _tag(tag: str):
+    def construct(loader, node):
+        value = _Tagged(loader.construct_scalar(node))
+        value.tag = tag  # type: ignore[attr-defined]
+        return value
+
+    return construct
+
+
+for _name in ("!secret", "!lambda"):
+    Loader.add_constructor(_name, _tag(_name))
+
+
+def load(spec: Spec) -> dict:
+    return yaml.load(config_yaml(spec), Loader=Loader)  # noqa: S506 - a SafeLoader subclass
+
+
+def spec(controls: Controls = FULL, model: str = "guition_4848s040", **over) -> Spec:
+    return Spec(**{"id": "kitchen-remote", "name": "Kitchen remote", "model": model,
+                   "server": "http://192.0.2.10:8080", "room": "Kitchen",
+                   "controls": controls, **over})
+
+
+def widgets(node, kind: str | None = None) -> list[dict]:
+    """Every widget under `node`, as (kind, config) flattened; or those of one kind."""
+    out = []
+    for item in node.get("widgets") or []:
+        for name, config in item.items():
+            out.append({"kind": name, **config})
+            out += widgets(config)
+    return [w for w in out if kind is None or w["kind"] == kind]
+
+
+def page(config: dict) -> dict:
+    return config["lvgl"]["pages"][0]
+
+
+def ids(config: dict) -> set[str]:
+    return {w["id"] for w in widgets(page(config)) if "id" in w}
+
+
+def actions(config: dict) -> list[dict]:
+    """Every Home Assistant action a widget on the page makes."""
+    found = []
+
+    def walk(node) -> None:
+        if isinstance(node, dict):
+            if "homeassistant.action" in node:
+                found.append(node["homeassistant.action"])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(page(config))
+    return found
+
+
+# --- every sample is YAML with the same skeleton --------------------------------------
+
+
+@pytest.mark.parametrize("name", sorted(samples()))
+def test_every_sample_is_valid_yaml_with_the_right_shape(name: str) -> None:
+    sample = samples()[name]
+    config = load(sample)
+    board = BOARDS[sample.model]
+    assert config["esphome"]["name"] == "${name}"
+    assert config["substitutions"]["name"] == device_name(sample.id)
+    assert config["substitutions"]["homeframe_url"] == "http://192.0.2.10:8080"
+    assert config["esp32"]["framework"]["type"] == "esp-idf"
+    assert config["psram"]["mode"] == "octal"
+    assert config["display"][0]["id"] == "panel"
+    assert config["touchscreen"][0]["platform"] == "gt911"
+    assert config["touchscreen"][0]["on_release"] == [{"script.execute": "screen_wake"}]
+    assert config["light"][0]["id"] == "display_backlight"
+    assert config["lvgl"]["displays"] == ["panel"]
+    # The state it asks the server for, with its key as a secret, never in the address.
+    poll = next(s for s in config["script"] if s["id"] == "fetch_state")
+    get = poll["then"][0]["if"]["then"][0]["http_request.get"]
+    assert get["url"] == "${homeframe_url}/api/esp/device/${screen_id}/state"
+    key = get["request_headers"]["X-Homeframe-Key"]
+    assert key.tag == "!secret" and str(key) == secret_name(sample.id)
+    assert config["interval"][0]["interval"] == "60s"
+    # The clock, the date, the weather and the alert are on every screen.
+    assert {"clock_label", "date_label", "weather_label", "alert_box", "alert_label"} <= ids(config)
+    # Nothing is wider or taller than the panel.
+    for widget in widgets(page(config)):
+        assert widget.get("width", 0) <= board.width, widget
+        assert widget.get("height", 0) <= board.height, widget
+
+
+def test_the_guition_uses_esphomes_own_model_and_the_device_pages_pins() -> None:
+    config = load(spec())
+    assert config["esp32"] == {"variant": "esp32s3", "flash_size": "16MB",
+                               "framework": {"type": "esp-idf"}}
+    panel = config["display"][0]
+    assert (panel["platform"], panel["model"]) == ("mipi_rgb", "GUITION-4848S040")
+    assert config["spi"] == [{"id": "lcd_spi", "clk_pin": "GPIO48", "mosi_pin": "GPIO47"}]
+    assert config["i2c"][0]["sda"] == "GPIO19"
+    assert config["i2c"][0]["scl"] == {"number": "GPIO45", "ignore_strapping_warning": True}
+    assert config["output"][0]["pin"] == "GPIO38"
+
+
+def test_the_sunton_has_the_device_pages_pins_and_timings() -> None:
+    config = load(spec(model="sunton_8048s043c"))
+    panel = config["display"][0]
+    assert panel["dimensions"] == {"width": 800, "height": 480}
+    assert (panel["de_pin"], panel["hsync_pin"], panel["vsync_pin"], panel["pclk_pin"]) == (
+        "GPIO40", "GPIO39", "GPIO41", "GPIO42")
+    assert panel["data_pins"]["red"] == ["GPIO45", "GPIO48", "GPIO47", "GPIO21", "GPIO14"]
+    assert panel["data_pins"]["green"] == ["GPIO5", "GPIO6", "GPIO7", "GPIO15", "GPIO16", "GPIO4"]
+    assert panel["data_pins"]["blue"] == ["GPIO8", "GPIO3", "GPIO46", "GPIO9", "GPIO1"]
+    assert (config["i2c"][0]["sda"], config["i2c"][0]["scl"]) == ("GPIO19", "GPIO20")
+    assert config["output"][0]["pin"] == "GPIO2"
+
+
+def test_every_board_names_where_its_pins_came_from() -> None:
+    for board in BOARDS.values():
+        assert board.sources and all(s.url.startswith("https://") for s in board.sources)
+    assert ESPHOME_VERSION.count(".") == 2
+
+
+# --- the room's controls ----------------------------------------------------------------
+
+
+def test_a_full_room_has_its_lights_scenes_thermostat_and_play_pause() -> None:
+    config = load(spec())
+    called = {(a["action"], str(a["data"]["entity_id"])) for a in actions(config)}
+    everything = ", ".join(light.entity for light in FULL.lights)
+    # The Lights button and the slider act on every light in the room, not three.
+    assert ("light.toggle", everything) in called
+    assert ("light.turn_on", everything) in called
+    assert ("light.toggle", "light.living_room_ceiling") in called
+    assert ("scene.turn_on", "scene.living_room_movie") in called
+    assert ("media_player.media_play_pause", "media_player.living_room") in called
+    assert ("climate.set_temperature", "climate.living_room") in called
+    # Six tiles at most: three lights, play/pause, and the scenes that still fit.
+    lights, scenes, media = tiles_of(FULL)
+    assert (len(lights), len(scenes), media is not None) == (3, 2, True)
+    assert "scene.living_room_relax" not in {entity for _, entity in called}
+    # Their states come from Home Assistant, and the API is on for it.
+    assert config["api"]["encryption"]["key"].tag == "!secret"
+    watched = [t["entity_id"] for t in config["text_sensor"]]
+    assert watched[:4] == [light.entity for light in FULL.lights[:4]]
+    assert "media_player.living_room" in watched
+    assert config["time"][0]["platform"] == "homeassistant"
+
+
+def test_one_light_is_the_lights_button_alone() -> None:
+    config = load(spec(Controls(lights=(Light("light.hall", "Hall"),))))
+    assert {"lights_button", "lights_slider"} <= ids(config)
+    assert not [i for i in ids(config) if i.startswith(("light_tile", "scene_tile"))]
+    assert {a["action"] for a in actions(config)} == {"light.toggle", "light.turn_on"}
+
+
+def test_a_room_with_no_lights_has_no_lights_row() -> None:
+    _room, controls, _ha, _h12 = CASES["no-lights"]
+    config = load(spec(controls))
+    assert "lights_button" not in ids(config) and "lights_slider" not in ids(config)
+    assert {"scene_tile_0", "media_tile"} <= ids(config)
+    assert all(s.get("id") != "ha_brightness" for s in config["sensor"])
+    assert all(s["id"] != "show_lights" for s in config["script"])
+
+
+def test_a_room_with_nothing_is_a_clock() -> None:
+    config = load(spec(Controls()))
+    assert actions(config) == []
+    assert "text_sensor" not in config
+    # The clock has the screen to itself, and is larger for it.
+    clock = next(f for f in config["font"] if f["id"] == "font_clock")
+    full = next(f for f in load(spec())["font"] if f["id"] == "font_clock")
+    assert clock["size"] > full["size"]
+
+
+def test_a_house_without_home_assistant_gets_no_api_and_no_buttons() -> None:
+    config = load(spec(home_assistant=False))
+    assert "api" not in config and "text_sensor" not in config
+    assert actions(config) == []
+    assert config["time"][0]["platform"] == "sntp"
+    assert [s["platform"] for s in config["sensor"]] == ["wifi_signal"]
+    assert "no Home Assistant" in config_yaml(spec(home_assistant=False))
+
+
+def test_the_thermostat_steps_within_its_range() -> None:
+    controls = Controls(climate=Climate("climate.den", "Heat", step=1, low=45, high=95))
+    text = config_yaml(spec(controls))
+    assert "std::min(95.0f, id(climate_target) + 1.00f)" in text
+    assert "std::max(45.0f, id(climate_target) - 1.00f)" in text
+    show = next(s for s in load(spec(controls))["script"] if s["id"] == "show_climate")
+    assert show["then"][0]["if"]["then"][0]["lvgl.label.update"]["text"]["format"] == "%.0f°"
+
+
+def test_the_clock_is_12_or_24_hour_as_the_house_is() -> None:
+    def fmt(config: dict) -> str:
+        show = next(s for s in config["script"] if s["id"] == "show_clock")
+        return show["then"][0]["if"]["then"][0]["lvgl.label.update"]["text"]["format"]
+
+    assert fmt(load(spec(hour12=True))) == "%d:%02d %s"
+    assert fmt(load(spec(hour12=False))) == "%02d:%02d"
+    assert load(spec(timezone="America/Chicago"))["time"][0]["timezone"] == "America/Chicago"
+    assert "timezone" not in load(spec(timezone="x; rm"))["time"][0]
+
+
+def test_night_dims_and_darkens_and_a_touch_wakes() -> None:
+    config = load(spec())
+    scripts = {s["id"]: s for s in config["script"]}
+    rest = scripts["screen_rest"]["then"][0]["if"]
+    assert rest["then"] == [{"light.turn_off": "display_backlight"}, {"lvgl.pause": None}]
+    assert rest["else"][0]["light.turn_on"]["brightness"] == "${idle_brightness}"
+    wake = scripts["screen_wake"]["then"]
+    assert "lvgl.is_paused" in wake[0]["if"]["condition"]
+    assert "${night_brightness}" in wake[1]["light.turn_on"]["brightness"]
+    assert config["lvgl"]["on_idle"][0]["timeout"] == "${idle_timeout}"
+    assert float(config["substitutions"]["night_brightness"]) < float(
+        config["substitutions"]["day_brightness"])
+
+
+def test_the_theme_is_the_screens_colors() -> None:
+    from homeframe.esp.config import Palette
+
+    config = load(spec(palette=Palette(bg=0xF6F3EC, accent=0x2F6F4F, radius=4)))
+    assert config["substitutions"]["bg"] == "0xF6F3EC"
+    assert config["substitutions"]["accent"] == "0x2F6F4F"
+    assert config["substitutions"]["radius"] == "4"
+    assert page(config)["bg_color"] == "${bg}"
+    assert config["lvgl"]["style_definitions"][0]["radius"] == "${radius}"
+
+
+# --- names -------------------------------------------------------------------------------
+
+
+def test_long_names_are_cut_and_other_alphabets_bring_their_letters() -> None:
+    config = load(spec(LONG))
+    texts = [w["text"] for w in widgets(page(config), "label")]
+    cut = label(LONG.lights[0].label, "Light 1")
+    assert len(cut) == MAX_LABEL and cut.endswith("…") and cut in texts
+    assert "Крепкий кофе и работа" in texts and "Θερμοστάτης" in texts
+    body = next(f for f in config["font"] if f["id"] == "font_body")
+    assert body["glyphsets"] == ["GF_Latin_Core", "GF_Greek_Core", "GF_Cyrillic_Core"]
+    # An English room does not carry them.
+    plain = next(f for f in load(spec())["font"] if f["id"] == "font_body")
+    assert plain["glyphsets"] == ["GF_Latin_Core"]
+
+
+def test_text_the_screen_cannot_draw() -> None:
+    assert screen_text("  Reading   lamp ") == "Reading lamp"
+    assert screen_text("Café “Zoë” – 21°") == "Café “Zoë” – 21°"
+    # Right-to-left and CJK names have no letters the fonts hold: the caller's fallback.
+    assert screen_text("مصباح القراءة") == ""
+    assert screen_text("客厅灯") == ""
+    assert label("مصباح القراءة", "Light 1") == "Light 1"
+    # Mostly readable keeps what is readable; an emoji is dropped.
+    assert screen_text("Lamp 💡") == "Lamp"
+    # ESPHome reads $name in a config as a substitution.
+    assert "$" not in screen_text("Costs $5 ${name}")
+    assert screen_text("x" * 50, 10) == "x" * 9 + "…"
+
+
+def test_names_cannot_break_the_yaml() -> None:
+    hostile = Controls(
+        lights=(Light("light.a", 'Lamp" : [oops]'), Light("light.b", "it's: #1 {x}")),
+        scenes=(Scene("scene.a", "- !lambda return 1;"),),
+        media=Media("media_player.a", "Speaker"),
+    )
+    config = load(spec(hostile, name='Den "remote": yes', room="Den # 2"))
+    texts = [w["text"] for w in widgets(page(config), "label")]
+    assert 'Lamp" : [oops]' in texts and "it's: #1 {x}" in texts and "- !lambda return 1;" in texts
+    assert config["substitutions"]["friendly_name"] == 'Den "remote": yes'
+
+
+def test_ids_and_addresses() -> None:
+    assert device_name("kitchen_remote") == "homeframe-kitchen-remote"
+    assert len(device_name("a" * 80)) <= 31
+    assert secret_name("kitchen-remote") == "homeframe_screen_key_kitchen_remote"
+    assert secrets_lines("kitchen-remote", "hfs_k", "QUJD") == (
+        'homeframe_screen_key_kitchen_remote: "hfs_k"\n'
+        'homeframe_screen_api_kitchen_remote: "QUJD"\n')
+    assert secrets_lines("kitchen-remote", "hfs_k", None).count("\n") == 1
+    assert valid_server("http://192.0.2.10:8080/") == "http://192.0.2.10:8080"
+    for bad in ("ftp://x", "http://x/path", "http://user@x", "http://x?y=1", "x"):
+        with pytest.raises(ValueError):
+            valid_server(bad)
+    with pytest.raises(ValueError):
+        config_yaml(spec(model="nope"))
+    assert load(spec(server="https://home.example"))["http_request"]["verify_ssl"] is False
+
+
+# --- the layout adds up -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("board", sorted(BOARDS))
+@pytest.mark.parametrize("case", sorted(CASES))
+def test_the_rows_fit_the_panel(board: str, case: str) -> None:
+    _room, controls, with_ha, _h12 = CASES[case]
+    controls = controls if with_ha else Controls()
+    size = BOARDS[board]
+    lay = layout_for(size.width, size.height, controls=bool(controls))
+    assert lay.info_needs <= lay.info_h
+    assert lay.body_font >= 16
+    if not controls:
+        return
+    rows = needs(controls)
+    assert rows <= 4
+    assert rows * lay.row_h + (rows - 1) * lay.gap <= lay.pane_h
+    # A finger fits a button (UI-STANDARDS: 48 px and up).
+    assert lay.row_h >= 48 and lay.tile_w >= 48
+    assert 3 * lay.tile_w + 2 * lay.gap <= lay.pane_w
+    if lay.landscape:
+        assert lay.info_w + lay.pane_w + 2 * lay.pad + lay.gap <= size.width
+    else:
+        assert lay.info_h + lay.pane_h + 2 * lay.pad + lay.gap <= size.height

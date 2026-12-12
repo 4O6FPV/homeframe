@@ -161,8 +161,13 @@ def plan_room(
     registry: dict | None = None,
     panel_rooms: set[str] | None = None,
     camera_names: dict[str, str] | None = None,
+    own_entities: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The room's candidates and scenes."""
+    """The room's candidates and scenes.
+
+    `own_entities`: the relays and sensors of the room's own screens (a wall
+    panel's relay, #148), as their admin linked them (`Panel.own_entities`).
+    """
     registry = registry or {}
     panel_rooms = panel_rooms or set()
 
@@ -344,6 +349,8 @@ def plan_room(
             )
         )
 
+    candidates.extend(_own_candidates(own_entities or [], candidates, states))
+
     scene_ids = {e.entity_id for e in by_domain.get("scene", [])}
     scene_ids |= {k for k in states if k.startswith(f"scene.{area_id}_")}
     scenes = [
@@ -355,6 +362,52 @@ def plan_room(
         "scenes": scenes,
         "default_scenes": default_scenes(scenes),
     }
+
+
+# A screen's own entity as a tile, by its domain. A button press and an event
+# have no state worth a tile: they are for Home Assistant's automations.
+_OWN_TILE_KIND = {
+    "light": "light",
+    "switch": "entity",
+    "fan": "fan",
+    "cover": "cover",
+    "climate": "climate",
+    "sensor": "entity",
+    "binary_sensor": "entity",
+}
+
+
+def _own_candidates(
+    own_entities: list[str], existing: list[Candidate], states: dict[str, dict]
+) -> list[Candidate]:
+    """The room's screens' own relays and readings (#148), offered as tiles.
+
+    Never picked for anybody (a relay may switch nothing, or the ceiling
+    light), and never offered twice: one the room already has (its relay is
+    in the room's light group) is left where it is.
+    """
+    taken = {c.entity for c in existing if c.entity}
+    taken |= {entity for c in existing for entity in c.entities}
+    out: list[Candidate] = []
+    for entity_id in own_entities:
+        kind = _OWN_TILE_KIND.get(entity_id.split(".", 1)[0])
+        if kind is None or entity_id in taken or entity_id not in states:
+            continue
+        taken.add(entity_id)
+        label = _friendly(states.get(entity_id)) or entity_id.split(".", 1)[1].replace(
+            "_", " "
+        ).capitalize()
+        out.append(
+            Candidate(
+                f"own:{entity_id}",
+                kind,
+                label,
+                entity=entity_id,
+                entities=[entity_id] if kind in ("light", "cover") else [],
+                default=False,
+            )
+        )
+    return out
 
 
 def default_scenes(scenes: list[dict[str, Any]]) -> list[str]:

@@ -33,6 +33,14 @@ allows ``'self'``: the builder's "view as panel" is a same-origin iframe of
 the real runtime, and ``'none'`` there would break the one legitimate framing
 in the product while ``'self'`` still shuts out every cross-origin embed.
 
+One thing is decided per *request*: a request for ``/api/`` that says it is a
+prefetch (``Sec-Purpose: prefetch``) is refused. A browser sends those for a
+page's ``<link rel="prerender">``, with the visitor's cookies, whatever the
+page's Content-Security-Policy says and from inside any sandbox: it is how a
+custom tile (docs/CUSTOM-TILES.md), which has no other way to make a request,
+could have had a screen's browser call this API as the screen. Nothing of
+Homeframe's prefetches its API.
+
 Plain ASGI rather than ``BaseHTTPMiddleware``: the MJPEG relay is an unbounded
 ``StreamingResponse``, and a wrapping middleware that buffers or re-drives the
 body is exactly the thing that breaks it. This one only touches
@@ -63,6 +71,26 @@ def _csp(nonce: str, path: str, ingress: bool = False) -> str:
     )
 
 
+def _is_prefetch(scope) -> bool:
+    for name, value in scope.get("headers") or ():
+        if name in (b"sec-purpose", b"purpose") and b"prefetch" in value.lower():
+            return True
+    return False
+
+
+async def _refuse_prefetch(send) -> None:
+    body = b'{"detail":"Prefetch requests are not answered"}'
+    await send({
+        "type": "http.response.start",
+        "status": 403,
+        "headers": [(b"content-type", b"application/json"),
+                    (b"content-length", str(len(body)).encode()),
+                    (b"cache-control", b"no-store"),
+                    (b"x-content-type-options", b"nosniff")],
+    })
+    await send({"type": "http.response.body", "body": body})
+
+
 class SecurityHeadersMiddleware:
     def __init__(self, app) -> None:
         self.app = app
@@ -79,6 +107,9 @@ class SecurityHeadersMiddleware:
         scope.setdefault("state", {})["csp_nonce"] = nonce
         path = scope.get("path", "")
         is_https = scope.get("scheme") == "https"
+        if path.startswith("/api/") and _is_prefetch(scope):
+            await _refuse_prefetch(send)
+            return
 
         async def send_with_headers(message) -> None:
             if message["type"] == "http.response.start":

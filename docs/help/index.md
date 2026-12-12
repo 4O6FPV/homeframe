@@ -34,13 +34,13 @@
 - [Voice speakers](voice-satellites.md) · [Speech recognition and voice](voice-pipeline.md) · [ESPHome](esphome.md) · [Voice on Kid and Guest tablets](scoped-voice.md) · [Who can do what, one person at a time](who-can-do-what.md)
 
 ## Screens
-- [Raspberry Pi](raspberry-pi.md) · [Turning a screen](screen-rotation.md) · [Microphone, speaker and camera](wall-screen-sound.md) · [Device health](device-health.md) · [Look inside a screen](look-inside-a-screen.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [A tablet as a speaker](tablet-speaker.md) · [The app on your phone](phone-app.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Kiosk Satellite](kiosk-satellite.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md) · [Frames](frames.md) · [Kids' drawings](kids-drawings.md)
+- [Raspberry Pi](raspberry-pi.md) · [Turning a screen](screen-rotation.md) · [Microphone, speaker and camera](wall-screen-sound.md) · [Device health](device-health.md) · [Look inside a screen](look-inside-a-screen.md) · [Raspberry Pi Imager](raspberry-pi-imager.md) · [Mini PC](mini-pc.md) · [SSH and the Pi's address](raspberry-pi-ssh.md) · [Screen updates](screen-updates.md) · [The Homeframe images](images.md) · [Android tablets](android-tablet.md) · [A tablet as a speaker](tablet-speaker.md) · [The app on your phone](phone-app.md) · [Android TV](android-tv.md) · [Developer mode](android-debugging.md) · [HDMI-CEC](hdmi-cec.md) · [Fully Kiosk](fully-kiosk.md) · [FreeKiosk](freekiosk.md) · [Kiosk Satellite](kiosk-satellite.md) · [Panel Assistant](panel-assistant.md) · [TouchKio](touchkio.md) · [WallPanel](wallpanel.md) · [Smart plug](smart-plug.md) · [E-ink](eink-displays.md) · [Small ESP32 touchscreens](esp32-touchscreens.md) · [Frames](frames.md) · [Kids' drawings](kids-drawings.md)
 
 ## Network
 - [Found on the network](network-discovery.md) · [An address speakers can reach](speaker-address.md) · [Your home network](home-network.md) · [HTTPS and a domain](https-and-domain.md) · [Single sign-on](single-sign-on.md) · [Sign in with your own provider](sign-in-with-your-provider.md)
 
 ## Boards and themes
-- [Community gallery](community-gallery.md)
+- [Community gallery](community-gallery.md) · [Custom tiles](custom-tiles.md)
 
 ## Keeping it running
 - [Updating Homeframe](server-updates.md) · [Screen updates](screen-updates.md) · [Reporting a problem](report-a-problem.md) · [Household report](household-report.md)

@@ -44,10 +44,10 @@ There is no menu, music, intercom, messages, alarms, photos or voice on it.
 3. Set Auto-Lock to Never while it is plugged in, and turn on **Guided Access**
    (Settings → Accessibility) to keep it on the page.
 4. To fill the display, use Safari's **Share → Add to Home Screen** once the basic
-   view is showing, and open it from the new icon. A Home Screen page keeps its own
-   sign-in, so it may ask to be paired once more: enter the code in the admin and
-   choose the same screen. After that the icon opens the basic view. (Not yet
-   checked on a real iPad.)
+   view is showing, and open it from the new icon. The icon opens the basic view
+   straight away, and again after the iPad restarts: there is nothing to pair a
+   second time (see "The Home Screen icon" below). (Not yet checked on a real
+   iPad.)
 
 An iPad that is later updated to iPadOS 15.4 or newer goes to its full board by
 itself the next time the page loads.
@@ -118,6 +118,54 @@ modules, no dependencies, about 31 KB together.
   `basic_face` for it (when, tiles shown, tiles left out) and counts it as
   connected. It goes away when the screen opens the full boards.
 
+### The Home Screen icon
+
+A Home Screen page on iOS runs in a browser of its own: it has none of Safari's
+cookies, so the pairing's cookie is not there, and iOS has been known to empty a
+Home Screen page's own storage. An icon made from `/basic` used to open the "too
+old" page until the screen was paired a second time.
+
+So the basic view keeps a **Home Screen pass** in its own address (#148,
+`panels/home_link.py`). iOS makes the icon for the address the page has when
+**Add to Home Screen** is tapped, so the icon opens `/basic?home=<pass>`:
+
+- The page writes the pass into its address when it loads (`history.replaceState`
+  in `basic.js`; the server puts it in the page as `data-home`).
+- `GET /basic?home=<pass>` serves the page without the pairing's cookie, and sets
+  the pass as a cookie (`hadash_basic_home`) for the page's own requests. If iOS
+  empties the icon's cookies, the address still carries the pass the next time
+  the icon is opened.
+- The pass is **not the screen's key**. It is the screen's id and a fingerprint
+  of its key's hash, signed by the server. It opens the basic view's four routes
+  and nothing else (not the boards, not the agent's routes), and it stops working
+  when the screen gets a new key (paired again, replaced) or is deleted; the icon
+  then opens the pairing page.
+- It is in the address on purpose, so it is visible to whoever holds the iPad,
+  like the page itself. Homeframe writes no access log; a reverse proxy in front
+  of it may, and its log then holds the pass.
+
+Checked in tests: a browser with no cookies at all opens `/basic?home=<pass>`,
+polls and taps; with its cookies emptied it opens again; a changed pass, a new key
+and a deleted screen are refused; the page writes its address (jsdom). **Only a
+real old iPad can show** that iOS makes the icon for the rewritten address and
+opens it full screen after a restart.
+
+An iPad updated to iPadOS 15.4 or newer leaves the basic view for the full board,
+which needs the pairing's cookie: an icon made before the update is then paired
+once more.
+
+### Languages
+
+The basic view says its words in the screen's language (its own, else the
+house's), in every language Homeframe ships: US and British English and Arabic,
+laid out right to left. Its words are the `basic_*` entries of
+`backend/homeframe/eink/words.py`, the same table and translation flow as the
+e-ink faces ([TRANSLATING.md](TRANSLATING.md)), counted with them under "E-ink"
+in the coverage. A test holds every language in `WORDS` to all of them, so a new
+language cannot arrive with a half-English basic view; a language Homeframe has
+no words for falls back to English. The pairing page (`/pair`) and the "too old"
+page are English only: a screen has no language before it is paired.
+
 ### The old-WebKit guard
 
 No browser in CI is as old as iOS 12, so the rules are held from the files
@@ -150,5 +198,7 @@ one on iOS 15.0 to 15.3), check: pairing at `/pair` ends on the basic view; both
 orientations fit with nothing cut off; a tap switches a light and the tile settles
 within a few seconds; the clock is right when the iPad's own is wrong; the page
 recovers by itself after Wi-Fi drops for ten minutes and after the iPad sleeps; the
-Home Screen icon (step 4 above) opens the basic view after a restart of the iPad;
-the night colors arrive on time. A report is welcome.
+Home Screen icon (step 4 above) opens the basic view, full screen and with no
+second pairing, and again after a restart of the iPad (the address of the page
+before the icon is made ends in `?home=…`); the night colors arrive on time. A
+report is welcome.

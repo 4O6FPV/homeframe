@@ -23,6 +23,7 @@ import { roomReadingOf, stateWords } from './window-parts.js';
 import { clockText, remainingSeconds, setPointText } from './window-sheets.js';
 import { onHaAway } from '../core/health.js';
 import { awayReason, awayWords, houseGate, tileNeedsHouse } from './window-away.js';
+import { customTile } from './window-custom.js';
 
 const TILE_ICON = {
   light: 'light', cover: 'cover', media: 'music', climate: 'climate', fan: 'fan', scene: 'tune',
@@ -193,6 +194,12 @@ export function installTiles(w) {
   // A size the board's arrangement gave it (#121, core/arrange.js): small and
   // large against the row's medium. A board with no sizes keeps the row as it was.
   const buildTile = (tile) => {
+    // A custom tile (#42) is a card with a sandboxed frame, not a button.
+    if (tile.kind === 'custom') {
+      const made = customTile(tile, w);
+      if (tile.when) Object.assign(made, { rule: tile.when, shown: null, noSince: null });
+      return made;
+    }
     const built = tileButton(tile, () => w.activate(tile), SIZED.has(tile.size) ? `hd-win__tile--size-${tile.size}` : null,
       (text) => w.showNote?.(text, 'info'));
     if (tile.when) Object.assign(built, { rule: tile.when, shown: null, noSince: null });
@@ -200,7 +207,7 @@ export function installTiles(w) {
   };
   // A tile whose feature the house switched off is not drawn (core/features.js).
   w.roomTiles = (config.tiles ?? []).filter(tileAllowed).slice(0, WALL_ROW).map((tile) => buildTile(tile));
-  w.handTiles = (config.handheld?.tiles ?? []).filter(tileAllowed).slice(0, 8).map((tile) => buildTile(tile));
+  w.handTiles = (config.handheld?.tiles ?? []).filter((tile) => tileAllowed(tile) && tile.kind !== 'custom').slice(0, 8).map((tile) => buildTile(tile));
   w.tiles = w.roomTiles;
   tilesNode.classList.toggle('is-sized', w.roomTiles.some((t) => SIZED.has(t.tile.size)));
   // A rule with a time window is decided again on the minute (pages/window.js).
@@ -272,6 +279,11 @@ export function installTiles(w) {
     applyRules(w.tiles, states);
     markOdd(w.tiles);
     for (const t of w.tiles) {
+      // A custom tile hears of its own entities through its bridge, and draws itself.
+      if (t.custom) {
+        t.custom.paint(states);
+        continue;
+      }
       // Home Assistant away: grayed, with why (window-away.js); back by itself.
       t.gate.paint();
       const v = holdThroughGap(t, tileValue(t.tile, states, { frigate: w.live.frigate, speakers: w.speakers(), snapTick: w.snapTick, pets: w.pets }));

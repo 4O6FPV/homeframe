@@ -216,6 +216,35 @@ class ServedPageTests(unittest.TestCase):
         self.assertEqual(plan_for("backend/homeframe/api/pages.py")["fe_mode"], "none")
 
 
+class EsphomeConfigTests(unittest.TestCase):
+    """The small touchscreens' configs (#58): ESPHome's checker reads them again
+    when what writes them changes, and not otherwise."""
+
+    def test_the_generator_and_the_script_run_it(self) -> None:
+        for path in ("backend/homeframe/esp/config.py", "backend/homeframe/esp/boards.py",
+                     "backend/homeframe/esp/samples.py", "scripts/esphome-check.sh"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["esphome_config"], "1")
+                self.assertTrue(any(w.startswith("esphome config:") for w in data["why"]))
+
+    def test_other_changes_and_full(self) -> None:
+        self.assertEqual(plan_for("backend/homeframe/eink/esphome.py")["esphome_config"], "")
+        self.assertEqual(plan_for("backend/homeframe/api/esp_screens.py")["esphome_config"], "")
+        self.assertEqual(plan_for("docs/ESP32-SCREENS.md")["esphome_config"], "")
+        self.assertEqual(plan_for(full=True)["esphome_config"], "1")
+
+    def test_ci_sh_runs_the_step_in_the_plan(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_ESPHOME_CONFIG:-}" = 1 ] && step esphome-config esphome_config', script)
+        self.assertIn("scripts/esphome-check.sh", script)
+        # The image is pinned by the version the configs are written for.
+        check = (REPO / "scripts/esphome-check.sh").read_text()
+        self.assertIn('IMAGE="${ESPHOME_IMAGE:-esphome/esphome:$VERSION}"', check)
+        self.assertRegex((REPO / "backend/homeframe/esp/boards.py").read_text(),
+                         r'ESPHOME_VERSION = "\d{4}\.\d+\.\d+"')
+
+
 class TranslationCoverageTests(unittest.TestCase):
     def test_catalogs_and_their_sources_run_it(self) -> None:
         for path in ("frontend/src/i18n/ar/screens.json", "frontend/src/i18n/en/admin/health.json",
@@ -280,6 +309,41 @@ class BundleBudgetTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TilesSandboxTests(unittest.TestCase):
+    """The custom tiles' sandbox spec (scripts/tiles-sandbox.sh, #42) runs for what the sandbox is made of."""
+
+    def test_the_sandboxs_parts_run_it(self) -> None:
+        for path in ("backend/homeframe/tiles/frame.py", "backend/homeframe/tiles/assets/relay.js",
+                     "backend/homeframe/tiles/assets/sdk.js", "frontend/src/core/custom-tiles.js",
+                     "frontend/src/pages/window-custom.js", "frontend/e2e/custom-tiles-sandbox.spec.mjs",
+                     "scripts/tiles-sandbox.sh", "frontend/package-lock.json"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["tiles_sandbox"], "1")
+                self.assertTrue(any(w.startswith("custom tiles' sandbox") for w in data["why"]))
+
+    def test_other_changes_and_tests_do_not(self) -> None:
+        for path in ("frontend/src/core/custom-tiles.test.js", "frontend/src/pages/window-tiles.js",
+                     "backend/homeframe/api/custom_tiles.py", "docs/CUSTOM-TILES.md",
+                     "frontend/e2e/dock.spec.mjs"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["tiles_sandbox"], "")
+
+    def test_full_runs_it_and_ci_sh_has_the_step(self) -> None:
+        self.assertEqual(plan_for(full=True)["tiles_sandbox"], "1")
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('if [ "${CI_TILES_SANDBOX:-}" = 1 ]; then', script)
+        self.assertIn('step tiles-sandbox env CI_CPU_SHARES="$CPU_SHARES" scripts/tiles-sandbox.sh', script)
+        # Left to the merged batch's run by --fast, like every browser step.
+        start = script.index('if [ "$FAST" -eq 1 ]; then\n    echo "ci.sh: --fast')
+        self.assertIn('CI_TILES_SANDBOX=""', script[start:script.index("\n  fi\n", start)])
+
+    def test_the_step_runs_the_spec_the_docs_name(self) -> None:
+        step = (REPO / "scripts/tiles-sandbox.sh").read_text()
+        self.assertIn("e2e/custom-tiles-sandbox.spec.mjs", step)
+        self.assertTrue((REPO / "frontend/e2e/custom-tiles-sandbox.spec.mjs").exists())
 
 
 class OutageTests(unittest.TestCase):

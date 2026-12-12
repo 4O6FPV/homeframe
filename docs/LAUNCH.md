@@ -75,7 +75,8 @@ Status: ☐ open · ◐ in progress · ☑ done.
   beta, in the admin, the README and HARDWARE.md (e-ink, the x86 mini PC, the
   add-on until 3.6).
 - **What it is not.** Not a Home Assistant replacement, not a cloud service,
-  not on Fire TV or Apple TV.
+  not on Apple TV, and on Amazon Fire devices only by hand so far (Fire OS 8
+  or later, untested by us on real Fire hardware; not Vega OS).
 - **Privacy.** No telemetry, no account, nothing leaves the house except the
   calls to services the owner configures and the daily release check (off in
   one click, carries no identifier; the add-on makes none).

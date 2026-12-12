@@ -189,8 +189,13 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             put("acks", true)
             // Which install this is: the server moves a TV still on an older id to this one.
             put("package", BuildConfig.APPLICATION_ID)
-            // A Google Play install updates from Play; the server never installs over it.
-            put("distribution", BuildConfig.DISTRIBUTION)
+            // A Google Play or Amazon Appstore install updates from its store; the server never
+            // installs over it (FireOs.distribution).
+            put("distribution", FireOs.distribution(ctx))
+            // Fire OS, and whether alerts can show over another app: the admin's Device health
+            // page says what this TV leaves out (#91).
+            put("fire_os", FireOs.isFireOs(ctx))
+            put("overlay", FireOs.overlay(ctx))
             put("home_visible", Repo.homeVisible.value)
             put("screensaver_active", Repo.screensaverActive.value)
             // On the morning screen: the hub holds an update back and judges the morning by it.

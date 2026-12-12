@@ -19,6 +19,7 @@ from homeframe.eink.models import (
     EinkDisplay,
     new_code,
     new_key,
+    new_reader_mac,
 )
 from homeframe.storage.json_store import JsonStore, RecordNotFound, StorageError
 
@@ -208,6 +209,53 @@ class EinkStore:
         self.save(display)
         log.info("eink_display_added", display_id=display.id, model=model)
         return display, key
+
+    # --- An e-reader: the admin adds it and pastes its key into the client ----
+
+    def create_reader(self, *, name: str, model: str, **settings) -> tuple[EinkDisplay, str]:
+        """An e-reader running a TRMNL client (eink/readers.py). It gets an
+        address of its own to say as its `ID` (a client that says the
+        reader's own is known by its key at its first wake)."""
+        spec = MODELS[model]
+        mac = new_reader_mac()
+        while self.by_mac(mac) is not None:
+            mac = new_reader_mac()
+        display = EinkDisplay.model_validate(
+            {
+                "id": self._free_id(name),
+                "name": name,
+                "protocol": "trmnl",
+                "model": model,
+                "width": spec.width,
+                "height": spec.height,
+                "levels": spec.levels,
+                "image_format": spec.image_format,
+                "mac": mac,
+                **settings,
+            }
+        )
+        display, key = self._with_new_key(display)
+        self.save(display)
+        log.info("eink_display_added", display_id=display.id, model=model)
+        return display, key
+
+    def reader_by_key(self, presented: str | None, mac: str | None) -> EinkDisplay | None:
+        """The e-reader this key belongs to, when the `ID` it says is not one
+        we know: a Kindle says its own address, which nobody typed. The reader
+        is known by that address from then on. Only e-readers: a TRMNL's key
+        was made for the address it registered with."""
+        if not presented:
+            return None
+        for display in self.list():
+            model = MODELS.get(display.model)
+            if display.protocol != "trmnl" or model is None or not model.reader:
+                continue
+            if self.check_key(display, presented):
+                if mac and self.by_mac(mac) is None:
+                    display = self.save(display.model_copy(update={"mac": mac}))
+                    log.info("eink_reader_address_learned", display_id=display.id)
+                return display
+        return None
 
     # --- telemetry -----------------------------------------------------------
 

@@ -22,6 +22,8 @@
 
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <!-- Fire TV (#91, FireOs.kt): used when present, never required, so no store filters on it -->
+    <uses-feature android:name="amazon.hardware.fire_tv" android:required="false" />
     <!-- ACCESS_WIFI_STATE doesn't mean Wi-Fi hardware is needed: Ethernet-only TVs run it too -->
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
 

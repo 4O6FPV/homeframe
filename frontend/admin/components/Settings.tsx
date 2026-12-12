@@ -30,6 +30,7 @@ import { NetworkAndSignIn, TvLink } from './Network';
 import { OidcSignInSection } from './OidcSignIn';
 import { ProxySignInSection } from './ProxySignIn';
 import { Templates } from './templates/Templates';
+import { CustomTiles } from './tiles/CustomTiles';
 import { CommunityGallery } from './gallery/CommunityGallery';
 import { People } from './People';
 import { Pets } from './people/Pets';
@@ -129,6 +130,7 @@ export function SettingsSection({
       }
       return tab === 'templates' ? <Templates route={route} go={go} />
         : tab === 'gallery' ? <CommunityGallery route={route} go={go} />
+        : tab === 'tiles' ? <CustomTiles />
         : tab === 'look' ? <HouseAppearance />
         : tab === 'pictures' ? <><Pictures /><FocusSection id={route[1]} /></>
         : tab === 'screensavers' ? <Screensavers />

@@ -10,7 +10,7 @@
 import { createContext, useContext } from 'react';
 
 import type { HouseStatus, StatusScreen } from '../api';
-import { formatLocale } from '../../src/core/i18n.js';
+import { formatLocale, t } from '../../src/core/i18n.js';
 
 export interface HouseStatusValue {
   status: HouseStatus | undefined;
@@ -70,4 +70,5 @@ export function statusLine(screen: StatusScreen, now = Date.now()): string {
 /** What kind of screen it is, in the household's words. */
 export const KIND_WORDS: Record<StatusScreen['kind'], string> = {
   wall: 'Wall screen', tablet: 'Tablet', phone: 'Phone', browser: 'Browser screen', tv: 'TV', eink: 'E-ink display',
+  get touch() { return t('admin.esp.kindWord'); },
 };

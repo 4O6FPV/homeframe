@@ -39,7 +39,7 @@ from homeframe.panels import registry
 router = APIRouter(prefix="/api/device-health", tags=["device-health"])
 log = logging.getLogger(__name__)
 
-Source = Literal["panel", "tv", "eink"]
+Source = Literal["panel", "tv", "eink", "esp"]
 #: The crash kinds (system/crashes.py) that belong to a panel; a TV's is `tv`.
 PANEL_CRASHES = ("tablet", "screen")
 #: A TV's history is read this far back: a week of restarts, the last update.
@@ -188,6 +188,14 @@ def items(request: Any, ctx: AppContext, now: datetime | None = None) -> list[di
             einks = {d.id: d.public() for d in eink.store.list()}
         except Exception:  # noqa: BLE001
             log.exception("device_health: could not read the e-ink displays")
+    esps: dict[str, dict[str, Any]] = {}
+    if any(e["source"] == "esp" for e in entries):
+        try:
+            from homeframe.esp.store import EspStore
+
+            esps = {s.id: s.public() for s in EspStore(ctx.store).list()}
+        except Exception:  # noqa: BLE001
+            log.exception("device_health: could not read the small touchscreens")
     latest_app = _app_latest()
     for entry in entries:
         try:
@@ -213,6 +221,12 @@ def items(request: Any, ctx: AppContext, now: datetime | None = None) -> list[di
                 )
             elif entry["source"] == "eink" and entry["id"] in einks:
                 item = dh.eink_entry(entry, einks[entry["id"]], now=now)
+                if item["board"]:
+                    item["board"]["name"] = boards.get(item["board"]["id"])
+                out.append(item)
+            elif entry["source"] == "esp" and entry["id"] in esps:
+                # A small touchscreen says what an e-ink display does, less the battery.
+                item = dh.eink_entry(entry, esps[entry["id"]], now=now)
                 if item["board"]:
                     item["board"]["name"] = boards.get(item["board"]["id"])
                 out.append(item)

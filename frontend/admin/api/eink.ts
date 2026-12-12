@@ -6,6 +6,15 @@ import { withBase } from '../lib/base';
 export type EinkProtocol = 'trmnl' | 'esphome';
 export type EinkModelId = 'reterminal_e1001' | 'waveshare_75_esp32';
 
+export type EinkReaderClient = 'kindle' | 'kobo' | 'koreader';
+
+/** One of the e-reader clients (backend: eink/readers.py `CLIENTS`). */
+export interface EinkReaderClientInfo {
+  name: string;
+  url: string;
+  needs: string;
+}
+
 export interface EinkRefresh {
   day_seconds: number;
   active_seconds: number;
@@ -41,7 +50,11 @@ export interface EinkDisplay {
   height: number;
   levels: 2 | 4 | 16;
   dither: 'ordered' | 'floyd';
-  image_format: 'png' | 'bmp';
+  image_format: 'png' | 'bmp' | 'png8';
+  /** The picture turned clockwise before it is sent (a reader on its side). Absent on an old server. */
+  rotation?: 0 | 90 | 180 | 270;
+  /** An e-reader running a TRMNL client: which client. Null for every other display. */
+  reader?: EinkReaderClient | null;
   room_id: string | null;
   board_id: string | null;
   refresh: EinkRefresh;
@@ -77,6 +90,7 @@ export interface EinkModel {
   height: number;
   levels: number;
   note: string;
+  reader?: EinkReaderClient | null;
 }
 
 export interface EinkListing {
@@ -85,6 +99,17 @@ export interface EinkListing {
   esphome_models: EinkModelId[];
   sizes: { width: number; height: number }[];
   defaults: EinkRefresh;
+  /** Absent on an old server. */
+  reader_clients?: Record<EinkReaderClient, EinkReaderClientInfo>;
+}
+
+/** What adding an e-reader (or its new key) answers: the key, said once, in
+ *  the files its client reads. */
+export interface EinkReaderKeyed {
+  display: EinkDisplay;
+  key: string;
+  client: EinkReaderClientInfo;
+  setup: { file: string; text: string }[];
 }
 
 /** What adding an ESPHome display (or a new key) answers: the key, said once. */
@@ -143,11 +168,14 @@ export const einkApi = {
     /** A language with a catalog; an empty string goes back to the house's. */
     locale?: string;
     large_text?: boolean;
+    rotation?: 0 | 90 | 180 | 270;
     room_id?: string; board_id?: string; clear_room?: boolean; clear_board?: boolean;
   }) => request<{ display: EinkDisplay }>('PATCH', `/api/eink/displays/${encodeURIComponent(id)}`, body),
   deleteEink: (id: string) => request<{ deleted: string }>('DELETE', `/api/eink/displays/${encodeURIComponent(id)}`),
+  addEinkReader: (body: EinkPlacement & { name: string; model: string; server: string }) =>
+    request<EinkReaderKeyed>('POST', '/api/eink/reader', body),
   newEinkKey: (id: string, server: string) =>
-    request<EinkKeyed>('POST', `/api/eink/displays/${encodeURIComponent(id)}/key`, undefined, { server }),
+    request<EinkKeyed | EinkReaderKeyed>('POST', `/api/eink/displays/${encodeURIComponent(id)}/key`, undefined, { server }),
   einkConfig: async (id: string, server: string): Promise<string> => {
     const url = new URL(withBase(`/api/eink/displays/${encodeURIComponent(id)}/config.yaml`), window.location.origin);
     url.searchParams.set('server', server);

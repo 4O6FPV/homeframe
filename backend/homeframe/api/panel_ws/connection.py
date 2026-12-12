@@ -28,6 +28,7 @@ from homeframe.models.dashboard import (
     Dashboard,
     collect_entity_ids,
     control_scope,
+    custom_tile_only,
 )
 
 # One flush per 50 ms: well inside NFR-4's 500 ms budget, and it collapses a
@@ -119,6 +120,8 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
         self._chrome: set[str] = set()
         self._allowed: set[str] = set()
         self._pin_entities: set[str] = set()
+        # On the board only for a custom tile's own calls (#42, services.py `_permits`).
+        self._tile_only: set[str] = set()
         if dashboard is not None:
             # The board's own speakers ride along by name. The chrome set is
             # read off the registry, so a scoped player that the registry does
@@ -128,6 +131,7 @@ class PanelConnection(HelloMixin, TemplateMixin, ServiceCallMixin):
             # the room as playing.
             self._chrome = _chrome_ids(ctx) | set(dashboard.media_players or [])
             self._allowed, self._pin_entities = control_scope(dashboard)
+            self._tile_only = custom_tile_only(dashboard)
             self._entity_ids = collect_entity_ids(dashboard, page_id) | self._chrome
         # Device tokens and the anonymous guest board are scoped to the board
         # they were handed; a signed-in session keeps the wide path (an admin

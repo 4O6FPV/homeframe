@@ -368,6 +368,7 @@
     <string name="access_home">الشاشة الرئيسية</string>
     <string name="access_home_why">Homeframe كشاشة رئيسية للجهاز اللوحي، فتعود اللوحة بعد إعادة التشغيل ويرجع إليها زر الشاشة الرئيسية.</string>
     <string name="access_home_allow">اجعل Homeframe الشاشة الرئيسية</string>
+    <string name="access_home_fire">تحتفظ أجهزة Fire اللوحية عادةً بشاشة Amazon الرئيسية. إذا لم يغيّر الزر أدناه شيئًا، فافتح Homeframe من أيقونته بعد إعادة التشغيل؛ وكل ما عدا ذلك يعمل كما هو.</string>
     <string name="access_overlay">العرض فوق التطبيقات الأخرى</string>
     <string name="access_overlay_why">يعيد اللوحة إلى الواجهة عندما يُترك تطبيق آخر مفتوحًا.</string>
     <string name="access_usage">الوصول إلى بيانات الاستخدام</string>

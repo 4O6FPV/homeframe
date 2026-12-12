@@ -46,7 +46,9 @@ export function windowTiles(dashboard: Dashboard): Tile[] {
     for (const widget of page.widgets ?? []) {
       if (widget.type === 'window') {
         const tiles = (widget.config as { tiles?: unknown } | undefined)?.tiles;
-        return Array.isArray(tiles) ? (tiles.filter((x) => x && typeof x === 'object') as Tile[]) : [];
+        const own = Array.isArray(tiles) ? (tiles.filter((x) => x && typeof x === 'object') as Tile[]) : [];
+        // The board's custom tiles (#42) follow, as on the screens (src/core/custom-tiles.js).
+        return [...own, ...(dashboard.custom_tiles ?? []).map((placed) => ({ kind: 'custom', custom: placed.id, label: placed.label }))];
       }
     }
   }
@@ -108,7 +110,7 @@ function joined(base: ArrangeLayer | null, shapes: Arrange['shapes']): Arrange |
   return { ...(base ?? { order: [], tiles: {} }), shapes: own };
 }
 
-const KINDS = ['light', 'cover', 'media', 'climate', 'fan', 'timer', 'camera', 'scene', 'page'];
+const KINDS = ['light', 'cover', 'media', 'climate', 'fan', 'timer', 'camera', 'scene', 'page', 'custom'];
 const kindName = (kind: string | undefined) => t(`admin.arrange.kind.${KINDS.includes(kind ?? '') ? kind : 'entity'}`);
 
 /** "18:00–23:00 · someone is home · Guests is on": what a rule says, in a line. */

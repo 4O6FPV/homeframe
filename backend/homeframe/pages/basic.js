@@ -40,6 +40,20 @@
     return;
   }
 
+  // The Home Screen pass (panels/home_link.py), kept in this page's address:
+  // "Add to Home Screen" makes an icon for the address as it is now, and a
+  // Home Screen page starts without Safari's cookies. With the pass in it,
+  // the icon opens this view after a restart, with nothing to pair again.
+  var home = root.getAttribute('data-home') || '';
+  var hist = window.history;
+  if (/^[A-Za-z0-9._-]+$/.test(home) && hist && hist.replaceState
+      && location.search.indexOf('home=' + home) < 0) {
+    try {
+      hist.replaceState(null, '',
+        'basic?' + (/[?&]keep=1(&|$)/.test(location.search) ? 'keep=1&' : '') + 'home=' + home);
+    } catch (e) { /* the address stays as it was; the cookie still works */ }
+  }
+
   var MAX_BACKOFF_MS = 300000;
   var REQUEST_MS = 10000;
   var HOLD_MS = 4000;      // how long a tap's own answer outranks a poll

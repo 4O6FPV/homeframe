@@ -144,8 +144,11 @@ Google home** brings it back.
 
 - **You only want a notification now and then.** An overlay is less to
   install, and it leaves your TV's home screen as it is.
-- **Your TV box is an Amazon Fire TV or an Apple TV.** Homeframe's TV app
-  needs Android TV or Google TV.
+- **Your TV box is an Apple TV, or a Fire TV that is older or runs Vega
+  OS.** Homeframe's TV app needs Android TV or Google TV. A Fire TV on Fire
+  OS 8 or later runs it too, installed by hand and not yet tested by us on
+  real Fire hardware, as an app you open: it cannot be the Fire TV's home
+  screen ([Fire TV](ADD-A-TV.md#fire-tv)).
 
 ### "We have a smart display in the kitchen"
 
@@ -183,7 +186,10 @@ on its own service or on a server of yours; Homeframe can be that server
 - **No iPhone or iPad app yet;** it is in development, and the browser works.
 - **English only** (US and British), plus Arabic on the screens. Other
   languages need translators ([Translating](TRANSLATING.md)).
-- **Amazon Fire TV and Apple TV** are not supported.
+- **Apple TV** is not supported yet. **Amazon Fire TV and Fire tablets** on
+  Fire OS 8 or later run the Android apps, installed by hand for now and not
+  yet tested by us on real Fire hardware; Fire OS 7 and older and Vega OS
+  sticks are not supported ([Fire TV](ADD-A-TV.md#fire-tv)).
 - **You run a server.**
 
 ## What we won't claim

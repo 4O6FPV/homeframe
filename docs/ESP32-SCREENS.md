@@ -1,0 +1,190 @@
+# Small ESP32 touchscreens
+
+A $20 to $60 ESP32 touch panel on the wall as a **room remote**: the time, the
+date, the weather, the alert of the moment, and the room's main controls.
+Homeframe writes the [ESPHome](https://esphome.io) configuration for it, from
+the room it already knows; you install it from ESPHome.
+
+Everything below is under **Screens → Add a screen → Small touchscreen** in
+the admin. It is the optional feature `esp_touchscreens`
+([FEATURES.md](FEATURES.md)), registered the way e-ink displays are: its
+**Small touchscreens** tab under Screens shows while the feature is on.
+
+## Status: checked by ESPHome, not yet run on hardware
+
+This is new, and honest about what has been done:
+
+- Every config Homeframe writes is checked by ESPHome's own checker
+  (`esphome config`, ESPHome **2026.11.3**) for both boards, with a full room,
+  a bare room, a room with no lights, long and non-English names, and a house
+  without Home Assistant. CI runs the check on every change to the generator.
+- A full room's config for each board was also **compiled** to firmware with
+  ESPHome 2026.11.3 (ESP-IDF 5.5.6) on 2026-12-12: about 1.3 MB, well inside
+  the boards' flash. Compiling proves the code builds, not that the panel
+  lights up.
+- **Nobody at the Homeframe project has run either on a real board.** We do
+  not own one. The pins are copied from the sources below, not measured.
+
+**Testers wanted.** If you have one of these boards, please install the config
+and [file a device report](HARDWARE.md#report-a-device): the board (and its
+revision, if it is printed on it), your ESPHome version, a photo of the
+screen, and what worked and what did not (the picture, the colors, touch, the
+backlight at night, each kind of button). A config that does not compile or a
+blank panel is just as useful to hear about. Each board stays "Beta, not yet
+reported" in [HARDWARE.md](HARDWARE.md) until someone has.
+
+## The boards
+
+| Board | Panel | Touch | Where the hardware definition comes from (read 2026-12-12) |
+|---|---|---|---|
+| **Guition ESP32-S3-4848S040** | 4", 480×480, ST7701S | GT911 | [ESPHome device database](https://devices.esphome.io/devices/Guition-ESP32-S3-4848S040) (the SPI, I2C and backlight pins, the PSRAM mode); the display itself is ESPHome's own [`mipi_rgb` model `GUITION-4848S040`](https://esphome.io/components/display/mipi_rgb/), which holds its pins and start-up commands |
+| **Sunton ESP32-8048S043C** (capacitive) | 4.3", 800×480 | GT911 | [ESPHome device database](https://devices.esphome.io/devices/Sunton-ESP32-8048S043C) (every pin, the timings, the processor options); ESPHome's [`mipi_rgb` model `ESP32-8048S050`](https://esphome.io/components/display/mipi_rgb/), the 5-inch sibling, has the same display pins and timings |
+
+Both are ESP32-S3 boards with 8 MB of PSRAM and 16 MB of flash, built with the
+ESP-IDF framework. The Guition's relay module, when it has one, is not in the
+config.
+
+Not in this version, because we could not confirm their wiring from a primary
+source or could not serve them well:
+
+- **ESP32-P4 panels** (Guition JC1060P470, Waveshare ESP32-P4 86 panel, M5Stack
+  Tab5). ESPHome has their displays, but each needs the pins of its Wi-Fi
+  co-processor, its touch chip and its backlight, and the device database had
+  no page for the panels themselves on the day we looked; the Tab5 has three
+  display revisions.
+- **In-wall 86-box panels** other than the Guition above.
+- **ESP32-2432S028 "cheap yellow display"** (2.8", 320×240). It has no PSRAM
+  and three display variants under one name; the layout here is drawn for
+  480 pixels and up.
+
+A board is added by a definition in `backend/homeframe/esp/boards.py` with its
+sources; the layout already sizes itself from the panel's width and height.
+
+## What the screen shows
+
+One fixed layout. On a square or tall panel the clock is on top and the
+controls below; on a wide one the clock is on the left and the controls on the
+right.
+
+- **The time**, from the board's own clock (set from Home Assistant, or from
+  the internet in a house without it), 12- or 24-hour as the house is.
+- **The date, the weather and the alert of the moment**, which the screen asks
+  this server for once a minute (`GET /api/esp/device/<id>/state`, with its key
+  in an `X-Homeframe-Key` header). The weather is the room's board's; the alert
+  is the worst one the room's walls are showing, in a red band (amber when it
+  is not critical), scrolling if it is long.
+- **The room's controls**, from what the room's board shows, in the board's
+  order (a room without a board gets what a starter board would pick):
+  - **Lights** and a brightness slider, for every light in the room at once;
+  - up to six buttons: the room's lights one by one (three at most, when there
+    is more than one), its scenes (three at most), and play/pause for the
+    room's speaker;
+  - the thermostat's setpoint, with **−** and **+**.
+
+  A lit button means the light is on, as Home Assistant says it. Names longer
+  than 24 characters are cut with "…".
+- **The theme.** The screen wears its room's theme (or the house's): the
+  background, the buttons, the text and the accent color, and the corners.
+  They are the `substitutions` at the top of the config, so they are easy to
+  change by hand too.
+
+### At night
+
+The screen follows the room's night setting, the one the walls use (the
+board's night entity, else the house's under **Design → Look → Night**; a
+house that has not said when it sleeps: 23:00 to 06:00).
+
+| When | The backlight |
+|---|---|
+| By day, in use | 85% |
+| By day, untouched for 30 seconds | 35% |
+| At night, in use | 15% |
+| At night, untouched for 30 seconds | off, until the next touch (which only wakes it) |
+
+A critical alert turns it back on. The levels and the 30 seconds are
+`substitutions` in the config.
+
+### Languages
+
+The screen's fonts hold Latin, Greek and Cyrillic letters (Google Fonts'
+Inter, fetched by ESPHome when it builds), and it lays text out left to right.
+So:
+
+- a light or scene named in Greek or Cyrillic keeps its name;
+- a name the screen cannot draw (Arabic, Hebrew, Chinese, Japanese, Korean)
+  becomes "Light 1", "Scene 2";
+- in a house whose language is written right to left, this screen's date and
+  weather are in English. The admin says so when it writes the config.
+
+The words on the buttons are your own entity names. "Lights" is the only word
+the screen adds, and it is English for now.
+
+## Add one
+
+You need the [ESPHome add-on](help/esphome.md) (or `esphome` on a computer)
+and a USB cable for the first install.
+
+1. **Screens → Add a screen → Small touchscreen.** Type a name, pick the board
+   and its room, and check the server address the screen will use.
+2. Homeframe shows, **once**, two lines for ESPHome's `secrets.yaml` (the
+   screen's key for this server, and its Home Assistant API key) and the
+   config, which you can copy or download. It also says what will be on the
+   screen. The secrets file also needs `wifi_ssid`, `wifi_password` and
+   `homeframe_ota_password` (any password) if they are not there yet.
+3. In ESPHome, make a new device, paste the config, and install it over USB.
+4. Home Assistant finds the device. Add it, then open **Settings → Devices &
+   services → ESPHome**, the device's **Configure**, and turn on **Allow the
+   device to perform Home Assistant actions**. **Until this is on, the buttons
+   do nothing**: Home Assistant ignores what the screen asks for.
+
+The config is written from the room as it is at that moment. After you change
+the room's lights, scenes, board or theme, get the config again from the
+screen's row (**Config** or **Download config**; its keys stay `!secret`) and
+install it again, over Wi-Fi this time. A screen's **Settings** change its
+room and its language; both are written into the config (the buttons, the
+clock's 12- or 24-hour format), so the page says to download and install it
+again. **New key** retires the old key.
+Nothing on this page sends anything to a device.
+
+### Without Home Assistant
+
+An ESPHome device can only call Home Assistant, so in a house without it the
+screen has no buttons: it shows the time, the date, the weather and the alert
+of the moment, larger. The admin says this before you add one, and the config
+has no `api:` block.
+
+## Health
+
+The screen checks in once a minute, so it is listed with the other screens
+under **Screens** and on Home:
+
+- **Setting up** until its first check-in;
+- **Working** while it checks in;
+- **Needs attention** when its Wi-Fi is weak (−80 dBm or worse);
+- **Offline** after five minutes of silence.
+
+Its row shows its Wi-Fi signal and its ESPHome version. Its key is checked the
+way every device key is: only a hash is stored, and it never travels in an
+address.
+
+## For developers
+
+`backend/homeframe/esp/`: `boards.py` (the hardware definitions and their
+sources), `config.py` (the config, a function of a `Spec`; every size in
+pixels), `controls.py` (the room's controls from its board), `state.py` (the
+once-a-minute answer, from the same `gather` the e-ink faces use), `models.py`
+and `store.py` (records in the `esp_screens` collection, `kind: "esp"`),
+`samples.py` (the made-up rooms). The routes are `api/esp_screens.py`.
+
+Check the configs with ESPHome's own checker (docker, python3 and the network):
+
+```sh
+scripts/esphome-check.sh                                  # esphome config, every sample
+scripts/esphome-check.sh --compile full-guition-4848s040  # and build one (several GB, many minutes)
+scripts/esphome-check.sh --keep /tmp/samples              # leave the configs to read
+```
+
+It runs ESPHome's container at the version in `boards.py` (`ESPHOME_VERSION`).
+When ESPHome changes its LVGL or display schema, raise that version, run the
+check, and fix what it names. CI runs the same script (step `esphome-config`)
+when anything under `backend/homeframe/esp/` or the script changes.

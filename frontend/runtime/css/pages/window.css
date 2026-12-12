@@ -190,6 +190,13 @@
 .hd-win__tile.is-on { background-image: linear-gradient(160deg, var(--hd-win-warm-a32), var(--hd-win-fg-a12)); }
 .hd-win__tile.is-on .hd-win__tile-label svg { color: var(--hd-win-warm); }
 .hd-win__tile--media.is-on { background-image: linear-gradient(160deg, var(--hd-win-media-a32), var(--hd-win-fg-a12)); }
+/* A custom tile (#42, pages/window-custom.js): a card like the others, not a
+   button; its sandboxed frame fills the space under the board's own label. */
+.hd-win__tile--custom { cursor: default; justify-content: flex-start; }
+.hd-win__custom-body { position: relative; flex: 1 1 auto; min-height: 0; }
+/* The frame's page declares no color scheme, so it is a light one: the frame says the same, or a dark board gets an opaque white canvas behind the tile. */
+.hd-win__custom-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light; }
+.hd-win__custom-note { color: var(--hd-win-fg-a72); }
 /* A camera tile is its picture: the label rides a chip, the state stays small. */
 .hd-win__tile--camera { background-size: cover; }
 .hd-win__tile--camera::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, var(--hd-win-shadow-a60)); }

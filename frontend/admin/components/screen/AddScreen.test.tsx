@@ -24,6 +24,7 @@ vi.mock('../TabletSetup', () => ({ AddTablet: () => <p>the tablet guide</p> }));
 vi.mock('../FullyDevice', () => ({ AddFully: () => <p>Fully Kiosk</p> }));
 vi.mock('../TvSetup', () => ({ AddTv: () => <p>the TV guide</p> }));
 vi.mock('./AdoptKiosk', () => ({ AdoptKiosk: () => <p>the kiosk app guide</p> }));
+vi.mock('./OwnedDevices', () => ({ OwnedDevices: () => <p>devices people already own</p> }));
 
 import { registerCatalog } from '../../../src/core/i18n.js';
 import adminWords from '../../../src/i18n/en/admin';
@@ -42,7 +43,7 @@ describe('one Add a screen flow', () => {
       expect.stringMatching(/^Raspberry Pi/), expect.stringMatching(/^Mini PC/), expect.stringMatching(/^Tablet/), expect.stringMatching(/^TV/),
     ]);
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/screens/add/kiosk', '#/people/accounts', '#/screens/eink', '#/screens/add/browser',
+      '#/screens/add/pi', '#/screens/add/pc', '#/screens/add/tablet', '#/screens/add/tv', '#/screens/add/kiosk', '#/screens/add/owned', '#/people/accounts', '#/screens/eink', '#/screens/esp', '#/screens/add/browser',
     ]);
     expect(screen.getByText('type the code')).toBeTruthy();
     expect(screen.getByText('the QR code')).toBeTruthy();
@@ -63,6 +64,12 @@ describe('one Add a screen flow', () => {
     render(<AddScreen arg="kiosk" />);
     expect(screen.getByText('the kiosk app guide')).toBeTruthy();
     expect(screen.queryByText('the tablet guide')).toBeNull();
+  });
+
+  it('opens the guide for a device somebody already owns', () => {
+    render(<AddScreen arg="owned" />);
+    expect(screen.getByText('devices people already own')).toBeTruthy();
+    expect(screen.queryByText('the kiosk app guide')).toBeNull();
   });
 
   it('opens the mini PC guide', () => {

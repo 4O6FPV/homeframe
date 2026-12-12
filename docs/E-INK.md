@@ -5,7 +5,8 @@ ESP32 — that show the house at a glance and last weeks on a charge. Homeframe
 draws their picture on the server; the display only wakes, downloads it, shows
 it and goes back to sleep.
 
-Everything below is under **Screens → E-ink** in the admin.
+Everything below is under **Screens → E-ink** in the admin. (For a small
+ESP32 *touch* panel as a room remote, see [ESP32-SCREENS.md](ESP32-SCREENS.md).)
 
 ## What a display shows
 
@@ -45,7 +46,7 @@ black-and-white panel.
 
 Pictures are PNG: 1-bit on a black-and-white panel, otherwise indexed with
 the panel's grays (2 or 4 bits a pixel). A 1-bit BMP is there for a display
-that needs one.
+that needs one, and an 8-bit grayscale PNG for the e-readers.
 
 ## How often it wakes
 
@@ -110,6 +111,69 @@ Its key is made at setup and sent to the display once; Homeframe keeps only a
 hash, as with every other device key, and never writes a key to a log or puts
 one in a URL. The picture's download link is a one-off for that picture.
 
+## A Kindle or Kobo
+
+An e-reader that can run a TRMNL client shows the house like any other e-ink
+display. **No reader has run this yet**: it is built from the three clients'
+own source, read on 2026-12-12, and tested against the requests they make.
+If you try it, please [file a device report](HARDWARE.md#report-a-device).
+
+| Client | For | It needs | Read at |
+|---|---|---|---|
+| [TRMNL for Kindle](https://github.com/usetrmnl/trmnl-kindle) | Kindles | A jailbreak and KUAL | `zip_example/TRMNL.sh`, commit 3a5653b |
+| [TRMNL for Kobo](https://github.com/usetrmnl/trmnl-kobo) | Kobos | NickelMenu and NiLuJe's Kobostuff | v1.1.0, `src/TRMNL/trmnlloop.sh` |
+| [TRMNL for KOReader](https://github.com/usetrmnl/trmnl-koreader) | Anything KOReader runs on | KOReader (a Kindle needs a jailbreak for it) | `trmnl.koplugin/main.lua`, commit 07ddc6a |
+
+1. **Screens → E-ink → Add a Kindle or Kobo**: a name, the reader, its room,
+   and this server's address as the reader reaches it.
+2. Homeframe shows its key **once**, as the files the client reads: for a
+   Kindle `apikey.txt` and a `BASE_URL` line for `TRMNL_config.sh`; for a Kobo
+   its `config.json`; for KOReader `apikey.txt` and the plugin's Base URL
+   setting. Nothing is sent to the reader from the admin.
+3. Start the client on the reader. It shows the house at its next wake.
+
+These clients never register themselves (they do not call `/api/setup`), which
+is why the reader is added first. A Kindle says its own network address as its
+`ID`, which nobody typed: Homeframe knows a reader by its key the first time,
+and by that address from then on. Only e-readers are found by key; a TRMNL's
+key works only with the address it registered with.
+
+What each client is served, and why:
+
+- **The picture** is a PNG of the reader's own pixels, upright (for example
+  1072×1448), in 16 grays, 8 bits a pixel with no palette. A Kindle draws it
+  with `eips` at the top left corner with no scaling, and a Kobo holds its
+  panel upright for a PNG, so the size has to be the panel's. That is read
+  from the two scripts, not seen on a device. KOReader says its screen's size
+  as it is turned (`png-width`, `png-height`) and scales the picture, so it is
+  drawn at the size it says.
+- **Turned**, in the display's **Settings**: a quarter turn for a reader that
+  lies on its side (the face is drawn wide and turned), or upside down.
+- **The answer** has no spaces (`"image_url":"…"`): the Kindle client finds
+  the address with `sed`. `filename` changes with every picture: KOReader
+  skips the download when it has not. `refresh_rate` is seconds; the Kindle
+  client never sleeps less than 300.
+- **Battery**: `percent-charged` (an older Kindle client's `battery-percent`
+  too) and `battery-charging`. A Kobo's `Battery-Voltage` is made up from the
+  percentage by the client and is not used when the percentage is there.
+- A Kobo can post its log to `/api/log`; it shows on the display's row.
+
+The sizes are from TRMNL's own model table
+([usetrmnl.com/api/models](https://usetrmnl.com/api/models), the same day),
+turned upright. Readers whose entry there does not match their panel (Kindle
+2024, Paperwhite 6th generation, Kobo Glo and Aura H2O) are under "Another
+Kindle" or "Another Kobo", with the size set in Settings. The Kindle Scribe
+(2480×1860) is larger than the renderer draws (2048 a side).
+
+Known limits: KOReader's plugin stops asking while the reader is suspended; a
+Kobo Libra Colour is drawn in grays; a jailbreak is at its owner's risk.
+
+**Not yet checked on a real reader:** the picture fills the screen upright
+with nothing cut off (Kindle, Kobo); the grays are clean (an 8-bit PNG is
+what `eips` and FBInk take); a quarter turn reads the right way on a reader on
+its side; the reader wakes again after the time it was told; the battery on
+its row matches the reader's.
+
 ## An ESPHome display
 
 For an ESP32 e-paper board you flash from Home Assistant's ESPHome add-on.
@@ -148,7 +212,8 @@ exists, or a made-up household before Home Assistant is connected.
 `backend/homeframe/eink/`: `face.py` (what a display shows, as data),
 `data.py` (a face from the house), `render.py` and `dither.py` (drawing),
 `refresh.py`, `models.py` and `store.py` (records in the `eink_displays`
-collection, `kind: "eink"`), `trmnl.py`, `esphome.py`, `admin.py`. The renderer
+collection, `kind: "eink"`), `trmnl.py`, `readers.py` (the e-reader clients:
+what each sends and reads, the models), `esphome.py`, `admin.py`. The renderer
 is pure Pillow with the Inter typeface (SIL Open Font License,
 `eink/fonts/OFL.txt`); its tests compare against golden images in
 `backend/tests/eink_golden/` (redraw them with `HOMEFRAME_EINK_GOLDEN=write`

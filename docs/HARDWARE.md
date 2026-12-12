@@ -53,8 +53,26 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 | Samsung Galaxy Tab A11, with the Homeframe tablet app | Tested | Screen-off, wake on touch, the camera stream (always, or only when nobody is home) and the voice assistant run daily. Face wake, the burn-in shift, auto brightness, the camera's motion sensor, and people and pets are **beta**: running on a real tablet, still being measured. |
 | Samsung Galaxy Tab A9+ (SM-X210), Android 16, Fully Kiosk Browser 1.61 | Tested | Kiosk mode, motion wake through the front camera, kept plugged in. |
 | Other Android tablets with Fully Kiosk Browser (Plus license) | Not yet reported | Fully's remote admin must be on, with a password. |
+| Amazon Fire tablets on Fire OS 8 (Fire 7 2022, Fire HD 8 2022 and 2024, Fire HD 10 2023, Fire Max 11), with the Homeframe tablet app | Not yet reported: testers wanted | Sideloaded. Fire OS keeps its own home screen, so the panel is an app you open, not locked down. [Fire tablets](TABLET-APP.md#fire-tablets). Older Fire tablets: a browser screen. |
 | iPad or other tablets, as a plain browser screen | Limited | No screen-off or wake control. |
 | iPad Air (1st generation), iPad mini 2 and 3, and any iPad on iOS 12 to 15.3 | Basic view, not yet reported | The time, the weather and the room's lights ([the basic view](BASIC-FACE.md)). Checked in tests, not yet on a real iPad. |
+
+### Wall panels and photo frames people already own
+
+Added from **Screens → Add a screen → A device you already own**, which says
+each one's limits before anything is started ([ADOPT-DEVICES.md](ADOPT-DEVICES.md)
+has the sources, read on 2026-12-12). **None of these has been run by us or
+reported by anyone yet**: each was built from its maker's pages and its
+owners' guides. A device report is especially welcome.
+
+| Device | Runs | Level | Notes |
+|---|---|---|---|
+| Sonoff NSPanel Pro, 86 type (480×480) and 120 type (750×1334) | A kiosk browser installed over ADB | Beta, not yet reported | Android 8.1, so not the Homeframe app. Its own WebView (version 61) shows the basic view; the boards need a WebView replaced by a community method. It has no relays. |
+| Sonoff NSPanel Pro Gen2 | A kiosk browser installed over ADB | Beta, not yet reported | Treated as the Pro: its Android version is not confirmed. Two relays, as switches through SonoffLAN. |
+| Shelly Wall Display XL (1280×752) and X2i (1440×720) | The Homeframe tablet app over ADB | Beta, not yet reported | Android 11. ADB through developer options that owners reported on firmware 2.5. Shelly's home screen is kept (another one bricks it). Relay and buttons from Home Assistant's Shelly integration. |
+| Shelly Wall Display (first model) and X2 | | Cannot be a screen | No documented way to put a page or an app on them. Their relay and sensors still work through Home Assistant. |
+| Frameo photo frame, Android 11 or later | The Homeframe tablet app over ADB, as a Frame | Beta, not yet reported | ADB from Frameo's Beta program, at the owner's risk. Some frames refuse the install. |
+| Frameo photo frame, Android 6 to 10 | A kiosk browser | Beta, not yet reported | Too old for the app, and its WebView is too old for photos without root: the basic view only. |
 
 ### Older tablets
 
@@ -72,7 +90,9 @@ instead of showing a blank page.
   97 and 106 builds, not yet on a real iPad: a device report is welcome.
 - **iPad Air (1st generation), iPad mini 2 and 3** stop at iOS 12 and can't run the
   boards. Paired as a screen, they show the basic view. Not yet checked on a real
-  iPad: a device report is welcome.
+  iPad: a device report is welcome. A Home Screen icon made from the basic view
+  opens it again after a restart without pairing twice
+  ([how](BASIC-FACE.md#the-home-screen-icon)); that too waits for a real iPad.
 - **Android:** Chrome and Android System WebView update from the Play Store; Android 7
   and later get a recent enough Chrome.
 
@@ -88,7 +108,8 @@ in at the server's address. Tested daily on iPhone.
 | Google TV Streamer | 14 | Limited | A limit: it plays only about two camera streams at once, so the camera grid shows snapshots and plays the one you pick. |
 | NVIDIA SHIELD Android TV | 11 | Tested (2) | The Shield sleeps when the TV turns off. Turn on HDMI-CEC so it follows the TV. |
 | Chromecast with Google TV, other Android TV / Google TV boxes | 11 or later | Not yet reported | Needs **Wireless debugging** (or network debugging) for the setup guide. |
-| Amazon Fire TV | — | Not yet reported | Fire OS limits replacing the home screen. |
+| Amazon Fire TV on Fire OS 8 or later (Stick 4K 2nd gen, Stick 4K Max 2nd gen, Stick 4K Plus, 2024 and later sets) | 11 | Not yet reported: testers wanted | Sideloaded, as an app you open: Fire OS does not let it be the home screen, and the doorbell over other apps needs one ADB command. [Fire TV](ADD-A-TV.md#fire-tv). |
+| Amazon Fire TV on Fire OS 7 or older (Stick Lite, Stick HD 2024, Fire TV Cube), and Vega OS sticks (Stick 4K Select, Stick HD 2026) | 9 or older, or not Android | Not supported | Below Android 11; Vega OS runs no Android apps. |
 
 ## Limits and performance
 
@@ -128,12 +149,30 @@ screen → E-ink**.
 | TRMNL X (10.3", 1872×1404) | TRMNL firmware | Beta, not yet reported | 16 grays. |
 | Waveshare 7.5" V2 on the ESP32 driver board | ESPHome | Beta, not yet reported | |
 | Other TRMNL-firmware displays | TRMNL firmware | Not yet reported | Drawn at the size the display reports. |
+| Kindle (Paperwhite 7th to 11th generation, Voyage, Oasis, Kindle 7th to 10th generation) | TRMNL for Kindle (jailbreak and KUAL), or KOReader with TRMNL's plugin | Beta, not yet reported | 16 grays. Built from the client's source ([E-INK.md](E-INK.md#a-kindle-or-kobo)); no Kindle has run it. The Scribe's panel is larger than the renderer draws. |
+| Kobo (Clara HD and 2E, Libra 2 and Libra Colour, Aura ONE, Sage, Forma, Touch, Mini) | TRMNL for Kobo (NickelMenu), or KOReader with TRMNL's plugin | Beta, not yet reported | 16 grays; a Libra Colour is drawn in grays. Built from the client's source; no Kobo has run it. |
 
 "Beta" means the server side is built and tested against the protocol, but no
 real display of that kind has run it yet. The ESPHome way of connecting is
 proved on the reTerminal E1001; TRMNL's bring-your-own-server way has not yet
 run on a real display. The feature as a whole stays beta until more displays
 have run it.
+
+## Small ESP32 touchscreens
+
+New, in beta: Homeframe writes an ESPHome configuration that makes a cheap
+ESP32 touch panel a room remote ([ESP32-SCREENS.md](ESP32-SCREENS.md)). Add
+one under **Screens → Add a screen → Small touchscreen**.
+
+| Board | Connects with | Status | Notes |
+|---|---|---|---|
+| Guition ESP32-S3-4848S040 (4", 480×480) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles. Not yet run on a real board. |
+| Sunton ESP32-8048S043C (4.3", 800×480, capacitive) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles. Not yet run on a real board. |
+| ESP32-P4 panels, other in-wall panels, the 2.8" ESP32-2432S028 | — | Not supported yet | Their wiring could not be confirmed from a primary source, or the panel is too small for the layout. |
+
+Here "beta" means what it means for e-ink: Homeframe's side is built and
+tested, and no real board has run it. If you have one, a device report is the
+most useful thing you can send.
 
 ## Report a device
 

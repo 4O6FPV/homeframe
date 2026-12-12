@@ -366,6 +366,46 @@ touched the tablet for five minutes and its screen is resting. A device-owner
 tablet will later be able to update itself silently.
 `tv-app/scripts/build-tablet.sh` builds a signed release into that store.
 
+### Fire tablets
+
+**Untested: testers wanted.** The project has no Fire tablet. This is from
+Amazon's developer documentation and the app's code (the audit is in
+[store/AMAZON.md](store/AMAZON.md), with a
+[real-device checklist](store/AMAZON.md#real-device-checklist) for issue #91).
+
+Fire OS is a fork of Android and the app uses no Google service, so the same
+app runs on a Fire tablet with **Fire OS 8** (Android 11): Fire 7 (2022), Fire
+HD 8 (2022 and 2024), Fire HD 10 (2023), Fire Max 11 (2023). Older Fire
+tablets (Fire OS 7 and before: Fire HD 10 2021, Fire HD 8 2020, Fire 7 2019)
+are below Android 11: use the browser on those ([Tested
+hardware](HARDWARE.md)).
+
+What Fire OS changes:
+
+- **It cannot be the home screen.** Fire tablets keep Amazon's home screen,
+  and setting a device owner is reported not to work there, so
+  [lockdown](#lockdown) reports `none`: the panel runs full screen, comes
+  back to the front when another app was left open (with "Display over other
+  apps" allowed), and is opened from its icon after a restart. The access
+  screen says so on a Fire tablet.
+- **Installing it.** Amazon documents USB debugging only: **Settings → Device
+  Options → About Fire Tablet**, tap the serial number seven times, then
+  **Developer Options → USB debugging**, and accept "Allow USB debugging?"
+  with the tablet on a computer's cable. From that computer,
+  `adb install homeframe-tablet-<version>.apk` (the file from the release
+  page) and pair by the code on the app's first screen. For the admin's guide
+  above, which reaches the tablet over the network, use Wireless debugging if
+  this Fire OS offers it, else run `adb tcpip 5555` over the cable first
+  (until the tablet restarts). Opening the file on the tablet itself also
+  works where Fire OS lets you allow installs from the app you open it with.
+- **Updates.** From the server or the app itself, as above, when installed
+  that way. Homeframe is not on Amazon's Appstore yet (a listing is
+  prepared, not published); an install from there would be updated by the
+  Appstore, and Amazon signs its copy with its own key,
+  so the two cannot be mixed without uninstalling.
+- **Battery.** Fire OS has its own battery optimization; an alarm on a
+  resting Fire tablet is one of the things a tester is asked to check.
+
 ### Updates without ADB (#111)
 
 A phone, or a tablet used as someone's personal app, is not reachable over

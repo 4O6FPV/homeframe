@@ -15,7 +15,7 @@ import { sessionApi, appearanceApi, backupApi } from './api/session';
 import { dashboardsApi, profilesApi, pluginsApi } from './api/dashboards';
 import { haApi, connectionsApi, serviceConnectionsApi, frigateApi } from './api/connections';
 import { setupGuideApi } from './api/setup';
-import { panelsApi, fullyApi, kioskApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
+import { panelsApi, fullyApi, kioskApi, ownedApi, provisioningApi, tabletApi, pairingApi, screenSoftwareApi } from './api/panels';
 import { framesApi } from './api/frames';
 import {
   calendarFeedApi, groupsApi, coverLimitsApi, ignoredApi, peopleApi, usersApi, roomsApi, roomWindowApi, whereApi,
@@ -24,6 +24,7 @@ import { alertsApi, rulesApi } from './api/automation';
 import { automationKeysApi } from './api/automationKeys';
 import { permissionsApi } from './api/permissions';
 import { einkApi } from './api/eink';
+import { espApi } from './api/esp';
 import { alarmsApi } from './api/alarms';
 import { musicModeApi } from './api/music';
 import { statusApi } from './api/status';
@@ -36,6 +37,7 @@ import { momentsApi } from './api/moments';
 import { integrationsApi } from './api/integrations';
 import { themesApi } from './api/themes';
 import { packagesApi } from './api/packages';
+import { customTilesApi } from './api/customTiles';
 import { galleryApi } from './api/gallery';
 import { systemApi } from './api/system';
 import { standaloneApi } from './api/standalone';
@@ -58,6 +60,7 @@ export const api = {
   ...panelsApi,
   ...fullyApi,
   ...kioskApi,
+  ...ownedApi,
   ...tabletApi,
   ...provisioningApi,
   ...pairingApi,
@@ -78,6 +81,7 @@ export const api = {
   ...whereApi,
   ...backupApi,
   ...einkApi,
+  ...espApi,
   ...alarmsApi,
   ...musicModeApi,
   ...statusApi,
@@ -91,6 +95,7 @@ export const api = {
   ...themesApi,
   ...packagesApi,
   ...galleryApi,
+  ...customTilesApi,
   ...systemApi,
   ...standaloneApi,
   ...byoApi,
@@ -99,6 +104,14 @@ export const api = {
   ...permissionsApi,
 };
 
+export type { EspBoard, EspKeyed, EspListing, EspScreen, EspSummary } from './api/esp';
+export type {
+  CustomTilesListing,
+  InspectedTile,
+  TileProblem,
+  TileSlot,
+  TileVersion,
+} from './api/customTiles';
 export type {
   EinkDisplay,
   EinkKeyed,

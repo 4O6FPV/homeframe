@@ -11,7 +11,7 @@
  * any browser), then "Or
  * type the code shown on the screen". #/screens/add/<kind> is that kind's own
  * steps, from the guides that already exist (the Pi, the mini PC, the tablet app, Fully,
- * the TV, a kiosk app already running, pairing by code); a device picked from the network list arrives
+ * the TV, a kiosk app already running, a device somebody already owns (#148), pairing by code); a device picked from the network list arrives
  * with its address filled in. There is no Id field anywhere: an id is made
  * from the name.
  *
@@ -42,8 +42,9 @@ import { useWaiting, WaitingToBeSetUp } from './Waiting';
 import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
 import { AdoptKiosk } from './AdoptKiosk';
+import { OwnedDevices } from './OwnedDevices';
 
-type Kind = 'pi' | 'pc' | 'tablet' | 'tv' | 'kiosk' | 'phone' | 'eink' | 'browser';
+type Kind = 'pi' | 'pc' | 'tablet' | 'tv' | 'kiosk' | 'owned' | 'phone' | 'eink' | 'esp' | 'browser';
 
 const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string; href?: string; i18n?: boolean }> = [
   // Pi and mini PC start from the Homeframe image; tablet and TV from their app.
@@ -53,10 +54,14 @@ const KINDS: Array<{ kind: Kind; frame: DeviceKind; title: string; line: string;
   { kind: 'tv', frame: 'tv', title: 'TV', line: 'Android TV or Google TV' },
   // A screen that already runs FreeKiosk, Kiosk Satellite, Panel Assistant, TouchKio, WallPanel or Fully (#51, #84).
   { kind: 'kiosk', frame: 'tablet', title: 'admin.kiosk.kind.title', line: 'admin.kiosk.kind.line', i18n: true },
+  // A wall panel, a photo frame or an e-reader somebody already owns (#148): its limits, then one of the flows here.
+  { kind: 'owned', frame: 'tablet', title: 'admin.owned.kind.title', line: 'admin.owned.kind.line', i18n: true },
   // A phone is a person's: it is invited from their account.
   { kind: 'phone', frame: 'phone', title: 'Phone', line: 'Follows its person, home and away', href: '#/people/accounts' },
   // E-ink displays have their own page (Screens → E-ink), where they are added.
   { kind: 'eink', frame: 'eink', title: 'E-ink display', line: 'TRMNL or an ESPHome display', href: '#/screens/eink' },
+  // Small ESP32 touchscreens (#58) too: the page writes their ESPHome config.
+  { kind: 'esp', frame: 'eink', title: 'admin.esp.kind.title', line: 'admin.esp.kind.line', href: '#/screens/esp', i18n: true },
   { kind: 'browser', frame: 'tablet', title: 'Any browser', line: 'An old iPad, a laptop, a Fully Kiosk tablet' },
 ];
 
@@ -72,7 +77,7 @@ export function AddScreen({ arg }: { arg?: string }) {
   const [adopting, setAdopting] = useState<Adopting | null>(null);
   const kind = kindOf(arg);
   const handed = (flow: Prefill['flow']) => (prefill?.flow === flow ? prefill : undefined);
-  const chooser = !kind || kind === 'phone' || kind === 'eink';
+  const chooser = !kind || kind === 'phone' || kind === 'eink' || kind === 'esp';
   const waiting = useWaiting(chooser);
   const codePrefill = handed('code');
   const setUp = (next: Prefill) => {
@@ -128,6 +133,7 @@ export function AddScreen({ arg }: { arg?: string }) {
       ) : null}
       {kind === 'tv' ? <AddTv onAdded={() => undefined} prefill={handed('tv')} /> : null}
       {kind === 'kiosk' ? <AdoptKiosk prefill={handed('kiosk')} /> : null}
+      {kind === 'owned' ? <OwnedDevices /> : null}
       {kind === 'browser' ? (
         <>
           <PairByCode

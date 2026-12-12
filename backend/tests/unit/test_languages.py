@@ -95,3 +95,23 @@ def test_arabic_clocks_are_12_hour_as_intl_writes_them() -> None:
     # The digits choice is no region (not Niue): still Arabic's 12-hour clock.
     assert hour12(Appearance(locale="ar-u-nu-arab")) is True
     assert hour12(Appearance(locale="en-GB")) is False
+
+
+def test_the_basic_view_speaks_every_language_the_e_ink_words_have() -> None:
+    """#148: the basic view for old iPads (panels/basic_face.py) says its words
+    from `WORDS` (`basic_*`), the e-ink faces' own table and translation flow.
+    A language there has all of them, so no screen gets a half-English basic
+    view; and every shipped catalog's language is there."""
+    from homeframe.eink.words import WORDS, word
+
+    wanted = {key for key in WORDS["en"] if key.startswith("basic_")}
+    assert len(wanted) >= 15
+    for tag, table in WORDS.items():
+        missing = sorted(key for key in wanted if not table.get(key))
+        assert not missing, f"{tag} lacks the basic view's {missing}"
+    for catalog in CATALOGS:
+        assert catalog.split("-")[0] in WORDS, f"{catalog} has no words for the basic view"
+    # British English is US English's words; another language falls back to English.
+    assert word("en-GB", "basic_title") == word("en-US", "basic_title") == "Basic view"
+    assert word("de-DE", "basic_title") == "Basic view"
+    assert word("ar", "basic_title") != "Basic view"

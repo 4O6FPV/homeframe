@@ -70,6 +70,16 @@ can ask for ten codes in ten minutes. A screen on the internet side of a
 reverse proxy (outside **Settings → Network & sign-in**'s trusted networks, when those are
 set) cannot ask for one.
 
+## A small ESP32 touchscreen (a room remote)
+
+Section: **Small touchscreen**, among the devices on **Add a screen**. A cheap
+ESP32 touch panel (the Guition ESP32-S3-4848S040, the Sunton ESP32-8048S043C)
+shows the time, the weather, the alert of the moment and the room's main
+controls. Pick the board and its room; Homeframe writes the ESPHome config and
+you install it from ESPHome. It is new and not yet run on real hardware:
+[ESP32-SCREENS.md](ESP32-SCREENS.md) has the steps, the boards and their
+sources.
+
 ## A Frame (photos only, nothing to touch)
 
 An old monitor, a TV in art mode, a lobby or office display: a **Frame** shows
@@ -381,6 +391,21 @@ article ([FreeKiosk](help/freekiosk.md), [Kiosk Satellite](help/kiosk-satellite.
 
 To move such a screen to the Homeframe app, pair the app onto it with
 **Replace a screen**: it keeps its room, board and schedule.
+
+## A device you already own
+
+**Screens → Add a screen → A device you already own** is a guide for wall
+panels (Sonoff NSPanel Pro, Shelly Wall Display), Frameo-class photo frames
+and e-readers. Choose the device: it says how the device is added (the tablet
+app over ADB from Android 11, a browser otherwise, a TRMNL client on an
+e-reader), what it cannot do, the steps, and where each was read, before
+anything is started. Then it hands over to one of the flows on this page.
+Nobody has run any of these devices yet; [ADOPT-DEVICES.md](ADOPT-DEVICES.md)
+says what is known, with its sources.
+
+A wall panel's own relay and buttons are linked on the screen's page
+(**Device → Its own controls**) as the Home Assistant entities its integration
+made; the room's board then offers them as tiles.
 
 ## An Android tablet with Fully Kiosk Browser (compatibility)
 

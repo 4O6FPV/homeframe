@@ -868,6 +868,17 @@ dependencies:
     detect:
       found: {method: screen_kind, kind: eink}
 
+  - id: esp_touch_panel
+    name: A small ESP32 touchscreen
+    kind: hardware
+    core: false
+    what_it_is: A cheap ESP32 touchscreen that ESPHome can drive, such as the Guition ESP32-S3-4848S040 or the Sunton ESP32-8048S043C.
+    why_you_might_want_it: A room remote on the wall for the price of a light switch.
+    setup_link: help:esp32-touchscreens
+    help_article: esp32-touchscreens
+    detect:
+      found: {method: screen_kind, kind: touch}
+
 features:
 
   # ==========================================================================
@@ -1080,6 +1091,33 @@ features:
     help_article: community-gallery
     depends_on: []
 
+  - id: custom_tiles
+    name: Custom tiles
+    tier: optional
+    # Never switched on by an upgrade or the setup guide: only a person, here.
+    # It runs code that did not come with Homeframe (docs/CUSTOM-TILES.md).
+    opt_in: true
+    maturity: beta
+    maturity_note: >-
+      Built and tested in a browser, with the sandbox checked there; not yet
+      run for weeks on real wall screens. If a tile is stopped, slows a screen
+      or shows something it should not, remove it under Design → Custom tiles
+      and tell us on GitHub which tile and which screen it was.
+    standalone: "no"
+    summary: >-
+      Add tiles other people wrote to a board. Each one runs in a sandbox, sees
+      only the things you choose for it and can do only what you approve.
+      Locks, garage doors and alarms are never reachable.
+    devices: [admin, wall, tablet]
+    enable:
+      admin: "Features → Custom tiles, then Design → Custom tiles"
+    help_article: custom-tiles
+    depends_on:
+      - id: home_assistant
+        required: true
+        user_explanation: A custom tile shows and switches things from Home Assistant.
+        when_missing: Custom tiles have nothing to show.
+
   # ==========================================================================
   # Screens (device classes)
   # ==========================================================================
@@ -1192,7 +1230,7 @@ features:
       - id: android_tv
         required: true
         user_explanation: Needs an Android TV or Google TV box with Android 11 or later.
-        when_missing: The TV cannot run Homeframe. Fire TV is not supported.
+        when_missing: The TV cannot run Homeframe. A Fire TV needs Fire OS 8 or later (installed by hand, untested by us); Vega OS sticks are not supported.
       - id: adb_debugging
         required: true
         user_explanation: Turn on developer mode and wireless debugging on the TV box so Homeframe can install its app.
@@ -1275,6 +1313,36 @@ features:
         adds: Flash an ESPHome board with the configuration Homeframe writes for it.
         user_explanation: ESPHome boards are flashed from Home Assistant's ESPHome add-on.
         when_missing: TRMNL displays need no ESPHome.
+
+  - id: esp_touchscreens
+    name: Small ESP32 touchscreens
+    tier: optional
+    maturity: beta
+    standalone: limited
+    standalone_note: >-
+      The screen shows the time, the date, the weather and the alert of the
+      moment, with no buttons: an ESPHome device can only press things through
+      Home Assistant.
+    maturity_note: >-
+      Homeframe writes the ESPHome configuration, and ESPHome's own checker
+      and compiler accept it for both boards, but it has not yet run on a real
+      board: the project does not own one. If you install it, tell us on
+      GitHub which board it is and what the screen did.
+    summary: A cheap ESP32 touchscreen becomes a room remote (the time, the weather, the alert of the moment, and the room's lights, scenes, thermostat and play/pause) from an ESPHome configuration Homeframe writes.
+    devices: [touch]
+    enable:
+      admin: "Screens → Add a screen → Small touchscreen"
+    help_article: esp32-touchscreens
+    depends_on:
+      - id: esp_touch_panel
+        required: true
+        user_explanation: Needs one of the supported ESP32 touchscreens.
+        when_missing: Nothing to set up.
+      - id: esphome
+        required: false
+        adds: Install the configuration Homeframe writes, and let the screen's buttons act in Home Assistant.
+        user_explanation: The board is flashed from Home Assistant's ESPHome add-on, and its buttons work through Home Assistant.
+        when_missing: The screen shows the time, the weather and alerts, with no buttons.
 
   - id: frames
     name: Frames (photo-only screens)

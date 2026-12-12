@@ -79,6 +79,7 @@ import { settleChanges } from '../core/settle.js';
 import { rememberBootLook } from '../core/boot-look.js';
 import { everyMinute } from '../core/minute.js';
 import { arrangeConfig } from '../core/arrange.js';
+import { withCustomTiles } from '../core/custom-tiles.js';
 import { onAlerts } from '../core/alerts.js';
 import { onMessages } from '../core/messages.js';
 import { onNotes } from '../core/notes.js';
@@ -176,7 +177,9 @@ function createWindowFace(ctx) {
   };
   // The board's own arrangement of its tiles (#121, core/arrange.js): their
   // order, pins, hidden ones, sizes and rules. No arrangement: this very config.
-  const config = arrangeConfig(ctx.config ?? {}, ctx.dashboard?.arrange);
+  // The board's custom tiles (#42, core/custom-tiles.js) join the room's, then
+  // the arrangement places them like any tile.
+  const config = arrangeConfig(withCustomTiles(ctx.config ?? {}, ctx.dashboard?.custom_tiles), ctx.dashboard?.arrange);
   const timeNode = el('span');
   const ampmNode = el('small');
   const dateNode = el('div', { class: 'hd-win__date' });
@@ -223,6 +226,9 @@ function createWindowFace(ctx) {
   // the state the painters read and write. Each part adds its functions here.
   const w = {
     live: withGuard(ctx),
+    // A custom tile's call (#42): the unguarded one. The tile is told the answer;
+    // the glass says nothing for code that is not the household's press.
+    tileCall: (...args) => (w.live && typeof ctx.callService === 'function' ? ctx.callService(...args) : Promise.reject(Object.assign(new Error('not_connected'), { code: 'not_connected' }))),
     config,
     root,
     timeNode,
@@ -484,6 +490,7 @@ function createWindowFace(ctx) {
       // The keyboard's document listeners go with the face (window-focus.js).
       w.releaseFocus?.();
       for (const t of [...w.roomTiles, ...w.handTiles]) clearTimeout(t.gapTimer);
+      for (const t of w.roomTiles) t.custom?.destroy();
       clearTimeout(w.trackTimer);
       w.closeCard({ instant: true });
       w.closeSheet({ instant: true });

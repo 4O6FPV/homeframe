@@ -5,7 +5,7 @@ import { request } from './http';
 /** The five states every screen is in, whatever kind of device it is. */
 export type ScreenState = 'working' | 'asleep' | 'offline' | 'attention' | 'setup';
 export type ScreenTone = 'ok' | 'idle' | 'warn' | 'alert';
-export type ScreenKind = 'wall' | 'tablet' | 'phone' | 'browser' | 'tv' | 'eink';
+export type ScreenKind = 'wall' | 'tablet' | 'phone' | 'browser' | 'tv' | 'eink' | 'touch';
 
 export interface ScreenStatus {
   state: ScreenState;
@@ -22,7 +22,7 @@ export interface ScreenStatus {
 
 export interface StatusScreen {
   id: string;
-  source: 'panel' | 'tv' | 'eink';
+  source: 'panel' | 'tv' | 'eink' | 'esp';
   kind: ScreenKind;
   name: string;
   room_id: string | null;

@@ -20,7 +20,7 @@ from homeframe.fully.client import FullyError
 from homeframe.models.panel import APP_PLATFORMS, Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
-from homeframe.panels import basic_face, charge_limit, looking_camera, personal
+from homeframe.panels import basic_face, charge_limit, devices, looking_camera, personal
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
 
@@ -31,7 +31,7 @@ if TYPE_CHECKING:  # pragma: no cover
 _CLEARABLE = {
     "room_id", "dashboard_id", "mqtt_prefix", "screensaver_id", "screen_usb_port",
     "photos_from",
-    "charger_switch", "locale", "home_stay_open", "rotation",
+    "charger_switch", "locale", "home_stay_open", "rotation", "device_model",
 }
 
 
@@ -408,6 +408,12 @@ def update(
             raise Invalid(f"Unknown screensaver: {wanted!r}")
     if "photos_from" in patch:
         patch["photos_from"] = _photos_from(ctx, panel, patch["photos_from"])
+    if "device_model" in patch:
+        # "" clears it, as null does; anything else is one of the catalog's.
+        wanted = patch["device_model"] or None
+        if wanted is not None and devices.get(wanted) is None:
+            raise Invalid(f"Unknown device: {wanted!r}")
+        patch["device_model"] = wanted
     if "use" in patch or "user_id" in patch:
         _check_use(ctx, panel, patch)
     if patch.get("dashboard_id") and not ctx.dashboards.exists(patch["dashboard_id"]):

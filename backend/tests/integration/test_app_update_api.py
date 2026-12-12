@@ -202,6 +202,17 @@ def test_an_app_from_google_play_is_updated_by_play(admin_client: AdminClient, s
     assert _get(admin_client, APK, token).status_code == 409
 
 
+def test_an_app_from_the_amazon_appstore_is_updated_by_the_appstore(
+    admin_client: AdminClient, store: Path
+) -> None:
+    """#91: Amazon signs it with its own key, so the server's build could not install over it."""
+    _apk(store / "homeframe-tablet-20261203-000000.apk")
+    token = _app(admin_client, distribution="amazon")
+    said = _get(admin_client, CHECK, token)
+    assert said.status_code == 409 and "the Amazon Appstore" in said.json()["detail"]
+    assert _get(admin_client, APK, token).status_code == 409
+
+
 # --- the first install ----------------------------------------------------------------
 
 

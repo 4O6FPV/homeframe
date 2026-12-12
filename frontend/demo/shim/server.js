@@ -312,14 +312,6 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
         }
       }
     }
-    if (awake) {
-      // No hours of its own night (pages/window-day.js isNightFor: from === until is never).
-      for (const page of out.dashboard.pages ?? []) {
-        for (const widget of page.widgets ?? []) {
-          if (widget.type === 'window') widget.config.night = { ...(widget.config.night ?? {}), entity: null, from: '00:00', until: '00:00' };
-        }
-      }
-    }
     if (TEXT_SIZES.includes(textSize)) out.text_size = { screen: textSize, person: null };
     out.profile = { ...profile, resolved_tier: spec.tier, ppi: null, touch_min_px: profile.touch_min_px ?? 44 };
     out.capabilities = { ...captured.capabilities, tier: spec.tier, blur: spec.tier === 'high' };
@@ -327,9 +319,24 @@ export function createServer({ capture, base = '', device = 'wall', clock = () =
     if (theme) out.appearance = { ...out.appearance, theme };
     out.build = 'demo';
     out.ha_connected = true;
+    // A visitor looking at a screen in a web page, with a mouse as often as a
+    // finger: the side of the glass an admin's preview is on, not a wall panel.
+    // Without it the runtime took the page for a kiosk and hid the pointer over
+    // every screen (runtime/boot-connection.js, `data-device`).
+    out.preview = true;
     if (solo) {
       out.dashboard = standaloneBoard(out.dashboard);
       out.mode = 'standalone';
+    }
+    // After the house without Home Assistant is made: it writes the window's settings anew,
+    // and Day on it at a visitor's midnight was the dim night face.
+    if (awake) {
+      // No hours of its own night (pages/window-day.js isNightFor: from === until is never).
+      for (const page of out.dashboard.pages ?? []) {
+        for (const widget of page.widgets ?? []) {
+          if (widget.type === 'window') widget.config.night = { ...(widget.config.night ?? {}), entity: null, from: '00:00', until: '00:00' };
+        }
+      }
     }
     return { out, frames, solo };
   }

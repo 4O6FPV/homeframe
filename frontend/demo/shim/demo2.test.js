@@ -184,16 +184,16 @@ describe('the time of day a visitor asks for (the landing page opens at Day)', (
   const midnight = () => new Date(2026, 5, 12, 0, 30);
 
   /** The board a screen is given when it opens its socket. */
-  async function boardAt(options) {
+  async function boardAt(options, board = 'kitchen-window') {
     const server = createServer({ capture, clock: midnight, ...options });
     const frames = [];
-    const session = server.socket(new URL('http://demo/ws/panel?dashboard_id=kitchen-window'), { receive: (f) => frames.push(f) });
+    const session = server.socket(new URL(`http://demo/ws/panel?dashboard_id=${board}`), { receive: (f) => frames.push(f) });
     await new Promise((done) => setTimeout(done, 120));
     session.close();
     const hello = frames.find((f) => f.type === 'hello');
     const states = frames.find((f) => f.type === 'states').states;
     const windows = hello.dashboard.pages.flatMap((page) => page.widgets).filter((w) => w.type === 'window');
-    return { windows, sun: states['sun.sun'].state, frames };
+    return { windows, sun: states['sun.sun']?.state, frames, hello };
   }
 
   it('Day at half past midnight is a day board: no night of its own, the sun up', async () => {
@@ -210,6 +210,19 @@ describe('the time of day a visitor asks for (the landing page opens at Day)', (
     expect(evening.sun).toBe('below_horizon');
     const now = await boardAt({});
     for (const w of now.windows) expect(isNightFor(w.config, {}, midnight())).toBe(true);
+  });
+
+  it('Day holds on the house without Home Assistant too (it was the dim night face at midnight)', async () => {
+    const { windows } = await boardAt({ awake: 'day' }, 'standalone-window');
+    expect(windows.length).toBeGreaterThan(0);
+    for (const w of windows) expect(isNightFor(w.config, {}, midnight())).toBe(false);
+  });
+
+  it('tells the screen a person is looking at it, not that it is a wall panel: the pointer stays', async () => {
+    // runtime/boot-connection.js hides the cursor on a hello without `preview`.
+    for (const board of ['kitchen-window', 'standalone-window']) {
+      expect((await boardAt({}, board)).hello.preview).toBe(true);
+    }
   });
 });
 

@@ -82,6 +82,13 @@ async def _inputs(ctx: AppContext, room_id: str) -> dict[str, Any]:
         registry=registry,
         panel_rooms=panel_rooms,
         camera_names=names,
+        # The room's screens' own relays and readings (#148).
+        own_entities=[
+            entity
+            for panel in ctx.panels.list()
+            if (panel.room_id or "") == room_id
+            for entity in panel.own_entities
+        ],
     )
     if _has_pets(ctx):
         # The house's pets (#157): one "Pets fed" tile, offered once there is

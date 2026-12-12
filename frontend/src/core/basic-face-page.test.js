@@ -74,11 +74,11 @@ function old(fn) {
 }
 
 /** Load the page with `inline` as its model and run its script. */
-function open(inline, { search = '', base = '', modern = false, win = {} } = {}) {
+function open(inline, { search = '', base = '', modern = false, win = {}, home = '' } = {}) {
   const page = HTML
     .replace(/__LANG__/g, 'en-US').replace(/__DIR__/g, 'ltr').replace(/__PREFIX__/g, base)
     .replace(/__CSRF_COOKIE__/g, 'hadash_csrf').replace(/__CSRF_HEADER__/g, 'X-CSRF-Token')
-    .replace(/__BUILD__/g, 'b1').replace(/__TITLE__/g, 'Basic view')
+    .replace(/__BUILD__/g, 'b1').replace(/__TITLE__/g, 'Basic view').replace(/__HOME__/g, home)
     .replace('__MODEL__', JSON.stringify(inline === undefined ? null : inline));
   const parsed = new DOMParser().parseFromString(page, 'text/html');
   for (const attr of parsed.documentElement.attributes) document.documentElement.setAttribute(attr.name, attr.value);
@@ -531,6 +531,46 @@ describe('the basic face: the PIN pad', () => {
     expect(text('pin-dots')).toHaveLength(12);
     press('ok');
     expect(JSON.parse(requests[0].body).pin).toBe('123456789012');
+  });
+});
+
+describe('the basic face: the Home Screen icon', () => {
+  // "Add to Home Screen" makes an icon for the address as it is: the page
+  // keeps its Home Screen pass there (backend panels/home_link.py).
+  const history = () => ({ replaceState: vi.fn() });
+
+  it('puts its pass in its own address', () => {
+    const hist = history();
+    open(model(), { home: 'WyJraXRjaGVuIl0.abc-DEF_123', win: { history: hist } });
+    expect(hist.replaceState).toHaveBeenCalledTimes(1);
+    expect(hist.replaceState).toHaveBeenCalledWith(null, '', 'basic?home=WyJraXRjaGVuIl0.abc-DEF_123');
+    expect(text('title')).toBe('Kitchen');
+  });
+
+  it('leaves an address that already has it alone, as the icon opens it', () => {
+    const hist = history();
+    open(model(), { home: 'pass.1', search: '?home=pass.1', win: { history: hist } });
+    expect(hist.replaceState).not.toHaveBeenCalled();
+  });
+
+  it('keeps keep=1 beside it', () => {
+    const hist = history();
+    open(model(), { home: 'pass.1', search: '?keep=1', modern: true, win: { history: hist } });
+    expect(hist.replaceState).toHaveBeenCalledWith(null, '', 'basic?keep=1&home=pass.1');
+  });
+
+  it('writes nothing the server did not make: no pass, or one with other characters', () => {
+    const hist = history();
+    open(model(), { home: '', win: { history: hist } });
+    open(model(), { home: 'a&b=c', win: { history: hist } });
+    expect(hist.replaceState).not.toHaveBeenCalled();
+  });
+
+  it('draws the page on a browser with no history to write, or one that refuses', () => {
+    open(model(), { home: 'pass.1' });
+    expect(text('title')).toBe('Kitchen');
+    open(model(), { home: 'pass.1', win: { history: { replaceState: () => { throw new Error('no'); } } } });
+    expect(text('title')).toBe('Kitchen');
   });
 });
 

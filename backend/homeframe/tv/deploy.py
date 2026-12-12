@@ -20,7 +20,7 @@ import secrets
 import time
 from typing import Any
 
-from homeframe.core import asked_restarts
+from homeframe.core import app_stores, asked_restarts
 from homeframe.core.errors import BadRequest, Conflict, Invalid, ServiceError, TooLarge
 from homeframe.core.logging import get_logger
 from homeframe.system import household_report
@@ -104,21 +104,28 @@ async def deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
         return await _deploy(tv_id, body)
 
 
-#: What a TV with Homeframe from Google Play says instead of an update.
-FROM_PLAY = "Homeframe on this TV came from Google Play, which keeps it up to date."
+def _distribution(tv: dict[str, Any]) -> Any:
+    return (db.tv_row(tv).get("state") or {}).get("distribution")
 
 
-def from_play(tv: dict[str, Any]) -> bool:
-    """Installed from Google Play: Play updates it, and an install over it from here would
-    swap a Play build for a sideloaded one behind the store's back (Play's policy)."""
-    return (db.tv_row(tv).get("state") or {}).get("distribution") == "play"
+def from_store(tv: dict[str, Any]) -> bool:
+    """Installed from Google Play or the Amazon Appstore (core/app_stores.py): the store
+    updates it. An install over a Play build from here would swap it for a sideloaded one
+    behind the store's back (Play's policy), and one over an Appstore build cannot work
+    (Amazon signs it with its own key)."""
+    return app_stores.store(_distribution(tv)) is not None
+
+
+def store_says(tv: dict[str, Any]) -> str:
+    """What a TV with Homeframe from a store says instead of an update."""
+    return app_stores.kept_by("TV", _distribution(tv))
 
 
 async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     tv = tvs._tv(tv_id)
-    if from_play(tv):
+    if from_store(tv):
         _dequeue(tv_id)
-        raise Conflict(FROM_PLAY)
+        raise Conflict(store_says(tv))
     if tv_platform.is_apple(tv):
         _dequeue(tv_id)
         raise Conflict(tv_platform.FROM_APP_STORE)
@@ -228,8 +235,8 @@ async def deploy_all() -> dict[str, Any]:
     """Install the newest uploaded build on every TV that has been set up, one at a time."""
     out = {}
     for tv in db.q("select * from tvs where last_ip is not null and last_ip != ''"):
-        if from_play(tv):
-            out[tv["room"]] = "updated by Google Play"
+        if from_store(tv):
+            out[tv["room"]] = f"updated by {app_stores.name(_distribution(tv))}"
             continue
         if tv_platform.is_apple(tv):
             out[tv["room"]] = "updated on the Apple TV"
@@ -312,8 +319,8 @@ def deploy_when_idle(wanted: list[str] | None) -> list[str]:
     ids = {
         t["id"]
         for t in db.q("select * from tvs where last_ip is not null and last_ip != ''")
-        # Google Play updates those, and an Apple TV updates itself.
-        if not from_play(t) and not tv_platform.is_apple(t)
+        # A store updates those, and an Apple TV updates itself.
+        if not from_store(t) and not tv_platform.is_apple(t)
     }
     want = set(wanted or ids)
     _idle_queue.update(ids & want)

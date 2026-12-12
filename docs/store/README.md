@@ -17,6 +17,7 @@ in the Play Console (those are in [CHECKLIST.md](CHECKLIST.md)).
 | [CONTENT-RATING.md](CONTENT-RATING.md) | The IARC questionnaire answers, target audience, ads, app access |
 | [DECLARATIONS.md](DECLARATIONS.md) | Permission and foreground-service declarations, with the text to paste and the videos to record |
 | [APPLE.md](APPLE.md) | iPhone and iPad: the web app today, a thin iPad app later |
+| [AMAZON.md](AMAZON.md) | The Amazon Appstore (Fire TV, Fire tablets): the Fire OS audit, the listing, images, rating and privacy answers, device targeting, the submission and real-device checklists. The same `play` bundles are uploaded there |
 | [graphics/](graphics/) | Icon 512×512, feature graphic 1024×500, TV banner 1280×720, screenshots; `make.py` renders them again |
 | [../PRIVACY.md](../PRIVACY.md) | The privacy policy, published on the docs site (the URL Play asks for) |
 
@@ -46,8 +47,10 @@ Both apps have two product flavors (`tv-app/app/build.gradle.kts`,
 
 The Play build also **never updates over ADB**: each app reports
 `distribution: "play"` (the TV in its hello, the tablet in its report), and the
-server refuses to install over it (`tv/deploy.py from_play`,
-`panels/android.py from_play`; "Update all" says "updated by Google Play").
+server refuses to install over it (`tv/deploy.py from_store`,
+`panels/android.py from_store`; "Update all" says "updated by Google Play").
+An install made by the Amazon Appstore reports `amazon` and is treated the
+same ([AMAZON.md](AMAZON.md)).
 Play's Device and Network Abuse policy forbids a Play app from being updated
 any other way.
 

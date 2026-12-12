@@ -1,6 +1,9 @@
 {
   "window.note.rateLimited": "One moment: that was a lot of presses at once",
   "window.note.notAllowed": "This screen cannot control that",
+  "window.custom.notHere": "Not shown on this screen",
+  "window.custom.stopped": "This tile stopped working",
+  "window.custom.missing": "This tile is not installed",
   "access.ask_adult": "Ask an adult",
   "access.not_here": "Not available on this screen",
   "access.media_time": "Not TV time right now",

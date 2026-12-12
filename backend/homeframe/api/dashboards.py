@@ -581,6 +581,23 @@ def _validate(
             )
         )
 
+    # Custom tiles (#42): each one held to its installed manifest, and to the
+    # house's hard rule, before the board can reach a screen (tiles/grants.py).
+    if getattr(dashboard, "custom_tiles", None):
+        from homeframe.tiles import grants
+        from homeframe.tiles.store import tiles_of
+
+        permissions = getattr(ctx, "permissions", None)
+        facts = permissions.facts if permissions is not None else (lambda _entity: None)
+        store = tiles_of(ctx)
+        members = grants.members_from(getattr(ctx, "states", None))
+        for placement in dashboard.custom_tiles:
+            tile_package = store.get(placement.tile, placement.hash)
+            for message in grants.placement_issues(placement, tile_package, facts, members):
+                issues.append(
+                    ValidationIssue(severity="error", code="custom_tile", message=message)
+                )
+
     # A rule that sends a viewer to a retired grid board sends them nowhere.
     for rule in dashboard.presence_rules:
         target = ctx.dashboards.get_published(rule.dashboard_id)

@@ -49,7 +49,9 @@ from homeframe.eink.style import Style
 
 FONT_DIR = Path(__file__).parent / "fonts"
 Weight = Literal["regular", "bold"]
-ImageFormat = Literal["png", "bmp"]
+# "png8": an 8-bit grayscale PNG (no palette), for an e-reader whose own
+# picture tool wants one (a Kindle's `eips`; eink/readers.py).
+ImageFormat = Literal["png", "bmp", "png8"]
 
 MIN_SIZE = 64
 MAX_SIZE = 2048
@@ -888,6 +890,7 @@ def encode(image: Image.Image, fmt: ImageFormat = "png", levels: int = 2) -> tup
     PNG: 1-bit grayscale on a 1-bit panel; otherwise an indexed PNG with a
     palette of the panel's grays (2 or 4 bits a pixel), which TRMNL's decoder
     and ESPHome's both read. BMP: 1-bit only, the TRMNL OG's other format.
+    "png8": 8-bit grayscale, for the e-readers.
     """
     out = io.BytesIO()
     if fmt == "bmp":
@@ -895,6 +898,10 @@ def encode(image: Image.Image, fmt: ImageFormat = "png", levels: int = 2) -> tup
             raise ValueError("BMP is for 1-bit panels")
         image.convert("1").save(out, "BMP")
         return out.getvalue(), "image/bmp"
+    if fmt == "png8":
+        # The panel's grays as they are, 8 bits a pixel, not interlaced.
+        image.convert("L").save(out, "PNG", optimize=True)
+        return out.getvalue(), "image/png"
     if levels == 2:
         image.convert("1").save(out, "PNG", optimize=True)
         return out.getvalue(), "image/png"

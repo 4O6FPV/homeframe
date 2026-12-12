@@ -121,10 +121,6 @@ with network copyleft.
       1,861 stars) makes browsers into entities with popups.
 - **Install and upgrade:** part of every Home Assistant install; community
   cards through HACS.
-- **Security:** Home Assistant users, split into admin and non-admin.
-  Dashboards can be hidden per user. There is no per-room or per-device
-  permission model, which is the subject of a much-voted 2026 forum thread
-  (see [parity checklist](ROADMAP-PARITY.md)).
 - **Design and family fit:**
   - The Home dashboard is the most zero-configuration option on this page.
   - Fine-tuning still needs cards, YAML or HACS components.
@@ -146,7 +142,6 @@ with network copyleft.
   [`fully_kiosk`](https://github.com/home-assistant/core/tree/dev/homeassistant/components/fully_kiosk)
   integration (sensors, switches, camera, media player, notify).
 - **Install and upgrade:** Play Store or APK, then self-update.
-- **Security:** one admin password for the remote admin.
 - **Design and family fit:** settings are dense, but once an installer has
   set it up it is stable. It has long been the default on Home Assistant wall
   tablets.
@@ -185,18 +180,6 @@ with network copyleft.
     that installs silently when the app is device owner. It also shows up as
     an update entity in Home Assistant.
   - Guides cover Echo Show 5 and 8, Fire tablets and Raspberry Pi.
-- **Security:**
-  - The
-    [manifest](https://github.com/jxlarrea/kiosk-satellite/blob/main/app/android/app/src/main/AndroidManifest.xml)
-    asks for a broad set of permissions, including `READ_LOGS`,
-    `MANAGE_EXTERNAL_STORAGE`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
-    accessibility, device admin, camera, microphone and location. That is the
-    cost of its feature set.
-  - The remote admin starts only once a password is set, and issues
-    long-lived HMAC tokens. Its
-    [remote API doc](https://github.com/jxlarrea/kiosk-satellite/blob/main/docs/remote-api.md)
-    says a password change does not revoke tokens already issued, and that
-    `/api/health` is unauthenticated.
 - **Design and family fit:**
   - Polished: see the
     [demo](https://github.com/jxlarrea/kiosk-satellite/blob/main/assets/ks-demo-lossy.gif)
@@ -232,11 +215,6 @@ with network copyleft.
   - HACS. The integration installs and updates the panel app over ADB, and
     every update starts with a restore point.
   - Tuned support for NSPanel Pro, Shelly Wall Display and Meta Portal.
-- **Security:**
-  - The app asks for `WRITE_SECURE_SETTINGS`, `REQUEST_INSTALL_PACKAGES` and
-    `QUERY_ALL_PACKAGES`
-    ([manifest](https://github.com/panel-assistant/android/blob/main/app/src/main/AndroidManifest.xml)).
-  - Pairing uses ADB keys and the audio uses Noise keys. It runs local-only.
 - **Design and family fit:** it shows your existing dashboards; the value is
   in the management page inside Home Assistant.
 - **Standout ideas:**
@@ -258,9 +236,6 @@ with network copyleft.
   - [HA blueprints](https://github.com/rvbcrs/WallMode/tree/main/homeassistant/blueprints/automation/wallmode).
 - **Install and upgrade:** signed APK plus an in-app updater. It is tested on
   a Lenovo ThinkSmart View; forum users report other tablets.
-- **Security:** a
-  [small manifest](https://github.com/rvbcrs/WallMode/blob/main/app/src/main/AndroidManifest.xml);
-  a LAN control panel behind one admin password.
 - **Standout ideas:**
   - Home, Wall and Night profiles on a schedule.
   - Takeovers ranked by priority, such as the doorbell over the alarm.
@@ -291,11 +266,6 @@ with network copyleft.
 - **Install and upgrade:** a Docker installer script (the same command
   updates), an [HA add-on](https://github.com/jeremiaa/magic-frame/tree/main/addon)
   and Kubernetes manifests.
-- **Security** (per its
-  [users and security page](https://github.com/jeremiaa/magic-frame/blob/main/wiki/users-and-security.md)):
-  - The editor needs a login, with scrypt passwords, TOTP and lockout.
-  - Display views at `/view/<id>` are public by design.
-  - The first visitor after install claims the instance.
 - **Design and family fit:** a glass look and an approachable editor
   ([screenshot](https://github.com/jeremiaa/magic-frame/blob/main/wiki/img/getting-started-result-dark.png)).
 - **Standout ideas:**
@@ -327,13 +297,6 @@ with network copyleft.
     stable channels, all from the UI.
   - Several displays share one hub, with the other Pis adopted from the
     editor.
-- **Security:**
-  - The editor password is optional. There is an IP allowlist and a
-    cross-origin write guard
-    ([`src/proxy.ts`](https://github.com/home-screens/home-screens/blob/main/src/proxy.ts)).
-  - A daily telemetry beacon is on unless turned off
-    ([`telemetry.ts`](https://github.com/home-screens/home-screens/blob/main/src/lib/telemetry.ts)).
-  - Plugins are JavaScript bundles that can be installed from a URL.
 - **Design and family fit:** strong family focus
   ([wall](https://github.com/home-screens/home-screens/blob/main/docs/images/wall.png),
   [editor](https://github.com/home-screens/home-screens/blob/main/docs/images/editor.png),
@@ -368,7 +331,6 @@ with network copyleft.
   - The Meal Planner is announced as "coming later".
 - **Install and upgrade:** its own display, the Pi image, or any browser.
   Rendering and updates come from the cloud.
-- **Security:** a cloud account; screens are rendered in the cloud.
 - **Design and family fit:** polished and template-driven, aimed at buyers
   who are not technical.
 - **Standout ideas:** templates and a community gallery; screen loops and
@@ -386,8 +348,6 @@ with network copyleft.
   README says most of the UI was generated with an AI assistant.
 - **Install and upgrade:** copy the files and add a `panel_custom` entry; it
   is not in HACS.
-- **Security:** uses the Home Assistant session; the example sets
-  `require_admin: false`.
 - **Design and family fit:** clean light and dark themes
   ([screenshots](https://github.com/exSnake/ha-vue-kiosk/tree/main/docs/screenshots)),
   built for one landscape iPad.
@@ -406,13 +366,6 @@ with network copyleft.
   speech-to-text, connected to Assist. It also has an ESPHome native API
   server, an Immich screensaver and camera overlays.
 - **Install and upgrade:** sideload the APK (Android 9 and up); no updater.
-- **Security:**
-  - Home Assistant OAuth.
-  - The
-    [manifest](https://github.com/supergillis/superdash/blob/main/packages/app/src/main/AndroidManifest.xml)
-    allows cleartext traffic.
-  - [SECURITY.md](https://github.com/supergillis/superdash/blob/main/SECURITY.md)
-    names its own risk surfaces.
 - **Standout ideas:** the tablet appears in Home Assistant as an ESPHome
   device; the wake word runs fully on the device.
 
@@ -427,8 +380,6 @@ with network copyleft.
   - `ApiServer.kt`, a REST API on port 2323.
   - `FullyBridge.kt`, a `window.fully` bridge.
   - Device-owner support.
-- **Security:** by its README, the API has no password by default, so
-  anything on the LAN can turn the screen off or reboot the device.
 - **Note:** it is small, but it shows how strong Fully Kiosk's API is as a de
   facto standard.
 
@@ -447,10 +398,6 @@ with network copyleft.
 - **Install and upgrade:** a Docker server. Clients come from Google Play,
   the App Store, an APK, or an ADB sideload on Frameo frames
   ([apps](https://immichframe.dev/docs/getting-started/apps)).
-- **Security:** an optional shared bearer secret; without one, access is
-  anonymous
-  ([handler](https://github.com/immichFrame/ImmichFrame/blob/main/ImmichFrame.WebApi/Helpers/ImmichFrameAuthenticationHandler.cs)).
-  There is a separate admin password.
 - **Design and family fit:** minimal and calm
   ([demo](https://demo.immichframe.dev)).
 - **Standout ideas:**
@@ -482,8 +429,6 @@ with network copyleft.
   in Docker. The
   [Home Assistant add-on](https://github.com/usetrmnl/trmnl-home-assistant)
   screenshots dashboards for e-ink.
-- **Security:** devices sign in with a per-device key and MAC address; the
-  servers have user accounts.
 - **Standout ideas:**
   - Battery e-ink.
   - A plugin and recipe marketplace with a creator fund.
@@ -513,8 +458,6 @@ with network copyleft.
     ([help](https://skylight.zendesk.com/hc/en-us/articles/48778850390171-Calendar-Features)).
 - **Install and upgrade:** plug in its own hardware; updates come from the
   cloud.
-- **Security:** a cloud account. No public detail was found on per-member
-  roles.
 - **Design and family fit:** the reference point for non-technical
   families. Reviews note it has
   [no smart-home connection](https://www.digitaltrends.com/home/skylight-cal-max-review/).
@@ -539,7 +482,6 @@ with network copyleft.
   - Hearth Helper moved to the phone app in March 2025. It reads images and
     proposes "pending events" to accept or reject
     ([pipedot](https://pipedot.org/6W1WM)).
-- **Security:** a cloud account; no role model was published.
 - **Standout ideas:** an AI review queue instead of writing events directly;
   routines written by parenting experts; pets as profiles.
 
@@ -553,9 +495,6 @@ with network copyleft.
   - [MIT](https://github.com/asachs01/beacon/blob/main/LICENSE).
   - 33 stars; 67 releases since June (automated semantic releases).
   - Outside bug reports are closed within about a day.
-  - A published advisory
-    ([GHSA-rj98-fx8p-896h](https://github.com/asachs01/beacon/security/advisories/GHSA-rj98-fx8p-896h))
-    was fixed in v1.54.3.
 - **In code:**
   - Magic Import in `beacon/src/import/` (PDF, HEIC, a PIN gate), using
     Home Assistant's conversation agent or AI Task.
@@ -565,10 +504,6 @@ with network copyleft.
   - A Capacitor Android app.
 - **Install and upgrade:** the Home Assistant add-on store; Docker for
   standalone (data in browser storage there); a signed APK on each release.
-- **Security:**
-  - Family PINs hashed with scrypt.
-  - Device pairing with rate limits.
-  - A guest PIN that the README says "is not a security boundary".
 - **Design and family fit:** eight-plus themes
   ([mockup](https://github.com/asachs01/beacon/blob/main/src/assets/beacon-mockup-dark-light.png)).
   Best in homes that already run Home Assistant.
@@ -596,14 +531,6 @@ with network copyleft.
   - Playwright tests and about 30 user guides.
 - **Install and upgrade:** Docker Compose (amd64 and arm64) and a
   [Home Assistant app](https://github.com/onurceri/familyos-ha-apps).
-- **Security**
-  ([members](https://github.com/onurceri/family-os/blob/main/docs/guide/members.md)):
-  - Admin, Member, Supervised (a child's changes become suggestions), Guest
-    and custom roles.
-  - A PIN on registered devices.
-  - Read-only wall displays paired with an expiring code
-    ([displays](https://github.com/onurceri/family-os/blob/main/docs/guide/displays.md)).
-  - No telemetry.
 - **Standout ideas:**
   - One approval queue for AI and child changes, with auto-approve rules.
   - Quick add from the share sheet, Telegram or email.
@@ -628,10 +555,6 @@ with network copyleft.
   - A companion PWA.
 - **Install and upgrade:** a Windows installer and Linux autostart; nightly
   auto-update from GitHub Releases.
-- **Security:**
-  - One parental PIN (scrypt).
-  - Phones paired by QR get parent-level edits.
-  - Camera credentials in the OS keystore.
 - **Standout ideas:**
   - A 12×6 drag-and-resize home grid.
   - Low-latency RTSP camera tiles.
@@ -659,11 +582,6 @@ with network copyleft.
   - Community layouts and themes.
 - **Install and upgrade:** a Home Assistant add-on (bundles Postgres and
   Redis), Docker, or an install script; Pi 4 and up.
-- **Security:**
-  - PIN sign-in.
-  - Public, Display, Auth and Parent levels with per-permission roles.
-  - An anonymous weekly check-in that is on unless turned off
-    ([collector](https://github.com/sandydargoport/prism/tree/master/collector)).
 - **Design and family fit:** glass cards over wallpaper
   ([screenshots](https://sandydargoport.github.io/prism/screenshots/)).
 - **Standout ideas:**
@@ -688,12 +606,6 @@ with network copyleft.
   - An offline queue.
   - A wall kiosk mode is
     [on the roadmap only](https://github.com/Brottuetchen/familienhub/blob/main/docs/roadmap.md).
-- **Security**
-  ([security](https://github.com/Brottuetchen/familienhub/blob/main/docs/security.md)):
-  - Guest, Child, Partner and Admin roles enforced on the server.
-  - OIDC sign-in.
-  - Rotating refresh tokens.
-  - Plugins from GitHub run with full access.
 - **Standout ideas:**
   - "When I get home" reminders.
   - School timetables with A/B weeks.
@@ -719,10 +631,6 @@ with network copyleft.
 - **Install and upgrade:** HACS custom repository, plus an in-app updater.
   Forum users run it on a Galaxy Tab A9+, a mini PC with a monitor, and a
   Lenovo Smart Display.
-- **Security:**
-  - Home Assistant accounts.
-  - Admin-only WebSocket commands.
-  - Kids get PIN login with lockouts.
 - **Standout ideas:**
   - Chores triggered by sensors (the washer finishes, so a laundry chore
     appears).
@@ -750,12 +658,6 @@ with network copyleft.
     section, a practice worth copying.
 - **Install and upgrade:** a cosign-signed Docker image with an SBOM, or a
   Home Assistant add-on.
-- **Security:**
-  - Admin and view-only roles that fail closed.
-  - Two-factor sign-in and device pairing.
-  - Home Assistant actions from a fixed allowlist that never includes locks,
-    alarms, garage doors or thermostats.
-  - The Home Assistant token is encrypted and never sent to a wall.
 - **Standout ideas:**
   - Shift-rotation calendars.
   - A severe-weather takeover that wakes a dark screen.
@@ -774,7 +676,6 @@ with network copyleft.
   - 17 stars; three commits in November.
 - **In code:** Google Apps Script with a static page. It uses Google
   Calendar, Maps traffic, Todoist, Open-Meteo and ntfy.
-- **Security:** a shared board key, with the script deployed as public.
 - **Standout ideas:**
   - Route alerts only when an incident makes another route faster.
   - Leave-by that adds minutes on frosty mornings.
@@ -795,8 +696,6 @@ with network copyleft.
     and `aisles.ts`.
   - Home Assistant is on the backlog.
 - **Install and upgrade:** Docker, or a Pi 5 running Chromium under `cage`.
-- **Security:** no app-level login was found in `src/server`. Anyone on the
-  LAN has full access, and the README suggests Tailscale for remote access.
 - **Design and family fit:** the most Skylight-like UI in the group. Shared
   events are drawn in diagonal color bands per person. A Kid Mode serves
   children who cannot read yet.
@@ -825,10 +724,6 @@ with network copyleft.
   - Migrations run at start after an automatic snapshot.
   - It refuses to start on a database from a newer version.
   - Nightly backups.
-- **Security:**
-  - An admin PIN, where the admin chooses which actions also need it.
-  - Tokens encrypted at rest.
-  - No telemetry.
 - **Standout ideas:**
   - Publishes the whole family calendar as an ICS feed.
   - Two-way Mealie shopping sync.
@@ -847,13 +742,6 @@ with network copyleft.
   breadth is real in code; the depth of each feature was not checked.
 - **Install and upgrade:** an install script that builds from source (about
   4 GB of RAM to build), or Synology.
-- **Security:**
-  - Admin, adult and child roles with MFA.
-  - Kiosk links that are revocable and never show chat, money or documents
-    ([`kiosk.py`](https://github.com/burnwalled/smoothfamily/blob/main/backend/app/routers/kiosk.py)).
-  - An encrypted vault.
-  - Several families per server.
-  - Web push.
 - **Standout ideas:**
   - Two-home and custody support.
   - Guest links for babysitters and grandparents.

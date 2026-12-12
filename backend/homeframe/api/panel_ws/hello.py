@@ -150,11 +150,42 @@ class HelloMixin:
                 glass=getattr(self, "_glass", None),
             )
             record = {**record, "arrange": arrange.resolve(record["arrange"], shape)}
+        if record.get("custom_tiles"):
+            record = {**record, "custom_tiles": self._custom_tiles()}
         policies = self._policies()
         permissions = getattr(self._ctx, "permissions", None)
         if not policies or permissions is None:
             return record
         return permissions.board_for(policies, record)
+
+    def _custom_tiles(self) -> list[dict]:
+        """The board's custom tiles as this screen is handed them (#42,
+        tiles/grants.py `served`): none while the feature is off; each one
+        marked `runs: false` where this screen does not run third-party code
+        (a low-tier board, a TV), and it draws a plain card instead."""
+        from homeframe.api.custom_tiles import enabled
+        from homeframe.tiles import grants
+        from homeframe.tiles.store import tiles_of
+
+        if not enabled(self._ctx):
+            return []
+        profile = self._ctx.profiles.get(self._dashboard.profile_id)
+        why = None
+        try:
+            if getattr(profile, "device_class", None) == "tv":
+                why = "screen"
+            elif profile is not None and self._resolved_tier(profile) == "low":
+                why = "screen"
+        except Exception:  # noqa: BLE001 - unknown hardware does not run them
+            log.exception("hello_custom_tiles_tier", panel=self._panel_id)
+            why = "screen"
+        store = tiles_of(self._ctx)
+        return [
+            grants.served(
+                placement, store.get(placement.tile, placement.hash), runs=why is None, why=why
+            )
+            for placement in self._dashboard.custom_tiles
+        ]
 
     def _access(self) -> dict | None:
         permissions = getattr(self._ctx, "permissions", None)

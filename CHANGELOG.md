@@ -10,6 +10,64 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Devices you already own (#148, none run on a real device yet):** Screens
+  → Add a screen → **A device you already own** is a guide for the Sonoff
+  NSPanel Pro, the Shelly Wall Display XL and X2i, Frameo photo frames and
+  e-readers. It says how each is added, what it cannot do and where that was
+  read before anything is started. The first Shelly Wall Display and the X2
+  cannot be screens. See `docs/ADOPT-DEVICES.md`.
+  - A screen's page has **Device** and **Its own controls**: a wall panel's
+    relay and sensors, as the Home Assistant entities its integration made,
+    are offered as tiles on the room's board.
+  - The tablet setup leaves the home screen alone on a Shelly Wall Display,
+    and the server refuses to make Homeframe its home app or device owner.
+- **Kindle and Kobo as e-ink displays (#148, not yet run on a real reader):**
+  Screens → E-ink → **Add a Kindle or Kobo** shows the key and address for
+  TRMNL's Kindle, Kobo and KOReader clients. The picture is drawn at the
+  reader's own size in 16 grays and can be turned.
+- **Basic view for old iPads (#148):** a Home Screen icon made from the basic
+  view opens it again after a restart without pairing a second time (not yet
+  checked on a real iPad).
+- **FreeKiosk over REST (#148):** a tablet that has an API key when none was
+  typed now says so, instead of "refused the API key". FreeKiosk announces
+  nothing on the network, so its address is still typed.
+- **Custom tiles, in beta and off until you switch them on (#42):** add a
+  tile someone else wrote from a file (**Design → Custom tiles**), see
+  everything it asks for, then place it on a board under **Arrange tiles**,
+  choose the things it reads and tick what it may do. A tile's code runs in
+  a sandbox with no page and no network: it describes its card (text, a few
+  controls, built-in icons) and Homeframe draws it. It sees only the things
+  you chose, cannot reach the internet, your network, the rest of the screen
+  or the admin, cannot freeze the screen, and can never switch a lock, a
+  garage door or the alarm through Homeframe. A tile that gets stuck, floods
+  or misbehaves is stopped, replaced with a plain card and listed for the
+  admin. Tiles are never updated by themselves: a board keeps the exact
+  version you approved. Two examples and the developer guide, the design
+  and the threat model (what is and is not covered) are in
+  [docs/CUSTOM-TILES.md](docs/CUSTOM-TILES.md). They run on wall screens and
+  tablets; slower screens, TVs, the phone view and e-ink show a plain card
+  or leave them out.
+- **Small ESP32 touchscreens as room remotes (#58, beta):** under **Screens →
+  Add a screen → Small touchscreen**, pick the board and its room and Homeframe
+  writes the ESPHome (LVGL) config: the time, the date, the weather, the alert
+  of the moment, and the room's lights, brightness, scenes, thermostat and
+  play/pause, in the room's theme, dimmed at night. Two boards to start: the
+  Guition ESP32-S3-4848S040 (4") and the Sunton ESP32-8048S043C (4.3"). The
+  screen is listed with the others under **Screens** with its health, and
+  its room and language can be changed there afterwards. A house
+  without Home Assistant gets the time, weather and alerts, without buttons.
+  The configs are checked with ESPHome 2026.11.3's own checker and compile
+  for both boards, but none has run on a real board yet: reports are welcome
+  ([docs/ESP32-SCREENS.md](docs/ESP32-SCREENS.md)).
+- **Amazon Fire TV and Fire tablets (#91; untested, testers wanted):** the TV and
+  tablet apps now know when they run on Fire OS and say what it leaves out. A
+  Fire TV shows the doorbell, cameras and messages while Homeframe is open, and
+  Device health explains why they do not pop up over other apps; a Fire tablet's
+  setup screen says it keeps Amazon's home screen. An Amazon Appstore listing is
+  prepared, not yet published; an install from it will be shown as kept up to
+  date by the Appstore and never installed over. Fire OS 8 or later only (2023 and later 4K sticks, 2022 and later
+  tablets); Vega OS sticks cannot run the apps. How to sideload, and what to
+  report: docs/ADD-A-TV.md, docs/TABLET-APP.md.
 - **The iPhone and iPad app, still in development (#92):** as a screen for a
   room it now rings its alarms when its board cannot (the server away, the
   page stuck), with its own Snooze and Dismiss, and can be called on the
@@ -54,6 +112,10 @@ would notice adds a line here; the release moves them under a new version.
   See `docs/APPLE-TV.md`.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
+- **The live demo works with a mouse:** the pointer no longer disappears over
+  the demo's screens (they took the web page for a wall panel, which hides
+  it), what can be pressed shows the hand and lifts under it, and Day without
+  Home Assistant is a day screen whatever the visitor's hour.
 - **A demo that makes the case:** the live demo opens at Day whatever the
   hour, its tour is now the pitch in a minute (the doorbell, Dinner's ready,
   the family's chores, the TV, the night), and Dinner's ready, Chores and

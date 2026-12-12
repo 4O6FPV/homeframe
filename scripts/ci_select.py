@@ -259,6 +259,15 @@ I18N_FILES = (
 )
 
 
+# What the small ESP32 touchscreens' ESPHome configs are written from
+# (backend/homeframe/esp, #58): a change has ESPHome's own checker read every
+# sample config again (scripts/esphome-check.sh, docs/ESP32-SCREENS.md).
+def is_esphome_trigger(path: str) -> bool:
+    if path == "scripts/esphome-check.sh":
+        return True
+    return path.startswith("backend/homeframe/esp/") and path.endswith(".py")
+
+
 def is_i18n_trigger(path: str) -> bool:
     if path in I18N_FILES:
         return True
@@ -588,9 +597,11 @@ class Plan:
         self.tools: set[str] = set()
         self.uiqa: list[str] = []
         self.outage: list[str] = []
+        self.tiles_sandbox: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
         self.i18n: list[str] = []
+        self.esphome: list[str] = []
         self.deb13: list[str] = []
         self.untested: list[str] = []
         self.notes: list[str] = []
@@ -632,6 +643,22 @@ def is_outage_trigger(path: str) -> bool:
         return True
     return (path.startswith(("frontend/src/runtime/boot-", "frontend/src/runtime/alarm-ring"))
             and path.endswith(".js") and not path.endswith(".test.js"))
+
+
+# What the custom tiles' sandbox is made of (#42, docs/CUSTOM-TILES.md): the
+# frame document, its policy, the relay and the SDK (backend/homeframe/tiles),
+# the board's bridge and card, the browser test itself, and the browser it
+# runs in (the lockfile pins @playwright/test, and with it Chromium). The
+# sandbox spec (scripts/tiles-sandbox.sh) runs when one changes.
+TILES_SANDBOX_FILES = ("scripts/tiles-sandbox.sh", "frontend/e2e/custom-tiles-sandbox.spec.mjs",
+                       "frontend/src/core/custom-tiles.js", "frontend/src/pages/window-custom.js",
+                       "frontend/playwright.config.mjs", "frontend/package-lock.json")
+
+
+def is_tiles_sandbox_trigger(path: str) -> bool:
+    if path in TILES_SANDBOX_FILES:
+        return True
+    return path.startswith("backend/homeframe/tiles/") and not path.endswith(".pyc")
 
 
 CSS_READERS = re.compile(r"readRuntimeCss|readFileSync\([^)]*\.css|\.css['\"`]\s*\)")
@@ -750,7 +777,7 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
     owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "i18n", "deb13",
+                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "i18n", "deb13", "esphome",
                      "shell", "addon", "hassfest"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
@@ -777,6 +804,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.bundle.append(path)
         if is_i18n_trigger(path):
             plan.i18n.append(path)
+        if is_esphome_trigger(path):
+            plan.esphome.append(path)
         if is_deb13_trigger(path):
             plan.deb13.append(path)
         if path.startswith("docs/help/") and path.endswith(".md"):
@@ -792,6 +821,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.uiqa.append(path)
         if is_outage_trigger(path):
             plan.outage.append(path)
+        if is_tiles_sandbox_trigger(path):
+            plan.tiles_sandbox.append(path)
         if is_demo_drift_trigger(path):
             plan.demo_drift.append(path)
         if is_workflow_trigger(path):
@@ -1160,6 +1191,13 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"file(s) that decide what it does then)" if plan.outage else "outage checks (--full)")
     else:
         data["outage"] = ""
+    if plan.full.get("tiles_sandbox") or plan.tiles_sandbox:
+        data["tiles_sandbox"] = "1"
+        why.append(f"custom tiles' sandbox: hostile tiles in a browser ({len(plan.tiles_sandbox)} "
+                   f"file(s) the sandbox is made of)" if plan.tiles_sandbox
+                   else "custom tiles' sandbox (--full)")
+    else:
+        data["tiles_sandbox"] = ""
     if plan.full.get("demo_drift"):
         data["demo_drift"] = "1"
         why.append("demo drift: the demo captured afresh and compared (--full)")
@@ -1187,6 +1225,15 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    f"catalog file(s): {', '.join(sorted(plan.i18n)[:3])})")
     else:
         data["translation_coverage"] = ""
+    if plan.full.get("esphome"):
+        data["esphome_config"] = "1"
+        why.append("esphome config: ESPHome's checker on every room-screen sample config (--full)")
+    elif plan.esphome:
+        data["esphome_config"] = "1"
+        why.append(f"esphome config: ESPHome's checker on every room-screen sample config ({len(plan.esphome)} "
+                   f"file(s) the configs are written from: {', '.join(sorted(plan.esphome)[:3])})")
+    else:
+        data["esphome_config"] = ""
     if plan.full.get("deb13") or plan.deb13:
         data["deb13"] = "1"
         why.append(f"install on Debian 13: install.sh for real ({len(plan.deb13)} file(s) of the installer or what it installs)"

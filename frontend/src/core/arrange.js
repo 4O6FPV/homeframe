@@ -47,7 +47,8 @@ function baseKey(tile) {
   const entities = (Array.isArray(tile.entities) ? tile.entities : []).filter((e) => typeof e === 'string');
   // The room's blinds together: their members may grow, the tile is the same.
   if (kind === 'cover' && entities.length > 1) return 'cover:group';
-  const ref = tile.entity || entities[0] || tile.page || tile.tv_room || tile.label || '';
+  // A custom tile (#42) is its placement on the board, whatever it is labeled.
+  const ref = tile.entity || entities[0] || tile.custom || tile.page || tile.tv_room || tile.label || '';
   return `${kind}:${ref}`;
 }
 

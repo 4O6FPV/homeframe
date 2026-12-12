@@ -106,6 +106,10 @@ Arrange mode's preview is the real runtime in a device frame (`DevicePreview`) a
 
 A rule added in the editor decides before the draft is saved (#149): the preview asks the server, over its draft socket, for the entities the posted rules read (`{"type": "preview_watch", "entity_ids": [...]}`), their states come back as a `state_changed`, and the board is drawn again so the rule is decided before the paint. Only a draft preview's socket is answered (an admin's session); on any other socket the message is ignored, so a wall's subscription is always exactly its published board's.
 
+## Custom tiles (#42)
+
+A board can also hold tiles other people wrote ([CUSTOM-TILES.md](CUSTOM-TILES.md)): `Dashboard.custom_tiles`, beside the pages like the arrangement, so regenerating the room's tiles keeps them. The runtime appends them to the room's tiles (`withCustomTiles`, `frontend/src/core/custom-tiles.js`) before the arrangement is applied, under the key `custom:<placement id>`, so Arrange mode orders, sizes, pins, hides and rules them like any tile. Each one runs in a sandboxed frame and is handed only the entities an admin bound to it. They are drawn by the runtime only: the e-ink pictures, the basic face and Homeframe for TV never have one.
+
 ## Saving, publishing and history
 
 A board has a draft and a published copy (`backend/homeframe/storage/dashboards.py`). The runtime reads only the published one; the admin's preview may read the draft (`?draft=1`, admins only). Publishing validates the draft, copies it to the published collection, keeps a version snapshot and tells every screen showing the board to reload. **History** lists the versions, and a rollback is a publish of an older one. The arrangement is part of the board, so all of this applies to it unchanged: undo and redo in the editor, save, publish, history and rollback.

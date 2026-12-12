@@ -4,7 +4,7 @@ The one status source the admin reads (ADMIN-UX-PLAN P0-1): the band, the
 Screens badge, Home and the Screens list used to compute their own numbers
 from three separate polls and disagreed for half a minute after each change.
 The verdicts themselves are core/screen_status.py; this only gathers the
-three kinds of record (panels, TVs, e-ink displays) into one list.
+kinds of record (panels, TVs, e-ink displays, small touchscreens) into one list.
 
 Each source is read on its own: a broken TV store must not hide the walls.
 """
@@ -96,6 +96,23 @@ def screens(request: Any, ctx: AppContext, now: datetime | None = None) -> list[
                 )
         except Exception:  # noqa: BLE001
             log.exception("status: could not read the e-ink displays")
+    try:
+        from homeframe.esp.store import EspStore
+
+        for screen in EspStore(ctx.store).list():
+            record = screen.public()
+            out.append(
+                _entry(
+                    "esp",
+                    "touch",
+                    record,
+                    record.get("room_id"),
+                    f"#/screens/esp/{record['id']}",
+                    ss.esp_status(record, now),
+                )
+            )
+    except Exception:  # noqa: BLE001
+        log.exception("status: could not read the small touchscreens")
     return out
 
 

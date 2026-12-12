@@ -524,9 +524,10 @@ class AndroidHealth(BaseModel):
     adb_reachable: bool | None = None
     adb_checked_at: str | None = None
     # How the app was installed: `direct` (the server's ADB install, a GitHub
-    # release) or `play` (Google Play, which updates it: the server never
-    # installs over it). `None` from an app before 0.17.
-    distribution: Literal["direct", "play"] | None = None
+    # release), or a store that updates it, so the server never installs over
+    # it: `play` (Google Play) or `amazon` (the Amazon Appstore, #91;
+    # core/app_stores.py). `None` from an app before 0.17.
+    distribution: Literal["direct", "play", "amazon"] | None = None
 
 
 # The tablet's front camera pushed to an RTSP server (go2rtc), which Frigate
@@ -776,6 +777,16 @@ VOLUME_KINDS = ("replies", "announcements", "calls", "alarms")
 # (The rest of HA's rule, no leading/trailing/doubled underscores, is the
 # validator's: pydantic's regex engine has no look-around.)
 CHARGER_SWITCH = r"^switch\.[a-z0-9_]+$"
+
+# An adoptable device's id in the catalog (panels/devices.py).
+DEVICE_MODEL = r"^[a-z0-9][a-z0-9_]{0,47}$"
+# What a screen's own relays, buttons and sensors are in Home Assistant (#148):
+# a relay is a switch or a light, a button press is an event (or a button to
+# press), and a wall panel's thermostat, cover output and readings are theirs.
+OWN_ENTITY_DOMAINS = frozenset(
+    {"switch", "light", "cover", "fan", "climate", "button", "event", "sensor", "binary_sensor"}
+)
+MAX_OWN_ENTITIES = 12
 
 # Where a tablet's ADB answers once paired: "host:port" (panels/android.py).
 ADB_ADDRESS = r"^[A-Za-z0-9.-]{1,64}:[0-9]{1,5}$"
@@ -1381,6 +1392,18 @@ class Panel(BaseModel):
     # the profile, so panels nobody has probed behave as before.
     performance_tier: PerformanceTier = "auto"
 
+    # --- A device somebody already owned (#148, panels/devices.py) ---
+    # Which device this screen is, when it is one of the adoptable ones (a
+    # wall panel, a photo frame): its catalog id. The screen's page then says
+    # the device's limits, and an `auto` tier takes the device's (panels/tiering.py).
+    device_model: str | None = Field(default=None, pattern=DEVICE_MODEL)
+    # The device's own relays, buttons and sensors, as the Home Assistant
+    # entities its integration made (a Shelly Wall Display's relay, an NSPanel
+    # Pro's two). Homeframe drives none of them itself: the room's board
+    # offers them as tiles (core/window_plan.py), through Home Assistant.
+    own_entities: list[str] = Field(default_factory=list, max_length=MAX_OWN_ENTITIES)
+    # --- end #148 ---
+
     # --- Who's looking (rules/looking.py) ---
     looking: LookingPolicy = Field(default_factory=LookingPolicy)
     # --- end Who's looking ---
@@ -1414,6 +1437,20 @@ class Panel(BaseModel):
     @classmethod
     def _stay_open_once_each(cls, values: list[str] | None) -> list[str] | None:
         return unique(values)
+
+    @field_validator("own_entities")
+    @classmethod
+    def _own_entities_are_real_ids(cls, values: list[str]) -> list[str]:
+        seen: list[str] = []
+        for value in validate_entity_ids(values):
+            if value.split(".", 1)[0] not in OWN_ENTITY_DOMAINS:
+                raise ValueError(
+                    f"{value!r} is not a relay, button or sensor a screen can have "
+                    f"(one of: {', '.join(sorted(OWN_ENTITY_DOMAINS))})"
+                )
+            if value not in seen:
+                seen.append(value)
+        return seen
 
     @field_validator("charger_switch")
     @classmethod
@@ -1498,6 +1535,8 @@ class Panel(BaseModel):
             # The motion tier the install recorded (or "auto"): the Device tab
             # and the support table say it, and it was stored but never shown.
             "performance_tier": self.performance_tier,
+            "device_model": self.device_model,
+            "own_entities": list(self.own_entities),
             "has_token": self.token_hash is not None,
             "token_created_at": self.token_created_at,
             "last_seen": self.last_seen,

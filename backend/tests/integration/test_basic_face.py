@@ -467,3 +467,78 @@ def test_wrong_pins_lock_the_screens_pad_and_the_right_one_then_waits_too(
         assert tap(raw, token, key, False, pin="9999").json()["code"] == "pin_required"
         assert tap(raw, token, key, False, pin=HOUSE_PIN).json() == {"ok": True}
     assert all(not tries._buckets.get("kitchen") for tries in faces._pin_tries)
+
+
+# --- the Home Screen icon (#148, panels/home_link.py) ------------------------------
+
+
+def _home_pass(page_text: str) -> str:
+    found = re.search(r'data-home="([A-Za-z0-9._-]+)"', page_text)
+    assert found is not None, "the page carries no Home Screen pass"
+    return found.group(1)
+
+
+def test_a_home_screen_icon_opens_the_basic_view_without_the_pairing_cookie(house, ha) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        page = safari.get("/basic", headers={"X-Panel-Token": token})
+        home = _home_pass(page.text)
+    # The pass is not the screen's key, and the key is nowhere in the page.
+    assert token not in page.text and token not in home
+
+    # The icon: a browser of its own, with no cookies at all, opening the
+    # address the page had when the icon was made.
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        opened = icon.get(f"/basic?home={home}", follow_redirects=False)
+        assert opened.status_code == 200, opened.text
+        assert _home_pass(opened.text) == home
+        assert "hadash_basic_home=" in opened.headers.get("set-cookie", "")
+        assert "hadash_panel=" not in opened.headers.get("set-cookie", "")
+        # Its own requests ride the cookie the page was just given.
+        model = icon.get("/api/basic/face")
+        assert model.status_code == 200
+        key = next(t["key"] for t in model.json()["tiles"] if t["label"] == "Lights")
+        tapped = icon.post(
+            "/api/basic/tile", json={"key": key, "on": True},
+            headers={CSRF_HEADER_NAME: icon.cookies.get(CSRF_COOKIE_NAME)},
+        )
+        assert tapped.status_code == 200, tapped.text
+
+        # "After a restart": iOS emptied the icon's cookies. The address still opens it.
+        icon.cookies.clear()
+        assert icon.get("/api/basic/face").status_code == 401
+        assert icon.get(f"/basic?home={home}", follow_redirects=False).status_code == 200
+        assert icon.get("/api/basic/face").status_code == 200
+
+        # The pass opens the basic view and nothing else of the screen's.
+        assert icon.get("/panel", follow_redirects=False).status_code in (303, 401, 403)
+        assert icon.get("/api/notes/here").status_code in (401, 403)
+
+
+def test_a_home_screen_pass_ends_with_the_screens_key(house) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        # A pass somebody changed, or made up: the pairing page, and no model.
+        for bad in (home[:-2] + "xx", "not-a-pass", "x" * 500):
+            refused = icon.get(f"/basic?home={bad}", follow_redirects=False)
+            assert refused.status_code == 303 and refused.headers["location"] == "/pair"
+            assert icon.get("/api/basic/face").status_code == 401
+    # A new key for the screen (paired again, replaced): the old icon stops.
+    rotated = admin.post("/api/panels/kitchen/token")
+    assert rotated.status_code in (200, 201), rotated.text
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        gone = icon.get(f"/basic?home={home}", follow_redirects=False)
+        assert gone.status_code == 303 and gone.headers["location"] == "/pair"
+    # And a deleted screen's.
+    with without_session(admin) as safari:
+        fresh = _home_pass(
+            safari.get("/basic", headers={"X-Panel-Token": rotated.json()["token"]}).text)
+    assert admin.delete("/api/panels/kitchen").status_code in (200, 204)
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        assert icon.get(f"/basic?home={fresh}", follow_redirects=False).status_code == 303

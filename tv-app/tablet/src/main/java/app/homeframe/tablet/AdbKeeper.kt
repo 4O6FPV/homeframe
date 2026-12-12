@@ -16,8 +16,8 @@ object AdbKeeper {
     private const val KEY = "adb_wifi_enabled"
 
     fun ensure(ctx: Context) {
-        // Never in the Google Play build: it updates from Play, not over ADB.
-        if (BuildConfig.DISTRIBUTION == "play") return
+        // Never in a store install (Google Play, the Amazon Appstore): the store updates it, not ADB.
+        if (FireOs.fromStore(ctx)) return
         if (ctx.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return
         val resolver = ctx.contentResolver
         if (Settings.Global.getInt(resolver, KEY, 0) == 1) return

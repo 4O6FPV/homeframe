@@ -19,6 +19,7 @@ import { isolate } from '../../src/core/format.js';
 import { t } from '../../src/core/i18n.js';
 import { resolveArrange, shapeOf } from '../../src/core/arrange.js';
 import { BoardArrange, restoreScope, scopeArranged, type ArrangeScope } from './BoardArrange';
+import { BoardCustomTiles } from './tiles/BoardCustomTiles';
 import { BoardProposalNote, proposalContent, withProposal, type ProposalContent } from './BoardProposal';
 
 /** Arrange mode's preview shapes (#121): the board's own screen, and the glasses
@@ -549,6 +550,7 @@ export function BoardEditor({
             )}
           </div>
           {mode === 'arrange' ? (
+            <>
             <BoardArrange
               dashboard={editor.dashboard}
               context={named}
@@ -560,6 +562,12 @@ export function BoardEditor({
                 if (next !== 'all') setShape(next);
               }}
             />
+            {/* Custom tiles (#42): placed here, then arranged in the list above like any tile. */}
+            <BoardCustomTiles
+              dashboard={editor.dashboard}
+              onChange={(custom_tiles) => editor.setMeta({ custom_tiles })}
+            />
+            </>
           ) : (
             <>
               <p className={`hda-note ${NOTE}`}>

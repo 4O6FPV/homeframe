@@ -74,6 +74,8 @@ homeframe = ["pages/*"]
 "homeframe.eink" = ["fonts/*"]
 # The alarms' sounds and their licences (alarms/sounds.py).
 "homeframe.alarms" = ["sounds/*", "sounds/recorded/*"]
+# Custom tiles' frame: the relay, the SDK and the base styles (tiles/frame.py).
+"homeframe.tiles" = ["assets/*"]
 # The feature registry (homeframe/features/registry.py).
 "homeframe.features" = ["*.yaml"]
 # The versions each connected service is tested with (integrations/compat.py).

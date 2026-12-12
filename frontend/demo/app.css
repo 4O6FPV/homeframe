@@ -1,0 +1,39 @@
+/* A demo screen in a web page (docs/DEMO.md, "In-browser demo"): the real
+ * runtime's own sheet first, then this. The screens are made for a finger on
+ * glass; a visitor is as often at a desk with a mouse, so here a mouse is a
+ * first-class way to press them. None of this reaches a real screen: it is the
+ * demo's sheet only.
+ */
+
+/* The pointer is never hidden over a demo screen. The runtime hides it on a
+   real panel (`data-device`, runtime/css/tokens/root.css) and on the photo
+   frame, where nothing is pressed (`hd-display-only`, pages/frame.css); the
+   demo's stand-in server says "preview" so the first never applies, and this
+   holds whatever else would hide it for a pointer that can hover. */
+@media (hover: hover) and (pointer: fine) {
+  :root, :root[data-device], :root.hd-display-only { cursor: auto !important; }
+  :root:root.hd-display-only * { cursor: auto !important; }
+
+  /* What a finger could tap wears the hand. `:where()` keeps this below every
+     cursor the runtime sets itself (not-allowed away from home, progress while
+     a scene runs, default on a disabled control). */
+  :where(button, [role='button'], [role='switch'], [role='checkbox'], [role='radio'], [role='tab'],
+    [role='option'], [role='menuitem'], [role='slider'], a[href], summary, select, label[for],
+    input[type='checkbox'], input[type='radio'], input[type='range'], [data-control]):where(:not(:disabled, [aria-disabled='true'])) {
+    cursor: pointer;
+  }
+  /* The faces in the top bar open a person; the runtime has them inherit. */
+  .hd-win__face:not(:disabled) { cursor: pointer; }
+
+  /* "You are over this": a lift, as the tiles' own controls have it
+     (runtime/css/tile/states.css), on the window's tiles, chips, rows and
+     faces, which had no hover of their own. Brightness keeps each one's tone. */
+  .hd-win :where(button, [role='button'], [role='switch'], [role='checkbox'], [role='tab']):where(:not(:disabled, [aria-disabled='true'])):hover {
+    filter: brightness(1.14);
+  }
+}
+
+/* No scrollbars on the glass, as on a real panel (the runtime hides them there
+   by `data-device`): a sheet that scrolls is moved by the wheel or a finger. */
+:root, :root * { scrollbar-width: none; }
+:root ::-webkit-scrollbar { display: none; }

@@ -11,6 +11,7 @@ from homeframe.ha.entity_ids import validate_entity_ids
 from homeframe.models.panel import (
     CHARGER_SWITCH,
     ID_PATTERN,
+    MAX_OWN_ENTITIES,
     SCREEN_USB_PORT,
     USER_REF,
     BacklightControl,
@@ -78,6 +79,10 @@ class UpdatePanelRequest(BaseModel):
     # null: no board of its own, so it shows its room's board.
     dashboard_id: str | None = Field(default=None, max_length=64)
     performance_tier: PerformanceTier | None = None
+    # Which adoptable device it is (#148, panels/devices.py); null or "" clears it.
+    device_model: str | None = Field(default=None, max_length=48)
+    # Its own relays, buttons and sensors, as Home Assistant entities (#148).
+    own_entities: list[str] | None = Field(default=None, max_length=MAX_OWN_ENTITIES)
     mqtt_prefix: str | None = Field(default=None, max_length=128)
     # Fully devices only: tablets move (DHCP) and passwords get re-typed in an
     # Android settings screen, and neither should mean delete-and-re-register.

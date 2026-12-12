@@ -39,8 +39,8 @@ cd "$here"
 # newest runtime of a system ("iOS", "tvOS"), by UDID, so a runner image that
 # renames or drops a device does not break the job.
 pick_simulator() {
-  xcrun simctl list devices available | awk -v system="$1" -v kind="$2" '
-    /^-- / { ok = ($2 == system); ver = $3; next }
+  xcrun simctl list devices available | awk -v os="$1" -v kind="$2" '
+    /^-- / { ok = ($2 == os); ver = $3; next }
     ok && index($0, kind) && match($0, /[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}/) {
       id = substr($0, RSTART, RLENGTH)
       split(ver, v, ".")

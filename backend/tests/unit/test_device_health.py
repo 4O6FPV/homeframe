@@ -251,6 +251,27 @@ def test_a_tv_reports_its_vitals_and_app() -> None:
     }
 
 
+def test_a_fire_tv_from_the_amazon_appstore_says_its_store_and_what_it_leaves_out() -> None:
+    """#91: the Appstore updates it, and it may not draw over other apps."""
+    tv = {
+        "id": "den", "name": "Den TV", "app_version": "0.18.0",
+        "last_seen": NOW.timestamp() - 5, "connected": True,
+        "state": {"awake": True, "distribution": "amazon", "fire_os": True, "overlay": False},
+    }
+    status = ss.tv_status(tv, NOW).public()
+    entry = {"id": "den", "source": "tv", "kind": "tv", "name": "Den TV",
+             "room_id": "den", "href": "#/screens/tv/den", "status": status}
+    item = dh.tv_entry(entry, tv, now=NOW, events=[], crash=None, latest="0.19.0", behind=True)
+    assert item["software"]["via_play"] is True and item["software"]["store"] == "amazon"
+    assert item["actions"]["update"] is False
+    assert item["alerts_over_apps"] is False and item["fire_os"] is True
+    # An app too old to say either: unknown, never "cannot".
+    tv["state"] = {"awake": True}
+    old = dh.tv_entry(entry, tv, now=NOW, events=[], crash=None, latest="0.19.0", behind=True)
+    assert old["alerts_over_apps"] is None and old["fire_os"] is False
+    assert old["software"]["store"] is None
+
+
 def test_a_tv_that_reports_its_restarts_shows_the_total_and_the_last() -> None:
     """#213: the TV app sends the tablet's `restarts` and `last_restart`."""
     at = int(NOW.timestamp()) - 3600

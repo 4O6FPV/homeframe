@@ -117,7 +117,8 @@ export function quickTiles(config = {}) {
   if (Array.isArray(config.phone?.quick)) return config.phone.quick;
   const car = new Set(Object.values(config.car ?? {}).filter((v) => typeof v === 'string'));
   // A tile the board's arrangement pinned (#121) leads here too, whatever its kind.
-  return (config.tiles ?? []).filter((t) => t.pinned || !['light', 'climate', 'camera'].includes(t.kind)
+  // Custom tiles (#42) are not drawn on the phone face in v1.
+  return (config.tiles ?? []).filter((t) => t.kind !== 'custom').filter((t) => t.pinned || !['light', 'climate', 'camera'].includes(t.kind)
     && !(t.kind === 'entity' && car.has(t.entity))
     && !(t.kind === 'cover' && (t.entities ?? [t.entity]).every((id) => String(id).startsWith('cover.garage'))));
 }

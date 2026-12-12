@@ -751,7 +751,7 @@ export class PanelConnection {
    * so the flag can ask for *more* checking than the board demands, never
    * less — and a frame that omits both is an ordinary call, not a bypass.
    */
-  callService(domain, service, { target = {}, serviceData = {}, pin, requirePin } = {}) {
+  callService(domain, service, { target = {}, serviceData = {}, pin, requirePin, customTile } = {}) {
     if (!this._socket || this._socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(Object.assign(new Error('Not connected to Homeframe. Try again in a moment'), { code: 'not_connected' }));
     }
@@ -791,6 +791,8 @@ export class PanelConnection {
     };
     if (pin != null) frame.pin = String(pin);
     if (requirePin) frame.require_pin = true;
+    // A custom tile's call (#42): the server holds it to that tile's grant.
+    if (customTile) frame.custom_tile = String(customTile);
     this._socket.send(JSON.stringify(frame));
     // Stamp the answer whichever way it lands. A rejected call is the more
     // interesting row of the two — that is a tap the house refused.

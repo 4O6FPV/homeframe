@@ -175,7 +175,8 @@ def build(record: dict, logs: Path) -> dict:
     # A --fast run says what it left to the merged batch's run (scripts/ci_select.py --fast).
     lead = "fast: left to the deploy gate: "
     rep["left"] = ([w[len(lead):] for w in record.get("why") or [] if isinstance(w, str) and w.startswith(lead)]
-                   + ["the browser steps: the crawls, the demo site and drift, the outage check, the Debian install"]
+                   + ["the browser steps: the crawls, the demo site and drift, the outage check, "
+                      "the custom tiles' sandbox, the Debian install"]
                    ) if record.get("fast") else []
     seen_jobs: dict[str, str] = {}      # job -> "red" | "flaky" | "green", over this run's UI crawl
     for step in steps:

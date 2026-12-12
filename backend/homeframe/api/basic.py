@@ -8,7 +8,9 @@
 `pin` is what was typed on the page's pad for a tile or a scene the board
 guards: checked by the server against the stored hash, never kept or logged.
 
-All of them are the screen's own: its device token (the pairing's cookie), and
+All of them are the screen's own: its device token (the pairing's cookie), or
+the page's Home Screen pass (panels/home_link.py: the address a Home Screen
+icon opens carries it, so the icon works without the cookie), and
 nothing of another screen. The board editor, a person's session and a guest
 have the full screens; without a screen's token the page is the one that says
 what an old browser can do (pages/unsupported.html).
@@ -33,11 +35,14 @@ from homeframe.api.runtime import _set_csrf_cookie, _set_panel_cookies
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, CSRF_HEADER_NAME
 from homeframe.auth.deps import get_context, require_csrf
 from homeframe.auth.ingress import ingress_path
+from homeframe.auth.router import secure_cookies
 from homeframe.core.context import AppContext
 from homeframe.core.languages import direction
 from homeframe.core.locale import house_locale
 from homeframe.core.logging import get_logger
 from homeframe.eink.words import word
+from homeframe.models.panel import Panel
+from homeframe.panels import home_link
 from homeframe.panels.basic_face import build, faces_of
 
 log = get_logger(__name__)
@@ -70,10 +75,30 @@ def _inline(model: dict | None) -> str:
     return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
 
 
+async def _screen(request: Request, ctx: AppContext) -> Panel | None:
+    """The screen asking: by its key, else by the Home Screen pass in the
+    address or in the cookie the page was given for it."""
+    panel = await authenticate_panel_async(request, ctx)
+    if panel is not None:
+        return panel
+    for presented in (
+        request.query_params.get(home_link.QUERY),
+        request.cookies.get(home_link.COOKIE),
+    ):
+        panel = home_link.panel_for(ctx, presented)
+        if panel is not None:
+            return panel
+    return None
+
+
 @router.get("/basic", response_class=HTMLResponse, include_in_schema=False)
 async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
-    panel = await authenticate_panel_async(request, ctx)
+    panel = await _screen(request, ctx)
     prefix = ingress_path(request.scope)
+    if panel is None and request.query_params.get(home_link.QUERY):
+        # A Home Screen icon whose screen was deleted or paired again: the
+        # page that pairs it, not the one about old browsers.
+        return _no_store(RedirectResponse(f"{prefix}/pair", status.HTTP_303_SEE_OTHER))
     if panel is None:
         # Not a paired screen (a person's old phone, a stranger): the page that
         # says what an old browser can do, and where a screen is paired.
@@ -91,6 +116,9 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
         return _no_store(response)
 
     locale = house_locale(ctx.appearance.get(), screen=panel.locale)
+    # The page puts this in its own address (basic.js), so "Add to Home
+    # Screen" makes an icon that opens the basic view without the cookie.
+    home_pass = home_link.make(ctx, panel) or ""
     try:
         model = await faces_of(ctx).model(panel)
     except Exception:  # noqa: BLE001 - the page asks again by itself
@@ -105,17 +133,30 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
         .replace("__CSRF_HEADER__", CSRF_HEADER_NAME)
         .replace("__BUILD__", build())
         .replace("__TITLE__", html.escape(word(locale, "basic_title")))
+        .replace("__HOME__", html.escape(home_pass, quote=True))
         # Last: a board's own words must never be read as a placeholder.
         .replace("__MODEL__", _inline(model))
     )
     response = HTMLResponse(body)
     _set_csrf_cookie(response, request, ctx)
+    if home_pass:
+        # For the page's own requests, where the key's cookie is not (a Home
+        # Screen page has its own cookies, and starts with none).
+        response.set_cookie(
+            home_link.COOKIE,
+            home_pass,
+            max_age=10 * 365 * 24 * 3600,
+            httponly=True,
+            samesite="lax",
+            secure=secure_cookies(request, ctx.settings),
+            path="/",
+        )
     return _no_store(response)
 
 
 @router.get("/api/basic/face", include_in_schema=False)
 async def basic_face(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
-    panel = await authenticate_panel_async(request, ctx)
+    panel = await _screen(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
     return _no_store(JSONResponse(await faces_of(ctx).model(panel)))
@@ -128,7 +169,7 @@ async def basic_tile(
     ctx: AppContext = Depends(get_context),
     _csrf: None = Depends(require_csrf),
 ) -> Response:
-    panel = await authenticate_panel_async(request, ctx)
+    panel = await _screen(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
     return _no_store(JSONResponse(await faces_of(ctx).switch(panel, body.key, body.on, body.pin)))
@@ -141,7 +182,7 @@ async def basic_scene(
     ctx: AppContext = Depends(get_context),
     _csrf: None = Depends(require_csrf),
 ) -> Response:
-    panel = await authenticate_panel_async(request, ctx)
+    panel = await _screen(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
     return _no_store(JSONResponse(await faces_of(ctx).run_scene(panel, body.key, body.pin)))

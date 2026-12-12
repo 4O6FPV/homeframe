@@ -51,6 +51,7 @@ import { useThemes, wornBy } from '../themes/useThemes';
 import { BasicFaceNote } from './BasicFaceNote';
 import { DeviceHealth } from './DeviceHealth';
 import { IgnoreTouch } from './IgnoreTouch';
+import { OwnDevice } from './OwnDevice';
 import { NowPlayingRow } from './NowPlayingRow';
 import { SoundInRoomsRow } from './SoundInRoomsRow';
 import { WallWatch } from './WallWatch';
@@ -704,6 +705,7 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
       {!fully && !tablet ? <ScreenSoftwareLine panelId={panel.id} /> : null}
       <DeviceHealth panel={panel} />
       {panel.use === 'personal' ? null : <IgnoreTouch panel={panel} onChanged={onChanged} />}
+      {panel.use === 'personal' ? null : <OwnDevice panel={panel} onChanged={onChanged} />}
       {!fully && !tablet && panel.use !== 'personal' ? (
         <Suspense fallback={null}><ScreenSound panel={panel} /></Suspense>
       ) : null}

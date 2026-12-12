@@ -91,6 +91,7 @@ export function useEditor(initial: Dashboard) {
     (patch: Partial<
       Pick<
         Dashboard,
+        | 'custom_tiles'
         | 'name'
         | 'profile_id'
         | 'type'

@@ -143,11 +143,12 @@ describe("Diagnose's checks", () => {
       board: ['tv', 'none', 'missing', 'unpublished', 'broken', 'render_errors', 'other_board', 'loads'],
       ha: ['not_set_up', 'server', 'tv', 'connected'],
       storage: ['not_reported', 'full', 'tight', 'room'],
-      update: ['no_version', 'failed', 'updating', 'play', 'waiting', 'no_latest', 'current'],
+      update: ['no_version', 'failed', 'updating', 'play', 'amazon', 'waiting', 'no_latest', 'current'],
       battery: ['worn', 'low', 'unplugged', 'charging', 'fine'],
       wifi: ['wired', 'very_weak', 'weak', 'good'],
       temperature: ['hot_cpu', 'warm_cpu', 'hot_battery', 'warm_battery', 'fine'],
       restarts: ['week'],
+      alerts: ['in_app', 'in_app_fire_tv'],
       remote_access: ['on', 'on_timed'],
     };
     for (const [id, list] of Object.entries(reasons)) {

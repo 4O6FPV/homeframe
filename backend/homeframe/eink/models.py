@@ -30,6 +30,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from homeframe.core.languages import validate_screen_locale
 from homeframe.eink.dither import LEVELS
+from homeframe.eink.readers import READERS, note_for
 from homeframe.eink.render import MAX_SIZE, MIN_SIZE
 
 EINK_COLLECTION = "eink_displays"
@@ -59,8 +60,12 @@ class DisplayModel:
     height: int
     levels: int
     # What the firmware is told to expect; both read PNG.
-    image_format: Literal["png", "bmp"] = "png"
+    image_format: Literal["png", "bmp", "png8"] = "png"
     note: str = ""
+    # An e-reader running a TRMNL client (eink/readers.py): "kindle", "kobo"
+    # or "koreader". It never calls /api/setup: the admin adds it and its key
+    # is pasted into the client's config.
+    reader: str | None = None
 
 
 # The models the admin offers. A TRMNL says which it is (its `Model` header);
@@ -79,6 +84,14 @@ MODELS: dict[str, DisplayModel] = {
                      "esphome", 800, 480, 2),
     )
 }
+# E-readers (eink/readers.py): 16 grays, an 8-bit grayscale PNG.
+MODELS.update(
+    {
+        r.id: DisplayModel(r.id, r.name, "trmnl", r.width, r.height, 16, image_format="png8",
+                           note=note_for(r), reader=r.client)
+        for r in READERS
+    }
+)
 # The TRMNL firmware's `Model` header, to ours.
 TRMNL_MODEL_HEADER = {"og": "trmnl_og", "x": "trmnl_x"}
 # Sizes the admin offers for a preview or a custom panel (the layouts are
@@ -162,7 +175,11 @@ class EinkDisplay(BaseModel):
     height: int = Field(ge=MIN_SIZE, le=MAX_SIZE)
     levels: int = 2
     dither: Literal["ordered", "floyd"] = "ordered"
-    image_format: Literal["png", "bmp"] = "png"
+    image_format: Literal["png", "bmp", "png8"] = "png"
+    # The picture turned clockwise by this much before it is sent, for a
+    # panel whose own pixels are portrait and that is read on its side (an
+    # e-reader, eink/readers.py). 90 and 270 draw the face at height x width.
+    rotation: Literal[0, 90, 180, 270] = 0
     room_id: str | None = Field(default=None, max_length=64)
     # The window board whose settings the face reads (weather, calendars,
     # tiles). None: the room's board, else the house's own context.
@@ -243,6 +260,7 @@ class EinkDisplay(BaseModel):
         data["has_key"] = self.token_hash is not None
         model = MODELS.get(self.model)
         data["model_name"] = model.name if model else self.model
+        data["reader"] = model.reader if model else None
         data["overdue"] = self.overdue(now)
         return data
 
@@ -274,6 +292,12 @@ def new_code() -> str:
 
 def new_key() -> str:
     return "hfe_" + secrets.token_urlsafe(KEY_BYTES)
+
+
+def new_reader_mac() -> str:
+    """An address for an e-reader to say as its `ID`: locally administered
+    (the 02 prefix), so it is never a real device's."""
+    return "02:" + ":".join(f"{b:02X}" for b in secrets.token_bytes(5))
 
 
 def normalise_mac(value: str | None) -> str | None:

@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from homeframe.core import app_stores
 from homeframe.core.asked_restarts import own_totals
 from homeframe.core.screen_status import _age, _get, _parse
 
@@ -212,7 +213,8 @@ def panel_software(
     updated_at: str | None,
 ) -> dict[str, Any]:
     """The app or agent the screen runs, the version it could be on, and how
-    its update stands. A tablet from Google Play updates itself."""
+    its update stands. A tablet from Google Play or the Amazon Appstore is
+    updated by its store (`store`; `via_play` is true for either)."""
     health = panel.get("health") or {}
     android = panel.get("android") or {}
     is_app = panel.get("platform") == "android"
@@ -221,7 +223,7 @@ def panel_software(
         version = _get(panel.get("fully_health"), "app_version")
     elif panel.get("kind") == "kiosk":
         version = _get(panel.get("kiosk_health"), "app_version")
-    via_play = _get(android, "distribution") == "play"
+    store = app_stores.store(_get(android, "distribution"))
     return {
         "label": "app" if is_app or panel.get("kind") in ("fully", "kiosk") else (
             "agent" if version else None
@@ -229,7 +231,8 @@ def panel_software(
         "version": version,
         "latest": latest,
         "behind": behind if version else None,
-        "via_play": via_play,
+        "via_play": store is not None,
+        "store": store,
         "update": update_state,
         "updated_at": updated_at,
     }
@@ -345,9 +348,15 @@ def tv_entry(
     status = entry["status"]
     state = tv.get("state") or {}
     version = tv.get("app_version") or None
-    via_play = state.get("distribution") == "play"
+    store = app_stores.store(state.get("distribution"))
+    via_play = store is not None
+    overlay = state.get("overlay")
     return {
         **entry,
+        # Whether it may show alerts over another app, and whether it runs Fire OS,
+        # as a newer app says them (#91); `None` from an older one.
+        "alerts_over_apps": overlay if isinstance(overlay, bool) else None,
+        "fire_os": bool(state.get("fire_os")),
         "trouble": trouble(status),
         "last_seen": status.get("seen"),
         "seen_ago_s": _age(status.get("seen"), now),
@@ -362,6 +371,7 @@ def tv_entry(
             "latest": latest,
             "behind": behind if version else None,
             "via_play": via_play,
+            "store": store,
             "update": None,
             "updated_at": last_update(events),
         },
@@ -411,6 +421,7 @@ def eink_entry(entry: dict[str, Any], display: dict[str, Any], *, now: datetime)
             "latest": None,
             "behind": None,
             "via_play": False,
+            "store": None,
             "update": None,
             "updated_at": None,
         },

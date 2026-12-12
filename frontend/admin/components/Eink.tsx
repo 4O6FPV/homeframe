@@ -10,6 +10,9 @@
  *   its config, which is copied into Home Assistant's ESPHome add-on. Nothing
  *   is pushed to a device from this page.
  *
+ * - A Kindle or a Kobo running a TRMNL client is added here too (eink/Reader.tsx):
+ *   its key and this server's address go into the client's own config files.
+ *
  * Each display draws the same house its room's wall shows (the room's board),
  * at its own size and grays; the preview is that picture, drawn now.
  */
@@ -25,8 +28,10 @@ import {
   type EinkKeyed,
   type EinkListing,
   type EinkModelId,
+  type EinkReaderKeyed,
   type EinkRefresh,
 } from '../api/eink';
+import { AddReader, ReaderReveal, ReaderTurn } from './eink/Reader';
 import { Section } from './Shell';
 import { Button, Check, Chip, Empty, EmptyState, Field, Input, Note, Select, Status, Textarea } from './ui/ad';
 import { confirmDialog } from './ui/confirm';
@@ -343,7 +348,7 @@ function DisplaySettings({ display, onSaved }: { display: EinkDisplay; onSaved: 
 }
 
 function DisplayRow({ display, rooms, onChanged, onKeyed }: {
-  display: EinkDisplay; rooms: RoomInfo[]; onChanged: () => void; onKeyed: (keyed: EinkKeyed) => void;
+  display: EinkDisplay; rooms: RoomInfo[]; onChanged: () => void; onKeyed: (keyed: EinkKeyed | EinkReaderKeyed) => void;
 }) {
   const origin = useServerOrigin();
   const [preview, setPreview] = useState<number | null>(null);
@@ -381,7 +386,7 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
         <strong dir="auto">{display.name}</strong>{' '}
         {display.status === 'pending'
           ? <Chip tone="alert">{t('admin.eink.waitingCode', { code: display.code })}</Chip>
-          : <Chip tone="ok">{display.protocol === 'trmnl' ? 'TRMNL' : 'ESPHome'}</Chip>}
+          : <Chip tone="ok">{display.reader ? t(`admin.eink.reader.chip.${display.reader}`) : display.protocol === 'trmnl' ? 'TRMNL' : 'ESPHome'}</Chip>}
         {display.overdue ? <>{' '}<Chip tone="alert">{t('admin.eink.overdue.chip')}</Chip></> : null}
         <div>
           {display.model_name} · {display.width} × {display.height} · {display.levels === 2 ? 'black and white' : `${display.levels} grays`}
@@ -407,10 +412,12 @@ function DisplayRow({ display, rooms, onChanged, onKeyed }: {
           <Button size="sm" onClick={rotate}>New key</Button>
         </>
       ) : null}
+      {display.reader ? <Button size="sm" onClick={rotate}>{t('admin.eink.reader.newKey')}</Button> : null}
       <Button size="sm" variant="danger" onClick={remove}>Remove</Button>
       {preview !== null ? (
         <img className="max-w-full border basis-full" alt={`What ${display.name} shows`} src={withBase(displayPreviewUrl(display.id, preview))} />
       ) : null}
+      {settings && display.reader ? <div className="basis-full"><ReaderTurn display={display} onSaved={onChanged} /></div> : null}
       {settings ? <DisplaySettings display={display} onSaved={onChanged} /> : null}
       {config !== null ? <div className="basis-full"><Copyable label={`${display.name}'s config`} text={config} rows={18} /></div> : null}
     </li>
@@ -423,7 +430,7 @@ export function Eink({ dashboards, focus }: { dashboards: DashboardSummary[]; fo
   const [listing, setListing] = useState<EinkListing | null>(null);
   const [rooms, setRooms] = useState<RoomInfo[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [keyed, setKeyed] = useState<EinkKeyed | null>(null);
+  const [keyed, setKeyed] = useState<EinkKeyed | EinkReaderKeyed | null>(null);
   const load = useCallback(() => {
     api.einkDisplays().then((body) => { setListing(body); setError(null); }, (cause) => setError(said(cause)));
     api.listRooms().then((body) => setRooms(body.rooms), () => undefined);
@@ -437,6 +444,7 @@ export function Eink({ dashboards, focus }: { dashboards: DashboardSummary[]; fo
     row?.querySelector<HTMLElement>('button')?.focus();
   }, [focus, loaded]);
 
+  if (keyed && 'setup' in keyed) return <ReaderReveal keyed={keyed} onDone={() => { setKeyed(null); load(); }} />;
   if (keyed) return <KeyReveal keyed={keyed} onDone={() => { setKeyed(null); load(); }} />;
   if (!listing) {
     return (
@@ -477,6 +485,7 @@ export function Eink({ dashboards, focus }: { dashboards: DashboardSummary[]; fo
       </Section>
       <AddTrmnl rooms={rooms} boards={dashboards} onAdded={load} />
       <AddEsphome listing={listing} rooms={rooms} boards={dashboards} onKeyed={setKeyed} />
+      <AddReader listing={listing} rooms={rooms} boards={dashboards} onKeyed={setKeyed} />
       <Preview listing={listing} rooms={rooms} boards={dashboards} />
     </>
   );

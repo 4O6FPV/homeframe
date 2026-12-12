@@ -247,6 +247,11 @@ countdowns and photos, and nothing to control (`STANDALONE_BOARD` in
   pair a screen, build a room's board, answer the setup guide, pick a theme and
   switch features in the admin; those changes last until the tab closes.
   Anything else that would change the house says the demo runs in the browser.
+- **A mouse is welcome:** the screens are made for a finger, and a real wall
+  panel hides the pointer. The stand-in server tells each demo screen it is
+  being looked at (`preview` in its hello, as the admin's preview is), so the
+  pointer stays, and the demo's own sheet (`frontend/demo/app.css`) gives what
+  can be pressed the hand and a hover, and keeps scrollbars off the glass.
 - **Build:** `cd frontend && npm run build:demo` (`vite.demo.config.js`),
   into `.demo-site/demo/`. The docs workflow builds it and publishes it under
   the docs site's `/demo/`. The landing page loads only `themes.json` (the
@@ -346,7 +351,12 @@ browser layout, e-ink's 800 × 480 render), every event on the screen's real
 parts, setup (a code shown, adopted, the screen appearing on its board; the
 guide's steps), Build a board (a tile removed and published reaches the
 wall), a phone's size (no sideways scroll) and the keyboard (names on every
-control, arrows in the radio groups). A last pass opens the phone in WebKit,
+control, arrows in the radio groups). A desktop visitor's mouse, moved and
+clicked at places on the page the way a hand does it (not a locator's click,
+which passes with the pointer hidden): over a wall, a tablet, a phone and the
+bedside screen the pointer shows everywhere, is a hand over what can be
+pressed, and a click reaches a tile, a light's switch, the timer and a chore's
+check, with the tour open too. A last pass opens the phone in WebKit,
 Safari's engine, at an iPhone's size.
 
 ## In the apps
@@ -436,10 +446,12 @@ attaches the files to the run.
 
 GitHub's README shows a video player only for a file uploaded through
 GitHub's editor (a `user-attachments` link), not for an MP4 in the repository.
-So the README shows the loops (images, which GitHub animates) and links to the
-docs site's home, which plays the MP4 from the repository. To get a player in
-the README itself, drag `docs/media/homeframe-tour.mp4` into the README while
-editing it on github.com and keep the link it makes.
+So the README shows the loops (images, which GitHub animates) and a poster
+with a play button (`docs/media/homeframe-tour-play.png`) that opens the MP4
+on the docs site, which is always the current cut. An uploaded player would
+have to be uploaded again by hand after every new cut, so the README does not
+use one. The poster is the tour's own poster frame with the button drawn on
+(make it again when the tour's first scene changes).
 
 ## The promo (voiceover and music)
 

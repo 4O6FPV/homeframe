@@ -111,6 +111,7 @@
   "admin.arrange.kind.camera": "Camera",
   "admin.arrange.kind.scene": "Scene",
   "admin.arrange.kind.page": "Page",
+  "admin.arrange.kind.custom": "Custom tile",
   "admin.arrange.kind.entity": "Sensor",
   "admin.arrange.rule.legend": "Only show {label} when",
   "admin.arrange.rule.hint": "Every part you set must hold. While Home Assistant cannot say (a sensor unavailable), the tile stays as it was. It shows at once and goes after a minute, so a blinking sensor does not make the row jump.",

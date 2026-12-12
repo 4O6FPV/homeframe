@@ -175,7 +175,7 @@ def test_a_crashed_or_unbound_key_service_is_bound_again(
 
 
 def test_a_tv_from_google_play_is_never_installed_over(tv, monkeypatch) -> None:
-    """Play updates it (tv/deploy.py from_play): no ADB install, and Update all says so."""
+    """Play updates it (tv/deploy.py from_store): no ADB install, and Update all says so."""
     import json
 
     from homeframe.core.errors import Conflict
@@ -185,3 +185,16 @@ def test_a_tv_from_google_play_is_never_installed_over(tv, monkeypatch) -> None:
     with pytest.raises(Conflict, match="Google Play"):
         asyncio.run(deploy._deploy(tv, deploy.AdbTarget()))
     assert asyncio.run(deploy.deploy_all())["results"] == {"den": "updated by Google Play"}
+
+
+def test_a_tv_from_the_amazon_appstore_is_never_installed_over(tv, monkeypatch) -> None:
+    """Amazon signs it with its own key (#91): no ADB install, and Update all says so."""
+    import json
+
+    from homeframe.core.errors import Conflict
+
+    db.x("update tvs set state = ?, last_ip = ? where id = 'den'",
+         json.dumps({"distribution": "amazon"}), "10.0.0.9")
+    with pytest.raises(Conflict, match="the Amazon Appstore"):
+        asyncio.run(deploy._deploy(tv, deploy.AdbTarget()))
+    assert asyncio.run(deploy.deploy_all())["results"] == {"den": "updated by the Amazon Appstore"}

@@ -307,8 +307,10 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
             a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST)
         })
         if (alarms != null && alarms.granted) add(alarms)
+        // A Fire tablet keeps Amazon's home screen (#91): said, where the switch may do nothing.
         add(Item(a.getString(R.string.access_home), a.getString(R.string.access_home_why),
-            homeIsUs(), a.getString(R.string.access_home_allow)) { askHome() })
+            homeIsUs(), a.getString(R.string.access_home_allow),
+            missing = if (FireOs.isFireOs(a)) a.getString(R.string.access_home_fire) else null) { askHome() })
         add(Item(a.getString(R.string.access_overlay), a.getString(R.string.access_overlay_why),
             Settings.canDrawOverlays(a), a.getString(R.string.access_open_settings)) {
             open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))

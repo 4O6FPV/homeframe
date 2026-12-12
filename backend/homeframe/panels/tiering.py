@@ -5,6 +5,9 @@ and the admin.
 - `auto` on a mini PC is what its agent measured (provision/hardware.py): the
   same table the agent's tuning uses, so the page and the browser's flags
   agree, and a PC that earns the top tier gets it without anybody choosing.
+- `auto` on a device somebody already owned (a wall panel, a photo frame:
+  `Panel.device_model`, panels/devices.py) is that device's tier: nothing on
+  it measures, and its processor is known from its maker's page.
 - `auto` anywhere else is the profile's tier, as it always was. (A Raspberry
   Pi's page keeps following its profile: its install recorded the board's
   tier on the screen itself.)
@@ -14,6 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeframe.panels import devices
 from homeframe.provision.hardware import is_pc, max_tier_shortfall
 from homeframe.provision.updates import hardware_tier, software_of
 
@@ -37,6 +41,9 @@ def panel_tier(ctx: Any, panel: Any, profile: Any) -> str:
         measured = hardware_tier(hardware)
         if measured:
             return measured
+    device = devices.get(getattr(panel, "device_model", None)) if panel else None
+    if device is not None:
+        return device.tier
     return profile.resolved_tier if profile is not None else "standard"
 
 

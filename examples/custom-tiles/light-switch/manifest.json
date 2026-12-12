@@ -1,0 +1,19 @@
+{
+  "schema": "homeframe-tile/v1",
+  "id": "light-switch",
+  "name": "Light switch",
+  "version": "2.0.0",
+  "api": 2,
+  "description": "A large on/off switch for one light or plug, with its brightness.",
+  "author": "Homeframe",
+  "license": "MIT",
+  "entities": [
+    {
+      "slot": "lamp",
+      "label": "The light or plug to switch",
+      "domains": ["light", "switch", "input_boolean"],
+      "attributes": ["brightness"],
+      "actions": ["light.toggle", "switch.toggle", "input_boolean.toggle"]
+    }
+  ]
+}

@@ -129,9 +129,9 @@ and the admin tells you what is missing and links to help
 | ![Every screen in the house, and how each is doing](docs/images/device-health.png) | ![The living room's wall screen: the doorbell, a timer and a note arrive](docs/media/living.webp) |
 | **Every screen's health on one page** — and what to do when one looks wrong | **The house speaks up** — a timer, a note, the doorbell |
 
-The whole tour, in 100 seconds:
+The whole tour, in one minute:
 
-https://github.com/user-attachments/assets/644c55d0-af59-49b2-ac7a-6e26c31483d5
+<a href="https://homeframe.github.io/homeframe/media/homeframe-tour.mp4"><img src="docs/media/homeframe-tour-play.png" alt="Play the one-minute tour: the doorbell rings on the kitchen's wall screen" width="100%"></a>
 
 Everything here shows the demo house. The loops are filmed by a script
 (`tools/media/record.py`), never by hand; the TV pictures are the TV app's
@@ -241,8 +241,9 @@ real thing ([docs/DEMO.md](docs/DEMO.md)).
 | iPad, phones, any computer | A browser | Phones tested daily. An iPad works: boards, photos, cameras and alerts. Homeframe cannot turn an iPad's screen off from the browser, so its night is a black picture |
 | Android TV / Google TV, Android 11+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |
 | E-ink: TRMNL, TRMNL X, ESPHome displays (reTerminal E1001, Waveshare 7.5") | Server-drawn images | Beta |
-| Amazon Fire tablets | The tablet app may install; otherwise a browser | Untested: [tell us how it went](https://github.com/homeframe/homeframe/issues/27) |
-| Amazon Fire TV, Apple TV | — | Not supported: the TV app needs Android TV or Google TV |
+| Small ESP32 touchscreens: Guition ESP32-S3-4848S040, Sunton ESP32-8048S043C | An ESPHome (LVGL) config Homeframe writes: [a room remote](docs/ESP32-SCREENS.md) | Beta: checked by ESPHome, not yet run on a real board |
+| Amazon Fire tablets (Fire OS 8) and Fire TV (Fire OS 8 or later) | The tablet app and the TV app, installed by hand, as apps you open; no doorbell over other apps on a Fire TV without one ADB command ([Fire tablets](docs/TABLET-APP.md#fire-tablets), [Fire TV](docs/ADD-A-TV.md#fire-tv)) | Not yet tested by us on real Fire hardware, testers wanted: [tell us how it went](https://github.com/homeframe/homeframe/issues/91). Older Fire devices and Vega OS sticks cannot run the apps |
+| Apple TV | — | Not supported yet: an app is in development |
 
 The server runs on x86-64 or ARM64 with Docker, or as a Home Assistant add-on.
 What to buy, and what is tested: [docs/help/hardware-guide.md](docs/help/hardware-guide.md)

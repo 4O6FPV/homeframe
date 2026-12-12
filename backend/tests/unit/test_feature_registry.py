@@ -29,7 +29,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 TIERS = {"core", "recommended", "optional"}
-DEVICES = {"wall", "tablet", "tv", "phone", "eink", "speaker", "admin"}
+DEVICES = {"wall", "tablet", "tv", "phone", "eink", "touch", "speaker", "admin"}
 KINDS = {
     "homeassistant", "ha_integration", "service", "hardware",
     "network", "device_app", "hook", "sensor_role",
@@ -244,9 +244,11 @@ MATURITIES = {"stable", "beta"}
 # What docs/ROADMAP.md and the competitive analysis mark as built but not yet
 # run on a real device. A feature leaves this set only when it has, with the
 # docs (FEATURES.md, HARDWARE.md) changed in the same commit.
-BETA = {"tablet_app", "tablet_presence", "eink_displays", "countdowns", "ai_assistants", "frames",
+BETA = {"tablet_app", "tablet_presence", "eink_displays", "esp_touchscreens",
+        "countdowns", "ai_assistants", "frames",
         "wall_camera", "tablet_speaker", "ok_to_wake", "household_report", "youtube_wall",
-        "music_follow", "kids_drawings", "trash_day", "pets_fed", "inbox_wall", "screen_sound"}
+        "music_follow", "kids_drawings", "trash_day", "pets_fed", "inbox_wall", "screen_sound",
+        "custom_tiles"}
 
 
 def test_every_feature_declares_its_maturity() -> None:

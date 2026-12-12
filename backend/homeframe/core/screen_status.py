@@ -34,7 +34,7 @@ from typing import Any, Literal
 
 State = Literal["working", "asleep", "offline", "attention", "setup"]
 Tone = Literal["ok", "idle", "warn", "alert"]
-DeviceKind = Literal["wall", "tablet", "phone", "browser", "tv", "eink"]
+DeviceKind = Literal["wall", "tablet", "phone", "browser", "tv", "eink", "touch"]
 
 WORDS: dict[str, str] = {
     "working": "Working",
@@ -630,6 +630,36 @@ def eink_status(display: dict[str, Any], now: datetime) -> ScreenStatus:
             seen,
         )
     return _status("working", "ok", "Refreshing on schedule.", seen)
+
+
+# --- small ESP32 touchscreens (homeframe/esp) ----------------------------------------
+
+# A room screen asks for its state every minute; five missed is unplugged, off
+# Wi-Fi, or never installed.
+ESP_SILENT_AFTER_S = 5 * 60
+ESP_WEAK_WIFI_DBM = -80
+
+
+def esp_status(screen: dict[str, Any], now: datetime) -> ScreenStatus:
+    seen = screen.get("last_seen")
+    if not seen:
+        return _status(
+            "setup", "idle",
+            "Waiting for the screen to check in. Install its config from ESPHome first.",
+        )
+    age = _age(seen, now)
+    if age is None or age > ESP_SILENT_AFTER_S:
+        return _status(
+            "offline", "alert",
+            "It has stopped checking in. It may be unplugged or off the Wi-Fi.", seen,
+        )
+    rssi = screen.get("rssi")
+    if isinstance(rssi, int) and rssi <= ESP_WEAK_WIFI_DBM:
+        return _status(
+            "attention", "warn",
+            f"Its Wi-Fi is weak ({rssi} dBm). It may miss updates and be slow to answer.", seen,
+        )
+    return _status("working", "ok", "Checking in every minute.", seen)
 
 
 # --- the house's totals -----------------------------------------------------------------

@@ -3,9 +3,11 @@
   GET    /api/eink/displays                 every display, the models, the sizes
   POST   /api/eink/claim                    add a waiting TRMNL by the code it shows
   POST   /api/eink/esphome                  add an ESPHome display: its key (once) and config
+  POST   /api/eink/reader                   add a Kindle or Kobo running a TRMNL client: its
+                                            key (once) and what to put in the client's config
   PATCH  /api/eink/displays/{id}            name, room, board, size, grays, refresh, notes
   DELETE /api/eink/displays/{id}
-  POST   /api/eink/displays/{id}/key        a new key (ESPHome), shown once
+  POST   /api/eink/displays/{id}/key        a new key (ESPHome, an e-reader), shown once
   GET    /api/eink/displays/{id}/config.yaml?server=   its ESPHome config (key as !secret)
   GET    /api/eink/displays/{id}/preview.png           what it would show now
   GET    /api/eink/displays/{id}/log        what its firmware last logged (TRMNL)
@@ -24,7 +26,7 @@ from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.languages import validate_screen_locale
-from homeframe.eink import esphome
+from homeframe.eink import esphome, readers
 from homeframe.eink.dither import LEVELS
 from homeframe.eink.models import (
     ID_PATTERN,
@@ -70,10 +72,12 @@ def list_displays(
         "displays": [d.public() for d in eink.store.list()],
         "models": [
             {"id": m.id, "name": m.name, "protocol": m.protocol, "width": m.width,
-             "height": m.height, "levels": m.levels, "note": m.note}
+             "height": m.height, "levels": m.levels, "note": m.note, "reader": m.reader}
             for m in MODELS.values()
         ],
         "esphome_models": sorted(esphome.BOARDS),
+        # The e-reader clients (eink/readers.py): what each needs, and where it is.
+        "reader_clients": readers.CLIENTS,
         "sizes": [{"width": w, "height": h} for w, h in SIZES],
         "defaults": RefreshSettings().model_dump(),
     }
@@ -143,12 +147,58 @@ def add_esphome(
     }
 
 
+class AddReader(Placement):
+    name: str = Field(min_length=1, max_length=128)
+    model: str = Field(min_length=1, max_length=64)
+    server: str = Field(min_length=8, max_length=200)
+
+
+def _reader(model: str) -> readers.Reader:
+    found = next((r for r in readers.READERS if r.id == model), None)
+    if found is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Unknown e-reader model")
+    return found
+
+
+@router.post("/reader", status_code=status.HTTP_201_CREATED)
+def add_reader(
+    body: AddReader,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """A Kindle or Kobo running a TRMNL client (eink/readers.py). Nothing is
+    sent to it: the answer is what to put in the client's own config."""
+    eink = service(request)
+    reader = _reader(body.model)
+    _check_room_board(ctx, body.room_id, body.board_id)
+    try:
+        server = esphome.valid_server(body.server)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    display, key = eink.store.create_reader(
+        name=body.name, model=reader.id,
+        **body.model_dump(include={"room_id", "board_id"}, exclude_none=True),
+    )
+    ctx.audit.record(actor=admin.id, action="eink.add", target=display.id, request=request,
+                     detail={"protocol": "trmnl", "model": reader.id})
+    return {
+        "display": display.public(),
+        # The key, this once, in the files the client reads.
+        "key": key,
+        "client": readers.CLIENTS[reader.client],
+        "setup": readers.setup_for(reader, server=server, key=key, mac=display.mac or ""),
+    }
+
+
 class DisplayPatch(Placement):
     width: int | None = Field(default=None, ge=MIN_SIZE, le=MAX_SIZE)
     height: int | None = Field(default=None, ge=MIN_SIZE, le=MAX_SIZE)
     levels: Literal[2, 4, 16] | None = None
     dither: Literal["ordered", "floyd"] | None = None
-    image_format: Literal["png", "bmp"] | None = None
+    image_format: Literal["png", "bmp", "png8"] | None = None
+    # The picture turned clockwise, for a reader on its side (EinkDisplay.rotation).
+    rotation: Literal[0, 90, 180, 270] | None = None
     refresh: RefreshSettings | None = None
     # The band along the bottom (EinkDisplay checks the sizes). An empty
     # override clears it.
@@ -207,7 +257,9 @@ def new_key(
 ) -> dict:
     eink = service(request)
     display = _display(eink, display_id)
-    if display.protocol != "esphome":
+    model = MODELS.get(display.model)
+    reader = _reader(display.model) if model is not None and model.reader else None
+    if display.protocol != "esphome" and reader is None:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "A TRMNL display gets its key at setup: reset it and add it again",
@@ -218,6 +270,13 @@ def new_key(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
     display, key = eink.store.rotate_key(display)
     ctx.audit.record(actor=admin.id, action="eink.key", target=display.id, request=request)
+    if reader is not None:
+        return {
+            "display": display.public(),
+            "key": key,
+            "client": readers.CLIENTS[reader.client],
+            "setup": readers.setup_for(reader, server=server, key=key, mac=display.mac or ""),
+        }
     return {
         "display": display.public(),
         "key": key,

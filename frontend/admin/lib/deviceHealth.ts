@@ -127,7 +127,9 @@ export function versionWords(software: HealthSoftware): string | null {
   if (!version) return null;
   if (software.update === 'failed') return t('admin.health.version.failed', { version });
   if (software.update === 'updating' || software.update === 'queued') return t('admin.health.version.updating', { version });
-  if (software.via_play) return t('admin.health.version.play', { version });
+  if (software.via_play) {
+    return t(software.store === 'amazon' ? 'admin.health.version.amazon' : 'admin.health.version.play', { version });
+  }
   if (software.behind && software.latest) return t('admin.health.version.behind', { version, latest: software.latest });
   if (software.behind === false) return t('admin.health.version.current', { version });
   return t('admin.health.version.plain', { version });

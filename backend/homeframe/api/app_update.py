@@ -13,7 +13,7 @@ app" on Add a screen, for a first install):
 
 Only the tablet app's build (`app.homeframe.tablet`, the direct one) is ever
 served: a device of another kind (a Pi, a browser, a TV) has none, and an app
-from Google Play is updated by Play.
+from Google Play or the Amazon Appstore is updated by its store.
 """
 
 from __future__ import annotations
@@ -40,12 +40,12 @@ DOWNLOAD = "/api/agent/app-update/apk"
 
 
 def _app_panel(request: Request, ctx: AppContext) -> Panel:
-    """The asking device, when it is the Homeframe tablet app from outside Play."""
+    """The asking device, when it is the Homeframe tablet app from outside a store."""
     panel = _require_panel(request, ctx)
     if panel.platform != "android":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "There is no app build for this device.")
-    if android.from_play(panel):
-        raise HTTPException(status.HTTP_409_CONFLICT, android.FROM_PLAY)
+    if android.from_store(panel):
+        raise HTTPException(status.HTTP_409_CONFLICT, android.store_says(panel))
     return panel
 
 

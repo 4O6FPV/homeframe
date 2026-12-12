@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   newEinkKey: vi.fn(),
   einkConfig: vi.fn(),
   patchEink: vi.fn(),
+  addEinkReader: vi.fn(),
 }));
 vi.mock('../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../api')>();
@@ -267,5 +268,81 @@ describe('the words for times', () => {
     expect(ago('2026-10-31T11:48:00Z', now)).toBe('12 min ago');
     expect(ago('2026-10-31T09:00:00Z', now)).toBe('3 h ago');
     expect(ago('2026-10-28T12:00:00Z', now)).toBe('3 days ago');
+  });
+
+  describe('a Kindle or Kobo (#148)', () => {
+    const READERS: EinkListing = {
+      ...LISTING,
+      displays: [
+        display({ id: 'hall-kindle', name: 'Hall Kindle', model: 'kindle_300', model_name: 'Kindle Paperwhite',
+          reader: 'kindle', rotation: 0, width: 1072, height: 1448, levels: 16, image_format: 'png8' }),
+      ],
+      models: [
+        ...LISTING.models,
+        { id: 'kindle_300', name: 'Kindle Paperwhite (7th to 10th generation) or Voyage', protocol: 'trmnl', width: 1072,
+          height: 1448, levels: 16, note: 'Built from the client\'s source; not yet run on a real reader.', reader: 'kindle' },
+        { id: 'kobo_libra', name: 'Kobo Libra 2 or Libra Colour', protocol: 'trmnl', width: 1264, height: 1680, levels: 16,
+          note: 'A Libra Colour is drawn in grays.', reader: 'kobo' },
+      ],
+      reader_clients: {
+        kindle: { name: 'TRMNL for Kindle', url: 'https://github.com/usetrmnl/trmnl-kindle', needs: 'A jailbroken Kindle with KUAL.' },
+        kobo: { name: 'TRMNL for Kobo', url: 'https://github.com/usetrmnl/trmnl-kobo', needs: 'NickelMenu on the Kobo.' },
+        koreader: { name: 'TRMNL for KOReader', url: 'https://github.com/usetrmnl/trmnl-koreader', needs: 'KOReader.' },
+      },
+    };
+    const READER_KEYED = {
+      display: display({ id: 'kobo', name: 'Kobo', reader: 'kobo' }),
+      key: 'hfe_secret',
+      client: READERS.reader_clients!.kobo,
+      setup: [{ file: 'config.json', text: '{\n  "TrmnlToken": "hfe_secret"\n}' }],
+    };
+
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mocks.einkDisplays.mockResolvedValue(LISTING);
+      mocks.listRooms.mockResolvedValue({ rooms: ROOMS });
+      mocks.patchEink.mockResolvedValue({ display: display({}) });
+    });
+
+    it('says it is untested and what the reader needs, then shows its key once in the client\'s files', async () => {
+      mocks.einkDisplays.mockResolvedValue(READERS);
+      mocks.addEinkReader.mockResolvedValue(READER_KEYED);
+      render(<Eink dashboards={[]} />);
+      const form = await screen.findByRole('region', { name: 'Add a Kindle or Kobo' });
+      expect(within(form).getByText(/Not yet run on a real reader/)).toBeTruthy();
+      expect(form.textContent).toContain('A jailbroken Kindle with KUAL.');
+      const add = within(form).getByRole('button', { name: 'Add and show its key' }) as HTMLButtonElement;
+      expect(add.disabled).toBe(true);
+      fireEvent.change(within(form).getByRole('textbox', { name: /^Name/ }), { target: { value: 'Kobo' } });
+      fireEvent.change(within(form).getByRole('combobox', { name: /^Reader/ }), { target: { value: 'kobo_libra' } });
+      expect(form.textContent).toContain('NickelMenu on the Kobo.');
+      fireEvent.click(add);
+      await waitFor(() => expect(mocks.addEinkReader).toHaveBeenCalledWith(expect.objectContaining({
+        name: 'Kobo', model: 'kobo_libra', server: window.location.origin,
+      })));
+      const reveal = await screen.findByRole('region', { name: 'Kobo: what to put on the reader' });
+      expect((within(reveal).getByLabelText('config.json') as HTMLTextAreaElement).value).toContain('hfe_secret');
+      fireEvent.click(within(reveal).getByRole('button', { name: 'Done' }));
+      await screen.findByRole('region', { name: 'Add a Kindle or Kobo' });
+    });
+
+    it('turns a reader\'s picture, and makes it a new key', async () => {
+      mocks.einkDisplays.mockResolvedValue(READERS);
+      mocks.newEinkKey.mockResolvedValue(READER_KEYED);
+      render(<Eink dashboards={[]} />);
+      const row = await screen.findByRole('listitem', { name: 'Hall Kindle' });
+      expect(within(row).getByText('Kindle')).toBeTruthy();
+      fireEvent.click(Array.from(row.querySelectorAll('button')).find((b) => b.textContent === 'Settings')!);
+      fireEvent.change(within(row).getByRole('combobox', { name: /^Turned/ }), { target: { value: '90' } });
+      await waitFor(() => expect(mocks.patchEink).toHaveBeenCalledWith('hall-kindle', { rotation: 90 }));
+      fireEvent.click(within(row).getByRole('button', { name: 'New key' }));
+      await screen.findByRole('region', { name: 'Kobo: what to put on the reader' });
+    });
+
+    it('offers no reader on a server that knows none', async () => {
+      render(<Eink dashboards={[]} />);
+      await screen.findByRole('listitem', { name: 'Hall' });
+      expect(screen.queryByRole('region', { name: 'Add a Kindle or Kobo' })).toBeNull();
+    });
   });
 });

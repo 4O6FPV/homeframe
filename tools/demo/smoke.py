@@ -4,7 +4,9 @@ each device's screen draws the demo house and answers a tap, that the landing
 page shows every kind of screen, keeps every view in its link, runs the
 guided tour, the living house's events, the setup walk-through and Build a
 board, works at a phone's size and with the keyboard, that the admin opens on
-the demo house, and that nothing tried to reach any network. A second pass in
+the demo house, and that nothing tried to reach any network. A desktop
+visitor's mouse is moved and clicked over the screens (mouse_checks): the
+pointer shows, and a click reaches what is under it. A second pass in
 WebKit (Safari's engine) opens the landing page at an iPhone's size.
 
     python3 smoke.py SITE_DIR [OUT_DIR]
@@ -152,6 +154,165 @@ def switch_light(page, before: str) -> tuple[str, int]:
         if ("is-on" in (switch.get_attribute("class") or "")) != was_on:
             return after, tries
     return after, 2
+
+
+# What a mouse is over, read inside a screen's frame: the innermost hovered
+# element's cursor, and whether the page was taken for a wall panel.
+HOVERED = """() => {
+  const over = document.querySelectorAll(':hover');
+  const el = over[over.length - 1];
+  const root = document.documentElement;
+  return { cursor: el ? getComputedStyle(el).cursor : null, tag: el ? el.tagName : null,
+           device: root.hasAttribute('data-device'), root: getComputedStyle(root).cursor };
+}"""
+LIGHTS = """() => JSON.stringify(Object.fromEntries(Object.entries(window.__demo.house.states)
+  .filter(([id]) => id.startsWith('light.')).map(([id, s]) => [id, [s.state, s.attributes?.brightness ?? null]])))"""
+
+
+def mouse_checks(browser, base, out: Path, checks: Checks, errors, outside, origin) -> None:
+    """A desktop visitor's mouse on the landing page's screens (no touch): the
+    pointer shows over every part of a screen, wears the hand over what can be
+    pressed, and a click at a tile's place on the page reaches the tile.
+
+    Everything here goes through `page.mouse` at page coordinates, the way a
+    hand moves a mouse: a locator's click would scroll, wait and aim for itself,
+    and would pass with the cursor hidden (it was hidden on every screen: the
+    runtime took the demo for a wall panel, `data-device`)."""
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    watch(page, origin, errors, outside)
+
+    def top_hit(x: float, y: float) -> str:
+        return page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y);"
+                             " return e ? `${e.tagName.toLowerCase()}#${e.id}` : 'nothing'; }", [x, y])
+
+    def move_to(target):
+        """Move the mouse onto an element inside the screen; where it went, or None."""
+        box = target.bounding_box()
+        if not box:
+            return None
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        page.mouse.move(x, y, steps=4)
+        page.wait_for_timeout(150)
+        return x, y
+
+    def press(frame, selector: str, what: str):
+        """Hover, then click, something on the screen with the mouse. True when the
+        mouse was really over it (nothing of the landing page in the way), it wore
+        the hand, and the click was made."""
+        target = frame.locator(selector).first
+        try:
+            target.wait_for(state="visible", timeout=10000)
+        except Exception:  # noqa: BLE001
+            checks.check(False, f"mouse: {what} is on the screen ({selector})")
+            return False
+        at = move_to(target)
+        if not at:
+            checks.check(False, f"mouse: {what} has a place on the page")
+            return False
+        hit = top_hit(*at)
+        over = target.evaluate("e => e.matches(':hover')")
+        cursor = target.evaluate("e => getComputedStyle(e).cursor")
+        checks.check(hit == "iframe#frame" and over, f"mouse: the pointer reaches {what} (the page's element there: {hit})")
+        checks.check(cursor == "pointer", f"mouse: the pointer is a hand over {what} ({cursor})")
+        page.mouse.click(*at)
+        return True
+
+    def sweep(frame, name: str) -> None:
+        """Across the whole screen: the pointer is never hidden, and the page is not a wall panel."""
+        box = page.locator("#frame").bounding_box()
+        seen: list[str] = []
+        blocked: list[str] = []
+        state = {}
+        for fy in (0.08, 0.3, 0.5, 0.7, 0.92):
+            for fx in (0.06, 0.28, 0.5, 0.72, 0.94):
+                x, y = box["x"] + box["width"] * fx, box["y"] + box["height"] * fy
+                page.mouse.move(x, y)
+                page.wait_for_timeout(40)
+                hit = top_hit(x, y)
+                if hit != "iframe#frame":
+                    blocked.append(hit)
+                    continue
+                state = frame.evaluate(HOVERED)
+                seen.append(str(state["cursor"]))
+        hidden = [c for c in seen if c in ("none", "None")]
+        checks.check(len(seen) >= 20 and not blocked, f"mouse: {name}: the mouse reaches the whole screen ({len(seen)}/25, in the way: {sorted(set(blocked))})")
+        checks.check(bool(seen) and not hidden, f"mouse: {name}: the pointer shows over the screen (hidden at {len(hidden)} of {len(seen)} places)")
+        checks.check(bool(state) and not state.get("device") and state.get("root") != "none",
+                     f"mouse: {name}: the screen is not taken for a wall panel")
+
+    # A wall, a tablet, a phone and the bedside screen: the pointer, then a light,
+    # tile to sheet to switch to the stand-in house and back.
+    lights = {
+        "wall": ("?device=wall&time=day", ".hd-win__tile--light:visible"),
+        "tablet": ("?device=tablet&room=kitchen&time=day", ".hd-win__tile--light:visible"),
+        "bedside": ("?device=bedside&room=bedroom&time=day", ".hd-win__tile--light:visible"),
+        "phone": ("?device=phone&time=day", ".hd-ph__tile:visible"),
+    }
+    for name, (query, tile) in lights.items():
+        page.goto(f"{base}/demo/{query}")
+        ready = wait_ready(page) and has(frame_of(page), ".hd-canvas > *")
+        checks.check(ready, f"mouse: {name}: the screen draws")
+        if not ready:
+            continue
+        page.wait_for_timeout(1500)
+        frame = frame_of(page)
+        sweep(frame, name)
+        if not press(frame, tile, f"the {name}'s tile"):
+            continue
+        opened = has(frame, ".hd-win__sheet:visible, .hd-detail:visible", 8000)
+        checks.check(opened, f"mouse: {name}: a click on a tile opens it")
+        page.screenshot(path=str(out / f"mouse-{name}.png"))
+        if name == "phone" or not opened:
+            continue
+        page.wait_for_timeout(700)   # the sheet arrives: a click during its move is not taken
+        before = frame.evaluate(LIGHTS)
+        switched = False
+        for _ in (1, 2):   # once more if the sheet was still arriving, as switch_light does
+            if (press(frame, ".hd-win__switch:visible", f"the {name}'s light switch")
+                    and until(lambda f=frame, was=before: f.evaluate(LIGHTS) != was, LIGHT_WAIT_S / 2)):
+                switched = True
+                break
+        checks.check(switched, f"mouse: {name}: a click on a light's switch switches the light")
+
+    # The timer tile, in the kitchen.
+    page.goto(f"{base}/demo/?device=tablet&room=kitchen&time=day")
+    if wait_ready(page) and has(frame_of(page), ".hd-win__tile--timer"):
+        frame = frame_of(page)
+        page.wait_for_timeout(1500)
+        press(frame, ".hd-win__tile--timer:visible", "the timer tile")
+        checks.check(has(frame, ".hd-win__sheet:visible", 8000), "mouse: a click on the timer tile opens the timer")
+    else:
+        checks.check(False, "mouse: the kitchen has its timer tile")
+
+    # A chore, checked off with the mouse: the check sticks.
+    page.goto(f"{base}/demo/?device=wall&room=kitchen&time=day&event=chores")
+    wait_ready(page)
+    frame = frame_of(page)
+    if has(frame, ".hd-chores__item:not(.is-done):not(.hd-chores__item--step)", 12000):
+        page.wait_for_timeout(1200)
+        ticked = frame.locator(".hd-chores__item.is-done")
+        was = ticked.count()
+        press(frame, ".hd-chores__item:not(.is-done):not(.hd-chores__item--step):visible", "a chore")
+        checks.check(until(lambda: ticked.count() > was, 8), f"mouse: a click on a chore checks it off ({was} -> {ticked.count()})")
+        page.screenshot(path=str(out / "mouse-chore.png"))
+    else:
+        checks.check(False, "mouse: the chore chart has a chore to do")
+
+    # A first visit, the tour up and pointing at the screen: the screen under it still takes the mouse.
+    ctx.close()
+    ctx = browser.new_context(viewport={"width": 1440, "height": 900})
+    page = ctx.new_page()
+    watch(page, origin, errors, outside)
+    page.goto(f"{base}/demo/")
+    if wait_ready(page) and has(page, ".tour") and has(frame_of(page), ".hd-win__tile--light"):
+        frame = frame_of(page)
+        page.wait_for_timeout(1500)
+        press(frame, ".hd-win__tile--light:visible", "the light the tour points at")
+        checks.check(has(frame, ".hd-win__sheet:visible", 8000), "mouse: with the tour open, a click on the light it points at opens the light")
+    else:
+        checks.check(False, "mouse: a first visit shows the tour over a screen with a light")
+    ctx.close()
 
 
 def landing_checks(browser, base, out: Path, checks: Checks, errors, outside, origin) -> None:
@@ -515,6 +676,7 @@ def main(site: Path, out: Path) -> int:
             ctx.close()
 
         landing_checks(browser, base, out, checks, errors, outside, origin)
+        mouse_checks(browser, base, out, checks, errors, outside, origin)
         # The admin, on the demo house.
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()

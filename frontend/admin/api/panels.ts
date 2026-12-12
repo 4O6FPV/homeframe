@@ -112,6 +112,42 @@ export const fullyApi = {
     }>('POST', '/api/panels/fully', body),
 };
 
+/** A device somebody already owns, as the guide shows it (#148, backend panels/devices.py). */
+export interface OwnedDevice {
+  id: string;
+  name: string;
+  group: 'wall_panel' | 'photo_frame';
+  android: string;
+  /** How Homeframe gets onto it: its app, a browser on it, or nothing documented. */
+  way: 'app' | 'browser' | 'none';
+  frame: boolean;
+  /** It must keep its maker's home app: Homeframe is never made the home app or the device owner. */
+  keep_home?: boolean;
+  width: number | null;
+  height: number | null;
+  inches: number | null;
+  ppi: number | null;
+  tier: 'standard' | 'low';
+  level: 'beta';
+  limits: string[];
+  steps: string[];
+  entities: string;
+  sources: { label: string; url: string }[];
+  read_on: string;
+}
+
+export interface OwnedDevices {
+  devices: OwnedDevice[];
+  readers: { client: string; name: string; url: string; needs: string; models: string[] }[];
+  min_android: string;
+  min_webview: number;
+  read_on: string;
+}
+
+export const ownedApi = {
+  ownedDevices: () => request<OwnedDevices>('GET', '/api/owned-devices'),
+};
+
 export const kioskApi = {
   // --- screens that already run a kiosk app (#51) --------------------------
   //
@@ -951,6 +987,10 @@ export interface PanelInfo {
   charge_limit_percent?: number | null;
   /** Smart plug mode: the charger's smart plug (an HA switch) and the charge band. */
   charger_switch?: string | null;
+  /** Which adoptable device it is (#148, backend panels/devices.py); null: not said. */
+  device_model?: string | null;
+  /** Its own relays, buttons and sensors, as Home Assistant entities (#148). */
+  own_entities?: string[];
   charge_low?: number;
   charge_high?: number;
   // --- Who's looking ---

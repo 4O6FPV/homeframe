@@ -27,6 +27,7 @@ import { lazyPage } from '../lib/lazyPage';
 // One screen's own page, one TV's, and the e-ink displays: pages a person goes
 // to from the list, loaded on demand (lib/lazyPage.tsx).
 const Eink = lazyPage(() => import('./Eink').then((m) => m.Eink));
+const Esp = lazyPage(() => import('./Esp').then((m) => m.Esp));
 const ScreenPage = lazyPage(() => import('./screen/ScreenPage').then((m) => m.ScreenPage));
 const TvEditor = lazyPage(() => import('./TvEditor').then((m) => m.TvEditor));
 
@@ -84,6 +85,8 @@ export function Screens({ dashboards, tab, route, go, onProfilesChanged }: {
   // A TV's page is a drill-down from the list; its own "← back" returns.
   if (page === 'tv' && arg) return <TvEditor id={arg} onBack={() => go('')} />;
   if (page === 'panel' && arg) return <ScreenPage id={arg} tab={route[2]} dashboards={dashboards} go={go} />;
+  // Small ESP32 touchscreens (#58): reached from Add a screen and from the list's rows.
+  if (page === 'esp') return <Esp focus={arg} />;
   return tab === 'add' ? <AddScreen arg={arg} />
     : tab === 'health' ? <Health />
     : tab === 'eink' ? <Eink dashboards={dashboards} focus={arg} />

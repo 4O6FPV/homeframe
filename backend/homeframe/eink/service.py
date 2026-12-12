@@ -43,6 +43,10 @@ class Picture:
 
 
 def spec_of(display: EinkDisplay) -> Spec:
+    """What the face is drawn on: the panel, or the panel on its side when
+    its picture is turned a quarter (`EinkDisplay.rotation`)."""
+    if display.rotation in (90, 270):
+        return Spec(display.height, display.width, display.levels, display.dither)
     return Spec(display.width, display.height, display.levels, display.dither)
 
 
@@ -66,9 +70,14 @@ class EinkService:
     async def _encode(self, image_fn, display_or_spec: EinkDisplay | Spec,
                       fmt: str) -> tuple[bytes, str]:
         spec = display_or_spec if isinstance(display_or_spec, Spec) else spec_of(display_or_spec)
+        turn = 0 if isinstance(display_or_spec, Spec) else display_or_spec.rotation
 
         def work() -> tuple[bytes, str]:
-            return encode(image_fn(spec), fmt, spec.levels)  # type: ignore[arg-type]
+            image = image_fn(spec)
+            if turn:
+                # Pillow turns counter-clockwise; a quarter turn moves no gray.
+                image = image.rotate(-turn, expand=True)
+            return encode(image, fmt, spec.levels)  # type: ignore[arg-type]
 
         async with self._render_lock:
             return await asyncio.to_thread(work)

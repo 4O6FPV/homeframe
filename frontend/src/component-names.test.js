@@ -46,6 +46,10 @@ const SHARED_SCAFFOLDING = new Set([
   // a calendar row's time and a forecast row's day, one column style. Both
   // sheets were one module until the calendar's code went on demand.
   'hd-win__agenda-time',
+  // A custom tile's card (#42, pages/window-custom.js) is the room's tile card
+  // and its label, drawn by the board, with a frame where the value would be.
+  'hd-win__tile',
+  'hd-win__tile-label',
   'hd-tile',
   'hd-tile__icon',
   'hd-tile__header',

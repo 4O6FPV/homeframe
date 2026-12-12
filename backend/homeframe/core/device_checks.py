@@ -171,7 +171,9 @@ def update(item: dict[str, Any]) -> Check:
     if software.get("update") in ("updating", "queued"):
         return _check("update", "ok", "updating", version=version, latest=software.get("latest"))
     if software.get("via_play"):
-        return _check("update", "ok", "play", version=version)
+        # Kept up to date by its store: Google Play, or the Amazon Appstore (#91).
+        return _check("update", "ok", "amazon" if software.get("store") == "amazon" else "play",
+                      version=version)
     if software.get("behind"):
         return _check("update", "warn", "waiting", version=version, latest=software.get("latest"))
     if software.get("behind") is None:
@@ -231,6 +233,16 @@ def restarts(item: dict[str, Any]) -> Check | None:
     return _check("restarts", "warn" if week >= 3 else "ok", "week", count=week)
 
 
+def alerts(item: dict[str, Any]) -> Check | None:
+    """A TV that may not draw over other apps shows the doorbell, cameras and
+    messages only while Homeframe is on screen (#91). Said, never a warning:
+    nothing is broken, and a Fire TV has no setting that would allow it (only
+    ADB can). Silent when it is allowed, and for an app too old to say."""
+    if item.get("source") != "tv" or item.get("alerts_over_apps") is not False:
+        return None
+    return _check("alerts", "ok", "in_app_fire_tv" if item.get("fire_os") else "in_app")
+
+
 def remote_access(live: dict[str, Any]) -> Check | None:
     """Remote access (SSH) is on for this screen: a line an owner should see
     when looking at its health, and never a fault (they turned it on)."""
@@ -257,7 +269,7 @@ def run(item: dict[str, Any], live: dict[str, Any]) -> dict[str, Any]:
         update(item),
     ]
     checks += [c for c in (battery(item), wifi(item), temperature(item), restarts(item),
-                           remote_access(live)) if c]
+                           alerts(item), remote_access(live)) if c]
     verdict = next(
         (c for result in ORDER for c in checks if c["result"] == result),
         None,

@@ -26,6 +26,8 @@ const mocks = vi.hoisted(() => ({
   tabletInstall: vi.fn(),
   provisionTablet: vi.fn(),
   tabletHome: vi.fn(),
+  ownedDevices: vi.fn(),
+  updatePanel: vi.fn(),
   tabletPermissions: vi.fn(),
   tabletOwnerCheck: vi.fn(),
   tabletDeviceOwner: vi.fn(),
@@ -119,6 +121,56 @@ describe('the tablet app guide', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await heading('Name the tablet');
     expect(window.localStorage.getItem('hda-tablet-setup:hall-tablet')).toBeNull();
+  });
+
+  it('leaves the home screen alone on a device that must keep its maker\'s (#148)', async () => {
+    mocks.ownedDevices.mockResolvedValue({
+      devices: [
+        { id: 'shelly_wall_display_xl', name: 'Shelly Wall Display XL', way: 'app', keep_home: true },
+        { id: 'nspanel_pro', name: 'Sonoff NSPanel Pro', way: 'browser', keep_home: false },
+      ],
+      readers: [], min_android: 11, min_webview: 93, read_on: '2026-12-12',
+    });
+    mocks.updatePanel.mockResolvedValue({});
+    render(<AddTablet />);
+    await heading('Name the tablet');
+    const device = await screen.findByLabelText(/^Device/) as HTMLSelectElement;
+    // Only devices that take the app are offered here.
+    expect(Array.from(device.options).map((option) => option.textContent)).toEqual(['An ordinary tablet', 'Shelly Wall Display XL']);
+    fireEvent.change(device, { target: { value: 'shelly_wall_display_xl' } });
+    fireEvent.change(screen.getByPlaceholderText('hall-tablet'), { target: { value: 'hall-tablet' } });
+    fireEvent.change(screen.getByPlaceholderText('Hall tablet'), { target: { value: 'Hall tablet' } });
+    next();
+    await heading('What you need');
+    // The server knows which device it is before any step could change its home app.
+    expect(mocks.updatePanel).toHaveBeenCalledWith('hall-tablet', { device_model: 'shelly_wall_display_xl' });
+    next();
+    await heading('Turn on Wireless debugging');
+    next();
+    await heading('Pair with the tablet');
+    fireEvent.change(screen.getByPlaceholderText('192.0.2.40:37123'), { target: { value: '192.0.2.40:5555' } });
+    fireEvent.change(screen.getByPlaceholderText('192.0.2.40:41234'), { target: { value: '192.0.2.40:41234' } });
+    fireEvent.change(screen.getByPlaceholderText('123456'), { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pair' }));
+    await screen.findByText(/Connected/);
+    next();
+    await heading('Install the Homeframe app');
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }));
+    await screen.findByText('Installed homeframe-tablet-1.apk.');
+    next();
+    await heading('Connect the app to this server');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await screen.findByText('The app has reported in.');
+    next();
+    await heading('Give the app what it needs');
+    expect(screen.getByText(/keeps its maker's own home screen/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Grant them' }));
+    await screen.findByText('Everything granted. The home screen was left as it is.');
+    expect(mocks.tabletHome).not.toHaveBeenCalled();
+    next();
+    // No device-owner step either.
+    await heading('Check the screen');
+    expect(mocks.tabletOwnerCheck).not.toHaveBeenCalled();
   });
 
   it('makes the app device owner only when the tablet can take it', async () => {

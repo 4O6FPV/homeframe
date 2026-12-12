@@ -13,6 +13,20 @@ data), rendered by `make.py` (its docstring has the two commands).
 | `screenshots/tablet10-*.png` | 10-inch tablet screenshots | 2560×1600 |
 | `screenshots/tv-*.png` | TV screenshots (TV app): home, a film's preview, the weather, music mode, the playlists, the morning brief | 1920×1080 |
 
+`amazon/` holds what the Amazon Appstore asks for in another size or format
+([../AMAZON.md](../AMAZON.md) maps every asset), made from the files above
+with ffmpeg, no new art:
+
+```bash
+ffmpeg -i icon-512.png -vf scale=114:114:flags=lanczos amazon/icon-114.png
+# the TV screenshots without their alpha channel (Amazon refuses transparency), as JPG
+for f in screenshots/tv-*.png; do
+  ffmpeg -i "$f" -f lavfi -i color=c=0x12171d:s=1920x1080 \
+    -filter_complex '[1][0]overlay=shortest=1,format=yuvj444p' -frames:v 1 -q:v 2 \
+    "amazon/$(basename "$f" .png)-1920x1080.jpg"
+done
+```
+
 Pass a time zone where it is daytime as the second argument, and start the
 demo with the same `-e TZ=`, so the boards show their day look. The demo's
 calendar events are made in UTC, so a zone far from UTC moves them to odd

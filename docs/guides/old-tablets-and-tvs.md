@@ -10,20 +10,20 @@ Open a browser on the old device, go to your Homeframe server's `/pair` page, an
 | --- | --- |
 | Android 11 or newer | Install the Homeframe app. Homeframe installs it for you over Wireless debugging. It gives you screen-off, wake, battery care and updates. See [Android tablets](../help/android-tablet.md). |
 | Older Android, or an iPad | Open Homeframe in the browser. It works, without screen-off or wake. |
-| Amazon Fire tablet | Untested. The app may install, because Fire OS 8 is built on Android 11. Otherwise use the browser. See [Hardware guide](../help/hardware-guide.md). |
+| Amazon Fire tablet | On Fire OS 8 (2022 and later tablets) the app runs, installed by hand, as an app you open; not yet tested by us on real Fire hardware: [Fire tablets](../TABLET-APP.md#fire-tablets). On an older one use the browser. See [Hardware guide](../help/hardware-guide.md). |
 
 Keep a tablet plugged in. A smart plug can protect its battery: see [A smart plug for the charger](../help/smart-plug.md). The tablet app can also be an intercom, a voice speaker and a music speaker, each off until you turn it on.
 
 ## TVs
 
 - **Android TV or Google TV box:** Google TV Streamer and NVIDIA Shield are tested. Chromecast with Google TV and TVs with Google TV built in should work, on Android 11 or later. Homeframe for TV becomes the home screen, with the room's buttons, cameras and photos. The usual home screen stays installed. See [Android TV and Google TV](../help/android-tv.md) and [Add a TV](../ADD-A-TV.md).
-- **Amazon Fire TV:** not supported.
+- **Amazon Fire TV:** Fire OS 8 or later (Fire TV Stick 4K 2nd generation, 4K Max 2nd generation, 4K Plus) runs Homeframe for TV, installed by hand, as an app you open, not as the home screen; not yet tested by us on real Fire hardware: [Fire TV](../ADD-A-TV.md#fire-tv). Fire OS 7 and older and Vega OS sticks are not supported.
 - **A display with a web browser and no box, such as an old monitor:** a **Frame** shows your photos full screen with an optional corner for the time, weather and next event, and nothing to press. Open `/pair` in the display's browser. A Frame is in beta. See [Frames](../help/frames.md).
 - **A Raspberry Pi or a mini PC behind any HDMI screen:** see [Raspberry Pi wall screens](../help/raspberry-pi.md) and [Use a mini PC as a screen](../help/mini-pc.md).
 
 ## Where something else is the better choice
 
-- **You want an Echo Show or Fire experience.** Amazon Fire TV is not supported and Fire tablets are untested.
+- **You want an Echo Show or Fire experience.** Fire OS 8 devices run the apps, installed by hand and not yet tested by us, but Fire OS never lets Homeframe be the home screen.
 - **You only need a browser page on one tablet.** Fully Kiosk Browser and similar kiosk apps do that. Homeframe can adopt a tablet that already runs one: see [Screens that already run a kiosk app](../ADOPT-KIOSKS.md).
 
 ## Your first working screen

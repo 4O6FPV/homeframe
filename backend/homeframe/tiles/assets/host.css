@@ -1,0 +1,71 @@
+/* The tile's page: the board's colors as variables, a transparent background
+   (the board draws the card), no scrolling. A tile picks from these classes
+   by token (tree.js); it never writes a style. */
+:root { --hf-text: #f4f1ea; --hf-muted: #b8b2a7; --hf-accent: #f2b441; --hf-good: #58c08a; --hf-warn: #f0a23b; --hf-bad: #ec6a5e; font-size: 16px; }
+:root[data-size='s'] { font-size: 13px; }
+:root[data-size='l'] { font-size: 20px; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
+body { color: var(--hf-text); font: 1rem/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#tile { box-sizing: border-box; height: 100%; padding: 0.5rem 0.75rem 0.75rem; display: flex; flex-direction: column; min-width: 0; }
+#tile > * { flex: 1 1 auto; min-height: 0; }
+#tile *, #tile *::before { box-sizing: border-box; }
+
+.hf-row, .hf-column { display: flex; min-width: 0; min-height: 0; gap: 0.5rem; }
+.hf-column { flex-direction: column; }
+.hf-row { align-items: center; }
+.gap-none { gap: 0; } .gap-xs { gap: 0.125rem; } .gap-s { gap: 0.25rem; } .gap-m { gap: 0.5rem; } .gap-l { gap: 1rem; }
+.pad-s { padding: 0.25rem; } .pad-m { padding: 0.5rem; }
+.hf-row.align-start, .hf-column.align-start { align-items: flex-start; }
+.hf-row.align-center, .hf-column.align-center { align-items: center; }
+.hf-row.align-end, .hf-column.align-end { align-items: flex-end; }
+.hf-row.align-stretch, .hf-column.align-stretch { align-items: stretch; }
+.hf-row.align-baseline, .hf-column.align-baseline { align-items: baseline; }
+.justify-start { justify-content: flex-start; } .justify-center { justify-content: center; }
+.justify-end { justify-content: flex-end; } .justify-between { justify-content: space-between; }
+.is-grow { flex: 1 1 0; }
+
+.hf-text { display: block; min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: start; font-variant-numeric: tabular-nums; }
+.hf-text.is-wrap { white-space: normal; overflow-wrap: anywhere; }
+.hf-text.size-xs { font-size: 0.75rem; } .hf-text.size-s { font-size: 0.875rem; } .hf-text.size-m { font-size: 1rem; }
+.hf-text.size-l { font-size: 1.375rem; line-height: 1.15; } .hf-text.size-xl { font-size: 2.125rem; line-height: 1.05; letter-spacing: -0.01em; }
+.hf-text.size-hero { font-size: 2.75rem; line-height: 1; letter-spacing: -0.02em; }
+.weight-bold { font-weight: 600; }
+.hf-text.align-center { text-align: center; } .hf-text.align-end { text-align: end; }
+.tone-text { color: var(--hf-text); } .tone-muted { color: var(--hf-muted); } .tone-accent { color: var(--hf-accent); }
+.tone-good { color: var(--hf-good); } .tone-warn { color: var(--hf-warn); } .tone-bad { color: var(--hf-bad); }
+
+.hf-icon { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.hf-icon.size-s { width: 1rem; height: 1rem; } .hf-icon.size-l { width: 2rem; height: 2rem; } .hf-icon.size-xl { width: 2.75rem; height: 2.75rem; }
+
+.hf-bar { flex: none; width: 100%; height: 0.5rem; border-radius: 1rem; background: color-mix(in srgb, currentColor 22%, transparent); overflow: hidden; color: var(--hf-accent); }
+.hf-bar[class*='tone-'] { color: inherit; }
+.hf-bar.tone-text { color: var(--hf-text); } .hf-bar.tone-muted { color: var(--hf-muted); } .hf-bar.tone-accent { color: var(--hf-accent); }
+.hf-bar.tone-good { color: var(--hf-good); } .hf-bar.tone-warn { color: var(--hf-warn); } .hf-bar.tone-bad { color: var(--hf-bad); }
+.hf-bar__fill { height: 100%; border-radius: inherit; background: currentColor; }
+
+.hf-gauge { position: relative; flex: 1 1 auto; min-height: 2.5rem; max-height: 6rem; aspect-ratio: 100 / 56; align-self: center; color: var(--hf-accent); }
+.hf-gauge.tone-text { color: var(--hf-text); } .hf-gauge.tone-muted { color: var(--hf-muted); }
+.hf-gauge.tone-good { color: var(--hf-good); } .hf-gauge.tone-warn { color: var(--hf-warn); } .hf-gauge.tone-bad { color: var(--hf-bad); }
+.hf-gauge svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 9; stroke-linecap: round; }
+.hf-gauge__track { stroke: currentColor; opacity: 0.22; }
+.hf-gauge__value { stroke: currentColor; }
+.hf-gauge__text { position: absolute; inset: auto 0 0; text-align: center; font-size: 1.125rem; font-weight: 600; color: var(--hf-text); font-variant-numeric: tabular-nums; }
+
+.hf-button { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.25rem; min-width: 0; min-height: 2.75rem; margin: 0; padding: 0.375rem 0.75rem; border: 1px solid transparent; border-radius: 0.875rem; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.hf-button.variant-outline { border-color: color-mix(in srgb, currentColor 40%, transparent); }
+.hf-button.variant-filled { background: color-mix(in srgb, currentColor 16%, transparent); }
+.hf-button[aria-pressed='true'] { border-color: var(--hf-accent); }
+.hf-button:active { opacity: 0.8; }
+.hf-button:disabled { cursor: default; opacity: 0.55; }
+.hf-button:focus-visible, .hf-toggle:focus-visible, .hf-slider:focus-visible { outline: 2px solid var(--hf-accent); outline-offset: 2px; }
+
+.hf-toggle { flex: none; position: relative; width: 3.25rem; height: 2rem; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 2rem; background: color-mix(in srgb, var(--hf-text) 24%, transparent); cursor: pointer; }
+.hf-toggle.is-on { background: var(--hf-accent); }
+.hf-toggle__knob { position: absolute; top: 0.25rem; inset-inline-start: 0.25rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.hf-toggle.is-on .hf-toggle__knob { transform: translateX(1.25rem); }
+[dir='rtl'] .hf-toggle.is-on .hf-toggle__knob { transform: translateX(-1.25rem); }
+.hf-toggle:disabled { cursor: default; opacity: 0.55; }
+
+.hf-slider { flex: none; width: 100%; height: 2rem; margin: 0; accent-color: var(--hf-accent); cursor: pointer; }
+.hf-slider:disabled { cursor: default; opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .hf-toggle__knob { transition: none; } }

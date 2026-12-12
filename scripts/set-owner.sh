@@ -52,6 +52,8 @@
 #   tools/media/promo.json                  the same, on the promo's end card
 #   docs/COMPETITORS.md                     links to Homeframe's own issues and changelog
 #   docs/HARDWARE.md                        the device report form link
+#   frontend/admin/components/screen/OwnedDevices.tsx  the same link, in the
+#                                           admin's "A device you already own"
 #
 # The image names are ghcr.io/<owner>/homeframe and .../homeframe-addon
 # whatever the repository is called: the release workflow builds them from the
@@ -90,6 +92,7 @@ FILES=(
   docs/SOURCE-OFFER.md
   mkdocs.yml
   frontend/admin/components/screen/DeviceImage.tsx
+  frontend/admin/components/screen/OwnedDevices.tsx
   image/imager/fill_os_list.py
   backend/homeframe/system/server_update.py
   backend/homeframe/api/gallery.py

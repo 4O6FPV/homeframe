@@ -38,7 +38,7 @@ import shutil
 import time
 from typing import TYPE_CHECKING, Any
 
-from homeframe.core import asked_restarts
+from homeframe.core import app_stores, asked_restarts
 from homeframe.core.discovery import discovery_secret
 from homeframe.core.env import getenv
 from homeframe.core.errors import BadRequest, Conflict, Invalid, NotFound, ServiceError, TooLarge
@@ -54,7 +54,7 @@ from homeframe.models.panel import (
     issue_token,
     utcnow_iso,
 )
-from homeframe.panels import charge_limit
+from homeframe.panels import charge_limit, devices
 from homeframe.storage.json_store import RecordNotFound
 from homeframe.tv import adb
 
@@ -728,10 +728,10 @@ async def install(
     when it was already running there."""
     async with _lock(panel_id):
         panel = _panel(ctx, panel_id)
-        if from_play(panel):
+        if from_store(panel):
             _queue.discard(panel_id)
             _save_queue()
-            raise Conflict(FROM_PLAY)
+            raise Conflict(store_says(panel))
         name = newest()
         if name is None:
             raise BadRequest("no tablet APK uploaded")
@@ -826,11 +826,24 @@ async def provision(
         return {"ok": True, "server_url": server_url.rstrip("/")}
 
 
+def _keeps_its_home(panel: Panel) -> None:
+    """Refuse for a device that must keep its maker's home app (#148,
+    panels/devices.py `keep_home`: a Shelly Wall Display, which Shelly says
+    another home app effectively bricks). Before anything is sent to it."""
+    device = devices.get(panel.device_model)
+    if device is not None and device.keep_home:
+        raise Conflict(
+            f"A {device.name} must keep its maker's own home screen: another home app can "
+            "leave it unusable. Homeframe runs on it as an ordinary app."
+        )
+
+
 async def make_home(
     ctx: AppContext, panel_id: str, ip: str | None = None, port: int | None = None
 ) -> dict[str, Any]:
     """The app becomes the default home screen (home-app lockdown). The old
     launcher stays installed; choosing it again is the way back."""
+    _keeps_its_home(_panel(ctx, panel_id))
     async with _lock(panel_id):
         target = await _target(ctx, _panel(ctx, panel_id), ip, port)
         try:
@@ -975,6 +988,7 @@ async def make_owner(
     *, actor: str = "admin", request: Any = None,
 ) -> dict[str, Any]:
     """`dpm set-device-owner`, after the accounts check says Android will take it."""
+    _keeps_its_home(_panel(ctx, panel_id))
     async with _lock(panel_id):
         target = await _target(ctx, _panel(ctx, panel_id), ip, port)
         checked = await _owner_check(target)
@@ -1188,17 +1202,19 @@ def _tablets(ctx: AppContext) -> set[str]:
     return {
         p.id
         for p in ctx.panels.list()
-        if p.platform == "android" and p.adb_address and not from_play(p)
+        if p.platform == "android" and p.adb_address and not from_store(p)
     }
 
 
-#: What a tablet with Homeframe from Google Play says instead of an update.
-FROM_PLAY = "Homeframe on this tablet came from Google Play, which keeps it up to date."
+def from_store(panel: Panel) -> bool:
+    """Installed from Google Play or the Amazon Appstore (the app says so,
+    core/app_stores.py): the store updates it, never ADB."""
+    return panel.android is not None and app_stores.store(panel.android.distribution) is not None
 
 
-def from_play(panel: Panel) -> bool:
-    """Installed from Google Play (the app says so): Play updates it, never ADB."""
-    return panel.android is not None and panel.android.distribution == "play"
+def store_says(panel: Panel) -> str:
+    """What a tablet with Homeframe from a store says instead of an update."""
+    return app_stores.kept_by("tablet", panel.android.distribution if panel.android else None)
 
 
 def update_when_idle(ctx: AppContext, wanted: list[str] | None) -> list[str]:

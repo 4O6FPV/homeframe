@@ -29,7 +29,8 @@
 #                                 changes reach (a shared backend module: the tests that name it;
 #                                 vitest related plus the tests that read the tree; scripts/
 #                                 ci_select.py --fast), and no browser steps (the crawls, the demo
-#                                 site and drift, the outage check, the Debian install). The whole
+#                                 site and drift, the outage check, the custom tiles' sandbox, the
+#                                 Debian install). The whole
 #                                 suites and the browser steps run once, on the merged batch;
 #                                 never a green record for the deploy gate
 #   scripts/ci.sh --no-reuse      diff against the base as asked, and run every step the
@@ -566,9 +567,9 @@ else
   for line in "${CI_WHY[@]}"; do echo "  $line"; done
 
   if [ "$PREFLIGHT" -eq 1 ]; then
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""
     KEYED_REUSED=()
-    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""; CI_HASSFEST=""
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_HASSFEST=""
     [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
     CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
@@ -576,15 +577,15 @@ else
   # --fast: the unit suites, lint, types and budgets as planned; the browser
   # steps wait for the merged batch's own run (docs/CI.md, "Fast").
   if [ "$FAST" -eq 1 ]; then
-    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check or Debian install; the tests this branch's changes reach, not the whole suites (not a deploy gate: no green record)"
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""
+    echo "ci.sh: --fast: no crawls, demo site, demo drift, outage check, custom tiles' sandbox or Debian install; the tests this branch's changes reach, not the whole suites (not a deploy gate: no green record)"
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""
     KEYED_REUSED=()
   fi
   # --lint: only the cheap checks of the plan, here (run_steps stops after them).
   if [ "$LINT" -eq 1 ]; then
     echo "ci.sh: --lint: the cheap checks only, on this host (no runner, no record; then scripts/ci.sh --fast)"
-    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; KEYED_REUSED=()
-    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
+    CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; KEYED_REUSED=()
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_HASSFEST=""
   fi
   # --crawl-only: nothing but the named crawl jobs, on the set a run would crawl
@@ -593,8 +594,8 @@ else
     CI_UIQA_MODE="${CI_UIQA_SET:-fast}"
     case "$CI_UIQA_MODE" in fast|full) ;; *) echo "ci.sh: --crawl-only crawls the fast or the full set (CI_UIQA_SET=$CI_UIQA_MODE)" >&2; exit 2 ;; esac
     echo "ci.sh: --crawl-only: $CRAWL_ONLY of the $CI_UIQA_MODE set, $CRAWL_REPEAT time(s)${CRAWL_LOAD:+, beside the load of $CRAWL_LOAD busy lane(s)} (not a deploy gate: no green record)"
-    CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; KEYED_REUSED=()
-    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_BUNDLE_BUDGET=""
+    CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; KEYED_REUSED=()
+    CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_FE_LINT_MODE=none; CI_FE_TSC=""
     CI_RUFF_MODE=none; CI_ACTIONLINT=""; CI_IMAGE_MODE=none; CI_TRANSLATION_COVERAGE=""; CI_TOOLS_SUITES=()
     CI_SHELLCHECK=""; CI_ADDON_LINT=""; CI_HASSFEST=""
@@ -608,7 +609,7 @@ else
   plan_vars() {
     printf '%s\n' "$PLAN_SH"
     declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE ON_RED RED CI_DEB13 PREFLIGHT FULL \
-      CI_DEMO_DRIFT CI_OUTAGE CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
+      CI_DEMO_DRIFT CI_OUTAGE CI_TILES_SANDBOX CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_ESPHOME_CONFIG CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
       CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE CI_FE_LINT_MODE CI_FE_TSC CI_RUFF_MODE CI_ACTIONLINT CI_IMAGE_MODE \
       CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST \
       CI_REUSED_STEPS CI_UNNEEDED_STEPS CI_UIQA_FIRST CRAWL_ONLY CRAWL_REPEAT CRAWL_LOAD
@@ -651,7 +652,7 @@ else
   done
   # npm-deps only prepares node_modules: not needed when every step that reads
   # them is reused.
-  NPM_USERS="eslint tsc vitest vitest-clock uiqa-crawl admin-crawl demo-site android-tablet"
+  NPM_USERS="eslint tsc vitest vitest-clock uiqa-crawl admin-crawl demo-site tiles-sandbox android-tablet"
   need_npm=0
   for st in $PLANNED_STEPS; do
     case " $NPM_USERS " in *" $st "*) case "$CI_REUSED_STEPS" in *" $st "*) ;; *) need_npm=1 ;; esac ;; esac
@@ -683,7 +684,9 @@ else
      && [ "$CI_BACKEND_MODE" = none ] && [ "$CI_AGENT_MODE" = none ] && [ "$CI_DEB13" -eq 0 ] \
      && [ "${CI_UIQA_MODE:-none}" = none ] && [ "$CI_ADMIN_CRAWL" -eq 0 ] && [ "$CI_DEMO_SITE" -eq 0 ] \
      && [ -z "${CI_DEMO_DRIFT:-}" ] && [ -z "${CI_OUTAGE:-}" ] && [ -z "${CI_BUNDLE_BUDGET:-}" ] \
+     && [ -z "${CI_TILES_SANDBOX:-}" ] \
      && [ -z "${CI_TRANSLATION_COVERAGE:-}" ] \
+     && [ -z "${CI_ESPHOME_CONFIG:-}" ] \
      && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
      && [ -z "${CI_ACTIONLINT:-}" ] && [ "${#CI_TOOLS_SUITES[@]}" -eq 0 ] \
      && [ -z "${CI_SHELLCHECK:-}" ] && [ -z "${CI_ADDON_LINT:-}" ] && [ -z "${CI_HASSFEST:-}" ] \
@@ -992,7 +995,7 @@ step() {
   if [ "$STOP" -eq 1 ]; then
     printf 'STEP %-14s skipped (%s)\n' "$name" "$STOP_WHY"
     json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"$STOP_WHY\"}"
-  elif [ "$NPM_RED" -eq 1 ] && case "$name" in eslint | tsc | vitest | vitest-clock | uiqa-crawl | admin-crawl | demo-site | android-tablet) true ;; *) false ;; esac; then
+  elif [ "$NPM_RED" -eq 1 ] && case "$name" in eslint | tsc | vitest | vitest-clock | uiqa-crawl | admin-crawl | demo-site | tiles-sandbox | android-tablet) true ;; *) false ;; esac; then
     printf 'STEP %-14s skipped (npm-deps is red: no node_modules to run it with)\n' "$name"
     json="{\"name\":\"$name\",\"status\":\"skipped\",\"seconds\":0,\"why\":\"npm-deps is red: no node_modules to run it with\"}"
   elif case "${CI_REUSED_STEPS:- }" in *" $name "*) true ;; *) false ;; esac; then
@@ -1351,6 +1354,16 @@ docs_build() {
       exec nice -n "$1" /venv/bin/mkdocs build --strict --site-dir /site' sh "$NICE"
 }
 
+# The ESPHome configs Homeframe writes for small ESP32 touchscreens (#58,
+# backend/homeframe/esp): `esphome config` on every sample room and board, in
+# ESPHome's own container at the version boards.py names (a pin: the image tag).
+# No toolchain and no build: seconds once the image is there. Its downloads
+# (the fonts) stay in a volume per lane.
+esphome_config() {
+  NICE="$NICE" CI_CPU_SHARES="$CPU_SHARES" CI_DOCKER_LABEL="${CI_DOCKER_LABEL:-}" \
+    ESPHOME_CHECK_VOLUME="homeframe-ci-esphome$VOL_SUFFIX" scripts/esphome-check.sh
+}
+
 # THIRD_PARTY_NOTICES.md and the licence policy over npm and pip, as the GitHub
 # licences job (.github/workflows/ci.yml) does: npm from this tree's
 # node_modules, pip from the backend venv, Android from the committed snapshot
@@ -1705,10 +1718,19 @@ run_steps() {
   fi
   # A screen with its server, then Home Assistant, stopped under it (#134).
   [ "${CI_OUTAGE:-}" = 1 ] && step outage env CI_CPU_SHARES="$CPU_SHARES" scripts/uiqa-outage.sh "$LOGDIR/outage"
+  # Custom tiles (#42): hostile tiles in a browser, against the frame the server
+  # builds and the board's bridge (frontend/e2e/custom-tiles-sandbox.spec.mjs).
+  if [ "${CI_TILES_SANDBOX:-}" = 1 ]; then
+    [ "$CI_FE_MODE" = none ] && [ "$CI_FE_LINT_MODE" = none ] && [ -z "$CI_FE_TSC" ] && [ "$CI_ADMIN_CRAWL" -ne 1 ] \
+      && [ "${CI_UIQA_MODE:-none}" = none ] && [ "${CI_DEMO_SITE:-0}" -ne 1 ] && step npm-deps fe_deps
+    step tiles-sandbox env CI_CPU_SHARES="$CPU_SHARES" scripts/tiles-sandbox.sh "$LOGDIR/tiles-sandbox"
+  fi
   [ "${CI_TRANSLATION_COVERAGE:-}" = 1 ] && step translation-coverage translation_coverage
   [ "$CI_HA_MODE" != none ] && step ha-integration nice -n "$NICE" scripts/test-ha-integration.sh
   [ -n "${CI_HASSFEST:-}" ] && step hassfest hassfest_run
   [ "${CI_DOCS_MODE:-none}" != none ] && step docs-site docs_build
+  # The small ESP32 touchscreens' configs (#58), read by ESPHome's own checker.
+  [ "${CI_ESPHOME_CONFIG:-}" = 1 ] && step esphome-config esphome_config
   # The device images' build files (image/, and the workflows image/tests reads):
   # their checks, no build. In the backend's venv (it has pytest).
   [ "${CI_IMAGE_MODE:-none}" != none ] && step image-tests pytest_in image tests

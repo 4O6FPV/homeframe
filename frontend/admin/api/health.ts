@@ -10,7 +10,7 @@
 import { request } from './http';
 import type { ScreenKind, ScreenStatus } from './status';
 
-export type HealthSource = 'panel' | 'tv' | 'eink';
+export type HealthSource = 'panel' | 'tv' | 'eink' | 'esp';
 
 export interface HealthVitals {
   /** dBm: -30 is beside the access point, -80 barely holding on. */
@@ -34,8 +34,10 @@ export interface HealthSoftware {
   version: string | null;
   latest: string | null;
   behind: boolean | null;
-  /** From Google Play, which updates it: Homeframe never does. */
+  /** From a store (Google Play, the Amazon Appstore), which updates it: Homeframe never does. */
   via_play: boolean;
+  /** Which store, when `via_play`; absent from an older server (then Google Play). */
+  store?: 'play' | 'amazon' | null;
   /** A Pi's update in progress, or how the last one ended. */
   update: 'updating' | 'queued' | 'failed' | null;
   updated_at: string | null;

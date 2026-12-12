@@ -7,6 +7,8 @@ The TRMNL requests carry the headers TRMNL firmware v1.8.18 sends
 from __future__ import annotations
 
 import io
+import json
+import re
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -490,3 +492,147 @@ def test_editing_and_removing(admin_client) -> None:
     assert admin_client.delete(f"/api/eink/displays/{display_id}").status_code == 200
     assert admin_client.get("/api/eink/displays").json()["displays"] == []
     assert admin_client.delete(f"/api/eink/displays/{display_id}").status_code == 404
+
+
+# --- e-readers: Kindle and Kobo through TRMNL-compatible clients (#148) -------
+#
+# The requests are the clients' own, from their source as read on 2026-12-12
+# (eink/readers.py): header names and cases as each script writes them.
+
+
+def kindle_headers(key: str, mac: str = "F0:27:2D:AA:BB:CC") -> dict[str, str]:
+    """usetrmnl/trmnl-kindle, zip_example/TRMNL.sh: the long side as png-width."""
+    return {"access-token": key, "percent-charged": "83", "png-width": "1448",
+            "png-height": "1072", "rssi": "0", "ID": mac, "User-Agent": "trmnl-kindle/0.1.1"}
+
+
+def kobo_headers(key: str, mac: str) -> dict[str, str]:
+    """usetrmnl/trmnl-kobo v1.1.0, src/TRMNL/trmnlloop.sh."""
+    return {"ID": mac, "Access-Token": key, "Percent-Charged": "41", "Battery-Voltage": "3.49",
+            "Battery-Charging": "1", "RSSI": "-58", "FW-Version": "1.1.0",
+            "User-Agent": "curl/7.88.1"}
+
+
+def koreader_headers(key: str, mac: str, width: int, height: int) -> dict[str, str]:
+    """usetrmnl/trmnl-koreader, trmnl.koplugin/main.lua."""
+    return {"access-token": key, "percent-charged": "67", "png-width": str(width),
+            "png-height": str(height), "battery-charging": "0", "rssi": "-70", "ID": mac,
+            "User-Agent": "trmnl-display/0.2.0-koreader"}
+
+
+def _add_reader(admin: AdminClient, model: str, name: str = "Hall Kindle") -> dict:
+    added = admin.post("/api/eink/reader", json={
+        "name": name, "model": model, "room_id": "kitchen", "server": "http://192.0.2.20:8080"})
+    assert added.status_code == 201, added.text
+    return added.json()
+
+
+def test_a_kindle_is_added_by_hand_and_known_by_its_key(admin_client, house) -> None:
+    _kitchen(admin_client)
+    added = _add_reader(admin_client, "kindle_300")
+    key = added["key"]
+    assert key.startswith("hfe_")
+    assert added["display"]["status"] == "active" and added["display"]["reader"] == "kindle"
+    assert (added["display"]["width"], added["display"]["height"]) == (1072, 1448)
+    # What goes on the Kindle: its key and this server, in the client's own files.
+    assert added["setup"] == [
+        {"file": "apikey.txt", "text": key},
+        {"file": "TRMNL_config.sh", "text": 'BASE_URL="http://192.0.2.20:8080"'},
+    ]
+    assert "token_hash" not in added["display"]
+
+    with without_session(admin_client) as device:
+        # The Kindle says its own address, which nobody typed: its key is what is known.
+        response = device.get("/api/display", headers=kindle_headers(key))
+        assert response.status_code == 200, response.text
+        # The client finds the address with sed: no space after the colon.
+        assert '"image_url":"http' in response.text
+        assert re.search(r'"refresh_rate":\d+', response.text)
+        shown = response.json()
+        assert shown["refresh_rate"] >= 60 and shown["filename"]
+        picture = _png(device.get(shown["image_url"]))
+        # eips draws at 0,0 without scaling: the panel's own pixels, upright,
+        # whatever the client said as png-width, as 8-bit grays without a palette.
+        assert picture.size == (1072, 1448)
+        assert picture.mode == "L"
+        assert len(set(picture.getdata())) <= 16
+        # Known by the address it gave from now on; another key under it is refused.
+        assert device.get("/api/display", headers=kindle_headers("hfe_wrong")).status_code == 401
+
+    row = admin_client.get("/api/eink/displays").json()["displays"][0]
+    assert row["mac"] == "F0:27:2D:AA:BB:CC"
+    assert row["battery_percent"] == 83
+
+
+def test_a_kobo_says_the_address_it_was_given_and_posts_its_log(admin_client, house) -> None:
+    _kitchen(admin_client)
+    added = _add_reader(admin_client, "kobo_libra", "Kobo")
+    key, mac = added["key"], added["display"]["mac"]
+    assert mac.startswith("02:")
+    config = json.loads(added["setup"][0]["text"])
+    assert added["setup"][0]["file"] == "config.json"
+    assert config == {"TrmnlId": mac, "TrmnlToken": key,
+                      "TrmnlApiUrl": "http://192.0.2.20:8080", "ImageFormat": "png"}
+    with without_session(admin_client) as device:
+        shown = device.get("/api/display", headers=kobo_headers(key, mac)).json()
+        assert _png(device.get(shown["image_url"])).size == (1264, 1680)
+        logged = device.post("/api/log", headers={"ID": mac, "Access-Token": key}, json={
+            "logs": [{"message": "woke", "creation_timestamp": 1765500000}]})
+        assert logged.status_code == 204
+    row = admin_client.get("/api/eink/displays").json()["displays"][0]
+    # Percent-Charged wins over the voltage the client makes up from it.
+    assert row["battery_percent"] == 41 and row["charging"] is True
+    assert admin_client.get(f"/api/eink/displays/{row['id']}/log").json()["log"]
+
+
+def test_koreader_is_drawn_at_the_size_it_says(admin_client, house) -> None:
+    _kitchen(admin_client)
+    added = _add_reader(admin_client, "koreader", "KOReader")
+    key, mac = added["key"], added["display"]["mac"]
+    with without_session(admin_client) as device:
+        first = device.get("/api/display", headers=koreader_headers(key, mac, 1680, 1264)).json()
+        assert _png(device.get(first["image_url"])).size == (1680, 1264)
+        # Turned in KOReader: the next picture follows.
+        again = device.get("/api/display", headers=koreader_headers(key, mac, 1264, 1680)).json()
+        assert _png(device.get(again["image_url"])).size == (1264, 1680)
+        # The plugin skips the download when the name has not changed.
+        assert first["filename"] and again["filename"]
+
+
+def test_a_reader_on_its_side_gets_its_picture_turned(admin_client, house) -> None:
+    _kitchen(admin_client)
+    added = _add_reader(admin_client, "kindle_basic")
+    display_id, key = added["display"]["id"], added["key"]
+    upright = _png(admin_client.get(f"/api/eink/displays/{display_id}/preview.png"))
+    assert upright.size == (600, 800)
+    patched = admin_client.patch(f"/api/eink/displays/{display_id}", json={"rotation": 90})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["display"]["rotation"] == 90
+    with without_session(admin_client) as device:
+        shown = device.get("/api/display", headers=kindle_headers(key)).json()
+        turned = _png(device.get(shown["image_url"]))
+    # Still the panel's own pixels; the face was drawn 800 wide and turned.
+    assert turned.size == (600, 800)
+    assert turned.tobytes() != upright.convert("L").tobytes()
+
+
+def test_a_readers_key_can_be_made_again_and_only_readers_are_found_by_key(
+    admin_client, house
+) -> None:
+    _kitchen(admin_client)
+    added = _add_reader(admin_client, "kindle_300")
+    display_id, old = added["display"]["id"], added["key"]
+    again = admin_client.post(f"/api/eink/displays/{display_id}/key",
+                              params={"server": "http://192.0.2.20:8080"})
+    assert again.status_code == 200, again.text
+    new = again.json()["key"]
+    assert new != old and again.json()["setup"][0] == {"file": "apikey.txt", "text": new}
+    with without_session(admin_client) as device:
+        assert device.get("/api/display", headers=kindle_headers(old)).status_code == 401
+        assert device.get("/api/display", headers=kindle_headers(new)).status_code == 200
+        # A TRMNL's key is for the address it registered with: not found by key alone.
+        setup = _register(device)
+        stranger = display_headers(setup["api_key"], mac="AA:BB:CC:DD:EE:99")
+        assert device.get("/api/display", headers=stranger).status_code == 401
+    assert admin_client.post("/api/eink/reader", json={
+        "name": "X", "model": "trmnl_og", "server": "http://192.0.2.20:8080"}).status_code == 422

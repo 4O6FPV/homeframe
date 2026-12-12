@@ -589,8 +589,12 @@ async def tv_socket(ws: WebSocket) -> None:
                                 "safe_mode",
                                 "adb_keeper",
                                 "package",
-                                # `play`: updated by Google Play, never by deploy.py
+                                # `play`, `amazon`: updated by its store, never by deploy.py
                                 "distribution",
+                                # Fire OS, and whether it may draw over other apps (#91): the
+                                # Device health page says what this TV leaves out.
+                                "fire_os",
+                                "overlay",
                                 # Its default input method (tv/keyboards.py): the admin offers
                                 # the on-screen keyboard when it is one that draws none.
                                 "keyboard",

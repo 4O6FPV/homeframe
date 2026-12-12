@@ -69,6 +69,8 @@ def _base_key(tile: Mapping[str, Any]) -> str:
     ref = (
         tile.get("entity")
         or (entities[0] if entities else None)
+        # A custom tile (#42) is its placement on the board, whatever its label.
+        or tile.get("custom")
         or tile.get("page")
         or tile.get("tv_room")
         or tile.get("label")

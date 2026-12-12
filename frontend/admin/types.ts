@@ -306,6 +306,19 @@ export interface ArrangeContext {
   rooms: { id: string; name: string; sensors: string[] }[];
 }
 
+/** One custom tile on a board (#42, backend models/dashboard.py `CustomTilePlacement`). */
+export interface CustomTilePlacement {
+  id: string;
+  /** The installed tile, and the exact content this board approved. */
+  tile: string;
+  hash: string;
+  label: string;
+  /** The tile's entity name -> the entity an admin chose for it. */
+  entities: Record<string, string>;
+  /** The tile's entity name -> the actions an admin approved on it. */
+  actions: Record<string, string[]>;
+}
+
 export interface Dashboard {
   id: string;
   name: string;
@@ -356,6 +369,8 @@ export interface Dashboard {
   presence_rules?: PresenceRule[];
   /** The household's arrangement of the window's tiles (#121); null: as generated. */
   arrange?: Arrange | null;
+  /** Custom tiles placed on this board (#42): each pinned to a content hash, with what an admin gave it. */
+  custom_tiles?: CustomTilePlacement[];
   pages: Page[];
   version: number;
   /** Increments on every write; used for optimistic concurrency. */

@@ -18,6 +18,12 @@ parse_response_api_*.cpp) and TRMNL's "bring your own server" guide
   POST /api/log      headers ID, Access-Token; body {logs: [{message, ...}]};
                      answered 204.
 
+Kindle and Kobo e-readers run TRMNL-compatible clients that use /api/display
+(and, a Kobo, /api/log) with their own header names and no /api/setup:
+eink/readers.py has what each sends and reads. One thing here is for them:
+the answer is written without spaces (`"image_url":"..."`), which is how the
+Kindle client's sed finds the address; Starlette's JSONResponse does that.
+
 The display points at this server by typing its address in the TRMNL Wi-Fi
 setup's custom-server field. It then registers itself here and shows a code
 (its `friendly_id`) until somebody types that code in the admin (Screens →
@@ -40,6 +46,7 @@ from fastapi.responses import JSONResponse
 
 from homeframe.core.logging import get_logger
 from homeframe.eink.models import MAC_PATTERN, MODELS, TRMNL_MODEL_HEADER, normalise_mac
+from homeframe.eink.readers import REPORTS_SIZE
 from homeframe.eink.refresh import battery_percent
 from homeframe.eink.render import MAX_SIZE, MIN_SIZE
 from homeframe.eink.service import EinkService
@@ -49,6 +56,9 @@ log = get_logger(__name__)
 router = APIRouter(tags=["eink-trmnl"])
 
 FIRMWARE_DOCUMENTED = "1.8.18"
+# Models drawn at the size the display reports: an unknown TRMNL-firmware
+# board, and KOReader (which says its screen as it is turned, and scales).
+SIZE_AS_SAID = frozenset({"trmnl_other"}) | REPORTS_SIZE
 # How often a display waiting to be added asks again.
 PAIRING_REFRESH = 60
 MAX_LOG_BODY = 64 * 1024
@@ -83,7 +93,11 @@ def _bool(value: str | None) -> bool | None:
 
 
 def _size(request: Request) -> tuple[int, int]:
-    width, height = _int(request.headers.get("width")), _int(request.headers.get("height"))
+    """The size the display says: TRMNL's firmware as `Width` and `Height`,
+    the e-reader clients as `png-width` and `png-height`."""
+    headers = request.headers
+    width = _int(headers.get("width")) or _int(headers.get("png-width"))
+    height = _int(headers.get("height")) or _int(headers.get("png-height"))
     if width and height and MIN_SIZE <= width <= MAX_SIZE and MIN_SIZE <= height <= MAX_SIZE:
         return width, height
     return 0, 0
@@ -148,12 +162,21 @@ async def display(request: Request) -> JSONResponse:
     eink = service(request)
     mac = normalise_mac(request.headers.get("id"))
     found = eink.store.by_mac(mac) if mac else None
-    if not eink.store.check_key(found, request.headers.get("access-token")):
+    presented = request.headers.get("access-token")
+    if found is None:
+        # An e-reader's client (eink/readers.py) never registered: it says the
+        # reader's own address with the key the admin pasted into it.
+        found = eink.store.reader_by_key(presented, mac)
+        if found is None:
+            return _refused(request, "Unknown display or wrong key")
+    elif not eink.store.check_key(found, presented):
         return _refused(request, "Unknown display or wrong key")
-    assert found is not None  # check_key is False for None
     width, height = _size(request)
     voltage = _float(request.headers.get("battery-voltage"))
     percent = _int(request.headers.get("percent-charged"))
+    if percent is None:
+        # An older Kindle client's name for the same thing.
+        percent = _int(request.headers.get("battery-percent"))
     if percent is None or not 0 <= percent <= 100:
         percent = battery_percent(voltage)
     report = {
@@ -164,7 +187,7 @@ async def display(request: Request) -> JSONResponse:
         "charging": _bool(request.headers.get("usb-connected"))
         or _bool(request.headers.get("battery-charging")),
     }
-    if width and height and found.model == "trmnl_other":
+    if width and height and found.model in SIZE_AS_SAID:
         # A display of a size we have no model for is drawn at the size it says.
         report.update(width=width, height=height)
     current = eink.store.touch(found, **report)

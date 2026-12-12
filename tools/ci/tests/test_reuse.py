@@ -303,7 +303,7 @@ class FailFastAndPreflightTests(unittest.TestCase):
         start = self.script.index('if [ "$FAST" -eq 1 ]; then\n    echo "ci.sh: --fast')
         block = self.script[start:self.script.index("\n  fi\n", start)]
         for off in ("CI_UIQA_MODE=none", "CI_ADMIN_CRAWL=0", "CI_DEMO_SITE=0", "CI_DEB13=0",
-                    'CI_DEMO_DRIFT=""', 'CI_OUTAGE=""'):
+                    'CI_DEMO_DRIFT=""', 'CI_OUTAGE=""', 'CI_TILES_SANDBOX=""'):
             self.assertIn(off, block)
         # The unit suites and the budget stay: they are the branch's check.
         for kept in ("CI_FE_MODE", "CI_BACKEND_MODE", "CI_BUNDLE_BUDGET", "CI_TOOLS_SUITES"):

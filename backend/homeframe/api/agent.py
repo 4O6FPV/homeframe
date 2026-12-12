@@ -680,9 +680,10 @@ class AgentReport(BaseModel):
     intercom: bool | None = None
     # The app can send the front camera in a call (app >=0.24.0).
     intercom_camera: bool | None = None
-    # How the app was installed: `play` updates itself from Google Play and
-    # the server never installs over it (panels/android.py install).
-    distribution: Literal["direct", "play"] | None = None
+    # How the app was installed: `play` (Google Play) and `amazon` (the Amazon
+    # Appstore) update themselves from their store and the server never
+    # installs over them (panels/android.py install).
+    distribution: Literal["direct", "play", "amazon"] | None = None
     # Person/dog counting, absent while it is off (or from an older app).
     presence: PresenceReport | None = None
     # Counting is on but resting (app >=0.12.0: "dark", the room dark and the

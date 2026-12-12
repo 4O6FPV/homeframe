@@ -37,11 +37,11 @@ iPads and older tablets work as a browser screen, without screen-off or wake.
 
 An iPad too old for the boards (iPad Air 1st generation, iPad mini 2 and 3, or any iPad on iOS 12 to 15.3) still works as a simple screen. Open `/pair` on it and add it like any screen: it shows the **basic view**, with the time, the weather, the next events and the room's lights, fans and switches. Cameras, music, the TV remote and timers are left out, and the screen's page in the admin says how many tiles that is. An iPad Air 2, iPad mini 4 or newer can update to iPadOS 15.8 (Settings → General → Software Update) and run the full boards.
 
-Amazon Fire tablets are untested. Fire OS 8 is built on Android 11, so the tablet app may install; otherwise a Fire tablet works as a browser screen. A report helps others decide ([GitHub #27](https://github.com/homeframe/homeframe/issues/27)).
+Amazon Fire tablets on Fire OS 8 (Fire 7 2022, Fire HD 8 2022 and 2024, Fire HD 10 2023, Fire Max 11) run the tablet app, installed by hand, as an app you open; not yet tested by us on real Fire hardware ([Fire tablets](../TABLET-APP.md#fire-tablets)). An older Fire tablet works as a browser screen, with the basic view where the full boards do not load. A report helps others decide ([GitHub #27](https://github.com/homeframe/homeframe/issues/27)).
 
 ## TVs
 
-An Android TV or Google TV box with Android 11 or later: Google TV Streamer, NVIDIA Shield (tested), Chromecast with Google TV. Not Amazon Fire TV. See [Android TV and Google TV](android-tv.md).
+An Android TV or Google TV box with Android 11 or later: Google TV Streamer, NVIDIA Shield (tested), Chromecast with Google TV. Amazon Fire TV on Fire OS 8 or later runs the app too, installed by hand, as an app you open; not yet tested by us on real Fire hardware ([Fire TV](../ADD-A-TV.md#fire-tv)). Fire OS 7 and older and Vega OS sticks are not supported. See [Android TV and Google TV](android-tv.md).
 
 ## Phones
 

@@ -171,6 +171,16 @@ async def test_a_wrong_key_is_said_and_never_echoed(tablet) -> None:
     assert "wrong-key-999" not in str(err.value)
 
 
+async def test_a_key_that_was_not_typed_is_not_called_a_wrong_one(tablet) -> None:
+    """#148: the tablet has a key and the admin typed none. FreeKiosk answers
+    401 either way (KioskHttpServer.kt); the admin is told which it is."""
+    status = await adapter("").status()
+    assert not status.online
+    assert "asks for an API key" in status.reason
+    assert "refused" not in status.reason
+    assert "refused the API key" in (await adapter("wrong-key-999").status()).reason
+
+
 async def test_a_tablet_with_no_key_set_takes_none(monkeypatch) -> None:
     fake = FakeTablet(key="")
     monkeypatch.setattr(fk, "transport", httpx.MockTransport(fake))
