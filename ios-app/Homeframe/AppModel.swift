@@ -1,5 +1,5 @@
+import Combine
 import Foundation
-import Observation
 
 /// What the app knows about the device it runs on.
 struct DeviceIdentity {
@@ -8,6 +8,8 @@ struct DeviceIdentity {
     /// "tablet" or "phone".
     var form: String
     var appVersion: String
+
+    var isPhone: Bool { form == "phone" }
 }
 
 /// Switches for development and UI tests, from launch arguments
@@ -20,6 +22,8 @@ struct DebugOptions {
     var reset = false
     /// Start as a room's screen of this server without pairing (and without saving).
     var roomServer: String?
+    /// "room" or "personal": skip the first screen's question.
+    var use: Use?
 
     static func fromLaunchArguments(_ defaults: UserDefaults = .standard) -> DebugOptions {
         #if DEBUG
@@ -27,36 +31,48 @@ struct DebugOptions {
             server: defaults.string(forKey: "hf.debug.server"),
             skipDiscovery: defaults.bool(forKey: "hf.debug.skipDiscovery"),
             reset: defaults.bool(forKey: "hf.debug.reset"),
-            roomServer: defaults.string(forKey: "hf.debug.roomServer"))
+            roomServer: defaults.string(forKey: "hf.debug.roomServer"),
+            use: Use.parse(defaults.string(forKey: "hf.debug.use")))
         #else
         return DebugOptions()
         #endif
     }
 }
 
-/// The whole app: not paired (the first run), a room's screen, or a screen the
-/// server no longer knows.
+/// The whole app: the first screen's question, pairing, the board (as a room's
+/// screen or someone's own app), or a screen the server no longer knows.
 @MainActor
-@Observable
-final class AppModel {
+final class AppModel: ObservableObject {
     enum Phase {
+        /// "How will you use this device?", with what is offered first.
+        case chooseUse(suggested: Use)
         case setup(PairingModel)
-        case room(RoomModel)
+        case screen(RoomModel)
         /// The key was refused: removed in the admin, or the screen was paired again elsewhere.
         case removed
     }
 
-    private(set) var phase: Phase
-    /// The hidden settings are open.
-    var settingsShown = false
-    /// The exit PIN is being asked for, before the settings open.
-    var pinAsked = false
+    /// Why the use could not be switched from the settings.
+    enum UseProblem: Equatable {
+        case nobodyChosen
+        case failed
+    }
+
+    @Published private(set) var phase: Phase
+    /// The settings are open.
+    @Published var settingsShown = false
+    /// The exit PIN is being asked for, before a room screen's settings open.
+    @Published var pinAsked = false
+    /// Five taps on a room's screen with no exit PIN: said, and nothing opens.
+    @Published var exitDisabledShown = false
+    @Published private(set) var useProblem: UseProblem?
+    @Published private(set) var switchingUse = false
 
     private let store: PairingStore
     private let glass: Glass
     private let transport: Transport
     private let pairTransport: Transport
-    private let device: DeviceIdentity
+    let device: DeviceIdentity
     private let options: DebugOptions
     /// False in the tests: no directive socket is opened.
     private let liveSockets: Bool
@@ -73,23 +89,42 @@ final class AppModel {
         phase = .removed
         if options.reset { store.clear() }
         if let server = options.roomServer, let base = PairLogic.normalize(server) {
-            enterRoom(Pairing(serverURL: base, panelId: "debug", token: "debug", discoverySecret: ""))
+            enterScreen(Pairing(serverURL: base, panelId: "debug", token: "debug", discoverySecret: ""),
+                        use: options.use ?? .room)
         } else if let pairing = store.load() {
-            enterRoom(pairing)
+            enterScreen(pairing, use: Use.current(stored: store.use?.rawValue, paired: true) ?? .room)
+        } else if let use = options.use ?? store.use {
+            enterSetup(use)
         } else {
-            enterSetup()
+            phase = .chooseUse(suggested: Use.suggested(isPhone: device.isPhone))
         }
     }
 
-    var room: RoomModel? {
-        if case .room(let room) = phase { return room }
+    /// The board on show, in either use.
+    var screen: RoomModel? {
+        if case .screen(let screen) = phase { return screen }
         return nil
     }
 
-    private func enterSetup() {
+    /// The first screen's answer.
+    func choose(_ use: Use) {
+        guard case .chooseUse = phase else { return }
+        store.use = use
+        enterSetup(use)
+    }
+
+    /// From pairing, back to the first screen's question.
+    func chooseAgain() {
+        guard case .setup(let model) = phase else { return }
+        model.stop()
+        store.use = nil
+        phase = .chooseUse(suggested: model.use)
+    }
+
+    private func enterSetup(_ use: Use) {
         let model = PairingModel(
             finder: ServerFinder(transport: transport), transport: pairTransport,
-            lastServer: store.lastServer, label: device.label, form: device.form,
+            lastServer: store.lastServer, label: device.label, form: device.form, use: use,
             skipDiscovery: options.skipDiscovery || options.server != nil,
             typedAddress: options.server ?? "",
             onPaired: { [weak self] base, paired in self?.paired(base: base, paired) ?? false })
@@ -97,31 +132,70 @@ final class AppModel {
         if options.server != nil { model.connectTyped() } else { model.search() }
     }
 
-    private func enterRoom(_ pairing: Pairing) {
-        let room = RoomModel(
-            pairing: pairing, glass: glass, transport: transport, appVersion: device.appVersion,
+    private func enterScreen(_ pairing: Pairing, use: Use) {
+        let screen = RoomModel(
+            pairing: pairing, use: use, glass: glass, transport: transport,
+            appVersion: device.appVersion, form: device.form, known: store.known,
             runsSocket: liveSockets)
-        room.onRejected = { [weak self] in self?.rejected() }
-        room.onSettingsAsked = { [weak self] in self?.askSettings() }
-        phase = .room(room)
-        room.start()
+        screen.onRejected = { [weak self] in self?.rejected() }
+        screen.onSettingsAsked = { [weak self] in self?.askSettings() }
+        screen.onUseChanged = { [weak self] use in self?.become(use) }
+        screen.onServersKnown = { [weak self] known in self?.store.known = known }
+        phase = .screen(screen)
+        screen.start()
     }
 
-    /// Pairing handed over the key: keep it, and become the room's screen.
+    /// Pairing handed over the key: keep it, and show the board. What the
+    /// admin made the device wins over what was chosen on it.
     func paired(base: String, _ paired: PairLogic.Paired) -> Bool {
         let pairing = Pairing(serverURL: base, panelId: paired.panelId, token: paired.token,
                               discoverySecret: paired.discoverySecret)
         guard store.save(pairing) else { return false }
-        if case .setup(let model) = phase { model.stop() }
-        enterRoom(pairing)
+        var chosen = Use.room
+        if case .setup(let model) = phase {
+            chosen = model.use
+            model.stop()
+        }
+        let use = Use.parse(paired.use) ?? chosen
+        store.use = use
+        enterScreen(pairing, use: use)
         return true
+    }
+
+    /// The server says the app is for something else now, or the settings
+    /// switched it: the same key, the other way of being open.
+    private func become(_ use: Use) {
+        guard let screen, screen.use != use else { return }
+        screen.stop()
+        settingsShown = false
+        pinAsked = false
+        store.use = use
+        enterScreen(screen.pairing, use: use)
+    }
+
+    /// From the settings: ask the server to make the app the other thing
+    /// (`POST /api/agent/use`). Becoming someone's own needs an account chosen
+    /// in the admin first; the server says so and nothing changes.
+    func switchUse(to use: Use) async {
+        guard let screen, !switchingUse else { return }
+        switchingUse = true
+        useProblem = nil
+        let answer = await AgentClient(
+            base: screen.server, token: screen.pairing.token, transport: transport).setUse(use)
+        switchingUse = false
+        switch answer {
+        case .switched: become(use)
+        case .nobodyChosen: useProblem = .nobodyChosen
+        case .rejected: rejected()
+        case .failed: useProblem = .failed
+        }
     }
 
     /// The key was refused. Nothing is forgotten yet: a proxy in front of the
     /// server can answer 401 for a while too, and "Try again" must still work.
     private func rejected() {
-        guard let room else { return }
-        room.stop()
+        guard let screen else { return }
+        screen.stop()
         settingsShown = false
         pinAsked = false
         phase = .removed
@@ -130,34 +204,41 @@ final class AppModel {
     /// From the removed screen: the saved key once more.
     func tryAgain() {
         guard case .removed = phase else { return }
-        if let pairing = store.load() { enterRoom(pairing) } else { enterSetup() }
+        if let pairing = store.load() {
+            enterScreen(pairing, use: Use.current(stored: store.use?.rawValue, paired: true) ?? .room)
+        } else {
+            unpair()
+        }
     }
 
-    /// Forget the server and ask for a new code.
+    /// Forget the server and start over at the first screen's question.
     func unpair() {
-        room?.stop()
+        screen?.stop()
         store.clear()
         settingsShown = false
         pinAsked = false
-        enterSetup()
+        phase = .chooseUse(suggested: Use.suggested(isPhone: device.isPhone))
     }
 
-    /// Five taps in the corner. With an exit PIN set in the admin, it is asked
-    /// for first. With none, the settings open: an iPad has no ADB for the
-    /// admin to set it up again through, so a screen with no PIN must not be a
-    /// screen with no way out. Guided Access is what locks an iPad to the app.
+    /// A room's screen, five taps in the corner: exactly the Android app's
+    /// rule (KioskActivity.showExitPrompt). With an exit PIN set in the admin
+    /// it is asked for; with none there is no way in, and the screen says so.
+    /// Someone's own app has no PIN: its settings open from its board's menu.
     func askSettings() {
-        guard !settingsShown, !pinAsked else { return }
-        if room?.config.exitPin != nil {
+        guard let screen, !settingsShown, !pinAsked, !exitDisabledShown else { return }
+        useProblem = nil
+        if screen.use == .personal {
+            settingsShown = true
+        } else if screen.config.exitPin != nil {
             pinAsked = true
         } else {
-            settingsShown = true
+            exitDisabledShown = true
         }
     }
 
     /// True when the PIN is the screen's, and then the settings open.
     func submit(pin: String) -> Bool {
-        guard let expected = room?.config.exitPin, pin == expected else { return false }
+        guard let expected = screen?.config.exitPin, pin == expected else { return false }
         pinAsked = false
         settingsShown = true
         return true

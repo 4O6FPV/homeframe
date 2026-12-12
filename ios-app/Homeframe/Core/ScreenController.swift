@@ -66,7 +66,7 @@ final class ScreenController {
             return [.reconfigure]
         case .ping:
             return [.pong]
-        case .ignored:
+        case .use, .ignored:
             return []
         }
     }

@@ -35,7 +35,7 @@ Home Assistant: a made-up house that resets on every start.
 | `frontend/admin` | The admin | React + TypeScript |
 | `agent/` | The Raspberry Pi screen agent (Homeframe agent) and its installer | Python (standard library), bash |
 | `tv-app/` | Homeframe for TV (`app/`) and the Homeframe tablet app (`tablet/`), Android | Kotlin, Jetpack Compose |
-| `ios-app/` | The Homeframe app for iPad, in development (built with Xcode on a Mac, not by CI) | Swift, SwiftUI |
+| `ios-app/` | The Homeframe app for iPhone and iPad, in development (built with Xcode on a Mac, not by CI) | Swift, SwiftUI |
 | `custom_components/homeframe/` | The Home Assistant integration (HACS); its tests are in `ha_tests/` | Python |
 | `addon/` | The Home Assistant add-on (`repository.yaml` at the root makes this an add-on repository) | YAML |
 | `deploy/` | Dockerfile, compose helpers, backup scripts | |

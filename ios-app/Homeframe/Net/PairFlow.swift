@@ -6,6 +6,9 @@ struct PairFlow {
     let client: PairClient
     let label: String
     let form: String
+    var use: Use = .room
+    /// The admin's QR code's invite: sent with the first ask only, as it is spent by it.
+    var invite: String?
     /// Between tries after a failed wait; the tests pass 0.
     var retrySeconds: TimeInterval = 2
     /// Failed waits in a row before the code is given up for a new one.
@@ -23,7 +26,7 @@ struct PairFlow {
     /// after that it keeps trying until cancelled, and a cancelled wait tells
     /// the server to forget the code.
     func run(onEvent: @escaping @MainActor (Event) -> Void) async throws -> PairLogic.Paired {
-        var started = try await client.start(label: label, form: form)
+        var started = try await client.start(label: label, form: form, use: use, invite: invite)
         await onEvent(.code(started.code))
         var failures = 0
         while true {
@@ -34,6 +37,9 @@ struct PairFlow {
                     return paired
                 case .waiting:
                     failures = 0
+                    // A wait answered at once (a proxy that holds nothing) must not
+                    // spin: older iOS runs these tasks on very few threads.
+                    await Task.yield()
                 case .expired:
                     failures = 0
                     started = try await restart(onEvent, lost: false)
@@ -59,7 +65,7 @@ struct PairFlow {
         _ onEvent: @escaping @MainActor (Event) -> Void, lost: Bool
     ) async throws -> PairClient.Started {
         if lost { await onEvent(.lostServer) }
-        let started = try await client.start(label: label, form: form)
+        let started = try await client.start(label: label, form: form, use: use)
         await onEvent(.code(started.code))
         return started
     }

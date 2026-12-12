@@ -140,8 +140,34 @@ final class LogicTests: XCTestCase {
             battery: nil, plugged: nil, charging: nil, network: "cellular").json
         XCTAssertEqual(Set(bare.keys), ["platform", "screen_state", "brightness", "agent_version",
                                         "touched", "app_foreground"])
-        // Nothing an iPad cannot say truthfully.
+        // Nothing the device cannot say truthfully.
         for key in ["power_ok", "lockdown", "disk_free_mb", "uptime_s"] { XCTAssertNil(full[key], key) }
+    }
+
+    func testGuidedAccessIsTheLockTheReportNames() {
+        func report(_ guided: Bool?) -> [String: Any] {
+            DeviceReport(screenState: "on", brightness: 100, appVersion: "0.2.0", touched: false,
+                         appForeground: true, battery: nil, plugged: nil, charging: nil, network: nil,
+                         guidedAccess: guided).json
+        }
+        XCTAssertEqual(report(true)["lockdown"] as? String, "guided_access")
+        XCTAssertEqual(report(false)["lockdown"] as? String, "none")
+        XCTAssertNil(report(nil)["lockdown"])
+    }
+
+    func testTheUseDirectiveAndTheConfigsUse() {
+        XCTAssertEqual(Directive.parse(#"{"type":"use","use":"personal"}"#), .use(.personal))
+        XCTAssertEqual(Directive.parse(#"{"type":"use","use":"room"}"#), .use(.room))
+        XCTAssertEqual(Directive.parse(#"{"type":"use","use":"wall"}"#), .ignored(type: "use"))
+        var config = AgentConfig().merged(["use": "personal", "public_url": "https://house.example"])
+        XCTAssertEqual(config.use, .personal)
+        XCTAssertEqual(config.publicURL, "https://house.example")
+        // A report's reply says neither: nothing changes.
+        config = config.merged(["ok": true])
+        XCTAssertEqual(config.use, .personal)
+        XCTAssertEqual(config.publicURL, "https://house.example")
+        // Only https is an address to leave the house by.
+        XCTAssertEqual(config.merged(["public_url": "http://house.example"]).publicURL, "")
     }
 
     func testTheBatterysLevelAsAPercent() {

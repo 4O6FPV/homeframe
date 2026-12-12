@@ -13,6 +13,9 @@ enum Theme {
     static let alert = Color(red: 0xE5 / 255, green: 0x82 / 255, blue: 0x72 / 255)
     /// The waiting face's ground: the darkest, for a dark room.
     static let rest = Color(red: 0x05 / 255, green: 0x07 / 255, blue: 0x0C / 255)
+
+    /// The space around a screen's words: less on a phone, where there is little to give.
+    static var margin: CGFloat { UIDevice.current.userInterfaceIdiom == .phone ? 20 : 40 }
 }
 
 /// The one filled button of a screen.
@@ -21,7 +24,7 @@ struct PrimaryButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, 28)
+            .padding(.horizontal, 22)
             .frame(minHeight: 52)
             .background(Theme.accent.opacity(configuration.isPressed ? 0.8 : 1),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -36,7 +39,7 @@ struct QuietButtonStyle: ButtonStyle {
         configuration.label
             .font(.headline)
             .foregroundStyle(tint.opacity(configuration.isPressed ? 0.7 : 1))
-            .padding(.horizontal, 24)
+            .padding(.horizontal, 20)
             .frame(minHeight: 52)
             .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.rule))

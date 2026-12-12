@@ -16,7 +16,7 @@
  "fresh|data-like-placeholder|/settings|https://requests.example.com",
  "fresh|raw-id|/account|alex",
  "seeded-rtl|rtl-split-sentence|/household/brief|span \"For Alex| \u00b7 |#:#\u2013#:# on workdays| \u00b7 \"",
- "seeded-rtl|rtl-split-sentence|/people|span \"Shift rotation|: |none\"",
+ "seeded-rtl|rtl-split-sentence|/people|span \"دورية العمل|: |لا شيء\"",
  "seeded-rtl|rtl-split-sentence|/people|span \"The household\u2019s and their own calendars\"",
  "seeded-rtl|rtl-split-sentence|/people|span \"What the screens show| \u00b7 |no link\"",
  "seeded|data-like-placeholder|/screens/add/tablet|#.#.#.#",

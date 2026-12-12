@@ -8,6 +8,7 @@ import XCTest
 final class FakeServer: Transport, @unchecked Sendable {
     struct Call {
         let method: String
+        let host: String
         let path: String
         let body: [String: Any]
         let token: String?
@@ -26,10 +27,24 @@ final class FakeServer: Transport, @unchecked Sendable {
     var healthz: [String: Any] = ["status": "ok", "setup_complete": true, "version": "1.0.0"]
     var config: [String: Any] = ["kiosk_path": "/panel", "heartbeat_seconds": 30, "exit_pin": NSNull()]
     var reportReply: [String: Any] = ["ok": true, "kiosk_path": "/panel", "heartbeat_seconds": 30]
+    /// What `GET /api/agent/personal` and `POST /api/agent/use` answer (panels/personal.py `summary`).
+    var personal: [String: Any] = ["use": "personal", "person": ["name": "Sam", "user_id": "sam"],
+                                   "public_url": NSNull(), "messages": []]
+    /// A status for `POST /api/agent/use` to refuse with.
+    var useStatus = 200
+    /// Hosts that do not answer at all (a phone away from its home network).
+    var deadHosts: Set<String> = []
     /// The only key the agent endpoints take.
     var validToken = "key-1"
 
-    var calls: [Call] { lock.withLock { kept } }
+    var calls: [Call] { locked { kept } }
+    /// NSLock.withLock is iOS 16's; the tests run on 15 too.
+    private func locked<T>(_ work: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return work()
+    }
+
     func calls(to path: String) -> [Call] { calls.filter { $0.path == path } }
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -37,13 +52,15 @@ final class FakeServer: Transport, @unchecked Sendable {
         let body = request.httpBody.flatMap {
             try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
         } ?? [:]
-        let call = Call(method: request.httpMethod ?? "GET", path: path, body: body,
+        let call = Call(method: request.httpMethod ?? "GET", host: request.url?.host ?? "", path: path, body: body,
                         token: request.value(forHTTPHeaderField: "X-Panel-Token"))
-        let (status, answer): (Int, [String: Any]) = lock.withLock {
+        let (status, answer): (Int, [String: Any]) = locked {
             kept.append(call)
             return route(call)
         }
-        if down.contains(path) { throw URLError(.cannotConnectToHost) }
+        if down.contains(path) || deadHosts.contains(request.url?.host ?? "") {
+            throw URLError(.cannotConnectToHost)
+        }
         let data = try JSONSerialization.data(withJSONObject: answer)
         let response = HTTPURLResponse(
             url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: nil)!
@@ -68,6 +85,13 @@ final class FakeServer: Transport, @unchecked Sendable {
             return call.token == validToken ? (200, config) : (401, ["detail": "no"])
         case "/api/agent/report":
             return call.token == validToken ? (200, reportReply) : (401, ["detail": "no"])
+        case "/api/agent/personal":
+            return call.token == validToken ? (200, personal) : (401, ["detail": "no"])
+        case "/api/agent/use":
+            if call.token != validToken { return (401, ["detail": "no"]) }
+            if useStatus != 200 { return (useStatus, ["detail": "refused"]) }
+            personal["use"] = call.body["use"]
+            return (200, personal)
         default:
             return (404, ["detail": "Not Found"])
         }
@@ -79,7 +103,8 @@ final class FakeGlass: Glass {
     var levels: [Int] = []
     var restored = 0
     var awake: Bool?
-    var reading = DeviceReading(battery: 71, plugged: true, charging: true, network: "wifi")
+    var reading = DeviceReading(battery: 71, plugged: true, charging: true, network: "wifi",
+                                guidedAccess: false)
 
     func setBrightness(percent: Int, rampMs: Int) { levels.append(percent) }
     func restoreBrightness() { restored += 1 }

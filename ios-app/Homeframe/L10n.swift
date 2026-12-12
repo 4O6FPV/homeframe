@@ -14,7 +14,7 @@ enum L10n {
     }
     /// First run: nothing announced itself, so known addresses are tried.
     static var setupTryingKnown: String {
-        String(localized: "setup.tryingKnown", defaultValue: "Trying the server this iPad used before, and homeframe.local…")
+        String(localized: "setup.tryingKnown", defaultValue: "Trying the server this device used before, and homeframe.local…")
     }
     /// First run: the search found nothing.
     static var setupNothingAnswered: String {
@@ -48,10 +48,6 @@ enum L10n {
     static var setupConnecting: String {
         String(localized: "setup.connecting", defaultValue: "Asking your server for a code…")
     }
-    /// First run: above the pairing code. Screens and Add a screen are the admin's own names.
-    static var setupCodeInstructions: String {
-        String(localized: "setup.code.instructions", defaultValue: "In the Homeframe admin, open Screens → Add a screen. Choose this iPad under Found on your network, or enter this code:")
-    }
     /// First run: the code for VoiceOver; %@ is the code, a character at a time.
     static func setupCodeSpoken(_ value: String) -> String {
         String(format: String(localized: "setup.code.spoken", defaultValue: "Code %@"), value)
@@ -66,7 +62,7 @@ enum L10n {
     }
     /// First run: the server did not answer; %@ is its address.
     static func setupCantReach(_ value: String) -> String {
-        String(format: String(localized: "setup.cantReach", defaultValue: "Can’t reach %@. Check the address, and that this iPad is on your home network."), value)
+        String(format: String(localized: "setup.cantReach", defaultValue: "Can’t reach %@. Check the address, and that this device is on your home network."), value)
     }
     /// First run: the server stopped answering while the code was shown.
     static var setupLostServer: String {
@@ -90,7 +86,7 @@ enum L10n {
     }
     /// First run: the keychain refused the key.
     static var setupCouldNotSave: String {
-        String(localized: "setup.couldNotSave", defaultValue: "This iPad couldn’t save its key. Try pairing again.")
+        String(localized: "setup.couldNotSave", defaultValue: "This device couldn’t save its key. Try pairing again.")
     }
     /// First run: a hint under an empty search.
     static var setupLocalNetwork: String {
@@ -104,25 +100,21 @@ enum L10n {
     static var offlineRetry: String {
         String(localized: "offline.retry", defaultValue: "Try again")
     }
-    /// The server refused this iPad's key: heading.
+    /// The server refused this device's key: heading.
     static var removedTitle: String {
         String(localized: "removed.title", defaultValue: "This screen was removed")
     }
-    /// The server refused this iPad's key: what to do.
+    /// The server refused this device's key: what to do.
     static var removedMessage: String {
-        String(localized: "removed.message", defaultValue: "Your Homeframe server no longer knows this iPad. Pair it again to bring it back.")
+        String(localized: "removed.message", defaultValue: "Your Homeframe server no longer knows this device. Pair it again to bring it back.")
     }
-    /// The server refused this iPad's key: forget it and ask for a new code.
+    /// The server refused this device's key: forget it and ask for a new code.
     static var removedPair: String {
         String(localized: "removed.pair", defaultValue: "Pair again")
     }
-    /// The server refused this iPad's key: try the saved key once more.
+    /// The server refused this device's key: try the saved key once more.
     static var removedRetry: String {
         String(localized: "removed.retry", defaultValue: "Try again")
-    }
-    /// The hidden settings: heading.
-    static var settingsTitle: String {
-        String(localized: "settings.title", defaultValue: "Homeframe settings")
     }
     /// The hidden settings: the server's address.
     static var settingsServer: String {
@@ -139,14 +131,6 @@ enum L10n {
     /// The hidden settings: load the page again.
     static var settingsReload: String {
         String(localized: "settings.reload", defaultValue: "Reload the board")
-    }
-    /// The hidden settings: forget the server.
-    static var settingsUnpair: String {
-        String(localized: "settings.unpair", defaultValue: "Unpair this iPad")
-    }
-    /// The confirmation's title.
-    static var settingsUnpairTitle: String {
-        String(localized: "settings.unpair.title", defaultValue: "Unpair this iPad?")
     }
     /// The confirmation's body.
     static var settingsUnpairMessage: String {
@@ -166,11 +150,7 @@ enum L10n {
     }
     /// The hidden settings: the Guided Access note's heading.
     static var settingsGuidedAccessTitle: String {
-        String(localized: "settings.guidedAccess.title", defaultValue: "Keep the iPad on this screen")
-    }
-    /// The hidden settings: how to lock the iPad to the app.
-    static var settingsGuidedAccessBody: String {
-        String(localized: "settings.guidedAccess.body", defaultValue: "To stop people from leaving the board, turn on Guided Access in Settings → Accessibility on this iPad. Then, with Homeframe open, triple-click the top button (or the Home button).")
+        String(localized: "settings.guidedAccess.title", defaultValue: "Lock this device to Homeframe")
     }
     /// The exit PIN prompt: heading.
     static var pinTitle: String {
@@ -191,5 +171,133 @@ enum L10n {
     /// The exit PIN prompt: the button that opens the settings.
     static var pinOpen: String {
         String(localized: "pin.open", defaultValue: "Open")
+    }
+    /// First run, a room's screen: above the pairing code. Screens and Add a screen are the admin's own names.
+    static var setupCodeRoom: String {
+        String(localized: "setup.code.room", defaultValue: "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code:")
+    }
+    /// First run, someone's own app: above the pairing code.
+    static var setupCodePersonal: String {
+        String(localized: "setup.code.personal", defaultValue: "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code, and choose whose app it is:")
+    }
+    /// First run, after scanning the admin's QR code: above the pairing code.
+    static var setupCodeInvited: String {
+        String(localized: "setup.code.invited", defaultValue: "This device is now listed in the Homeframe admin, on the Add a screen page you scanned. Choose Set it up there, and check it shows this code:")
+    }
+    /// First run: the button that opens the camera to scan the admin's QR code.
+    static var setupScan: String {
+        String(localized: "setup.scan", defaultValue: "Scan a code")
+    }
+    /// The scanner: what to do.
+    static var setupScanPoint: String {
+        String(localized: "setup.scan.point", defaultValue: "Point the camera at the code on the admin’s Add a screen page.")
+    }
+    /// First run: the scanned code was not the admin's.
+    static var setupScanNotOurs: String {
+        String(localized: "setup.scan.notOurs", defaultValue: "That code isn’t from Homeframe. Scan the code on the admin’s Add a screen page.")
+    }
+    /// First run: the camera was refused or is missing.
+    static var setupScanNoCamera: String {
+        String(localized: "setup.scan.noCamera", defaultValue: "Homeframe can’t scan without the camera. Type the address instead.")
+    }
+    /// First run: back to the choice between a room's screen and a personal app.
+    static var setupChangeUse: String {
+        String(localized: "setup.changeUse", defaultValue: "Change how this device is used")
+    }
+    /// The first screen: heading.
+    static var useTitle: String {
+        String(localized: "use.title", defaultValue: "How will you use this device?")
+    }
+    /// The first screen: under the choices.
+    static var useChangeLater: String {
+        String(localized: "use.changeLater", defaultValue: "You can change this later in the app’s settings or the Homeframe admin.")
+    }
+    /// The first screen: someone's own app.
+    static var usePersonal: String {
+        String(localized: "use.personal", defaultValue: "As my personal app")
+    }
+    /// The first screen: what a personal app is.
+    static var usePersonalWhy: String {
+        String(localized: "use.personal.why", defaultValue: "Your own board: your calendar, chores, messages and the rooms you use. Opens when you want it and closes like any app.")
+    }
+    /// The first screen: a room's screen (kiosk mode).
+    static var useRoom: String {
+        String(localized: "use.room", defaultValue: "As a screen for a room")
+    }
+    /// The first screen: what a room's screen is. Guided Access is iOS's own name.
+    static var useRoomWhy: String {
+        String(localized: "use.room.why", defaultValue: "Always on and full screen: the room’s board, night dimming, and a hidden exit behind a PIN. For a wall tablet, or an old phone on a wall or a nightstand. To stop people from leaving the board, turn on Guided Access afterward.")
+    }
+    /// The settings: heading.
+    static var settingsTitle: String {
+        String(localized: "settings.title", defaultValue: "Homeframe settings")
+    }
+    /// The settings of someone's own app: the person's name.
+    static var settingsPerson: String {
+        String(localized: "settings.person", defaultValue: "Whose app")
+    }
+    /// The settings: the section about what the app is for.
+    static var settingsUse: String {
+        String(localized: "settings.use", defaultValue: "Use")
+    }
+    /// The settings: the current use, a room's screen.
+    static var settingsUseRoom: String {
+        String(localized: "settings.use.room", defaultValue: "A screen for a room")
+    }
+    /// The settings: the current use, someone's own app.
+    static var settingsUsePersonal: String {
+        String(localized: "settings.use.personal", defaultValue: "A personal app")
+    }
+    /// The settings of someone's own app: switch to a room's screen.
+    static var settingsUseToRoom: String {
+        String(localized: "settings.use.toRoom", defaultValue: "Use as a screen for a room instead")
+    }
+    /// The settings of a room's screen: switch to someone's own app.
+    static var settingsUseToPersonal: String {
+        String(localized: "settings.use.toPersonal", defaultValue: "Use as my personal app")
+    }
+    /// The settings: what the two uses are.
+    static var settingsUseDetail: String {
+        String(localized: "settings.use.detail", defaultValue: "As a personal app: your own board, opened when you want it. As a screen for a room: always on and full screen, the room’s board, night dimming and a hidden exit behind a PIN.")
+    }
+    /// The settings: switching the use failed.
+    static var settingsUseFailed: String {
+        String(localized: "settings.use.failed", defaultValue: "Couldn’t change it: your Homeframe server didn’t answer. Try again.")
+    }
+    /// The settings: the server refused to make it a personal app.
+    static var settingsUseNobody: String {
+        String(localized: "settings.use.nobody", defaultValue: "Nobody is chosen for this app yet. In the Homeframe admin, open Screens, this screen, and choose whose app it is.")
+    }
+    /// The settings of a room's screen: Guided Access is running.
+    static var settingsGuidedAccessOn: String {
+        String(localized: "settings.guidedAccess.on", defaultValue: "Guided Access is on. This device stays on Homeframe until someone ends it with the passcode.")
+    }
+    /// The settings of a room's screen: Guided Access is not running.
+    static var settingsGuidedAccessOff: String {
+        String(localized: "settings.guidedAccess.off", defaultValue: "Guided Access is off. Anyone can leave Homeframe with the Home button or a swipe.")
+    }
+    /// The settings of a room's screen: how to lock the device to the app.
+    static var settingsGuidedAccessBody: String {
+        String(localized: "settings.guidedAccess.body", defaultValue: "Homeframe can’t lock this device by itself. To lock it: open Settings → Accessibility → Guided Access, turn it on and set a passcode. Then open Homeframe and triple-click the side or top button (the Home button on older devices), and tap Start. To leave, triple-click again and enter the passcode.")
+    }
+    /// The settings: forget the server.
+    static var settingsUnpair: String {
+        String(localized: "settings.unpair", defaultValue: "Unpair this device")
+    }
+    /// The confirmation's title.
+    static var settingsUnpairTitle: String {
+        String(localized: "settings.unpair.title", defaultValue: "Unpair this device?")
+    }
+    /// The waiting face of someone's own app: open the app's settings.
+    static var settingsOpen: String {
+        String(localized: "settings.open", defaultValue: "Settings")
+    }
+    /// Five taps in the corner of a room's screen with no exit PIN set.
+    static var exitDisabled: String {
+        String(localized: "exit.disabled", defaultValue: "No exit PIN is set for this screen. Set one in the Homeframe admin, under Screens, to open the settings here.")
+    }
+    /// Close a message.
+    static var exitOk: String {
+        String(localized: "exit.ok", defaultValue: "OK")
     }
 }

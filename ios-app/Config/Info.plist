@@ -36,6 +36,8 @@
 		<string>_homeframe._tcp</string>
 		<string>_hadash._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Homeframe uses the camera only while you scan the setup code shown in the Homeframe admin.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Homeframe finds your Homeframe server on your home network and shows its screens.</string>
 	<key>UIApplicationSceneManifest</key>
@@ -46,8 +48,6 @@
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UIRequiresFullScreen</key>
-	<true/>
-	<key>UIStatusBarHidden</key>
 	<true/>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

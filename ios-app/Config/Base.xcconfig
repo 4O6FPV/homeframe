@@ -1,4 +1,4 @@
-// What every build of the iPad app shares. Nothing here names a developer:
+// What every build of the iPhone and iPad app shares. Nothing here names a developer:
 // signing (a team, and a bundle id registered to it) is the builder's own and
 // goes in Config/Local.xcconfig, which git ignores. Copy
 // Config/Local.xcconfig.example to start one. The simulator needs neither.

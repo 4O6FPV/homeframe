@@ -78,7 +78,7 @@ class StartRequest(BaseModel):
     use: str | None = Field(default=None, max_length=16)
     #: The Homeframe app: "phone" or "tablet", for the name the admin suggests.
     form: str | None = Field(default=None, max_length=16)
-    #: The Homeframe app: "android" or "ios" (the iPad app). None is Android,
+    #: The Homeframe app: "android" or "ios" (the iPhone and iPad app). None is Android,
     #: as every app before said nothing; a word we do not know is ignored.
     platform: str | None = Field(default=None, max_length=16)
     #: The token from the admin's QR code (#108), when the app scanned it.
@@ -386,12 +386,6 @@ def _use_for(
         )
     if body.use == "room":
         return {"use": "room"}
-    if pending.platform == "ios":
-        # The iPad app is a room's screen only so far (ios-app/README.md).
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "The iPad app is a screen for a room; it cannot be someone's own yet.",
-        )
     if not body.user_id or ctx.users.get(body.user_id) is None:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose whose app this is."
@@ -453,7 +447,7 @@ def _bind_panel(
     if pending.kind == "tablet" and panel.android is None:
         # The Homeframe app: known as one from the start, so the admin offers
         # what an app can be before its first report (#90).
-        # The iPad app says it is one, so nothing Android-only is offered.
+        # The iOS app says it is one, so nothing Android-only is offered.
         use = {**(use or {}), "android": {"platform": pending.platform or "android"}}
     if pending.kind == "tablet" and pending.form:
         # A phone or a tablet, as the app said (#108): the admin calls it so.

@@ -653,7 +653,7 @@ class AgentReport(BaseModel):
     plugged: bool | None = None
     battery_temp_c: float | None = Field(default=None, ge=-40, le=120)
     battery_health: str | None = Field(default=None, max_length=32)
-    lockdown: Literal["device_owner", "home_app", "none"] | None = None
+    lockdown: Literal["device_owner", "home_app", "guided_access", "none"] | None = None
     app_foreground: bool | None = None
     # The security-camera stream: pushing now, and why not when it should be.
     camera_streaming: bool | None = None

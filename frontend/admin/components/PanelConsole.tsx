@@ -66,7 +66,8 @@ const LOCKDOWN: Record<string, string> = {
 /** The tablet app's own rungs, in a line of chips; unknown says so. */
 export function TabletFacts({ panel }: { panel: PanelInfo }) {
   const android = panel.android ?? {};
-  // The iPad app says the battery's level and its charger, and no more.
+  // The iPhone and iPad app says the battery's level, its charger, and whether
+  // Guided Access (the one lock iOS has) holds the device to it.
   const ipad = android.platform === 'ios';
   const hot = typeof android.battery_temp_c === 'number' && android.battery_temp_c >= 45;
   const worn = Boolean(android.battery_health && !['good', 'unknown'].includes(android.battery_health));
@@ -78,7 +79,9 @@ export function TabletFacts({ panel }: { panel: PanelInfo }) {
     <ul className="m-0 flex list-none flex-wrap gap-xs p-0 text-xs" aria-label="Tablet">
       <li className="hda-chip">{t('admin.screen.batteryLevel', { level: typeof android.battery === 'number' ? `${android.battery}%` : t('admin.screen.unknownValue') })}</li>
       <li className="hda-chip">{android.plugged === true ? 'Plugged in' : android.plugged === false ? 'On battery' : 'Charger unknown'}</li>
-      {ipad ? null : (
+      {ipad ? (
+        android.lockdown ? <li className="hda-chip">{t(android.lockdown === 'guided_access' ? 'admin.screen.guidedAccess.on' : 'admin.screen.guidedAccess.off')}</li> : null
+      ) : (
         <>
           <li className={`hda-chip ${hot ? 'hda-chip--warn' : ''}`}>
             {typeof android.battery_temp_c === 'number' ? formatTemperature(android.battery_temp_c, { digits: 1 }) : 'Temperature unknown'}
@@ -1032,7 +1035,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
   const fully = (panel.kind ?? 'agent') === 'fully';
   // The Homeframe tablet app: an agent with no Pi under it.
   const tablet = panel.platform === 'android';
-  // The iPad app (in development): the app's battery and exit PIN, and
+  // The iPhone and iPad app (in development): the app's battery and exit PIN, and
   // nothing of a Pi's (its USB port) or of an Android tablet's over ADB.
   const ipad = panel.platform === 'ios';
   // A Pi or PC screen as a house camera: offered only where its agent reports a camera; one

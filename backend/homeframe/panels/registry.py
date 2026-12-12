@@ -17,7 +17,7 @@ from homeframe.core.errors import Conflict, Invalid, NotFound
 from homeframe.core.languages import screen_choice
 from homeframe.core.screensavers import apply_to_walls
 from homeframe.fully.client import FullyError
-from homeframe.models.panel import Panel, ScreenPolicy, looking_of
+from homeframe.models.panel import APP_PLATFORMS, Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
 from homeframe.panels import basic_face, charge_limit, looking_camera, personal
@@ -394,7 +394,7 @@ def update(
     ):
         raise Invalid("A screen run by another screen app is not restarted from a USB port")
     if patch.get("rotation") and panel.platform == "ios":
-        raise Invalid("The iPad app turns with the iPad")
+        raise Invalid("The iPhone and iPad app turns with the device")
     if patch.get("rotation") and panel.platform == "android":
         raise Invalid(
             "The tablet app turns with its own orientation (Display care), and "
@@ -562,7 +562,7 @@ def _check_use(ctx: AppContext, panel: Panel, patch: dict[str, Any]) -> None:
     if patch.get("user_id") and ctx.users.get(patch["user_id"]) is None:
         raise Invalid(f"Unknown account: {patch['user_id']!r}")
     if use == "personal":
-        if panel.kind != "agent" or panel.platform != "android":
+        if panel.kind != "agent" or panel.platform not in APP_PLATFORMS:
             raise Invalid("Only the Homeframe app on a phone or tablet can be someone's own.")
         if panel.frame is not None:
             raise Invalid("A Frame cannot be someone's own app.")

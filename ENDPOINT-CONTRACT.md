@@ -384,3 +384,42 @@ every existing endpoint keeps working unchanged:
   tablet has (`display`, `voice`, `speaker`, `volume`, `camera`, anything over
   ADB). An iPad cannot be someone's own app yet: a claim or a change to
   `use: "personal"` is refused.
+
+## Update — 2026-12-11, the iOS app on iPhone, and its two uses (#92)
+
+The iOS app is now one app for iPhone and iPad, with the Android app's two
+uses (#90). **No new field or route**: it uses the ones the Android app
+already has, so the two apps and the admin share one model of "which mode is
+this device in". This replaces the last sentence of the update above: an iOS
+device can be someone's own app.
+
+- **The mode is `use`: `"room"` or `"personal"`.** `room` is the kiosk mode
+  (always on, full screen, the hidden exit and its PIN, night dimming,
+  reports and the directive socket). `personal` is the viewer (the person's
+  board, opened and left like any app; none of the above). The server holds
+  it on the panel record (`use`, with `user_id` for whose), and the admin
+  shows and changes it there.
+  - the app says its first screen's answer in `POST /api/pair/start` `use`
+    (a hint), the admin's claim decides, and the wait's answer carries `use`;
+  - `GET /api/agent/config` carries `use`, `person` and `public_url`, and a
+    change in the admin is pushed as the `{"type": "use", "use": …}` directive;
+  - the app's own switch is `POST /api/agent/use {"use": …}`: 409 when nobody
+    is chosen for a personal app yet;
+  - a personal app checks in with `GET /api/agent/personal?form=phone|tablet`
+    on every open (its `use`, `person`, `public_url`), and sends no reports.
+- **The device is `platform` + `form`.** `platform: "ios"` with `form:
+  "phone"` is an iPhone, with `form: "tablet"` an iPad; `form` is said at
+  `POST /api/pair/start` and at each personal check-in. The admin words the
+  device from these two, never from a model name.
+- **`lockdown` may be `"guided_access"`** in an iOS report (beside the
+  Android app's `device_owner`, `home_app`, `none`): iOS's Guided Access is
+  holding the device to the app. iOS reports `guided_access` or `none`. The
+  app can see this and cannot start it, so `none` on a room's screen means
+  "always on and full screen, and anyone can leave it".
+- **`POST /api/pair/start` `invite`** (the admin's QR code, #108) is sent by
+  the iOS app as by the Android one.
+- **Exit PIN:** as on Android, a room's screen with no `exit_pin` has no way
+  into the app's settings; the app says so.
+
+Where the Android app does not yet do something written here, it can adopt
+the same field: nothing above is iOS-only except the `guided_access` word.

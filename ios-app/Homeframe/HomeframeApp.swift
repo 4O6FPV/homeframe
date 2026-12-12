@@ -13,11 +13,11 @@ enum AppInfo {
 struct HomeframeApp: App {
     /// Nil while the unit tests run inside the app: nothing of it starts then,
     /// so no test ever searches a network or opens a socket.
-    @State private var app: AppModel? = HomeframeApp.makeModel()
+    @MainActor private static let model: AppModel? = makeModel()
 
     var body: some Scene {
         WindowGroup {
-            if let app {
+            if let app = HomeframeApp.model {
                 RootView(app: app)
             } else {
                 Color.black.ignoresSafeArea()

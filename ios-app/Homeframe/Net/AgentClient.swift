@@ -27,6 +27,35 @@ struct AgentClient {
         return await call(Requests.json(url, body: report.json, token: token))
     }
 
+    /// Someone's own app checking in (`GET /api/agent/personal`): its use, its
+    /// person and the house's public address. `form` is "phone" or "tablet".
+    func personal(form: String) async -> AgentAnswer {
+        guard let url = URL(string: base + "/api/agent/personal?form=\(form)") else { return .unreachable }
+        return await call(Requests.get(url, token: token))
+    }
+
+    /// What switching the use came to (`POST /api/agent/use`).
+    enum UseAnswer: Equatable {
+        case switched
+        /// 409: nobody is chosen for this app in the admin yet.
+        case nobodyChosen
+        case rejected
+        case failed
+    }
+
+    func setUse(_ use: Use) async -> UseAnswer {
+        guard let url = URL(string: base + "/api/agent/use"),
+              let (_, response) = try? await transport.send(
+                Requests.json(url, body: ["use": use.rawValue], token: token))
+        else { return .failed }
+        switch response.statusCode {
+        case 200..<300: return .switched
+        case 409: return .nobodyChosen
+        case 401, 403: return .rejected
+        default: return .failed
+        }
+    }
+
     private func call(_ request: URLRequest) async -> AgentAnswer {
         guard let (data, response) = try? await transport.send(request) else { return .unreachable }
         if response.statusCode == 401 || response.statusCode == 403 { return .rejected }

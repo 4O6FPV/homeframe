@@ -1,6 +1,30 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "exit.disabled": {
+      "comment": "Five taps in the corner of a room's screen with no exit PIN set.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No exit PIN is set for this screen. Set one in the Homeframe admin, under Screens, to open the settings here."
+          }
+        }
+      }
+    },
+    "exit.ok": {
+      "comment": "Close a message.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
     "offline.message": {
       "comment": "The waiting face, while the board will not load.",
       "extractionState": "manual",
@@ -86,19 +110,19 @@
       }
     },
     "removed.message": {
-      "comment": "The server refused this iPad's key: what to do.",
+      "comment": "The server refused this device's key: what to do.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your Homeframe server no longer knows this iPad. Pair it again to bring it back."
+            "value": "Your Homeframe server no longer knows this device. Pair it again to bring it back."
           }
         }
       }
     },
     "removed.pair": {
-      "comment": "The server refused this iPad's key: forget it and ask for a new code.",
+      "comment": "The server refused this device's key: forget it and ask for a new code.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -110,7 +134,7 @@
       }
     },
     "removed.retry": {
-      "comment": "The server refused this iPad's key: try the saved key once more.",
+      "comment": "The server refused this device's key: try the saved key once more.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -122,7 +146,7 @@
       }
     },
     "removed.title": {
-      "comment": "The server refused this iPad's key: heading.",
+      "comment": "The server refused this device's key: heading.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -158,13 +182,37 @@
       }
     },
     "settings.guidedAccess.body": {
-      "comment": "The hidden settings: how to lock the iPad to the app.",
+      "comment": "The settings of a room's screen: how to lock the device to the app.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "To stop people from leaving the board, turn on Guided Access in Settings → Accessibility on this iPad. Then, with Homeframe open, triple-click the top button (or the Home button)."
+            "value": "Homeframe can’t lock this device by itself. To lock it: open Settings → Accessibility → Guided Access, turn it on and set a passcode. Then open Homeframe and triple-click the side or top button (the Home button on older devices), and tap Start. To leave, triple-click again and enter the passcode."
+          }
+        }
+      }
+    },
+    "settings.guidedAccess.off": {
+      "comment": "The settings of a room's screen: Guided Access is not running.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guided Access is off. Anyone can leave Homeframe with the Home button or a swipe."
+          }
+        }
+      }
+    },
+    "settings.guidedAccess.on": {
+      "comment": "The settings of a room's screen: Guided Access is running.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guided Access is on. This device stays on Homeframe until someone ends it with the passcode."
           }
         }
       }
@@ -176,7 +224,31 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the iPad on this screen"
+            "value": "Lock this device to Homeframe"
+          }
+        }
+      }
+    },
+    "settings.open": {
+      "comment": "The waiting face of someone's own app: open the app's settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        }
+      }
+    },
+    "settings.person": {
+      "comment": "The settings of someone's own app: the person's name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whose app"
           }
         }
       }
@@ -218,7 +290,7 @@
       }
     },
     "settings.title": {
-      "comment": "The hidden settings: heading.",
+      "comment": "The settings: heading.",
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -230,13 +302,13 @@
       }
     },
     "settings.unpair": {
-      "comment": "The hidden settings: forget the server.",
+      "comment": "The settings: forget the server.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpair this iPad"
+            "value": "Unpair this device"
           }
         }
       }
@@ -272,7 +344,103 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unpair this iPad?"
+            "value": "Unpair this device?"
+          }
+        }
+      }
+    },
+    "settings.use": {
+      "comment": "The settings: the section about what the app is for.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use"
+          }
+        }
+      }
+    },
+    "settings.use.detail": {
+      "comment": "The settings: what the two uses are.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As a personal app: your own board, opened when you want it. As a screen for a room: always on and full screen, the room’s board, night dimming and a hidden exit behind a PIN."
+          }
+        }
+      }
+    },
+    "settings.use.failed": {
+      "comment": "The settings: switching the use failed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t change it: your Homeframe server didn’t answer. Try again."
+          }
+        }
+      }
+    },
+    "settings.use.nobody": {
+      "comment": "The settings: the server refused to make it a personal app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody is chosen for this app yet. In the Homeframe admin, open Screens, this screen, and choose whose app it is."
+          }
+        }
+      }
+    },
+    "settings.use.personal": {
+      "comment": "The settings: the current use, someone's own app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A personal app"
+          }
+        }
+      }
+    },
+    "settings.use.room": {
+      "comment": "The settings: the current use, a room's screen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A screen for a room"
+          }
+        }
+      }
+    },
+    "settings.use.toPersonal": {
+      "comment": "The settings of a room's screen: switch to someone's own app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use as my personal app"
+          }
+        }
+      }
+    },
+    "settings.use.toRoom": {
+      "comment": "The settings of someone's own app: switch to a room's screen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use as a screen for a room instead"
           }
         }
       }
@@ -332,19 +500,55 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can’t reach %@. Check the address, and that this iPad is on your home network."
+            "value": "Can’t reach %@. Check the address, and that this device is on your home network."
           }
         }
       }
     },
-    "setup.code.instructions": {
-      "comment": "First run: above the pairing code. Screens and Add a screen are the admin's own names.",
+    "setup.changeUse": {
+      "comment": "First run: back to the choice between a room's screen and a personal app.",
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "In the Homeframe admin, open Screens → Add a screen. Choose this iPad under Found on your network, or enter this code:"
+            "value": "Change how this device is used"
+          }
+        }
+      }
+    },
+    "setup.code.invited": {
+      "comment": "First run, after scanning the admin's QR code: above the pairing code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This device is now listed in the Homeframe admin, on the Add a screen page you scanned. Choose Set it up there, and check it shows this code:"
+          }
+        }
+      }
+    },
+    "setup.code.personal": {
+      "comment": "First run, someone's own app: above the pairing code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code, and choose whose app it is:"
+          }
+        }
+      }
+    },
+    "setup.code.room": {
+      "comment": "First run, a room's screen: above the pairing code. Screens and Add a screen are the admin's own names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Homeframe admin, open Screens → Add a screen. Choose this device under Found on your network, or enter this code:"
           }
         }
       }
@@ -392,7 +596,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This iPad couldn’t save its key. Try pairing again."
+            "value": "This device couldn’t save its key. Try pairing again."
           }
         }
       }
@@ -505,6 +709,54 @@
         }
       }
     },
+    "setup.scan": {
+      "comment": "First run: the button that opens the camera to scan the admin's QR code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan a code"
+          }
+        }
+      }
+    },
+    "setup.scan.noCamera": {
+      "comment": "First run: the camera was refused or is missing.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homeframe can’t scan without the camera. Type the address instead."
+          }
+        }
+      }
+    },
+    "setup.scan.notOurs": {
+      "comment": "First run: the scanned code was not the admin's.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That code isn’t from Homeframe. Scan the code on the admin’s Add a screen page."
+          }
+        }
+      }
+    },
+    "setup.scan.point": {
+      "comment": "The scanner: what to do.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point the camera at the code on the admin’s Add a screen page."
+          }
+        }
+      }
+    },
     "setup.searchAgain": {
       "comment": "First run: the button that searches the network again.",
       "extractionState": "manual",
@@ -548,7 +800,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trying the server this iPad used before, and homeframe.local…"
+            "value": "Trying the server this device used before, and homeframe.local…"
           }
         }
       }
@@ -561,6 +813,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "More than one Homeframe server answered. Which one is yours?"
+          }
+        }
+      }
+    },
+    "use.changeLater": {
+      "comment": "The first screen: under the choices.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change this later in the app’s settings or the Homeframe admin."
+          }
+        }
+      }
+    },
+    "use.personal": {
+      "comment": "The first screen: someone's own app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As my personal app"
+          }
+        }
+      }
+    },
+    "use.personal.why": {
+      "comment": "The first screen: what a personal app is.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your own board: your calendar, chores, messages and the rooms you use. Opens when you want it and closes like any app."
+          }
+        }
+      }
+    },
+    "use.room": {
+      "comment": "The first screen: a room's screen (kiosk mode).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As a screen for a room"
+          }
+        }
+      }
+    },
+    "use.room.why": {
+      "comment": "The first screen: what a room's screen is. Guided Access is iOS's own name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Always on and full screen: the room’s board, night dimming, and a hidden exit behind a PIN. For a wall tablet, or an old phone on a wall or a nightstand. To stop people from leaving the board, turn on Guided Access afterward."
+          }
+        }
+      }
+    },
+    "use.title": {
+      "comment": "The first screen: heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "How will you use this device?"
           }
         }
       }

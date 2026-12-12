@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **The iPhone and iPad app, still in development (#92):** it is now one app
+  for both, built for old devices (iOS and iPadOS 15 and later), with the
+  Android app's two uses: someone's personal app, or a screen for a room.
+  The admin names the device an iPhone or an iPad, lets you switch its use
+  under **Used as**, and shows whether Guided Access is on. Not released yet
+  ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
+- **A phone used as a screen for a room** (the Homeframe app in kiosk mode on
+  a phone) is now judged as the app it is in the admin's status, not as a
+  Raspberry Pi.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
 

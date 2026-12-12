@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// What pairing handed over: the whole of what the iPad holds
+/// What pairing handed over: the whole of what the device holds
 /// (ENDPOINT-CONTRACT.md: the server's address and the device key, and nothing
 /// else; everything about the house is served).
 struct Pairing: Equatable {
@@ -27,7 +27,7 @@ final class MemorySecrets: SecretStore {
     func delete(_ key: String) { values[key] = nil }
 }
 
-/// The keychain, readable after the first unlock so a wall iPad that restarts
+/// The keychain, readable after the first unlock so a wall screen that restarts
 /// overnight comes back to its board, and never copied to another device.
 struct KeychainSecrets: SecretStore {
     let service: String
@@ -63,7 +63,7 @@ struct KeychainSecrets: SecretStore {
 /// The simulator only, and only when its keychain refuses: a build made with
 /// no signing at all (`CODE_SIGNING_ALLOWED=NO`, as the README builds it) has
 /// no keychain to use, and pairing must still be something a developer can
-/// try. Never compiled into a build for a real iPad.
+/// try. Never compiled into a build for a real device.
 struct SimulatorSecrets: SecretStore {
     let defaults: UserDefaults
     private func name(_ key: String) -> String { "hf.simulator.secret.\(key)" }
@@ -97,6 +97,9 @@ final class PairingStore {
         static let server = "hf.server"
         static let panel = "hf.panel"
         static let lastServer = "hf.lastServer"
+        static let use = "hf.use"
+        static let publicURL = "hf.publicURL"
+        static let lastGood = "hf.lastGood"
         static let token = "panel-token"
         static let discovery = "discovery-secret"
     }
@@ -108,6 +111,24 @@ final class PairingStore {
 
     /// The server this device was last paired to: tried first when it is set up again.
     var lastServer: String { defaults.string(forKey: Key.lastServer) ?? "" }
+
+    /// What the app is for, as chosen on the first screen or said by the server; nil: not chosen.
+    var use: Use? {
+        get { Use.parse(defaults.string(forKey: Key.use)) }
+        set { defaults.set(newValue?.rawValue, forKey: Key.use) }
+    }
+
+    /// The addresses a personal app learned (the house's public one, the last that answered).
+    var known: KnownServers {
+        get {
+            KnownServers(publicURL: defaults.string(forKey: Key.publicURL) ?? "",
+                         lastGood: defaults.string(forKey: Key.lastGood) ?? "")
+        }
+        set {
+            defaults.set(newValue.publicURL, forKey: Key.publicURL)
+            defaults.set(newValue.lastGood, forKey: Key.lastGood)
+        }
+    }
 
     func load() -> Pairing? {
         guard let server = defaults.string(forKey: Key.server), !server.isEmpty,
@@ -137,5 +158,8 @@ final class PairingStore {
         secrets.delete(Key.discovery)
         defaults.removeObject(forKey: Key.server)
         defaults.removeObject(forKey: Key.panel)
+        defaults.removeObject(forKey: Key.use)
+        defaults.removeObject(forKey: Key.publicURL)
+        defaults.removeObject(forKey: Key.lastGood)
     }
 }

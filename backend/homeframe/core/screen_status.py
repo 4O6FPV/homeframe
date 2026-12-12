@@ -188,7 +188,9 @@ def panel_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
     kind = device_kind(panel)
     if kind == "browser":
         return _browser_status(panel, now)
-    return _agent_status(panel, now, tablet=kind == "tablet")
+    # The app on a phone used as a room's screen is the app all the same: none
+    # of a Pi's rungs (its kiosk, its backlight, its touchscreen) are its.
+    return _agent_status(panel, now, tablet=kind in ("tablet", "phone"), phone=kind == "phone")
 
 
 def _asleep(panel: dict[str, Any]) -> bool:
@@ -307,14 +309,20 @@ def _not_shown(health: Any, device: str) -> tuple[Tone, str] | None:
     )
 
 
-def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> ScreenStatus:
+def _agent_status(
+    panel: dict[str, Any], now: datetime, *, tablet: bool, phone: bool = False
+) -> ScreenStatus:
     agent_seen = panel.get("agent_last_seen") or panel.get("last_seen")
     browser_seen = panel.get("browser_last_seen")
     connected = panel.get("screen_connected")
     health = panel.get("health") or {}
     # A mini PC runs the Pi's agent; its record says which it is
     # (`Panel.platform`, from the processor the agent reported).
-    device = "tablet" if tablet else ("mini PC" if panel.get("platform") == "pc" else "Pi")
+    device = (
+        "phone" if phone
+        else "tablet" if tablet
+        else ("mini PC" if panel.get("platform") == "pc" else "Pi")
+    )
 
     if not _fresh(agent_seen, now):
         if connected is True or _fresh(browser_seen, now):
@@ -460,7 +468,7 @@ def _agent_status(panel: dict[str, Any], now: datetime, *, tablet: bool) -> Scre
     if _get(health, "power_ok") is False:
         detail = (
             "Its screen only goes black at night instead of off. "
-            "Set the tablet’s screen timeout to a few minutes."
+            f"Set the {device}’s screen timeout to a few minutes."
             if tablet
             else "Homeframe can’t switch this screen off at night, so it only goes black."
         )

@@ -86,7 +86,7 @@ USES: tuple[str, ...] = ("room", "personal")
 #: What the Homeframe app runs on, as it says: the admin names it "Sam's phone"
 #: or "Sam's tablet" from this.
 FORMS: tuple[str, ...] = ("phone", "tablet")
-#: What the Homeframe app runs as, when it says ("ios": the iPad app, ios-app/).
+#: What the Homeframe app runs as, when it says ("ios": the iPhone and iPad app, ios-app/).
 #: An app that says nothing is the Android one, as every app was before.
 APP_PLATFORMS: tuple[str, ...] = ("android", "ios")
 
@@ -184,7 +184,8 @@ class Pending:
         return {
             "kind": self.kind,
             "kind_label": (
-                "The Homeframe app (iPad)" if self.platform == "ios"
+                f"The Homeframe app ({'iPhone' if self.form == 'phone' else 'iPad'})"
+                if self.platform == "ios"
                 else KIND_LABELS.get(self.kind, self.kind)
             ),
             "label": self.label,

@@ -6,10 +6,15 @@ struct BoardWebView: UIViewRepresentable {
     let url: URL?
     /// Counts up to ask for the same page again.
     let reloads: Int
+    var use: Use = .room
+    /// The server's own addresses: what stays in the app, and who may ask for its settings.
+    var servers: [String] = []
     let onLoaded: () -> Void
     let onFailed: () -> Void
     /// A finger went down at this point (from the top left); the page still gets the touch.
     let onTouch: (CGPoint) -> Void
+    /// The personal board's menu asked for the app's settings.
+    var onSettings: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -18,8 +23,17 @@ struct BoardWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         // The board chimes and plays clips by itself: nobody taps a wall to allow it.
         config.mediaTypesRequiringUserActionForPlayback = []
-        // The board's own layout, as a tablet's browser gets it, not a phone page.
+        // The board lays itself out for the glass it gets (a phone's is a phone's):
+        // never the desktop page an iPad's Safari would ask for.
         config.defaultWebpagePreferences.preferredContentMode = .mobile
+        if use == .personal {
+            // Someone's own app: its board may ask for the app's Settings screen
+            // (frontend core/app-bridge.js). A room's screen has no such object.
+            config.userContentController.addUserScript(WKUserScript(
+                source: AppBridge.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            config.userContentController.add(
+                WeakMessageHandler(context.coordinator), name: AppBridge.handler)
+        }
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.isOpaque = false
@@ -27,7 +41,8 @@ struct BoardWebView: UIViewRepresentable {
         view.scrollView.backgroundColor = .black
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.scrollView.bounces = false
-        view.allowsBackForwardNavigationGestures = false
+        // A room's screen is not a browser; someone's own app goes back with a swipe.
+        view.allowsBackForwardNavigationGestures = use == .personal
         view.allowsLinkPreview = false
         let touches = TouchObserver(target: context.coordinator, action: #selector(Coordinator.touched(_:)))
         touches.delegate = context.coordinator
@@ -43,7 +58,8 @@ struct BoardWebView: UIViewRepresentable {
         view.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData))
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, UIGestureRecognizerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, UIGestureRecognizerDelegate,
+                             WKScriptMessageHandler {
         struct Load: Equatable {
             var url: URL?
             var reloads: Int
@@ -64,6 +80,28 @@ struct BoardWebView: UIViewRepresentable {
             _ recognizer: UIGestureRecognizer,
             shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
         ) -> Bool { true }
+
+        func userContentController(_ controller: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            // Only the server's own page, in the main frame, and only as someone's own app.
+            guard message.name == AppBridge.handler, message.frameInfo.isMainFrame,
+                  AppBridge.maySettings(use: parent.use, page: message.webView?.url?.absoluteString,
+                                        servers: parent.servers) else { return }
+            parent.onSettings()
+        }
+
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            // Someone's own app: a link out of the house opens in the phone's
+            // browser. A room's screen never leaves by a tap; its pages are the server's.
+            guard parent.use == .personal, action.targetFrame?.isMainFrame != false,
+                  let url = action.request.url,
+                  !LinkPolicy.staysInApp(url: url.absoluteString, servers: parent.servers,
+                                         tapped: action.navigationType == .linkActivated)
+            else { return decisionHandler(.allow) }
+            decisionHandler(.cancel)
+            UIApplication.shared.open(url)
+        }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             parent.onLoaded()
@@ -92,7 +130,7 @@ struct BoardWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            // iPadOS took the page's process (memory): start it again.
+            // iOS took the page's process (memory): start it again.
             shown = nil
             parent.onFailed()
         }
@@ -120,4 +158,15 @@ final class TouchObserver: UIGestureRecognizer {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { state = .cancelled }
     override func canPrevent(_ other: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+}
+
+/// The content controller keeps its handler alive; this keeps the coordinator from being kept with it.
+final class WeakMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var target: WKScriptMessageHandler?
+    init(_ target: WKScriptMessageHandler) { self.target = target }
+
+    func userContentController(_ controller: WKUserContentController,
+                               didReceive message: WKScriptMessage) {
+        target?.userContentController(controller, didReceive: message)
+    }
 }

@@ -117,13 +117,44 @@ final class PairingModelTests: XCTestCase {
         }
         XCTAssertEqual(model.step, .choose(found: []))
         model.connectTyped()
-        await eventually("the code is on show") { model.step == .code(server: "http://192.0.2.10:8080", code: "101-201") }
+        await eventually("the code is on show") { model.step == .code(server: "http://192.0.2.10:8080", code: "101-201", invited: false) }
         XCTAssertNil(handed)
         server.waits = [["status": "paired", "panel_id": "den", "token": "key-1", "discovery_secret": "s"]]
         await eventually("the key is handed over") { handed != nil }
         XCTAssertEqual(handed?.0, "http://192.0.2.10:8080")
         XCTAssertEqual(handed?.1.token, "key-1")
         model.stop()
+    }
+
+    func testTheAdminsQrCodeStartsPairingWithItsInviteOnce() async {
+        let server = FakeServer()
+        let model = PairingModel(
+            finder: ServerFinder(transport: server), transport: server, lastServer: "",
+            label: "iPhone", form: "phone", use: .personal, skipDiscovery: true,
+            onPaired: { _, _ in true })
+        model.scanning = true
+        model.scanned("http://192.0.2.10:8080/pair?invite=abcdefghijklmnop1234")
+        XCTAssertFalse(model.scanning)
+        await eventually("the code is on show") {
+            model.step == .code(server: "http://192.0.2.10:8080", code: "101-201", invited: true)
+        }
+        let start = server.calls(to: "/api/pair/start")[0]
+        XCTAssertEqual(start.body["invite"] as? String, "abcdefghijklmnop1234")
+        XCTAssertEqual(start.body["use"] as? String, "personal")
+        XCTAssertEqual(start.body["form"] as? String, "phone")
+        XCTAssertEqual(start.body["platform"] as? String, "ios")
+        model.stop()
+    }
+
+    func testACodeThatIsNotTheAdminsChangesNothing() {
+        let server = FakeServer()
+        let model = model(server)
+        model.scanned("WIFI:S:home;T:WPA;P:secret;;")
+        XCTAssertEqual(model.problem, .notOurCode)
+        XCTAssertEqual(model.step, .choose(found: []))
+        XCTAssertTrue(server.calls.isEmpty)
+        model.scanUnavailable()
+        XCTAssertEqual(model.problem, .noCamera)
     }
 
     func testWhatIsNotAnAddressAsksNothingOfTheNetwork() {

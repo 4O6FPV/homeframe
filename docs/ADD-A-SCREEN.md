@@ -175,7 +175,7 @@ secret is ever in a URL.
   in memory only. 429 with `Retry-After` when asked too often, 403 from
   outside the trusted networks. The Homeframe app adds `"use"` (`room` or
   `personal`), `"form"` (`phone` or `tablet`), `"platform"` (`ios` from the
-  [iPad app](IPAD-APP.md); left out, or a word the server does not know, is
+  [iPhone and iPad app](IPAD-APP.md); left out, or a word the server does not know, is
   the Android app) and, after scanning the admin's
   QR code (`<server>/pair?invite=<token>`), `"invite": "<token>"`: used once,
   it marks the device for the admin's page that showed the code, and lets a

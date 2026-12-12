@@ -28,15 +28,18 @@ struct PairClient: Sendable {
     }
 
     /// `label`: what the device calls itself, shown to the admin beside the code.
-    /// `use` is "room": the iPad app is a room's screen only, so far.
-    func start(label: String, form: String) async throws -> Started {
-        let data = try await post("/api/pair/start", [
+    /// `use`: what it was chosen for on the first screen (a hint; the admin's
+    /// choice wins). `invite`: from the admin's QR code, when it was scanned.
+    func start(label: String, form: String, use: Use, invite: String? = nil) async throws -> Started {
+        var body: [String: Any] = [
             "kind": "tablet",
             "platform": "ios",
             "label": String(label.prefix(60)),
-            "use": "room",
+            "use": use.rawValue,
             "form": form,
-        ])
+        ]
+        if let invite { body["invite"] = invite }
+        let data = try await post("/api/pair/start", body)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let pairId = object["pair_id"] as? String, let secret = object["secret"] as? String,
               let code = object["code"] as? String, !pairId.isEmpty, !secret.isEmpty, !code.isEmpty

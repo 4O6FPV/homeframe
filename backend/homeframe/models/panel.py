@@ -421,7 +421,7 @@ class KioskDeviceHealth(BaseModel):
 
 # What an agent's report may call itself; a mini PC's agent is the Pi's and
 # says nothing, so `Panel.platform` reads its processor (`PC_ARCHES`). `ios` is
-# the iPad app (ios-app/, in development): a room's screen that speaks the same
+# the iPhone and iPad app (ios-app/, in development), which speaks the same
 # protocol and has none of what the server does to an Android tablet over ADB.
 AgentPlatform = Literal["pi", "android", "ios"]
 #: The Homeframe apps: they follow the server's directives and keep no schedule
@@ -432,7 +432,9 @@ APP_PLATFORMS = frozenset({"android", "ios"})
 #: The processors of a mini PC, as `uname -m` and Debian name them
 #: (provision/hardware.py tiers by the same two).
 PC_ARCHES = frozenset({"x86_64", "amd64"})
-Lockdown = Literal["device_owner", "home_app", "none"]
+# "guided_access": the iPhone and iPad app, while iOS's Guided Access holds the
+# device to it (the one lock iOS has; the app can see it, never start it).
+Lockdown = Literal["device_owner", "home_app", "guided_access", "none"]
 # How a wall tablet's battery is kept off 100% (panels/battery.py,
 # panels/charge_limit.py): the tablet's own charge limit switched on over ADB,
 # a smart plug on its charger, or nothing at all.

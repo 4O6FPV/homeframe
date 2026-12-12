@@ -349,7 +349,7 @@ UNTESTED = [
     ("scripts/*", "repo scripts: no tests of their own (a top-level .sh: the shellcheck step)"),
     ("tv-app/scripts/*", "build scripts: no tests of their own (a top-level .sh: the shellcheck step)"),
     ("frontend/e2e/*", "Playwright specs (not run by ci.sh; lint only)"),
-    ("ios-app/*", "the iPad app: built and tested with Xcode on a Mac (ios-app/README.md), not by ci.sh"),
+    ("ios-app/*", "the iPhone and iPad app: built and tested with Xcode on a Mac (ios-app/README.md), not by ci.sh"),
     ("tv-apk/*", "build output"),
     ("tablet-apk/*", "build output"),
     (".github/*", "hosted CI config"),

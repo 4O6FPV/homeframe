@@ -61,6 +61,10 @@ struct AgentConfig: Equatable {
     var heartbeatSeconds = 30
     /// The PIN the hidden settings ask for; nil when the admin set none.
     var exitPin: String?
+    /// What the admin made the app: a room's screen or someone's own; nil until said.
+    var use: Use?
+    /// The house's address away from home, "" for none.
+    var publicURL = ""
 
     func merged(_ object: [String: Any]) -> AgentConfig {
         var out = self
@@ -73,14 +77,19 @@ struct AgentConfig: Equatable {
             let text = (pin as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
             out.exitPin = text.isEmpty ? nil : text
         }
+        // Its use rides in the config (backend panels/personal.py `summary`), never in a report's reply.
+        if let use = Use.parse(object["use"] as? String) { out.use = use }
+        if object["public_url"] != nil { out.publicURL = PersonalState.from(object).publicURL }
         return out
     }
 }
 
 /// Everything a report says (`POST /api/agent/report`, backend api/agent.py
 /// `AgentReport`); `json` is the wire shape. The keys are the Android app's, with
-/// `platform: "ios"`, and only what an iPad can say truthfully: nothing about
-/// lockdown (Guided Access is the iPad's own) or whether "off" is truly dark.
+/// `platform: "ios"`, and only what an iPhone or iPad can say truthfully.
+/// `lockdown` is Guided Access, the one lock iOS has: `guided_access` while a
+/// session holds the device to the app, `none` otherwise. Nothing is said
+/// about whether "off" is truly dark.
 /// Free storage and uptime are left out on purpose: Apple lets an app read
 /// them only for uses that stay on the device.
 struct DeviceReport: Equatable {
@@ -94,6 +103,8 @@ struct DeviceReport: Equatable {
     var plugged: Bool?
     var charging: Bool?
     var network: String?
+    /// Guided Access holds the device to this app; nil when it cannot be told.
+    var guidedAccess: Bool?
 
     var json: [String: Any] {
         var out: [String: Any] = [
@@ -108,6 +119,7 @@ struct DeviceReport: Equatable {
         if let plugged { out["plugged"] = plugged }
         if let charging { out["charging"] = charging }
         if let network, network == "wifi" || network == "ethernet" { out["network"] = network }
+        if let guidedAccess { out["lockdown"] = guidedAccess ? "guided_access" : "none" }
         return out
     }
 

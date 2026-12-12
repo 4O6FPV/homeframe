@@ -1,7 +1,7 @@
 import Network
 import UIKit
 
-/// The iPad's own glass: its brightness through UIScreen, Auto-Lock through
+/// The device's own glass: its brightness through UIScreen, Auto-Lock through
 /// the idle timer, and the battery and network for the report.
 @MainActor
 final class DeviceGlass: Glass {
@@ -73,10 +73,11 @@ final class DeviceGlass: Glass {
             }
         }
         reading.foreground = UIApplication.shared.applicationState == .active
+        reading.guidedAccess = UIAccessibility.isGuidedAccessEnabled
         return reading
     }
 
-    /// What this device calls itself to the admin: "iPad (iPad16,3)".
+    /// What this device calls itself to the admin: "iPad (iPad16,3)", "iPhone (iPhone8,4)".
     static func label() -> String {
         var info = utsname()
         uname(&info)

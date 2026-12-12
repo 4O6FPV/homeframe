@@ -608,14 +608,15 @@ export interface FullyHealth {
  */
 export interface AndroidHealth {
   reported_at?: string | null;
-  /** `ios`: the iPad app (ios-app/), which sends the battery's rungs only. */
+  /** `ios`: the iPhone and iPad app (ios-app/), which sends the battery's rungs and Guided Access only. */
   platform?: 'android' | 'ios';
   battery?: number | null;
   plugged?: boolean | null;
   battery_temp_c?: number | null;
   /** Android's words: good, overheat, dead, over_voltage, cold, failure, unknown. */
   battery_health?: string | null;
-  lockdown?: 'device_owner' | 'home_app' | 'none' | null;
+  /** `guided_access`: the iOS app, while Guided Access holds the device to it. */
+  lockdown?: 'device_owner' | 'home_app' | 'guided_access' | 'none' | null;
   app_foreground?: boolean | null;
   /** The security-camera stream: pushing now, and why not when it should be. */
   camera_streaming?: boolean | null;
@@ -934,7 +935,7 @@ export interface PanelInfo {
   /**
    * What runs an agent panel: `pi`, `pc` for a mini PC (the same agent on an
    * x86-64 processor), `android` for the Homeframe tablet app, or `ios` for
-   * the iPad app (in development: a room's screen, nothing over ADB).
+   * the iPhone and iPad app (in development: nothing over ADB).
    * `null` for a Fully tablet; `undefined` from a server too old to say (a Pi).
    */
   platform?: 'pi' | 'pc' | 'android' | 'ios' | null;

@@ -1,4 +1,4 @@
-"""The iPad app (ios-app/, in development): a room's screen on the agent protocol.
+"""The iPhone and iPad app (ios-app/, in development) on the agent protocol.
 
 It pairs by code as the Android app does and says `platform: "ios"`. Pinned:
 
@@ -9,8 +9,11 @@ It pairs by code as the Android app does and says `platform: "ios"`. Pinned:
   care, the voice satellite, the speaker);
 - a platform word the server does not know is "not said": the heartbeat is
   taken, never refused;
-- pairing with `platform: "ios"` makes the record an iPad's from the start,
-  and it cannot be made someone's own app yet.
+- pairing with `platform: "ios"` makes the record an iOS device's from the
+  start, named an iPhone or an iPad by its `form`;
+- it has the Android app's two uses, by the same fields and routes: a room's
+  screen, or someone's own app, switched without pairing again;
+- Guided Access is the lock it reports (`lockdown: "guided_access"`).
 """
 
 from __future__ import annotations
@@ -136,20 +139,56 @@ def test_pairing_as_ios_makes_an_ipad_from_the_start(admin_client: AdminClient) 
     assert panel["platform"] == "ios" and panel["form"] == "tablet"
 
 
-def test_an_ipad_cannot_be_someone_s_own_app_yet(admin_client: AdminClient) -> None:
+def test_an_iphone_pairs_as_someone_s_own_app_and_switches_without_pairing_again(
+    admin_client: AdminClient,
+) -> None:
+    """The app's two uses (#90) are the same on iOS as on Android: the same
+    fields, the same routes, the same key either way."""
     with without_session(admin_client) as raw:
-        started = _start(raw, platform="ios")
+        started = _start(raw, platform="ios", form="phone", use="personal")
+    seen = admin_client.post("/api/pair/lookup", json={"code": started["code"]}).json()
+    assert seen["kind_label"] == "The Homeframe app (iPhone)"
+    assert seen["use"] == "personal" and seen["form"] == "phone"
     made = admin_client.post(
         "/api/users", json={"id": "sam", "name": "Sam", "password": "a-perfectly-fine-password"}
     )
     assert made.status_code == 201, made.text
-    refused = admin_client.post(
+    claimed = admin_client.post(
         "/api/pair/claim",
-        json={"code": started["code"], "id": "mine", "name": "Mine", "use": "personal",
+        json={"code": started["code"], "id": "sams", "name": "Sam's iPhone", "use": "personal",
               "user_id": "sam"},
     )
-    assert refused.status_code == 422, refused.text
-    assert "iPad" in refused.text
+    assert claimed.status_code == 200, claimed.text
+    with without_session(admin_client) as raw:
+        body = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+        assert body["status"] == "paired" and body["use"] == "personal"
+        key = {"X-Panel-Token": body["token"]}
+        mine = raw.get("/api/agent/personal?form=phone", headers=key)
+        assert mine.status_code == 200, mine.text
+        assert mine.json()["use"] == "personal" and mine.json()["person"]["name"] == "Sam"
+    panel = admin_client.get("/api/panels/sams").json()
+    assert panel["platform"] == "ios" and panel["form"] == "phone"
+    assert panel["use"] == "personal" and panel["user_id"] == "sam"
+
+    # Kiosk mode from the app's own settings, and back: the key is kept.
+    with without_session(admin_client) as raw:
+        room = raw.post("/api/agent/use", json={"use": "room"}, headers=key)
+        assert room.status_code == 200 and room.json()["use"] == "room"
+        assert raw.get("/api/agent/config", headers=key).json()["use"] == "room"
+    assert admin_client.get("/api/panels/sams").json()["use"] == "room"
+    with without_session(admin_client) as raw:
+        back = raw.post("/api/agent/use", json={"use": "personal"}, headers=key)
+        assert back.status_code == 200 and back.json()["use"] == "personal"
+
+
+def test_guided_access_is_the_lock_an_ios_screen_reports(admin_client: AdminClient) -> None:
+    token = _panel(admin_client)
+    _report(admin_client, token, **IOS, lockdown="guided_access")
+    assert admin_client.get("/api/panels/hall").json()["android"]["lockdown"] == "guided_access"
+    _report(admin_client, token, **IOS, lockdown="none")
+    assert admin_client.get("/api/panels/hall").json()["android"]["lockdown"] == "none"
 
 
 def test_a_platform_word_not_known_at_pairing_is_the_android_app(

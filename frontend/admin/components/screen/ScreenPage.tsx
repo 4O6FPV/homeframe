@@ -495,7 +495,7 @@ function Overview({ panel, rooms, dashboards, boardName, roomBoard, themeRow, on
       <div className="hda-form" role="group" aria-label={`${isolate(panel.name)} settings`}>
         {/* First: whether it is on, and a person's "on" holding the night (#104). */}
         <ScreenNowRow panel={panel} />
-        {panel.platform === 'android' && !panel.frame ? <UseRow panel={panel} onSave={onSave} /> : null}
+        {(panel.platform === 'android' || panel.platform === 'ios') && !panel.frame ? <UseRow panel={panel} onSave={onSave} /> : null}
         {personal ? null : <div className="hda-frow">
           <label className="hda-frow__label" htmlFor="screen-room">Room</label>
           <div className="hda-frow__control">
@@ -671,13 +671,13 @@ function DeviceTab({ panel, onChanged }: { panel: PanelInfo; onChanged: () => vo
   const fully = (panel.kind ?? 'agent') === 'fully';
   const tablet = panel.platform === 'android';
   if (panel.platform === 'ios') {
-    // The iPad app (ios-app/, in development): set up on the iPad itself, so
+    // The iPhone and iPad app (ios-app/, in development): set up on the device itself, so
     // nothing here installs it, and nothing of a Pi's applies (its agent's
     // update, its touchscreen, its sound, video on the screen).
     return (
       <>
         <h2 className="hda-sr-only">Device</h2>
-        <p className="m-0 max-w-(--measure) text-sm text-ink-2">{t('admin.screen.ipad.note')}</p>
+        <p className="m-0 max-w-(--measure) text-sm text-ink-2">{t('admin.screen.iosApp.note', { device: panel.form === 'phone' ? 'iPhone' : 'iPad' })}</p>
         <DeviceHealth panel={panel} />
         <PanelConsole panel={panel} onClose={() => undefined} hideAudio />
       </>

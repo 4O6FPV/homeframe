@@ -15,6 +15,8 @@ enum Directive: Equatable {
     case reload
     /// `{"type":"agent_config"}`: something in our config changed; fetch it again.
     case reconfigure
+    /// `{"type":"use","use":"room"|"personal"}`: the admin changed what the app is for (#90).
+    case use(Use)
     /// The server checking on us; answered with `{"type":"pong"}`.
     case ping
     case ignored(type: String?)
@@ -45,6 +47,9 @@ enum Directive: Equatable {
             return .reload
         case "agent_config":
             return .reconfigure
+        case "use":
+            guard let use = Use.parse(object["use"] as? String) else { return .ignored(type: type) }
+            return .use(use)
         case "ping":
             return .ping
         default:

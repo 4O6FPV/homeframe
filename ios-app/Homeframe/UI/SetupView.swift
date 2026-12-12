@@ -3,7 +3,9 @@ import SwiftUI
 /// The first run: find the server or type its address, then show the code the
 /// admin adopts (the Android app's first screen, SetupViews.kt).
 struct SetupView: View {
-    @Bindable var model: PairingModel
+    @ObservedObject var model: PairingModel
+    /// Back to "How will you use this device?".
+    var changeUse: () -> Void = {}
     @FocusState private var addressFocused: Bool
 
     var body: some View {
@@ -24,10 +26,13 @@ struct SetupView: View {
                     }
                 }
                 .frame(maxWidth: 620, alignment: .leading)
-                .padding(40)
+                .padding(Theme.margin)
                 .frame(maxWidth: .infinity)
             }
-            .scrollBounceBehavior(.basedOnSize)
+        }
+        .sheet(isPresented: $model.scanning) {
+            ScannerSheet(found: { model.scanned($0) }, unavailable: { model.scanUnavailable() },
+                         cancel: { model.scanning = false })
         }
     }
 
@@ -41,8 +46,8 @@ struct SetupView: View {
             progress(L10n.setupConnecting)
         case .choose(let found):
             choose(found)
-        case .code(let server, let code):
-            codeCard(server: server, code: code)
+        case .code(let server, let code, let invited):
+            codeCard(server: server, code: code, invited: invited)
         }
     }
 
@@ -75,7 +80,7 @@ struct SetupView: View {
             Text(L10n.setupAddressPrompt).font(.title3).foregroundStyle(Theme.ink)
             TextField(L10n.setupAddressPlaceholder, text: $model.typedAddress)
                 .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+                .disableAutocorrection(true)
                 .keyboardType(.URL)
                 .submitLabel(.go)
                 .focused($addressFocused)
@@ -87,14 +92,11 @@ struct SetupView: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.rule))
                 .accessibilityLabel(L10n.setupAddressPrompt)
-            HStack(spacing: 12) {
-                Button(L10n.setupConnect) {
-                    addressFocused = false
-                    model.connectTyped()
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                Button(L10n.setupSearchAgain) { model.search() }
-                    .buttonStyle(QuietButtonStyle())
+            // Side by side where there is room; one under the other on a small phone.
+            ViewThatFitsCompat {
+                HStack(spacing: 12) { chooseButtons }
+            } narrow: {
+                VStack(alignment: .leading, spacing: 12) { chooseButtons }
             }
         }
         if found.isEmpty {
@@ -103,11 +105,31 @@ struct SetupView: View {
                 .foregroundStyle(Theme.dim)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        Button(L10n.setupChangeUse, action: changeUse)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.dim)
+            .frame(minHeight: 44)
     }
 
-    private func codeCard(server: String, code: String) -> some View {
+    @ViewBuilder private var chooseButtons: some View {
+        Button(L10n.setupConnect) {
+            addressFocused = false
+            model.connectTyped()
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        Button(L10n.setupScan) {
+            addressFocused = false
+            model.scanning = true
+        }
+        .buttonStyle(QuietButtonStyle())
+        Button(L10n.setupSearchAgain) { model.search() }
+            .buttonStyle(QuietButtonStyle())
+    }
+
+    private func codeCard(server: String, code: String, invited: Bool) -> some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text(L10n.setupCodeInstructions)
+            Text(invited ? L10n.setupCodeInvited
+                 : model.use == .personal ? L10n.setupCodePersonal : L10n.setupCodeRoom)
                 .font(.title3)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -133,10 +155,38 @@ struct SetupView: View {
         case .cannotReach(let server): return L10n.setupCantReach(server)
         case .lostServer: return L10n.setupLostServer
         case .couldNotSave: return L10n.setupCouldNotSave
+        case .notOurCode: return L10n.setupScanNotOurs
+        case .noCamera: return L10n.setupScanNoCamera
         case .refused(.notOnHomeNetwork): return L10n.setupRefusedNetwork
         case .refused(.tooMany): return L10n.setupRefusedTooMany
         case .refused(.serverTooOld): return L10n.setupRefusedTooOld
         case .refused(.other(let status)): return L10n.setupRefusedOther(String(status))
+        }
+    }
+}
+
+/// Its first content when that fits the width, else the second: SwiftUI's
+/// `ViewThatFits` where there is one (iOS 16), and on iOS 15 a choice by the
+/// screen's width.
+struct ViewThatFitsCompat<Wide: View, Narrow: View>: View {
+    private let wide: () -> Wide
+    private let narrow: () -> Narrow
+
+    init(@ViewBuilder _ wide: @escaping () -> Wide, @ViewBuilder narrow: @escaping () -> Narrow) {
+        self.wide = wide
+        self.narrow = narrow
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            ViewThatFits(in: .horizontal) {
+                wide()
+                narrow()
+            }
+        } else if UIScreen.main.bounds.width >= 500 {
+            wide()
+        } else {
+            narrow()
         }
     }
 }

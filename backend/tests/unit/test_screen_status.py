@@ -71,6 +71,19 @@ def test_the_tablet_app_and_fully_are_tablets() -> None:
     assert ss.device_kind(panel(agent_last_seen=iso(5), android={"platform": "ios"})) == "tablet"
 
 
+def test_a_phone_used_as_a_room_s_screen_is_judged_as_the_app_not_as_a_pi() -> None:
+    # An old phone on a nightstand in kiosk mode (Android or iOS): the app's own
+    # rungs, and the words say "phone". It was read as a Pi before.
+    phone = panel(
+        agent_last_seen=iso(5), browser_last_seen=iso(5), screen_connected=True, form="phone",
+        android={"platform": "ios"}, health={"power_ok": False, "cdp_ok": False},
+    )
+    assert ss.device_kind(phone) == "phone"
+    said = ss.panel_status(phone, NOW)
+    assert "phone’s screen timeout" in said.detail
+    assert "Pi" not in said.detail
+
+
 # --- the browser screen (the P0-1 bug) -----------------------------------------
 
 

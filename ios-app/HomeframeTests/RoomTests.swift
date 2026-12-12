@@ -146,10 +146,16 @@ final class RoomModelTests: XCTestCase {
 
 @MainActor
 final class AppModelTests: XCTestCase {
-    private func app(_ server: FakeServer, store: PairingStore, glass: FakeGlass? = nil) -> AppModel {
+    private func app(_ server: FakeServer, store: PairingStore, glass: FakeGlass? = nil,
+                     form: String = "tablet") -> AppModel {
         AppModel(store: store, glass: glass ?? FakeGlass(), transport: server, pairTransport: server,
-                 device: DeviceIdentity(label: "iPad", form: "tablet", appVersion: "0.1.0"),
+                 device: DeviceIdentity(label: "iPad", form: form, appVersion: "0.1.0"),
                  options: DebugOptions(skipDiscovery: true), liveSockets: false)
+    }
+
+    private func paired(_ store: PairingStore, as use: Use? = nil) {
+        store.save(Pairing(serverURL: "http://192.0.2.10:8080", panelId: "den", token: "key-1", discoverySecret: ""))
+        store.use = use
     }
 
     private func store() -> PairingStore {
@@ -158,35 +164,164 @@ final class AppModelTests: XCTestCase {
 
     private let handed = PairLogic.Paired(panelId: "den", token: "key-1", discoverySecret: "s", use: "room")
 
-    func testTheFirstRunIsSetupAndPairingMakesItARoomsScreen() {
+    func testTheFirstRunAsksWhatTheDeviceIsForAndOffersATabletARoom() {
         let store = store()
         let app = app(FakeServer(), store: store)
-        guard case .setup = app.phase else { return XCTFail("not paired: the first run") }
+        guard case .chooseUse(let suggested) = app.phase else { return XCTFail("the first screen asks") }
+        XCTAssertEqual(suggested, .room)
+        app.choose(.room)
+        guard case .setup(let model) = app.phase else { return XCTFail("then pairing") }
+        XCTAssertEqual(model.use, .room)
         XCTAssertTrue(app.paired(base: "http://192.0.2.10:8080", handed))
-        XCTAssertEqual(app.room?.pairing.panelId, "den")
+        XCTAssertEqual(app.screen?.pairing.panelId, "den")
+        XCTAssertEqual(app.screen?.use, .room)
         XCTAssertEqual(store.load()?.token, "key-1")
-        app.room?.stop()
+        XCTAssertEqual(store.use, .room)
+        app.screen?.stop()
+    }
+
+    func testAPhoneIsOfferedThePersonalAppFirstAndTheChoiceCanBeTakenBack() {
+        let app = app(FakeServer(), store: store(), form: "phone")
+        guard case .chooseUse(let suggested) = app.phase else { return XCTFail("the first screen asks") }
+        XCTAssertEqual(suggested, .personal)
+        app.choose(.personal)
+        guard case .setup(let model) = app.phase else { return XCTFail("then pairing") }
+        XCTAssertEqual(model.use, .personal)
+        app.chooseAgain()
+        guard case .chooseUse = app.phase else { return XCTFail("back to the question") }
+    }
+
+    func testTheAdminsChoiceWinsOverTheDevices() {
+        let store = store()
+        let app = app(FakeServer(), store: store, form: "phone")
+        app.choose(.room)
+        let asPersonal = PairLogic.Paired(panelId: "sams", token: "key-1", discoverySecret: "s", use: "personal")
+        XCTAssertTrue(app.paired(base: "http://192.0.2.10:8080", asPersonal))
+        XCTAssertEqual(app.screen?.use, .personal)
+        XCTAssertEqual(store.use, .personal)
+    }
+
+    func testAPersonalAppHoldsNothingOfAKiosk() async {
+        let server = FakeServer()
+        let store = store()
+        paired(store, as: .personal)
+        let glass = FakeGlass()
+        let app = app(server, store: store, glass: glass, form: "phone")
+        XCTAssertEqual(app.screen?.use, .personal)
+        await eventually("it checks in") { !server.calls(to: "/api/agent/personal").isEmpty }
+        await eventually("it learns whose it is") { app.screen?.person == "Sam" }
+        // No keep-awake, no brightness, no reports, and no hidden corner.
+        XCTAssertNil(glass.awake)
+        XCTAssertTrue(glass.levels.isEmpty)
+        XCTAssertTrue(server.calls(to: "/api/agent/report").isEmpty)
+        app.screen?.handle(.brightness(percent: 5, rampMs: 0))
+        app.screen?.handle(.screenPower(on: false))
+        XCTAssertTrue(glass.levels.isEmpty)
+        XCTAssertEqual(app.screen?.blackout, false)
+        for tap in 0..<5 { app.screen?.touch(x: 10, y: 10, at: Double(tap) * 0.2) }
+        XCTAssertFalse(app.settingsShown || app.pinAsked || app.exitDisabledShown)
+        // Its settings open from its board's menu, with no PIN.
+        app.askSettings()
+        XCTAssertTrue(app.settingsShown)
+        XCTAssertEqual(server.calls(to: "/api/agent/personal").first?.token, "key-1")
+    }
+
+    func testThePersonalAppSwitchesToARoomsScreenWithoutPairingAgain() async {
+        let server = FakeServer()
+        let store = store()
+        paired(store, as: .personal)
+        let glass = FakeGlass()
+        let app = app(server, store: store, glass: glass, form: "phone")
+        app.settingsShown = true
+        await app.switchUse(to: .room)
+        XCTAssertEqual(server.calls(to: "/api/agent/use").last?.body["use"] as? String, "room")
+        XCTAssertEqual(app.screen?.use, .room)
+        XCTAssertEqual(store.use, .room)
+        XCTAssertEqual(store.load()?.token, "key-1")
+        XCTAssertFalse(app.settingsShown)
+        XCTAssertEqual(glass.awake, true)
+        app.screen?.stop()
+    }
+
+    func testBecomingSomeonesOwnNeedsAnAccountChosenInTheAdmin() async {
+        let server = FakeServer()
+        server.useStatus = 409
+        let store = store()
+        paired(store, as: .room)
+        let app = app(server, store: store)
+        await app.switchUse(to: .personal)
+        XCTAssertEqual(app.useProblem, .nobodyChosen)
+        XCTAssertEqual(app.screen?.use, .room)
+        XCTAssertEqual(store.use, .room)
+        app.screen?.stop()
+    }
+
+    func testTheAdminSwitchingTheUseIsHeardAtOnce() async {
+        let server = FakeServer()
+        let store = store()
+        paired(store, as: .room)
+        let app = app(server, store: store)
+        app.screen?.handle(.use(.personal))
+        XCTAssertEqual(app.screen?.use, .personal)
+        XCTAssertEqual(store.use, .personal)
+        // And back, learned at the personal app's next check-in.
+        server.personal["use"] = "room"
+        await app.screen?.checkInOnce()
+        XCTAssertEqual(app.screen?.use, .room)
+        app.screen?.stop()
+    }
+
+    func testARoomsScreenLearnsItsUseFromItsConfig() async {
+        let server = FakeServer()
+        server.config = ["exit_pin": NSNull(), "use": "personal"]
+        let store = store()
+        paired(store)
+        let app = app(server, store: store)
+        await eventually("the config is read") { app.screen?.use == .personal }
+        XCTAssertEqual(store.use, .personal)
+    }
+
+    func testAPersonalAppFollowsItsPersonOutOfTheHouse() async {
+        let server = FakeServer()
+        server.personal["public_url"] = "https://house.example"
+        let store = store()
+        paired(store, as: .personal)
+        let app = app(server, store: store, form: "phone")
+        await eventually("the public address is learned") { store.known.publicURL == "https://house.example" }
+        XCTAssertEqual(app.screen?.pageURL?.host, "192.0.2.10")
+        // Away: home does not answer, the house's public address does.
+        server.deadHosts = ["192.0.2.10"]
+        await app.screen?.checkInOnce()
+        XCTAssertEqual(app.screen?.pageURL?.absoluteString, "https://house.example/panel?token=key-1")
+        XCTAssertEqual(store.known.lastGood, "https://house.example")
+        // Home again: the home address first.
+        server.deadHosts = []
+        await app.screen?.checkInOnce()
+        XCTAssertEqual(app.screen?.pageURL?.host, "192.0.2.10")
     }
 
     func testAPairedIpadStartsOnItsBoard() {
         let store = store()
         store.save(Pairing(serverURL: "http://192.0.2.10:8080", panelId: "den", token: "key-1", discoverySecret: ""))
         let app = app(FakeServer(), store: store)
-        XCTAssertEqual(app.room?.pageURL?.absoluteString, "http://192.0.2.10:8080/panel?token=key-1")
-        app.room?.stop()
+        XCTAssertEqual(app.screen?.pageURL?.absoluteString, "http://192.0.2.10:8080/panel?token=key-1")
+        app.screen?.stop()
     }
 
-    func testTheSettingsOpenAtOnceWithNoPinAndBehindItWithOne() async {
+    func testARoomsScreenWithNoExitPinHasNoWayInAndWithOneAsksForIt() async {
         let server = FakeServer()
         let store = store()
-        store.save(Pairing(serverURL: "http://192.0.2.10:8080", panelId: "den", token: "key-1", discoverySecret: ""))
+        paired(store)
         let app = app(server, store: store)
+        // As on the Android app: no PIN set, nothing opens, and the screen says so.
         app.askSettings()
-        XCTAssertTrue(app.settingsShown)
-        app.settingsShown = false
+        XCTAssertTrue(app.exitDisabledShown)
+        XCTAssertFalse(app.settingsShown)
+        XCTAssertFalse(app.pinAsked)
+        app.exitDisabledShown = false
 
         server.config = ["exit_pin": "4821"]
-        await app.room?.refreshConfig()
+        await app.screen?.refreshConfig()
         app.askSettings()
         XCTAssertTrue(app.pinAsked)
         XCTAssertFalse(app.settingsShown)
@@ -195,7 +330,7 @@ final class AppModelTests: XCTestCase {
         XCTAssertTrue(app.submit(pin: "4821"))
         XCTAssertTrue(app.settingsShown)
         XCTAssertFalse(app.pinAsked)
-        app.room?.stop()
+        app.screen?.stop()
     }
 
     func testUnpairingForgetsTheKeyAndAsksForACodeAgain() {
@@ -205,7 +340,8 @@ final class AppModelTests: XCTestCase {
         let app = app(FakeServer(), store: store, glass: glass)
         app.settingsShown = true
         app.unpair()
-        guard case .setup = app.phase else { return XCTFail("unpaired: setup again") }
+        guard case .chooseUse = app.phase else { return XCTFail("unpaired: the first screen again") }
+        XCTAssertNil(store.use)
         XCTAssertNil(store.load())
         XCTAssertFalse(app.settingsShown)
         XCTAssertEqual(glass.awake, false)
@@ -222,7 +358,7 @@ final class AppModelTests: XCTestCase {
         // The server takes the key again (a proxy was in the way): back to the board.
         server.validToken = "key-1"
         app.tryAgain()
-        XCTAssertNotNil(app.room)
-        app.room?.stop()
+        XCTAssertNotNil(app.screen)
+        app.screen?.stop()
     }
 }

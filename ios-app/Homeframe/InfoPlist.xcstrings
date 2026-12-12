@@ -13,8 +13,20 @@
         }
       }
     },
+    "NSCameraUsageDescription" : {
+      "comment" : "Why iOS asks for the camera: only for Scan a code on the setup screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Homeframe uses the camera only while you scan the setup code shown in the Homeframe admin."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
-      "comment" : "Why iPadOS asks to let the app find devices on the local network.",
+      "comment" : "Why iOS asks to let the app find devices on the local network.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

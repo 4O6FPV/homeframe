@@ -1,10 +1,10 @@
+import Combine
 import Foundation
-import Observation
 
-/// The first run: find the server (or take its address), show the code, wait.
+/// The first run: find the server (or take its address, or scan the admin's
+/// code), show the pairing code, wait.
 @MainActor
-@Observable
-final class PairingModel {
+final class PairingModel: ObservableObject {
     enum Step: Equatable {
         /// Browsing the network for an announcement.
         case looking
@@ -14,8 +14,8 @@ final class PairingModel {
         case choose(found: [FoundServer])
         /// Asking `server` for a code.
         case connecting(server: String)
-        /// The code to enter in the admin.
-        case code(server: String, code: String)
+        /// The code to enter in the admin; `invited`: it came by the admin's QR code.
+        case code(server: String, code: String, invited: Bool)
     }
 
     enum Problem: Equatable {
@@ -24,11 +24,17 @@ final class PairingModel {
         case refused(PairLogic.Refusal)
         case lostServer
         case couldNotSave
+        case notOurCode
+        case noCamera
     }
 
-    private(set) var step: Step = .looking
-    private(set) var problem: Problem?
-    var typedAddress = ""
+    @Published private(set) var step: Step = .looking
+    @Published private(set) var problem: Problem?
+    @Published var typedAddress = ""
+    /// The camera is up, looking for the admin's QR code.
+    @Published var scanning = false
+    /// What the device was chosen for on the first screen.
+    let use: Use
 
     private let finder: ServerFinder
     /// The pairing calls' transport: its wait is held by the server for up to 25 s.
@@ -40,15 +46,17 @@ final class PairingModel {
     /// The server and what it handed over; false when the key could not be kept.
     private let onPaired: (String, PairLogic.Paired) -> Bool
     private var work: Task<Void, Never>?
+    private var invitedPending = false
 
     init(finder: ServerFinder, transport: Transport, lastServer: String, label: String,
-         form: String, skipDiscovery: Bool = false, typedAddress: String = "",
+         form: String, use: Use = .room, skipDiscovery: Bool = false, typedAddress: String = "",
          onPaired: @escaping (String, PairLogic.Paired) -> Bool) {
         self.finder = finder
         self.transport = transport
         self.lastServer = lastServer
         self.label = label
         self.form = form
+        self.use = use
         self.skipDiscovery = skipDiscovery
         self.typedAddress = typedAddress
         self.onPaired = onPaired
@@ -89,19 +97,41 @@ final class PairingModel {
         pair(with: base)
     }
 
-    func pair(with base: String) {
+    /// What the camera read. The admin's code starts pairing with its server;
+    /// anything else says so and changes nothing.
+    func scanned(_ text: String) {
+        scanning = false
+        guard let scan = Scanned.parse(text) else {
+            problem = .notOurCode
+            return
+        }
+        pair(with: scan.base, invite: scan.invite)
+    }
+
+    /// The camera was refused, or there is none.
+    func scanUnavailable() {
+        scanning = false
+        problem = .noCamera
+    }
+
+    func pair(with base: String, invite: String? = nil) {
         work?.cancel()
         problem = nil
         step = .connecting(server: base)
         let flow = PairFlow(
-            client: PairClient(base: base, transport: transport), label: label, form: form)
+            client: PairClient(base: base, transport: transport), label: label, form: form,
+            use: use, invite: invite)
+        invitedPending = invite != nil
         work = Task {
             do {
                 let paired = try await flow.run { [weak self] event in
                     switch event {
                     case .code(let code):
-                        self?.problem = nil
-                        self?.step = .code(server: base, code: code)
+                        guard let self else { return }
+                        self.problem = nil
+                        self.step = .code(server: base, code: code, invited: self.invitedPending)
+                        // A code asked for again was asked without the invite.
+                        self.invitedPending = false
                     case .lostServer:
                         self?.problem = .lostServer
                     }
