@@ -21,6 +21,10 @@ would notice adds a line here; the release moves them under a new version.
   Raspberry Pi.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
+- **Wall screens with two Wi-Fi radios:** a screen with a USB Wi-Fi adapter beside
+  its onboard radio no longer drops off the network every five minutes. The
+  Wi-Fi keeper reset every radio whenever one sat idle; it now leaves them
+  alone while any one is connected.
 
 ## [0.3.5]
 

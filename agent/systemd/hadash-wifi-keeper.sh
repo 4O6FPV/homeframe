@@ -13,6 +13,14 @@ command -v nmcli >/dev/null 2>&1 || exit 0
 # A wired wall needs none of this.
 nmcli -t -f TYPE,STATE device | grep -q '^ethernet:connected' && exit 0
 STATE=/run/hadash-wifi-keeper
+# One connected Wi-Fi radio is enough. 2026-12-11, the desk again: a USB
+# adapter carried the link and the onboard radio sat idle on purpose, so every
+# five minutes this reset *every* radio ("nmcli radio wifi" is all of them) and
+# dropped the working one. A second radio is only asked about when none is up.
+if nmcli -t -f TYPE,STATE device | grep -q '^wifi:connected'; then
+  rm -f "$STATE".* 2>/dev/null
+  exit 0
+fi
 # Every radio reset, as a running total since install, for the screen's
 # health in the admin (#134): the agent reads this file (agent restarts.py)
 # and reports it. Root's own directory (the unit's StateDirectory, 0755), so
