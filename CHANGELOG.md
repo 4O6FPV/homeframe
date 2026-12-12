@@ -113,7 +113,8 @@ would notice adds a line here; the release moves them under a new version.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
 - **Arabic admin, a person's messages:** the person page's message routing and
-  phone-notification messages are translated into Arabic.
+  phone-notification messages are translated into Arabic. Contributed by
+  hussamgalal999 (PR #273).
 - **The live demo works with a mouse:** the pointer no longer disappears over
   the demo's screens (they took the web page for a wall panel, which hides
   it), what can be pressed shows the hand and lifts under it, and Day without
