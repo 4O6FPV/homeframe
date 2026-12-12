@@ -1,0 +1,185 @@
+import XCTest
+@testable import Homeframe
+
+/// What the widgets show and ask (Shared/): the server's fields, the kept
+/// snapshot, when to ask again, and the calls the widget extension makes.
+final class WidgetDataTests: XCTestCase {
+    private let utc = TimeZone(identifier: "UTC")!
+    private let us = Locale(identifier: "en_US")
+
+    func testANextEventReadsTheServersFieldsAndSaysItsTimeAndPlace() {
+        let event = NextEvent.from(["title": "Dentist", "start_ms": 1_800_000_000_000.0,
+                                    "all_day": false, "location": "Clinic", "start": "ignored"])
+        XCTAssertEqual(event?.title, "Dentist")
+        XCTAssertEqual(event?.line(locale: us, timeZone: utc).replacingOccurrences(of: "\u{202F}", with: " "),
+                       "8:00 AM · Clinic")
+        XCTAssertEqual(NextEvent.from(["title": "Trip", "all_day": true])?.line(locale: us, timeZone: utc),
+                       "All day")
+        XCTAssertNil(NextEvent.from(["title": "  "]))
+        XCTAssertNil(NextEvent.from(nil))
+    }
+
+    func testChoresShowWhatIsLeftFirst() {
+        let chores = ChoreItem.parseAll([
+            ["id": "a", "name": "Feed the cat", "points": 1, "done": true, "state": "done"],
+            ["id": "b", "name": "Recycling", "points": 2, "done": false],
+            ["name": "no id"], "junk",
+        ])
+        XCTAssertEqual(chores?.map(\.id), ["a", "b"])
+        XCTAssertEqual(ChoreItem.shown(chores ?? []).map(\.id), ["b", "a"])
+        XCTAssertEqual(ChoreItem.left(chores ?? []), 1)
+        XCTAssertNil(ChoreItem.parseAll(nil), "not asked for is not the same as none")
+    }
+
+    func testTheHouseholdSaysWhoIsHomeAndWhatIsOpen() {
+        let house = Household.from(["home": ["Ada", "Sam"], "away": ["Jo"],
+                                    "open": ["Back door"], "open_count": 3])
+        XCTAssertEqual(house?.homeLine, "Home: Ada, Sam")
+        XCTAssertEqual(house?.openLine, "Open: Back door and 2 more")
+        let closed = Household.from(["home": [], "away": ["Jo"], "open": [], "open_count": 0])
+        XCTAssertEqual(closed?.homeLine, "Nobody’s home")
+        XCTAssertEqual(closed?.openLine, "Doors and windows closed")
+        // A Kid's app is not told what is open: the server leaves it out.
+        XCTAssertNil(Household.from(["home": ["Ada"], "away": []])?.openLine)
+    }
+
+    func testAnAnswerWithoutChoresKeepsTheChoresTheWidgetHad() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let first = WidgetSnapshot().merged(
+            ["next_event": ["title": "Dentist", "start_ms": 5_000],
+             "chores": [["id": "a", "name": "Feed the cat", "done": false]]], at: now)
+        XCTAssertEqual(first.chores?.count, 1)
+        // The app's own check asks for no widgets: the event follows, the chores stay.
+        let second = first.merged(["next_event": NSNull()], at: now.addingTimeInterval(60))
+        XCTAssertNil(second.nextEvent)
+        XCTAssertEqual(second.chores?.count, 1)
+        XCTAssertEqual(second.updatedAt, now.addingTimeInterval(60))
+    }
+
+    func testTheWidgetsTryTheAddressThatAnsweredLastAndOnlyTheServersOwn() {
+        var link = AppLink(personal: true, lan: "http://192.0.2.10:8080",
+                           publicURL: "https://home.example.com", lastGood: "https://home.example.com")
+        XCTAssertEqual(link.bases, ["https://home.example.com", "http://192.0.2.10:8080"])
+        link.lastGood = "https://old.example.com"
+        XCTAssertEqual(link.bases, ["http://192.0.2.10:8080", "https://home.example.com"])
+    }
+
+    func testAWidgetAsksAgainInTwentyMinutesOrJustAfterTheNextEventStarts() {
+        let now = Date(timeIntervalSince1970: 10_000)
+        XCTAssertEqual(WidgetSchedule.nextRefresh(now: now, event: nil), now.addingTimeInterval(1200))
+        let soon = NextEvent(title: "Call", startMs: 10_300_000, allDay: false, location: "")
+        XCTAssertEqual(WidgetSchedule.nextRefresh(now: now, event: soon),
+                       Date(timeIntervalSince1970: 10_360))
+        let later = NextEvent(title: "Call", startMs: 99_000_000, allDay: false, location: "")
+        XCTAssertEqual(WidgetSchedule.nextRefresh(now: now, event: later), now.addingTimeInterval(1200))
+        let allDay = NextEvent(title: "Trip", startMs: 10_300_000, allDay: true, location: "")
+        XCTAssertEqual(WidgetSchedule.nextRefresh(now: now, event: allDay), now.addingTimeInterval(1200))
+    }
+}
+
+final class WidgetLoaderTests: XCTestCase {
+    private let lan = "http://192.0.2.10:8080"
+    private let away = "https://home.example.com"
+
+    private func loader(_ server: PersonalServer, _ files: SharedFiles, token: String? = "key-1") -> WidgetLoader {
+        WidgetLoader(files: files, token: { token }, send: server.send,
+                     now: { Date(timeIntervalSince1970: 2_000) })
+    }
+
+    func testADeviceThatIsNotSomeonesOwnAppSaysSetUpAndAsksNothing() async {
+        let server = PersonalServer()
+        let content = await loader(server, scratchFiles()).load(widgets: ["chores"])
+        XCTAssertEqual(content, .setup)
+        XCTAssertTrue(server.calls.isEmpty)
+    }
+
+    func testAWidgetAsksTheServerForItsOwnDataAndKeepsIt() async {
+        let server = PersonalServer()
+        server.personal["next_event"] = ["title": "Dentist", "start_ms": 5_000, "all_day": false]
+        server.personal["chores"] = [["id": "a", "name": "Feed the cat", "points": 1, "done": false]]
+        let files = scratchFiles()
+        files.save(AppLink(personal: true, lan: lan))
+        let content = await loader(server, files).load(widgets: ["chores"])
+        guard case .ready(let snapshot) = content else { return XCTFail("no content") }
+        XCTAssertEqual(snapshot.nextEvent?.title, "Dentist")
+        XCTAssertEqual(snapshot.chores?.map(\.name), ["Feed the cat"])
+        let call = server.calls(to: "/api/agent/personal")[0]
+        XCTAssertEqual(call.query, "widgets=chores")
+        XCTAssertEqual(call.headers["X-Panel-Token"], "key-1")
+        XCTAssertEqual(files.snapshot, snapshot, "kept for when the server is away")
+        XCTAssertEqual(files.link.lastGood, lan)
+    }
+
+    func testAwayFromHomeTheOtherAddressAnswersAndWithNoneTheKeptDataShows() async {
+        let server = PersonalServer()
+        server.deadHosts = ["192.0.2.10"]
+        server.personal["next_event"] = ["title": "Dentist", "start_ms": 5_000]
+        let files = scratchFiles()
+        files.save(AppLink(personal: true, lan: lan, publicURL: away))
+        guard case .ready(let fresh) = await loader(server, files).load(widgets: []) else {
+            return XCTFail("no content")
+        }
+        XCTAssertEqual(fresh.nextEvent?.title, "Dentist")
+        XCTAssertEqual(files.link.lastGood, away)
+
+        server.deadHosts = ["192.0.2.10", "home.example.com"]
+        await assertSame(await loader(server, files).load(widgets: []), .ready(fresh))
+        // A key the server refuses shows the kept data too; the app says what is wrong.
+        server.deadHosts = []
+        await assertSame(await loader(server, files, token: "old").load(widgets: []), .ready(fresh))
+        await assertSame(await loader(server, files, token: nil).load(widgets: []), .ready(fresh))
+    }
+
+    func testAnAppTheAdminMadeARoomsScreenHasNoWidgets() async {
+        let server = PersonalServer()
+        server.personal = ["use": "room", "person": NSNull(), "public_url": NSNull()]
+        let files = scratchFiles()
+        files.save(AppLink(personal: true, lan: lan))
+        await assertSame(await loader(server, files).load(widgets: []), .setup)
+    }
+
+    func testATickOnTheWidgetIsSentOnceByItsIdAndTheServersListIsKept() async {
+        let server = PersonalServer()
+        server.doAnswer = (200, ["ok": true, "chores": [
+            ["id": "a", "name": "Feed the cat", "done": true],
+            ["id": "b", "name": "Recycling", "done": false]]])
+        let files = scratchFiles()
+        files.save(AppLink(personal: true, lan: lan))
+        let chores = await loader(server, files).tick(choreId: "a", done: true, clientId: "tick-1")
+        XCTAssertEqual(chores?.map(\.done), [true, false])
+        let body = server.calls(to: "/api/agent/personal/do")[0].body
+        XCTAssertEqual(body["kind"] as? String, "chore")
+        XCTAssertEqual(body["chore_id"] as? String, "a")
+        XCTAssertEqual(body["done"] as? Bool, true)
+        XCTAssertEqual(body["client_id"] as? String, "tick-1")
+        XCTAssertEqual(files.snapshot.chores?.map(\.done), [true, false])
+
+        // Refused (a Kid may not untick): nothing changes on the widget.
+        server.doAnswer = (403, ["detail": "Ask a grown-up."])
+        let refused = await loader(server, files).tick(choreId: "a", done: false)
+        XCTAssertNil(refused)
+        XCTAssertEqual(files.snapshot.chores?.map(\.done), [true, false])
+    }
+
+    func testTheControlRunsItsSceneAndSaysWhyNot() async {
+        let server = PersonalServer()
+        let files = scratchFiles()
+        await assertSame(await loader(server, files).runTile(), .personalOnly)
+        files.save(AppLink(personal: true, lan: lan))
+        await assertSame(await loader(server, files).runTile(), .nothingChosen)
+        XCTAssertTrue(server.calls.isEmpty)
+
+        files.save(AppLink(personal: true, lan: lan, tileEntity: "scene.goodnight", tileName: "Goodnight"))
+        await assertSame(await loader(server, files).runTile(), .done)
+        XCTAssertEqual(server.calls(to: "/api/agent/tile")[0].body["entity_id"] as? String, "scene.goodnight")
+
+        server.tileAnswer = (422, ["detail": "Not one that locks, opens the garage or sets the alarm."])
+        let refused = await loader(server, files).runTile()
+        XCTAssertEqual(refused, .refused("Not one that locks, opens the garage or sets the alarm."))
+        XCTAssertEqual(refused.message, "Not one that locks, opens the garage or sets the alarm.")
+
+        server.deadHosts = ["192.0.2.10"]
+        await assertSame(await loader(server, files).runTile(), .away)
+        XCTAssertNil(WidgetLoader.Ran.done.message)
+    }
+}

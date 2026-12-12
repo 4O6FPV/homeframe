@@ -231,6 +231,15 @@ class Settings(BaseSettings):
     # smaller, at most four. Usually set in Setup → Network.
     scan_cidrs: str = ""
 
+    # Push notifications to the Homeframe app on an iPhone or iPad, through
+    # Apple Push Notification service (messages/apns.py). Off unless all of
+    # the key file (the .p8 of an APNs key), its key id and the Apple Developer
+    # team id are set; the topic is the app's bundle id.
+    apns_key_file: Path | None = None
+    apns_key_id: str = ""
+    apns_team_id: str = ""
+    apns_topic: str = "app.homeframe.ios"
+
     @property
     def allowed_embed_hosts_list(self) -> list[str]:
         return [host.strip() for host in self.allowed_embed_hosts.split(",") if host.strip()]

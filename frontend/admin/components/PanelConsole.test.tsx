@@ -519,6 +519,28 @@ describe('the panel console', () => {
     expect(screen.queryByRole('region', { name: 'Voice satellite' })).toBeNull();
   });
 
+  it('offers the voice satellite to the iPhone and iPad app as a room\'s screen, without wake words', async () => {
+    registerCatalog('en', adminWords);
+    mocks.tabletVoice.mockResolvedValue({});
+    const ipad = { ...PANEL, id: 'bedside', platform: 'ios', use: 'room' } as unknown as PanelInfo;
+    const { unmount } = render(<PanelConsole panel={ipad} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    const voice = screen.getByRole('region', { name: 'Voice satellite' });
+    // It is started by a tap on the screen: nothing here chooses a wake word.
+    expect(within(voice).queryByLabelText('Wake word')).toBeNull();
+    expect(within(voice).queryByLabelText('Second wake word')).toBeNull();
+    expect(voice.textContent).toContain('Tap the microphone button');
+    expect(voice.textContent).toContain('homeframe-bedside');
+    fireEvent.click(within(voice).getByLabelText('On'));
+    fireEvent.click(within(voice).getByRole('button', { name: 'Save voice satellite' }));
+    await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalledWith('bedside', { enabled: true, name: '' }));
+    unmount();
+    // Someone's own app is no satellite: a phone in a pocket has no room.
+    render(<PanelConsole panel={{ ...ipad, use: 'personal' } as PanelInfo} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    expect(screen.queryByRole('region', { name: 'Voice satellite' })).toBeNull();
+  });
+
   it('keeps a Kid or Guest tablet\'s voice assistant off, and says why (docs/PERMISSIONS.md)', async () => {
     registerCatalog('en', adminWords);
     mocks.tabletVoice.mockResolvedValue({});

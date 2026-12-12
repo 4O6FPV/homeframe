@@ -107,6 +107,8 @@ struct DeviceReport: Equatable {
     var guidedAccess: Bool?
     /// The app can hold an intercom call: it may use the microphone. Nil as someone's own app.
     var intercom: Bool?
+    /// The voice satellite's own state, while the server has it on (Voice/VoiceConfig.swift).
+    var voice: VoiceReport?
 
     var json: [String: Any] {
         var out: [String: Any] = [
@@ -122,6 +124,7 @@ struct DeviceReport: Equatable {
         if let charging { out["charging"] = charging }
         if let network, network == "wifi" || network == "ethernet" { out["network"] = network }
         if let intercom { out["intercom"] = intercom }
+        if let voice { out["voice"] = voice.json }
         if let guidedAccess { out["lockdown"] = guidedAccess ? "guided_access" : "none" }
         return out
     }

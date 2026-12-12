@@ -239,7 +239,7 @@ function wakeWordOptions(...current: Array<string | null>) {
  * `TabletVoice`): it hears the wake word itself and only then streams speech
  * to Assist, as the ESPHome device it advertises.
  */
-export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
+export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo; ios?: boolean }) {
   const saved = { ...VOICE_DEFAULTS, ...panel.tablet_voice };
   // A Kid or Guest screen's voice runs only through the Homeframe integration's
   // scoped agent (#68, docs/PERMISSIONS.md "Voice"): Assist acts past every
@@ -262,11 +262,17 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
   return (
     <section className="flex flex-col gap-xs" aria-label="Voice satellite">
       <h3 className="m-0 text-sm">Voice satellite</h3>
-      <p className="m-0 text-xs">
-        Runs on the tablet. It listens for the wake word on the tablet itself, then streams what you say to Home
-        Assistant&rsquo;s Assist. Add it in Home Assistant under the ESPHome integration as{' '}
-        <code>{name || fallback}</code>. Nothing is sent until it hears the wake word.
-      </p>
+      {ios ? (
+        // The iPhone and iPad app (ios-app/ Voice/): the same satellite, started by a
+        // tap on its microphone button; it has no wake word of its own yet.
+        <p className="m-0 text-xs" data-voice-ios="">{t('admin.voice.ios.intro', { name: name || fallback })}</p>
+      ) : (
+        <p className="m-0 text-xs">
+          Runs on the tablet. It listens for the wake word on the tablet itself, then streams what you say to Home
+          Assistant&rsquo;s Assist. Add it in Home Assistant under the ESPHome integration as{' '}
+          <code>{name || fallback}</code>. Nothing is sent until it hears the wake word.
+        </p>
+      )}
       {heldBy ? (
         <Note tone="accent">{t(`admin.voice.held.${why}`, { profile: t(`admin.permissions.profile.${heldBy}`) })}</Note>
       ) : null}
@@ -276,19 +282,23 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
       <div className="hda-row flex-wrap items-end gap-sm">
         <Check label="On" checked={held ? false : enabled} disabled={Boolean(held)}
           onChange={(event) => setEnabled(event.target.checked)} />
-        <label className="hda-field">
-          <span className="hda-field__label">Wake word</span>
-          <Select value={wake} onChange={(event) => setWake(event.target.value)}>
-            {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-          </Select>
-        </label>
-        <label className="hda-field">
-          <span className="hda-field__label">Second wake word</span>
-          <Select value={second} onChange={(event) => setSecond(event.target.value)}>
-            <option value="">None</option>
-            {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-          </Select>
-        </label>
+        {ios ? null : (
+          <>
+            <label className="hda-field">
+              <span className="hda-field__label">Wake word</span>
+              <Select value={wake} onChange={(event) => setWake(event.target.value)}>
+                {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+              </Select>
+            </label>
+            <label className="hda-field">
+              <span className="hda-field__label">Second wake word</span>
+              <Select value={second} onChange={(event) => setSecond(event.target.value)}>
+                <option value="">None</option>
+                {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+              </Select>
+            </label>
+          </>
+        )}
         <label className="hda-field">
           <span className="hda-field__label">Device name</span>
           <Input
@@ -300,7 +310,7 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
           />
         </label>
       </div>
-      {same && <Note tone="alert">The two wake words are the same.</Note>}
+      {same && !ios && <Note tone="alert">The two wake words are the same.</Note>}
       {!nameOk && (
         <Note tone="alert">A device name is lowercase letters, digits and hyphens, and does not start with a hyphen.</Note>
       )}
@@ -308,17 +318,17 @@ export function VoiceSatelliteEditor({ panel }: { panel: PanelInfo }) {
         <Button
           size="tiny"
           variant="primary"
-          disabled={same || !nameOk}
+          disabled={(same && !ios) || !nameOk}
           onClick={() =>
             run('Saving…', async () => {
               await api.tabletVoice(panel.id, {
                 // Held off: the other settings still save, and nothing asks to turn it on.
                 ...(held ? {} : { enabled }),
-                wake_word: wake,
-                second_wake_word: second === '' ? null : second,
+                // The iPhone and iPad app has no wake word: its stored ones are left alone.
+                ...(ios ? {} : { wake_word: wake, second_wake_word: second === '' ? null : second }),
                 name,
               });
-              return 'Saved. The tablet picks it up at once.';
+              return ios ? t('admin.voice.ios.saved') : 'Saved. The tablet picks it up at once.';
             })}
         >
           Save voice satellite
@@ -1271,6 +1281,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
       {wallCamera && <CameraStreamEditor panel={panel} wall />}
       {tablet && <DisplayCareEditor panel={panel} />}
       {tablet && <VoiceSatelliteEditor panel={panel} />}
+      {ipad && panel.use !== 'personal' && <VoiceSatelliteEditor panel={panel} ios />}
       {!hideAudio && tablet && <SpeakerEditor panel={panel} />}
       {!hideAudio && tablet && <SoundLevelsEditor panel={panel} />}
       {!hideAudio && tablet && <IntercomEditor panel={panel} />}

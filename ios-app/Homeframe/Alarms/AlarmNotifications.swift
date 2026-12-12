@@ -76,6 +76,8 @@ final class AlarmNotifications: AlarmNotifying {
                 content.sound = sound
                 content.userInfo = ["ring": Wire.text(ring.json)]
                 content.threadIdentifier = "hf.alarm"
+                // Snooze and Dismiss on the notification itself (AlarmNotificationActions.swift).
+                content.categoryIdentifier = AlarmNotice.category
                 let trigger = UNCalendarNotificationTrigger(
                     dateMatching: AlarmNotice.when(ring), repeats: false)
                 center.add(UNNotificationRequest(

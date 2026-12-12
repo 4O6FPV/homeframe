@@ -85,6 +85,8 @@ the Guided Access steps, and **Unpair this device**.
 - **Reports in**: the app's version, the battery, whether it is charging, and
   whether Guided Access is on.
 - **Rings its alarms**, and **holds intercom calls**: the two sections below.
+- **Is a voice satellite** for Home Assistant, by a tap, and **can be looked
+  at from the admin**: the sections after those.
 
 Someone's personal app does neither by itself, as on Android: there the board
 rings and calls the way it does in any browser, while it is open.
@@ -115,10 +117,16 @@ next rings, so an alarm still rings when the board cannot ring it.
   on, keep the screen in Guided Access.**
 - **An app that was closed** (swiped away, or the device restarted and the
   app not opened): only the notifications are left.
-- **The sound.** The app plays the alarm's own sound when it is an MP3, WAV
-  or AAC file. The sounds that come with Homeframe are Ogg files, which iOS's
-  player does not read: for those the app's own ring is two beeps a second.
-  (The board's ring is the board's business and is not changed by this.)
+- **Snooze and Dismiss on the notification.** Press and hold the alarm's
+  notification (or pull it down) for the two buttons. The press is sent to
+  the server without opening the app, and kept for later when the server is
+  away; a snooze waits as a notification of its own.
+- **The sound.** The app plays the alarm's own sound from the server. With
+  the server away it plays its own copy of the 22 sounds that come with
+  Homeframe (AAC copies in the app, all CC0); a sound you uploaded yourself
+  has no copy in the app, and falls back to two beeps a second. The
+  notification's sound is still the beeps. (The board's ring is the board's
+  business and is not changed by this.)
 - **How loud.** It rings with the ring/silent switch on silent, at up to the
   alarm's volume as a share of the device's own volume. An app cannot turn
   the device's volume up: set it once, with the buttons.
@@ -146,6 +154,130 @@ the microphone and the echo cancellation in a call (the simulator's host has
 no microphone, so the app only listened), and the behavior under a real
 Guided Access session.
 
+## Voice on a screen for a room
+
+Turn it on under **Screens → the iPhone or iPad → Voice assistant**. The app
+is then the same kind of device the Android tablet app is: Home Assistant
+finds it on the network as an ESPHome device, you add it there once, and it
+gets an Assist satellite. Announcements, timers, follow-up questions and the
+words on the board ("Listening…", what was heard, the answer) work as on the
+tablet. A Kid or Guest screen is held to what its profile allows by the same
+rule as a tablet.
+
+What is different on iOS, plainly:
+
+- **You tap to talk. There is no wake word yet.** A microphone button sits in
+  the bottom corner of the board; tap it, speak, and tap again to stop. The
+  tablet's wake word engine is not in this app yet, so Home Assistant offers
+  no wake word choice for it. The app is built for one to be added
+  (`WakeWordDetecting` in `ios-app/Homeframe/Voice/VoiceSatellite.swift`).
+- **Only while the app is in front.** iOS closes an app's network listener
+  and microphone when it is put aside: Home Assistant shows the satellite as
+  unavailable until the app is open again. Keep the screen in Guided Access.
+- **The microphone is open only during a run**, from your tap until Home
+  Assistant has heard the sentence. iOS shows its orange dot for that time.
+- **An alarm or an intercom call wins.** While either has the device, the
+  button answers "busy".
+- **Not someone's own app.** A personal app is never a satellite.
+
+**Not yet proven on a real device.** This was built on a Mac without a
+microphone: the protocol was run against the library Home Assistant itself
+uses to talk to ESPHome devices, in the iOS simulator, with a generated tone
+as the voice. Nobody has spoken to it, heard a reply from its speaker, or
+added it to a real Home Assistant yet.
+
+## The admin's remote view
+
+**Screens → the iPhone or iPad → Refresh screen** shows what a room's screen
+shows, and a click on that picture presses the board there, as for a Pi
+screen. Admins only, and each look and tap is in the audit log, as for every
+screen.
+
+- **The screen says so.** Each time, a red notice on the device reads "This
+  screen is being viewed from the Homeframe admin", from just before the
+  picture is taken until ten seconds after the last look or tap. The notice
+  is in the picture.
+- **Only the app's own board.** iOS lets an app capture itself and nothing
+  else: never another app, the Home Screen or a notification. With the app
+  not in front nothing is taken and nothing is sent.
+- **A tap presses the board's page only**: not the app's own buttons, its
+  settings or the keyboard. On a screen that is black, ringing or waiting
+  for the server it only wakes the screen.
+- **Not someone's own app.** A personal app cannot be looked at or tapped.
+## What it does as a personal app
+
+Everything here is **built and run in the iOS simulator only**. None of it
+has run on a real iPhone or iPad yet: that needs a signed build.
+
+### Notifications
+
+When someone sends you a message in Homeframe and it comes to your phone
+([Messages](MESSAGES.md)), the app shows it as a notification with a **Got
+it** button. A tap opens your board and marks the message seen everywhere;
+**Got it** does the same without opening anything.
+
+Right after pairing the app asks whether it may notify, in its own words,
+before iOS asks. **Settings → Notifications** in the app has the switch, and
+says so when notifications are off in the device's own Settings.
+
+**How fast a message arrives.** The app asks your own server: when you open
+it, every minute while it is open, and in the background when iOS lets it
+(Background App Refresh). iOS decides when that is: often within the hour for
+an app you use daily, rarely for one you do not, and never when Background
+App Refresh or Low Power Mode says no. So a message can take a while to reach
+a closed app. For one that arrives at once, use the Home Assistant app or
+ntfy for that person ([Messages](MESSAGES.md), "Notifications on their
+phone"), exactly as with the Android app; a tap on those opens the Homeframe
+app too.
+
+**Push through Apple (not ready).** The instant path on iOS is Apple Push
+Notification service (APNs). The app and the server both have it written: the
+app gives the server its device token (`POST /api/agent/personal/push`), and
+a server that has an APNs key sends each message once, with its words, and
+takes it off the phone when it is seen elsewhere. It is **off and unproven**:
+there is no Apple signing and no APNs key yet, so no notification has ever
+gone through Apple. To try it with your own Apple Developer account:
+
+1. Build the app with `Config/HomeframePush.entitlements`
+   (`ios-app/Config/Local.xcconfig.example`).
+2. Make an APNs key (developer.apple.com, Keys) and give the server its
+   `.p8` file, its key id and your team id: `HOMEFRAME_APNS_KEY_FILE`,
+   `HOMEFRAME_APNS_KEY_ID`, `HOMEFRAME_APNS_TEAM_ID`, and
+   `HOMEFRAME_APNS_TOPIC` when your bundle id is not `app.homeframe.ios`.
+3. Add the `h2` package to the server (`pip install 'httpx[http2]'`): Apple
+   takes HTTP/2 only, and the server's image does not include it yet.
+
+A message's words then pass through Apple's servers on the way to the phone.
+
+Not yet: a notification for the household inbox ("3 things from the school
+flyer"), which waits for an inbox screen in the app.
+
+### Widgets
+
+Three, the Android app's own, with the same data from your server:
+
+| Widget | Home Screen | Lock Screen (iOS 16 and later) |
+| --- | --- | --- |
+| **Next event**: your next event today, from your own calendars | small | rectangular, and the line beside the date |
+| **Your chores**: your chores today | medium, large | a circle with how many are left |
+| **Household**: who's home, anything open, your next event | medium | rectangular |
+
+On iOS 17 and later a chore is ticked on the widget itself; on iOS 15 and 16
+a tap opens the app. A widget asks your server by itself (iOS decides how
+often; about every twenty minutes at best) and shows what it last knew when
+the server cannot be reached. On a device that is a screen for a room, or not
+set up, it says **Open Homeframe to set up**.
+
+Not yet: a tick made with no connection is not kept for later (the Android
+app queues it).
+
+### A button in Control Center (iOS 18 and later)
+
+The Android app's quick-settings tile. Add the **Homeframe scene** control to
+Control Center or the Lock Screen, or give it to the Action button, and choose
+what it runs under **Settings → Control Center button** in the app: one scene
+or script (for example Goodnight). The server runs it and refuses anything
+that locks, opens the garage or sets the alarm.
 ## Old devices
 
 - **iOS and iPadOS 15.4 and later** show the full boards.
@@ -167,10 +299,9 @@ Guided Access session.
 
 ## Not yet
 
-Notifications for your messages while the app is closed, home-screen widgets
-and Lock Screen controls, the voice assistant, the device as a speaker or a
-camera, sleep sounds played by the app, and the admin's remote view. The
-Android app has these.
+Quick add and Share to Homeframe, the household inbox, a wake word for the
+voice assistant (it is tap to talk), the device as a speaker or a camera, and
+sleep sounds played by the app. The Android app has these.
 
 ## For developers: build and tests
 

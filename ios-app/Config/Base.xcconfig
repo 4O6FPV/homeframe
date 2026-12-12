@@ -6,6 +6,16 @@
 // The app's id, after the Android apps' (app.homeframe.tv, app.homeframe.tablet).
 HF_BUNDLE_ID = app.homeframe.ios
 
+// What the app and its widgets share: the group both may read (the widgets' data
+// and where the server is). Registered with the bundle id when signing.
+HF_APP_GROUP = group.$(HF_BUNDLE_ID)
+
+// The app's entitlements. The default has no push notifications in it, so any
+// team can sign it, a free personal one too. With an Apple Push Notifications
+// key of your own, Local.xcconfig switches to Config/HomeframePush.entitlements.
+HF_APP_ENTITLEMENTS = Config/Homeframe.entitlements
+HF_APS_ENVIRONMENT = development
+
 // The app's version: what the server and the admin see as this screen's app.
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1

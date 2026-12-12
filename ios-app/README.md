@@ -48,6 +48,12 @@ xcrun simctl launch booted app.homeframe.ios
 
 Or open `Homeframe.xcodeproj` in Xcode, choose a simulator and press Run.
 
+`CODE_SIGNING_ALLOWED=NO` is enough for the app, its board and the unit
+tests. **The widgets and the control need the simulator's own signing** (leave
+that setting out; it still needs no Apple account): without it the app and
+its widget extension have no app group to share, and every widget says "Open
+Homeframe to set up".
+
 Test on an old runtime and a small screen before you change a screen: the
 oldest simulator runtime Xcode 26 offers is iOS 16.0 (`xcodebuild
 -downloadPlatform iOS -buildVersion 16.0`), and an iPhone 8 or iPhone SE is
@@ -80,18 +86,50 @@ skip the steps that need a real network:
 | `-hf.debug.roomServer http://192.0.2.10:8080` | Starts as a room's screen of that server without pairing (nothing is saved) |
 | `-hf.debug.use room` or `personal` | Answers the first screen's question |
 | `-hf.debug.quietPermissions YES` | Never asks for the microphone or for notifications |
+| `-hf.debug.fakeMicrophone YES` | A generated tone instead of the microphone, for the voice satellite on a Mac with no audio input |
+| `-hf.debug.voicePort 16053` | The voice satellite's port, when 6053 is taken |
+| `-hf.debug.voiceLoopback YES` | The voice satellite listens and is announced on the Mac's loopback only, so a Home Assistant on your network does not discover a simulator |
 | `-hf.debug.provisionalNotifications YES` | Takes iOS's no-question notification permission (delivered quietly), so alarms can wait as notifications in a simulator nobody taps |
+| `-hf.debug.settings YES` | Opens the app's settings at launch (a personal app's open from its board's menu, a web page a script cannot tap) |
 
 `simctl` cannot tap. Allow the microphone with `xcrun simctl privacy booted
 grant microphone app.homeframe.ios`, and press the app's own alarm ring with
 `xcrun simctl spawn booted notifyutil -p app.homeframe.debug.alarm.snooze`
-(or `.dismiss`); debug builds only (`Room/DebugHooks.swift`).
+(or `.dismiss`); the voice button with `app.homeframe.debug.voice.talk`.
+Debug builds only (`Room/DebugHooks.swift`, `Voice/VoiceButton.swift`).
+
+The alarm sounds in `Homeframe/Alarms/Sounds` are AAC copies of the server's,
+made by `tools/make-alarm-sounds.sh` (needs ffmpeg); their sources and
+licenses are in `ALARM-SOUNDS-LICENSE.md` beside them.
 
 ```bash
 xcrun simctl launch booted app.homeframe.ios -hf.debug.server http://192.0.2.10:8080
 ```
 
 Then adopt the code it shows under **Screens → Add a screen** in the admin.
+
+### The end-to-end run
+
+`HomeframeUITests` (its own scheme, not part of `Homeframe`'s tests) drives
+the paired personal app in a simulator for the taps `simctl` cannot make: the
+notification questions, a message's banner, the settings, the widget gallery,
+a chore's tick, the control. Each test is one step; a server must be running
+and the app paired to a person first. `TEST_RUNNER_HF_SHOTS=<folder>` keeps a
+screenshot of each step:
+
+```bash
+TEST_RUNNER_HF_SHOTS=/tmp/shots xcodebuild test -project Homeframe.xcodeproj \
+  -scheme HomeframeUITests -sdk iphonesimulator \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build \
+  -only-testing:HomeframeUITests/PersonalFlowTests/testAllowNotifications
+```
+
+A push from Apple can be played to a simulator without Apple:
+`xcrun simctl push booted app.homeframe.ios payload.json`, with the payload
+the server sends (`backend/homeframe/messages/apns.py` `alert_payload`).
+
+Run the unit tests and this on different simulators: the unit tests install
+an unsigned app over the signed one, and its widgets lose their app group.
 
 ## On a real iPhone or iPad
 
@@ -102,6 +140,13 @@ put your Apple Developer team id in it, and a bundle id of your own if
 and press Run. On iOS 16 and later, turn on Developer Mode first (Settings →
 Privacy & Security); iOS 15 has no such switch.
 
+The app and its widgets share an app group (`group.<bundle id>`) and a
+keychain group, so the widgets can read where the server is and the device
+key: Xcode registers both with your team when it signs. **Neither has run on
+a real device yet.** Push notifications through Apple are a separate, opt-in
+entitlement (`Config/HomeframePush.entitlements`, see the example file), so a
+free personal team can still sign the app.
+
 ## How it is laid out
 
 | Folder | What |
@@ -111,8 +156,14 @@ Privacy & Security); iOS 15 has no such switch.
 | `Homeframe/Store` | What the device keeps: the server's address and its use in the app's defaults, the device key in the keychain (a simulator build made without signing has no keychain, so there, and only there, the key falls back to the app's defaults). Nothing else ([ENDPOINT-CONTRACT.md](../ENDPOINT-CONTRACT.md)). |
 | `Homeframe/Alarms` | A room's screen's alarms: the rules (`AlarmModel.swift`, pure and unit-tested, the Android app's `Alarms.kt`), the engine that carries them out (`AlarmCenter.swift`), the sound, the notifications, the app's own ringing screen. |
 | `Homeframe/Intercom` | A call's sound: what a directive means (`IntercomModel.swift`, pure), the socket and the message upload (`IntercomEngine.swift`), the microphone and speaker (`IntercomAudio.swift`). |
+| `Homeframe/Voice` | The Home Assistant voice satellite: the ESPHome native API's messages (`EspWire.swift`, pure), the server Home Assistant connects to (`EspServer.swift`), the run (`VoiceSatellite.swift`, unit-tested with fakes; the wake-word seam is there), the microphone and the reply's player, the button. |
+| `Homeframe/RemoteView` | The admin's look at the screen and its taps: the rules (`RemoteView.swift`), the capture and the notice (`RemoteViewGlass.swift`). |
 | `Homeframe/Room` | `RoomFeatures.swift` joins those two to `RoomModel` and to the board's page; `DebugHooks.swift` is debug builds only. |
 | `Homeframe/UI` | The screens: the first question, pairing, the scanner, the board (a `WKWebView`), the waiting face, the settings. |
+| `Homeframe/Personal` | Someone's own app beyond its board: the check for messages and its notifications (`PersonalSync`, `Notifier`), background refresh and Apple's push token (`PersonalRuntime`), and their settings. |
+| `Shared` | Compiled into the app and the widget extension: the widgets' data and the server's fields (`WidgetData`), the app group's files and the shared key (`SharedStore`), the calls a widget makes (`PersonalClient`, `WidgetLoader`). Unit-tested from the app's tests. |
+| `HomeframeWidgets` | The widget extension: the three widgets, the chore's tick (iOS 17) and the control (iOS 18). Views only; the logic is in `Shared`. |
+| `HomeframeUITests` | The end-to-end steps above. |
 | `Homeframe/*.swift` | The models that join them: `AppModel`, `PairingModel`, `RoomModel` (the board in either use). |
 | `HomeframeTests` | XCTest, with the fake server and a fake glass. |
 | `Config` | Build settings, `Info.plist`, and the example of the untracked signing file. |
@@ -138,7 +189,9 @@ except knowing the words `ios` and `guided_access`
    `POST /api/agent/report` every 30 seconds (`platform: "ios"`, the app's
    version, the battery, `lockdown` for Guided Access), and the directive
    socket `WS /api/agent/ws` for `screen_power`, `screensaver`, `brightness`,
-   `navigate`, `reload`, `use`, `intercom` and `alarms`. Its alarms are the
+   `navigate`, `reload`, `use`, `intercom`, `alarms`, `screenshot` (answered
+   with `POST /api/agent/screenshot`) and `remote_tap`. The `voice` block of
+   the config turns the voice satellite on. Its alarms are the
    `alarms` block of the config and of each report's reply, answered with
    `POST /api/agent/alarms/{id}/snooze|dismiss`; a call's sound goes over
    `WS /api/intercom/ws?call=…` ([docs/IPAD-APP.md](../docs/IPAD-APP.md)).
@@ -146,6 +199,12 @@ except knowing the words `ios` and `guided_access`
    use, its person, the house's public address), and none of the above. The
    board's menu opens the app's settings through `window.HomeframeApp`, the
    same object the Android app gives it (`frontend/src/core/app-bridge.js`).
+   Also as a personal app: the same call again for its notifications and
+   widgets (`messages`, `next_event`, and `widgets=chores,household`),
+   `POST /api/messages/{id}/seen` for **Got it**, `POST
+   /api/agent/personal/do` for a chore ticked on the widget, `GET` and `POST
+   /api/agent/tile` for the control, all the Android app's own. One call is
+   iOS's alone: `POST /api/agent/personal/push`, its Apple push token.
 5. **Switching the use:** `POST /api/agent/use`; the admin's switch arrives as
    the `use` directive or at the next check-in.
 

@@ -70,8 +70,23 @@ final class AlarmSounds: @unchecked Sendable {
     }
 }
 
-/// The ring itself: the alarm's own sound when the app has a copy iOS can
-/// play (MP3, WAV, AAC; not Ogg, which iOS's player does not read), else two
+/// The alarm sounds that come with Homeframe, in the app itself as AAC
+/// (`Alarms/Sounds/alarm-<id>.m4a`, made by ios-app/tools/make-alarm-sounds.sh
+/// from the server's Ogg files, which iOS's player does not read; all CC0,
+/// ALARM-SOUNDS-LICENSE.md beside them).
+enum BundledAlarmSounds {
+    static func name(_ sound: String) -> String? {
+        AlarmRing.isSoundId(sound) ? "alarm-\(sound)" : nil
+    }
+
+    static func url(_ sound: String, bundle: Bundle = .main) -> URL? {
+        name(sound).flatMap { bundle.url(forResource: $0, withExtension: "m4a") }
+    }
+}
+
+/// The ring itself: the alarm's own sound, from the app's copy of the
+/// server's file when iOS can play it (an uploaded MP3, WAV or AAC), else
+/// from the app's own copy of a sound that comes with Homeframe, else two
 /// beeps a second. It rises from a whisper over the alarm's rise time.
 ///
 /// The session is `.playback`, so the ring sounds with the ring/silent switch
@@ -97,7 +112,11 @@ final class AlarmSounder: AlarmSounding {
         try? session.setActive(true)
         let own = sounds.file(ring.sound).flatMap { try? Data(contentsOf: $0) }
             .flatMap { try? AVAudioPlayer(data: $0) }
-        guard let player = own ?? (try? AVAudioPlayer(data: AlarmTone.wav())) else { return }
+        let bundled = own == nil
+            ? BundledAlarmSounds.url(ring.sound).flatMap { try? AVAudioPlayer(contentsOf: $0) } : nil
+        NSLog("HfAlarm: ringing with %@", own != nil ? "the server's sound file"
+              : bundled != nil ? "the app's own copy of the sound" : "the app's tone")
+        guard let player = own ?? bundled ?? (try? AVAudioPlayer(data: AlarmTone.wav())) else { return }
         let began = Date()
         let rampMs = Int64(ring.riseSeconds) * 1000
         let peak = AlarmVolume.peak(percent: ring.volume)

@@ -2,5 +2,7 @@
   "admin.voice.held.profile_off": "The voice assistant is off because this screen has the {profile} profile, and that profile’s voice is off. Turn it on under People → Permissions.",
   "admin.voice.held.ended": "The voice assistant is off because this guest’s stay has ended.",
   "admin.voice.held.routing": "This screen has the {profile} profile, so its voice runs only through the Homeframe integration’s scoped assistant. It is off until Home Assistant has routed it there (People → Permissions → Scoped voice says why).",
+  "admin.voice.ios.intro": "Runs in the app on this device, as a screen for a room. Tap the microphone button on the screen and speak: what you say goes to Home Assistant’s Assist and the answer is spoken there. It has no wake word yet, and it works only while the app is in front. Add it in Home Assistant under the ESPHome integration as {name}.",
+  "admin.voice.ios.saved": "Saved. The app picks it up at once.",
   "admin.voice.scoped": "This screen has the {profile} profile: its voice assistant does only what that profile allows (People → Permissions)."
 }

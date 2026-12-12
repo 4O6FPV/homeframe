@@ -104,6 +104,10 @@ def inbox(ctx: Any, panel: Any) -> list[dict[str, Any]]:
     # Already on the phone through Home Assistant's app or ntfy (messages/push.py):
     # not notified a second time by the app.
     live = [m for m in live if not getattr(service.message(m["id"]), "pushed", None)]
+    # Or through Apple's push service, to this very phone (messages/apns.py).
+    apns = getattr(service, "apns", None)
+    if apns is not None:
+        live = [m for m in live if not apns.sent_to(panel.id, m["id"])]
     return [
         {
             "id": m["id"],

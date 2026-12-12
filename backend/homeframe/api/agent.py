@@ -238,8 +238,10 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # auto brightness and the burn-in shift, which the app runs itself.
         **({"display": _display(panel)} if panel.platform == "android" else {}),
         # The voice satellite (models/panel.py `TabletVoice`): wake words and
-        # the ESPHome name, which the app runs itself; to a tablet only.
-        **({"voice": _voice(ctx, panel)} if panel.platform == "android" else {}),
+        # the ESPHome name, which the app runs itself; to a tablet, and to the
+        # iPhone and iPad app (ios-app/ Voice/: the same satellite, started
+        # by a tap on the screen, since it has no wake word of its own yet).
+        **({"voice": _voice(ctx, panel)} if panel.platform in ("android", "ios") else {}),
         # The tablet as a speaker (models/panel.py `TabletSpeaker`): Music
         # Assistant over Sendspin, and the media player; to a tablet only.
         **({"speaker": _speaker(ctx, panel)} if panel.platform == "android" else {}),
@@ -1888,6 +1890,33 @@ async def agent_tile(
         actor=f"panel:{panel.id}", action="panel.tile", target=body.entity_id, request=request
     )
     return {"ok": True}
+
+
+class PushBody(BaseModel):
+    """The app's own push token. Apple Push Notification service is the only
+    provider: the Android app has none (it asks, and people use ntfy or the
+    Home Assistant app)."""
+
+    provider: Literal["apns"]
+    token: str = Field(min_length=64, max_length=200, pattern=r"^[0-9a-f]+$")
+    environment: Literal["development", "production"] = "production"
+    # The app's bundle id: what the server's APNs key must be for.
+    topic: str = Field(default="", max_length=155, pattern=r"^[A-Za-z0-9.-]*$")
+
+
+@router.post("/personal/push")
+async def agent_personal_push(
+    body: PushBody, request: Request, ctx: AppContext = Depends(get_context)
+) -> dict:
+    """The iPhone and iPad app's APNs device token (#92, messages/apns.py), given
+    at every launch. Kept either way; `enabled` says whether this server has an
+    APNs key to use it with (without one the app's own check is the only way)."""
+    from homeframe.messages.service import messages_of
+
+    panel = await _personal_app(request, ctx)
+    apns = messages_of(ctx).apns
+    apns.register(panel.id, body.token, body.environment, body.topic)
+    return {"ok": True, "enabled": apns.enabled}
 
 
 # --- quick add, share and the widgets (#127, panels/quick.py, panels/inbox.py) --------

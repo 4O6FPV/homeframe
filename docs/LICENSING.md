@@ -23,7 +23,7 @@ generated, checked by CI, copied into the server image as
 | Gradle (Android) | the TV app and the tablet app (APKs) | 161 | Apache-2.0 157, BSD-3-Clause 2 (protobuf), MIT 1 (checker-qual), GPL-2.0-with-classpath-exception **or** MIT 1 (checker-compat-qual, taken as MIT) |
 | Code copied into the repo | the tablet app | 4 | Apache-2.0 (Ava, TensorFlow Lite Micro), MIT (aioesphomeapi protos), BSD-3-Clause (KISS FFT) |
 | Fonts | screen runtime, TV app, e-ink renderer; design comps | 7 families | all SIL OFL-1.1 |
-| Sounds | server image, TV app, tablet app | 37 + 3 + 2 | CC0-1.0 (alarm sounds: synthesized, or recorded from Freesound), **CC-BY-4.0** (Voice PE sounds), **unconfirmed** (TV chime, tick) |
+| Sounds | server image, TV app, tablet app, iPhone and iPad app (AAC copies of the 22 alarm sounds) | 37 + 3 + 2 | CC0-1.0 (alarm sounds: synthesized, or recorded from Freesound), **CC-BY-4.0** (Voice PE sounds), **unconfirmed** (TV chime, tick) |
 | Icons | admin (lucide-react, ISC, via npm), TV app (Meteocons, MIT), integration icon (ours) | | |
 | Models | tablet app | 6 | Apache-2.0 (microWakeWord models, MediaPipe EfficientDet-Lite0) |
 | Server image OS | server, add-on and demo images | | Debian packages (GPL, LGPL and permissive: bash, coreutils, glibc, ffmpeg, curl, CPython); **Google's adb prebuilt** on x86-64 |

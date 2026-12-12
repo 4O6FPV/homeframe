@@ -73,7 +73,9 @@ class ScopedVoice:
 
     def _tablets(self) -> list[Any]:
         try:
-            return [p for p in self._ctx.panels.list() if p.platform == "android"]
+            # The Homeframe app's satellites: an Android tablet's, and an
+            # iPhone's or iPad's (ios-app/ Voice/), the same ESPHome device.
+            return [p for p in self._ctx.panels.list() if p.platform in ("android", "ios")]
         except Exception:  # noqa: BLE001 - no panels store: no tablets
             return []
 

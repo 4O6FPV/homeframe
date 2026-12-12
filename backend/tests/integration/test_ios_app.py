@@ -6,7 +6,9 @@ It pairs by code as the Android app does and says `platform: "ios"`. Pinned:
   version), and the screen is a tablet to the admin, never a Pi;
 - nothing of the Linux agent's is served to it (rotation, the house's time
   zone, the agent update), and nothing only an Android tablet has (display
-  care, the voice satellite, the speaker);
+  care, the speaker);
+- it can be a voice satellite as a tablet can: the same setting, served as
+  `voice`, off by default;
 - a platform word the server does not know is "not said": the heartbeat is
   taken, never refused;
 - pairing with `platform: "ios"` makes the record an iOS device's from the
@@ -71,10 +73,34 @@ def test_the_ipad_is_served_neither_a_pi_s_keys_nor_an_android_tablet_s(
     with without_session(admin_client) as anon:
         config = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()
     assert config["kiosk_path"] == "/panel" and config["heartbeat_seconds"] == 30
-    for key in ("rotation", "timezone", "display", "voice", "speaker", "volume", "camera"):
+    for key in ("rotation", "timezone", "display", "speaker", "volume", "camera"):
         assert key not in config, key
     # The hidden exit's PIN is the app's on either system (null: none set).
     assert "exit_pin" in config
+
+
+def test_the_ipad_can_be_a_voice_satellite_as_a_tablet_can(admin_client: AdminClient) -> None:
+    """The tablet's setting and route (panels/android.py `set_voice`), served
+    as the tablet's `voice`: off until an admin turns it on."""
+    token = _panel(admin_client)
+    _report(admin_client, token, **IOS)
+    with without_session(admin_client) as anon:
+        served = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["voice"]
+    assert served["enabled"] is False and served["device_name"] == "homeframe-hall"
+    for url in ("/api/panels/hall/android/voice", "/api/panels/hall/voice"):
+        saved = admin_client.put(url, json={"enabled": True})
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["enabled"] is True
+    with without_session(admin_client) as anon:
+        served = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["voice"]
+        assert served["enabled"] is True
+        # The admin's, as for a tablet: never the device's own key.
+        refused = anon.put("/api/panels/hall/voice", json={"enabled": False},
+                           headers={"X-Panel-Token": token})
+        assert refused.status_code in (401, 403)
+    # What the app says of its satellite is taken, as a tablet's is.
+    _report(admin_client, token, **IOS,
+            voice={"state": "idle", "connected": False, "muted": False})
 
 
 def test_the_ipad_app_is_never_asked_for_the_pi_agent_s_version(
@@ -200,3 +226,41 @@ def test_a_platform_word_not_known_at_pairing_is_the_android_app(
     assert "platform" not in seen
     admin_client.post("/api/pair/claim", json={"code": started["code"], "id": "tab", "name": "Tab"})
     assert admin_client.get("/api/panels/tab").json()["platform"] == "android"
+
+
+def test_the_app_gives_its_apple_push_token_and_hears_whether_it_is_used(
+    admin_client: AdminClient, app
+) -> None:
+    """`POST /api/agent/personal/push` (messages/apns.py): kept for someone's own
+    app, and `enabled` is false on a server with no APNs key, which is every
+    server unless it is given one. A room's screen has no notifications."""
+    from tests.integration.test_personal_app import _pair, _sam
+
+    _sam(admin_client)
+    token = _pair(
+        admin_client,
+        "personal",
+        {"id": "sams-iphone", "name": "Sam's iPhone", "use": "personal", "user_id": "sam"},
+        form="phone",
+    )["delivered"]["token"]
+    headers = {"X-Panel-Token": token}
+    body = {"provider": "apns", "token": "0f" * 32, "environment": "development",
+            "topic": "app.homeframe.ios"}
+    with without_session(admin_client) as raw:
+        answer = raw.post("/api/agent/personal/push", headers=headers, json=body)
+        assert answer.status_code == 200, answer.text
+        assert answer.json() == {"ok": True, "enabled": False}
+        for bad in ({**body, "token": "not-hex"}, {**body, "provider": "fcm"},
+                    {**body, "environment": "test"}):
+            answer = raw.post("/api/agent/personal/push", headers=headers, json=bad)
+            assert answer.status_code == 422
+        assert raw.post("/api/agent/personal/push", json=body).status_code == 401
+    from homeframe.messages.service import messages_of
+
+    device = messages_of(app.state.ctx).apns.device("sams-iphone")
+    assert device["token"] == "0f" * 32 and device["environment"] == "development"
+
+    room = _panel(admin_client, "hall")
+    with without_session(admin_client) as raw:
+        refused = raw.post("/api/agent/personal/push", headers={"X-Panel-Token": room}, json=body)
+    assert refused.status_code == 409

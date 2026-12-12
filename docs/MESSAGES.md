@@ -96,6 +96,11 @@ the person → Phone notifications** to one or both of:
 Both come through the phone's own notification service. Homeframe adds no
 Firebase of its own.
 
+The Homeframe app for iPhone and iPad (in development) can also be sent a
+message at once through Apple's push service, when the server is given an
+Apple Push Notifications key. That is off by default and not proven yet:
+[the iPhone and iPad app](IPAD-APP.md), "Notifications".
+
 **Send to the phone** (beside them) says which messages are sent:
 
 | Send to the phone | Sent |

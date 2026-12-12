@@ -7,6 +7,7 @@ struct RootView: View {
     var body: some View {
         content
             .preferredColorScheme(.dark)
+            .personalApp()
             // Only a room's screen is a kiosk: someone's own app keeps the clock and the battery.
             .statusBarHidden(isKiosk)
             .hidingSystemOverlays(isKiosk)

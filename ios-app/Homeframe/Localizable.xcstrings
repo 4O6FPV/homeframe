@@ -1,6 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "alarm.action.snooze": {
+      "comment": "A button on an alarm's notification: ring again later.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Snooze"
+          }
+        }
+      }
+    },
     "alarm.dismiss": {
       "comment": "The app's own alarm ring: stop it.",
       "extractionState": "manual",
@@ -49,6 +61,66 @@
         }
       }
     },
+    "control.away": {
+      "comment": "The control was pressed and the server did not answer.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach your Homeframe server."
+          }
+        }
+      }
+    },
+    "control.choose": {
+      "comment": "The control was pressed with no scene chosen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what this runs in the Homeframe app’s settings."
+          }
+        }
+      }
+    },
+    "control.failed": {
+      "comment": "The control was pressed and the scene did not run, with no reason given.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn’t run."
+          }
+        }
+      }
+    },
+    "control.name": {
+      "comment": "The control's name before a scene is chosen (Android's tile says the same).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goodnight"
+          }
+        }
+      }
+    },
+    "control.personalOnly": {
+      "comment": "The control was pressed on a device that is not someone's own app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is for a personal Homeframe app. Open Homeframe to set it up."
+          }
+        }
+      }
+    },
     "exit.disabled": {
       "comment": "Five taps in the corner of a room's screen with no exit PIN set.",
       "extractionState": "manual",
@@ -69,6 +141,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "OK"
+          }
+        }
+      }
+    },
+    "notify.allow": {
+      "comment": "The notification question: yes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow notifications"
+          }
+        }
+      }
+    },
+    "notify.from": {
+      "comment": "A notification's title; %@ is who sent the message.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
+          }
+        }
+      }
+    },
+    "notify.gotIt": {
+      "comment": "The button on a message's notification: seen, gone from every screen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        }
+      }
+    },
+    "notify.later": {
+      "comment": "The notification question: no, for now.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not now"
+          }
+        }
+      }
+    },
+    "notify.title": {
+      "comment": "The notification question's heading, the settings switch, and a notification with no sender.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages for you"
+          }
+        }
+      }
+    },
+    "notify.why": {
+      "comment": "The notification question: why, and what the app does to know.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When someone sends you a message in Homeframe and it comes to this device, it shows as a notification, even while the app is closed. The app asks your own Homeframe server when you open it and, when iOS allows, now and then in the background; nothing goes anywhere else."
           }
         }
       }
@@ -157,6 +301,18 @@
         }
       }
     },
+    "remote.watched": {
+      "comment": "The notice at the top of a room's screen while an admin looks at it from the Homeframe admin.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This screen is being viewed from the Homeframe admin"
+          }
+        }
+      }
+    },
     "removed.message": {
       "comment": "The server refused this device's key: what to do.",
       "extractionState": "manual",
@@ -217,6 +373,78 @@
         }
       }
     },
+    "settings.control.away": {
+      "comment": "Settings: the server did not answer with its scenes.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach your Homeframe server."
+          }
+        }
+      }
+    },
+    "settings.control.detail": {
+      "comment": "Settings: under the control section.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On iOS 18 and later, add the Homeframe button to Control Center or the Lock Screen, then choose the scene or script it runs here (for example Goodnight). Never a lock, the garage or the alarm."
+          }
+        }
+      }
+    },
+    "settings.control.empty": {
+      "comment": "Settings: the server has no scene or script to offer.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No scene or script to choose. Make one in Home Assistant first."
+          }
+        }
+      }
+    },
+    "settings.control.none": {
+      "comment": "Settings: no scene chosen for the control yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose"
+          }
+        }
+      }
+    },
+    "settings.control.runs": {
+      "comment": "Settings: the row that names what the control runs, and the chooser's title.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It runs"
+          }
+        }
+      }
+    },
+    "settings.control.title": {
+      "comment": "Settings: the control section's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control Center button"
+          }
+        }
+      }
+    },
     "settings.done": {
       "comment": "Close the settings.",
       "extractionState": "manual",
@@ -273,6 +501,54 @@
           "stringUnit": {
             "state": "translated",
             "value": "Lock this device to Homeframe"
+          }
+        }
+      }
+    },
+    "settings.notify.detail": {
+      "comment": "Settings: under the notifications section.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A message sent to you in Homeframe, when it comes to this device. The app asks your server when you open it and, when iOS allows, in the background, so a message can take a while to arrive."
+          }
+        }
+      }
+    },
+    "settings.notify.off": {
+      "comment": "Settings: notifications were refused in iOS's own settings.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications are off for Homeframe in this device’s Settings."
+          }
+        }
+      }
+    },
+    "settings.notify.open": {
+      "comment": "Settings: the button that opens iOS's settings for the app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Settings"
+          }
+        }
+      }
+    },
+    "settings.notify.title": {
+      "comment": "Settings: the notifications section's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notifications"
           }
         }
       }
@@ -933,6 +1209,330 @@
           "stringUnit": {
             "state": "translated",
             "value": "How will you use this device?"
+          }
+        }
+      }
+    },
+    "voice.hint.busy": {
+      "comment": "Under the microphone button: an intercom call or an alarm is using the sound.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try again after the call or the alarm."
+          }
+        }
+      }
+    },
+    "voice.hint.noMicrophone": {
+      "comment": "Under the microphone button: iOS has not allowed the microphone.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow the microphone for Homeframe in this device’s Settings to talk to the assistant."
+          }
+        }
+      }
+    },
+    "voice.hint.notConnected": {
+      "comment": "Under the microphone button: Home Assistant has not connected to this device. ESPHome and Home Assistant are names: do not translate.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice assistant is not connected. Add this device in Home Assistant, under ESPHome."
+          }
+        }
+      }
+    },
+    "voice.noMicrophone": {
+      "comment": "On the board's voice pill: the microphone would not open.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone is not available"
+          }
+        }
+      }
+    },
+    "voice.noText": {
+      "comment": "On the board's voice pill: the assistant heard no words.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sorry, I didn’t catch that"
+          }
+        }
+      }
+    },
+    "voice.stop": {
+      "comment": "The microphone button during a run, for VoiceOver: stop it.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the assistant"
+          }
+        }
+      }
+    },
+    "voice.stopTimer": {
+      "comment": "The microphone button while a timer rings, for VoiceOver.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the timer"
+          }
+        }
+      }
+    },
+    "voice.talk": {
+      "comment": "The microphone button, for VoiceOver: start talking to the voice assistant.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talk to the assistant"
+          }
+        }
+      }
+    },
+    "widget.allDay": {
+      "comment": "A next event with no time of day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All day"
+          }
+        }
+      }
+    },
+    "widget.chores.allDone": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All done"
+          }
+        }
+      }
+    },
+    "widget.chores.left.many": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld left"
+          }
+        }
+      }
+    },
+    "widget.chores.left.one": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 left"
+          }
+        }
+      }
+    },
+    "widget.chores.none": {
+      "comment": "The chores widget: no chores today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing on your list today"
+          }
+        }
+      }
+    },
+    "widget.chores.row.done": {
+      "comment": "The chores widget, for VoiceOver: a chore that is done; %@ is its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, done"
+          }
+        }
+      }
+    },
+    "widget.chores.row.todo": {
+      "comment": "The chores widget, for VoiceOver: a chore still to do; %@ is its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, not done"
+          }
+        }
+      }
+    },
+    "widget.chores.title": {
+      "comment": "The chores widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your chores today"
+          }
+        }
+      }
+    },
+    "widget.household.allClosed": {
+      "comment": "The household widget: nothing is open.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doors and windows closed"
+          }
+        }
+      }
+    },
+    "widget.household.home": {
+      "comment": "The household widget: who is home; %@ is their names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home: %@"
+          }
+        }
+      }
+    },
+    "widget.household.next": {
+      "comment": "The household widget: the next event; %@ is its title and time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: %@"
+          }
+        }
+      }
+    },
+    "widget.household.noEvent": {
+      "comment": "The household widget: no event left today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more events today"
+          }
+        }
+      }
+    },
+    "widget.household.nobody": {
+      "comment": "The household widget: everyone is out.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody’s home"
+          }
+        }
+      }
+    },
+    "widget.household.open": {
+      "comment": "The household widget: what is open; %@ is the doors' and windows' names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open: %@"
+          }
+        }
+      }
+    },
+    "widget.household.openMore": {
+      "comment": "The household widget: more open than fit; %1$@ is the names, %2$lld how many more.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open: %1$@ and %2$lld more"
+          }
+        }
+      }
+    },
+    "widget.household.title": {
+      "comment": "The household widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household"
+          }
+        }
+      }
+    },
+    "widget.next": {
+      "comment": "The next event widget: the small word above the event.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
+    "widget.nothing": {
+      "comment": "The next event widget: nothing left today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing else today"
+          }
+        }
+      }
+    },
+    "widget.setup": {
+      "comment": "A widget on a device that is not someone's own app yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Homeframe to set up"
           }
         }
       }

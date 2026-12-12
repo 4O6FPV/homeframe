@@ -14,6 +14,8 @@ struct HomeframeApp: App {
     /// Nil while the unit tests run inside the app: nothing of it starts then,
     /// so no test ever searches a network or opens a socket.
     @MainActor private static let model: AppModel? = makeModel()
+    /// Launch, also in the background with no window (Personal/PersonalRuntime.swift).
+    @UIApplicationDelegateAdaptor(PersonalAppDelegate.self) private var personalDelegate
 
     var body: some Scene {
         WindowGroup {
@@ -28,7 +30,7 @@ struct HomeframeApp: App {
     @MainActor private static func makeModel() -> AppModel? {
         if NSClassFromString("XCTestCase") != nil { return nil }
         let isPhone = UIDevice.current.userInterfaceIdiom == .phone
-        return AppModel(
+        let model = AppModel(
             store: PairingStore(secrets: KeychainSecrets.forThisBuild(service: AppInfo.bundleId)),
             glass: DeviceGlass(),
             transport: SessionTransport(),
@@ -37,5 +39,7 @@ struct HomeframeApp: App {
             device: DeviceIdentity(label: DeviceGlass.label(), form: PairLogic.form(isPhone: isPhone),
                                    appVersion: AppInfo.version),
             options: .fromLaunchArguments())
+        PersonalRuntime.shared.attach(model)
+        return model
     }
 }

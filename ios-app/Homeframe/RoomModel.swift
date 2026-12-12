@@ -134,7 +134,8 @@ final class RoomModel: ObservableObject {
             return
         }
         glass.keepAwake(true)
-        features?.start(wake: { [weak self] in self?.wake() })
+        features?.start(wake: { [weak self] in self?.wake() },
+                        covered: { [weak self] in self?.blackout == true || self?.offline == true })
         tasks.append(Task { await self.heartbeats() })
         if runsSocket { tasks.append(Task { await self.directives() }) }
     }
@@ -177,7 +178,7 @@ final class RoomModel: ObservableObject {
             appVersion: appVersion, touched: wasTouched, appForeground: reading.foreground,
             battery: reading.battery, plugged: reading.plugged, charging: reading.charging,
             network: reading.network, guidedAccess: reading.guidedAccess,
-            intercom: features?.canIntercom())
+            intercom: features?.canIntercom(), voice: features?.voice?.report)
         switch await client().report(report) {
         case .ok(let object): adopt(object)
         case .rejected: onRejected()
@@ -196,7 +197,7 @@ final class RoomModel: ObservableObject {
             return
         }
         if config.kioskPath != before.kioskPath { goHome() }
-        features?.alarms.heard(object)
+        features?.heard(object)
     }
 
     private func directives() async {
@@ -325,14 +326,14 @@ final class RoomModel: ObservableObject {
             checkInNow()
             return
         }
-        features?.alarms.foregrounded()
+        features?.foregrounded()
         // Wear the server's level again.
         glass.setBrightness(percent: blackout ? 0 : controller.brightness, rampMs: 0)
     }
 
     func backgrounded() {
         guard use == .room else { return }
-        features?.alarms.backgrounded()
+        features?.backgrounded()
         glass.restoreBrightness()
     }
 

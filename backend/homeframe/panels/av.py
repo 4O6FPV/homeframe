@@ -387,7 +387,7 @@ def set_voice(
     panel = ctx.panels.get(panel_id)
     if panel is None:
         raise NotFound("Panel not found")
-    if panel.platform == "android":
+    if panel.platform in ("android", "ios"):
         return android.set_voice(ctx, panel_id, sent, actor=actor, request=request)
     if not is_wall(panel):
         raise Invalid("Only a screen with the Homeframe agent or the Homeframe tablet app "

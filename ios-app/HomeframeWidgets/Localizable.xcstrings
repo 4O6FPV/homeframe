@@ -1,0 +1,438 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "control.away": {
+      "comment": "The control was pressed and the server did not answer.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t reach your Homeframe server."
+          }
+        }
+      }
+    },
+    "control.choose": {
+      "comment": "The control was pressed with no scene chosen.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose what this runs in the Homeframe app’s settings."
+          }
+        }
+      }
+    },
+    "control.description": {
+      "comment": "The control's description in the controls gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runs the scene or script you chose in the Homeframe app, for example Goodnight."
+          }
+        }
+      }
+    },
+    "control.display": {
+      "comment": "The control's name in the controls gallery (iOS 18 and later).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homeframe scene"
+          }
+        }
+      }
+    },
+    "control.failed": {
+      "comment": "The control was pressed and the scene did not run, with no reason given.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That didn’t run."
+          }
+        }
+      }
+    },
+    "control.name": {
+      "comment": "The control's name before a scene is chosen (Android's tile says the same).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goodnight"
+          }
+        }
+      }
+    },
+    "control.personalOnly": {
+      "comment": "The control was pressed on a device that is not someone's own app.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is for a personal Homeframe app. Open Homeframe to set it up."
+          }
+        }
+      }
+    },
+    "intent.runScene": {
+      "comment": "The name of the action behind the control.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Run the Homeframe scene"
+          }
+        }
+      }
+    },
+    "intent.tickChore": {
+      "comment": "The name of the action behind a chore's tick on the widget.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tick a chore"
+          }
+        }
+      }
+    },
+    "intent.tickChore.chore": {
+      "comment": "The tick action's first value: which chore.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chore"
+          }
+        }
+      }
+    },
+    "intent.tickChore.done": {
+      "comment": "The tick action's second value: done or not.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    },
+    "widget.allDay": {
+      "comment": "A next event with no time of day.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All day"
+          }
+        }
+      }
+    },
+    "widget.chores.allDone": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All done"
+          }
+        }
+      }
+    },
+    "widget.chores.description": {
+      "comment": "The chores widget's description in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your chores today. On iOS 17 and later, tick them off right here."
+          }
+        }
+      }
+    },
+    "widget.chores.left.many": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld left"
+          }
+        }
+      }
+    },
+    "widget.chores.left.one": {
+      "comment": "The chores widget: how many are still to do; %lld is the number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 left"
+          }
+        }
+      }
+    },
+    "widget.chores.name": {
+      "comment": "The chores widget's name in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your chores"
+          }
+        }
+      }
+    },
+    "widget.chores.none": {
+      "comment": "The chores widget: no chores today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing on your list today"
+          }
+        }
+      }
+    },
+    "widget.chores.row.done": {
+      "comment": "The chores widget, for VoiceOver: a chore that is done; %@ is its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, done"
+          }
+        }
+      }
+    },
+    "widget.chores.row.todo": {
+      "comment": "The chores widget, for VoiceOver: a chore still to do; %@ is its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, not done"
+          }
+        }
+      }
+    },
+    "widget.chores.title": {
+      "comment": "The chores widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your chores today"
+          }
+        }
+      }
+    },
+    "widget.household.allClosed": {
+      "comment": "The household widget: nothing is open.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Doors and windows closed"
+          }
+        }
+      }
+    },
+    "widget.household.description": {
+      "comment": "The household widget's description in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who’s home, anything open, and your next event."
+          }
+        }
+      }
+    },
+    "widget.household.home": {
+      "comment": "The household widget: who is home; %@ is their names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home: %@"
+          }
+        }
+      }
+    },
+    "widget.household.name": {
+      "comment": "The household widget's name in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household"
+          }
+        }
+      }
+    },
+    "widget.household.next": {
+      "comment": "The household widget: the next event; %@ is its title and time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next: %@"
+          }
+        }
+      }
+    },
+    "widget.household.noEvent": {
+      "comment": "The household widget: no event left today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No more events today"
+          }
+        }
+      }
+    },
+    "widget.household.nobody": {
+      "comment": "The household widget: everyone is out.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nobody’s home"
+          }
+        }
+      }
+    },
+    "widget.household.open": {
+      "comment": "The household widget: what is open; %@ is the doors' and windows' names.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open: %@"
+          }
+        }
+      }
+    },
+    "widget.household.openMore": {
+      "comment": "The household widget: more open than fit; %1$@ is the names, %2$lld how many more.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open: %1$@ and %2$lld more"
+          }
+        }
+      }
+    },
+    "widget.household.title": {
+      "comment": "The household widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Household"
+          }
+        }
+      }
+    },
+    "widget.next": {
+      "comment": "The next event widget: the small word above the event.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next"
+          }
+        }
+      }
+    },
+    "widget.next.description": {
+      "comment": "The next event widget's description in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your next event today, from your own calendars in Homeframe."
+          }
+        }
+      }
+    },
+    "widget.next.name": {
+      "comment": "The next event widget's name in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next event"
+          }
+        }
+      }
+    },
+    "widget.nothing": {
+      "comment": "The next event widget: nothing left today.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing else today"
+          }
+        }
+      }
+    },
+    "widget.setup": {
+      "comment": "A widget on a device that is not someone's own app yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Homeframe to set up"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

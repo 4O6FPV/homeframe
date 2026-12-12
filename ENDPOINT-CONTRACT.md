@@ -425,6 +425,23 @@ Where the Android app does not yet do something written here, it can adopt
 the same field: nothing above is iOS-only except the `guided_access` word.
 
 
+## Update — 2026-12-12, the iOS app's voice and remote view (#92)
+
+Still **no new field or route**. A room's iPhone or iPad now takes two more
+things an Android tablet or a Pi already had, which corrects "never what only
+an Android tablet has" above for `voice`:
+
+- **`voice` in `GET /api/agent/config`** is served to `platform: "ios"` in
+  `use: "room"`, with the same fields and the same Kid and Guest rule
+  (`held_by`, `held_why`). The app is the same ESPHome device a tablet is,
+  started by a tap: it has no wake word, so the admin sends only `enabled`
+  and `name`. Each report may carry `voice` (`state`, `connected`), as a
+  tablet's does.
+- **The `screenshot` and `remote_tap` directives** are honored, as by a Pi's
+  agent: the picture goes to `POST /api/agent/screenshot` (`image/jpeg`, the
+  device key), a tap is in CSS pixels of the page. The app shows a notice on
+  the device each time. Someone's own app (`use: "personal"`) gets neither.
+
 ## Update — 2026-12-12, `ios` rings alarms and holds intercom calls (#92)
 
 Nothing new on the wire: the iPhone and iPad app, as a room's screen, now
@@ -447,3 +464,30 @@ uses what the Android app uses, and the server lets it.
 - **Not sent by `ios`:** `intercom_camera`, `call_volume`, `media_volume`.
   The device keeps the served alarms and its unsent presses in the app's
   defaults: operational state the server gave it, not configuration.
+
+## Update — 2026-12-12, the iOS personal app's notifications, widgets and control (#92)
+
+Again the Android app's own routes and fields, and one new route.
+
+- **Notifications:** the `messages` of `GET /api/agent/personal`, asked on
+  every open and in the background when iOS allows; **Got it** and a tap are
+  `POST /api/messages/{id}/seen` with the device key and a CSRF pair the app
+  makes up, as on Android. The app's own notification and one sent through
+  Apple are named alike: category `HOMEFRAME_MESSAGE`, identifier (and
+  `apns-collapse-id`) `homeframe-msg-<id>`, the id in `homeframe_message`.
+- **Widgets:** `next_event`, and with `widgets=chores,household` the `chores`
+  and `household` of the same call, asked by the widget extension itself with
+  the device key; a chore's tick is `POST /api/agent/personal/do`
+  `{kind: "chore", chore_id, done, client_id}`.
+- **The control** (Android's quick-settings tile): `GET` and `POST
+  /api/agent/tile`.
+- **New, iOS only: `POST /api/agent/personal/push`**
+  `{provider: "apns", token, environment: "development"|"production", topic}`:
+  the app's Apple Push Notification token, given at each launch; the answer's
+  `enabled` says whether this server has an APNs key (`HOMEFRAME_APNS_*`,
+  off by default; backend messages/apns.py). A message sent that way is left
+  out of that phone's `messages`. Unproven against Apple: no key exists yet.
+- **On the device:** the server's address and the device key, as before. The
+  key stays in the keychain (shared with the app's widget extension by a
+  keychain group); the app group holds the server's addresses, the person's
+  name, the control's scene and the widgets' last data, never the key.

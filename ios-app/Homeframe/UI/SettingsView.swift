@@ -42,6 +42,7 @@ struct SettingsView: View {
                         Text(L10n.settingsUseDetail)
                     }
                 }
+                if !kiosk { PersonalSettingsSections() }
                 if kiosk {
                     Section {
                         if let guidedAccess {

@@ -32,19 +32,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Homeframe finds your Homeframe server on your home network and shows its screens."
+            "value" : "Homeframe finds your Homeframe server on your home network and shows its screens. A screen for a room that is a voice assistant is also found by Home Assistant there."
           }
         }
       }
     },
     "NSMicrophoneUsageDescription" : {
-      "comment" : "Why iOS asks for the microphone: intercom calls between rooms, on a screen for a room.",
+      "comment" : "Why iOS asks for the microphone: intercom calls between rooms and the voice assistant, on a screen for a room.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Homeframe uses the microphone for intercom calls between rooms, only while a call is on or you record a message."
+            "value" : "Homeframe uses the microphone for intercom calls between rooms and for the voice assistant, only while a call is on, while you record a message, or after you tap the microphone button."
           }
         }
       }

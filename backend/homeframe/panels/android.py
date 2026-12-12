@@ -258,7 +258,7 @@ def set_voice(
     `wall`: a Pi or PC screen's satellite (panels/av.py `set_voice`), which
     keeps the same settings under the same rules."""
     panel = _panel(ctx, panel_id)
-    if panel.platform != "android" and not wall:
+    if panel.platform not in ("android", "ios") and not wall:
         raise Invalid("Only a tablet running the Homeframe app can be a voice satellite")
     state = _voice_state(ctx, panel_id)
     if state is not None and state["mode"] == "off" and state["why"] != "routing" \

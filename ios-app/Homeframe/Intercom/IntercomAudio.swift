@@ -35,6 +35,9 @@ final class IntercomAudio: IntercomSound {
     private var open = false
     private let message = Message()
     private let voice = AVSpeechSynthesizer()
+    /// Something else has the audio session now (the app's alarm ring, while
+    /// the voice satellite closes its microphone): `stop` leaves it active.
+    var keepsSession: () -> Bool = { false }
 
     /// What the microphone heard for a message, filled off the main thread.
     private final class Message: @unchecked Sendable {
@@ -102,6 +105,7 @@ final class IntercomAudio: IntercomSound {
         }
         player.stop()
         engine.stop()
+        if keepsSession() { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     }
 

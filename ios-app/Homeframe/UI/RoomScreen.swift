@@ -29,6 +29,10 @@ struct RoomScreen: View {
                 onLoaded: { room.pageLoaded() }, onFailed: { room.pageFailed() },
                 onTouch: { point in room.touch(x: point.x, y: point.y) },
                 onSettings: openSettings, page: room.features?.page)
+            if let voice = room.features?.voice {
+                // The voice satellite's microphone button, while the server has it on.
+                VoiceButton(voice: voice)
+            }
             if room.offline {
                 WaitingFace(retry: { room.retryNow() }, settings: kiosk ? nil : openSettings)
                     .cover(room: room)
@@ -44,6 +48,10 @@ struct RoomScreen: View {
             if let alarms = room.features?.alarms {
                 // The app's own ring, when the board cannot ring the alarm itself.
                 AlarmRingingView(alarms: alarms)
+            }
+            if let remote = room.features?.remote {
+                // An admin is looking at this screen: said on the glass, over everything.
+                RemoteViewNotice(remote: remote)
             }
         }
         .animation(.easeInOut(duration: 0.3), value: room.offline)

@@ -6,3 +6,9 @@ DEVELOPMENT_TEAM = ABCDE12345
 
 // A bundle id your team can register, if app.homeframe.ios is not yours to use.
 // HF_BUNDLE_ID = com.example.homeframe
+
+// Push notifications (Apple Push Notification service), for a paid team that has
+// made an APNs key and given it to its Homeframe server (docs/IPAD-APP.md).
+// Without these two lines the app still notifies: it asks the server itself.
+// HF_APP_ENTITLEMENTS = Config/HomeframePush.entitlements
+// HF_APS_ENVIRONMENT = production

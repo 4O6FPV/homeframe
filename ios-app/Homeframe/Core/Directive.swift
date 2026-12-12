@@ -2,7 +2,7 @@ import Foundation
 
 /// What arrives on `WS /api/agent/ws`, in the Pi agent's shapes
 /// (backend core/directives.py; tv-app/tablet Directives.kt). The ones this
-/// app does not act on (volume, screenshot, remote_tap…)
+/// app does not act on (volume…)
 /// are `ignored`, as an agent ignores any directive it does not know.
 enum Directive: Equatable {
     /// `{"type":"screen_power","on":bool}`: the backlight, not the page.
@@ -22,6 +22,10 @@ enum Directive: Equatable {
     /// `{"type":"alarms"}`: the house's alarms changed (set, ringing, answered): report now,
     /// so the reply's `alarms` block is here at once.
     case alarmsChanged
+    /// `{"type":"screenshot"}`: an admin asked to see the glass (RemoteView).
+    case screenshot
+    /// `{"type":"remote_tap","x":…,"y":…}`: the admin's finger, in CSS pixels of the page.
+    case remoteTap(x: Double, y: Double)
     /// The server checking on us; answered with `{"type":"pong"}`.
     case ping
     case ignored(type: String?)
@@ -62,6 +66,14 @@ enum Directive: Equatable {
             return .intercom(call)
         case "alarms":
             return .alarmsChanged
+        case "screenshot":
+            return .screenshot
+        case "remote_tap":
+            // Numbers only, as the Android app reads them: a string is not a place.
+            guard let x = Wire.number(object["x"]), let y = Wire.number(object["y"]) else {
+                return .ignored(type: type)
+            }
+            return .remoteTap(x: x, y: y)
         case "ping":
             return .ping
         default:

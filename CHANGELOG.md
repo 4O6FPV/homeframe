@@ -16,6 +16,25 @@ would notice adds a line here; the release moves them under a new version.
   intercom like an Android tablet. On a device that is not kept in Guided
   Access an alarm is a notification that sounds once
   ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
+- **The iPhone and iPad app, still in development (#92):** a screen for a
+  room can be a Home Assistant voice satellite like an Android tablet, by a
+  tap on its microphone button (no wake word yet, and only while the app is
+  in front), and an admin can look at it and tap it from **Screens**, with a
+  notice on the device each time. Its alarms now ring with Homeframe's own
+  sounds when the server is away, and an alarm's notification has **Snooze**
+  and **Dismiss** ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
+- **The iPhone and iPad app as a personal app, still in development (#92):**
+  messages for you show as notifications with a **Got it** button (the app
+  asks your server when it is opened and when iOS lets it in the background);
+  three widgets for the Home Screen and the Lock Screen (your next event,
+  your chores, the household), with chores ticked on the widget on iOS 17 and
+  later; and on iOS 18 and later a Control Center button that runs a scene or
+  script you choose. Run in the iOS simulator only so far
+  ([docs/IPAD-APP.md](docs/IPAD-APP.md)).
+- **Push through Apple for that app, off by default and unproven (#92):** a
+  server given an Apple Push Notifications key (`HOMEFRAME_APNS_KEY_FILE`,
+  `HOMEFRAME_APNS_KEY_ID`, `HOMEFRAME_APNS_TEAM_ID`) sends a message to the
+  app at once. No key, no change.
 - **The iPhone and iPad app, still in development (#92):** it is now one app
   for both, built for old devices (iOS and iPadOS 15 and later), with the
   Android app's two uses: someone's personal app, or a screen for a room.

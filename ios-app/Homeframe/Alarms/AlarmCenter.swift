@@ -374,6 +374,26 @@ final class AlarmCenter: ObservableObject {
         end()
     }
 
+    /// A press on a ring's notification (AlarmNotificationActions.swift), made
+    /// while the app was not in front: answered as on the app's own ring. The
+    /// ring does not ring again when the app opens; a snooze waits as a
+    /// notification of its own. Returns once the server was told, or could not be.
+    func answered(_ ring: AlarmRing, snooze: Bool) async {
+        if current == ring {
+            if snooze { self.snooze() } else { dismiss() }
+        } else {
+            store.fired = store.fired.union([ring.key])
+            if snooze { store.snoozes = store.snoozes + [AlarmPlan.snoozed(ring, now: now())] }
+            notifier.remove(key: ring.key)
+            store.queue = AlarmQueue.add(
+                store.queue,
+                AlarmAction(id: ring.id, kind: snooze ? AlarmQueue.snooze : AlarmQueue.dismiss, atMs: now()))
+            tellPage()
+            sync()
+        }
+        await drain()
+    }
+
     /// Ends this ring here, then rings the next one waiting, if any.
     private func end() {
         watch?.cancel()

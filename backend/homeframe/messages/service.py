@@ -88,6 +88,12 @@ class MessageService:
 
         self.push = PushService(ctx, self)
         self.observers.append(self.push.observe)
+        # The same for the Homeframe app on an iPhone or iPad, through Apple's
+        # push service; off unless the server has an APNs key (apns.py).
+        from homeframe.messages.apns import ApnsService
+
+        self.apns = ApnsService(ctx, self)
+        self.observers.append(self.apns.observe)
         from homeframe.messages.chime import MessageChime
 
         self.chime = MessageChime(ctx, self, clock=clock)

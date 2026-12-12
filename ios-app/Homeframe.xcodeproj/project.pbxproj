@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		4F00000000000000000000A0 /* HomeframeWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 4F0000000000000000000036 /* HomeframeWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		4F0000000000000000000020 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -14,7 +18,35 @@
 			remoteGlobalIDString = 4F0000000000000000000010;
 			remoteInfo = Homeframe;
 		};
+		4F0000000000000000000022 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4F0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4F0000000000000000000012;
+			remoteInfo = HomeframeWidgets;
+		};
+		4F0000000000000000000024 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4F0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4F0000000000000000000010;
+			remoteInfo = Homeframe;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		4F00000000000000000000A1 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				4F00000000000000000000A0 /* HomeframeWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		4F0000000000000000000030 /* Homeframe.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Homeframe.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -23,6 +55,12 @@
 		4F0000000000000000000033 /* Local.xcconfig.example */ = {isa = PBXFileReference; lastKnownFileType = text; path = Local.xcconfig.example; sourceTree = "<group>"; };
 		4F0000000000000000000034 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		4F0000000000000000000035 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		4F0000000000000000000036 /* HomeframeWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = HomeframeWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		4F0000000000000000000037 /* WidgetInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = WidgetInfo.plist; sourceTree = "<group>"; };
+		4F0000000000000000000038 /* Homeframe.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Homeframe.entitlements; sourceTree = "<group>"; };
+		4F0000000000000000000039 /* HomeframePush.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframePush.entitlements; sourceTree = "<group>"; };
+		4F000000000000000000003A /* HomeframeWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframeWidgets.entitlements; sourceTree = "<group>"; };
+		4F000000000000000000003B /* HomeframeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HomeframeUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -34,6 +72,21 @@
 		4F0000000000000000000041 /* HomeframeTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = HomeframeTests;
+			sourceTree = "<group>";
+		};
+		4F0000000000000000000042 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		4F0000000000000000000043 /* HomeframeWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HomeframeWidgets;
+			sourceTree = "<group>";
+		};
+		4F0000000000000000000044 /* HomeframeUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = HomeframeUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -53,6 +106,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4F0000000000000000000052 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F0000000000000000000053 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -63,6 +130,9 @@
 				4F0000000000000000000003 /* Config */,
 				4F0000000000000000000040 /* Homeframe */,
 				4F0000000000000000000041 /* HomeframeTests */,
+				4F0000000000000000000042 /* Shared */,
+				4F0000000000000000000043 /* HomeframeWidgets */,
+				4F0000000000000000000044 /* HomeframeUITests */,
 				4F0000000000000000000004 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -73,6 +143,10 @@
 				4F0000000000000000000032 /* Base.xcconfig */,
 				4F0000000000000000000033 /* Local.xcconfig.example */,
 				4F0000000000000000000034 /* Info.plist */,
+				4F0000000000000000000037 /* WidgetInfo.plist */,
+				4F0000000000000000000038 /* Homeframe.entitlements */,
+				4F0000000000000000000039 /* HomeframePush.entitlements */,
+				4F000000000000000000003A /* HomeframeWidgets.entitlements */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -82,6 +156,8 @@
 			children = (
 				4F0000000000000000000030 /* Homeframe.app */,
 				4F0000000000000000000031 /* HomeframeTests.xctest */,
+				4F0000000000000000000036 /* HomeframeWidgets.appex */,
+				4F000000000000000000003B /* HomeframeUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -96,13 +172,16 @@
 				4F0000000000000000000060 /* Sources */,
 				4F0000000000000000000050 /* Frameworks */,
 				4F0000000000000000000062 /* Resources */,
+				4F00000000000000000000A1 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				4F0000000000000000000023 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				4F0000000000000000000040 /* Homeframe */,
+				4F0000000000000000000042 /* Shared */,
 			);
 			name = Homeframe;
 			productName = Homeframe;
@@ -130,6 +209,48 @@
 			productReference = 4F0000000000000000000031 /* HomeframeTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		4F0000000000000000000012 /* HomeframeWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4F0000000000000000000073 /* Build configuration list for PBXNativeTarget "HomeframeWidgets" */;
+			buildPhases = (
+				4F0000000000000000000064 /* Sources */,
+				4F0000000000000000000052 /* Frameworks */,
+				4F0000000000000000000065 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				4F0000000000000000000043 /* HomeframeWidgets */,
+				4F0000000000000000000042 /* Shared */,
+			);
+			name = HomeframeWidgets;
+			productName = HomeframeWidgets;
+			productReference = 4F0000000000000000000036 /* HomeframeWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		4F0000000000000000000013 /* HomeframeUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4F0000000000000000000074 /* Build configuration list for PBXNativeTarget "HomeframeUITests" */;
+			buildPhases = (
+				4F0000000000000000000066 /* Sources */,
+				4F0000000000000000000053 /* Frameworks */,
+				4F0000000000000000000067 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				4F0000000000000000000025 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				4F0000000000000000000044 /* HomeframeUITests */,
+			);
+			name = HomeframeUITests;
+			productName = HomeframeUITests;
+			productReference = 4F000000000000000000003B /* HomeframeUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -144,6 +265,13 @@
 						CreatedOnToolsVersion = 26.2;
 					};
 					4F0000000000000000000011 = {
+						CreatedOnToolsVersion = 26.2;
+						TestTargetID = 4F0000000000000000000010;
+					};
+					4F0000000000000000000012 = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					4F0000000000000000000013 = {
 						CreatedOnToolsVersion = 26.2;
 						TestTargetID = 4F0000000000000000000010;
 					};
@@ -165,6 +293,8 @@
 			targets = (
 				4F0000000000000000000010 /* Homeframe */,
 				4F0000000000000000000011 /* HomeframeTests */,
+				4F0000000000000000000012 /* HomeframeWidgets */,
+				4F0000000000000000000013 /* HomeframeUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -178,6 +308,20 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		4F0000000000000000000063 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F0000000000000000000065 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F0000000000000000000067 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -201,6 +345,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		4F0000000000000000000064 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4F0000000000000000000066 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -208,6 +366,16 @@
 			isa = PBXTargetDependency;
 			target = 4F0000000000000000000010 /* Homeframe */;
 			targetProxy = 4F0000000000000000000020 /* PBXContainerItemProxy */;
+		};
+		4F0000000000000000000023 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4F0000000000000000000012 /* HomeframeWidgets */;
+			targetProxy = 4F0000000000000000000022 /* PBXContainerItemProxy */;
+		};
+		4F0000000000000000000025 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4F0000000000000000000010 /* Homeframe */;
+			targetProxy = 4F0000000000000000000024 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -280,6 +448,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(HF_APP_ENTITLEMENTS)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -301,6 +470,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = "$(HF_APP_ENTITLEMENTS)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -345,6 +515,74 @@
 			};
 			name = Release;
 		};
+		4F0000000000000000000086 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeframeWidgets.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4F0000000000000000000087 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/HomeframeWidgets.entitlements;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Config/WidgetInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).widgets";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		4F0000000000000000000088 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Homeframe;
+			};
+			name = Debug;
+		};
+		4F0000000000000000000089 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).uitests";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Homeframe;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -371,6 +609,24 @@
 			buildConfigurations = (
 				4F0000000000000000000080 /* Debug */,
 				4F0000000000000000000081 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4F0000000000000000000073 /* Build configuration list for PBXNativeTarget "HomeframeWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4F0000000000000000000086 /* Debug */,
+				4F0000000000000000000087 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4F0000000000000000000074 /* Build configuration list for PBXNativeTarget "HomeframeUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4F0000000000000000000088 /* Debug */,
+				4F0000000000000000000089 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
