@@ -51,6 +51,16 @@ class State:
 
 
 @dataclass(frozen=True)
+class OkWake:
+    """The room's ok-to-wake clock (#136, rules/okwake.py) while it has its say."""
+
+    # "night", "almost" or "ok": which picture goes beside the words.
+    stage: str
+    # "Still sleep time · up at 7:00 am", "OK to get up".
+    text: str
+
+
+@dataclass(frozen=True)
 class Face:
     # The room's name, or "Home" for a display with no room.
     title: str
@@ -73,6 +83,12 @@ class Face:
     # The house's next trip, as every screen says it (trips/): "Vietnam in 4
     # days", "Vietnam · day 3 of 15". Under the date in the header.
     trip: str | None = None
+    # Trash day, as every screen says it (standalone/trash.py): "Trash goes
+    # out tomorrow". Under the date, with the trip.
+    trash: str | None = None
+    # The room's ok-to-wake clock (#136): a moon or a sun and its words,
+    # first under the date: in a child's room it is what matters.
+    okwake: OkWake | None = None
     # The display's own battery, when it said (TRMNL's headers, ESPHome's ADC).
     battery: int | None = None
     # Why the face is thin: "Home Assistant is not reachable".

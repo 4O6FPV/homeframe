@@ -428,12 +428,37 @@ class HaClient(private val scope: CoroutineScope) {
         val start = OffsetDateTime.now()
         val end = start.plusDays(2).withHour(0).withMinute(0)
         val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME
-        if (via == "proxy") { proxyCalendar(cals, start.format(fmt), end.format(fmt)); return@withContext }
+        if (via == "proxy") {
+            if (cals.isEmpty()) { Repo.events.value = emptyList(); return@withContext }
+            proxyEvents(cals, start.format(fmt), end.format(fmt))?.let { Repo.events.value = it.sortedBy { e -> e.start }.take(12) }
+            return@withContext
+        }
         if (cals.isEmpty() || Prefs.haUrl.isEmpty()) { Repo.events.value = emptyList(); return@withContext }
+        // Only when HA actually answered: a failed fetch keeps what's on screen (or cached).
+        // more calendars now (sports, travel, birthdays) and some events are hidden: keep a few more
+        directEvents(cals, start.format(fmt), end.format(fmt))?.let { Repo.events.value = it.sortedBy { e -> e.start }.take(12) }
+    }
+
+    /**
+     * The calendar page's events (#241): the TV's calendars from [start] to [end], the same
+     * way the two-day summary reads them (its own token, or through the hub). Null: not read
+     * (Home Assistant away), so the page says so rather than "nothing on".
+     */
+    suspend fun calendarRange(start: OffsetDateTime, end: OffsetDateTime): List<CalEvent>? = withContext(Dispatchers.IO) {
+        val cals = Repo.bundle.value.config.calendars
+        if (cals.isEmpty()) return@withContext emptyList()
+        val fmt = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        if (via == "proxy") proxyEvents(cals, start.format(fmt), end.format(fmt))
+        else if (Prefs.haUrl.isEmpty()) null
+        else directEvents(cals, start.format(fmt), end.format(fmt))
+    }
+
+    /** Home Assistant's REST calendar API with the TV's own token; null when no calendar answered. */
+    private fun directEvents(cals: List<String>, start: String, end: String): List<CalEvent>? {
         val out = mutableListOf<CalEvent>()
         var answered = 0
         for (cal in cals) {
-            val url = "${Prefs.haUrl}/api/calendars/$cal?start=${start.format(fmt).replace("+", "%2B")}&end=${end.format(fmt).replace("+", "%2B")}"
+            val url = "${Prefs.haUrl}/api/calendars/$cal?start=${start.replace("+", "%2B")}&end=${end.replace("+", "%2B")}"
             val resp = runCatching {
                 rest.newCall(Request.Builder().url(url).header("Authorization", "Bearer ${Prefs.haToken}").build()).execute()
             }.getOrNull() ?: continue
@@ -451,20 +476,23 @@ class HaClient(private val scope: CoroutineScope) {
                         d != null -> java.time.LocalDate.parse(d).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                         else -> continue
                     }
+                    val e = o["end"] as? JsonObject
+                    val endEpoch = runCatching {
+                        e?.get("dateTime")?.jsonPrimitive?.contentOrNull?.let { ZonedDateTime.parse(it).toInstant().toEpochMilli() }
+                            ?: e?.get("date")?.jsonPrimitive?.contentOrNull?.let { java.time.LocalDate.parse(it).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                    }.getOrNull() ?: 0L
                     out += CalEvent(o["summary"]?.jsonPrimitive?.contentOrNull ?: "", epoch, dt == null,
-                        cal.substringAfter('.'))
+                        cal.substringAfter('.'), endEpoch)
                 }
             }
         }
-        // Only when HA actually answered: a failed fetch keeps what's on screen (or cached).
-        // more calendars now (sports, travel, birthdays) and some events are hidden: keep a few more
-        if (answered > 0) Repo.events.value = out.sortedBy { it.start }.take(12)
+        return if (answered > 0) out else null
     }
 
-    /** calendar.get_events through the hub: start/end come as plain strings (a date for all-day). */
-    private suspend fun proxyCalendar(cals: List<String>, start: String, end: String) {
-        if (cals.isEmpty()) { Repo.events.value = emptyList(); return }
-        if (!Repo.haConnected.value) return
+    /** calendar.get_events through the hub: start/end come as plain strings (a date for all-day).
+     *  Null: no answer (the hub away, or Home Assistant behind it). */
+    private suspend fun proxyEvents(cals: List<String>, start: String, end: String): List<CalEvent>? {
+        if (!Repo.haConnected.value) return null
         val id = ids.getAndIncrement()
         val d = CompletableDeferred<JsonObject>()
         pending[id] = d
@@ -472,21 +500,18 @@ class HaClient(private val scope: CoroutineScope) {
             put("type", "ha_calendar"); put("id", id); put("start", start); put("end", end)
             put("entity_ids", JsonArray(cals.map { JsonPrimitive(it) }))
         }) == true
-        if (!sent) { pending.remove(id); return }
-        val r = withTimeoutOrNull(20_000) { d.await() } ?: run { pending.remove(id); return }
-        if (r["ok"]?.jsonPrimitive?.booleanOrNull != true) return     // keep what's on screen
-        val out = r["events"]?.jsonArray.orEmpty().mapNotNull { e ->
+        if (!sent) { pending.remove(id); return null }
+        val r = withTimeoutOrNull(20_000) { d.await() } ?: run { pending.remove(id); return null }
+        if (r["ok"]?.jsonPrimitive?.booleanOrNull != true) return null     // keep what's on screen
+        return r["events"]?.jsonArray.orEmpty().mapNotNull { e ->
             val o = e.jsonObject
             val s = o["start"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val allDay = s.length <= 10
-            val epoch = runCatching {
-                if (allDay) java.time.LocalDate.parse(s).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-                else OffsetDateTime.parse(s).toInstant().toEpochMilli()
-            }.getOrNull() ?: return@mapNotNull null
+            val epoch = CalendarTimes.epoch(s) ?: return@mapNotNull null
             CalEvent(o["summary"]?.jsonPrimitive?.contentOrNull ?: "", epoch, allDay,
-                (o["entity_id"]?.jsonPrimitive?.contentOrNull ?: "").substringAfter('.'))
+                (o["entity_id"]?.jsonPrimitive?.contentOrNull ?: "").substringAfter('.'),
+                (o["end"] as? JsonPrimitive)?.contentOrNull?.let(CalendarTimes::epoch) ?: 0L)
         }
-        Repo.events.value = out.sortedBy { it.start }.take(12)
     }
 
     companion object { const val TAG = "HaClient" }

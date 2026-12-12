@@ -9,9 +9,9 @@
 guards: checked by the server against the stored hash, never kept or logged.
 
 All of them are the screen's own: its device token (the pairing's cookie), or
-the page's Home Screen pass (panels/home_link.py: the address a Home Screen
-icon opens carries it, so the icon works without the cookie), and
-nothing of another screen. The board editor, a person's session and a guest
+its Home Screen icon's own key (panels/home_link.py: the icon's first opening
+spends the pass in its address for that key, a cookie of the icon's browser),
+and nothing of another screen. The board editor, a person's session and a guest
 have the full screens; without a screen's token the page is the one that says
 what an old browser can do (pages/unsupported.html).
 
@@ -84,31 +84,60 @@ def _private(response: Response) -> Response:
     return _no_store(response)
 
 
-async def _screen(request: Request, ctx: AppContext, *, address: bool = False) -> Panel | None:
-    """The screen asking: by its key, else by the Home Screen pass in the
-    cookie the page was given for it. The pass in the address counts for the
-    page alone (`address`), which is what an icon opens: the page's own
-    requests ride the cookie, so no address of theirs ever needs to carry it."""
+async def _screen(request: Request, ctx: AppContext) -> tuple[Panel | None, str | None]:
+    """The screen asking, and how: by its key (`token`: Safari, paired), or by
+    its Home Screen icon's key in the cookie the icon was given (`icon`). A pass
+    opens nothing here: only the page spends one (`basic_page`)."""
     panel = await authenticate_panel_async(request, ctx)
     if panel is not None:
-        return panel
-    presented = [request.cookies.get(home_link.COOKIE)]
-    if address:
-        presented.insert(0, request.query_params.get(home_link.QUERY))
-    for one in presented:
-        panel = home_link.panel_for(ctx, one)
-        if panel is not None:
-            return panel
-    return None
+        return panel, "token"
+    panel = home_link.panel_for_key(ctx, request.cookies.get(home_link.COOKIE))
+    if panel is not None:
+        home_link.seen(ctx, panel)
+        return panel, "icon"
+    return None, None
+
+
+def _icon_cookie(response: Response, request: Request, ctx: AppContext, key: str) -> None:
+    """The icon's key, for every request of the icon's own browser from now on."""
+    response.set_cookie(
+        home_link.COOKIE,
+        key,
+        max_age=10 * 365 * 24 * 3600,
+        httponly=True,
+        samesite="lax",
+        secure=secure_cookies(request, ctx.settings),
+        path="/",
+    )
+
+
+def _page_address(request: Request, prefix: str) -> str:
+    keep = request.query_params.get("keep") == "1"
+    return f"{prefix}/basic" + ("?keep=1" if keep else "")
 
 
 @router.get("/basic", response_class=HTMLResponse, include_in_schema=False)
 async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
-    panel = await _screen(request, ctx, address=True)
+    panel, via = await _screen(request, ctx)
     prefix = ingress_path(request.scope)
-    if panel is None and request.query_params.get(home_link.QUERY):
-        # A Home Screen icon whose screen was deleted or paired again: the
-        # page that pairs it, not the one about old browsers.
+    presented = request.query_params.get(home_link.QUERY)
+    if panel is None:
+        # A browser with neither key: a Home Screen icon opened for the first
+        # time. Its pass is spent here, once, for a key of the icon's own; the
+        # same pass opens nothing after this (panels/home_link.py). An icon
+        # made before #271 still holds its pass in the old cookie as well.
+        for one in (presented, request.cookies.get(home_link.COOKIE)):
+            redeemed = home_link.redeem(ctx, one)
+            if redeemed is None:
+                continue
+            # The pass leaves the page's address, as a key does (below).
+            response = RedirectResponse(_page_address(request, prefix), status.HTTP_303_SEE_OTHER)
+            _icon_cookie(response, request, ctx, redeemed[1])
+            return _private(response)
+    if panel is None and presented:
+        # A Home Screen icon whose pass was spent, forgotten, or whose screen
+        # was deleted or paired again: the page that pairs it, not the one
+        # about old browsers.
         return _private(RedirectResponse(f"{prefix}/pair", status.HTTP_303_SEE_OTHER))
     if panel is None:
         # Not a paired screen (a person's old phone, a stranger): the page that
@@ -127,9 +156,10 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
         return _private(response)
 
     locale = house_locale(ctx.appearance.get(), screen=panel.locale)
-    # The page puts this in its own address (basic.js), so "Add to Home
-    # Screen" makes an icon that opens the basic view without the cookie.
-    home_pass = home_link.make(ctx, panel) or ""
+    # Safari's page puts this in its own address (basic.js), so "Add to Home
+    # Screen" makes an icon that pairs itself the first time it is opened. The
+    # icon's own page needs none: it has its key.
+    home_pass = (home_link.make(ctx, panel) or "") if via == "token" else ""
     try:
         model = await faces_of(ctx).model(panel)
     except Exception:  # noqa: BLE001 - the page asks again by itself
@@ -150,27 +180,30 @@ async def basic_page(request: Request, ctx: AppContext = Depends(get_context)) -
     )
     response = HTMLResponse(body)
     _set_csrf_cookie(response, request, ctx)
-    if home_pass:
-        # For the page's own requests, where the key's cookie is not (a Home
-        # Screen page has its own cookies, and starts with none).
-        response.set_cookie(
-            home_link.COOKIE,
-            home_pass,
-            max_age=10 * 365 * 24 * 3600,
-            httponly=True,
-            samesite="lax",
-            secure=secure_cookies(request, ctx.settings),
-            path="/",
-        )
     return _private(response)
 
 
 @router.get("/api/basic/face", include_in_schema=False)
 async def basic_face(request: Request, ctx: AppContext = Depends(get_context)) -> Response:
-    panel = await _screen(request, ctx)
+    panel, via = await _screen(request, ctx)
+    paired: str | None = None
+    if panel is None:
+        # An icon made before #271 whose page was open across the update: its
+        # cookie holds the pass itself. Spent here once, as the page would.
+        redeemed = home_link.redeem(ctx, request.cookies.get(home_link.COOKIE))
+        if redeemed is not None:
+            panel, paired = redeemed
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
-    return _no_store(JSONResponse(await faces_of(ctx).model(panel)))
+    model = await faces_of(ctx).model(panel)
+    if via == "token" and isinstance(model, dict):
+        # Safari's page keeps the current pass in its address (basic.js): once
+        # an icon has spent the one it showed, the next is there within a poll.
+        model = {**model, "home": home_link.make(ctx, panel) or ""}
+    response = _no_store(JSONResponse(model))
+    if paired is not None:
+        _icon_cookie(response, request, ctx, paired)
+    return response
 
 
 @router.post("/api/basic/tile", include_in_schema=False)
@@ -180,7 +213,7 @@ async def basic_tile(
     ctx: AppContext = Depends(get_context),
     _csrf: None = Depends(require_csrf),
 ) -> Response:
-    panel = await _screen(request, ctx)
+    panel, _via = await _screen(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
     return _no_store(JSONResponse(await faces_of(ctx).switch(panel, body.key, body.on, body.pin)))
@@ -193,7 +226,7 @@ async def basic_scene(
     ctx: AppContext = Depends(get_context),
     _csrf: None = Depends(require_csrf),
 ) -> Response:
-    panel = await _screen(request, ctx)
+    panel, _via = await _screen(request, ctx)
     if panel is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "A valid device token is required")
     return _no_store(JSONResponse(await faces_of(ctx).run_scene(panel, body.key, body.pin)))

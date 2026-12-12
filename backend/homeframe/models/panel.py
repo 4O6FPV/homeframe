@@ -1294,6 +1294,14 @@ class Panel(BaseModel):
     # Only the hash is persisted; the token itself is shown once at creation.
     token_hash: str | None = None
     token_created_at: str | None = None
+    # The basic view's Home Screen icon (panels/home_link.py, #271): the digest
+    # of its own key (a cookie in the icon's browser), when it was paired and
+    # last opened, and the count of the pass Safari's page shows now. The key
+    # ends with the screen's: a new token, a revoke or a new pairing clears it.
+    home_key_hash: str | None = None
+    home_key_created_at: str | None = None
+    home_last_seen: str | None = None
+    home_pass_n: int = Field(default=0, ge=0)
 
     last_seen: str | None = None
     # The two liveness subjects, split. `last_seen` used to be written by
@@ -1539,6 +1547,12 @@ class Panel(BaseModel):
             "own_entities": list(self.own_entities),
             "has_token": self.token_hash is not None,
             "token_created_at": self.token_created_at,
+            # The basic view's Home Screen icon, when one is paired: never its key.
+            "home_icon": (
+                {"created_at": self.home_key_created_at, "last_seen": self.home_last_seen}
+                if self.home_key_hash is not None and self.token_hash is not None
+                else None
+            ),
             "last_seen": self.last_seen,
             # Both subjects, separately, so the admin can say "the browser is
             # here but the agent has been silent since Tuesday" — the exact

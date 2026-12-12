@@ -226,3 +226,33 @@ async def test_no_light_is_touched_unless_one_was_picked(tmp_path) -> None:
     sched.tick()
     await asyncio.sleep(0)
     assert services.calls == []
+
+
+def test_a_child_s_clock_shows_on_the_screens_in_their_room(tmp_path) -> None:
+    """#136: the clock lives on the child; a screen in their room shows it, a
+    screen elsewhere does not, and a screen's own clock wins over theirs."""
+    from homeframe.models.person import Person, PersonWake
+
+    panels = PanelStore(JsonStore(tmp_path / "store"))
+    for pid, room in (("bedside", "robin_room"), ("hall", "hall")):
+        panels.save(Panel(id=pid, name=pid, room_id=room,
+                          screen=ScreenPolicy(night_idle_seconds=0)))
+    clock, bus = Clock("2026-07-27 20:00:00"), RecordingBus()
+    sched = ScreenScheduler(panels, None, bus, clock=clock)
+    for pid in ("bedside", "hall"):
+        sched._last_activity[pid] = clock.now - timedelta(hours=2)
+    robin = Person(id="local_robin", entity_id="", kid=True,
+                   wake=PersonWake(room_id="robin_room", weekday_time="06:30", start="19:30"))
+    sched.people = lambda: [robin]
+    sched.tick()
+    saver = bus.of("bedside", "screensaver")[-1]
+    assert saver["okwake"]["stage"] == "night"
+    assert (saver["okwake"]["weekday"], saver["okwake"]["start"]) == ("06:30", "19:30")
+    assert sched.okwake_stage(panels.get("hall")) is None
+    # The screen's own clock is the one it shows.
+    own = panels.get("bedside")
+    own.screen = ScreenPolicy(night_idle_seconds=0, ok_to_wake={**CLOCK, "weekday_time": "07:15"})
+    panels.save(own)
+    clock.to("2026-07-27 20:01:00")
+    sched.tick()
+    assert bus.of("bedside", "screensaver")[-1]["okwake"]["weekday"] == "07:15"

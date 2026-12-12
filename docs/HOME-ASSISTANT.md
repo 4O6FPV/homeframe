@@ -170,7 +170,8 @@ they work with whatever voice setup the house has (#131, #241):
 | --- | --- | --- |
 | "Show the front door camera on the kitchen screen", "... on the TV" | `HomeframeShowCamera` (`camera`, `screen`) | The camera's live picture for a minute, as `homeframe.show_camera` shows it |
 | "Put the calendar on the living room screen", "put the photos on the TV", "show the morning brief on the bedroom TV" | `HomeframeShowOnScreen` (`what`: `calendar`, `photos`, `brief`, `weather` or `cameras`; `screen`) | A wall screen or tablet opens its calendar or its weather, or goes to its photos; a TV shows its morning screen or its slideshow |
-| "Put the calendar on the TV", "put the weather on the TV", "show the cameras on the living room TV" | `HomeframeShowOnScreen`, as above | The TV opens its morning screen (today's events), its weather page or its camera wall |
+| "Put the calendar on the TV", "put the weather on the TV", "show the cameras on the living room TV", "show the shopping list on the TV" | `HomeframeShowOnScreen`, as above | The TV opens its calendar page, its weather page, its camera wall or its lists page ([the calendar and lists pages](ADD-A-TV.md#the-calendar-and-lists-pages)) |
+| "Show the weather", "show the shopping list", "show the calendar" | `HomeframeShowOnScreen` (`what` also `shopping`), no `screen` | The screen in the room you are in opens it; when there is nothing to show, the answer says why |
 | "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board and closes the sheet that is open on it (the calendar you asked for, a menu left open). "Close that" said to a tablet closes that tablet's sheet; said to another satellite, the sheets on the screens of its room. With nothing open, nothing happens |
 | "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
 | "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
@@ -200,18 +201,31 @@ What the words mean:
 - **A screen** is a screen's name, a room ("the kitchen screen", "the living
   room TV"; a room alone is every screen in it), "the TV" (the one in the room
   you are in, else the house's only one) or "everywhere". With no screen said,
-  it is the screens of the room the satellite is in.
+  it is the screens of the room the satellite is in. A satellite in no room
+  (a phone, a typed Assist): the room Homeframe places the speaker in, when
+  Home Assistant knows who spoke, else the house's main screen, which is its
+  only wall screen or tablet (else its only TV); with several, it asks which.
+  A camera said with no screen pops on the room's wall screen or tablet and
+  leaves the room's TV alone; "on the TV" still puts it there.
+- **Nothing to show** is said, not a quiet "Done" (#241): "There's no screen
+  in the hall", "The living room TV is off" (a set Homeframe knows is off is
+  not sent anything), "The kitchen screen isn't connected right now", "The
+  shopping list is empty" (nothing is opened), "The weather isn't set up on
+  the kitchen screen" (its board has no weather and Home Assistant has no
+  weather entity; the calendar alike), "The shopping list is turned off on
+  the kitchen screen" (its board leaves it out of the menu). A room whose wall
+  screen has no weather but whose TV can show it gets it on the TV.
 - **On the TV**: one camera is `HomeframeShowCamera` ("show the driveway
   camera on the TV"); "the cameras" is the TV's camera wall. "The calendar" on
-  a TV is its morning screen, where a TV lists today's events; said for a room
-  with a wall screen too, the wall opens its calendar and the TV is left
-  alone. A TV is not switched on or woken any differently than by
+  a TV is its calendar page, a week at a time (a TV app older than that page:
+  its morning screen, where it lists today's events), and "the shopping list"
+  its lists page, open on that list; said for a room with a wall screen too,
+  the wall opens its own and the TV is left alone. A TV is not switched on or woken any differently than by
   `homeframe.tv_command`, and while something is playing in another app the
   TV holds the weather, the morning screen, the slideshow and "take it off"
   until it stops, as it does for every screen change. A Kid or Guest screen's
   voice reaches only its own room's screens, and the camera wall only where
-  that profile's voice may show cameras. The shopping and to-do lists have no
-  TV page yet, so there is no "put the shopping list on the TV".
+  that profile's voice may show cameras.
 - **A list**: Homeframe adds to its own lists. Any other list is handed to Home
   Assistant's own to-do intent (`HassListAddItem`), exactly as if Homeframe's
   sentence were not there; if all your lists are Home Assistant's, delete the
@@ -394,8 +408,9 @@ A TV command (what `script.homeframe_command` sent):
 action: homeframe.tv_command
 data:
   command: show_night       # go_home, show_weather, show_morning, show_night,
-  data: {minutes: 30}       # show_cameras, show_camera, start_screensaver,
-  rooms: [bedroom]          # next_wallpaper, open_app, search, play_plex
+  data: {minutes: 30}       # show_calendar, show_lists, show_cameras, show_camera,
+  rooms: [bedroom]          # start_screensaver, next_wallpaper, open_app, search,
+                            # play_plex
 ```
 
 Once nothing calls the old scripts, they can be deleted. Dismissing an alert on

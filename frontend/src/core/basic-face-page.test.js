@@ -536,7 +536,8 @@ describe('the basic face: the PIN pad', () => {
 
 describe('the basic face: the Home Screen icon', () => {
   // "Add to Home Screen" makes an icon for the address as it is: the page
-  // keeps its Home Screen pass there (backend panels/home_link.py).
+  // keeps its Home Screen pass there (backend panels/home_link.py), and the
+  // icon's first opening spends it.
   const history = () => ({ replaceState: vi.fn() });
 
   it('puts its pass in its own address', () => {
@@ -564,6 +565,18 @@ describe('the basic face: the Home Screen icon', () => {
     open(model(), { home: '', win: { history: hist } });
     open(model(), { home: 'a&b=c', win: { history: hist } });
     expect(hist.replaceState).not.toHaveBeenCalled();
+  });
+
+  it('follows the pass the poll carries: the one it showed was spent by an icon', () => {
+    const hist = history();
+    open(model(), { home: 'pass.1', search: '?home=pass.1', win: { history: hist } });
+    tick(20_000);
+    requests[0].answer(200, model({ home: 'pass.2' }));
+    expect(hist.replaceState).toHaveBeenCalledWith(null, '', 'basic?home=pass.2');
+    // An icon's own page is told no pass (it has its key): its address stays.
+    tick(20_000);
+    requests[1].answer(200, model());
+    expect(hist.replaceState).toHaveBeenCalledTimes(1);
   });
 
   it('draws the page on a browser with no history to write, or one that refuses', () => {

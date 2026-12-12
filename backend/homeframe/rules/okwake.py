@@ -19,15 +19,23 @@ cannot be reached at the wake time does not hold the sun back.
 
 Which wake time applies is the morning's: Saturday's and Sunday's mornings are
 the weekend's, whatever evening the night began on.
+
+Whose clock (#136): a screen's own, when it has one turned on; else a child's
+(`Person.wake`) whose room is the screen's room (`policy_for`). The child's
+clock brings the times and the screen keeps its brightness; it turns no light
+(a light is picked on a screen's own clock, and stays off the child's). The
+e-ink displays and the basic view read the same answer (`line`).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
 from homeframe.models.panel import OkToWake, ScreenPolicy
+from homeframe.models.person import Person, PersonWake
 
 NIGHT = "night"
 ALMOST = "almost"
@@ -167,3 +175,56 @@ def light_call(config: OkToWake, at: str | None) -> tuple[str, dict[str, Any]] |
     if at is None or percent <= 0:
         return "turn_off", {}
     return "turn_on", {"brightness_pct": percent, "rgb_color": list(LIGHT_COLORS[at])}
+
+
+# --- a child's clock (#136) ----------------------------------------------------------
+
+
+def wake_for_room(room_id: str | None, people: Iterable[Person]) -> PersonWake | None:
+    """The clock of the child who sleeps in `room_id`: the first one found,
+    when two share a room. None with no room or nobody's clock there."""
+    if not room_id:
+        return None
+    for person in people:
+        if person.pet is None and person.wake is not None and person.wake.room_id == room_id:
+            return person.wake
+    return None
+
+
+def with_wake(policy: ScreenPolicy, wake: PersonWake) -> ScreenPolicy:
+    """`policy` wearing a child's clock: their times, the screen's brightness,
+    and no light. Not validated again: the child's clock always has its start."""
+    config = policy.ok_to_wake.model_copy(update={
+        "enabled": True,
+        "light": None,
+        "weekday_time": wake.weekday_time,
+        "weekend_time": wake.weekend_time,
+        "start": wake.start,
+        "almost_minutes": wake.almost_minutes,
+        "ok_minutes": wake.ok_minutes,
+    })
+    return policy.model_copy(update={"ok_to_wake": config})
+
+
+def policy_for(policy: ScreenPolicy, room_id: str | None,
+               people: Iterable[Person] | None) -> ScreenPolicy:
+    """The screen's policy with the clock it shows: its own when turned on,
+    else the clock of the child whose room it is in, else none."""
+    if policy.ok_to_wake.enabled or people is None:
+        return policy
+    wake = wake_for_room(room_id, people)
+    return with_wake(policy, wake) if wake is not None else policy
+
+
+def line(policy: ScreenPolicy, now: datetime, say) -> dict[str, Any] | None:
+    """What a screen that draws no picture says (e-ink, the basic view):
+    `{stage, text, wake}` while the clock has its say, else None. `say` is
+    eink/words.py `word` bound to the screen's language, and the wake time
+    comes as `{time}` ready-formatted by the caller's `clock`."""
+    at = stage(policy, now)
+    if at is None:
+        return None
+    wall = _wall(now)
+    found = [w for w in windows(policy, now) if w.stage(wall) is not None]
+    wake = found[0].wake if found else None
+    return {"stage": at, "wake": wake.strftime("%H:%M") if wake else None, "text": say(at, wake)}

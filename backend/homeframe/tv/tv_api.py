@@ -42,7 +42,7 @@ from pydantic import BaseModel, Field
 from homeframe.core import asked_restarts
 from homeframe.core.discovery import discovery_secret, proof
 from homeframe.core.errors import Invalid
-from homeframe.core.locale import screen_language
+from homeframe.core.locale import house_locale, screen_language
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import tv_block
 from homeframe.frigate.config import camera_label
@@ -234,6 +234,21 @@ trip_countdown: Any = None
 # The official weather alerts a TV's config carries (tv/weather_alerts.py
 # `for_tv`, #240): [] for a TV that does not show them. Bound at startup.
 weather_alerts: Any = None
+# Trash day as the screens say it now (standalone/trash.py `showing`, with its
+# words in a language: `trash_now(tag)`), bound at startup; None in a bare app.
+trash_now: Any = None
+
+
+def trash_for(cfg: dict[str, Any], tag: str | None) -> dict[str, Any] | None:
+    """Trash day for a TV that shows it on its info card (#136): an opt-in
+    line, `trash` in `info_panel`; None for every other TV."""
+    if trash_now is None or "trash" not in (cfg.get("info_panel") or []):
+        return None
+    try:
+        return trash_now(tag)
+    except Exception:  # noqa: BLE001 - a config without trash day is still a config
+        log.info("tv_trash_failed")
+        return None
 
 
 async def trip_for() -> dict[str, Any] | None:
@@ -406,6 +421,8 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     brief = await brief_for(tv, cfg)
     world = world_for(tv)
     trip = await trip_for()
+    house_look = appearance.get() if appearance is not None else Appearance()
+    trash = trash_for(cfg, house_locale(house_look, screen=cfg.get("locale")))
     saver = await library.album_items(cfg.get("screensaver", {}).get("albums", ["bundled"]))
     captions: dict[str, str] = {}
     if cfg.get("screensaver", {}).get("memories"):
@@ -474,6 +491,8 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
         **({"brief": brief} if brief else {}),
         # The house's next trip (trips/): "Vietnam in 4 days", on Up next and the morning screen.
         **({"trip": trip} if trip else {}),
+        # Trash day (#136), for a TV whose info card shows it: "Trash goes out tomorrow".
+        **({"trash": trash} if trash else {}),
         # Official weather alerts in effect (tv/weather_alerts.py, #240), for a TV
         # that shows them; absent for every other TV and when there is none.
         **({"weather_alerts": official} if official else {}),
@@ -630,6 +649,9 @@ async def tv_socket(ws: WebSocket) -> None:
                                 # Its default input method (tv/keyboards.py): the admin offers
                                 # the on-screen keyboard when it is one that draws none.
                                 "keyboard",
+                                # The pages this app has (#241): `calendar`, `lists`. An
+                                # older app is sent its morning screen for the calendar.
+                                "pages",
                             )
                         }
                         # The TV's vitals for the Device health page (#123), each
@@ -710,6 +732,9 @@ async def tv_socket(ws: WebSocket) -> None:
                 activity.note(tv, msg)
             elif isinstance(kind, str) and kind.startswith("ha_"):
                 await ha.handle(msg)
+            elif kind in ("tv_lists", "tv_list_check"):
+                # The lists page, in either mode (ha_proxy.py, #241).
+                await ha.handle_tv(msg)
     except WebSocketDisconnect:
         pass
     finally:
@@ -929,6 +954,8 @@ BRIDGE_COMMANDS = {
     "play_plex",
     "show_morning",
     "show_night",
+    "show_calendar",
+    "show_lists",
     "show_alert",
     "announce",
     "go_home",

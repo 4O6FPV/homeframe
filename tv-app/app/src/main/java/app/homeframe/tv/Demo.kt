@@ -80,6 +80,7 @@ object Demo {
         Log.i(TAG, "demo house off")
         Prefs.demo = false
         Prefs.demoClean = false
+        Prefs.demoGuest = false
         restart(ctx)
     }
 

@@ -9,6 +9,8 @@
 #   "show the morning brief on the bedroom TV"
 #   "put the calendar on the TV"          (a TV shows today's, on its morning screen)
 #   "put the weather on the TV"
+#   "show the weather", "show the calendar", "show the shopping list"
+#                                         (the screen in the room you are in)
 #   "show the cameras on the living room TV"
 #   "take it off the TV", "clear the living room TV", "close that"
 #   "add milk to the shopping list"
@@ -17,7 +19,10 @@
 # The camera, the screen, the list and the person are passed on as said, and
 # Homeframe finds them: a camera by its name or its area, a screen by its name
 # or its room ("the TV" is the one in the room you are in), and with no screen
-# said, the screens of the room you are in.
+# said, the screens of the room you are in (said to a speaker in no room: the
+# room you are in, else the house's only screen). When there is nothing to
+# show (no screen there, the TV is off, the list is empty, the screen has no
+# weather set up) the answer says so.
 #
 # An AI conversation agent does not need this file: the same five intents are
 # tools it can call (Home Assistant's LLM API). Keep the file for satellites
@@ -41,7 +46,8 @@ intents:
   HomeframeShowOnScreen:
     data:
       - sentences:
-          - "<homeframe_show> [me] [the|my|our] [family] (calendar|agenda|schedule) on [the] {screen}"
+          - "<homeframe_show> [me] <homeframe_calendar> on [the] {screen}"
+          - "<homeframe_show> [me] <homeframe_calendar>"
         slots:
           what: calendar
       - sentences:
@@ -50,15 +56,23 @@ intents:
           what: photos
       - sentences:
           - "<homeframe_show> [me] [the|my|our] [morning] (brief|briefing) on [the] {screen}"
+          - "<homeframe_show> [me] [the|my|our] morning (brief|briefing)"
         slots:
           what: brief
       - sentences:
-          - "<homeframe_show> [me] [the] (weather|forecast|weather forecast) on [the] {screen}"
+          - "<homeframe_show> [me] <homeframe_weather> on [the] {screen}"
+          - "<homeframe_show> [me] <homeframe_weather>"
         slots:
           what: weather
       - sentences:
+          - "<homeframe_show> [me] <homeframe_shopping> on [the] {screen}"
+          - "<homeframe_show> [me] <homeframe_shopping>"
+        slots:
+          what: shopping
+      - sentences:
           - "<homeframe_show> [me] [all] [the] cameras on [the] {screen}"
           - "<homeframe_show> [me] all of the cameras on [the] {screen}"
+          - "<homeframe_show> [me] (all [of] the|the) cameras"
         slots:
           what: cameras
   HomeframeClearScreen:
@@ -111,5 +125,8 @@ lists:
     wildcard: true
 expansion_rules:
   homeframe_show: "(show|put|display|pull up|bring up)"
+  homeframe_calendar: "[the|my|our] [family] (calendar|agenda|schedule)"
+  homeframe_weather: "[the] (weather|forecast|weather forecast)"
+  homeframe_shopping: "[the|my|our] (shopping|grocery) list"
   homeframe_whats: "(what's|whats|what is)"
   homeframe_take: "(take|get) (it|that|this)"

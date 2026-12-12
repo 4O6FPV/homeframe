@@ -90,6 +90,10 @@ export const peopleApi = {
       rotation?: ShiftRotation;
       /** Removes their shift rotation. */
       clear_rotation?: boolean;
+      /** Their ok-to-wake clock (#136): replaces the whole of it. */
+      wake?: PersonWake;
+      /** Removes their ok-to-wake clock. */
+      clear_wake?: boolean;
       /** ntfy's access token, kept encrypted; '' forgets it. Never read back. */
       ntfy_token?: string;
     },
@@ -462,6 +466,20 @@ export interface PersonInfo {
   local?: boolean;
   /** Their shift rotation on the family calendar (#129), or null. */
   rotation?: ShiftRotation | null;
+  /** Their ok-to-wake clock (#136), shown on the screens in their room; null: none. */
+  wake?: PersonWake | null;
+}
+
+/** A child's ok-to-wake clock (backend models/person.py `PersonWake`). Times are HH:MM. */
+export interface PersonWake {
+  /** The room they sleep in: its screens, e-ink displays and basic views show it. */
+  room_id: string;
+  weekday_time: string;
+  weekend_time: string;
+  /** When the moon comes up. */
+  start: string;
+  almost_minutes: number;
+  ok_minutes: number;
 }
 
 /** A repeating work pattern (backend models/shift_rotation.py): parts of whole days from `start`. */

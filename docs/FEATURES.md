@@ -935,7 +935,7 @@ A screen in a child's room shows a moon until the wake time, then a sun, so a ch
 - **Tier:** Optional · **Shows on:** wall, tablet
 - **Without Home Assistant:** Works, with less. The clock shows on the screen by its times. No light follows it, and it cannot start early from a sleep signal.
 - **Beta:** The clock's stages, its settings and its pictures are unit-tested and drawn in a browser, but it has not yet run night after night on a real screen in a child's room. If the picture turns at the wrong time, is too bright, or a light does not follow, tell us on GitHub which screen it is.
-- **Turn it on:** a screen's page → Night and resting → OK-to-wake clock
+- **Turn it on:** a screen's page → Night and resting → OK-to-wake clock; or People → a child → OK-to-wake clock
 - **Builds on:** `night_mode`
 - **Needs:** nothing beyond Homeframe
 - **Better with:**

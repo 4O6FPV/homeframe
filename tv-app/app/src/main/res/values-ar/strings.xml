@@ -300,4 +300,19 @@
     <string name="search_show">مسلسل</string>
     <string name="search_movie">فيلم</string>
     <string name="search_next_episode">التالي: %1$s</string>
+    <string name="calendar_title">التقويم</string>
+    <string name="calendar_range">%1$s – %2$s</string>
+    <string name="calendar_earlier">السابق</string>
+    <string name="calendar_this_week">هذا الأسبوع</string>
+    <string name="calendar_later">التالي</string>
+    <string name="calendar_free">لا شيء</string>
+    <string name="calendar_more">+%1$d أخرى</string>
+    <string name="calendar_none">لم يتم اختيار أي تقويم لهذا التلفاز.</string>
+    <string name="calendar_unavailable">تعذّرت قراءة التقويم الآن.</string>
+    <string name="lists_title">القوائم</string>
+    <string name="lists_loading">جارٍ تحميل القوائم…</string>
+    <string name="lists_unavailable">تعذّرت قراءة القوائم الآن.</string>
+    <string name="lists_none">لا توجد قوائم لهذا التلفاز.</string>
+    <string name="lists_empty">لا شيء في هذه القائمة.</string>
+    <string name="lists_read_only">للعرض فقط على هذا التلفاز.</string>
 </resources>

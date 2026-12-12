@@ -1,0 +1,18 @@
+{
+  "name": "pages-guest",
+  "description": "A Guest TV (the demo house as a Guest TV sees it, #241): Calendar but no Lists button on Home (the calendars chosen for the TV are on its Home anyway), and the lists page a server opens says there are no lists for this TV, with the highlight on its words. It ends the demo at the finish. OK is never pressed.",
+  "start": [
+    {"demo": "guest", "wait_ms": 9000},
+    {"key": "HOME", "wait_ms": 3000}
+  ],
+  "finish": [
+    {"demo": false, "wait_ms": 4000}
+  ],
+  "walk": [
+    {"shot": "guest-home", "after_ms": 1000},
+    {"label": "No Lists button for a Guest", "expect": {"focus": false, "shows": ["Calendar", "Settings"], "hides": ["Lists"]}},
+    {"label": "The lists page a command opens", "screen": "lists", "after_ms": 3000, "expect": {"label": "There are no lists for this TV."}},
+    {"shot": "guest-lists"},
+    {"label": "Back to Home", "key": "BACK", "after_ms": 2000, "expect": {"focus": false, "hides": ["Lists"]}}
+  ]
+}

@@ -19,6 +19,15 @@ class ModelTest {
         assertTrue(b.config.new_in_plex)
     }
 
+    @Test fun trashDayIsALineOnlyWhenSentAndShown() {
+        val b = json.decodeFromString<Bundle>(
+            """{"trash":{"when":"tomorrow","date":"2026-12-26","recycling":false,"moved":true,
+                "text":"Trash goes out tomorrow, moved for a holiday"}}""")
+        assertEquals("Trash goes out tomorrow, moved for a holiday", InfoPanel.trash(b.trash, listOf("trash"))?.text)
+        assertEquals(null, InfoPanel.trash(b.trash, listOf("alerts")))
+        assertEquals(null, InfoPanel.trash(json.decodeFromString<Bundle>("{}").trash, listOf("trash")))
+    }
+
     @Test fun emptyBundleHasSafeDefaults() {
         val b = json.decodeFromString<Bundle>("{}")
         assertEquals("frame", b.config.layout)

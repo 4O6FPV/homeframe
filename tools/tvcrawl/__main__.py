@@ -81,6 +81,10 @@ def main(argv: list[str] | None = None) -> int:
                 dev.key(st["key"])
             if "music_fake" in st:
                 dev.music_fake(bool(st["music_fake"]))
+            if "demo" in st:
+                dev.demo(st["demo"])
+            if "screen" in st:
+                dev.open_screen(st["screen"])
             if "locale" in st:
                 why = dev.set_locale(st["locale"])
                 if why:
@@ -90,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     if a.only in (None, "walk") and sc.get("walk"):
         print(f"== walk ({len(sc['walk'])} steps)")
         start()
-        w = crawl.walk(dev, sc["walk"])
+        w = crawl.walk(dev, sc["walk"], shots=out)
         res["walk"] = w
         fails += [f"walk step {f['i']} ({f['step'].get('label', '')}): {f['fail']}" for f in w["failed"]]
     if a.only in (None, "graph") and sc.get("graph"):
@@ -133,6 +137,8 @@ def main(argv: list[str] | None = None) -> int:
             dev.key(st["key"])
         if "music_fake" in st:
             dev.music_fake(bool(st["music_fake"]))
+        if "demo" in st:
+            dev.demo(st["demo"])
         if "locale" in st:
             dev.set_locale(st["locale"])
         time.sleep(st.get("wait_ms", 600) / 1000)

@@ -185,7 +185,7 @@ def export_all(
             {
                 key: value
                 for key, value in panel.to_record().items()
-                if key not in ("token_hash", "token_created_at")
+                if key not in _HELD
             }
             for panel in ctx.panels.list()
         ],
@@ -275,12 +275,19 @@ def _put_published(ctx: AppContext, record: dict[str, Any]) -> None:
     ctx.dashboards._published.put(dashboard.id, dashboard.to_record())  # noqa: SLF001
 
 
+#: A panel's credentials: its key, and its Home Screen icon's (panels/home_link.py).
+_HELD = (
+    "token_hash", "token_created_at",
+    "home_key_hash", "home_key_created_at", "home_last_seen", "home_pass_n",
+)
+
+
 def _held_token(ctx: AppContext, record: dict[str, Any]) -> dict[str, Any]:
-    """The token a panel this box already knows holds — never one from a file."""
+    """The keys a panel this box already knows holds — never one from a file."""
     current = ctx.panels.get(str(record.get("id"))) if record.get("id") else None
     if current is None:
-        return {"token_hash": None, "token_created_at": None}
-    return {"token_hash": current.token_hash, "token_created_at": current.token_created_at}
+        return {key: (0 if key == "home_pass_n" else None) for key in _HELD}
+    return {key: getattr(current, key) for key in _HELD}
 
 
 def _put_tv(record: dict[str, Any]) -> None:

@@ -16,6 +16,13 @@ board, or one you pick for the display):
 - the day and the date, and when the picture was drawn ("Updated 7:40 am": an
   e-ink clock that only changes every quarter of an hour would lie);
 - the weather now, with today's high and low;
+- under the date, each with its own small picture: the room's OK-to-wake clock
+  while it has its say (a moon, a rising sun or a sun, "Still sleep time · up at
+  7 am"; a child's clock whose room it is, else a screen's own in that room,
+  [ok-to-wake](help/ok-to-wake.md)), the house's next trip, and trash day from
+  the evening before and on the day ([trash day](help/trash-day.md)). The
+  header grows a line for each beyond the first; a small strip shows the clock
+  first, then the calendar, then trash day;
 - the next events on the board's calendars (with the house's hidden-event
   filter);
 - who is home, the doors and locks that want a look (or "All secure"), and the

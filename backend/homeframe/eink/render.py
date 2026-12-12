@@ -738,6 +738,72 @@ def _trip(c: Canvas, text: str, x: int, top: int, room: int, s: float) -> None:
     c.text((x + indent, mid), fit(text, f, max(0, room - indent)), f, anchor="lm")
 
 
+def _wake_moon(c: Canvas, x: float, cy: float, size: float) -> None:
+    """A crescent moon: a disc with a white one over its right side."""
+    r = size / 2
+    c.ellipse((x, cy - r, x + size, cy + r), fill=BLACK)
+    c.ellipse((x + r * 0.7, cy - r * 1.05, x + size + r * 0.5, cy + r * 0.85), fill=WHITE)
+
+
+def _wake_sun(c: Canvas, x: float, cy: float, size: float, *, rising: bool = False) -> None:
+    """A sun with its rays; `rising` puts half of it on a horizon line."""
+    import math
+
+    cx, r = x + size / 2, size * 0.24
+    width = max(1, round(size / 12))
+    base = cy + size * 0.3 if rising else cy
+    for k in range(8):
+        angle = math.pi * k / 4
+        if rising and math.sin(angle) > 0.01:
+            continue  # below the horizon
+        dx, dy = math.cos(angle), -math.sin(angle)
+        c.line([(cx + dx * r * 1.4, base + dy * r * 1.4), (cx + dx * r * 2.0, base + dy * r * 2.0)],
+               width=width)
+    c.ellipse((cx - r, base - r, cx + r, base + r), fill=BLACK)
+    if rising:
+        c.rect((x - 1, base, x + size + 1, base + r + 2), fill=WHITE)
+        c.line([(x, base), (x + size, base)], width=width)
+
+
+def _trash_bin(c: Canvas, x: float, cy: float, size: float) -> None:
+    """A wheelie bin: a lid and a body that narrows to the bottom."""
+    u = size / 20
+    c.rect((x + 2 * u, cy - 9 * u, x + 18 * u, cy - 6.5 * u), fill=BLACK)
+    c.polygon([(x + 3.5 * u, cy - 5.5 * u), (x + 16.5 * u, cy - 5.5 * u),
+               (x + 15 * u, cy + 9 * u), (x + 5 * u, cy + 9 * u)])
+
+
+def _day_lines(face: Face) -> list[tuple[str, str]]:
+    """What goes under the date, by kind: the room's ok-to-wake clock first
+    (in a child's room it is the line that matters), the trip, trash day."""
+    out: list[tuple[str, str]] = []
+    if face.okwake:
+        out.append((f"okwake_{face.okwake.stage}", face.okwake.text))
+    if face.trip:
+        out.append(("trip", face.trip))
+    if face.trash:
+        out.append(("trash", face.trash))
+    return out
+
+
+def _day_line(c: Canvas, kind: str, text: str, x: int, top: int, room: int, s: float) -> None:
+    """One line under the date: its picture, then the words in bold, fitted to `room`."""
+    if kind == "trip":
+        _trip(c, text, x, top, room, s)
+        return
+    f = font("bold", round(19 * s))
+    size = round(18 * s)
+    mid = top + round(11 * s)
+    if kind == "okwake_night":
+        _wake_moon(c, x, mid, size)
+    elif kind in ("okwake_almost", "okwake_ok"):
+        _wake_sun(c, x, mid, size, rising=kind == "okwake_almost")
+    else:
+        _trash_bin(c, x, mid, size)
+    indent = size + round(8 * s)
+    c.text((x + indent, mid), fit(text, f, max(0, room - indent)), f, anchor="lm")
+
+
 def _wide(c: Canvas, face: Face, *, stacked: bool = False) -> None:
     spec = c.spec
     s = min(spec.width / 800, spec.height / 480) if not stacked else min(
@@ -761,9 +827,11 @@ def _wide(c: Canvas, face: Face, *, stacked: bool = False) -> None:
         c.text((x, y - round(2 * s)), day, heading_font(round(40 * s)))
         c.text((x, y + round(48 * s)), date, font("regular", round(24 * s)))
     weather_left = _weather(c, face.weather, x + w, y, s)
-    if face.trip:
-        _trip(c, face.trip, x, y + round(80 * s), weather_left - x - round(16 * s), s)
-    y += round(104 * s)
+    lines = _day_lines(face)
+    for i, (kind, text) in enumerate(lines):
+        room = weather_left - x - round(16 * s)
+        _day_line(c, kind, text, x, y + round((80 + 28 * i) * s), room, s)
+    y += round((104 + 28 * max(0, len(lines) - 1)) * s)
     rule = {"editorial": max(2, round(3 * s)), "minimal": 1}.get(header, max(2, round(2 * s)))
     c.line([(x, y), (x + w, y)], fill=c.tone(DARK) if header == "minimal" else BLACK, width=rule)
     y += round(12 * s)
@@ -820,8 +888,13 @@ def _strip(c: Canvas, face: Face) -> None:
                anchor="lm")
         return
     line = None
-    if face.events:
+    if face.okwake:
+        # In a child's room, the clock is the one line worth knowing.
+        line = face.okwake.text
+    elif face.events:
         line = f"{face.events[0].when}  {face.events[0].title}"
+    elif face.trash:
+        line = face.trash
     elif face.trip:
         line = face.trip
     elif face.note:

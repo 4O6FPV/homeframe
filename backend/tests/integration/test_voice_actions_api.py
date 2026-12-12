@@ -21,6 +21,7 @@ from homeframe.models.panel import Room
 from homeframe.tv import pubsub
 from homeframe.voice.actions import clock, events_speech
 from tests.conftest import AdminClient, without_session
+from tests.doubles.boards import window_board
 from tests.integration.test_messages_api import _wall
 from tests.integration.test_scoped_voice_api import ANDROID, assign
 
@@ -61,6 +62,9 @@ def house(app, admin_client: AdminClient, monkeypatch) -> House:
 
     monkeypatch.setattr(pubsub.hub, "broadcast", broadcast)
     out.kitchen, _token = _wall(admin_client, app, "kitchen-wall", "kitchen")
+    # The kitchen's board shows the house's weather and calendar (no Home
+    # Assistant here to fall back to its first weather or calendar entity).
+    publish_board(admin_client, {"weather": "weather.home", "calendars": ["calendar.house"]})
     assert admin_client.post("/api/panels", json={"id": "playroom", "name": "Playroom"}
                              ).status_code == 201
     token = admin_client.post("/api/panels/playroom/token").json()["token"]
@@ -73,6 +77,15 @@ def house(app, admin_client: AdminClient, monkeypatch) -> House:
     made = admin_client.post("/api/integration/tokens", json={"name": "Home Assistant"})
     out.bearer = {"Authorization": f"Bearer {made.json()['token']}"}
     return out
+
+
+def publish_board(admin: AdminClient, config: dict) -> None:
+    """The kitchen wall's board again, its window face set up with `config`."""
+    saved = admin.put("/api/dashboards/kitchen-window",
+                      json=window_board("kitchen-window", config=config))
+    assert saved.status_code in (200, 201), saved.text
+    published = admin.post("/api/dashboards/kitchen-window/publish", params={"force": True})
+    assert published.status_code == 200, published.text
 
 
 def ask(admin: AdminClient, house: House, action: str, **body) -> dict:
@@ -217,6 +230,7 @@ def test_what_a_screen_cannot_show_is_said(app, admin_client, house) -> None:
 ])
 def test_the_weather_and_the_shopping_list_open_on_the_wall_that_heard(
         app, admin_client, house, what, speech) -> None:
+    assert ask(admin_client, house, "add_to_list", item="milk")["ok"] is True
     # Nothing but "show the weather", said in the kitchen.
     answer = ask(admin_client, house, "show", what=what, area="kitchen")
     assert answer["ok"] is True and answer["speech"] == speech
@@ -235,6 +249,108 @@ def test_a_rooms_wall_takes_the_weather_and_its_tv_is_left_alone(
     # Named, the TV still shows its own.
     answer = ask(admin_client, house, "show", what="weather", screen="kitchen tv")
     assert answer["ok"] is True and house.tv[-1][0]["action"] == "show_weather"
+
+
+# --- said to no screen, and nothing to show (#241) --------------------------------
+
+
+def test_said_to_no_room_is_the_speakers_room_else_the_main_screen(
+        app, admin_client, house) -> None:
+    # A satellite in no room, but Home Assistant knows who spoke: their room.
+    answer = ask(admin_client, house, "show", what="weather", person="person.sam")
+    assert answer["ok"] is True
+    assert answer["speech"] == "Okay, the weather is on the kitchen screen."
+    assert house.kitchen[-1] == {"type": "open", "path": "weather"}
+    # Nobody known, two screens: which one is asked.
+    assert ask(admin_client, house, "show", what="weather")["speech"] == "Which screen?"
+    # The house's only wall screen is its main screen.
+    assert admin_client.delete("/api/panels/playroom").status_code in (200, 204)
+    answer = ask(admin_client, house, "show", what="calendar")
+    assert answer["ok"] is True and answer["speech"] == "Okay, the calendar is on Kitchen Wall."
+    answer = ask(admin_client, house, "show_camera", camera="front_door")
+    assert answer["ok"] is True and cameras(house.kitchen) == ["front_door"]
+    assert house.tv == []
+
+
+def test_a_camera_said_in_a_room_pops_on_its_wall_and_leaves_its_tv(
+        admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(targets, "tv_rows", lambda: [{**TV, "room": "kitchen"}])
+    answer = ask(admin_client, house, "show_camera", camera="front_door", area="kitchen")
+    assert answer["speech"] == "Okay, the front door camera is on the kitchen screen."
+    assert cameras(house.kitchen) == ["front_door"] and house.tv == []
+    # Named, the TV takes it.
+    assert ask(admin_client, house, "show_camera", camera="front_door", screen="kitchen tv",
+               area="kitchen")["ok"] is True
+    assert house.tv[-1][0]["action"] == "show_camera"
+
+
+def test_an_empty_shopping_list_is_said_and_nothing_opens(admin_client, house) -> None:
+    answer = ask(admin_client, house, "show", what="shopping", area="kitchen")
+    assert answer == {"handled": True, "ok": False, "speech": "The shopping list is empty."}
+    assert {"type": "open", "path": "shopping"} not in house.kitchen
+
+
+@pytest.mark.parametrize(("config", "what", "speech"), [
+    ({"weather": "weather.home", "menu_hide": ["shopping"]}, "shopping",
+     "The shopping list is turned off on the kitchen screen."),
+    ({"calendars": ["calendar.house"]}, "weather",
+     "The weather isn't set up on the kitchen screen."),
+    ({"weather": "weather.home"}, "calendar",
+     "The calendar isn't set up on the kitchen screen."),
+])
+def test_a_sheet_the_screen_has_nothing_for_is_said(
+        app, admin_client, house, config, what, speech) -> None:
+    assert ask(admin_client, house, "add_to_list", item="milk")["ok"] is True
+    publish_board(admin_client, config)
+    answer = ask(admin_client, house, "show", what=what, area="kitchen")
+    assert answer == {"handled": True, "ok": False, "speech": speech}
+    assert not [d for d in house.kitchen if d.get("type") == "open"]
+    assert trail(app, "voice.show") == []
+
+
+def test_a_wall_without_the_weather_leaves_it_to_the_rooms_tv(
+        admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(targets, "tv_rows", lambda: [{**TV, "room": "kitchen"}])
+    publish_board(admin_client, {})
+    answer = ask(admin_client, house, "show", what="weather", area="kitchen")
+    assert answer["ok"] is True and house.tv[-1][0]["action"] == "show_weather"
+    assert {"type": "open", "path": "weather"} not in house.kitchen
+
+
+def test_a_tv_that_is_off_is_said_so(admin_client, house, monkeypatch) -> None:
+    from homeframe.tv import screen_watch
+
+    monkeypatch.setitem(screen_watch.current, TV["id"], False)
+    assert ask(admin_client, house, "show", what="weather", screen="living room tv"
+               )["speech"] == "The living room TV is off."
+    assert ask(admin_client, house, "show_camera", camera="front_door", screen="living room"
+               )["speech"] == "The living room TV is off."
+    assert house.tv == []
+    # Not known (None) is not off: it is sent.
+    monkeypatch.setitem(screen_watch.current, TV["id"], None)
+    assert ask(admin_client, house, "show", what="weather", screen="living room tv")["ok"]
+
+
+def test_a_tv_with_the_pages_opens_its_calendar_and_its_lists(
+        app, admin_client, house, monkeypatch) -> None:
+    """A TV app that has the calendar and lists pages (#241) opens them; the
+    answer is the calendar, not today's."""
+    paged = {**TV, "state": '{"pages": ["calendar", "lists"]}'}
+    monkeypatch.setattr(targets, "tv_rows", lambda: [dict(paged)])
+    answer = ask(admin_client, house, "show", what="calendar", screen="living room tv")
+    assert answer["speech"] == "Okay, the calendar is on the living room TV."
+    assert house.tv[-1][0]["action"] == "show_calendar"
+    # An empty shopping list is said, and nothing is sent.
+    count = len(house.tv)
+    assert ask(admin_client, house, "show", what="shopping", screen="living room tv"
+               )["speech"] == "The shopping list is empty."
+    assert len(house.tv) == count
+    assert ask(admin_client, house, "add_to_list", item="milk")["ok"] is True
+    answer = ask(admin_client, house, "show", what="shopping", screen="living room tv")
+    assert answer["speech"] == "Okay, the shopping list is on the living room TV."
+    message, sent_to = house.tv[-1]
+    assert message["action"] == "show_lists" and message["data"] == {"list": "shopping"}
+    assert sent_to == ["lounge-tv"]
 
 
 def test_close_that_closes_the_sheet_on_the_wall_and_is_calm_with_nothing_open(

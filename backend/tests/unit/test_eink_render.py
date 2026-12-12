@@ -389,6 +389,36 @@ def test_a_strip_says_the_trip_when_the_calendar_is_empty() -> None:
     assert _ink_in(image, (8, 60, 288, 120)) > 100
 
 
+def test_the_wake_clock_and_trash_day_go_under_the_date_and_the_header_grows() -> None:
+    from homeframe.eink.face import OkWake
+
+    plain = Face(**{**face().__dict__, "trip": None})
+    full = Face(**{**plain.__dict__, "okwake": OkWake("night", "Still sleep time · up at 7 am"),
+                   "trip": "Vietnam in 4 days", "trash": "Trash goes out tomorrow"})
+    for spec in (Spec(800, 480, 2), Spec(800, 480, 4), Spec(480, 800, 2), Spec(296, 128, 2)):
+        assert render(full, spec).size == (spec.width, spec.height)
+    drawn = render(full, Spec(800, 480, 2))
+    without = render(plain, Spec(800, 480, 2))
+    for line in ((20, 151, 420, 174), (20, 179, 420, 202), (20, 207, 420, 230)):
+        assert _ink_in(drawn, line) > 200
+    assert _ink_in(without, (20, 151, 420, 174)) == 0
+    # The header grew two lines: what follows starts lower.
+    assert _ink_in(drawn, (20, 179, 420, 230)) != _ink_in(without, (20, 179, 420, 230))
+    for stage in ("almost", "ok"):
+        sunny = Face(**{**plain.__dict__, "okwake": OkWake(stage, "OK to get up")})
+        assert _ink_in(render(sunny, Spec(800, 480, 2)), (20, 151, 420, 174)) > 100
+
+
+def test_a_strip_in_a_child_s_room_says_the_clock_first() -> None:
+    from homeframe.eink.face import OkWake
+
+    bare = Face(title="Home", drawn_at=DRAWN_AT, events=face().events,
+                okwake=OkWake("ok", "OK to get up"))
+    image = render(bare, Spec(296, 128, 2))
+    plain = render(Face(title="Home", drawn_at=DRAWN_AT, events=face().events), Spec(296, 128, 2))
+    assert _ink_in(image, (8, 60, 288, 120)) != _ink_in(plain, (8, 60, 288, 120))
+
+
 def test_large_text_changes_the_lists_and_leaves_the_default_alone() -> None:
     spec = Spec(800, 480, 2, "ordered")
     plain = render(face(), spec)

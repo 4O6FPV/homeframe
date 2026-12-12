@@ -23,6 +23,9 @@ TV_COMMANDS = (
     "show_weather",
     "show_morning",
     "show_night",
+    # The calendar page and the lists page (#241; `list` in the data: which list).
+    "show_calendar",
+    "show_lists",
     "show_cameras",
     "show_camera",
     "start_screensaver",

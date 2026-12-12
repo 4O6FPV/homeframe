@@ -210,6 +210,8 @@ fun HomeRoot(activity: HomeActivity) {
                         "licences" -> LicencesScreen(look, activity)
                         "overlay" -> OverlayScreen(look, activity)
                         "weather" -> WeatherScreen(look)
+                        "calendar" -> CalendarScreen(look)
+                        "lists" -> ListsScreen(look)
                         "music" -> MusicScreen(look, activity)
                         "music_mode" -> MusicModeScreen(look.media, activity)
                         "search" -> SearchScreen(look, activity)
@@ -219,7 +221,8 @@ fun HomeRoot(activity: HomeActivity) {
                 }
             }
             // a screen that places its own highlight a beat later still has it inside from the start
-            LaunchedEffect(onHome) { if (!onHome) { kotlinx.coroutines.android.awaitFrame(); runCatching { overlay.requestFocus() } } }
+            // (not over one it already placed: the calendar's This week went back to Earlier, #241)
+            LaunchedEffect(onHome) { if (!onHome) { kotlinx.coroutines.android.awaitFrame(); if (!overlayHasFocus.value) runCatching { overlay.requestFocus() } } }
             // Woken (or back from another window) on a screen other than Home: the window comes back
             // with no highlight anywhere and the first press only finds one (Settings after the TV
             // slept, office 2026-11-27). Put it back inside the screen when nothing there has it.
@@ -335,6 +338,8 @@ fun Enter(order: Int, content: @Composable () -> Unit) {
 fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boolean = true) {
     val states by Repo.states.collectAsState()
     val guest = states[cfg.entities.guest_mode]?.state == "on" && cfg.guest_hide_personal
+    // what this TV's profile may use (#66): the Lists button only where it may read them (#241)
+    val access = Repo.bundle.collectAsState().value.access
     var appsOpen by remember(cfg.layout) { mutableStateOf(cfg.layout != "minimal") }
     val firstApp = remember { FocusRequester() }
 
@@ -411,6 +416,15 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                             WeatherCard(look, compact = false, Modifier.homeFocus("weather").focusProperties {
                                 start = if (HomeFocus.leftShown) FocusRequester.Default else FocusRequester.Cancel
                             }) { activity.screen.value = "weather" }
+                            // the calendar and lists pages (#241): only where there is something to show
+                            if (cfg.calendars.isNotEmpty() && !guest) {
+                                Spacer(Modifier.width(12.dp))
+                                MarkButton("calendar", stringResource(R.string.calendar_title), look, Modifier.homeFocus("calendar")) { activity.screen.value = "calendar" }
+                            }
+                            if (access.lists && !guest) {
+                                Spacer(Modifier.width(12.dp))
+                                MarkButton("lists", stringResource(R.string.lists_title), look, Modifier.homeFocus("lists")) { Lists.ask(null); activity.screen.value = "lists" }
+                            }
                             Spacer(Modifier.width(12.dp))
                             GearButton(look, Modifier.homeFocus("gear")) { activity.screen.value = "settings" }
                         }
@@ -546,14 +560,20 @@ fun lastedOff(up: Boolean): Boolean {
 }
 
 @Composable
-fun GearButton(look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun GearButton(look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    MarkButton("settings", stringResource(R.string.a11y_settings), look, modifier, onClick)
+
+/** A round button with one of [AppMarks]' marks and no words, named for a screen reader (Settings,
+ *  the calendar and lists pages, beside the weather). */
+@Composable
+fun MarkButton(mark: String, name: String, look: Look, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // beside the weather, on the same glass; a mark with no words: named for a screen reader
-    Surface(onClick = onClick, modifier = modifier.spokenButton(stringResource(R.string.a11y_settings)), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
+    Surface(onClick = onClick, modifier = modifier.spokenButton(name), shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(containerColor = look.glassFill, focusedContainerColor = look.cardFocused),
         border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, look.glassEdge), shape = RoundedCornerShape(50)),
             focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent), shape = RoundedCornerShape(50))),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.1f, pressedScale = 1.1f * PRESSED)) {
-        AppMarks.Mark("settings", look.sub, 30.dp, Modifier.padding(12.dp))
+        AppMarks.Mark(mark, look.sub, 30.dp, Modifier.padding(12.dp))
     }
 }
 
@@ -623,7 +643,9 @@ fun AtHome(cfg: TvConfig, look: Look, states: Map<String, EntityState>, guest: B
     val words = weatherAlertWords()
     val official = alerts.takeIf { "alerts" in cfg.info_panel }?.let { WeatherAlerts.line(it, words) }
         ?.let { InfoPanel.Line(it, alert = WeatherAlerts.loud(alerts), icon = "!") }
-    val lines = (listOfNotNull(official, rainSoon) + InfoPanel.lines(cfg.info_panel, states, guest, cfg, Prefs.room) + listOfNotNull(tomorrow)).take(max)
+    // trash day (#136), the evening before and on the day; only when this TV's editor ticked it
+    val trash = InfoPanel.trash(Repo.bundle.collectAsState().value.trash, cfg.info_panel)
+    val lines = (listOfNotNull(official, trash, rainSoon) + InfoPanel.lines(cfg.info_panel, states, guest, cfg, Prefs.room) + listOfNotNull(tomorrow)).take(max)
     if (lines.isEmpty()) return
     Column(Modifier.width(380.dp).glass(look).padding(22.dp, 18.dp)) {
         CardTitle(stringResource(R.string.home_at_home), look)

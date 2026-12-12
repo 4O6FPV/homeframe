@@ -44,7 +44,7 @@ import { t } from '../../../src/core/i18n.js';
 import { isolate } from '../../../src/core/format.js';
 import { ThemePick } from '../themes/ThemePick';
 import { HelpLink } from '../help/HelpSheet';
-import { RungStrip, rungsFor } from '../PanelHealth';
+import { RungStrip, rungsFor, since } from '../PanelHealth';
 import { KIOSK_APP_HELP, kioskAppName, kioskKindLine } from '../../lib/kiosk';
 import { HandledByApp, RestBrightnessNote, RestTablet, SatelliteRemote, isRestTablet } from './AdoptedExtras';
 import { useThemes, wornBy } from '../themes/useThemes';
@@ -747,6 +747,41 @@ function AdoptedDevice({ panel, onChanged }: { panel: PanelInfo; onChanged?: () 
   );
 }
 
+/**
+ * The basic view's Home Screen icon on an old iPad (#271, backend
+ * panels/home_link.py): paired by its first opening, with a key of its own
+ * that ends with the screen's. Shown and signed out here like the screen's token.
+ */
+function HomeIcon({ panel, onChanged }: { panel: PanelInfo; onChanged: () => void }) {
+  const { status, run } = useAction();
+  const icon = panel.home_icon;
+  if (!icon) return null;
+  const opened = since(icon.last_seen);
+  return (
+    <div data-home-icon="" className="grid gap-sm">
+      <p className="hda-object__kind">
+        {t('admin.screen.homeIcon.paired', { when: icon.created_at ? new Date(icon.created_at).toLocaleDateString() : '' })}
+        {opened ? ` ${t('admin.screen.homeIcon.opened', { ago: opened })}` : ''}
+      </p>
+      <div className="hda-row flex-wrap gap-sm">
+        <Button variant="danger" onClick={async () => {
+          if (!(await confirmDialog({
+            title: t('admin.screen.homeIcon.confirmTitle', { name: panel.name }),
+            body: t('admin.screen.homeIcon.confirmBody'),
+            action: t('admin.screen.homeIcon.action'),
+          }))) return;
+          run(t('admin.screen.homeIcon.busy'), async () => {
+            await api.forgetHomeIcon(panel.id);
+            onChanged();
+            return t('admin.screen.homeIcon.done', { name: panel.name });
+          });
+        }}>{t('admin.screen.homeIcon.action')}</Button>
+      </div>
+      <Status status={status} />
+    </div>
+  );
+}
+
 function Diagnostics({ panel, onChanged }: { panel: PanelInfo; onChanged: () => void }) {
   const [issued, setIssued] = useState<Issued | null>(null);
   const { status, run } = useAction();
@@ -795,6 +830,7 @@ function Diagnostics({ panel, onChanged }: { panel: PanelInfo; onChanged: () => 
         ) : null}
       </div>
       {issued ? <TokenReveal issued={issued} onDone={() => setIssued(null)} /> : null}
+      <HomeIcon panel={panel} onChanged={onChanged} />
       <Status status={status} />
     </div>
   );

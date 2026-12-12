@@ -320,6 +320,18 @@ class TrashDay(BaseModel):
     recycling_starts: str | None = None
     #: The evening before, the screens say it from this time (HH:MM).
     evening_from: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    #: Holidays with no pickup (ISO dates, #136): one on or before the pickup
+    #: day in its week moves that week's pickup a day later. Empty: nothing moves.
+    holidays: list[str] = Field(default_factory=list, max_length=60)
+
+    @field_validator("holidays")
+    @classmethod
+    def _holidays(cls, values: list[str]) -> list[str]:
+        from datetime import date as _date
+
+        for value in values:
+            _date.fromisoformat(value)
+        return sorted(set(values))
 
     @field_validator("recycling_starts")
     @classmethod

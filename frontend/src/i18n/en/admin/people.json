@@ -23,5 +23,20 @@
   "admin.people.shift.save": "Save",
   "admin.people.shift.clear": "Remove the rotation",
   "admin.people.shift.saved": "{name}'s shifts are on the family calendar.",
-  "admin.people.shift.cleared": "{name} keeps no shift rotation."
+  "admin.people.shift.cleared": "{name} keeps no shift rotation.",
+  "admin.people.wake.title": "OK-to-wake clock",
+  "admin.people.wake.none": "none",
+  "admin.people.wake.summary": "up at {weekday} on school days, {weekend} on weekends",
+  "admin.people.wake.setUp": "Set up",
+  "admin.people.wake.change": "Change",
+  "admin.people.wake.for": "OK-to-wake clock for {name}",
+  "admin.people.wake.hint": "For a child. Every screen in the room they sleep in shows a moon until their wake time, then a sun, while it rests. E-ink displays and the basic view there say it too. A screen with its own clock keeps its own.",
+  "admin.people.wake.room": "The room they sleep in",
+  "admin.people.wake.pickRoom": "Pick a room",
+  "admin.people.wake.roomGone": "A room that was removed",
+  "admin.people.wake.noRooms": "There are no rooms yet. Add one under Rooms first.",
+  "admin.people.wake.save": "Save",
+  "admin.people.wake.clear": "Remove the clock",
+  "admin.people.wake.saved": "The screens in {name}'s room show their clock.",
+  "admin.people.wake.cleared": "{name} has no OK-to-wake clock."
 }

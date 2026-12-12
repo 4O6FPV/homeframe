@@ -82,6 +82,10 @@ def test_a_guest_tv_says_not_here_and_its_kinds_hold() -> None:
     # Guest's kinds are lights, heating and fans: no speakers.
     assert "media_player.den" in said["blocked"]
     assert "climate.den" not in said["blocked"]
+    # No lists for a Guest as it comes: the TV draws no Lists button (#241); a Kid has them.
+    assert said["lists"] is False
+    assert access.access_for(Permissions(kid()), None, TV, CFG)["lists"] is True
+    assert access.OPEN["lists"] is True
 
 
 def test_an_alert_chip_keeps_only_the_buttons_the_tv_may_press() -> None:

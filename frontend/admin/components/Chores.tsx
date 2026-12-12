@@ -19,6 +19,7 @@ import {
 } from '../api/chores';
 import { ANYONE, ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords } from './chores/ChoreForms';
 import { PetForm, triggerWords, UnlockForm } from './chores/HouseForms';
+import { ChoreHistory } from './chores/History';
 import { Wallets } from './chores/Wallets';
 import { GoalForm, goalWords, StreakBonuses, StreakForm, streakWords, TurnForm } from './chores/RewardsExtras';
 import { AddRow } from './NamedRow';
@@ -64,6 +65,8 @@ export function Chores() {
   // #136: whose goal is being picked.
   const [goalFor, setGoalFor] = useState(null as string | null);
   const [streakFor, setStreakFor] = useState(null as string | null);
+  // Whose history is open (#136): a chore's or a person's, one at a time.
+  const [historyOf, setHistoryOf] = useState(null as { chore?: string; person?: string } | null);
   const [turnFor, setTurnFor] = useState(null as string | null);
   // Moved on by each reload of the setup, so the wallets read their ledger again with it.
   const [version, setVersion] = useState(0);
@@ -265,6 +268,7 @@ export function Chores() {
     : null;
   const turns = setup.turns ?? {};
   const goesRound = (c: Chore) => (c.rotation?.length ?? 0) > 1;
+  const historyChore = setup.chores.find((c) => c.id === historyOf?.chore);
   const turnChore = setup.chores.find((c) => c.id === turnFor && goesRound(c));
   /** Who a chore is for: its person, or the people it goes round and whose turn it is now. */
   const whose = (c: Chore) => {
@@ -312,6 +316,7 @@ export function Chores() {
                     <Button size="tiny" onClick={() => setAdjusting({ person: p.id, points: '', note: '' })}>Adjust points</Button>
                     {showStreaks && <Button size="tiny" onClick={() => setStreakFor(p.id)}>{t('admin.chores.streak.manage')}</Button>}
                     {hasRewards && <Button size="tiny" onClick={() => setGoalFor(p.id)}>{t('admin.chores.goal.set')}</Button>}
+                    <Button size="tiny" aria-expanded={historyOf?.person === p.id} onClick={() => setHistoryOf(historyOf?.person === p.id ? null : { person: p.id })}>{t('admin.chores.history.action')}</Button>
                   </div></td>
                 </tr>
               ))}
@@ -327,6 +332,10 @@ export function Chores() {
             <Button variant="primary" disabled={!Math.round(Number(adjusting.points))} onClick={() => void adjust()}>Adjust</Button>
             <Button variant="quiet" onClick={() => setAdjusting(null)}>Cancel</Button>
           </div>
+        )}
+        {historyOf?.person && (
+          <ChoreHistory key={`person:${historyOf.person}`} person={historyOf.person}
+            title={t('admin.chores.history.person', { name: isolate(nameOf(historyOf.person)) })} onClose={() => setHistoryOf(null)} />
         )}
         {goalFor && (
           <GoalForm key={goalFor} name={nameOf(goalFor)} current={goals[goalFor] ?? null}
@@ -368,11 +377,18 @@ export function Chores() {
                   <td dir="auto">{whose(c)}</td>
                   <td>{when(c)}</td>
                   <td className="hda-num">{c.points}</td>
-                  <td>{menu('chores', c, goesRound(c) ? [{ label: t('admin.chores.turn.swap'), onSelect: () => setTurnFor(c.id) }] : [])}</td>
+                  <td>{menu('chores', c, [
+                    ...(goesRound(c) ? [{ label: t('admin.chores.turn.swap'), onSelect: () => setTurnFor(c.id) }] : []),
+                    { label: t('admin.chores.history.action'), onSelect: () => setHistoryOf({ chore: c.id }) },
+                  ])}</td>
                 </tr>
               ))}
             </tbody>
           </Table>
+        )}
+        {historyChore && (
+          <ChoreHistory key={`chore:${historyChore.id}`} chore={historyChore.id}
+            title={t('admin.chores.history.chore', { name: isolate(historyChore.name) })} onClose={() => setHistoryOf(null)} />
         )}
         {turnChore && (
           <TurnForm key={`${turnChore.id}:${turns[turnChore.id]?.person ?? ''}`} chore={turnChore} turn={turns[turnChore.id]} people={people}

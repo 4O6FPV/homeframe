@@ -191,6 +191,28 @@ def test_night_is_the_screens_own_night(house, monkeypatch) -> None:
     assert re.fullmatch(r"#[0-9a-f]{6}", night["colors"]["ground"])
 
 
+def test_the_wake_clock_and_trash_day_are_said_on_the_page(house, monkeypatch) -> None:
+    """#136: a child's ok-to-wake clock (or the screen's own) and trash day,
+    in words; nothing of either when neither has its say."""
+    from datetime import date
+
+    from homeframe.rules import okwake
+
+    admin, token = house
+    with without_session(admin) as raw:
+        plain = face(raw, token)
+    assert plain["okwake"] is None and plain["trash"] is None
+    admin.put("/api/standalone/trash", json={"weekday": date.today().weekday()})
+    monkeypatch.setattr(okwake, "stage", lambda policy, now, asleep=False: "ok")
+    monkeypatch.setattr(okwake, "windows", lambda policy, now: [])
+    with without_session(admin) as raw:
+        said = face(raw, token)
+        page = raw.get("/basic", headers={"X-Panel-Token": token}).text
+    assert said["okwake"] == {"stage": "ok", "text": "OK to get up"}
+    assert said["trash"] == "Trash day today"
+    assert 'id="okwake"' in page and 'id="trash"' in page
+
+
 # --- a tap ---------------------------------------------------------------------------
 
 
@@ -478,42 +500,117 @@ def _home_pass(page_text: str) -> str:
     return found.group(1)
 
 
-def test_a_home_screen_icon_opens_the_basic_view_without_the_pairing_cookie(house, ha) -> None:
+def _first_open(icon, home: str):
+    """The icon opened for the first time: no cookies, the address it was made for."""
+    icon.cookies.clear()
+    return icon.get(f"/basic?home={home}", follow_redirects=False)
+
+
+def _icon_key(opened) -> str:
+    line = next(
+        line for line in opened.headers.get_list("set-cookie")
+        if line.startswith("hadash_basic_home=")
+    )
+    return line.split(";", 1)[0].split("=", 1)[1]
+
+
+def test_a_home_screen_icon_pairs_itself_once_with_a_key_of_its_own(house, ha) -> None:
     admin, token = house
     with without_session(admin) as safari:
         page = safari.get("/basic", headers={"X-Panel-Token": token})
         home = _home_pass(page.text)
+        # Safari's page sets no icon cookie: it has the screen's key.
+        assert "hadash_basic_home=" not in page.headers.get("set-cookie", "")
     # The pass is not the screen's key, and the key is nowhere in the page.
     assert token not in page.text and token not in home
 
-    # The icon: a browser of its own, with no cookies at all, opening the
-    # address the page had when the icon was made.
     with without_session(admin) as icon:
-        icon.cookies.clear()
-        opened = icon.get(f"/basic?home={home}", follow_redirects=False)
-        assert opened.status_code == 200, opened.text
-        assert _home_pass(opened.text) == home
-        assert "hadash_basic_home=" in opened.headers.get("set-cookie", "")
+        opened = _first_open(icon, home)
+        # Spent: the icon gets a key of its own, and the pass leaves the address.
+        assert opened.status_code == 303, opened.text
+        assert opened.headers["location"] == "/basic"
+        assert opened.headers["referrer-policy"] == "no-referrer"
+        key = _icon_key(opened)
+        assert key and key != home and key != token
         assert "hadash_panel=" not in opened.headers.get("set-cookie", "")
-        # Its own requests ride the cookie the page was just given.
+        cookie = next(
+            line for line in opened.headers.get_list("set-cookie")
+            if line.startswith("hadash_basic_home=")
+        )
+        assert "httponly" in cookie.lower() and "samesite=lax" in cookie.lower()
+        # The page itself, by the key: no pass in it (the icon needs none).
+        page = icon.get("/basic", follow_redirects=False)
+        assert page.status_code == 200
+        assert 'data-home=""' in page.text
+        # Its own requests ride the key.
         model = icon.get("/api/basic/face")
         assert model.status_code == 200
-        key = next(t["key"] for t in model.json()["tiles"] if t["label"] == "Lights")
+        assert "home" not in model.json()
+        lights = next(t["key"] for t in model.json()["tiles"] if t["label"] == "Lights")
         tapped = icon.post(
-            "/api/basic/tile", json={"key": key, "on": True},
+            "/api/basic/tile", json={"key": lights, "on": True},
             headers={CSRF_HEADER_NAME: icon.cookies.get(CSRF_COOKIE_NAME)},
         )
         assert tapped.status_code == 200, tapped.text
-
-        # "After a restart": iOS emptied the icon's cookies. The address still opens it.
-        icon.cookies.clear()
-        assert icon.get("/api/basic/face").status_code == 401
+        # Opened again from its icon (the spent pass still in the address): the key opens it.
         assert icon.get(f"/basic?home={home}", follow_redirects=False).status_code == 200
-        assert icon.get("/api/basic/face").status_code == 200
 
-        # The pass opens the basic view and nothing else of the screen's.
+        # The key opens the basic view and nothing else of the screen's.
         assert icon.get("/panel", follow_redirects=False).status_code in (303, 401, 403)
         assert icon.get("/api/notes/here").status_code in (401, 403)
+
+    # The same pass from Safari's history or a screenshot: spent, the pairing page.
+    with without_session(admin) as copy:
+        again = _first_open(copy, home)
+        assert again.status_code == 303 and again.headers["location"] == "/pair"
+        assert "hadash_basic_home=" not in again.headers.get("set-cookie", "")
+        assert copy.get("/api/basic/face").status_code == 401
+
+    # The admin sees the icon beside the screen's token, never its key.
+    listed = admin.get("/api/panels/kitchen").json()
+    shown = listed.get("panel", listed)
+    assert shown["home_icon"]["created_at"] and shown["home_icon"]["last_seen"]
+    assert key not in json.dumps(listed)
+
+
+def test_safaris_page_shows_the_next_pass_once_one_is_spent(house) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        first = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+        # Safari opening its own address (the pass in it) spends nothing: it has the key.
+        assert safari.get(
+            f"/basic?home={first}", headers={"X-Panel-Token": token}).status_code == 200
+        assert face(safari, token)["home"] == first
+    with without_session(admin) as icon:
+        first_key = _icon_key(_first_open(icon, first))
+    with without_session(admin) as safari:
+        # The poll's answer carries the next one, and the address follows it (basic.js).
+        second = face(safari, token)["home"]
+        assert second and second != first
+        assert _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text) == second
+    # A second icon made from it pairs, and the first icon's key ends: one icon a screen.
+    with without_session(admin) as icon:
+        opened = _first_open(icon, second)
+        assert opened.status_code == 303 and opened.headers["location"] == "/basic"
+        assert icon.get("/api/basic/face").status_code == 200
+    with without_session(admin) as icon:
+        icon.cookies.set("hadash_basic_home", first_key)
+        assert icon.get("/api/basic/face").status_code == 401
+
+
+def test_only_one_browser_spends_a_pass(house) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+    with without_session(admin) as first:
+        opened = _first_open(first, home)
+        key = _icon_key(opened)
+    with without_session(admin) as second:
+        assert _first_open(second, home).headers["location"] == "/pair"
+    # The first icon's key still opens it.
+    with without_session(admin) as icon:
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 200
 
 
 def test_the_pass_in_an_address_opens_the_page_alone_and_the_address_is_told_to_nobody(
@@ -531,21 +628,21 @@ def test_the_pass_in_an_address_opens_the_page_alone_and_the_address_is_told_to_
         assert tapped.status_code in (401, 403)
         scene = icon.post(f"/api/basic/scene?home={home}", json={"key": "x"})
         assert scene.status_code in (401, 403)
-        assert not icon.cookies.get("hadash_basic_home")
-        # The page: never kept, and no referrer goes with anything it asks for.
-        opened = icon.get(f"/basic?home={home}", follow_redirects=False)
-        assert opened.status_code == 200
-        assert opened.headers["referrer-policy"] == "no-referrer"
-        assert '<meta name="referrer" content="no-referrer">' in opened.text
+        # A changed pass as the cookie opens none of them either. (An unspent one
+        # there is an icon made before #271: tested below.)
+        icon.cookies.set("hadash_basic_home", home[:-2] + "xx")
+        assert icon.get("/api/basic/face").status_code == 401
+        icon.cookies.clear()
+        # And none of that spent it.
+        opened = _first_open(icon, home)
+        assert opened.status_code == 303 and opened.headers["location"] == "/basic"
         assert "no-store" in opened.headers["cache-control"]
-        # The cookie it rides from here on: not for scripts, and for this site's own requests.
-        cookie = next(
-            line for line in opened.headers.get_list("set-cookie")
-            if line.startswith("hadash_basic_home=")
-        )
-        assert "httponly" in cookie.lower() and "samesite=lax" in cookie.lower()
+        page = icon.get("/basic", follow_redirects=False)
+        assert page.headers["referrer-policy"] == "no-referrer"
+        assert '<meta name="referrer" content="no-referrer">' in page.text
+        assert "no-store" in page.headers["cache-control"]
         # A pass that opens nothing is sent on without it, and the same goes for its referrer.
-        icon.cookies.clear()  # else the cookie just given opens it
+        icon.cookies.clear()
         refused = icon.get("/basic?home=not-a-pass", follow_redirects=False)
         assert refused.status_code == 303 and "home=" not in refused.headers["location"]
         assert refused.headers["referrer-policy"] == "no-referrer"
@@ -554,29 +651,113 @@ def test_the_pass_in_an_address_opens_the_page_alone_and_the_address_is_told_to_
     assert home not in out and home not in err
 
 
-def test_a_home_screen_pass_ends_with_the_screens_key(house) -> None:
+def test_an_icon_made_before_the_key_opens_once_more_and_pairs(house) -> None:
+    """A pass made before #271 (no count; it rode the old cookie too) pairs the icon once."""
+    from homeframe.panels import home_link
+
+    admin, _token = house
+    ctx = admin.raw.app.state.ctx
+    panel = ctx.panels.get("kitchen")
+    old = home_link._serializer(ctx).dumps([panel.id, home_link._fingerprint(panel)])  # noqa: SLF001
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        icon.cookies.set("hadash_basic_home", old)
+        opened = icon.get(f"/basic?home={old}", follow_redirects=False)
+        assert opened.status_code == 303 and opened.headers["location"] == "/basic"
+        assert _icon_key(opened) != old
+    with without_session(admin) as copy:
+        assert _first_open(copy, old).headers["location"] == "/pair"
+
+
+def test_an_old_icons_page_open_across_the_update_pairs_at_its_next_poll(house) -> None:
+    from homeframe.panels import home_link
+
+    admin, _token = house
+    ctx = admin.raw.app.state.ctx
+    panel = ctx.panels.get("kitchen")
+    old = home_link._serializer(ctx).dumps([panel.id, home_link._fingerprint(panel)])  # noqa: SLF001
+    with without_session(admin) as icon:
+        icon.cookies.clear()
+        icon.cookies.set("hadash_basic_home", old)
+        polled = icon.get("/api/basic/face")
+        assert polled.status_code == 200
+        key = _icon_key(polled)
+        assert key != old
+        icon.cookies.clear()
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 200
+        # Once only.
+        icon.cookies.set("hadash_basic_home", old)
+        assert icon.get("/api/basic/face").status_code == 401
+
+
+def test_a_home_screen_icon_ends_with_the_screens_key(house) -> None:
     admin, token = house
     with without_session(admin) as safari:
         home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
     with without_session(admin) as icon:
-        icon.cookies.clear()
         # A pass somebody changed, or made up: the pairing page, and no model.
         for bad in (home[:-2] + "xx", "not-a-pass", "x" * 500):
-            refused = icon.get(f"/basic?home={bad}", follow_redirects=False)
+            refused = _first_open(icon, bad)
             assert refused.status_code == 303 and refused.headers["location"] == "/pair"
             assert icon.get("/api/basic/face").status_code == 401
-    # A new key for the screen (paired again, replaced): the old icon stops.
+        key = _icon_key(_first_open(icon, home))
+    # A new key for the screen (paired again, replaced): the icon's key stops too.
     rotated = admin.post("/api/panels/kitchen/token")
     assert rotated.status_code in (200, 201), rotated.text
+    assert admin.get("/api/panels/kitchen").json().get("home_icon") is None
     with without_session(admin) as icon:
-        icon.cookies.clear()
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 401
         gone = icon.get(f"/basic?home={home}", follow_redirects=False)
         assert gone.status_code == 303 and gone.headers["location"] == "/pair"
-    # And a deleted screen's.
+    new_token = rotated.json()["token"]
+    # Revoked: the same.
     with without_session(admin) as safari:
-        fresh = _home_pass(
-            safari.get("/basic", headers={"X-Panel-Token": rotated.json()["token"]}).text)
+        fresh = _home_pass(safari.get("/basic", headers={"X-Panel-Token": new_token}).text)
+    with without_session(admin) as icon:
+        key = _icon_key(_first_open(icon, fresh))
+    assert admin.delete("/api/panels/kitchen/token").status_code == 200
+    with without_session(admin) as icon:
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 401
+
+
+def test_the_admin_signs_the_icon_out_and_the_screen_keeps_its_key(house) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+    with without_session(admin) as icon:
+        key = _icon_key(_first_open(icon, home))
+    with without_session(admin) as safari:
+        unspent = face(safari, token)["home"]
+    forgot = admin.delete("/api/panels/kitchen/home-icon")
+    assert forgot.status_code == 200, forgot.text
+    assert forgot.json()["home_icon"] is None and forgot.json()["has_token"] is True
+    with without_session(admin) as icon:
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 401
+        # The pass Safari showed and nobody spent ends with it.
+        assert _first_open(icon, unspent).headers["location"] == "/pair"
+    with without_session(admin) as safari:
+        # Safari's page goes on, with a fresh pass for a new icon.
+        assert face(safari, token)["home"] not in ("", unspent)
+    # Said in the house's activity, and refused to anyone but an admin.
+    with without_session(admin) as stranger:
+        assert stranger.delete("/api/panels/kitchen/home-icon").status_code in (401, 403)
+
+
+def test_a_deleted_screens_icon_opens_nothing(house) -> None:
+    admin, token = house
+    with without_session(admin) as safari:
+        home = _home_pass(safari.get("/basic", headers={"X-Panel-Token": token}).text)
+    with without_session(admin) as icon:
+        key = _icon_key(_first_open(icon, home))
+    with without_session(admin) as safari:
+        unspent = face(safari, token)["home"]
     assert admin.delete("/api/panels/kitchen").status_code in (200, 204)
     with without_session(admin) as icon:
-        icon.cookies.clear()
-        assert icon.get(f"/basic?home={fresh}", follow_redirects=False).status_code == 303
+        icon.cookies.set("hadash_basic_home", key)
+        assert icon.get("/api/basic/face").status_code == 401
+        assert _first_open(icon, unspent).status_code == 303
+        assert _first_open(icon, unspent).headers["location"] == "/pair"

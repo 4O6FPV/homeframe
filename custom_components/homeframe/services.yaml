@@ -333,6 +333,8 @@ tv_command:
             - show_weather
             - show_morning
             - show_night
+            - show_calendar
+            - show_lists
             - show_cameras
             - show_camera
             - start_screensaver

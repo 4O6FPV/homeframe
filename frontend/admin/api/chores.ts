@@ -233,6 +233,23 @@ export interface LedgerEntry {
   approved_by: string | null;
 }
 
+/** One tick in a chore's history (#136): who did it, when, and whose turn it was if not theirs. */
+export interface HistoryLine {
+  id: string;
+  chore: string;
+  /** The chore's name when it was done. */
+  name: string;
+  day: string;
+  at: string;
+  person: string;
+  /** Empty for somebody no longer in the household. */
+  person_name: string;
+  by: string;
+  /** They stood in for this person. */
+  for?: string;
+  for_name?: string;
+}
+
 /** The chart's options; each is changed only when sent. */
 export interface ChoreOptions {
   offer_away?: boolean;
@@ -292,6 +309,9 @@ export const choresApi = {
     request<WalletEntry>('POST', `/api/chores/wallets/${encodeURIComponent(person)}/convert`, { points }),
   ledger: (person?: string) =>
     request<{ entries: LedgerEntry[] }>('GET', '/api/chores/ledger', undefined, { person, limit: 50 }),
+  /** Who did what when, newest first: one chore's, or one person's. */
+  history: ({ chore, person }: { chore?: string; person?: string }) =>
+    request<{ entries: HistoryLine[] }>('GET', '/api/chores/history', undefined, { chore, person, limit: 50 }),
   adjustPoints: (person: string, points: number, note: string) =>
     request<LedgerEntry>('POST', '/api/chores/adjust', { person, points, note }),
   addKidProfile: (name: string) =>

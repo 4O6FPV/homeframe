@@ -1,0 +1,41 @@
+{
+  "name": "pages",
+  "description": "The calendar and lists pages (#241) on the demo house: Home's Calendar and Lists buttons beside the weather open them with OK; the calendar opens on This week, Earlier and Later page a week and This week comes back; the lists page opens on its first list, Down reaches an item and OK ticks it (the demo house's own list, in memory: nothing in a house changes); Back returns Home. It puts the TV in the demo house at the start and ends it at the finish (the TV's own set-up comes back). OK is only pressed on Calendar, Lists, the page buttons and a list item.",
+  "start": [
+    {"demo": true, "wait_ms": 9000},
+    {"key": "HOME", "wait_ms": 3000}
+  ],
+  "finish": [
+    {"demo": false, "wait_ms": 4000}
+  ],
+  "walk": [
+    {"shot": "home", "after_ms": 1000},
+    {"label": "Home has both buttons", "expect": {"focus": false, "shows": ["Calendar", "Lists", "Settings"]}},
+    {"label": "Up to the top row", "key": "UP", "repeat": 4, "gap_ms": 300},
+    {"label": "Right to Calendar", "key": "RIGHT", "repeat": 6, "gap_ms": 300, "after_ms": 800},
+    {"label": "Left to Calendar", "key": "LEFT", "repeat": 2, "gap_ms": 300, "expect": {"label": "Calendar"}, "save_as": "cal"},
+    {"label": "Right to Lists", "key": "RIGHT", "expect": {"label": "Lists"}, "save_as": "lists"},
+    {"label": "Right to Settings", "key": "RIGHT", "expect": {"label": "Settings"}},
+    {"label": "Left back to Lists", "key": "LEFT", "expect": {"same_as": "lists"}},
+    {"label": "Left back to Calendar", "key": "LEFT", "expect": {"same_as": "cal"}},
+    {"label": "Open the calendar", "ok": "Calendar", "after_ms": 3000, "expect": {"label": "This week", "shows": ["Earlier", "Later"]}},
+    {"shot": "calendar-this-week"},
+    {"label": "Left to Earlier", "key": "LEFT", "expect": {"label": "Earlier"}},
+    {"label": "A week earlier", "ok": "Earlier", "after_ms": 2500, "expect": {"label": "Earlier"}},
+    {"shot": "calendar-earlier"},
+    {"label": "Right to This week", "key": "RIGHT", "expect": {"label": "This week"}},
+    {"label": "Back to this week", "ok": "This week", "after_ms": 2500, "expect": {"label": "This week"}},
+    {"label": "Right to Later", "key": "RIGHT", "expect": {"label": "Later"}},
+    {"label": "A week later", "ok": "Later", "after_ms": 2500, "expect": {"label": "Later"}},
+    {"shot": "calendar-later"},
+    {"label": "Back to Home", "key": "BACK", "after_ms": 2000, "expect": {"shows": ["Calendar", "Lists"]}},
+    {"label": "Right to Lists", "key": "RIGHT", "expect": {"label": "Lists"}},
+    {"label": "Open the lists", "ok": "Lists", "after_ms": 3000, "expect": {"label": "Shopping", "shows": ["Chores", "Milk", "Eggs"]}},
+    {"shot": "lists"},
+    {"label": "Right to the first item", "key": "RIGHT", "expect": {"label": "Milk"}},
+    {"label": "Tick Milk off", "ok": "Milk", "after_ms": 2000},
+    {"shot": "lists-ticked"},
+    {"label": "Down the list holds a highlight", "key": "DOWN", "expect": {"not_same_as": "lists"}},
+    {"label": "Back to Home", "key": "BACK", "after_ms": 2000, "expect": {"shows": ["Calendar", "Lists"]}}
+  ]
+}

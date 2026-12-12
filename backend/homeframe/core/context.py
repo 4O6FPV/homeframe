@@ -501,6 +501,8 @@ class AppContext:
                 states, dashboards, panels, directives, users=users, registry=registry
             ),
         )
+        # A child's ok-to-wake clock (#136) shows on the screens in their room.
+        context.screens.people = people.list
         context.proxy_signin = ProxySignInStore(
             store.collection(CONFIG_COLLECTION, current_version=HA_SCHEMA_VERSION)
         )

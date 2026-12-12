@@ -52,6 +52,8 @@ const INFO: [string, string][] = [
   ['leave_by', 'Leave-by times (workday mornings)'], ['sun', 'Next sunrise / sunset'],
   ['alarms', 'Alarms in the next 24 h'], ['tomorrow', "Tomorrow's weather"],
 ];
+/** Info card lines whose label is in the catalog (said when drawn, in the admin's language). */
+const INFO_SAID = ['trash'];
 /**
  * One-press buttons the server runs from this TV's own entities (backend tv/actions.py): id,
  * label, default icon. "Your script's action" passes any name to the house's own one-press
@@ -745,7 +747,7 @@ export function TvEditor({ id, onBack }: { id: string; onBack: () => void }) {
               <Input value={(cfg.calendar_hide ?? []).join(', ')} onChange={(event) => set('calendar_hide', asList(event.target.value))} />
             </Field>
             <Field as="div" label="Info panel" hint="The Panel layout, and the Frame layout's side.">
-              <Checks options={INFO} value={cfg.info_panel ?? []} onChange={(next) => set('info_panel', next)} />
+              <Checks options={[...INFO, ...INFO_SAID.map((id): [string, string] => [id, t(`admin.tv.info.${id}`)])]} value={cfg.info_panel ?? []} onChange={(next) => set('info_panel', next)} />
             </Field>
             <Field as="div" label="Status chips">
               <EntityList label="Add a status chip" entities={entities} value={cfg.sensor_chips ?? []} onChange={(next) => set('sensor_chips', next)} placeholder="Add a lock, door, sensor…" />

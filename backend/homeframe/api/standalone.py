@@ -900,11 +900,13 @@ TRASH_FEATURE = "trash_day"
 
 
 def _trash_out(day: TrashDay) -> dict[str, Any]:
-    pickup = trash.next_pickup(day, date.today())
+    found = trash.next_pickups(day, date.today())
     return {
         **day.model_dump(mode="json"),
-        "next": pickup.isoformat() if pickup else None,
-        "next_recycling": trash.recycling_on(day, pickup) if pickup else False,
+        "next": found[1].isoformat() if found else None,
+        "next_recycling": trash.recycling_on(day, found[0]) if found else False,
+        # A holiday moved it a day (#136).
+        "next_moved": bool(found and found[0] != found[1]),
     }
 
 
@@ -929,6 +931,8 @@ class TrashBody(BaseModel):
     recycling: Literal["never", "every", "alternate"] = "never"
     recycling_starts: str | None = Field(default=None, max_length=10)
     evening_from: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    #: Days with no pickup (YYYY-MM-DD): that week's pickup moves a day later.
+    holidays: list[str] = Field(default_factory=list, max_length=60)
 
 
 @router.put("/trash")
@@ -939,12 +943,16 @@ async def set_trash(
 ) -> dict[str, Any]:
     from homeframe.features.gates import switch_on_use
 
+    # A holiday long past moves nothing more: let it go, so the list stays short.
+    recent = (date.today() - timedelta(days=30)).isoformat()
+    fields = {**body.model_dump(), "holidays": [d for d in body.holidays if d >= recent]}
     try:
-        day = TrashDay(**body.model_dump())
+        day = TrashDay(**fields)
     except ValueError as exc:
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "Every other week needs a real date in a week recycling goes out.",
+            "Every other week needs a real date in a week recycling goes out, "
+            "and each holiday needs a real date.",
         ) from exc
 
     def apply(config: StandaloneConfig) -> None:

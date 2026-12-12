@@ -174,6 +174,14 @@ def bind(ctx: Any) -> None:
     trips = trips_of(ctx)
     tv_api.trip_countdown = trips.next
     trips.on_change(tvs.push_all)
+    # Trash day on the TVs whose info card shows it (#136): in their config, and
+    # every TV told again when the line changes (the evening before, the day, after).
+    from homeframe.tv.trash import TvTrash
+
+    tv_trash = TvTrash(ctx, tvs.push_all)
+    tv_api.trash_now = tv_trash.now
+    if getattr(ctx, "local", None) is not None:
+        ctx.local.on_tick(tv_trash.tick)
     # Official weather alerts on the TVs that asked (tv/weather_alerts.py, #240):
     # in their config, sent again when the alerts change, and the waking.
     from homeframe.tv.weather_alerts import TvWeatherAlerts

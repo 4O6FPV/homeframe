@@ -179,6 +179,7 @@ async def test_two_cameras_in_the_area_are_asked_about(
     ("show me the forecast on the tv", "weather", "tv"),
     ("show the cameras on the tv", "cameras", "tv"),
     ("pull up all the cameras on the living room tv", "cameras", "living room tv"),
+    ("show the shopping list on the kitchen screen", "shopping", "kitchen screen"),
 ])
 async def test_the_calendar_the_photos_and_the_brief_on_a_screen(
     hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
@@ -189,6 +190,39 @@ async def test_the_calendar_the_photos_and_the_brief_on_a_screen(
     assert await _say(hass, said, kitchen) == "Okay, it's there."
     assert [_what(body) for body in _actions(aioclient_mock)] == [
         {"action": "show", "what": what, "screen": screen}]
+
+
+@pytest.mark.parametrize(("said", "what"), [
+    ("show the weather", "weather"),
+    ("show me the forecast", "weather"),
+    ("show the shopping list", "shopping"),
+    ("pull up my grocery list", "shopping"),
+    ("show the calendar", "calendar"),
+    ("show me the morning brief", "brief"),
+    ("show all the cameras", "cameras"),
+])
+async def test_no_screen_said_is_the_room_it_was_said_in(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    said: str, what: str,
+) -> None:
+    """"Show the weather" (#241): no screen in the words, so none is sent, and
+    Homeframe picks the room's screen from where it was said."""
+    aioclient_mock.post(f"{API}/voice/action", json={
+        "handled": True, "ok": True, "speech": "Okay, it's there."})
+    assert await _say(hass, said, kitchen) == "Okay, it's there."
+    [body] = _actions(aioclient_mock)
+    assert _what(body) == {"action": "show", "what": what}
+    assert body["area"] == "kitchen" and body["satellite"] == kitchen
+
+
+async def test_nothing_to_show_is_said_back(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Homeframe's own answer when a screen had nothing to show (#241) is what
+    the satellite says, never a quiet "Done"."""
+    aioclient_mock.post(f"{API}/voice/action", json={
+        "handled": True, "ok": False, "speech": "The shopping list is empty."})
+    assert await _say(hass, "show the shopping list", kitchen) == "The shopping list is empty."
 
 
 async def test_an_item_for_a_homeframe_list(
@@ -518,5 +552,5 @@ def test_the_sentences_ship_with_the_integration() -> None:
     assert all(data["lists"][name] == {"wildcard": True}
                for name in ("camera", "screen", "item", "list", "who"))
     views = {block["slots"]["what"] for block in data["intents"][INTENT_SHOW_ON_SCREEN]["data"]}
-    assert views == {"calendar", "photos", "brief", "weather", "cameras"}
+    assert views == {"calendar", "photos", "brief", "weather", "cameras", "shopping"}
     assert data["lists"]["room"] == {"wildcard": True}

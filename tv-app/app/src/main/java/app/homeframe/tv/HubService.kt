@@ -206,8 +206,10 @@ class HubService : LifecycleService() {
                 if (machine != null) Apps.openPlex(this, machine, rk, c.data["title"] as? String ?: "")
             }
             // screens inside Homeframe: bring it forward on that screen
-            "show_weather", "search", "show_morning", "show_night" -> {
+            "show_weather", "search", "show_morning", "show_night", "show_calendar", "show_lists" -> {
                 if (c.action == "search") Search.pending.value = (c.data["query"] as? String).orEmpty()
+                // the calendar and lists pages (#241, Pages.kt): which list was asked for
+                if (c.action == "show_lists") Lists.ask(c.data["list"]?.toString())
                 if (c.action == "show_morning") Morning.until = System.currentTimeMillis() + ((c.data["minutes"] as? Number)?.toLong() ?: 120L) * 60_000
                 // Tomorrow, after Goodnight: up for half an hour unless put away; then the TV goes off.
                 if (c.action == "show_night") Night.until = System.currentTimeMillis() + ((c.data["minutes"] as? Number)?.toLong() ?: 30L) * 60_000

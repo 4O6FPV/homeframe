@@ -225,6 +225,50 @@ class PseudoLocaleTest(unittest.TestCase):
         self.assertEqual(w["failed"], [])
         self.assertEqual(w["steps"][0]["pseudo"]["plain"], ["Weather loading"])
 
+    def test_a_shot_step_saves_the_screen_in_the_runs_folder(self):
+        import os
+        import tempfile
+        dev = Device({"serial": "x", "adb": ["true"]})
+        saved = []
+        dev.screencap = lambda path: saved.append(path)
+        with tempfile.TemporaryDirectory() as out:
+            w = crawl.walk(dev, [{"shot": "calendar"}], log=lambda *_: None, shots=out)
+            self.assertEqual(saved, [os.path.join(out, "calendar.png")])
+        self.assertEqual(w["failed"], [])
+        crawl.walk(dev, [{"shot": "x"}], log=lambda *_: None)
+        self.assertEqual(len(saved), 1, "no folder, no picture")
+
+    def test_the_calendar_and_lists_pages_open_as_a_command_does(self):
+        calls = []
+        dev = Device({"serial": "x", "adb": ["true"]})
+        dev.sh = lambda cmd, timeout=40: calls.append(cmd) or ""
+        dev.open_screen("calendar")
+        dev.open_screen("lists")
+        self.assertIn("--es screen calendar", calls[0])
+        self.assertIn("--es screen lists", calls[1])
+
+    def test_shows_and_hides_look_at_texts_and_descriptions(self):
+        from tools.tvcrawl.device import labels_of
+        xml = DUMP.replace('content-desc="" class="android.view.View" package="app.homeframe.tv" focused="true"',
+                           'content-desc="Calendar" class="android.view.View" package="app.homeframe.tv" focused="true"')
+        labels = labels_of(xml, "app.homeframe.tv")
+        self.assertIn("Calendar", labels)
+        self.assertIn("Search", labels)
+        self.assertIsNone(crawl.shown_or_hidden(labels, ["Calendar", "Rooms"], ["Lists"]))
+        self.assertIn("not on screen", crawl.shown_or_hidden(labels, "Lists", []))
+        self.assertIn("should not be", crawl.shown_or_hidden(labels, [], "Calendar"))
+
+    def test_the_demo_house_and_its_guest_view(self):
+        calls = []
+        dev = Device({"serial": "x", "adb": ["true"]})
+        dev.sh = lambda cmd, timeout=40: calls.append(cmd) or ""
+        dev.demo("guest")
+        dev.demo(False)
+        self.assertIn("--ez demo true --ez demo_guest true", calls[0])
+        self.assertIn("--ez demo false --ez demo_guest false", calls[1])
+        with self.assertRaises(ValueError):
+            dev.demo("yes")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -71,6 +71,10 @@ object Dates {
     fun dayDatePattern(locale: Locale): String =
         without(localized(FormatStyle.FULL, null, locale), { it == 'y' || it == 'u' || it == 'G' }, spacesOnly = false)
 
+    /** The day and month alone ("December 13"): under a weekday that is already said. */
+    fun monthDayPattern(locale: Locale): String =
+        without(dayDatePattern(locale), { it == 'E' || it == 'c' }, spacesOnly = false)
+
     /** A time of day: the locale's short time, made 12- or 24-hour as [hour12] says, with or without its am/pm. */
     fun timePattern(locale: Locale, hour12: Boolean, marker: Boolean = true): String {
         var p = localized(null, FormatStyle.SHORT, locale)
@@ -102,6 +106,7 @@ object Dates {
     fun time(locale: Locale, hour12: Boolean): DateTimeFormatter = formatter(timePattern(locale, hour12), locale)
     fun hour(locale: Locale, hour12: Boolean): DateTimeFormatter = formatter(hourPattern(locale, hour12), locale)
     fun weekday(locale: Locale): DateTimeFormatter = formatter("EEEE", locale)
+    fun monthDay(locale: Locale): DateTimeFormatter = formatter(monthDayPattern(locale), locale)
 }
 
 /** The TV's dates and times in its language and clock now (the config's [ScreenLanguage]). */
@@ -120,4 +125,6 @@ object Fmt {
     /** "Thursday, December 3" in the TV's language. */
     fun dayDate(t: TemporalAccessor): String = Dates.dayDate(locale()).format(t)
     fun weekday(t: TemporalAccessor): String = Dates.weekday(locale()).format(t)
+    /** "December 3": a day under its weekday (the calendar page's columns). */
+    fun monthDay(t: TemporalAccessor): String = Dates.monthDay(locale()).format(t)
 }

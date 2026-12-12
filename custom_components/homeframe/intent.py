@@ -17,7 +17,9 @@ here is one, with its `description` and slots), or fired by a custom agent:
   (or "on the TV"). The camera by its name or the area it is in, the screens by
   a screen's name or a room; with no screen said, the room it was said in.
 - `HomeframeShowOnScreen`: "put the calendar / the photos / the morning brief
-  on the living room screen"; on a TV the weather and the cameras too (#241).
+  on the living room screen"; on a TV the weather and the cameras too, and
+  "show the weather / the calendar / the shopping list" with no screen said,
+  for the room it was said in (#241).
 - `HomeframeClearScreen`: "take it off the TV", "close that" (#241).
 - `HomeframeAddToList`: "add milk to the shopping list", when the list is one
   of Homeframe's own. Any other list is handed to Home Assistant's own to-do
@@ -317,10 +319,11 @@ class ShowOnScreenIntent(intent.IntentHandler):
 
     intent_type = INTENT_SHOW_ON_SCREEN
     description = (
-        "Puts the family calendar, the photos or the morning brief on Homeframe screens, or "
-        "on a TV the weather or every camera at once. what: calendar, photos, brief, weather "
-        "or cameras. screen: a screen's name, a room, or 'tv'; leave it out for the screens "
-        "in the room the request came from."
+        "Puts the family calendar, the weather, the photos or the morning brief on Homeframe "
+        "screens, the shopping list on a wall screen or tablet, or every camera at once on a "
+        "TV. what: calendar, photos, brief, weather, shopping or cameras. screen: a screen's "
+        "name, a room, or 'tv'; leave it out for the screens in the room the request came "
+        "from. The answer says when there was nothing to show."
     )
     slot_schema = {
         vol.Required("what"): vol.In(SCREEN_VIEWS),

@@ -233,13 +233,13 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
             val en = e.str("end") ?: s
             val (from, to, shown) = if (s.length <= 10) {
                 val d0 = day(LocalDate.parse(s)); val d1 = day(LocalDate.parse(en.take(10)))
-                Triple(d0.atStartOfDay(zone).toInstant(), d1.atStartOfDay(zone).toInstant(), d0.toString())
+                Triple(d0.atStartOfDay(zone).toInstant(), d1.atStartOfDay(zone).toInstant(), d0.toString() to d1.toString())
             } else {
                 val z0 = moment(s) ?: continue; val z1 = moment(en) ?: z0
-                Triple(z0.toInstant(), z1.toInstant(), z0.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+                Triple(z0.toInstant(), z1.toInstant(), z0.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) to z1.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
             }
             if (!to.isAfter(start) || !from.isBefore(end)) continue
-            add(buildJsonObject { put("summary", e.str("summary") ?: ""); put("start", shown); put("entity_id", cal) })
+            add(buildJsonObject { put("summary", e.str("summary") ?: ""); put("start", shown.first); put("end", shown.second); put("entity_id", cal) })
         }
     }
 

@@ -229,3 +229,37 @@ def test_an_alert_read_that_fails_is_no_alerts() -> None:
 
     assert alerts_for(SimpleNamespace(alert_watcher=Broken()), None) == []
     assert alerts_for(SimpleNamespace(), None) == []
+
+
+def test_a_child_s_room_says_the_ok_to_wake_clock_and_others_do_not() -> None:
+    """#136: the display in Robin's room says her clock while it has its say."""
+    from homeframe.eink.data import okwake_for
+    from homeframe.models.person import Person as Member
+    from homeframe.models.person import PersonWake
+
+    robin = Member(id="local_robin", entity_id="", kid=True,
+                   wake=PersonWake(room_id="robin_room", weekday_time="07:00"))
+    ctx = SimpleNamespace(people=SimpleNamespace(list=lambda: [robin]),
+                          panels=SimpleNamespace(list=lambda: []))
+    # Sunday 1 November 2026, 21:00: Monday's school-day time is next.
+    night = okwake_for(ctx, "robin_room", datetime(2026, 11, 1, 21, 0), "en-US", True)
+    assert night is not None and night.stage == "night"
+    assert night.text == "Still sleep time · up at 7 am"
+    morning = okwake_for(ctx, "robin_room", datetime(2026, 11, 2, 7, 5), "en-US", True)
+    assert morning is not None and (morning.stage, morning.text) == ("ok", "OK to get up")
+    assert okwake_for(ctx, "robin_room", datetime(2026, 11, 2, 12, 0), "en-US", True) is None
+    assert okwake_for(ctx, "kitchen", datetime(2026, 11, 1, 21, 0), "en-US", True) is None
+    assert okwake_for(ctx, None, datetime(2026, 11, 1, 21, 0), "en-US", True) is None
+
+
+def test_trash_day_on_a_face_is_the_screens_line(monkeypatch) -> None:
+    from homeframe.eink import data
+    from homeframe.features import gates
+    from homeframe.standalone.model import TrashDay
+
+    monkeypatch.setattr(gates, "feature_on", lambda ctx, feature: True)
+    day = TrashDay(weekday=4, recycling="every", holidays=["2026-12-25"])
+    ctx = SimpleNamespace(local=SimpleNamespace(config=lambda: SimpleNamespace(trash=day)))
+    assert data.trash_for(ctx, datetime(2026, 12, 25, 18, 0), "en-US") == (
+        "Trash and recycling go out tomorrow, moved for a holiday")
+    assert data.trash_for(ctx, datetime(2026, 12, 23, 18, 0), "en-US") is None

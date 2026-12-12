@@ -219,7 +219,7 @@ def test_countdowns_for_the_screens(admin_client: AdminClient) -> None:
 def test_trash_day_is_off_until_a_day_is_picked_and_the_feature_follows(
     admin_client: AdminClient,
 ) -> None:
-    from datetime import date
+    from datetime import date, timedelta
 
     def feature_on() -> bool:
         listed = admin_client.get("/api/features").json()
@@ -241,7 +241,20 @@ def test_trash_day_is_off_until_a_day_is_picked_and_the_feature_follows(
     assert saved.json()["trash"]["next_recycling"] is True
     assert feature_on()
     assert admin_client.get("/api/standalone/trash/next").json()["trash"] == {
-        "when": "today", "date": today.isoformat(), "recycling": True}
+        "when": "today", "date": today.isoformat(), "recycling": True, "moved": False}
+
+    # A holiday today moves today's pickup to tomorrow; an old one is let go.
+    long_ago = (today - timedelta(days=90)).isoformat()
+    moved = admin_client.put("/api/standalone/trash", json={
+        "weekday": today.weekday(), "recycling": "every",
+        "holidays": [today.isoformat(), long_ago]})
+    assert moved.json()["trash"]["holidays"] == [today.isoformat()]
+    assert moved.json()["trash"]["next"] == (today + timedelta(days=1)).isoformat()
+    assert moved.json()["trash"]["next_moved"] is True
+    assert admin_client.put("/api/standalone/trash", json={
+        "weekday": today.weekday(), "holidays": ["2099-02-30"]}).status_code == 422
+    admin_client.put("/api/standalone/trash",
+                     json={"weekday": today.weekday(), "recycling": "every"})
 
     # Every other week without its week is refused, and nothing changes.
     refused = admin_client.put(

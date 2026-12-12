@@ -85,12 +85,13 @@ export function canSandbox(win = globalThis) {
 }
 
 /**
- * WebKit (Safari, and every browser on an iPad or iPhone): no tile runs there
- * yet. The sandbox test saw WebKit open a connection to a host named inside a
- * tile's frame that it could not explain, and a host name alone can carry data
- * (docs/CUSTOM-TILES.md). No feature is both unique to WebKit and present in
- * every build of it (iOS, Safari on a Mac, Playwright's WebKit), so this reads
- * the user agent: WebKit says AppleWebKit and, unlike every Chromium-based
+ * WebKit (Safari, and every browser on an iPad or iPhone): no tile runs there.
+ * WebKit opens a connection to the server a `<link rel="preconnect">` in the
+ * frame's page names, whatever the frame's policy and sandbox say, and a host
+ * name alone can carry data (docs/CUSTOM-TILES.md, #269). No feature is
+ * both unique to WebKit and present in every build of it (iOS, Safari on a
+ * Mac, Playwright's WebKit), so this reads the user agent: WebKit says
+ * AppleWebKit and, unlike every Chromium-based
  * browser and web view, no Chrome. `GestureEvent` (WebKit on iOS only) catches
  * an iPad asking for the desktop site under another name. Unsure: WebKit.
  */

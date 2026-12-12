@@ -18,6 +18,10 @@ family arguing about points would expect.
 - `chores_wallets` — allowance wallets (#136): every movement of money owed,
   capped and carried the same way, with what each wallet's next allowance has
   counted so far (`tally`) and the last pay day each was settled for (`paid`).
+- `chores_history` — who did which chore when (#136): one line a tick, kept
+  long after the fortnight of days, so the chore and the person pages can say
+  "Sam, Tuesday 5:12 PM" for any chore, points or none. A tick taken back
+  takes its line with it. Capped at `HISTORY_KEEP` lines, oldest first.
 """
 
 from __future__ import annotations
@@ -34,10 +38,12 @@ SETUP_ID = "chores"
 DAYS_ID = "chores_days"
 LEDGER_ID = "chores_ledger"
 WALLETS_ID = "chores_wallets"
+HISTORY_ID = "chores_history"
 
 LEDGER_KEEP = 3000
 WALLET_KEEP = 2000
 DAYS_KEEP = 14
+HISTORY_KEEP = 3000
 
 
 class ChoreStore:
@@ -136,6 +142,19 @@ class ChoreStore:
             "entries": [entry.model_dump(mode="json") for entry in entries],
             "carried": carried,
         })
+
+    # --- who did what when (#136) ----------------------------------------
+
+    def history(self) -> list[dict[str, Any]] | None:
+        """Every line, oldest first; None when the record was never written
+        (the service then fills it once from the days it still holds)."""
+        record = self._read(HISTORY_ID)
+        if "entries" not in record:
+            return None
+        return [dict(e) for e in record.get("entries") or [] if isinstance(e, dict)]
+
+    def save_history(self, entries: list[dict[str, Any]]) -> None:
+        self._col.put(HISTORY_ID, {"entries": entries[-HISTORY_KEEP:]})
 
     # --- the wallets (#136) ----------------------------------------------
 

@@ -284,6 +284,7 @@ export type {
   WhereNow,
   WhereTimeline,
   ShiftRotation,
+  PersonWake,
 } from './api/household';
 export type {
   AlertSeverity,

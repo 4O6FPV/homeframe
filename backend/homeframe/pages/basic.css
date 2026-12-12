@@ -71,6 +71,13 @@ p, ul, h1 { margin: 0; padding: 0; }
 [dir="rtl"] .sky { margin-left: 0; margin-right: 18px; }
 .sky span { display: block; }
 .hilo { color: #8e9aa8; color: var(--dim); }
+.okwake { margin-top: 16px; font-size: 28px; font-size: 3.8vmin; font-weight: 600; }
+.okwake-pic { margin-right: 12px; font-size: 44px; font-size: 6vmin; vertical-align: middle; }
+[dir="rtl"] .okwake-pic { margin-right: 0; margin-left: 12px; }
+.okwake-night { color: #e0a050; }
+.okwake-almost { color: #ffb840; }
+.okwake-ok { color: #3cc878; }
+.trash { margin-top: 16px; font-size: 22px; font-size: 3vmin; font-weight: 500; }
 .events { margin-top: 24px; list-style: none; font-size: 20px; font-size: 2.7vmin; }
 .events li {
   margin-top: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;

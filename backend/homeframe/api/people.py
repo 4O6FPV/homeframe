@@ -44,6 +44,7 @@ from homeframe.models.person import (
     Person,
     PersonBrief,
     PersonPush,
+    PersonWake,
     PetSpecies,
     PhotoCrop,
     frigate_face_of,
@@ -100,6 +101,10 @@ class PersonUpdate(BaseModel):
     # removes it (None here means "not changed").
     rotation: ShiftRotation | None = None
     clear_rotation: bool = False
+    # Their ok-to-wake clock (#136): replaces the whole of it; `clear_wake`
+    # removes it. The room must be one of the house's rooms.
+    wake: PersonWake | None = None
+    clear_wake: bool = False
 
 
 class NewPerson(BaseModel):
@@ -145,6 +150,8 @@ def _person_out(person: Person, *, name: str, entity_id: str) -> dict:
         "push": person.push.model_dump(mode="json"),
         # Their shift rotation (#129): the screens work out each day's shift.
         "rotation": person.rotation.model_dump(mode="json") if person.rotation else None,
+        # Their ok-to-wake clock (#136), for the screens in their room.
+        "wake": person.wake.model_dump(mode="json") if person.wake else None,
         "local": not entity_id,
     }
 
@@ -458,6 +465,14 @@ def update_person(
         person.rotation = None
     elif payload.rotation is not None:
         person.rotation = payload.rotation
+    if payload.clear_wake:
+        person.wake = None
+    elif payload.wake is not None:
+        if ctx.panels.get_room(payload.wake.room_id) is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick one of the house's rooms"
+            )
+        person.wake = payload.wake
     if payload.push is not None:
         push = payload.push
         if "when" not in push.model_fields_set:

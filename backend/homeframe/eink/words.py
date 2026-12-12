@@ -116,6 +116,16 @@ WORDS: dict[str, dict[str, str]] = {
         "basic_unavailable": "Unavailable",
         "basic_not_allowed": "Not allowed on this screen",
         "basic_failed": "That didn’t work. Try again.",
+        # Trash day (#157, standalone/trash.py) and the ok-to-wake clock
+        # (#136, rules/okwake.py), on e-ink and the basic face.
+        "trash_tomorrow": "Trash goes out tomorrow",
+        "trash_tomorrow_recycling": "Trash and recycling go out tomorrow",
+        "trash_today": "Trash day today",
+        "trash_today_recycling": "Trash and recycling day today",
+        "trash_moved": "{line}, moved for a holiday",
+        "okwake_night": "Still sleep time · up at {time}",
+        "okwake_almost": "Almost time to get up · {time}",
+        "okwake_ok": "OK to get up",
         "basic_pin_title": "Enter the PIN",
         "basic_pin_wrong": "Wrong PIN. Try again.",
         "basic_pin_locked": "Too many wrong PINs. Try again later.",
@@ -240,6 +250,14 @@ WORDS: dict[str, dict[str, str]] = {
         "basic_unavailable": "غير متاح",
         "basic_not_allowed": "غير مسموح على هذه الشاشة",
         "basic_failed": "لم ينجح ذلك. حاول مرة أخرى.",
+        "trash_tomorrow": "تُخرَج النفايات غدًا",
+        "trash_tomorrow_recycling": "تُخرَج النفايات والمواد القابلة لإعادة التدوير غدًا",
+        "trash_today": "اليوم يوم النفايات",
+        "trash_today_recycling": "اليوم يوم النفايات وإعادة التدوير",
+        "trash_moved": "{line}، مؤجَّل يومًا بسبب عطلة",
+        "okwake_night": "ما زال وقت النوم · الاستيقاظ {time}",
+        "okwake_almost": "اقترب وقت الاستيقاظ · {time}",
+        "okwake_ok": "حان وقت الاستيقاظ",
         "basic_pin_title": "أدخل رمز PIN",
         "basic_pin_wrong": "رمز PIN غير صحيح. حاول مرة أخرى.",
         "basic_pin_locked": "محاولات خاطئة كثيرة. حاول لاحقًا.",
@@ -409,3 +427,14 @@ def clock(moment: datetime, hour12: bool, tag: str | None = None) -> str:
         suffix = word(tag, "am" if moment.hour < 12 else "pm")
         text = f"{hour} {suffix}" if moment.minute == 0 else f"{hour}:{moment.minute:02d} {suffix}"
     return digits(text, tag)
+
+
+def trash_line(tag: str | None, shown: dict | None) -> str | None:
+    """Trash day as a line ("Trash goes out tomorrow"), from what
+    standalone/trash.py `showing` says; None when nothing is due."""
+    when = (shown or {}).get("when")
+    if when not in ("today", "tomorrow"):
+        return None
+    key = f"trash_{when}" + ("_recycling" if shown.get("recycling") else "")
+    line = word(tag, key)
+    return word(tag, "trash_moved", line=line) if shown.get("moved") else line

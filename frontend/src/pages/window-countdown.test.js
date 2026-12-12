@@ -34,6 +34,10 @@ describe('the trash day line', () => {
     expect(trashLine({ when: 'today', recycling: true })).toBe('Trash and recycling day today');
   });
 
+  it('says when a holiday moved it a day', () => {
+    expect(trashLine({ when: 'tomorrow', recycling: false, moved: true })).toBe('Trash goes out tomorrow, moved for a holiday');
+  });
+
   it('says nothing when nothing is due', () => {
     expect(trashLine(null)).toBe('');
     expect(trashLine({})).toBe('');

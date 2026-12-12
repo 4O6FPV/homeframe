@@ -342,7 +342,7 @@ def test_a_guest_tv_is_told_its_music_in_its_config(party, monkeypatch) -> None:
     tv = tv_store.q("select * from tvs where id = ?", "tv-den")[0]
     assert asyncio.run(tv_api.bundle_for(tv))["access"] == {
         "music": "full", "play_next": True, "profile": None, "doors": "full", "blocked": [],
-        "ask": "", "ended": False}
+        "ask": "", "ended": False, "lists": True}
 
     assign(admin, screens={"tv:tv-den": {"profile": "guest", "play_next": True}})
     assert pushed == ["tv-den"]
@@ -408,4 +408,4 @@ def test_a_bare_tv_app_has_full_music(monkeypatch) -> None:
     monkeypatch.setattr(tv_api, "permissions", None)
     assert tv_api.access_for({"id": "any"}) == {
         "music": "full", "play_next": True, "profile": None, "doors": "full", "blocked": [],
-        "ask": "", "ended": False}
+        "ask": "", "ended": False, "lists": True}

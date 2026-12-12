@@ -31,6 +31,38 @@ clock → Show an OK-to-wake clock on this screen**, and save.
 The wake time is the morning's: Friday night ends at the weekend's time on
 Saturday morning, Sunday night at the school day's time on Monday.
 
+## On the child instead of a screen
+
+A clock can belong to the child rather than to one screen. Under **People**, on
+the child's row (tick **Kid** first for a person from Home Assistant), choose
+**OK-to-wake clock → Set up**, pick **The room they sleep in** from the list,
+and set the times. Then:
+
+- Every screen in that room shows the child's clock while it rests, with no
+  setting on the screen itself. A screen moved to another room stops showing it.
+- A screen with its own clock turned on keeps its own.
+- The moon's brightness is the screen's own (**Moon brightness %**, at most
+  its night brightness). A light that follows the pictures needs a screen's own
+  clock: the child's clock turns no light.
+- If two children share a room, the screens show the first one's clock.
+- E-ink displays and the basic view in that room say it too (below).
+
+## E-ink displays and the basic view
+
+They have no picture that changes by itself, so they say the clock in words,
+with a moon, a rising sun or a sun beside them: "Still sleep time · up at
+7 am", "Almost time to get up · 7 am", "OK to get up". On an e-ink display it is
+the first line under the date (on a small display, the one line it shows); on
+the basic view it sits under the date, and stays at night when the rest of the
+page dims.
+
+An e-ink display only changes when it next wakes, so its line can be up to its
+refresh interval behind. Because the words carry the time, it is never wrong
+about when to get up.
+
+The room's clock is the child's whose room it is, else the clock of a screen in
+the same room.
+
 ## What the screen does
 
 From **Moon from** until the sun's time ends, the screen rests on the clock's
@@ -75,5 +107,3 @@ default at night). When the sun's time ends, the light turns off.
   the clock has the screen, with the reason `ok_to_wake:night`,
   `ok_to_wake:almost` or `ok_to_wake:ok` in its attributes, if you want an
   automation of your own to follow the stages.
-- E-ink displays and the basic view for very old tablets do not show the
-  clock yet.

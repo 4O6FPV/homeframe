@@ -2,6 +2,7 @@ package app.homeframe.tv
 
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
@@ -191,6 +192,24 @@ class DemoHouseTest {
     private fun hub(): Pair<DemoHub, MutableList<JsonObject>> {
         val out = mutableListOf<JsonObject>()
         return DemoHub(house()) { out += json.parseToJsonElement(it).jsonObject } to out
+    }
+
+    @Test fun theHubAnswersTheListsPageAndAGuestTvGetsNone() {
+        val (h, out) = hub()
+        h.receive(buildJsonObject { put("type", "tv_lists"); put("id", 5) })
+        val lists = Lists.parse(out.last())!!
+        assertTrue(lists.isNotEmpty() && lists[0].mayCheck)
+        h.receive(buildJsonObject { put("type", "tv_list_check"); put("id", 6); put("list", lists[0].id); put("uid", lists[0].open[0].uid); put("done", true) })
+        assertEquals(true, out.last()["ok"]!!.jsonPrimitive.booleanOrNull)
+        assertTrue(h.config()["access"] == null || h.config()["access"]!!.jsonObject["lists"] == null)
+
+        val gout = mutableListOf<JsonObject>()
+        val guest = DemoHub(house(), guest = true) { gout += json.parseToJsonElement(it).jsonObject }
+        assertEquals(false, guest.config()["access"]!!.jsonObject["lists"]!!.jsonPrimitive.booleanOrNull)
+        guest.receive(buildJsonObject { put("type", "tv_lists"); put("id", 7) })
+        assertEquals(emptyList<HouseList>(), Lists.parse(gout.last()))
+        guest.receive(buildJsonObject { put("type", "tv_list_check"); put("id", 8); put("list", lists[0].id); put("uid", "s1") })
+        assertEquals(false, gout.last()["ok"]!!.jsonPrimitive.booleanOrNull)
     }
 
     @Test fun theHubSendsTheConfigAndStatesAndAnswersCalls() {

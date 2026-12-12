@@ -20,7 +20,7 @@ from homeframe.fully.client import FullyError
 from homeframe.models.panel import APP_PLATFORMS, Panel, ScreenPolicy, looking_of
 from homeframe.models.profile import PerformanceTier
 from homeframe.models.rotation import page_rotation, turned_by
-from homeframe.panels import basic_face, charge_limit, devices, looking_camera, personal
+from homeframe.panels import basic_face, charge_limit, devices, home_link, looking_camera, personal
 from homeframe.panels.auth import kiosk_url
 from homeframe.storage.json_store import Edit, RecordNotFound
 
@@ -642,6 +642,17 @@ def revoke_token(ctx: AppContext, panel_id: str, *, actor: str, request: Any) ->
     except RecordNotFound as exc:
         raise NotFound("Panel not found") from exc
     ctx.audit.record(actor=actor, action="panel.token.revoke", target=panel_id, request=request)
+    return panel
+
+
+def forget_home_icon(ctx: AppContext, panel_id: str, *, actor: str, request: Any) -> Panel:
+    """The basic view's Home Screen icon unpaired (panels/home_link.py): its key
+    stops at once, as a revoked token does, and the screen keeps its own."""
+    try:
+        panel = home_link.forget(ctx, panel_id)
+    except RecordNotFound as exc:
+        raise NotFound("Panel not found") from exc
+    ctx.audit.record(actor=actor, action="panel.home_icon.forget", target=panel_id, request=request)
     return panel
 
 

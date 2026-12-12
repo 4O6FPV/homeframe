@@ -574,6 +574,32 @@ def test_without_skipping_an_away_person_s_turn_stays_theirs(house) -> None:
     assert turn_of(house) == "person_sam"
 
 
+def test_history_says_who_did_it_when_and_forgets_a_tick_taken_back(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=ROUND, points=0)]))
+    service.set_done("bins", True, WALL)
+    next_day(house)
+    service.set_done("bins", True, WALL)
+    lines = service.history(chore="bins")
+    # Newest first, and a chore with no points has a history all the same.
+    assert [line["person"] for line in lines] == ["person_sam", "local_robin"]
+    assert lines[1]["person_name"] == "Robin"
+    assert [line["chore"] for line in service.history(person="local_robin")] == ["bins"]
+    service.set_done("bins", False, WALL)
+    assert [line["person"] for line in service.history(chore="bins")] == ["local_robin"]
+
+
+def test_history_starts_from_the_days_already_held(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("dishes")]))
+    service.set_done("dishes", True, WALL)
+    # A house from before the history: only the days record has the tick.
+    service.store._col.delete("chores_history")  # noqa: SLF001
+    assert service.store.history() is None
+    assert [line["chore"] for line in service.history()] == ["dishes"]
+    assert service.store.history() is not None
+
+
 # --- allowance wallets -----------------------------------------------------------
 
 

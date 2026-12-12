@@ -92,6 +92,8 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             }
             "notes_changed" -> ws?.send("""{"type":"get_config"}""")
             "ha_states", "ha_result" -> HubService.instance?.ha?.fromHub(obj)
+            // the server's answer to the lists page (Pages.kt HubAsk), in either Home Assistant mode
+            "tv_answer" -> HubAsk.answer(obj)
             // the server's answer to a TvActions request; its sleep timer; another TV's activity
             "action_result" -> scope.launch(Dispatchers.Main) {
                 TvActions.onResult(obj["action"]?.jsonPrimitive?.contentOrNull ?: "",
@@ -130,7 +132,7 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             withContext(Dispatchers.Main) { Demo.leave(ctx) }
             return
         }
-        val hub = DemoHub(house) { inbox.trySend(it) }
+        val hub = DemoHub(house, guest = runCatching { Prefs.demoGuest }.getOrDefault(false)) { inbox.trySend(it) }
         DemoMusic.reset()
         demo = hub
         // after HubService has its HA client: this loop starts inside HubClient.start()
@@ -215,6 +217,8 @@ class HubClient(private val ctx: Context, private val scope: CoroutineScope) {
             // The TV's default input method: the hub offers the on-screen keyboard back when it is
             // the phone bridge, which draws none (Keyboard.kt, the admin's TV page)
             put("keyboard", Keyboards.current(ctx) ?: "")
+            // the pages the server may open here (#241): "show the calendar on the TV" lands on them
+            put("pages", JsonArray(Pages.HAS.map { JsonPrimitive(it) }))
             Repo.activity.value.let { a ->
                 put("foreground", listOf(a["app"], a["title"]).filter { !it.isNullOrBlank() }.joinToString(" · "))
             }

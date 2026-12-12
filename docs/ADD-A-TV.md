@@ -100,10 +100,39 @@ screen** on its page, and both are off until set:
 
 **Screens → TVs → Health** shows the latest check-in and each TV's day.
 
+## The calendar and lists pages
+
+Two pages of their own (#241), opened by the `show_calendar` and `show_lists`
+commands, by voice: "show the calendar on the TV", "show the shopping
+list on the TV" (see [Household actions by voice](HOME-ASSISTANT.md#household-actions-by-voice)),
+and from the home screen: a calendar button and a lists button sit beside the
+weather, next to Settings. Back returns to the home screen. The calendar
+button shows when the TV has calendars chosen (not while guest mode hides
+personal things), the lists button when its profile may read lists (not on a
+Guest TV, as it comes).
+
+- **Calendar**: a week, a column a day, from today; **Earlier** and **Later**
+  page a week at a time and **This week** comes back. The highlight starts on
+  **This week**. An event that spans days (a trip, a late show past midnight)
+  is on each day it covers. It shows the calendars chosen for the TV (its `calendars`),
+  without the events its hidden words hide, read the same way as the home
+  screen's two-day summary: through the server, or with the TV's own token.
+- **Lists**: the shopping list and the house's other lists (Homeframe's own
+  and Home Assistant's to-do lists), the lists on the start side and the
+  items beside them. OK on an item ticks it off, or back on. `show_lists`
+  takes `list` in its data ("shopping") to open that one. The lists always
+  come through the server, in either connection mode, because Homeframe's own
+  lists live there and the server checks the TV's profile: a profile without
+  lists (Guest, as it comes) is sent none, and a list the profile may not
+  change is read only. A Kid TV, as it comes, may tick items off.
+
+An app older than these pages says nothing about them, and the server opens
+its morning screen for the calendar, as before; it has no lists page.
+
 ## When something else is on the TV
 
 A command that takes the whole screen (`go_home`, `show_morning`, `show_night`,
-`show_weather`, `start_screensaver`) waits while another app is playing
+`show_weather`, `start_screensaver`, `show_calendar`, `show_lists`) waits while another app is playing
 something, so an automation never takes a film away from someone watching it.
 `force: true` in the command's data overrides that. Alerts, camera pop-ups,
 `open_app` and `search` come up over anything, as before.

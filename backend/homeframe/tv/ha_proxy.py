@@ -11,6 +11,18 @@ over its screens socket instead, and this is the other end:
   ha_calendar {id, entity_ids,         -> ha_result {id, ok, events}
                start, end}
 
+And, in either mode (#241: Homeframe's own lists are the server's, so a TV
+with its own token asks here too), its lists page:
+
+  tv_lists {id}                        -> tv_answer {id, ok, lists: [{id, name,
+                                           may_check, read, items: [{uid,
+                                           summary, done}]}]}
+  tv_list_check {id, list, uid, done}  -> tv_answer {id, ok, error?}
+
+A list is shown only where the TV's profile may read it (`todo.get_items`),
+and an item is ticked only where it may change it (`todo.update_item`), the
+same check every screen's list goes through (docs/PERMISSIONS.md).
+
 States go out in HA's own compressed `subscribe_entities` shape (`a` = full state as
 `{s, a, lc}`, `r` = removed ids), so the TV's existing parser takes them unchanged.
 
@@ -35,6 +47,9 @@ from homeframe.ha.service import ServiceCallError
 log = get_logger(__name__)
 
 MAX_ENTITIES = 400
+#: The most lists, and items in each, a TV's lists page is sent.
+MAX_LISTS = 20
+MAX_ITEMS = 200
 # What a TV may call, by domain: these act on an entity it watches...
 ENTITY_DOMAINS = {
     "light", "switch", "fan", "cover", "climate", "media_player", "scene", "button",
@@ -209,6 +224,83 @@ class TvHaSession:
                 if shown(event, hide):
                     events.append({**event, "entity_id": entity_id})
         return {"ok": True, "events": events}
+
+    # --- lists (#241) -------------------------------------------------------
+
+    def _may(self, service: str, entity_id: str) -> bool:
+        """May this TV's profile make this `todo.` call?"""
+        check = getattr(getattr(_ctx, "services", None), "check", None)
+        if check is None:
+            return True
+        try:
+            check(f"tv:{self.tv_id}", "todo", service, {"entity_id": entity_id}, {})
+        except ServiceCallError:
+            return False
+        return True
+
+    async def lists(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """Every list the TV may read, with its items: Homeframe's own first,
+        then Home Assistant's (automation/lists.py `lists_of`)."""
+        from homeframe.automation.core import ActionError
+        from homeframe.automation.lists import list_items, lists_of
+
+        out: list[dict[str, Any]] = []
+        for candidate in lists_of(_ctx):
+            entity_id = str(candidate["id"])
+            if not entity_id.startswith("todo.") or not self._may("get_items", entity_id):
+                continue
+            try:
+                items = await list_items(_ctx, entity_id)
+            except ActionError:
+                items = None
+            out.append({
+                "id": entity_id, "name": str(candidate["name"]),
+                "may_check": self._may("update_item", entity_id),
+                # Not read (Home Assistant away): the page says so, not "empty".
+                "read": items is not None,
+                "items": [
+                    {"uid": str(item.get("uid") or ""), "summary": str(item.get("summary") or ""),
+                     "done": item.get("status") == "completed"}
+                    for item in (items or []) if item.get("uid")
+                ][:MAX_ITEMS],
+            })
+            if len(out) >= MAX_LISTS:
+                break
+        return {"ok": True, "lists": out}
+
+    async def list_check(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """Tick an item off (or back on), as the TV's profile allows."""
+        from homeframe.automation.lists import lists_of
+
+        entity_id = str(msg.get("list") or "")
+        uid = str(msg.get("uid") or "")[:64]
+        if not entity_id.startswith("todo.") or not valid_entity_id(entity_id) or not uid:
+            return {"ok": False, "error": "bad list or item"}
+        if entity_id not in {str(c["id"]) for c in lists_of(_ctx)}:
+            return {"ok": False, "error": "no such list"}
+        status = "needs_action" if msg.get("done") is False else "completed"
+        try:
+            result = await _ctx.services.call(
+                "todo", "update_item", service_data={"item": uid, "status": status},
+                target={"entity_id": entity_id}, caller=f"tv:{self.tv_id}",
+            )
+        except ServiceCallError as exc:
+            return {"ok": False, "error": exc.message, "code": exc.code,
+                    **({"reason": exc.reason} if getattr(exc, "reason", None) else {})}
+        return {"ok": result.ok, **({"error": result.error} if result.error else {})}
+
+    async def handle_tv(self, msg: dict[str, Any]) -> None:
+        """`tv_lists`, `tv_list_check`: answered as `tv_answer`."""
+        handlers = {"tv_lists": self.lists, "tv_list_check": self.list_check}
+        handler = handlers.get(str(msg.get("type")))
+        if handler is None:
+            return
+        try:
+            out = await handler(msg)
+        except Exception as exc:  # noqa: BLE001 - HA down or a bad request: say so to the TV
+            log.info("tv_lists_failed", tv=self.tv_id, error=str(exc)[:200])
+            out = {"ok": False, "error": str(exc)[:200]}
+        await self._send({"type": "tv_answer", "id": msg.get("id"), **out})
 
     async def handle(self, msg: dict[str, Any]) -> None:
         kind = msg.get("type")

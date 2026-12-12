@@ -42,17 +42,21 @@
 
   // The Home Screen pass (panels/home_link.py), kept in this page's address:
   // "Add to Home Screen" makes an icon for the address as it is now, and a
-  // Home Screen page starts without Safari's cookies. With the pass in it,
-  // the icon opens this view after a restart, with nothing to pair again.
-  var home = root.getAttribute('data-home') || '';
+  // Home Screen page starts without Safari's cookies. The icon's first opening
+  // spends the pass for a key of the icon's own (a cookie there); the server
+  // then shows the next pass in each poll's answer, and the address follows
+  // (`take`), so a new icon can still be made from Safari.
   var hist = window.history;
-  if (/^[A-Za-z0-9._-]+$/.test(home) && hist && hist.replaceState
-      && location.search.indexOf('home=' + home) < 0) {
-    try {
-      hist.replaceState(null, '',
-        'basic?' + (/[?&]keep=1(&|$)/.test(location.search) ? 'keep=1&' : '') + 'home=' + home);
-    } catch (e) { /* the address stays as it was; the cookie still works */ }
+  function keepHome(home) {
+    if (/^[A-Za-z0-9._-]+$/.test(home) && hist && hist.replaceState
+        && location.search.indexOf('home=' + home) < 0) {
+      try {
+        hist.replaceState(null, '',
+          'basic?' + (/[?&]keep=1(&|$)/.test(location.search) ? 'keep=1&' : '') + 'home=' + home);
+      } catch (e) { /* the address stays as it was; the cookie still works */ }
+    }
   }
+  keepHome(root.getAttribute('data-home') || '');
 
   var MAX_BACKOFF_MS = 300000;
   var REQUEST_MS = 10000;
@@ -74,6 +78,8 @@
   var pinTyped = '';       // the digits so far; emptied when sent or put away
   var pinTimer = null;
   var drawn = { tiles: '', scenes: '', events: '', clock: '' };
+  // The ok-to-wake clock's pictures: emoji every old iPad draws, in color.
+  var OKWAKE_PICS = { night: '\uD83C\uDF19', almost: '\uD83C\uDF05', ok: '\u2600\uFE0F' };
   var shift = 0;
   var noteTimer = null;
 
@@ -250,6 +256,16 @@
       if (w.low) hilo.push(w.low);
       say(el('hilo'), hilo.join(' · '));
     }
+    // The ok-to-wake clock (#136): a moon, a rising sun or a sun, and its words.
+    var wake = model.okwake;
+    show(el('okwake'), !!wake);
+    if (wake) {
+      el('okwake').className = 'okwake okwake-' + wake.stage;
+      say(el('okwake-pic'), OKWAKE_PICS[wake.stage] || '');
+      say(el('okwake-text'), wake.text);
+    }
+    show(el('trash'), !!model.trash);
+    if (model.trash) say(el('trash'), model.trash);
     drawEvents(model.events || []);
     drawTiles(tiles);
     drawScenes(scenes);
@@ -304,6 +320,7 @@
       return;
     }
     model = next;
+    if (typeof next.home === 'string') keepHome(next.home);
     if (typeof next.now_ms === 'number') skew = next.now_ms - Date.now();
     // A tap the house has answered is no longer waited on.
     var tiles = next.tiles || [];

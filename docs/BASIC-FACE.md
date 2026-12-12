@@ -10,6 +10,9 @@ room's lights. It was a page that said "this browser is too old" before.
 - the time and date, large, kept from the server's clock (an old iPad's own clock
   is often wrong);
 - the weather now, with today's high and low;
+- the room's OK-to-wake clock while it has its say, under the date, with a moon,
+  a rising sun or a sun ([ok-to-wake](help/ok-to-wake.md)), kept at night when
+  the rest dims, and trash day from the evening before and on the day;
 - the next three events on the board's calendars;
 - the tiles of the screen's board that have a plain version: lights, fans and
   switches (tap to switch, where the screen may), blinds, garage doors and the
@@ -44,10 +47,10 @@ There is no menu, music, intercom, messages, alarms, photos or voice on it.
 3. Set Auto-Lock to Never while it is plugged in, and turn on **Guided Access**
    (Settings → Accessibility) to keep it on the page.
 4. To fill the display, use Safari's **Share → Add to Home Screen** once the basic
-   view is showing, and open it from the new icon. The icon opens the basic view
-   straight away, and again after the iPad restarts: there is nothing to pair a
-   second time (see "The Home Screen icon" below). (Not yet checked on a real
-   iPad.)
+   view is showing, and open it from the new icon. Its first opening pairs the
+   icon with a key of its own; from then on it opens the basic view straight
+   away, and again after the iPad restarts, with nothing to pair a second time
+   (see "The Home Screen icon" below). (Not yet checked on a real iPad.)
 
 An iPad that is later updated to iPadOS 15.4 or newer goes to its full board by
 itself the next time the page loads.
@@ -125,40 +128,62 @@ cookies, so the pairing's cookie is not there, and iOS has been known to empty a
 Home Screen page's own storage. An icon made from `/basic` used to open the "too
 old" page until the screen was paired a second time.
 
-So the basic view keeps a **Home Screen pass** in its own address (#148,
-`panels/home_link.py`). iOS makes the icon for the address the page has when
-**Add to Home Screen** is tapped, so the icon opens `/basic?home=<pass>`:
+So the icon is paired by itself the first time it is opened, and from then on
+keeps its pairing the way every other screen does (#148, #271,
+`panels/home_link.py`):
 
-- The page writes the pass into its address when it loads (`history.replaceState`
-  in `basic.js`; the server puts it in the page as `data-home`).
-- `GET /basic?home=<pass>` serves the page without the pairing's cookie, and sets
-  the pass as a cookie (`hadash_basic_home`) for the page's own requests. If iOS
-  empties the icon's cookies, the address still carries the pass the next time
-  the icon is opened.
-- The pass is **not the screen's key**. It is the screen's id and a fingerprint
-  of its key's hash, signed by the server. It opens the basic view's four routes
-  and nothing else (not the boards, not the agent's routes), and it stops working
-  when the screen gets a new key (paired again, replaced) or is deleted; the icon
-  then opens the pairing page.
-- Only the page's own address counts: the page's requests (`/api/basic/face`,
-  a tap, a scene) are opened by the cookie alone, and refuse a pass in theirs.
+- **The pass, in Safari's address.** Safari's basic page (paired, with the
+  screen's key as its cookie) writes a **Home Screen pass** into its own address
+  (`history.replaceState` in `basic.js`; the server puts it in the page as
+  `data-home`). iOS makes the icon for the address the page has when **Add to
+  Home Screen** is tapped, so the icon opens `/basic?home=<pass>`. The pass is
+  not the screen's key: it is the screen's id, a fingerprint of its key's hash
+  and a count, signed by the server.
+- **Spent once, for a key of the icon's own.** The first browser that opens the
+  pass without the screen's key (the icon, the first time it is opened) gets a
+  key of its own as a cookie (`hadash_basic_home`, `HttpOnly`, `SameSite=Lax`)
+  and is sent on to `/basic` without the pass. The count moves on, so the same
+  pass opens nothing after that: not a second opening, not a copy from Safari's
+  history, a screenshot or a proxy's log. Of two openings at once, one wins.
+  Safari opening its own address spends nothing (it has the screen's key), and
+  once an icon has spent the pass, Safari's page shows the next one within a poll,
+  so a new icon can still be made from Safari.
+- **The icon's key is kept like the screen's.** Only its digest is stored, beside
+  the screen's own. It has no date, as the screen's key has none (a wall iPad is
+  restarted months apart). It opens the basic view's four routes and nothing else
+  (not the boards, not the agent's routes), and a pass opens none of them: only
+  the page spends one.
+- **It ends as the screen's pairing ends**: a new token for the screen, a revoked
+  token, pairing it again, or deleting it ends the icon's key too. One icon a
+  screen, as one key a screen: an icon made from a later pass replaces the one
+  before. The admin shows it on the screen's page (Diagnostics: "Home Screen
+  icon: paired …, last opened … ago") with **Sign out the Home Screen icon**, which
+  ends its key and any pass not spent yet; the screen keeps its own key. Its
+  requests count for the screen's "browser seen" and basic view report as
+  Safari's did.
+- **An icon that lost its cookie is paired again.** If iOS empties the icon's
+  cookies, or the admin signed it out, the spent pass in its address opens the
+  pairing page, in the icon: pair it there with a code, as any screen that lost
+  its key. An icon made before #271 (its pass had no count) is let in once more
+  and paired the new way.
 - The page and its redirects say `Referrer-Policy: no-referrer` (a header, and
-  a `<meta name="referrer">` for a proxy that drops headers): nothing the page
-  loads or leads to is told its address. It is never cached (`no-store`), and
-  the cookie is `HttpOnly` and `SameSite=Lax`.
-- It is in the address on purpose, so it is visible to whoever holds the iPad,
-  like the page itself, and in a screenshot of Safari's address bar or Safari's
-  history on that iPad. It cannot be taken out of the address: the icon is made
-  from the address, and a Home Screen page that has lost its cookies has
-  nothing else. It has no date; to end it, pair the screen again or delete it.
-  Homeframe writes no access log (tested: the pass is never in the server's
-  output); a reverse proxy in front of it may, and its log then holds the pass.
+  a `<meta name="referrer">` for a proxy that drops headers), and are never
+  cached (`no-store`). Homeframe writes no access log (tested: the pass is never
+  in the server's output).
+- What is left: a pass nobody has spent yet sits in Safari's address and history
+  on that iPad, like the screen's key in Safari's cookies beside it, until an
+  icon spends it, the admin signs the icon out, or the screen is paired again.
 
-Checked in tests: a browser with no cookies at all opens `/basic?home=<pass>`,
-polls and taps; with its cookies emptied it opens again; a changed pass, a new key
-and a deleted screen are refused; the page writes its address (jsdom). **Only a
-real old iPad can show** that iOS makes the icon for the rewritten address and
-opens it full screen after a restart.
+Checked in tests: a browser with no cookies opens `/basic?home=<pass>` once and
+gets a key that polls and taps; the same pass then opens the pairing page, from
+anywhere; Safari's own opening spends nothing and its page shows the next pass;
+a second icon replaces the first; a pass made before #271 pairs once; a new
+token, a revoke, a deleted screen and the admin's sign out end the key; a
+changed or made-up pass is refused; the page follows the poll's pass in its
+address (jsdom). **Only a real old iPad can show** that iOS makes the icon for
+the rewritten address, opens it full screen after a restart, and keeps the
+icon's cookie (on iOS 12 a Home Screen page keeps cookies of its own, apart from
+Safari's).
 
 An iPad updated to iPadOS 15.4 or newer leaves the basic view for the full board,
 which needs the pairing's cookie: an icon made before the update is then paired

@@ -136,6 +136,7 @@
   "countdown.in": "{title} in {count, plural, one {# day} other {# days}}",
   "trash.tomorrow": "{recycling, select, yes {Trash and recycling go out tomorrow} other {Trash goes out tomorrow}}",
   "trash.today": "{recycling, select, yes {Trash and recycling day today} other {Trash day today}}",
+  "trash.moved": "{line}, moved for a holiday",
   "timers.title": "Timers",
   "dinner.menu": "Dinner's ready",
   "dinner.sent": "Sent",

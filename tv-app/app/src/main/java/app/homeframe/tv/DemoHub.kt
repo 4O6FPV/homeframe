@@ -24,11 +24,21 @@ import java.time.OffsetDateTime
  * [deliver] hands a message to the TV as if it came over the socket (HubClient.handle).
  * No Android in here.
  */
-class DemoHub(private val house: DemoHouse, private val deliver: (String) -> Unit) {
+class DemoHub(private val house: DemoHouse, private val guest: Boolean = false, private val deliver: (String) -> Unit) {
     private var subscribed: Set<String> = emptySet()
+    private val lists = DemoLists()
 
     /** The socket "opened": the TV's config, as the server sends it on connect. */
-    fun open() = deliver(house.configMessage().toString())
+    fun open() = deliver(config().toString())
+
+    /** The TV's config; as a Guest TV (ADB `demo_guest`), with a Guest's access: no lists (#241). */
+    fun config(): JsonObject {
+        val msg = house.configMessage()
+        if (!guest) return msg
+        return JsonObject(msg + ("access" to buildJsonObject {
+            put("profile", "guest"); put("doors", "status"); put("ask", "not_here"); put("music", "queue"); put("lists", false)
+        }))
+    }
 
     /** A message from the TV. */
     fun receive(msg: JsonObject) {
@@ -55,6 +65,17 @@ class DemoHub(private val house: DemoHouse, private val deliver: (String) -> Uni
                 deliver(buildJsonObject {
                     put("type", "ha_result"); put("id", id); put("ok", true); put("events", house.events(cals, start, end))
                 }.toString())
+            }
+            // the lists page (#241): the demo house's own lists, as backend tv/ha_proxy.py sends them
+            "tv_lists" -> {
+                val id = msg["id"]?.jsonPrimitive?.intOrNull ?: return
+                // a Guest TV is sent no lists, as the server sends it none (tv/ha_proxy.py)
+                deliver(buildJsonObject { put("type", "tv_answer"); put("id", id); put("ok", true); put("lists", if (guest) JsonArray(emptyList()) else lists.json()) }.toString())
+            }
+            "tv_list_check" -> {
+                val id = msg["id"]?.jsonPrimitive?.intOrNull ?: return
+                val ok = !guest && lists.tick(msg.str("list") ?: "", msg.str("uid") ?: "", msg["done"]?.jsonPrimitive?.booleanOrNull != false)
+                deliver(buildJsonObject { put("type", "tv_answer"); put("id", id); put("ok", ok) }.toString())
             }
             "get_config" -> open()
             "config_patch" -> {
@@ -110,5 +131,28 @@ class DemoHub(private val house: DemoHouse, private val deliver: (String) -> Uni
     companion object {
         /** The one-press buttons the demo house carries out. */
         val BUTTONS = setOf("lights_toggle", "lock_up")
+    }
+}
+
+/** The demo house's lists (#241): a shopping list and a to-do list, ticked off in memory. */
+class DemoLists {
+    private data class Item(val uid: String, val summary: String, var done: Boolean = false)
+    private val lists = linkedMapOf(
+        "todo.shopping_list" to ("Shopping" to mutableListOf(Item("s1", "Milk"), Item("s2", "Eggs"),
+            Item("s3", "Coffee beans"), Item("s4", "Basil"), Item("s5", "Lemons", true))),
+        "todo.chores" to ("Chores" to mutableListOf(Item("c1", "Water the plants"), Item("c2", "Take out recycling"))),
+    )
+
+    @Synchronized fun json(): JsonArray = JsonArray(lists.map { (id, l) ->
+        buildJsonObject {
+            put("id", id); put("name", l.first); put("may_check", true); put("read", true)
+            put("items", JsonArray(l.second.map { buildJsonObject { put("uid", it.uid); put("summary", it.summary); put("done", it.done) } }))
+        }
+    })
+
+    @Synchronized fun tick(list: String, uid: String, done: Boolean): Boolean {
+        val item = lists[list]?.second?.firstOrNull { it.uid == uid } ?: return false
+        item.done = done
+        return true
     }
 }

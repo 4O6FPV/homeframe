@@ -216,12 +216,17 @@ export interface TrashDayInput {
   recycling_starts: string | null;
   /** HH:MM: the evening before, the screens say it from this time. */
   evening_from: string;
+  /** YYYY-MM-DD days with no pickup: a holiday on or before the pickup day
+   *  in its week moves that week's pickup a day later (#136). */
+  holidays?: string[];
 }
 
 export interface TrashDayState extends TrashDayInput {
   /** The next pickup (YYYY-MM-DD), and whether recycling goes with it. */
   next: string | null;
   next_recycling: boolean;
+  /** A holiday moved the next pickup a day later. */
+  next_moved?: boolean;
 }
 
 const base = '/api/standalone';

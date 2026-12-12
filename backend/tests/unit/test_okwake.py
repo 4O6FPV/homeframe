@@ -150,3 +150,29 @@ def test_a_screen_saved_before_the_clock_existed_reads_as_off() -> None:
     old = ScreenPolicy.model_validate({"night_start": "22:00", "night_end": "07:00"})
     assert old.ok_to_wake == OkToWake()
     assert old.ok_to_wake.light is None
+
+
+def test_a_child_s_clock_is_the_clock_of_the_screens_in_their_room() -> None:
+    """#136: the times come from the child; the screen keeps its brightness
+    and turns no light; a screen's own clock is never replaced."""
+    from homeframe.models.person import Person, PersonWake
+
+    robin = Person(id="local_robin", entity_id="", kid=True,
+                   wake=PersonWake(room_id="robin_room", weekday_time="06:30"))
+    pet = Person(id="rex", entity_id="", wake=PersonWake(room_id="hall"),
+                 pet={"species": "dog"})
+    plain = ScreenPolicy(ok_to_wake=OkToWake(light="light.lamp", brightness=3))
+    worn = okwake.policy_for(plain, "robin_room", [robin])
+    assert worn.ok_to_wake.enabled and worn.ok_to_wake.weekday_time == "06:30"
+    assert worn.ok_to_wake.start == "19:00"
+    assert (worn.ok_to_wake.brightness, worn.ok_to_wake.light) == (3, None)
+    assert okwake.policy_for(plain, "hall", [robin, pet]) is plain
+    assert okwake.policy_for(plain, None, [robin]) is plain
+    assert okwake.policy_for(SCHOOL, "robin_room", [robin]) is SCHOOL
+
+
+def test_the_clock_in_words_for_screens_that_draw_no_picture() -> None:
+    said = okwake.line(SCHOOL, at("2026-07-28 06:00:00"),
+                       lambda stage, wake: f"{stage} {wake:%H:%M}")
+    assert said == {"stage": "night", "wake": "07:00", "text": "night 07:00"}
+    assert okwake.line(SCHOOL, at("2026-07-28 12:00:00"), lambda *_: "") is None

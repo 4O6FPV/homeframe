@@ -214,5 +214,16 @@
   "admin.chores.routine.icon.lights": "Light",
   "admin.chores.routine.icon.door": "Door",
   "admin.chores.routine.icon.tidy": "Check mark",
-  "admin.chores.routine.icon.home": "House"
+  "admin.chores.routine.icon.home": "House",
+  "admin.chores.history.action": "History",
+  "admin.chores.history.chore": "Who did {name}",
+  "admin.chores.history.person": "Chores {name} did",
+  "admin.chores.history.line": "{who} · {when}",
+  "admin.chores.history.for": "{line}, for {name}",
+  "admin.chores.history.gone": "someone no longer here",
+  "admin.chores.history.empty": "Nothing done yet.",
+  "admin.chores.history.loading": "Loading…",
+  "admin.chores.history.failed": "The history could not be read. Try again in a moment.",
+  "admin.chores.history.close": "Close",
+  "admin.chores.history.open": "Chores done"
 }

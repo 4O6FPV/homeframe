@@ -78,6 +78,9 @@ export const panelsApi = {
    */
   revokePanelToken: (id: string) =>
     request<PanelInfo>('DELETE', `/api/panels/${id}/token`),
+  /** The basic view's Home Screen icon loses its own key; the screen keeps its token. */
+  forgetHomeIcon: (id: string) =>
+    request<PanelInfo>('DELETE', `/api/panels/${encodeURIComponent(id)}/home-icon`),
   deletePanel: (id: string) => request<{ ok: boolean; undo?: string | null }>('DELETE', `/api/panels/${id}`),
   /** The screen shows its name and room for five seconds; 0 delivered = not connected. */
   identifyPanel: (id: string) => request<{ delivered: number }>('POST', `/api/panels/${encodeURIComponent(id)}/identify`),
@@ -1027,6 +1030,11 @@ export interface PanelInfo {
   has_token: boolean;
   /** When the current token was issued; null when there is none. */
   token_created_at?: string | null;
+  /**
+   * The basic view's Home Screen icon (an old iPad), paired by its first
+   * opening with a key of its own; null when there is none.
+   */
+  home_icon?: { created_at: string | null; last_seen: string | null } | null;
   online?: boolean;
   last_seen?: string | null;
   /**

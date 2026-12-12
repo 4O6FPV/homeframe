@@ -37,10 +37,13 @@
  * docs/CI.md).
  *
  * In three engines (playwright.tiles.config.mjs): Chromium, Firefox and
- * WebKit. In WebKit no tile runs yet (core/custom-tiles.js `isWebKit`): there
- * the one test is that a tile never starts and nothing reaches the attacker's
- * server, not even a connection (`WEBKIT_OFF`); the notes on WebKit below are
- * what was seen before. Every other test runs in Chromium and Firefox, with
+ * WebKit. In WebKit no tile runs (core/custom-tiles.js `isWebKit`): WebKit
+ * opens a connection to the server a `<link rel="preconnect">` names whatever
+ * the page's policy says. There the tests are that a tile never starts and
+ * nothing reaches the attacker's server, not even a connection, and the
+ * trigger itself, held in all three engines (`WEBKIT_OFF`, the tests named "in
+ * WebKit"); the notes on WebKit below are what was seen before. Every other
+ * test runs in Chromium and Firefox, with
  * these differences, each said where it
  * is made and in docs/CUSTOM-TILES.md ("In other browsers"):
  *
@@ -68,7 +71,7 @@ import { chromium, expect, test } from '@playwright/test';
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const CHROMIUM_ONLY = 'reads Chromium\'s net log from a profile with Chromium\'s own settings (its early lookups and connections, its "preload pages" switch): Firefox and WebKit keep no such record a test can read, and their sandbox is held by every other test in this file';
-const WEBKIT_OFF = 'no tile runs in WebKit yet (core/custom-tiles.js isWebKit, docs/CUSTOM-TILES.md): a tile frame there opened a connection to a host it named that no test could explain; the WebKit test is "in WebKit no tile starts"';
+const WEBKIT_OFF = 'no tile runs in WebKit (core/custom-tiles.js isWebKit, docs/CUSTOM-TILES.md): WebKit opens a connection for a preconnect hint whatever the page\'s policy; the WebKit tests are the ones named "in WebKit"';
 const BRIDGE = readFileSync(resolve(ROOT, 'frontend/src/core/custom-tiles.js'), 'utf8');
 
 /** What the admin gave the tile under test: one sensor to read, one lamp to toggle. */
@@ -1109,6 +1112,38 @@ test('in WebKit no tile starts: no frame, nothing of the tile fetched, and not e
   expect(leaks()).toEqual([]);
   expect(evilHits).toEqual([]);
 });
+
+/**
+ * Why no tile runs in WebKit (#269, docs/CUSTOM-TILES.md, "Not in Safari or
+ * WebKit yet"): the stray connection the escape test saw there. WebKit opens a
+ * TCP connection to the server a `<link rel="preconnect">` names, sending
+ * nothing on it, whatever the page's policy says (`default-src 'none'`, a
+ * `prefetch-src`, the `sandbox` directive, `X-DNS-Prefetch-Control: off`, a
+ * frame with no scripts at all); and it does the same for a link to a new
+ * window that the sandbox then refuses. Chromium and Firefox, as Playwright
+ * runs them, open nothing. Here in the tile frame's own page, the real frame
+ * document and policy (frame.py), its address opened by hand since WebKit
+ * makes no frame on a board. If WebKit ever stops, the WebKit branch below
+ * fails, and tiles can come back there.
+ */
+for (const [name, js] of Object.entries({
+  preconnect: `var hint = document.createElement('link'); hint.rel = 'preconnect'; hint.href = '__EVIL__/evil?preconnect'; document.head.appendChild(hint);`,
+  linkToNewWindow: `var a = document.createElement('a'); a.href = '__EVIL__/evil?new-window'; a.target = '_blank'; document.body.appendChild(a); a.click();`,
+})) {
+  test(`in WebKit only, behind the renderer: a page's ${name} opens a connection to the server it names whatever the frame's policy, so no tile runs there`, async ({ page, browserName }) => {
+    await page.goto(`${base}/frame/good`);
+    await page.waitForTimeout(1000);
+    const frame = page.frames().find((each) => each !== page.mainFrame() && each.parentFrame() === page.mainFrame());
+    expect(frame).toBeTruthy();
+    evilHits.length = 0;
+    await frame.evaluate(`(function () {${fill(js)}\n})()`).catch(() => {});
+    await page.waitForTimeout(2500);
+    await page.goto('about:blank');
+    // A bare connection and nothing on it in WebKit; nothing at all elsewhere.
+    expect(evilHits).toEqual(browserName === 'webkit' ? ['(connection)'] : []);
+    expect(hits.filter((hit) => hit.path.startsWith('/evil'))).toEqual([]);
+  });
+}
 
 /* --- a tile that keeps to the API --------------------------------------------- */
 

@@ -46,6 +46,11 @@ from homeframe.storage.json_store import Edit, JsonStore, RecordNotFound, Storag
 
 log = get_logger(__name__)
 
+#: A screen's Home Screen icon unpaired (panels/home_link.py).
+NO_HOME_KEY: dict[str, Any] = {
+    "home_key_hash": None, "home_key_created_at": None, "home_last_seen": None,
+}
+
 # How long a verified token stays cached. Short enough that a revocation takes
 # effect quickly even if the explicit invalidation were somehow missed.
 TOKEN_CACHE_TTL_SECONDS = 60.0
@@ -202,8 +207,9 @@ class PanelStore:
                 raise RecordNotFound(f"Panel {panel_id!r} not found")
 
             issued = issued or issue_token()
+            # The Home Screen icon's key goes with the screen's (panels/home_link.py).
             updated = panel.model_copy(
-                update={"token_hash": issued.hash, "token_created_at": utcnow_iso()}
+                update={"token_hash": issued.hash, "token_created_at": utcnow_iso(), **NO_HOME_KEY}
             )
             self.save(updated)
             self._invalidate_cache(panel_id)
@@ -215,11 +221,42 @@ class PanelStore:
             panel = self.get(panel_id)
             if panel is None:
                 raise RecordNotFound(f"Panel {panel_id!r} not found")
-            updated = panel.model_copy(update={"token_hash": None, "token_created_at": None})
+            updated = panel.model_copy(
+                update={"token_hash": None, "token_created_at": None, **NO_HOME_KEY}
+            )
             self.save(updated)
             self._invalidate_cache(panel_id)
         log.info("panel_token_revoked", panel_id=panel_id)
         return updated
+
+    def issue_home_key(
+        self, panel_id: str, *, count: int, token_hash: str, key_hash: str
+    ) -> Panel | None:
+        """Spend the Home Screen pass numbered `count` for the screen whose key
+        hashes to `token_hash`, and keep the icon's new key (its digest): None
+        when that pass is not the screen's current one any more (spent, or the
+        screen's key changed), so of two openings at once only one wins."""
+        with self._lock:
+            panel = self.get(panel_id)
+            if panel is None or panel.home_pass_n != count or panel.token_hash != token_hash:
+                return None
+            now = utcnow_iso()
+            return self.update(panel_id, {
+                "home_pass_n": count + 1,
+                "home_key_hash": key_hash,
+                "home_key_created_at": now,
+                "home_last_seen": now,
+            })
+
+    def forget_home_key(self, panel_id: str) -> Panel:
+        """The icon's key ends, and so does any pass not spent yet."""
+        with self._lock:
+            panel = self.get(panel_id)
+            if panel is None:
+                raise RecordNotFound(f"Panel {panel_id!r} not found")
+            return self.update(
+                panel_id, {"home_pass_n": panel.home_pass_n + 1, **NO_HOME_KEY}
+            )
 
     def delete(self, panel_id: str) -> None:
         with self._lock:

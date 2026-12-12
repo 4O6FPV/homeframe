@@ -18,6 +18,9 @@ Everything is read from where the full screen reads it, and nothing more:
   night     the screen's own night (rules/screen.py `is_night`), or the
             board's sleep entity reading asleep
   colors    the screen's theme at this stage, as five plain hex colors
+  okwake    the screen's ok-to-wake clock in words (#136, rules/okwake.py): its
+            own, or that of the child whose room it is in
+  trash     trash day, from the evening before and on the day (#157)
   control   a tile is a button only when the board's own scope allows every
             entity of it (models/dashboard.py `control_scope`) and the
             screen's profile permits the call (docs/PERMISSIONS.md): what
@@ -61,8 +64,10 @@ from homeframe.eink.data import (
     events_from,
     in_screen_units,
     room_name,
+    trash_for,
     weather_from,
 )
+from homeframe.eink.face import clock
 from homeframe.eink.words import day_and_date, digits, numbering, word
 from homeframe.ha.local import is_local
 from homeframe.ha.service import PinRequired, ServiceCallError
@@ -511,6 +516,8 @@ class BasicFaces:
             "colors": {},
             "weather": None,
             "events": [],
+            "okwake": None,
+            "trash": None,
             "tiles": [],
             "scenes": [],
             "problem": None,
@@ -556,6 +563,9 @@ class BasicFaces:
             out["colors"] = colors_for(ctx, panel, stage, now.date())
         except Exception:  # noqa: BLE001 - the page has its own colors
             log.exception("basic_face_theme_unread", panel_id=panel.id)
+
+        out["okwake"] = self._okwake(panel, now, locale, twelve)
+        out["trash"] = trash_for(ctx, now, locale)
 
         if board is None:
             out["problem"] = word(locale, "basic_no_board")
@@ -613,6 +623,26 @@ class BasicFaces:
         self._note(panel.id, shown=len(out["tiles"]), skipped=skipped)
         self._beat(panel.id)
         return out
+
+    def _okwake(self, panel: Panel, now: datetime, locale: str,
+                twelve: bool) -> dict[str, Any] | None:
+        """The clock in words and its stage, for the page's moon or sun (#136)."""
+        try:
+            from homeframe.rules import okwake
+
+            screens = getattr(self._ctx, "screens", None)
+            policy = (screens.okwake_policy(panel) if hasattr(screens, "okwake_policy")
+                      else panel.screen)
+
+            def say(stage: str, at: datetime | None) -> str:
+                return word(locale, f"okwake_{stage}",
+                            time=clock(at, twelve, locale) if at is not None else "")
+
+            found = okwake.line(policy, now, say)
+        except Exception:  # noqa: BLE001 - the page must still be drawn
+            log.exception("basic_face_okwake_unread", panel_id=panel.id)
+            return None
+        return {"stage": found["stage"], "text": found["text"]} if found else None
 
     def _tiles(
         self, panel: Panel, board, tiles: list[dict], states: dict, locale: str, now: datetime

@@ -394,6 +394,73 @@ class ChoreService:
         picked = [e for e in entries if person is None or e.person == person]
         return [e.model_dump(mode="json") for e in reversed(picked[-limit:])]
 
+    # --- who did what when (#136) --------------------------------------------
+
+    @staticmethod
+    def _history_line(chore_id: str, name: str, day: str, mark: dict[str, Any]) -> dict[str, Any]:
+        line = {"id": secrets.token_hex(6), "chore": chore_id, "name": name, "day": day,
+                "at": mark.get("at") or "", "person": mark.get("person") or "",
+                "by": mark.get("by") or ""}
+        if mark.get("from"):
+            # A stand-in: whose turn or chore it was.
+            line["for"] = mark["from"]
+        return line
+
+    def _history(self) -> list[dict[str, Any]]:
+        """The lines, oldest first. The first time, filled from the days still
+        held, so a house that had chores before this has a fortnight already."""
+        entries = self._store.history()
+        if entries is not None:
+            return entries
+        setup, days = self._store.setup(), self._store.days()
+        names = {c.id: c.name for c in setup.chores}
+        entries = [
+            self._history_line(chore_id, names.get(chore_id, chore_id), day, mark)
+            for day in sorted(days["days"])
+            for chore_id, mark in (days["days"][day].get("done") or {}).items()
+            if isinstance(mark, dict) and mark.get("person")
+        ]
+        entries.sort(key=lambda line: line["at"])
+        self._store.save_history(entries)
+        return entries
+
+    def _note_history(self, chore: Chore, mark: dict[str, Any], now: datetime) -> str:
+        entries = self._history()
+        line = self._history_line(chore.id, chore.name, now.date().isoformat(), mark)
+        entries.append(line)
+        self._store.save_history(entries)
+        return line["id"]
+
+    def _forget_history(self, line_id: str | None) -> None:
+        if not line_id:
+            return
+        entries = self._history()
+        kept = [line for line in entries if line.get("id") != line_id]
+        if len(kept) != len(entries):
+            self._store.save_history(kept)
+
+    def history(self, *, chore: str | None = None, person: str | None = None,
+                limit: int = 100) -> list[dict[str, Any]]:
+        """Who did what when, newest first: for one chore, one person, or all.
+        A person's lines are the ones they did, stand-ins included."""
+        with self._lock:
+            entries = self._history()
+        names = {m.id: m.name for m in household(self._ctx)}
+        out = []
+        for line in reversed(entries):
+            if chore is not None and line.get("chore") != chore:
+                continue
+            if person is not None and line.get("person") != person:
+                continue
+            row = dict(line)
+            row["person_name"] = names.get(row["person"], "")
+            if row.get("for"):
+                row["for_name"] = names.get(row["for"], "")
+            out.append(row)
+            if len(out) >= limit:
+                break
+        return out
+
     # --- what the walls draw ---------------------------------------------------
 
     def _chore_state(
@@ -1175,6 +1242,7 @@ class ChoreService:
                     mark.update(self._advance(chore, days))
                 if chore.feeds and chore.pet:
                     self._note_fed(record, chore.pet, person, now, chore=chore.id)
+                mark["hist"] = self._note_history(chore, mark, now)
                 record["done"][chore.id] = mark
                 if chore.schedule.kind == "once" and chore.trigger is None:
                     days["closed"][chore.id] = now.date().isoformat()
@@ -1195,6 +1263,7 @@ class ChoreService:
                         )
                     )
                 del record["done"][chore.id]
+                self._forget_history(held.get("hist"))
                 days["closed"].pop(chore.id, None)
                 if held.get("opened"):
                     days["open"][chore.id] = held["opened"]

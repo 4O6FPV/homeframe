@@ -32,6 +32,10 @@ object Prefs {
         get() = plain.getBoolean("demo_clean", false)
         // written through: the app starts over in a new process right after (Demo.restart)
         set(v) { plain.edit().putBoolean("demo_clean", v).commit() }
+    /** The demo as a Guest TV would see it (ADB only, `--ez demo_guest true`: tools/tvcrawl's lists scenario). */
+    var demoGuest: Boolean
+        get() = plain.getBoolean("demo_guest", false)
+        set(v) { plain.edit().putBoolean("demo_guest", v).commit() }
 
     var room: String
         get() = if (Demo.active) Demo.ROOM else plain.getString("room", "") ?: ""

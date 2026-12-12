@@ -2467,7 +2467,7 @@ features:
     devices: [wall, tablet]
     builds_on: [night_mode]
     enable:
-      admin: "a screen's page → Night and resting → OK-to-wake clock"
+      admin: "a screen's page → Night and resting → OK-to-wake clock; or People → a child → OK-to-wake clock"
     help_article: ok-to-wake
     depends_on:
       - id: home_assistant

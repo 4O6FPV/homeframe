@@ -10,6 +10,19 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Who did which chore, and when (#136):** a chore's **More** menu and a
+  person's row under Household → Chores have **History**, and each person on
+  the People page has **Chores done**: who ticked it, when, and whose turn it
+  was if somebody stood in. Chores with no points have a history too.
+- **Trash day moves for holidays (#136):** list the holidays your hauler takes
+  off under Trash day. One on or before your pickup day in the same week moves
+  that week's pickup a day later, and the screens say "moved for a holiday".
+  Trash day now shows on e-ink displays and the basic view, and on a TV's info
+  card when its editor ticks **Trash day**.
+- **A child's own OK-to-wake clock (#136):** set it on the child under People,
+  with the room they sleep in. Every screen in that room shows it, unless the
+  screen has its own clock, and e-ink displays and the basic view there show a
+  moon or a sun with the words.
 - **Devices you already own (#148, none run on a real device yet):** Screens
   → Add a screen → **A device you already own** is a guide for the Sonoff
   NSPanel Pro, the Shelly Wall Display XL and X2i, Frameo photo frames and
@@ -31,6 +44,25 @@ would notice adds a line here; the release moves them under a new version.
 - **FreeKiosk over REST (#148):** a tablet that has an API key when none was
   typed now says so, instead of "refused the API key". FreeKiosk announces
   nothing on the network, so its address is still typed.
+- **A calendar page and a lists page on the TV (#241):** the TV app has a real
+  calendar, a week at a time with Earlier and Later on the remote, and a
+  lists page with the shopping list and the house's other lists, where an
+  item is ticked off with OK when the TV's profile may change the list (a
+  Guest TV, as it comes, sees none). "Show the calendar on the TV" and "show
+  the shopping list on the TV" open them. The lists come through the server
+  in either connection mode. An older TV app still gets its morning screen
+  for the calendar.
+  Both pages have a button on the home screen, beside the weather (no Lists on a
+  Guest TV), and an event that spans days shows on each of its days.
+- **"Show the weather" by voice, and answers that say why (#241):** "show the
+  weather", "show the calendar" and "show the shopping list" with no screen
+  named open it on the screen in the room you are in (said to a phone or a
+  satellite in no room: the room you are in, else the house's only screen).
+  "Show the front door camera" pops it on the room's wall screen and leaves
+  its TV alone. When there is nothing to show, the answer says so instead of
+  "Done": the TV is off, the shopping list is empty, the screen has no
+  weather or calendar set up, or the list is turned off on that screen.
+  Copy the updated `homeframe_actions.yaml` into Home Assistant again.
 - **iPhone and iPad app (#267):** the household inbox's notification and the
   inbox itself (approve, change, reject), and quick add from a plus on the
   board, both as in the Android app. Quick adds and chore ticks made with no
@@ -61,6 +93,11 @@ would notice adds a line here; the release moves them under a new version.
   long as it is on a board, and a loop that never yields is ended within about
   three. The sandbox tests now run in Firefox as well as Chromium. Custom tiles
   don't run in Safari or on iPads and iPhones yet; the card says so.
+- **Custom tiles in Safari (#269):** the reason they stay off in Safari and on
+  iPads and iPhones is now known and written down: WebKit opens a connection
+  to any server a page's preconnect hint names, whatever the page's security
+  policy says, and nothing a page can set turns that off. A browser test
+  watches for WebKit to change.
 - **Small ESP32 touchscreens in the house's language (#270):** a house in
   Arabic gets the screen in Arabic, laid out right to left: the date, the
   weather, "Lights" and the 12-hour clock's marks. Lights, scenes and rooms
@@ -73,6 +110,13 @@ would notice adds a line here; the release moves them under a new version.
   (the e-ink limit is now 2560 a side). The basic view's Home Screen pass is
   read only from the page's own address, is never sent on as a referrer, and
   never reaches a log.
+- **Old iPads' Home Screen icon (#271):** the icon now pairs itself the first
+  time it is opened, with a key of its own, and the pass in its address is spent:
+  a copy of it from Safari's history or a screenshot no longer opens anything.
+  The screen's page in the admin shows the icon (when it was paired and last
+  opened) and can sign it out, and a new token, a revoke or pairing the screen
+  again ends it, as for every other screen. An icon whose cookies iOS emptied
+  opens the pairing page.
 - **Android 9 and Fire OS 7 (#272; tried on Android 9 emulators only):** the TV
   and tablet apps now run on Android 9 and later, not only Android 11, so Fire
   OS 7 devices can run them: the Fire TV Stick 3rd generation, Lite and HD

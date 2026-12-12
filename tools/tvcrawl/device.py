@@ -53,6 +53,20 @@ def focus_of(xml: str) -> dict | None:
             "n_focused": len(focused)}
 
 
+def labels_of(xml: str, package: str) -> list[str]:
+    """Every text and description an app's nodes carry (a button with only a mark has its
+    description), in order, once each: what `shows` / `hides` expectations look in."""
+    out: list[str] = []
+    for n in parse_nodes(xml):
+        if n.get("package") != package:
+            continue
+        for t in (n.get("text"), n.get("content-desc")):
+            t = html.unescape(t or "").strip()
+            if t and t not in out:
+                out.append(t)
+    return out
+
+
 def texts_of(xml: str, package: str) -> list[str]:
     """Every text an app draws in a uiautomator dump (its own nodes only), in order, once each."""
     out: list[str] = []
@@ -158,6 +172,15 @@ class Device:
         self.sh("am start -a android.intent.action.MAIN -c android.intent.category.HOME "
                 f"-n {self.package}/.HomeActivity --ez music_fake {'true' if on else 'false'}")
 
+    def demo(self, mode: bool | str) -> None:
+        """The app's demo house (no server, no Home Assistant: docs/DEMO.md), as a Guest TV sees it
+        with "guest"; False ends it and the TV's own set-up comes back. The app starts over."""
+        if mode not in (True, False, "guest"):
+            raise ValueError(f"demo is true, false or \"guest\", not {mode!r}")
+        on = "true" if mode else "false"
+        guest = "true" if mode == "guest" else "false"
+        self.sh(f"am start -n {self.package}/.ProvisionActivity --ez demo {on} --ez demo_guest {guest}")
+
     def set_locale(self, tag: str) -> str | None:
         """The app's own language (Android 13+ per-app locales; "" puts it back to the system's).
         en-XA, the pseudo-locale, needs a debug or qa build. Returns why it could not, or None."""
@@ -167,6 +190,10 @@ class Device:
         if "rc=0" not in out or "Unknown command" in out or "Exception" in out:
             return f"set-app-locales failed (Android 13+ only; on a Shield set the language in Settings): {out.strip()[:160]}"
         return None
+
+    def labels(self) -> list[str]:
+        xml = self.sh("uiautomator dump /data/local/tmp/tvcrawl.xml >/dev/null 2>&1; cat /data/local/tmp/tvcrawl.xml")
+        return labels_of(xml, self.package)
 
     def texts(self) -> list[str]:
         xml = self.sh("uiautomator dump /data/local/tmp/tvcrawl.xml >/dev/null 2>&1; cat /data/local/tmp/tvcrawl.xml")
@@ -193,7 +220,7 @@ class Device:
         m = re.search(r"Total frames rendered:\s*(\d+)", out)
         return int(m.group(1)) if m else None
 
-    SCREENS = {"night", "morning", "weather", "search", "music", "settings", "apps"}
+    SCREENS = {"night", "morning", "weather", "search", "music", "settings", "apps", "calendar", "lists"}
 
     def open_screen(self, name: str) -> None:
         """One of Homeframe's own screens, the way a server command opens it (no house action)."""

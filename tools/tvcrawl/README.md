@@ -19,7 +19,13 @@ Needs Python 3.10+, nothing installed on the TV. Run from the repository root.
     python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/sofabaton.json --target bedroom-tv  # the living room's remote, replayed
     python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/alerts.json --target office-tv   # test chips (needs tv_id + command_cmd)
     python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/pseudo.json --target office-tv     # en-XA: strings.xml vs words in code (debug/qa build, Android 13+)
+    python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/pages.json --target tv-emulator     # calendar + lists pages, on the demo house
+    python3 -m tools.tvcrawl run tools/tvcrawl/scenarios/pages-guest.json --target tv-emulator # the same as a Guest TV: no lists
     python3 -m tools.tvcrawl soak --target garage-tv --minutes 120                          # random D-pad monkey + checks + memory
+
+The pages scenarios put the app in its demo house (no server or Home Assistant needed) and
+take it out at the finish, so they suit an Android TV emulator: a debug build installed, the
+target's serial `emulator-5554`. Their `shot` steps leave PNGs beside `result.json` to look at.
 
 Targets are uiqa's (`--targets FILE`, `$UIQA_TARGETS`, or
 `~/.config/uiqa/targets.json`); an Android target is
@@ -38,20 +44,23 @@ budget, naming each failure.
 ## What a scenario holds
 
 - `start` / `finish`: keys (`HOME`) and waits that put the TV in a known place
-  before each part and leave it as found; `{"music_fake": true}` opens a QA
+  before each part and leave it as found; `{"demo": true}` (or `"guest"`, the demo
+  as a Guest TV sees it; `false` ends it) the app's demo house; `{"music_fake": true}` opens a QA
   build's pretend music mode session (`HF_MUSIC_FAKE=1`, see docs/MUSIC-MODE.md).
 - `walk`: steps in order. `{"key": "RIGHT", "repeat": 20, "gap_ms": 150}`;
   `{"ok": "Search"}` presses OK **only** when the highlight's label starts with
   that text (nothing is pressed otherwise, and the step fails); `{"save": "name"}`
   or `"save_as"` remembers where the highlight is; `"expect"` checks the
   highlight after the step: `label` (a prefix), `same_as` / `not_same_as` a saved
-  place, `activity`. The first failed step ends the walk.
+  place, `activity`, `shows` / `hides` (texts or descriptions on screen, as prefixes:
+  a button with only a mark is found by its spoken name). The first failed step ends the walk.
   More step kinds: `{"keys": [...]}` sends keys in quick succession (about
   half a second apart on a Shield); `{"burst": ["OK", "BACK"], "ok_on": "Search"}`
   sends them back to back in one `input` call (a few ms apart: a press during the
   transition the previous one started), OK only when the highlight is on `ok_on`;
   `{"screen": "settings"}` opens one of Homeframe's screens the way a server
-  command does (settings, weather, search, apps, music, night, morning);
+  command does (settings, weather, search, apps, music, night, morning, calendar, lists);
+  `{"shot": "name"}` saves the screen as `name.png` in the run's folder;
   `{"music_fake": true}` as in `start`; `{"locale": "en-XA"}` sets the app's own language (Android 13+
   per-app locales, `""` back to the system's; also in `start`/`finish`); `{"pseudo_check": true}` records
   which on-screen words came from `strings.xml` under the pseudo-locale and which are plain English in

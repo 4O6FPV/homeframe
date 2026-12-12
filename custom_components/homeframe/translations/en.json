@@ -201,6 +201,8 @@
         "show_weather": "Weather",
         "show_morning": "Morning screen",
         "show_night": "Night screen",
+        "show_calendar": "Calendar",
+        "show_lists": "Lists",
         "show_cameras": "Cameras",
         "show_camera": "One camera",
         "start_screensaver": "Slideshow",

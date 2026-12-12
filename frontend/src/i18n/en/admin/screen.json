@@ -141,5 +141,12 @@
   "admin.screen.historyFailed": "Could not read the history: {error}",
   "admin.screen.basic.note": "This screen shows the basic view. Its browser is too old for the full boards (older than Safari 15.4), so it gets the time, the weather, the next events and its board’s lights and switches.",
   "admin.screen.basic.skipped": "{count, plural, one {# tile of its board has no basic version and is left out.} other {# tiles of its board have no basic version and are left out.}}",
-  "admin.screen.basic.help": "What old iPads get"
+  "admin.screen.basic.help": "What old iPads get",
+  "admin.screen.homeIcon.paired": "Home Screen icon: paired {when}.",
+  "admin.screen.homeIcon.opened": "Last opened {ago} ago.",
+  "admin.screen.homeIcon.action": "Sign out the Home Screen icon",
+  "admin.screen.homeIcon.confirmTitle": "Sign out the Home Screen icon of {name}?",
+  "admin.screen.homeIcon.confirmBody": "The icon on the iPad stops working the moment this succeeds and opens the pairing page. The screen keeps its own sign-in in Safari.",
+  "admin.screen.homeIcon.busy": "Signing out…",
+  "admin.screen.homeIcon.done": "The Home Screen icon of {name} is signed out. Make a new one from Safari to use it again."
 }

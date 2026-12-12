@@ -42,6 +42,9 @@ object AppMarks {
         "all_apps" to { c -> grid(c) },
         "search" to { c -> magnifier(c) },
         "settings" to { c -> gear(c) },
+        // the home screen's way into the calendar and lists pages (#241)
+        "calendar" to { c -> calendar(c) },
+        "lists" to { c -> checklist(c) },
     )
     private val words = mapOf(
         "com.apple.atve.androidtv.appletv" to "tv",
@@ -177,6 +180,24 @@ object AppMarks {
             val o = Offset(s / 2 + (s * .36f) * Math.cos(a).toFloat(), s / 2 + (s * .36f) * Math.sin(a).toFloat())
             val i = Offset(s / 2 + (s * .44f) * Math.cos(a).toFloat(), s / 2 + (s * .44f) * Math.sin(a).toFloat())
             drawLine(c, o, i, s * .1f, StrokeCap.Round)
+        }
+    }
+
+    private fun DrawScope.calendar(c: Color) {
+        val s = size.minDimension
+        drawRoundRect(c, Offset(s * .14f, s * .2f), Size(s * .72f, s * .64f), CornerRadius(s * .1f), style = stroke())
+        drawLine(c, Offset(s * .14f, s * .38f), Offset(s * .86f, s * .38f), s * .075f)
+        drawLine(c, Offset(s * .32f, s * .12f), Offset(s * .32f, s * .26f), s * .075f, StrokeCap.Round)
+        drawLine(c, Offset(s * .68f, s * .12f), Offset(s * .68f, s * .26f), s * .075f, StrokeCap.Round)
+        for (row in 0..1) for (col in 0..2) drawCircle(c, s * .045f, Offset(s * (.32f + col * .18f), s * (.52f + row * .16f)))
+    }
+
+    private fun DrawScope.checklist(c: Color) {
+        val s = size.minDimension
+        for (k in 0..2) {
+            val y = s * (.26f + k * .24f)
+            drawRoundRect(c, Offset(s * .14f, y - s * .07f), Size(s * .14f, s * .14f), CornerRadius(s * .03f), style = stroke(s * .06f))
+            drawLine(c, Offset(s * .4f, y), Offset(s * .86f, y), s * .075f, StrokeCap.Round)
         }
     }
 }

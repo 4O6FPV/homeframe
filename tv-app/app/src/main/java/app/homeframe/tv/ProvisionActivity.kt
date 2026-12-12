@@ -29,16 +29,19 @@ class ProvisionActivity : Activity() {
             val on = intent.getBooleanExtra("demo", false) && Demo.available(this)
             if (intent.getBooleanExtra("demo", false) && !on) android.util.Log.w("Demo", "this build has no demo house")
             val clean = on && intent.getBooleanExtra("demo_clean", false)
-            if (on != Prefs.demo || clean != Prefs.demoClean) {
+            // `--ez demo_guest true`: the demo as a Guest TV (no lists), for the crawl (#241)
+            val guest = on && intent.getBooleanExtra("demo_guest", false)
+            if (on != Prefs.demo || clean != Prefs.demoClean || guest != Prefs.demoGuest) {
                 Prefs.demo = on
                 Prefs.demoClean = clean
+                Prefs.demoGuest = guest
                 Demo.restart(this)
             }
             finish(); return
         }
         // A real set-up ends the demo: the server's own deploy brings the TV back from it.
         val ending = Prefs.demo && (intent.hasExtra("tv_token") || intent.hasExtra("hub_url"))
-        if (ending) { Prefs.demo = false; Prefs.demoClean = false }
+        if (ending) { Prefs.demo = false; Prefs.demoClean = false; Prefs.demoGuest = false }
         intent.getStringExtra("room")?.let { Prefs.room = it }
         intent.getStringExtra("hub_url")?.let { Prefs.hubUrl = it }
         intent.getStringExtra("tv_token")?.let { Prefs.tvToken = it }

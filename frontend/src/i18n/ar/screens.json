@@ -121,6 +121,7 @@
   "countdown.in": "{count, plural, zero {{title} بعد # يوم} one {{title} بعد يوم واحد} two {{title} بعد يومين} few {{title} بعد # أيام} many {{title} بعد # يوماً} other {{title} بعد # يوم}}",
   "trash.tomorrow": "{recycling, select, yes {تُخرَج النفايات والمواد القابلة لإعادة التدوير غدًا} other {تُخرَج النفايات غدًا}}",
   "trash.today": "{recycling, select, yes {اليوم يوم النفايات وإعادة التدوير} other {اليوم يوم النفايات}}",
+  "trash.moved": "{line}، مؤجَّل يومًا بسبب عطلة",
   "timers.title": "المؤقتات",
   "dinner.menu": "العشاء جاهز",
   "dinner.sent": "تم الإرسال",

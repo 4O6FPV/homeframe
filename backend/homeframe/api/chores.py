@@ -599,6 +599,15 @@ def ledger(person: str | None = None, limit: int = 200, ctx: AppContext = Depend
     return {"entries": chores_of(ctx).ledger(person, min(max(limit, 1), 1000))}
 
 
+@router.get("/history")
+def history(chore: str | None = None, person: str | None = None, limit: int = 100,
+            ctx: AppContext = Depends(get_context),
+            _admin: User = Depends(require_admin)) -> dict:
+    """Who did which chore when (#136), newest first: one chore's, one person's, or all."""
+    return {"entries": chores_of(ctx).history(chore=chore, person=person,
+                                              limit=min(max(limit, 1), 500))}
+
+
 class AdjustBody(BaseModel):
     person: str = Field(min_length=1, max_length=100)
     points: int = Field(ge=-100_000, le=100_000)

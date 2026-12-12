@@ -49,6 +49,15 @@ Under **Moves on**, choose when the turn passes to the next person:
 
 Tick **Pass it to the next person** to skip somebody who is away. They keep their place in the order: the turn after theirs still goes to the next person, and when they are back they come up where they always did. Away comes from the person in Home Assistant, so a kid profile is never away. Left unticked, an away person's turn stays theirs and can be offered as up for grabs (below).
 
+## Who did it, and when
+
+Every tick is kept as a line of history: who did the chore, when, and whose turn or chore it was if somebody else stood in.
+
+- **One chore's history**: Household → Chores, the chore's **More** menu, **History**.
+- **One person's history**: **History** on their row under Household → Chores, or **Chores done** on their row under **People**.
+
+The newest come first. Taking a tick back takes its line away too. Chores with no points have a history as well. The history keeps the last 3,000 ticks; the first time it is opened, it starts from the two weeks of days Homeframe already holds.
+
 ## Finishing chores unlocks something
 
 Under **Finishing chores unlocks**, choose **Add a reward switch**: pick a person, the switch to turn on, and optionally a time to turn it off.

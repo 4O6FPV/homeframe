@@ -40,7 +40,7 @@ log = get_logger(__name__)
 
 #: An unrestricted TV's `access` beyond its music: draws everything, as before #66.
 OPEN: dict[str, Any] = {"profile": None, "doors": "full", "blocked": [], "ask": "",
-                        "ended": False}
+                        "ended": False, "lists": True}
 
 
 def _policies(permissions: Any, tv_id: str) -> list[Policy]:
@@ -203,6 +203,9 @@ def access_for(
                           if blocked(policies, e, facts)),
         "ask": "ask_adult" if any(p.profile == "kid" for p in policies) else "not_here",
         "ended": any(p.ended for p in policies),
+        # May it read the house's lists (#241): its home screen's Lists button and page,
+        # by the same check `tv_lists` makes (tv/ha_proxy.py).
+        "lists": check_call(policies, "todo", "get_items", set(), facts=facts, now=None) is None,
     }
 
 

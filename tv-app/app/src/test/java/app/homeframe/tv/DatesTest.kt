@@ -31,6 +31,16 @@ class DatesTest {
         assertEquals("12月3日木曜日", Dates.dayDate(loc("ja-JP")).format(thursday))
     }
 
+    @Test fun theDayAndMonthAloneSitUnderAWeekday() {
+        assertEquals("December 3", Dates.monthDay(loc("en-US")).format(thursday))
+        assertEquals("3. Dezember", Dates.monthDay(loc("de-DE")).format(thursday))
+        assertEquals("3 de diciembre", Dates.monthDay(loc("es-ES")).format(thursday))
+        for (tag in listOf("en-US", "en-GB", "fr-FR", "ja-JP", "ar")) {
+            val p = Dates.monthDayPattern(loc(tag))
+            assertFalse("$tag: $p", p.contains('E') || p.contains('y'))
+        }
+    }
+
     @Test fun arabicHasItsOwnWordsAndDigits() {
         val text = Dates.dayDate(loc("ar")).format(thursday)
         assertTrue(text, text.startsWith("الخميس"))

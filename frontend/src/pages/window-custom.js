@@ -164,7 +164,7 @@ export function customTile(tile, w) {
       fallback(tr('window.custom.notHere'));
       return;
     }
-    // Not in WebKit yet (core/custom-tiles.js `isWebKit`): no frame, so nothing of the tile is fetched.
+    // Not in WebKit (core/custom-tiles.js `isWebKit`): no frame, so nothing of the tile is fetched.
     if (isWebKit()) {
       fallback(tr('window.custom.notInBrowser'));
       return;

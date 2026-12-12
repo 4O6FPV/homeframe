@@ -25,7 +25,14 @@ the satellite it was said to, and Homeframe does the rest:
   automation layer's `show_camera` action (what `homeframe.show_camera` runs),
   a list item its `add_list_item`, today's events the morning brief's
   (brief/service.py), with its rule for whose calendar a room may hear;
-- answers `speech` to say.
+- answers `speech` to say, and says so when there is nothing to show
+  (#241): no screen in the room, a TV that is off, a screen that isn't
+  connected, an empty shopping list, a sheet the screen's board turns off or
+  has nothing for ("The weather isn't set up on the kitchen screen.").
+
+With no screen said, the room it was said in has it; said to no room, the
+room the speaker is in, else the house's main screen (`find_screens`). A
+camera said that way pops on the room's wall screen and leaves its TV alone.
 
 `handled` false is "not Homeframe's": a list that is not a Homeframe list is
 left to Home Assistant's own to-do intents.
@@ -33,6 +40,7 @@ left to Home Assistant's own to-do intents.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -70,15 +78,22 @@ WALL_VIEW: dict[str, str] = {
     "weather": "weather",
     "shopping": "shopping",
 }
-#: The TV app's command for each view (tv/tv_api.py). A TV has no calendar
-#: page of its own: its morning screen is where it lists today's events, so
-#: "the calendar on the TV" opens that (#241), and is said so.
+#: The TV app's command for each view (tv/tv_api.py). A TV app with a
+#: calendar page and a lists page (#241; it says so in its `pages`) opens
+#: them (TV_PAGE); an older one has neither: its morning screen is where it
+#: lists today's events, so "the calendar on the TV" opens that, and is said
+#: so, and it has no shopping list.
 TV_VIEW: dict[str, str] = {
     "photos": "start_screensaver",
     "brief": "show_morning",
     "calendar": "show_morning",
     "weather": "show_weather",
     "cameras": "show_cameras",
+}
+#: View -> (the page the TV app must have, its command, the command's data).
+TV_PAGE: dict[str, tuple[str, str, dict[str, Any]]] = {
+    "calendar": ("calendar", "show_calendar", {}),
+    "shopping": ("lists", "show_lists", {"list": "shopping"}),
 }
 #: What takes a view off a TV: its home screen. The TV app holds it while
 #: something is playing in another app, as it holds every screen change.
@@ -174,12 +189,15 @@ class Target:
             f"{screen_targets.TV_SCREEN}{tv['id']}" for tv in self.tvs]
 
 
-def find_screens(ctx: Any, said: str, here: str | None) -> Target:
+def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None) -> Target:
     """The screens `said` names: a screen by its name, a room ("kitchen", "the
     kitchen screen", "living room TV": its wall or tablet, its TV, or for a
     room with only a TV, the TV either way), "the TV" (the one in the room it was
     said in, else the house's only one), every screen, or, with nothing said,
-    the screens of the room it was said in (`here`)."""
+    the screens of the room it was said in (`here`). With nothing said and no
+    room known it was said in (#241): the screens of the room the speaker is
+    in (`near`, when it has one), else the house's main screen: its only wall
+    screen or tablet, else its only TV; with several, which one is asked."""
     panels = list(ctx.panels.list())
     tvs = list(screen_targets.tv_rows())
     rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
@@ -220,9 +238,11 @@ def find_screens(ctx: Any, said: str, here: str | None) -> Target:
         return Target(mine, theirs, str(first))
 
     if not text:
-        if here is None:
-            return Target(problem="Which screen?")
-        return in_room(here, None)
+        if here is not None:
+            return in_room(here, None)
+        if near is not None and (found := in_room(near, None)).problem is None:
+            return found
+        return main_screen(panels, tvs)
     # A room by its name is every screen in it; a screen's whole name is that screen.
     if (room_id := room_named(text)) is not None:
         found = in_room(room_id, None)
@@ -251,6 +271,20 @@ def find_screens(ctx: Any, said: str, here: str | None) -> Target:
     return Target(problem=f"I couldn't find a screen called {text}.")
 
 
+def main_screen(panels: list[Any], tvs: list[dict[str, Any]]) -> Target:
+    """The house's main screen, for a request that came from no room (#241):
+    its only wall screen or tablet, else its only TV. A photo frame shows
+    photos only, so it is never the one."""
+    walls = [p for p in panels if getattr(p, "frame", None) is None]
+    if len(walls) == 1:
+        return Target(walls, [], str(walls[0].name))
+    if not walls and len(tvs) == 1:
+        return Target([], tvs, "the TV")
+    if not walls and not tvs:
+        return Target(problem="There are no screens yet.")
+    return Target(problem="Which screen?")
+
+
 class VoiceActions:
     def __init__(self, ctx: Any) -> None:
         self._ctx = ctx
@@ -261,6 +295,26 @@ class VoiceActions:
         from homeframe.voice.message import voice_messages_of
 
         return voice_messages_of(self._ctx)._room(body)  # noqa: SLF001
+
+    def _near(self, body: dict[str, Any]) -> str | None:
+        """The room the speaker is in (where/), when Home Assistant said who
+        spoke: the next best place to show something said to no room."""
+        person = str(body.get("person") or "").strip()
+        where = getattr(self._ctx, "where", None)
+        if not person or where is None:
+            return None
+        try:
+            room = where.room_of(person)
+        except Exception:  # noqa: BLE001 - nobody placed is no room
+            return None
+        return None if room in (None, "", "away") else str(room)
+
+    def _screens(self, body: dict[str, Any]) -> Target:
+        """The screens the request names, or with none named, the room's."""
+        said = str(body.get("screen") or "")
+        here = self._here(body)
+        near = self._near(body) if here is None and not said.strip() else None
+        return find_screens(self._ctx, said, here, near)
 
     def _policy(self, body: dict[str, Any]) -> tuple[str | None, Any]:
         """The Kid or Guest policy this request is held to, or (None, None) for
@@ -371,7 +425,12 @@ class VoiceActions:
         camera, called = self._camera(str(body.get("camera") or ""))
         if not called:
             return _no("Which camera?")
-        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        target = self._screens(body)
+        if not str(body.get("screen") or "").strip() and target.panels and target.tvs:
+            # "Show the front door camera", said in a room with a wall screen:
+            # the wall pops it; the room's TV, which may be playing, is left
+            # alone (named, "on the TV", it still takes it).
+            target = Target(target.panels, [], target.name)
         # The permission first: a Kid's voice is not told which screens exist.
         if refused := self._refused(
                 body, who, policy, intent, rooms=target.rooms,
@@ -381,15 +440,22 @@ class VoiceActions:
             return _no(f"I couldn't find a camera called {called}.")
         if target.problem:
             return _no(target.problem)
+        awake, asleep = _awake(target.tvs)
+        if asleep and not awake and not target.panels:
+            return _no(_off_speech(target, asleep))
+        screens = [p.id for p in target.panels] + [
+            f"{screen_targets.TV_SCREEN}{tv['id']}" for tv in awake]
         try:
             result = await run_action(self._ctx, "show_camera", CameraBody(
-                camera=camera, seconds=int(body.get("seconds") or 60), screens=target.ids,
+                camera=camera, seconds=int(body.get("seconds") or 60), screens=screens,
             ), caller)
         except ActionError as exc:
             log.info("voice_action_failed", action="show_camera", reason=exc.message)
             return _no(NOT_NOW)
         reached = [*result.get("walls", []), *result.get("tvs", [])]
         if not reached:
+            if asleep:
+                return _no(_off_speech(target, asleep))
             return _no(f"{_capital(target.name)} isn't connected right now.")
         return {"handled": True, "ok": True, "camera": camera, "screens": reached,
                 "speech": f"Okay, the {called} camera is on {target.name}."}
@@ -401,7 +467,7 @@ class VoiceActions:
         if what not in VIEWS:
             return _no("I can show the calendar, the weather, the shopping list, the cameras, "
                        "the photos or the morning brief.")
-        target = find_screens(self._ctx, str(body.get("screen") or ""), self._here(body))
+        target = self._screens(body)
         if what == "shopping" and (
                 refused := self._refused(body, who, policy, INTENTS["add_to_list"])):
             # The list itself is the lists category's, as adding to it is.
@@ -418,11 +484,24 @@ class VoiceActions:
         if target.problem:
             return _no(target.problem)
         ctx = self._ctx
+        # A room's wall has the calendar (the weather) itself; its TV is left
+        # alone (`to_tv` below).
+        #: Why each wall that has no such sheet has none (not set up, turned off).
+        gaps = {p.id: self._wall_gap(p, what) for p in target.panels} if what in WALL_VIEW else {}
+        missing = [gap for gap in gaps.values() if gap]
+        shows = (len(missing) < len(target.panels) if target.panels
+                 else any(tv_command(tv, what) for tv in target.tvs))
+        if what == "shopping" and shows and self._shopping_empty(
+                [p for p in target.panels if not gaps.get(p.id)]):
+            # Nothing to show: said so, and no screen is woken for an empty sheet.
+            return _no("The shopping list is empty.")
         reached: list[str] = []
         able = False
         for panel in target.panels:
             if what in WALL_VIEW:
                 able = True
+                if gaps.get(panel.id):
+                    continue
                 # Awake first: a sheet under a resting screen is seen by nobody.
                 self._force(panel.id, "awake")
                 if ctx.directives.send(panel.id, {"type": "open", "path": WALL_VIEW[what]}):
@@ -431,17 +510,28 @@ class VoiceActions:
                 able = True
                 if getattr(panel, "frame", None) is not None or self._force(panel.id, "photos"):
                     reached.append(panel.id)
-        command = TV_VIEW.get(what)
-        if what in WALL_VIEW and target.panels:
-            # A room's wall has the calendar (the weather) itself; its TV is left alone.
-            command = None
-        if command and target.tvs:
+        to_tv = not (what in WALL_VIEW and target.panels)
+        if what in WALL_VIEW and missing and len(missing) == len(target.panels):
+            # No wall in the room has it: the room's TV, when it can, shows it.
+            to_tv = True
+        asleep: list[dict[str, Any]] = []
+        #: Each TV's command for this view: its page, else what it has.
+        commands = {str(tv["id"]): tv_command(tv, what) for tv in target.tvs} if to_tv else {}
+        if any(commands.values()):
             able = True
-            sent = await screen_targets.to_tvs(ctx, command, {}, [tv["id"] for tv in target.tvs])
-            reached += [f"{screen_targets.TV_SCREEN}{tv}" for tv in sent]
+            awake, asleep = _awake([tv for tv in target.tvs if commands.get(str(tv["id"]))])
+            for command, data in _grouped(awake, commands):
+                ids = [str(tv["id"]) for tv in awake if _key(commands[str(tv["id"])])
+                       == (command, data)]
+                sent = await screen_targets.to_tvs(ctx, command, dict(data), ids)
+                reached += [f"{screen_targets.TV_SCREEN}{tv}" for tv in sent]
         if not able:
             return _no(f"{_capital(target.name)} can't show {VIEWS[what]}.")
         if not reached:
+            if missing and len(missing) == len(target.panels):
+                return _no(_gap_speech(what, missing, target.name))
+            if asleep:
+                return _no(_off_speech(target, asleep))
             return _no(f"{_capital(target.name)} isn't connected right now.")
         ctx.audit.record(
             actor=caller.actor, action="voice.show", target=what,
@@ -449,7 +539,9 @@ class VoiceActions:
             request=caller.request, outcome="ok",
         )
         on_tvs_only = all(screen.startswith(screen_targets.TV_SCREEN) for screen in reached)
-        if what == "calendar" and on_tvs_only:
+        mornings = [tv for tv in target.tvs if (commands.get(str(tv["id"])) or ("",))[0]
+                    == "show_morning"]
+        if what == "calendar" and on_tvs_only and mornings:
             speech = f"Okay, today's calendar is on {target.name}."
         else:
             verb = "are" if what in ("photos", "cameras") else "is"
@@ -463,7 +555,7 @@ class VoiceActions:
         and closes the sheet that is open on it. With nothing open it stays as
         it is, and the answer is the same calm one."""
         said = str(body.get("screen") or "")
-        target = find_screens(self._ctx, said, self._here(body))
+        target = self._screens(body)
         if refused := self._refused(body, who, policy, INTENTS["clear"], rooms=target.rooms):
             return refused
         if target.problem:
@@ -514,6 +606,82 @@ class VoiceActions:
             return scoped_voice_of(self._ctx)._panel_for(body)  # noqa: SLF001
         except Exception:  # noqa: BLE001 - a satellite that is no screen
             return None
+
+    def _window(self, panel: Any) -> tuple[dict[str, Any], Any] | None:
+        """The window face's config on a screen's board, and the board; None
+        when the board can't be read (then nothing is assumed missing)."""
+        board_id = getattr(panel, "dashboard_id", None)
+        if not board_id:
+            return None
+        try:
+            board = self._ctx.dashboards.get_published(board_id)
+        except Exception:  # noqa: BLE001 - a board that can't be read: not known
+            return None
+        if board is None:
+            return None
+        config: dict[str, Any] = {}
+        for page in board.pages:
+            for widget in page.widgets:
+                if widget.type == "window":
+                    config = {**(widget.config or {}), **config}
+        return config, board
+
+    def _has(self, domain: str) -> bool:
+        """Does Home Assistant have any `domain.` entity (a screen falls back to
+        the first one, frontend pages/window-menu.js)? True when not known."""
+        try:
+            return bool(self._ctx.registry.search(domains=[domain], limit=1))
+        except Exception:  # noqa: BLE001 - no registry: not known
+            return True
+
+    def _wall_gap(self, panel: Any, what: str) -> str | None:
+        """Why a wall screen or tablet has no sheet for `what` (#241): "off"
+        (its board leaves it out of the menu) or "unset" (nothing to show it
+        from), as its window face decides (pages/window-menu.js `routes`).
+        None: it has one, or its board can't be read."""
+        found = self._window(panel)
+        if found is None:
+            return None
+        config, board = found
+        if what == "shopping":
+            return "off" if "shopping" in (config.get("menu_hide") or []) else None
+        if what == "weather":
+            chrome = getattr(board, "chrome", None)
+            ambient = getattr(board, "ambient", None)
+            if (_entity(config.get("weather")) or getattr(chrome, "weather_entity", None)
+                    or getattr(ambient, "weather", None) or self._has("weather")):
+                return None
+            return "unset"
+        if what == "calendar":
+            ambient = getattr(board, "ambient", None)
+            calendars = config.get("calendars") or list(getattr(ambient, "calendars", None) or [])
+            return None if calendars or self._has("calendar") else "unset"
+        return None
+
+    def _shopping_empty(self, panels: list[Any]) -> bool:
+        """Is the list these screens open as their shopping list known to have
+        nothing on it? The board's own list, else the shopping list (as
+        pages/window-menu.js `shoppingList` picks it). Not known: False."""
+        from homeframe.automation.lists import lists_of
+
+        try:
+            lists = lists_of(self._ctx)
+        except Exception:  # noqa: BLE001 - lists that can't be read: not known
+            return False
+        wanted: str | None = None
+        for panel in panels:
+            found = self._window(panel)
+            if found is not None and (wanted := _entity(found[0].get("todo"))):
+                break
+        chosen = None
+        for candidate in lists:
+            if wanted and candidate["id"] == wanted:
+                chosen = candidate
+                break
+        if chosen is None and not wanted:
+            chosen = next((c for c in lists if c["id"] == "todo.shopping_list"
+                           or "shopping" in list_keys(c)), lists[0] if lists else None)
+        return chosen is not None and chosen.get("open") == 0
 
     def _force(self, panel_id: str, state: str) -> bool:
         """A screen state through the scheduler (rules/screen.py), as a rule's."""
@@ -681,6 +849,76 @@ def _events(brief: dict[str, Any]) -> list[dict[str, Any]]:
             out.append({"title": event["title"], "start": event.get("start"),
                         "all_day": bool(event.get("all_day")), **({"who": name} if name else {})})
     return out
+
+
+def tv_pages(tv: dict[str, Any]) -> set[str]:
+    """The pages a TV's app says it has (its hello's `pages`, tv/tv_api.py)."""
+    try:
+        state = json.loads(tv.get("state") or "{}")
+    except (TypeError, ValueError):
+        return set()
+    pages = state.get("pages") if isinstance(state, dict) else None
+    return {str(p) for p in pages} if isinstance(pages, list) else set()
+
+
+def tv_command(tv: dict[str, Any], what: str) -> tuple[str, dict[str, Any]] | None:
+    """(the command, its data) that shows `what` on this TV, or None: it can't."""
+    page = TV_PAGE.get(what)
+    if page is not None and page[0] in tv_pages(tv):
+        return page[1], page[2]
+    command = TV_VIEW.get(what)
+    return (command, {}) if command else None
+
+
+Sent = tuple[str, tuple[tuple[str, Any], ...]]
+
+
+def _key(command: tuple[str, dict[str, Any]]) -> Sent:
+    return command[0], tuple(sorted(command[1].items()))
+
+
+def _grouped(awake: list[dict[str, Any]], commands: dict[str, Any]) -> list[Sent]:
+    """The distinct (command, data) the awake TVs are sent, in order: one
+    message for every TV that takes the same one."""
+    out: list[Sent] = []
+    for tv in awake:
+        key = _key(commands[str(tv["id"])])
+        if key not in out:
+            out.append(key)
+    return out
+
+
+def _entity(value: Any) -> str | None:
+    """An entity id from a board setting: the id itself, or `{entity: id}`."""
+    if isinstance(value, dict):
+        value = value.get("entity")
+    return value if isinstance(value, str) and value else None
+
+
+def _awake(tvs: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """(the TVs whose set may be on, the ones known to be off): a set the
+    server knows is off (tv/screen_watch.py) would show it to nobody."""
+    from homeframe.tv import screen_watch
+
+    on: list[dict[str, Any]] = []
+    off: list[dict[str, Any]] = []
+    for tv in tvs:
+        (off if screen_watch.current.get(str(tv["id"])) is False else on).append(tv)
+    return on, off
+
+
+def _off_speech(target: Target, asleep: list[dict[str, Any]]) -> str:
+    if len(asleep) == 1 and not target.panels and len(target.tvs) == 1:
+        return f"{_capital(target.name)} is off."
+    return "The TV is off." if len(asleep) == 1 else "The TVs are off."
+
+
+def _gap_speech(what: str, missing: list[str], name: str) -> str:
+    """"The weather isn't set up on the kitchen screen." (#241)"""
+    view = _capital(VIEWS[what])
+    if all(gap == "off" for gap in missing):
+        return f"{view} is turned off on {name}."
+    return f"{view} isn't set up on {name}."
 
 
 def _no(speech: str) -> dict[str, Any]:

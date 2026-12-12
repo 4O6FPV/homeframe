@@ -36,6 +36,8 @@ import { PersonBrief } from './PersonBrief';
 import { PersonDelivery } from './PersonDelivery';
 import { PersonLooking } from './PersonLooking';
 import { PersonShifts } from './PersonShifts';
+import { PersonWake } from './PersonWake';
+import { PersonChoreHistory } from './chores/History';
 import { isolate } from '../../src/core/format.js';
 import { withBase } from '../lib/base';
 import { AddPerson, PersonColour } from './standalone/AddPerson';
@@ -481,6 +483,8 @@ function PersonRow({
       {local.in_ha && <PersonBrief person={local} onSaved={onSaved} onStatus={onStatus} />}
       {local.in_ha && <PersonDelivery person={local} onSaved={onSaved} onStatus={onStatus} />}
       {(local.in_ha || local.local) && <PersonShifts person={local} onSaved={onSaved} onStatus={onStatus} />}
+      {(local.in_ha || local.local) && (local.kid || local.wake) && <PersonWake person={local} onSaved={onSaved} onStatus={onStatus} />}
+      {(local.in_ha || local.local) && <PersonChoreHistory id={local.id} name={local.name} />}
 
       {!local.in_ha && !local.local && (
         <p className="hda-field__hint">

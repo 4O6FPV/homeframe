@@ -310,7 +310,7 @@ screen id is `tv:<id>` (see `screens`).
 | `propose_tile_move` | boards | `board`, `tile`, any of `position`, `size` (`s`, `m`, `l`, `auto`), `pinned`, `hidden`, and `reason` |
 | `propose_tile_rebind` | boards | `board`, `tile`, `to` (a catalog key of the same kind), `room`, `label`, `reason` |
 | `withdraw_board_proposal` | boards | `board`: takes back the proposal waiting on it |
-| `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
+| `tv_command` | tv | `command` (`go_home`, `show_weather`, `show_morning`, `show_night`, `show_calendar`, `show_lists` (`data.list`: which list), `show_cameras`, `show_camera`, `start_screensaver`, `next_wallpaper`, `open_app`, `search`, `play_plex`), `data`, `rooms`, `screens` |
 | `music_volume` | tv | `direction` (`up`, `down`), `scope` (`home`, `room`), `room`, `step` (1–10, 3) |
 | `music_transport` | tv | `action` (`next`, `previous`) |
 | `request_media` | media | `title` (as said: "Dune Part Two", "the Up series", "the new season of Severance"), `type` (`movie`, `show`), `year`, `seasons` (`all`, `latest` or numbers), `person` (who asks, when known), `satellite` (the voice satellite that heard it: an `assist_satellite` entity or device id): requests one clear match in Seerr ([help/overseerr.md](help/overseerr.md)) |

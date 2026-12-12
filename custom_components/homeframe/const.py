@@ -45,9 +45,9 @@ INTENT_ADD_TO_LIST: Final = "HomeframeAddToList"
 INTENT_WHATS_ON: Final = "HomeframeWhatsOn"
 # "Take it off the TV", "close that" (#241).
 INTENT_CLEAR_SCREEN: Final = "HomeframeClearScreen"
-# What `HomeframeShowOnScreen` can put on a screen (the weather and the camera
-# wall on a TV only, #241).
-SCREEN_VIEWS: Final = ["calendar", "photos", "brief", "weather", "cameras"]
+# What `HomeframeShowOnScreen` can put on a screen (the camera wall on a TV
+# only, the shopping list on a wall screen or tablet only, #241).
+SCREEN_VIEWS: Final = ["calendar", "photos", "brief", "weather", "cameras", "shopping"]
 
 ATTR_CONFIG_ENTRY_ID: Final = "config_entry_id"
 ATTR_KEY: Final = "key"
@@ -91,6 +91,8 @@ TV_COMMANDS: Final = [
     "show_weather",
     "show_morning",
     "show_night",
+    "show_calendar",
+    "show_lists",
     "show_cameras",
     "show_camera",
     "start_screensaver",

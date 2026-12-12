@@ -50,6 +50,8 @@ import kotlinx.serialization.json.putJsonArray
     val music: String = "full", val play_next: Boolean = true,
     val profile: String? = null, val doors: String = "full", val blocked: List<String> = emptyList(),
     val ask: String = "", val ended: Boolean = false,
+    /** May read the house's lists (#241): the home screen's Lists button and page. */
+    val lists: Boolean = true,
 ) {
     /** An unknown level (a newer hub) is full, as the walls read it. */
     val level: String get() = if (music in LEVELS) music else "full"

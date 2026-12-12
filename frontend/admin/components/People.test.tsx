@@ -29,6 +29,7 @@ vi.mock('../api', () => {
       deletePerson: vi.fn(),
       deletePersonPhoto: vi.fn(),
       uploadPersonPhoto: vi.fn(),
+      listRooms: vi.fn(),
     },
   };
 });
@@ -111,6 +112,29 @@ describe('People', () => {
     await waitFor(() => expect(mocked.deletePerson).toHaveBeenCalledWith('person_alex'));
     // The list is re-read: HA still has them, so they come back as a blank row.
     await waitFor(() => expect(mocked.listPeople).toHaveBeenCalledTimes(2));
+  });
+
+  it('gives a child an OK-to-wake clock for the room they sleep in, picked from the list (#136)', async () => {
+    const kid = { ...blank, kid: true };
+    mocked.listPeople?.mockResolvedValue({ people: [kid, withPhoto] });
+    mocked.listRooms?.mockResolvedValue({ rooms: [{ id: 'kids_room', name: 'Kids room', occupancy_sources: [] }] });
+    const wake = { room_id: 'kids_room', weekday_time: '06:45', weekend_time: '07:30', start: '19:00', almost_minutes: 15, ok_minutes: 30 };
+    mocked.updatePerson?.mockResolvedValue({ ...kid, wake });
+    render(<People />);
+    const row = await screen.findByRole('listitem', { name: 'Sam' });
+    // Only a child has the clock: the grown-up's row does not offer it.
+    expect(within(screen.getByRole('listitem', { name: 'G' })).queryByText(/OK-to-wake clock/)).toBeNull();
+    fireEvent.click(within(within(row).getByText(/^OK-to-wake clock:/).parentElement!).getByRole('button', { name: 'Set up' }));
+    const group = await screen.findByRole('group', { name: 'OK-to-wake clock for Sam' });
+    const save = within(group).getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    const room = within(group).getByLabelText('The room they sleep in') as HTMLSelectElement;
+    await waitFor(() => expect([...room.options].map((o) => o.textContent)).toContain('Kids room'));
+    fireEvent.change(room, { target: { value: 'kids_room' } });
+    fireEvent.change(within(group).getByLabelText('School days (Mon to Fri)'), { target: { value: '06:45' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocked.updatePerson).toHaveBeenCalledWith(
+      'person_sam', { wake, entity_id: 'person.sam' }, 2));
   });
 
   it('renames as a metadata patch on blur', async () => {

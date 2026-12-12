@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   walletConvert: vi.fn(async () => ({})),
   setTurn: vi.fn(async (_chore: string, person: string | null) => ({ person: person ?? 'local_robin', next: 'person_alex', next_name: 'Alex' })),
   setStreak: vi.fn(async () => ({})),
+  history: vi.fn(),
   confirmDialog: vi.fn(async () => true),
 }));
 
@@ -80,6 +81,10 @@ beforeEach(() => {
   mocks.choreSetup.mockResolvedValue(setup());
   mocks.choreSuggestions.mockResolvedValue(suggestions());
   mocks.walletLedger.mockResolvedValue({ currency: 'USD', owed: {}, entries: [] });
+  mocks.history.mockResolvedValue({ entries: [
+    { id: 'h2', chore: 'dishes', name: 'Dishes', day: '2026-11-05', at: '2026-11-05T17:10:00', person: 'person_alex', person_name: 'Alex', by: 'panel:kitchen', for: 'local_robin', for_name: 'Robin' },
+    { id: 'h1', chore: 'dishes', name: 'Dishes', day: '2026-11-04', at: '2026-11-04T17:12:00', person: 'local_robin', person_name: 'Robin', by: 'panel:kitchen' },
+  ] });
   mocks.ledger.mockResolvedValue({ entries: [
     { id: 'e1', at: '2026-11-04T16:00:00', day: '2026-11-04', person: 'local_robin', points: -10, kind: 'reward', ref: 'film', label: 'Pick the film', by: 'panel:kitchen', approved_by: 'admin' },
   ] });
@@ -448,6 +453,25 @@ describe('Chores & rewards', () => {
     fireEvent.change(who, { target: { value: 'person_alex' } });
     fireEvent.click(swap);
     await waitFor(() => expect(mocks.setTurn).toHaveBeenCalledWith('bins', 'person_alex', true));
+  });
+
+  it('shows who did a chore when, and what a person did (#136)', async () => {
+    render(<Chores />);
+    const dishes = (await screen.findByText('Dishes')).closest('tr')!;
+    choose(dishes, 'History');
+    const chore = await screen.findByRole('group', { name: 'Who did Dishes' });
+    await waitFor(() => expect(within(chore).getAllByRole('listitem')).toHaveLength(2));
+    expect(mocks.history).toHaveBeenCalledWith({ chore: 'dishes', person: undefined });
+    const [latest, first] = within(chore).getAllByRole('listitem');
+    expect(latest!.textContent).toMatch(/^Alex · .*, for Robin$/);
+    expect(first!.textContent).toMatch(/^Robin · /);
+    fireEvent.click(within(chore).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('group', { name: 'Who did Dishes' })).toBeNull();
+
+    fireEvent.click(within(await personRow('Robin')).getByRole('button', { name: 'History' }));
+    const person = await screen.findByRole('group', { name: 'Chores Robin did' });
+    await waitFor(() => expect(mocks.history).toHaveBeenCalledWith({ chore: undefined, person: 'local_robin' }));
+    await waitFor(() => expect(within(person).getAllByRole('listitem')[0]!.textContent).toMatch(/^Dishes · /));
   });
 
   it('swaps without a trade, and puts the usual order back', async () => {

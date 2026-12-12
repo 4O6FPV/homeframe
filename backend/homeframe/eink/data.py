@@ -14,6 +14,9 @@
   note      the family note for this room (tv/notes.py)
   notes     the display's own notes, one a day (`EinkDisplay.notes`)
   trip      the house's next trip, the line every screen says (trips/service.py)
+  trash     trash day, from the evening before and on the day (standalone/trash.py)
+  okwake    the ok-to-wake clock of the room (#136, rules/okwake.py): a child's
+            who sleeps there, else a screen's own in the same room
 
 The alerts also go back with the face, as `Watched` (eink/refresh.py): what is
 live for this room, and which rule alerts are counting down to being live, so
@@ -37,10 +40,19 @@ from homeframe.core.calendar_filter import shown
 from homeframe.core.locale import hour12 as clock_hour12
 from homeframe.core.locale import house_locale, weather_units
 from homeframe.core.logging import get_logger
-from homeframe.eink.face import Event, Face, Person, State, Weather, clock, note_of_the_day
+from homeframe.eink.face import (
+    Event,
+    Face,
+    OkWake,
+    Person,
+    State,
+    Weather,
+    clock,
+    note_of_the_day,
+)
 from homeframe.eink.models import EinkDisplay
 from homeframe.eink.refresh import SEVERITY_RANK, Presence, Watched
-from homeframe.eink.words import WORDS, digits, weekday, word
+from homeframe.eink.words import WORDS, digits, trash_line, weekday, word
 from homeframe.ha.local import is_local
 
 log = get_logger(__name__)
@@ -438,6 +450,52 @@ def note_for(room_id: str | None) -> str | None:
     return live[0]["text"] if live else None
 
 
+def trash_for(ctx, now: datetime, locale: str) -> str | None:
+    """Trash day as every screen says it ("Trash goes out tomorrow"), or None."""
+    try:
+        from homeframe.features.gates import feature_on
+        from homeframe.standalone import trash
+
+        day = ctx.local.config().trash
+        if day.weekday is None or not feature_on(ctx, "trash_day"):
+            return None
+        return trash_line(locale, trash.showing(day, now))
+    except Exception as exc:  # noqa: BLE001 - a face without trash day is still a face
+        log.info("eink_trash_unread", error=str(exc))
+        return None
+
+
+def okwake_for(ctx, room_id: str | None, now: datetime, locale: str,
+               hour12: bool) -> OkWake | None:
+    """The room's ok-to-wake clock in words while it has its say (#136): a
+    child's who sleeps there, else the clock of a screen in the room."""
+    if not room_id:
+        return None
+    try:
+        from homeframe.models.panel import ScreenPolicy
+        from homeframe.rules import okwake
+
+        policy = None
+        wake = okwake.wake_for_room(room_id, ctx.people.list())
+        if wake is not None:
+            policy = okwake.with_wake(ScreenPolicy(), wake)
+        else:
+            policy = next((p.screen for p in ctx.panels.list()
+                           if p.room_id == room_id and p.screen.ok_to_wake.enabled), None)
+        if policy is None:
+            return None
+
+        def say(stage: str, at: datetime | None) -> str:
+            return word(locale, f"okwake_{stage}",
+                        time=clock(at, hour12, locale) if at is not None else "")
+
+        found = okwake.line(policy, now, say)
+    except Exception as exc:  # noqa: BLE001 - a face without the clock is still a face
+        log.info("eink_okwake_unread", error=str(exc))
+        return None
+    return OkWake(stage=found["stage"], text=found["text"]) if found else None
+
+
 async def _service(ctx, domain: str, service: str, target: dict, data: dict) -> dict:
     result = await asyncio.wait_for(
         ctx.ha.send_command(
@@ -487,6 +545,8 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
     note = note_for(display.room_id)
     daily = note_of_the_day(display.notes, display.note_override, now.date())
     trip = await trip_for(ctx)
+    trash = trash_for(ctx, now, locale)
+    wake = okwake_for(ctx, display.room_id, now, locale, hour12)
 
     try:
         raw = await asyncio.wait_for(ctx.ha.send_command("get_states"), HA_TIMEOUT)
@@ -494,8 +554,8 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         log.info("eink_states_unread", display_id=display.id, error=str(exc))
         face = Face(title=title, drawn_at=now, hour12=hour12, locale=locale,
                     alerts=alerts, note=note,
-                    daily_note=daily, trip=trip, battery=battery,
-                    problem=word(locale, "ha_unreachable"))
+                    daily_note=daily, trip=trip, trash=trash, okwake=wake,
+                    battery=battery, problem=word(locale, "ha_unreachable"))
         return Gathered(face, Presence(), watched)
     states = {s["entity_id"]: s for s in raw or [] if isinstance(s, dict) and "entity_id" in s}
 
@@ -564,6 +624,8 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         note=note,
         daily_note=daily,
         trip=trip,
+        trash=trash,
+        okwake=wake,
         battery=battery,
         problem=problem,
     )

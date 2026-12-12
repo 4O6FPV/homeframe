@@ -205,6 +205,29 @@ class PersonPush(BaseModel):
         return bool(self.ha_notify or self.ntfy)
 
 
+_HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class PersonWake(BaseModel):
+    """A child's ok-to-wake clock (#136), kept on the child rather than on a
+    screen: every screen in `room_id` shows it (rules/okwake.py
+    `policy_for`), and so do the e-ink displays and the basic view there. A
+    screen with a clock of its own keeps its own. The brightness under the
+    picture is the screen's; a light that follows needs a screen's own clock.
+
+    The times mean what a screen's own clock's do (models/panel.py `OkToWake`).
+    """
+
+    #: The room they sleep in (a Rooms record), picked from the list.
+    room_id: str = Field(min_length=1, max_length=64)
+    weekday_time: str = Field(default="07:00", pattern=_HHMM)
+    weekend_time: str = Field(default="07:30", pattern=_HHMM)
+    #: When the moon comes up. Always set: a room has no night of its own.
+    start: str = Field(default="19:00", pattern=_HHMM)
+    almost_minutes: int = Field(default=15, ge=0, le=60)
+    ok_minutes: int = Field(default=30, ge=5, le=240)
+
+
 class PetInfo(BaseModel):
     """What makes a People record a pet (#157): its kind, and when it eats.
 
@@ -276,6 +299,9 @@ class Person(BaseModel):
     # Their shift rotation (#129, models/shift_rotation.py): a repeating work pattern
     # shown as a light band on the family calendar. None: they keep none.
     rotation: ShiftRotation | None = None
+    # Their ok-to-wake clock (#136), shown on the screens in their room.
+    # None: they have none.
+    wake: PersonWake | None = None
     # A pet (#157), not a person: set, this record is in `PeopleStore.pets()`
     # and in nothing that lists the household.
     pet: PetInfo | None = None

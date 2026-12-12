@@ -17,12 +17,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeframe.core.logging import get_logger
-from homeframe.models.panel import APP_PLATFORMS, Panel
+from homeframe.models.panel import APP_PLATFORMS, Panel, ScreenPolicy
 from homeframe.rules import brightness, okwake
 
 log = get_logger(__name__)
@@ -64,6 +65,8 @@ RESTING = frozenset({"off", "black", "ambient", "clock", "night", "photos"})
 # whichever comes first (#104). Without it the next tick read "night" and the
 # Frame went dark again three seconds after somebody asked for it.
 MANUAL_HOLD_SECONDS = 3600.0
+# How long the household read for a child's ok-to-wake clock (#136) is reused.
+PEOPLE_FRESH_SECONDS = 5.0
 
 # The `force` sources that are a person asking, not an automation: only these
 # start a hold. A rule, a photo or an alarm waking the screen keeps the
@@ -198,6 +201,10 @@ class ScreenScheduler:
         # turn a lamp back on that somebody turned off.
         self._okwake_light: dict[str, str | None] = {}
         self._light_tasks: set[asyncio.Task] = set()
+        #: The household (`PeopleStore.list`), for a child's own clock (#136):
+        #: a screen in their room shows it. None: only screens' own clocks.
+        self.people: Callable[[], list[Any]] | None = None
+        self._people_read: tuple[float, list[Any]] | None = None
         # The loop `start()` ran on, so the synchronous panel CRUD handlers —
         # which run in the threadpool, where there is no running loop — can
         # still schedule a subscription refresh onto it.
@@ -752,16 +759,32 @@ class ScreenScheduler:
 
     # --- the ok-to-wake clock (#136) ---------------------------------------
 
+    def okwake_policy(self, panel: Panel) -> ScreenPolicy:
+        """The screen's policy with the clock it shows: its own, or that of the
+        child whose room it is in (#136, rules/okwake.py `policy_for`)."""
+        if panel.screen.ok_to_wake.enabled or self.people is None:
+            return panel.screen
+        # Read at most every few seconds: every screen asks on every tick.
+        at = time.monotonic()
+        if self._people_read is None or at - self._people_read[0] > PEOPLE_FRESH_SECONDS:
+            try:
+                self._people_read = (at, list(self.people()))
+            except Exception:  # noqa: BLE001 - a screen without the child's clock is still a screen
+                log.exception("ok_to_wake_people_unread")
+                return panel.screen
+        return okwake.policy_for(panel.screen, panel.room_id, self._people_read[1])
+
     def okwake_stage(
         self, panel: Panel, now: datetime | None = None, *, night: bool | None = None
     ) -> str | None:
         """The clock's stage for this screen now (rules/okwake.py), or None."""
-        if not panel.screen.ok_to_wake.enabled:
+        policy = self.okwake_policy(panel)
+        if not policy.ok_to_wake.enabled:
             return None
         now = now or self._clock()
         if night is None:
             night = self.is_night(panel, now)
-        return okwake.stage(panel.screen, now, asleep=night)
+        return okwake.stage(policy, now, asleep=night)
 
     def _okwake_face(self, panel: Panel, target: str) -> tuple[dict[str, Any], int] | None:
         """What the page is told with the black page it rests on, and the
@@ -769,17 +792,18 @@ class ScreenScheduler:
         at = self._okwake_stage.get(panel.id)
         if target != "black" or at is None:
             return None
+        policy = self.okwake_policy(panel)
         if at == okwake.OK:
             # Time to get up: the level the screen wears at this hour.
             night = self.is_night(panel)
             level = panel.screen.night_brightness if night else self._day_level(panel)
         else:
-            level = okwake.face_level(panel.screen)
-        return {**okwake.schedule(panel.screen), "stage": at}, level
+            level = okwake.face_level(policy)
+        return {**okwake.schedule(policy), "stage": at}, level
 
     def _okwake_follow_light(self, panel: Panel) -> None:
         """Set the clock's light on a stage this process saw begin."""
-        config = panel.screen.ok_to_wake
+        config = self.okwake_policy(panel).ok_to_wake
         if not config.enabled or not config.light:
             self._okwake_light.pop(panel.id, None)
             return

@@ -34,7 +34,7 @@ def test_it_shows_from_the_evening_before_and_all_of_the_day() -> None:
     day = TrashDay(weekday=TUESDAY)
     assert trash.showing(day, at(14, 16, 59)) is None  # Monday afternoon
     assert trash.showing(day, at(14, 17)) == {
-        "when": "tomorrow", "date": "2026-12-15", "recycling": False}
+        "when": "tomorrow", "date": "2026-12-15", "recycling": False, "moved": False}
     assert trash.showing(day, at(15, 0, 5))["when"] == "today"
     assert trash.showing(day, at(15, 23, 59))["when"] == "today"
     assert trash.showing(day, at(16, 9)) is None  # Wednesday
@@ -72,7 +72,7 @@ def test_recycling_every_other_week_counts_from_the_week_named() -> None:
     assert trash.recycling_on(day, date(2027, 1, 12))
     # The evening before says what goes out the next day, not what went out this week.
     assert trash.showing(day, at(21, 18)) == {
-        "when": "tomorrow", "date": "2026-12-22", "recycling": False}
+        "when": "tomorrow", "date": "2026-12-22", "recycling": False, "moved": False}
     assert trash.showing(day, at(28, 18))["recycling"]
 
 
@@ -85,3 +85,35 @@ def test_every_other_week_needs_its_week_and_a_real_date() -> None:
         TrashDay(weekday=7)
     with pytest.raises(ValueError):
         TrashDay(weekday=TUESDAY, evening_from="25:00")
+
+
+def test_a_holiday_on_or_before_the_pickup_moves_it_a_day() -> None:
+    # Christmas 2026 is a Friday: a Friday pickup moves to Saturday the 26th.
+    day = TrashDay(weekday=4, holidays=["2026-12-25"])
+    assert trash.next_pickup(day, date(2026, 12, 21)) == date(2026, 12, 26)
+    assert trash.showing(day, at(25, 18)) == {
+        "when": "tomorrow", "date": "2026-12-26", "recycling": False, "moved": True}
+    assert trash.showing(day, at(24, 18)) is None  # Thursday evening: not tomorrow any more
+    # A Tuesday pickup in the same week moves only for a holiday on or before Tuesday.
+    tuesday = TrashDay(weekday=TUESDAY, holidays=["2026-12-25"])
+    assert trash.next_pickup(tuesday, date(2026, 12, 21)) == date(2026, 12, 22)
+    monday = TrashDay(weekday=TUESDAY, holidays=["2026-12-21"])
+    assert trash.next_pickup(monday, date(2026, 12, 21)) == date(2026, 12, 23)
+    # The next week is as usual.
+    assert trash.next_pickup(day, date(2026, 12, 27)) == date(2027, 1, 1)
+
+
+def test_a_moved_pickup_keeps_its_week_s_recycling() -> None:
+    # Recycling the week of the 21st; a holiday Sunday pickup moves to Monday the 28th.
+    day = TrashDay(weekday=6, recycling="alternate", recycling_starts="2026-12-21",
+                   holidays=["2026-12-25"])
+    assert trash.next_pickup(day, date(2026, 12, 28)) == date(2026, 12, 28)
+    shown = trash.showing(day, at(28, 9))
+    assert shown == {"when": "today", "date": "2026-12-28", "recycling": True, "moved": True}
+
+
+def test_holidays_are_real_dates_kept_in_order() -> None:
+    assert TrashDay(holidays=["2026-12-25", "2026-11-26", "2026-12-25"]).holidays == [
+        "2026-11-26", "2026-12-25"]
+    with pytest.raises(ValueError):
+        TrashDay(holidays=["2026-13-01"])

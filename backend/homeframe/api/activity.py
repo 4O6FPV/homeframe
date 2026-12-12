@@ -38,6 +38,7 @@ _SAID: dict[str, str] = {
     "panel.update": "changed the screen “{target}”",
     "panel.token.rotate": "gave the screen “{target}” a new sign-in key",
     "panel.token.revoke": "signed the screen “{target}” out",
+    "panel.home_icon.forget": "signed the Home Screen icon of the screen “{target}” out",
     "pair.claim": "added a screen by its code",
     "panel.install": "installed the screen software on “{target}”",
     "screens.update": "asked the screen “{target}” to update",

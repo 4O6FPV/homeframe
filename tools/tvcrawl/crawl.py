@@ -229,9 +229,23 @@ def chip_waited(log_text: str, at_least_ms: int) -> str | None:
     return None if gap >= at_least_ms else f"the chip took the remote {gap:.0f} ms after a key (wanted >= {at_least_ms})"
 
 
-def walk(dev: Device, steps: list[dict], wait_s: float = 0.8, log=print) -> dict:
+def shown_or_hidden(labels: list[str], shows: list[str] | str, hides: list[str] | str) -> str | None:
+    """None when every `shows` starts some label on screen and no `hides` does; else why."""
+    shows = [shows] if isinstance(shows, str) else shows
+    hides = [hides] if isinstance(hides, str) else hides
+    missing = [s for s in shows if not any(lab.startswith(s) for lab in labels)]
+    there = [h for h in hides if any(lab.startswith(h) for lab in labels)]
+    if missing:
+        return f"not on screen: {missing}"
+    if there:
+        return f"on screen and should not be: {there}"
+    return None
+
+
+def walk(dev: Device, steps: list[dict], wait_s: float = 0.8, log=print, shots: str | None = None) -> dict:
     """Run [steps]; each a dict with one of key / ok / wait_ms / save, plus an optional expect.
-    The first failed step ends the walk (later steps would start from the wrong place)."""
+    The first failed step ends the walk (later steps would start from the wrong place).
+    `{"shot": "name"}` saves the screen as `name.png` in [shots] (the run's folder), to look at."""
     saved: dict[str, dict] = {}
     looks: dict[str, bytes] = {}
     results = []
@@ -239,6 +253,12 @@ def walk(dev: Device, steps: list[dict], wait_s: float = 0.8, log=print) -> dict
         label = st.get("label", "")
         if "wait_ms" in st:
             time.sleep(st["wait_ms"] / 1000)
+            continue
+        if "shot" in st:
+            time.sleep(st.get("after_ms", 0) / 1000)
+            if shots:
+                import os as _os
+                dev.screencap(_os.path.join(shots, f"{st['shot']}.png"))
             continue
         if "save" in st:
             saved[st["save"]] = dev.focus()
@@ -342,6 +362,8 @@ def walk(dev: Device, steps: list[dict], wait_s: float = 0.8, log=print) -> dict
                 soft = why is not None
             if not why and want.get("focus", True) and f is not None:
                 why = focus_visible(f)
+            if not why and ("shows" in want or "hides" in want):
+                why = shown_or_hidden(dev.labels(), want.get("shows", []), want.get("hides", []))
             if not why and "chip_waits_ms" in want:
                 why = chip_waited(dev.sh("logcat -d -t 600 -s HFKeys:I HomeframeChip:I"), want["chip_waits_ms"])
             if not why and "looks_like" in want:

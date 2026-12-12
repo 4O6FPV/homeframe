@@ -416,12 +416,15 @@ export function tripLine(trip, brief = null) {
 
 /**
  * Trash day (backend standalone/trash.py, #157): "Trash goes out tomorrow"
- * from the evening before, "Trash and recycling day today" on the day. ''
- * when the server says nothing is due.
+ * from the evening before, "Trash and recycling day today" on the day, and
+ * "…, moved for a holiday" when one moved it. '' when the server says nothing
+ * is due.
  */
 export function trashLine(trash) {
   if (trash?.when !== 'today' && trash?.when !== 'tomorrow') return '';
-  return t(`trash.${trash.when}`, { recycling: trash.recycling ? 'yes' : 'no' });
+  const line = t(`trash.${trash.when}`, { recycling: trash.recycling ? 'yes' : 'no' });
+  // A holiday moved it a day (#136): said, so nobody puts the bins out on the usual day.
+  return trash.moved ? t('trash.moved', { line }) : line;
 }
 
 /**

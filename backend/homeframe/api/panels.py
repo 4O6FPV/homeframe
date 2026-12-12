@@ -389,6 +389,17 @@ def revoke_panel_token(
     return registry.revoke_token(ctx, panel_id, actor=admin.id, request=request).public()
 
 
+@router.delete("/panels/{panel_id}/home-icon")
+def forget_panel_home_icon(
+    panel_id: str,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict:
+    """The basic view's Home Screen icon loses its key; the screen keeps its own."""
+    return registry.forget_home_icon(ctx, panel_id, actor=admin.id, request=request).public()
+
+
 @router.delete("/panels/{panel_id}")
 def delete_panel(
     panel_id: str,

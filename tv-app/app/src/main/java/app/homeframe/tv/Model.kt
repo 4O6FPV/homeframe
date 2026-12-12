@@ -255,6 +255,9 @@ data class Bundle(
     val tv_activity: List<OtherTv> = emptyList(),
     /** The house's next trip (the server's trips/), absent when there is none within its horizon. */
     val trip: TripCountdown? = null,
+    /** Trash day as the server says it now (its tv/trash.py), for a TV whose info card shows it;
+     *  absent outside the evening before and the day, and for every other TV. */
+    val trash: TrashLine? = null,
     /** Official weather alerts in effect (the server's tv/weather_alerts.py, #240), most severe first;
      *  only for a TV whose editor turned them on. Absent: none, and no line. */
     val weather_alerts: List<WeatherAlert> = emptyList(),
@@ -280,6 +283,14 @@ data class Bundle(
 @Serializable data class TripCountdown(val text: String = "", val name: String = "", val first_day: String = "",
                                        val last_day: String = "", val days: Int = 0, val phase: String = "",
                                        val days_until: Int = 0)
+
+/**
+ * Trash day as the server says it (#136): [when] is "today" or "tomorrow", [text] the whole line
+ * in this TV's language ("Trash goes out tomorrow, moved for a holiday"). The server sends a new
+ * config when the line changes, so the TV never works the day out itself.
+ */
+@Serializable data class TrashLine(val text: String = "", val `when`: String = "", val date: String = "",
+                                   val recycling: Boolean = false, val moved: Boolean = false)
 
 /**
  * One official weather alert as the server sends it: what ([event], the service's own word for it),
@@ -413,7 +424,8 @@ data class Weather(val condition: String, val temp: Double?, val today: Forecast
         at == null || at > now - 3_600_000L
     }
 }
-data class CalEvent(val title: String, val start: Long, val allDay: Boolean, val calendar: String)
+/** [end]: when it ends (an all-day one: the day after its last, as Home Assistant says it); 0: not known. */
+data class CalEvent(val title: String, val start: Long, val allDay: Boolean, val calendar: String, val end: Long = 0L)
 data class Message(val title: String, val text: String, val until: Long)
 data class Command(val id: String, val action: String, val data: Map<String, Any?>)
 

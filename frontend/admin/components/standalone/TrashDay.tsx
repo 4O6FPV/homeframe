@@ -15,7 +15,7 @@ import { Section } from '../Shell';
 import { Button, Field, Input, Select } from '../ui/ad';
 import { useStandalone } from './Sources';
 
-const BLANK: TrashDayInput = { weekday: null, recycling: 'never', recycling_starts: null, evening_from: '17:00' };
+const BLANK: TrashDayInput = { weekday: null, recycling: 'never', recycling_starts: null, evening_from: '17:00', holidays: [] };
 
 /** Monday 0 to Sunday 6, named in the admin's language (5 January 2026 is a Monday). */
 function weekdayName(day: number): string {
@@ -31,16 +31,23 @@ function dayWords(iso: string): string {
 export function TrashDay() {
   const [state, setState] = useStandalone();
   const [draft, setDraft] = useState<TrashDayInput>(BLANK);
+  const [holiday, setHoliday] = useState('');
   const { status, run } = useAction();
   const saved = state?.trash;
   useEffect(() => {
     if (saved) {
-      setDraft({ weekday: saved.weekday, recycling: saved.recycling, recycling_starts: saved.recycling_starts, evening_from: saved.evening_from });
+      setDraft({ weekday: saved.weekday, recycling: saved.recycling, recycling_starts: saved.recycling_starts, evening_from: saved.evening_from, holidays: saved.holidays ?? [] });
     }
-  }, [saved?.weekday, saved?.recycling, saved?.recycling_starts, saved?.evening_from]);
+  }, [saved?.weekday, saved?.recycling, saved?.recycling_starts, saved?.evening_from, (saved?.holidays ?? []).join(',')]);
   if (!state) return null;
 
   const on = draft.weekday !== null;
+  const holidays = draft.holidays ?? [];
+  const addHoliday = () => {
+    if (!holiday || holidays.includes(holiday)) return;
+    setDraft({ ...draft, holidays: [...holidays, holiday].sort() });
+    setHoliday('');
+  };
   const needsWeek = on && draft.recycling === 'alternate' && !draft.recycling_starts;
   const save = () => run(t('admin.solo.saving'), async () => {
     setState(await api.setTrashDay(on ? draft : { ...BLANK, evening_from: draft.evening_from }));
@@ -81,9 +88,33 @@ export function TrashDay() {
           </Field>
         )}
       </div>
+      {on && (
+        <Field label={t('admin.solo.trash.holidays')} hint={t('admin.solo.trash.holidays.hint')} as="div">
+          {holidays.length === 0 ? <p className="hda-hint">{t('admin.solo.trash.holidays.none')}</p> : (
+            <ul className="m-0 grid list-none gap-2xs p-0">
+              {holidays.map((day) => (
+                <li key={day} className="flex flex-wrap items-center gap-sm">
+                  <span dir="auto">{dayWords(day)}</span>
+                  <Button size="tiny" aria-label={t('admin.solo.trash.holidays.remove', { day: dayWords(day) })}
+                    onClick={() => setDraft({ ...draft, holidays: holidays.filter((one) => one !== day) })}>
+                    {t('admin.solo.trash.holidays.removeShort')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap items-end gap-sm">
+            <Field label={t('admin.solo.trash.holidays.day')}>
+              <Input type="date" value={holiday} onChange={(event) => setHoliday(event.target.value)} />
+            </Field>
+            <Button disabled={!holiday} onClick={addHoliday}>{t('admin.solo.trash.holidays.add')}</Button>
+          </div>
+        </Field>
+      )}
       {saved?.next && (
         <p className="hda-hint" dir="auto">
           {t('admin.solo.trash.next', { day: dayWords(saved.next), recycling: saved.next_recycling ? 'yes' : 'no' })}
+          {saved.next_moved ? ` ${t('admin.solo.trash.next.moved')}` : ''}
         </p>
       )}
       <div className="hda-actions">
