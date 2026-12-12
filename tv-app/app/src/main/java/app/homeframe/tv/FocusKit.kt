@@ -180,7 +180,8 @@ fun OnKeyboardHidden(active: Boolean, onHidden: suspend () -> Unit) {
         var seen = false
         while (true) {
             kotlinx.coroutines.delay(120)
-            val shown = view.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.ime()) == true
+            val shown = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
             if (shown) seen = true else if (seen) { cb(); return@LaunchedEffect }
         }
     }

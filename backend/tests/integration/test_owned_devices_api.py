@@ -17,7 +17,7 @@ def test_the_guide_lists_every_device_with_its_limits_for_an_admin_only(
     assert all(d["level"] == "beta" and d["limits"] and d["sources"] for d in data["devices"])
     assert [r["client"] for r in data["readers"]] == ["kindle", "kobo", "koreader"]
     assert all(r["models"] and r["url"].startswith("https://") for r in data["readers"])
-    assert data["min_android"] == "Android 11" and data["min_webview"] == 93
+    assert data["min_android"] == "Android 9" and data["min_webview"] == 93
     with without_session(admin_client) as raw:
         assert raw.get("/api/owned-devices").status_code == 401
 

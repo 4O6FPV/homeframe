@@ -9,6 +9,7 @@ from homeframe.core import screen_status as ss
 from homeframe.eink.face import Weather
 from homeframe.esp.config import Palette
 from homeframe.esp.controls import climate_of, from_config
+from homeframe.esp.samples import ARABIC_WORDS
 from homeframe.esp.state import by_the_clock, weather_line
 
 
@@ -59,9 +60,17 @@ def test_a_room_with_no_tiles_has_no_controls() -> None:
 
 
 def test_a_name_the_screen_cannot_draw_gets_a_plain_one() -> None:
+    # Arabic is drawn now (#270); Thai is not, and its stand-in is in the screen's language.
     controls = from_config(
         {"tiles": [{"kind": "light", "entity": "light.reading"}]}, HOUSE, "غرفة المعيشة")
-    assert controls.lights[0].label == "Light 1"
+    assert controls.lights[0].label == "مصباح القراءة"
+    thai = states(("light.thai", "off", {"friendly_name": "ไฟอ่านหนังสือ"}))
+    tiles = {"tiles": [{"kind": "light", "entity": "light.thai"}],
+             "scenes": [{"entity": "scene.x", "label": "ฉาก"}]}
+    controls = from_config(tiles, thai, "Den")
+    assert controls.lights[0].label == "Light 1" and controls.scenes[0].label == "Scene 1"
+    controls = from_config(tiles, thai, "Den", ARABIC_WORDS)
+    assert controls.lights[0].label == "ضوء 1" and controls.scenes[0].label == "مشهد 1"
 
 
 def test_a_thermostat_in_fahrenheit_steps_by_whole_degrees() -> None:

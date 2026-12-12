@@ -10,10 +10,10 @@ The Homeframe TV app is a home screen for your TV: your apps, the weather, alert
 |---|---|
 | Google TV Streamer | Tested. Plays about two camera streams at once. |
 | NVIDIA Shield | Tested. Turn on HDMI-CEC so it follows the TV. |
-| Chromecast with Google TV, other Android TV or Google TV boxes | Should work (Android 11 or later) |
+| Chromecast with Google TV, other Android TV or Google TV boxes | Should work (Android 9 or later) |
 | TVs with Google TV built in | Should work |
-| Amazon Fire TV, Fire OS 8 or later | Runs the app, installed by hand, as an app you open; not yet tested by us on real Fire hardware. No doorbell over other apps without one ADB command: [Fire TV](../ADD-A-TV.md#fire-tv) |
-| Amazon Fire TV on Fire OS 7 or older, and Vega OS sticks | Not supported |
+| Amazon Fire TV, Fire OS 7 or later | Runs the app, installed by hand, as an app you open; not yet tested by us on real Fire hardware. No doorbell over other apps without one ADB command: [Fire TV](../ADD-A-TV.md#fire-tv) |
+| Amazon Fire TV on Fire OS 6 or older, and Vega OS sticks | Not supported |
 
 ## What to install, and where
 

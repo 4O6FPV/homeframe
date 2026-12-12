@@ -48,7 +48,7 @@ No server yet? Choose "Try a demo house" on the first screen: the whole app on a
 You need
 • A Homeframe server on your home network (a Home Assistant add-on or a Docker container)
 • Home Assistant for the house features
-• Android 11 or later
+• Android 9 or later
 
 Homeframe is not affiliated with Home Assistant or Google.
 ```

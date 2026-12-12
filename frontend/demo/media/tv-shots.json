@@ -30,7 +30,7 @@
    "width": 1280,
    "height": 720,
    "source": "docs/store/graphics/screenshots/tv-home.png",
-   "sha256": "7cb0bd369bc5f6582959c7edd8e7526e0529ae907b72ed1106e3710f5b5b62c4"
+   "sha256": "edec995b16246110050cb956d7160110be0605f85f72691f0da4b25e4ee39feb"
   },
   {
    "id": "tv-plex-preview",
@@ -38,7 +38,7 @@
    "width": 1280,
    "height": 720,
    "source": "docs/store/graphics/screenshots/tv-plex-preview.png",
-   "sha256": "393b43d2212d1c2af75bdd5a3dfa6809f95e87c5dce48a89aef3c03e5e78a397"
+   "sha256": "d6e007630862dcd19f1b2dff2e99af031b91799e7fd2d86a3d9f1c6a8b1dce7c"
   },
   {
    "id": "tv-morning-brief",
@@ -46,7 +46,7 @@
    "width": 1280,
    "height": 720,
    "source": "docs/store/graphics/screenshots/tv-morning-brief.png",
-   "sha256": "c0f11eddffcc10835de140377ccb4b63c13e45171c5a530a076d11dbcfc2800d"
+   "sha256": "c85a0cf37b32756cde62bb73b77b8bf08af41f24ab609ac7b98aace6e5522843"
   }
  ]
 }

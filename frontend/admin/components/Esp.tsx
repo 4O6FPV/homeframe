@@ -43,7 +43,6 @@ export function summaryLines(summary: EspSummary): string[] {
   ];
   if (tiles.length > 0) lines.push(t('admin.esp.summary.tiles', { names: tiles.map((name) => isolate(name)).join(', ') }));
   if (summary.climate) lines.push(t('admin.esp.summary.climate', { name: isolate(summary.climate) }));
-  if (summary.english_words) lines.push(t('admin.esp.summary.english'));
   return lines;
 }
 

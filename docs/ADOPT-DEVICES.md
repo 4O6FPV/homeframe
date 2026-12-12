@@ -22,7 +22,7 @@ There is no new way to pair. Each device uses one that exists:
 
 | Way | Needs | Flow |
 |---|---|---|
-| The Homeframe tablet app, installed over ADB | **Android 11** (the app's `minSdk` is 30) and ADB over the network | [The tablet guide](TABLET-APP.md): Add a screen → Tablet |
+| The Homeframe tablet app, installed over ADB | **Android 9** (the app's `minSdk` is 28) and ADB over the network | [The tablet guide](TABLET-APP.md): Add a screen → Tablet |
 | A browser or a kiosk app on the device | A WebView of **version 93 or later** for the boards; an older one shows the [basic view](BASIC-FACE.md) | Pairing by code (`/pair`), or [a kiosk app](ADOPT-KIOSKS.md) |
 | A TRMNL client on an e-reader | A Kindle or Kobo that can run one | [E-ink](E-INK.md#a-kindle-or-kobo): Screens → E-ink → Add a Kindle or Kobo |
 
@@ -46,7 +46,7 @@ build file).
 
 ### Sonoff NSPanel Pro
 
-- It runs Android 8.1 (AOSP), so the Homeframe app (Android 11) cannot be
+- It runs Android 8.1 (AOSP), so the Homeframe app (Android 9) cannot be
   installed. It is a browser screen: a kiosk browser installed with ADB
   (Fully Kiosk or WallPanel, which Homeframe can adopt) opens the screen's page.
 - Its own WebView is version 61. That is enough for the basic view and too old
@@ -108,7 +108,8 @@ the [X2i](https://kb.shelly.cloud/knowledge-base/shelly-wall-display-x2i), the
 ### Frameo photo frames
 
 - Frames are sold under many names with Android 6.0.1, 8, 10, 11 and 13.
-  Android 11 and later take the Homeframe app, as a [Frame](help/frames.md).
+  Android 11 and later take the Homeframe app, as a [Frame](help/frames.md);
+  so should Android 10 (the app needs Android 9), not yet tried on a frame.
 - ADB is Frameo's own setting: Settings → About → join the Beta program, then
   **ADB access**, over a USB cable. Frameo says it is at the owner's risk, can
   make the frame unusable, and is not supported. (Frameo's article refused
@@ -120,7 +121,7 @@ the [X2i](https://kb.shelly.cloud/knowledge-base/shelly-wall-display-x2i), the
   frame starts in Homeframe. The way back is choosing Frameo as the home app
   again in Android's settings.
 - One owner's Android 11 frame refused `adb install`.
-- **Android 6 to 10:** too old for the app, and the WebView on the frames
+- **Android 6 to 8:** too old for the app, and the WebView on the frames
   reported (version 61) is too old to show a Frame's photos; owners replaced
   it only with root. Without root such a frame shows the basic view, with no
   photos. Worth doing only on a frame its owner is ready to root.
@@ -160,7 +161,7 @@ the device's tier (`panels/tiering.py`), and its limits stay listed there.
 ## Not possible, as the makers document it
 
 - The Homeframe app on an NSPanel Pro (Android 8.1) or a Frameo frame older
-  than Android 11.
+  than Android 9.
 - Any page or app on the first Shelly Wall Display and the X2.
 - Homeframe as the home app or the device owner on a Shelly Wall Display
   (refused by the server).

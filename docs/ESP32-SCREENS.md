@@ -16,8 +16,10 @@ This is new, and honest about what has been done:
 
 - Every config Homeframe writes is checked by ESPHome's own checker
   (`esphome config`, ESPHome **2026.11.3**) for both boards, with a full room,
-  a bare room, a room with no lights, long and non-English names, and a house
-  without Home Assistant. CI runs the check on every change to the generator.
+  a bare room, a room with no lights, long and non-English names, a house in
+  Arabic, rooms named in Chinese and Japanese, Hebrew, Arabic and Korean names
+  in an English house, and a house without Home Assistant. CI runs the check
+  on every change to the generator.
 - A full room's config for each board was also **compiled** to firmware with
   ESPHome 2026.11.3 (ESP-IDF 5.5.6) on 2026-12-12: about 1.3 MB, well inside
   the boards' flash. Compiling proves the code builds, not that the panel
@@ -106,18 +108,61 @@ A critical alert turns it back on. The levels and the 30 seconds are
 
 ### Languages
 
-The screen's fonts hold Latin, Greek and Cyrillic letters (Google Fonts'
-Inter, fetched by ESPHome when it builds), and it lays text out left to right.
-So:
+The screen speaks the house's language, or the one chosen in the screen's
+**Settings**: today English (US or UK) and Arabic, the languages Homeframe
+ships. Its own words (the date, the weather, **Lights**, the 12-hour clock's
+marks, and "Light 1" for a light whose name it cannot draw) come from the
+same words the e-ink displays use.
 
-- a light or scene named in Greek or Cyrillic keeps its name;
-- a name the screen cannot draw (Arabic, Hebrew, Chinese, Japanese, Korean)
-  becomes "Light 1", "Scene 2";
-- in a house whose language is written right to left, this screen's date and
-  weather are in English. The admin says so when it writes the config.
+The fonts are bitmaps made when ESPHome builds the firmware, so the config
+names every letter the screen may draw, and nothing more:
 
-The words on the buttons are your own entity names. "Lights" is the only word
-the screen adds, and it is English for now.
+| Text | Font | What goes in |
+|---|---|---|
+| Latin, Greek, Cyrillic | Inter | the core sets, Greek and Cyrillic only when a name uses them |
+| Arabic | Noto Sans Arabic | in an Arabic house, the whole alphabet in its joined forms (about 150 glyphs, so an alert in any Arabic words shows); elsewhere, only the forms the names use |
+| Hebrew | Noto Sans Hebrew | the letters the names use |
+| Chinese, Japanese, Korean | Noto Sans SC, TC, JP or KR | only the characters the names use: a name with Hangul is drawn Korean, one with kana Japanese, the rest Chinese (Traditional in Taiwan, Hong Kong and Macau) |
+
+Right-to-left text uses LVGL's own bidi and Arabic joining, which ESPHome
+leaves off; the config turns them on (`build_flags`) only when the screen
+needs them. In an Arabic house the page is mirrored: the clock on the right
+of a wide panel, the lines aligned right, the buttons in right-to-left order.
+A right-to-left name in an English house finds its own direction.
+
+Firmware size (the `.bin`, ESPHome 2026.11.3, compiled on 2026-12-12):
+
+| Sample room | Guition 4848S040 | Sunton 8048S043C |
+|---|---|---|
+| A full room in English (as before) | 1,271,427 bytes | 1,243,679 bytes |
+| The same room in an Arabic house (the whole alphabet, bidi and joining on) | 1,298,243 bytes (+26.8 KB) | 1,270,543 bytes (+26.9 KB) |
+| Rooms named in Chinese and Japanese (25 characters) | 1,275,715 bytes (+4.3 KB) | 1,247,959 bytes (+4.3 KB) |
+
+Each board has an 8 MB app partition, so even the Arabic one uses about 16% of it.
+
+What the screen's graphics library (LVGL 9.6 in that ESPHome) cannot do, and
+so the screen does not try:
+
+- **Arabic-Indic digits.** LVGL's bidi takes them for Arabic letters and would
+  print a number backwards, so the screen writes Western digits (21, not ٢١)
+  even where the house writes Arabic-Indic ones. In Arabic the weather says
+  the high and the low in words ("العظمى 75° الصغرى 60°"), because LVGL would
+  put three bare numbers in the wrong order.
+- **Full Arabic shaping.** LVGL swaps each letter for its joined form and
+  makes the lam-alef ligature; it places no vowel marks (harakat), so they are
+  left out, and there are no other ligatures. Persian letters join; letters
+  outside LVGL's table (some Urdu ones) show unjoined.
+- **Hebrew points** are left out for the same reason.
+- **Chinese, Japanese and Korean as the house's language**: Homeframe has no
+  catalog for them yet, so the date and the weather stay in the house's
+  language. An alert whose words the screen's fonts do not hold shows as
+  "Alert" (or "تنبيه"), because only the room's names were known when the
+  config was written.
+- **Scripts that need real shaping** (Thai, the Indian scripts and others)
+  and emoji: a name in them becomes "Light 1", "Scene 2".
+
+After a room's names change, download and install the config again: the new
+letters have to be built into the firmware.
 
 ## Add one
 

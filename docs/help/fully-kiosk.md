@@ -4,7 +4,7 @@ Before Homeframe had its own tablet app, tablets ran [Fully Kiosk Browser](https
 
 ## Do you need it?
 
-Only for a tablet that cannot run the Homeframe app (older than Android 11).
+Only for a tablet that cannot run the Homeframe app (older than Android 9).
 
 ## What to set up, and where
 

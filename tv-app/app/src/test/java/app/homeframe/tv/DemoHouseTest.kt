@@ -82,6 +82,16 @@ class DemoHouseTest {
         assertFalse("Grandparents visit" in byTitle)
     }
 
+    @Test fun anEventWrittenAtTheHousesHourKeepsThatHour() {
+        // the capture writes the house's events at the house's hours, not in UTC
+        val h = DemoHouse(raw.replace("2026-12-01T15:30:00+00:00", "2026-12-01T15:30:00-05:00"), zone) { now }
+        val from = day(0).atStartOfDay(zone).toInstant()
+        val dentist = h.events(listOf("calendar.family"), from, from.plusSeconds(86_400)).map { it.jsonObject }
+            .first { it["summary"]!!.jsonPrimitive.content == "Dentist (Sam)" }
+        assertEquals(day(0).atTime(15, 30).atZone(zone).toOffsetDateTime().toString(),
+            java.time.OffsetDateTime.parse(dentist["start"]!!.jsonPrimitive.content).toString())
+    }
+
     @Test fun eventsOfOneCalendarOnly() {
         val from = day(0).atStartOfDay(zone).toInstant()
         val events = house().events(listOf("calendar.school"), from, from.plusSeconds(3 * 86_400))

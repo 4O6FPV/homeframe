@@ -37,13 +37,12 @@ from homeframe.core.logging import get_logger
 from homeframe.core.ratelimit import RateLimiter
 from homeframe.core.timezone import house_zone_name
 from homeframe.eink.data import room_name
-from homeframe.eink.words import is_rtl
 from homeframe.esp import config as esp_config
 from homeframe.esp.boards import BOARDS, ESPHOME_VERSION
 from homeframe.esp.config import Controls, Palette, Spec, tiles_of
 from homeframe.esp.controls import controls_for
 from homeframe.esp.models import ID_PATTERN, EspScreen
-from homeframe.esp.state import screen_locale, state_for
+from homeframe.esp.state import screen_locale, screen_words, state_for
 from homeframe.esp.store import EspStore
 from homeframe.themes import color as theme_color
 
@@ -145,6 +144,8 @@ def palette_for(ctx: AppContext, screen: EspScreen) -> Palette:
 async def spec_for(ctx: AppContext, screen: EspScreen, server: str) -> Spec:
     """The screen's config, from the house as it is now."""
     with_ha = with_home_assistant(ctx)
+    locale = screen_locale(ctx, screen)
+    words = screen_words(locale)
     controls = Controls()
     if with_ha and screen.room_id:
         try:
@@ -156,13 +157,12 @@ async def spec_for(ctx: AppContext, screen: EspScreen, server: str) -> Spec:
                 "lights and scenes there. Try again when it is back.",
             ) from exc
         states = {s["entity_id"]: s for s in raw or [] if isinstance(s, dict) and "entity_id" in s}
-        controls = controls_for(ctx, screen.room_id, screen.board_id, states)
-    locale = screen_locale(ctx, screen)
+        controls = controls_for(ctx, screen.room_id, screen.board_id, states, words)
     return Spec(
         id=screen.id, name=screen.name, model=screen.model, server=server,
         room=room_name(ctx, screen.room_id), hour12=clock_hour12(ctx.appearance.get(), locale),
         home_assistant=with_ha, controls=controls, palette=palette_for(ctx, screen),
-        version=__version__, timezone=house_zone_name(),
+        version=__version__, timezone=house_zone_name(), words=words,
     )
 
 
@@ -170,7 +170,6 @@ def summary(ctx: AppContext, screen: EspScreen, spec: Spec) -> dict[str, Any]:
     """What the config puts on the screen, for the admin to say in words."""
     controls = spec.controls if spec.home_assistant else Controls()
     lights, scenes, media = tiles_of(controls)
-    house = str(ctx.appearance.get().locale or "")
     return {
         "home_assistant": spec.home_assistant,
         "lights": len(controls.lights),
@@ -179,8 +178,6 @@ def summary(ctx: AppContext, screen: EspScreen, spec: Spec) -> dict[str, Any]:
         "climate": controls.climate.label if controls.climate else None,
         "media": media.label if media else None,
         "controls": bool(controls),
-        # A right-to-left house: this screen's few words are in English.
-        "english_words": is_rtl(screen.locale or house),
     }
 
 

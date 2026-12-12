@@ -4,8 +4,8 @@ The Homeframe tablet app turns an Android tablet into a screen that really turns
 
 ## What you need
 
-- An Android tablet with **Android 11 or later**, kept plugged in. Larger tablets (10 inches and up) suit walls. Samsung Galaxy Tab A and S series are tested.
-- **Wireless debugging** turned on, so Homeframe can install its app. See [Developer mode](android-debugging.md).
+- An Android tablet with **Android 9 or later**, kept plugged in. Homeframe installs the app itself on Android 11 or later; on Android 9 or 10, install it by hand and pair it with its code. Larger tablets (10 inches and up) suit walls. Samsung Galaxy Tab A and S series are tested.
+- **Wireless debugging** turned on (Android 11 or later), so Homeframe can install its app. See [Developer mode](android-debugging.md).
 
 iPads and older Android tablets can open Homeframe in a browser, without screen-off, wake or the extras.
 

@@ -330,8 +330,9 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
     private fun homeIsUs(): Boolean = Lockdown.isHome(activity) || Lockdown.isDeviceOwner(activity)
 
     private fun askHome() {
-        val rm = activity.getSystemService(RoleManager::class.java)
-        if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
+        // The home role is Android 10 (API 29) on; Android 9 goes to the home settings.
+        val rm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) activity.getSystemService(RoleManager::class.java) else null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && rm != null && rm.isRoleAvailable(RoleManager.ROLE_HOME)) {
             runCatching { activity.startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_HOME), REQUEST) }
                 .onFailure { open(Intent(Settings.ACTION_HOME_SETTINGS)) }
         } else open(Intent(Settings.ACTION_HOME_SETTINGS))

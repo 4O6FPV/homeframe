@@ -102,7 +102,7 @@ def test_a_screen_is_added_with_its_rooms_controls_and_its_keys(admin_client, ho
     assert added["summary"] == {
         "home_assistant": True, "controls": True, "lights": 2,
         "light_tiles": ["Ceiling", "Counter"], "scenes": ["Cooking"], "climate": "Heat",
-        "media": None, "english_words": False,
+        "media": None,
     }
     config = yaml.load(added["yaml"], Loader=Loader)  # noqa: S506 - a SafeLoader subclass
     assert config["substitutions"]["homeframe_url"] == SERVER
@@ -189,15 +189,23 @@ def test_a_house_without_home_assistant_gets_a_clock_with_weather(
     assert answer.status_code == 200 and answer.json()["date"]
 
 
-def test_a_right_to_left_house_gets_the_screens_words_in_english(admin_client, house) -> None:
+def test_an_arabic_house_gets_the_screens_words_in_arabic(admin_client, house) -> None:
     _kitchen(admin_client)
-    added = _add(admin_client, room_id="kitchen", locale="ar")
-    assert added["summary"]["english_words"] is True
+    added = _add(admin_client, room_id="kitchen", locale="ar-EG")
+    config = yaml.load(added["yaml"], Loader=Loader)  # noqa: S506 - a SafeLoader subclass
+    assert config["lvgl"]["pages"][0]["base_dir"] == "RTL"
+    assert "-DLV_USE_BIDI=1" in config["esphome"]["build_flags"]
+    labels = str(config["lvgl"])
+    assert "الأضواء" in labels and "Lights" not in labels
     with without_session(admin_client) as device:
         state = device.get(f"/api/esp/device/{added['screen']['id']}/state",
                            headers={"X-Homeframe-Key": added["key"]}).json()
-    assert state["weather"].startswith("Rain ")
-    assert all(ord(ch) < 0x250 or ch == "•" for ch in state["date"] + state["weather"])
+    # Egypt writes Arabic-Indic digits; the screen gets Western ones, and the
+    # high and the low in words.
+    assert state["weather"].startswith("مطر 11")
+    assert "العظمى 14" in state["weather"] and "الصغرى 6" in state["weather"]
+    assert "،" in state["date"]
+    assert not any("\u0660" <= ch <= "\u0669" for ch in state["date"] + state["weather"])
 
 
 def test_a_new_key_retires_the_old_one_and_removing_ends_it(admin_client, house) -> None:

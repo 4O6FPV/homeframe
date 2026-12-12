@@ -42,6 +42,8 @@ always shows the mode a device is in.
    address you open the admin at, or tap **Scan a code** and point the camera
    at the QR code on the admin's **Add a screen** page. The camera is used
    only while scanning.
+   The address can be an IP address or a hostname, over plain HTTP (App
+   Transport Security allows any address for this app and its widgets).
 3. It shows a code. In the admin, open **Screens → Add a screen**, choose the
    device under **Found on your network** or enter the code. For a personal
    app, also choose whose it is.

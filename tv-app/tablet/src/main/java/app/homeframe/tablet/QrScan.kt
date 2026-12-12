@@ -18,6 +18,7 @@ import android.hardware.camera2.CaptureRequest
 import android.hardware.display.DisplayManager
 import android.media.Image
 import android.media.ImageReader
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -153,9 +154,14 @@ class ScanActivity : Activity() {
     private var frames: ImageReader? = null
     private var size: Size? = null
     private var sensor = 90
+    /** This activity's display: [getDisplay] from Android 11, the window's before (Fire OS 7, Android 9). */
+    private fun screen(): android.view.Display? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
+        else @Suppress("DEPRECATION") windowManager.defaultDisplay
+
     /** A half turn changes neither the size nor the configuration: only the display says. */
     private val turned = object : DisplayManager.DisplayListener {
-        override fun onDisplayChanged(displayId: Int) { if (displayId == display?.displayId) fit() }
+        override fun onDisplayChanged(displayId: Int) { if (displayId == screen()?.displayId) fit() }
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
     }
@@ -312,7 +318,7 @@ class ScanActivity : Activity() {
      */
     private fun fit() {
         val s = size ?: return
-        val rotation = runCatching { display?.rotation }.getOrNull() ?: Surface.ROTATION_0
+        val rotation = runCatching { screen()?.rotation }.getOrNull() ?: Surface.ROTATION_0
         val t = QrScan.previewFit(s.width, s.height, sensor, rotation, texture.width.toFloat(), texture.height.toFloat()) ?: return
         val cx = texture.width / 2f; val cy = texture.height / 2f
         texture.setTransform(Matrix().apply {

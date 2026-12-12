@@ -366,7 +366,7 @@ maintainer's private setup. Before the first public release it was replaced by
 `homeframe-signing.jks`, using APK Signature Scheme v3 key rotation: the old key
 signs a *lineage* that hands its apps over to the new key, so the apps already
 installed on the maintainer's own TVs and tablets update to new-key builds
-without a reinstall and keep their data. The apps need Android 11 (minSdk 30);
+without a reinstall and keep their data. The apps need Android 9 (minSdk 28);
 rotation works from Android 9.
 
 1. **Make the new key and the lineage** (once, on the machine with the old key;

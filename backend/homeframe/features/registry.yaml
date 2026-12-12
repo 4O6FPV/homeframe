@@ -772,7 +772,7 @@ dependencies:
       working: {method: screen_reports, capability: agent}
 
   - id: android_tablet
-    name: An Android tablet (Android 11 or later)
+    name: An Android tablet (Android 9 or later)
     kind: hardware
     core: false
     what_it_is: An Android tablet, kept plugged in, running the Homeframe tablet app.
@@ -787,7 +787,7 @@ dependencies:
     name: An Android TV or Google TV box
     kind: hardware
     core: false
-    what_it_is: An Android TV or Google TV device with Android 11 or later, such as a Google TV Streamer, Chromecast with Google TV or NVIDIA Shield.
+    what_it_is: An Android TV or Google TV device with Android 9 or later, such as a Google TV Streamer, Chromecast with Google TV or NVIDIA Shield.
     why_you_might_want_it: Homeframe's TV home screen with cameras, alerts, music, photos and your own buttons.
     setup_link: https://support.google.com/googletv/
     help_article: android-tv
@@ -1168,7 +1168,7 @@ features:
     depends_on:
       - id: android_tablet
         required: true
-        user_explanation: Needs an Android tablet with Android 11 or later.
+        user_explanation: Needs an Android tablet with Android 9 or later.
         when_missing: Older tablets and iPads can open Homeframe in a browser, without screen-off or wake.
       - id: adb_debugging
         required: true
@@ -1229,8 +1229,8 @@ features:
     depends_on:
       - id: android_tv
         required: true
-        user_explanation: Needs an Android TV or Google TV box with Android 11 or later.
-        when_missing: The TV cannot run Homeframe. A Fire TV needs Fire OS 8 or later (installed by hand, untested by us); Vega OS sticks are not supported.
+        user_explanation: Needs an Android TV or Google TV box with Android 9 or later.
+        when_missing: The TV cannot run Homeframe. A Fire TV needs Fire OS 7 or later (installed by hand, untested by us); Vega OS sticks are not supported.
       - id: adb_debugging
         required: true
         user_explanation: Turn on developer mode and wireless debugging on the TV box so Homeframe can install its app.

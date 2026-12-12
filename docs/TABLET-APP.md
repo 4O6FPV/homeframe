@@ -375,10 +375,11 @@ Amazon's developer documentation and the app's code (the audit is in
 
 Fire OS is a fork of Android and the app uses no Google service, so the same
 app runs on a Fire tablet with **Fire OS 8** (Android 11): Fire 7 (2022), Fire
-HD 8 (2022 and 2024), Fire HD 10 (2023), Fire Max 11 (2023). Older Fire
-tablets (Fire OS 7 and before: Fire HD 10 2021, Fire HD 8 2020, Fire 7 2019)
-are below Android 11: use the browser on those ([Tested
-hardware](HARDWARE.md)).
+HD 8 (2022 and 2024), Fire HD 10 (2023), Fire Max 11 (2023), and with **Fire
+OS 7** (Android 9): Fire 7 (2019), Fire HD 8 (2018 and 2020), Fire HD 10 (2019
+and 2021). On Fire OS 7 it was tried only on an Android 9 emulator. Older
+Fire tablets (Fire OS 6 and before, tablets to 2017) are below Android 9: use
+the browser on those ([Tested hardware](HARDWARE.md)).
 
 What Fire OS changes:
 

@@ -42,7 +42,7 @@ const LISTING: EspListing = { screens: [remote()], boards: BOARDS, home_assistan
 const ROOMS = [{ id: 'kitchen', name: 'Kitchen', occupancy_sources: [] }];
 const SUMMARY: EspSummary = {
   home_assistant: true, controls: true, lights: 2, light_tiles: ['Ceiling', 'Counter'], scenes: ['Cooking'],
-  climate: 'Heat', media: 'Speaker', english_words: false,
+  climate: 'Heat', media: 'Speaker',
 };
 const KEYED: EspKeyed = {
   screen: remote({ id: 'den-remote', name: 'Den remote', last_seen: null }),
@@ -157,11 +157,10 @@ describe('what a config puts on the screen', () => {
     expect(lines.some((line) => line.includes('the setpoint, up and down'))).toBe(true);
   });
 
-  it('is plain about a room with no controls, no Home Assistant, and a right-to-left house', () => {
+  it('is plain about a room with no controls, and no Home Assistant', () => {
     expect(summaryLines({ ...SUMMARY, controls: false, lights: 0, light_tiles: [], scenes: [], climate: null, media: null }))
       .toHaveLength(2);
     expect(summaryLines({ ...SUMMARY, home_assistant: false })).toHaveLength(1);
-    expect(summaryLines({ ...SUMMARY, english_words: true }).at(-1)).toMatch(/in English/);
     expect(summaryLines({ ...SUMMARY, lights: 1 })).toContain("A Lights button and brightness for the room's light.");
   });
 });

@@ -71,6 +71,5 @@
   "admin.esp.settings.saved": "Saved. The date and weather follow within a minute.",
   "admin.esp.settings.savedReflash": "Saved. Now download the config again and install it from ESPHome: the screen keeps its old buttons until then.",
   "admin.esp.open": "Open",
-  "admin.esp.openNamed": "Open {name}",
-  "admin.esp.summary.english": "Its date and weather are in English: this screen cannot draw right-to-left text yet."
+  "admin.esp.openNamed": "Open {name}"
 }

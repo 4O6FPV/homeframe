@@ -37,7 +37,9 @@ class HomeActivity : ComponentActivity() {
         // in different kinds of task, so an app-list or explicit start made a second copy
         // behind the visible one: the 06:00 morning brief drew there, unseen, and its
         // keep-awake never held (screensaver at 6:10, asleep at 6:20, 2026-10-28).
-        if (intent?.hasCategory(Intent.CATEGORY_HOME) != true) {
+        // Android 9 and 10 (Fire OS 7) put that Home launch in the default home's task when
+        // Homeframe is not the default home, and it never showed: there this copy is the one.
+        if (intent?.hasCategory(Intent.CATEGORY_HOME) != true && viaHome(this)) {
             startActivity(open(this, intent?.getStringExtra("screen"))); finish(); return
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -191,8 +193,26 @@ class HomeActivity : ComponentActivity() {
         /** Home, through the Home intent so it lands in the one home task; [screen] opens a
          *  screen inside it (morning, weather, search). */
         fun open(ctx: android.content.Context, screen: String? = null): Intent =
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(ctx.packageName)
+            (if (viaHome(ctx)) Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(ctx.packageName)
+            else Intent(ctx, HomeActivity::class.java))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).apply { if (screen != null) putExtra("screen", screen) }
+
+        /** Whether Home goes through the Home intent ([homeIntentWorks]) on this TV. */
+        fun viaHome(ctx: android.content.Context): Boolean = homeIntentWorks(
+            android.os.Build.VERSION.SDK_INT,
+            runCatching {
+                ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == ctx.packageName
+            }.getOrDefault(false),
+        )
+
+        /**
+         * A Home intent kept to this app opens Homeframe's own home task from Android 11 (API 30),
+         * whichever app is the default home; on Android 9 and 10 only when Homeframe is the
+         * default home. Otherwise (a Fire OS 7 TV: Amazon's launcher is always the home) the
+         * activity is opened by name, and a launch from the app list stays where it is.
+         */
+        fun homeIntentWorks(sdk: Int, defaultHome: Boolean): Boolean = sdk >= 30 || defaultHome
     }
 
     /**

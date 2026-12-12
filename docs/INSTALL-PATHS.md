@@ -46,7 +46,7 @@ These need nothing new beyond a stock Home Assistant, so the admin offers them u
 
 `tablet_app`, then optionally `battery_care`, `intercom`, `tablet_voice`, `tablet_camera`, `tablet_presence`
 
-1. An Android 11+ tablet, kept plugged in ([Android tablets](help/android-tablet.md)).
+1. An Android 9+ tablet, kept plugged in ([Android tablets](help/android-tablet.md)).
 2. Wireless debugging on ([Developer mode](help/android-debugging.md)).
 3. Screens → Add a screen → Android tablet.
 4. Optional: a [smart plug](help/smart-plug.md) for battery care (not needed on Samsung).
@@ -55,7 +55,7 @@ These need nothing new beyond a stock Home Assistant, so the admin offers them u
 
 `tv_app`, then optionally `tv_buttons`, `tv_remote`
 
-1. An Android TV or Google TV box, Android 11+ ([Android TV](help/android-tv.md)).
+1. An Android TV or Google TV box, Android 9+ ([Android TV](help/android-tv.md)).
 2. Developer mode and debugging on the box ([Developer mode](help/android-debugging.md)).
 3. Screens → Add a screen → TV.
 4. [HDMI-CEC](help/hdmi-cec.md) on, so turning the box off turns the TV off.

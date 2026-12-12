@@ -52,4 +52,7 @@ Plex row and Right to a poster, wait 2 s (`tv-plex-preview`);
 Everywhere (`tv-music-mode`); `--es screen morning`, after its minute-long
 fade-in (`tv-morning-brief`). Take them in the day of the emulator's time zone
 (`emulator -timezone ...`): the demo's calendar and sun follow the viewer's own
-clock, so any zone gives normal hours.
+clock, so any zone gives normal hours. The set of 12-12 is in en-US (°F) at the
+demo's moment, Tuesday December 1, 9:04 AM in New York (`-timezone
+America/New_York`; the clock with `adb shell cmd alarm set-time 1796133840000`,
+milliseconds, which needs no root, once `settings put global auto_time 0`).

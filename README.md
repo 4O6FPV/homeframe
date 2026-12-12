@@ -237,12 +237,12 @@ real thing ([docs/DEMO.md](docs/DEMO.md)).
 | --- | --- | --- |
 | Raspberry Pi 5 / 4 / 3 with an HDMI, USB or DSI touchscreen | Homeframe screen agent (installed from the admin) | Pi 5 and Pi 3 tested daily; Pi 4 should work |
 | x86 mini PC | The Homeframe mini PC image (a USB stick that sets the PC up), or the screen agent on Debian 13 | Beta: installs in virtual PCs (UEFI, Secure Boot, BIOS) and on its first mini PC |
-| Android tablets, Android 11+ | Homeframe tablet app (installed from the admin), or the kiosk app already on it | Samsung Galaxy Tab tested daily |
+| Android tablets, Android 9+ | Homeframe tablet app (installed from the admin on Android 11+, by hand on 9 and 10), or the kiosk app already on it | Samsung Galaxy Tab tested daily |
 | iPad, phones, any computer | A browser | Phones tested daily. An iPad works: boards, photos, cameras and alerts. Homeframe cannot turn an iPad's screen off from the browser, so its night is a black picture |
-| Android TV / Google TV, Android 11+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |
+| Android TV / Google TV, Android 9+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |
 | E-ink: TRMNL, TRMNL X, ESPHome displays (reTerminal E1001, Waveshare 7.5") | Server-drawn images | Beta |
 | Small ESP32 touchscreens: Guition ESP32-S3-4848S040, Sunton ESP32-8048S043C | An ESPHome (LVGL) config Homeframe writes: [a room remote](docs/ESP32-SCREENS.md) | Beta: checked by ESPHome, not yet run on a real board |
-| Amazon Fire tablets (Fire OS 8) and Fire TV (Fire OS 8 or later) | The tablet app and the TV app, installed by hand, as apps you open; no doorbell over other apps on a Fire TV without one ADB command ([Fire tablets](docs/TABLET-APP.md#fire-tablets), [Fire TV](docs/ADD-A-TV.md#fire-tv)) | Not yet tested by us on real Fire hardware, testers wanted: [tell us how it went](https://github.com/homeframe/homeframe/issues/91). Older Fire devices and Vega OS sticks cannot run the apps |
+| Amazon Fire tablets and Fire TV (Fire OS 7 or later) | The tablet app and the TV app, installed by hand, as apps you open; no doorbell over other apps on a Fire TV without one ADB command ([Fire tablets](docs/TABLET-APP.md#fire-tablets), [Fire TV](docs/ADD-A-TV.md#fire-tv)) | Not yet tested by us on real Fire hardware, testers wanted: [tell us how it went](https://github.com/homeframe/homeframe/issues/91). Older Fire devices and Vega OS sticks cannot run the apps |
 | Apple TV | — | Not supported yet: an app is in development |
 
 The server runs on x86-64 or ARM64 with Docker, or as a Home Assistant add-on.

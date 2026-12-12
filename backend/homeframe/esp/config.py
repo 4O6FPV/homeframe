@@ -25,10 +25,24 @@ from __future__ import annotations
 import json
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from homeframe.esp.boards import BOARDS, ESPHOME_VERSION, Board
+from homeframe.esp.text import (
+    CYRILLIC,
+    GREEK,
+    LRM,
+    RTL,
+    ScreenWords,
+    extra_glyphs,
+    has,
+    lv_shape,
+    needs_bidi,
+    needs_joining,
+    screen_text,
+)
 
 KEY_HEADER = "x-homeframe-key"
 #: How often the screen asks for its state, in seconds.
@@ -39,14 +53,6 @@ MAX_TILES = 6
 #: How many lights the Lights button watches to know whether any is on.
 MAX_WATCHED_LIGHTS = 4
 MAX_LABEL = 24
-
-# What the screen's fonts hold (Google Fonts' Inter with these glyph sets) and
-# LVGL can lay out: left-to-right text in Latin, Greek and Cyrillic letters.
-_LATIN = ((0x20, 0x7E), (0xA0, 0x17F))
-_GREEK = ((0x370, 0x3FF),)
-_CYRILLIC = ((0x400, 0x45F),)
-_PUNCTUATION = frozenset("‘’“”–—…•€")
-
 
 @dataclass(frozen=True)
 class Light:
@@ -121,6 +127,8 @@ class Spec:
     #: The house's zone by its tz-database name; None leaves it to ESPHome,
     #: which uses the zone of the computer that builds the config.
     timezone: str | None = None
+    #: The words the screen says itself, in the house's language.
+    words: ScreenWords = field(default_factory=ScreenWords)
 
 
 # --- names -----------------------------------------------------------------------
@@ -151,35 +159,7 @@ def valid_server(url: str) -> str:
     return f"{parts.scheme}://{parts.netloc}"
 
 
-# --- text the screen can draw ------------------------------------------------------
-
-
-def _in(ch: str, ranges: tuple[tuple[int, int], ...]) -> bool:
-    return any(low <= ord(ch) <= high for low, high in ranges)
-
-
-def drawable(ch: str) -> bool:
-    return ch in _PUNCTUATION or _in(ch, _LATIN) or _in(ch, _GREEK) or _in(ch, _CYRILLIC)
-
-
-def screen_text(text: str, limit: int = 0) -> str:
-    """`text` as the screen can draw it: one line, the letters its fonts have.
-
-    A letter the fonts lack is dropped rather than drawn as a box; "$" goes
-    too, because ESPHome reads `$name` in a config as a substitution. Returns
-    "" when nothing readable is left (a name all in Arabic, Hebrew or CJK:
-    LVGL here does not shape or reorder those), and the caller says something
-    plainer instead.
-    """
-    kept = "".join(ch for ch in " ".join(str(text).split()) if drawable(ch) and ch != "$")
-    kept = " ".join(kept.split())
-    letters = sum(1 for ch in kept if ch.isalnum())
-    wanted = sum(1 for ch in str(text) if ch.isalnum())
-    if not letters or letters * 2 < wanted:
-        return ""
-    if limit and len(kept) > limit:
-        kept = kept[: limit - 1].rstrip() + "…"
-    return kept
+# --- text the screen can draw: esp/text.py ----------------------------------------------
 
 
 def label(text: str, fallback: str) -> str:
@@ -189,9 +169,9 @@ def label(text: str, fallback: str) -> str:
 def _glyphsets(texts: list[str]) -> list[str]:
     sets = ["GF_Latin_Core"]
     joined = "".join(texts)
-    if any(_in(ch, _GREEK) for ch in joined):
+    if has(joined, GREEK):
         sets.append("GF_Greek_Core")
-    if any(_in(ch, _CYRILLIC) for ch in joined):
+    if has(joined, CYRILLIC):
         sets.append("GF_Cyrillic_Core")
     return sets
 
@@ -211,7 +191,11 @@ class Lambda(str):
 
 
 def _quoted(text: str) -> str:
-    return json.dumps(text, ensure_ascii=False)
+    # Invisible characters (the left-to-right mark) as escapes a person can see.
+    return "".join(
+        f"\\u{ord(ch):04X}" if unicodedata.category(ch) == "Cf" else ch
+        for ch in json.dumps(text, ensure_ascii=False)
+    )
 
 
 def _scalar(value: object) -> str:
@@ -368,6 +352,11 @@ def _flex(flow: str, lay: Layout, main: str = "START", cross: str = "CENTER") ->
     }
 
 
+def _own_dir(text: str) -> dict:
+    """A name written right to left finds its own direction (LVGL's bidi)."""
+    return {"base_dir": Raw("AUTO")} if has(text, RTL) else {}
+
+
 def _button(widget_id: str, text: str, lay: Layout, *, width: int, on_click: list,
             font: str = "font_body") -> dict:
     return {
@@ -378,7 +367,7 @@ def _button(widget_id: str, text: str, lay: Layout, *, width: int, on_click: lis
                 "label": {
                     "align": Raw("CENTER"), "text": text, "text_font": Raw(font),
                     "width": width - 2 * lay.gap, "long_mode": Raw("DOT"),
-                    "text_align": Raw("CENTER"),
+                    "text_align": Raw("CENTER"), **_own_dir(text),
                 },
             }],
             "on_click": on_click,
@@ -389,13 +378,15 @@ def _button(widget_id: str, text: str, lay: Layout, *, width: int, on_click: lis
 def _info(spec: Spec, lay: Layout) -> dict:
     centered = not lay.controls
     cross = "CENTER" if centered else "START"
-    text_align = Raw("CENTER" if centered else "LEFT")
+    # The page's own direction puts a right-to-left house's lines on the right.
+    text_align = Raw("CENTER" if centered else "RIGHT" if spec.words.rtl else "LEFT")
 
     def line(widget_id: str, text: str, color: str) -> dict:
         return {
             "label": {
                 "id": Raw(widget_id), "text": text, "width": lay.info_w, "height": lay.line_h,
                 "long_mode": Raw("DOT"), "text_color": Raw(color), "text_align": text_align,
+                **_own_dir(text),
             },
         }
 
@@ -439,7 +430,7 @@ def _pane(spec: Spec, lay: Layout) -> dict:
         rows.append({"obj": _box(
             width=lay.pane_w, height=lay.row_h, layout=_flex("ROW", lay),
             widgets=[
-                _button("lights_button", "Lights", lay, width=button_w,
+                _button("lights_button", spec.words.lights, lay, width=button_w,
                         on_click=[_action("light.toggle", entity_id=everything)]),
                 # The slider sits in a box of its own, so its knob has room at both ends.
                 {"obj": _box(
@@ -507,7 +498,7 @@ def _pane(spec: Spec, lay: Layout) -> dict:
             widgets=[
                 {"label": {
                     "text": climate.label, "long_mode": Raw("DOT"), "text_color": Raw("${dim}"),
-                    "width": lay.pane_w - 3 * small - 3 * lay.gap,
+                    "width": lay.pane_w - 3 * small - 3 * lay.gap, **_own_dir(climate.label),
                 }},
                 step("climate_down", "-", "-"),
                 {"label": {
@@ -541,6 +532,8 @@ def _lvgl(spec: Spec, lay: Layout) -> dict:
         }],
         "pages": [{
             "id": Raw("room_page"), "bg_color": Raw("${bg}"), "bg_opa": Raw("COVER"),
+            # A right-to-left house: the layout mirrored, every line read right to left.
+            **({"base_dir": Raw("RTL")} if spec.words.rtl else {}),
             "text_color": Raw("${text}"), "text_font": Raw("font_body"),
             "pad_all": lay.pad, "scrollable": False,
             "layout": _flex("ROW" if lay.landscape else "COLUMN", lay, "SPACE_BETWEEN"),
@@ -549,35 +542,61 @@ def _lvgl(spec: Spec, lay: Layout) -> dict:
     }}
 
 
-def _fonts(spec: Spec, lay: Layout) -> dict:
+def _static_texts(spec: Spec) -> list[str]:
+    """Every word written into the config, as the screen will draw it."""
     controls = spec.controls
-    static = [spec.room, "Lights"] + [x.label for x in controls.lights + controls.scenes]
+    static = [spec.room] + [x.label for x in controls.lights + controls.scenes]
+    if controls.lights:
+        static.append(spec.words.lights)
     if controls.climate:
         static.append(controls.climate.label)
+    return static
 
-    def inter(weight: int) -> dict:
-        return {"type": Raw("gfonts"), "family": Raw("Inter"), "weight": weight}
 
-    fonts = [
-        {"id": Raw("font_clock"), "file": inter(600), "size": lay.clock_font, "bpp": 4,
-         "glyphs": "0123456789:-APM "},
-        # Greek and Cyrillic come along when a name here uses them; the weather
-        # and alert lines are sent in letters these sets hold.
-        {"id": Raw("font_body"), "file": inter(500), "size": lay.body_font, "bpp": 4,
-         "glyphsets": [Raw(name) for name in _glyphsets(static)],
-         "ignore_missing_glyphs": True},
-    ]
+def _gfont(family: str, weight: int) -> dict:
+    return {"type": Raw("gfonts"), "family": Raw(family), "weight": weight}
+
+
+def _fonts(spec: Spec, lay: Layout) -> dict:
+    controls = spec.controls
+    static = _static_texts(spec)
+    clock: dict = {"id": Raw("font_clock"), "file": _gfont("Inter", 600),
+                   "size": lay.clock_font, "bpp": 4, "glyphs": "0123456789:-APM "}
+    shaped = lv_shape(spec.words.am) + lv_shape(spec.words.pm)
+    marks = "".join(sorted(set(shaped) - set("0123456789:-APM ")))
+    if spec.hour12 and marks:
+        # The 12-hour marks of an Arabic clock ("ص", "م"), and the left-to-right
+        # mark that keeps the time before them; Noto Sans Arabic draws both.
+        clock["extras"] = [{"file": _gfont("Noto Sans Arabic", 600), "glyphs": marks + LRM}]
+    body: dict = {
+        "id": Raw("font_body"), "file": _gfont("Inter", 500), "size": lay.body_font, "bpp": 4,
+        # Greek and Cyrillic come along when a name here uses them.
+        "glyphsets": [Raw(name) for name in _glyphsets(static)],
+        "ignore_missing_glyphs": True,
+    }
+    # Arabic, Hebrew, Chinese, Japanese and Korean: only the glyphs the names
+    # use, and in an Arabic house the whole alphabet (the date, the weather and
+    # an alert come in Arabic).
+    extras = extra_glyphs(static, spec.words.locale)
+    if extras:
+        body["extras"] = [{"file": _gfont(family, 500), "glyphs": glyphs}
+                          for family, glyphs in extras.items()]
+    fonts = [clock, body]
     if controls.climate:
-        fonts.append({"id": Raw("font_big"), "file": inter(600), "size": lay.big_font, "bpp": 4,
-                      "glyphs": "0123456789.-+° "})
+        fonts.append({"id": Raw("font_big"), "file": _gfont("Inter", 600),
+                      "size": lay.big_font, "bpp": 4, "glyphs": "0123456789.-+° "})
     return {"font": fonts}
 
 
 def _clock_update(spec: Spec) -> dict:
     now = "id(clock_time).now()"
     if spec.hour12:
-        text = {"format": "%d:%02d %s", "args": [
-            f"({now}.hour + 11) % 12 + 1", f"{now}.minute", f'{now}.hour < 12 ? "AM" : "PM"',
+        am, pm = (json.dumps(x, ensure_ascii=False) for x in (spec.words.am, spec.words.pm))
+        # "2:05 م" in Arabic: the mark after the minutes keeps LVGL's bidi from
+        # reading the whole time as right-to-left and reversing it.
+        gap = f"{LRM} " if spec.words.rtl else " "
+        text = {"format": f"%d:%02d{gap}%s", "args": [
+            f"({now}.hour + 11) % 12 + 1", f"{now}.minute", f"{now}.hour < 12 ? {am} : {pm}",
         ]}
     else:
         text = {"format": "%02d:%02d", "args": [f"{now}.hour", f"{now}.minute"]}
@@ -778,18 +797,33 @@ def _percent(value: float) -> str:
     return f"{value:.2f}"
 
 
-def _labelled(controls: Controls) -> Controls:
+def _labelled(controls: Controls, words: ScreenWords) -> Controls:
     """The controls with every name as the screen can draw it, whoever made them."""
     climate, media = controls.climate, controls.media
     return Controls(
-        lights=tuple(Light(x.entity, label(x.label, f"Light {i + 1}"))
+        lights=tuple(Light(x.entity, label(x.label, words.light.format(number=i + 1)))
                      for i, x in enumerate(controls.lights)),
-        scenes=tuple(Scene(x.entity, label(x.label, f"Scene {i + 1}"))
+        scenes=tuple(Scene(x.entity, label(x.label, words.scene.format(number=i + 1)))
                      for i, x in enumerate(controls.scenes)),
-        climate=Climate(climate.entity, label(climate.label, "Heat"), climate.step,
+        climate=Climate(climate.entity, label(climate.label, words.heat), climate.step,
                         climate.low, climate.high) if climate else None,
-        media=Media(media.entity, label(media.label, "Music")) if media else None,
+        media=Media(media.entity, label(media.label, words.music)) if media else None,
     )
+
+
+def _build_flags(spec: Spec) -> str:
+    """LVGL's right-to-left layout and Arabic joining, only when the screen
+    needs them (they cost flash): ESPHome leaves both off, and takes LVGL
+    options as build flags."""
+    static = _static_texts(spec)
+    flags = []
+    if needs_bidi(static, spec.words.locale):
+        flags.append("-DLV_USE_BIDI=1")
+    if needs_joining(static, spec.words.locale):
+        flags.append("-DLV_USE_ARABIC_PERSIAN_CHARS=1")
+    if not flags:
+        return ""
+    return "  build_flags:\n" + "".join(f"    - {flag}\n" for flag in flags)
 
 
 def config_yaml(spec: Spec) -> str:
@@ -799,7 +833,7 @@ def config_yaml(spec: Spec) -> str:
         raise ValueError(f"No ESPHome config for {spec.model}")
     server = valid_server(spec.server)
     with_ha = spec.home_assistant
-    controls = _labelled(spec.controls) if with_ha else Controls()
+    controls = _labelled(spec.controls, spec.words) if with_ha else Controls()
     spec = Spec(**{**spec.__dict__, "controls": controls, "server": server,
                    "room": screen_text(spec.room, 32)})
     lay = layout_for(board.width, board.height, controls=bool(controls))
@@ -860,7 +894,7 @@ def config_yaml(spec: Spec) -> str:
 esphome:
   name: ${{name}}
   friendly_name: ${{friendly_name}}
-  on_boot:
+{_build_flags(spec)}  on_boot:
     priority: -100
     then:
       - light.turn_on:

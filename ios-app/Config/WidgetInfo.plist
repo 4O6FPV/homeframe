@@ -25,10 +25,11 @@
 	<key>HFAppGroup</key>
 	<string>$(HF_APP_GROUP)</string>
 	<key>NSAppTransportSecurity</key>
+	<!-- Plain HTTP to the house's server, by IP or hostname. Only this key:
+	     NSAllowsLocalNetworking beside it makes the system ignore NSAllowsArbitraryLoads,
+	     and an address by hostname was then refused (-1022), as on tvOS. -->
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSExtension</key>

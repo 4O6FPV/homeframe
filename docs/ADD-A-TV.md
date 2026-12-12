@@ -12,8 +12,8 @@ It is installed and updated from the server over the network using Android's
 debugging connection (ADB), so you never sideload anything by hand.
 
 Works with: NVIDIA Shield and other Android TV boxes, and Google TV
-(Chromecast with Google TV, Google TV Streamer). Amazon Fire TV on Fire OS 8
-or later can run it as an app you open, untested so far: see
+(Chromecast with Google TV, Google TV Streamer), on Android 9 or later. Amazon
+Fire TV on Fire OS 7 or later can run it as an app you open, untested so far: see
 [Fire TV](#fire-tv).
 
 An app for Apple TV is in development and not released; it is a more limited
@@ -165,8 +165,8 @@ the same app runs there, with limits Amazon sets:
 
 | | On a Fire TV |
 | --- | --- |
-| Which ones | Fire OS 8 or later (Android 11): **Fire TV Stick 4K 2nd generation (2023), Fire TV Stick 4K Max 2nd generation (2023), Fire TV Stick 4K Plus (2025)**, Amazon's 2025 Fire TV sets and other makers' sets from 2024 on. Check **Settings → My Fire TV → About**. |
-| Which not | Fire OS 7 and older (Android 9 or older): Fire TV Stick Lite, Stick 3rd generation, Stick HD (2024), Stick 4K 1st generation, Stick 4K Max 1st generation, every Fire TV Cube, the 2021-2023 Amazon sets. **Vega OS** sticks (Fire TV Stick 4K Select, Fire TV Stick HD 2026, Fire TV Stick 4K 3rd generation) run no Android apps at all and take apps only from Amazon's Appstore. |
+| Which ones | Fire OS 7 or later (Android 9 or later): **Fire TV Stick 3rd generation and Lite (2020), Fire TV Stick HD (2024), Fire TV Stick 4K Max (2021 and 2023), Fire TV Stick 4K 2nd generation (2023), Fire TV Stick 4K Plus (2025), Fire TV Cube 2nd and 3rd generation**, Amazon's Fire TV sets from 2020 on and other makers' Fire TV sets. Check **Settings → My Fire TV → About**. On Fire OS 7 (Android 9) the app was tried only on an Android 9 emulator. |
+| Which not | Fire OS 6 and older (Android 7.1 or older): Fire TV Stick 4K 1st generation (2018), Fire TV Cube 1st generation, the sticks and sets before 2020. **Vega OS** sticks (Fire TV Stick 4K Select, Fire TV Stick HD 2026, Fire TV Stick 4K 3rd generation) run no Android apps at all and take apps only from Amazon's Appstore. |
 | Home screen | Homeframe is an app you open from **Your Apps**. Fire TV always returns to Amazon's home screen; Homeframe cannot replace it. |
 | The doorbell over what you are watching | Only after one ADB command (below): Fire TV's settings have no "Display over other apps" switch. Without it, the doorbell, cameras and messages show while Homeframe is open, and the admin's Device health page says so. |
 | Updates | From the server, like any TV, when it was installed from here. Homeframe is not on Amazon's Appstore yet (a listing is prepared, not published). An install from there would be updated by the Appstore and could not show the doorbell over other apps, and the two cannot be mixed: Amazon signs its copy with its own key, so uninstall one before installing the other. |

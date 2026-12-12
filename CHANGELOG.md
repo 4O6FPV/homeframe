@@ -61,11 +61,25 @@ would notice adds a line here; the release moves them under a new version.
   long as it is on a board, and a loop that never yields is ended within about
   three. The sandbox tests now run in Firefox as well as Chromium. Custom tiles
   don't run in Safari or on iPads and iPhones yet; the card says so.
+- **Small ESP32 touchscreens in the house's language (#270):** a house in
+  Arabic gets the screen in Arabic, laid out right to left: the date, the
+  weather, "Lights" and the 12-hour clock's marks. Lights, scenes and rooms
+  named in Arabic, Hebrew, Chinese, Japanese or Korean keep their names
+  instead of becoming "Light 1". The screen carries only the letters it can
+  be asked to draw. Arabic-Indic digits show as Western digits, and vowel
+  marks are left out: the screen's graphics library cannot do either.
 - **Old iPads and e-readers:** the pairing page and the "too old" page are in
   the house's language. A Kindle Scribe is drawn at its own 1860×2480 pixels
   (the e-ink limit is now 2560 a side). The basic view's Home Screen pass is
   read only from the page's own address, is never sent on as a referrer, and
   never reaches a log.
+- **Android 9 and Fire OS 7 (#272; tried on Android 9 emulators only):** the TV
+  and tablet apps now run on Android 9 and later, not only Android 11, so Fire
+  OS 7 devices can run them: the Fire TV Stick 3rd generation, Lite and HD
+  (2024), the Fire TV Cubes, the 2020-2023 Fire TV sets and the Fire tablets
+  from 2018 on. On Android 9 and 10 the admin cannot install the tablet app
+  itself (that needs Wireless debugging): install it by hand and pair it with
+  its code. Android 9 leaves out the reason for a restart in Device health.
 - **Custom tiles, in beta and off until you switch them on (#42):** add a
   tile someone else wrote from a file (**Design → Custom tiles**), see
   everything it asks for, then place it on a board under **Arrange tiles**,
@@ -100,8 +114,8 @@ would notice adds a line here; the release moves them under a new version.
   Device health explains why they do not pop up over other apps; a Fire tablet's
   setup screen says it keeps Amazon's home screen. An Amazon Appstore listing is
   prepared, not yet published; an install from it will be shown as kept up to
-  date by the Appstore and never installed over. Fire OS 8 or later only (2023 and later 4K sticks, 2022 and later
-  tablets); Vega OS sticks cannot run the apps. How to sideload, and what to
+  date by the Appstore and never installed over. Fire OS 7 or later only
+  (#272); Vega OS sticks cannot run the apps. How to sideload, and what to
   report: docs/ADD-A-TV.md, docs/TABLET-APP.md.
 - **The iPhone and iPad app, still in development (#92):** as a screen for a
   room it now rings its alarms when its board cannot (the server away, the
@@ -167,6 +181,9 @@ would notice adds a line here; the release moves them under a new version.
   reads Fahrenheit for visitors who do, like the other screens.
 - **Demo:** the message that says what just happened no longer covers the
   "Make something happen" buttons or any other control.
+- **iPhone and iPad app over plain HTTP by hostname:** the app and its widgets
+  now reach a server or Frigate addressed by hostname over plain HTTP, not only
+  by IP address, as the Apple TV app already did.
 - **A clearer front door:** the README and the docs home now say first what
   Homeframe is and whom it is for, show the doorbell and Dinner's ready near
   the top, link straight to moments in the live demo, and have a short section

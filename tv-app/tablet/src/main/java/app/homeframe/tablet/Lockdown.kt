@@ -2,14 +2,15 @@ package app.homeframe.tablet
 
 import android.app.Activity
 import android.app.ActivityManager
-import android.app.role.RoleManager
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 
 /**
@@ -31,12 +32,14 @@ object Lockdown {
 
     /** Whether Homeframe holds the home role ([Policy.isHome], #87). */
     fun isHome(ctx: Context): Boolean {
-        val rm = ctx.getSystemService(RoleManager::class.java)
-        val available = rm?.isRoleAvailable(RoleManager.ROLE_HOME) == true
+        // The home role is Android 10 (API 29) on; Android 9 has only the default home activity.
+        val rm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ctx.getSystemService(RoleManager::class.java) else null
+        val available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && rm?.isRoleAvailable(RoleManager.ROLE_HOME) == true
         val home = if (available) null else ctx.packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY,
         )?.activityInfo?.packageName
-        return Policy.isHome(available, available && rm!!.isRoleHeld(RoleManager.ROLE_HOME), home, ctx.packageName)
+        val held = available && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && rm!!.isRoleHeld(RoleManager.ROLE_HOME)
+        return Policy.isHome(available, held, home, ctx.packageName)
     }
 
     /**

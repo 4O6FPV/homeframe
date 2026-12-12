@@ -210,9 +210,13 @@ class DemoHouse(raw: String, private val zone: ZoneId = ZoneId.systemDefault(), 
     private fun day(d: LocalDate): LocalDate = Instant.ofEpochMilli(clock()).atZone(zone).toLocalDate()
         .plusDays(ChronoUnit.DAYS.between(captured, d))
 
-    /** A captured moment, moved to the viewer's day at the same hour (demo/house.py makes them in UTC). */
+    /**
+     * A captured moment, moved to the viewer's day at the hour it was written with: the
+     * house's events are at the house's hours ("15:30-05:00", the dentist at 3:30 PM), and
+     * reading them in UTC put that dentist at 8:30 PM.
+     */
     private fun moment(s: String): ZonedDateTime? = runCatching {
-        val t = OffsetDateTime.parse(s).withOffsetSameInstant(ZoneOffset.UTC)
+        val t = OffsetDateTime.parse(s)
         day(t.toLocalDate()).atTime(t.toLocalTime()).atZone(zone)
     }.getOrNull()
 

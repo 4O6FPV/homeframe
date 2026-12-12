@@ -4,11 +4,13 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import java.io.File
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.put
-import java.io.File
 
 /**
  * The TV's vitals for the admin's Device health page (#123), sent with every heartbeat:
@@ -53,6 +55,15 @@ data class Vitals(
             return (Math.round(c * 10) / 10.0).takeIf { it in -40.0..150.0 }
         }
 
+        /** The Wi-Fi signal: from the network's own info on Android 10 and later, from WifiManager on Android 9. */
+        private fun wifiRssi(ctx: Context, caps: NetworkCapabilities?): Int? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                (caps?.transportInfo as? WifiInfo)?.rssi
+            } else {
+                @Suppress("DEPRECATION")
+                runCatching { ctx.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.rssi }.getOrNull()
+            }
+
         fun read(ctx: Context): Vitals {
             val caps = runCatching {
                 val cm = ctx.getSystemService(ConnectivityManager::class.java)
@@ -64,7 +75,7 @@ data class Vitals(
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> ETHERNET
                 else -> null
             }
-            val rssi = if (network == WIFI) (caps?.transportInfo as? WifiInfo)?.rssi else null
+            val rssi = if (network == WIFI) wifiRssi(ctx, caps) else null
             return Vitals(
                 wifiRssiDbm = rssi(rssi),
                 network = network,

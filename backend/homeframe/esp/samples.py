@@ -1,6 +1,7 @@
 """Made-up rooms for ESPHome's own checker and the tests: every board with a
-full room, a bare one, long and non-English names, and a house without Home
-Assistant.
+full room, a bare one, long and non-English names, a house in Arabic, a house
+whose rooms are named in Chinese and Japanese, Hebrew, Arabic and Korean names
+in an English house, and a house without Home Assistant.
 
     python -m homeframe.esp.samples <directory>
 
@@ -28,6 +29,7 @@ from homeframe.esp.config import (
     config_yaml,
     secret_name,
 )
+from homeframe.esp.text import ScreenWords
 
 SERVER = "http://192.0.2.10:8080"
 
@@ -58,6 +60,40 @@ LONG = Controls(
     climate=Climate("climate.study", "Θερμοστάτης", step=1, low=45, high=95),
 )
 
+ARABIC = Controls(
+    lights=(
+        Light("light.majlis_ceiling", "الثريا"),
+        Light("light.majlis_lamp", "مصباح القراءة"),
+        Light("light.majlis_shelf", "إضاءة الرف"),
+    ),
+    scenes=(
+        Scene("scene.majlis_guests", "استقبال الضيوف"),
+        Scene("scene.majlis_night", "ليلة هادئة"),
+    ),
+    climate=Climate("climate.majlis", "المكيّف", step=0.5, low=16, high=30),
+    media=Media("media_player.majlis", "مكبر الصوت"),
+)
+
+CJK_NAMES = Controls(
+    lights=(
+        Light("light.keting_ceiling", "客厅吊灯"),
+        Light("light.keting_floor", "フロアランプ"),
+        Light("light.keting_desk", "書斎の照明"),
+    ),
+    scenes=(Scene("scene.keting_movie", "电影模式"), Scene("scene.keting_morning", "おはよう")),
+    climate=Climate("climate.keting", "空调", step=1, low=16, high=30),
+    media=Media("media_player.keting", "音响"),
+)
+
+MIXED_NAMES = Controls(
+    lights=(
+        Light("light.den_lamp", "מנורת קריאה"),
+        Light("light.den_ceiling", "ضوء السقف"),
+        Light("light.den_desk", "책상 조명"),
+    ),
+    scenes=(Scene("scene.den_movie", "Movie"),),
+)
+
 CASES: dict[str, tuple[str, Controls, bool, bool]] = {
     # name: (the room, its controls, Home Assistant, a 12-hour clock)
     "full": ("Living room", FULL, True, True),
@@ -67,7 +103,19 @@ CASES: dict[str, tuple[str, Controls, bool, bool]] = {
     "nothing": ("Attic", Controls(), True, False),
     "long-names": ("Arbeitszimmer", LONG, True, False),
     "standalone": ("Kitchen", FULL, False, True),
+    "arabic": ("المجلس", ARABIC, True, True),
+    "cjk": ("客厅", CJK_NAMES, True, False),
+    "mixed-names": ("חדר עבודה", MIXED_NAMES, True, True),
 }
+
+#: The words of a house in Arabic, as the server says them (esp/state.py
+#: `screen_words("ar-EG")`; a test holds the two the same). Everything else
+#: is an English house.
+ARABIC_WORDS = ScreenWords(
+    locale="ar-EG-u-nu-latn", lights="الأضواء", light="ضوء {number}", scene="مشهد {number}",
+    heat="التدفئة", music="الموسيقى", am="ص", pm="م",
+)
+WORDS = {"arabic": ARABIC_WORDS}
 
 LIGHT_THEME = Palette(bg=0xF6F3EC, surface=0xE7E1D4, text=0x1D1B16, dim=0x6B665B,
                       accent=0x2F6F4F, accent_ink=0xFFFFFF, radius=4)
@@ -87,6 +135,7 @@ def samples() -> dict[str, Spec]:
                 hour12=hour12, home_assistant=with_ha, controls=controls,
                 palette=LIGHT_THEME if case == "one-light" else Palette(), version="0.0.0",
                 timezone="America/Chicago" if case in ("one-light", "standalone") else None,
+                words=WORDS.get(case, ScreenWords()),
             )
     return out
 

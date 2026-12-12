@@ -314,7 +314,10 @@ More detail, troubleshooting and the manual (terminal) way:
 Section: **Add an Android tablet (Homeframe app, recommended)**, above the Fully one. The
 Homeframe tablet app replaces Fully Kiosk: no license, nothing typed on the
 tablet, and the server installs and updates it
-([TABLET-APP.md](TABLET-APP.md)). It needs Android 11 or newer. About ten
+([TABLET-APP.md](TABLET-APP.md)). The app needs Android 9 or newer; this
+guide pairs over Wireless debugging, so it needs Android 11 or newer. On
+Android 9 or 10, install the app by hand and pair it with the code it shows
+(as on a [Fire tablet](TABLET-APP.md#fire-tablets)). About ten
 minutes with the tablet in your hand; the guide resumes if you leave the page.
 
 1. **Name the tablet** — an **Id**, a **Name** and its room.
@@ -397,7 +400,7 @@ To move such a screen to the Homeframe app, pair the app onto it with
 **Screens → Add a screen → A device you already own** is a guide for wall
 panels (Sonoff NSPanel Pro, Shelly Wall Display), Frameo-class photo frames
 and e-readers. Choose the device: it says how the device is added (the tablet
-app over ADB from Android 11, a browser otherwise, a TRMNL client on an
+app over ADB from Android 9, a browser otherwise, a TRMNL client on an
 e-reader), what it cannot do, the steps, and where each was read, before
 anything is started. Then it hands over to one of the flows on this page.
 Nobody has run any of these devices yet; [ADOPT-DEVICES.md](ADOPT-DEVICES.md)

@@ -290,10 +290,11 @@ def test_long_names_are_cut_and_other_alphabets_bring_their_letters() -> None:
 def test_text_the_screen_cannot_draw() -> None:
     assert screen_text("  Reading   lamp ") == "Reading lamp"
     assert screen_text("Café “Zoë” – 21°") == "Café “Zoë” – 21°"
-    # Right-to-left and CJK names have no letters the fonts hold: the caller's fallback.
-    assert screen_text("مصباح القراءة") == ""
-    assert screen_text("客厅灯") == ""
-    assert label("مصباح القراءة", "Light 1") == "Light 1"
+    # Arabic, Hebrew and CJK names are drawn now (#270); Thai needs shaping LVGL lacks.
+    assert screen_text("مصباح القراءة") == "مصباح القراءة"
+    assert screen_text("客厅灯") == "客厅灯"
+    assert screen_text("ไฟห้องนั่งเล่น") == ""
+    assert label("ไฟห้องนั่งเล่น", "Light 1") == "Light 1"
     # Mostly readable keeps what is readable; an emoji is dropped.
     assert screen_text("Lamp 💡") == "Lamp"
     # ESPHome reads $name in a config as a substitution.

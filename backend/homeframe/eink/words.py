@@ -89,6 +89,14 @@ WORDS: dict[str, dict[str, str]] = {
         "sunny": "Sunny",
         "windy": "Windy",
         "windy-variant": "Windy",
+        # A small ESP32 touchscreen's (esp/state.py `screen_words`, #270): a
+        # light, a scene, the thermostat and the speaker when the screen cannot
+        # draw their own names, and an alert whose words it cannot draw.
+        "esp_light": "Light {number}",
+        "esp_scene": "Scene {number}",
+        "esp_heat": "Heat",
+        "esp_music": "Music",
+        "esp_alert": "Alert",
         # The calendar feed's (core/calendar_feed.py, #173): its name in a
         # phone's calendar app, and what it calls a dinner, a chore and
         # somebody's shift.
@@ -213,6 +221,11 @@ WORDS: dict[str, dict[str, str]] = {
         "sunny": "مشمس",
         "windy": "عاصف",
         "windy-variant": "عاصف",
+        "esp_light": "ضوء {number}",
+        "esp_scene": "مشهد {number}",
+        "esp_heat": "التدفئة",
+        "esp_music": "الموسيقى",
+        "esp_alert": "تنبيه",
         "feed_calendar": "تقويم المنزل",
         "feed_dinner": "العشاء: {title}",
         "feed_chore": "مهمة: {name}",

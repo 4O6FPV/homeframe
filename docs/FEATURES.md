@@ -75,8 +75,8 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | A domain and HTTPS | The proxy, or the bundled Caddy | Remote access, phone microphone | — |
 | Authelia, Authentik, oauth2-proxy | A trusted header from the proxy | Single sign-on | — |
 | Raspberry Pi | Homeframe's agent, installed over SSH | Wall screens | Pi OS Lite 64-bit, Bookworm or later; Pi 3 and up |
-| Android tablets | The Homeframe tablet app, installed over adb | Tablets | Android 11 |
-| Android TV / Google TV | The Homeframe TV app, installed over adb | TVs | Android 11. Fire TV on Fire OS 8 or later too, installed by hand, untested by us; not Fire OS 7 and older or Vega OS |
+| Android tablets | The Homeframe tablet app, installed over adb | Tablets | Android 9 |
+| Android TV / Google TV | The Homeframe TV app, installed over adb | TVs | Android 9. Fire TV on Fire OS 7 or later too, installed by hand, untested by us; not Fire OS 6 and older or Vega OS |
 | adb (wireless or network debugging) | Bundled in the server image | Installing and updating apps, TV power, TV remote | — |
 | HDMI-CEC | The TV box, over HDMI | TV follows the box; TV on/off state | — |
 | Fully Kiosk Browser (legacy) | Its REST API on port 2323 | Older tablets | Plus license |
@@ -281,7 +281,7 @@ An Android tablet becomes a screen that turns off, wakes when you walk up or loo
 - **Beta:** The app itself runs every day on real tablets. Four newer parts are built and unit-tested but have not yet run on a real tablet: waking when it sees a face, the one-pixel shift that guards against burn-in, brightness that follows the room, and the motion sensor read from the front camera. If one of them misbehaves (the screen not waking, or waking when nobody is there), turn that part off on the tablet's page under Screens, and tell us on GitHub which tablet it was.
 - **Turn it on:** Screens → Add a screen → Android tablet
 - **Needs:**
-  - An Android tablet (Android 11 or later) (`android_tablet`). Missing: Older tablets and iPads can open Homeframe in a browser, without screen-off or wake.
+  - An Android tablet (Android 9 or later) (`android_tablet`). Missing: Older tablets and iPads can open Homeframe in a browser, without screen-off or wake.
   - Developer mode (wireless debugging) (`adb_debugging`). Missing: The installer cannot reach the tablet and says so.
 - **Better with:**
   - MQTT broker (`mqtt_broker`): The tablet's screen, battery and motion as Home Assistant entities. Missing: The tablet works; Home Assistant does not see it.
@@ -316,7 +316,7 @@ A TV home screen with your apps, the weather, alerts, cameras, photos and the ro
 - **Without Home Assistant:** Works fully
 - **Turn it on:** Screens → Add a screen → TV
 - **Needs:**
-  - An Android TV or Google TV box (`android_tv`). Missing: The TV cannot run Homeframe. A Fire TV needs Fire OS 8 or later (installed by hand, untested by us); Vega OS sticks are not supported.
+  - An Android TV or Google TV box (`android_tv`). Missing: The TV cannot run Homeframe. A Fire TV needs Fire OS 7 or later (installed by hand, untested by us); Vega OS sticks are not supported.
   - Developer mode (wireless debugging) (`adb_debugging`). Missing: The installer says the TV did not answer.
 - **Better with:**
   - HDMI-CEC on the TV (`hdmi_cec`): Turning the box off turns the TV off too, and Homeframe knows whether the TV is on. Missing: Only the box sleeps; the TV stays on.
@@ -730,7 +730,7 @@ Call another room from a tablet or phone; on a voice speaker the message plays a
 - **Turn it on:** Screens → the tablet → Intercom
 - **Needs:** nothing beyond Homeframe
 - **Better with:**
-  - An Android tablet (Android 11 or later) (`android_tablet`): Live two-way calls between tablets. Missing: Only phones can call. Pi wall screens and TVs cannot take part.
+  - An Android tablet (Android 9 or later) (`android_tablet`): Live two-way calls between tablets. Missing: Only phones can call. Pi wall screens and TVs cannot take part.
   - A domain name and HTTPS (`tls_domain`): Talking from a phone. Missing: A phone can listen but not talk.
   - Voice assistant speakers (`assist_satellite`): Messages on voice speakers, walkie-talkie style. Missing: Speakers are not listed.
   - An address speakers can reach (`speaker_address`): Speakers can fetch the recorded message. Missing: Calling a speaker fails with "No address a speaker can fetch from".
@@ -1133,8 +1133,8 @@ Home Assistant, screens and TVs find Homeframe by itself, and keep finding it af
 | A domain name and HTTPS (`tls_domain`) | network | A web address you own (or a free one from a tunnel service) with an HTTPS certificate. | `calendar_feed`, `intercom`, `phone_view`, `remote_access` | [https-and-domain](help/https-and-domain.md) |
 | Single sign-on (Authelia, Authentik) (`forward_auth`) | network | A sign-in service that sits in your reverse proxy and signs people in once for all your home apps. | `remote_access` | [single-sign-on](help/single-sign-on.md) |
 | A Raspberry Pi behind a screen (`raspberry_pi`) | hardware | A Raspberry Pi 5, 4 or 3 running Raspberry Pi OS Lite (64-bit), connected to a monitor or touchscreen. | `night_mode`, `wall_screens`, `frames` | [raspberry-pi](help/raspberry-pi.md) |
-| An Android tablet (Android 11 or later) (`android_tablet`) | hardware | An Android tablet, kept plugged in, running the Homeframe tablet app. | `intercom`, `tablet_app` | [android-tablet](help/android-tablet.md) |
-| An Android TV or Google TV box (`android_tv`) | hardware | An Android TV or Google TV device with Android 11 or later, such as a Google TV Streamer, Chromecast with Google TV or NVIDIA Shield. | `tv_app` | [android-tv](help/android-tv.md) |
+| An Android tablet (Android 9 or later) (`android_tablet`) | hardware | An Android tablet, kept plugged in, running the Homeframe tablet app. | `intercom`, `tablet_app` | [android-tablet](help/android-tablet.md) |
+| An Android TV or Google TV box (`android_tv`) | hardware | An Android TV or Google TV device with Android 9 or later, such as a Google TV Streamer, Chromecast with Google TV or NVIDIA Shield. | `tv_app` | [android-tv](help/android-tv.md) |
 | Developer mode (wireless debugging) (`adb_debugging`) | device_app | An Android setting that lets Homeframe install and update its app on a TV or tablet over your network. | `tablet_app`, `tv_app`, `tv_remote`, `watch_on_tv` | [android-debugging](help/android-debugging.md) |
 | HDMI-CEC on the TV (`hdmi_cec`) | hardware | A TV setting (called Anynet+, Bravia Sync, SimpLink and other names) that lets the box turn the TV on and off. | `tv_app` | [hdmi-cec](help/hdmi-cec.md) |
 | Fully Kiosk Browser (older tablets) (`fully_kiosk`) | device_app | A paid Android kiosk browser. Homeframe supported it before it had its own tablet app. | `fully_kiosk_tablets` | [fully-kiosk](help/fully-kiosk.md) |

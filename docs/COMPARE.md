@@ -187,8 +187,8 @@ on its own service or on a server of yours; Homeframe can be that server
 - **English only** (US and British), plus Arabic on the screens. Other
   languages need translators ([Translating](TRANSLATING.md)).
 - **Apple TV** is not supported yet. **Amazon Fire TV and Fire tablets** on
-  Fire OS 8 or later run the Android apps, installed by hand for now and not
-  yet tested by us on real Fire hardware; Fire OS 7 and older and Vega OS
+  Fire OS 7 or later run the Android apps, installed by hand for now and not
+  yet tested by us on real Fire hardware; Fire OS 6 and older and Vega OS
   sticks are not supported ([Fire TV](ADD-A-TV.md#fire-tv)).
 - **You run a server.**
 

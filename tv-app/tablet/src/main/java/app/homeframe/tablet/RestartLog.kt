@@ -2,6 +2,7 @@ package app.homeframe.tablet
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 
 /**
  * The app's restarts, counted as they happen, for the heartbeat (`restarts`,
@@ -42,6 +43,8 @@ object RestartLog {
     }
 
     private fun lastExit(ctx: Context): String = runCatching {
+        // Android keeps exit records from 11 (API 30); before that a start is just a start.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@runCatching "started"
         val am = ctx.getSystemService(ActivityManager::class.java)
         val info = am?.getHistoricalProcessExitReasons(ctx.packageName, 0, 1)?.firstOrNull()
             ?: return@runCatching "first start"

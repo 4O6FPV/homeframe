@@ -13,8 +13,8 @@ has run on a real Fire TV or Fire tablet**: the project has none. The
 
 | App | Package | Amazon listing | Devices |
 | --- | --- | --- | --- |
-| Homeframe for TV (`tv-app/app`) | `app.homeframe.tv` | [below](#listing-homeframe-for-tv) | Fire TV on Fire OS 8 and 14 |
-| Homeframe Wall Panel (`tv-app/tablet`) | `app.homeframe.tablet` | [below](#listing-homeframe-wall-panel) | Fire tablets on Fire OS 8; Amazon's 2026 Android 16 tablets |
+| Homeframe for TV (`tv-app/app`) | `app.homeframe.tv` | [below](#listing-homeframe-for-tv) | Fire TV on Fire OS 7, 8 and 14 |
+| Homeframe Wall Panel (`tv-app/tablet`) | `app.homeframe.tablet` | [below](#listing-homeframe-wall-panel) | Fire tablets on Fire OS 7 and 8; Amazon's 2026 Android 16 tablets |
 
 ## What to upload: the same store bundles as Google Play
 
@@ -66,26 +66,33 @@ Sources, all read 2026-12-12 (Amazon's pages carry their own dates):
 
 ### Which Fire devices the apps can run on
 
-Both apps need Android 11 (`minSdk 30`), which is **Fire OS 8 or later**.
+Both apps need Android 9 (`minSdk 28`), which is **Fire OS 7 or later**.
 
 | Fire OS | Android API | Fire TV | Fire tablets | Runs the apps? |
 | --- | --- | --- | --- | --- |
-| 5, 6 | 22, 25 | Sticks and sets to 2020, Stick 4K 1st gen (2018), Cube 1st gen | Tablets to 2017 | No (below Android 11) |
-| 7 | 28 | Stick 3rd gen and Lite (2020), Stick 4K Max 1st gen (2021), **Stick HD (2024)**, **Cube 2nd and 3rd gen**, Omni and 4-Series (2021), Omni QLED (2022), 2-Series (2023), many partner sets; Echo Show 15 and 21 | Fire 7 (2019), HD 8 (2018, 2020), HD 10 (2019, 2021) | No (Android 9) |
+| 5, 6 | 22, 25 | Sticks and sets to 2020, Stick 4K 1st gen (2018), Cube 1st gen | Tablets to 2017 | No (below Android 9) |
+| 7 | 28 | Stick 3rd gen and Lite (2020), Stick 4K Max 1st gen (2021), **Stick HD (2024)**, **Cube 2nd and 3rd gen**, Omni and 4-Series (2021), Omni QLED (2022), 2-Series (2023), many partner sets; Echo Show 15 and 21 | Fire 7 (2019), HD 8 (2018, 2020), HD 10 (2019, 2021) | **Yes**, since `minSdk` 28: tried only on an Android 9 emulator |
 | 8 | 30 | **Stick 4K 2nd gen (2023), Stick 4K Max 2nd gen (2023), Stick 4K Plus (2025)**, Amazon 2-Series, 4-Series and Omni QLED (2025), Ember Artline (2026), partner sets from 2024 (Panasonic, JVC, TCL, Xiaomi and others) | **Fire 7 (2022), HD 8 (2022, 2024), HD 10 (2023), Max 11 (2023)** | **Yes** |
 | 14 | 34 | 2026 partner sets (Hisense U7, TCL QM64L, Onida 4K) | none listed | **Yes** |
 | 16 | 36 | none listed yet | none (Amazon's 2026 Alexa Tablet 8, 11, 12 Pro and Kids tablets are listed as plain "Android 16", API 36) | Tablet app: yes (its store build targets 36). TV app: not until it targets 36 |
 | Vega OS | not Android | **Stick 4K Select (2025), Stick HD (2026), Stick 4K 3rd gen (2026)** | none | **No**: Vega runs no Android apps and takes apps only from the Appstore |
 
-Most Fire TV sticks in homes today are on Fire OS 7 or older, or on Vega: the
-TV app reaches the 2023 4K sticks, the 4K Plus and recent sets. Lowering
-`minSdk` to 28 would add the Fire OS 7 generation and is a separate decision
-(it changes the Android TV app for everyone).
+Most Fire TV sticks in homes today are on Fire OS 7 or older, or on Vega.
+With `minSdk` 28 (#272) the apps reach the Fire OS 7 generation too: the
+Stick 3rd gen and Lite, the Stick HD (2024), the Cubes and the 2020-2023 sets
+and tablets. What Android 9 lacks, the apps do without: no exit reasons in the
+restart log (a start says "started"), no "come back to the screen it was on"
+after a crash on the TV, no hang watch for the tablet's page (its freeze check
+still reloads it), and the home-app check reads the default home activity
+instead of the home role. On Android 9 and 10 the TV app opens its home screen
+by name when it is not the default home (the Home intent it uses from Android 11
+never showed there). Proven on Android 9 emulators only (an Android TV and a
+tablet image), not on Fire hardware.
 
 Amazon's minimum `targetSdkVersion` per Fire OS version: 30 for Fire OS 8, 34
 for Fire OS 14, 36 for Fire OS 16 ("For Fire OS 16 devices, Amazon requires
 that you set targetSdkVersion to 36"). The TV app targets 35 and the tablet
-store build 36, so both pass for Fire OS 8 and 14.
+store build 36, so both pass for Fire OS 7, 8 and 14.
 
 ### The table
 
@@ -98,7 +105,7 @@ store build 36, so both pass for Fire OS 8 and 14.
 | D-pad | Every TV screen is D-pad navigated (the Android TV requirement); Back leaves each screen, as Amazon's test criteria 4.3 to 4.5 ask. |
 | Pairing | A code on the first screen; the server is found by mDNS (`NsdManager`), with the address typed by hand as the fallback. |
 | Foreground services | Every service declares its type and permission (`specialUse` on the TV; `specialUse`, `camera`, `microphone` on the tablet), as Fire OS 14 and 16 require. |
-| Exact alarms (tablet) | The store build asks for `SCHEDULE_EXACT_ALARM` and checks `canScheduleExactAlarms()` (the access screen says when it is refused and what goes wrong). Fire OS 8 is Android 11, where exact alarms need no permission at all. |
+| Exact alarms (tablet) | The store build asks for `SCHEDULE_EXACT_ALARM` and checks `canScheduleExactAlarms()` (the access screen says when it is refused and what goes wrong). Fire OS 7 and 8 are Android 9 and 11, where exact alarms need no permission at all. |
 | Predictive Back (tablet) | `enableOnBackInvokedCallback` is on; Fire OS 16 asks for it. |
 | Start on boot | `BOOT_COMPLETED` starts the hub service (TV) and the agent (tablet), both as `specialUse`, which Android 14 and later still allow at boot (the camera and microphone types are added later, when used). Whether Fire OS delivers the broadcast to a sideloaded app is for the device checklist. |
 | 64-bit | The TV app has no native code; the tablet ships `arm64-v8a` and `armeabi-v7a`, the pair Amazon asks for. |
@@ -218,7 +225,7 @@ No account, no cloud, no tracking, no ads. The people who make Homeframe receive
 You need
 • A Homeframe server on your home network
 • Home Assistant for the house features (optional for photos and apps)
-• A Fire TV on Fire OS 8 or later (for example Fire TV Stick 4K 2nd generation, Fire TV Stick 4K Max 2nd generation, Fire TV Stick 4K Plus)
+• A Fire TV on Fire OS 7 or later (for example Fire TV Stick 3rd generation, Fire TV Stick 4K Max, Fire TV Stick 4K Plus, Fire TV Cube)
 
 Homeframe is not affiliated with Amazon or Home Assistant.
 ```
@@ -260,8 +267,8 @@ Open source and self-hosted: no account, no cloud, no subscription
 Long description: the Play text in [listing-tablet.md](listing-tablet.md) with
 four changes: "an Android tablet" becomes "a Fire tablet or Android tablet";
 "and keeps it there" is dropped from the first bullet (a Fire tablet keeps
-Amazon's home screen); "Android 11 or later" becomes "Fire OS 8 or later (Fire
-7 2022, Fire HD 8 2022 and 2024, Fire HD 10 2023, Fire Max 11)"; the last
+Amazon's home screen); "Android 9 or later" becomes "Fire OS 7 or later (Fire
+7 2019 and later, Fire HD 8 2018 and later, Fire HD 10 2019 and later, Fire Max 11)"; the last
 line becomes "Homeframe is not affiliated with Amazon, Home Assistant or
 Google."
 
@@ -330,11 +337,11 @@ supports. Choose:
 
 | App | Tick | Leave unticked |
 | --- | --- | --- |
-| TV | Every Fire TV the console offers (Fire OS 8 and 14: Stick 4K 2nd gen, Stick 4K Max 2nd gen, Stick 4K Plus, the 2024-2026 sets) | Fire tablets and non-Amazon Android devices (the TV app is for a TV) |
-| Tablet | Every Fire tablet the console offers (Fire OS 8: Fire 7 2022, HD 8 2022 and 2024, HD 10 2023, Max 11; the 2026 Android 16 tablets) | Fire TV; non-Amazon Android devices (Google Play serves those, with the project's own signature) |
+| TV | Every Fire TV the console offers (Fire OS 7, 8 and 14: Stick 3rd gen and Lite, Stick HD 2024, Stick 4K Max, Stick 4K 2nd gen, Stick 4K Plus, the Cubes, the 2020-2026 sets) | Fire tablets and non-Amazon Android devices (the TV app is for a TV) |
+| Tablet | Every Fire tablet the console offers (Fire OS 7 and 8: Fire 7 2019 and 2022, HD 8 2018 to 2024, HD 10 2019 to 2023, Max 11; the 2026 Android 16 tablets) | Fire TV; non-Amazon Android devices (Google Play serves those, with the project's own signature) |
 
-Fire OS 7 and older devices, and Vega devices, are not offered: the console
-filters them by `minSdk 30`. DRM: **No** (open source; the app is free).
+Fire OS 6 and older devices, and Vega devices, are not offered: the console
+filters them by `minSdk 28`. DRM: **No** (open source; the app is free).
 
 ## Submission checklist
 
@@ -371,7 +378,7 @@ as `src/play` does it) starts from the `play` one and also removes:
 
 | Entry removed | App | What it costs on Fire OS |
 | --- | --- | --- |
-| `<category android:name="android.intent.category.HOME" />` on `HomeActivity` / `KioskActivity` | both | Nothing on Fire TV and Fire OS 8 tablets (they never honor it). On Amazon's 2026 Android 16 tablets, if those let an app be the home app, the panel could no longer be it. |
+| `<category android:name="android.intent.category.HOME" />` on `HomeActivity` / `KioskActivity` | both | Nothing on Fire TV and Fire OS 7 and 8 tablets (they never honor it). On Amazon's 2026 Android 16 tablets, if those let an app be the home app, the panel could no longer be it. |
 | `SYSTEM_ALERT_WINDOW` (and the TV's `<queries>` for the overlay settings page) | TV | An Appstore install could never show the doorbell over another app, even with the ADB command (a permission that is not declared cannot be granted). Sideloaded installs keep it. The Settings row "Alerts over other apps" would say it is not available. |
 | `SYSTEM_ALERT_WINDOW` | tablet | The watchdog could not bring the panel back to the front when another app was left open, and a ringing alarm would rely on the full-screen notification alone. |
 
@@ -386,8 +393,8 @@ before installing from the Appstore (different signatures), and paired again.
 
 ## Real-device checklist
 
-For a tester with a Fire TV on Fire OS 8 or later, or a Fire tablet on Fire OS
-8. Each line is something the documentation could not settle. Report the
+For a tester with a Fire TV on Fire OS 7 or later, or a Fire tablet on Fire OS
+7 or 8. Each line is something the documentation could not settle. Report the
 device model, the Fire OS version (Settings → My Fire TV → About, or Device
 Options → System Updates) and what happened.
 

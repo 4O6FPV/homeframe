@@ -21,7 +21,7 @@ What it cannot do: show a Homeframe board. Panel Assistant shows Home Assistant 
 
 ## Switching to the Homeframe app
 
-Install the Homeframe app on the panel (Android 11 or later), open it, and pair it onto this screen with **Replace a screen** under Screens → Add a screen → Enter the code. The screen keeps its room and schedule, and then shows its Homeframe board.
+Install the Homeframe app on the panel (Android 9 or later), open it, and pair it onto this screen with **Replace a screen** under Screens → Add a screen → Enter the code. The screen keeps its room and schedule, and then shows its Homeframe board.
 
 ## Common problems
 

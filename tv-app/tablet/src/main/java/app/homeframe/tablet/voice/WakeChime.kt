@@ -35,9 +35,13 @@ class SoundPoolChime(ctx: Context, asset: String) : Chime {
         val file = File(ctx.cacheDir, asset.substringAfterLast('/'))
         ctx.assets.open(asset).use { input -> file.outputStream().use { input.copyTo(it) } }
         lengthMs = runCatching {
-            MediaMetadataRetriever().use {
-                it.setDataSource(file.path)
-                it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+            // Not `use`: MediaMetadataRetriever is AutoCloseable only from Android 10.
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(file.path)
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong()
+            } finally {
+                r.release()
             }
         }.getOrNull() ?: DEFAULT_LENGTH_MS
         pool.setOnLoadCompleteListener { _, _, status -> ready = status == 0 }

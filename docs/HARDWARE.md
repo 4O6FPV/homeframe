@@ -53,7 +53,7 @@ The installer needs Raspberry Pi OS Lite (64-bit), Bookworm or Trixie.
 | Samsung Galaxy Tab A11, with the Homeframe tablet app | Tested | Screen-off, wake on touch, the camera stream (always, or only when nobody is home) and the voice assistant run daily. Face wake, the burn-in shift, auto brightness, the camera's motion sensor, and people and pets are **beta**: running on a real tablet, still being measured. |
 | Samsung Galaxy Tab A9+ (SM-X210), Android 16, Fully Kiosk Browser 1.61 | Tested | Kiosk mode, motion wake through the front camera, kept plugged in. |
 | Other Android tablets with Fully Kiosk Browser (Plus license) | Not yet reported | Fully's remote admin must be on, with a password. |
-| Amazon Fire tablets on Fire OS 8 (Fire 7 2022, Fire HD 8 2022 and 2024, Fire HD 10 2023, Fire Max 11), with the Homeframe tablet app | Not yet reported: testers wanted | Sideloaded. Fire OS keeps its own home screen, so the panel is an app you open, not locked down. [Fire tablets](TABLET-APP.md#fire-tablets). Older Fire tablets: a browser screen. |
+| Amazon Fire tablets on Fire OS 7 or 8 (Fire 7 2019 and 2022, Fire HD 8 2018 to 2024, Fire HD 10 2019 to 2023, Fire Max 11), with the Homeframe tablet app | Not yet reported: testers wanted | Sideloaded. Fire OS keeps its own home screen, so the panel is an app you open, not locked down. [Fire tablets](TABLET-APP.md#fire-tablets). Older Fire tablets: a browser screen. |
 | iPad or other tablets, as a plain browser screen | Limited | No screen-off or wake control. |
 | iPad Air (1st generation), iPad mini 2 and 3, and any iPad on iOS 12 to 15.3 | Basic view, not yet reported | The time, the weather and the room's lights ([the basic view](BASIC-FACE.md)). Checked in tests, not yet on a real iPad. |
 
@@ -72,7 +72,7 @@ owners' guides. A device report is especially welcome.
 | Shelly Wall Display XL (1280×752) and X2i (1440×720) | The Homeframe tablet app over ADB | Beta, not yet reported | Android 11. ADB through developer options that owners reported on firmware 2.5. Shelly's home screen is kept (another one bricks it). Relay and buttons from Home Assistant's Shelly integration. |
 | Shelly Wall Display (first model) and X2 | | Cannot be a screen | No documented way to put a page or an app on them. Their relay and sensors still work through Home Assistant. |
 | Frameo photo frame, Android 11 or later | The Homeframe tablet app over ADB, as a Frame | Beta, not yet reported | ADB from Frameo's Beta program, at the owner's risk. Some frames refuse the install. |
-| Frameo photo frame, Android 6 to 10 | A kiosk browser | Beta, not yet reported | Too old for the app, and its WebView is too old for photos without root: the basic view only. |
+| Frameo photo frame, Android 6 to 10 | A kiosk browser | Beta, not yet reported | Below Android 9 too old for the app (on Android 9 or 10, the app as on Android 11; untried), and its WebView is too old for photos without root: the basic view only. |
 
 ### Older tablets
 
@@ -108,8 +108,8 @@ in at the server's address. Tested daily on iPhone.
 | Google TV Streamer | 14 | Limited | A limit: it plays only about two camera streams at once, so the camera grid shows snapshots and plays the one you pick. |
 | NVIDIA SHIELD Android TV | 11 | Tested (2) | The Shield sleeps when the TV turns off. Turn on HDMI-CEC so it follows the TV. |
 | Chromecast with Google TV, other Android TV / Google TV boxes | 11 or later | Not yet reported | Needs **Wireless debugging** (or network debugging) for the setup guide. |
-| Amazon Fire TV on Fire OS 8 or later (Stick 4K 2nd gen, Stick 4K Max 2nd gen, Stick 4K Plus, 2024 and later sets) | 11 | Not yet reported: testers wanted | Sideloaded, as an app you open: Fire OS does not let it be the home screen, and the doorbell over other apps needs one ADB command. [Fire TV](ADD-A-TV.md#fire-tv). |
-| Amazon Fire TV on Fire OS 7 or older (Stick Lite, Stick HD 2024, Fire TV Cube), and Vega OS sticks (Stick 4K Select, Stick HD 2026) | 9 or older, or not Android | Not supported | Below Android 11; Vega OS runs no Android apps. |
+| Amazon Fire TV on Fire OS 7 or later (Stick 3rd gen and Lite, Stick HD 2024, Stick 4K Max, Stick 4K 2nd gen, Stick 4K Plus, Cube 2nd and 3rd gen, 2020 and later sets) | 9 or later | Not yet reported: testers wanted | Sideloaded, as an app you open: Fire OS does not let it be the home screen, and the doorbell over other apps needs one ADB command. [Fire TV](ADD-A-TV.md#fire-tv). |
+| Amazon Fire TV on Fire OS 6 or older (Stick 4K 1st gen, Cube 1st gen, sticks before 2020), and Vega OS sticks (Stick 4K Select, Stick HD 2026) | 7.1 or older, or not Android | Not supported | Below Android 9; Vega OS runs no Android apps. |
 
 ## Limits and performance
 

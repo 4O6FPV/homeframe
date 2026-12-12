@@ -44,7 +44,7 @@ android {
 
     defaultConfig {
         applicationId = "app.homeframe.tv"
-        minSdk = 30
+        minSdk = 28
         targetSdk = 35
         versionName = (System.getenv("HF_VERSION_NAME") ?: "0.16.5").removePrefix("v")
         versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)

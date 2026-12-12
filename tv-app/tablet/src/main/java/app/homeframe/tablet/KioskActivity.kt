@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -27,8 +28,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.view.WindowInsets
-import android.view.WindowInsetsController
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -40,15 +40,18 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebViewRenderProcess
 import android.webkit.WebViewRenderProcessClient
-import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.FrameLayout
 import android.widget.TextClock
 import android.widget.TextView
 import android.widget.Toast
+import androidx.annotation.RequiresApi
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import java.io.ByteArrayOutputStream
@@ -412,9 +415,9 @@ class KioskActivity : Activity(), KioskHost {
     }
 
     private fun immersive() {
-        window.insetsController?.apply {
-            hide(WindowInsets.Type.systemBars())
-            systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
 
@@ -641,6 +644,16 @@ class KioskActivity : Activity(), KioskHost {
         }
         // A page that stops answering is ended and loaded again (Logic.kt HangWatch):
         // onRenderProcessGone above makes the new WebView.
+        // The renderer client is Android 10 (API 29) on: Android 9 keeps the frozen check below.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) watchHang(w)
+        root.addView(w, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // A new WebView sits where the last one had wandered to.
+        shift.offset.let { (x, y) -> w.translationX = x.toFloat(); w.translationY = y.toFloat() }
+        return w
+    }
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun watchHang(w: WebView) {
         val hang = HangWatch()
         w.setWebViewRenderProcessClient(object : WebViewRenderProcessClient() {
             override fun onRenderProcessUnresponsive(view: WebView, renderer: WebViewRenderProcess?) {
@@ -659,10 +672,6 @@ class KioskActivity : Activity(), KioskHost {
                 hang.responsive()
             }
         })
-        root.addView(w, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        // A new WebView sits where the last one had wandered to.
-        shift.offset.let { (x, y) -> w.translationX = x.toFloat(); w.translationY = y.toFloat() }
-        return w
     }
 
     /**
@@ -917,7 +926,7 @@ class KioskActivity : Activity(), KioskHost {
         Log.w(TAG, "page still not painting after reloads; ending its renderer")
         RestartLog.record(this, RestartKind.FROZEN, "page stopped painting after reloads; renderer restarted")
         endedBy = RestartKind.FROZEN
-        if (w.webViewRenderProcess?.terminate() != true) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || w.webViewRenderProcess?.terminate() != true) {
             // No renderer to end (or it would not go): a new WebView by hand.
             endedBy = null
             replaceWebView(w)

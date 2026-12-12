@@ -29,7 +29,15 @@ object FireOs {
 
     /** The app that installed this one, as Android recorded it; null for ADB and file installs. */
     private fun installer(ctx: Context): String? =
-        runCatching { ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName }.getOrNull()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ctx.packageManager.getInstallSourceInfo(ctx.packageName).installingPackageName
+            } else {
+                // Fire OS 7 (Android 9): the older call, which says the same.
+                @Suppress("DEPRECATION")
+                ctx.packageManager.getInstallerPackageName(ctx.packageName)
+            }
+        }.getOrNull()
 
     /** `direct`, `play` or `amazon`: who updates this install (the report's `distribution`). */
     fun distribution(ctx: Context): String = cached

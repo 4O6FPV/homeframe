@@ -49,7 +49,6 @@ export interface EspSummary {
   climate: string | null;
   media: string | null;
   /** A right-to-left house: the screen's own few words are in English. */
-  english_words: boolean;
 }
 
 /** What adding a screen (or a new key) answers: the keys, said once. */

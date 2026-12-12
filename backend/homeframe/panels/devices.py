@@ -10,7 +10,7 @@ admin says so and asks for a device report.
 
 `way` is how the screen shows Homeframe:
 
-  app      the Homeframe tablet app, installed over ADB. Needs Android 11
+  app      the Homeframe tablet app, installed over ADB. Needs Android 9
            (the app's minSdk, `MIN_APP_SDK`; a test holds it to the build file).
   browser  a browser or a kiosk app on the device opens the screen's page.
            Needs a WebView of version 93 or later for the boards; an older one
@@ -30,8 +30,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-#: The tablet app's minSdk (tv-app/tablet/build.gradle.kts): Android 11.
-MIN_APP_SDK = 30
+#: The tablet app's minSdk (tv-app/tablet/build.gradle.kts): Android 9 (Fire OS 7).
+MIN_APP_SDK = 28
 #: The oldest Chrome or WebView that runs the boards (docs/HARDWARE.md).
 MIN_WEBVIEW = 93
 READ_ON = "2026-12-12"
@@ -138,7 +138,7 @@ _IMMICH_KIOSK = Source(
 )
 
 _NSPANEL_LIMITS = (
-    "It runs Android 8.1, and the Homeframe app needs Android 11: it is a browser screen.",
+    "It runs Android 8.1, and the Homeframe app needs Android 9: it is a browser screen.",
     "Its own WebView is version 61, which shows the basic view (the time, the weather, the "
     "room's lights). The full boards need version 93 or later; replacing the WebView is a "
     "community method that needs Xposed, and it is at your own risk.",
@@ -340,12 +340,15 @@ DEVICES: tuple[Device, ...] = (
         name="Frameo photo frame, Android 6 to 10",
         group="photo_frame",
         android="Android 6 to 10",
-        api=29,
+        # Most of these frames run Android 6 to 8.1, below the app's Android 9.
+        api=27,
         width=None, height=None, inches=None,
         tier="low",
         frame=True,
         limits=(
-            "It is too old for the Homeframe app, which needs Android 11.",
+            "On Android 6 to 8.1 it is too old for the Homeframe app, which needs Android 9. "
+            "A frame on Android 9 or 10 can take the app with the steps for the Android 11 "
+            "frames; not yet tried on one.",
             "Its own WebView (version 61 on the frames reported) is too old to show a "
             "Frame's photos. Owners replaced it only with root.",
             "So it is worth doing only on a frame you are ready to root. Otherwise it shows "

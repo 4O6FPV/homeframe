@@ -26,7 +26,7 @@ If a tablet or Pi already runs Fully Kiosk Browser, FreeKiosk, Kiosk Satellite, 
 - **You want your existing dashboards exactly as they are.** Homeframe does not show your Home Assistant dashboards. Keep the dashboards and use a kiosk app. [Competitors](../COMPETITORS.md) describes the options.
 - **You want panel management inside Home Assistant's own settings.** Projects such as Panel Assistant do that. Homeframe has its own admin page.
 - **You have one panel.** A kiosk app and a dashboard may be all you need.
-- **You need a screen type Homeframe does not support.** See [Tested hardware](../HARDWARE.md). Amazon Fire TV and Fire tablets on Fire OS 8 or later run the Android apps, installed by hand and not yet tested by us on real Fire hardware; older Fire devices and Vega OS sticks are not supported.
+- **You need a screen type Homeframe does not support.** See [Tested hardware](../HARDWARE.md). Amazon Fire TV and Fire tablets on Fire OS 7 or later run the Android apps, installed by hand and not yet tested by us on real Fire hardware; older Fire devices and Vega OS sticks are not supported.
 
 ## Your first working screen
 

@@ -2,6 +2,7 @@ package app.homeframe.tv
 
 import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -101,6 +102,8 @@ object RestartLog {
     }
 
     private fun lastExit(ctx: Context): String = runCatching {
+        // Android keeps exit records from 11 (API 30); before that a start is just a start.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@runCatching "started"
         val info = ctx.getSystemService(ActivityManager::class.java)
             ?.getHistoricalProcessExitReasons(ctx.packageName, 0, 1)?.firstOrNull()
         Restarts.reason(info?.reason, info?.description)

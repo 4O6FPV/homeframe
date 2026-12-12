@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.os.Build
 
 /**
  * Homeframe is the launcher, so when its process dies with Homeframe on screen (a crash, a
@@ -40,6 +41,8 @@ object Comeback {
 
     /** At the hub service's start (a restart after a crash, a sticky restart, an update). */
     fun check(ctx: Context) {
+        // Exit records arrived in Android 11 (API 30): before that there is no "when it died".
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         runCatching {
             val am = ctx.getSystemService(ActivityManager::class.java)
             // the newest exit record before this process: when the last one died

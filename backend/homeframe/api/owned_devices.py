@@ -33,7 +33,7 @@ def owned_devices(_admin: User = Depends(require_admin)) -> dict:
             }
             for client, info in readers.CLIENTS.items()
         ],
-        "min_android": "Android 11",
+        "min_android": "Android 9",
         "min_webview": devices.MIN_WEBVIEW,
         "read_on": devices.READ_ON,
     }

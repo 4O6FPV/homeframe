@@ -14,6 +14,7 @@ from typing import Any
 from homeframe.core.window_plan import default_scenes, plan_room
 from homeframe.eink.data import room_name, window_config
 from homeframe.esp.config import MAX_LABEL, Climate, Controls, Light, Media, Scene, label
+from homeframe.esp.text import ScreenWords
 
 #: More lights than this in a room are still switched by the Lights button.
 MAX_LIGHTS = 12
@@ -44,7 +45,8 @@ def _number(value: Any, fallback: float) -> float:
     return number if number == number and abs(number) < 1000 else fallback
 
 
-def climate_of(entity_id: str, name: str, states: dict) -> Climate:
+def climate_of(entity_id: str, name: str, states: dict,
+               words: ScreenWords | None = None) -> Climate:
     attrs = (states.get(entity_id) or {}).get("attributes") or {}
     low = _number(attrs.get("min_temp"), 7.0)
     high = _number(attrs.get("max_temp"), 35.0)
@@ -55,11 +57,15 @@ def climate_of(entity_id: str, name: str, states: dict) -> Climate:
         step = 0.5
     if high <= low:
         low, high = 7.0, 35.0
-    return Climate(entity_id, label(name, "Heat"), step=step, low=low, high=high)
+    heat = (words or ScreenWords()).heat
+    return Climate(entity_id, label(name, heat), step=step, low=low, high=high)
 
 
-def from_config(config: dict[str, Any], states: dict, room: str) -> Controls:
-    """The controls in a window widget's config (its tiles and scenes)."""
+def from_config(config: dict[str, Any], states: dict, room: str,
+                words: ScreenWords | None = None) -> Controls:
+    """The controls in a window widget's config (its tiles and scenes); a name
+    the screen cannot draw becomes "Light 1" in the screen's language."""
+    words = words or ScreenWords()
     lights: list[Light] = []
     climate: Climate | None = None
     media: Media | None = None
@@ -74,13 +80,14 @@ def from_config(config: dict[str, Any], states: dict, room: str) -> Controls:
             for entity_id in entities:
                 if entity_id.startswith("light.") and all(x.entity != entity_id for x in lights):
                     name = _short(_friendly(states, entity_id), room)
-                    lights.append(Light(entity_id, label(name, f"Light {len(lights) + 1}")))
+                    plain = words.light.format(number=len(lights) + 1)
+                    lights.append(Light(entity_id, label(name, plain)))
         elif kind == "climate" and climate is None and entities:
             if entities[0].startswith("climate."):
-                climate = climate_of(entities[0], title or "Heat", states)
+                climate = climate_of(entities[0], title or words.heat, states, words)
         elif kind == "media" and media is None and entities:
             if entities[0].startswith("media_player."):
-                media = Media(entities[0], label(title, "Music"))
+                media = Media(entities[0], label(title, words.music))
     scenes: list[Scene] = []
     for scene in config.get("scenes") or []:
         entity_id = scene.get("entity") if isinstance(scene, dict) else scene
@@ -88,12 +95,14 @@ def from_config(config: dict[str, Any], states: dict, room: str) -> Controls:
             continue
         said = (scene.get("label") if isinstance(scene, dict) else None) or _short(
             _friendly(states, entity_id), room)
-        scenes.append(Scene(entity_id, label(str(said), f"Scene {len(scenes) + 1}")))
+        plain = words.scene.format(number=len(scenes) + 1)
+        scenes.append(Scene(entity_id, label(str(said), plain)))
     return Controls(lights=tuple(lights[:MAX_LIGHTS]), scenes=tuple(scenes[:MAX_SCENES]),
                     climate=climate, media=media)
 
 
-def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict) -> Controls:
+def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict,
+                 words: ScreenWords | None = None) -> Controls:
     """The room's controls now: its board's, else what a starter board would pick."""
     if not room_id:
         return Controls()
@@ -104,7 +113,7 @@ def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict) -
         board_id = placed.board_id if placed else None
     config = window_config(ctx, board_id)
     if config is not None:
-        return from_config(config, states, room)
+        return from_config(config, states, room, words)
     area = ctx.registry.get_area(room_id)
     if area is None:
         return Controls()
@@ -118,7 +127,7 @@ def controls_for(ctx, room_id: str | None, board_id: str | None, states: dict) -
     tiles = [c.tile() for c in plan["_objects"] if c.default]
     chosen = set(plan["default_scenes"] or default_scenes(plan["scenes"]))
     scenes = [s for s in plan["scenes"] if s["entity"] in chosen]
-    return from_config({"tiles": tiles, "scenes": scenes}, states, room)
+    return from_config({"tiles": tiles, "scenes": scenes}, states, room, words)
 
 
 __all__ = ["MAX_LABEL", "climate_of", "controls_for", "from_config"]

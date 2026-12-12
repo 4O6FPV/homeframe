@@ -43,7 +43,7 @@ android {
 
     defaultConfig {
         applicationId = "app.homeframe.tablet"
-        minSdk = 30
+        minSdk = 28
         targetSdk = 35
         versionName = (System.getenv("HF_VERSION_NAME") ?: "0.24.0").removePrefix("v")
         versionCode = System.getenv("HF_VERSION_CODE")?.toInt() ?: versionCodeFor(versionName!!)

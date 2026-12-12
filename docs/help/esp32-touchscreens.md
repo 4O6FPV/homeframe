@@ -24,5 +24,6 @@ The buttons are written into the configuration. After you change the screen's ro
 
 - **The buttons do nothing**: "Allow the device to perform Home Assistant actions" is off (step 4).
 - **No buttons at all**: the house has no Home Assistant, or the room has no lights, scenes, thermostat or speaker on its board.
-- **A name reads "Light 1"**: the screen draws Latin, Greek and Cyrillic letters only.
+- **A name reads "Light 1"**: the screen draws Latin, Greek, Cyrillic, Arabic, Hebrew, Chinese, Japanese and Korean letters, but not scripts that need more shaping (Thai, the Indian scripts) or emoji. See [Languages](../ESP32-SCREENS.md#languages).
+- **A renamed light shows its old name, or boxes**: the letters are built into the firmware. Download the configuration again and install it.
 - **"Setting up" for a long time**: the screen has not reached Homeframe yet. Check the server address in the configuration and the board's Wi-Fi.

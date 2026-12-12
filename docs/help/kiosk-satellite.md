@@ -39,7 +39,7 @@ If you later rotate the screen's key in Homeframe, the address changes, and you 
 
 ## Switching to the Homeframe app
 
-Install the Homeframe app on the tablet (Android 11 or later), open it, and pair it onto this screen with **Replace a screen** under **Screens → Add a screen → Enter the code**. The screen keeps its room, board and schedule. Homeframe forgets the remote admin token it held.
+Install the Homeframe app on the tablet (Android 9 or later), open it, and pair it onto this screen with **Replace a screen** under **Screens → Add a screen → Enter the code**. The screen keeps its room, board and schedule. Homeframe forgets the remote admin token it held.
 
 ## What Homeframe does not use, and why
 
