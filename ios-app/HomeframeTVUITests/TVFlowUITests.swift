@@ -1,0 +1,249 @@
+import XCTest
+
+/// The Apple TV app driven with the remote in a simulator, for an end-to-end
+/// run against a real (demo) server: the presses `simctl` cannot make, and the
+/// proof that every screen works by the remote's arrows, Select, Menu and
+/// Play/Pause alone. Not part of the `HomeframeTV` scheme's tests, which touch
+/// no network; run with the `HomeframeTVUITests` scheme (docs/APPLE-TV.md, "For
+/// developers"). Every test expects the app to be paired already.
+///
+/// `TEST_RUNNER_HF_SHOTS=/some/folder` keeps a screenshot of each step there.
+final class TVFlowUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let remote = XCUIRemote.shared
+
+    override func setUp() {
+        continueAfterFailure = true
+    }
+
+    private func shot(_ name: String) {
+        let image = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        guard let folder = ProcessInfo.processInfo.environment["HF_SHOTS"] else { return }
+        try? image.pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent(name + ".png"))
+    }
+
+    private func press(_ button: XCUIRemote.Button, _ times: Int = 1) {
+        for _ in 0..<times {
+            remote.press(button)
+            usleep(450_000)
+        }
+    }
+
+    /// The one element that has the focus, by its identifier or label.
+    private var focused: String {
+        let element = app.descendants(matching: .any).matching(NSPredicate(format: "hasFocus == true")).firstMatch
+        guard element.exists else { return "" }
+        return element.identifier.isEmpty ? element.label : element.identifier
+    }
+
+    private func home() -> XCUIElement {
+        app.launch()
+        let lights = app.buttons["tile-lights"]
+        XCTAssertTrue(lights.waitForExistence(timeout: 30), "the home screen comes up, paired")
+        sleep(2)
+        return lights
+    }
+
+    /// The home screen opens with the focus on the Lights tile; the arrows walk
+    /// both rows; Select opens the lights; a light turns off and on; Menu comes
+    /// back to the tile it left from.
+    func testHomeAndLightsByRemote() {
+        let lights = home()
+        XCTAssertTrue(lights.hasFocus, "focus starts on the Lights tile, was on \(focused)")
+        shot("ui-1-home")
+        press(.right)
+        XCTAssertFalse(lights.hasFocus, "Right moves along the row")
+        XCTAssertFalse(focused.isEmpty, "something always has the focus")
+        press(.left)
+        XCTAssertTrue(lights.hasFocus)
+        press(.down)
+        XCTAssertEqual(focused, "tile-cameras", "Down reaches the row of screens")
+        press(.right, 3)
+        XCTAssertEqual(focused, "tile-settings")
+        press(.left, 3)
+        press(.up)
+        XCTAssertTrue(lights.hasFocus, "and Up comes back")
+
+        press(.select)
+        let all = app.buttons["light-all"]
+        XCTAssertTrue(all.waitForExistence(timeout: 5), "Select opens the lights")
+        sleep(1)
+        XCTAssertTrue(all.hasFocus, "focus starts on the first row, was on \(focused)")
+        shot("ui-2-lights")
+        press(.down)
+        let first = focused
+        XCTAssertTrue(first.hasPrefix("light-"), "Down reaches a light, got \(first)")
+        let light = app.buttons[first]
+        let before = light.label
+        press(.select)
+        sleep(2)
+        let switched = light.label
+        XCTAssertNotEqual(switched, before, "Select switched it: the server's new state shows")
+        shot("ui-3-light-switched")
+        press(.select)
+        sleep(2)
+        // On again (a house may bring it back at another level than it had).
+        let level = light.label
+        XCTAssertNotEqual(level, switched, "and back")
+        // The arrows only move the focus: Right goes to the dimmer button, and changes nothing.
+        press(.right)
+        XCTAssertNotEqual(focused, first)
+        XCTAssertEqual(light.label, level)
+        press(.select)
+        sleep(2)
+        XCTAssertNotEqual(light.label, level, "the dimmer button dimmed it")
+        shot("ui-4-light-dimmed")
+        press(.right)
+        press(.select)
+        sleep(2)
+        XCTAssertEqual(light.label, level, "and the brighter button brought it back")
+        press(.menu)
+        XCTAssertTrue(lights.waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(lights.hasFocus, "Menu comes back to the tile it left from, was on \(focused)")
+    }
+
+    /// The cameras: the grid, one full screen, Left and Right for another, Menu back a level at a time.
+    func testCamerasByRemote() {
+        _ = home()
+        press(.down)
+        XCTAssertEqual(focused, "tile-cameras")
+        press(.select)
+        sleep(6)
+        let grid = focused
+        XCTAssertTrue(grid.hasPrefix("camera-"), "focus is on a camera, got \(grid)")
+        shot("ui-5-cameras")
+        press(.right)
+        XCTAssertNotEqual(focused, grid, "Right moves to the next camera")
+        press(.left)
+        press(.select)
+        let full = app.descendants(matching: .any).matching(identifier: "camera-full").firstMatch
+        XCTAssertTrue(full.waitForExistence(timeout: 5), "Select opens the camera full screen")
+        sleep(3)
+        shot("ui-6-camera-full")
+        let name = full.label
+        press(.right)
+        sleep(3)
+        XCTAssertNotEqual(full.label, name, "Right shows another camera")
+        shot("ui-7-camera-next")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, grid, "Menu: back on the grid, where it was")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, "tile-cameras", "Menu again: home")
+    }
+
+    /// Music with a speaker playing: Play/Pause on the remote pauses it from the
+    /// home screen; the music screen's button plays it again. Then the brief.
+    func testMusicAndBriefByRemote() {
+        _ = home()
+        let card = app.buttons["home-nowplaying"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "something is playing in the demo house")
+        shot("ui-8-home-playing")
+        press(.playPause)
+        sleep(3)
+        shot("ui-9-home-paused")
+        press(.down)
+        press(.right)
+        XCTAssertEqual(focused, "tile-music")
+        press(.select)
+        sleep(2)
+        shot("ui-10-music")
+        press(.select)
+        sleep(3)
+        shot("ui-11-music-playing")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, "tile-music")
+        press(.right)
+        XCTAssertEqual(focused, "tile-brief")
+        press(.select)
+        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "brief").firstMatch
+            .waitForExistence(timeout: 5), "Select opens the brief")
+        sleep(1)
+        shot("ui-12-brief")
+        press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused, "tile-brief")
+    }
+
+    /// Music mode (run against a server with a session on): transport, shuffle,
+    /// volume, and a room added from the rooms panel.
+    func testMusicModeByRemote() {
+        app.launchArguments += ["-hf.debug.screen", "music"]
+        app.launch()
+        let play = app.buttons["music-play"]
+        XCTAssertTrue(play.waitForExistence(timeout: 30), "music mode is on")
+        sleep(2)
+        XCTAssertTrue(play.hasFocus, "focus starts on play/pause, was on \(focused)")
+        let title = app.staticTexts["music-title"]
+        let first = title.label
+        shot("mode-1")
+        press(.right)
+        press(.select)
+        sleep(2)
+        XCTAssertNotEqual(title.label, first, "Next moved on")
+        shot("mode-2-next")
+        press(.right)
+        press(.select)
+        sleep(2)
+        shot("mode-3-shuffle")
+        press(.down)
+        sleep(1)
+        let volume = app.staticTexts["music-volume"]
+        let was = volume.label
+        let rooms = app.buttons["music-rooms"]
+        // Walk the bottom row to the louder button, then to the rooms.
+        var guardCount = 0
+        while focused != "Louder" && guardCount < 6 { press(.right); guardCount += 1 }
+        if focused != "Louder" { guardCount = 0; while focused != "Louder" && guardCount < 6 { press(.left); guardCount += 1 } }
+        XCTAssertEqual(focused, "Louder")
+        press(.select)
+        sleep(2)
+        XCTAssertNotEqual(volume.label, was, "Louder raised the volume")
+        press(.right)
+        XCTAssertTrue(rooms.hasFocus, "then the rooms, was on \(focused)")
+        press(.select)
+        sleep(2)
+        shot("mode-4-rooms")
+        XCTAssertTrue(focused.hasPrefix("room-"), "focus is on a room, got \(focused)")
+        press(.down, 2)
+        let room = app.buttons[focused]
+        let out = room.label
+        press(.select)
+        sleep(2)
+        XCTAssertNotEqual(room.label, out, "Select put the room in")
+        shot("mode-5-room-added")
+        press(.menu)
+        sleep(1)
+        XCTAssertTrue(rooms.hasFocus, "Menu closes the rooms and comes back, was on \(focused)")
+        shot("mode-6-back")
+    }
+
+    /// The Top Shelf: with Homeframe on the Apple TV Home Screen's top row and
+    /// the focus on it, the shelf shows what the app last wrote. Asserts
+    /// nothing about the shelf itself: it keeps pictures to look at.
+    func testTopShelfOnTheHomeScreen() {
+        app.launch()
+        XCTAssertTrue(app.buttons["tile-lights"].waitForExistence(timeout: 30))
+        sleep(8)  // the shelf's data is written a few seconds after the house changes
+        press(.home)
+        sleep(3)
+        shot("shelf-0-home-screen")
+        // The Home Screen does not say which icon has the focus, so this only
+        // walks the top row and keeps a picture at each icon: look at them.
+        // The focus starts on the newest icon (the test's own runner), at the row's end.
+        for step in 1...3 {
+            sleep(5)
+            shot("shelf-\(step)")
+            press(.left)
+        }
+        sleep(5)
+        shot("shelf-1-focused")
+    }
+}

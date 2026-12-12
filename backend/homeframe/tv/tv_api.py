@@ -62,6 +62,7 @@ from homeframe.tv import (
     migrate,
     notes,
 )
+from homeframe.tv import platform as tv_platform
 from homeframe.tv import store as db
 from homeframe.tv.acks import acks
 from homeframe.tv.pubsub import hub
@@ -581,6 +582,8 @@ async def tv_socket(ws: WebSocket) -> None:
                                 "ha_connected",
                                 "ha_via",
                                 "android",
+                                # An Apple TV's system ("tvOS 26.2"); Android says `android`.
+                                "os",
                                 "model",
                                 "crashes",
                                 "safe_mode",
@@ -600,6 +603,8 @@ async def tv_socket(ws: WebSocket) -> None:
                             for k in ("wifi_rssi_dbm", "network", "temp_c", "uptime_s")
                         }
                         | {"storage_free_mb": _free_mb(msg.get("storage_free_mb"))}
+                        # Android TV or Apple TV (tv/platform.py): no ADB for the latter.
+                        | {"platform": tv_platform.clean(msg.get("platform"))}
                         | {"restarts": restarts, "last_restart": last_restart}
                         | {
                             "restarts_asked": judged.tally,

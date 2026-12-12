@@ -174,6 +174,7 @@ class Pending:
     #: The Homeframe app: "phone" or "tablet", as it says (None for anything else).
     form: str | None = None
     #: The Homeframe app: "android" or "ios", as it says (None: it did not).
+    #: A TV: "tvos" for the Apple TV app (#93), None for an Android TV.
     platform: str | None = None
     #: The invite it came with: the app scanned this admin's QR code (#108).
     invite: str | None = None
@@ -186,6 +187,8 @@ class Pending:
             "kind_label": (
                 f"The Homeframe app ({'iPhone' if self.form == 'phone' else 'iPad'})"
                 if self.platform == "ios"
+                else "The Homeframe app (Apple TV)"
+                if self.platform == "tvos"
                 else KIND_LABELS.get(self.kind, self.kind)
             ),
             "label": self.label,
@@ -295,7 +298,10 @@ class PairingBook:
             setup_src=setup[3] if setup else None,
             use=use if kind == "tablet" and use in USES else None,
             form=form if kind == "tablet" and form in FORMS else None,
-            platform=platform if kind == "tablet" and platform in APP_PLATFORMS else None,
+            platform=platform
+            if (kind == "tablet" and platform in APP_PLATFORMS)
+            or (kind == "tv" and platform == "tvos")
+            else None,
             invite=self._use_invite(invite, now),
         )
         self._by_id[pending.id] = pending

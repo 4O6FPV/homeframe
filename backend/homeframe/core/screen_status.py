@@ -563,8 +563,19 @@ def _kiosk_status(panel: dict[str, Any], now: datetime) -> ScreenStatus:
 def tv_status(tv: dict[str, Any], now: datetime) -> ScreenStatus:
     last = tv.get("last_seen")
     seen = datetime.fromtimestamp(last, UTC).isoformat() if last else None
+    state = tv.get("state")
+    apple = isinstance(state, dict) and state.get("platform") == "tvos"
     if not tv.get("app_version"):
+        if apple:
+            return _status("setup", "idle", "Open Homeframe on the Apple TV to finish.")
         return _status("setup", "idle", "Install the Homeframe app on it from its page.")
+    if apple and not tv.get("connected"):
+        # An Apple TV app is connected only while it is open on the screen
+        # (docs/APPLE-TV.md): closed is its usual state, not a fault.
+        return _status(
+            "asleep", "idle", "Homeframe isn't open on it. An Apple TV connects only while it is.",
+            seen,
+        )
     if tv.get("connected"):
         if (tv.get("state") or {}).get("awake") is False:
             return _status("asleep", "idle", "Its screen is off.", seen)

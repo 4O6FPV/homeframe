@@ -1,5 +1,7 @@
-# The iPhone and iPad app (ios-app/, docs/IPAD-APP.md): built for the
-# simulator and its unit tests run, only when the app or this file changes.
+# The iPhone and iPad app (ios-app/, docs/IPAD-APP.md) and the Apple TV app
+# beside it (docs/APPLE-TV.md): built for the simulator and their unit tests
+# run, only when the apps or this file change. The Apple TV half is skipped
+# with a message when the runner has no tvOS simulator.
 # The work is ios-app/scripts/test.sh, which is also what you run on a Mac.
 # GitHub's macOS minutes are free on a public repository.
 
@@ -26,7 +28,7 @@ concurrency:
 
 jobs:
   test:
-    name: Build and test (iOS simulator)
+    name: Build and test (iOS and tvOS simulators)
     # macos-15 ships Xcode 16.x; the project needs 16 or later (synchronized
     # folders, project format 77). Move to a newer image when it is the default.
     runs-on: macos-15

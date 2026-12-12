@@ -25,6 +25,7 @@ from homeframe.core.errors import BadRequest, Conflict, Invalid, ServiceError, T
 from homeframe.core.logging import get_logger
 from homeframe.system import household_report
 from homeframe.tv import activity, adb, apk_info, devices, handover, health, migrate, tvs
+from homeframe.tv import platform as tv_platform
 from homeframe.tv import store as db
 from homeframe.tv.devices import AdbTarget
 from homeframe.tv.pubsub import hub
@@ -118,6 +119,9 @@ async def _deploy(tv_id: str, body: AdbTarget) -> dict[str, Any]:
     if from_play(tv):
         _dequeue(tv_id)
         raise Conflict(FROM_PLAY)
+    if tv_platform.is_apple(tv):
+        _dequeue(tv_id)
+        raise Conflict(tv_platform.FROM_APP_STORE)
     target = await devices._target(tv, body)
     apks = _apks()
     if not apks:
@@ -227,6 +231,9 @@ async def deploy_all() -> dict[str, Any]:
         if from_play(tv):
             out[tv["room"]] = "updated by Google Play"
             continue
+        if tv_platform.is_apple(tv):
+            out[tv["room"]] = "updated on the Apple TV"
+            continue
         try:
             r = await deploy(tv["id"], AdbTarget())
             out[tv["room"]] = "moved to the new TV app" if r.get("migrated") else "updated"
@@ -305,7 +312,8 @@ def deploy_when_idle(wanted: list[str] | None) -> list[str]:
     ids = {
         t["id"]
         for t in db.q("select * from tvs where last_ip is not null and last_ip != ''")
-        if not from_play(t)  # Google Play updates those
+        # Google Play updates those, and an Apple TV updates itself.
+        if not from_play(t) and not tv_platform.is_apple(t)
     }
     want = set(wanted or ids)
     _idle_queue.update(ids & want)

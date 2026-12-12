@@ -53,6 +53,7 @@ from homeframe.core.logging import get_logger
 from homeframe.ha.entity_ids import valid_entity_id
 from homeframe.seasons.plex import PlexError
 from homeframe.tv import adb, config, defaults, health
+from homeframe.tv import platform as tv_platform
 from homeframe.tv import store as db
 from homeframe.tv.pubsub import hub
 
@@ -435,6 +436,8 @@ class TvActions:
                     await self._call(tv, "media_player", "unjoin", player)
 
     async def tv_off(self, tv: dict[str, Any]) -> None:
+        if tv_platform.is_apple(tv):
+            raise ActionError("An Apple TV can't be turned off from Homeframe.")
         ip = tv.get("last_ip")
         if not ip:
             raise ActionError("The TV's address is not known yet")

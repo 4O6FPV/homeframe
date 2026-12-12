@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "topshelf.cameras" : {
+      "comment" : "The Top Shelf: the row of the cameras' last pictures.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cameras, as last seen"
+          }
+        }
+      }
+    },
+    "topshelf.upNext" : {
+      "comment" : "The Top Shelf: the row with what is playing and the next events.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up next at home"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

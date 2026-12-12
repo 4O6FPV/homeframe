@@ -310,3 +310,8 @@ unit tests on a Mac (no signing, Xcode 16 or later); GitHub runs the same
 script on a macOS runner whenever `ios-app/` changes. The tests cover the
 app's logic against a fake server, in the simulator only; nothing here is
 proven on a real iPhone or iPad. See [ios-app/README.md](../ios-app/README.md).
+
+The same project holds a first version of an app for Apple TV, also
+unreleased. It shares this app's pairing and networking code
+(`ios-app/Common`), and the script builds and tests it too when the Mac has
+an Apple TV simulator. See [The Homeframe app for Apple TV](APPLE-TV.md).

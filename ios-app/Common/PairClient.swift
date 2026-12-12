@@ -8,6 +8,8 @@ struct PairRefused: Error, Equatable {
 
 /// The device's three calls (backend api/pairing.py): start, wait, cancel. All
 /// POST with a JSON body; neither the secret nor the key is ever in a URL.
+/// Shared by the iPhone and iPad app and the Apple TV app; what each says
+/// about itself is its own (Homeframe/Net/PairFlow.swift, HomeframeTV/Core/TVPairing.swift).
 struct PairClient: Sendable {
     let base: String
     let transport: Transport
@@ -27,18 +29,9 @@ struct PairClient: Sendable {
         return data
     }
 
-    /// `label`: what the device calls itself, shown to the admin beside the code.
-    /// `use`: what it was chosen for on the first screen (a hint; the admin's
-    /// choice wins). `invite`: from the admin's QR code, when it was scanned.
-    func start(label: String, form: String, use: Use, invite: String? = nil) async throws -> Started {
-        var body: [String: Any] = [
-            "kind": "tablet",
-            "platform": "ios",
-            "label": String(label.prefix(60)),
-            "use": use.rawValue,
-            "form": form,
-        ]
-        if let invite { body["invite"] = invite }
+    /// Ask for a code. `body` is the device's own words about itself: its `kind`
+    /// (`tablet`, `tv`), `platform`, `label`, and what else its kind says.
+    func start(body: [String: Any]) async throws -> Started {
         let data = try await post("/api/pair/start", body)
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let pairId = object["pair_id"] as? String, let secret = object["secret"] as? String,
@@ -47,10 +40,9 @@ struct PairClient: Sendable {
         return Started(pairId: pairId, secret: secret, code: code)
     }
 
-    /// Held by the server for up to 25 s.
-    func wait(_ started: Started) async throws -> PairLogic.Wait {
-        try PairLogic.parseWait(try await post(
-            "/api/pair/wait", ["pair_id": started.pairId, "secret": started.secret]))
+    /// The wait's answer as the server sent it. Held by the server for up to 25 s.
+    func waitAnswer(_ started: Started) async throws -> Data {
+        try await post("/api/pair/wait", ["pair_id": started.pairId, "secret": started.secret])
     }
 
     func cancel(_ started: Started) async {

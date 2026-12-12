@@ -181,6 +181,7 @@ paths = [
   "image/brand/setup-ui/img/*", "image/brand/boot/grub/*.png", "image/brand/boot/grub/select-*/*.png",
   "image/brand/boot/plymouth/homeframe/*.png",
   "ios-app/Homeframe/Assets.xcassets/AppIcon.appiconset/*.png",
+  "ios-app/HomeframeTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/*.png",
 ]
 notes = "The wordmark is Geist (SIL OFL 1.1) set in outlines; the outlines are part of the mark."
 

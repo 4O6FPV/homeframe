@@ -44,6 +44,14 @@ would notice adds a line here; the release moves them under a new version.
 - **A phone used as a screen for a room** (the Homeframe app in kiosk mode on
   a phone) is now judged as the app it is in the admin's status, not as a
   Raspberry Pi.
+- **Apple TV app, first version (#93, not released):** a native tvOS app in
+  `ios-app/` pairs by code like an Android TV and shows the home screen, the
+  room's lights, the cameras (still pictures, refreshed), music and the
+  morning brief, with a Top Shelf row. It has only run in the simulator. An
+  Apple TV app is connected only while it is open and cannot show the doorbell
+  over another app; the server now knows an Apple TV from an Android TV, never
+  tries ADB on one, and does not report it as offline while its app is closed.
+  See `docs/APPLE-TV.md`.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
 - **A clearer front door:** the README and the docs home now say first what

@@ -229,3 +229,15 @@ def test_the_health_report_names_the_houses_today(tv_data) -> None:
         else:
             os.environ["TZ"] = before
         time.tzset()
+
+
+def test_an_apple_tv_closed_overnight_is_not_a_problem(tv_data) -> None:
+    """Its app is connected only while it is open (#93): hours away is how an
+    Apple TV works. The same night on an Android TV is still reported."""
+    for tv_id, state in (("den", {"platform": "tvos"}), ("living", {})):
+        add_tv(tv_id, state=state)
+        event(tv_id, at(1), "disconnect")
+        event(tv_id, at(6), "connect")
+    report = asyncio.run(health.checkin(at(7, 45)))
+    assert len(report["problems"]) == 1
+    assert report["problems"][0].startswith("Living: not connected to the hub")

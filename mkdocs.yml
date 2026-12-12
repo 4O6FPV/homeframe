@@ -187,6 +187,7 @@ nav:
       - What keeps working offline: OFFLINE.md
       - TVs:
           - Add a TV: ADD-A-TV.md
+          - The Apple TV app (in development): APPLE-TV.md
           - Android TV: help/android-tv.md
           - Developer mode: help/android-debugging.md
           - HDMI-CEC: help/hdmi-cec.md

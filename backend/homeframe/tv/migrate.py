@@ -147,6 +147,8 @@ def on_legacy(tv: dict[str, Any]) -> bool:
     """The TV's app has checked in and is not the current id (the old app doesn't say
     which it is: only builds with the current id send `package`)."""
     state = tv.get("state") or {}
+    if isinstance(state, dict) and state.get("platform") == "tvos":
+        return False  # the Apple TV app (tv/platform.py): another app, not an old one
     return bool(tv.get("app_version")) and state.get("package") != adb.PACKAGE
 
 

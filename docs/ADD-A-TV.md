@@ -14,6 +14,10 @@ debugging connection (ADB), so you never sideload anything by hand.
 Works with: NVIDIA Shield and other Android TV boxes, and Google TV
 (Chromecast with Google TV, Google TV Streamer).
 
+An app for Apple TV is in development and not released; it is a more limited
+screen (no doorbell over what you are watching). See
+[The Homeframe app for Apple TV](APPLE-TV.md).
+
 ## Before you start
 
 1. **The TV port.** TVs talk to the server on port 8520, which the standard

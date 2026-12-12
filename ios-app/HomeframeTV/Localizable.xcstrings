@@ -1,0 +1,1818 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "brief.allSet" : {
+      "comment" : "The brief's Before you go card with nothing to say.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing to check"
+          }
+        }
+      }
+    },
+    "brief.beforeYouGo" : {
+      "comment" : "The brief's card of doors and lights.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before you go"
+          }
+        }
+      }
+    },
+    "brief.goodAfternoon" : {
+      "comment" : "The brief's greeting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good afternoon"
+          }
+        }
+      }
+    },
+    "brief.goodEvening" : {
+      "comment" : "The brief's greeting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good evening"
+          }
+        }
+      }
+    },
+    "brief.goodMorning" : {
+      "comment" : "The brief's greeting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good morning"
+          }
+        }
+      }
+    },
+    "brief.greetingTo" : {
+      "comment" : "The greeting when names follow on the next line; %@ is the greeting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@,"
+          }
+        }
+      }
+    },
+    "brief.highLow" : {
+      "comment" : "Today's forecast; the high, then the low.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High %1$@ · Low %2$@"
+          }
+        }
+      }
+    },
+    "brief.hint" : {
+      "comment" : "Under the brief: how to leave it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press Select or Back for the home screen"
+          }
+        }
+      }
+    },
+    "brief.leaveBy" : {
+      "comment" : "When to leave; %@ is the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leave by %@"
+          }
+        }
+      }
+    },
+    "brief.leavesBy" : {
+      "comment" : "When someone leaves; their name, then the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ leaves by %2$@"
+          }
+        }
+      }
+    },
+    "brief.leavesIn" : {
+      "comment" : "When someone leaves; their name, then minutes from now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ leaves in %2$lld min"
+          }
+        }
+      }
+    },
+    "brief.leavingIn" : {
+      "comment" : "When to leave; %lld is minutes from now.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leaving in %lld min"
+          }
+        }
+      }
+    },
+    "brief.lightsOn.many" : {
+      "comment" : "The brief's Before you go card; %lld is how many (2 or more).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld lights are on in this room"
+          }
+        }
+      }
+    },
+    "brief.lightsOn.one" : {
+      "comment" : "The brief's Before you go card, one light on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 light is on in this room"
+          }
+        }
+      }
+    },
+    "brief.listAnd" : {
+      "comment" : "Names joined: the first ones, then the last.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@"
+          }
+        }
+      }
+    },
+    "brief.note.easy" : {
+      "comment" : "A closing note on the brief.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take it easy today."
+          }
+        }
+      }
+    },
+    "brief.note.gotThis" : {
+      "comment" : "A closing note on the brief.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ve got this."
+          }
+        }
+      }
+    },
+    "brief.note.wonderful" : {
+      "comment" : "A closing note on the brief.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Have a wonderful day."
+          }
+        }
+      }
+    },
+    "brief.nothingOn" : {
+      "comment" : "The brief's Today card with no events.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing on the calendar today"
+          }
+        }
+      }
+    },
+    "brief.slept.both" : {
+      "comment" : "How long they slept; hours, then minutes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slept %1$lldh %2$lldm"
+          }
+        }
+      }
+    },
+    "brief.slept.hours" : {
+      "comment" : "How long they slept; %lld is hours.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slept %lldh"
+          }
+        }
+      }
+    },
+    "brief.slept.minutes" : {
+      "comment" : "How long they slept; %lld is minutes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slept %lldm"
+          }
+        }
+      }
+    },
+    "brief.title" : {
+      "comment" : "The brief's tile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Morning brief"
+          }
+        }
+      }
+    },
+    "brief.wasLeaving" : {
+      "comment" : "A leave time just passed; %@ is the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was leaving at %@"
+          }
+        }
+      }
+    },
+    "brief.wasLeavingNamed" : {
+      "comment" : "A leave time just passed; their name, then the time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ was leaving at %2$@"
+          }
+        }
+      }
+    },
+    "brief.weather" : {
+      "comment" : "The brief's weather card.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weather"
+          }
+        }
+      }
+    },
+    "cameras.count.many" : {
+      "comment" : "Under the Cameras tile; %lld is how many (2 or more).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld cameras"
+          }
+        }
+      }
+    },
+    "cameras.count.one" : {
+      "comment" : "Under the Cameras tile, with one camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 camera"
+          }
+        }
+      }
+    },
+    "cameras.full.hint" : {
+      "comment" : "One camera full screen: what the remote does, and that it is not live video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Left and right: another camera  ·  Stills, refreshed every second"
+          }
+        }
+      }
+    },
+    "cameras.none" : {
+      "comment" : "The cameras screen when the server has no camera connection and gave no reason.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No camera connection"
+          }
+        }
+      }
+    },
+    "cameras.notAnswering" : {
+      "comment" : "Over a camera's picture when a refresh failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not answering. This is the last picture."
+          }
+        }
+      }
+    },
+    "cameras.stills" : {
+      "comment" : "The cameras screen: these are not live video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Still pictures, refreshed every few seconds"
+          }
+        }
+      }
+    },
+    "cameras.title" : {
+      "comment" : "The cameras tile and the cameras screen's heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cameras"
+          }
+        }
+      }
+    },
+    "common.cancel" : {
+      "comment" : "A dialog's cancel button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "day.allDay" : {
+      "comment" : "An event with no time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All day"
+          }
+        }
+      }
+    },
+    "day.now" : {
+      "comment" : "An event that has started.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now"
+          }
+        }
+      }
+    },
+    "day.today" : {
+      "comment" : "An event's day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "day.tomorrow" : {
+      "comment" : "An event's day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow"
+          }
+        }
+      }
+    },
+    "door.allLocked" : {
+      "comment" : "The At home card in the evening when nothing is open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "House locked up"
+          }
+        }
+      }
+    },
+    "door.front" : {
+      "comment" : "The front door's name when the house gave none.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Front door"
+          }
+        }
+      }
+    },
+    "door.garage" : {
+      "comment" : "The garage door's name when the house gave none.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garage"
+          }
+        }
+      }
+    },
+    "door.locked" : {
+      "comment" : "A door that is locked; %@ is its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ locked"
+          }
+        }
+      }
+    },
+    "door.open" : {
+      "comment" : "A door or gate that is open; %@ is its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ open"
+          }
+        }
+      }
+    },
+    "door.unlocked" : {
+      "comment" : "A door that is unlocked; %@ is its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ unlocked"
+          }
+        }
+      }
+    },
+    "home.atHome" : {
+      "comment" : "The home screen's card of who is home and what is open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
+    "home.upNext" : {
+      "comment" : "The home screen's calendar card, and music's queue heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up next"
+          }
+        }
+      }
+    },
+    "house.connecting" : {
+      "comment" : "The home screen before the server's first answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecting to your Homeframe server…"
+          }
+        }
+      }
+    },
+    "house.didNotWork" : {
+      "comment" : "A banner's title when the server or Home Assistant refused something.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That didn’t work"
+          }
+        }
+      }
+    },
+    "house.reconnecting" : {
+      "comment" : "A small notice at the top while the server is not answering.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reconnecting to the server…"
+          }
+        }
+      }
+    },
+    "house.serverNotAnswering" : {
+      "comment" : "A banner's words when a press could not be sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server isn’t answering."
+          }
+        }
+      }
+    },
+    "lights.allOff" : {
+      "comment" : "The lights screen's first row while any light is on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn all off"
+          }
+        }
+      }
+    },
+    "lights.brighter" : {
+      "comment" : "A lit light's brighter button, for VoiceOver; %@ is the light.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brighten %@"
+          }
+        }
+      }
+    },
+    "lights.dimmer" : {
+      "comment" : "A lit light's dimmer button, for VoiceOver; %@ is the light.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dim %@"
+          }
+        }
+      }
+    },
+    "lights.hint" : {
+      "comment" : "The lights screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select turns a light on or off  ·  The sun buttons dim and brighten it"
+          }
+        }
+      }
+    },
+    "lights.mainOn" : {
+      "comment" : "The lights screen's first row while every light is off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn the main light on"
+          }
+        }
+      }
+    },
+    "lights.off" : {
+      "comment" : "Under the Lights tile: no light is on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All off"
+          }
+        }
+      }
+    },
+    "lights.on" : {
+      "comment" : "Under the Lights tile; %lld is how many lights are on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld on"
+          }
+        }
+      }
+    },
+    "lights.title" : {
+      "comment" : "The lights tile and the lights screen's heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lights"
+          }
+        }
+      }
+    },
+    "music.end" : {
+      "comment" : "The button that ends the session.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End music mode"
+          }
+        }
+      }
+    },
+    "music.hint" : {
+      "comment" : "The music screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The remote’s Play/Pause button works here and on the home screen  ·  The speakers play, not the TV"
+          }
+        }
+      }
+    },
+    "music.mode" : {
+      "comment" : "Music mode's name, as the rest of Homeframe says it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music mode"
+          }
+        }
+      }
+    },
+    "music.mode.on" : {
+      "comment" : "Under the Music tile while a session is on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music mode is on"
+          }
+        }
+      }
+    },
+    "music.next" : {
+      "comment" : "The next-track button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        }
+      }
+    },
+    "music.notYours" : {
+      "comment" : "A guest's TV: music is view only.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This TV can see the music, not change it."
+          }
+        }
+      }
+    },
+    "music.nothing" : {
+      "comment" : "The music screen with nothing playing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing is playing"
+          }
+        }
+      }
+    },
+    "music.nothing.hint" : {
+      "comment" : "The music screen with nothing playing: where music is started.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start music from a wall screen, your phone or Music Assistant, and it shows here."
+          }
+        }
+      }
+    },
+    "music.nowPlayingIn" : {
+      "comment" : "The now-playing card's heading; %@ is the rooms.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Now playing · %@"
+          }
+        }
+      }
+    },
+    "music.open" : {
+      "comment" : "The now-playing card's song, for VoiceOver; %@ is the title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. Open music"
+          }
+        }
+      }
+    },
+    "music.pause" : {
+      "comment" : "The pause button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause"
+          }
+        }
+      }
+    },
+    "music.play" : {
+      "comment" : "The play button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play"
+          }
+        }
+      }
+    },
+    "music.position" : {
+      "comment" : "The progress line for VoiceOver; the position, then the length.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ of %2$@"
+          }
+        }
+      }
+    },
+    "music.previous" : {
+      "comment" : "The previous-track button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous"
+          }
+        }
+      }
+    },
+    "music.refused" : {
+      "comment" : "A music call the server refused without saying why.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server didn’t take it."
+          }
+        }
+      }
+    },
+    "music.repeat" : {
+      "comment" : "The repeat button; %@ is Off, All or One.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Repeat · %@"
+          }
+        }
+      }
+    },
+    "music.repeat.all" : {
+      "comment" : "Repeat's state: the whole queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All"
+          }
+        }
+      }
+    },
+    "music.repeat.one" : {
+      "comment" : "Repeat's state: this song.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One"
+          }
+        }
+      }
+    },
+    "music.room.in" : {
+      "comment" : "A room in the session whose volume is unknown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Playing"
+          }
+        }
+      }
+    },
+    "music.room.louder" : {
+      "comment" : "A room's louder button, for VoiceOver; %@ is the room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ louder"
+          }
+        }
+      }
+    },
+    "music.room.muted" : {
+      "comment" : "A room in the session that is muted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muted"
+          }
+        }
+      }
+    },
+    "music.room.out" : {
+      "comment" : "A room that is not in the session.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not playing"
+          }
+        }
+      }
+    },
+    "music.room.quieter" : {
+      "comment" : "A room's quieter button, for VoiceOver; %@ is the room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ quieter"
+          }
+        }
+      }
+    },
+    "music.room.unavailable" : {
+      "comment" : "A room whose speaker cannot be reached.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not available"
+          }
+        }
+      }
+    },
+    "music.rooms" : {
+      "comment" : "The button and screen for music mode's rooms.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rooms and volume"
+          }
+        }
+      }
+    },
+    "music.rooms.hint" : {
+      "comment" : "The rooms screen: what the remote does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select adds or removes a room  ·  The speaker buttons set its volume"
+          }
+        }
+      }
+    },
+    "music.shuffle" : {
+      "comment" : "The shuffle button; %@ is On or Off.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shuffle · %@"
+          }
+        }
+      }
+    },
+    "music.start.everywhere" : {
+      "comment" : "The button that starts music mode in every room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music mode everywhere"
+          }
+        }
+      }
+    },
+    "music.start.here" : {
+      "comment" : "The button that starts music mode in this room; %@ is the room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music mode in %@"
+          }
+        }
+      }
+    },
+    "music.title" : {
+      "comment" : "The music tile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Music"
+          }
+        }
+      }
+    },
+    "music.volume.down" : {
+      "comment" : "The button that lowers the whole session's volume.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quieter"
+          }
+        }
+      }
+    },
+    "music.volume.level" : {
+      "comment" : "A volume; %lld is the percent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volume %lld%%"
+          }
+        }
+      }
+    },
+    "music.volume.up" : {
+      "comment" : "The button that raises the whole session's volume.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Louder"
+          }
+        }
+      }
+    },
+    "person.away" : {
+      "comment" : "After a person's name on the home screen: they are not at home.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "away"
+          }
+        }
+      }
+    },
+    "person.home" : {
+      "comment" : "After a person's name on the home screen: they are at home.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "home"
+          }
+        }
+      }
+    },
+    "settings.about" : {
+      "comment" : "The settings' card of facts about the TV.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This TV"
+          }
+        }
+      }
+    },
+    "settings.limit.admin" : {
+      "comment" : "Where the TV is configured.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this TV shows (its room, calendars, lights and cameras) is set in the Homeframe admin, under Screens."
+          }
+        }
+      }
+    },
+    "settings.limit.cameras" : {
+      "comment" : "What this version does not do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cameras are still pictures refreshed every few seconds, not live video."
+          }
+        }
+      }
+    },
+    "settings.limit.doorbell" : {
+      "comment" : "What tvOS does not allow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The doorbell and other alerts show here while Homeframe is on screen. tvOS lets no app appear over another, so they cannot interrupt a show."
+          }
+        }
+      }
+    },
+    "settings.limit.openOnly" : {
+      "comment" : "What tvOS does not allow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An Apple TV app is only connected while it is open, so the admin shows this TV as closed the rest of the time."
+          }
+        }
+      }
+    },
+    "settings.limits" : {
+      "comment" : "The settings' card of what an Apple TV cannot do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Good to know"
+          }
+        }
+      }
+    },
+    "settings.room" : {
+      "comment" : "A fact's name: the TV's room.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Room"
+          }
+        }
+      }
+    },
+    "settings.server" : {
+      "comment" : "A fact's name: the server's address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server"
+          }
+        }
+      }
+    },
+    "settings.setUpAgain" : {
+      "comment" : "The button that forgets the pairing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up again"
+          }
+        }
+      }
+    },
+    "settings.setUpAgain.ask" : {
+      "comment" : "The question before the pairing is forgotten.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set this TV up again?"
+          }
+        }
+      }
+    },
+    "settings.setUpAgain.detail" : {
+      "comment" : "Under the question: what happens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It forgets its server and shows a new code. The TV stays listed in the Homeframe admin until you remove it there."
+          }
+        }
+      }
+    },
+    "settings.status" : {
+      "comment" : "A fact's name: whether the TV is connected.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        }
+      }
+    },
+    "settings.status.connected" : {
+      "comment" : "The TV is connected to the server and Home Assistant.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        }
+      }
+    },
+    "settings.status.noHA" : {
+      "comment" : "The server answers and Home Assistant has not yet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected, waiting for Home Assistant"
+          }
+        }
+      }
+    },
+    "settings.status.noServer" : {
+      "comment" : "The server is not answering.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not connected"
+          }
+        }
+      }
+    },
+    "settings.title" : {
+      "comment" : "The settings tile and screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings"
+          }
+        }
+      }
+    },
+    "settings.version" : {
+      "comment" : "A fact's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App version"
+          }
+        }
+      }
+    },
+    "setup.address.placeholder" : {
+      "comment" : "First run: an example address. Do not translate.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "192.168.0.20:8080"
+          }
+        }
+      }
+    },
+    "setup.address.prompt" : {
+      "comment" : "First run: the address field's label.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or type the address you open the Homeframe admin at."
+          }
+        }
+      }
+    },
+    "setup.asking" : {
+      "comment" : "First run: a server was found or typed; %@ is its address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asking %@ for a code…"
+          }
+        }
+      }
+    },
+    "setup.badAddress" : {
+      "comment" : "First run: what was typed is not an address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That does not look like an address. Try something like 192.168.0.20:8080."
+          }
+        }
+      }
+    },
+    "setup.cantReach" : {
+      "comment" : "First run: the server did not answer; %@ is its address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t reach %@. Check the address, and that this TV is on your home network."
+          }
+        }
+      }
+    },
+    "setup.code.heading" : {
+      "comment" : "First run: small capitals above the pairing code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "THIS TV'S CODE"
+          }
+        }
+      }
+    },
+    "setup.code.spoken" : {
+      "comment" : "First run: the code for VoiceOver; %@ is the code, a character at a time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code %@"
+          }
+        }
+      }
+    },
+    "setup.code.steps" : {
+      "comment" : "First run: what to do with the code. Screens, Add a screen and Enter the code on the screen are the admin's own labels.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In the Homeframe admin, open Screens, then Add a screen, then Enter the code on the screen. Type this code and choose this TV's room."
+          }
+        }
+      }
+    },
+    "setup.connect" : {
+      "comment" : "First run: the button that asks the typed server for a code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect"
+          }
+        }
+      }
+    },
+    "setup.couldNotSave" : {
+      "comment" : "First run: the keychain refused the key.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This TV could not keep its key. Try again."
+          }
+        }
+      }
+    },
+    "setup.intro" : {
+      "comment" : "First run: what the app is, under the heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Apple TV shows your home: the day, who is home, this room's lights, the cameras, music and the morning brief."
+          }
+        }
+      }
+    },
+    "setup.limits" : {
+      "comment" : "First run: what tvOS does not allow, said before pairing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An Apple TV app is only connected while it is open. The doorbell and other alerts show here while Homeframe is on screen, not over another app."
+          }
+        }
+      }
+    },
+    "setup.looking" : {
+      "comment" : "First run: while the network is searched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Looking for your Homeframe server on this network…"
+          }
+        }
+      }
+    },
+    "setup.lostServer" : {
+      "comment" : "First run: the server stopped answering while the code was shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server stopped answering. Asking for a new code…"
+          }
+        }
+      }
+    },
+    "setup.nothingAnswered" : {
+      "comment" : "First run: the search found nothing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Homeframe server answered on this network."
+          }
+        }
+      }
+    },
+    "setup.otherServer" : {
+      "comment" : "First run: the button that goes back to choosing a server.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use another server"
+          }
+        }
+      }
+    },
+    "setup.refused.network" : {
+      "comment" : "First run: the server refused because the TV is not on the home network.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server only gives codes to screens on your home network."
+          }
+        }
+      }
+    },
+    "setup.refused.old" : {
+      "comment" : "First run: the server has no pairing by code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That server is too old to pair by code. Update it first."
+          }
+        }
+      }
+    },
+    "setup.refused.other" : {
+      "comment" : "First run: the server refused; %@ is the HTTP status.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The server answered %@."
+          }
+        }
+      }
+    },
+    "setup.refused.tooMany" : {
+      "comment" : "First run: the server refused because too many codes were asked for.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many codes were asked for. Try again in a moment."
+          }
+        }
+      }
+    },
+    "setup.searchAgain" : {
+      "comment" : "First run: the button that searches the network again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search again"
+          }
+        }
+      }
+    },
+    "setup.server" : {
+      "comment" : "First run: under the code; %@ is the server's address.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server: %@"
+          }
+        }
+      }
+    },
+    "setup.title" : {
+      "comment" : "First run: the screen's heading.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up Homeframe"
+          }
+        }
+      }
+    },
+    "setup.tryingKnown" : {
+      "comment" : "First run: nothing announced itself, so known addresses are tried.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trying the server this TV used before, and homeframe.local…"
+          }
+        }
+      }
+    },
+    "setup.whichServer" : {
+      "comment" : "First run: above the list of servers found.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More than one Homeframe server answered. Which one is yours?"
+          }
+        }
+      }
+    },
+    "state.locked" : {
+      "comment" : "A lock's state.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked"
+          }
+        }
+      }
+    },
+    "state.off" : {
+      "comment" : "A light or switch that is off; also Shuffle's and Repeat's state.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Off"
+          }
+        }
+      }
+    },
+    "state.on" : {
+      "comment" : "A light or switch that is on; also Shuffle's state.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        }
+      }
+    },
+    "state.unlocked" : {
+      "comment" : "A lock's state.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unlocked"
+          }
+        }
+      }
+    },
+    "weather.clear" : {
+      "comment" : "A weather condition, at night.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        }
+      }
+    },
+    "weather.cloudy" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cloudy"
+          }
+        }
+      }
+    },
+    "weather.fog" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fog"
+          }
+        }
+      }
+    },
+    "weather.hail" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hail"
+          }
+        }
+      }
+    },
+    "weather.heavyRain" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heavy rain"
+          }
+        }
+      }
+    },
+    "weather.partlyCloudy" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partly cloudy"
+          }
+        }
+      }
+    },
+    "weather.rain" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rain"
+          }
+        }
+      }
+    },
+    "weather.sleet" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleet"
+          }
+        }
+      }
+    },
+    "weather.snow" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snow"
+          }
+        }
+      }
+    },
+    "weather.sunny" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sunny"
+          }
+        }
+      }
+    },
+    "weather.thunder" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Thunderstorms"
+          }
+        }
+      }
+    },
+    "weather.windy" : {
+      "comment" : "A weather condition.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Windy"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

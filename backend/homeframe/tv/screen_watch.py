@@ -63,6 +63,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.tv import adb, store
+from homeframe.tv import platform as tv_platform
 
 log = get_logger(__name__)
 
@@ -353,8 +354,11 @@ async def loop(publish: Publish) -> None:
     announced: set[str] = set()
     while True:
         tvs = store.q(
-            "select id, room, last_ip, adb_port, config from tvs where coalesce(last_ip, '') != ''"
+            "select id, room, last_ip, adb_port, config, state from tvs "
+            "where coalesce(last_ip, '') != ''"
         )
+        # An Apple TV has no ADB to read its screen over (tv/platform.py).
+        tvs = [tv for tv in tvs if not tv_platform.is_apple(tv)]
         changed = False
         for tv in tvs:
             try:

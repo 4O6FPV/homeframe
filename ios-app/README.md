@@ -147,6 +147,60 @@ a real device yet.** Push notifications through Apple are a separate, opt-in
 entitlement (`Config/HomeframePush.entitlements`, see the example file), so a
 free personal team can still sign the app.
 
+## The Apple TV app
+
+A first version of an app for Apple TV lives in the same project
+([docs/APPLE-TV.md](../docs/APPLE-TV.md): what it does, and what tvOS does
+not allow). It has only run in the simulator. tvOS 17 or later; Xcode needs
+its tvOS platform installed (Xcode → Settings → Components).
+
+```bash
+# Build and run its unit tests (pick an Apple TV from: xcrun simctl list devices).
+xcodebuild test -project Homeframe.xcodeproj -scheme HomeframeTV \
+  -sdk appletvsimulator -destination 'platform=tvOS Simulator,name=Apple TV 4K (3rd generation)' \
+  -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+```
+
+`scripts/test.sh` does this after the iPhone and iPad app's tests, and skips
+it with a message on a Mac with no tvOS simulator (`HF_TVOS_SKIP=1` leaves it
+out; `HF_TVOS_SIM_ID` picks the simulator).
+
+To try it, start a server as above and launch a debug build with its
+address. The TV listens on the TV port, 8520, not the admin's:
+
+```bash
+xcrun simctl install booted build/Build/Products/Debug-appletvsimulator/HomeframeTV.app
+xcrun simctl launch booted app.homeframe.ios -hf.debug.server http://192.0.2.10:8520
+```
+
+Then choose its room in the admin's waiting list. Debug builds also take
+`-hf.debug.skipDiscovery YES`, `-hf.debug.reset YES` (forget the pairing) and
+`-hf.debug.screen music` (or `cameras`, `camera:<id>`, `brief`, `lights`).
+
+The Top Shelf reads what the app wrote to the app group, so it needs a
+signed build: leave `CODE_SIGNING_ALLOWED=NO` out (a simulator build signs
+itself, with no account). An unsigned build runs, with an empty shelf.
+
+`HomeframeTVUITests` (its own scheme) drives a paired app with the remote:
+the focus on each screen, a light through the server, the cameras, music, the
+brief and the Top Shelf. Like the iPhone's end-to-end run it needs a server
+and a paired app, and `TEST_RUNNER_HF_SHOTS=<folder>` keeps screenshots.
+
+| Folder | What |
+| --- | --- |
+| `Common` | Compiled into the iPhone and iPad app and the Apple TV app: pairing by code (`PairLogic`, `PairClient`, `PairLoop`), finding the server, the HTTP transport, the keychain (`Secrets`), the colors. |
+| `HomeframeTV/Core` | The Apple TV app's logic with no UI in it: the server's config for a TV, Home Assistant's states, what the home screen, the cameras, music and the brief show. All unit-tested. |
+| `HomeframeTV/Net` | The TV socket (`/api/tv/ws`), the calls made over it, and the music endpoints. |
+| `HomeframeTV/UI` | The screens, in SwiftUI, for the focus engine and the Siri Remote. |
+| `HomeframeTV/*.swift` | `TVAppModel` (pairing or the house), `TVHouse` (the house as the TV sees it), `TopShelfWriter`. |
+| `TVShared` | Compiled into the Apple TV app and its Top Shelf extension: the shelf's data, its files in the app group, its links. |
+| `HomeframeTVTopShelf` | The Top Shelf extension. |
+| `HomeframeTVTests`, `HomeframeTVUITests` | XCTest with fakes of the socket and the server; the run by remote. |
+
+The app's icons and Top Shelf images come from `tools/make-tv-icons.py`
+(needs Pillow). Its strings are in `HomeframeTV/TVL10n.swift` and
+`HomeframeTV/Localizable.xcstrings`.
+
 ## How it is laid out
 
 | Folder | What |

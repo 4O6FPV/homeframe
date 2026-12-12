@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -744,3 +745,25 @@ def test_a_tv_hears_the_rule_chips_on_hello_and_its_ok_runs_the_remedy_here(
         assert ws.receive_json()["ok"] is False
         ws.send_json({"type": "alert_dismiss", "key": chip["key"]})
     assert calls == [("lock", "lock", {"entity_id": "lock.front_door"}, "tv:den")]
+
+
+def test_an_apple_tv_says_what_it_is_in_its_hello(admin_client, tv) -> None:
+    """Kept in its state (tv/platform.py), with its system; a TV that says
+    nothing is an Android TV."""
+    from homeframe.tv import platform as tv_platform
+
+    token = _new_tv(admin_client, "den")
+    with tv.websocket_connect(f"/api/tv/ws?token={token}") as ws:
+        assert ws.receive_json()["type"] == "config"
+        ws.send_json({"type": "hello", "version": "0.1"})
+        ws.send_json({"type": "get_config"})
+        ws.receive_json()
+        row = tv_store.q("select * from tvs where room = ?", "den")[0]
+        assert tv_platform.of(row) == "android"
+        ws.send_json({"type": "heartbeat", "version": "0.1", "platform": "tvos",
+                      "os": "tvOS 26.2", "distribution": "appstore"})
+        ws.send_json({"type": "get_config"})
+        ws.receive_json()
+        row = tv_store.q("select * from tvs where room = ?", "den")[0]
+        assert tv_platform.is_apple(row)
+        assert json.loads(row["state"])["os"] == "tvOS 26.2"

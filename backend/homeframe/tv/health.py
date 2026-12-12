@@ -26,6 +26,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.core.timezone import start_of_day
+from homeframe.tv import platform as tv_platform
 from homeframe.tv import screen_watch
 from homeframe.tv import store as db
 from homeframe.tv.pubsub import hub
@@ -234,7 +235,9 @@ async def checkin(now: datetime | None = None) -> dict[str, Any]:
         rows.append(s)
         if s["crashes"]:
             problems.append(f"{t['name']}: Homeframe crashed {s['crashes']}x overnight")
-        for span in s["long_offline"]:
+        # An Apple TV app is connected only while it is open (docs/APPLE-TV.md):
+        # away overnight is how it works, not a problem.
+        for span in [] if tv_platform.is_apple(t) else s["long_offline"]:
             a = datetime.fromtimestamp(span["from"]).strftime("%-I:%M %p")
             b = datetime.fromtimestamp(span["to"]).strftime("%-I:%M %p")
             problems.append(f"{t['name']}: not connected to the hub {a}–{b}")
@@ -369,7 +372,11 @@ async def key_service_watch() -> list[str]:
     from homeframe.tv import adb, migrate
 
     fixed: list[str] = []
-    for t in db.q("select id, last_ip, adb_port from tvs where coalesce(last_ip, '') != ''"):
+    for t in db.q(
+        "select id, last_ip, adb_port, state from tvs where coalesce(last_ip, '') != ''"
+    ):
+        if tv_platform.is_apple(t):
+            continue  # no ADB, and no key service: the Siri Remote is the app's own
         try:
             target = await adb.connect(t["last_ip"], int(t.get("adb_port") or 5555))
             package = await migrate.app_package(target)

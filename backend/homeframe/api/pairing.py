@@ -310,7 +310,7 @@ async def claim(
             raise _refuse(exc)
     try:
         if pending.kind == "tv":
-            bound, delivery = await _bind_tv(ctx, body)
+            bound, delivery = await _bind_tv(ctx, body, pending)
         else:
             bound, delivery = _bind_panel(ctx, body, pending, admin, request)
         if derived is not None:
@@ -468,8 +468,13 @@ def _bind_panel(
     return bound, delivery
 
 
-async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+async def _bind_tv(
+    ctx: AppContext, body: ClaimRequest, pending: Pending
+) -> tuple[dict[str, Any], dict[str, Any]]:
     from homeframe.tv import deploy, tvs
+    from homeframe.tv import platform as tv_platform
+
+    apple = pending.platform == tv_platform.TVOS
 
     if body.existing:
         tv = tvs._tv(body.existing)
@@ -493,6 +498,14 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
     connection = tvs._connection
     ha_token = tv_access.ha_token_for(
         getattr(ctx, "permissions", None), tv_id, connection.ha_token() if connection else "")
+    # The Apple TV app only ever reaches Home Assistant through this server
+    # (docs/APPLE-TV.md): it is handed neither the address nor a token.
+    ha_url = connection.ha_url() if connection else ""
+    if apple:
+        ha_token, ha_url = "", ""
+    # Known before its first hello, and corrected when a TV record is re-paired
+    # with the other kind of TV (tv/platform.py).
+    tv_platform.note(tv_id, tv_platform.TVOS if apple else tv_platform.ANDROID)
     return (
         {"id": tv_id, "name": name, "new": new},
         {
@@ -501,7 +514,7 @@ async def _bind_tv(ctx: AppContext, body: ClaimRequest) -> tuple[dict[str, Any],
             "room": room,
             "token": token,
             "hub_url": connection.hub_url() if connection else "",
-            "ha_url": connection.ha_url() if connection else "",
+            "ha_url": ha_url,
             "ha_token": ha_token,
             "discovery_secret": discovery_secret(ctx.secrets),
         },

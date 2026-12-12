@@ -488,3 +488,45 @@ def test_invites_expire_and_are_bounded() -> None:
     tokens = [book.invite()[1] for _ in range(pairing.MAX_INVITES + 3)]
     assert len(book._invites) == pairing.MAX_INVITES
     assert not book.invited(tokens[0]) and book.invited(tokens[-1])
+
+
+def test_an_apple_tv_is_paired_without_a_home_assistant_token(
+    admin_client: AdminClient, app: FastAPI
+) -> None:
+    """The Apple TV app (#93) pairs by the same code as an Android TV. It only
+    ever reaches Home Assistant through this server, so it is handed no token,
+    and the server knows what it is before its first hello (tv/platform.py)."""
+    from homeframe.tv import platform as tv_platform
+    from homeframe.tv import store as tv_db
+
+    app.state.ctx.panels.save_room(Room(id="den", name="Den"))
+    with without_session(admin_client) as raw:
+        started = raw.post(
+            "/api/pair/start", json={"kind": "tv", "label": "Apple TV", "platform": "tvos"}
+        ).json()
+    row = next(
+        r for r in admin_client.get("/api/pair/waiting").json()["waiting"] if r["kind"] == "tv"
+    )
+    assert row["platform"] == "tvos" and row["kind_label"] == "The Homeframe app (Apple TV)"
+    claimed = admin_client.post(
+        "/api/pair/claim",
+        json={"code": started["code"], "id": "den-tv", "name": "Den TV", "room_id": "den"},
+    )
+    assert claimed.status_code == 200, claimed.text
+    with without_session(admin_client) as raw:
+        body = raw.post(
+            "/api/pair/wait", json={"pair_id": started["pair_id"], "secret": started["secret"]}
+        ).json()
+    assert body["status"] == "paired" and body["kind"] == "tv"
+    assert body["tv_id"] == "den-tv" and body["room"] == "den" and body["token"]
+    assert body["ha_token"] == "" and body["ha_url"] == ""
+    assert body["discovery_secret"]
+    assert tv_platform.is_apple(tv_db.q("select * from tvs where id = ?", "den-tv")[0])
+
+
+def test_only_a_tv_can_say_it_is_an_apple_tv(admin_client: AdminClient) -> None:
+    with without_session(admin_client) as raw:
+        raw.post("/api/pair/start", json={"kind": "tablet", "label": "x", "platform": "tvos"})
+        raw.post("/api/pair/start", json={"kind": "tv", "label": "y", "platform": "ios"})
+    rows = admin_client.get("/api/pair/waiting").json()["waiting"]
+    assert rows and all("platform" not in row for row in rows)

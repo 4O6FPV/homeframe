@@ -93,8 +93,11 @@ class Connection:
         return "ha-secret"
 
 
-def _bind(monkeypatch, permissions) -> dict:
+def _bind(monkeypatch, permissions, platform: str = "") -> dict:
     from homeframe.api import pairing
+    from homeframe.tv import platform as tv_platform
+
+    monkeypatch.setattr(tv_platform, "note", lambda tv_id, platform: None)
 
     monkeypatch.setattr(tvs, "_connection", Connection())
     monkeypatch.setattr(tvs, "_tv", lambda tv_id: {"id": tv_id, "name": "Den TV", "room": "den"})
@@ -106,7 +109,8 @@ def _bind(monkeypatch, permissions) -> dict:
     monkeypatch.setattr(pairing, "discovery_secret", lambda secrets: "proof")
     ctx = SimpleNamespace(permissions=permissions, secrets=None)
     body = pairing.ClaimRequest(code="ABC-DEFG", existing="den")
-    _bound, delivery = asyncio.run(pairing._bind_tv(ctx, body))
+    pending = SimpleNamespace(kind="tv", platform=platform)
+    _bound, delivery = asyncio.run(pairing._bind_tv(ctx, body, pending))
     return delivery
 
 
@@ -115,6 +119,17 @@ def test_pairing_a_kid_tv_again_hands_it_no_token(monkeypatch) -> None:
     delivery = _bind(monkeypatch, Permissions(den=KID))
     assert delivery["ha_token"] == ""
     assert delivery["token"] == "new-tv-token" and delivery["ha_url"] == "http://ha:8123"
+
+
+@pytest.mark.parametrize("permissions", [Permissions(), Permissions(den=KID)])
+def test_pairing_an_apple_tv_hands_it_no_token_whatever_its_profile(
+    monkeypatch, permissions
+) -> None:
+    """The Apple TV app reaches Home Assistant only through the server, so no
+    profile, a Kid's or an adult's, is handed the token or the address."""
+    delivery = _bind(monkeypatch, permissions, platform="tvos")
+    assert delivery["ha_token"] == "" and delivery["ha_url"] == ""
+    assert delivery["token"] == "new-tv-token"
 
 
 def test_deploying_a_guest_tv_provisions_it_without_a_token(monkeypatch, tmp_path) -> None:

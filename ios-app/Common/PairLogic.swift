@@ -1,9 +1,10 @@
 import Foundation
 
-/// Setting the iPad up by a code, as the Android tablet app does
+/// Setting a device up by a code, as the Android apps do
 /// (tv-app/tablet Pairing.kt; docs/ADD-A-SCREEN.md, "the pairing protocol";
 /// backend api/pairing.py): find the server or take a typed address, ask it for
-/// a code (`kind: tablet`, `platform: ios`), show it, and wait. Adopting the code
+/// a code (`kind: tablet`, `platform: ios`; the Apple TV app says `kind: tv`,
+/// `platform: tvos`), show it, and wait. Adopting the code
 /// in the admin answers the wait once with the panel's id, its key and the
 /// discovery secret. The start's secret stays in memory; nothing here is logged.
 enum PairLogic {
