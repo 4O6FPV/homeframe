@@ -1745,10 +1745,12 @@ test('the frame address opened by hand is still sandboxed, and runs no tile', as
  */
 
 /**
- * In the tablet app's WebView: an object the app adds to its WebView
- * (`addJavascriptInterface`) is put in every frame, a sandboxed one too. Someone's
- * own app (PersonalActivity) gives its board a way to open the app's settings
- * (`HomeframeApp`); the tile's frames must not have it, nor any other of the app's.
+ * In the tablet app's WebView: an object an app adds with `addJavascriptInterface`
+ * is put in every frame, a sandboxed one too. Someone's own app (PersonalActivity)
+ * gives its board a way to open the app's settings (`HomeframeApp`), since #269 as a
+ * web message listener scoped to the server's origin: the board has it, the tile's
+ * frames (an opaque origin) must not, nor any other of the app's objects. A room's
+ * screen (KioskActivity) has none anywhere.
  */
 test('in the tablet app\'s WebView, behind the renderer: none of the app\'s own objects is in a tile\'s frames', async ({ page }) => {
   test.skip(!ANDROID, 'only the tablet app adds objects to its WebView (HF_TILES_ANDROID)');
@@ -1768,6 +1770,9 @@ test('in the tablet app\'s WebView, behind the renderer: none of the app\'s own 
     expect(await frame.evaluate(() => typeof window.HomeframeApp), name).toBe('undefined');
     test.info().annotations.push({ type: `${name} frame's own names beyond a plain page`, description: extra.join(', ') || 'none' });
   }
+  // The board itself: the listener in someone's own app (the bridge is scoped, not gone), nothing on a wall.
+  expect(await page.evaluate(() => typeof window.HomeframeApp?.postMessage))
+    .toBe(ANDROID_USE === 'personal' ? 'function' : 'undefined');
   expect(leaks()).toEqual([]);
 });
 

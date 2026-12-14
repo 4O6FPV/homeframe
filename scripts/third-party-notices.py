@@ -7,14 +7,20 @@ THIRD_PARTY_NOTICES.md.
     scripts/third-party-notices.py gradle --deps app=app-deps.txt --deps tablet=tablet-deps.txt
                                           --cache ~/.gradle/caches/modules-2/files-2.1 -o android.json
     scripts/third-party-notices.py report [--in npm.json --in pip.json --in android.json]
-                                          [--out THIRD_PARTY_NOTICES.md] [--check]
-    scripts/third-party-notices.py apps   [--check]
+                                          [--out THIRD_PARTY_NOTICES.md] [--check] [--android SNAPSHOT]
+    scripts/third-party-notices.py apps   [--check] [--android SNAPSHOT] [--out-dir DIR]
 
 `apps` writes each Android app's own slice of the notices (APP_NOTICES) as a JSON
 asset inside the APK, which its "Open-source licences" screen shows: the TV and
 tablet apps carry their notices in every copy (docs/LICENSING.md, M3). It reads
 the same inventory and the committed Android snapshot; `--check` fails when a
-committed asset is out of date.
+committed asset is out of date. `--out-dir` writes the assets under DIR (same
+relative paths) instead of over the committed ones.
+
+`--android SNAPSHOT` (report, apps): read the Android libraries from SNAPSHOT
+instead of the committed licensing/android-deps.json, so a freshly collected
+list can be turned into the files it implies without touching the tree
+(scripts/ci.sh's android-notices step).
 
 What is collected:
 
@@ -435,7 +441,8 @@ def load_inventory() -> list[dict]:
 #: Build output and caches, skipped when there is no git to ask (a CI runner's
 #: copy of the tree has no .git).
 NOT_SOURCE = {"node_modules", "build", ".gradle", ".cxx", ".kotlin", "__pycache__", ".git",
-              "test-results", "playwright-report", ".admin-crawl", ".venv", "dist", "out"}
+              "test-results", "playwright-report", ".admin-crawl", ".venv", "dist", "out",
+              "demo-assets"}  # tv-app/demo-assets: the apps' demo board, built by the android lanes
 
 
 def tracked_files() -> list[str]:
@@ -578,9 +585,9 @@ def project_text() -> str:
     return licence
 
 
-def apps_entries() -> list[dict]:
-    """What the apps ship, as the committed snapshot and inventory say."""
-    return json.loads((LICENSING / "android-deps.json").read_text()) + load_inventory()
+def apps_entries(snapshot: Path | None = None) -> list[dict]:
+    """What the apps ship, as the snapshot (default: the committed one) and inventory say."""
+    return json.loads((snapshot or LICENSING / "android-deps.json").read_text()) + load_inventory()
 
 
 def check(entries: list[dict], allow: dict, uncovered: list[str]) -> list[str]:
@@ -612,13 +619,15 @@ def main() -> int:
     p = sub.add_parser("gradle"); p.add_argument("--deps", action="append", required=True); p.add_argument("--cache", required=True); p.add_argument("-o", required=True)
     p = sub.add_parser("report"); p.add_argument("--in", dest="inputs", action="append", default=[])
     p.add_argument("--out", default=None); p.add_argument("--check", action="store_true")
+    p.add_argument("--android", type=Path, default=None)
     p = sub.add_parser("apps"); p.add_argument("--check", action="store_true")
+    p.add_argument("--android", type=Path, default=None); p.add_argument("--out-dir", type=Path, default=None)
     a = ap.parse_args()
 
     if a.cmd == "apps":
-        entries, stale = apps_entries(), []
+        entries, stale = apps_entries(a.android), []
         for app, (_, rel) in APP_NOTICES.items():
-            want, path = app_notices(app, entries), ROOT / rel
+            want, path = app_notices(app, entries), (a.out_dir or ROOT) / rel
             if a.check:
                 if not path.is_file() or path.read_text(encoding="utf-8") != want:
                     stale.append(rel)
@@ -653,7 +662,7 @@ def main() -> int:
         have |= {e["ecosystem"] for e in data}
     notes = []
     if "gradle" not in have:
-        snap = LICENSING / "android-deps.json"
+        snap = a.android or LICENSING / "android-deps.json"
         entries += json.loads(snap.read_text())
         notes.append("Android libraries: licensing/android-deps.json, the TV and tablet apps' "
                      "release classpaths as CI resolves them.")

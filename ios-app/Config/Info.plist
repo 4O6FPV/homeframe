@@ -56,11 +56,12 @@
 		<string>_homeframe._tcp</string>
 		<string>_hadash._tcp</string>
 		<string>_esphomelib._tcp</string>
+		<string>_sendspin-server._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Homeframe uses the camera while you scan the setup code shown in the Homeframe admin, and on a screen for a room during a live intercom call, if your household turned on the camera in calls.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Homeframe finds your Homeframe server on your home network and shows its screens. A screen for a room that is a voice assistant is also found by Home Assistant there.</string>
+	<string>Homeframe finds your Homeframe server on your home network and shows its screens. A screen for a room that is a voice assistant is also found by Home Assistant there, and one that is a speaker finds Music Assistant there.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Homeframe uses the microphone for intercom calls between rooms and for the voice assistant, only while a call is on, while you record a message, or after you tap the microphone button.</string>
 	<key>UIApplicationSceneManifest</key>

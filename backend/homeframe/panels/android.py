@@ -381,7 +381,7 @@ def speaker_status(ctx: Any, panel: Panel) -> dict[str, Any] | None:
     """What a tablet's speaker is doing, for the admin: `None` when it is not
     a speaker (or the app has not said yet), else `{state, server, error, at}`
     with `state` one of `SPEAKER_STATES`."""
-    if panel.platform != "android" or not _speaker(panel).enabled:
+    if panel.platform not in ("android", "ios") or not _speaker(panel).enabled:
         return None
     return (getattr(ctx, "av", None) or {}).get(panel.id, {}).get("tablet_speaker")
 
@@ -398,8 +398,8 @@ def set_speaker(
     absent fields keep what is set, `server_url` sent as "" or null goes back
     to the Music Assistant connection's. The app reads its config again at once."""
     panel = _panel(ctx, panel_id)
-    if panel.platform != "android":
-        raise Invalid("Only a tablet running the Homeframe app can be a speaker")
+    if panel.platform not in ("android", "ios"):
+        raise Invalid("Only a tablet, iPhone or iPad running the Homeframe app can be a speaker")
     merged = _speaker(panel).model_dump(mode="json")
     if sent.get("enabled") is not None:
         merged["enabled"] = bool(sent["enabled"])

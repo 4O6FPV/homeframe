@@ -179,7 +179,7 @@ final class RoomModel: ObservableObject {
             battery: reading.battery, plugged: reading.plugged, charging: reading.charging,
             network: reading.network, guidedAccess: reading.guidedAccess,
             intercom: features?.canIntercom(), intercomCamera: features?.canCallCamera(),
-            voice: features?.voice?.report)
+            voice: features?.voice?.report, speaker: features?.speaker?.report)
         switch await client().report(report) {
         case .ok(let object): adopt(object)
         case .rejected: onRejected()

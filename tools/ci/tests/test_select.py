@@ -216,6 +216,44 @@ class ServedPageTests(unittest.TestCase):
         self.assertEqual(plan_for("backend/homeframe/api/pages.py")["fe_mode"], "none")
 
 
+class AndroidNoticesTests(unittest.TestCase):
+    """#281: the Android library list and the apps' licences.json are checked
+    locally (step android-notices) when what decides them changes."""
+
+    def test_the_android_dependency_files_run_it(self) -> None:
+        for path in ("tv-app/tablet/build.gradle.kts", "tv-app/app/build.gradle.kts",
+                     "tv-app/build.gradle.kts", "tv-app/esphomeproto/build.gradle.kts",
+                     "tv-app/gradle/wrapper/gradle-wrapper.properties", "licensing/android-deps.json",
+                     "tv-app/app/src/main/assets/licences.json", "tv-app/tablet/src/main/assets/licences.json",
+                     "scripts/third-party-notices.py"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["android_notices"], "1")
+                self.assertIn("licences", data["tools_suites"])
+                self.assertTrue(any(w.startswith("android notices:") for w in data["why"]))
+
+    def test_other_changes_do_not_and_full_does(self) -> None:
+        for path in ("frontend/package-lock.json", "backend/requirements.lock", "licensing/inventory.toml",
+                     "tv-app/tablet/src/main/java/app/homeframe/tablet/MainActivity.kt", "docs/LICENSING.md"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["android_notices"], "")
+        self.assertEqual(plan_for(full=True)["android_notices"], "1")
+
+    def test_ci_sh_runs_it_after_the_android_lanes(self) -> None:
+        script = (REPO / "scripts/ci.sh").read_text()
+        line = '[ "${CI_ANDROID_NOTICES:-}" = 1 ] && step android-notices android_notices'
+        self.assertIn(line, script)
+        self.assertGreater(script.index(line), script.index("step android-tablet android tablet"))
+        self.assertIn("CI_ANDROID_NOTICES", script[script.index("plan_vars() {"):script.index("RED=0\n  PLAN_TMP")])
+        # The lint pass never starts Gradle.
+        start = script.index('if [ "$LINT" -eq 1 ]; then')
+        self.assertIn('CI_ANDROID_NOTICES=""', script[start:script.index("\n  fi\n", start)])
+        body = script[script.index("android_notices() {"):]
+        for f in ("licensing/android-deps.json", "THIRD_PARTY_NOTICES.md",
+                  "tv-app/app/src/main/assets/licences.json", "tv-app/tablet/src/main/assets/licences.json"):
+            self.assertIn(f, body[:body.index("\n}\n")])
+
+
 class EsphomeConfigTests(unittest.TestCase):
     """The small touchscreens' configs (#58): ESPHome's checker reads them again
     when what writes them changes, and not otherwise."""

@@ -3,6 +3,7 @@ repository's own inventory (every asset covered, the snapshot within policy)."""
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -113,6 +114,29 @@ class Repository(unittest.TestCase):
         entries = tpn.apps_entries()
         for app, (_, rel) in tpn.APP_NOTICES.items():
             self.assertEqual((ROOT / rel).read_text(encoding="utf-8"), tpn.app_notices(app, entries), rel)
+
+    def test_a_fresh_android_list_writes_the_files_it_implies_elsewhere(self):
+        # ci.sh's android-notices step: a newly collected list, not the
+        # committed snapshot, and the assets under --out-dir, the tree untouched.
+        snap = json.loads((ROOT / "licensing/android-deps.json").read_text())
+        bumped = [dict(e, version="9.9.9") if e["name"] == snap[0]["name"] else e for e in snap]
+        before = {rel: (ROOT / rel).read_text(encoding="utf-8") for _, rel in tpn.APP_NOTICES.values()}
+        with tempfile.TemporaryDirectory() as d:
+            fresh = Path(d) / "android.json"
+            fresh.write_text(json.dumps(bumped))
+            argv, sys.argv = sys.argv, ["tpn", "apps", "--android", str(fresh), "--out-dir", d]
+            try:
+                self.assertEqual(tpn.main(), 0)
+                sys.argv = ["tpn", "report", "--android", str(fresh), "--out", str(Path(d) / "N.md")]
+                self.assertEqual(tpn.main(), 0)
+            finally:
+                sys.argv = argv
+            where = snap[0]["where"]
+            for app, (label, rel) in tpn.APP_NOTICES.items():
+                if label in where:
+                    self.assertIn('"9.9.9"', (Path(d) / rel).read_text(encoding="utf-8"), rel)
+            self.assertIn("9.9.9", (Path(d) / "N.md").read_text(encoding="utf-8"))
+        self.assertEqual(before, {rel: (ROOT / rel).read_text(encoding="utf-8") for _, rel in tpn.APP_NOTICES.values()})
 
     def test_each_app_lists_only_what_it_ships(self):
         entries = tpn.apps_entries()

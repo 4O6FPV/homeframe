@@ -63,7 +63,7 @@ struct AlarmClient: AlarmServing {
 
 /// What a room's screen does beyond showing its board: its alarms, the
 /// intercom's sound and camera, the voice satellite and its media player
-/// (Voice/), the sleep sound (Sleep/) and the admin's remote view (RemoteView/). `RoomModel` owns one as a room's screen and none as
+/// (Voice/), the Music Assistant speaker (Speaker/), the sleep sound (Sleep/) and the admin's remote view (RemoteView/). `RoomModel` owns one as a room's screen and none as
 /// someone's own app (the Android app's phone mode starts neither: there the
 /// board's page rings and calls by itself, as in any browser).
 @MainActor
@@ -83,6 +83,8 @@ final class RoomFeatures {
     let canCallCamera: () -> Bool
     /// Rain, a fan, the sea, through the night.
     let sleep: SleepPlayer?
+    /// The screen as a Music Assistant speaker (Sendspin); it runs only while the server says so.
+    let speaker: SpeakerPlayer?
     private let askMicrophone: () -> Void
     private var watching: [AnyCancellable] = []
 
@@ -90,8 +92,9 @@ final class RoomFeatures {
          canIntercom: @escaping () -> Bool, askMicrophone: @escaping () -> Void = {},
          voice: VoiceSatellite? = nil, remote: RemoteView? = nil,
          camera: CallCamera? = nil, canCallCamera: @escaping () -> Bool = { false },
-         sleep: SleepPlayer? = nil) {
+         sleep: SleepPlayer? = nil, speaker: SpeakerPlayer? = nil) {
         self.page = page
+        self.speaker = speaker
         self.camera = camera
         self.canCallCamera = canCallCamera
         self.sleep = sleep
@@ -123,6 +126,15 @@ final class RoomFeatures {
         voice?.$state.sink { [weak sleep] state in
             sleep?.duck(state != .idle)
         }.store(in: &watching)
+        // The music gives way to the app's other sounds (SpeakerFocus).
+        speaker?.holds = { [weak alarms, weak intercom, weak voice] in
+            var held: Set<SpeakerFocus.Hold> = []
+            if let voice, voice.state != .idle { held.insert(.voice) }
+            if voice?.media?.sounding == true { held.insert(.media) }
+            if intercom?.busy == true { held.insert(.intercom) }
+            if alarms?.busy == true { held.insert(.alarm) }
+            return held
+        }
     }
 
     /// The app's own: notifications, the audio session, a real socket.
@@ -144,10 +156,13 @@ final class RoomFeatures {
             connect: { url, token, onFrame in
                 URLSessionIntercomSocket(url: url, token: token, onFrame: onFrame)
             })
+        // The music of the screen as a speaker: its own player of the one audio session.
+        let speakerSession = AppSpeakerSession()
+        let music = SpeakerPlayer.live(panelId: pairing.panelId, session: speakerSession)
         // The sound is one device's: the satellite leaves the audio session
-        // alone while an alarm rings or a call is on.
-        let othersHaveSound: () -> Bool = { [weak alarms, weak intercom] in
-            alarms?.busy == true || intercom?.busy == true
+        // alone while an alarm rings, a call is on or the speaker plays music.
+        let othersHaveSound: () -> Bool = { [weak alarms, weak intercom, weak music] in
+            alarms?.busy == true || intercom?.busy == true || music?.sounding == true
         }
         var fakeMicrophone = false
         var loopback = false
@@ -193,7 +208,11 @@ final class RoomFeatures {
         mediaSpeaker.keepsSession = { [weak voice, weak sleep] in
             othersHaveSound() || voice?.micRunning == true || voice?.state != .idle || sleep?.playing == true
         }
-        callSound.keepsSession = { [weak sleep] in sleep?.playing == true }
+        callSound.keepsSession = { [weak sleep, weak music] in sleep?.playing == true || music?.sounding == true }
+        speakerSession.othersHaveSound = { [weak alarms, weak intercom, weak voice, weak media, weak sleep] in
+            alarms?.busy == true || intercom?.busy == true || voice?.micRunning == true
+                || media?.sounding == true || sleep?.playing == true
+        }
         let sleepHolds: () -> Bool = { [weak voice, weak media] in
             othersHaveSound() || voice?.micRunning == true || voice?.state != .idle || media?.sounding == true
         }
@@ -223,7 +242,8 @@ final class RoomFeatures {
                             canIntercom: { IntercomPermission.granted },
                             askMicrophone: { IntercomPermission.ask { _ in } },
                             voice: voice, remote: remote, camera: camera,
-                            canCallCamera: { SystemCameraPermission.available }, sleep: sleep)
+                            canCallCamera: { SystemCameraPermission.available }, sleep: sleep,
+                            speaker: music)
     }
 
     /// For a use: a room's screen gets its features; someone's own app gets
@@ -247,6 +267,8 @@ final class RoomFeatures {
         remote?.covered = { [weak alarms] in covered() || alarms?.busy == true }
         alarms.onWake = wake
         alarms.start()
+        // A server that does not serve `speaker` yet: the trial switch decides.
+        speaker?.heard(nil)
         // A room's screen can be called: iOS asks for the microphone once,
         // while the person setting the screen up is still there.
         askMicrophone()
@@ -257,6 +279,7 @@ final class RoomFeatures {
         intercom.stopAll()
         camera?.stopAll()
         sleep?.stopNow()
+        speaker?.stop()
         voice?.shutdown()
         remote?.stop()
     }
@@ -267,11 +290,13 @@ final class RoomFeatures {
         alarms.heard(object)
         if let served = object["voice"] as? [String: Any] { voice?.follow(VoiceConfig.from(served)) }
         if let served = object["sleep_sound"] as? [String: Any] { sleep?.follow(SleepSoundConfig.from(served)) }
+        if let served = object["speaker"] as? [String: Any] { speaker?.heard(SpeakerConfig.from(served)) }
     }
 
     func foregrounded() {
         alarms.foregrounded()
         voice?.foregrounded()
+        speaker?.foregrounded()
         camera?.refresh()
     }
 
@@ -294,6 +319,9 @@ final class RoomFeatures {
             }
             intercom.follow(call)
             camera?.follow(call)
+            return true
+        case .speakerDuck(let seconds):
+            speaker?.focus.duck(forMs: seconds * 1000)
             return true
         case .screenshot:
             if let remote { Task { await remote.look() } }

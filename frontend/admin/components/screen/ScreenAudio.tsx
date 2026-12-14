@@ -32,6 +32,7 @@ export function ScreenAudio({ panel }: { panel: PanelInfo }) {
         <p className="m-0 text-xs">{t(`admin.audio.playsOn.${playsOn(panel)}`)}</p>
       </section>
       {tablet && <SpeakerEditor panel={panel} />}
+      {panel.platform === 'ios' && panel.use !== 'personal' && <SpeakerEditor panel={panel} ios />}
       {tablet ? <SoundLevelsEditor panel={panel} /> : (
         <section className="flex flex-col gap-xs" aria-label={t('admin.audio.levels')}>
           <h3 className="m-0 text-sm">{t('admin.audio.levels')}</h3>

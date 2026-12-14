@@ -216,8 +216,17 @@ What changes with **Apache-2.0**:
   commit.
 - **Locally**, `scripts/ci.sh` runs the `licences` tools suite
   (`tools/licences/tests`) whenever a lockfile, a Gradle build, `licensing/` or
-  any asset changes. It checks the inventory and the Android snapshot. The npm
-  and pip parts need their installs:
+  any asset changes. It checks the inventory and the Android snapshot, and
+  its `notices` step regenerates THIRD_PARTY_NOTICES.md from this tree's npm
+  and pip packages. When a Gradle build, the Gradle wrapper,
+  `licensing/android-deps.json`, the apps' `licences.json` or the notices
+  script changes, the `android-notices` step does what GitHub's job does with
+  the Android job's list: it resolves both apps' release classpaths in the
+  android lanes' Gradle home, and fails when `licensing/android-deps.json`,
+  THIRD_PARTY_NOTICES.md or either `licences.json` is out of date. The current
+  files are in the run's logs (`logs/<sha>/notices/`, at their own paths): copy
+  them over the committed ones. By hand, the npm and pip parts need their
+  installs:
 
   ```bash
   python3 scripts/third-party-notices.py npm -o /tmp/npm.json        # after npm ci in frontend/

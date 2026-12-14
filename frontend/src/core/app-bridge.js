@@ -3,15 +3,23 @@
  * (tv-app/tablet Personal.kt, #127): the app puts `window.HomeframeApp` in its
  * board's page, with one thing to ask for: its own Settings screen.
  *
+ * Since #269 the app's object is a web message listener the WebView puts only in
+ * the server's own pages (never a custom tile's frame or another site), asked
+ * with `postMessage('openSettings')`. An older app's object has `openSettings()`
+ * itself: both are asked the same way here.
+ *
  * Only the personal app has it. A room's screen (the same app as a wall, a Pi,
  * a TV, a browser) has no such object, so nothing here is ever offered there:
  * a wall keeps its hidden exit and its PIN.
  */
 
+const OPEN_SETTINGS = 'openSettings';
+
 const bridge = (host) => {
   try {
     const app = host?.HomeframeApp;
-    return app && typeof app.openSettings === 'function' ? app : null;
+    if (!app || typeof app !== 'object') return null;
+    return typeof app.openSettings === 'function' || typeof app.postMessage === 'function' ? app : null;
   } catch {
     return null;
   }
@@ -28,7 +36,8 @@ export function openAppSettings(host = globalThis) {
   if (!app) return false;
   try {
     // Called on the object itself: a WebView's injected object refuses a detached method.
-    app.openSettings();
+    if (typeof app.openSettings === 'function') app.openSettings();
+    else app.postMessage(OPEN_SETTINGS);
     return true;
   } catch {
     return false;

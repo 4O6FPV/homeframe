@@ -243,8 +243,9 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         # by a tap on the screen, since it has no wake word of its own yet).
         **({"voice": _voice(ctx, panel)} if panel.platform in ("android", "ios") else {}),
         # The tablet as a speaker (models/panel.py `TabletSpeaker`): Music
-        # Assistant over Sendspin, and the media player; to a tablet only.
-        **({"speaker": _speaker(ctx, panel)} if panel.platform == "android" else {}),
+        # Assistant over Sendspin, and the media player; to a tablet, and to
+        # the iPhone and iPad app (ios-app/ Speaker/: the same Sendspin player).
+        **({"speaker": _speaker(ctx, panel)} if panel.platform in APP_PLATFORMS else {}),
         # Each kind of sound's level (models/panel.py `TabletVolume`), so the
         # app has them again after a restart; to a tablet only.
         **({"volume": _volume(panel)} if panel.platform == "android" else {}),
@@ -1038,6 +1039,7 @@ async def agent_report(
 
     if body.platform == "android":
         updated = await _android_report(ctx, panel, updated)
+    if body.platform in APP_PLATFORMS:
         from homeframe.panels import android as tablet
 
         tablet.heard_speaker(ctx, updated, body.speaker)

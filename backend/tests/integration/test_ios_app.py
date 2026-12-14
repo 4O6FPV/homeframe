@@ -73,7 +73,7 @@ def test_the_ipad_is_served_neither_a_pi_s_keys_nor_an_android_tablet_s(
     with without_session(admin_client) as anon:
         config = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()
     assert config["kiosk_path"] == "/panel" and config["heartbeat_seconds"] == 30
-    for key in ("rotation", "timezone", "display", "speaker", "volume", "camera"):
+    for key in ("rotation", "timezone", "display", "volume", "camera"):
         assert key not in config, key
     # The hidden exit's PIN is the app's on either system (null: none set).
     assert "exit_pin" in config
@@ -101,6 +101,30 @@ def test_the_ipad_can_be_a_voice_satellite_as_a_tablet_can(admin_client: AdminCl
     # What the app says of its satellite is taken, as a tablet's is.
     _report(admin_client, token, **IOS,
             voice={"state": "idle", "connected": False, "muted": False})
+
+
+def test_the_ipad_can_be_a_music_assistant_speaker_as_a_tablet_can(
+    admin_client: AdminClient,
+) -> None:
+    """The tablet's speaker setting and route (panels/android.py
+    `set_speaker`), served as `speaker`; what the app's Sendspin player says
+    in its report is shown to the admin, as a tablet's is."""
+    token = _panel(admin_client)
+    _report(admin_client, token, **IOS)
+    with without_session(admin_client) as anon:
+        served = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["speaker"]
+    assert served == {
+        "enabled": False, "server_url": None, "duck": True, "player_name": "Hall iPad",
+    }
+    saved = admin_client.put("/api/panels/hall/android/speaker", json={"enabled": True})
+    assert saved.status_code == 200, saved.text
+    with without_session(admin_client) as anon:
+        served = anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["speaker"]
+    assert served["enabled"] is True
+    assert admin_client.get("/api/panels/hall").json()["speaker_status"] is None
+    _report(admin_client, token, **IOS, speaker={"state": "playing", "server": "Home music"})
+    status = admin_client.get("/api/panels/hall").json()["speaker_status"]
+    assert (status["state"], status["server"]) == ("playing", "Home music")
 
 
 def test_the_ipad_app_is_never_asked_for_the_pi_agent_s_version(

@@ -111,6 +111,8 @@ struct DeviceReport: Equatable {
     var intercomCamera: Bool?
     /// The voice satellite's own state, while the server has it on (Voice/VoiceConfig.swift).
     var voice: VoiceReport?
+    /// The Music Assistant speaker's state, while the server has it on (Speaker/).
+    var speaker: SpeakerReport?
 
     var json: [String: Any] {
         var out: [String: Any] = [
@@ -128,6 +130,7 @@ struct DeviceReport: Equatable {
         if let intercom { out["intercom"] = intercom }
         if let intercomCamera { out["intercom_camera"] = intercomCamera }
         if let voice { out["voice"] = voice.json }
+        if let speaker { out["speaker"] = speaker.json }
         if let guidedAccess { out["lockdown"] = guidedAccess ? "guided_access" : "none" }
         return out
     }

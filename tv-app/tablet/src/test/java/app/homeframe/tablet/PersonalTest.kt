@@ -162,6 +162,33 @@ class PersonalTest {
         assertFalse(AppBridge.maySettings(UsePolicy.PERSONAL, "http://10.0.0.5:8080/panel", emptyList()))
     }
 
+    @Test fun `the bridge is put only in frames of the servers' own origins`() {
+        assertEquals(
+            setOf("http://10.0.0.5:8080", "https://home.example.com"),
+            AppBridge.originRules(listOf("http://10.0.0.5:8080/", "https://Home.Example.com:443/x")),
+        )
+        assertEquals(setOf("http://board.example.com", "https://board.example.com:8443"),
+            AppBridge.originRules(listOf("http://board.example.com:80", "https://board.example.com:8443")))
+        // Nothing that is not a web origin: no rule, so no object anywhere for it.
+        assertEquals(emptySet<String>(), AppBridge.originRules(listOf("", "file:///sdcard/x.html", "not a url", "data:text/html,x")))
+    }
+
+    @Test fun `only the board's own page itself opens Settings through the listener`() {
+        val servers = listOf("http://10.0.0.5:8080", "https://home.example.com")
+        val ask = AppBridge.OPEN_SETTINGS
+        assertTrue(AppBridge.mayMessage(UsePolicy.PERSONAL, ask, "http://10.0.0.5:8080", true, servers))
+        assertTrue(AppBridge.mayMessage(UsePolicy.PERSONAL, ask, "https://home.example.com", true, servers))
+        // A frame in the board (a custom tile's frames are opaque: "null"), even one of the
+        // server's own origin, never.
+        assertFalse(AppBridge.mayMessage(UsePolicy.PERSONAL, ask, "http://10.0.0.5:8080", false, servers))
+        assertFalse(AppBridge.mayMessage(UsePolicy.PERSONAL, ask, "null", true, servers))
+        assertFalse(AppBridge.mayMessage(UsePolicy.PERSONAL, ask, "https://auth.example.com", true, servers))
+        // Any other message, or a room's screen.
+        assertFalse(AppBridge.mayMessage(UsePolicy.PERSONAL, "unpair", "http://10.0.0.5:8080", true, servers))
+        assertFalse(AppBridge.mayMessage(UsePolicy.PERSONAL, null, "http://10.0.0.5:8080", true, servers))
+        assertFalse(AppBridge.mayMessage(UsePolicy.ROOM, ask, "http://10.0.0.5:8080", true, servers))
+    }
+
     @Test fun `the Settings arrow goes back to the board, opening it when Settings was opened alone`() {
         // From the board's menu: the board is beneath, closing Settings shows it.
         assertFalse(AppBridge.backOpensBoard(UsePolicy.PERSONAL, taskRoot = false))

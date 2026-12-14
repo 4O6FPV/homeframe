@@ -570,6 +570,7 @@ else
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""
     KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_HASSFEST=""
+    CI_ANDROID_NOTICES=""
     [ "$CI_BACKEND_MODE" = full ] && CI_BACKEND_MODE=none   # the full suite is not cheap: the run's job
     [ "$CI_AGENT_MODE" = full ] && CI_AGENT_MODE=none
     CI_FE_MODE=none                                          # vitest is the whole suite: the run's job
@@ -586,6 +587,7 @@ else
     echo "ci.sh: --lint: the cheap checks only, on this host (no runner, no record; then scripts/ci.sh --fast)"
     CI_UIQA_MODE=none; CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""; CI_IMAGE_MODE=none
+    CI_ANDROID_NOTICES=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_HASSFEST=""
   fi
   # --crawl-only: nothing but the named crawl jobs, on the set a run would crawl
@@ -596,6 +598,7 @@ else
     echo "ci.sh: --crawl-only: $CRAWL_ONLY of the $CI_UIQA_MODE set, $CRAWL_REPEAT time(s)${CRAWL_LOAD:+, beside the load of $CRAWL_LOAD busy lane(s)} (not a deploy gate: no green record)"
     CI_ADMIN_CRAWL=0; CI_DEMO_SITE=0; CI_DEB13=0; CI_DEMO_DRIFT=""; CI_OUTAGE=""; CI_TILES_SANDBOX=""; KEYED_REUSED=()
     CI_HA_MODE=none; CI_TV_MODE=none; CI_TABLET_MODE=none; CI_DOCS_MODE=none; CI_ESPHOME_CONFIG=""; CI_BUNDLE_BUDGET=""
+    CI_ANDROID_NOTICES=""
     CI_BACKEND_MODE=none; CI_AGENT_MODE=none; CI_FE_MODE=none; CI_FE_LINT_MODE=none; CI_FE_TSC=""
     CI_RUFF_MODE=none; CI_ACTIONLINT=""; CI_IMAGE_MODE=none; CI_TRANSLATION_COVERAGE=""; CI_TOOLS_SUITES=()
     CI_SHELLCHECK=""; CI_ADDON_LINT=""; CI_HASSFEST=""
@@ -606,12 +609,13 @@ else
   CI_UIQA_MODE="${CI_UIQA_MODE:-none}"
   CI_REUSED_STEPS=" "; CI_UNNEEDED_STEPS=" "; CI_UIQA_FIRST=""
   CI_SHELLCHECK="${CI_SHELLCHECK:-}"; CI_ADDON_LINT="${CI_ADDON_LINT:-}"; CI_HASSFEST="${CI_HASSFEST:-}"
+  CI_ANDROID_NOTICES="${CI_ANDROID_NOTICES:-}"
   plan_vars() {
     printf '%s\n' "$PLAN_SH"
     declare -p CI_UIQA_MODE CI_ADMIN_CRAWL CI_DEMO_SITE ON_RED RED CI_DEB13 PREFLIGHT FULL \
       CI_DEMO_DRIFT CI_OUTAGE CI_TILES_SANDBOX CI_HA_MODE CI_TV_MODE CI_TABLET_MODE CI_DOCS_MODE CI_ESPHOME_CONFIG CI_BUNDLE_BUDGET CI_TRANSLATION_COVERAGE CI_TOOLS_SUITES \
       CI_BACKEND_MODE CI_AGENT_MODE CI_FE_MODE CI_FE_LINT_MODE CI_FE_TSC CI_RUFF_MODE CI_ACTIONLINT CI_IMAGE_MODE \
-      CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST \
+      CI_SHELLCHECK CI_ADDON_LINT CI_HASSFEST CI_ANDROID_NOTICES \
       CI_REUSED_STEPS CI_UNNEEDED_STEPS CI_UIQA_FIRST CRAWL_ONLY CRAWL_REPEAT CRAWL_LOAD
   }
   RED=0
@@ -686,7 +690,7 @@ else
      && [ -z "${CI_DEMO_DRIFT:-}" ] && [ -z "${CI_OUTAGE:-}" ] && [ -z "${CI_BUNDLE_BUDGET:-}" ] \
      && [ -z "${CI_TILES_SANDBOX:-}" ] \
      && [ -z "${CI_TRANSLATION_COVERAGE:-}" ] \
-     && [ -z "${CI_ESPHOME_CONFIG:-}" ] \
+     && [ -z "${CI_ESPHOME_CONFIG:-}" ] && [ -z "${CI_ANDROID_NOTICES:-}" ] \
      && [ "$CI_HA_MODE" = none ] && [ "${CI_DOCS_MODE:-none}" = none ] && [ "${CI_IMAGE_MODE:-none}" = none ] \
      && [ -z "${CI_ACTIONLINT:-}" ] && [ "${#CI_TOOLS_SUITES[@]}" -eq 0 ] \
      && [ -z "${CI_SHELLCHECK:-}" ] && [ -z "${CI_ADDON_LINT:-}" ] && [ -z "${CI_HASSFEST:-}" ] \
@@ -1287,23 +1291,34 @@ android() {
   local tasks=(":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" ":$module:bundlePlayRelease"
     ":$module:lintAmazonDebug" ":$module:bundleAmazonRelease" ":$module:checkAmazonReleaseStoreManifest" ":$module:checkPlayReleaseStoreManifest")
   [ "$demo" = demo ] && tasks=(":$module:testDirectDebugUnitTest" --tests "app.homeframe.tv.DemoHouseTest")
-  local gw="${CI_GRADLE_WORKERS:-$([ "$CI_CPUS" = 0 ] && echo "$WORKERS" || echo 2)}"
   # The demo house the module bundles ("Try a demo house", docs/DEMO.md "In the apps"):
   # made from the web demo's fixtures before the build, as a release makes it.
   env CI_CPU_SHARES="$CPU_SHARES" tv-app/scripts/demo-assets.sh "$([ "$module" = app ] && echo tv || echo tablet)" || return 1
+  gradle_run "${tasks[@]}"
+}
+
+# The lane's Gradle home (a volume): on a runner each lane has its own.
+gradle_home() {
+  if [ -n "$VOL_SUFFIX" ]; then echo "$GRADLE_VOLUME$VOL_SUFFIX"; else echo "$GRADLE_VOLUME"; fi
+}
+
+# Gradle in the Android toolchain image on tv-app/, in this lane's Gradle home
+# and a Gradle slot (the android lanes and the android-notices step).
+gradle_run() {
+  local gw="${CI_GRADLE_WORKERS:-$([ "$CI_CPUS" = 0 ] && echo "$WORKERS" || echo 2)}"
   docker build -q -t homeframe-android -f tv-app/build-env/Dockerfile.android tv-app/build-env >/dev/null
   # On a runner each lane has its own Gradle home: two lanes in one home clashed
   # on its cache locks (2026-12-01). A new lane's home starts as a copy of the
   # shared one (its downloads), so it does not fetch the world again.
-  local home="$GRADLE_VOLUME" rc=0
+  local home rc=0
+  home="$(gradle_home)"
   if [ -n "$VOL_SUFFIX" ]; then
-    home="$GRADLE_VOLUME$VOL_SUFFIX"
     if ! docker volume inspect "$home" >/dev/null 2>&1 && docker volume inspect "$GRADLE_VOLUME" >/dev/null 2>&1; then
-      echo "a Gradle home for this lane: $home, from $GRADLE_VOLUME"
+      echo "a Gradle home for this lane: $home, from $GRADLE_VOLUME" >&2
       docker volume create "$home" >/dev/null
       "${DOCKER_RUN[@]}" -v "$GRADLE_VOLUME:/from:ro" -v "$home:/to" alpine sh -c \
         'cd /from && tar cf - --exclude="*.lock" --exclude="*.lck" --exclude=./daemon . | tar xf - -C /to' \
-        || echo "(the copy failed part way: Gradle fetches what is missing)"
+        || echo "(the copy failed part way: Gradle fetches what is missing)" >&2
     fi
   fi
   # Gradle builds at once across the runner's lanes (CI_GRADLE_SLOTS, 1): one
@@ -1318,14 +1333,14 @@ android() {
         exec 6>&-
       done
       if [ -z "$got" ]; then
-        [ "$said" -eq 1 ] || echo "waiting for a Gradle slot ($slots at once on this runner, CI_GRADLE_SLOTS)"
+        [ "$said" -eq 1 ] || echo "waiting for a Gradle slot ($slots at once on this runner, CI_GRADLE_SLOTS)" >&2
         said=1; sleep 3
       fi
     done
   fi
   "${DOCKER_RUN[@]}" -v "$ROOT/tv-app:/src" -v "$home:/home/gradle/.gradle" \
     -e GRADLE_USER_HOME=/home/gradle/.gradle -w /src homeframe-android \
-    nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" "${tasks[@]}" || rc=$?
+    nice -n "$NICE" gradle --no-daemon -q --max-workers="$gw" "$@" || rc=$?
   [ "$MODE" = runner ] && exec 6>&-
   return "$rc"
 }
@@ -1390,6 +1405,47 @@ notices_check() {
         exit 1
       fi
       $n apps --check'
+}
+
+# licensing/android-deps.json and the apps' licences.json, as GitHub's licences
+# job checks them with the tv-app job's android-licences artifact: the TV and
+# tablet release runtime classpaths resolved in this lane's Gradle home (the one
+# the android lanes just built in, so the POMs are there), each library's
+# license read from its POM. From that list: the list itself, THIRD_PARTY_NOTICES.md
+# (it lists the Android libraries from the committed list) and both apps'
+# licences.json, each compared with the committed copy. Stale: red, and the
+# current files are in logs/<sha>/notices/ at their own paths.
+android_notices() {
+  local out="$LOGDIR/notices" m
+  mkdir -p "$out/gradle" "$out/licensing"
+  fe_deps || return 1
+  WORKERS=1 pytest_in backend --version >/dev/null || return 1
+  for m in app tablet; do
+    echo "== :$m:dependencies (directReleaseRuntimeClasspath)"
+    gradle_run ":$m:dependencies" --configuration directReleaseRuntimeClasspath > "$out/gradle/$m-deps.txt" || {
+      tail -n 30 "$out/gradle/$m-deps.txt"; return 1; }
+  done
+  "${DOCKER_RUN[@]}" --user "$(id -u):$(id -g)" -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
+    -v "$ROOT:/repo:ro" -v "$PY_VOLUME:/venv:ro" -v "$(gradle_home):/gradle:ro" -v "$out:/out" -w /repo "$PY_IMAGE" sh -c '
+      set -e
+      n="python3 -I scripts/third-party-notices.py"
+      $n gradle --deps app=/out/gradle/app-deps.txt --deps tablet=/out/gradle/tablet-deps.txt \
+        --cache /gradle/caches/modules-2/files-2.1 -o /out/licensing/android-deps.json
+      [ -f /out/npm.json ] || $n npm -o /out/npm.json
+      [ -f /out/pip.json ] || $n pip --python /venv/bin/python -o /out/pip.json
+      $n report --in /out/npm.json --in /out/pip.json --in /out/licensing/android-deps.json --check
+      $n report --in /out/npm.json --in /out/pip.json --android /out/licensing/android-deps.json --out /out/THIRD_PARTY_NOTICES.md
+      $n apps --android /out/licensing/android-deps.json --out-dir /out
+      stale=0
+      for f in licensing/android-deps.json THIRD_PARTY_NOTICES.md \
+               tv-app/app/src/main/assets/licences.json tv-app/tablet/src/main/assets/licences.json; do
+        if ! cmp -s "/out/$f" "$f"; then
+          diff -u "$f" "/out/$f" | head -40
+          echo "ci.sh: $f is out of date (the Android libraries changed); the current one is in this run'"'"'s logs (notices/$f)"
+          stale=1
+        fi
+      done
+      exit "$stale"'
 }
 
 # GitHub's workflow files, linted as ci.yml's `workflows` job lints them, with
@@ -1755,6 +1811,8 @@ run_steps() {
       && [ "${CI_UIQA_MODE:-none}" = none ] && [ "${CI_DEMO_SITE:-0}" -ne 1 ] && step npm-deps fe_deps
     step android-tablet android tablet "$([ "$CI_TABLET_MODE" = demo ] && echo demo)"
   fi
+  # After the lanes: their Gradle home has the libraries (and POMs) to read.
+  [ "${CI_ANDROID_NOTICES:-}" = 1 ] && step android-notices android_notices
   return 0
 }
 

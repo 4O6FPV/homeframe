@@ -256,8 +256,9 @@ What is different on iOS, plainly:
   speaks.
 - **Formats:** MP3, AAC, WAV and FLAC. A long song is fine, up to about
   32 MB of file.
-- **Not a Music Assistant speaker.** The tablet can also be a speaker in sync
-  with the house's other speakers (Sendspin); the iOS app cannot yet.
+- **For music in sync with the house's other speakers**, use the Music
+  Assistant speaker below (Sendspin): this media player keeps no time with
+  the others.
 
 Run against the client library Home Assistant uses, in the simulator with
 its sound off: nobody has heard it, and no real Home Assistant has used it.
@@ -270,6 +271,66 @@ microphone: the protocol was run against the library Home Assistant itself
 uses to talk to ESPHome devices, in the iOS simulator, with a generated tone
 as the voice. Nobody has spoken to it, heard a reply from its speaker, or
 added it to a real Home Assistant yet.
+
+## A Music Assistant speaker on a screen for a room
+
+As the Android tablet: Music Assistant plays on the iPhone or iPad in sync
+with the house's other speakers, over Music Assistant's own protocol,
+Sendspin. Off until an admin turns it on: **Screens → the device → Audio →
+Speaker → Use as a speaker** (the same setting, route and fields as a
+tablet's: `tablet_speaker`, served as `speaker` with the screen's name as
+the player's). The device shows up in Music Assistant under the screen's
+name, and the Speaker section says what it is doing (looking for Music
+Assistant, connected, playing), from the app's report.
+
+- **The same player as the tablet's** (`Speaker/`, a line-for-line port of
+  the tablet's `speaker/`): it dials the Sendspin server (the address set, else
+  the Music Assistant connection's host on port 8927, else the first
+  `_sendspin-server._tcp` found on the network) and keeps dialing, 2 s to
+  60 s apart; the Noise `KKpsk2` handshake (`25519_AESGCM_SHA256`, all from
+  Apple's CryptoKit); unpaired access, so Music Assistant plays to it at once
+  as a guest; the pairing-PSK method offered and a pairing kept (keys in the
+  keychain); one format, PCM 48 kHz 16-bit stereo; the spec's clock filter;
+  volume, mute and the output delay from the server, kept across restarts.
+- **In sync:** an `AVAudioEngine` source node asks for each block at the
+  server time it will be heard (the render's host time plus the hardware's
+  output latency), with the tablet's corrections: a frame dropped or
+  repeated per block for a small error, a jump for a large one.
+- **Sharing the sound**, as the tablet: the music goes to 20% while the
+  voice assistant listens or speaks, while Home Assistant plays on the media
+  player, and for a few seconds when the page chimes (the server's
+  `speaker_duck`); it goes silent during an intercom call or an alarm; the
+  sleep sound plays over it. It keeps its place on the timeline throughout.
+- **Its volume is Music Assistant's, under the device's own.** iOS lets no
+  app set the device's volume: the device's buttons do.
+
+What iOS allows, plainly:
+
+- **Playing goes on with the screen locked or the app put aside** (the app
+  declares background audio), until the music stops. Then iOS suspends the
+  app within seconds, the connection drops, and Music Assistant no longer
+  lists the device until the app is open again (it reconnects at once when it
+  is). A screen for a room is normally kept in front, so this matters only to
+  a device somebody uses for other things. The app does not play silence to
+  stay awake: Apple does not allow it.
+- **No Home Assistant media player of its own.** The tablet runs its ESPHome
+  media player whenever it is a speaker; the iOS app has one only while its
+  voice assistant is on (above), and only while the app is in front.
+- **Looking on the network** (no address set and no Music Assistant
+  connection) uses Bonjour and the local network permission iOS asks for
+  once.
+
+**What has been proven where.** In the iOS simulator (iPad, iOS 26.2), paired
+to a demo Homeframe server, against a Sendspin server built from Music
+Assistant's own library (aiosendspin 13.1, in a container, streaming a
+tone): turned on in the admin, the app connected, was approved as a guest,
+played 41 seconds within half a millisecond of the server's clock with no
+underrun, followed the server's volume and mute, reported playing then
+connected, kept dialing while the server was away and came back with its
+volume kept, and stopped when turned off. The simulator's sound was off.
+Not proven: a real Music Assistant, sync against other speakers by ear,
+Bonjour discovery, any real iPhone or iPad (the output latency there), and
+the background behavior.
 
 ## The admin's remote view
 
@@ -420,8 +481,8 @@ that locks, opens the garage or sets the alarm.
 ## Not yet
 
 Share to Homeframe, a wake word for the
-voice assistant (it is tap to talk), and the device as a Music Assistant
-speaker in sync with the house's others (Sendspin). The Android app has these.
+voice assistant (it is tap to talk), and a Home Assistant media player for a
+speaker whose voice assistant is off. The Android app has these.
 
 ## For developers: build and tests
 

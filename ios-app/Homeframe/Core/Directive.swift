@@ -26,6 +26,8 @@ enum Directive: Equatable {
     case screenshot
     /// `{"type":"remote_tap","x":…,"y":…}`: the admin's finger, in CSS pixels of the page.
     case remoteTap(x: Double, y: Double)
+    /// `{"type":"speaker_duck","seconds":n}`: the page is chiming; the speaker's music dips that long.
+    case speakerDuck(seconds: Int)
     /// The server checking on us; answered with `{"type":"pong"}`.
     case ping
     case ignored(type: String?)
@@ -74,6 +76,8 @@ enum Directive: Equatable {
                 return .ignored(type: type)
             }
             return .remoteTap(x: x, y: y)
+        case "speaker_duck":
+            return .speakerDuck(seconds: clamp(number(object["seconds"]) ?? 3, 1, 30))
         case "ping":
             return .ping
         default:

@@ -3,7 +3,7 @@
 Pinned:
 
 - whether a tablet is a speaker is per tablet, off by default, and only for
-  a tablet running the app;
+  a tablet, iPhone or iPad running the app (test_ios_app.py has the iPad's);
 - it reaches the tablet as `speaker` in `GET /api/agent/config` (a Pi is
   told nothing), with the screen's name for Music Assistant and the
   Sendspin server: the one set, else Music Assistant's host on Sendspin's

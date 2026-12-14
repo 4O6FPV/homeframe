@@ -350,7 +350,7 @@ const SENDSPIN_URL = /^wss?:\/\/[^\s/?#]+(\/[^\s?#]*)?$/;
  * media player in Home Assistant (the tablet's ESPHome device) for announcements,
  * chimes and URLs. Off unless turned on here.
  */
-export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
+export function SpeakerEditor({ panel, ios = false }: { panel: PanelInfo; ios?: boolean }) {
   const saved = { ...SPEAKER_DEFAULTS, ...panel.tablet_speaker };
   const [enabled, setEnabled] = useState(saved.enabled);
   const [address, setAddress] = useState(saved.server_url ?? '');
@@ -361,8 +361,10 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
   return (
     <section className="flex flex-col gap-xs" aria-label={t('admin.speaker.title')}>
       <h3 className="m-0 text-sm">{t('admin.speaker.title')}</h3>
-      <p className="m-0 text-xs">{t('admin.speaker.about', { player: panel.name, device })}</p>
-      {saved.enabled && <p className="m-0 text-xs"><strong>{speakerStatusText(panel.speaker_status)}</strong></p>}
+      <p className="m-0 text-xs">
+        {ios ? t('admin.speaker.ios.about', { player: panel.name }) : t('admin.speaker.about', { player: panel.name, device })}
+      </p>
+      {saved.enabled && <p className="m-0 text-xs"><strong>{speakerStatusText(panel.speaker_status, ios)}</strong></p>}
       <div className="hda-row flex-wrap items-end gap-sm">
         <Check label={t('admin.speaker.use')} checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
         <label className="hda-field">
@@ -400,7 +402,7 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
           onClick={() =>
             run(t('admin.speaker.saving'), async () => {
               await api.tabletSpeaker(panel.id, { enabled, server_url: address });
-              return t('admin.speaker.saved');
+              return ios ? t('admin.speaker.ios.saved') : t('admin.speaker.saved');
             })}
         >
           {t('admin.speaker.save')}
@@ -412,8 +414,8 @@ export function SpeakerEditor({ panel }: { panel: PanelInfo }) {
 }
 
 /** What the tablet's speaker is doing, in words (`speaker_status`, #112). */
-export function speakerStatusText(status: PanelInfo['speaker_status']): string {
-  if (!status) return t('admin.speaker.status.waiting');
+export function speakerStatusText(status: PanelInfo['speaker_status'], ios = false): string {
+  if (!status) return ios ? t('admin.speaker.ios.status.waiting') : t('admin.speaker.status.waiting');
   const server = status.server || t('admin.speaker.status.server');
   if (status.state === 'playing') return t('admin.speaker.status.playing', { server });
   if (status.state === 'connected') return t('admin.speaker.status.connected', { server });
@@ -1317,6 +1319,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
       {tablet && <VoiceSatelliteEditor panel={panel} />}
       {ipad && panel.use !== 'personal' && <VoiceSatelliteEditor panel={panel} ios />}
       {!hideAudio && tablet && <SpeakerEditor panel={panel} />}
+      {!hideAudio && ipad && panel.use !== 'personal' && <SpeakerEditor panel={panel} ios />}
       {!hideAudio && tablet && <SoundLevelsEditor panel={panel} />}
       {!hideAudio && tablet && <IntercomEditor panel={panel} />}
       {!hideAudio && ipad && panel.use !== 'personal' && <DeviceCameraEditor panel={panel} />}

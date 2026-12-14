@@ -598,6 +598,7 @@ class Plan:
         self.uiqa: list[str] = []
         self.outage: list[str] = []
         self.tiles_sandbox: list[str] = []
+        self.android_notices: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
         self.i18n: list[str] = []
@@ -760,13 +761,28 @@ LICENCE_ASSETS = (".ttf", ".otf", ".woff", ".woff2", ".ogg", ".wav", ".flac", ".
                   ".tflite", ".onnx", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".ico")
 
 
+# What can change the Android apps' libraries or the files written from them
+# (licensing/android-deps.json, the apps' licences.json): the Gradle builds and
+# wrapper, the committed list and assets, and the tool that writes them. ci.sh's
+# android-notices step resolves the release classpaths with the android lanes'
+# Gradle home and compares, as GitHub's licenses job does with its artifact.
+ANDROID_NOTICES_FILES = ("scripts/third-party-notices.py", "licensing/android-deps.json",
+                         "tv-app/app/src/main/assets/licences.json",
+                         "tv-app/tablet/src/main/assets/licences.json")
+
+
+def is_android_notices_trigger(path: str) -> bool:
+    return (path in ANDROID_NOTICES_FILES or path.startswith("tv-app/gradle/")
+            or (path.startswith("tv-app/") and path.endswith(".gradle.kts")))
+
+
 def is_licence_trigger(path: str) -> bool:
     # Frontend source too: a new bare import can make a build tool a shipped
     # package, which moves it in THIRD_PARTY_NOTICES.md (the notices step).
     fe_shipped = (path.startswith(("frontend/src/", "frontend/admin/", "frontend/runtime/"))
                   and path.endswith(FE_CODE_EXT) and ".test." not in path)
     return (path in LICENCE_FILES or path.startswith("licensing/") or fe_shipped
-            or path.endswith(".gradle.kts") or path.lower().endswith(LICENCE_ASSETS))
+            or path.endswith(".gradle.kts") or is_android_notices_trigger(path) or path.lower().endswith(LICENCE_ASSETS))
 
 
 def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Plan:
@@ -777,7 +793,7 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
     owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "i18n", "deb13", "esphome",
+                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "android_notices", "i18n", "deb13", "esphome",
                      "shell", "addon", "hassfest"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
@@ -823,6 +839,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.outage.append(path)
         if is_tiles_sandbox_trigger(path):
             plan.tiles_sandbox.append(path)
+        if is_android_notices_trigger(path):
+            plan.android_notices.append(path)
         if is_demo_drift_trigger(path):
             plan.demo_drift.append(path)
         if is_workflow_trigger(path):
@@ -1198,6 +1216,13 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    else "custom tiles' sandbox (--full)")
     else:
         data["tiles_sandbox"] = ""
+    if plan.full.get("android_notices") or plan.android_notices:
+        data["android_notices"] = "1"
+        why.append(f"android notices: the apps' release classpaths resolved and licensing/android-deps.json, "
+                   f"THIRD_PARTY_NOTICES.md and the apps' licences.json compared ({len(plan.android_notices)} file(s))"
+                   if plan.android_notices else "android notices: the Android library list compared (--full)")
+    else:
+        data["android_notices"] = ""
     if plan.full.get("demo_drift"):
         data["demo_drift"] = "1"
         why.append("demo drift: the demo captured afresh and compared (--full)")

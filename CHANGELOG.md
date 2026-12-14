@@ -140,6 +140,11 @@ would notice adds a line here; the release moves them under a new version.
   translated, and a tile's manifest can carry its name, description and
   labels in other languages (`translations`). Both example tiles speak Arabic.
   The demo house now leaves custom tiles off, as a new house has them.
+- **Tablet app, the board's App settings (#269):** the app's bridge to its board
+  is now only in the server's own pages, never in a custom tile's frames or any
+  other site, and it only answers the board's page itself. Boards need this
+  release's server to show the App settings entry in this release's app, and
+  an Android System WebView from about 2020 on.
 - **Custom tiles stay off in Android's WebView (#269):** the tiles' sandbox
   tests now run inside the tablet app's WebView on an emulator
   (`scripts/tiles-webview.sh`). Android System WebView opens a connection to
@@ -198,6 +203,10 @@ would notice adds a line here; the release moves them under a new version.
   from 2018 on. On Android 9 and 10 the admin cannot install the tablet app
   itself (that needs Wireless debugging): install it by hand and pair it with
   its code. Android 9 leaves out the reason for a restart in Device health.
+- **Local CI, Android licenses (#281):** `scripts/ci.sh` now goes red when an
+  Android dependency changes without `licensing/android-deps.json`,
+  THIRD_PARTY_NOTICES.md and the apps' `licences.json` updated, as GitHub's
+  licenses job does; the current files are in the run's logs.
 - **Custom tiles, in beta and off until you switch them on (#42):** add a
   tile someone else wrote from a file (**Design → Custom tiles**), see
   everything it asks for, then place it on a board under **Arrange tiles**,
@@ -312,6 +321,11 @@ would notice adds a line here; the release moves them under a new version.
   media player for Home Assistant on the voice satellite (play a link, pause,
   stop, volume and mute as the app's own level). Built and run in the iOS
   simulator only; not yet on a real iPhone or iPad.
+- **iPhone and iPad app, a screen for a room:** it can be a Music Assistant
+  speaker in sync with the house's other speakers (Sendspin), turned on under
+  the screen's Audio → Speaker as for a tablet, with the same ducking under
+  the app's other sounds. Built and run in the iOS simulator against Music
+  Assistant's Sendspin library only; not yet on a real iPhone or iPad.
 - **A clearer front door:** the README and the docs home now say first what
   Homeframe is and whom it is for, show the doorbell and Dinner's ready near
   the top, link straight to moments in the live demo, and have a short section

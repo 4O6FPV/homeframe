@@ -149,8 +149,9 @@ def public(ctx: AppContext, panel: Panel) -> dict:
 
 def _speaker_status(ctx: AppContext, panel: Panel) -> dict:
     """`speaker_status`: what a tablet used as a speaker is doing, as its app
-    last said (panels/android.py `speaker_status`). Absent for other screens."""
-    if panel.platform != "android":
+    last said (panels/android.py `speaker_status`), or the iPhone and iPad
+    app. Absent for other screens."""
+    if panel.platform not in ("android", "ios"):
         return {}
     from homeframe.panels import android
 

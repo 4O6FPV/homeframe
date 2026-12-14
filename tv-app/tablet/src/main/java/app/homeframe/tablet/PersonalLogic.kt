@@ -189,13 +189,35 @@ object SignInWall {
  * [NAME] in the personal board's page and nowhere else: a room's screen ([KioskActivity])
  * never has it, so its board never offers the entry and the wall keeps its hidden exit.
  *
+ * The object is a web message listener (androidx.webkit `addWebMessageListener`), put only
+ * in frames whose origin is one of the servers' ([originRules]): not in a custom tile's
+ * frames (an opaque origin), a proxy's sign-in page, or any other site (#269). The board
+ * calls `HomeframeApp.postMessage("openSettings")` ([OPEN_SETTINGS]).
+ *
  * The message carries nothing and changes nothing: it opens a screen of this app in
  * which every change asks first. It is still only taken from the server's own pages,
- * and only while the app is someone's own: a proxy's sign-in page, or any other page
- * that came to be in the board, asks in vain.
+ * from the page itself (never a frame in it), and only while the app is someone's own:
+ * anything else asks in vain ([mayMessage]).
  */
 object AppBridge {
     const val NAME = "HomeframeApp"
+    const val OPEN_SETTINGS = "openSettings"
+
+    /**
+     * The WebView's allowed-origin rules for [NAME]: each server's scheme://host, its port
+     * only when it is not the scheme's default. http and https only; anything else is no rule.
+     */
+    fun originRules(servers: List<String>): Set<String> = servers.mapNotNull { url ->
+        val u = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return@mapNotNull null
+        val scheme = u.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return@mapNotNull null
+        val host = u.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+        val port = u.port.takeIf { it >= 0 && it != (if (scheme == "https") 443 else 80) }
+        "$scheme://$host" + (port?.let { ":$it" } ?: "")
+    }.toSortedSet()
+
+    /** Whether a message the listener got opens Settings: the ask, from a server's own page itself. */
+    fun mayMessage(use: String, message: String?, sourceOrigin: String?, isMainFrame: Boolean, servers: List<String>): Boolean =
+        isMainFrame && message == OPEN_SETTINGS && maySettings(use, sourceOrigin, servers)
 
     /** Whether the page showing now may open Settings. */
     fun maySettings(use: String, page: String?, servers: List<String>): Boolean {

@@ -39,7 +39,6 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -57,6 +56,7 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -246,6 +246,8 @@ object Personal {
 class PersonalActivity : Activity() {
     private lateinit var root: FrameLayout
     private var web: WebView? = null
+    /** The origin rules [AppBridge]'s listener is set with on [web], or null: none yet. */
+    private var bridgeRules: Set<String>? = null
     private lateinit var waiting: LinearLayout
     private val ui = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -367,8 +369,9 @@ class PersonalActivity : Activity() {
         }
         w.setBackgroundColor(Color.BLACK)
         w.webChromeClient = WebChromeClient()
-        // The board's menu can ask for the app's Settings ([AppBridge]): here only, never a wall.
-        w.addJavascriptInterface(BoardBridge(), AppBridge.NAME)
+        // The board's menu can ask for the app's Settings ([AppBridge]): here only, never a
+        // wall, and only the servers' own pages (bindBridge, at each load).
+        bridgeRules = null
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 // The board's own pages stay here; anything else opens in the phone's browser.
@@ -414,6 +417,7 @@ class PersonalActivity : Activity() {
         ui.removeCallbacks(retry)
         loadedFrom = Personal.currentUrl()
         target = Urls.kiosk(loadedFrom, "/panel", Prefs.panelToken)
+        web?.let { bindBridge(it) }
         web?.loadUrl(target!!)
     }
 
@@ -490,16 +494,28 @@ class PersonalActivity : Activity() {
     private fun openSettings() =
         startActivity(Intent(this, PersonalSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
 
-    /** What the board's page may call ([AppBridge]): one message, no arguments, no answer. */
-    private inner class BoardBridge {
-        @JavascriptInterface
-        fun openSettings() {
-            // Called on WebView's own thread: the page's address is read on the main one.
-            ui.post {
-                if (isFinishing || isDestroyed) return@post
-                if (AppBridge.maySettings(Prefs.use, web?.url, Personal.servers())) this@PersonalActivity.openSettings()
+    /**
+     * What the board's page may ask ([AppBridge]): one message, no answer. The object is put
+     * only in frames of the servers' origins, so a tile's frame or another site never has it;
+     * the rules follow the servers (set again when they change, for the next page). A WebView
+     * without the listener (older than about 2020) gets no object: Settings stays on the
+     * launcher icon's long press and the tile.
+     */
+    private fun bindBridge(w: WebView) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
+        val rules = AppBridge.originRules(Personal.servers())
+        if (rules == bridgeRules) return
+        if (bridgeRules != null) runCatching { WebViewCompat.removeWebMessageListener(w, AppBridge.NAME) }
+        bridgeRules = rules
+        if (rules.isEmpty()) return
+        runCatching {
+            // Called on the main thread, with the asking frame's own origin.
+            WebViewCompat.addWebMessageListener(w, AppBridge.NAME, rules) { _, message, sourceOrigin, isMainFrame, _ ->
+                if (isFinishing || isDestroyed) return@addWebMessageListener
+                val text = runCatching { message.data }.getOrNull()
+                if (AppBridge.mayMessage(Prefs.use, text, sourceOrigin.toString(), isMainFrame, Personal.servers())) openSettings()
             }
-        }
+        }.onFailure { Log.w("Personal", "no board bridge: ${it.message}") }
     }
 
     /** A screen for a room: the wall's activity, its agent and its lock take over. */

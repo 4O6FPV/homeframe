@@ -16,5 +16,8 @@
   "admin.speaker.status.cannotConnect": "Can’t reach Music Assistant yet: {error}",
   "admin.speaker.status.connected": "Connected to {server}. Nothing is playing.",
   "admin.speaker.status.playing": "Playing music from {server}.",
-  "admin.speaker.status.server": "Music Assistant"
+  "admin.speaker.status.server": "Music Assistant",
+  "admin.speaker.ios.about": "Music Assistant can play on this iPhone or iPad in sync with your other speakers: it shows up there as “{player}”. It plays while the app is open, and keeps playing when the device locks or the app is put aside, until the music stops. Music gets quieter while the voice assistant listens or speaks, during an announcement and when a message, a kitchen timer or the doorbell chimes, and is silent during an intercom call or an alarm.",
+  "admin.speaker.ios.saved": "Saved. The app picks it up at once.",
+  "admin.speaker.ios.status.waiting": "Nothing from the device yet. It says what its speaker is doing within a minute of being on and connected."
 }

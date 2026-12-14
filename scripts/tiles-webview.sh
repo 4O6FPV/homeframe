@@ -32,6 +32,17 @@ case "$USE" in room|personal) ;; *) echo "tiles-webview: HF_TILES_ANDROID_USE is
 PW_PIN="$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' frontend/node_modules/@playwright/test/package.json 2>/dev/null | head -n 1)"
 [ -n "$PW_PIN" ] || { echo "tiles-webview: no @playwright/test in frontend/node_modules (cd frontend && npm ci)" >&2; exit 2; }
 mkdir -p "$OUT"
+PW_IMAGE="mcr.microsoft.com/playwright:v$PW_PIN-noble"
+# The spec runs the server's tile code with python3, which Playwright's image
+# stopped shipping in 1.66: added once per version, as scripts/tiles-sandbox.sh does.
+if ! docker run --rm "$PW_IMAGE" sh -c 'command -v python3' >/dev/null 2>&1; then
+  LOCAL_IMAGE="homeframe/tiles-sandbox:$PW_PIN"
+  if ! docker image inspect "$LOCAL_IMAGE" >/dev/null 2>&1; then
+    printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*\n' "$PW_IMAGE" |
+      docker build -q --label homelab.ephemeral=false -t "$LOCAL_IMAGE" - >/dev/null
+  fi
+  PW_IMAGE="$LOCAL_IMAGE"
+fi
 
 docker image inspect homeframe-android >/dev/null 2>&1 \
   || docker build -q -t homeframe-android -f tv-app/build-env/Dockerfile.android tv-app/build-env >/dev/null
@@ -90,7 +101,7 @@ docker run --rm --label homelab.ephemeral=true --cpus="${CI_CPUS:-3}" --ipc=host
   -e CI=1 -e PW_ARGS -e NO_COLOR=1 -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 \
   -e HF_TILES_ANDROID=1 -e HF_TILES_ANDROID_USE="$USE" -e HF_TILES_ANDROID_ALL \
   -v "$ROOT/frontend:/w/frontend:ro" -v "$ROOT/backend/homeframe/tiles:/w/backend/homeframe/tiles:ro" \
-  -v "$OUT:/out" -w /w/frontend "mcr.microsoft.com/playwright:v$PW_PIN-noble" \
+  -v "$OUT:/out" -w /w/frontend "$PW_IMAGE" \
   sh -c 'npx playwright test --config playwright.tiles-webview.config.mjs --output /out/results ${PW_ARGS:-} >/out/sandbox.log 2>&1; rc=$?; \
          chown -R '"$(id -u):$(id -g)"' /out; exit $rc' || rc=$?
 docker exec "$EMU" sh -c 'adb exec-out screencap -p >/out/screen.png; adb logcat -d >/out/logcat.txt; chown -R '"$(id -u):$(id -g)"' /out' || true
