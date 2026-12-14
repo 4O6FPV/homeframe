@@ -8,7 +8,7 @@ import pytest
 import voluptuous as vol
 
 from homeassistant.core import Context, HomeAssistant, ServiceCall
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import device_registry as dr
 
 from custom_components.homeframe.const import DOMAIN
@@ -271,3 +271,62 @@ async def test_the_notify_option_calls_with_the_callers_context(
         "key": "washer_done", "notify": ["notify.mobile_app_phone"],
     }, blocking=True, context=context)
     assert [call.context.user_id for call in phones] == ["someone", "someone"]
+
+
+async def _user(hass: HomeAssistant, admin: bool) -> str:
+    # The first user Home Assistant creates becomes its owner (an administrator).
+    if not any(not u.system_generated for u in await hass.auth.async_get_users()):
+        await hass.auth.async_create_user("Owner", group_ids=["system-admin"])
+    group = "system-admin" if admin else "system-users"
+    user = await hass.auth.async_create_user("Someone", group_ids=[group])
+    assert user.is_admin is admin
+    return user.id
+
+
+BUTTON = [{"label": "Got it", "service": "recorder.purge"}]
+
+
+async def test_alert_buttons_from_a_non_admin_are_refused(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A button runs its service over the server's administrator connection, so a
+    user who isn't an administrator can't set one; nothing reaches the house."""
+    context = Context(user_id=await _user(hass, admin=False))
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "alert", {
+            "key": "washer_done", "actions": BUTTON,
+        }, blocking=True, context=context)
+    assert posted(aioclient_mock, "alert") == []
+
+
+async def test_alert_buttons_from_an_unknown_user_are_refused(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "alert", {
+            "key": "washer_done", "actions": BUTTON,
+        }, blocking=True, context=Context(user_id="gone"))
+    assert posted(aioclient_mock, "alert") == []
+
+
+async def test_alert_buttons_from_an_admin_or_an_automation_go_through(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    admin = Context(user_id=await _user(hass, admin=True))
+    await hass.services.async_call(DOMAIN, "alert", {
+        "key": "a", "actions": BUTTON,
+    }, blocking=True, context=admin)
+    await hass.services.async_call(DOMAIN, "alert", {
+        "key": "b", "actions": BUTTON,
+    }, blocking=True, context=Context())
+    assert [p["key"] for p in posted(aioclient_mock, "alert")] == ["a", "b"]
+
+
+async def test_a_non_admin_can_still_raise_an_alert_without_buttons(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    context = Context(user_id=await _user(hass, admin=False))
+    await hass.services.async_call(DOMAIN, "alert", {
+        "key": "washer_done", "title": "The washer is done",
+    }, blocking=True, context=context)
+    assert [p["key"] for p in posted(aioclient_mock, "alert")] == ["washer_done"]

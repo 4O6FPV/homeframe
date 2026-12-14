@@ -330,10 +330,17 @@ data:
   camera: camera.front_door
   seconds: 120
   actions:
-    - label: Unlock
-      service: lock.unlock
-      data: {entity_id: lock.front_door}
+    - label: Turn on the porch light
+      service: light.turn_on
+      data: {entity_id: light.porch}
 ```
+
+A button runs its service over the Homeframe server's own Home Assistant
+connection, so only an administrator can add buttons. An automation or a
+script started by a state change can add them; a user who isn't an
+administrator gets "Unauthorized" when calling `homeframe.alert` with
+`actions`, and can still raise the same alert without buttons. Locks, covers,
+alarm panels and a few other services are never run from a button.
 
 A camera that was:
 

@@ -10,6 +10,14 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.6]
+
+Home Assistant integration: buttons on an alert, media requests for someone
+else and a voice message's sender are now administrators only. Also new: the
+iPhone and iPad app gets camera in calls, sleep sounds and a Music Assistant
+speaker; the TV shows full weather alerts and music that follows you; two
+more ESP32 boards; household records and a shopping list shared by aisle.
+
 - **Who did which chore, and when (#136):** a chore's **More** menu and a
   person's row under Household → Chores have **History**, and each person on
   the People page has **Chores done**: who ticked it, when, and whose turn it
@@ -305,6 +313,8 @@ would notice adds a line here; the release moves them under a new version.
   over another app; the server now knows an Apple TV from an Android TV, never
   tries ADB on one, and does not report it as offline while its app is closed.
   See `docs/APPLE-TV.md`.
+- Home Assistant: `homeframe.alert` takes buttons (`actions`) only from an administrator, since a button runs over the Homeframe server's own connection. Automations keep working, and anyone can still raise an alert without buttons.
+- Home Assistant: a user who isn't an administrator can only request a movie or show as their own person (so a Kid's account can't name a parent), and can't set who a voice message is from.
 - **Arabic admin, shift rotation:** the people page's shift-rotation messages
   are translated into Arabic, the twenty-fifth admin group to be covered.
 - **Arabic admin, a person's messages:** the person page's message routing and

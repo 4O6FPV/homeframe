@@ -61,10 +61,10 @@ async def test_the_caller_is_sent_as_the_person_when_known(
     await hass.services.async_call(DOMAIN, "request_media", {"title": "Dune Part Two"},
                                    blocking=True, context=Context(user_id="user-sam"))
     assert posted(aioclient_mock, "request_media")[-1]["person"] == "person.sam"
-    # Named in the call: that person, whoever called.
+    # Named in a call with no user (an automation): that person.
     await hass.services.async_call(DOMAIN, "request_media", {
         "title": "Dune Part Two", "person": "person.alex"},
-        blocking=True, context=Context(user_id="user-sam"))
+        blocking=True, context=Context())
     assert posted(aioclient_mock, "request_media")[-1]["person"] == "person.alex"
 
 
@@ -121,3 +121,35 @@ async def test_the_sentences_ship_with_the_integration() -> None:
     said = [s for block in blocks for s in block["sentences"]]
     assert "request {title}" in said and "download {title}" in said
     assert data["lists"]["title"] == {"wildcard": True}
+
+
+async def _user(hass: HomeAssistant, admin: bool) -> str:
+    if not any(not u.system_generated for u in await hass.auth.async_get_users()):
+        await hass.auth.async_create_user("Owner", group_ids=["system-admin"])
+    user = await hass.auth.async_create_user(
+        "Someone", group_ids=["system-admin" if admin else "system-users"])
+    return user.id
+
+
+async def test_a_non_admin_requests_only_as_their_own_person(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A Kid's account can't name a parent to get past the Kid rule."""
+    aioclient_mock.post(f"{API}/request_media", json=REQUESTED)
+    kid = await _user(hass, admin=False)
+    hass.states.async_set("person.kid", "home", {"user_id": kid})
+    await hass.services.async_call(DOMAIN, "request_media", {
+        "title": "Dune", "person": "person.parent",
+    }, blocking=True, context=Context(user_id=kid))
+    assert posted(aioclient_mock, "request_media")[-1]["person"] == "person.kid"
+
+
+async def test_an_admin_may_request_for_someone_else(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.post(f"{API}/request_media", json=REQUESTED)
+    admin = await _user(hass, admin=True)
+    await hass.services.async_call(DOMAIN, "request_media", {
+        "title": "Dune", "person": "person.parent",
+    }, blocking=True, context=Context(user_id=admin))
+    assert posted(aioclient_mock, "request_media")[-1]["person"] == "person.parent"

@@ -258,7 +258,7 @@
         },
         "actions": {
           "name": "Actions",
-          "description": "Up to four buttons on the TVs' alert: a list of label, service and data."
+          "description": "Up to four buttons on the TVs' alert: a list of label, service and data. Administrators only: a button runs over the Homeframe server's own connection."
         },
         "notify": {
           "name": "Notify",

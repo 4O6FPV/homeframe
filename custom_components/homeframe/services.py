@@ -33,7 +33,11 @@ from homeassistant.core import (
     SupportsResponse,
     callback,
 )
-from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.exceptions import (
+    HomeAssistantError,
+    ServiceValidationError,
+    Unauthorized,
+)
 from homeassistant.helpers import config_validation as cv, device_registry as dr
 
 from .api import HomeframeError
@@ -247,6 +251,10 @@ async def request_media_for(
         if data.get(key) not in (None, ""):
             payload[key] = data[key]
     person = (data.get(ATTR_PERSON) or "").strip() or person_for_user(hass, user_id)
+    if await _non_admin(hass, user_id):
+        # Only an administrator may ask in someone else's name: the person's
+        # profile decides (a Kid or Guest is never requested for).
+        person = person_for_user(hass, user_id)
     if person:
         payload["person"] = person
     # The voice satellite the words came from (#103): Homeframe refuses when
@@ -272,7 +280,12 @@ async def _voice_message(
         "hours": payload["hours"],
         "silent": bool(payload.get("silent")),
     }
-    for key in (ATTR_DELIVER, ATTR_SENDER, ATTR_SATELLITE):
+    keys = [ATTR_DELIVER, ATTR_SENDER, ATTR_SATELLITE]
+    if await _non_admin(hass, call.context.user_id):
+        # Only an administrator may say who a message is from; anyone else's
+        # message is from their own person.
+        keys.remove(ATTR_SENDER)
+    for key in keys:
         if call.data.get(key):
             body[key] = call.data[key]
     if speaker := person_for_user(hass, call.context.user_id):
@@ -397,6 +410,24 @@ async def _clear_phones(
     await _notify(hass, services, {"message": "clear_notification", "data": {"tag": key}}, context)
 
 
+async def _non_admin(hass: HomeAssistant, user_id: str | None) -> bool:
+    """A call made by a Home Assistant user who isn't an administrator (an
+    automation or a voice satellite has no user and is not one)."""
+    if not user_id:
+        return False
+    user = await hass.auth.async_get_user(user_id)
+    return user is None or not user.is_admin
+
+
+async def _require_admin(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Buttons on an alert run a service over the Homeframe server's own Home
+    Assistant connection (an administrator's token), so only an administrator
+    may set them. A call with no user (an automation started by a state change,
+    a script) keeps working; everyone can still raise alerts without buttons."""
+    if await _non_admin(hass, call.context.user_id):
+        raise Unauthorized(context=call.context)
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     async def dismissed(event: Event) -> None:
@@ -409,6 +440,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.bus.async_listen(EVENT_ALERT_DISMISSED, dismissed)
 
     async def alert(call: ServiceCall) -> ServiceResponse:
+        if call.data[ATTR_ACTIONS]:
+            await _require_admin(hass, call)
         entry = _entry(hass, call)
         payload: dict[str, Any] = {
             "key": call.data[ATTR_KEY],

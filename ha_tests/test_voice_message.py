@@ -158,3 +158,19 @@ async def test_the_sentences_ship_with_the_integration() -> None:
             for s in block["sentences"]]
     assert "tell {words}" in said and "let {who} know [that] {message}" in said
     assert all(data["lists"][name] == {"wildcard": True} for name in ("who", "message", "words"))
+
+
+async def test_a_non_admin_cannot_say_who_a_message_is_from(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Anyone else's message is from their own person, whatever `sender` says."""
+    aioclient_mock.post(f"{API}/voice/message", json=SENT)
+    if not any(not u.system_generated for u in await hass.auth.async_get_users()):
+        await hass.auth.async_create_user("Owner", group_ids=["system-admin"])
+    kid = await hass.auth.async_create_user("Kid", group_ids=["system-users"])
+    hass.states.async_set("person.kid", "home", {"user_id": kid.id})
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "Sam", "message": "No school today", "sender": "Mom",
+    }, blocking=True, context=Context(user_id=kid.id))
+    sent = posted(aioclient_mock, "voice/message")[-1]
+    assert "sender" not in sent and sent["person"] == "person.kid"
