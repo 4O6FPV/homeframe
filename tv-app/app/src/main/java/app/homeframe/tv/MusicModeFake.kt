@@ -27,6 +27,8 @@ object MusicModeFake {
             ),
             now_playing = MusicNowPlaying("playing", items[2].uri, items[2].title, items[2].artist, "Test album", null, 245.0, 12.0, nowMs / 1000.0),
             queue = MusicQueue(index = 2, offset = 0, total = items.size, items = items),
+            follow = MusicFollow(available = true, people = listOf(FollowPerson("person_a", "Person A", signal = true),
+                FollowPerson("person_b", "Person B", signal = false))),
         )
     }
 
@@ -106,6 +108,18 @@ object MusicModeFake {
                     else -> { items.add((cur + 1).coerceIn(0, items.size), item); playAt(s.copy(queue = s.queue.copy(items = items, total = items.size)), cur + 1, nowMs) }
                 }
             }
+            "/follow" -> {
+                val f = s.follow ?: return s
+                val on = body["on"]?.jsonPrimitive?.booleanOrNull ?: return s
+                val who = f.people.firstOrNull { it.id == body.str("person") } ?: f.people.firstOrNull { it.signal }
+                if (!on || who == null) s.copy(follow = f.copy(on = false, person = null, status = "off", room = null, note = null, paused = false, back = false, moves = emptyList()))
+                else {
+                    val room = s.rooms.firstOrNull { it.inSession }
+                    s.copy(follow = f.copy(on = true, person = who, status = "following", room = room?.id,
+                        moves = listOfNotNull(room?.let { FollowMove(nowMs / 1000.0, who.name, null, it.name) })))
+                }
+            }
+            "/follow/resume" -> s.follow?.let { s.copy(follow = it.copy(paused = false, back = false, note = null, status = "following")) } ?: s
             "/end" -> s.copy(active = false)
             else -> s
         }

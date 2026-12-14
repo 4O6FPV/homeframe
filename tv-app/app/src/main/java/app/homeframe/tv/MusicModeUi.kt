@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -56,8 +57,9 @@ import kotlinx.coroutines.delay
  *    seeks or changes volume by itself.
  *  - Top row: previous, play/pause (focus starts here), next, shuffle, repeat, volume. The
  *    volume control changes only after OK (then Left/Right; OK or Back to finish).
- *  - Bottom row: join / leave this TV's room, Rooms & volume, Queue, Search, End music mode.
- *    The first three open a panel on the right; Back closes it, back on its button.
+ *  - Bottom row: join / leave this TV's room, Rooms & volume, Follow (when the house has music
+ *    that follows a person on), Queue, Search, End music mode. Rooms, Follow, Queue and Search
+ *    open a panel on the right; Back closes it, back on its button.
  *  - Back on the stage leaves the screen (the music keeps playing). Menu opens Rooms.
  *  - Media keys play/pause/skip and the volume keys set the house level (KeyService) anywhere.
  *
@@ -215,6 +217,7 @@ fun MusicModeScreen(look: Look, activity: HomeActivity) {
                 .padding(start = 40.dp, end = SAFE_X, top = SAFE_Y, bottom = SAFE_Y)) {
                 when (panel) {
                     "rooms" -> if (access.full) RoomsPanel(cur, tvId, look)
+                    "follow" -> if (access.full) FollowPanel(cur, look)
                     "queue" -> QueuePanel(cur, look, access)
                     "search" -> SearchPanel(look, access)
                 }
@@ -269,7 +272,10 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
             Spacer(Modifier.width(64.dp))
             Column(Modifier.weight(1f)) {
                 val playingIn = s.rooms.filter { it.inSession }.joinToString(" + ") { it.name }
-                T("MUSIC MODE" + if (playingIn.isNotEmpty()) "  ·  $playingIn" else "", 18, look.sub, FontWeight.Medium)
+                // who the music follows, when it does: said where the rooms are
+                val following = s.follow?.takeIf { it.on }?.person?.name?.let { stringResource(R.string.music_follow_on, it) }
+                T("MUSIC MODE" + (if (playingIn.isNotEmpty()) "  ·  $playingIn" else "") + (following?.let { "  ·  $it" } ?: ""),
+                    18, look.sub, FontWeight.Medium)
                 Spacer(Modifier.height(12.dp))
                 T(np.title.ifEmpty { if (np.state == "idle") "Nothing playing yet" else "" }, 56, look.text, FontWeight.Light, maxLines = 2)
                 T(np.artist, 30, look.text.copy(alpha = .85f), modifier = Modifier.padding(top = 6.dp))
@@ -317,6 +323,11 @@ private fun MusicModeStage(s: MusicSession, look: Look, cover: String?, tvId: St
                 StageButton(label, look, ctl.mod("this_room"), on = mine?.inSession == true) { mine?.takeIf { it.available }?.let { MusicMode.toggleRoom(it) } }
             }
             StageButton("Rooms & volume", look, ctl.mod("rooms")) { onPanel("rooms") }
+            if (MusicModeLogic.showsFollow(s, access)) {
+                val f = s.follow!!
+                StageButton(if (f.on) stringResource(R.string.music_follow_on, f.person?.name.orEmpty()) else stringResource(R.string.music_follow_open),
+                    look, ctl.mod("follow"), on = f.on) { onPanel("follow") }
+            }
             StageButton("Queue", look, ctl.mod("queue")) { onPanel("queue") }
             StageButton("Search", look, ctl.mod("search")) { onPanel("search") }
             StageButton("End music mode", look, ctl.mod("end")) { onEnd() }
@@ -565,6 +576,70 @@ private fun RoomChip(r: MusicRoom, mine: Boolean, look: Look, modifier: Modifier
             }, style = TextStyle(fontFamily = LocalLook.current.font, fontSize = 15.sp), maxLines = 1)
         }
     }
+}
+
+/**
+ * Music that follows a person (docs/help/music-follow.md), as the walls show it: off, a button
+ * per person the house can place ("Follow Alex"); on, who it follows and where it plays, why it
+ * stayed where it is, Resume after it paused for someone who left, Stop following, and the last
+ * moves. Every button is a plain list: Up/Down between them, OK presses, Back closes.
+ */
+@Composable
+private fun FollowPanel(s: MusicSession, look: Look) {
+    val f = s.follow
+    val first = remember { FocusRequester() }
+    val actions = MusicModeLogic.followActions(f)
+    PanelFrame(stringResource(R.string.music_follow_title), look, stringResource(R.string.music_follow_keys)) {
+        if (f == null) return@PanelFrame
+        if (f.on) {
+            T(stringResource(R.string.music_follow_on, f.person?.name.orEmpty()), 28, look.text, FontWeight.Medium)
+            MusicModeLogic.followRoomName(s)?.let { T(stringResource(R.string.music_playing_in, it), 20, look.sub, modifier = Modifier.padding(top = 4.dp)) }
+        }
+        for (line in MusicModeLogic.followLines(f)) T(followWords(line), 20, look.text, modifier = Modifier.padding(top = 10.dp), maxLines = 3)
+        if (!f.on && MusicModeLogic.followable(f).isEmpty()) T(stringResource(R.string.music_follow_none), 20, look.sub, maxLines = 3)
+        Spacer(Modifier.height(20.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(horizontal = 8.dp)) {
+            actions.forEachIndexed { i, a ->
+                val mod = if (i == 0) Modifier.focusRequester(first) else Modifier
+                when {
+                    a == "resume" -> StageButton(stringResource(R.string.music_follow_resume), look, mod, on = true) { MusicMode.resumeFollow() }
+                    a == "stop" -> StageButton(stringResource(R.string.music_follow_stop), look, mod) { MusicMode.setFollow(false) }
+                    else -> {
+                        val person = f.people.firstOrNull { it.id == a.removePrefix("start:") } ?: return@forEachIndexed
+                        StageButton(stringResource(R.string.music_follow_start, person.name), look, mod) { MusicMode.setFollow(true, person.id) }
+                    }
+                }
+            }
+        }
+        val moves = MusicModeLogic.followMoves(f)
+        if (moves.isNotEmpty()) {
+            Spacer(Modifier.height(28.dp))
+            T(stringResource(R.string.music_follow_log), 15, look.sub, FontWeight.Medium)
+            for (m in moves) T(if (m.from != null) stringResource(R.string.music_follow_move, m.who, m.from, m.to)
+                else stringResource(R.string.music_follow_move_first, m.who, m.to), 18, look.text, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    // on opening, and when the buttons change under the highlight (Stop pressed: the Follow buttons come back)
+    LaunchedEffect(actions) { delay(120); runCatching { first.requestFocus() } }
+}
+
+/** One [FollowLine] in this TV's language. */
+@Composable
+private fun followWords(line: FollowLine): String = when (line.kind) {
+    "paused_lost" -> stringResource(R.string.music_follow_paused_lost, line.name)
+    "paused_away" -> stringResource(R.string.music_follow_paused_away, line.name)
+    "back" -> stringResource(R.string.music_follow_back, line.name)
+    "waiting_away" -> stringResource(R.string.music_follow_waiting_away, line.name)
+    "waiting_lost" -> stringResource(R.string.music_follow_waiting_lost, line.name)
+    "left" -> stringResource(R.string.music_follow_left, line.name, line.room)
+    "kept_no_speaker" -> stringResource(R.string.music_follow_kept_no_speaker, line.room)
+    "kept_asleep" -> stringResource(R.string.music_follow_kept_asleep, line.room)
+    "kept_busy" -> stringResource(R.string.music_follow_kept_busy, line.room)
+    "kept_not_allowed" -> stringResource(R.string.music_follow_kept_not_allowed, line.name, line.room)
+    "kept_night" -> stringResource(R.string.music_follow_kept_night, line.room)
+    "kept_excluded" -> stringResource(R.string.music_follow_kept_excluded, line.room)
+    "still_in" -> stringResource(R.string.music_follow_still_in, line.room)
+    else -> ""
 }
 
 /** The queue: OK (or hold OK) on a song for play now / next / move / remove. */

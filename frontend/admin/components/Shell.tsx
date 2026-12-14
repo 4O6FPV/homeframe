@@ -116,6 +116,7 @@ export const SECTIONS: [Section, ...Section[]] = [
       { value: 'chores', get label() { return t('admin.nav.household.tab.chores.label'); }, feature: 'chores' },
       { value: 'seasons', get label() { return t('admin.nav.household.tab.seasons.label'); }, feature: 'seasons' },
       { value: 'countdowns', get label() { return t('admin.nav.household.tab.countdowns.label'); }, feature: 'countdowns' },
+      { value: 'records', get label() { return t('admin.nav.household.tab.records.label'); } },
     ] },
   { id: 'features', get label() { return t('admin.nav.features.label'); }, icon: Blocks,
     get hint() { return t('admin.nav.features.hint'); } },

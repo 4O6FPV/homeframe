@@ -26,6 +26,17 @@ A list that has received a meal's ingredients ([Mealie](mealie.md)) shows aisle 
 
 The list itself stays a plain list, written in aisle order, so Home Assistant and other apps see ordinary items. The headings are Homeframe's own.
 
+## Share the list
+
+Send what is still to buy to someone at the store, or paste it into a delivery app, as plain text grouped by aisle in your store's order:
+
+- **On a screen:** open the list and choose **Share list**.
+- **In the admin:** Settings → Connections → Mealie → Groceries → **Share the shopping list**, then pick the list.
+
+A phone or tablet opens its share sheet. A computer copies the text, ready to paste. Checked-off items are left out, and a list with no grocery items is shared without aisle headings.
+
+There is no button that fills a delivery service's cart: Instacart and the others only take a list through their own developer accounts and keys, which Homeframe does not ask you for. The text pastes into any of them.
+
 ## Common problems
 
 

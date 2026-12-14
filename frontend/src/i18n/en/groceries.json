@@ -15,5 +15,10 @@
   "groceries.added": "{count, plural, one {Added # item to {list}} other {Added # items to {list}}}",
   "groceries.added.some": "{count, plural, one {Added # item to {list}} other {Added # items to {list}}} · {failed} could not be added",
   "groceries.error.review": "Could not read the ingredients",
-  "groceries.error.add": "Could not add to the shopping list"
+  "groceries.error.add": "Could not add to the shopping list",
+  "groceries.share": "Share list",
+  "groceries.share.copied": "List copied. Paste it into a message or a delivery app.",
+  "groceries.share.failed": "Could not copy the list",
+  "groceries.share.empty": "Nothing left to buy on this list",
+  "groceries.share.error": "Could not read the list"
 }

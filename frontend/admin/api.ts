@@ -26,6 +26,7 @@ import { permissionsApi } from './api/permissions';
 import { einkApi } from './api/eink';
 import { espApi } from './api/esp';
 import { alarmsApi } from './api/alarms';
+import { houseRecordsApi } from './api/houseRecords';
 import { musicModeApi } from './api/music';
 import { statusApi } from './api/status';
 import { deviceHealthApi } from './api/health';
@@ -83,6 +84,7 @@ export const api = {
   ...einkApi,
   ...espApi,
   ...alarmsApi,
+  ...houseRecordsApi,
   ...musicModeApi,
   ...statusApi,
   ...deviceHealthApi,

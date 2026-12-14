@@ -210,3 +210,48 @@ def test_settings_are_the_admins(connected: AdminClient) -> None:
     with without_session(connected) as anon:
         assert anon.get("/api/groceries/settings").status_code in (401, 403)
         assert anon.post("/api/groceries/review", json=WEEK).status_code in (401, 403)
+
+
+def test_sharing_reads_whats_left_by_aisle_and_writes_nothing(
+    connected: AdminClient, ha: MockHA,
+) -> None:
+    ha.state.todo_items["todo.shopping_list"] += [
+        {"summary": "2 onions", "status": "needs_action"},
+        {"summary": "Milk", "status": "completed"},
+        {"summary": "Sour cream", "status": "needs_action"},
+    ]
+    connected.put("/api/groceries/settings", json={"aisle_order": ["dairy", "produce"]})
+    connected.post("/api/groceries/aisle", json={
+        "entity_id": "todo.shopping_list", "item": "Birthday candles", "aisle": "household"})
+    body = connected.get("/api/groceries/share",
+                         params={"entity_id": "todo.shopping_list"}).json()
+    # A list nobody grouped is still shared by aisle; a ticked item is left off.
+    assert body["list"] == "todo.shopping_list"
+    assert body["count"] == 4
+    assert body["groups"] == [
+        {"aisle": "dairy", "items": ["Sour cream"]},
+        {"aisle": "produce", "items": ["2 onions"]},
+        {"aisle": "bakery", "items": ["Tortillas"]},
+        {"aisle": "household", "items": ["Birthday candles"]},
+    ]
+    assert added_to(ha) == []
+    # Without a list it is the one meals go to, with the lists to pick from.
+    house = connected.get("/api/groceries/share").json()
+    assert house["list"] == "todo.shopping_list"
+    assert "todo.shopping_list" in {item["id"] for item in house["lists"]}
+    assert connected.get("/api/groceries/share", params={"list": "todo.family"}).json()[
+        "groups"] == []
+
+
+def test_sharing_refuses_what_is_not_a_list(connected: AdminClient, ha: MockHA) -> None:
+    assert connected.get("/api/groceries/share",
+                         params={"entity_id": "lock.front_door"}).status_code == 404
+    with without_session(connected) as anon:
+        assert anon.get("/api/groceries/share").status_code in (401, 403)
+
+
+def test_sharing_mealies_own_list(connected: AdminClient, ha: MockHA, mealie) -> None:
+    connected.put("/api/mealie/meal-settings", json={"target": "mealie"})
+    body = connected.get("/api/groceries/share").json()
+    assert (body["target"], body["list"], body["name"]) == ("mealie", "list-1", "Groceries")
+    assert body["groups"] == [{"aisle": "bakery", "items": ["Tortillas"]}]

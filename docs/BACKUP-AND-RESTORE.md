@@ -6,7 +6,7 @@ and neither alone is.
 | | **Backup file** (from the admin) | **Volume copy** (from the host) |
 | --- | --- | --- |
 | Boards, screens, TVs and their settings, rooms, people, rules, alerts, screensavers, albums, connection addresses | Yes | Yes |
-| The picture files themselves | A list of them only | Yes |
+| The picture files and uploaded manuals themselves | A list of them only | Yes |
 | Passwords and tokens (Home Assistant, Frigate, MQTT, …) and screen keys | **No** — left out on purpose | Yes, encrypted, **with the key that opens them** |
 | Safe to keep anywhere (cloud, email, git) | Yes | **No** — keep it private |
 
@@ -16,7 +16,7 @@ and neither alone is.
 you can keep anywhere, because it holds no credentials. It has everything
 else Homeframe keeps: boards, screens, rooms, people, rules and alerts, and
 every feature's settings (alarms, sleep, e-ink displays, cook mode, music
-mode, chores, the TVs and their notes). Only the sign-in accounts, API tokens
+mode, chores, household records, the TVs and their notes). Only the sign-in accounts, API tokens
 and invite links stay behind.
 
 The same page can export or import **a single dashboard** (it arrives as a
@@ -30,8 +30,8 @@ draft), and shows the **Audit trail** of sensitive changes.
 - **Merge** keeps what is here and adds the file's records.
 - **Replace** makes each part of the server match the file.
 
-The result lists what was restored and any picture files it expected but could
-not find. Onto a **new** server, afterwards: enter the Home Assistant token
+The result lists what was restored and any picture files or manuals it
+expected but could not find. Onto a **new** server, afterwards: enter the Home Assistant token
 again under **Settings → Connections** (and any other connection's password or
 key), and set each wall and TV up again under **Screens** — their keys were not
 in the file. Onto the **same** server, screens keep working. When the result

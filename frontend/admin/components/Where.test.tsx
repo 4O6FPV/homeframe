@@ -21,6 +21,7 @@ const SETTINGS: WhereSettings = {
   publish: true, transition_sources: ['binary_sensor.stairs'], face_min_score: 0.9, face_seconds: 120,
   dwell_seconds: 30, dwell_unsensed_seconds: 120, floor_dwell_seconds: 300, transition_seconds: 120,
   arrival_seconds: 60, quiet_seconds: 60, empty_seconds: 60, override_seconds: 600,
+  presence_dwell_seconds: 8,
 };
 
 const NOW: WhereNow = {

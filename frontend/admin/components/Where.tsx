@@ -348,6 +348,10 @@ function HouseSetup({ settings, onSaved }: { settings: WhereSettings; onSaved: (
                 onChange={(event) => setDraft({ ...draft, [key]: Number(event.target.value) })} />
             </Field>
           ))}
+          <Field label={t('admin.where.presenceDwell')} hint={t('admin.where.presenceDwell.hint')}>
+            <Input size="sm" type="number" min={0} value={Number(draft.presence_dwell_seconds)}
+              onChange={(event) => setDraft({ ...draft, presence_dwell_seconds: Number(event.target.value) })} />
+          </Field>
         </div>
         <Button size="tiny" variant="primary" onClick={() => void save(draft, 'Timings saved.')}>Save timings</Button>
       </details>

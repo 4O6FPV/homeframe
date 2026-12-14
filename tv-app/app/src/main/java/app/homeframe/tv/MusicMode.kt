@@ -161,6 +161,10 @@ object MusicMode {
         return post("/mute", MusicModeLogic.muteBody(muted, room))
     }
     fun queue(action: String, itemId: String? = null, to: Int? = null) = post("/queue", MusicModeLogic.queueBody(action, itemId, to))
+    /** Follow [person] from room to room (on), or stop following (off): docs/help/music-follow.md. */
+    fun setFollow(on: Boolean, person: String? = null) = post("/follow", MusicModeLogic.followBody(on, person))
+    /** Play again after following paused for someone who left. */
+    fun resumeFollow() = post("/follow/resume", JsonObject(emptyMap()))
 
     /** One step of the global volume (a volume key, or Left/Right on the adjusting volume control); the level it asked for. */
     fun stepVolume(up: Boolean): Int? {

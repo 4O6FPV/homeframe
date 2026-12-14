@@ -17,8 +17,11 @@ house first had them there (`Sighting.since`), so the time "Where is
 everyone" took to be sure is not waited a second time. The room just left
 is the exception: back into it needs `flap_seconds` counted from when
 following itself saw the return, so two neighboring rooms do not trade the
-music. The new
-room's speaker joins quietly and fades up to the room's remembered music
+music. A room whose presence sensor (mmWave radar, not plain motion) sees
+them waits only `SENSED_DWELL` instead of the dwell: "Where is everyone"
+already moved them there on that sensor seeing somebody walk in, after its
+own shorter wait. The way back into the room just left is never shortened.
+The new room's speaker joins quietly and fades up to the room's remembered music
 volume, never above its cap; `overlap_seconds` later the old room fades out
 and leaves. A room anybody added by hand is pinned: following never drops it.
 
@@ -78,6 +81,10 @@ FLAP_WINDOW = 120.0
 FADE_STEPS = 4
 # The session's moves kept for its screens (and gone with the session).
 MOVES_KEPT = 20
+# The dwell (seconds, from when they got there) in a room whose presence
+# sensor sees them. "Where is everyone" has already waited its own presence
+# dwell (where/model.py `presence_dwell_seconds`), which is longer.
+SENSED_DWELL = 3.0
 
 
 @dataclass(frozen=True)
@@ -85,12 +92,14 @@ class Sighting:
     """Where the house places a person now: a house room id, away, or neither
     (no reading). `confident` is false for a guess. `since`: from when they
     have been in that room, if the house can say (it had to watch them there
-    a while before it was sure, and that while counts toward the dwell)."""
+    a while before it was sure, and that while counts toward the dwell).
+    `sensed`: the room's presence sensor sees someone (the shorter dwell)."""
 
     room: str | None = None
     away: bool = False
     confident: bool = False
     since: float | None = None
+    sensed: bool = False
 
 
 class FollowHouse(Protocol):
@@ -179,8 +188,9 @@ class Follow:
         self.home: str | None = None
         self._at: str | None = None
         # A room they may be moving to: when following first saw them there,
-        # and since when they have been there (the house's word, never later).
-        self._pending: tuple[str, float, float] | None = None
+        # since when they have been there (the house's word, never later), and
+        # whether its presence sensor sees them.
+        self._pending: tuple[str, float, float, bool] | None = None
         # Rooms somebody chose by hand (never dropped), and rooms following may drop.
         self.pinned: set[str] = set()
         self._mine: set[str] = set()
@@ -458,9 +468,10 @@ class Follow:
         """When the pending room will have held long enough: the dwell from
         when the person got there; for the room just left, also the longer
         wait from when following saw them go back."""
-        room, seen, since = self._pending
+        room, seen, since, sensed = self._pending
         settings = self.settings()
-        due = since + settings.dwell_seconds
+        dwell = min(settings.dwell_seconds, SENSED_DWELL) if sensed else settings.dwell_seconds
+        due = since + dwell
         if self._left is not None and now - self._left[1] < FLAP_WINDOW:
             back_to = self._music_room(room)
             if back_to is not None and back_to.id == self._left[0]:
@@ -500,7 +511,9 @@ class Follow:
             return
         if self._pending is None or self._pending[0] != sighting.room:
             since = now if sighting.since is None else min(now, sighting.since)
-            self._pending = (sighting.room, now, since)
+            self._pending = (sighting.room, now, since, sighting.sensed)
+        elif sighting.sensed and not self._pending[3]:
+            self._pending = (*self._pending[:3], True)
         if now >= self._move_due(now):
             await self._move(sighting.room, now)
 

@@ -74,6 +74,7 @@ SHOTS = (
     "/design/themes", "/design/themes/edit/linen-custom",
     "/design/templates", "/design/templates/import", "/design/templates/share/board/kitchen",
     "/design/gallery", "/design/gallery/harbor", "/people/permissions", "/household/inbox",
+    "/household/records",
 )
 
 ROUTES = [
@@ -90,7 +91,7 @@ ROUTES = [
     "/features", "/automations", "/automations/rules",
     "/settings", "/settings/network", "/settings/backup", "/settings/system", "/settings/activity", "/settings/advanced",
     "/settings/integrations", "/settings/services",
-    "/settings/guide", "/settings/sources", "/household/countdowns", "/account",
+    "/settings/guide", "/settings/sources", "/household/countdowns", "/household/records", "/account",
 ]
 #: The first-run crawl: the guide at each of its steps (`<route>@<step>` puts the
 #: guide there first), then the pages a newcomer goes to next.

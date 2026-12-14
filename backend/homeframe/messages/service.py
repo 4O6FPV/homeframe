@@ -329,6 +329,10 @@ class MessageService:
                 raise Invalid(f"{found['name']} is not in that room.")
         return ids
 
+    def has_phone(self, entity_id: str) -> bool:
+        """Whether a message for this person's phone can reach one."""
+        return self._has_phone(entity_id)
+
     def _has_phone(self, entity_id: str) -> bool:
         house = self.world() if self.world is not None else self.gather()
         person = house.people.get(entity_id)

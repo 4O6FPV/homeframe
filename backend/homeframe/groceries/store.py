@@ -191,8 +191,29 @@ class GroceryStore:
         if not on:
             return None
         for item in items:
-            key = item_key(str(item.get("summary") or ""))
-            item["aisle"] = (
-                state["overrides"].get(key) or entry["items"].get(key) or aisle_for(key)
-            )
+            item["aisle"] = _aisle_of(state, entry, str(item.get("summary") or ""))
         return {"aisles": state["aisle_order"]}
+
+    def by_aisle(self, list_id: str, texts: list[str]) -> list[dict[str, Any]]:
+        """A list's items under their aisles, in the house's order, whether or
+        not its views are grouped: the list as it is shopped, for sharing.
+        Each item keeps its place within its aisle; an empty aisle is left out."""
+        state = self.read()
+        entry = state["lists"].get(list_id)
+        groups: dict[str, list[str]] = {aisle: [] for aisle in state["aisle_order"]}
+        for text in texts:
+            words = " ".join(str(text).split())
+            if words:
+                groups.setdefault(_aisle_of(state, entry, words), []).append(words)
+        return [{"aisle": aisle, "items": items} for aisle, items in groups.items() if items]
+
+
+def _aisle_of(state: dict[str, Any], entry: dict[str, Any] | None, summary: str) -> str:
+    """An item's aisle: the house's own choice, then the one it was sent to
+    this list with, then the built-in map, by what it is called."""
+    key = item_key(summary)
+    return (
+        state["overrides"].get(key)
+        or (entry["items"].get(key) if entry else None)
+        or aisle_for(key)
+    )

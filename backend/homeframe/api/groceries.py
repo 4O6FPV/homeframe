@@ -14,6 +14,10 @@ stays flat and other apps read it as before; each item's aisle is kept beside
 the list (groceries/store.py) and `/api/ha/todo` hands it to Homeframe's own
 list views.
 
+`GET /share` is the list as it is shopped, to hand to somebody else or a
+delivery app as text: what is still to buy, under its aisles in the house's
+order (the screens and the admin write the words, in their language).
+
 `require_viewer` for what a screen does, admin for the house's settings, the
 same split as the meal plan (api/mealplan.py), whose choice of list this
 follows.
@@ -24,7 +28,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from homeframe.api.mealie import _fail
@@ -53,6 +57,8 @@ log = get_logger(__name__)
 router = APIRouter(prefix="/api/groceries", tags=["groceries"])
 
 MAX_ITEMS = 200
+#: A list longer than this is shared up to here (nobody shops 500 lines).
+MAX_SHARED = 400
 
 
 def _is_list(entity_id: str | None) -> bool:
@@ -265,6 +271,48 @@ async def add(
         ctx.groceries.record_added(body.list_id, added)
     return {"target": target, "list": body.list_id, "added": [item["text"] for item in added],
             "failed": len(items) - len(added)}
+
+
+# --- share -------------------------------------------------------------------
+
+
+@router.get("/share")
+async def share(
+    list_id: str = Query(default="", max_length=255, alias="list"),
+    entity_id: str = Query(default="", max_length=255),
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+    scope: set[str] | None = Depends(entity_scope),
+) -> dict:
+    """What is still to buy on a list, by aisle, for "Share the list".
+
+    `entity_id`: the Home Assistant list a screen's sheet shows. Without it,
+    the shopping list meals go to (`list` picks another of those), the same
+    choice as "Add ingredients to the list". Nothing is written.
+    """
+    if entity_id:
+        if not _is_list(entity_id) or (scope is not None and entity_id not in scope):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="There is no such list here")
+        target, chosen = "home_assistant", entity_id
+        lists = [{"id": entity_id, "name": _list_name(ctx, entity_id)}]
+    else:
+        target, lists, chosen = await _lists(ctx, list_id or None, scope)
+    name = next((item["name"] for item in lists if item["id"] == chosen), "")
+    texts: list[str] = []
+    if chosen:
+        if target == "mealie":
+            try:
+                texts = await ctx.mealie.shopping_items(chosen)
+            except MealieError as exc:
+                raise _fail(exc) from exc
+        else:
+            texts = await _ha_items(ctx, chosen)
+    groups = ctx.groceries.by_aisle(chosen, texts[:MAX_SHARED])
+    return {
+        "target": target, "lists": lists, "list": chosen, "name": name,
+        "count": sum(len(group["items"]) for group in groups), "groups": groups,
+    }
 
 
 # --- a list's aisles, and the house's settings -------------------------------------

@@ -23,6 +23,17 @@ would notice adds a line here; the release moves them under a new version.
   with the room they sleep in. Every screen in that room shows it, unless the
   screen has its own clock, and e-ink displays and the basic view there show a
   moon or a sun with the words.
+- **Share the shopping list (#136):** "Share list" on a list's sheet on the
+  screens, and under Settings → Connections → Mealie → Groceries in the admin,
+  hands what is still to buy to a phone's share sheet (a computer copies it),
+  as text grouped by aisle in the house's aisle order. It pastes into a
+  message or any delivery app; no account with a delivery service is needed.
+- **Household records (#136):** Household → Records keeps the house's
+  appliances with their brand, model, serial number, purchase date, warranty
+  end and manual (a link or an uploaded PDF). Only adults can see them. A set
+  number of days before a warranty ends (30 unless changed), each adult's
+  phone gets a message. The records are in the backup file; an uploaded
+  manual is listed there and carried by the volume copy.
 - **Trash day holidays looked up (#136):** tick **Look up holidays** under
   Trash day and pick the United States, Canada or the UK, and the days
   haulers there usually take off move the pickup with no typing. Each can be
@@ -83,6 +94,14 @@ would notice adds a line here; the release moves them under a new version.
   your Homeframe server, which fetches only YouTube's own pictures, so a screen
   contacts YouTube only when a video plays. With an API key set, the player
   hides its CC button for a video YouTube says has no captions.
+- **Music that follows a person (#241):** the TV app's music mode has a
+  Follow button: follow someone, stop, or resume from the remote, with where
+  the music plays and why it stayed, in the TV's language. In a room with a
+  presence sensor (mmWave radar, a camera's person occupancy; not plain
+  motion) the music now follows in about 8 seconds instead of half a minute,
+  when the sensor sees the person walk in; going straight back to the room
+  just left still waits, so two rooms never trade the music. The 8 seconds
+  is "Where is everyone"'s new presence-sensor timing.
 - **A calendar page and a lists page on the TV (#241):** the TV app has a real
   calendar, a week at a time with Earlier and Later on the remote, and a
   lists page with the shopping list and the house's other lists, where an

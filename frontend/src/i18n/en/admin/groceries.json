@@ -18,5 +18,14 @@
   "admin.groceries.other.hint": "A to-do list’s entity, to turn aisle headings on for a list that has had no ingredients.",
   "admin.groceries.save": "Save groceries",
   "admin.groceries.saving": "Saving…",
-  "admin.groceries.saved": "Saved."
+  "admin.groceries.saved": "Saved.",
+  "admin.groceries.share": "Share the shopping list",
+  "admin.groceries.share.hint": "What is still to buy, as text grouped by aisle, to paste into a message or a delivery app. A phone opens its share sheet; a computer copies the text.",
+  "admin.groceries.share.which": "List to share",
+  "admin.groceries.share.button": "Share list",
+  "admin.groceries.share.reading": "Reading the list…",
+  "admin.groceries.share.copied": "{count, plural, one {Copied # item from {list}.} other {Copied # items from {list}.}}",
+  "admin.groceries.share.shared": "Shared {list}.",
+  "admin.groceries.share.empty": "Nothing left to buy on {list}.",
+  "admin.groceries.share.failed": "Could not copy the list. Try again, or use the share button on a phone."
 }

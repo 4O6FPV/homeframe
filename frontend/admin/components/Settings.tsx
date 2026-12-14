@@ -61,6 +61,7 @@ import { lazyPage } from '../lib/lazyPage';
 // (lib/lazyPage.tsx): the first load carries the sections' everyday pages only.
 const Alerts = lazyPage(() => import('./Alerts').then((m) => m.Alerts));
 const Chores = lazyPage(() => import('./Chores').then((m) => m.Chores));
+const HouseRecords = lazyPage(() => import('./HouseRecords').then((m) => m.HouseRecords));
 const Moments = lazyPage(() => import('./Moments').then((m) => m.Moments));
 const MorningBrief = lazyPage(() => import('./brief/MorningBrief').then((m) => m.MorningBrief));
 const MusicMode = lazyPage(() => import('./MusicMode').then((m) => m.MusicMode));
@@ -142,6 +143,7 @@ export function SettingsSection({
         : tab === 'alarms' ? <Alarms />
         : tab === 'chores' ? <Chores />
         : tab === 'countdowns' ? <><Countdowns /><TrashDay /></>
+        : tab === 'records' ? <HouseRecords />
         : tab === 'seasons' ? <><DependencyBadge feature="seasons" /><Seasons /></>
         : <><SendMessage /><Messages /></>;
     case 'automations':

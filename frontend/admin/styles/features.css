@@ -241,3 +241,8 @@
 .hda-groc-order { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-width: 22rem; }
 .hda-groc-order li { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; }
 .hda-groc-list { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; max-width: 30rem; }
+
+/* Household → Records: a warranty about to end reads in the warning ink; the manuals sit on their own line. */
+.hda-records__soon { color: var(--color-warn); }
+.hda-records__manuals { display: block; margin-top: 2px; font-size: var(--text-sm); }
+.hda-records__manuals a + a { margin-inline-start: var(--space-sm); }

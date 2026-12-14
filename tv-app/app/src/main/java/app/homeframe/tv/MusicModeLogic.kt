@@ -86,6 +86,33 @@ import kotlinx.serialization.json.putJsonArray
     }
 }
 
+/** Someone the music can follow (`signal`: the house can tell which room they are in). */
+@Serializable data class FollowPerson(val id: String = "", val name: String = "", val signal: Boolean = false)
+
+/** Why following is waiting or kept the music where it is (backend music/follow.py codes). */
+@Serializable data class FollowNote(val code: String = "", val room: String? = null, val kept: String? = null)
+
+/** One move of the music: from a room (null for the first) to another. */
+@Serializable data class FollowMove(val at: Double = 0.0, val who: String = "", val from: String? = null, val to: String = "")
+
+/**
+ * "Music that follows a person" (docs/help/music-follow.md): the session's `follow` block, as
+ * the walls get it. Null (absent) while the household has not turned the feature on.
+ */
+@Serializable data class MusicFollow(
+    val available: Boolean = false, val people: List<FollowPerson> = emptyList(),
+    val on: Boolean = false, val person: FollowPerson? = null, val status: String = "off",
+    /** The music room playing for the person (an id of the session's rooms). */
+    val room: String? = null, val note: FollowNote? = null,
+    val paused: Boolean = false, val back: Boolean = false, val moves: List<FollowMove> = emptyList(),
+)
+
+/**
+ * One sentence about following, without its words: [kind] names the string the screen
+ * says it with (strings.xml `music_follow_<kind>`), [name] and [room] fill it.
+ */
+data class FollowLine(val kind: String, val name: String = "", val room: String = "")
+
 /** A window of the queue: [index] is the playing item's place in [items] (null/-1 outside it). */
 @Serializable data class MusicQueue(val index: Int? = -1, val offset: Int = 0, val total: Int = 0, val items: List<MusicQueueItem> = emptyList())
 
@@ -96,6 +123,8 @@ import kotlinx.serialization.json.putJsonArray
     val started_at: Double = 0.0, val updated_at: Double = 0.0,
     /** The server's clock (seconds) when this state was sent: see [MusicClock]. */
     val now: Double = 0.0,
+    /** Music that follows a person; null while the house has it off (or an older server). */
+    val follow: MusicFollow? = null,
 )
 
 /**
@@ -355,7 +384,8 @@ object MusicModeLogic {
     fun stageRows(s: MusicSession?, tvId: String, access: MusicAccess = MusicAccess()): List<List<String>> = when {
         access.full -> listOf(
             listOf("prev", "toggle", "next", "shuffle", "repeat", "volume"),
-            listOfNotNull(if (myRoom(s, tvId) != null) "this_room" else null, "rooms", "queue", "search", "end"),
+            listOfNotNull(if (myRoom(s, tvId) != null) "this_room" else null, "rooms",
+                if (showsFollow(s, access)) "follow" else null, "queue", "search", "end"),
         )
         // a guest (#106): what plays, the queue and "Add songs", like the walls; nothing that changes the music
         access.canAdd -> listOf(listOf("queue", "search"))
@@ -466,6 +496,62 @@ object MusicModeLogic {
             r.inSession -> "Leave · ${r.name}"
             else -> "Join · ${r.name}"
         }
+    }
+
+    // --- music that follows a person ------------------------------------------------------------
+
+    /** Why following kept the music where it was: the codes the server sends (as the walls' follow.js). */
+    val FOLLOW_KEPT = setOf("no_speaker", "asleep", "busy", "not_allowed", "night", "excluded")
+    /** The most moves the Follow panel lists, newest first. */
+    const val FOLLOW_MOVES_SHOWN = 3
+
+    /** Whether the stage offers Follow: the house has it on and this TV may run the music (not a guest's). */
+    fun showsFollow(s: MusicSession?, access: MusicAccess): Boolean = access.full && s?.active == true && s.follow != null
+
+    /** The people a Follow button is offered for (off): those the house can place. */
+    fun followable(f: MusicFollow?): List<FollowPerson> = f?.people.orEmpty().filter { it.signal }
+
+    /** The name of the room the music plays in for the followed person, or null. */
+    fun followRoomName(s: MusicSession?): String? {
+        if (s == null) return null
+        val id = s.follow?.takeIf { it.on }?.room ?: return null
+        return s.rooms.firstOrNull { it.id == id }?.name ?: id
+    }
+
+    /** The sentences under "Following <name>" (the walls' `followSentences`): what following is doing, or why not. */
+    fun followLines(f: MusicFollow?): List<FollowLine> {
+        if (f == null || !f.on) return emptyList()
+        val name = f.person?.name.orEmpty()
+        val note = f.note ?: FollowNote()
+        return buildList {
+            when {
+                f.paused -> {
+                    add(FollowLine(if (note.code == "paused_lost") "paused_lost" else "paused_away", name))
+                    if (f.back) add(FollowLine("back", name))
+                }
+                note.code == "away" || note.code == "lost" -> add(FollowLine("waiting_${note.code}", name))
+                note.code == "left" -> add(FollowLine("left", name, note.room.orEmpty()))
+                note.code in FOLLOW_KEPT -> {
+                    add(FollowLine("kept_${note.code}", name, note.room.orEmpty()))
+                    note.kept?.let { add(FollowLine("still_in", room = it)) }
+                }
+            }
+        }
+    }
+
+    /** The last moves, newest first. */
+    fun followMoves(f: MusicFollow?): List<FollowMove> =
+        if (f?.on == true) f.moves.takeLast(FOLLOW_MOVES_SHOWN).reversed() else emptyList()
+
+    /** The Follow panel's buttons, in order: "resume", "stop", or "start:<person id>" per person. */
+    fun followActions(f: MusicFollow?): List<String> = when {
+        f == null -> emptyList()
+        f.on -> listOfNotNull(if (f.paused) "resume" else null, "stop")
+        else -> followable(f).map { "start:${it.id}" }
+    }
+
+    fun followBody(on: Boolean, person: String? = null) = buildJsonObject {
+        put("on", on); if (on && person != null) put("person", person)
     }
 
     // --- the queue -----------------------------------------------------------------------------

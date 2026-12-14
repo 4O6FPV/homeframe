@@ -30,13 +30,18 @@ says so: "Nobody can be followed yet."
 
 - **It waits until it is sure.** The person has to be in the new room for
   about 10 seconds, on a reading Homeframe trusts, before anything moves.
-  Where is everyone has its own wait before it places someone (about 30
-  seconds in a room with a presence sensor), and that wait counts: the music
-  moves the moment Where is everyone is sure, not 10 seconds after. Expect it
-  about half a minute after you walk in, not the instant you do.
+  Where is everyone has its own wait before it places someone, and that wait
+  counts: the music moves the moment Where is everyone is sure, not 10
+  seconds after. Expect it about half a minute after you walk in, not the
+  instant you do.
+- **Faster in a room with a presence sensor.** When the new room has an
+  mmWave radar (or a camera's person occupancy sensor) and it sees you walk
+  in, the music follows in about 8 seconds instead of half a minute. A plain
+  motion sensor does not count. Where is everyone's timings (Set up →
+  Timings) have the number.
 - **It does not bounce.** Going straight back to the room you just left takes
-  longer (30 seconds), so two rooms next to each other do not trade the music
-  while a Bluetooth reading flips between them.
+  longer (30 seconds), even with a presence sensor, so two rooms next to each
+  other do not trade the music while a Bluetooth reading flips between them.
 - **The music never stops in between.** The new room joins first. Both rooms
   play for about 4 seconds, then the old one fades out.
 - **It joins quietly.** A room starts low and fades up to the volume it last
@@ -48,7 +53,10 @@ says so: "Nobody can be followed yet."
 - **No TVs.** Following never turns a TV on.
 
 Music mode shows **Following** and the name, and Now Playing shows it on the
-music mode chip. A short list under it says where the music went, for this
+music mode chip. On a TV, music mode's bottom row has a **Follow** button: it
+opens a panel with the same choices (follow a person, stop following,
+resume) and says where the music plays and why it stayed, in the TV's
+language. It is not on a guest's TV. A short list under it says where the music went, for this
 session only. Nothing about where anyone walked is kept afterwards. The only
 thing remembered is each room's last music volume.
 

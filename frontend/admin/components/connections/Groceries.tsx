@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../../api';
-import type { GrocerySettings, GroupingMode } from '../../api/connections';
+import type { GroceryShare, GrocerySettings, GroupingMode } from '../../api/connections';
 import { t } from '../../../src/core/i18n.js';
+import { handOn, shareText } from '../../../src/pages/groceries-share.js';
 import { StatusLine, useAction } from '../action';
 import { Button, Field, Input, Select } from '../ui/ad';
 import { ActionRow } from './shared';
@@ -67,6 +68,7 @@ export function Groceries() {
   return (
     <div className="hda-fields" aria-label={t('admin.groceries.title')}>
       <p className="hda-dim hda-small m-0">{t('admin.groceries.intro')}</p>
+      <ShareList />
       <Field label={t('admin.groceries.staples')} hint={t('admin.groceries.staples.hint')}>
         <Input value={staples} autoComplete="off" onChange={(event) => setStaples(event.target.value)} />
       </Field>
@@ -112,5 +114,60 @@ export function Groceries() {
       </ActionRow>
       <StatusLine status={status} />
     </div>
+  );
+}
+
+/**
+ * Share the shopping list (#136): what is left to buy, as text under its
+ * aisles, for a delivery app or whoever is at the store. A phone's share
+ * sheet, else the clipboard (src/pages/groceries-share.js).
+ */
+export function ShareList() {
+  const [found, setFound] = useState<GroceryShare | null>(null);
+  const [list, setList] = useState('');
+  const { status, run, busy } = useAction();
+
+  useEffect(() => {
+    api
+      .shareGroceries()
+      .then((body) => {
+        setFound(body);
+        setList(body.list);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  if (!found || !found.lists.length) return null;
+
+  const share = () =>
+    run(t('admin.groceries.share.reading'), async () => {
+      const body = await api.shareGroceries(list);
+      const text = shareText(body);
+      if (!text) return t('admin.groceries.share.empty', { list: body.name });
+      const result = await handOn(text, body.name);
+      if (result === 'failed') throw new Error(t('admin.groceries.share.failed'));
+      return result === 'copied'
+        ? t('admin.groceries.share.copied', { count: body.count, list: body.name })
+        : result === 'shared'
+          ? t('admin.groceries.share.shared', { list: body.name })
+          : '';
+    });
+
+  return (
+    <Field as="div" label={t('admin.groceries.share')} hint={t('admin.groceries.share.hint')}>
+      <div className="hda-groc-list">
+        {found.lists.length > 1 ? (
+          <Select value={list} aria-label={t('admin.groceries.share.which')} onChange={(event) => setList(event.target.value)}>
+            {found.lists.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </Select>
+        ) : (
+          <span>{found.name}</span>
+        )}
+        <Button disabled={busy || !list} onClick={share}>{t('admin.groceries.share.button')}</Button>
+      </div>
+      <StatusLine status={status} />
+    </Field>
   );
 }

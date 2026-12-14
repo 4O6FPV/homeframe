@@ -3,5 +3,7 @@
   "admin.where.save": "Save {name}",
   "admin.where.watch": "Watch: {room}.",
   "admin.where.phone": "Phone: {room}.",
-  "admin.where.face": "Face on {camera}, {age} ago."
+  "admin.where.face": "Face on {camera}, {age} ago.",
+  "admin.where.presenceDwell": "Dwell, room with a presence sensor (s)",
+  "admin.where.presenceDwell.hint": "When its radar saw somebody walk in around when the watch moved there. Motion sensors do not count."
 }

@@ -230,7 +230,18 @@ Settings: `follow` in the settings below (`FollowSettings`,
 music/mode_settings.py).
 
 Following looks when "Where is everyone" moves the person (it listens for
-that), when a wait it is counting ends, and every 2 s regardless. The dwell
+that), when a wait it is counting ends, and every 2 s regardless. A room
+whose presence sensor sees the person (`Placement.sensed`, where/model.py)
+waits `SENSED_DWELL` (3 s) instead of the dwell; "Where is everyone" has
+already waited its own `presence_dwell_seconds` (8 s) on that sensor seeing
+somebody arrive. The way back into the room just left keeps `flap_seconds`.
+
+The TV app (tv-app MusicModeUi.kt `FollowPanel`) reads the same `follow`
+block: a Follow button on the stage's bottom row (only where `follow` is not
+null and the TV's music access is full) opens a panel with Follow <name>,
+Stop following, Resume, the notes and the last three moves, in the TV's
+language (strings.xml `music_follow_*`), and posts the same `/follow` and
+`/follow/resume`. The dwell
 counts from when the person's watch or phone first said the room, so the time
 "Where is everyone" took to be sure is not waited twice. While it is on, who
 is followed and which rooms are theirs are kept in the `music_mode`

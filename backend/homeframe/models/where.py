@@ -94,6 +94,7 @@ class WhereSettings(BaseModel):
     quiet_seconds: float = Field(default=_DEFAULTS.quiet_seconds, ge=0, le=900)
     empty_seconds: float = Field(default=_DEFAULTS.empty_seconds, ge=0, le=1800)
     override_seconds: float = Field(default=_DEFAULTS.override_seconds, ge=60, le=7200)
+    presence_dwell_seconds: float = Field(default=_DEFAULTS.presence_dwell_seconds, ge=0, le=900)
     schema_version: int = WHERE_SCHEMA_VERSION
 
     @field_validator("transition_sources")
@@ -112,4 +113,5 @@ class WhereSettings(BaseModel):
             quiet_seconds=self.quiet_seconds,
             empty_seconds=self.empty_seconds,
             override_seconds=self.override_seconds,
+            presence_dwell_seconds=self.presence_dwell_seconds,
         )

@@ -7,6 +7,7 @@ import { formatTime, friendlyName, isUnavailable } from '../../core/format.js';
 import { formatDate, t } from '../../core/i18n.js';
 import { openKeyboardFor } from '../../core/keyboard.js';
 import { openControlSheet } from '../../core/sheet.js';
+import { handOn, handedOnWords, shareText } from '../../pages/groceries-share.js';
 import { createTile, updateTile } from '../base.js';
 
 /** "3 items" — the compact face's whole answer. A todo entity's state *is*
@@ -168,7 +169,43 @@ export function todoListFace(ctx) {
   input.addEventListener('focus', () => openKeyboardFor(input, { label: title }));
   paint();
   load();
-  return { title, root: el('div', { class: 'hd-todo', children: [list, addRow] }), reload: load };
+  const share = shareButton(ctx, entityId, title);
+  return {
+    title,
+    root: el('div', { class: 'hd-todo', children: [list, addRow, share].filter(Boolean) }),
+    reload: load,
+  };
+}
+
+/** "Share list" (#136): what is still to buy, as text by aisle, to the
+ *  device's share sheet or the clipboard (pages/groceries-share.js). */
+function shareButton(ctx, entityId, title) {
+  if (!ctx.api?.groceryShare) return null;
+  const button = el('button', {
+    class: 'hd-btn hd-todo__share',
+    attrs: { type: 'button' },
+    text: t('groceries.share'),
+  });
+  button.addEventListener('pointerdown', (event) => event.stopPropagation());
+  button.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    button.disabled = true;
+    try {
+      const text = shareText(await ctx.api.groceryShare(entityId));
+      if (!text) {
+        ctx.notify?.(t('groceries.share.empty'), 'info');
+        return;
+      }
+      const result = await handOn(text, title);
+      const words = handedOnWords(result);
+      if (words) ctx.notify?.(words, result === 'failed' ? 'error' : 'info');
+    } catch {
+      ctx.notify?.(t('groceries.share.error'), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
 }
 
 /** Items under their aisles, in the house's order; an empty aisle is left out.

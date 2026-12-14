@@ -50,6 +50,8 @@
 .hd-todo__add { display: flex; gap: calc(var(--hd-gap) / 2); flex: none; }
 .hd-todo__add[hidden] { display: none; }
 .hd-todo__input { flex: 1; min-width: 0; }
+/* Share list: what is left to buy, as text, handed to the device. */
+.hd-todo__share { flex: none; align-self: flex-start; }
 
 
 /* A list that has had a meal's ingredients reads by aisle (the house's order):

@@ -34,6 +34,7 @@ from homeframe.mqtt.discovery import PersonRoomTopics
 from homeframe.where.model import (
     AWAY,
     NO_READING,
+    PRESENCE_CLASSES,
     House,
     PersonSpec,
     Placement,
@@ -195,6 +196,7 @@ class WhereIsEveryone:
             RoomSpec(
                 id=room.id, name=room.name, floor=room.floor,
                 occupancy=tuple(room.occupancy_sources), cameras=tuple(room.cameras),
+                presence=tuple(e for e in room.occupancy_sources if self._presence_sensor(e)),
             )
             for room in self._ctx.panels.list_rooms()
         )
@@ -217,6 +219,21 @@ class WhereIsEveryone:
         house = House(rooms=rooms, people=tuple(specs),
                       transition=tuple(settings.transition_sources), tuning=settings.tuning())
         return house, people
+
+    def _presence_sensor(self, entity_id: str) -> bool:
+        """Whether an occupancy source is a presence sensor (an mmWave radar, a
+        camera's person occupancy), by its device class: the registry's, else
+        its state's. Plain motion, or a class nobody says, is not."""
+        found = None
+        registry = getattr(self._ctx, "registry", None)
+        if registry is not None:
+            info = registry.snapshot.entities.get(entity_id)
+            found = getattr(info, "device_class", None) if info is not None else None
+        if not found:
+            states = getattr(self._ctx, "states", None)
+            state = states.get(entity_id) if states is not None else None
+            found = ((state or {}).get("attributes") or {}).get("device_class")
+        return str(found or "").casefold() in PRESENCE_CLASSES
 
     def _household(self) -> list[tuple[str, str]]:
         found: list[tuple[str, str]] = []
@@ -503,6 +520,7 @@ class WhereIsEveryone:
         rooms = [{
             "id": room.id, "name": room.name, "floor": room.floor,
             "cameras": list(room.cameras), "occupancy": list(room.occupancy),
+            "presence": list(room.presence),
             "occupied": self._model.occupied(room.id, now),
         } for room in house.rooms]
         age = self._model.transition_age(now)

@@ -128,6 +128,25 @@ async def test_only_people_with_devices_are_placed(where, ctx) -> None:
     assert {WATCH, HOME, LOUNGE_RADAR, KITCHEN_RADAR} <= ctx.states.held
 
 
+def test_a_presence_sensor_is_told_from_motion_by_its_device_class(ctx) -> None:
+    """The shorter dwell (where/model.py, step 5) is a presence sensor's: the
+    registry's device class, else the state's; motion, or no class, is not."""
+    entities = ctx.registry.snapshot.entities
+    entities[LOUNGE_RADAR] = SimpleNamespace(domain="binary_sensor", disabled=False,
+                                             name="Radar", device_class="occupancy")
+    entities[KITCHEN_RADAR] = SimpleNamespace(domain="binary_sensor", disabled=False,
+                                              name="Motion", device_class="motion")
+    service = WhereIsEveryone(ctx, clock=Clock())
+    house, _ = service.build(WhereSettings())
+    assert {r.id: r.presence for r in house.rooms} == {"lounge": (LOUNGE_RADAR,), "kitchen": ()}
+    # Not in the registry: the state says.
+    del entities[KITCHEN_RADAR]
+    ctx.states.states[KITCHEN_RADAR]["attributes"] = {"device_class": "presence"}
+    house, _ = service.build(WhereSettings())
+    assert house.room("kitchen").presence == (KITCHEN_RADAR,)
+    assert house.tuning.presence_dwell_seconds == 8.0
+
+
 async def test_home_assistant_is_told_the_room_by_name(where, ctx) -> None:
     person, name, state, attributes = last_said(ctx)
     assert (person, name, state) == ("alex", "Alex", "Lounge")

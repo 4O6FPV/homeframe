@@ -344,6 +344,7 @@ export interface WhereSettings {
   quiet_seconds: number;
   empty_seconds: number;
   override_seconds: number;
+  presence_dwell_seconds: number;
   [key: string]: unknown;
 }
 

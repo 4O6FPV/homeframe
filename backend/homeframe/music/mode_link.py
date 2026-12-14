@@ -454,7 +454,8 @@ class FollowLink:
         # Since when, where the service can say (a stand-in may not).
         since = getattr(where, "there_since", None)
         return Sighting(room=placement.room, confident=placement.confidence != LOW,
-                        since=since(person_id) if since is not None else None)
+                        since=since(person_id) if since is not None else None,
+                        sensed=bool(getattr(placement, "sensed", False)))
 
     def room_name(self, room_id: str) -> str:
         where = self._where()

@@ -24,6 +24,8 @@ Demo data only (ADMIN-UX-PLAN: no PII).
 
 from __future__ import annotations
 
+import datetime
+
 import json
 import sys
 import time
@@ -106,6 +108,17 @@ def seed() -> None:
                                "speak_for": {"living_room": "kitchen"}})
         c.put(f"/api/briefs/{brief['id']}", json=brief).raise_for_status()
     _inbox(c)
+    # Household records (#136): an appliance with a manual link, and one whose
+    # warranty ends soon, so the page shows both kinds of row.
+    if not c.get("/api/house-records").json()["appliances"]:
+        soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()
+        for appliance in (
+            {"name": "Dishwasher", "brand": "Acme", "model": "DW-100", "serial": "SN-0001",
+             "purchased": "2025-01-10", "warranty_ends": "2030-01-10",
+             "manual_url": "https://example.com/dw-100-manual.pdf"},
+            {"name": "Furnace", "brand": "Acme", "model": "F-80", "warranty_ends": soon},
+        ):
+            c.post("/api/house-records", json=appliance).raise_for_status()
     # Who may do what (docs/PERMISSIONS.md): the office screen is a kid's, with
     # TV time after school, so the Permissions page has choices to show.
     permissions = c.get("/api/permissions").json()["config"]

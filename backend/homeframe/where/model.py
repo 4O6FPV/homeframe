@@ -37,6 +37,13 @@ Per person, on every input and on a tick:
    dwell starts no earlier than a face or the bed letting go, or the watch
    that disagreed all through a face sighting would win the moment it ended
    — the sources taking turns again.
+   A room with a presence sensor (mmWave radar, a camera's person
+   occupancy: not plain motion) waits only `presence_dwell_seconds`, when
+   that sensor saw somebody *arrive* (on after `quiet_seconds` of quiet)
+   around when the watch moved: the radar says somebody walked in, the
+   watch says who. Neighboring rooms cannot trade the person this way: the
+   room just left was not quiet, so going back to it is never an arrival
+   and waits the full dwell.
 6. To another floor, evidence that somebody changed floors around when the
    watch moved: a transition (stairs) sensor within `transition_seconds`, the
    candidate room coming to life (a sensor quiet for `quiet_seconds` turning
@@ -62,6 +69,9 @@ NO_READING = NOT_REPORTING | {"none", "not_home", "away"}
 DEFAULT_SLEEP_STATES = ("in_bed", "asleep")
 
 AWAY = "away"
+# The device classes of a presence sensor (mmWave radar, a camera's person
+# occupancy): what earns a room the shorter dwell. Motion is not one.
+PRESENCE_CLASSES = frozenset({"occupancy", "presence"})
 
 HIGH = "high"
 MEDIUM = "medium"
@@ -88,6 +98,8 @@ class Tuning:
     quiet_seconds: float = 60.0
     empty_seconds: float = 60.0
     override_seconds: float = 600.0
+    # The dwell for a room whose presence sensor saw somebody arrive (step 5).
+    presence_dwell_seconds: float = 8.0
 
 
 @dataclass(frozen=True)
@@ -100,6 +112,9 @@ class RoomSpec:
     occupancy: tuple[str, ...] = ()
     # Frigate cameras that look into this room.
     cameras: tuple[str, ...] = ()
+    # Which of `occupancy` are presence sensors (mmWave radar, a camera's
+    # person occupancy), not plain motion: they make the shorter dwell.
+    presence: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -151,6 +166,8 @@ class Placement:
     # Waiting for the proposed room to hold: when it will have (where/service.py
     # looks again then rather than at its next tick). None: nothing to wait for.
     due: float | None = None
+    # The room's presence sensor sees someone (music/follow.py waits less).
+    sensed: bool = False
 
 
 @dataclass
@@ -177,7 +194,10 @@ class WhereModel:
         # someone is there), and when it last came to life after a quiet.
         self._empty_since: dict[str, float] = {}
         self._arrived_at: dict[str, float] = {}
+        # room -> when one of its presence sensors last came to life after a quiet.
+        self._presence_arrived_at: dict[str, float] = {}
         self._rooms_of = _rooms_of(house)
+        self._presence_of = _presence_of(house)
         # person -> when their sleep entity last left a sleep state.
         self._woke: dict[str, float] = {}
         self._placements: dict[str, Placement] = {p.id: Placement() for p in house.people}
@@ -196,6 +216,7 @@ class WhereModel:
         self._room_by_camera = _cameras(house)
         self._room_by_name = _room_names(house)
         self._rooms_of = _rooms_of(house)
+        self._presence_of = _presence_of(house)
         self._placements = {
             p.id: self._placements.get(p.id, Placement()) for p in house.people
         }
@@ -224,6 +245,8 @@ class WhereModel:
             ):
                 for room_id in rooms:
                     self._arrived_at[room_id] = at
+                for room_id in self._presence_of.get(entity_id, ()):
+                    self._presence_arrived_at[room_id] = at
             for room_id in rooms:
                 self._room_changed(room_id, at)
             if held is not None:
@@ -318,6 +341,22 @@ class WhereModel:
     def arrived(self, room_id: str, since: float) -> bool:
         """Whether the room came to life after a quiet at or after `since`."""
         return self._arrived_at.get(room_id, float("-inf")) >= since
+
+    def presence_sees(self, room_id: str) -> bool:
+        """Whether one of the room's presence sensors sees someone now."""
+        room = self._house.room(room_id)
+        if room is None:
+            return False
+        for entity_id in room.presence:
+            reading = self._readings.get(entity_id)
+            if reading is not None and reading.state.casefold() in ON_STATES:
+                return True
+        return False
+
+    def presence_arrived(self, room_id: str, since: float) -> bool:
+        """Whether a presence sensor of the room saw somebody arrive (on
+        after a quiet) at or after `since`."""
+        return self._presence_arrived_at.get(room_id, float("-inf")) >= since
 
     def empty_for(self, room_id: str, now: float) -> float | None:
         """Seconds the room's sensors have all said no one; None when someone
@@ -433,9 +472,11 @@ class WhereModel:
             here = candidate
 
         occupied = self.occupied(candidate, now)
+        sensed = self.presence_sees(candidate)
         if candidate == here:
             if occupied is True:
-                return Placement(here, HIGH, f"{what}, and someone is there", candidate=candidate)
+                return Placement(here, HIGH, f"{what}, and someone is there", candidate=candidate,
+                                 sensed=sensed)
             if occupied is None:
                 return Placement(here, MEDIUM, f"{what} (no sensors there)", candidate=candidate)
             return Placement(here, MEDIUM, f"{what}, its sensors see no one",
@@ -460,13 +501,20 @@ class WhereModel:
         dwell = tuning.dwell_seconds if occupied is not None else tuning.dwell_unsensed_seconds
         if cross_floor and not floor_evidence:
             dwell = max(dwell, tuning.floor_dwell_seconds)
+        # Its presence sensor saw somebody walk in around when the watch moved
+        # there: the shorter dwell. (An arrival is floor evidence as well.)
+        arrival = sensed and self.presence_arrived(candidate, moved_at - tuning.arrival_seconds)
+        if arrival:
+            dwell = min(dwell, tuning.presence_dwell_seconds)
         here_occupied = self.occupied(here, now)
         if held >= dwell and occupied is not False:
             why = "someone is there" if occupied else "no sensors there"
+            if arrival:
+                why = "its presence sensor saw someone arrive"
             if cross_floor:
                 why += f", {floor_evidence or 'held long enough'}"
             return Placement(candidate, MEDIUM if occupied is None else HIGH,
-                             f"{what}, {why}", candidate=candidate)
+                             f"{what}, {why}", candidate=candidate, sensed=sensed)
         if held >= tuning.override_seconds and here_occupied is not True:
             return Placement(candidate, LOW, f"{what} for a long while, and {here_name} "
                              "is empty", candidate=candidate)
@@ -515,6 +563,15 @@ def _rooms_of(house: House) -> dict[str, tuple[str, ...]]:
     for room in house.rooms:
         for entity_id in room.occupancy:
             found.setdefault(entity_id, []).append(room.id)
+    return {entity_id: tuple(rooms) for entity_id, rooms in found.items()}
+
+
+def _presence_of(house: House) -> dict[str, tuple[str, ...]]:
+    found: dict[str, list[str]] = {}
+    for room in house.rooms:
+        for entity_id in room.presence:
+            if entity_id in room.occupancy:
+                found.setdefault(entity_id, []).append(room.id)
     return {entity_id: tuple(rooms) for entity_id, rooms in found.items()}
 
 

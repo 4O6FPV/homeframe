@@ -46,6 +46,14 @@ For each person, on every change and every 10 seconds:
    is empty (somebody sitting still where the radar cannot see them).
    After a face or bedtime lets go, the watch's dwell starts again: a watch
    that disagreed all through a face sighting has not "held".
+   **A room with a presence sensor** (an mmWave radar, a camera's person
+   occupancy: a sensor whose Home Assistant device class is `occupancy` or
+   `presence`; plain `motion` is not one) waits only **8 s** when that sensor
+   saw somebody *arrive* (on after a minute of quiet) within a minute of
+   when the watch moved there, or any time since: the radar says somebody
+   walked in, the watch says who. Going back to the room just left is never
+   an arrival (its sensor was not quiet), so two neighboring radar rooms
+   cannot trade a person: that way back waits the full 30 s.
 6. To another floor, it also wants evidence that somebody changed floors
    around when the watch moved: the stairs sensor, the new room coming to life
    (a sensor that was quiet for a minute seeing someone), or the old room

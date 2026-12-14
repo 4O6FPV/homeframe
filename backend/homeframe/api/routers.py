@@ -51,6 +51,7 @@ NAMES: tuple[str, ...] = (
     "ha_data",
     "ha_hooks",
     "health",
+    "house_records",
     "household_report",
     "ignored",
     "inbox",

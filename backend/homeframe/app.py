@@ -135,6 +135,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     from homeframe.permissions import expiry as grant_expiry
 
     grants_expiry = asyncio.create_task(grant_expiry.run(ctx))
+    # A warranty about to end, told to the adults' phones (house_records/remind.py).
+    from homeframe.house_records import remind as warranty_reminders
+
+    warranties = asyncio.create_task(warranty_reminders.run(ctx))
     legacy = ctx.panels.legacy_token_panels()
     if legacy:
         # Each of these still costs an Argon2 verify per junk token until it
@@ -335,6 +339,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         grants_expiry.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await grants_expiry
+        warranties.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await warranties
         ctx.household_report.flush()
         await tablet_app.stop()
         await chores_of(ctx).stop()

@@ -41,6 +41,11 @@ named sections do not (sleep, alarms, e-ink displays, cook mode, music mode,
 chores and whatever comes next) under `collections`, and the TVs' notes and
 app icons (api/backup_more.py). Only accounts, API tokens and invites stay
 behind, beside the secret store.
+
+The household records (house_records/, 2026-12) are one of those
+collections; their uploaded manuals are listed beside the people's photos and
+the pictures, and named after a restore when the volume copy has not brought
+them.
 """
 
 from __future__ import annotations
@@ -62,6 +67,8 @@ from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
 from homeframe.core.screensavers import apply_to_walls
 from homeframe.ha.config import CONFIG_COLLECTION, HA_SCHEMA_VERSION
+from homeframe.house_records.store import COLLECTION as RECORDS
+from homeframe.house_records.store import records_of
 from homeframe.models.alert import AlertRule
 from homeframe.models.dashboard import Dashboard, utcnow_iso
 from homeframe.models.group import Group
@@ -90,7 +97,7 @@ BACKUP_FORMAT_VERSION = 4
 # export so an operator restoring from JSON alone can see what the volume
 # backup has to bring, and checked after a restore so a record promising a
 # picture that is not there is named rather than painted as a broken frame.
-MEDIA_DIRS = {"people": "people", "pictures": None}
+MEDIA_DIRS = {"people": "people", "pictures": None, "manuals": "manuals"}
 
 # Keys that would make a config record a credential if one ever grew them.
 # The config stores keep those in the secret store by design (FR-SEC-3); this
@@ -515,6 +522,13 @@ async def restore(
             *(
                 ("pictures", _media_dir(ctx, "pictures") / f"{row['id']}-hd.webp")
                 for row in tv_db.q("select id from images")
+            ),
+            *(
+                ("manuals", _media_dir(ctx, "manuals") / f"{item.id}.pdf")
+                # Asked only of a house that has records: asking makes the collection.
+                for item in (records_of(ctx).all()
+                             if (Path(ctx.settings.store_dir) / RECORDS).is_dir() else [])
+                if item.manual_file
             ),
         ]
         media_missing = sorted(
