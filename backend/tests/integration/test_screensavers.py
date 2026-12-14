@@ -95,6 +95,9 @@ def test_the_tvs_block_comes_from_the_profile_and_off_is_a_day_long_wait():
         and block["extra"] == 1
     )
     assert tv_block(Screensaver(id="t", name="T", enabled=False), None)["timeout_minutes"] == 1440
+    # The admin's transition is the TV's, over whatever the TV had (#240).
+    assert tv_block(Screensaver(id="t", name="T", effect="slide"),
+                    {"effect": "crossfade_pan"})["effect"] == "slide"
 
 
 def test_the_photo_frame_list_is_stable():

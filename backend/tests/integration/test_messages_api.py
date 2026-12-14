@@ -347,6 +347,28 @@ def test_sams_own_default_and_a_message_that_overrides_it(admin_client, house) -
     assert [m["text"] for m in inbox["messages"]] == ["One"]
 
 
+def test_the_messages_widget_lists_their_latest_seen_or_not(admin_client, house) -> None:
+    """`widgets=messages` (#241): Sam's latest messages, wherever they went, newest first;
+    a room's message and someone else's are not Sam's."""
+    token = _phone_token(admin_client)
+    headers = {"X-Panel-Token": token}
+    first = admin_client.post("/api/messages", json={"person": "Sam", "text": "One"}).json()[
+        "message"
+    ]
+    admin_client.post(f"/api/messages/{first['id']}/seen",
+                      headers={"X-Panel-Token": house.kitchen_token})
+    admin_client.post("/api/messages", json={"room": "office", "text": "For the office"})
+    admin_client.post("/api/messages", json={"person": "Sam", "text": "Two", "urgent": True})
+    with without_session(admin_client) as raw:
+        plain = raw.get("/api/agent/personal", headers=headers).json()
+        assert "recent_messages" not in plain, "only for a widget that is placed"
+        said = raw.get("/api/agent/personal", headers=headers,
+                       params={"widgets": "messages"}).json()["recent_messages"]
+    assert [(m["text"], m["live"], m["urgent"]) for m in said] == [
+        ("Two", True, True), ("One", False, False)]
+    assert said[0]["id"] and "from" in said[0]
+
+
 def test_deliver_through_the_integration_api(admin_client, house) -> None:
     token = admin_client.post("/api/integration/tokens", json={"name": "Home Assistant"}).json()[
         "token"
@@ -473,6 +495,28 @@ def test_chosen_screens_are_checked(admin_client, house) -> None:
     too_many = admin_client.post("/api/messages", json={
         "person": "Sam", "text": "Hi", "screens": [f"s{i}" for i in range(13)]})
     assert too_many.status_code == 422
+
+
+def test_home_assistant_chooses_the_screens_too(admin_client, house) -> None:
+    """notify_person's `screens` (#241): the same choice and the same checks as the admin's."""
+    token = admin_client.post("/api/integration/tokens", json={"name": "Home Assistant"}).json()[
+        "token"
+    ]
+    headers = {"Authorization": f"Bearer {token}"}
+    with without_session(admin_client) as raw:
+        out = raw.post("/api/integration/v1/notify_person", headers=headers, json={
+            "person": "person.sam", "message": "Look at the office", "screens": ["office-tab"]})
+        assert out.status_code == 200, out.text
+        assert out.json()["reason"] == "On Office Tab"
+        other_room = raw.post("/api/integration/v1/notify_person", headers=headers, json={
+            "room": "kitchen", "message": "Hi", "screens": ["office-tab"]})
+        assert other_room.status_code == 422 and "not in that room" in other_room.json()["detail"]
+        unknown = raw.post("/api/integration/v1/notify_person", headers=headers, json={
+            "person": "person.sam", "message": "Hi", "screens": ["nowhere"]})
+        assert unknown.status_code == 422 and "not in the house" in unknown.json()["detail"]
+    assert pushed(house.kitchen) is None, "the room rule gave way to the choice"
+    [shown] = pushed(house.office)
+    assert shown["from"] == "Home Assistant"
 
 
 def _phone_token(admin_client) -> str:

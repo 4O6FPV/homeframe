@@ -152,7 +152,7 @@ networking): Settings → Devices & services → **Add integration** →
 | `homeframe.display` | A camera, a message or a page, or take it down | `script.display` |
 | `homeframe.announce` | An announcement on every screen, with a chime on the TVs | the TV hub's announce |
 | `homeframe.note` | A family note shown quietly until it expires | the TV hub's notes |
-| `homeframe.notify_person` | A message for a `person` or a `room`, not a device: the screens in the room the person is in, else their phone, else it waits until they are home; quiet at night unless `urgent`; gone from every screen once seen ([Messages for people](MESSAGES.md)) | a notify group per person |
+| `homeframe.notify_person` | A message for a `person` or a `room`, not a device: the screens in the room the person is in, else their phone, else it waits until they are home; quiet at night unless `urgent`; gone from every screen once seen; `screens` picks the screens instead ([Messages for people](MESSAGES.md)) | a notify group per person |
 | `homeframe.tv_command` | Tell the TVs to go home, show the weather, the morning or night screen, the cameras or one camera, start the slideshow, change the background, open an app, search, or play from Plex | `script.homeframe_command` |
 
 Rooms are Home Assistant's areas: Homeframe's rooms are your areas, by the same
@@ -577,7 +577,7 @@ For anyone writing their own client: the integration speaks
 | `POST /display` | `what` (`camera`, `message`, `page`, `clear`), `camera`, `title`, `message`, `page`, `seconds`, `rooms`, `screens` |
 | `POST /announce` | `message`, `title`, `seconds`, `rooms`, `chime` |
 | `POST /note` | `text`, `rooms`, `hours` |
-| `POST /notify_person` | `person` (a `person.*`, its object id or name) or `room` (an id or name), `message`, `urgent`, `hours`; answers `id`, `status` (`showing`, `waiting`), `reason` |
+| `POST /notify_person` | `person` (a `person.*`, its object id or name) or `room` (an id or name), `message`, `urgent`, `hours`, `deliver`, `silent`, `screens` (screen and TV ids instead of the room rule, [Messages](MESSAGES.md#choosing-the-screens)); answers `id`, `status` (`showing`, `waiting`), `reason` |
 | `POST /tv_command` | `command` (one of the TV commands above), `data`, `rooms`, `screens` |
 | `POST /frame` | `screen` (a Frame's id), `action` (`next`, `previous`, `pause`, `resume`, `album`), `album` (an album id, or null for the screensaver photos); 404 for a screen that is not a Frame, 422 for an unknown album |
 

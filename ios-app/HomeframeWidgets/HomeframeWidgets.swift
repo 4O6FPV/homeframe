@@ -1,22 +1,25 @@
 import SwiftUI
 import WidgetKit
 
-/// The personal app's widgets: the Android app's three (tv-app/tablet
-/// `NextEventWidget`, `ChoresWidget`, `HouseholdWidget`), on the Home Screen
-/// and, from iOS 16, the Lock Screen; and from iOS 18 its quick-settings tile
-/// as a control (Control Center, the Lock Screen, the Action button).
+/// The personal app's widgets: the Android app's four (tv-app/tablet
+/// `NextEventWidget`, `ChoresWidget`, `HouseholdWidget`, `MessagesWidget`), on
+/// the Home Screen and, from iOS 16, the Lock Screen; and from iOS 18 its two
+/// quick-settings tiles as controls (Control Center, the Lock Screen, the
+/// Action button).
 @main
 struct HomeframeWidgets: WidgetBundle {
     var body: some Widget {
         NextEventWidget()
         ChoresWidget()
         HouseholdWidget()
+        MessagesWidget()
         controls
     }
 
     @WidgetBundleBuilder private var controls: some Widget {
         if #available(iOS 18.0, *) {
             SceneControl()
+            QuickAddControl()
         }
     }
 }
@@ -30,14 +33,16 @@ struct HomeEntry: TimelineEntry {
 /// Asks the server itself (`WidgetLoader`), so a widget is current without
 /// the app being opened; iOS decides how often it really may.
 struct HomeProvider: TimelineProvider {
-    /// What to bring beside the next event: "chores", "household".
+    /// What to bring beside the next event: "chores", "household", "messages".
     let widgets: [String]
 
     private static let sample = WidgetSnapshot(
         nextEvent: NextEvent(title: "Dentist", startMs: 0, allDay: true, location: ""),
         chores: [ChoreItem(id: "1", name: "Feed the cat", points: 1, done: true),
                  ChoreItem(id: "2", name: "Take out the recycling", points: 2, done: false)],
-        household: Household(home: ["Ada", "Sam"], away: [], open: [], openCount: 0))
+        household: Household(home: ["Ada", "Sam"], away: [], open: [], openCount: 0),
+        messages: [RecentMessage(id: "0123456789ab", text: "Dinner’s ready", from: "Ada",
+                                 urgent: false, sentAt: 0, live: true)])
 
     func placeholder(in context: Context) -> HomeEntry {
         HomeEntry(date: Date(), content: .ready(Self.sample))

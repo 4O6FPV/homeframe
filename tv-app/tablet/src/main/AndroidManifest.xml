@@ -156,6 +156,18 @@
             </intent-filter>
         </service>
 
+        <!-- The Quick add tile (#241): opens Quick add from the notification shade. -->
+        <service
+            android:name=".QuickAddTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_quick"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- The home-screen widget: the person's next event today. -->
         <receiver
             android:name=".NextEventWidget"
@@ -268,6 +280,17 @@
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/household_widget" />
+        </receiver>
+
+        <!-- The messages widget (#241): your latest messages, a tap opens one. -->
+        <receiver
+            android:name=".MessagesWidget"
+            android:exported="false"
+            android:label="@string/messages_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/messages_widget" />
         </receiver>
 
         <!-- The server's deploy step over ADB: am start -n app.homeframe.tablet/.ProvisionActivity -\-es ...

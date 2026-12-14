@@ -62,7 +62,8 @@ rule instead, so a message never waits for a phone that does not exist.
 
 A message can name the exact screens it appears on (**Screens → Choose the
 screens it appears on** in the admin, **Screens** on the phone, `screens` in
-`POST /api/messages`: panel ids and TV ids, at most 12). They take the place of
+`POST /api/messages` and in Home Assistant's `homeframe.notify_person`
+(below): panel ids and TV ids, at most 12). They take the place of
 the room rule:
 
 - a message to a **room** shows on the chosen screens of that room (a screen in
@@ -228,7 +229,14 @@ data:
   hours: 24                 # optional; expires after this long
   deliver: phone            # optional; auto, phone or both (else their default)
   silent: false             # optional; true plays no chime on the screens
+  screens:                  # optional; these screens instead of the room rule
+    - kitchen-wall          #   (picked as devices in the action editor)
 ```
+
+`screens` follows [Choosing the screens](#choosing-the-screens): a room's
+message only on that room's screens, none with `deliver: phone`. It is not for
+a voice message (with `sender`, `satellite`, `dry_run` or `person: everyone`):
+those go where the rules say, and the action refuses the two together.
 
 It answers with the message's `id` and where it went (`status`: `showing` or
 `waiting`, and `reason`) when called with `response_variable`.

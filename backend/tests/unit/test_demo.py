@@ -262,3 +262,38 @@ def test_demo_switches_every_feature_on_but_custom_tiles():
         seed._features(client)
     assert asked == ["/api/features/chores"]
     assert "custom_tiles" in seed.LEFT_OFF
+
+
+def test_demo_rests_on_the_landscapes_and_jamies_drawings():
+    """#240: an album of uploads marked as Jamie's drawings, among the
+    landscapes of the screensaver every resting screen uses; and the image
+    ships the module that draws them."""
+    import io
+    import json
+
+    from demo import drawings
+    from PIL import Image
+
+    asked: list[tuple[str, str, bytes]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append((request.method, request.url.path, request.read()))
+        if request.url.path == "/api/tv-hub/albums":
+            return httpx.Response(200, json={"id": "jamie"})
+        return httpx.Response(200, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(answer), base_url="http://demo") as client:
+        seed._photos(client)
+    assert [(method, path) for method, path, _ in asked] == [
+        ("POST", "/api/tv-hub/albums"), ("POST", "/api/tv-hub/albums/jamie/images"),
+        ("PUT", "/api/tv-hub/albums/jamie/drawings"), ("PUT", "/api/screensavers/default")]
+    assert json.loads(asked[2][2]) == {"by": "Jamie"}
+    assert json.loads(asked[3][2])["albums"] == ["bundled", "jamie"]
+    assert asked[1][2].count(b'name="files"') == 3
+    # Three sheets of paper, portrait, and the same every time.
+    made = drawings.drawings()
+    assert [name for name, _ in made] == ["house-in-the-sun.png", "our-cat.png", "rainbow.png"]
+    assert all(Image.open(io.BytesIO(data)).size == drawings.SIZE for _, data in made)
+    assert made == drawings.drawings()
+    dockerfile = (Path(__file__).resolve().parents[3] / "deploy" / "Dockerfile").read_text()
+    assert "demo/drawings.py" in dockerfile

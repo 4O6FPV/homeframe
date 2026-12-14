@@ -446,13 +446,18 @@ quick add. Not on a real device.
 
 ### Widgets
 
-Three, the Android app's own, with the same data from your server:
+Four, the Android app's own, with the same data from your server:
 
 | Widget | Home Screen | Lock Screen (iOS 16 and later) |
 | --- | --- | --- |
 | **Next event**: your next event today, from your own calendars | small | rectangular, and the line beside the date |
 | **Your chores**: your chores today | medium, large | a circle with how many are left |
 | **Household**: who's home, anything open, your next event | medium | rectangular |
+| **Messages**: your latest messages from the last week, seen or not | medium (two), large (three) | rectangular, the newest |
+
+On the messages widget a message not seen yet is bold; a tap on it opens your
+board and marks it seen everywhere, as its notification does. Any other tap
+opens the app.
 
 On iOS 17 and later a chore is ticked on the widget itself; on iOS 15 and 16
 a tap opens the app. A widget asks your server by itself (iOS decides how
@@ -478,6 +483,22 @@ Control Center or the Lock Screen, or give it to the Action button, and choose
 what it runs under **Settings → Control Center button** in the app: one scene
 or script (for example Goodnight). The server runs it and refuses anything
 that locks, opens the garage or sets the alarm.
+
+A second control, **Homeframe Quick add** (the Android app's Quick add tile),
+opens Quick add over your board (`homeframe://quick`). Its intent
+(`OpenQuickAddIntent`, `Shared/QuickAddIntent.swift`) is built into both the
+app and the widgets, because iOS runs a control's intent in the app; the app
+opens the link itself (a bare `OpenURLIntent` did nothing in the simulator).
+
+**What was checked for the messages widget and Quick add (#241):** in an iOS
+26.2 simulator (iPhone 16) paired as a person's own app with a demo server,
+the Messages widget was placed on the Home Screen (medium) and showed two
+messages, the new one bold with its sender, time and **Urgent**; a tap on the
+new row opened the board, the server marked it seen, and the row was no longer
+bold. The Quick add control was added to Control Center and pressed with the
+app closed: Quick add opened. Not checked: the large size, the Lock Screen
+widget and control, the Action button, iOS 16 to 17 (the 16.0 simulator's
+gallery is empty), and any real device.
 ## Old devices
 
 - **iOS and iPadOS 15.4 and later** show the full boards.

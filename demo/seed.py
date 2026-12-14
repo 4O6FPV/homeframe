@@ -386,10 +386,25 @@ def _guest(c: httpx.Client, today: date | None = None) -> None:
 
 def _photos(c: httpx.Client) -> None:
     """A resting screen is a photo frame: the pictures the server ships
-    (pictures/samples, painted landscapes), until a house adds its own."""
+    (pictures/samples, painted landscapes), and Jamie's drawings among them
+    (#240): an album of uploads marked as a child's drawings, so each is shown
+    whole, over its own blurred colors, and says it is Jamie's."""
+    album = _drawings_album(c)
     c.put("/api/screensavers/default", json={
-        "name": "Default", "albums": ["bundled"], "style": "frame",
+        "name": "Default", "albums": ["bundled", album], "style": "frame",
         "start_after_minutes": 5, "interval_seconds": 20}).raise_for_status()
+
+
+def _drawings_album(c: httpx.Client) -> str:
+    from demo.drawings import drawings
+
+    made = c.post("/api/tv-hub/albums", json={"name": "Jamie's drawings", "kind": "upload"})
+    made.raise_for_status()
+    album = str(made.json()["id"])
+    c.post(f"/api/tv-hub/albums/{album}/images", files=[
+        ("files", (name, data, "image/png")) for name, data in drawings()]).raise_for_status()
+    c.put(f"/api/tv-hub/albums/{album}/drawings", json={"by": "Jamie"}).raise_for_status()
+    return album
 
 
 def beat_extras(base: str, tokens_file: Path) -> None:

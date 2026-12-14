@@ -203,6 +203,40 @@ async def test_notify_person_says_where_it_goes(
         }, blocking=True)
 
 
+async def test_notify_person_on_chosen_screens(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    devices = dr.async_get(hass)
+    tv = device_for(devices, (DOMAIN, f"{SERVER_ID}:tv:lounge-tv"), loaded_entry.entry_id)
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "Dinner", "deliver": "both",
+        "screens": [tv.id, "kitchen"],
+    }, blocking=True)
+    await hass.services.async_call(DOMAIN, "notify_person", {
+        "person": "person.sam", "message": "Hi", "screens": [],
+    }, blocking=True)
+    sent = posted(aioclient_mock, "notify_person")
+    assert sent[0]["screens"] == ["tv:lounge-tv", "kitchen"] and sent[0]["deliver"] == "both"
+    # None chosen: where the rules say, and nothing extra in the body.
+    assert "screens" not in sent[1]
+
+
+async def test_notify_person_screens_are_screens_and_not_for_a_voice_message(
+    hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
+) -> None:
+    server = device_for(dr.async_get(hass), (DOMAIN, SERVER_ID), loaded_entry.entry_id)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "notify_person", {
+            "person": "person.sam", "message": "Hi", "screens": [server.id],
+        }, blocking=True)
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(DOMAIN, "notify_person", {
+            "person": "person.sam", "message": "Hi", "screens": ["kitchen"], "sender": "Alex",
+        }, blocking=True)
+    assert posted(aioclient_mock, "notify_person") == []
+    assert posted(aioclient_mock, "voice_message") == []
+
+
 async def test_notify_person_wants_a_person_or_a_room(
     hass: HomeAssistant, loaded_entry: MockConfigEntry, aioclient_mock: AiohttpClientMocker
 ) -> None:

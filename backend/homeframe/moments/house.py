@@ -123,6 +123,43 @@ def context_user(state: dict[str, Any] | None) -> str | None:
     return str(context.get("user_id") or "")
 
 
+#: What a light's color is said in: a change to any of these is not a dimmer's.
+COLOR_ATTRIBUTES = ("color_temp_kelvin", "color_temp", "hs_color", "rgb_color", "xy_color",
+                    "rgbw_color", "rgbww_color", "color_mode", "effect")
+#: A step of brightness this big at once (of 255: a fifth) is a hand on a
+#: dimmer; an automation easing a light (adaptive lighting) moves in small ones.
+DIMMER_STEP = 51
+
+
+def shade(state: dict[str, Any] | None) -> dict[str, Any]:
+    """A light's brightness and color, as its state says them now."""
+    attributes = (state or {}).get("attributes") or {}
+    return {key: attributes.get(key) for key in ("brightness", *COLOR_ATTRIBUTES)}
+
+
+def dimmed_by_hand(before: dict[str, Any] | None, state: dict[str, Any] | None) -> bool:
+    """Was this change a wall dimmer or a remote turned by somebody? Home
+    Assistant names no user for one, as for an automation; what tells them
+    apart: nothing behind it (no user, and no parent: an automation's change
+    has the trigger as its parent), the brightness alone moved, and by a step
+    no automation easing a light takes (`DIMMER_STEP`). `before`: `shade` of
+    the light before the change; None (not known): not by hand."""
+    context = (state or {}).get("context")
+    if before is None or not isinstance(context, dict):
+        return False
+    if context.get("user_id") or context.get("parent_id"):
+        return False
+    if str((state or {}).get("state") or "").lower() != "on":
+        return False
+    after = shade(state)
+    was, now = before.get("brightness"), after.get("brightness")
+    if not isinstance(was, int | float) or not isinstance(now, int | float):
+        return False
+    if abs(now - was) < DIMMER_STEP:
+        return False
+    return all(before.get(key) == after.get(key) for key in COLOR_ATTRIBUTES)
+
+
 def is_on(ctx: Any, entity_id: str) -> bool:
     return str((state_of(ctx, entity_id) or {}).get("state") or "").lower() in _ON
 

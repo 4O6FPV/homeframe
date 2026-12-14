@@ -459,6 +459,15 @@ class MessageService:
             }
         )
 
+    def for_person(self, entity_id: str, *, limit: int = 5, days: float = 7.0) -> list[Message]:
+        """The latest messages sent to this person (live or not), newest first,
+        from the last `days`: their own phone's messages widget (#241)."""
+        since = self._clock() - days * 86400
+        mine = [m for m in self._messages.values()
+                if m.to_kind == "person" and m.to == entity_id and m.sent_at >= since]
+        mine.sort(key=lambda m: m.sent_at, reverse=True)
+        return mine[:limit]
+
     def history(self) -> list[dict[str, Any]]:
         ordered = sorted(self._messages.values(), key=lambda m: m.sent_at, reverse=True)
         return [m.for_admin() for m in ordered]

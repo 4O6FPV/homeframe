@@ -206,7 +206,8 @@ final class PersonalFlowTests: XCTestCase {
         shot("chores-2-ticked")
     }
 
-    /// iOS 18 and later: the control added to Control Center and pressed.
+    /// iOS 18 and later: the control added to Control Center and pressed
+    /// (`HF_CONTROL`: the Quick add one, by its label).
     func testAddTheControlAndPressIt() {
         XCUIDevice.shared.press(.home)
         let corner = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.0))
@@ -224,8 +225,12 @@ final class PersonalFlowTests: XCTestCase {
         search.typeText("Homeframe")
         sleep(2)
         shot("control-2-gallery")
-        let ours = springboard.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS[c] 'Goodnight' OR label CONTAINS[c] 'Homeframe scene'")).firstMatch
+        // `HF_CONTROL`: which control, by a word of its label ("Quick add"); else the scene's.
+        let wanted = ProcessInfo.processInfo.environment["HF_CONTROL"] ?? ""
+        let offered = wanted.isEmpty
+            ? NSPredicate(format: "label CONTAINS[c] 'Goodnight' OR label CONTAINS[c] 'Homeframe scene'")
+            : NSPredicate(format: "label CONTAINS[c] %@", wanted)
+        let ours = springboard.descendants(matching: .any).matching(offered).firstMatch
         XCTAssertTrue(ours.waitForExistence(timeout: 8), "the Homeframe control is offered")
         ours.tap()
         sleep(2)
@@ -234,12 +239,28 @@ final class PersonalFlowTests: XCTestCase {
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.97)).tap()
         sleep(1)
         let control = springboard.descendants(matching: .any).matching(
-            NSPredicate(format: "label CONTAINS[c] 'Goodnight'")).firstMatch
+            NSPredicate(format: "label CONTAINS[c] %@", wanted.isEmpty ? "Goodnight" : wanted)).firstMatch
         if control.waitForExistence(timeout: 5) {
             control.tap()
             sleep(4)
             shot("control-4-pressed")
         }
+    }
+
+    /// iOS 18 and later: a control already in Control Center pressed
+    /// (`HF_CONTROL`, a word of its label), and what is in front after it.
+    func testPressTheControl() {
+        XCUIDevice.shared.press(.home)
+        let corner = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.0))
+        corner.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.6)))
+        sleep(2)
+        let wanted = ProcessInfo.processInfo.environment["HF_CONTROL"] ?? "Goodnight"
+        let control = springboard.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS[c] %@", wanted)).firstMatch
+        XCTAssertTrue(control.waitForExistence(timeout: 5), "the control is in Control Center")
+        control.tap()
+        sleep(4)
+        shot("control-5-after-press")
     }
 
     /// The Home Screen as it is (after widgets were placed).

@@ -785,3 +785,178 @@ def test_a_light_that_goes_off_right_after_is_the_house_disagreeing(monkeypatch)
     assert len(calls) == 1
     assert set(stored["lights_left_to_house"]) == {"hall"}
     assert stored["morning_lit"] == {}
+
+
+# --- the edge cases (#240, from #155): simulated mornings --------------------------------------
+
+
+def test_a_wall_dimmer_is_a_hand_and_an_automation_easing_a_light_is_not() -> None:
+    warm = {"brightness": 153, "color_temp_kelvin": 2700}
+    before = house.shade({"attributes": warm})
+    dimmer = {"state": "on", "attributes": {**warm, "brightness": 51}, "context": ctx_of(None)}
+    assert house.dimmed_by_hand(before, dimmer)
+    # Adaptive lighting: a small step, and the color moves with it.
+    eased = {**dimmer, "attributes": {"brightness": 140, "color_temp_kelvin": 2600}}
+    assert not house.dimmed_by_hand(before, eased)
+    # A big step that is the color too (a scene), or brightness alone but small.
+    assert not house.dimmed_by_hand(before, {**dimmer, "attributes": {
+        "brightness": 51, "color_temp_kelvin": 4000}})
+    assert not house.dimmed_by_hand(before, {**dimmer, "attributes": {**warm, "brightness": 120}})
+    # An automation's change has its trigger as parent; a person's has a user
+    # (counted already, as a person); no context, or nothing known before: not a hand.
+    assert not house.dimmed_by_hand(before, {**dimmer, "context": {
+        "id": "a", "user_id": None, "parent_id": "trigger"}})
+    assert not house.dimmed_by_hand(before, {**dimmer, "context": ctx_of("alex-id")})
+    assert not house.dimmed_by_hand(before, {k: v for k, v in dimmer.items() if k != "context"})
+    assert not house.dimmed_by_hand(None, dimmer)
+    assert not house.dimmed_by_hand(before, {**dimmer, "state": "off"})
+
+
+def test_a_light_dimmed_at_the_wall_is_left_on_and_one_an_automation_dimmed_goes_out(
+        monkeypatch) -> None:
+    warm = {"brightness": 153, "color_temp_kelvin": 2700}
+    moment, _ctx, calls, _stored, states, clock, _placements, walk = lit_hall(
+        monkeypatch, **with_context(attributes=warm))
+
+    def change(light: str, at: float, context: dict, **attributes) -> None:
+        states[light] = {**states[light], "last_updated": at, "context": context,
+                         "attributes": {**states[light]["attributes"], **attributes}}
+        moment._on_states({light: states[light]})  # noqa: SLF001 - the live stream
+
+    async def run() -> None:
+        await walk()
+        # 7:00 Sam turns the hall lamp's wall dimmer down: no user, no parent, brightness only.
+        change("light.hall_lamp", T + 1800, ctx_of(None, "zwave"), brightness=51)
+        # 7:30 a "dim the hall at half past" automation does the same to the other light.
+        change("light.hall", T + 3600, {"id": "auto", "user_id": None, "parent_id": "time"},
+               brightness=51)
+        # 8:00 adaptive lighting eases both, color with brightness.
+        for n, light in enumerate(("light.hall", "light.hall_lamp")):
+            change(light, T + 5400 + n, ctx_of(None, "al"), brightness=45,
+                   color_temp_kelvin=3000)
+        later(clock, 10, 30)
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    # The lamp is Sam's: it stays on. The automation's light goes out.
+    assert calls[1:] == [("light", "turn_off", ["light.hall"])]
+
+
+def test_an_early_trip_to_the_bathroom_does_not_use_up_the_morning(monkeypatch) -> None:
+    clock = {"now": at(4, 30), "t": 1000.0, "sleep": "asleep"}
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states={}, rooms=["bedroom"],
+        placements={"person.alex": "bedroom"}, clock=clock)
+
+    async def run() -> None:
+        await moment.tick()  # 4:30 asleep
+        clock.update(now=at(5, 20), sleep="awake")  # up for the bathroom
+        await moment.tick()
+        assert moment.woke == [("bedroom", "up")] and stored["woke"] == {"bedroom": [320]}
+        clock.update(now=at(5, 30), sleep="asleep")  # back to bed
+        await moment.tick()
+        assert stored["woke"] == {"bedroom": []}  # 5:20 was not the day
+        clock.update(now=at(5, 31))
+        await moment.tick()
+        clock.update(now=at(7, 0), sleep="awake")  # up for good
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert moment.woke == [("bedroom", "up"), ("bedroom", "up")]
+    assert ctx.screens.forced == [("bed-tab", "awake"), ("bed-tab", "awake")]
+    assert stored["woke"] == {"bedroom": [420]}
+
+
+def test_an_early_trip_while_the_other_sleeps_wakes_the_next_screen_again_later(
+        monkeypatch) -> None:
+    clock = {"now": at(5, 20), "t": 1000.0, "sleep": "asleep"}  # Sam sleeps all along
+    placements = {"person.alex": "bedroom"}
+    moment, ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states={},
+        rooms=["bedroom", "bathroom"], placements=placements, clock=clock,
+        panels=(("bed-tab", "bedroom"), ("bath-tab", "bathroom")))
+
+    async def run() -> None:
+        await moment.tick()
+        placements["person.alex"] = "bathroom"  # 5:20, the bathroom's screen wakes
+        await moment.tick()
+        clock["now"] = at(5, 25)
+        placements["person.alex"] = "bedroom"  # back to bed
+        await moment.tick()
+        clock["now"] = at(7, 0)
+        placements["person.alex"] = "bathroom"  # up for good
+        await moment.tick()
+        await moment.tick()
+
+    asyncio.run(run())
+    assert moment.woke == [("bathroom", "next"), ("bathroom", "next")]
+    assert ctx.screens.forced == [("bath-tab", "awake"), ("bath-tab", "awake")]
+    assert "woke" not in stored  # the bedroom itself never woke: Sam is still asleep
+
+
+def test_a_bedroom_guessed_at_low_confidence_still_sends_the_day_on(monkeypatch) -> None:
+    clock = {"now": at(6, 10), "t": 1000.0, "sleep": "asleep"}
+    placements = {"person.alex": "bedroom"}
+    sure = {"person.alex": "low"}  # no sensor in the bedroom says it is Alex: a guess, all night
+    moment, ctx, _calls, _stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states={},
+        rooms=["bedroom", "hall", "kitchen"], placements=placements, clock=clock,
+        panels=(("bed-tab", "bedroom"), ("hall-tab", "hall"), ("kitchen-tab", "kitchen")))
+    ctx.where = SimpleNamespace(placement=lambda e: SimpleNamespace(
+        room=placements[e], confidence=sure[e]))
+
+    async def run() -> None:
+        for _ in range(3):  # all morning, a guess
+            await moment.tick()
+        placements["person.alex"] = "kitchen"  # a guess somewhere else wakes nothing
+        await moment.tick()
+        assert ctx.screens.forced == []
+        placements["person.alex"], sure["person.alex"] = "hall", "high"  # the hall sees Alex
+        await moment.tick()
+        placements["person.alex"] = "kitchen"
+        await moment.tick()
+
+    asyncio.run(run())
+    # The first screen past the bedroom, once; never the bedroom's, where Sam sleeps.
+    assert moment.woke == [("hall", "next")]
+    assert ctx.screens.forced == [("hall-tab", "awake")]
+
+
+def test_next_screen_takes_a_guess_for_the_bedroom_only_and_a_way_back_to_bed() -> None:
+    rules = {"bedrooms": {"bedroom"}, "with_screens": {"bedroom", "hall"}, "woken": set()}
+    riser = Riser()
+    assert next_screen(riser, "bedroom", sure=False, **rules) is None
+    assert riser.bedroom == "bedroom"
+    assert next_screen(riser, "hall", sure=False, **rules) is None  # a guess walks nowhere
+    assert next_screen(riser, "away", sure=False, **rules) is None and not riser.done
+    assert next_screen(riser, "hall", **rules) == "hall" and riser.done
+    # Back in a bedroom that is awake (dressing): done stays done.
+    assert next_screen(riser, "bedroom", back_to_bed=set(), **rules) is None
+    assert next_screen(riser, "hall", **rules) is None
+    # Back in one asleep again: the next way out wakes the next screen again.
+    assert next_screen(riser, "bedroom", back_to_bed={"bedroom"}, **rules) is None
+    assert next_screen(riser, "hall", **rules) == "hall"
+
+
+def test_a_nap_an_hour_after_getting_up_is_not_a_trip(monkeypatch) -> None:
+    clock = {"now": at(4, 30), "t": 1000.0, "sleep": "asleep"}
+    moment, _ctx, _calls, stored = morning_with(
+        monkeypatch, settings=moment_settings.MomentSettings(), states={}, rooms=["bedroom"],
+        placements={"person.alex": "bedroom"}, clock=clock)
+
+    async def run() -> None:
+        await moment.tick()
+        clock.update(now=at(6, 40), sleep="awake")
+        await moment.tick()
+        clock.update(now=at(7, 41))
+        await moment.tick()
+        clock.update(now=at(7, 45), sleep="in_bed")  # back on the bed with a book
+        await moment.tick()
+        clock.update(now=at(8, 30), sleep="awake")
+        await moment.tick()
+
+    asyncio.run(run())
+    assert moment.woke == [("bedroom", "up")]
+    assert stored["woke"] == {"bedroom": [400]}

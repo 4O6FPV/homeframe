@@ -26,6 +26,9 @@ GitHub page, with which screen it was.
 
 To make it an album of photos again, clear the name and save.
 
+The demo house has one: Jamie's drawings, among the landscapes its screens
+rest on ([DEMO.md](../DEMO.md)).
+
 ## What the screens do with a drawing
 
 - **Its line.** The child's name and the month, small, where a caption goes:
@@ -36,8 +39,9 @@ To make it an album of photos again, clear the name and save.
   in its own language (the TV's **Language on this screen**, else the
   house's), the month's name included.
 - **Shown whole.** A drawing is never cropped to fill the glass: its edge is
-  part of it. A Frame puts it over a soft, blurred copy of itself; a resting
-  wall and a TV show it on a dark ground.
+  part of it. A Frame and a resting wall or tablet put it over a soft,
+  blurred copy of itself, so the glass around it is its own colors, never
+  bars; a TV shows it on a dark ground.
 - **Spread among the photos.** In a shuffled rotation a drawing comes after the
   first two photos and then after every four, so twenty drawings are not lost
   among five thousand photos, and do not all come at once. With **Newest

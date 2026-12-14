@@ -62,6 +62,60 @@ data class PersonalState(
     }
 }
 
+/**
+ * One of the person's latest messages, for the messages widget (#241): the poll's
+ * `recent_messages` with `widgets=messages` (backend panels/personal.py `recent_messages`).
+ * [live]: not seen yet anywhere, so a tap opens it and marks it seen, as its notification
+ * does; a seen one only opens the app.
+ */
+data class RecentMessage(
+    val id: String,
+    val text: String,
+    val from: String,
+    val urgent: Boolean,
+    val sentMs: Long,
+    val live: Boolean,
+) {
+    /** "9:30 AM" today, else "Mon" within the week, else a short date. */
+    fun time(nowMs: Long, locale: Locale = Locale.getDefault(), zone: TimeZone = TimeZone.getDefault()): String {
+        if (sentMs <= 0L) return ""
+        fun day(ms: Long) = java.util.Calendar.getInstance(zone, locale).apply { timeInMillis = ms }
+            .let { it.get(java.util.Calendar.YEAR) * 1000 + it.get(java.util.Calendar.DAY_OF_YEAR) }
+        val format = when {
+            day(sentMs) == day(nowMs) -> DateFormat.getTimeInstance(DateFormat.SHORT, locale)
+            nowMs - sentMs < 6 * 86_400_000L -> java.text.SimpleDateFormat("EEE", locale)
+            else -> DateFormat.getDateInstance(DateFormat.SHORT, locale)
+        }
+        return format.apply { timeZone = zone }.format(Date(sentMs))
+    }
+
+    companion object {
+        /** How many rows the widget has. */
+        const val SHOWN = 3
+
+        /**
+         * The kept `recent_messages` JSON with this message seen (opened from its link):
+         * no longer new on the widget before the next poll says so. Anything else as it was.
+         */
+        fun markSeen(kept: String, id: String): String {
+            val rows = runCatching { json.parseToJsonElement(kept) as? JsonArray }.getOrNull() ?: return kept
+            return JsonArray(rows.map { el ->
+                val o = el as? JsonObject
+                if (o != null && o.str("id") == id) JsonObject(o + ("live" to kotlinx.serialization.json.JsonPrimitive(false))) else el
+            }).toString()
+        }
+
+        fun parseAll(e: kotlinx.serialization.json.JsonElement?): List<RecentMessage> =
+            (e as? JsonArray).orEmpty().mapNotNull { el ->
+                val m = runCatching { el.jsonObject }.getOrNull() ?: return@mapNotNull null
+                val id = m.str("id")?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val text = m.str("text")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                RecentMessage(id, text, m.str("from").orEmpty(), m.bool("urgent") == true,
+                    ((m.num("sent_at") ?: 0.0) * 1000).toLong(), m.bool("live") == true)
+            }
+    }
+}
+
 /** The person's next event today, for the home-screen widget. */
 data class NextEvent(val title: String, val startMs: Long, val allDay: Boolean, val location: String) {
     /** "9:30 AM · Clinic", "All day", or the title's time alone. */

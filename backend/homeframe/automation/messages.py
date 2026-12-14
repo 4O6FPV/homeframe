@@ -14,6 +14,7 @@ from homeframe.automation.core import ActionError, Caller, action
 from homeframe.automation.scopes import SCREENS
 from homeframe.core.errors import ServiceError
 from homeframe.core.logging import get_logger
+from homeframe.messages.model import SCREENS_MAX
 
 log = get_logger(__name__)
 
@@ -35,6 +36,11 @@ class NotifyPersonBody(BaseModel):
         description="For a person: auto (where they are, else their phone), phone (only "
         "their phone), or both (their room and their phone). Unset: the person's default.")
     silent: bool = Field(default=False, description="No chime on the screens it shows on.")
+    screens: list[str] = Field(
+        default_factory=list, max_length=SCREENS_MAX,
+        description="The screens it appears on instead of where the rules say (#241): "
+        "screen and TV ids. A room's message: that room's screens only. A person's "
+        "phone still gets it with deliver both, never with phone.")
 
 
 @action(
@@ -43,7 +49,7 @@ class NotifyPersonBody(BaseModel):
     the room they are in, else on their phone, else it waits until they are home. Quiet
     at night unless urgent; private on shared screens until tapped. Name a person or a
     room, not both. `deliver` phone sends it only to their phone, both to their room
-    and their phone.""",
+    and their phone. `screens` picks the screens it shows on instead.""",
     said="sent a message", target=lambda b: b.person or b.room,
 )
 async def notify_person(ctx: Any, body: NotifyPersonBody, caller: Caller) -> dict[str, Any]:
@@ -53,6 +59,7 @@ async def notify_person(ctx: Any, body: NotifyPersonBody, caller: Caller) -> dic
         message = messages_of(ctx).send(
             text=body.message, person=body.person, room=body.room, urgent=body.urgent,
             hours=body.hours, sender=caller.token.name, deliver=body.deliver, silent=body.silent,
+            screens=body.screens,
         )
     except ServiceError as exc:
         raise ActionError(exc.detail, status=int(exc.status)) from exc

@@ -183,4 +183,46 @@ final class WidgetLoaderTests: XCTestCase {
         await assertSame(await loader(server, files).runTile(), .away)
         XCTAssertNil(WidgetLoader.Ran.done.message)
     }
+
+    // MARK: the messages widget (#241)
+
+    func testTheMessagesWidgetReadsTheLatestMessagesAndKeepsThemWhenNotAsked() {
+        let now = Date(timeIntervalSince1970: 1_000)
+        let first = WidgetSnapshot().merged(
+            ["recent_messages": [
+                ["id": "aaaaaaaaaaaa", "text": "Dinner’s ready", "from": "Alex", "urgent": true,
+                 "sent_at": 900.5, "live": true],
+                ["id": "bbbbbbbbbbbb", "text": "Back at six", "sent_at": 800, "live": false],
+                ["id": "", "text": "no id"],
+                ["id": "cccccccccccc", "text": "  "],
+                "not a message",
+            ]], at: now)
+        XCTAssertEqual(first.messages?.map(\.id), ["aaaaaaaaaaaa", "bbbbbbbbbbbb"])
+        XCTAssertEqual(first.messages?.first?.sentAt, 900.5)
+        XCTAssertEqual(first.messages?.first?.link, MessageLink.url("aaaaaaaaaaaa"))
+        XCTAssertNil(first.messages?.last?.link, "a seen one opens the app")
+        // The app's own check asks for no widgets: the messages stay.
+        XCTAssertEqual(first.merged(["next_event": NSNull()], at: now).messages, first.messages)
+        // Opened in the app: no longer new on the widget.
+        let seen = first.seen("aaaaaaaaaaaa")
+        XCTAssertEqual(seen.messages?.map(\.live), [false, false])
+        XCTAssertNil(WidgetSnapshot().seen("aaaaaaaaaaaa").messages)
+    }
+
+    func testAWidgetMessageSaysTodaysTimeAWeekdayThisWeekElseADate() {
+        let utc = TimeZone(identifier: "UTC")!
+        let us = Locale(identifier: "en_US")
+        let now = Date(timeIntervalSince1970: 1_765_900_800) // a Tuesday, 16:00 UTC
+        func at(_ ago: Double, from: String = "", urgent: Bool = false) -> RecentMessage {
+            RecentMessage(id: "aaaaaaaaaaaa", text: "Hi", from: from, urgent: urgent,
+                          sentAt: now.timeIntervalSince1970 - ago, live: true)
+        }
+        XCTAssertTrue(at(3_600).time(now: now, locale: us, timeZone: utc).hasPrefix("3:00"))
+        XCTAssertEqual(at(2 * 86_400).time(now: now, locale: us, timeZone: utc), "Sun")
+        XCTAssertTrue(at(15 * 86_400).time(now: now, locale: us, timeZone: utc).hasPrefix("12/1/"))
+        XCTAssertEqual(at(2 * 86_400, from: "Alex", urgent: true).meta(now: now, locale: us, timeZone: utc),
+                       "From Alex · Sun · Urgent")
+        XCTAssertEqual(RecentMessage(id: "a", text: "Hi", from: "", urgent: false, sentAt: 0, live: false)
+            .time(now: now), "")
+    }
 }

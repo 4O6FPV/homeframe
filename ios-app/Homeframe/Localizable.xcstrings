@@ -121,6 +121,18 @@
         }
       }
     },
+    "control.quick.name": {
+      "comment": "The Quick add control's label.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick add"
+          }
+        }
+      }
+    },
     "exit.disabled": {
       "comment": "Five taps in the corner of a room's screen with no exit PIN set.",
       "extractionState": "manual",
@@ -561,6 +573,18 @@
           "stringUnit": {
             "state": "translated",
             "value": "Household inbox"
+          }
+        }
+      }
+    },
+    "intent.openQuick": {
+      "comment": "The Quick add control's action, as iOS names it (iOS 18 and later).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Quick add"
           }
         }
       }
@@ -2337,6 +2361,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Household"
+          }
+        }
+      }
+    },
+    "widget.messages.from": {
+      "comment": "Who a message is from; %@ is their name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
+          }
+        }
+      }
+    },
+    "widget.messages.none": {
+      "comment": "The messages widget: none in the last week.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No messages this week"
+          }
+        }
+      }
+    },
+    "widget.messages.row.new": {
+      "comment": "The messages widget, for VoiceOver: one not seen yet; %1$@ is its words, %2$@ who and when.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New: %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "widget.messages.title": {
+      "comment": "The messages widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages for you"
+          }
+        }
+      }
+    },
+    "widget.messages.urgent": {
+      "comment": "The messages widget: an urgent one.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urgent"
+          }
+        }
+      }
+    },
+    "widget.messages.waiting": {
+      "comment": "The messages widget: placed, and not asked yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your messages show here after the next check."
           }
         }
       }

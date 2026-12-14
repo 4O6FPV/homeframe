@@ -260,6 +260,12 @@ notify_person:
       default: false
       selector:
         boolean:
+    screens:
+      selector:
+        device:
+          multiple: true
+          filter:
+            integration: homeframe
     sender:
       example: Alex
       selector:

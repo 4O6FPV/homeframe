@@ -24,13 +24,26 @@
   transition: opacity 1600ms ease;
 }
 .hd-photoframe__img.is-shown { opacity: 1; }
-/* A child's drawing (#240): to its edges on the frame's own dark ground, not
-   cropped to the glass. It fades in and out like any photo. */
+/* A child's drawing (#240): to its edges, not cropped to the glass, over its
+   own blurred copy (the server's small `size=blur` picture, already blurred:
+   no filter for the screen to run), not bars. Both fade in and out like any
+   photo. The fill bleeds past the edges so its soft border never shows. */
 .hd-photoframe__img.is-whole { object-fit: contain; }
+.hd-photoframe__fill {
+  position: absolute;
+  inset: -4%;
+  width: 108%;
+  height: 108%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 1600ms ease;
+}
+.hd-photoframe__fill.is-shown { opacity: 1; }
 /* A low tier still cross-fades — opacity is the one property that is free
    everywhere — but briefly: compositing two full-screen layers for a second
    and a half is real work on a Pi Zero. */
-[data-tier='low'] .hd-photoframe__img { transition-duration: 500ms; }
+[data-tier='low'] .hd-photoframe__img,
+[data-tier='low'] .hd-photoframe__fill { transition-duration: 500ms; }
 
 /* The Ken Burns drift: transform-only, compositor-only. The JS gates the
    class through motionProfile(), so a tier with no transforms to spend — or
@@ -48,7 +61,8 @@
   to { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hd-photoframe__img { animation: none !important; transition-duration: 0ms; }
+  .hd-photoframe__img,
+  .hd-photoframe__fill { animation: none !important; transition-duration: 0ms; }
 }
 
 /* A video clip (#83, the screensaver's "Include videos"; core/clips.js): over

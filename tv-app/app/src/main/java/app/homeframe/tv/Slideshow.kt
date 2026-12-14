@@ -8,6 +8,7 @@ import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -19,8 +20,9 @@ import coil.request.ImageRequest
 /**
  * The slideshow used by the screensaver (SlideshowDreamService) and by
  * "start the slideshow" (SlideshowActivity). Plain Views: DreamService has no
- * Compose lifecycle. Two ImageViews cross-fade; a slow pan; time, date and
- * weather in a corner that moves every few minutes against burn-in. Which
+ * Compose lifecycle. Two ImageViews cross-fade, or slide when the admin chose
+ * Slide ([PhotoChange]); time, date and weather in a corner that moves every
+ * few minutes against burn-in. Which
  * picture comes next is [PhotoRound]'s (the house's photo rules, #240).
  */
 class SlideshowView(ctx: Context) : FrameLayout(ctx) {
@@ -51,6 +53,10 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
         val inter300 = resources.getFont(R.font.inter_300)
         time.apply { textSize = 84f; setTextColor(0xE6FFFFFF.toInt()); typeface = inter300 }
         sub.apply { textSize = 24f; setTextColor(0xA6FFFFFF.toInt()); typeface = resources.getFont(R.font.inter_400) }
+        // A soft shadow under the words, as the walls' clock has: the scrim is only at the
+        // bottom, and the clock moves to every corner, over a white drawing or a bright sky too.
+        time.setShadowLayer(dp(14f), 0f, dp(2f), 0x8C000000.toInt())
+        sub.setShadowLayer(dp(8f), 0f, dp(1f), 0xA6000000.toInt())
         box.addView(time); box.addView(sub)
         addView(box, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
             setMargins(dp(48f).toInt(), dp(40f).toInt(), dp(48f).toInt(), dp(40f).toInt())
@@ -119,10 +125,24 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
                     onSuccess = { d ->
                         back.scaleType = if (whole) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                         back.setImageDrawable(d)
-                        back.scaleX = 1.0f; back.scaleY = 1.0f; back.translationX = 0f
-                        back.animate().alpha(1f).setDuration(1500).start()
-                        front.animate().alpha(0f).setDuration(1500).start()
-                        // "crossfade_pan" is a plain cross-fade now: photos never pan or zoom
+                        back.scaleX = 1.0f; back.scaleY = 1.0f
+                        back.animate().cancel(); front.animate().cancel()
+                        // the admin's transition (PhotoChange, #240): a slide, or a cross-fade.
+                        // "crossfade_pan" is a plain cross-fade: photos never pan or zoom
+                        val leaving = front
+                        if (PhotoChange.of(cfg.effect, ReduceMotion.on) == PhotoChange.SLIDE && width > 0) {
+                            // in from the side the TV reads from, pushing the last one off
+                            val w = width.toFloat() * (if (layoutDirection == View.LAYOUT_DIRECTION_RTL) -1 else 1)
+                            val ease = DecelerateInterpolator(1.5f)
+                            back.alpha = 1f; back.translationX = w
+                            back.animate().translationX(0f).setInterpolator(ease).setDuration(PhotoChange.SLIDE_MS).start()
+                            leaving.animate().translationX(-w).setInterpolator(ease).setDuration(PhotoChange.SLIDE_MS)
+                                .withEndAction { leaving.alpha = 0f; leaving.translationX = 0f }.start()
+                        } else {
+                            back.translationX = 0f; leaving.translationX = 0f
+                            back.animate().alpha(1f).setDuration(PhotoChange.FADE_MS).start()
+                            leaving.animate().alpha(0f).setDuration(PhotoChange.FADE_MS).start()
+                        }
                         front = back
                         if (cap != null) { caption.text = cap; caption.animate().alpha(1f).setDuration(1200).start() }
                         else caption.animate().alpha(0f).setDuration(800).start()
@@ -155,6 +175,8 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
         setBackgroundColor(ground.toArgb())
         scrim.visibility = View.GONE
         time.setTextColor(ink.toArgb()); sub.setTextColor(dim.toArgb())
+        // no photo under the words: the theme's own ground, and no shadow under its ink
+        time.setShadowLayer(0f, 0f, 0f, 0); sub.setShadowLayer(0f, 0f, 0f, 0)
     }
 
     fun start() {

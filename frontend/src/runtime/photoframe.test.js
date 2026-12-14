@@ -189,6 +189,11 @@ describe('PhotoFrame', () => {
     const shown = () => root.querySelector('.hd-photoframe__img.is-shown');
     expect(shown().classList.contains('is-whole')).toBe(true);
     expect(shown().style.objectPosition).toBe('');
+    // Over its own blurred copy, just under it, not bars.
+    const fills = () => root.querySelectorAll('.hd-photoframe__fill.is-shown');
+    expect(fills()).toHaveLength(1);
+    expect(fills()[0].getAttribute('src')).toBe('/api/wallpapers/img/i/d?size=blur');
+    expect(fills()[0].nextElementSibling).toBe(shown());
     expect(root.querySelector('.hd-photoframe__caption').textContent).toMatch(/^Mia · .*2024$/);
     // Its own line is its caption: the place is never asked for.
     expect(getPhotoInfo).not.toHaveBeenCalled();
@@ -196,6 +201,9 @@ describe('PhotoFrame', () => {
     await settle();
     expect(shown().classList.contains('is-whole')).toBe(false);
     expect(shown().style.objectPosition).toBe('40% 20%');
+    // A photo fills the glass itself: no fill under it.
+    expect(fills()).toHaveLength(0);
+    expect(shown().previousElementSibling.hasAttribute('src')).toBe(false);
     expect(root.querySelector('.hd-photoframe__caption').textContent).toBe('');
   });
 

@@ -270,6 +270,19 @@ def note_wake_time(ctx: Any, room: str, minute: int, *, keep: int = 14) -> None:
     _learn(ctx, woke=times)
 
 
+def drop_wake_time(ctx: Any, room: str, minute: int) -> None:
+    """Take back a getting-up time noted this morning (they went back to bed):
+    the latest one at that minute."""
+    times = wake_times(ctx)
+    kept = times.get(room, [])
+    for at in range(len(kept) - 1, -1, -1):
+        if kept[at] == int(minute):
+            del kept[at]
+            times[room] = kept
+            _learn(ctx, woke=times)
+            return
+
+
 # --- the guests' Wi-Fi (the secret store) ------------------------------------------------
 
 WIFI_KEYS = ("wifi_ssid", "wifi_password", "wifi_security")

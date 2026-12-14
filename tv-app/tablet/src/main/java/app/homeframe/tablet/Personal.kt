@@ -206,7 +206,17 @@ object Personal {
     /** Opened from a message's link: seen everywhere, and its notification put away. */
     suspend fun seen(ctx: Context, id: String) {
         ctx.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
+        // No longer new on the messages widget (#241), before the next poll says so; again
+        // once the server has it, as a poll that crossed the call may have brought it back.
+        Prefs.init(ctx)
+        fun unmark() {
+            if (Prefs.recentMessages.isEmpty()) return
+            Prefs.recentMessages = RecentMessage.markSeen(Prefs.recentMessages, id)
+            MessagesWidget.update(ctx)
+        }
+        unmark()
         val code = client().messageSeen(id)
+        unmark()
         Log.i(TAG, "message opened from its link: seen ($code)")
     }
 

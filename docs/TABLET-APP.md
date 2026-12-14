@@ -298,6 +298,26 @@ browser opens can send them.
   phone is not told what is open. The poll brings their data only for the
   widgets placed: `GET /api/agent/personal?widgets=chores,household`; the
   house's states are read at most once a minute for it.
+  **Messages** (`MessagesWidget`, #241): their latest messages from the last
+  week, newest first, wherever they went (a room's screens, this phone, both),
+  seen or not: `widgets=messages` brings `recent_messages` (`{id, text, from,
+  urgent, sent_at, live}`, five at most, `panels/personal.py`
+  `recent_messages`; the words in full, as on their signed-in phone). Up to
+  three rows, one at a large text size. One not seen yet is bold, and a tap
+  on it opens the board and marks it seen everywhere, as its notification
+  does; any other tap opens the app.
+- **The Quick add tile** (`QuickAddTile`, #241): a second quick-settings tile
+  beside the scene one. One tap opens Quick add over whatever is in front (an
+  event, a task, a list item, a meal, or a message), as the board's **+**
+  does; a locked phone is asked to unlock first. On a room's screen it is
+  grayed out ("Personal app only").
+- **What was checked (#241):** in the Android 14 emulator (Pixel Tablet,
+  Google's launcher) paired as a person's own app with a demo server, the
+  Messages widget was placed (3×2) and showed three messages, new ones bold;
+  a tap on a new row opened the board, the server marked it seen and the row
+  turned plain. The Quick add tile was added to quick settings and tapped:
+  Quick add opened. Not checked on a real phone, a locked screen, or another
+  launcher.
 - **Messages from your phone** (`MessageActivity`, `Message.kt`; pure parts
   `MessageChoices` and `MessageDraft` in `QuickLogic.kt`): Quick add's
   **Message** chip and the pinned Send a message. To someone in the household

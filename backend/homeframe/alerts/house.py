@@ -201,6 +201,9 @@ class HouseContracts:
         self.camera_shown_at = 0.0
         #: Which camera that was (moments/doorbell.py reads both).
         self.camera_shown = ""
+        # What the show said with it (its title and message), for the doorbell
+        # moment: a doorbell with no camera knows its own show by its words.
+        self.camera_shown_words = ""
 
     # --- lifecycle ----------------------------------------------------------
 
@@ -522,6 +525,7 @@ class HouseContracts:
         if what == "camera" and camera:
             self.camera_shown_at = self._clock()
             self.camera_shown = camera
+            self.camera_shown_words = text
         for panel in panels:
             if what == "camera" and camera:
                 self._ctx.directives.popup(

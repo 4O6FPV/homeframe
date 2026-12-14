@@ -39,7 +39,9 @@ doorbell is the house's. Watched for as long as ours is up (`HOUSE_LATE_WITHIN`,
 learned). In the first twenty seconds any doorbell alert, door alert with a
 camera or camera shown is the house's doorbell; after that only what is plainly
 this doorbell (`_house_said`, `late`), since by then a camera shown may be the
-driveway's as the visitor leaves.
+driveway's as the visitor leaves. A doorbell with no camera of its own has
+none to be plain about: for it, a camera in its area, or one shown with words
+that say a doorbell ("Someone at the front door"), is plainly its.
 
 `plan` is pure: which TVs show it, and whose phone is told.
 """
@@ -104,6 +106,10 @@ _UNKNOWN = frozenset({"", "unknown", "unavailable", "none"})
 # Words of an id that make it something else a doorbell reports.
 _NOT_A_PRESS = frozenset({"motion", "person", "package", "vehicle", "animal", "battery",
                           "connectivity", "status", "last", "snapshot", "volume", "chime"})
+# What a camera shown for a doorbell says with it ("Someone at the front door",
+# "Doorbell", "Visitor"): a doorbell with no camera knows its own show by them.
+_DOORBELL_WORDS = re.compile(
+    r"(?i)\b(door\s*bell|doorbell|visitor|ding\s*dong|at the(\s+\w+){0,2}\s+door)\b")
 # Words of a doorbell's id that say what it is, not where.
 _BELL_WORDS = frozenset({"doorbell", "bell", "ding", "visitor", "button", "press", "pressed",
                          "ring"})
@@ -562,8 +568,15 @@ class DoorbellMoment:
             return None
         own = _camera_key(bell.camera) if bell is not None else ""
 
-        def ours(camera: Any) -> bool:
-            return not late or bool(own) and _camera_key(camera) == own
+        def ours(camera: Any, words: str = "") -> bool:
+            if not late:
+                return True
+            if own:
+                return _camera_key(camera) == own
+            # No camera of its own (#155): the house's show is the camera at
+            # the doorbell's door (in its area), or one whose words say a doorbell.
+            return bell is not None and (self._camera_by_door(bell, camera)
+                                         or bool(_DOORBELL_WORDS.search(words or "")))
 
         for key, alert in list(getattr(house, "alerts", {}).items()):
             if getattr(alert, "local", False) or alert.since < since - 2:
@@ -574,9 +587,22 @@ class DoorbellMoment:
                                  or alert.kind == "door" and ours(alert.camera)):
                 return key
         shown = getattr(house, "camera_shown_at", 0.0) or 0.0
-        if shown >= since - 2 and ours(getattr(house, "camera_shown", "")):
+        if shown >= since - 2 and ours(getattr(house, "camera_shown", ""),
+                                       str(getattr(house, "camera_shown_words", "") or "")):
             return "a camera shown"
         return None
+
+    def _camera_by_door(self, bell: Doorbell, camera: Any) -> bool:
+        """Is `camera` (as the house showed it) in the doorbell's own area?"""
+        if not bell.area:
+            return False
+        key = _camera_key(camera)
+        snapshot = getattr(getattr(self._ctx, "registry", None), "snapshot", None)
+        for entity in (getattr(snapshot, "entities", None) or {}).values():
+            if (getattr(entity, "domain", "") == "camera"
+                    and _camera_key(getattr(entity, "entity_id", "")) == key):
+                return getattr(entity, "area_id", None) == bell.area
+        return False
 
     async def _ring_unless_said(self, bell: Doorbell, since: float) -> None:
         if self.house_says_within:

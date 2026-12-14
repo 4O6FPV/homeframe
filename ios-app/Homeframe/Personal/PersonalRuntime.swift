@@ -75,6 +75,7 @@ final class PersonalRuntime: NSObject, ObservableObject {
             send: { try await transport.send($0) }, form: PairLogic.form(isPhone: isPhone))
         sync.reloadWidgets = { PersonalRuntime.reloadWidgets() }
         self.sync = sync
+        AppLinks.opener = { [weak self] in self?.open($0) }
         tileName = sync.prefs.tileName
         UNUserNotificationCenter.current().delegate = self
         notifier.registerCategories()

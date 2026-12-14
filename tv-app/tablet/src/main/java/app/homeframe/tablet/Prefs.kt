@@ -183,6 +183,10 @@ object Prefs {
     var chores: String
         get() = p.getString("chores", "") ?: ""
         set(v) = p.edit().putString("chores", v).apply()
+    /** The messages widget's messages, as last polled (`recent_messages` JSON), "" for none (#241). */
+    var recentMessages: String
+        get() = p.getString("recent_messages", "") ?: ""
+        set(v) = p.edit().putString("recent_messages", v).apply()
     /** The household widget's answer, as last polled (JSON), "" for none. */
     var household: String
         get() = p.getString("household", "") ?: ""
@@ -216,7 +220,7 @@ object Prefs {
         p.edit().putString("last_server", last).remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
             .remove("person_name").remove("notified").remove("next_event")
             .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed")
-            .remove("quick_choices").remove("outbox").remove("chores").remove("household")
+            .remove("quick_choices").remove("outbox").remove("chores").remove("household").remove("recent_messages")
             .remove("quick_kind").remove("quick_calendar").remove("quick_list").remove("inbox_notified")
             .remove("quick_task_list").remove("message_to").commit()
     }

@@ -198,4 +198,37 @@ class PersonalTest {
         assertFalse(AppBridge.backOpensBoard("", taskRoot = true))
         assertFalse(AppBridge.backOpensBoard(UsePolicy.ROOM, taskRoot = true))
     }
+
+    @Test fun `the messages widget reads the poll's latest messages`() {
+        val said = RecentMessage.parseAll(Json.parseToJsonElement("""[
+            {"id":"aaaaaaaaaaaa","text":"Dinner's ready","from":"Alex","urgent":true,"sent_at":1765900800.5,"live":true},
+            {"id":"bbbbbbbbbbbb","text":"Back at six","from":"","sent_at":1765800000,"live":false},
+            {"id":"","text":"no id"},
+            {"id":"cccccccccccc","text":"  "},
+            "not a message"
+        ]"""))
+        assertEquals(listOf("aaaaaaaaaaaa", "bbbbbbbbbbbb"), said.map { it.id })
+        assertTrue(said[0].live && said[0].urgent)
+        assertEquals(1765900800500L, said[0].sentMs)
+        assertFalse(said[1].live || said[1].urgent)
+        assertEquals("", said[1].from)
+        assertEquals(emptyList<RecentMessage>(), RecentMessage.parseAll(null))
+    }
+
+    @Test fun `a widget message says today's time, a weekday this week, else a date`() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val now = 1765900800000L // a Tuesday, 16:00 UTC
+        fun at(ms: Long) = RecentMessage("aaaaaaaaaaaa", "Hi", "", false, ms, true).time(now, Locale.US, utc)
+        assertTrue(at(now - 3_600_000L).startsWith("3:00"))
+        assertEquals("Sun", at(now - 2 * 86_400_000L))
+        assertTrue(at(now - 15 * 86_400_000L).startsWith("12/1/"))
+        assertEquals("", at(0L))
+    }
+
+    @Test fun `a message opened from the widget is no longer new there`() {
+        val kept = """[{"id":"aaaaaaaaaaaa","text":"Hi","live":true},{"id":"bbbbbbbbbbbb","text":"Yo","live":true}]"""
+        val after = RecentMessage.parseAll(Json.parseToJsonElement(RecentMessage.markSeen(kept, "aaaaaaaaaaaa")))
+        assertEquals(listOf(false, true), after.map { it.live })
+        assertEquals("not json", RecentMessage.markSeen("not json", "aaaaaaaaaaaa"))
+    }
 }

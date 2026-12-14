@@ -10,6 +10,15 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- A TV's photo screensaver now uses the transition chosen for it in the admin: Fade, or Slide (TV app 0.16.6). Nothing on a TV pans, so the old "Fade with a slow pan" is a fade.
+- A child's drawing on a resting wall or tablet sits over a soft, blurred copy of itself instead of a dark ground, as on a Frame.
+- The demo house rests on Jamie's drawings among its landscapes.
+- Morning: an early trip to the bathroom and back to bed no longer uses up the morning; the screen wakes again when you get up for good, and only that time is learned.
+- Morning: Where is everyone only guessing you are in the bedroom no longer stops the next screen you pass from waking.
+- Morning lights: a light you turn down at a wall dimmer is yours and stays on, like one changed in the app.
+- Doorbell: a doorbell with no camera, whose own automation shows a camera a little later, no longer rings twice.
+- The phone app has a Messages widget (your latest messages, a tap opens one) and a Quick add tile in quick settings, on Android and in the iPhone app (a Control Center control there).
+- Home Assistant's `homeframe.notify_person` takes `screens`: pick the screens a message shows on, as `show_camera` and `display` already do.
 - **Wake word on iPhone and iPad (#267):** a room's iPhone or iPad now
   listens for the wake word itself, as the Android tablet does: the same
   four words (Okay Nabu, Hey Jarvis, Hey Mycroft, Alexa), chosen in the

@@ -254,6 +254,15 @@
     <string name="chores_widget_none">لا شيء في قائمتك اليوم</string>
     <string name="chores_widget_row_todo">%1$s، لم تُنجز. انقر مرتين لتعليمها منجزة.</string>
     <string name="chores_widget_row_done">%1$s، منجزة. انقر مرتين لتعليمها غير منجزة.</string>
+    <!-- The messages widget and the Quick add tile (#241, MessagesWidget.kt) -->
+    <string name="messages_widget_name">الرسائل</string>
+    <string name="messages_widget_description">أحدث رسائلك في Homeframe. اضغط على رسالة لفتحها.</string>
+    <string name="messages_widget_waiting">تظهر رسائلك هنا بعد الفحص التالي.</string>
+    <string name="messages_widget_none">لا رسائل هذا الأسبوع</string>
+    <string name="messages_widget_urgent">عاجلة</string>
+    <string name="messages_widget_row_new">جديدة: %1$s. %2$s. انقر نقرًا مزدوجًا لفتحها.</string>
+    <string name="messages_widget_row_seen">%1$s. %2$s.</string>
+    <string name="quick_tile_label">إضافة سريعة</string>
     <string name="household_widget_name">الأسرة</string>
     <string name="household_widget_description">من في المنزل، وما هو مفتوح، وحدثك التالي.</string>
     <string name="household_home">في المنزل: %1$s</string>

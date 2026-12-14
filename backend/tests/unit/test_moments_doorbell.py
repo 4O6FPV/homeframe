@@ -919,3 +919,70 @@ def test_a_ring_has_the_door_cameras_stream_warmed_unless_that_is_off(monkeypatc
     moment, _ctx = moment_with(monkeypatch, frigate=quiet, calls=Calls(rung=()))
     moment.ring(BELL)
     assert quiet.warmed == []
+
+
+# --- a doorbell with no camera (#240, from #155) -------------------------------------------------
+
+NO_CAMERA = Doorbell("event.front_door_doorbell", "Front Door Doorbell", "hall", "")
+
+
+def no_camera_house(monkeypatch):
+    moment, ctx = moment_with(monkeypatch)
+    ctx.house.camera_shown_words = ""
+    # Two cameras: the porch's is in the doorbell's area (but it found no
+    # camera: say there were two there, or the admin chose "the words alone").
+    ctx.registry = SimpleNamespace(snapshot=SimpleNamespace(entities={
+        "camera.porch": entity("camera.porch", area="hall"),
+        "camera.driveway": entity("camera.driveway", area="drive"),
+    }))
+    return moment, ctx
+
+
+def test_late_a_doorbell_with_no_camera_knows_its_show_by_the_area_or_the_words(
+        monkeypatch) -> None:
+    moment, ctx = no_camera_house(monkeypatch)
+    said = lambda: moment._house_said(1000.0, bell=NO_CAMERA, late=True)  # noqa: E731, SLF001
+    ctx.house.camera_shown_at = 1030.0
+    # The driveway's camera as the visitor walks away, saying nothing of a doorbell.
+    ctx.house.camera_shown, ctx.house.camera_shown_words = "driveway", "Motion on the driveway"
+    assert said() is None
+    # The camera at the doorbell's own door, however the automation names it.
+    ctx.house.camera_shown = "Porch"
+    assert said() == "a camera shown"
+    # Any camera, shown with words that say the doorbell.
+    ctx.house.camera_shown = "driveway"
+    for words in ("Someone is at the front door", "Doorbell", "Visitor — driveway"):
+        ctx.house.camera_shown_words = words
+        assert said() == "a camera shown", words
+    # "door" alone is not the doorbell (the garage door opened).
+    ctx.house.camera_shown_words = "Garage door opened"
+    assert said() is None
+    # A doorbell WITH a camera is still known only by its own.
+    ctx.house.camera_shown_words = "Someone is at the front door"
+    assert moment._house_said(1000.0, bell=BELL, late=True) is None  # noqa: SLF001
+
+
+def test_a_doorbell_with_no_camera_and_a_slow_automation_rings_once(monkeypatch) -> None:
+    from homeframe.alerts.house import HouseContracts
+
+    moment, ctx = no_camera_house(monkeypatch)
+    # The house's real contracts: what `homeframe.show_camera` (display_request) records.
+    ctx.house = HouseContracts(SimpleNamespace(panels=SimpleNamespace(list=list)),
+                               clock=lambda: 1030.0)
+    moment.house_soon_within = 0.0  # everything below is "late" (past twenty seconds)
+    moment.house_late_within = 3.0
+
+    async def run() -> None:
+        task = asyncio.create_task(moment._ring_unless_said(NO_CAMERA, 1000.0))  # noqa: SLF001
+        await asyncio.sleep(0.1)
+        # Ours rang at once, the words alone. Half a minute on, the house's
+        # automation (a snapshot, an AI line first) shows the porch's camera.
+        assert len(ctx.calls.doors) == 1 and ctx.calls.doors[0]["camera"] == ""
+        ctx.house.display({"what": "camera", "camera": "camera.porch", "title": "Front door"})
+        await task
+
+    asyncio.run(run())
+    # Ours is taken back, and from now on the doorbell is the house's: one card a press.
+    assert ctx.calls.cancelled == ["call-1"]
+    assert ctx.learned == [1000.0]
+    assert not moment.press(NO_CAMERA)

@@ -46,6 +46,9 @@ _REFUSED_WORDS = re.compile(
 TILE_CHOICES_MAX = 60
 #: Messages in one inbox answer, newest first.
 INBOX_MAX = 10
+#: Messages on the messages widget (#241), newest first, and how far back.
+RECENT_MAX = 5
+RECENT_DAYS = 7.0
 
 
 def owner(ctx: Any, panel: Any) -> Any | None:
@@ -118,6 +121,30 @@ def inbox(ctx: Any, panel: Any) -> list[dict[str, Any]]:
         }
         for m in live[:INBOX_MAX]
         if not m.get("masked")
+    ]
+
+
+def recent_messages(ctx: Any, panel: Any) -> list[dict[str, Any]]:
+    """The messages widget (#241): the latest messages to this app's person,
+    wherever they went (a screen, this phone, both) and whether seen or not,
+    newest first: `{id, text, from, urgent, sent_at, live}`. The phone is
+    theirs, so a message masked on a shared screen has its words here, as it
+    would on their signed-in phone."""
+    account = owner(ctx, panel)
+    entity_id = getattr(account, "person_entity_id", None) if account is not None else None
+    if not entity_id:
+        return []
+    try:
+        from homeframe.messages.service import messages_of
+
+        found = messages_of(ctx).for_person(entity_id, limit=RECENT_MAX, days=RECENT_DAYS)
+    except Exception as exc:  # noqa: BLE001 - no message service is no messages
+        log.info("personal_recent_messages_unavailable", error=str(exc))
+        return []
+    return [
+        {"id": m.id, "text": m.text, "from": m.sender, "urgent": m.urgent,
+         "sent_at": m.sent_at, "live": m.live}
+        for m in found
     ]
 
 

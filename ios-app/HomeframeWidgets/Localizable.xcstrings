@@ -85,6 +85,54 @@
         }
       }
     },
+    "control.quick.description": {
+      "comment": "The Quick add control's description in the controls gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens Quick add: an event, a task, a list item or a meal."
+          }
+        }
+      }
+    },
+    "control.quick.display": {
+      "comment": "The Quick add control's name in the controls gallery (iOS 18 and later).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Homeframe Quick add"
+          }
+        }
+      }
+    },
+    "control.quick.name": {
+      "comment": "The Quick add control's label.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick add"
+          }
+        }
+      }
+    },
+    "intent.openQuick": {
+      "comment": "The Quick add control's action, as iOS names it (iOS 18 and later).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Quick add"
+          }
+        }
+      }
+    },
     "intent.runScene": {
       "comment": "The name of the action behind the control.",
       "extractionState": "manual",
@@ -369,6 +417,102 @@
           "stringUnit": {
             "state": "translated",
             "value": "Household"
+          }
+        }
+      }
+    },
+    "widget.messages.description": {
+      "comment": "The messages widget's description in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your latest messages in Homeframe. Tap one to open it."
+          }
+        }
+      }
+    },
+    "widget.messages.from": {
+      "comment": "Who a message is from; %@ is their name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
+          }
+        }
+      }
+    },
+    "widget.messages.name": {
+      "comment": "The messages widget's name in the widget gallery.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages"
+          }
+        }
+      }
+    },
+    "widget.messages.none": {
+      "comment": "The messages widget: none in the last week.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No messages this week"
+          }
+        }
+      }
+    },
+    "widget.messages.row.new": {
+      "comment": "The messages widget, for VoiceOver: one not seen yet; %1$@ is its words, %2$@ who and when.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New: %1$@. %2$@"
+          }
+        }
+      }
+    },
+    "widget.messages.title": {
+      "comment": "The messages widget's heading.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Messages for you"
+          }
+        }
+      }
+    },
+    "widget.messages.urgent": {
+      "comment": "The messages widget: an urgent one.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Urgent"
+          }
+        }
+      }
+    },
+    "widget.messages.waiting": {
+      "comment": "The messages widget: placed, and not asked yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your messages show here after the next check."
           }
         }
       }

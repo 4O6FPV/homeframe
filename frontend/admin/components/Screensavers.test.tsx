@@ -86,4 +86,19 @@ describe('Screensavers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(mocks.createScreensaver).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bedroom' })));
   });
+
+  it("a TV's transition is a fade or a slide; the old slow pan shows as the fade it is (#240)", async () => {
+    mocks.listScreensavers.mockResolvedValue([{ ...WALLS, effect: 'crossfade_pan' }]);
+    mocks.updateScreensaver.mockResolvedValue(WALLS);
+    render(<Screensavers />);
+    await screen.findByText(/Used by Kitchen, Office TV/);
+    const transition = screen.getByLabelText('Transition (TVs)') as HTMLSelectElement;
+    expect(transition.value).toBe('crossfade');
+    expect([...transition.options].map((o) => o.text)).toEqual(['Fade', 'Slide']);
+    fireEvent.change(transition, { target: { value: 'slide' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.updateScreensaver).toHaveBeenCalledTimes(1));
+    const [, body] = mocks.updateScreensaver.mock.calls[0] as [string, Record<string, unknown>];
+    expect(body).toMatchObject({ effect: 'slide' });
+  });
 });

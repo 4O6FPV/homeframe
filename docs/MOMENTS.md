@@ -100,7 +100,10 @@ In the first 20 seconds, any doorbell alert, door alert with a camera or
 camera shown counts as the house's doorbell. After that only a doorbell alert
 (its key says `doorbell`, or its kind is `doorbell` with a camera) or this
 doorbell's own camera does: a driveway camera shown as the visitor walks away
-does not hand the doorbell over.
+does not hand the doorbell over. A doorbell with no camera has no camera of
+its own to go by: for it, a camera shown that is in the doorbell's area, or
+one shown with words that say a doorbell ("Someone is at the front door",
+"Doorbell", "Visitor"), is the house's doorbell, however late.
 **Settings → On its own** says so, and why. To hand the doorbell back to
 Homeframe, remove the automation, then press **Take it back** there.
 
@@ -157,7 +160,12 @@ the profile ends on its own and the screen can do nothing until you change it
   Assistant area, and the ones you gave the room under **Rooms & people → Rooms**. A bedroom
   with no screen counts too: its time is learned, and the day wakes on the
   next screen (below). The usual time is learned: the middle of the last
-  two weeks' getting-up times there, once there are three. Awake, the screen
+  two weeks' getting-up times there, once there are three.
+  An early trip is not the day: when the room's sleep guess goes back to
+  asleep or in bed within the hour after it woke the room (up at 5 for the
+  bathroom, back to bed), that wake is taken back. The screen goes back to sleep by itself, the
+  time is not learned, and the room wakes again when somebody gets up for
+  good. A bedroom told only by motion cannot tell a trip from the day. Awake, the screen
   shows the morning brief of whoever is there, as every screen does in the
   morning. A bedroom is a room with sleep settings, or a room named for one.
 - **Or the next screen you pass.** When you get up and your bedroom's screen
@@ -169,7 +177,12 @@ the profile ends on its own and the screen can do nothing until you change it
   motion) wakes the next room with a screen whose motion starts in the ten
   minutes after. A bedroom's screen is never woken this way, and a bedroom
   that tells who is asleep only by motion cannot keep dark for one sleeper:
-  that takes sleep settings.
+  that takes sleep settings. Where is everyone only guessing you are in the
+  bedroom (no sensor there tells it is you) still says which bedroom you got
+  up from; a guess never wakes a screen, the first room it is sure of does.
+  Back to bed after an early trip (Where is everyone has you in the bedroom
+  again, and it is asleep or in bed again, or has no sleep settings), your
+  next way out wakes the next screen again.
 - **The kitchen shows everyone's.** In the morning the kitchen's screens show
   the brief of everyone at home, whichever room they are in. The kitchen is
   the room called Kitchen unless you choose another.
@@ -196,11 +209,14 @@ touched since:
   script you run. Turning the light off and on again counts too, however it
   was done. What does not count is an automation or integration adjusting a
   light that stays on, such as adaptive lighting changing its brightness or
-  color temperature: those lights still go out. Known gaps: a wall dimmer or
-  remote that changes only the brightness reports no user, so it looks like
-  an automation (a wall switch that cuts the power is an off and on, and
-  counts). When Home Assistant does not say who made a change, any change at
-  all counts, so the light stays on.
+  color temperature: those lights still go out. A wall dimmer or remote
+  reports no user either; it is told apart by what it does: the brightness
+  alone moves, by a fifth or more at once, with no automation behind it (an
+  automation's change names what triggered it). That is a person, and the
+  light stays on. A dimmer that reports its turn in many small steps still
+  looks like an automation easing the light. A wall switch that cuts the power
+  is an off and on, and counts. When Home Assistant does not say who made a
+  change, any change at all counts, so the light stays on.
 - **Only an empty room.** Nobody **Where is everyone** has in the room, and
   the room's motion, occupancy and presence sensors all quiet, for the
   minutes you set (ten). A room with no such sensor is left lit, unless you

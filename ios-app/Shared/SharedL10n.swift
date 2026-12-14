@@ -75,6 +75,34 @@ enum SharedL10n {
     static var householdNoEvent: String {
         String(localized: "widget.household.noEvent", defaultValue: "No more events today")
     }
+    /// The messages widget's heading (Android's notification channel says the same).
+    static var messagesTitle: String {
+        String(localized: "widget.messages.title", defaultValue: "Messages for you")
+    }
+    /// The messages widget: none in the last week.
+    static var messagesNone: String {
+        String(localized: "widget.messages.none", defaultValue: "No messages this week")
+    }
+    /// The messages widget: placed, and not asked yet.
+    static var messagesWaiting: String {
+        String(localized: "widget.messages.waiting", defaultValue: "Your messages show here after the next check.")
+    }
+    /// The messages widget: an urgent one.
+    static var messagesUrgent: String {
+        String(localized: "widget.messages.urgent", defaultValue: "Urgent")
+    }
+    /// Who a message is from; %@ is their name.
+    static func messageFrom(_ name: String) -> String {
+        String(format: String(localized: "widget.messages.from", defaultValue: "From %@"), name)
+    }
+    /// The messages widget, for VoiceOver: one not seen yet; %1$@ is its words, %2$@ who and when.
+    static func messageNew(_ text: String, _ meta: String) -> String {
+        String(format: String(localized: "widget.messages.row.new", defaultValue: "New: %1$@. %2$@"), text, meta)
+    }
+    /// The Quick add control's name (Android's tile says the same).
+    static var quickControlName: String {
+        String(localized: "control.quick.name", defaultValue: "Quick add")
+    }
     /// The control's name before a scene is chosen (Android's tile says the same).
     static var controlName: String {
         String(localized: "control.name", defaultValue: "Goodnight")

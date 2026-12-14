@@ -100,6 +100,18 @@ screen** on its page, and both are off until set:
 
 **Screens → TVs → Health** shows the latest check-in and each TV's day.
 
+## The photo screensaver
+
+A TV rests on the photos of its screensaver (**Design → Screensavers**), or of
+its room's photos when the room has its own, by the same [photo rules](help/frames.md#photo-rules)
+as the walls. The screensaver's **Transition (TVs)** is how one photo gives
+way to the next on a TV: **Fade** (the default) or **Slide**, the next photo
+coming in from the side and pushing the last one off. Nothing on a TV pans or
+zooms by itself, so a screensaver saved with the old "Fade with a slow pan"
+fades. With the TV's animations turned off (Android's accessibility settings)
+a slide is a fade too. TV app 0.16.6 or later slides; an older app fades
+whatever is chosen.
+
 ## The calendar and lists pages
 
 Two pages of their own (#241), opened by the `show_calendar` and `show_lists`

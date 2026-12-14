@@ -166,6 +166,7 @@ object Quick {
         return buildList {
             if (manager.getAppWidgetIds(ComponentName(ctx, ChoresWidget::class.java)).isNotEmpty()) add("chores")
             if (manager.getAppWidgetIds(ComponentName(ctx, HouseholdWidget::class.java)).isNotEmpty()) add("household")
+            if (manager.getAppWidgetIds(ComponentName(ctx, MessagesWidget::class.java)).isNotEmpty()) add("messages")
         }
     }
 
@@ -174,6 +175,8 @@ object Quick {
         answer["chores"]?.let { Prefs.chores = ChoreItem.writeAll(ChoreItem.parseAll(it)); ChoresWidget.update(ctx) }
         (answer["household"] as? JsonObject)?.let { Prefs.household = it.toString() }
         HouseholdWidget.update(ctx)
+        answer["recent_messages"]?.let { Prefs.recentMessages = it.toString() }
+        MessagesWidget.update(ctx)
     }
 }
 

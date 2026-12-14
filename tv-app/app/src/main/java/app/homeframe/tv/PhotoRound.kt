@@ -79,3 +79,21 @@ object SeenPhotos {
         runCatching { ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, encode(refs)).apply() }
     }
 }
+
+/**
+ * How one picture gives way to the next (#240, from #161): the screensaver's **Transition (TVs)**
+ * in the admin, the bundle's `config.screensaver.effect`. `slide`: the next comes in from the
+ * side the TV reads from and pushes the last one off, once per change; anything else is a
+ * cross-fade. "Fade with a slow pan" is a fade too: nothing on a TV pans or drifts by itself
+ * (TV app 0.16.1). With the device's animations off a slide is a fade, as every movement is.
+ *
+ * No Android here, so it is tested as it is (PhotoRoundTest).
+ */
+object PhotoChange {
+    const val FADE = "fade"
+    const val SLIDE = "slide"
+    const val FADE_MS = 1500L
+    const val SLIDE_MS = 1100L
+
+    fun of(effect: String?, reduced: Boolean): String = if (effect == "slide" && !reduced) SLIDE else FADE
+}

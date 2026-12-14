@@ -70,4 +70,17 @@ class PhotoRoundTest {
         assertEquals(SaverShow(no_repeats = true, ordered = true, whole = listOf("u/a")), said.screensaver_show)
         assertEquals(SaverShow(), decodeBundle("""{"screensaver":["u/a"]}""")!!.screensaver_show)
     }
+
+    @Test fun theAdminsTransitionIsTheSlideshows() {
+        assertEquals(PhotoChange.SLIDE, PhotoChange.of("slide", reduced = false))
+        assertEquals(PhotoChange.FADE, PhotoChange.of("crossfade", reduced = false))
+        // "with a slow pan" fades: nothing on a TV pans by itself
+        assertEquals(PhotoChange.FADE, PhotoChange.of("crossfade_pan", reduced = false))
+        assertEquals(PhotoChange.FADE, PhotoChange.of(null, reduced = false))
+        // the device's animations off: a slide is a fade
+        assertEquals(PhotoChange.FADE, PhotoChange.of("slide", reduced = true))
+        // and the bundle carries it to the TV
+        val said = decodeBundle("""{"screensaver":["u/a"],"config":{"screensaver":{"effect":"slide"}}}""")!!
+        assertEquals("slide", said.config.screensaver.effect)
+    }
 }

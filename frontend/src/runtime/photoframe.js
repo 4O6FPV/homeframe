@@ -48,6 +48,7 @@ import { formatLocale } from '../core/i18n.js';
 import { photoLine } from '../core/photo-caption.js';
 import { onNowPlayingShown } from '../core/now-playing-pref.js';
 import { restPlaying } from './rest-playing.js';
+import { blurUrl } from '../pages/frame-look.js';
 
 /** A crop point as the server writes it: two percentages. */
 const FOCUS = /^\d{1,3}(\.\d)?% \d{1,3}(\.\d)?%$/;
@@ -113,6 +114,13 @@ export class PhotoFrame {
       el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
       el('img', { class: 'hd-photoframe__img', attrs: { alt: '', decoding: 'async' } }),
     ];
+    // Behind a child's drawing, its own blurred copy, so the glass around it
+    // is its colors and not bars (#240): one under each buffer, the server's
+    // small `size=blur` picture, each just under its buffer and swapped with it.
+    const fills = [
+      el('img', { class: 'hd-photoframe__fill', attrs: { alt: '', decoding: 'async', 'aria-hidden': 'true' } }),
+      el('img', { class: 'hd-photoframe__fill', attrs: { alt: '', decoding: 'async', 'aria-hidden': 'true' } }),
+    ];
     // A clip plays here, over the poster in the front buffer (#83).
     const clip = el('video', { class: 'hd-photoframe__clip', attrs: { muted: '', playsinline: '', preload: 'auto', 'aria-hidden': 'true' } });
     this._clips = canPlayClips({ doc: this._doc });
@@ -138,9 +146,9 @@ export class PhotoFrame {
 
     this._root = el('div', {
       class: 'hd-photoframe',
-      children: [...buffers, clip, scrim, clock, alerts],
+      children: [fills[0], buffers[0], fills[1], buffers[1], clip, scrim, clock, alerts],
     });
-    this._refs = { buffers, clip, time, date, caption, playing, clock, scrim, alerts };
+    this._refs = { buffers, fills, clip, time, date, caption, playing, clock, scrim, alerts };
 
     this._paintClock();
     this._paintAlerts();
@@ -335,12 +343,16 @@ export class PhotoFrame {
   /** Load `url` into the back buffer and swap. True when it made it up.
    * `focus`: where to crop it ("48% 30%", backend pictures/focus.py), so a
    * portrait photo on a landscape wall keeps its faces; the middle without one.
-   * `whole`: a child's drawing (#240), shown to its edges, not cropped to the glass. */
+   * `whole`: a child's drawing (#240), shown to its edges, not cropped to the
+   * glass, over its own blurred copy rather than bars. */
   async _show(url, focus = '', whole = false) {
     const back = this._refs.buffers[1 - this._front];
     back.classList.toggle('is-whole', whole);
     back.style.objectPosition = !whole && typeof focus === 'string' && FOCUS.test(focus) ? focus : '';
     back.src = url;
+    const fill = this._refs.fills[1 - this._front];
+    if (whole) fill.src = blurUrl(url);
+    else fill.removeAttribute('src');
     try {
       // Decoded before it is shown — the swap must be paint-ready, never a
       // white flash while the Pi inflates a JPEG in the compositor's lap.
@@ -353,6 +365,9 @@ export class PhotoFrame {
       // no photo.
       return false;
     }
+    if (this._destroyed) return false;
+    // The fill is tiny: decoded in a moment, and not worth failing a drawing over.
+    if (whole) await decodeWithin(fill, 3000).catch(() => {});
     if (this._destroyed) return false;
 
     const front = this._refs.buffers[this._front];
@@ -375,6 +390,8 @@ export class PhotoFrame {
     this._endClip();
     back.classList.add('is-shown');
     front.classList.remove('is-shown');
+    fill.classList.toggle('is-shown', whole);
+    this._refs.fills[this._front].classList.remove('is-shown');
     this._front = 1 - this._front;
     return true;
   }

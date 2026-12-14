@@ -1,5 +1,5 @@
 {
- "total": 3512,
+ "total": 3511,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -89,7 +89,7 @@
   "admin/components/screen/DeviceImage.tsx": 22,
   "admin/components/screen/ScreenPage.tsx": 35,
   "admin/components/screen/Waiting.tsx": 4,
-  "admin/components/Screensavers.tsx": 22,
+  "admin/components/Screensavers.tsx": 21,
   "admin/components/ScreenSoftware.tsx": 47,
   "admin/components/ScreenStatus.tsx": 1,
   "admin/components/Seasons.tsx": 50,

@@ -195,6 +195,9 @@ NOTIFY_PERSON_SCHEMA = vol.Schema(
         # Unset: the person's own default in Homeframe (docs/MESSAGES.md).
         vol.Optional(ATTR_DELIVER): vol.In(("auto", "phone", "both")),
         vol.Optional(ATTR_SILENT, default=False): cv.boolean,
+        # The screens it appears on instead of where the rules say (#241): a
+        # person's message also goes to their phone with deliver both.
+        _SCREENS: vol.All(cv.ensure_list, [cv.string]),
         # A voice message (#70): who it is from in words (else the speaker,
         # else the satellite's room), the satellite that heard it (a Kid or
         # Guest screen's room holds it to that profile), and a dry run that
@@ -544,8 +547,17 @@ def async_setup_services(hass: HomeAssistant) -> None:
             payload["deliver"] = call.data[ATTR_DELIVER]
         if call.data[ATTR_SILENT]:
             payload["silent"] = True
-        if (call.data.get(ATTR_SENDER) or call.data.get(ATTR_SATELLITE)
-                or call.data[ATTR_DRY_RUN] or person.casefold() == EVERYONE):
+        voice = bool(call.data.get(ATTR_SENDER) or call.data.get(ATTR_SATELLITE)
+                     or call.data[ATTR_DRY_RUN] or person.casefold() == EVERYONE)
+        if call.data.get(ATTR_SCREENS):
+            if voice:
+                # A voice message goes where the rules say (a Kid's screen
+                # chooses no screens either): refused rather than ignored.
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="screens_not_by_voice"
+                )
+            payload["screens"] = _screens(hass, entry, call)
+        if voice:
             return await _voice_message(hass, entry, call, payload)
         result = await _send(entry, "notify_person", payload)
         return result if call.return_response else None

@@ -246,6 +246,14 @@ final class PersonalSync {
     /// seen everywhere, and its notification put away.
     func seen(_ messageId: String) async {
         notifier.clear(messageIds: [messageId])
+        // No longer new on the messages widget (#241), whatever the server answers:
+        // its next answer says again.
+        let before = files.snapshot
+        let after = before.seen(messageId)
+        if after != before {
+            files.save(after)
+            reloadWidgets()
+        }
         guard let client = client() else { return }
         _ = await client.messageSeen(id: messageId)
     }

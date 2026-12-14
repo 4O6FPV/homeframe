@@ -1798,7 +1798,8 @@ async def agent_personal(
     use (the admin may have made it a room's screen), its person, the messages
     routed to it now (for notifications), and their next event (the widget).
     `widgets` names the home-screen widgets the phone has placed (#127):
-    `chores` adds their chores today, `household` who is home and what is open.
+    `chores` adds their chores today, `household` who is home and what is open,
+    `messages` their latest messages (`recent_messages`, #241).
 
     Asked every 15 minutes at most by Android's job scheduler, and on open.
     Each ask is its check-in (`personal_last_seen`): the admin's "Checks in
@@ -1815,6 +1816,9 @@ async def agent_personal(
         out["messages"] = personal.inbox(ctx, panel)
         out["next_event"] = await personal.next_event(ctx, panel)
         wanted = {w.strip() for w in widgets.split(",")[:4]}
+        # The messages widget (#241): their latest, seen or not.
+        if "messages" in wanted:
+            out["recent_messages"] = personal.recent_messages(ctx, panel)
         if wanted & {"chores", "household"}:
             from homeframe.panels import quick
 

@@ -89,6 +89,13 @@ class DriftTest(unittest.TestCase):
                       "&start=2027-01-01T10%3A00%3A00.000Z": _ok({"events": []})})
         self.assertEqual(drift.drift(a, b), [])
 
+    def test_an_id_the_server_minted_in_a_query_is_the_same_question(self):
+        a = _capture({"/api/wallpapers?albums=bundled%2Cff2248ecda": _ok([])})
+        b = _capture({"/api/wallpapers?albums=bundled%2C0a1b2c3d4e": _ok([])})
+        self.assertEqual(drift.drift(a, b), [])
+        c = _capture({"/api/wallpapers?albums=bundled": _ok([])})
+        self.assertNotEqual(drift.drift(a, c), [])
+
     def test_events_eink_and_top_level_keys(self):
         a = _capture(events={"doorbell": [{"type": "alerts", "alerts": []}]})
         b = _capture(events={"doorbell": [{"type": "alerts", "alerts": [], "more": True}]},

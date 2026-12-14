@@ -38,8 +38,10 @@ const STYLES: Array<{ value: ScreensaverBody['style']; label: string }> = [
   { value: 'window', label: 'Photo behind the clock' },
   { value: 'frame', label: 'Full-screen photo frame' },
 ];
+// A TV's slideshow fades or slides (#240). Nothing on a TV pans by itself, so
+// "crossfade_pan" (the old default) is shown, and kept, as the fade it is.
 const EFFECTS: Array<[ScreensaverBody['effect'], string]> = [
-  ['crossfade', 'Fade'], ['crossfade_pan', 'Fade with a slow pan'], ['slide', 'Slide'],
+  ['crossfade', 'Fade'], ['slide', 'Slide'],
 ];
 
 const BLANK: ScreensaverBody = {
@@ -163,7 +165,7 @@ function ProfileForm({ initial, albums, albumsError, onSave, saveLabel, onCancel
       </Field>
       <div className="hda-fields hda-fields--pair">
         <Field label="Transition (TVs)">
-          <Select value={draft.effect} onChange={(e) => set({ effect: e.target.value as ScreensaverBody['effect'] })}>
+          <Select value={draft.effect === 'slide' ? 'slide' : 'crossfade'} onChange={(e) => set({ effect: e.target.value as ScreensaverBody['effect'] })}>
             {EFFECTS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </Select>
         </Field>

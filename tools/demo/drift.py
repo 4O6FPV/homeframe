@@ -135,9 +135,14 @@ def _as_map(fields: dict[str, Shape]) -> Shape | None:
     return inner
 
 
+#: An id the server minted in a query value (an album made by the seeder,
+#: `albums=bundled,ff2248ecda`): new in every capture, so the same question.
+MINTED = re.compile(r"\b[0-9a-f]{8,}\b")
+
+
 def timeless_key(key: str) -> str:
     parts = urlsplit(key)
-    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+    query = [(k, MINTED.sub("*", v)) for k, v in parse_qsl(parts.query, keep_blank_values=True)
              if not MOMENT.match(v)]
     return parts.path + (f"?{urlencode(query)}" if query else "")
 

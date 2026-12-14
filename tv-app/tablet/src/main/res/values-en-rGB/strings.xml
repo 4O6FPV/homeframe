@@ -245,6 +245,15 @@
     <string name="chores_widget_none">Nothing on your list today</string>
     <string name="chores_widget_row_todo">%1$s, not done. Double-tap to mark it done.</string>
     <string name="chores_widget_row_done">%1$s, done. Double-tap to mark it not done.</string>
+    <!-- The messages widget and the Quick add tile (#241, MessagesWidget.kt) -->
+    <string name="messages_widget_name">Messages</string>
+    <string name="messages_widget_description">Your latest messages in Homeframe. Tap one to open it.</string>
+    <string name="messages_widget_waiting">Your messages show here after the next check.</string>
+    <string name="messages_widget_none">No messages this week</string>
+    <string name="messages_widget_urgent">Urgent</string>
+    <string name="messages_widget_row_new">New: %1$s. %2$s. Double-tap to open it.</string>
+    <string name="messages_widget_row_seen">%1$s. %2$s.</string>
+    <string name="quick_tile_label">Quick add</string>
     <string name="household_widget_name">Household</string>
     <string name="household_widget_description">Who\'s home, anything open, and your next event.</string>
     <string name="household_home">Home: %1$s</string>

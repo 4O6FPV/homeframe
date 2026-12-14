@@ -13,13 +13,18 @@ With no alarm and no automation:
   (house.room_motion). The usual time is
   learned: the median of the last two weeks' getting-up times there, once
   there are three. Awake, the screen shows the brief of whoever is there
-  (brief/), as every screen does in the morning.
+  (brief/), as every screen does in the morning. Back to bed after it (the
+  sleep guess asleep or in bed again: a trip to the bathroom) takes the wake
+  back (`_back_to_bed`): not learned, and the room wakes again later.
 - **Or the next screen you pass** (`morning_wake_next`): somebody who leaves a
   bedroom whose own screen stayed dark (somebody else still sleeps there, or
   it has no screen) wakes the first room with a screen they walk into. Who
   left is Where is everyone's answer; for a bedroom with no screen whose
   people it does not follow, it is the next room with a screen whose motion
   starts within ten minutes of somebody getting up there. Never a bedroom.
+  A low-confidence placement may say which bedroom they slept in, never
+  that they walked into a room; placed back in a bedroom that is down again,
+  their next way out wakes the next screen again (`next_screen`).
 - **The kitchen shows everyone's** (brief/service.py, `morning_kitchen`): in the
   morning the kitchen's screens show the brief of everyone at home.
 - **The lights follow you to the kitchen** (opt-in, `morning_lights`): while it
@@ -40,7 +45,9 @@ With no alarm and no automation:
   compared; `_on_states` notes a person's change as it happens, so an
   automation adjusting the light afterwards cannot hide it). An automation
   moving brightness or color while the light stays on (adaptive lighting) is
-  not a person. With no context from Home Assistant, any change counts.
+  not a person; a wall dimmer is (`house.dimmed_by_hand`: the brightness
+  alone, a big step, no user and no automation behind it). With no context
+  from Home Assistant, any change counts.
   Empty is known, not assumed: nobody Where is everyone has there and the
   room's motion sensors all quiet; a room with no such sensor is left on
   unless `morning_lights_off_no_sensor`. What is still lit two hours after
@@ -89,6 +96,8 @@ OFF_TRIES = 3
 #: How long after somebody got up in a bedroom with no screen the next room's
 #: motion is taken to be theirs.
 NEXT_WITHIN_SECONDS = 600.0
+#: Back to bed this soon after getting up was a trip, not the day.
+BACK_TO_BED_MINUTES = 60
 _UP = frozenset({"awake", "empty"})
 _DOWN = frozenset({"asleep", "in_bed"})
 
@@ -162,10 +171,27 @@ class Riser:
 
 
 def next_screen(riser: Riser, room: str | None, *, bedrooms: set[str], with_screens: set[str],
-                woken: set[str]) -> str | None:
+                woken: set[str], back_to_bed: set[str] = frozenset(),
+                sure: bool = True) -> str | None:
     """The room whose screens wake as a person moves into `room`, or None: the
-    first room with a screen after a bedroom whose own screens stayed dark."""
-    if riser.done or not room:
+    first room with a screen after a bedroom whose own screens stayed dark.
+
+    `back_to_bed`: the bedrooms whose sleep guess is asleep or in bed again,
+    or that have none: somebody whose day already woke a screen and is placed
+    back in one is going back to bed (an early trip to the bathroom), and
+    their next way out wakes the next screen again. `sure` False: Where is
+    everyone only guesses, which may say which bedroom they slept in but is
+    never somebody walking into a room."""
+    if not room:
+        return None
+    if not sure:
+        if room in bedrooms and not riser.done:
+            riser.bedroom = room
+        return None
+    if riser.done:
+        if room in bedrooms and room in back_to_bed:
+            riser.done = False
+            riser.bedroom = room
         return None
     if room == "away":
         riser.done = True
@@ -241,6 +267,9 @@ class MorningMoment:
         self._held: set[str] = set()
         self._day: date | None = None
         self._woken: set[str] = set()
+        # bedrooms whose sleep guess woke them this morning -> the minute (back
+        # to bed takes it back)
+        self._ups: dict[str, int] = {}
         self._down: set[str] = set()
         # bedrooms with no sleep guess whose motion was seen quiet this morning
         self._still: set[str] = set()
@@ -252,6 +281,9 @@ class MorningMoment:
         # room -> what Homeframe lit there (kept across a restart)
         self._lit: dict[str, Lit] | None = None
         self._empty_since: dict[str, float] = {}
+        # light -> its brightness and color as last seen (a dimmer's step is
+        # told from the one before it)
+        self._shades: dict[str, dict[str, Any]] = {}
         self._unlisten: Callable[[], None] | None = None
         # room -> where its lights stand, for the admin (`tending`)
         self._tending: dict[str, dict[str, Any]] = {}
@@ -369,6 +401,7 @@ class MorningMoment:
         if self._day != now.date():
             self._day = now.date()
             self._woken.clear()
+            self._ups.clear()
             self._still.clear()
             self._walks.clear()
             self._risers.clear()
@@ -442,8 +475,12 @@ class MorningMoment:
         times = moment_settings.wake_times(self._ctx)
         followed = {room for room, _sure in placements.values()}
         for room, state in sorted(bedrooms.items()):
+            if minute - self._ups.get(room, minute) > BACK_TO_BED_MINUTES:
+                del self._ups[room]  # up for an hour: that was the day (a nap is not a trip)
             if state in _DOWN:
                 self._down.add(room)
+                if room in self._ups:
+                    self._back_to_bed(room)
             if room in self._woken:
                 continue
             moving = house.any_on(self._ctx, motion.get(room, []))
@@ -457,6 +494,8 @@ class MorningMoment:
             self._down.discard(room)
             if why == "up":
                 moment_settings.note_wake_time(self._ctx, room, minute)
+                if state is not None:
+                    self._ups[room] = minute  # taken back if they go back to bed
             if self._panels_in(room):
                 self._wake_screens(room, why)
                 continue
@@ -467,18 +506,31 @@ class MorningMoment:
                 # next room with a screen whose motion starts is theirs.
                 self._pending[room] = (self._clock(), set())
 
+    def _back_to_bed(self, room: str) -> None:
+        """The room's sleep guess is asleep or in bed again after it woke the
+        room this morning: that was a trip (the bathroom, a glass of water),
+        not the day. The wake is taken back: its time is not learned, and the
+        room wakes again when they get up for good. Its screen is not put out:
+        it goes back to sleep by itself, as after any wake."""
+        minute = self._ups.pop(room)
+        self._woken.discard(room)
+        self._pending.pop(room, None)
+        moment_settings.drop_wake_time(self._ctx, room, minute)
+        log.info("morning_back_to_bed", room=room)
+
     def _wake_next(self, bedrooms: dict[str, str | None], with_screens: set[str],
                    placements: dict[str, tuple[str | None, str]],
                    passing: dict[str, list[str]]) -> None:
         """The first screen somebody passes after leaving a bedroom whose own
         stayed dark."""
         woken_here: set[str] = set()
+        back_to_bed = {room for room, state in bedrooms.items() if state is None or state in _DOWN}
         for entity_id, (room, sure) in sorted(placements.items()):
             riser = self._risers.setdefault(entity_id, Riser())
-            if sure == "low":
-                continue  # a guess is not somebody walking in
+            # A guess may say which bedroom they slept in, never that they walked in.
             target = next_screen(riser, room, bedrooms=set(bedrooms), with_screens=with_screens,
-                                 woken=self._woken)
+                                 woken=self._woken, back_to_bed=back_to_bed,
+                                 sure=sure != "low")
             if target is None:
                 continue
             self._pending.pop(riser.bedroom or "", None)
@@ -551,6 +603,7 @@ class MorningMoment:
             if house.is_on(self._ctx, light):
                 seen[light] = [house.changed_at(state), house.updated_at(state),
                                house.context_user(state)]
+                self._shades[light] = house.shade(state)
             elif (str((state or {}).get("state") or "").lower() == "off"
                   and house.changed_at(state) not in (None, before)):
                 return False
@@ -596,6 +649,10 @@ class MorningMoment:
                 if not lit.seen:
                     del lit_rooms[room]  # nothing came on: nothing of Homeframe's to put out
                     continue
+            for light in lit.seen or {}:
+                # After a restart: how each is now is the step a dimmer is told from.
+                if light not in self._shades:
+                    self._shades[light] = house.shade(house.state_of(self._ctx, light))
             if watched and any(
                 str((house.state_of(self._ctx, e) or {}).get("state") or "").lower() == "off"
                 for e in lit.seen or {}
@@ -686,14 +743,22 @@ class MorningMoment:
 
     def _on_states(self, changes: dict[str, Any]) -> None:
         """A light Homeframe lit changed: if a person did it, remember, so an
-        automation adjusting it afterwards cannot hide that."""
+        automation adjusting it afterwards cannot hide that. A person is a
+        user behind the change, or a hand on a wall dimmer (`house.dimmed_by_hand`:
+        the brightness alone, a big step, nothing behind it)."""
         for lit in self._lit_rooms().values():
             for light, seen in (lit.seen or {}).items():
                 state = changes.get(light)
+                if not state:
+                    continue
+                before = self._shades.get(light)
+                self._shades[light] = house.shade(state)
+                if light in lit.touched:
+                    continue
                 user = house.context_user(state)
-                if (state and user and light not in lit.touched
-                        and str(state.get("state") or "").lower() == "on"
-                        and user != (seen[2] if len(seen) > 2 else None)):
+                person = (user and str(state.get("state") or "").lower() == "on"
+                          and user != (seen[2] if len(seen) > 2 else None))
+                if person or house.dimmed_by_hand(before, state):
                     lit.touched.append(light)
                     self._save_lit()
 

@@ -218,7 +218,7 @@ struct WidgetLoader {
 
     /// The widget's content: fresh from the server when it answers (and kept
     /// for next time), else what was kept. `widgets` names what else to bring
-    /// beside the next event: "chores", "household".
+    /// beside the next event: "chores", "household", "messages".
     func load(widgets: [String]) async -> WidgetContent {
         let link = files.link
         guard link.personal else { return .setup }

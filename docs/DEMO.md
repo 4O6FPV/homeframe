@@ -53,7 +53,10 @@ Nothing is kept: every start is a new demo house.
 - **A guest:** Grandma Rose is staying for a week with the Guest profile, which
   ends by itself, and the guest Wi-Fi is set, so a Guest screen shows its code.
 - **Photos at rest:** a resting screen is a photo frame of the painted
-  landscapes the server ships.
+  landscapes the server ships, with Jamie's drawings among them (an album
+  marked as a child's drawings, drawn by `demo/drawings.py`): each shown
+  whole over its own blurred colors, with "Jamie" and the month under the
+  clock.
 - **Family:** Jamie is a kid with chores (feed the cat, homework, tidy your
   room), a bedtime routine, a reward that is their goal, a four-day streak and an allowance wallet; the dishwasher finishing puts "Empty
   the dishwasher" on the chart, Sam (away) has a chore up for grabs and is passed over for "Set the table", which goes round by the day, the cat
