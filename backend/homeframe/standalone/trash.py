@@ -13,7 +13,9 @@ Holidays (#136): the household lists the days the hauler takes off. A
 holiday on or before the pickup day in the same week (Monday to the pickup
 day) moves that week's pickup a day later, the way most haulers do it; the
 screens then add "moved for the holiday". A holiday after the pickup day, or
-in another week, moves nothing.
+in another week, moves nothing. With `holiday_country` set, the hauler's
+usual days off are looked up too (standalone/holidays.py), less the ones
+the household turned off; the typed-in days always count.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from __future__ import annotations
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
+from homeframe.standalone import holidays as hauler
 from homeframe.standalone.model import TrashDay
 
 
@@ -41,9 +44,18 @@ def week_pickup(trash: TrashDay, monday: date) -> tuple[date, date]:
     actually happens (a day later when a holiday comes first that week)."""
     assert trash.weekday is not None
     usual = monday + timedelta(days=trash.weekday)
-    holidays = {date.fromisoformat(day) for day in trash.holidays}
+    holidays = days_off(trash, {monday.year, usual.year})
     moved = any(monday <= day <= usual for day in holidays)
     return usual, usual + timedelta(days=1) if moved else usual
+
+
+def days_off(trash: TrashDay, years: set[int]) -> set[date]:
+    """The days with no pickup: the typed-in ones, and with a country picked,
+    the looked-up ones for `years` less the ones the household turned off."""
+    typed = {date.fromisoformat(day) for day in trash.holidays}
+    found = hauler.looked_up(trash.holiday_country, years | {y + 1 for y in years},
+                             trash.skip_holidays)
+    return typed | {day for _key, day in found}
 
 
 def next_pickups(trash: TrashDay, today: date) -> tuple[date, date] | None:

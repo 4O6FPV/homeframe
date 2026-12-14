@@ -101,7 +101,7 @@ A person can save for one reward at a time. Their chart shows the goal under the
 - **A parent sets it**: Household → Chores, **Set goal** on the person's row, and pick a reward.
 - **A child picks it**: tick **Let people choose their own goal on the chart** under Rewards. Each chart then has **Choose a goal**, and **Change goal** once one is set. Setting a goal for anybody also turns this on for the house.
 - Changing the goal is always allowed, and nothing is spent by it.
-- When the points reach the cost, the bar turns green and the chart says "Goal reached". The reward then waits like any other: a grown-up approves it on their phone, or with their PIN on a wall. Spending it clears the goal, ready for the next one.
+- When the points reach the cost, the bar turns green and the chart says "Goal reached". The reward then waits like any other: a grown-up approves it on their phone, or with their PIN on a wall. Spending it clears the goal, ready for the next one. Home Assistant also gets a `homeframe_goal_reached` event ([below](#in-home-assistant)), so an automation can flash a light or send a notification.
 
 A chart with no goals looks as it always did. With an [MQTT broker](mqtt.md), `sensor.homeframe_<person>_chores_due` gains the attributes `goal`, `goal_cost` and `goal_to_go` while a goal is set.
 
@@ -147,6 +147,7 @@ Homeframe fires these events, for your own automations (a phone notification whe
 | `homeframe_chore_completed` | A chore was ticked | `chore_id`, `chore`, `person`, `person_name`, `points`, `balance`, `due`, `by` |
 | `homeframe_routine_completed` | A routine's last step was ticked | `routine_id`, `routine`, `person`, `points`, `by` |
 | `homeframe_reward_redeemed` | Points were spent | `reward_id`, `reward`, `person`, `cost`, `approved_by`, `points` |
+| `homeframe_goal_reached` | A person's points reached the reward they're saving for (once; again only after it dropped back below) | `person`, `person_name`, `reward_id`, `reward`, `cost`, `points` |
 | `homeframe_chores_unlocked` | An unlock switched on or off | `unlock_id`, `entity_id`, `person`, `on` |
 | `homeframe_pet_fed` | A pet's row was tapped | `pet_id`, `pet`, `person`, `by` |
 

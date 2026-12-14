@@ -284,6 +284,61 @@ def test_a_camera_said_in_a_room_pops_on_its_wall_and_leaves_its_tv(
     assert house.tv[-1][0]["action"] == "show_camera"
 
 
+# --- a room's main screen (#241) ------------------------------------------------
+
+
+def main_screen(admin: AdminClient, room: str, screen: str | None):
+    return admin.put(f"/api/rooms/{room}", json={
+        "id": room, "name": room.title(), "occupancy_sources": [], "main_screen": screen})
+
+
+def test_a_rooms_main_screen_takes_what_is_said_there(app, admin_client, house) -> None:
+    tablet, _token = _wall(admin_client, app, "kitchen-tablet", "kitchen")
+    # No main screen: every screen in the room, as before.
+    answer = ask(admin_client, house, "show", what="weather", area="kitchen")
+    assert sorted(answer["screens"]) == ["kitchen-tablet", "kitchen-wall"]
+    # The admin picks from the room's own screens; anything else is refused.
+    listed = next(r for r in admin_client.get("/api/rooms").json()["rooms"]
+                  if r["id"] == "kitchen")
+    assert sorted(s["id"] for s in listed["screens"]) == ["kitchen-tablet", "kitchen-wall"]
+    assert main_screen(admin_client, "kitchen", "playroom").status_code == 422
+    saved = main_screen(admin_client, "kitchen", "kitchen-tablet")
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["main_screen"] == "kitchen-tablet" and saved.json()["screens"]
+    house.kitchen.clear()
+    answer = ask(admin_client, house, "show", what="weather", area="kitchen")
+    assert answer["screens"] == ["kitchen-tablet"]
+    assert answer["speech"] == "Okay, the weather is on Kitchen Tablet."
+    assert {"type": "open", "path": "weather"} in tablet and house.kitchen == []
+    # Said to no room by someone in the kitchen: the same.
+    assert ask(admin_client, house, "show", what="calendar", person="person.sam"
+               )["screens"] == ["kitchen-tablet"]
+    # The room named still means every screen in it; a rename keeps the pick.
+    assert len(ask(admin_client, house, "show", what="weather", screen="kitchen")["screens"]) == 2
+    assert admin_client.put("/api/rooms/kitchen", json={
+        "id": "kitchen", "name": "Kitchen", "occupancy_sources": []}).json()[
+        "main_screen"] == "kitchen-tablet"
+    # Gone from the room, it is every screen again.
+    assert admin_client.delete("/api/panels/kitchen-tablet").status_code in (200, 204)
+    answer = ask(admin_client, house, "show", what="weather", area="kitchen")
+    assert answer["screens"] == ["kitchen-wall"]
+
+
+def test_a_tv_as_main_screen_takes_views_but_a_camera_still_pops_on_the_wall(
+        admin_client, house, monkeypatch) -> None:
+    monkeypatch.setattr(targets, "tv_rows", lambda: [{**TV, "room": "kitchen"}])
+    assert main_screen(admin_client, "kitchen", "tv:lounge-tv").status_code == 200
+    answer = ask(admin_client, house, "show", what="weather", area="kitchen")
+    assert answer["ok"] is True and answer["screens"] == ["tv:lounge-tv"]
+    assert house.tv[-1][0]["action"] == "show_weather"
+    answer = ask(admin_client, house, "show_camera", camera="front_door", area="kitchen")
+    assert answer["speech"] == "Okay, the front door camera is on the kitchen screen."
+    assert cameras(house.kitchen) == ["front_door"]
+    assert all(m["action"] != "show_camera" for m, _rooms in house.tv)
+    # Cleared: every screen in the room again.
+    assert main_screen(admin_client, "kitchen", None).json()["main_screen"] is None
+
+
 def test_an_empty_shopping_list_is_said_and_nothing_opens(admin_client, house) -> None:
     answer = ask(admin_client, house, "show", what="shopping", area="kitchen")
     assert answer == {"handled": True, "ok": False, "speech": "The shopping list is empty."}

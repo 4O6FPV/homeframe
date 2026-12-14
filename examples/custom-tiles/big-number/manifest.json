@@ -2,7 +2,7 @@
   "schema": "homeframe-tile/v1",
   "id": "big-number",
   "name": "Big number",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "api": 2,
   "description": "One sensor's reading, as large as the tile allows.",
   "author": "Homeframe",
@@ -15,5 +15,12 @@
       "attributes": [],
       "actions": []
     }
-  ]
+  ],
+  "translations": {
+    "ar": {
+      "name": "رقم كبير",
+      "description": "قراءة مستشعر واحد، بأكبر حجم يتسع له المربع.",
+      "labels": { "value": "القراءة المعروضة" }
+    }
+  }
 }

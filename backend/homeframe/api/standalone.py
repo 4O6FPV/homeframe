@@ -45,7 +45,15 @@ from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin, require_viewer
 from homeframe.core.context import AppContext
-from homeframe.standalone import accounts, countdowns, ics, trash, weather, weather_providers
+from homeframe.standalone import (
+    accounts,
+    countdowns,
+    holidays,
+    ics,
+    trash,
+    weather,
+    weather_providers,
+)
 from homeframe.standalone.model import (
     ACCOUNT_KINDS,
     PALETTE,
@@ -900,6 +908,7 @@ TRASH_FEATURE = "trash_day"
 
 
 def _trash_out(day: TrashDay) -> dict[str, Any]:
+    day_skips = set(day.skip_holidays)
     found = trash.next_pickups(day, date.today())
     return {
         **day.model_dump(mode="json"),
@@ -907,6 +916,11 @@ def _trash_out(day: TrashDay) -> dict[str, Any]:
         "next_recycling": trash.recycling_on(day, found[0]) if found else False,
         # A holiday moved it a day (#136).
         "next_moved": bool(found and found[0] != found[1]),
+        # The looked-up days off for about a year, each with its switch (#136).
+        "looked_up": [
+            {"key": key, "date": when.isoformat(), "skipped": key in day_skips}
+            for key, when in holidays.upcoming(day.holiday_country, date.today())
+        ] if day.holiday_country else [],
     }
 
 
@@ -933,6 +947,10 @@ class TrashBody(BaseModel):
     evening_from: str = Field(default="17:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     #: Days with no pickup (YYYY-MM-DD): that week's pickup moves a day later.
     holidays: list[str] = Field(default_factory=list, max_length=60)
+    #: Look the hauler's usual days off up for this country; null: off.
+    holiday_country: Literal["US", "CA", "GB"] | None = None
+    #: Looked-up days off the hauler works anyway, by key.
+    skip_holidays: list[str] = Field(default_factory=list, max_length=20)
 
 
 @router.put("/trash")

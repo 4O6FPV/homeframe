@@ -39,7 +39,17 @@ Most haulers run a day late in a week with a holiday. Add each holiday with no p
 - Add the day the hauler actually takes off: if a holiday falls on a weekend and is observed on Friday or Monday, add that Friday or Monday.
 - Holidays more than 30 days past are let go when you next save.
 
-Homeframe does not look holidays up anywhere: it moves the pickup only for the days you list.
+### Look them up instead
+
+Tick **Look up holidays** and pick your country. Homeframe then works out the days haulers there usually take off, on this server, with no account and nothing fetched from the internet:
+
+- **United States**: New Year's Day, Memorial Day, Independence Day, Labor Day, Thanksgiving and Christmas. One on a Saturday counts on the Friday before, one on a Sunday on the Monday after.
+- **Canada**: New Year's Day, Good Friday, Victoria Day, Canada Day, Labor Day, Thanksgiving, Christmas and Boxing Day.
+- **United Kingdom** (England and Wales bank holidays): New Year's Day, Good Friday, Easter Monday, the three May and August bank holidays, Christmas and Boxing Day.
+
+In Canada and the UK one on a weekend counts on the next weekday that isn't already a holiday.
+
+The next year of them is listed under the switch, each with its own tick. Untick one your hauler works anyway: it stops moving the pickup, every year. The days you add yourself always count, looked up or not, so a one-off holiday or a regional one goes in the list above. Looking up is off until you tick it.
 
 ## Turn it off
 
@@ -47,5 +57,5 @@ Under **Trash goes out on**, pick **No trash day** and choose **Save**. You can 
 
 ## What it does not do yet
 
-- It does not look up holidays from a calendar. List them yourself (above).
+- It does not read holidays from a calendar, and looks up only the countries above. List any others yourself.
 - It does not make a chore. To give points for taking the bins out, add a chore under **Household**, then **Chores**, set to repeat on the same weekday. You can make it [for anyone](chores.md#a-chore-for-anyone).

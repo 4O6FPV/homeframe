@@ -7,6 +7,7 @@ weather are simply missing, which is itself the point of one test.
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -151,3 +152,31 @@ def test_a_tv_is_sent_a_fresh_config_just_before_its_morning_screen(monkeypatch)
     )
     asyncio.run(hub.broadcast({"type": "command", "action": "go_home", "data": {}}, None))
     assert order == ["bedroom:config", "bedroom:show_morning", "bedroom:go_home"]
+
+
+def test_a_persons_brief_in_the_morning_counts_once_per_screen_for_the_report(
+    admin_client: AdminClient, app, monkeypatch
+) -> None:
+    """The household report's "morning briefs" (#239): a person's brief read
+    in the morning, once per screen a day; the house's and a preview never."""
+    from homeframe.moments import morning
+    from homeframe.system import household_report as hr
+
+    heard: list[tuple[str, str]] = []
+    hr.bind(SimpleNamespace(happened=lambda moment, once="": heard.append((moment, once))))
+    try:
+        monkeypatch.setattr(morning, "is_morning", lambda now: True)
+        admin_client.patch(
+            "/api/people/person_alex", json={"entity_id": "person.alex", "display_name": "Alex"}
+        )
+        bedroom = _panel(admin_client, "bedroom-wall", "bedroom")
+        kitchen = _panel(admin_client, "kitchen-wall", "kitchen")
+        monkeypatch.setattr(app.state.ctx.where, "room_of",
+                            lambda entity: {"person.alex": "bedroom"}.get(entity))
+        admin_client.get("/api/brief/here", params={"person": "person.alex"})  # a preview
+        with without_session(admin_client) as screen:
+            for token in (bedroom, bedroom, kitchen):
+                screen.get("/api/brief/here", headers={"X-Panel-Token": token})
+        assert heard == [("morning_briefs", "panel:bedroom-wall")] * 2
+    finally:
+        hr.bind(None)

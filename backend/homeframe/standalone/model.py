@@ -254,6 +254,18 @@ class ListItem(BaseModel):
     done_at: float = 0.0
     #: The item's id in the service the list is kept with ("" until it is there).
     remote_id: str = Field(default="", max_length=512)
+    #: From a linked task manager (standalone/tasks.py, #239), read-only here:
+    #: the due date ("YYYY-MM-DD" or an ISO date and time), the priority, and
+    #: the service's id of the task this one is a sub-task of. Empty when the
+    #: service has none.
+    due: str = Field(default="", max_length=40)
+    priority: Literal["", "high", "medium", "low"] = ""
+    parent: str = Field(default="", max_length=512)
+
+    def extras(self) -> dict[str, str]:
+        """The due date and priority as `todo.get_items` answers them, only
+        when set (Home Assistant's own items carry `due` the same way)."""
+        return {k: v for k, v in (("due", self.due), ("priority", self.priority)) if v}
 
 
 class LocalList(BaseModel):
@@ -323,6 +335,18 @@ class TrashDay(BaseModel):
     #: Holidays with no pickup (ISO dates, #136): one on or before the pickup
     #: day in its week moves that week's pickup a day later. Empty: nothing moves.
     holidays: list[str] = Field(default_factory=list, max_length=60)
+    #: Look the hauler's usual days off up for this country (standalone/
+    #: holidays.py: "US", "CA", "GB"), counted with the typed-in ones. None:
+    #: off, only typed-in days count (the default).
+    holiday_country: Literal["US", "CA", "GB"] | None = None
+    #: Looked-up days off the hauler works anyway, by key ("labor_day"): they
+    #: move nothing. Typed-in days always count.
+    skip_holidays: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("skip_holidays")
+    @classmethod
+    def _skips(cls, values: list[str]) -> list[str]:
+        return sorted({str(v)[:40] for v in values if v})
 
     @field_validator("holidays")
     @classmethod

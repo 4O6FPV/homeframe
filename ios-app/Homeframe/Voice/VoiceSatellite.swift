@@ -70,6 +70,8 @@ enum VoiceHint: Equatable {
     case noMicrophone
     /// A call or an alarm has the sound.
     case busy
+    /// Home Assistant's Mute Microphone switch is on.
+    case muted
 }
 
 enum VoicePolicy {
@@ -129,8 +131,10 @@ enum VoicePolicy {
 ///   leaves the front, so the satellite stops then and starts again when the
 ///   app is back. A room's screen under Guided Access is always in front.
 /// - **A media player whose volume is the app's own** (`VoiceMediaPlayer`):
-///   an app cannot set the device's volume. No switches: the tablet's
-///   microphone mute and wake sound are for a wake word this app has not.
+///   an app cannot set the device's volume.
+/// - **The tablet's two switches** (`VoiceSwitch`): Mute Microphone keeps the
+///   microphone closed (a tap says so), Enable Wake Sound plays the "go
+///   ahead" sound before a run listens.
 @MainActor
 final class VoiceSatellite: ObservableObject {
     /// The server turned the satellite on: the microphone button is shown.
@@ -141,6 +145,8 @@ final class VoiceSatellite: ObservableObject {
     /// A finished timer is ringing.
     @Published private(set) var ringing = false
     @Published private(set) var hint: VoiceHint?
+    /// Home Assistant's Mute Microphone switch: the microphone stays closed.
+    @Published private(set) var micMuted = false
 
     struct Device {
         var panelId: String
@@ -231,6 +237,7 @@ final class VoiceSatellite: ObservableObject {
         self.askPermission = askPermission
         self.now = now
         self.sleep = sleep
+        micMuted = VoiceSwitch.muteMicrophone.value(in: defaults)
         media?.send = { [weak link] message in link?.send(message) }
         link.onMessage = { [weak self] message in self?.handle(message) }
         link.onClient = { [weak self] up in self?.client(up) }
@@ -346,9 +353,13 @@ final class VoiceSatellite: ObservableObject {
             link.send(.deviceInfoResponse(info))
         case .listEntitiesRequest:
             if let media { link.send(media.entity) }
+            VoiceSwitch.allCases.forEach { link.send($0.entity) }
             link.send(.listEntitiesDone)
         case .subscribeStates:
             media?.subscribe(true)
+            VoiceSwitch.allCases.forEach { link.send(.switchState(key: $0.rawValue, state: $0.value(in: defaults))) }
+        case .switchCommand(let key, let on):
+            if let which = VoiceSwitch(rawValue: key) { setSwitch(which, on) }
         case .mediaPlayerCommand(let request):
             media?.handle(request)
         case .subscribeVoiceAssistant(let subscribe):
@@ -383,6 +394,23 @@ final class VoiceSatellite: ObservableObject {
             active: config.wakeWords.filter { id in available.contains { $0.id == id } }, max: 2)
     }
 
+    /// The wake sound plays before a run listens.
+    var wakeSound: Bool { VoiceSwitch.wakeSound.value(in: defaults) }
+
+    /// Home Assistant switched one of the switches: kept, said back, and a
+    /// muted microphone closes now (a run that is listening is given up).
+    func setSwitch(_ which: VoiceSwitch, _ on: Bool) {
+        defaults.set(on, forKey: which.defaultsKey)
+        if which == .muteMicrophone {
+            micMuted = on
+            // Listening now: given up. A reply playing goes on; nothing listens after it.
+            if on, state == .listening { cancel() }
+            syncMicrophone()
+        }
+        NSLog("HfVoice: %@ %@", which.objectId, on ? "on" : "off")
+        if clientUp { link.send(.switchState(key: which.rawValue, state: on)) }
+    }
+
     // MARK: a run
 
     /// The microphone button. Starts a run; pressed during one, ends it
@@ -393,6 +421,7 @@ final class VoiceSatellite: ObservableObject {
         guard offered else { return }
         guard connected else { return say(.notConnected) }
         guard !blocked() else { return say(.busy) }
+        guard !micMuted else { return say(.muted) }
         guard permitted() else {
             askPermission { [weak self] allowed in
                 if allowed { self?.talk() } else { self?.say(.noMicrophone) }
@@ -446,7 +475,7 @@ final class VoiceSatellite: ObservableObject {
         // Home Assistant starts the run while the "go ahead" sound plays; the
         // microphone opens after it, so the sound is not in what is heard.
         link.send(.voiceRequest(start: true, phrase: phrase))
-        if continued {
+        if continued || !wakeSound {
             openMicrophone(id)
         } else {
             speaker.chime(.wake) { [weak self] in self?.openMicrophone(id) }
@@ -478,8 +507,8 @@ final class VoiceSatellite: ObservableObject {
     /// The microphone is open exactly when something listens to it: a run
     /// that is listening, or a wake-word detector at rest.
     private func syncMicrophone() {
-        let streaming = state == .listening && micOpen
-        let waking = detector != nil && connected && inFront && permitted() && !blocked()
+        let streaming = state == .listening && micOpen && !micMuted
+        let waking = detector != nil && connected && inFront && permitted() && !blocked() && !micMuted
         let wanted = streaming || waking
         if wanted && !micRunning {
             // In order, onto the main actor: a few seconds may wait, never more.
@@ -571,7 +600,7 @@ final class VoiceSatellite: ObservableObject {
     private func finish() {
         let again = continueConversation
         stopRun(played: true)
-        if again && connected && !blocked() { start(phrase: "", continued: true) }
+        if again && connected && !blocked() && !micMuted { start(phrase: "", continued: true) }
     }
 
     /// "Never mind", a disconnect, a new run: whatever runs is given up.
@@ -628,7 +657,9 @@ final class VoiceSatellite: ObservableObject {
         speaker.play([preannounce, media].filter { !$0.isEmpty }) { [weak self] finished in
             guard let self, self.runId == id else { return }
             self.stopRun(played: finished)
-            if startConversation && self.connected && !self.blocked() { self.start(phrase: "", continued: true) }
+            if startConversation && self.connected && !self.blocked() && !self.micMuted {
+                self.start(phrase: "", continued: true)
+            }
         }
     }
 
@@ -745,7 +776,7 @@ final class VoiceSatellite: ObservableObject {
         } else {
             error = nil
         }
-        return VoiceReport(state: pageState.rawValue, connected: connected, error: error)
+        return VoiceReport(state: pageState.rawValue, connected: connected, muted: micMuted, error: error)
     }
 }
 

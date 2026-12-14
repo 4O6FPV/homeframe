@@ -33,7 +33,7 @@ Then use the list as before: on a board's to-do tile, in the phone app, by voice
 - **Linking a list that already has items** sends them to the project the first time. Nothing is lost and nothing is doubled.
 - **Clearing the ticked items** on a screen tidies Homeframe's list only. Your completed tasks stay in Todoist's history.
 
-Homeframe keeps a task's words and whether it is done. Due dates, priorities, labels, sections and sub-tasks stay as they are in Todoist and are not shown on the screens.
+Homeframe keeps a task's words and whether it is done, and shows its due date ("Due tomorrow", "Overdue"), its priority ("High priority" for p1, medium for p2, low for p3) and its sub-tasks, indented under their task, wherever the list shows. Change those in Todoist: on a screen they are read-only. Labels and sections stay in Todoist.
 
 **Unlink** stops the syncing and keeps the list and its items in Homeframe. **Disconnect Todoist** does that for every list and forgets the token.
 

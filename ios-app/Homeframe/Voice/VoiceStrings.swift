@@ -29,6 +29,11 @@ extension L10n {
     static var voiceHintBusy: String {
         String(localized: "voice.hint.busy", defaultValue: "Try again after the call or the alarm.")
     }
+    /// Under the microphone button: Home Assistant's Mute Microphone switch is on.
+    static var voiceHintMuted: String {
+        String(localized: "voice.hint.muted",
+               defaultValue: "The microphone is muted. Turn off Mute Microphone for this device in Home Assistant.")
+    }
     /// On the board's voice pill: the assistant heard no words.
     static var voiceNoText: String {
         String(localized: "voice.noText", defaultValue: "Sorry, I didn’t catch that")

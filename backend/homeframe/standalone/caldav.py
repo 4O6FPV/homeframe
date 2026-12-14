@@ -724,6 +724,35 @@ class Todo:
     summary: str
     done: bool = False
     due: str = ""
+    #: "high", "medium", "low" or "" (RFC 5545 PRIORITY: 1-4, 5, 6-9; 0 is none).
+    priority: str = ""
+    #: The UID of the task this one is a sub-task of (RELATED-TO, RELTYPE=PARENT).
+    parent: str = ""
+
+
+def ical_priority(value: Any) -> str:
+    """RFC 5545's PRIORITY as a word: 1-4 high, 5 medium, 6-9 low, else none."""
+    try:
+        number = int(str(value))
+    except (TypeError, ValueError):
+        return ""
+    if 1 <= number <= 4:
+        return "high"
+    if number == 5:
+        return "medium"
+    if 6 <= number <= 9:
+        return "low"
+    return ""
+
+
+def _parent_of(item: Any) -> str:
+    """The parent's UID: a RELATED-TO whose RELTYPE is PARENT (the default)."""
+    related = item.get("RELATED-TO")
+    for value in related if isinstance(related, list) else [related] if related else []:
+        reltype = str(getattr(value, "params", {}).get("RELTYPE") or "PARENT").upper()
+        if reltype == "PARENT":
+            return str(value).strip()[:512]
+    return ""
 
 
 def parse_todos(data: bytes) -> list[Todo]:
@@ -746,6 +775,8 @@ def parse_todos(data: bytes) -> list[Todo]:
                 summary=str(item.get("SUMMARY") or "").strip()[:255] or "Task",
                 done=status == "COMPLETED" or item.get("COMPLETED") is not None,
                 due=due.dt.isoformat() if due is not None else "",
+                priority=ical_priority(item.get("PRIORITY")),
+                parent=_parent_of(item),
             )
         )
     return out

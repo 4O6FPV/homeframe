@@ -164,8 +164,11 @@ There is no stylesheet and no HTML: a tile describes its card and Homeframe draw
 | `entities[].attributes` | the attributes you read, by name (up to 12). You always get the state, the name, the unit and when it last changed; nothing else unless it is listed |
 | `entities[].actions` | what you want to do (up to 6), from the table below; each must be a service of one of the slot's `domains` |
 | `entities[].optional` | `true` when the tile works without it |
+| `translations` | optional: the manifest's words in other languages, by language tag (`ar`, `pt-BR`; up to 40): `name`, `description` and `labels` (slot → label), each optional and held to the same rules as the English. The admin shows the whole tag's words, then its language's (`pt-BR`, then `pt`), and the manifest's own for anything missing |
 
 Unknown fields are refused: a typo is an error, not a silent nothing.
+
+**Words on the card** are the tile's own: `context.locale` (from `ready` and `onContext`) is the board's language tag, and the tile picks its words by it. The light switch example keeps a small table (`WORDS`, English and Arabic) and falls back to English. Both examples speak every language the admin ships.
 
 **Actions** and the data each takes (anything else in `data` is refused):
 
@@ -303,7 +306,7 @@ Before the port exists, three one-word window messages set it up: the relay tell
 
 1. Start the demo as [DEMO.md](DEMO.md) says (one `docker run`), and sign in at `/admin` as `demo`.
 2. **Features → Custom tiles**: switch it on.
-3. Pack your folder: `python3 scripts/pack-tile.py examples/custom-tiles/big-number` writes `big-number-2.0.0.hftile` and prints its fingerprint. (Any zip with the two files at its top level works.)
+3. Pack your folder: `python3 scripts/pack-tile.py examples/custom-tiles/big-number` writes `big-number-2.1.0.hftile` and prints its fingerprint. (Any zip with the two files at its top level works.)
 4. **Design → Custom tiles → Add a tile from a file…**, then place it on the Kitchen board under **Boards → Kitchen → Arrange tiles**, save the draft and look at the preview, or publish and open the Kitchen wall.
 5. Open the browser's developer tools on the board: the tile's frame is the inner of two under the card. Its console says why a tree was not drawn and what your script threw, and the tile's worker is listed under the frame for breakpoints.
 

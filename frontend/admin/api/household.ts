@@ -184,6 +184,8 @@ export const roomsApi = {
     floor?: string | null; cameras?: string[];
     /** The room's photos (#122): left out, the room keeps its own; null clears them. */
     photos?: RoomPhotos | null;
+    /** The screen voice uses in the room (#241): left out, the room keeps its own; null clears it. */
+    main_screen?: string | null;
   }, revision?: number) =>
     request<RoomInfo>('PUT', `/api/rooms/${id}`, { id, ...body }, ifRevision(revision)),
   whoSeesWhat: () => request<WhoSeesWhat>('GET', '/api/boards/who-sees-what'),
@@ -284,6 +286,10 @@ export interface RoomInfo {
   cameras?: string[];
   /** The room's photos and photo rules (#122): what its screens show unless one has its own. */
   photos?: RoomPhotos | null;
+  /** The screen voice uses when a request said in the room names none (#241); null: every screen. */
+  main_screen?: string | null;
+  /** The room's walls, tablets and TVs (a TV as `tv:<id>`), as the main screen is picked from. */
+  screens?: { id: string; name: string }[];
   schema_version?: number;
   /** Moved on by each save; sent back so a save from an older copy is refused (api/http.ts `ifRevision`). */
   revision?: number;

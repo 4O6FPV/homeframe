@@ -317,5 +317,14 @@
   "chores.routine.done": "Done",
   "chores.routine.count": "{name} · step {step} of {total}",
   "chores.routine.all": "See every step",
-  "chores.routine.finished": "{name} is all done"
+  "chores.routine.finished": "{name} is all done",
+  "todo.due.overdue": "Overdue",
+  "todo.due.today": "Due today",
+  "todo.due.todayAt": "Due today {time}",
+  "todo.due.tomorrow": "Due tomorrow",
+  "todo.due.tomorrowAt": "Due tomorrow {time}",
+  "todo.due.on": "Due {date}",
+  "todo.priority.high": "High priority",
+  "todo.priority.medium": "Medium priority",
+  "todo.priority.low": "Low priority"
 }

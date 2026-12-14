@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { api, type HouseReport, type HouseReportFeature, type HouseReportPeriod, type HouseReportScreen } from '../../api';
+import { api, type HouseReport, type HouseReportFeature, type HouseReportMoment, type HouseReportPeriod, type HouseReportScreen } from '../../api';
 import { t } from '../../../src/core/i18n.js';
 import { useAction } from '../action';
 import { refreshFeatures } from '../features/useFeatures';
@@ -81,6 +81,29 @@ function FeatureList({ features, used = false }: { features: HouseReportFeature[
   );
 }
 
+/** What the house did (#239): a doorbell answered, an announcement, a camera
+ *  popup, a person's morning brief. How many times and on how many days; never
+ *  who, what was said or which camera. */
+function Moments({ moments }: { moments: HouseReportMoment[] }) {
+  return (
+    <div className="grid gap-xs">
+      <h3 className="hda-h3 m-0">{t('admin.houseReport.moments.title')}</h3>
+      <ul className="m-0 grid list-none gap-2xs p-0" data-testid="house-report-moments">
+        {moments.map((moment) => (
+          <li key={moment.id} data-moment={moment.id} className="flex flex-wrap items-baseline gap-x-sm">
+            <span>{t(`admin.houseReport.moments.${moment.id}`)}</span>
+            <span className="hda-dim hda-small">
+              {moment.count
+                ? t('admin.houseReport.moments.count', { count: moment.count, days: moment.days })
+                : t('admin.houseReport.moments.none')}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Period({ period }: { period: HouseReportPeriod }) {
   const on = period.features.filter((feature) => feature.enabled);
   const used = on.filter((feature) => feature.counted && feature.uses !== 'none');
@@ -128,6 +151,8 @@ function Period({ period }: { period: HouseReportPeriod }) {
             : t('admin.houseReport.updates.total.none')}
         </p>
       </div>
+
+      {period.moments?.length ? <Moments moments={period.moments} /> : null}
 
       <div className="grid gap-xs">
         <h3 className="hda-h3 m-0">{t('admin.houseReport.features.title')}</h3>

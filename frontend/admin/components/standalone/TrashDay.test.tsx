@@ -29,8 +29,8 @@ const trash = {
   holidays: ['2026-12-25'], next: '2026-12-26', next_recycling: false, next_moved: true,
 };
 
-function state(extra: Partial<typeof trash> = {}): StandaloneState {
-  return { trash: { ...trash, ...extra } } as unknown as StandaloneState;
+function state(extra: Record<string, unknown> = {}, weather: unknown = null): StandaloneState {
+  return { trash: { ...trash, ...extra }, weather } as unknown as StandaloneState;
 }
 
 afterEach(() => {
@@ -53,5 +53,29 @@ describe('Trash day holidays', () => {
     fireEvent.click(within(list).getAllByRole('button', { name: /^Remove / })[1]!);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(mocks.setTrashDay).toHaveBeenCalledWith(expect.objectContaining({ holidays: ['2026-11-26'] })));
+  });
+
+  it('looks holidays up for the place\'s country, off until ticked, each one with its own tick', async () => {
+    mocks.standalone.mockResolvedValue(state({}, { country_code: 'gb' }));
+    mocks.setTrashDay.mockImplementation(async (body: Record<string, unknown>) => state({
+      ...body,
+      looked_up: [
+        { key: 'christmas', date: '2026-12-25', skipped: false },
+        { key: 'boxing_day', date: '2026-12-28', skipped: false },
+      ],
+    }));
+    render(<TrashDay />);
+    const tick = await screen.findByLabelText('Look up holidays for me') as HTMLInputElement;
+    expect(tick.checked).toBe(false);
+    fireEvent.click(tick);
+    expect((screen.getByLabelText('Country') as HTMLSelectElement).value).toBe('GB');
+    expect(screen.getByText('Save to see the holidays for the next year.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.setTrashDay).toHaveBeenCalledWith(expect.objectContaining({ holiday_country: 'GB', holidays: ['2026-12-25'] })));
+    const boxing = await screen.findByLabelText(/^Boxing Day, / ) as HTMLInputElement;
+    expect(boxing.checked).toBe(true);
+    fireEvent.click(boxing);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.setTrashDay).toHaveBeenLastCalledWith(expect.objectContaining({ skip_holidays: ['boxing_day'] })));
   });
 });

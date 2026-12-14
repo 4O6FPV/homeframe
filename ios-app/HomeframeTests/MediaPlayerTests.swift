@@ -196,9 +196,11 @@ final class SatelliteMediaTests: XCTestCase {
         voice.follow(VoiceConfig(enabled: true, deviceName: "homeframe-den"))
         link.onClient(true)
         link.onMessage(.listEntitiesRequest)
-        XCTAssertEqual(link.sent, [media.entity, .listEntitiesDone])
+        // The media player first, then the tablet's two switches (#267).
+        XCTAssertEqual(link.sent, [media.entity] + VoiceSwitch.allCases.map(\.entity) + [.listEntitiesDone])
+        link.sent = []
         link.onMessage(.subscribeStates)
-        XCTAssertEqual(link.sent.last, .mediaPlayerState(key: 0, state: EspMediaState.idle, volume: 1, muted: false))
+        XCTAssertEqual(link.sent.first, .mediaPlayerState(key: 0, state: EspMediaState.idle, volume: 1, muted: false))
         link.onMessage(.mediaPlayerCommand(EspMediaCommandRequest(key: 0, url: "http://ha.example/a.mp3")))
         XCTAssertEqual(speaker.log.last, "play http://ha.example/a.mp3")
         XCTAssertEqual(link.sent.last, .mediaPlayerState(key: 0, state: EspMediaState.playing, volume: 1, muted: false))

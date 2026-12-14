@@ -5,7 +5,7 @@
  * from the catalog, so they read the same everywhere.
  */
 
-import type { Integration, IntegrationPower } from '../api/integrations';
+import type { DeliveryPerson, Integration, IntegrationPower } from '../api/integrations';
 import { formatLocale, t } from '../../src/core/i18n.js';
 
 /** "Immich rejected the API key", "Plex didn't answer at 192.0.2.10:32400". */
@@ -33,6 +33,14 @@ export function problemSentence(item: Integration): string {
         ? t('admin.integrations.problem.other', { name, detail: problem.detail })
         : t('admin.integrations.problem.unknown', { name });
   }
+}
+
+/** Why one person's ntfy notifications are not arriving, in a short sentence:
+ *  "The ntfy server rejected their token." Never the topic. */
+export function personProblem(person: DeliveryPerson): string {
+  const code = person.problem?.code ?? 'error';
+  const known = ['refused', 'no_answer', 'timeout', 'not_found', 'error'];
+  return t(`admin.integrations.person.why.${known.includes(code) ? code : 'error'}`);
 }
 
 export function powerWords(power: IntegrationPower): string {

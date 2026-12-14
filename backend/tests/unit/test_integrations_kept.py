@@ -3,8 +3,8 @@
 - "Since" and the last version heard outlive a restart of Homeframe.
 - Test asks the MQTT broker and the shared albums themselves, on a connection
   of its own. The broker here is a few lines of asyncio on loopback.
-- ntfy: when a notification last went out and when one last did not, with
-  nothing kept that could address or read one.
+- ntfy: when a notification last went out and when one last did not, for the
+  house and for each person, with nothing kept that could address or read one.
 """
 
 from __future__ import annotations
@@ -374,7 +374,8 @@ def test_ntfy_says_working_or_not_from_the_last_notification(tmp_path) -> None:
     found.delivered("https://ntfy.example.test/")
     working = ntfy.integration_status(ctx, Memory())
     assert (working.state, working.since, working.host) == ("ok", 100.0, "ntfy.example.test")
-    assert working.extra["delivery"] == {"last_ok": 200.0, "last_failed": None}
+    assert working.extra["delivery"]["last_ok"] == 200.0
+    assert working.extra["delivery"]["last_failed"] is None
 
     clock.now = 300.0
     found.failed("https://ntfy.example.test/", status=403)
@@ -382,7 +383,8 @@ def test_ntfy_says_working_or_not_from_the_last_notification(tmp_path) -> None:
     found.failed("https://ntfy.example.test/", error=httpx.ConnectTimeout("slow"))
     broken = ntfy.integration_status(ctx, Memory())
     assert (broken.state, broken.problem.code, broken.since) == ("problem", "timeout", 300.0)
-    assert broken.extra["delivery"] == {"last_ok": 200.0, "last_failed": 400.0}
+    assert (broken.extra["delivery"]["last_ok"], broken.extra["delivery"]["last_failed"]) == (
+        200.0, 400.0)
 
     # A restart remembers a failure nobody has looked at yet.
     again = BY_ID["ntfy"].integration_status(ntfy_house(health(tmp_path, clock)), Memory())
@@ -422,9 +424,89 @@ def test_a_real_send_is_what_fills_it_in_and_nothing_private_is_kept(tmp_path) -
     assert BY_ID["ntfy"].integration_status(house.ctx, Memory()).state == "problem"
 
     on_disk = json.dumps(store.collection(MEMORY_COLLECTION).get("ntfy"))
-    for private in ("sam-private-topic", "tk_secret_value", "Dinner", "Second call", "person_sam"):
+    for private in ("sam-private-topic", "tk_secret_value", "Dinner", "Second call"):
         assert private not in on_disk
     assert "ntfy.example.test" in on_disk
+    # Whose it was is kept by their record id, never their topic (#239).
+    assert found.person("person_sam")["failure"] == "refused"
+
+
+def ntfy_people(found: DeliveryHealth) -> SimpleNamespace:
+    def person(slug: str, name: str = "", topic: str | None = "t") -> Person:
+        push = PersonPush(ntfy_url="https://ntfy.example.test", ntfy_topic=topic) if topic else (
+            PersonPush())
+        return Person(id=f"person_{slug}", entity_id=f"person.{slug}", display_name=name, push=push)
+
+    people = [person("sam", "Sam"), person("alex", "Alex"), person("pat", "Pat"),
+              person("kim", "Kim", topic=None)]
+    return SimpleNamespace(
+        people=SimpleNamespace(list=lambda: people,
+                               get=lambda pid: next((p for p in people if p.id == pid), None)),
+        ntfy_health=found,
+    )
+
+
+def test_ntfy_says_whose_notifications_are_getting_through(tmp_path) -> None:
+    clock = Clock(100.0)
+    found = health(tmp_path, clock)
+    ctx = ntfy_people(found)
+    found.delivered("https://ntfy.example.test/", "person_sam")
+    clock.now = 200.0
+    found.failed("https://ntfy.example.test/", status=401, person_id="person_alex")
+    clock.now = 300.0
+    found.failed("https://ntfy.example.test/", status=401, person_id="person_alex")
+
+    status = BY_ID["ntfy"].integration_status(ctx, Memory())
+    people = status.extra["delivery"]["people"]
+    # Not working first, then by name; nobody without a topic.
+    assert [(p["name"], p["state"]) for p in people] == [
+        ("Alex", "problem"), ("Pat", "unknown"), ("Sam", "ok")]
+    alex = people[0]
+    assert (alex["since"], alex["last_failed"], alex["problem"]) == (200.0, 300.0,
+                                                                    {"code": "refused"})
+    assert people[2]["last_ok"] == 100.0 and people[2]["problem"] is None
+
+    # Alex's next one gets through: working again, and a restart remembers it all.
+    clock.now = 400.0
+    found.delivered("https://ntfy.example.test/", "person_alex")
+    again = BY_ID["ntfy"].integration_status(ntfy_people(health(tmp_path, clock)), Memory())
+    states = {p["name"]: p["state"] for p in again.extra["delivery"]["people"]}
+    assert states == {"Alex": "ok", "Pat": "unknown", "Sam": "ok"}
+
+
+def test_the_row_is_not_working_while_anyone_s_are_not_arriving(tmp_path) -> None:
+    clock = Clock(100.0)
+    found = health(tmp_path, clock)
+    found.failed("https://ntfy.example.test/", status=401, person_id="person_alex")
+    clock.now = 200.0
+    found.delivered("https://ntfy.example.test/", "person_sam")  # the house's last got through
+    status = BY_ID["ntfy"].integration_status(ntfy_people(found), Memory())
+    assert (status.state, status.problem.code, status.since) == ("problem", "refused", 100.0)
+    assert (status.failing, status.total) == (1, 3)
+
+    clock.now = 300.0
+    found.delivered("https://ntfy.example.test/", "person_alex")
+    mended = BY_ID["ntfy"].integration_status(ntfy_people(found), Memory())
+    assert (mended.state, mended.failing, mended.total) == ("ok", 0, 3)
+
+
+def test_ntfy_lists_its_people_before_anything_was_sent(tmp_path) -> None:
+    status = BY_ID["ntfy"].integration_status(ntfy_people(health(tmp_path, Clock())), Memory())
+    assert status.state == "unknown"
+    assert [p["state"] for p in status.extra["delivery"]["people"]] == ["unknown"] * 3
+
+
+def test_the_page_answer_carries_each_person_and_no_topic(tmp_path) -> None:
+    from homeframe.api.integrations import entry
+    from homeframe.integrations.powers import Facts
+
+    found = health(tmp_path, Clock())
+    found.failed("https://ntfy.example.test/", status=404, person_id="person_pat")
+    ctx = ntfy_people(found)
+    status = BY_ID["ntfy"].integration_status(ctx, Memory())
+    out = entry(BY_ID["ntfy"], status, Facts(ctx, []))
+    assert [p["name"] for p in out["delivery"]["people"]] == ["Pat", "Alex", "Sam"]
+    assert '"t"' not in json.dumps(out["delivery"])  # the topic is never in the answer
 
 
 def test_a_house_without_the_health_record_still_sends(tmp_path) -> None:

@@ -2,7 +2,7 @@
   "schema": "homeframe-tile/v1",
   "id": "light-switch",
   "name": "Light switch",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "api": 2,
   "description": "A large on/off switch for one light or plug, with its brightness.",
   "author": "Homeframe",
@@ -15,5 +15,12 @@
       "attributes": ["brightness"],
       "actions": ["light.toggle", "switch.toggle", "input_boolean.toggle"]
     }
-  ]
+  ],
+  "translations": {
+    "ar": {
+      "name": "مفتاح الإضاءة",
+      "description": "مفتاح تشغيل وإيقاف كبير لمصباح أو قابس واحد، مع سطوعه.",
+      "labels": { "lamp": "المصباح أو القابس المراد تشغيله" }
+    }
+  }
 }

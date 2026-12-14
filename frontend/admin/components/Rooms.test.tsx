@@ -225,6 +225,31 @@ describe('Rooms', () => {
     expect(mocked.searchEntities).toHaveBeenCalled();
   });
 
+  it("picks the room's main screen for voice from its own screens (#241)", async () => {
+    const screens = [{ id: 'kitchen-wall', name: 'Kitchen Wall' }, { id: 'tv:kitchen-tv', name: 'Kitchen TV' }];
+    mocked.listRooms?.mockResolvedValue({ rooms: [{ ...KITCHEN, screens }] });
+    mocked.saveRoom?.mockResolvedValue({ ...KITCHEN, screens, main_screen: 'tv:kitchen-tv' });
+    render(<Rooms />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sensors', expanded: false }));
+    const pick = await screen.findByLabelText(/^Main screen for voice/);
+    expect((pick as HTMLSelectElement).value).toBe('');
+    fireEvent.change(pick, { target: { value: 'tv:kitchen-tv' } });
+    await waitFor(() =>
+      expect(mocked.saveRoom).toHaveBeenCalledWith('kitchen', {
+        name: 'Kitchen', occupancy_sources: [], main_screen: 'tv:kitchen-tv',
+      }, 2),
+    );
+    expect(await screen.findByText('Voice in Kitchen now shows things on Kitchen TV.')).toBeTruthy();
+  });
+
+  it('offers no main screen in a room with one screen', async () => {
+    mocked.listRooms?.mockResolvedValue({ rooms: [{ ...KITCHEN, screens: [{ id: 'kitchen-wall', name: 'Kitchen Wall' }] }] });
+    render(<Rooms />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Sensors', expanded: false }));
+    expect(screen.queryByLabelText(/^Main screen for voice/)).toBeNull();
+  });
+
   it('removes a room after the confirm', async () => {
     mocked.listRooms?.mockResolvedValue({ rooms: [KITCHEN] });
     mocked.deleteRoom?.mockResolvedValue({ ok: true });

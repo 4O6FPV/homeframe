@@ -54,8 +54,23 @@ export interface Integration {
   screens: number;
   /** Weather: the service that forecasts. */
   provider?: string;
-  /** ntfy: when a notification last went out and when one last failed (epoch seconds). */
-  delivery?: { last_ok: number | null; last_failed: number | null };
+  /** ntfy: when a notification last went out and when one last failed (epoch seconds),
+   *  for the house and for each person with ntfy set up. */
+  delivery?: { last_ok: number | null; last_failed: number | null; people?: DeliveryPerson[] };
+}
+
+/** ntfy, one person (#239): whether their own last notification got through.
+ *  Their name and the times, never their topic or token. */
+export interface DeliveryPerson {
+  id: string;
+  name: string;
+  /** unknown: nothing has been sent to them yet. */
+  state: 'ok' | 'problem' | 'unknown';
+  /** problem: when their run of failures began. */
+  since: number | null;
+  last_ok: number | null;
+  last_failed: number | null;
+  problem: IntegrationProblem | null;
 }
 
 export interface IntegrationsView {

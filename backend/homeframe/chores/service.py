@@ -120,6 +120,9 @@ class ChoreService:
         self._task: asyncio.Task | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._sent: dict[str, tuple] = {}
+        #: person -> the goal reward they have reached, as last published; None
+        #: until the first publish, which only takes note (`_goals_reached`).
+        self._reached: dict[str, str] | None = None
         # #145: what this service asked the state store to follow, the
         # listener's handle, and the unlock sends in flight.
         self._interest: set[str] = set()
@@ -1784,12 +1787,32 @@ class ChoreService:
             if self._loop is not None and self._loop.is_running():
                 asyncio.run_coroutine_threadsafe(send(), self._loop)
 
+    def _goals_reached(self, view: dict[str, Any]) -> None:
+        """`homeframe_goal_reached` (#136) when a person's points first reach
+        the reward they are saving for: a new goal picked already reached
+        counts, and so does reaching it again after an undo took it away.
+        What was reached before a restart is noted, never fired again."""
+        reached = {p["id"]: p for p in view["people"] if (p.get("goal") or {}).get("reached")}
+        before, self._reached = self._reached, {
+            pid: p["goal"]["reward"] for pid, p in reached.items()}
+        if before is None:
+            return
+        for pid, person in reached.items():
+            goal = person["goal"]
+            if before.get(pid) == goal["reward"]:
+                continue
+            self._fire(publish.EVENT_GOAL, {
+                "person": pid, "person_name": person["name"], "reward_id": goal["reward"],
+                "reward": goal["name"], "cost": goal["cost"], "points": person["points"],
+            })
+
     def publish(self, view: dict[str, Any] | None = None) -> None:
         """The two sensors per person, sent only when they changed."""
         mqtt = getattr(self._ctx, "mqtt", None)
+        view = view or self.today()
+        self._goals_reached(view)
         if mqtt is None:
             return
-        view = view or self.today()
         live: set[str] = set()
         for person in view["people"]:
             slug = person["sensor"].removeprefix("sensor.homeframe_").removesuffix("_points")

@@ -157,7 +157,8 @@ with iOS's echo cancellation, through the speaker.
   upright, not mirrored. The board shows the device's own picture and "Your
   camera is on", and **Stop camera** there stops it. iOS asks for the camera
   the first time a call needs it; refused, the call is sound only and the
-  board says why. Only while the app is open in front: iOS gives the camera
+  board says why, naming the iPhone's or the iPad's Settings (the app tells
+  the page which it is). Only while the app is open in front: iOS gives the camera
   to no app that is not. Nothing is kept.
 - **Not yet:** an own level for a call's sound (the device's volume buttons
   set it).
@@ -223,6 +224,14 @@ What is different on iOS, plainly:
 - **An alarm or an intercom call wins.** While either has the device, the
   button answers "busy".
 - **Not someone's own app.** A personal app is never a satellite.
+- **The tablet's two switches**, with the same names:
+  `switch.<name>_mute_microphone` (on: the microphone stays closed; a tap on
+  the button says it is muted, and a follow-up question or an announcement
+  that wants an answer opens nothing) and `switch.<name>_enable_wake_sound`
+  (off: a run listens at once, without the "go ahead" sound). Both are kept
+  on the device and the report's `muted` follows the first. With no wake
+  word yet, the wake sound is the sound after a tap. Unit-tested in the
+  simulator (iOS 16.0 and 26.2) only; no real Home Assistant has switched them.
 
 ### The media player
 

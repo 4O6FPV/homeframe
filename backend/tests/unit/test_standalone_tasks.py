@@ -329,3 +329,104 @@ async def test_one_transport_serves_every_service(tmp_path: Path) -> None:
     transport = together(todoist, graph)
     assert [p.name for p in await tasks.Todoist(TODOIST_TOKEN, transport).lists()] == [
         "Groceries"]
+
+
+# --- due dates, priorities and sub-tasks (#239) -------------------------------------------
+
+
+async def _full(local: LocalSources, entity_id: str = SHOPPING) -> dict[str, dict[str, Any]]:
+    answer = await _todo(local, "get_items", entity_id)
+    return {i["summary"]: i for i in answer["response"][entity_id]["items"]}
+
+
+async def test_todoist_due_dates_priorities_and_sub_tasks_reach_the_screens(
+    local: LocalSources, todoist: FakeTodoist
+) -> None:
+    home = todoist.project("Home")
+    trip = todoist.task(home, "Pack for the trip", priority=4,
+                        due={"date": "2026-12-20", "datetime": None})
+    todoist.task(home, "Socks", parent_id=trip, priority=1)
+    todoist.task(home, "Call the bank", due={"date": "2026-12-14",
+                                             "datetime": "2026-12-14T09:30:00Z"}, priority=2)
+    _link(local, "shopping", "todoist", home)
+    await tasks.sync(local, "shopping")
+    items = await _full(local)
+    pack, socks, bank = items["Pack for the trip"], items["Socks"], items["Call the bank"]
+    assert (pack["due"], pack["priority"]) == ("2026-12-20", "high")
+    assert "parent" not in pack
+    # A sub-task names its parent by the parent's uid on the list, never Todoist's id.
+    assert socks["parent"] == pack["uid"] and "due" not in socks and "priority" not in socks
+    assert (bank["due"], bank["priority"]) == ("2026-12-14T09:30:00Z", "low")
+
+    # Changed in Todoist: the next sync brings it.
+    todoist.tasks[trip].update(priority=1, due=None)
+    await tasks.sync(local, "shopping")
+    pack = (await _full(local))["Pack for the trip"]
+    assert "due" not in pack and "priority" not in pack
+
+
+async def test_microsoft_to_do_due_dates_and_importance(tmp_path: Path) -> None:
+    graph = FakeGraphToDo()
+    family = graph.list_("Family")
+    graph.task(family, "Renew passports", importance="high",
+               dueDateTime={"dateTime": "2026-12-18T00:00:00.0000000", "timeZone": "UTC"})
+    graph.task(family, "Water plants", importance="normal")
+    local = _sources(tmp_path, graph.transport)
+
+    def setup(config: Any) -> None:
+        config.accounts.append(CalendarAccount(
+            id="microsoft_account", provider="microsoft", client_id="0000-client", tasks=True))
+        config.lists.append(LocalList(
+            id="family", name="Family", source="microsoft_todo",
+            account="microsoft_account", remote_id=family))
+
+    local.store.update(setup)
+    local.tokens.put("microsoft_account", accounts.Tokens(GRAPH_TOKEN, 3600))
+    local.rebuild_states()
+    await tasks.sync(local, "family")
+    items = await _full(local, "todo.homeframe_family")
+    assert (items["Renew passports"]["due"], items["Renew passports"]["priority"]) == (
+        "2026-12-18", "high")
+    # "normal" is no priority, and To Do has no sub-tasks to show.
+    assert set(items["Water plants"]) == {"uid", "summary", "status"}
+
+
+async def test_a_nextcloud_task_s_due_date_priority_and_parent(tmp_path: Path) -> None:
+    server = FakeCalDAV(host="cloud.example.test")
+    server.add_calendar("tasks", name="Household", components=("VTODO",))
+    server.put("tasks", "parent.ics", "\r\n".join([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN", "BEGIN:VTODO",
+        "UID:garage-1", "SUMMARY:Clean the garage", "DUE;VALUE=DATE:20261219", "PRIORITY:1",
+        "STATUS:NEEDS-ACTION", "END:VTODO", "END:VCALENDAR", ""]))
+    server.put("tasks", "child.ics", "\r\n".join([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//test//EN", "BEGIN:VTODO",
+        "UID:garage-2", "SUMMARY:Sort the boxes", "PRIORITY:7", "RELATED-TO:garage-1",
+        "STATUS:NEEDS-ACTION", "END:VTODO", "END:VCALENDAR", ""]))
+    local = _sources(tmp_path, server.transport)
+    local.store.set_dav_password("nextcloud_dav", server.password)
+
+    def setup(config: Any) -> None:
+        config.dav_accounts.append(DavAccount(
+            id="nextcloud_dav", provider="nextcloud", label=server.username,
+            server=f"https://{server.host}/dav/", username=server.username))
+
+    local.store.update(setup)
+    _link(local, "todo", "caldav", server.url("tasks"), account="nextcloud_dav")
+    await tasks.sync(local, "todo")
+    items = await _full(local, "todo.homeframe_todo")
+    garage, boxes = items["Clean the garage"], items["Sort the boxes"]
+    assert (garage["due"], garage["priority"]) == ("2026-12-19", "high")
+    assert (boxes["priority"], boxes["parent"]) == ("low", garage["uid"])
+
+
+def test_ical_priority_words() -> None:
+    from homeframe.standalone.caldav import ical_priority
+
+    assert [ical_priority(n) for n in (0, 1, 4, 5, 6, 9, 10, "x", None)] == [
+        "", "high", "high", "medium", "low", "low", "", "", ""]
+
+
+async def test_a_plain_list_says_nothing_more(tmp_path: Path) -> None:
+    local = _sources(tmp_path, None)
+    await _todo(local, "add_item", item="Milk")
+    assert set((await _full(local))["Milk"]) == {"uid", "summary", "status"}

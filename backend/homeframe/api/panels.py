@@ -40,7 +40,7 @@ from homeframe.core import asked_restarts
 from homeframe.core.context import AppContext
 from homeframe.core.screen_url import screen_base
 from homeframe.fully.client import FullyClient
-from homeframe.models.panel import HEARTBEAT_INTERVAL_SECONDS, Panel
+from homeframe.models.panel import HEARTBEAT_INTERVAL_SECONDS, Panel, Room
 from homeframe.panels import auth, registry, remote, rooms
 from homeframe.storage.json_store import Edit
 
@@ -494,7 +494,13 @@ def list_rooms(
     ctx: AppContext = Depends(get_context),
     _admin: User = Depends(require_admin),
 ) -> dict:
-    return {"rooms": [room.model_dump(mode="json") for room in ctx.panels.list_rooms()]}
+    return {"rooms": [_room_out(ctx, room) for room in ctx.panels.list_rooms()]}
+
+
+def _room_out(ctx: AppContext, room: Room) -> dict:
+    """A room as the admin reads it, with the screens its main screen is
+    picked from (#241)."""
+    return {**room.model_dump(mode="json"), "screens": rooms.screens_in(ctx, room.id)}
 
 
 @router.put("/rooms/{room_id}")
@@ -516,9 +522,10 @@ def save_room(
         floor=body.floor if "floor" in sent else rooms.KEEP,
         cameras=body.cameras if "cameras" in sent and body.cameras is not None else rooms.KEEP,
         photos=body.photos if "photos" in sent else rooms.KEEP,
+        main_screen=body.main_screen if "main_screen" in sent else rooms.KEEP,
         edit=edit,
     )
-    return saved.model_dump(mode="json")
+    return _room_out(ctx, saved)
 
 
 @router.delete("/rooms/{room_id}")

@@ -219,6 +219,20 @@ export interface TrashDayInput {
   /** YYYY-MM-DD days with no pickup: a holiday on or before the pickup day
    *  in its week moves that week's pickup a day later (#136). */
   holidays?: string[];
+  /** Look the hauler's usual days off up for this country; null: off (#136). */
+  holiday_country?: HolidayCountry | null;
+  /** Looked-up days off the hauler works anyway, by key ("labor_day"). */
+  skip_holidays?: string[];
+}
+
+export type HolidayCountry = 'US' | 'CA' | 'GB';
+
+export interface LookedUpHoliday {
+  /** Stable, e.g. "thanksgiving": what a skip is saved by. */
+  key: string;
+  /** YYYY-MM-DD, moved off a weekend the country's way. */
+  date: string;
+  skipped: boolean;
 }
 
 export interface TrashDayState extends TrashDayInput {
@@ -227,6 +241,8 @@ export interface TrashDayState extends TrashDayInput {
   next_recycling: boolean;
   /** A holiday moved the next pickup a day later. */
   next_moved?: boolean;
+  /** The looked-up days off for about a year, while looking up is on. */
+  looked_up?: LookedUpHoliday[];
 }
 
 const base = '/api/standalone';

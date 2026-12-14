@@ -5,4 +5,4 @@
 # Keep it on the current stable release: tools/ci/ha_harness.py check (run by
 # scripts/test-ha-integration.sh and the GitHub job) warns when it is one
 # release behind and is red past that. The nightly covers beta and dev.
-pytest-homeassistant==2026.12.0
+pytest-homeassistant==2026.12.2

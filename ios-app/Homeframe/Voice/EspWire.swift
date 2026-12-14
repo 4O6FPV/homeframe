@@ -268,6 +268,12 @@ enum EspMessage: Equatable {
     /// `MediaPlayerStateResponse`: volume 0...1.
     case mediaPlayerState(key: UInt32, state: UInt32, volume: Float, muted: Bool)
     case mediaPlayerCommand(EspMediaCommandRequest)
+    /// A switch entity (`ListEntitiesSwitchResponse`); `category` 1 is "config".
+    case listEntitiesSwitch(key: UInt32, objectId: String, name: String, icon: String, category: UInt32)
+    /// `SwitchStateResponse`.
+    case switchState(key: UInt32, state: Bool)
+    /// `SwitchCommandRequest`: Home Assistant switches it.
+    case switchCommand(key: UInt32, state: Bool)
     case other(type: Int)
 
     /// The protocol's message id (`option (id)` in api.proto).
@@ -300,6 +306,9 @@ enum EspMessage: Equatable {
         case .listEntitiesMediaPlayer: return 63
         case .mediaPlayerState: return 64
         case .mediaPlayerCommand: return 65
+        case .listEntitiesSwitch: return 17
+        case .switchState: return 26
+        case .switchCommand: return 33
         case .other(let type): return type
         }
     }
@@ -410,6 +419,15 @@ enum EspMessage: Equatable {
                 w.bool(8, true)
                 w.bool(9, true)
             }
+        case .listEntitiesSwitch(let key, let objectId, let name, let icon, let category):
+            w.string(1, objectId)
+            w.fixed32(2, key)
+            w.string(3, name)
+            w.string(5, icon)
+            w.uint(8, UInt64(category))
+        case .switchState(let key, let state), .switchCommand(let key, let state):
+            w.fixed32(1, key)
+            w.bool(2, state)
         case .authRequest, .disconnectRequest, .disconnectResponse, .pingRequest, .pingResponse,
              .deviceInfoRequest, .listEntitiesRequest, .listEntitiesDone, .subscribeStates,
              .configurationRequest, .other:
@@ -485,6 +503,11 @@ enum EspMessage: Equatable {
                 volume: bool(4) ? (first(5)?.float ?? 0) : nil,
                 url: bool(6) ? string(7) : nil,
                 announcement: bool(8) && bool(9)))
+        case 17:
+            return .listEntitiesSwitch(key: uint(2), objectId: string(1), name: string(3), icon: string(5),
+                                       category: uint(8))
+        case 26: return .switchState(key: uint(1), state: bool(2))
+        case 33: return .switchCommand(key: uint(1), state: bool(2))
         default: return .other(type: type)
         }
     }

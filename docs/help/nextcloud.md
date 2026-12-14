@@ -38,7 +38,7 @@ A Homeframe list can also be kept in one of your Nextcloud Tasks lists (the Task
 2. In **Lists from**, choose **Task lists** for your Nextcloud account.
 3. Beside a task list, choose the Homeframe list to keep it with (or **A new list**) and press **Link**.
 
-A change on a screen goes to Nextcloud first; a change in Nextcloud shows up here within about five minutes, or at once with **Sync now**. A task completed or deleted in Nextcloud shows as ticked off here and is tidied away after a week. Linking a list that already has items sends them up the first time. Homeframe keeps a task's words and whether it is done; due dates, notes and sub-tasks stay as they are in Nextcloud.
+A change on a screen goes to Nextcloud first; a change in Nextcloud shows up here within about five minutes, or at once with **Sync now**. A task completed or deleted in Nextcloud shows as ticked off here and is tidied away after a week. Linking a list that already has items sends them up the first time. Homeframe keeps a task's words and whether it is done, and shows its due date, its priority (high, medium or low) and its sub-tasks, indented under their task, wherever the list shows. Change those in Nextcloud: on a screen they are read-only. Notes stay in Nextcloud.
 
 ## Files
 

@@ -6,6 +6,7 @@
 
 import { request, requestBytes } from './http';
 import { withBase } from '../lib/base';
+import { getLocale } from '../../src/core/i18n.js';
 
 /** One entity a tile asks for (the manifest's slot). */
 export interface TileSlot {
@@ -20,6 +21,13 @@ export interface TileSlot {
   optional: boolean;
 }
 
+/** A manifest's name, description and slot labels in one more language. */
+export interface TileWords {
+  name?: string;
+  description?: string;
+  labels?: Record<string, string>;
+}
+
 export interface TileVersion {
   id: string;
   name: string;
@@ -29,6 +37,8 @@ export interface TileVersion {
   author: string;
   license: string;
   entities: TileSlot[];
+  /** The manifest's words in other languages (#269), by language tag: only what it gives. */
+  translations?: Record<string, TileWords>;
   /** The content hash a board pins. */
   hash: string;
   bytes: number;
@@ -59,11 +69,40 @@ export interface InspectedTile {
   other_versions: { version: string; hash: string }[];
 }
 
+/**
+ * The tile in the admin's language: its name, description and slot labels
+ * from the manifest's `translations` (the whole tag, then its language), each
+ * falling back to the manifest's own (English) words.
+ */
+export function localizeTile(tile: TileVersion, tag: string = getLocale()): TileVersion {
+  const all = tile.translations ?? {};
+  const words = all[tag] ?? all[tag.split('-')[0] ?? tag];
+  if (!words) return tile;
+  return {
+    ...tile,
+    name: words.name || tile.name,
+    description: words.description || tile.description,
+    entities: tile.entities.map((slot) => ({ ...slot, label: words.labels?.[slot.slot] || slot.label })),
+  };
+}
+
+function localizeListing(listing: CustomTilesListing): CustomTilesListing {
+  return {
+    ...listing,
+    tiles: listing.tiles.map((tile) => {
+      const versions = tile.versions.map((version) => localizeTile(version));
+      return { ...tile, name: versions[0]?.name ?? tile.name, versions };
+    }),
+  };
+}
+
 export const customTilesApi = {
-  customTiles: () => request<CustomTilesListing>('GET', '/api/custom-tiles'),
+  customTiles: () => request<CustomTilesListing>('GET', '/api/custom-tiles').then(localizeListing),
   /** What a file is and everything it asks for; installs nothing. */
-  inspectCustomTile: (file: Blob) => requestBytes<InspectedTile>('/api/custom-tiles/inspect', file),
-  installCustomTile: (file: Blob) => requestBytes<{ tile: TileVersion; new: boolean }>('/api/custom-tiles', file),
+  inspectCustomTile: (file: Blob) =>
+    requestBytes<InspectedTile>('/api/custom-tiles/inspect', file).then((out) => ({ ...out, tile: localizeTile(out.tile) })),
+  installCustomTile: (file: Blob) =>
+    requestBytes<{ tile: TileVersion; new: boolean }>('/api/custom-tiles', file).then((out) => ({ ...out, tile: localizeTile(out.tile) })),
   removeCustomTile: (id: string, hash?: string) =>
     request<{ ok: boolean }>('DELETE', `/api/custom-tiles/${encodeURIComponent(id)}`, undefined, hash ? { hash } : undefined),
   clearCustomTileProblems: (id: string) =>

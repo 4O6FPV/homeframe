@@ -1,6 +1,6 @@
 # Household report
 
-**Settings**, then **System**, then **Household report** shows how your house's Homeframe has been doing over the last 7 and 30 days: which screens were on, how often each one recovered by itself, whether updates worked, and which features the house uses.
+**Settings**, then **System**, then **Household report** shows how your house's Homeframe has been doing over the last 7 and 30 days: which screens were on, how often each one recovered by itself, whether updates worked, what the house did (the doorbell answered, announcements, camera popups, morning briefs), and which features the house uses.
 
 It is for you. It stays on this server: Homeframe never sends it anywhere, there is no telemetry, and nobody else can see it.
 
@@ -19,6 +19,11 @@ Turn it on with the switch at the top of the section (or under **Features**). Th
   - **Reconnected:** it was offline and came back.
   - A restart that you or an update asked for is listed apart, and is not a fault.
 - **Updates:** how many updates of a screen's software ended in the period, and how many worked. Tablets and phones that update from an app store are not counted.
+- **Around the house:** how many times, and on how many days, the house did four things:
+  - **Doorbell answered:** someone pressed Answer on a screen or phone when the doorbell rang.
+  - **Announcements:** an announcement went out (from Home Assistant, the admin or the automation API).
+  - **Camera popups:** a "Person at a camera" rule put a camera on the screens.
+  - **Morning briefs shown:** a person's own morning brief came up on a screen or phone in the morning (5:00 to 10:30 AM), counted once per screen or phone a day. The house's brief does not count.
 - **Features:** which features the house used, roughly how much ("a few times", "often"), and which ones are on but were never used. Each has a link to its page, where you can turn it off or read its help.
 
 Some features cannot be counted, because nobody "uses" them by doing something: the weather, a photo frame, night mode. Those say **Not counted**, never "never used".
@@ -29,13 +34,13 @@ A few minutes are missing whenever the server itself restarts, so a screen that 
 
 One small record a day, for 90 days. A day older than that is deleted on its own.
 
-Each day holds, for every shared screen, how many of that day's checks (one every five minutes) found it online, how many times it recovered, and how its updates ended; and for each feature, a count of that day's uses that stops at 20.
+Each day holds, for every shared screen, how many of that day's checks (one every five minutes) found it online, how many times it recovered, and how its updates ended; for each feature, a count of that day's uses that stops at 20; and for each of the four things around the house, a count of that day's that stops at 200.
 
 It never keeps:
 
 - who did something, or on which screen;
 - when in the day something happened;
-- what was played, said, shown, added or searched for;
+- what was played, said, shown, added or searched for (an announcement's words, which camera popped up, whose brief it was, who rang);
 - the name of a screen, a room or a person (a screen's name is looked up only when you open the page);
 - anything about a phone that is one person's own.
 

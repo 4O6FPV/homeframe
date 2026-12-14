@@ -35,7 +35,8 @@
 #
 # 4. The Google Play builds (`play` flavor, docs/store/README.md): an AAB of
 #    each app signed with the Play UPLOAD key, kept as a workflow artifact for
-#    the Play Console. Only when the upload-key secrets are set; without them
+#    the Play Console. The same artifact holds the `amazon` flavor's AABs
+#    (`homeframe-*-amazon-*.aab`, docs/store/AMAZON.md) for the Amazon Appstore. Only when the upload-key secrets are set; without them
 #    this job says so and the rest of the release goes on.
 #
 # Secrets: TV_KEYSTORE_BASE64 (the .jks, base64), TV_KEYSTORE_PASSWORD,
@@ -284,10 +285,16 @@ jobs:
           HF_VERSION_NAME: ${{ github.ref_name }}
         run: |
           export HF_VERSION_NAME="${HF_VERSION_NAME#v}"
-          gradle --no-daemon testPlayReleaseUnitTest bundlePlayRelease
+          # The amazon bundles too (docs/store/AMAZON.md, "If a reviewer objects"): the play
+          # build less the launcher and "display over other apps". The manifest checks fail
+          # the job if the amazon build got either back or the play build lost either.
+          gradle --no-daemon testPlayReleaseUnitTest bundlePlayRelease bundleAmazonRelease \
+            checkPlayReleaseStoreManifest checkAmazonReleaseStoreManifest
           mkdir -p ../play
           cp app/build/outputs/bundle/playRelease/app-play-release.aab "../play/homeframe-tv-${HF_VERSION_NAME}.aab"
           cp tablet/build/outputs/bundle/playRelease/tablet-play-release.aab "../play/homeframe-tablet-${HF_VERSION_NAME}.aab"
+          cp app/build/outputs/bundle/amazonRelease/app-amazon-release.aab "../play/homeframe-tv-amazon-${HF_VERSION_NAME}.aab"
+          cp tablet/build/outputs/bundle/amazonRelease/tablet-amazon-release.aab "../play/homeframe-tablet-amazon-${HF_VERSION_NAME}.aab"
           # R8's map for the TV app: upload it beside the bundle so Play shows readable crashes
           cp app/build/outputs/mapping/playRelease/mapping.txt "../play/homeframe-tv-${HF_VERSION_NAME}-mapping.txt"
           # Signed (with the upload key): an unsigned bundle is refused by Play

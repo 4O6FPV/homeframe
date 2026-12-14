@@ -269,15 +269,15 @@ class PushService:
         except Exception as exc:  # noqa: BLE001 - the app's own check is the fallback
             log.info("message_push_ntfy_failed", id=message.id, error=type(exc).__name__)
             if health is not None:
-                health.failed(url, error=exc)
+                health.failed(url, error=exc, person_id=record.id)
             return False
         if status >= 300:
             log.info("message_push_ntfy_refused", id=message.id, status=status)
             if health is not None:
-                health.failed(url, status=status)
+                health.failed(url, status=status, person_id=record.id)
             return False
         if health is not None:
-            health.delivered(url)
+            health.delivered(url, record.id)
         return True
 
     async def _clear(self, message: Message) -> None:

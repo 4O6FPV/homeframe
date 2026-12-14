@@ -49,7 +49,7 @@ import { getSurfaceManager, LAYER } from '../core/surface-manager.js';
 import { createDoorbell, DING_DONG, DOOR_WATCH_MS, dingKey, doorLine, isDoor, isWatching } from './doorbell.js';
 import { recordMessage, startCallAudio } from './intercom-audio.js';
 import { startCallVideo } from './intercom-video.js';
-import { callLine, intercomWords, refusalLine } from './intercom-words.js';
+import { callLine, deniedWords, intercomWords, refusalLine } from './intercom-words.js';
 
 const NOTE_MS = 6_000;
 const REPLY_MS = 15_000;
@@ -275,14 +275,14 @@ export function createIntercom({
         // The app was refused the camera: said once a call, and the call goes on.
         if (video?.denied && deniedFor !== call.id) {
           deniedFor = call.id;
-          if (notify) notify(t('intercom.video.denied'), 'warning');
+          if (notify) notify(deniedWords(video.device), 'warning');
         }
         paint();
       },
     });
     if (video.denied && deniedFor !== call.id) {
       deniedFor = call.id;
-      if (notify) notify(t('intercom.video.denied'), 'warning');
+      if (notify) notify(deniedWords(video.device), 'warning');
     }
     layVideo();
   }

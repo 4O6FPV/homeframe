@@ -103,6 +103,42 @@ describe('Integrations', () => {
     expect(screen.queryByText(/^Last delivered /)).toBeNull();
   });
 
+  it('says whose ntfy notifications are arriving, by name and never by topic (#239)', async () => {
+    const now = Date.now() / 1000;
+    const person = (over: Record<string, unknown>) => ({
+      id: 'person_x', name: 'X', state: 'ok', since: null, last_ok: null, last_failed: null, problem: null, ...over,
+    });
+    const ntfy = item({
+      id: 'ntfy', name: 'ntfy notifications', credential: 'token', live: false, fix: '#/people',
+      state: 'ok', delivery: {
+        last_ok: now - 60, last_failed: now - 600, people: [
+          person({ id: 'person_alex', name: 'Alex', state: 'problem', since: now - 3600, last_failed: now - 600, problem: { code: 'refused' } }),
+          person({ id: 'person_pat', name: 'Pat', state: 'unknown' }),
+          person({ id: 'person_sam', name: 'Sam', state: 'ok', last_ok: now - 60 }),
+        ],
+      },
+    } as Partial<Integration>);
+    mocked.integrations!.mockResolvedValue(view([ntfy]));
+    const { container } = render(<Integrations />);
+    expect(await screen.findByText("Each person's notifications")).toBeTruthy();
+    const rows = [...container.querySelectorAll('[data-delivery-person]')].map((row) => row.textContent);
+    expect(rows[0]).toMatch(/^AlexNot arrivingNot working since .+\. The ntfy server rejected their token\.$/);
+    expect(rows[1]).toBe('PatNothing sent yetNothing has been sent to them since Homeframe began keeping track.');
+    expect(rows[2]).toMatch(/^SamArrivingLast delivered /);
+    expect(container.textContent).not.toMatch(/person_/);
+  });
+
+  it('says how many people a failing ntfy row is failing for', async () => {
+    const ntfy = item({
+      id: 'ntfy', name: 'ntfy notifications', credential: 'token', live: false, fix: '#/people',
+      state: 'problem', problem: { code: 'refused' }, failing: 1, total: 3,
+    });
+    mocked.integrations!.mockResolvedValue(view([ntfy]));
+    const { container } = render(<Integrations />);
+    expect(await screen.findByText('Not arriving for 1 person.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/1 of 3 not working/);
+  });
+
   it('says when it could not read the list', async () => {
     mocked.integrations!.mockRejectedValue(new Error('Server error'));
     render(<Integrations />);

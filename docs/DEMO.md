@@ -39,7 +39,9 @@ Nothing is kept: every start is a new demo house.
   shopping list answer when you use them, the way Home Assistant would.
 - **Homeframe**, set up the way the guided setup leaves it: a room for each
   area, a board for each room, every feature switched on (those that need
-  something the demo house lacks, like Frigate or Plex, say what is missing),
+  something the demo house lacks, like Frigate or Plex, say what is missing)
+  but custom tiles, a beta left off as in a new house (`LEFT_OFF` in
+  `demo/seed.py`),
   and one of each kind of screen:
   - Kitchen wall and Living room wall: Raspberry Pis whose agents report in;
   - Hall tablet and Office desk: browsers checking in;

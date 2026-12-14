@@ -13,6 +13,7 @@ are not in (brief/assemble.py, who sees whose).
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends
@@ -35,8 +36,25 @@ async def brief_here(
 ) -> dict[str, Any]:
     service = BriefService(ctx)
     if panel is not None:
-        return {"brief": await service.for_panel(panel)}
+        brief = await service.for_panel(panel)
+        _shown(brief, f"panel:{panel.id}")
+        return {"brief": brief}
     admin = getattr(user, "role", None) == "admin"
     if person and admin and valid_entity_id(person) and person.startswith("person."):
+        # The brief editor's preview: not a brief anyone was shown.
         return {"brief": await service.for_person(person)}
-    return {"brief": await service.for_user(user)}
+    brief = await service.for_user(user)
+    _shown(brief, f"user:{getattr(user, 'id', '') or getattr(user, 'username', '')}")
+    return {"brief": brief}
+
+
+def _shown(brief: dict[str, Any], where: str) -> None:
+    """The household report's "morning briefs" (#239): a person's brief (not
+    the house's) read in the morning, once per screen or phone a day."""
+    if not (brief.get("person") or brief.get("people")):
+        return
+    from homeframe.moments.morning import is_morning
+    from homeframe.system import household_report
+
+    if is_morning(datetime.now().astimezone()):
+        household_report.happened("morning_briefs", once=where)

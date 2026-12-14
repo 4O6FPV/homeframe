@@ -870,6 +870,10 @@ class Intercom:
         log.info("intercom_call_answered", call=call.id, by=end.key)
         if call.mode == "doorbell":
             # Somebody has the door: no microphone opens, so the call is over.
+            if not call.test:
+                from homeframe.system import household_report
+
+                household_report.happened("doorbell_answered")
             self._record(call, "answered")
             self._end(call, "answered", also=others)
             return self.view(call, end.key)

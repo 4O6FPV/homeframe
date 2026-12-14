@@ -96,3 +96,14 @@ export function refusalLine(error) {
   if (!detail.notified) return said;
   return t('intercom.refused.notified', { reason: said.replace(/\.$/, '') });
 }
+
+/**
+ * The call is sound only because the app was refused the camera, in the
+ * device's own words: an iPhone's or iPad's Settings (the iOS app says which,
+ * `device` in its camera event), else the Android tablet app's.
+ */
+export function deniedWords(device) {
+  if (device === 'iphone') return t('intercom.video.denied.iphone');
+  if (device === 'ipad') return t('intercom.video.denied.ipad');
+  return t('intercom.video.denied');
+}

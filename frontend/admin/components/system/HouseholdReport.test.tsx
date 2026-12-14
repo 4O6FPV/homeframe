@@ -147,6 +147,34 @@ describe('Household report', () => {
     expect(screen.getByTestId('house-report-active').textContent).toBe('3 of 3 screens active');
   });
 
+  it('says what the house did: doorbell, announcements, camera popups, briefs (#239)', async () => {
+    mocks.houseReport.mockResolvedValue(report({
+      periods: {
+        7: period(7, {
+          moments: [
+            { id: 'doorbell_answered', count: 3, days: 2 },
+            { id: 'announcements', count: 1, days: 1 },
+            { id: 'camera_popups', count: 0, days: 0 },
+            { id: 'morning_briefs', count: 9, days: 5 },
+          ],
+        }),
+        30: period(30),
+      },
+    }));
+    render(<HouseholdReport />);
+    const moments = await screen.findByTestId('house-report-moments');
+    const line = (id: string) => (moments.querySelector(`[data-moment="${id}"]`) as HTMLElement).textContent;
+    expect(line('doorbell_answered')).toBe('Doorbell answered3 times, on 2 days');
+    expect(line('announcements')).toBe('AnnouncementsOnce, on 1 day');
+    expect(line('camera_popups')).toBe('Camera popupsNot in this period');
+    expect(line('morning_briefs')).toBe('Morning briefs shown9 times, on 5 days');
+
+    // A report from before moments were counted shows no such list.
+    fireEvent.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    await waitFor(() => expect(screen.getByTestId('house-report-period').getAttribute('data-days')).toBe('30'));
+    expect(screen.queryByTestId('house-report-moments')).toBeNull();
+  });
+
   it('downloads the summary as a file, JSON or CSV', async () => {
     mocks.houseReport.mockResolvedValue(report());
     mocks.downloadHouseReport.mockResolvedValue({ file_name: 'homeframe-household-report.csv', file_text: 'section\n' });

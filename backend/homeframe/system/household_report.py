@@ -16,7 +16,8 @@ date), at most `KEEP_DAYS` of them, older ones deleted as a new day starts:
      "screens": {"panel:kitchen": {"online": 280, "self_restart": 1,
                  "watchdog": 0, "reconnect": 2, "asked": 1,
                  "updates": 1, "updates_ok": 1}},
-     "features": {"music_mode": 3}}
+     "features": {"music_mode": 3},
+     "moments": {"doorbell_answered": 2, "announcements": 1}}
 
 - `samples`: how many times that day the screens were looked at (every
   `SAMPLE_S`); a screen's `online` is in how many of those it was online, so
@@ -33,6 +34,14 @@ date), at most `KEEP_DAYS` of them, older ones deleted as a new day starts:
   day, counted where `USES` and `SERVICE_USES` say and nowhere else, and
   never past `DAILY_CAP`. A count of the feature: not who, not where, not
   when in the day, not what was played, said or shown.
+- `moments`: how many times that day the house did one of `MOMENTS`, counted
+  where the server already acts on it (`happened`): a doorbell ring answered
+  on a screen (intercom/calls.py), an announcement made (tv/notes.py), a
+  camera popped up by the camera rule (rules/camera.py), a person's morning
+  brief shown on a screen or phone in the morning (api/brief.py, once per
+  screen or phone a day). Never past `MOMENT_CAP`, and never who rang, what
+  was said, which camera or whose brief. The ones that are a feature of the
+  registry (`MOMENT_FEATURES`) count as a use of it too.
 
 No names, no people, no addresses: a screen is its id, and its name is looked
 up only when the report is read. A phone that is one person's own
@@ -118,10 +127,23 @@ SERVICE_USES: dict[str, str] = {
 }
 SERVICE_DEFAULT = "boards"
 
+#: What the house did, counted per day (#239): where each is counted is in
+#: the module docstring. In this order on the page.
+MOMENTS = ("doorbell_answered", "announcements", "camera_popups", "morning_briefs")
+#: A moment that is also one use of a registry feature.
+MOMENT_FEATURES: dict[str, str] = {
+    "announcements": "announcements",
+    "camera_popups": "camera_popups",
+    "morning_briefs": "morning_brief",
+}
+#: A moment is not counted past this in one day.
+MOMENT_CAP = 200
+
 #: The features whose use is counted at all. The rest (the weather, a photo
 #: frame, night mode) show without anyone doing anything: the report says
 #: "not counted" for those, never "never used".
-COUNTED = frozenset(USES.values()) | frozenset(SERVICE_USES.values()) | {SERVICE_DEFAULT}
+COUNTED = (frozenset(USES.values()) | frozenset(SERVICE_USES.values()) | {SERVICE_DEFAULT}
+           | frozenset(MOMENT_FEATURES.values()))
 
 _SCREEN_COUNTS = (
     "online", "self_restart", "watchdog", "reconnect", "asked", "updates", "updates_ok",
@@ -188,6 +210,9 @@ class HouseholdReport:
         #: What each screen looked like at the last sample: to see a total
         #: grow. In memory only, and empty while the report is off.
         self._last: dict[str, tuple[bool, dict[str, int], dict[str, int]]] = {}
+        #: Moments counted once a day (a brief per screen): today's keys, in
+        #: memory only.
+        self._once: set[tuple[str, str]] = set()
 
     # --- the switch ----------------------------------------------------------
 
@@ -206,6 +231,7 @@ class HouseholdReport:
             self._day = None
             self._dirty = False
             self._last.clear()
+            self._once.clear()
         return True
 
     # --- today's record ------------------------------------------------------
@@ -216,6 +242,7 @@ class HouseholdReport:
         if self._day is not None and self._day.get("id") == day_id:
             return self._day
         self._write()
+        self._once.clear()
         try:
             found = dict(self._col.get(day_id))
         except (RecordNotFound, StorageError):
@@ -231,6 +258,7 @@ class HouseholdReport:
                 if isinstance(v, dict)
             },
             "features": _ints(found.get("features")),
+            "moments": {k: v for k, v in _ints(found.get("moments")).items() if k in MOMENTS},
         }
         return self._day
 
@@ -275,6 +303,24 @@ class HouseholdReport:
             if features.get(feature_id, 0) < DAILY_CAP:
                 features[feature_id] = features.get(feature_id, 0) + 1
                 self._dirty = True
+
+    def happened(self, moment: str, once: str = "") -> None:
+        """The house did one of `MOMENTS`. With `once`, counted only the first
+        time that key says so today (the key is kept in memory, never written)."""
+        if moment not in MOMENTS or self._off():
+            return
+        with self._lock:
+            moments = self._current().setdefault("moments", {})
+            if once:
+                if (moment, once) in self._once:
+                    return
+                self._once.add((moment, once))
+            if moments.get(moment, 0) < MOMENT_CAP:
+                moments[moment] = moments.get(moment, 0) + 1
+                self._dirty = True
+        feature_id = MOMENT_FEATURES.get(moment)
+        if feature_id:
+            self.used(feature_id)
 
     def update_result(self, source: str, screen_id: str, *, ok: bool) -> None:
         """An update of a screen's software ended: it worked, or it did not."""
@@ -354,6 +400,7 @@ class HouseholdReport:
             self._day = None
             self._dirty = False
             self._last.clear()
+            self._once.clear()
             removed = 0
             for day_id in self._col.list_ids():
                 try:
@@ -472,7 +519,12 @@ def _period(
     names = {s.key: s for s in screens}
     per: dict[str, dict[str, int]] = {}
     used: dict[str, dict[str, Any]] = {}
+    happened = {moment: {"count": 0, "days": 0} for moment in MOMENTS}
     for day in days:
+        for moment, count in _ints(day.get("moments")).items():
+            if moment in happened and count > 0:
+                happened[moment]["count"] += count
+                happened[moment]["days"] += 1
         samples = int(day.get("samples") or 0)
         for key, record in (day.get("screens") or {}).items():
             total = per.setdefault(key, dict.fromkeys(_TOTALS, 0))
@@ -536,6 +588,7 @@ def _period(
             "ok": sum(r["updates"]["ok"] for r in rows),
         },
         "features": listed,
+        "moments": [{"id": moment, **happened[moment]} for moment in MOMENTS],
     }
 
 
@@ -585,7 +638,7 @@ def anonymous(found: dict[str, Any]) -> dict[str, Any]:
 CSV_COLUMNS = (
     "section", "period_days", "name", "kind", "active_days", "uptime_percent",
     "self_restarts", "watchdog_recoveries", "reconnects", "asked_restarts",
-    "updates_tried", "updates_ok", "feature_on", "counted", "used_days", "uses",
+    "updates_tried", "updates_ok", "feature_on", "counted", "used_days", "uses", "count",
 )
 
 
@@ -613,6 +666,11 @@ def as_csv(found: dict[str, Any]) -> str:
                 "counted": "yes" if feature["counted"] else "no",
                 "used_days": "" if feature["used_days"] is None else feature["used_days"],
                 "uses": feature["uses"] or "",
+            })
+        for moment in period.get("moments") or []:
+            writer.writerow({
+                "section": "moment", "period_days": length, "name": moment["id"],
+                "used_days": moment["days"], "count": moment["count"],
             })
     return out.getvalue()
 
@@ -651,11 +709,22 @@ def sample_days(today: date, screen_keys: list[str], count: int = 30) -> list[di
         for name, every in some_days:
             if back % every == 0:
                 features[name] = 1 + back % 3
+        moments = {"morning_briefs": 2 + back % 2}
+        if back % 3 == 0:
+            moments["doorbell_answered"] = 1 + back % 2
+        if back % 4 == 1:
+            moments["camera_popups"] = 2
+        if back % 7 == 3:
+            moments["announcements"] = 1
+        for moment, feature_id in MOMENT_FEATURES.items():
+            if moments.get(moment):
+                features[feature_id] = min(DAILY_CAP, moments[moment])
         days.append({
             "id": (today - timedelta(days=back)).isoformat(),
             "samples": samples,
             "screens": screens,
             "features": features,
+            "moments": moments,
         })
     return days
 
@@ -689,6 +758,17 @@ def used(feature_id: str) -> None:
 def used_service(domain: str) -> None:
     """Hook: a screen sent Home Assistant a service call (a tap on a board)."""
     used(SERVICE_USES.get(domain, SERVICE_DEFAULT))
+
+
+def happened(moment: str, once: str = "") -> None:
+    """Hook: the house did one of `MOMENTS`. Never raises; nothing while off."""
+    report = _active
+    if report is None:
+        return
+    try:
+        report.happened(moment, once)
+    except Exception:  # noqa: BLE001 - counting must never break what was counted
+        log.warning("household_report_hook_failed", hook="happened")
 
 
 def update_result(source: str, screen_id: str, *, ok: bool) -> None:

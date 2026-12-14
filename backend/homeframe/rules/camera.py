@@ -562,7 +562,12 @@ class CameraRules:
             if known:
                 self._skip(rule, sighting, f"{known} lives here (face recognized)")
                 return "known"
-        return self.show(rule, sighting, targets, how)
+        outcome = self.show(rule, sighting, targets, how)
+        if outcome == "shown" and targets:
+            from homeframe.system import household_report
+
+            household_report.happened("camera_popups")
+        return outcome
 
     def show(
         self, rule: ContextRule, sighting: Sighting, targets: list[Target], how: str,

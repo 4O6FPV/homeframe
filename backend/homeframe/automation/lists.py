@@ -58,6 +58,10 @@ def lists_of(ctx: Any) -> list[dict[str, Any]]:
     return out
 
 
+#: What a task can carry beyond its words and state, when its list has it.
+TASK_FIELDS = ("due", "priority", "parent")
+
+
 def find_list(ctx: Any, wanted: str) -> dict[str, Any]:
     """A list by its id (`todo.shopping`), its Homeframe id or its name."""
     key = wanted.strip().lower()
@@ -91,7 +95,9 @@ async def list_items(ctx: Any, entity_id: str) -> list[dict[str, Any]]:
     response = (result or {}).get("response", {}) if isinstance(result, dict) else {}
     items = (response.get(entity_id) or {}).get("items", []) if response else []
     return [
-        {"uid": item.get("uid"), "summary": item.get("summary"), "status": item.get("status")}
+        {"uid": item.get("uid"), "summary": item.get("summary"), "status": item.get("status"),
+         # A task manager's due date, priority and parent task, only when it has them (#239).
+         **{k: item[k] for k in TASK_FIELDS if isinstance(item.get(k), str) and item[k]}}
         for item in items if isinstance(item, dict)
     ]
 

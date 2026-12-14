@@ -1732,6 +1732,10 @@ class Room(BaseModel):
     # This room's photos and photo rules (#122, pictures/rules.py): what its
     # screens show unless one has its own. None: each screen's own.
     photos: RoomPhotos | None = None
+    #: The screen voice uses when a request said in this room names no screen
+    #: (#241, voice/actions.py `find_screens`): a wall or tablet's id, or
+    #: `tv:<id>`. None, or a screen no longer in the room: every screen in it.
+    main_screen: str | None = Field(default=None, max_length=80)
     #: Moved on by each edit in the admin (storage/json_store.py `Edit`); an
     #: edit sent from an older one is refused rather than saved over this.
     revision: int = Field(default=0, ge=0)

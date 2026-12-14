@@ -184,6 +184,9 @@ class RoomRequest(BaseModel):
     # The room's photos and photo rules (#122): left out, the room keeps its
     # own; null clears them (each screen shows its own again).
     photos: RoomPhotos | None = None
+    # The screen voice uses in this room (#241): left out, the room keeps its
+    # own; null clears it (every screen in the room).
+    main_screen: str | None = Field(default=None, max_length=80)
 
     @field_validator("occupancy_sources")
     @classmethod

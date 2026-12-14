@@ -480,8 +480,17 @@ async def test_skipping_known_faces_can_be_turned_off(world) -> None:
 
 
 async def test_shown_as_a_camera_alert_in_the_rooms_people_are_in(world) -> None:
+    from homeframe.system import household_report as hr
+
+    heard: list[str] = []
+    hr.bind(SimpleNamespace(happened=lambda moment, once="": heard.append(moment)))
     rule = camera_rule()
-    assert await world.rules.run(rule, sighting()) == "shown"
+    try:
+        assert await world.rules.run(rule, sighting()) == "shown"
+    finally:
+        hr.bind(None)
+    # The household report counts one camera popup (#239).
+    assert heard == ["camera_popups"]
     alert = world.house.alerts["camera-path_cam"]
     assert (alert.title, alert.message, alert.kind, alert.camera, alert.rooms) == (
         "Someone at the front door", "12:05 PM", "camera", "path_cam", "lounge")

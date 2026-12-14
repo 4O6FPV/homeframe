@@ -37,6 +37,17 @@ PW_PIN="$(sed -n 's/^ *"version": "\(.*\)",$/\1/p' frontend/node_modules/@playwr
 [ -n "$PW_PIN" ] || { echo "tiles-sandbox: no @playwright/test in frontend/node_modules (scripts/ci.sh installs them)"; exit 2; }
 PW_IMAGE="mcr.microsoft.com/playwright:v$PW_PIN-noble"
 
+# The spec runs the server's tile code with python3, which Playwright's image
+# stopped shipping in 1.66. Add it once per version, before the run cuts the network.
+if ! docker run --rm "$PW_IMAGE" sh -c 'command -v python3' >/dev/null 2>&1; then
+  LOCAL_IMAGE="homeframe/tiles-sandbox:$PW_PIN"
+  if ! docker image inspect "$LOCAL_IMAGE" >/dev/null 2>&1; then
+    printf 'FROM %s\nRUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*\n' "$PW_IMAGE" |
+      docker build -q --label homelab.ephemeral=false -t "$LOCAL_IMAGE" - >/dev/null
+  fi
+  PW_IMAGE="$LOCAL_IMAGE"
+fi
+
 # A network of its own with no way out: the browser must believe it is online
 # (offline, it makes none of the lookups and early connections the spec's
 # controls need to see), and nothing it tries may leave this host.

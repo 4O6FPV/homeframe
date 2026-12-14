@@ -1,7 +1,8 @@
 """Set up the demo house through the server's own API, the way a person would.
 
 The demo's admin account, its Home Assistant (the mock in demo/house.py), a room
-and a board for each of Home Assistant's areas, every feature switched on, a
+and a board for each of Home Assistant's areas, every feature switched on (but
+the ones in LEFT_OFF), a
 few screens, a morning brief, chores and a note. Then `beat` keeps the screens
 checking in, so the admin shows them working.
 
@@ -141,9 +142,17 @@ def _rooms(c: httpx.Client) -> None:
     c.put("/api/setup/rooms", json={"areas": [area for area, _, _ in AREAS]}).raise_for_status()
 
 
+#: Features the demo leaves as a new house has them: off. Custom tiles (#269)
+#: are a beta that runs other people's code and stays off in Safari and in the
+#: apps' web views, so a demo with them on would show a house nobody gets by
+#: default; Features shows them off with their "switch on" button, as a new
+#: house does (docs/CUSTOM-TILES.md, "Testing a tile", switches them on).
+LEFT_OFF = frozenset({"custom_tiles"})
+
+
 def _features(c: httpx.Client) -> None:
     for feature in c.get("/api/features").json()["features"]:
-        if not feature["enabled"]:
+        if not feature["enabled"] and feature["id"] not in LEFT_OFF:
             # A feature whose dependency the demo house lacks (Frigate, Plex…)
             # may refuse; the rest still turn on.
             c.put(f"/api/features/{feature['id']}", json={"enabled": True})

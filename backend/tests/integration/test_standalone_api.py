@@ -253,6 +253,15 @@ def test_trash_day_is_off_until_a_day_is_picked_and_the_feature_follows(
     assert moved.json()["trash"]["next_moved"] is True
     assert admin_client.put("/api/standalone/trash", json={
         "weekday": today.weekday(), "holidays": ["2099-02-30"]}).status_code == 422
+    # Looked-up days off (#136): listed for about a year, each with its switch.
+    looked = admin_client.put("/api/standalone/trash", json={
+        "weekday": today.weekday(), "holiday_country": "US",
+        "skip_holidays": ["labor_day"]}).json()["trash"]
+    assert looked["holiday_country"] == "US"
+    assert {row["key"] for row in looked["looked_up"]} >= {"christmas", "thanksgiving"}
+    assert all(row["skipped"] == (row["key"] == "labor_day") for row in looked["looked_up"])
+    assert admin_client.put("/api/standalone/trash", json={
+        "weekday": today.weekday(), "holiday_country": "XX"}).status_code == 422
     admin_client.put("/api/standalone/trash",
                      json={"weekday": today.weekday(), "recycling": "every"})
 

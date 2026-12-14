@@ -89,8 +89,9 @@ def house(tmp_path: Path):
     # Wednesday 4 November 2026, 16:00.
     clock = Clock(datetime(2026, 11, 4, 16, 0).astimezone())
     service = ChoreService(ctx, clock=clock)
-    service._fire = lambda event, data: None  # noqa: SLF001
-    return SimpleNamespace(ctx=ctx, service=service, clock=clock)
+    fired: list[tuple[str, dict]] = []
+    service._fire = lambda event, data: fired.append((event, data))  # noqa: SLF001
+    return SimpleNamespace(ctx=ctx, service=service, clock=clock, fired=fired)
 
 
 def chore(id_: str, assignee: str = "local_robin", **kw) -> Chore:
@@ -143,6 +144,37 @@ def test_a_goal_shows_how_far_along_and_waits_once_reached(house) -> None:
                       if topic.endswith("/due/attributes"))
     assert (attributes["goal"], attributes["goal_cost"], attributes["goal_to_go"]) == (
         "Pick the film", 5, 0)
+
+
+def test_home_assistant_hears_once_when_a_goal_is_reached(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("dishes", points=2), chore("bins", points=3)],
+                                  rewards=[FILM, PARK]))
+    service.set_goal("local_robin", "film")
+    service.set_done("dishes", True, WALL)
+    assert not [e for e in house.fired if e[0] == "homeframe_goal_reached"]
+    service.set_done("bins", True, WALL)
+    service.refresh()
+    goals = [data for event, data in house.fired if event == "homeframe_goal_reached"]
+    assert goals == [{"person": "local_robin", "person_name": "Robin", "reward_id": "film",
+                      "reward": "Pick the film", "cost": 5, "points": 5}]
+    # Undone and done again: reached again, said again.
+    service.set_done("bins", False, WALL)
+    service.set_done("bins", True, WALL)
+    assert len([e for e in house.fired if e[0] == "homeframe_goal_reached"]) == 2
+
+
+def test_a_goal_reached_before_a_restart_is_not_said_again(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("dishes", points=6)], rewards=[FILM]))
+    service.set_goal("local_robin", "film")
+    service.set_done("dishes", True, WALL)
+    again = ChoreService(house.ctx, clock=house.clock)
+    fired: list[tuple[str, dict]] = []
+    again._fire = lambda event, data: fired.append((event, data))  # noqa: SLF001
+    again.refresh()
+    again.refresh()
+    assert fired == []
 
 
 def test_redeeming_the_goal_clears_it_and_another_reward_leaves_it(house) -> None:

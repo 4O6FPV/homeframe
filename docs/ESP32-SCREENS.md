@@ -207,8 +207,14 @@ so the screen does not try:
   outside LVGL's table (some Urdu ones) show unjoined.
 - **Hebrew points** are left out for the same reason.
 - **Chinese, Japanese and Korean as the house's language**: Homeframe has no
-  catalog for them yet, so the date and the weather stay in the house's
-  language. An alert whose words the screen's fonts do not hold shows as
+  catalog for them yet, so no house or screen can choose them (a language
+  needs a catalog, `core/languages.py`), and the date and the weather stay in
+  the house's language. Flash is not what stops it: the screen's own words in
+  Chinese or Japanese (days, months, the weather, Lights, AM and PM, high and
+  low) are about 50 characters each, roughly 9 KB of firmware at the measured
+  cost of the 25-character sample above (an estimate, not compiled). They go
+  into `eink/words.py` with the e-ink renderer's CJK font once a catalog
+  exists. An alert whose words the screen's fonts do not hold shows as
   "Alert" (or "تنبيه"), because only the room's names were known when the
   config was written.
 - **Scripts that need real shaping** (Thai, the Indian scripts and others)

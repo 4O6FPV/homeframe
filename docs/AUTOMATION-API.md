@@ -263,7 +263,7 @@ curl -s -H "Authorization: Bearer $KEY" $HF/api/automation/v1/actions   # with e
 | `boards/{board}` | `get_board` | one board (id or name): its pages and each tile's type and subject |
 | `boards/{board}/layout` | `get_board_layout` | one board's tiles in the order its screens show them: each tile's key, kind, label, what it is bound to, size, pinned, hidden; and the proposal waiting on it |
 | `lists` | `get_lists` | every list, Homeframe's own and Home Assistant's to-do lists, with open counts |
-| `lists/{list}` | `get_list` | one list's items (id like `todo.shopping`, or its name) |
+| `lists/{list}` | `get_list` | one list's items (id like `todo.shopping`, or its name); a task's `due`, `priority` (`high`, `medium`, `low`) and `parent` (its parent task's `uid`) only when its list has them |
 | `notes` | `get_notes` | the notes up now |
 | `timers` | `get_timers` | the timers |
 | `countdowns` | `get_countdowns` | the countdowns, and the ones showing now |

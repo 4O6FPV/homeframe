@@ -31,7 +31,7 @@ An account you signed in before To Do was offered has only the calendar permissi
 - **Linking a list that already has items** sends them up the first time. Nothing is lost and nothing is doubled.
 - **Clearing the ticked items** on a screen tidies Homeframe's list only.
 
-Homeframe keeps a task's words and whether it is done. Due dates, reminders, steps and notes stay as they are in To Do.
+Homeframe keeps a task's words and whether it is done, and shows its due date and its importance ("High priority", "Low priority") wherever the list shows. Change those in To Do: on a screen they are read-only. Reminders, steps and notes stay in To Do; a step is not a task of its own, so it is not shown.
 
 ## Privacy
 

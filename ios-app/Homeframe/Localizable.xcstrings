@@ -2053,6 +2053,18 @@
         }
       }
     },
+    "voice.hint.muted": {
+      "comment": "Under the microphone button: the Mute Microphone switch in Home Assistant is on. Mute Microphone and Home Assistant are names: do not translate.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone is muted. Turn off Mute Microphone for this device in Home Assistant."
+          }
+        }
+      }
+    },
     "voice.hint.noMicrophone": {
       "comment": "Under the microphone button: iOS has not allowed the microphone.",
       "extractionState": "manual",

@@ -9,6 +9,7 @@ them from HA already).
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -70,13 +71,22 @@ def test_a_note_reaches_the_walls_in_its_rooms(admin_client, app, tv_sent) -> No
 def test_an_announcement_is_a_timed_card_on_the_walls_and_the_tvs(
     admin_client, app, tv_sent
 ) -> None:
+    from homeframe.system import household_report as hr
+
     kitchen = _wall(admin_client, app, "kitchen", "kitchen")
     office = _wall(admin_client, app, "desk", "office")
 
-    out = admin_client.post(
-        "/api/tv-hub/announce",
-        json={"text": "Dinner is ready", "rooms": ["kitchen"], "seconds": 45},
-    )
+    heard: list[str] = []
+    hr.bind(SimpleNamespace(happened=lambda moment, once="": heard.append(moment)))
+    try:
+        out = admin_client.post(
+            "/api/tv-hub/announce",
+            json={"text": "Dinner is ready", "rooms": ["kitchen"], "seconds": 45},
+        )
+    finally:
+        hr.bind(None)
+    # The household report counts one announcement, not what it said (#239).
+    assert heard == ["announcements"]
 
     assert out.status_code == 200, out.text
     assert out.json()["walls"] == ["kitchen"]

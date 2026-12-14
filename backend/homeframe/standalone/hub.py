@@ -1015,9 +1015,15 @@ class LocalSources:
                     raise HACommandError("not_found", f"No list {list_id}", command="call_service")
                 wanted = data.get("status")
                 wanted = [wanted] if isinstance(wanted, str) else wanted
+                # A sub-task names its parent by the parent's uid here (#239).
+                uid_of = {item.remote_id: item.uid for item in local_list.items
+                          if item.remote_id}
                 response[local_list.entity_id] = {
                     "items": [
-                        {"uid": item.uid, "summary": item.summary, "status": item.status}
+                        {"uid": item.uid, "summary": item.summary, "status": item.status,
+                         **item.extras(),
+                         **({"parent": uid_of[item.parent]}
+                            if item.parent in uid_of else {})}
                         for item in local_list.items
                         if not wanted or item.status in wanted
                     ]

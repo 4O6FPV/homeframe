@@ -84,9 +84,19 @@ for, so its first link is asked whether it still answers.
 would buzz somebody's phone. The row shows when a notification last reached
 the ntfy server and when one last did not, and why ("rejected the token",
 "didn't answer at ntfy.example.com"). It is working when the latest one got
-through. Homeframe keeps the server's name, the two times and the reason,
+through and nobody's are failing: while one person's are not arriving, the
+row is not working either, and says for how many people ("Not arriving for
+1 person"). Homeframe keeps the server's name, the two times and the reason,
 never the topic, the token or the message. ntfy accepting a notification is
 not proof that the phone showed it.
+
+Under it, **each person's notifications**: everyone with ntfy set up in
+People, by name, with "Arriving" (and when their last one got through), "Not
+arriving" (since when, and why: "The ntfy server rejected their token") or
+"Nothing sent yet". So when one person's token or address is wrong, the page
+says whose, while everyone else's keep arriving. Each person is kept by their
+record, with the same two times and reason; their topic and token are never
+on the page or in its answers.
 
 No key, token or password is ever on the page or in its answers. An error is
 shown in Homeframe's own words; the address in it is only the host and port
@@ -119,8 +129,6 @@ raise its `newest`. When a release is found to break something, add it under
 
 ## Not on the page yet
 
-- **ntfy, per person**: the row is for the house as a whole. It does not say
-  whose notification failed.
 - **Jellyfin**: Homeframe does not connect to Jellyfin.
 - The community gallery and the update check reach GitHub, but they are
   Homeframe's own, not a service you set up.

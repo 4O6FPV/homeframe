@@ -219,11 +219,63 @@ class Ntfy(Integration):
     def kept(self, ctx: Any, memory: Memory) -> IntegrationStatus:
         health = getattr(ctx, "ntfy_health", None)
         if health is None or (health.last_ok is None and health.last_failed is None):
-            return IntegrationStatus("unknown")
-        extra = {"delivery": {"last_ok": health.last_ok, "last_failed": health.last_failed}}
+            people = self.people(ctx, health)
+            return IntegrationStatus(
+                "unknown", extra={"delivery": {"last_ok": None, "last_failed": None,
+                                               "people": people}} if people else {})
+        people = self.people(ctx, health)
+        extra = {"delivery": {"last_ok": health.last_ok, "last_failed": health.last_failed,
+                              "people": people}}
+        # Whose are not arriving: the row says so, even when someone else's
+        # got through last (#239), so one wrong token is not hidden as "Working".
+        failing = [p for p in people if p["state"] == "problem"]
+        counts = {"failing": len(failing), "total": len(people)}
         if health.last_failed is not None and health.last_failed >= (health.last_ok or 0.0):
             return IntegrationStatus(
                 "problem", Problem(health.failure or "error"), since=health.failed_since,
-                host=health.host, extra=extra,
+                host=health.host, extra=extra, **counts,
             )
-        return IntegrationStatus("ok", since=health.ok_since, host=health.host, extra=extra)
+        if failing:
+            first = min(failing, key=lambda p: p["since"] or p["last_failed"] or 0.0)
+            code = (first["problem"] or {}).get("code") or "error"
+            return IntegrationStatus(
+                "problem", Problem(code), since=first["since"] or first["last_failed"],
+                host=health.host, extra=extra, **counts,
+            )
+        return IntegrationStatus("ok", since=health.ok_since, host=health.host, extra=extra,
+                                 **counts)
+
+    @staticmethod
+    def people(ctx: Any, health: Any) -> list[dict[str, Any]]:
+        """Each person with ntfy set up, by name: whether their own last
+        notification got through (#239). Their name and the times, never
+        their topic or token."""
+        try:
+            records = [p for p in ctx.people.list()
+                       if getattr(getattr(p, "push", None), "ntfy", False)]
+        except Exception:  # noqa: BLE001 - unreadable: no one to list
+            return []
+        try:
+            from homeframe.messages import world
+
+            names = dict(world.household(ctx))
+        except Exception:  # noqa: BLE001 - no registry yet: the records' own names
+            names = {}
+        out = []
+        for record in records:
+            name = (record.display_name or names.get(record.entity_id)
+                    or record.entity_id.split(".", 1)[-1].replace("_", " ").title())
+            kept = health.person(record.id) if health is not None else None
+            last_ok = (kept or {}).get("last_ok")
+            last_failed = (kept or {}).get("last_failed")
+            if last_failed is not None and last_failed >= (last_ok or 0.0):
+                state, since = "problem", (kept or {}).get("failed_since")
+                problem: dict[str, Any] | None = Problem(
+                    (kept or {}).get("failure") or "error").public()
+            else:
+                state = "ok" if last_ok is not None else "unknown"
+                since, problem = None, None
+            out.append({"id": record.id, "name": name[:64], "state": state, "since": since,
+                        "last_ok": last_ok, "last_failed": last_failed, "problem": problem})
+        out.sort(key=lambda p: (p["state"] != "problem", p["name"].casefold()))
+        return out

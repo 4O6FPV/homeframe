@@ -8,7 +8,7 @@ automation. `homeframe_` leads for the same reason the room sensor's does
 `sensor.<person>_points`.
 
 The events (`homeframe_chore_completed`, `homeframe_routine_completed`,
-`homeframe_reward_redeemed`) go on Home Assistant's own bus over the one
+`homeframe_reward_redeemed`, `homeframe_goal_reached`) go on Home Assistant's own bus over the one
 WebSocket, so they need no broker: an automation triggers on the event type.
 """
 
@@ -26,6 +26,8 @@ EVENT_REWARD = "homeframe_reward_redeemed"
 EVENT_OPENED = "homeframe_chore_created"
 EVENT_UNLOCK = "homeframe_chores_unlocked"
 EVENT_FED = "homeframe_pet_fed"
+# #136: a person's points reached the reward they are saving for.
+EVENT_GOAL = "homeframe_goal_reached"
 
 
 def _dumps(payload: Any) -> str:

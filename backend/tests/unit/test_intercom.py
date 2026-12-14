@@ -716,7 +716,17 @@ def test_the_doorbell_rings_every_screen_and_phone_with_the_camera(house) -> Non
     assert last(h.heard, "kitchenpi")["door"]["rings"] == 2
 
 
-def test_the_first_answer_takes_the_door_and_the_others_stop_ringing(house) -> None:
+@pytest.fixture
+def heard_moments():
+    from homeframe.system import household_report as hr
+
+    heard: list[tuple[str, str]] = []
+    hr.bind(SimpleNamespace(happened=lambda moment, once="": heard.append((moment, once))))
+    yield heard
+    hr.bind(None)
+
+
+def test_the_first_answer_takes_the_door_and_the_others_stop_ringing(house, heard_moments) -> None:
     s, h = house.service, house
     with_pages(h)
     ended: list[str] = []
@@ -735,6 +745,8 @@ def test_the_first_answer_takes_the_door_and_the_others_stop_ringing(house) -> N
         s.answer(call.id, bedside(h))
     assert (late.value.status, late.value.code) == (409, "answered_elsewhere")
     assert ended == ["answered"]
+    # The household report counts one doorbell answered (#239).
+    assert heard_moments == [("doorbell_answered", "")]
     # Nobody missed it, and every screen is free for a call at once.
     assert s.missed(bedside(h)) == [] and s.missed(kitchenpi(h)) == []
     talk = s.place(bedside(h), "room:living_room")

@@ -8,14 +8,17 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../../api';
-import type { TrashDayInput } from '../../api/standalone';
+import type { HolidayCountry, TrashDayInput } from '../../api/standalone';
 import { formatLocale, t } from '../../../src/core/i18n.js';
 import { useAction, StatusLine } from '../action';
 import { Section } from '../Shell';
-import { Button, Field, Input, Select } from '../ui/ad';
+import { Button, Check, Field, Input, Select } from '../ui/ad';
 import { useStandalone } from './Sources';
 
-const BLANK: TrashDayInput = { weekday: null, recycling: 'never', recycling_starts: null, evening_from: '17:00', holidays: [] };
+const BLANK: TrashDayInput = { weekday: null, recycling: 'never', recycling_starts: null, evening_from: '17:00', holidays: [], holiday_country: null, skip_holidays: [] };
+
+/** The countries whose hauler holidays are looked up (backend standalone/holidays.py). */
+const COUNTRIES: HolidayCountry[] = ['US', 'CA', 'GB'];
 
 /** Monday 0 to Sunday 6, named in the admin's language (5 January 2026 is a Monday). */
 function weekdayName(day: number): string {
@@ -36,9 +39,13 @@ export function TrashDay() {
   const saved = state?.trash;
   useEffect(() => {
     if (saved) {
-      setDraft({ weekday: saved.weekday, recycling: saved.recycling, recycling_starts: saved.recycling_starts, evening_from: saved.evening_from, holidays: saved.holidays ?? [] });
+      setDraft({
+        weekday: saved.weekday, recycling: saved.recycling, recycling_starts: saved.recycling_starts, evening_from: saved.evening_from,
+        holidays: saved.holidays ?? [], holiday_country: saved.holiday_country ?? null, skip_holidays: saved.skip_holidays ?? [],
+      });
     }
-  }, [saved?.weekday, saved?.recycling, saved?.recycling_starts, saved?.evening_from, (saved?.holidays ?? []).join(',')]);
+  }, [saved?.weekday, saved?.recycling, saved?.recycling_starts, saved?.evening_from, (saved?.holidays ?? []).join(','),
+    saved?.holiday_country, (saved?.skip_holidays ?? []).join(',')]);
   if (!state) return null;
 
   const on = draft.weekday !== null;
@@ -48,6 +55,14 @@ export function TrashDay() {
     setDraft({ ...draft, holidays: [...holidays, holiday].sort() });
     setHoliday('');
   };
+  const skips = draft.skip_holidays ?? [];
+  // Turning looking up on starts from the weather place's country when it is one of ours.
+  const placeCountry = COUNTRIES.find((code) => code === state.weather?.country_code?.toUpperCase()) ?? 'US';
+  // The list shown is the saved country's; a country just picked lists once saved.
+  const listed = saved?.holiday_country && saved.holiday_country === draft.holiday_country ? saved.looked_up ?? [] : [];
+  const toggleSkip = (key: string, works: boolean) => setDraft({
+    ...draft, skip_holidays: works ? [...skips.filter((one) => one !== key), key].sort() : skips.filter((one) => one !== key),
+  });
   const needsWeek = on && draft.recycling === 'alternate' && !draft.recycling_starts;
   const save = () => run(t('admin.solo.saving'), async () => {
     setState(await api.setTrashDay(on ? draft : { ...BLANK, evening_from: draft.evening_from }));
@@ -109,6 +124,32 @@ export function TrashDay() {
             </Field>
             <Button disabled={!holiday} onClick={addHoliday}>{t('admin.solo.trash.holidays.add')}</Button>
           </div>
+        </Field>
+      )}
+      {on && (
+        <Field label={t('admin.solo.trash.lookup')} hint={t('admin.solo.trash.lookup.hint')} as="div">
+          <Check label={t('admin.solo.trash.lookup.on')} checked={!!draft.holiday_country}
+            onChange={(event) => setDraft({ ...draft, holiday_country: event.target.checked ? placeCountry : null })} />
+          {draft.holiday_country && (
+            <Field label={t('admin.solo.trash.lookup.country')}>
+              <Select value={draft.holiday_country}
+                onChange={(event) => setDraft({ ...draft, holiday_country: event.target.value as HolidayCountry, skip_holidays: [] })}>
+                {COUNTRIES.map((code) => <option key={code} value={code}>{t(`admin.solo.trash.lookup.country.${code}`)}</option>)}
+              </Select>
+            </Field>
+          )}
+          {draft.holiday_country && listed.length === 0 && <p className="hda-hint">{t('admin.solo.trash.lookup.unsaved')}</p>}
+          {draft.holiday_country && listed.length > 0 && (
+            <ul className="m-0 grid list-none gap-2xs p-0" aria-label={t('admin.solo.trash.lookup.list')}>
+              {listed.map((row) => (
+                <li key={`${row.key}-${row.date}`}>
+                  <Check checked={!skips.includes(row.key)}
+                    onChange={(event) => toggleSkip(row.key, !event.target.checked)}
+                    label={<span dir="auto">{t('admin.solo.trash.lookup.row', { name: t(`admin.solo.trash.lookup.day.${row.key}`), day: dayWords(row.date) })}</span>} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Field>
       )}
       {saved?.next && (

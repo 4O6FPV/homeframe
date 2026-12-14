@@ -242,7 +242,7 @@ class TvHaSession:
         """Every list the TV may read, with its items: Homeframe's own first,
         then Home Assistant's (automation/lists.py `lists_of`)."""
         from homeframe.automation.core import ActionError
-        from homeframe.automation.lists import list_items, lists_of
+        from homeframe.automation.lists import TASK_FIELDS, list_items, lists_of
 
         out: list[dict[str, Any]] = []
         for candidate in lists_of(_ctx):
@@ -260,7 +260,9 @@ class TvHaSession:
                 "read": items is not None,
                 "items": [
                     {"uid": str(item.get("uid") or ""), "summary": str(item.get("summary") or ""),
-                     "done": item.get("status") == "completed"}
+                     "done": item.get("status") == "completed",
+                     # Due date, priority, parent task: only where the list has them (#239).
+                     **{k: item[k] for k in TASK_FIELDS if item.get(k)}}
                     for item in (items or []) if item.get("uid")
                 ][:MAX_ITEMS],
             })

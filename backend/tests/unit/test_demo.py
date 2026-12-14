@@ -13,7 +13,7 @@ from homeframe.core.demo import READ_ONLY_MESSAGE, DemoReadOnlyMiddleware
 from tests.doubles.mock_ha import MockHA, ServiceCall
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from demo import clock, house  # noqa: E402
+from demo import clock, house, seed  # noqa: E402
 
 
 def _app(seed_key: str = "") -> FastAPI:
@@ -242,3 +242,23 @@ def test_demo_house_events_are_at_the_house_s_own_hours():
     state = house.build_demo_state(datetime(2026, 12, 1, 14, 0, tzinfo=UTC))
     dinner = next(e for e in state.calendar_events["calendar.family"] if e["uid"] == "f2")
     assert dinner["start"] == "2026-12-01T19:00:00-05:00"
+
+
+def test_demo_switches_every_feature_on_but_custom_tiles():
+    """#269: custom tiles stay off in the demo, as in a new house; the rest go on."""
+    asked: list[str] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json={"features": [
+                {"id": "custom_tiles", "enabled": False},
+                {"id": "chores", "enabled": False},
+                {"id": "weather", "enabled": True},
+            ]})
+        asked.append(request.url.path)
+        return httpx.Response(200, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(answer), base_url="http://demo") as client:
+        seed._features(client)
+    assert asked == ["/api/features/chores"]
+    assert "custom_tiles" in seed.LEFT_OFF

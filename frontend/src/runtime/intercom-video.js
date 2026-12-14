@@ -43,6 +43,12 @@ export const OPEN_TRIES_MS = [0, 1500, 3000, 6000];
 export const STALE_MS = 3000;
 /** What the tablet app says of its camera in a call, on the window and (the last of it) in `window.__hfCallCamera`. */
 export const NATIVE_CAMERA_EVENT = 'homeframe-call-camera';
+/** The kinds of device an app may say it is (`device` in the event): the iOS app's, for its own words. */
+export const NATIVE_DEVICES = ['iphone', 'ipad'];
+/** `device` as one of NATIVE_DEVICES, else null (the Android tablet app says none). Pure. */
+export function nativeDevice(value) {
+  return NATIVE_DEVICES.includes(value) ? value : null;
+}
 /** More than this waiting to be sent: the link is slow, and a picture is skipped. */
 const BACKLOG_BYTES = 256 * 1024;
 
@@ -81,7 +87,7 @@ async function decode(win, data) {
  *   <img> for the picture it sent, `off` the person's choice as the server
  *   holds it, `onCamera(on)` asks the server to change it.
  *
- * Returns { sending, showing, wanted, denied, setCamera(on), setOff(off),
+ * Returns { sending, showing, wanted, denied, device, setCamera(on), setOff(off),
  * close() }. Never throws, and never says anything: a camera that cannot be
  * had leaves `sending` false (`denied`: the tablet's person refused the app
  * the camera, which the caller says once).
@@ -98,6 +104,8 @@ export function startCallVideo(callId, {
   // The person's own choice, on this call: the camera stays off once they turned it off.
   let wanted = Boolean(send) && !(native && off);
   let denied = false;
+  // The app's kind of device, when it says it ('iphone', 'ipad'): whose camera was refused.
+  let device = null;
   let nativeAt = 0;
   let lastAt = 0;
   let busy = false;
@@ -144,6 +152,7 @@ export function startCallVideo(callId, {
   /** The tablet app's word of its camera, for this call. */
   function nativeSaid(detail) {
     if (closed || !native || !send || !detail || detail.call !== callId) return;
+    device = nativeDevice(detail.device) ?? device;
     if (detail.state === 'on' && wanted) {
       nativeAt = Date.now();
       if (localImage && typeof detail.picture === 'string' && detail.picture.startsWith('data:image/jpeg;base64,')) {
@@ -165,7 +174,10 @@ export function startCallVideo(callId, {
     win.addEventListener?.(NATIVE_CAMERA_EVENT, onNative);
     // Said before this page was listening (a refusal is said once).
     const said = win.__hfCallCamera;
-    if (said?.state === 'denied' && said.call === callId) denied = true;
+    if (said?.state === 'denied' && said.call === callId) {
+      denied = true;
+      device = nativeDevice(said.device);
+    }
   }
 
   function sendOne() {
@@ -251,6 +263,8 @@ export function startCallVideo(callId, {
     get wanted() { return wanted; },
     /** A tablet whose person refused the app the camera: the call is sound only. */
     get denied() { return denied; },
+    /** 'iphone' or 'ipad' when the app said so; null for the Android tablet app. */
+    get device() { return device; },
     /** The person turns their camera off, or back on, for this call. */
     setCamera(on) {
       if (closed || !send) return;

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { NATIVE_CAMERA_EVENT, OPEN_TRIES_MS, PICTURE_EVERY_MS, STALE_MS, pictureSize, startCallVideo } from './intercom-video.js';
+import { NATIVE_CAMERA_EVENT, OPEN_TRIES_MS, PICTURE_EVERY_MS, STALE_MS, nativeDevice, pictureSize, startCallVideo } from './intercom-video.js';
+import { deniedWords } from './intercom-words.js';
 
 /** A window with a socket, a camera that answers as told, and canvases that keep what was drawn. */
 function fakeWindow({ camera = () => Promise.reject(new Error('NotReadableError')), secure = true } = {}) {
@@ -265,5 +266,29 @@ describe("a tablet's camera in a call, held by its app", () => {
     video.close();
     video = startCallVideo('next', { win, send: true, native: true });
     expect(video.denied).toBe(false);
+  });
+
+  it('keeps the kind of device the iOS app says, whose words the refusal is said in (#267)', () => {
+    const { win, say } = tabletWindow();
+    video = startCallVideo('abc', { win, send: true, native: true });
+    expect(video.device).toBe(null);
+    say({ call: 'abc', state: 'denied', device: 'ipad' });
+    expect(video.device).toBe('ipad');
+    // Anything else is not a device's word: the Android tablet's sentence stays.
+    say({ call: 'abc', state: 'denied', device: 'toaster' });
+    expect(video.device).toBe('ipad');
+    video.close();
+    win.__hfCallCamera = { call: 'abc', state: 'denied', device: 'iphone' };
+    video = startCallVideo('abc', { win, send: true, native: true });
+    expect(video.device).toBe('iphone');
+    expect(nativeDevice('ipad')).toBe('ipad');
+    expect(nativeDevice(undefined)).toBe(null);
+  });
+
+  it('says the refusal in the device\'s own words', () => {
+    expect(deniedWords('iphone')).toContain('iPhone');
+    expect(deniedWords('ipad')).toContain('iPad');
+    expect(deniedWords(null)).toContain('tablet');
+    expect(deniedWords('iphone')).not.toContain('tablet');
   });
 });

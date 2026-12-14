@@ -59,14 +59,25 @@ enum CallCameraPage {
         }
     }
 
+    /// The kinds of device the page has its own words for ("this iPhone's
+    /// camera"): frontend runtime/intercom-video.js `NATIVE_DEVICES`.
+    static let devices = ["iphone", "ipad"]
+
+    /// "iphone" or "ipad": this device, for the page's words.
+    @MainActor static func thisDevice() -> String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+    }
+
     /// The script, or nil for an id that is not one: nothing from the server
-    /// goes into a script unchecked.
-    static func script(call: String, state: String, jpeg: Data? = nil) -> String? {
+    /// goes into a script unchecked. `device` (one of `devices`) tells the page
+    /// whose Settings to name when the camera was refused.
+    static func script(call: String, state: String, jpeg: Data? = nil, device: String? = nil) -> String? {
         guard isId(call), [on, off, denied].contains(state) else { return nil }
         let picture = state == on && jpeg != nil
             ? ",picture:'data:image/jpeg;base64,\(jpeg!.base64EncodedString())'" : ""
-        return "(function(){var d={call:'\(call)',state:'\(state)'\(picture)};"
-            + "window.__hfCallCamera={call:d.call,state:d.state};"
+        let kind = device.flatMap { devices.contains($0) ? ",device:'\($0)'" : nil } ?? ""
+        return "(function(){var d={call:'\(call)',state:'\(state)'\(picture)\(kind)};"
+            + "window.__hfCallCamera={call:d.call,state:d.state,device:d.device};"
             + "window.dispatchEvent(new CustomEvent('homeframe-call-camera',{detail:d}))})()"
     }
 }
@@ -156,6 +167,8 @@ final class CallCamera {
     private let connect: Connect
     private let inFront: () -> Bool
     private let sleep: (Int64) async -> Void
+    /// "iphone" or "ipad" (`CallCameraPage.devices`): whose Settings the page names.
+    private let device: String
 
     private var last: IntercomCall?
     private(set) var activeId: String?
@@ -168,6 +181,7 @@ final class CallCamera {
 
     init(server: String, token: String, capture: CallCapture, page: PageAsking,
          permission: CameraPermitting, inFront: @escaping () -> Bool, connect: @escaping Connect,
+         device: String? = nil,
          sleep: @escaping (Int64) async -> Void = { ms in
              try? await Task.sleep(nanoseconds: UInt64(max(ms, 0)) * 1_000_000)
          }) {
@@ -178,6 +192,7 @@ final class CallCamera {
         self.permission = permission
         self.inFront = inFront
         self.connect = connect
+        self.device = device ?? CallCameraPage.thisDevice()
         self.sleep = sleep
     }
 
@@ -292,7 +307,7 @@ final class CallCamera {
     }
 
     private func tell(_ id: String, _ state: String, _ jpeg: Data? = nil) {
-        guard let script = CallCameraPage.script(call: id, state: state, jpeg: jpeg) else { return }
+        guard let script = CallCameraPage.script(call: id, state: state, jpeg: jpeg, device: device) else { return }
         Task { _ = await self.page.evaluate(script) }
     }
 }

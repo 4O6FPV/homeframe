@@ -111,6 +111,7 @@ export type {
   TileProblem,
   TileSlot,
   TileVersion,
+  TileWords,
 } from './api/customTiles';
 export type {
   EinkDisplay,
@@ -157,12 +158,12 @@ export type {
 } from './api/permissions';
 export type { FoundDoorbell, MomentSettings, MomentsOverview, WifiSecurity } from './api/moments';
 export type {
-  Integration, IntegrationCompat, IntegrationPower, IntegrationProblem, IntegrationState, IntegrationsView,
+  DeliveryPerson, Integration, IntegrationCompat, IntegrationPower, IntegrationProblem, IntegrationState, IntegrationsView,
 } from './api/integrations';
 export type { MessageDeliver, MessagePrivacy, MessageScreen, MessagesOverview, MessageStatus, NewMessage, SentMessage } from './api/messages';
 export type { StarterChoice, StarterMade, StarterPreview, StarterState, HaveChecklist, HaveItem } from './api/starter';
 export type {
-  AddonUpdate, DeviceApp, HouseReport, HouseReportFeature, HouseReportPeriod, HouseReportScreen, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState, YouTubeConfig,
+  AddonUpdate, DeviceApp, HouseReport, HouseReportFeature, HouseReportMoment, HouseReportPeriod, HouseReportScreen, InstallPath, ProblemReport, ProblemReportSettings, ServerRelease, ServerUpdateState, YouTubeConfig,
   UpdateCentre, UpdateHelper, UpdatePolicy,
 } from './api/system';
 export type {

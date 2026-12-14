@@ -21,6 +21,12 @@ when the service is not. What linking adds:
   renamed ones renamed, reopened ones reopened. A task that is no longer open
   there (ticked off or deleted in the other app) is shown ticked off here, and
   tidied away a week later like any ticked item.
+- **Due dates, priorities and sub-tasks come along** (#239), read-only, where
+  the service has them: Todoist all three, CalDAV all three (DUE, PRIORITY,
+  RELATED-TO), Microsoft To Do a due date and its importance (its checklist
+  steps are not tasks and stay there). Every screen that shows the list shows
+  them; a field the service lacks is simply not there. Changing them is done
+  in the service's own app.
 - **What was here first goes there.** Linking a list that already has items
   sends them up at the first sync; nothing is lost and nothing is doubled
   (an item is matched by the id the service gave it, never by its words).
@@ -91,6 +97,26 @@ class RemoteList:
 class RemoteTask:
     id: str
     summary: str
+    #: "YYYY-MM-DD", or an ISO date and time; "" when it has none.
+    due: str = ""
+    #: "high", "medium", "low", or "" (none, or the service's normal).
+    priority: str = ""
+    #: The service's id of the task this is a sub-task of.
+    parent: str = ""
+
+
+#: Todoist's priority (4 is its "p1", 1 its plain default) as a word.
+TODOIST_PRIORITY = {4: "high", 3: "medium", 2: "low"}
+#: Microsoft To Do's importance as a word; "normal" is no priority.
+MS_IMPORTANCE = {"high": "high", "low": "low"}
+
+
+def _due_text(value: Any) -> str:
+    """A due date as the service wrote it, kept only if it reads as one."""
+    text = str(value or "").strip()[:40]
+    if len(text) < 10 or not text[:4].isdigit() or text[4] != "-" or text[7] != "-":
+        return ""
+    return text
 
 
 class Backend(Protocol):
@@ -190,10 +216,23 @@ class Todoist:
 
     async def open_tasks(self, list_id: str) -> list[RemoteTask]:
         return [
-            RemoteTask(str(t.get("id") or ""), str(t.get("content") or "").strip()[:255])
+            self._task(t)
             for t in await self._pages("/tasks", {"project_id": list_id})
             if t.get("id") and not (t.get("checked") or t.get("is_completed"))
         ]
+
+    @staticmethod
+    def _task(t: dict[str, Any]) -> RemoteTask:
+        due = t.get("due") if isinstance(t.get("due"), dict) else {}
+        try:
+            priority = TODOIST_PRIORITY.get(int(t.get("priority") or 1), "")
+        except (TypeError, ValueError):
+            priority = ""
+        return RemoteTask(
+            str(t.get("id") or ""), str(t.get("content") or "").strip()[:255],
+            due=_due_text(due.get("datetime") or due.get("date")),
+            priority=priority, parent=str(t.get("parent_id") or "")[:512],
+        )
 
     async def add(self, list_id: str, summary: str) -> str:
         made = await self._call("POST", "/tasks", {"content": summary, "project_id": list_id})
@@ -263,10 +302,20 @@ class MicrosoftToDo:
     async def open_tasks(self, list_id: str) -> list[RemoteTask]:
         query = urlencode({"$filter": "status ne 'completed'", "$top": "100"})
         return [
-            RemoteTask(str(t.get("id") or ""), str(t.get("title") or "").strip()[:255])
+            self._task(t)
             for t in await self._pages(f"{self._list(list_id)}?{query}")
             if t.get("id") and t.get("status") != "completed"
         ]
+
+    @staticmethod
+    def _task(t: dict[str, Any]) -> RemoteTask:
+        # To Do keeps a due date as midnight of the day: the day is what it means.
+        due = t.get("dueDateTime") if isinstance(t.get("dueDateTime"), dict) else {}
+        return RemoteTask(
+            str(t.get("id") or ""), str(t.get("title") or "").strip()[:255],
+            due=_due_text(due.get("dateTime"))[:10],
+            priority=MS_IMPORTANCE.get(str(t.get("importance") or ""), ""),
+        )
 
     async def add(self, list_id: str, summary: str) -> str:
         made = await self._call("POST", self._list(list_id), {"title": summary})
@@ -323,7 +372,11 @@ class DavTasks:
         found = await caldav.fetch_todos(
             await self._known(list_id), *self._me, transport=self._transport
         )
-        return [RemoteTask(t.uid, t.summary) for t in found if not t.done]
+        return [
+            RemoteTask(t.uid, t.summary, due=_due_text(t.due), priority=t.priority,
+                       parent=t.parent)
+            for t in found if not t.done
+        ]
 
     async def add(self, list_id: str, summary: str) -> str:
         return await caldav.add_todo(
@@ -465,6 +518,7 @@ async def sync(hub: Any, list_id: str) -> LocalList | None:
                     continue
                 if task.summary:
                     item.summary = task.summary
+                item.due, item.priority, item.parent = task.due, task.priority, task.parent
                 if item.status == "completed":
                     item.status, item.done_at = "needs_action", 0.0
             for task in remote:
@@ -473,7 +527,8 @@ async def sync(hub: Any, list_id: str) -> LocalList | None:
                 target.items.append(
                     ListItem(
                         uid=uuid.uuid4().hex[:12], summary=task.summary or "Task",
-                        added=now, remote_id=task.id,
+                        added=now, remote_id=task.id, due=task.due,
+                        priority=task.priority, parent=task.parent,
                     )
                 )
             target.synced_at = now

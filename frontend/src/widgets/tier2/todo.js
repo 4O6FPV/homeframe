@@ -3,8 +3,8 @@
  */
 
 import { NAME, el, setText } from '../../core/dom.js';
-import { friendlyName, isUnavailable } from '../../core/format.js';
-import { t } from '../../core/i18n.js';
+import { formatTime, friendlyName, isUnavailable } from '../../core/format.js';
+import { formatDate, t } from '../../core/i18n.js';
 import { openKeyboardFor } from '../../core/keyboard.js';
 import { openControlSheet } from '../../core/sheet.js';
 import { createTile, updateTile } from '../base.js';
@@ -121,7 +121,7 @@ export function todoListFace(ctx) {
         }),
         ...group.items.map((item) => buildItem(item, ctx, load, state.aisles)),
       ])
-      : visible.map((item) => buildItem(item, ctx, load));
+      : withSubtasks(visible).map(({ item, sub }) => buildItem(item, ctx, load, null, sub));
     list.replaceChildren(
       ...(state.loading
         ? [el('li', { class: 'hd-todo__empty', text: 'Loading…' })]
@@ -182,7 +182,69 @@ export function groupByAisle(items, order) {
     .filter((group) => group.items.length);
 }
 
-function buildItem(item, ctx, reload, aisles = null) {
+/** Each sub-task right under its parent task (a task manager's, #239): the
+ *  parents in the list's order, then theirs. A sub-task whose parent is not
+ *  shown (ticked off and hidden, or not on the list) stands on its own. */
+export function withSubtasks(items) {
+  const shown = new Set(items.map((item) => item.uid).filter(Boolean));
+  const under = new Map();
+  for (const item of items) {
+    if (item.parent && shown.has(item.parent) && item.parent !== item.uid) {
+      if (!under.has(item.parent)) under.set(item.parent, []);
+      under.get(item.parent).push(item);
+    }
+  }
+  const out = [];
+  const placed = new Set();
+  const place = (item, sub) => {
+    if (placed.has(item)) return;
+    placed.add(item);
+    out.push({ item, sub });
+    // One level deep on the glass: a sub-task's own sub-tasks sit beside it.
+    for (const child of under.get(item.uid) ?? []) place(child, true);
+  };
+  for (const item of items) {
+    const nested = item.parent && shown.has(item.parent) && item.parent !== item.uid;
+    if (!nested) place(item, false);
+  }
+  for (const item of items) place(item, true); // a loop of parents: still shown
+  return out;
+}
+
+/** When a task is due, in words: "Overdue", "Due today", "Due tomorrow 3:00 PM",
+ *  "Due Dec 14". '' when it has no due date (the service keeps none). */
+export function dueText(due, now = new Date()) {
+  if (typeof due !== 'string' || due.length < 10) return '';
+  const dateOnly = due.length === 10;
+  const [y, m, d] = due.slice(0, 10).split('-').map(Number);
+  const when = dateOnly ? new Date(y, m - 1, d) : new Date(due);
+  if (Number.isNaN(when.getTime())) return '';
+  const day = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((day(when) - day(now)) / 86_400_000);
+  const late = dateOnly ? days < 0 : when.getTime() < now.getTime();
+  if (late) return t('todo.due.overdue');
+  const time = dateOnly ? '' : formatTime(when);
+  if (days === 0) return time ? t('todo.due.todayAt', { time }) : t('todo.due.today');
+  if (days === 1) return time ? t('todo.due.tomorrowAt', { time }) : t('todo.due.tomorrow');
+  return t('todo.due.on', { date: formatDate(when, { month: 'short', day: 'numeric' }) });
+}
+
+/** The line under a task: when it is due and how much it matters, only what
+ *  its list has (#239). Null when there is nothing to say. */
+function taskMeta(item, completed) {
+  const due = completed ? '' : dueText(item.due);
+  const priority = ['high', 'medium', 'low'].includes(item.priority) ? t(`todo.priority.${item.priority}`) : '';
+  if (!due && !priority) return null;
+  return el('span', {
+    class: 'hd-todo__meta',
+    children: [
+      due ? el('span', { class: ['hd-todo__due', due === t('todo.due.overdue') ? 'is-late' : null], text: due }) : null,
+      priority ? el('span', { class: `hd-todo__priority is-${item.priority}`, text: priority }) : null,
+    ].filter(Boolean),
+  });
+}
+
+function buildItem(item, ctx, reload, aisles = null, sub = false) {
   const completed = item.status === 'completed';
   const checkbox = el('input', {
     class: 'hd-todo__check',
@@ -208,11 +270,14 @@ function buildItem(item, ctx, reload, aisles = null) {
     reload();
   });
 
+  const summary = el('span', { class: 'hd-todo__summary', text: item.summary ?? '', attrs: { ...NAME } });
+  const meta = taskMeta(item, completed);
   return el('li', {
-    class: ['hd-todo__item', completed ? 'is-done' : null],
+    class: ['hd-todo__item', completed ? 'is-done' : null, sub ? 'is-sub' : null],
+    attrs: sub ? { 'data-subtask': '' } : {},
     children: [
       checkbox,
-      el('span', { class: 'hd-todo__summary', text: item.summary ?? '', attrs: { ...NAME } }),
+      meta ? el('span', { class: 'hd-todo__body', children: [summary, meta] }) : summary,
       aisles ? aisleMove(item, ctx, reload, aisles) : null,
     ].filter(Boolean),
   });

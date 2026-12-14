@@ -87,10 +87,12 @@ def entry(integration: Integration, status: IntegrationStatus, facts: Facts) -> 
         "screens": screens,
     }
     if isinstance(status.extra.get("delivery"), dict):
-        # ntfy: when a notification last went out, and when one last did not.
+        # ntfy: when a notification last went out, and when one last did not;
+        # and the same for each person's own (by name, never their topic).
         out["delivery"] = {
             "last_ok": status.extra["delivery"].get("last_ok"),
             "last_failed": status.extra["delivery"].get("last_failed"),
+            "people": list(status.extra["delivery"].get("people") or []),
         }
     if status.extra.get("provider"):
         out["provider"] = str(status.extra["provider"])

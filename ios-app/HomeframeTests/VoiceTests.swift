@@ -56,6 +56,10 @@ final class EspWireTests: XCTestCase {
                 available: [EspWakeWord(id: "okay_nabu", phrase: "Okay Nabu", languages: ["en", "de"])],
                 active: ["okay_nabu"], max: 2),
             .setConfiguration(active: ["hey_jarvis", "okay_nabu"]),
+            .listEntitiesSwitch(key: 1, objectId: "mute_microphone", name: "Mute Microphone",
+                                icon: "mdi:microphone-off", category: 1),
+            .switchState(key: 2, state: true), .switchState(key: 1, state: false),
+            .switchCommand(key: 1, state: true),
         ]
         var framer = EspFramer()
         var stream = Data()
@@ -332,10 +336,11 @@ final class VoiceSatelliteTests: XCTestCase {
         made = []
     }
 
-    private func satellite(detector: WakeWordDetecting? = nil, panel: String = "den") -> VoiceSatellite {
+    private func satellite(detector: WakeWordDetecting? = nil, panel: String = "den",
+                           defaults: UserDefaults? = nil) -> VoiceSatellite {
         let voice = VoiceSatellite(
             link: link, microphone: microphone, speaker: speaker, detector: detector, page: page,
-            defaults: scratchDefaults(),
+            defaults: defaults ?? scratchDefaults(),
             device: VoiceSatellite.Device(panelId: panel, appVersion: "0.3.0", model: "Apple iPad"),
             permitted: { [unowned self] in self.permitted },
             askPermission: { [unowned self] done in
@@ -358,8 +363,8 @@ final class VoiceSatelliteTests: XCTestCase {
     private let on = VoiceConfig(enabled: true, deviceName: "homeframe-den")
 
     /// A satellite that is on, with Home Assistant connected and subscribed.
-    private func connected(detector: WakeWordDetecting? = nil) -> VoiceSatellite {
-        let voice = satellite(detector: detector)
+    private func connected(detector: WakeWordDetecting? = nil, defaults: UserDefaults? = nil) -> VoiceSatellite {
+        let voice = satellite(detector: detector, defaults: defaults)
         voice.follow(on)
         link.onClient(true)
         link.onMessage(.helloRequest(client: "Home Assistant", major: 1, minor: 13))
@@ -441,7 +446,7 @@ final class VoiceSatelliteTests: XCTestCase {
         link.onMessage(.configurationRequest)
         link.onMessage(.pingRequest)
         link.onMessage(.other(type: 34))
-        XCTAssertEqual(link.sent.count, 6)
+        XCTAssertEqual(link.sent.count, 10)
         XCTAssertEqual(link.sent[0], .helloResponse(major: 1, minor: 10, server: "Homeframe 0.3.0", name: "homeframe-den"))
         XCTAssertEqual(link.sent[1], .authResponse(invalid: false))
         guard case .deviceInfoResponse(let info) = link.sent[2] else { return XCTFail("no device info") }
@@ -452,10 +457,16 @@ final class VoiceSatelliteTests: XCTestCase {
         XCTAssertEqual(info.macAddress, voice.mac)
         // Voice assistant, audio over the API, timers, announcements, follow-up questions.
         XCTAssertEqual(info.voiceAssistantFlags, 1 | 4 | 8 | 16 | 32)
-        XCTAssertEqual(link.sent[3], .listEntitiesDone)
+        // The tablet's two switches (#267), then the list is done; their states when subscribed.
+        XCTAssertEqual(link.sent[3], .listEntitiesSwitch(key: 1, objectId: "mute_microphone", name: "Mute Microphone",
+                                                         icon: "mdi:microphone-off", category: 1))
+        XCTAssertEqual(link.sent[4], .listEntitiesSwitch(key: 2, objectId: "enable_wake_sound", name: "Enable Wake Sound",
+                                                         icon: "mdi:bullhorn", category: 1))
+        XCTAssertEqual(link.sent[5], .listEntitiesDone)
+        XCTAssertEqual(Array(link.sent[6...7]), [.switchState(key: 1, state: false), .switchState(key: 2, state: true)])
         // No wake word of its own: Home Assistant is offered none to choose.
-        XCTAssertEqual(link.sent[4], .configurationResponse(available: [], active: [], max: 0))
-        XCTAssertEqual(link.sent[5], .pingResponse)
+        XCTAssertEqual(link.sent[8], .configurationResponse(available: [], active: [], max: 0))
+        XCTAssertEqual(link.sent[9], .pingResponse)
         XCTAssertFalse(voice.connected, "not until it subscribes to the voice assistant")
         link.onMessage(.subscribeVoiceAssistant(subscribe: true))
         XCTAssertTrue(voice.connected)
@@ -678,6 +689,82 @@ final class VoiceSatelliteTests: XCTestCase {
         speaker.finishChime()
         XCTAssertEqual(voice.state, .idle)
         XCTAssertEqual(link.said.last, .voiceRequest(start: false, phrase: ""))
+    }
+
+    // MARK: the switches (#267)
+
+    func testMuteMicrophoneIsKeptSaidBackAndKeepsTheMicrophoneClosed() async {
+        let defaults = scratchDefaults()
+        let voice = connected(defaults: defaults)
+        XCTAssertFalse(voice.micMuted)
+        // Muted from Home Assistant during a run: the run is given up, the microphone closes.
+        voice.talk()
+        speaker.finishChime()
+        XCTAssertTrue(microphone.isOpen)
+        link.sent = []
+        link.onMessage(.switchCommand(key: 1, state: true))
+        XCTAssertTrue(voice.micMuted)
+        XCTAssertEqual(voice.state, .idle)
+        XCTAssertFalse(microphone.isOpen)
+        XCTAssertEqual(link.said, [.voiceRequest(start: false, phrase: ""), .switchState(key: 1, state: true)])
+        XCTAssertEqual(voice.report?.muted, true)
+        // A tap says why and asks Home Assistant for nothing.
+        link.sent = []
+        voice.talk()
+        XCTAssertEqual(voice.hint, .muted)
+        XCTAssertTrue(link.sent.isEmpty)
+        XCTAssertFalse(microphone.isOpen)
+        // An announcement still plays, but its question opens no microphone.
+        link.onMessage(.announceRequest(media: "http://ha.example/a.mp3", text: "", preannounce: "",
+                                        startConversation: true))
+        speaker.finishPlay()
+        XCTAssertEqual(voice.state, .idle)
+        XCTAssertFalse(microphone.isOpen)
+        XCTAssertFalse(link.said.contains(.voiceRequest(start: true, phrase: "")))
+        // Kept on the device: the next start, and Home Assistant's next look, say it is on.
+        voice.shutdown()
+        link.sent = []
+        let again = connected(defaults: defaults)
+        XCTAssertTrue(again.micMuted)
+        link.onMessage(.subscribeStates)
+        XCTAssertEqual(link.said, [.switchState(key: 1, state: true), .switchState(key: 2, state: true)])
+        // Unmuted: a tap starts a run again.
+        link.onMessage(.switchCommand(key: 1, state: false))
+        again.talk()
+        XCTAssertEqual(link.said.last, .voiceRequest(start: true, phrase: ""))
+    }
+
+    func testAMutedMicrophoneDoesNotListenForTheFollowUpQuestion() {
+        let voice = connected()
+        voice.talk()
+        speaker.finishChime()
+        event(EspVoiceEvent.runStart)
+        event(EspVoiceEvent.intentEnd, ["continue_conversation": "1"])
+        event(EspVoiceEvent.ttsStart, ["text": "Which lamp?"])
+        event(EspVoiceEvent.ttsEnd, ["url": "http://ha.example/q.mp3"])
+        // Muted while the question plays: the reply goes on, nothing listens after it.
+        voice.setSwitch(.muteMicrophone, true)
+        XCTAssertEqual(voice.state, .replying)
+        event(EspVoiceEvent.runEnd)
+        link.sent = []
+        speaker.finishPlay()
+        XCTAssertEqual(voice.state, .idle)
+        XCTAssertFalse(microphone.isOpen)
+        XCTAssertEqual(link.said, [.announceFinished(success: true)])
+    }
+
+    func testWithoutTheWakeSoundARunListensAtOnce() {
+        let voice = connected()
+        link.onMessage(.switchCommand(key: 2, state: false))
+        XCTAssertFalse(voice.wakeSound)
+        XCTAssertEqual(link.said, [.switchState(key: 2, state: false)])
+        voice.talk()
+        XCTAssertFalse(speaker.log.contains("chime wake"))
+        XCTAssertTrue(microphone.isOpen)
+        XCTAssertEqual(voice.state, .listening)
+        // A switch this app does not have is passed over.
+        link.onMessage(.switchCommand(key: 9, state: true))
+        XCTAssertFalse(voice.micMuted)
     }
 
     func testACallOrAnAlarmHasTheSound() {

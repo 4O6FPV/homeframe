@@ -730,6 +730,52 @@ def test_a_manifests_words_cannot_reorder_or_break_what_the_admin_reads(
     assert manifest.parse(raw(name="Lámpara 灯 چراغ‌ها")).name
 
 
+def test_a_manifest_carries_its_words_in_other_languages() -> None:
+    """#269: the admin reads a tile's name, description and labels in its own language."""
+    read = manifest.parse(raw(translations={
+        "ar": {"name": "مصباح المكتب", "labels": {"lamp": "مصباح"}},
+        "pt-BR": {"description": "Uma luz."},
+    }))
+    assert read.translations["ar"].labels == {"lamp": "مصباح"}
+    out = read.to_json()["translations"]
+    # Only what was given: the admin falls back to the English field for the rest.
+    assert out == {"ar": {"name": "مصباح المكتب", "labels": {"lamp": "مصباح"}},
+                   "pt-BR": {"description": "Uma luz.", "labels": {}}}
+    assert manifest.parse(raw()).to_json()["translations"] == {}
+
+
+@pytest.mark.parametrize(
+    ("translations", "says"),
+    [
+        ({"Arabic!": {"name": "x"}}, "language tag"),
+        ({"ar": {"labels": {"nothere": "x"}}}, "not one of its entities"),
+        ({"ar": {"name": "x" * 41}}, "name"),
+        ({"ar": {"labels": {"lamp": ""}}}, "label"),
+        ({"ar": {"name": "مصباح‮"}}, "reorders"),
+        ({"ar": {"color": "x"}}, "color"),
+    ],
+)
+def test_a_manifests_translations_are_held_to_the_same_rules(translations: dict, says: str) -> None:
+    with pytest.raises(manifest.ManifestError) as refused:
+        manifest.parse(raw(translations=translations))
+    assert says in str(refused.value)
+
+
+def test_the_examples_speak_every_language_the_admin_ships() -> None:
+    admin = sorted(p.parent.name for p in (ROOT / "frontend" / "src" / "i18n").glob("*/admin.json"))
+    assert admin, "no translated admin found"
+    for name in ("big-number", "light-switch"):
+        read = manifest.parse((EXAMPLES / name / "manifest.json").read_bytes())
+        for tag in admin:
+            words = read.translations[tag]
+            assert words.name and words.description
+            assert set(words.labels) == {slot.slot for slot in read.entities}
+    # The light switch's own words on the glass (big number draws no words of its own).
+    js = (EXAMPLES / "light-switch" / "tile.js").read_text()
+    for tag in admin:
+        assert f"{tag}: {{" in js
+
+
 @pytest.mark.adversarial
 def test_a_manifest_nested_to_take_the_reader_down_is_refused_with_a_sentence() -> None:
     with pytest.raises(manifest.ManifestError):

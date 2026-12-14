@@ -15,7 +15,7 @@ import re
 import unicodedata
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 SCHEMA = "homeframe-tile/v1"
 #: The tile API versions this server's screens speak (frame.py, assets/worker.js).
@@ -32,6 +32,9 @@ MAX_ATTRIBUTES_PER_SLOT = 12
 ID_PATTERN = r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
 SLOT_PATTERN = r"^[a-z][a-z0-9_]{0,31}$"
 VERSION_PATTERN = r"^\d{1,4}\.\d{1,4}\.\d{1,4}$"
+#: A language tag a manifest's translations are keyed by: `ar`, `pt-BR`, `zh-Hant`.
+LOCALE_PATTERN = re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$")
+MAX_TRANSLATIONS = 40
 _NAME = re.compile(r"^[a-z][a-z0-9_]*$")
 
 #: What a custom tile may ever switch, in v1: `domain -> services`. The service
@@ -180,6 +183,32 @@ class Slot(BaseModel):
         return list(dict.fromkeys(value))
 
 
+class Words(BaseModel):
+    """A manifest's own words in one more language (#269): what the admin reads
+    when it speaks that language. Anything left out stays as the manifest says it."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    description: str | None = Field(default=None, max_length=280)
+    # slot -> its label in this language
+    labels: dict[str, str] = Field(default_factory=dict, max_length=MAX_SLOTS)
+
+    @field_validator("name", "description")
+    @classmethod
+    def _text(cls, value: str | None) -> str | None:
+        return None if value is None else _plain_text(value)
+
+    @field_validator("labels")
+    @classmethod
+    def _labels(cls, value: dict[str, str]) -> dict[str, str]:
+        for label in value.values():
+            if not 1 <= len(label) <= 60:
+                raise ValueError("A label must be 1 to 60 characters")
+            _plain_text(label)
+        return value
+
+
 class Manifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -194,6 +223,8 @@ class Manifest(BaseModel):
     author: str = Field(default="", max_length=80)
     license: str = Field(default="", max_length=40)
     entities: list[Slot] = Field(default_factory=list, max_length=MAX_SLOTS)
+    # language tag -> the manifest's words in it (Words); English is the fields above.
+    translations: dict[str, Words] = Field(default_factory=dict, max_length=MAX_TRANSLATIONS)
 
     @field_validator("name", "description", "author", "license")
     @classmethod
@@ -229,11 +260,35 @@ class Manifest(BaseModel):
                     )
         return value
 
+    @field_validator("translations")
+    @classmethod
+    def _translations(cls, value: dict[str, Words]) -> dict[str, Words]:
+        for tag in value:
+            if not LOCALE_PATTERN.fullmatch(tag):
+                raise ValueError(f"Not a language tag: {tag!r} (say it as `ar` or `pt-BR`)")
+        return value
+
+    @model_validator(mode="after")
+    def _labels_name_slots(self) -> Manifest:
+        slots = {s.slot for s in self.entities}
+        for tag, words in self.translations.items():
+            for slot in words.labels:
+                if slot not in slots:
+                    raise ValueError(
+                        f"translations.{tag} names {slot!r}, which is not one of its entities"
+                    )
+        return self
+
     def slot(self, name: str) -> Slot | None:
         return next((s for s in self.entities if s.slot == name), None)
 
     def to_json(self) -> dict[str, Any]:
-        return self.model_dump(mode="json", by_alias=True)
+        out = self.model_dump(mode="json", by_alias=True, exclude={"translations"})
+        out["translations"] = {
+            tag: words.model_dump(mode="json", exclude_none=True)
+            for tag, words in self.translations.items()
+        }
+        return out
 
 
 def _sentence(error: ValidationError) -> str:

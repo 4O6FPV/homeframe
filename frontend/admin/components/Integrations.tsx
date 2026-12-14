@@ -12,9 +12,9 @@
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
-import type { ApiError, Integration, IntegrationsView } from '../api';
+import type { ApiError, DeliveryPerson, Integration, IntegrationsView } from '../api';
 import { t } from '../../src/core/i18n.js';
-import { compatWords, grouped, powerWords, problemSentence, when } from '../lib/integrations';
+import { compatWords, grouped, personProblem, powerWords, problemSentence, when } from '../lib/integrations';
 import { formatRelative } from '../../src/core/format.js';
 import { useAction } from './action';
 import { HelpLink } from './help/HelpSheet';
@@ -135,7 +135,13 @@ export function IntegrationRow({ item, onTested }: { item: Integration; onTested
       {broken ? (
         <p className="m-0 text-sm" role="status">
           {problemSentence(item)}
-          {item.total > 1 && item.failing ? ` (${t('admin.integrations.failing', { failing: item.failing, total: item.total })})` : ''}
+          {item.id !== 'ntfy' && item.total > 1 && item.failing ? ` (${t('admin.integrations.failing', { failing: item.failing, total: item.total })})` : ''}
+        </p>
+      ) : null}
+      {broken && item.id === 'ntfy' && item.failing ? (
+        // Whose: one wrong token is not hidden behind someone else's success (#239).
+        <p className="m-0 text-sm font-semibold" data-delivery-failing>
+          {t('admin.integrations.person.failing', { count: item.failing })}
         </p>
       ) : null}
       {item.state === 'unknown' ? (
@@ -149,6 +155,7 @@ export function IntegrationRow({ item, onTested }: { item: Integration; onTested
           {item.delivery.last_failed ? <span>{t('admin.integrations.delivery.failed', { ago: formatRelative(item.delivery.last_failed * 1000) })}</span> : null}
         </p>
       ) : null}
+      {item.delivery?.people?.length ? <DeliveryPeople people={item.delivery.people} /> : null}
       <p className="m-0 flex flex-wrap items-center gap-2 text-sm text-ink-2">
         {item.version ? <span>{t('admin.integrations.version', { version: item.version })}</span>
           // Only for a service that reports one (the tested table names it): a calendar has none.
@@ -179,4 +186,37 @@ export function IntegrationRow({ item, onTested }: { item: Integration; onTested
       </div>
     </li>
   );
+}
+
+/** ntfy, person by person (#239): whose notifications are getting through.
+ *  A name and a plain-words state; never a topic or a token. */
+function DeliveryPeople({ people }: { people: DeliveryPerson[] }) {
+  return (
+    <div className="flex flex-col gap-1 pt-1" data-delivery-people>
+      <h4 className="m-0 text-sm font-semibold text-ink-2">{t('admin.integrations.person.title')}</h4>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {people.map((person) => (
+          <li key={person.id} className="flex flex-wrap items-center gap-x-2 text-sm" data-delivery-person={person.state}>
+            <span className="font-semibold">{person.name}</span>
+            <StatusWord tone={TONE[person.state]}>{t(`admin.integrations.person.state.${person.state}`)}</StatusWord>
+            <span className="text-ink-2">{personWords(person)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function personWords(person: DeliveryPerson): string {
+  if (person.state === 'problem') {
+    const since = person.since ?? person.last_failed;
+    return [
+      since ? t('admin.integrations.since.problem', { when: when(since) }) : '',
+      personProblem(person),
+    ].filter(Boolean).join('. ');
+  }
+  if (person.state === 'ok' && person.last_ok) {
+    return t('admin.integrations.delivery.ok', { ago: formatRelative(person.last_ok * 1000) });
+  }
+  return t('admin.integrations.person.none');
 }

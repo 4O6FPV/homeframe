@@ -30,7 +30,8 @@ the satellite it was said to, and Homeframe does the rest:
   connected, an empty shopping list, a sheet the screen's board turns off or
   has nothing for ("The weather isn't set up on the kitchen screen.").
 
-With no screen said, the room it was said in has it; said to no room, the
+With no screen said, the room it was said in has it (only its main screen,
+when the admin marked one for a room with several); said to no room, the
 room the speaker is in, else the house's main screen (`find_screens`). A
 camera said that way pops on the room's wall screen and leaves its TV alone.
 
@@ -189,18 +190,24 @@ class Target:
             f"{screen_targets.TV_SCREEN}{tv['id']}" for tv in self.tvs]
 
 
-def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None) -> Target:
+def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None,
+                 *, walls_first: bool = False) -> Target:
     """The screens `said` names: a screen by its name, a room ("kitchen", "the
     kitchen screen", "living room TV": its wall or tablet, its TV, or for a
     room with only a TV, the TV either way), "the TV" (the one in the room it was
     said in, else the house's only one), every screen, or, with nothing said,
-    the screens of the room it was said in (`here`). With nothing said and no
+    the screens of the room it was said in (`here`), or only its main screen
+    when the admin marked one (#241). With nothing said and no
     room known it was said in (#241): the screens of the room the speaker is
     in (`near`, when it has one), else the house's main screen: its only wall
-    screen or tablet, else its only TV; with several, which one is asked."""
+    screen or tablet, else its only TV; with several, which one is asked.
+    `walls_first` (a camera): a room's main screen that is a TV is passed
+    over, so the camera pops on the room's walls and the TV is left alone."""
     panels = list(ctx.panels.list())
     tvs = list(screen_targets.tv_rows())
-    rooms = {room.id: room.name for room in ctx.panels.list_rooms()}
+    listed = list(ctx.panels.list_rooms())
+    rooms = {room.id: room.name for room in listed}
+    mains = {room.id: getattr(room, "main_screen", None) for room in listed}
     text = clean(said, place=True)
     if text in _EVERYWHERE:
         return Target(panels, tvs, "every screen") if panels or tvs else Target(
@@ -226,6 +233,21 @@ def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None)
         word = "TV" if (kind == "tv" or not mine) else "screen"
         return Target(mine, theirs, f"the {label} {word}")
 
+    def main_of(room_id: str) -> Target:
+        """With no screen said, the room's main screen (#241) when the admin
+        marked one and it is still in the room; else every screen in it."""
+        found = in_room(room_id, None)
+        main = mains.get(room_id)
+        if found.problem is None and main:
+            for panel in found.panels:
+                if panel.id == main:
+                    return Target([panel], [], str(panel.name))
+            for tv in [] if walls_first and found.panels else found.tvs:
+                if f"{screen_targets.TV_SCREEN}{tv['id']}" == main:
+                    return Target([], [tv], found.name if not found.panels else
+                                  str(tv.get("name") or "the TV"))
+        return found
+
     def named(words: str, kind: str | None) -> Target | None:
         mine = [] if kind == "tv" else [
             p for p in panels if words in (str(p.name).casefold(), p.id.casefold())]
@@ -239,8 +261,8 @@ def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None)
 
     if not text:
         if here is not None:
-            return in_room(here, None)
-        if near is not None and (found := in_room(near, None)).problem is None:
+            return main_of(here)
+        if near is not None and (found := main_of(near)).problem is None:
             return found
         return main_screen(panels, tvs)
     # A room by its name is every screen in it; a screen's whole name is that screen.
@@ -309,12 +331,12 @@ class VoiceActions:
             return None
         return None if room in (None, "", "away") else str(room)
 
-    def _screens(self, body: dict[str, Any]) -> Target:
+    def _screens(self, body: dict[str, Any], *, walls_first: bool = False) -> Target:
         """The screens the request names, or with none named, the room's."""
         said = str(body.get("screen") or "")
         here = self._here(body)
         near = self._near(body) if here is None and not said.strip() else None
-        return find_screens(self._ctx, said, here, near)
+        return find_screens(self._ctx, said, here, near, walls_first=walls_first)
 
     def _policy(self, body: dict[str, Any]) -> tuple[str | None, Any]:
         """The Kid or Guest policy this request is held to, or (None, None) for
@@ -425,7 +447,7 @@ class VoiceActions:
         camera, called = self._camera(str(body.get("camera") or ""))
         if not called:
             return _no("Which camera?")
-        target = self._screens(body)
+        target = self._screens(body, walls_first=True)
         if not str(body.get("screen") or "").strip() and target.panels and target.tvs:
             # "Show the front door camera", said in a room with a wall screen:
             # the wall pops it; the room's TV, which may be playing, is left

@@ -201,7 +201,11 @@ What the words mean:
 - **A screen** is a screen's name, a room ("the kitchen screen", "the living
   room TV"; a room alone is every screen in it), "the TV" (the one in the room
   you are in, else the house's only one) or "everywhere". With no screen said,
-  it is the screens of the room the satellite is in. A satellite in no room
+  it is the screens of the room the satellite is in, or only the room's
+  **main screen for voice** when you picked one (#241: Household → Rooms →
+  the room's **Sensors**, offered for a room with two or more screens; a
+  main screen that is a TV still leaves a camera to the room's wall). A
+  room said by name is still every screen in it. A satellite in no room
   (a phone, a typed Assist): the room Homeframe places the speaker in, when
   Home Assistant knows who spoke, else the house's main screen, which is its
   only wall screen or tablet (else its only TV); with several, it asks which.
@@ -430,7 +434,7 @@ triggers whether or not the integration is installed.
 | `homeframe_tv_activity` | `tv`, `room`, `name`, `state` (`home`, `screensaver`, `playing`, `paused`, `idle`), `app`, `app_name`, `title`, `subtitle`, `media_state`, `display` (`on`/`off`: the TV set, from HDMI), `home_visible`, `awake`, `server` | A TV's activity changed |
 | `homeframe_alert_dismissed` | `key`, `by` | Somebody dismissed an alert on a screen |
 | `homeframe_message_seen` | `id`, `to` (the `person.*` or room id), `screen` | A message for a person or a room was seen (Got it) on a screen |
-| `homeframe_chore_completed`, `homeframe_routine_completed`, `homeframe_reward_redeemed`, `homeframe_chore_created`, `homeframe_chores_unlocked`, `homeframe_pet_fed` | see [Chores the house knows about](help/chores.md#in-home-assistant) | Chores and rewards |
+| `homeframe_chore_completed`, `homeframe_routine_completed`, `homeframe_reward_redeemed`, `homeframe_goal_reached`, `homeframe_chore_created`, `homeframe_chores_unlocked`, `homeframe_pet_fed` | see [Chores the house knows about](help/chores.md#in-home-assistant) | Chores and rewards |
 
 Homeframe also still *listens* for the events the old YAML scripts fired —
 `house_alert`, `display_request` and `homeframe_command` — so automations that

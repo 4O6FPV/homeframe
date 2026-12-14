@@ -130,6 +130,16 @@ export interface HouseReportPeriod {
   screens: HouseReportScreen[];
   updates: { tried: number; ok: number };
   features: HouseReportFeature[];
+  /** What the house did, in the report's order (#239); absent in a report
+   *  from before they were counted. */
+  moments?: HouseReportMoment[];
+}
+
+/** One thing the house did over a period: how many times, on how many days. */
+export interface HouseReportMoment {
+  id: 'doorbell_answered' | 'announcements' | 'camera_popups' | 'morning_briefs';
+  count: number;
+  days: number;
 }
 
 /** Settings → System → Household report: opt-in, kept on this server only. */

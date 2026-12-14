@@ -52,10 +52,12 @@ class FakeTodoist:
             self.task(project_id, content)
         return project_id
 
-    def task(self, project_id: str, content: str) -> str:
+    def task(self, project_id: str, content: str, **extra: Any) -> str:
+        """`extra`: what else Todoist keeps on a task (`due`, `priority`, `parent_id`)."""
         self._next += 1
         task_id = f"t{self._next}"
-        self.tasks[task_id] = {"content": content, "project_id": project_id, "checked": False}
+        self.tasks[task_id] = {"content": content, "project_id": project_id, "checked": False,
+                               **extra}
         return task_id
 
     def open(self, project_id: str) -> list[str]:
@@ -125,10 +127,11 @@ class FakeGraphToDo:
             self.task(list_id, title)
         return list_id
 
-    def task(self, list_id: str, title: str) -> str:
+    def task(self, list_id: str, title: str, **extra: Any) -> str:
+        """`extra`: what else To Do keeps on a task (`dueDateTime`, `importance`)."""
         self._next += 1
         task_id = f"T{self._next}=="
-        self.tasks[task_id] = {"title": title, "list": list_id, "status": "notStarted"}
+        self.tasks[task_id] = {"title": title, "list": list_id, "status": "notStarted", **extra}
         return task_id
 
     def open(self, list_id: str) -> list[str]:
@@ -153,7 +156,7 @@ class FakeGraphToDo:
             return httpx.Response(404, json={"error": {"code": "ErrorItemNotFound"}})
         if len(parts) == 3 and method == "GET":
             return httpx.Response(200, json={"value": [
-                {"id": i, "title": t["title"], "status": t["status"]}
+                {"id": i, **{k: v for k, v in t.items() if k != "list"}}
                 for i, t in self.tasks.items()
                 if t["list"] == list_id and t["status"] != "completed"]})
         if len(parts) == 3 and method == "POST":

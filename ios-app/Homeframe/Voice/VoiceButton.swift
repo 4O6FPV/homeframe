@@ -73,6 +73,7 @@ struct VoiceButton: View {
         case .notConnected: return L10n.voiceHintNotConnected
         case .noMicrophone: return L10n.voiceHintNoMicrophone
         case .busy: return L10n.voiceHintBusy
+        case .muted: return L10n.voiceHintMuted
         }
     }
 }

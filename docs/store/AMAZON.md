@@ -19,13 +19,14 @@ has run on a real Fire TV or Fire tablet**: the project has none. The
 ## What to upload: the same store bundles as Google Play
 
 One store build serves both stores. Upload the **`play` bundles** the release
-workflow already makes (artifact `play-bundles`: `app-play-release.aab`,
-`tablet-play-release.aab`; README.md, "Building"). The Amazon Appstore takes
+workflow already makes (artifact `play-bundles`: `homeframe-tv-<version>.aab`,
+`homeframe-tablet-<version>.aab`; README.md, "Building"). The Amazon Appstore takes
 Android App Bundles as well as APKs for Fire OS (its console only, not its
 submission API), so the first submission needs no second build. An `amazon`
 flavor exists for one case only: a reviewer who objects to the launcher intent
 or "Display over other apps" ([below](#if-a-reviewer-objects-to-the-launcher-intent-or-the-overlay-permission));
-it is built and checked in CI and not uploaded until then.
+it is built and checked in CI, and each release's `play-bundles` artifact
+carries its two AABs (`homeframe-*-amazon-<version>.aab`), not uploaded until then.
 
 Why the store build and not the direct APK from the GitHub release:
 
@@ -354,7 +355,7 @@ review (usually a few days).
 | --- | --- |
 | 1 | Create the Amazon developer account at <https://developer.amazon.com> (free), with the project's public address, not a personal one. Amazon mails review results to the account owner only. Fill in the developer name ("Homeframe") and support contact. |
 | 2 | Take the two AABs from the newest release's `play-bundles` artifact (the same files uploaded to Google Play). |
-| 3 | **Add a new app → Android**, title "Homeframe for TV". Upload `app-play-release.aab`. Let Amazon sign it (there is no choice) and answer **No** to DRM. |
+| 3 | **Add a new app → Android**, title "Homeframe for TV". Upload `homeframe-tv-<version>.aab`. Let Amazon sign it (there is no choice) and answer **No** to DRM. |
 | 4 | Check the supported-device list the console shows: Fire TVs must be in it (see "Policy risks", leanback). Tick as in "Device targeting". |
 | 5 | Content rating: the table above. |
 | 6 | User data privacy: the tables above, TV column. |
@@ -362,7 +363,7 @@ review (usually a few days).
 | 8 | Availability and pricing: free, every country Amazon offers. |
 | 9 | Testing instructions for the reviewer: paste the "App access" text from [DECLARATIONS.md](DECLARATIONS.md) (the first screen has **Try a demo house**: the whole app with no server, account or network). Add: "This app is a screen for a self-hosted server. It does not replace the Fire TV home screen and draws nothing over other apps on Fire TV." |
 | 10 | Before sending for review, if a Fire device is at hand: **Live App Testing** (a private track; invite your own Amazon account) installs the Amazon-signed build from the Appstore. Run the real-device checklist on it. Without a device, submit and say so in the issue: testers wanted. |
-| 11 | Submit. Repeat steps 3 to 11 for "Homeframe Wall Panel" with `tablet-play-release.aab`, the tablet column and the tablet listing. |
+| 11 | Submit. Repeat steps 3 to 11 for "Homeframe Wall Panel" with `homeframe-tablet-<version>.aab`, the tablet column and the tablet listing. |
 | 12 | If a reviewer objects to the `HOME` intent or `SYSTEM_ALERT_WINDOW` (the launcher and floating-window policy): answer with "If a reviewer objects" below. |
 | 13 | After it is live: each release, upload the new AABs to both apps (the version code always goes up). Appstore installs show "kept up to date by the Amazon Appstore" in the admin. |
 
@@ -397,13 +398,14 @@ declares `SYSTEM_ALERT_WINDOW` or any activity with the `HOME` category, beside
 `checkPlayReleaseStoreManifest`, which fails if the play one lost either. **Not
 proven:** a Fire device running it (the project has none), and Amazon's review.
 
-**If a reviewer insists:** build `gradle bundleAmazonRelease` (with
-`upload.properties`, as for the play bundles; Amazon signs it again anyway),
-upload `app-amazon-release.aab` / `tablet-amazon-release.aab` in place of the
+**If a reviewer insists:** take the release's amazon bundles (or build
+`gradle bundleAmazonRelease` with `upload-keystore.properties`, as for the play
+bundles; Amazon signs it again anyway), upload `homeframe-tv-amazon-<version>.aab` / `homeframe-tablet-amazon-<version>.aab` in place of the
 play bundle for that app, and say in the reply that this build declares
-neither. From then on each release uploads the amazon bundle to Amazon; the
-release workflow builds only the play bundles today, so add `bundleAmazonRelease`
-to its bundle step then (one task per app). A Play install and an Appstore
+neither. From then on each release uploads the amazon bundle to Amazon: the
+release workflow builds it beside the play bundles, in the same `play-bundles`
+artifact (`homeframe-tv-amazon-<version>.aab`, `homeframe-tablet-amazon-<version>.aab`),
+after the same manifest checks. A Play install and an Appstore
 install stay apart as before (Amazon's signature).
 
 A Fire device already running a sideloaded Homeframe must have it uninstalled

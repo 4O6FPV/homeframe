@@ -23,6 +23,17 @@ would notice adds a line here; the release moves them under a new version.
   with the room they sleep in. Every screen in that room shows it, unless the
   screen has its own clock, and e-ink displays and the basic view there show a
   moon or a sun with the words.
+- **Trash day holidays looked up (#136):** tick **Look up holidays** under
+  Trash day and pick the United States, Canada or the UK, and the days
+  haulers there usually take off move the pickup with no typing. Each can be
+  unticked; the days you add yourself still count. Off until you tick it.
+- **Goal reached event (#136):** Home Assistant gets
+  `homeframe_goal_reached` when a person's points reach the reward they're
+  saving for, so an automation can celebrate it.
+- **Main screen for voice (#241):** a room with several screens can have one
+  picked as its main screen (Household → Rooms → Sensors). "Show the
+  weather" said there without naming a screen goes to it; with none picked,
+  every screen in the room, as before.
 - **Devices you already own (#148, none run on a real device yet):** Screens
   → Add a screen → **A device you already own** is a guide for the Sonoff
   NSPanel Pro, the Shelly Wall Display XL and X2i, Frameo photo frames and
@@ -44,6 +55,22 @@ would notice adds a line here; the release moves them under a new version.
 - **FreeKiosk over REST (#148):** a tablet that has an API key when none was
   typed now says so, instead of "refused the API key". FreeKiosk announces
   nothing on the network, so its address is still typed.
+- **Household report counts more (#239):** the report now says how often the
+  doorbell was answered, announcements went out, cameras popped up and
+  people's morning briefs were shown, over 7 and 30 days. Announcements,
+  camera popups and the morning brief also count as uses of their features.
+  Only counts are kept: never who, what was said or which camera.
+- **ntfy, person by person (#239):** Settings → Integrations now lists everyone
+  with ntfy notifications set up, by name, and says whether theirs are
+  arriving, since when they stopped and why. One person's wrong token or
+  address no longer hides behind the house's single ntfy row, which now says
+  "Not arriving for 1 person". Topics and tokens are never shown.
+- **Task due dates, priorities and sub-tasks (#239):** a list kept in Todoist,
+  Microsoft To Do or Nextcloud Tasks now shows each task's due date ("Due
+  tomorrow", "Overdue") and priority in a screen's list, with sub-tasks
+  indented under their task (Todoist and Nextcloud; To Do has none). A list
+  without them looks as before. The automation API's list answers carry the
+  same fields; the TV app does not show them yet.
 - **A calendar page and a lists page on the TV (#241):** the TV app has a real
   calendar, a week at a time with Earlier and Later on the remote, and a
   lists page with the shopping list and the house's other lists, where an
@@ -69,6 +96,10 @@ would notice adds a line here; the release moves them under a new version.
   connection wait in the app and go once when the server answers. An alarm's
   notification plays the alarm's own sound, and a spoken reply starts while
   it downloads. Run in the iOS simulator only.
+- **iPhone and iPad: mute and wake sound switches (#267):** a room's iPhone
+  or iPad gives Home Assistant the tablet's Mute Microphone and Enable Wake
+  Sound switches. A call whose camera was refused now names the iPhone's or
+  iPad's Settings, not a tablet's.
 - **Apple TV app: live camera video (#268, not released):** one camera full
   screen plays live video on an Apple TV, through the server as HLS (the
   camera's go2rtc stream repackaged by ffmpeg, video copied, no sound), with
@@ -93,6 +124,10 @@ would notice adds a line here; the release moves them under a new version.
   long as it is on a board, and a loop that never yields is ended within about
   three. The sandbox tests now run in Firefox as well as Chromium. Custom tiles
   don't run in Safari or on iPads and iPhones yet; the card says so.
+- **Custom tiles in Arabic (#269):** the custom tiles pages of the admin are
+  translated, and a tile's manifest can carry its name, description and
+  labels in other languages (`translations`). Both example tiles speak Arabic.
+  The demo house now leaves custom tiles off, as a new house has them.
 - **Custom tiles stay off in Android's WebView (#269):** the tiles' sandbox
   tests now run inside the tablet app's WebView on an emulator
   (`scripts/tiles-webview.sh`). Android System WebView opens a connection to
@@ -141,6 +176,9 @@ would notice adds a line here; the release moves them under a new version.
   "Display over other apps", for an Amazon reviewer who objects to either. Its
   screens say what it leaves out instead of offering a setting that is not
   there. Built and checked in CI; not uploaded.
+- **Amazon Appstore builds in each release (#272):** the release now builds
+  the `amazon` flavor bundles of both apps beside the Google Play ones, in the
+  same `play-bundles` artifact, after the same store manifest checks.
 - **Android 9 and Fire OS 7 (#272; tried on Android 9 emulators only):** the TV
   and tablet apps now run on Android 9 and later, not only Android 11, so Fire
   OS 7 devices can run them: the Fire TV Stick 3rd generation, Lite and HD

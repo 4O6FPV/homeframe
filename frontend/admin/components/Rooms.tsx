@@ -264,6 +264,7 @@ function RoomRow({
             </Table>
           )}
           <RoomWhere room={room} onSaved={onSaved} onStatus={onStatus} />
+          <RoomMainScreen room={room} onSaved={onSaved} onStatus={onStatus} />
           <RoomPhotosEditor room={room} onSaved={onSaved} />
           <div className="hda-fields hda-fields--pair">
             <EntityPicker
@@ -324,6 +325,45 @@ function RoomTheme({ room, library, onLibrary, onStatus }: {
       ) : (
         <p className="hda-field__hint">{t('admin.starter.pickBoard', { name: room.name })}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * The room's main screen for voice (#241): with several screens in the room,
+ * "show the weather" said there with no screen named goes to this one. Shown
+ * only for a room with two or more screens; saves as it is picked.
+ */
+function RoomMainScreen({ room, onSaved, onStatus }: {
+  room: RoomInfo;
+  onSaved: (next: RoomInfo) => void;
+  onStatus: (status: Feedback) => void;
+}) {
+  const [saved, savedTick] = useSavedTick();
+  const screens = room.screens ?? [];
+  if (screens.length < 2) return null;
+  const current = screens.some((screen) => screen.id === room.main_screen) ? room.main_screen! : '';
+
+  async function pick(next: string) {
+    try {
+      onSaved(await api.saveRoom(room.id, { name: room.name, occupancy_sources: room.occupancy_sources, main_screen: next || null }, room.revision));
+      savedTick();
+      const name = screens.find((screen) => screen.id === next)?.name;
+      onStatus({ tone: 'ok', message: name ? t('admin.voice.main.saved', { room: room.name, screen: name }) : t('admin.voice.main.cleared', { room: room.name }) });
+    } catch (error) {
+      onStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
+  return (
+    <div className="hda-fields hda-fields--pair">
+      <Field label={t('admin.voice.main.label')} hint={t('admin.voice.main.hint')}>
+        <Select value={current} onChange={(event) => void pick(event.target.value)}>
+          <option value="">{t('admin.voice.main.none')}</option>
+          {screens.map((screen) => <option key={screen.id} value={screen.id}>{screen.name}</option>)}
+        </Select>
+      </Field>
+      <SavedTick show={saved} />
     </div>
   );
 }

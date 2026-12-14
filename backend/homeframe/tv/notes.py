@@ -98,4 +98,7 @@ async def announce(
     # reach them (alerts/house.py), so a message reaches a wall one way.
     walls = ctx.house.display({"what": "message", "title": title, "message": text,
                                "seconds": seconds, "rooms": rooms})
+    from homeframe.system import household_report
+
+    household_report.happened("announcements")
     return {"sent": tvs, "walls": walls}

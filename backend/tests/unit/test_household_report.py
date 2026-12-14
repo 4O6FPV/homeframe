@@ -149,7 +149,8 @@ def test_a_day_holds_no_names_and_nothing_but_counts(house: House) -> None:
     text = (house.root / hr.COLLECTION / "2026-12-11.json").read_text()
     assert "Kitchen wall" not in text
     record = json.loads(text)
-    assert set(record) == {"id", "schema_version", "samples", "screens", "features"}
+    assert set(record) == {"id", "schema_version", "samples", "screens", "features", "moments"}
+    assert record["moments"] == {}
     assert all(isinstance(v, int) for s in record["screens"].values() for v in s.values())
 
 
@@ -308,7 +309,7 @@ def test_the_download_names_no_screen(house: House) -> None:
         assert "screen-1" in text
     rows = list(csv.DictReader(io.StringIO(as_csv)))
     assert tuple(rows[0]) == hr.CSV_COLUMNS
-    assert {r["section"] for r in rows} == {"screen", "feature"}
+    assert {r["section"] for r in rows} == {"screen", "feature", "moment"}
     assert {r["period_days"] for r in rows} == {"7", "30"}
     music = next(r for r in rows if r["name"] == "music_mode" and r["period_days"] == "30")
     assert (music["feature_on"], music["counted"], music["used_days"], music["uses"]) == (
@@ -329,6 +330,72 @@ def test_the_demo_sample_is_a_month_that_never_moves() -> None:
         assert all(0 <= s["online"] <= day["samples"] for s in day["screens"].values())
         assert all(0 < n <= hr.DAILY_CAP for n in day["features"].values())
         assert set(day["features"]) <= hr.COUNTED
+        assert set(day["moments"]) <= set(hr.MOMENTS)
+        assert all(0 < n <= hr.MOMENT_CAP for n in day["moments"].values())
+
+
+# --- what the house did (#239) ------------------------------------------------------
+
+
+def test_moments_are_counted_per_day_and_summed_per_period(house: House) -> None:
+    hr.bind(house.report)
+    hr.happened("doorbell_answered")
+    hr.happened("doorbell_answered")
+    hr.happened("announcements")
+    hr.happened("camera_popups")
+    # A brief is one a day per screen or phone, however often it is read.
+    for _ in range(5):
+        hr.happened("morning_briefs", once="panel:kitchen")
+    hr.happened("morning_briefs", once="user:alex")
+    hr.happened("not_a_moment")
+    house.report.flush()
+    day = house.col.get(DAY.isoformat())
+    assert day["moments"] == {"doorbell_answered": 2, "announcements": 1, "camera_popups": 1,
+                              "morning_briefs": 2}
+    # The ones that are a feature are a use of it too; the doorbell is not a feature.
+    assert day["features"] == {"announcements": 1, "camera_popups": 1, "morning_brief": 2}
+    # Nothing but counts: no key it was told, no screen, no person.
+    assert "kitchen" not in json.dumps(day) and "alex" not in json.dumps(day)
+
+    house.day = DAY + timedelta(days=1)
+    hr.happened("morning_briefs", once="panel:kitchen")  # a new day: counted again
+    hr.happened("doorbell_answered")
+    found = hr.summary(house.report, [], FEATURES)
+    week = {m["id"]: m for m in found["periods"]["7"]["moments"]}
+    assert [m["id"] for m in found["periods"]["7"]["moments"]] == list(hr.MOMENTS)
+    assert week["doorbell_answered"] == {"id": "doorbell_answered", "count": 3, "days": 2}
+    assert week["morning_briefs"] == {"id": "morning_briefs", "count": 3, "days": 2}
+    assert week["announcements"]["days"] == 1
+
+
+def test_moments_stop_at_the_cap_and_nothing_while_off(tmp_path: Path) -> None:
+    house = House(tmp_path)
+    for _ in range(hr.MOMENT_CAP + 5):
+        house.report.happened("camera_popups")
+    house.report.flush()
+    assert house.col.get(DAY.isoformat())["moments"]["camera_popups"] == hr.MOMENT_CAP
+
+    off = House(tmp_path / "off", on=False)
+    hr.bind(off.report)
+    hr.happened("doorbell_answered")
+    hr.happened("morning_briefs", once="panel:kitchen")
+    assert off.files() == [] and off.report._once == set()  # noqa: SLF001
+
+
+def test_the_download_counts_moments_and_names_nobody(house: House) -> None:
+    house.report.happened("doorbell_answered")
+    found = hr.summary(house.report, [], FEATURES)
+    rows = [r for r in csv.DictReader(io.StringIO(hr.as_csv(found))) if r["section"] == "moment"]
+    door = next(r for r in rows if r["name"] == "doorbell_answered" and r["period_days"] == "7")
+    assert (door["count"], door["used_days"]) == ("1", "1")
+    data = json.loads(hr.as_json(found))
+    assert data["periods"]["7"]["moments"][0] == {"id": "doorbell_answered", "count": 1, "days": 1}
+
+
+def test_a_day_kept_before_moments_reads_as_none(house: House) -> None:
+    house.report.put_day({"id": DAY.isoformat(), "samples": 1, "screens": {}, "features": {}})
+    found = hr.summary(house.report, [], FEATURES)
+    assert all(m["count"] == 0 for m in found["periods"]["7"]["moments"])
 
 
 # --- feature use, counted in one place -----------------------------------------------

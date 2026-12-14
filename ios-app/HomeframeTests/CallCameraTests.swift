@@ -106,7 +106,11 @@ final class CallCameraPlanTests: XCTestCase {
         let on = try XCTUnwrap(CallCameraPage.script(call: "c_1-x", state: "on", jpeg: Data([0xFF, 0xD8, 0x01])))
         XCTAssertTrue(on.contains("homeframe-call-camera"))
         XCTAssertTrue(on.contains("picture:'data:image/jpeg;base64,/9gB'"))
-        XCTAssertTrue(on.contains("window.__hfCallCamera={call:d.call,state:d.state}"))
+        XCTAssertTrue(on.contains("window.__hfCallCamera={call:d.call,state:d.state,device:d.device}"))
+        // Whose Settings the page names when the camera is refused (#267): only a known kind.
+        let ipad = try XCTUnwrap(CallCameraPage.script(call: "c1", state: "denied", device: "ipad"))
+        XCTAssertTrue(ipad.contains("device:'ipad'"))
+        XCTAssertFalse(try XCTUnwrap(CallCameraPage.script(call: "c1", state: "denied", device: "x');(")).contains("device:'"))
         XCTAssertFalse(try XCTUnwrap(CallCameraPage.script(call: "c1", state: "off", jpeg: Data([1]))).contains("picture"))
         XCTAssertNil(CallCameraPage.script(call: "c1');alert(1);('", state: "on"))
         XCTAssertNil(CallCameraPage.script(call: "c1", state: "maybe"))
@@ -168,6 +172,7 @@ final class CallCameraTests: XCTestCase {
                 self.sockets.append(socket)
                 return socket
             },
+            device: "iphone",
             sleep: { [unowned self] ms in
                 while !self.passed.contains(ms), !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_000_000) }
             })
@@ -277,6 +282,8 @@ final class CallCameraTests: XCTestCase {
         XCTAssertEqual(permission.asks, 1)
         XCTAssertTrue(sockets.isEmpty)
         XCTAssertEqual(pageSaid("denied"), 1)
+        XCTAssertTrue(page.scripts.contains { $0.contains("state:'denied'") && $0.contains("device:'iphone'") },
+                      "the page is told whose camera it was, for its words")
         // The next directive of the same call asks nothing more.
         cam.follow(live())
         XCTAssertEqual(permission.asks, 1)
