@@ -48,4 +48,41 @@ object WeatherAlerts {
             if (live.size > 1) words.more.format(live.size - 1) else null,
         ).joinToString(" · ")
     }
+
+    /** Whether [a] has more to read than its line says: its full text, or what to do. */
+    fun hasText(a: WeatherAlert): Boolean = a.description.isNotBlank() || a.instruction.isNotBlank()
+
+    /**
+     * [text] as paragraphs to read at TV distance: the service's blank lines part them, and a
+     * line that starts a list ("* WHAT...", "- ") starts one too. Lines inside a paragraph are
+     * joined (the server already joins those it wrapped), spaces are made single.
+     */
+    fun paragraphs(text: String): List<String> {
+        val out = mutableListOf<String>()
+        val now = StringBuilder()
+        fun end() { if (now.isNotBlank()) out += now.toString().trim(); now.clear() }
+        for (raw in text.replace("\r\n", "\n").split('\n')) {
+            val line = raw.trim().replace(Regex("\\s+"), " ")
+            if (line.isEmpty()) { end(); continue }
+            if (line.startsWith("* ") || line.startsWith("- ")) end()
+            if (now.isNotEmpty()) now.append(' ')
+            now.append(line)
+        }
+        end()
+        return out
+    }
+
+    /** The reader's line under the alert's name: how severe, until when and who sent it. */
+    fun about(
+        a: WeatherAlert, words: Words, from: String, now: ZonedDateTime = ZonedDateTime.now(),
+        time: (ZonedDateTime) -> String = { Fmt.time(it) }, weekday: (ZonedDateTime) -> String = { Fmt.weekday(it) },
+    ): String {
+        val at = end(a, now)
+        val day = if (at != null && at.toLocalDate() != now.toLocalDate()) weekday(at) + " " else ""
+        return listOfNotNull(
+            words.severity[a.severity],
+            at?.let { words.until.format(day + time(it)) },
+            a.sender.takeIf { it.isNotBlank() }?.let { from.format(it) },
+        ).joinToString(" · ")
+    }
 }

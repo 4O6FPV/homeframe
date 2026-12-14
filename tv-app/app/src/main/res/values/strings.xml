@@ -73,6 +73,31 @@
     <string name="weather_alert_minor">Minor</string>
     <string name="weather_alert_until">until %1$s</string>
     <string name="weather_alert_more">+%1$d more</string>
+    <!-- The full text of an official weather alert (WeatherAlertUi.kt): OK on its line on the weather screen opens it -->
+    <string name="weather_alert_read">Press OK to read the full alert</string>
+    <!-- %1$s: who sent the alert (the weather service's office) -->
+    <string name="weather_alert_from">From %1$s</string>
+    <string name="weather_alert_what_to_do">What to do</string>
+    <!-- %1$d: which alert this is, %2$d: how many there are -->
+    <string name="weather_alert_count">Alert %1$d of %2$d</string>
+    <string name="weather_alert_keys">"Up and down to scroll  ·  Back to close"</string>
+    <string name="weather_alert_keys_more">"Up and down to scroll  ·  Left and right for the next alert  ·  Back to close"</string>
+    <string name="weather_alert_no_text">The weather service sent no more text for this alert.</string>
+    <!-- A slideshow photo's caption (Captions.kt): %1$s is a year -->
+    <string name="caption_this_day">On this day · %1$s</string>
+    <!-- %1$s: the day the photo was taken, %2$s: how long ago -->
+    <string name="caption_near">%1$s · %2$s</string>
+    <string name="caption_last_year">last year</string>
+    <plurals name="caption_years_ago">
+        <item quantity="one">%1$s year ago</item>
+        <item quantity="other">%1$s years ago</item>
+    </plurals>
+    <!-- %1$s: a year -->
+    <string name="caption_week">This week in %1$s</string>
+    <!-- %1$s: a person's name -->
+    <string name="caption_birthday">%1$s’s birthday</string>
+    <!-- A child's drawing: %1$s whose it is, %2$s the month and year it was drawn -->
+    <string name="caption_drawing">%1$s · %2$s</string>
     <!-- The sleep timer menu (SleepMenu.kt) -->
     <string name="sleep_title">Sleep timer</string>
     <!-- %1$s: minutes and seconds, 12:30 -->

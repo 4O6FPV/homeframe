@@ -11,6 +11,8 @@ itself is never here: the screen's page embeds YouTube's own player
 - `POST /api/media/youtube/play`: a link, a video id or a search result, to
   this screen or the one named.
 - `GET /api/media/youtube/search`: with the household's own API key only.
+- `GET /api/media/youtube/picture?url=`: a search result's picture, fetched
+  by this server from YouTube's picture host and nowhere else (#240).
 - `DELETE /api/media/youtube/recent`: forget the row.
 - `/api/media/youtube/config` (admin): whether a key is set; set it; remove it.
   The key itself is never sent back.
@@ -20,14 +22,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from homeframe.api.wallwatch import refused
 from homeframe.auth.deps import current_panel, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
-from homeframe.media.wallwatch import WatchRefused
+from homeframe.media.wallwatch import WatchRefused, youtube_id
 from homeframe.media.youtube import YouTubeError
 
 router = APIRouter(prefix="/api/media/youtube", tags=["youtube"])
@@ -38,6 +41,7 @@ _STATUS = {
     "quota": status.HTTP_429_TOO_MANY_REQUESTS,
     "bad_key": status.HTTP_502_BAD_GATEWAY,
     "unreachable": status.HTTP_502_BAD_GATEWAY,
+    "not_a_picture": status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
 
 
@@ -71,7 +75,7 @@ class PlayBody(BaseModel):
 
 
 @router.post("/play")
-def play(
+async def play(
     body: PlayBody,
     ctx: AppContext = Depends(get_context),
     user: User = Depends(require_viewer),
@@ -83,9 +87,14 @@ def play(
             status.HTTP_422_UNPROCESSABLE_CONTENT, {"error": "Which screen?", "code": "no_screen"}
         )
     by = f"panel:{panel.id}" if panel is not None else f"user:{getattr(user, 'id', '')}"
+    # Whether it has captions, where YouTube can say so in time (#240): the
+    # player's CC button is then hidden for a video without any.
+    video = youtube_id(body.url)
+    captions = await ctx.youtube.captions_of(video) if video else None
     try:
-        item = ctx.youtube.play(
-            target, body.url, by=by, title=body.title, channel=body.channel, live=body.live
+        item = await run_in_threadpool(
+            ctx.youtube.play, target, body.url, by=by, title=body.title,
+            channel=body.channel, live=body.live, captions=captions,
         )
     except WatchRefused as exc:
         raise refused(exc) from exc
@@ -102,6 +111,24 @@ async def search(
         return {"results": await ctx.youtube.search(q)}
     except YouTubeError as exc:
         raise _failed(exc) from exc
+
+
+@router.get("/picture")
+async def picture(
+    url: str = Query(min_length=1, max_length=300),
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+) -> Response:
+    """A search result's picture (media/youtube.py `picture`): only ever one of
+    YouTube's, so the screens never load anything from YouTube themselves."""
+    try:
+        body, kind = await ctx.youtube.picture(url)
+    except YouTubeError as exc:
+        raise _failed(exc) from exc
+    return Response(
+        content=body, media_type=kind,
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.delete("/recent")

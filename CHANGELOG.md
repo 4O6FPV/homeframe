@@ -71,6 +71,18 @@ would notice adds a line here; the release moves them under a new version.
   indented under their task (Todoist and Nextcloud; To Do has none). A list
   without them looks as before. The automation API's list answers carry the
   same fields; the TV app does not show them yet.
+- **Weather alerts on a TV (#240):** the weather screen's alert line is now a
+  button. Press OK to read the full alert in large type: who sent it, what it
+  says and what to do. Up and Down scroll, Left and Right go to the next
+  alert, Back closes it.
+- **Photo captions on a TV in its language (#240):** "On this day", "This week
+  in", birthdays, the dates of past years' photos and a drawing's month are
+  written in the TV's own language and date style. An older TV app keeps the
+  English line.
+- **YouTube on wall screens (#240):** search result pictures now come through
+  your Homeframe server, which fetches only YouTube's own pictures, so a screen
+  contacts YouTube only when a video plays. With an API key set, the player
+  hides its CC button for a video YouTube says has no captions.
 - **A calendar page and a lists page on the TV (#241):** the TV app has a real
   calendar, a week at a time with Earlier and Later on the remote, and a
   lists page with the shopping list and the house's other lists, where an

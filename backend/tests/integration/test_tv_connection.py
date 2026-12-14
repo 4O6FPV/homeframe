@@ -195,4 +195,5 @@ def test_a_tv_is_sent_official_weather_alerts_only_when_it_shows_them(app, monke
     assert "weather_alerts" not in asyncio.run(tv_api.bundle_for(tv()))
     sent = asyncio.run(tv_api.bundle_for(tv(weather_alerts=True)))["weather_alerts"]
     assert sent == [{"event": "Winter Storm Warning", "severity": "severe", "headline": "Snow",
-                     "until": "2026-12-11T20:00:00+00:00"}]
+                     "until": "2026-12-11T20:00:00+00:00", "sender": "",
+                     "description": "Heavy snow.", "instruction": ""}]

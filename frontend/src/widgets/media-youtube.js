@@ -6,11 +6,10 @@
  *
  * A video plays in YouTube's own embedded player on a screen that may play
  * video itself and allows YouTube (pages/wall-watch/player.js); this part
- * only says which video and where. The one thing it loads from YouTube is a
- * search result's small picture (`thumbnail`, from YouTube's picture host and
- * nowhere else, with no referrer, and only as its row nears the view). A
- * house with no API key has no search, and this part then loads nothing from
- * YouTube at all:
+ * only says which video and where. It loads nothing from YouTube itself: a
+ * search result's small picture (`thumbnail`, one of YouTube's and nothing
+ * else) comes through this server (backend api/youtube.py `picture`, #240),
+ * only as its row nears the view:
  *
  * - **A link or an id** typed or pasted into the field plays at once.
  * - **Words** are a search where the household's own YouTube API key is set
@@ -22,6 +21,7 @@
  */
 
 import sheetUrl from './media-youtube.css?url';
+import { withBase } from '../core/base.js';
 import { el, icon as iconEl } from '../core/dom.js';
 import { loadCatalogs, registerCatalog, registerCatalogLoaders, t } from '../core/i18n.js';
 import { ICONS } from '../core/icons.js';
@@ -43,21 +43,22 @@ export function isVideo(text, { ids = true } = {}) {
   return LINK.test(typed) || (ids && VIDEO_ID.test(typed));
 }
 
-/** YouTube's picture host: the only place a result's picture is loaded from. */
-const PICTURE_HOST = /^https:\/\/[a-z0-9-]+\.ytimg\.com\//;
+/** One of YouTube's pictures of a video (the server's own check is media/youtube.py `picture_url`). */
+const PICTURE = /^https:\/\/i[0-9]?\.ytimg\.com\/vi(_webp)?\/[A-Za-z0-9_-]{11}\/[A-Za-z0-9_]{1,40}\.(jpg|webp)$/;
 
 /**
- * A search result's picture, or null where it has none this page will load.
+ * A search result's picture, through this server, or null where it has none
+ * this page will load.
  * It is beside the title that names the video, so it says nothing of its own
  * to a screen reader. Lazy: a row below the fold fetches nothing until it is
  * scrolled near. The size is said ahead so the row does not jump when the
  * picture arrives; one that fails to load leaves the row as words alone.
  */
 export function thumbnail(url) {
-  if (typeof url !== 'string' || !PICTURE_HOST.test(url)) return null;
+  if (typeof url !== 'string' || !PICTURE.test(url)) return null;
   const picture = el('img', {
     class: 'hd-yt__thumb',
-    attrs: { src: url, alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: '160', height: '90' },
+    attrs: { src: withBase(`/api/media/youtube/picture?url=${encodeURIComponent(url)}`), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer', width: '160', height: '90' },
   });
   picture.addEventListener('error', () => picture.remove(), { once: true });
   return picture;

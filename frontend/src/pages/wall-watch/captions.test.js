@@ -162,6 +162,27 @@ describe('the CC button on a YouTube video', () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it('is hidden for a video YouTube says has no captions, and C does nothing there (#240)', () => {
+    const { button, commands } = open({ kind: 'youtube', video_id: VIDEO, start_s: 0, captions: false });
+    expect(button.hidden).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
+    expect(commands()).not.toContainEqual(['loadModule', 'captions']);
+    expect(captionsRemembered()).toBe(false);
+  });
+
+  it('is there for a video that has them, and where nobody could say', () => {
+    expect(open({ kind: 'youtube', video_id: VIDEO, start_s: 0, captions: true }).button.hidden).toBe(false);
+    expect(open({ kind: 'youtube', video_id: VIDEO, start_s: 0, captions: 'yes' }).button.hidden).toBe(false);
+  });
+
+  it('comes back when YouTube\'s own player says the video has captions after all', () => {
+    const { button, hear } = open({ kind: 'youtube', video_id: VIDEO, start_s: 0, captions: false });
+    hear({ event: 'apiInfoDelivery', info: { namespaces: ['player'] } });
+    expect(button.hidden).toBe(true);
+    hear({ event: 'apiInfoDelivery', info: { namespaces: ['captions'] } });
+    expect(button.hidden).toBe(false);
+  });
+
   it('is not on a film: its subtitles are the picker\'s, and nothing is remembered here', () => {
     const { player } = open(FILM);
     expect(player.node.querySelectorAll('.hd-watch__btn--cc')).toHaveLength(1);

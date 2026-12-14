@@ -60,7 +60,8 @@ Homeframe does not download videos, does not play them any other way than in You
 This is the one part of the Watch page that reaches outside your home.
 
 - **While a video plays**, the screen loads YouTube's player from `youtube-nocookie.com` (YouTube's privacy-enhanced address), and Google sees the screen's internet address and what is played, as for any embedded YouTube video. Nothing on a screen connects to YouTube until a video is played there, with one exception: search results (next).
-- **When you search**, your Homeframe server sends the words you searched for to YouTube's API with your key. Nothing else about you or your house is sent. The screen or phone showing the results then loads each result's small picture straight from YouTube's picture address (`i.ytimg.com`), so Google sees that device's internet address and which pictures it loaded, but not which page asked. A house with no API key has no search and loads no pictures.
+- **When you search**, your Homeframe server sends the words you searched for to YouTube's API with your key. Nothing else about you or your house is sent. The screen or phone showing the results gets each result's small picture through your Homeframe server, which fetches it from YouTube's picture address (`i.ytimg.com`) and nowhere else, and keeps it in memory for a day. So Google sees your server's internet address and which pictures it fetched, and the screen itself contacts YouTube only when a video plays. A house with no API key has no search and fetches no pictures.
+- **When a video is sent to a screen** and an API key is set, your server asks YouTube whether the video has captions (1 unit of the key's quota; for a video with no captions from its uploader, 50 more units to check for YouTube's automatic captions, at most 15 times a day). The answer is kept in memory, so playing the same video again does not ask again.
 - **Recently played** is kept on your server: each video's id, and its title and channel once known. An entry is dropped after 30 days, and **Clear** (on the Watch page, or under **Settings**, **Integrations**, **YouTube search**) removes them all at once.
 - YouTube's API and its player are used under the [YouTube Terms of Service](https://www.youtube.com/t/terms); what Google does with what it receives is in the [Google Privacy Policy](https://policies.google.com/privacy).
 
@@ -73,7 +74,7 @@ The YouTube part follows the same rule as the rest of watching: a Kid screen out
 - **There is no YouTube part on the Watch page**: **YouTube on wall screens** is off under **Features**, or this screen's profile does not allow watching right now.
 - **"No screen in this house can play YouTube yet"**: no screen has both **Play video on this screen itself** and **Allow YouTube videos** on. Only a top-tier mini PC offers them.
 - **"That screen is not connected right now"**: the screen you sent to is off or offline.
-- **Captions do not show**: the video has none, or none YouTube will show in an embedded player. The **CC** button asks YouTube for them; it cannot tell whether a video has any.
-- **A search result has no picture**: YouTube sent none, or the device could not reach `i.ytimg.com`. The row still plays.
+- **Captions do not show**: the video has none, or none YouTube will show in an embedded player. With an API key set, the player hides the **CC** button for a video YouTube says has no captions at all. Without a key, or when YouTube did not answer in time, the button is always there and cannot tell whether a video has any.
+- **A search result has no picture**: YouTube sent none, or your Homeframe server could not reach `i.ytimg.com`. The row still plays.
 - **The field says "Paste a YouTube link" and will not search**: no API key is set. See [Search](#search-optional).
 - **"YouTube did not accept the API key"**: check that **YouTube Data API v3** is enabled for the key's project, and that the key has no restriction that excludes your server.

@@ -113,76 +113,94 @@ fun WeatherScreen(look: Look) {
     // an official alert in effect (#240): one line under the conditions; none unless this TV shows them
     val bundle by Repo.bundle.collectAsState()
     val official = WeatherAlerts.line(bundle.weather_alerts, weatherAlertWords())
+    // its full text, opened from the line with OK and closed with Back (#240)
+    var reading by remember { mutableStateOf(false) }
     val ww = w
     val focus = remember { FocusRequester() }
-    // its own dark backing: photo wallpapers made the thin text hard to read
-    Column(Modifier.fillMaxSize().background(look.veil(.55f)).padding(horizontal = SAFE_X, vertical = SAFE_Y)
-        .focusRequester(focus).focusable()) {
-        if (ww?.temp == null) { T(stringResource(R.string.weather_unavailable), 28, look.text); return@Column }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            WeatherIcon(ww.condition, 140.dp, look.text)
-            Spacer(Modifier.width(28.dp))
-            Column {
-                F("${ww.temp.toInt()}°", 104, look.text)
-                T(Weathers.label(ww.condition), 30, look.sub)
+    val alertFocus = remember { FocusRequester() }
+    Box(Modifier.fillMaxSize()) {
+        // its own dark backing: photo wallpapers made the thin text hard to read
+        Column(Modifier.fillMaxSize().background(look.veil(.55f)).padding(horizontal = SAFE_X, vertical = SAFE_Y)
+            .focusRequester(focus).focusable()) {
+            if (ww?.temp == null) {
+                T(stringResource(R.string.weather_unavailable), 28, look.text)
+                // an official alert comes from the server, not the forecast: it is said all the same
+                if (official != null) {
+                    Spacer(Modifier.height(18.dp))
+                    WeatherAlertLine(official, bundle.weather_alerts, look, Modifier.focusRequester(alertFocus)) { reading = true }
+                }
+                return@Column
             }
-            Spacer(Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
-                ww.today?.let { d -> if (d.high != null && d.low != null) T(stringResource(R.string.weather_high_low, d.high.toInt().toString(), d.low.toInt().toString()), 26, look.text) }
-                ww.feelsLike?.let { T(stringResource(R.string.weather_feels_like, it.toInt().toString()), 22, look.sub) }
-                ww.humidity?.let { T(stringResource(R.string.weather_humidity, it.toInt().toString()), 22, look.sub) }
-                ww.wind?.let { T(stringResource(R.string.weather_wind, it.toInt().toString(), ww.windUnit), 22, look.sub) }
-            }
-        }
-        if (official != null) {
-            Spacer(Modifier.height(10.dp))
-            T("⚠  $official", 22, look.attention)
-        }
-        Spacer(Modifier.height(if (official != null) 18.dp else 36.dp))
-        if (ww.hoursAhead().isNotEmpty()) {
-            T(stringResource(R.string.weather_next_hours), 20, look.sub, FontWeight.Medium)
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().glass(look).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                for (h in ww.hoursAhead().take(12)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    T(parseTime(h.time)?.let(Fmt::hour)?.lowercase() ?: "", 18, look.sub)
-                    val hr = parseTime(h.time)?.hour ?: 12
-                    WeatherIcon(h.condition, 44.dp, look.text, animate = false, modifier = Modifier.padding(vertical = 6.dp), night = hr < 7 || hr >= 19)
-                    T("${h.high?.toInt() ?: "–"}°", 22, look.text)
-                    T(if ((h.precip ?: 0) >= 10) "${h.precip}%" else " ", 16, look.rain)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                WeatherIcon(ww.condition, 140.dp, look.text)
+                Spacer(Modifier.width(28.dp))
+                Column {
+                    F("${ww.temp.toInt()}°", 104, look.text)
+                    T(Weathers.label(ww.condition), 30, look.sub)
+                }
+                Spacer(Modifier.weight(1f))
+                Column(horizontalAlignment = Alignment.End) {
+                    ww.today?.let { d -> if (d.high != null && d.low != null) T(stringResource(R.string.weather_high_low, d.high.toInt().toString(), d.low.toInt().toString()), 26, look.text) }
+                    ww.feelsLike?.let { T(stringResource(R.string.weather_feels_like, it.toInt().toString()), 22, look.sub) }
+                    ww.humidity?.let { T(stringResource(R.string.weather_humidity, it.toInt().toString()), 22, look.sub) }
+                    ww.wind?.let { T(stringResource(R.string.weather_wind, it.toInt().toString(), ww.windUnit), 22, look.sub) }
                 }
             }
-            Spacer(Modifier.height(28.dp))
-        }
-        if (ww.days.isNotEmpty()) {
-            T(stringResource(R.string.weather_this_week), 20, look.sub, FontWeight.Medium)
-            Spacer(Modifier.height(12.dp))
-            val lo = ww.days.mapNotNull { it.low }.minOrNull() ?: 0.0
-            val hi = ww.days.mapNotNull { it.high }.maxOrNull() ?: 1.0
-            Column(Modifier.fillMaxWidth().glass(look).padding(28.dp, 14.dp)) {
-                ww.days.forEachIndexed { i, d ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        T(if (i == 0) stringResource(R.string.weather_today) else parseTime(d.time)?.let(Fmt::weekday) ?: "", 22, look.text,
-                            modifier = Modifier.width(200.dp))
-                        WeatherIcon(d.condition, 36.dp, look.text, animate = false, night = false)
-                        T(if ((d.precip ?: 0) >= 10) "${d.precip}%" else "", 18, look.rain, modifier = Modifier.width(90.dp).padding(start = 16.dp))
-                        T("${d.low?.toInt() ?: "–"}°", 22, look.sub, modifier = Modifier.width(70.dp))
-                        // cold to warm the way the row reads, low beside the low and high beside the high
-                        // (the row is mirrored on a right-to-left screen, a canvas draws by the pixel)
-                        Canvas(Modifier.weight(1f).height(8.dp)) {
-                            scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
-                                val span = (hi - lo).coerceAtLeast(1.0)
-                                val a = (((d.low ?: lo) - lo) / span).toFloat() * size.width
-                                val b = (((d.high ?: hi) - lo) / span).toFloat() * size.width
-                                drawLine(look.ink.copy(alpha = .12f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, StrokeCap.Round)
-                                drawLine(Brush.horizontalGradient(listOf(look.rain, look.attention), a, b),
-                                    Offset(a, size.height / 2), Offset(b.coerceAtLeast(a + 1), size.height / 2), size.height, StrokeCap.Round)
+            if (official != null) {
+                Spacer(Modifier.height(10.dp))
+                WeatherAlertLine(official, bundle.weather_alerts, look, Modifier.focusRequester(alertFocus)) { reading = true }
+            }
+            Spacer(Modifier.height(if (official != null) 18.dp else 36.dp))
+            if (ww.hoursAhead().isNotEmpty()) {
+                T(stringResource(R.string.weather_next_hours), 20, look.sub, FontWeight.Medium)
+                Spacer(Modifier.height(12.dp))
+                Row(Modifier.fillMaxWidth().glass(look).padding(vertical = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    for (h in ww.hoursAhead().take(12)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(parseTime(h.time)?.let(Fmt::hour)?.lowercase() ?: "", 18, look.sub)
+                        val hr = parseTime(h.time)?.hour ?: 12
+                        WeatherIcon(h.condition, 44.dp, look.text, animate = false, modifier = Modifier.padding(vertical = 6.dp), night = hr < 7 || hr >= 19)
+                        T("${h.high?.toInt() ?: "–"}°", 22, look.text)
+                        T(if ((h.precip ?: 0) >= 10) "${h.precip}%" else " ", 16, look.rain)
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+            if (ww.days.isNotEmpty()) {
+                T(stringResource(R.string.weather_this_week), 20, look.sub, FontWeight.Medium)
+                Spacer(Modifier.height(12.dp))
+                val lo = ww.days.mapNotNull { it.low }.minOrNull() ?: 0.0
+                val hi = ww.days.mapNotNull { it.high }.maxOrNull() ?: 1.0
+                Column(Modifier.fillMaxWidth().glass(look).padding(28.dp, 14.dp)) {
+                    ww.days.forEachIndexed { i, d ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            T(if (i == 0) stringResource(R.string.weather_today) else parseTime(d.time)?.let(Fmt::weekday) ?: "", 22, look.text,
+                                modifier = Modifier.width(200.dp))
+                            WeatherIcon(d.condition, 36.dp, look.text, animate = false, night = false)
+                            T(if ((d.precip ?: 0) >= 10) "${d.precip}%" else "", 18, look.rain, modifier = Modifier.width(90.dp).padding(start = 16.dp))
+                            T("${d.low?.toInt() ?: "–"}°", 22, look.sub, modifier = Modifier.width(70.dp))
+                            // cold to warm the way the row reads, low beside the low and high beside the high
+                            // (the row is mirrored on a right-to-left screen, a canvas draws by the pixel)
+                            Canvas(Modifier.weight(1f).height(8.dp)) {
+                                scale(if (layoutDirection == LayoutDirection.Rtl) -1f else 1f, 1f) {
+                                    val span = (hi - lo).coerceAtLeast(1.0)
+                                    val a = (((d.low ?: lo) - lo) / span).toFloat() * size.width
+                                    val b = (((d.high ?: hi) - lo) / span).toFloat() * size.width
+                                    drawLine(look.ink.copy(alpha = .12f), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height, StrokeCap.Round)
+                                    drawLine(Brush.horizontalGradient(listOf(look.rain, look.attention), a, b),
+                                        Offset(a, size.height / 2), Offset(b.coerceAtLeast(a + 1), size.height / 2), size.height, StrokeCap.Round)
+                                }
                             }
+                            T("${d.high?.toInt() ?: "–"}°", 22, look.text, modifier = Modifier.width(80.dp).padding(start = 16.dp))
                         }
-                        T("${d.high?.toInt() ?: "–"}°", 22, look.text, modifier = Modifier.width(80.dp).padding(start = 16.dp))
                     }
                 }
             }
         }
+        if (reading) WeatherAlertReader(bundle.weather_alerts, look) { reading = false }
     }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // the alert's line takes the highlight when it can be opened, so OK reads it at once
+    LaunchedEffect(reading, official != null) {
+        if (reading) return@LaunchedEffect
+        if (official == null || runCatching { alertFocus.requestFocus() }.isFailure) runCatching { focus.requestFocus() }
+    }
 }

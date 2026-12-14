@@ -14,13 +14,16 @@ import pytest
 from homeframe.media.wallwatch import WatchRefused
 from homeframe.media.youtube import (
     API_KEY,
+    DAILY_CAPTION_LISTS,
     DAILY_SEARCHES,
+    PICTURE_MOST_BYTES,
     RECENT_DAYS,
     RECENT_KEPT,
     SEARCH_KEPT_S,
     YouTubeError,
     YouTubeService,
     _quota_day,
+    picture_url,
     thumbnail_url,
 )
 from homeframe.permissions.http import categories
@@ -303,8 +306,138 @@ def test_the_row_is_short_forgets_after_thirty_days_and_clears() -> None:
 
 def test_a_kid_or_guest_screen_is_held_to_its_media_rule_and_the_key_is_the_admins() -> None:
     for method, path in (("GET", "/api/media/youtube"), ("POST", "/api/media/youtube/play"),
-                         ("GET", "/api/media/youtube/search")):
+                         ("GET", "/api/media/youtube/search"),
+                         ("GET", "/api/media/youtube/picture")):
         assert "media" in categories(method, path), path
     assert set(categories("DELETE", "/api/media/youtube/recent")) == {"media", "destructive"}
     assert categories("GET", "/api/media/youtube/config") == []
     assert "media" not in categories("POST", "/api/media/youtube/config")
+
+
+# --- whether a video has captions (#240) ----------------------------------------------
+
+
+def captions_answer(caption: str, tracks: list | None = None):
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/videos"):
+            return httpx.Response(200, json={"items": [
+                {"id": request.url.params["id"], "contentDetails": {"caption": caption}}]})
+        if request.url.path.endswith("/captions"):
+            if tracks is None:
+                return httpx.Response(403, json={"error": {"errors": [{"reason": "forbidden"}]}})
+            return httpx.Response(200, json={"items": tracks})
+        return httpx.Response(404)
+    return answer
+
+
+def test_a_videos_captions_are_looked_up_with_the_key_once_and_kept() -> None:
+    it = make(handler=captions_answer("true"))
+    # No key: nothing is known and nothing is asked.
+    assert asyncio.run(it.service.captions_of(VIDEO)) is None
+    assert it.seen == []
+    it.service.set_key(KEY)
+    assert asyncio.run(it.service.captions_of(VIDEO)) is True
+    assert asyncio.run(it.service.captions_of(VIDEO)) is True
+    assert len(it.seen) == 1
+    asked = it.seen[0].url
+    assert asked.path == "/youtube/v3/videos"
+    assert dict(asked.params) == {"part": "contentDetails", "id": VIDEO, "key": KEY}
+    # Not a video id: nothing is asked.
+    assert asyncio.run(it.service.captions_of("../../x")) is None
+    assert len(it.seen) == 1
+
+
+def test_none_from_its_uploader_asks_whether_youtube_made_its_own() -> None:
+    auto = make(handler=captions_answer("false", [{"snippet": {"trackKind": "asr"}}]))
+    auto.service.set_key(KEY)
+    assert asyncio.run(auto.service.captions_of(VIDEO)) is True
+    assert [r.url.path for r in auto.seen] == ["/youtube/v3/videos", "/youtube/v3/captions"]
+    none = make(handler=captions_answer("false", []))
+    none.service.set_key(KEY)
+    assert asyncio.run(none.service.captions_of(VIDEO)) is False
+    # The list refused (it may want more than a key): not known, and the button stays.
+    refused = make(handler=captions_answer("false", None))
+    refused.service.set_key(KEY)
+    assert asyncio.run(refused.service.captions_of(VIDEO)) is None
+
+
+def test_the_costly_list_is_counted_by_the_day() -> None:
+    it = make(handler=captions_answer("false", []))
+    it.service.set_key(KEY)
+    for n in range(DAILY_CAPTION_LISTS):
+        assert asyncio.run(it.service.captions_of(f"{n:011d}")) is False
+    assert asyncio.run(it.service.captions_of("zzzzzzzzzzz")) is None
+    it.clock[0] += 86_400
+    assert asyncio.run(it.service.captions_of("yyyyyyyyyyy")) is False
+
+
+def test_a_play_carries_what_youtube_said_of_its_captions() -> None:
+    it = make()
+    it.service.play("kitchen", VIDEO, by="panel:kitchen", captions=False)
+    it.service.play("kitchen", VIDEO, by="panel:kitchen")
+    assert it.watch.sent[0][2]["captions"] is False
+    assert "captions" not in it.watch.sent[1][2]
+
+
+# --- search pictures through this server (#240) ---------------------------------------
+
+
+PICTURE = f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg"
+
+
+def test_only_youtubes_pictures_of_a_video_are_ever_fetched() -> None:
+    assert picture_url(PICTURE) == PICTURE
+    assert picture_url(f"https://i9.ytimg.com/vi_webp/{VIDEO}/hqdefault_live.webp")
+    for bad in (
+        PICTURE.replace("https://", "http://"),
+        f"https://example.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://img.youtube.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://yt3.ggpht.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://i.ytimg.com.example.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://evil.i.ytimg.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://I.YTIMG.COM:443/vi/{VIDEO}/mqdefault.jpg",
+        f"https://u@i.ytimg.com/vi/{VIDEO}/mqdefault.jpg",
+        f"https://i.ytimg.com/vi/{VIDEO}/../../x.jpg",
+        f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg?redirect=https://example.com",
+        f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.svg",
+        "https://i.ytimg.com/generate_204",
+        "https://127.0.0.1/vi/x/mqdefault.jpg", "file:///etc/passwd", "", None,
+    ):
+        assert picture_url(bad) is None, bad
+
+
+def test_a_picture_is_fetched_from_youtube_kept_and_capped() -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("big.jpg"):
+            return httpx.Response(200, content=b"x" * (PICTURE_MOST_BYTES + 1),
+                                  headers={"content-type": "image/jpeg"})
+        if request.url.path.endswith("moved.jpg"):
+            return httpx.Response(302, headers={"location": "http://192.168.0.1/"})
+        if request.url.path.endswith("page.jpg"):
+            return httpx.Response(200, content=b"<html>", headers={"content-type": "text/html"})
+        return httpx.Response(200, content=b"\xff\xd8jpeg", headers={"content-type": "image/jpeg"})
+
+    it = make(handler=answer)
+    assert asyncio.run(it.service.picture(PICTURE)) == (b"\xff\xd8jpeg", "image/jpeg")
+    assert asyncio.run(it.service.picture(PICTURE)) == (b"\xff\xd8jpeg", "image/jpeg")
+    assert len(it.seen) == 1 and it.seen[0].url == PICTURE
+    for name in ("big", "moved", "page"):
+        with pytest.raises(YouTubeError) as failed:
+            asyncio.run(it.service.picture(f"https://i.ytimg.com/vi/{VIDEO}/{name}.jpg"))
+        assert failed.value.code == "unreachable"
+    # The redirect is never followed.
+    assert all(r.url.host == "i.ytimg.com" for r in it.seen)
+
+
+def test_another_address_is_refused_before_anything_is_asked_and_off_is_off() -> None:
+    it = make()
+    for bad in ("https://example.com/x.jpg", "http://169.254.169.254/latest/meta-data/"):
+        with pytest.raises(YouTubeError) as failed:
+            asyncio.run(it.service.picture(bad))
+        assert failed.value.code == "not_a_picture"
+    assert it.seen == []
+    it.state["on"] = False
+    with pytest.raises(YouTubeError) as failed:
+        asyncio.run(it.service.picture(PICTURE))
+    assert failed.value.code == "off"
+    assert it.seen == []

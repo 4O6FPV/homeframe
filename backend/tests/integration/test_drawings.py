@@ -210,6 +210,9 @@ def test_a_tv_shows_drawings_whole_with_whose_and_when(app, monkeypatch):
     bundle = _bundle(app, monkeypatch)
     assert bundle["screensaver"][2] == "u/sun" and len(bundle["screensaver"]) == 9
     assert bundle["screensaver_captions"] == {"u/sun": "Mia · March 2024"}
+    # The facts too, for the TV to word in its own language (#240).
+    assert bundle["screensaver_caption_parts"] == {
+        "u/sun": {"kind": "drawing", "by": "Mia", "month": "2024-03"}}
     assert bundle["screensaver_show"] == {"no_repeats": False, "ordered": True,
                                           "whole": ["u/sun"]}
 
@@ -227,12 +230,12 @@ def test_a_tvs_memories_lead_and_say_so():
     out, captions, show = tv_show.arrange(
         refs, shapes, PhotoRules(memories=True, no_repeats=True), today=TODAY, salt="tv:den")
     assert out[0] == "i/then" and sorted(out) == ["i/other", "i/then", "u/plain"]
-    assert captions == {"i/then": f"On this day · {then.year}"}
+    assert captions == {"i/then": {"kind": "this_day", "year": then.year}}
     assert show == {"no_repeats": True, "ordered": True, "whole": []}
     birthday, said, _ = tv_show.arrange(
         refs, shapes, PhotoRules(birthdays=True), today=TODAY, salt="tv:den",
         birthdays={"other": "Sam"})
-    assert birthday[0] == "i/other" and said == {"i/other": "Sam’s birthday"}
+    assert birthday[0] == "i/other" and said == {"i/other": {"kind": "birthday", "name": "Sam"}}
     # Favor recent is a new order each day, and the same all day.
     recent = PhotoRules(favor_recent=True)
     one = tv_show.arrange(refs, shapes, recent, today=TODAY, salt="a")

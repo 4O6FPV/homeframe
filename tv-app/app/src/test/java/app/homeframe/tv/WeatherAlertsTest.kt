@@ -58,4 +58,30 @@ class WeatherAlertsTest {
         assertEquals(listOf(WeatherAlert("Winter Storm Warning", "Snow", "severe", "2026-12-11T14:00:00+00:00")), b.weather_alerts)
         assertTrue(json.decodeFromString<Bundle>("{}").weather_alerts.isEmpty())
     }
+
+    // --- the full text the weather screen opens (WeatherAlertUi.kt) ---
+
+    @Test fun theFullTextIsReadInParagraphsWithItsListsKept() {
+        val text = "* WHAT...Heavy snow expected.\nTotal accumulations of 8 to 12 inches.\n\n" +
+            "* WHERE...Example County.\r\n* WHEN...Until 2 PM.\n\n\n  Travel could be   very difficult.  "
+        assertEquals(listOf(
+            "* WHAT...Heavy snow expected. Total accumulations of 8 to 12 inches.",
+            "* WHERE...Example County.", "* WHEN...Until 2 PM.", "Travel could be very difficult.",
+        ), WeatherAlerts.paragraphs(text))
+        assertEquals(emptyList<String>(), WeatherAlerts.paragraphs("  \n "))
+    }
+
+    @Test fun anAlertWithoutTextHasNothingToOpen() {
+        assertFalse(WeatherAlerts.hasText(storm))
+        assertTrue(WeatherAlerts.hasText(storm.copy(description = "Heavy snow.")))
+        assertTrue(WeatherAlerts.hasText(storm.copy(instruction = "Stay home.")))
+    }
+
+    @Test fun theReaderSaysHowSevereUntilWhenAndWhoSentIt() {
+        fun about(a: WeatherAlert) = WeatherAlerts.about(a, words, "From %1\$s", now,
+            time = { "%d:%02d".format(it.hour, it.minute) }, weekday = { it.dayOfWeek.name.take(3) })
+        assertEquals("Severe · until 14:00 · From NWS Example Office", about(storm.copy(sender = "NWS Example Office")))
+        assertEquals("Minor", about(wind))
+        assertEquals("", about(WeatherAlert("Fog", severity = "unknown")))
+    }
 }

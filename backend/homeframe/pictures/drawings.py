@@ -36,8 +36,6 @@ EVERY = 4
 FIRST_AFTER = 2
 NAME_MOST = 40
 
-_MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
-           "September", "October", "November", "December")
 _SPACE = re.compile(r"\s+")
 _UNPRINTABLE = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -92,11 +90,11 @@ def mark(entries: list[dict[str, Any]], who: dict[str, str],
 
 
 def caption(by: str, month: str) -> str:
-    """"Mia · March 2024", as a TV writes it (walls word their own)."""
-    if not month:
-        return by
-    year, _, number = month.partition("-")
-    return f"{by} · {_MONTHS[int(number) - 1]} {year}"
+    """"Mia · March 2024" in English (walls word their own; a TV app words
+    pictures/captions.py's facts in its language)."""
+    from homeframe.pictures import captions
+
+    return captions.words(captions.drawing(by, month))
 
 
 def weave(photos: list[Any], drawn: list[Any], *, every: int = EVERY,

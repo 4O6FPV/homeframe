@@ -1125,11 +1125,13 @@ class WallWatchService:
 
     def play_youtube(
         self, panel_id: str, link: str, *, by: str, title: str = "", channel: str = "",
-        live: bool = False,
+        live: bool = False, captions: bool | None = None,
     ) -> dict[str, Any]:
         """Hand a YouTube video to a screen: the page embeds the official player.
         `title`, `channel` and `live` are what a search said of it (#265), for
-        the player's first moment and the "recently played" row."""
+        the player's first moment and the "recently played" row; `captions`
+        whether it has any, where YouTube said (#240, media/youtube.py
+        `captions_of`), for the player's CC button."""
         self._require(panel_id, youtube=True)
         video = youtube_id(link)
         if video is None:
@@ -1141,6 +1143,8 @@ class WallWatchService:
             item["title"] = title[:200]
         if live:
             item["live"] = True
+        if captions is not None:
+            item["captions"] = bool(captions)
         delivered = self._directives.send(
             panel_id, {"type": "watch", "action": "play", "item": item}
         )

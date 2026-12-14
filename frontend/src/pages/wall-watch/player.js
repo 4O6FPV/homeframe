@@ -46,7 +46,11 @@
  *   browser plays one. The choice is kept by Plex for the title. YouTube's
  *   captions are its own player's: the bar's CC there turns them on or off
  *   (C does too) by asking that player, and the screen remembers which
- *   (./captions.js).
+ *   (./captions.js). Where the server could ask YouTube whether the video
+ *   has captions at all (the play's `captions`, backend media/youtube.py
+ *   `captions_of`, #240), a video without any has no CC button; the
+ *   player's own word that its captions module is there brings it back.
+ *   Not known, it is there as before.
  * - **Audio tracks (#242).** A film with more than one audio track lists
  *   them in the same picker, above the subtitles (A opens it there). A
  *   browser plays one track of a file and cannot be told another, so any
@@ -651,7 +655,11 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
   frame.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture');
   frame.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-  const info = { playerState: -1, currentTime: 0, duration: 0, volume: 100, muted: false, title: String(item.title ?? ''), live: Boolean(item.live) };
+  const info = {
+    playerState: -1, currentTime: 0, duration: 0, volume: 100, muted: false, title: String(item.title ?? ''), live: Boolean(item.live),
+    // Whether it has captions: the server's word where YouTube told it (#240), else not known.
+    hasCaptions: typeof item.captions === 'boolean' ? item.captions : null,
+  };
   let heard = false;
   let listening = null;
 
@@ -674,6 +682,10 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
     }
     if (data.event === 'onError') { onFailed(YOUTUBE_ERRORS[Number(data.info)] ?? 'youtube'); return; }
     if (data.event === 'onStateChange' && typeof data.info === 'number') info.playerState = data.info;
+    // The player's modules: "captions" is among them where the video has some.
+    if (data.event === 'apiInfoDelivery' && Array.isArray(data.info?.namespaces) && data.info.namespaces.includes('captions')) {
+      info.hasCaptions = true;
+    }
     if ((data.event === 'infoDelivery' || data.event === 'initialDelivery') && data.info && typeof data.info === 'object') {
       for (const key of ['playerState', 'currentTime', 'duration', 'volume', 'muted']) {
         if (data.info[key] !== undefined && data.info[key] !== null) info[key] = data.info[key];
@@ -712,8 +724,10 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
     setVolume: (level) => { info.volume = Math.round(level * 100); call('setVolume', info.volume); },
     muted: () => Boolean(info.muted),
     setMuted: (muted) => { info.muted = muted; call(muted ? 'mute' : 'unMute'); },
-    /** Whether captions were asked for: YouTube does not say whether a video has any. */
+    /** Whether captions were asked for. */
     captions: () => captioned,
+    /** Whether the video has captions: true, false, or null where nobody said. */
+    hasCaptions: () => info.hasCaptions,
     /** The player's own captions module, loaded or put away: it draws them. */
     setCaptions: (on) => { captioned = Boolean(on); call(captioned ? 'loadModule' : 'unloadModule', 'captions'); },
     destroy() {
@@ -909,6 +923,8 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
   /** The CC of a YouTube video: lit and pressed while captions are asked for. */
   function paintCaptions() {
     if (!captionsBtn) return;
+    // A video YouTube says has no captions has no CC to press (#240).
+    captionsBtn.hidden = engine.hasCaptions?.() === false;
     const on = engine.captions();
     captionsBtn.dataset.on = String(on);
     captionsBtn.setAttribute('aria-pressed', String(on));
@@ -1276,7 +1292,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
       ArrowLeft: () => seekBy(-BACK_S), ArrowRight: () => seekBy(FORWARD_S),
       ArrowUp: () => setVolume(loudness() + 0.05), ArrowDown: () => setVolume(loudness() - 0.05),
       m: () => setMuted(!engine.muted()),
-      c: () => (youtube ? setCaptions(!engine.captions()) : toggleSheet()),
+      c: () => (youtube ? (captionsBtn.hidden || setCaptions(!engine.captions())) : toggleSheet()),
       a: () => toggleSheet({ at: 'audio' }),
       f: () => setMode('mini'),
       Escape: () => close(),

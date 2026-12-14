@@ -67,6 +67,29 @@
     <string name="weather_alert_minor">طفيف</string>
     <string name="weather_alert_until">حتى %1$s</string>
     <string name="weather_alert_more">+%1$d أخرى</string>
+    <!-- النص الكامل لتنبيه الطقس الرسمي (WeatherAlertUi.kt) -->
+    <string name="weather_alert_read">اضغط OK لقراءة التنبيه كاملًا</string>
+    <string name="weather_alert_from">من %1$s</string>
+    <string name="weather_alert_what_to_do">ما يجب فعله</string>
+    <string name="weather_alert_count">التنبيه %1$d من %2$d</string>
+    <string name="weather_alert_keys">"أعلى وأسفل للتمرير  ·  رجوع للإغلاق"</string>
+    <string name="weather_alert_keys_more">"أعلى وأسفل للتمرير  ·  يمين ويسار للتنبيه التالي  ·  رجوع للإغلاق"</string>
+    <string name="weather_alert_no_text">لم ترسل خدمة الطقس نصًا آخر لهذا التنبيه.</string>
+    <!-- تعليق صورة في عرض الصور (Captions.kt) -->
+    <string name="caption_this_day">في مثل هذا اليوم · %1$s</string>
+    <string name="caption_near">%1$s · %2$s</string>
+    <string name="caption_last_year">العام الماضي</string>
+    <plurals name="caption_years_ago">
+        <item quantity="zero">قبل %1$s سنة</item>
+        <item quantity="one">قبل سنة</item>
+        <item quantity="two">قبل سنتين</item>
+        <item quantity="few">قبل %1$s سنوات</item>
+        <item quantity="many">قبل %1$s سنة</item>
+        <item quantity="other">قبل %1$s سنة</item>
+    </plurals>
+    <string name="caption_week">هذا الأسبوع في %1$s</string>
+    <string name="caption_birthday">عيد ميلاد %1$s</string>
+    <string name="caption_drawing">%1$s · %2$s</string>
     <!-- قائمة مؤقّت النوم (SleepMenu.kt) -->
     <string name="sleep_title">مؤقّت النوم</string>
     <string name="sleep_off_in">ينطفئ التلفزيون بعد %1$s</string>

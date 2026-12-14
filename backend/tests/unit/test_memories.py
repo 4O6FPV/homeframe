@@ -2,6 +2,7 @@
 
 import datetime
 
+from homeframe.pictures import captions
 from homeframe.pictures.library import memory_caption, pick_memories
 from homeframe.tv.tv_api import mix_memories
 
@@ -19,6 +20,25 @@ def test_captions_say_when():
         == "Oct 26, 2024 · 2 years ago"
     )
     assert memory_caption(datetime.datetime(2025, 11, 2, 8, 0), TODAY) == "Nov 2, 2025 · last year"
+    assert memory_caption(datetime.datetime(2024, 9, 3, 8, 0), TODAY) == "Sep 3, 2024 · 2 years ago"
+
+
+def test_a_tv_is_sent_the_facts_it_words_in_its_own_language():
+    """#240: the TV app says the line in its language; the English stays for an old app."""
+    assert captions.memory(datetime.datetime(2021, 10, 30, 9, 0), TODAY) == {
+        "kind": "this_day", "year": 2021}
+    assert captions.memory(datetime.datetime(2024, 10, 26, 19, 40), TODAY) == {
+        "kind": "near", "date": "2024-10-26", "years": 2}
+    assert captions.rule_memory({"kind": "birthday", "name": "Sam"}) == {
+        "kind": "birthday", "name": "Sam"}
+    assert captions.rule_memory({"kind": "near", "year": 2021}) == {"kind": "week", "year": 2021}
+    assert captions.words({"kind": "week", "year": 2021}) == "This week in 2021"
+    assert captions.words({"kind": "birthday", "name": "Sam"}) == "Sam’s birthday"
+    assert captions.words(captions.drawing("Mia", "2024-03")) == "Mia · March 2024"
+    assert captions.words(captions.drawing("Mia", "")) == "Mia"
+    assert captions.words({"kind": "something new"}) == ""
+    picked = pick_memories({2024: [asset("near", "2024-10-30T12:00:00.000Z")]}, TODAY)
+    assert picked == [("i/near", {"kind": "this_day", "year": 2024})]
 
 
 def test_nearest_days_first_one_per_burst_no_screenshots():

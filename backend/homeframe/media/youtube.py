@@ -20,8 +20,25 @@ around that:
   left alone until the quota's own midnight (Pacific time). Only videos that
   may be embedded are asked for. A result carries the address of YouTube's
   own small picture of the video (`thumbnail`), only ever on YouTube's
-  picture host: the page shows it straight from there, and the server never
-  fetches or keeps one.
+  picture host (`picture_url`).
+- **Search pictures through this server (#240).** The page does not load a
+  result's picture from YouTube itself: it asks this server
+  (`GET /api/media/youtube/picture?url=`), which fetches it from YouTube's
+  picture host and nowhere else (`picture_url`: https, `i.ytimg.com` or a
+  numbered `iN.ytimg.com`, a video's picture path, no port, no sign-in, no
+  query), never follows a redirect, takes at most `PICTURE_MOST_BYTES` of an
+  image, and keeps the last `PICTURES_KEPT` in memory for `PICTURE_KEPT_S`.
+  It is no open proxy: any other address is refused before anything is
+  asked. So the screens and phones send YouTube nothing until a video plays.
+- **Whether a video has captions (#240).** With the household's key, a
+  video sent to a screen is looked up first (`captions_of`): `videos.list`
+  (1 unit) says whether it has captions its uploader added; where it says
+  none, `captions.list` (50 units, at most `DAILY_CAPTION_LISTS` a day) says
+  whether YouTube made its own. The play's item then carries `captions`
+  (true or false) and the player's CC button is hidden for a video without
+  any. Without a key, past the day's lookups, or when YouTube does not
+  answer in `CAPTIONS_WAIT_S`, nothing is said and the button is as before.
+  An answer is kept in memory for the next play of the same video.
 - **Recently played.** The last `RECENT_KEPT` videos sent to any screen, for
   the Watch page's row: the id, and the title once a search or the player
   has said it. An entry older than `RECENT_DAYS` is dropped (YouTube's
@@ -31,6 +48,8 @@ around that:
 
 from __future__ import annotations
 
+import asyncio
+import re
 import threading
 import time
 from collections import OrderedDict
@@ -61,6 +80,17 @@ SEARCH_KEPT_S = 600
 SEARCHES_KEPT = 40
 #: 100 units each of the default 10,000 a day: a little is left for the key's check.
 DAILY_SEARCHES = 90
+#: Captions lookups (`captions_of`): `videos.list` at 1 unit each, `captions.list`
+#: at 50; with the day's searches they stay under the default 10,000 units.
+DAILY_CAPTION_LOOKUPS = 200
+DAILY_CAPTION_LISTS = 15
+CAPTIONS_KEPT = 300
+CAPTIONS_WAIT_S = 3.0
+#: Search pictures through this server (`picture`).
+PICTURE_MOST_BYTES = 256 * 1024
+PICTURES_KEPT = 120
+PICTURE_KEPT_S = 24 * 3600
+_PICTURE_TYPES = ("image/jpeg", "image/webp")
 _QUOTA_ZONE = "America/Los_Angeles"
 _TIMEOUT_S = 8.0
 
@@ -85,26 +115,42 @@ def _quota_day(now: datetime) -> str:
 #: The sizes `search.list` offers, the one a wall's row wants first: 320x180
 #: is sharp at the row's size on a 1080p wall and a tenth of the largest.
 _THUMBNAILS = ("medium", "high", "default")
-_THUMBNAIL_HOST = "ytimg.com"
+#: YouTube's picture host: `i.ytimg.com` and its numbered twins, nothing else.
+_PICTURE_HOST = re.compile(r"i[0-9]?\.ytimg\.com")
+#: A video's picture: `/vi/<id>/mqdefault.jpg`, `/vi_webp/<id>/hqdefault_live.webp`.
+_PICTURE_PATH = re.compile(r"/vi(_webp)?/[A-Za-z0-9_-]{11}/[A-Za-z0-9_]{1,40}\.(jpg|webp)")
+
+
+def picture_url(url: Any) -> str | None:
+    """`url` when it is one of YouTube's pictures of a video, else None:
+    https, on YouTube's picture host, a video picture's path, and no port,
+    sign-in, query or fragment, whatever it came from."""
+    if not isinstance(url, str) or len(url) > 300:
+        return None
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        plain = parts.username is None and parts.password is None and parts.port is None
+    except ValueError:
+        return None
+    if (
+        parts.scheme == "https" and plain and _PICTURE_HOST.fullmatch(host)
+        and parts.netloc == host and _PICTURE_PATH.fullmatch(parts.path)
+        and not parts.query and not parts.fragment
+    ):
+        return url
+    return None
 
 
 def thumbnail_url(snippet: dict[str, Any]) -> str | None:
-    """The address of YouTube's picture of a video, or None: https, on
-    YouTube's picture host and nowhere else, whatever the answer says."""
+    """The address of YouTube's picture of a video, or None: only ever one
+    `picture_url` takes, whatever the answer says."""
     offered = snippet.get("thumbnails")
     if not isinstance(offered, dict):
         return None
     for size in _THUMBNAILS:
         url = (offered.get(size) or {}).get("url") if isinstance(offered.get(size), dict) else None
-        if not isinstance(url, str) or len(url) > 300:
-            continue
-        try:
-            parts = urlsplit(url)
-            host = parts.hostname or ""
-            plain = parts.username is None and parts.password is None and parts.port is None
-        except ValueError:
-            continue
-        if parts.scheme == "https" and plain and host.endswith("." + _THUMBNAIL_HOST):
+        if picture_url(url):
             return url
     return None
 
@@ -153,6 +199,12 @@ class YouTubeService:
         self._used_up = False
         #: The video each screen was last sent: whose title its player then says.
         self._sent: dict[str, str] = {}
+        #: Whether a video has captions, as YouTube said (`captions_of`).
+        self._captions: OrderedDict[str, bool] = OrderedDict()
+        self._looked = 0
+        self._listed = 0
+        #: Search pictures fetched (`picture`): url -> (when, bytes, type).
+        self._pictures: OrderedDict[str, tuple[float, bytes, str]] = OrderedDict()
 
     # --- the switch, the key ---------------------------------------------------
 
@@ -201,12 +253,13 @@ class YouTubeService:
     # --- play ----------------------------------------------------------------------
 
     def play(self, panel_id: str, link: str, *, by: str, title: str = "", channel: str = "",
-             live: bool = False) -> dict[str, Any]:
+             live: bool = False, captions: bool | None = None) -> dict[str, Any]:
         if not self.enabled():
             raise WatchRefused("youtube_feature_off", "YouTube on wall screens is off")
-        return self._watch.play_youtube(
-            panel_id, link, by=by, title=title, channel=channel, live=live
-        )
+        said: dict[str, Any] = {"title": title, "channel": channel, "live": live}
+        if captions is not None:
+            said["captions"] = captions
+        return self._watch.play_youtube(panel_id, link, by=by, **said)
 
     # --- recently played -------------------------------------------------------------
 
@@ -272,6 +325,7 @@ class YouTubeService:
         day = _quota_day(datetime.fromtimestamp(self._clock(), tz=UTC))
         if day != self._day:
             self._day, self._asked, self._used_up = day, 0, False
+            self._looked = self._listed = 0
 
     async def search(self, query: str) -> list[dict[str, Any]]:
         if not self.enabled():
@@ -303,6 +357,103 @@ class YouTubeService:
             while len(self._answers) > SEARCHES_KEPT:
                 self._answers.popitem(last=False)
         return [dict(row) for row in found]
+
+    # --- whether a video has captions ------------------------------------------------
+
+    async def captions_of(self, video: str) -> bool | None:
+        """Whether `video` has captions, any kind, as YouTube says; None when
+        that cannot be known now (off, no key, the day's lookups used, no
+        answer in time). Never raises: a play never waits on it for long."""
+        if not self.enabled() or youtube_id(video) != video:
+            return None
+        key = self._secrets.get(API_KEY)
+        if not key:
+            return None
+        with self._lock:
+            if video in self._captions:
+                self._captions.move_to_end(video)
+                return self._captions[video]
+            self._count()
+            if self._used_up or self._looked >= DAILY_CAPTION_LOOKUPS:
+                return None
+            self._looked += 1
+        try:
+            async with asyncio.timeout(CAPTIONS_WAIT_S):
+                found = await self._captions_asked(video, key)
+        except (YouTubeError, TimeoutError):
+            return None
+        if found is not None:
+            with self._lock:
+                self._captions[video] = found
+                while len(self._captions) > CAPTIONS_KEPT:
+                    self._captions.popitem(last=False)
+        return found
+
+    async def _captions_asked(self, video: str, key: str) -> bool | None:
+        body = await self._get("videos", {"part": "contentDetails", "id": video}, key)
+        said = next((
+            (item.get("contentDetails") or {}).get("caption")
+            for item in body.get("items") or []
+            if isinstance(item, dict) and item.get("id") == video
+            and isinstance(item.get("contentDetails"), dict)
+        ), None)
+        if said == "true":
+            return True
+        if said != "false":
+            return None
+        # None its uploader added: YouTube may have made its own (50 units).
+        with self._lock:
+            if self._listed >= DAILY_CAPTION_LISTS:
+                return None
+            self._listed += 1
+        tracks = await self._get("captions", {"part": "snippet", "videoId": video}, key)
+        items = tracks.get("items")
+        return bool(items) if isinstance(items, list) else None
+
+    # --- search pictures, through this server ----------------------------------------
+
+    async def picture(self, url: str) -> tuple[bytes, str]:
+        """One of YouTube's pictures of a video, as (bytes, type): fetched from
+        YouTube's picture host only, kept a while, capped in size. Raises
+        YouTubeError: `off`, `not_a_picture` (any other address: nothing is
+        asked), `unreachable`."""
+        if not self.enabled():
+            raise YouTubeError("off", "YouTube on wall screens is off")
+        if picture_url(url) is None:
+            raise YouTubeError("not_a_picture", "Not one of YouTube's pictures")
+        now = self._clock()
+        with self._lock:
+            kept = self._pictures.get(url)
+            if kept and now - kept[0] < PICTURE_KEPT_S:
+                self._pictures.move_to_end(url)
+                return kept[1], kept[2]
+        body, kind = await self._fetch_picture(url)
+        with self._lock:
+            self._pictures[url] = (now, body, kind)
+            while len(self._pictures) > PICTURES_KEPT:
+                self._pictures.popitem(last=False)
+        return body, kind
+
+    async def _fetch_picture(self, url: str) -> tuple[bytes, str]:
+        try:
+            async with httpx.AsyncClient(
+                transport=self._transport, timeout=_TIMEOUT_S, follow_redirects=False
+            ) as client, client.stream("GET", url) as answer:
+                kind = answer.headers.get("content-type", "").split(";")[0].strip().lower()
+                if answer.status_code != 200 or kind not in _PICTURE_TYPES:
+                    raise YouTubeError("unreachable", "YouTube did not give the picture")
+                said = answer.headers.get("content-length", "")
+                if said.isdigit() and int(said) > PICTURE_MOST_BYTES:
+                    raise YouTubeError("unreachable", "The picture is too large")
+                body = bytearray()
+                async for chunk in answer.aiter_bytes():
+                    body += chunk
+                    if len(body) > PICTURE_MOST_BYTES:
+                        raise YouTubeError("unreachable", "The picture is too large")
+        except httpx.HTTPError as exc:
+            log.info("youtube_picture_unreachable", kind=type(exc).__name__)
+            raise YouTubeError("unreachable", "YouTube did not give the picture") from None
+        return bytes(body), kind
 
     async def _get(self, what: str, params: dict[str, Any], key: str) -> dict[str, Any]:
         try:

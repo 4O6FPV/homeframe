@@ -1202,7 +1202,7 @@
   "name": "com.google.protobuf:protobuf-javalite",
   "shipped": true,
   "url": "https://developers.google.com/protocol-buffers/",
-  "version": "4.36.2",
+  "version": "4.37.0",
   "where": "tablet app (APK)"
  },
  {
@@ -1211,7 +1211,7 @@
   "name": "com.google.protobuf:protobuf-kotlin-lite",
   "shipped": true,
   "url": "https://developers.google.com/protocol-buffers/",
-  "version": "4.36.2",
+  "version": "4.37.0",
   "where": "tablet app (APK)"
  },
  {

@@ -62,6 +62,23 @@
     <string name="weather_alert_minor">Minor</string>
     <string name="weather_alert_until">until %1$s</string>
     <string name="weather_alert_more">+%1$d more</string>
+    <string name="weather_alert_read">Press OK to read the full alert</string>
+    <string name="weather_alert_from">From %1$s</string>
+    <string name="weather_alert_what_to_do">What to do</string>
+    <string name="weather_alert_count">Alert %1$d of %2$d</string>
+    <string name="weather_alert_keys">"Up and down to scroll  ·  Back to close"</string>
+    <string name="weather_alert_keys_more">"Up and down to scroll  ·  Left and right for the next alert  ·  Back to close"</string>
+    <string name="weather_alert_no_text">The weather service sent no more text for this alert.</string>
+    <string name="caption_this_day">On this day · %1$s</string>
+    <string name="caption_near">%1$s · %2$s</string>
+    <string name="caption_last_year">last year</string>
+    <plurals name="caption_years_ago">
+        <item quantity="one">%1$s year ago</item>
+        <item quantity="other">%1$s years ago</item>
+    </plurals>
+    <string name="caption_week">This week in %1$s</string>
+    <string name="caption_birthday">%1$s’s birthday</string>
+    <string name="caption_drawing">%1$s · %2$s</string>
     <string name="sleep_title">Sleep timer</string>
     <string name="sleep_off_in">TV turns off in %1$s</string>
     <string name="sleep_off_after">TV turns off after…</string>

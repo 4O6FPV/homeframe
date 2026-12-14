@@ -132,7 +132,7 @@ describe('search', () => {
     });
   });
 
-  it('shows each result’s picture from YouTube’s picture host, lazily, and the row is still one button', async () => {
+  it('shows each result’s picture through this server, lazily, and the row is still one button', async () => {
     const picture = 'https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg';
     api.youtubeSearch.mockResolvedValue({ results: [
       { video_id: 'aaaaaaaaaaa', title: 'A DJ Set', channel: 'Some Channel', live: false, thumbnail: picture },
@@ -144,9 +144,10 @@ describe('search', () => {
     await flush();
     const rows = [...part._refs.results.children];
     const img = rows[0].querySelector('img.hd-yt__thumb');
-    expect(img.getAttribute('src')).toBe(picture);
+    // The server fetches it from YouTube (#240): the screen asks YouTube nothing.
+    expect(img.getAttribute('src')).toBe(`/api/media/youtube/picture?url=${encodeURIComponent(picture)}`);
     // Fetched only as the row nears the view, decoded off the main thread,
-    // and YouTube is not told which page asked.
+    // and nobody is told which page asked.
     expect(img.getAttribute('loading')).toBe('lazy');
     expect(img.getAttribute('decoding')).toBe('async');
     expect(img.getAttribute('referrerpolicy')).toBe('no-referrer');
@@ -181,11 +182,14 @@ describe('search', () => {
     expect(row.querySelector('.hd-yt__title').textContent).toBe('A DJ Set');
   });
 
-  it('loads a picture from nowhere but YouTube’s picture host', () => {
-    expect(thumbnail('https://i.ytimg.com/vi/x/mqdefault.jpg')).not.toBeNull();
+  it('asks the server for nothing but one of YouTube’s pictures of a video', () => {
+    expect(thumbnail('https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg')).not.toBeNull();
+    expect(thumbnail('https://i9.ytimg.com/vi_webp/aaaaaaaaaaa/hqdefault_live.webp')).not.toBeNull();
     for (const bad of [
-      'http://i.ytimg.com/vi/x/mqdefault.jpg', 'https://example.com/i.ytimg.com/x.jpg',
+      'http://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg', 'https://example.com/i.ytimg.com/x.jpg',
       'https://ytimg.com.example.com/x.jpg', 'https://evil-ytimg.com/x.jpg',
+      'https://i.ytimg.com/vi/x/mqdefault.jpg', 'https://yt3.ggpht.com/vi/aaaaaaaaaaa/x.jpg',
+      'https://i.ytimg.com/vi/aaaaaaaaaaa/mqdefault.jpg?x=1',
       'javascript:alert(1)', 'data:image/png;base64,AAAA', '', null, undefined, 7,
     ]) expect(thumbnail(bad)).toBeNull();
   });

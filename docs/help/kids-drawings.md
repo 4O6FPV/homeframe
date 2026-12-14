@@ -32,7 +32,9 @@ To make it an album of photos again, clear the name and save.
   under the clock of a resting wall or tablet, in a Frame's corner, opposite
   the clock on a TV. It shows whether or not captions are on. The month is
   when Immich says the picture was taken; for an upload it is when you added
-  it. A drawing never says where it was photographed.
+  it. A drawing never says where it was photographed. A TV writes the line
+  in its own language (the TV's **Language on this screen**, else the
+  house's), the month's name included.
 - **Shown whole.** A drawing is never cropped to fill the glass: its edge is
   part of it. A Frame puts it over a soft, blurred copy of itself; a resting
   wall and a TV show it on a dark ground.

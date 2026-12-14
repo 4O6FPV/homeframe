@@ -870,7 +870,7 @@ async def immich_full_picture(asset_id: str) -> bytes | None:
     return None
 
 
-_memories: tuple[float, list[tuple[str, str]]] = (0.0, [])
+_memories: tuple[float, list[tuple[str, dict[str, Any]]]] = (0.0, [])
 
 #: How far either side of today's date a past year's photos count, and the wider
 #: window used when that finds too few to be worth a slideshow.
@@ -892,20 +892,20 @@ def _taken(asset: dict[str, Any]) -> datetime.datetime | None:
 
 def memory_caption(taken: datetime.datetime, today: datetime.date) -> str:
     """"On this day · 2021" for the same date; otherwise "Oct 26, 2024 · 2 years ago"."""
-    years = today.year - taken.year
-    if (taken.month, taken.day) == (today.month, today.day):
-        return f"On this day · {taken.year}"
-    ago = "last year" if years == 1 else f"{years} years ago"
-    return f"{taken.strftime('%b')} {taken.day}, {taken.year} · {ago}"
+    from homeframe.pictures import captions
+
+    return captions.words(captions.memory(taken, today))
 
 
 def pick_memories(
     by_year: dict[int, list[dict[str, Any]]], today: datetime.date
-) -> list[tuple[str, str]]:
+) -> list[tuple[str, dict[str, Any]]]:
     """From each past year's photos near today's date: the nearest days first, one
     shot per burst, no screenshots, at most PER_YEAR a year; then the years taken in
     turn (newest first) so the show moves through them rather than one at a time."""
-    chosen: dict[int, list[tuple[str, str]]] = {}
+    from homeframe.pictures import captions
+
+    chosen: dict[int, list[tuple[str, dict[str, Any]]]] = {}
     for year, assets in by_year.items():
         anchor = datetime.datetime(
             year, today.month, min(today.day, 28 if today.month == 2 else today.day)
@@ -921,8 +921,8 @@ def pick_memories(
                 continue
             moments.append((taken, asset))
         moments.sort(key=lambda pair: abs((pair[0] - anchor).total_seconds()))
-        chosen[year] = [(f"i/{a['id']}", memory_caption(t, today)) for t, a in moments[:PER_YEAR]]
-    out: list[tuple[str, str]] = []
+        chosen[year] = [(f"i/{a['id']}", captions.memory(t, today)) for t, a in moments[:PER_YEAR]]
+    out: list[tuple[str, dict[str, Any]]] = []
     years = sorted(chosen, reverse=True)
     for turn in range(PER_YEAR):
         for year in years:
@@ -948,15 +948,17 @@ async def _photos_near(
         return []
 
 
-async def immich_memories() -> list[tuple[str, str]]:
-    """Photos from around this date in past years, as (ref, caption) — e.g.
-    ("i/<id>", "Oct 26, 2024 · 2 years ago"). Immich's own "On this day" is one
-    calendar day and often a single photo; a week either side (three when that is
-    thin) shows far more of the family. Cached for an hour; empty without Immich."""
+async def immich_memories() -> list[tuple[str, dict[str, Any]]]:
+    """Photos from around this date in past years, as (ref, what its caption
+    says: pictures/captions.py) — e.g. ("i/<id>", {"kind": "near", "date":
+    "2024-10-26", "years": 2}), "Oct 26, 2024 · 2 years ago" in English.
+    Immich's own "On this day" is one calendar day and often a single photo; a
+    week either side (three when that is thin) shows far more of the family.
+    Cached for an hour; empty without Immich."""
     global _memories
     if time.time() - _memories[0] < 3600:
         return _memories[1]
-    out: list[tuple[str, str]] = []
+    out: list[tuple[str, dict[str, Any]]] = []
     if immich_url() and _immich_key():
         today = datetime.date.today()
         try:

@@ -239,8 +239,11 @@ data class Bundle(
     val screensaver: List<String> = emptyList(),
     val custom_icons: List<String> = emptyList(),
     val notes: List<Note> = emptyList(),
-    /** Screensaver photos with a caption, e.g. Immich "On this day · 2022". */
+    /** Screensaver photos with a caption, e.g. Immich "On this day · 2022", in English. */
     val screensaver_captions: Map<String, String> = emptyMap(),
+    /** What those captions say, for this TV to word in its own language (Captions.kt, #240);
+     *  absent (an older hub): the English line above. */
+    val screensaver_caption_parts: Map<String, CaptionParts> = emptyMap(),
     /** How to walk the screensaver's photos by the house's photo rules (#240, PhotoRound); absent: as always. */
     val screensaver_show: SaverShow = SaverShow(),
     /** The morning brief for whoever is in this room (the hub's brief/); absent: the house's own. */
@@ -295,10 +298,13 @@ data class Bundle(
 /**
  * One official weather alert as the server sends it: what ([event], the service's own word for it),
  * its [headline], how severe (extreme, severe, moderate, minor or unknown) and [until] when (ISO
- * 8601; empty: no end named). The words are the weather service's, shown as given.
+ * 8601; empty: no end named), and its full text, which the weather screen opens (WeatherAlertUi.kt):
+ * who sent it ([sender]), what it says ([description]) and what to do ([instruction]); empty from
+ * an older server. The words are the weather service's, shown as given.
  */
 @Serializable data class WeatherAlert(val event: String = "", val headline: String = "", val severity: String = "",
-                                      val until: String = "")
+                                      val until: String = "", val sender: String = "", val description: String = "",
+                                      val instruction: String = "")
 
 /** Another TV's latest activity, as the server passes it on. */
 @Serializable data class OtherTv(val tv: String = "", val room: String = "", val state: String = "",

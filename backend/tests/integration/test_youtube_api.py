@@ -144,3 +144,57 @@ def test_the_key_is_checked_kept_as_a_secret_and_never_sent_back(
 
     assert admin_client.delete("/api/media/youtube/config").json()["key_set"] is False
     assert ctx.secrets.get(API_KEY) is None
+
+
+def test_a_search_picture_comes_through_the_server_and_no_other_address_does(
+    admin_client: AdminClient, kitchen: str  # noqa: F811
+) -> None:
+    """#240: the screens load a result's picture from this server, which fetches
+    only YouTube's pictures of a video: it is no open proxy."""
+    picture = f"https://i.ytimg.com/vi/{VIDEO}/mqdefault.jpg"
+    with without_session(admin_client) as raw:
+        off = raw.get("/api/media/youtube/picture", params={"url": picture},
+                      headers=as_panel(raw, kitchen))
+        assert off.status_code == 409
+    turn_on(admin_client)
+    seen = fake_youtube(admin_client, lambda request: httpx.Response(
+        200, content=b"\xff\xd8jpeg", headers={"content-type": "image/jpeg"}))
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, kitchen)
+        got = raw.get("/api/media/youtube/picture", params={"url": picture}, headers=headers)
+        assert got.status_code == 200 and got.content == b"\xff\xd8jpeg"
+        assert got.headers["content-type"] == "image/jpeg"
+        for other in ("https://example.com/a.jpg", "http://127.0.0.1:8000/api/panels",
+                      f"https://i.ytimg.com.example.com/vi/{VIDEO}/mqdefault.jpg"):
+            refused = raw.get("/api/media/youtube/picture", params={"url": other},
+                              headers=headers)
+            assert refused.status_code == 422, other
+            assert refused.json()["detail"]["code"] == "not_a_picture"
+        # Nobody signed in gets nothing.
+        assert raw.get("/api/media/youtube/picture", params={"url": picture}).status_code in (
+            401, 403)
+    assert [str(r.url) for r in seen] == [picture]
+
+
+def test_a_play_tells_the_screen_whether_the_video_has_captions(
+    admin_client: AdminClient, kitchen: str  # noqa: F811
+) -> None:
+    turn_on(admin_client)
+    ctx = admin_client.raw.app.state.ctx
+    got: list[dict] = []
+    ctx.directives.subscribe("kitchen", got.append)
+    ctx.secrets.set(API_KEY, KEY)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/videos"):
+            return httpx.Response(200, json={"items": [
+                {"id": VIDEO, "contentDetails": {"caption": "false"}}]})
+        return httpx.Response(200, json={"items": []})
+
+    seen = fake_youtube(admin_client, answer)
+    with without_session(admin_client) as raw:
+        played = raw.post("/api/media/youtube/play", headers=as_panel(raw, kitchen),
+                          json={"url": VIDEO})
+        assert played.status_code == 200, played.text
+    assert got[-1]["item"]["captions"] is False
+    assert [r.url.path for r in seen] == ["/youtube/v3/videos", "/youtube/v3/captions"]

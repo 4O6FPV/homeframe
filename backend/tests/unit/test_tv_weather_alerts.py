@@ -91,7 +91,7 @@ def test_a_switch_is_on_or_off_and_nothing_else() -> None:
 # --- the line ----------------------------------------------------------------------
 
 
-def test_a_tv_that_shows_them_is_sent_the_first_few_without_their_long_text() -> None:
+def test_a_tv_that_shows_them_is_sent_the_first_few_with_their_text_cut() -> None:
     house = House({"den": {"weather_alerts": True}})
     assert house.service.for_tv({"weather_alerts": True}) == []
     house.alerts = [TORNADO, STORM, STORM, STORM, STORM]
@@ -100,8 +100,12 @@ def test_a_tv_that_shows_them_is_sent_the_first_few_without_their_long_text() ->
     assert sent[0] == {
         "event": "Tornado Warning", "severity": "extreme",
         "headline": "Winter Storm Warning issued by NWS Example Office",
-        "until": "2026-12-11T20:00:00+00:00",
+        "until": "2026-12-11T20:00:00+00:00", "sender": "NWS Example Office",
+        "description": ("Heavy snow. " * 400)[:4000],
+        "instruction": "Travel only in an emergency.",
     }
+    # An alert with none of the long text still says the empty words.
+    assert tva.for_screen([{"event": "Wind Advisory"}])[0]["description"] == ""
 
 
 def test_alerts_that_cannot_be_read_are_no_alerts() -> None:
@@ -125,13 +129,17 @@ async def test_only_the_tvs_that_show_them_get_a_new_config_and_only_on_a_change
     await house.service.tick()
     await house.service.tick()
     assert house.pushed == ["den"]
-    # Its long text changing is nothing a TV shows.
+    # Its full text changing is news too: the TV's weather screen opens it (#240).
     house.alerts = [{**STORM, "description": "Less snow."}]
     await house.service.tick()
-    assert house.pushed == ["den"]
-    house.alerts = []
+    assert house.pushed == ["den", "den"]
+    # What a TV is never sent (its id, area) changing is not.
+    house.alerts = [{**STORM, "description": "Less snow.", "area": "Elsewhere"}]
     await house.service.tick()
     assert house.pushed == ["den", "den"]
+    house.alerts = []
+    await house.service.tick()
+    assert house.pushed == ["den", "den", "den"]
 
 
 # --- waking ------------------------------------------------------------------------

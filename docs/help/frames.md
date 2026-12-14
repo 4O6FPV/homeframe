@@ -90,7 +90,8 @@ album by hand, so they always show.
   first: "Sam's birthday". Never somebody the screen leaves out.
 
 Memories come from the albums the screen already shows, never from the rest
-of your library, so a room's rules choose from the room's photos. With **Newest
+of your library, so a room's rules choose from the room's photos. A TV writes
+these lines in its own language, with its own way of writing dates. With **Newest
 first** or **Oldest first** the order is the dates', and the three under "what
 comes first" other than **No repeats** do nothing.
 

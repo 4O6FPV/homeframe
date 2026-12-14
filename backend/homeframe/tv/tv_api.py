@@ -424,7 +424,10 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     house_look = appearance.get() if appearance is not None else Appearance()
     trash = trash_for(cfg, house_locale(house_look, screen=cfg.get("locale")))
     saver = await library.album_items(cfg.get("screensaver", {}).get("albums", ["bundled"]))
-    captions: dict[str, str] = {}
+    # What each captioned picture's line says (pictures/captions.py): the TV app
+    # words it in its own language; `screensaver_captions` is the English line
+    # for an app too old to (#240).
+    captions: dict[str, dict[str, Any]] = {}
     if cfg.get("screensaver", {}).get("memories"):
         # Photos from around this date in past years, captioned with when.
         mems = await library.immich_memories()
@@ -433,6 +436,7 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
     # The people this screensaver leaves out (#83), memories included.
     saver = await library.leave_out(saver, cfg.get("screensaver", {}).get("leave_out") or [])
     # The kids' drawings among them (an album marked "Drawings by", #240).
+    from homeframe.pictures import captions as caption_facts
     from homeframe.pictures import drawings, shape, tv_show
     from homeframe.pictures import rules as rules_of
 
@@ -477,7 +481,10 @@ async def bundle_for(tv: dict[str, Any]) -> dict[str, Any]:
             cfg.get("wallpaper", {}).get("evening_albums") or []
         ),
         "screensaver": saver,
-        "screensaver_captions": captions,
+        "screensaver_captions": {
+            ref: caption_facts.words(parts) for ref, parts in captions.items()
+        },
+        "screensaver_caption_parts": captions,
         # How to walk it (#240): no repeats, the server's order, the pictures
         # shown whole. Absent, the TV walks it as it always has.
         **({"screensaver_show": show} if show else {}),

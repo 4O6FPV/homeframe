@@ -7,9 +7,11 @@ for every TV until its editor turns it on (tv/config.py BASE):
 
 - `weather_alerts`: the alerts in effect go to the TV in its config
   (`weather_alerts`, the first few, most severe first: what, how severe, until
-  when). Its home screen says the first in its "Weather and house alerts"
-  line and its weather screen says it under the conditions. When the alerts
-  change, the TVs that show them are sent a new config; no other TV is.
+  when, and the full text: who sent it, what it says and what to do). Its
+  home screen says the first in its "Weather and house alerts" line and its
+  weather screen says it under the conditions, where OK opens the full text.
+  When the alerts change, the TVs that show them are sent a new config; no
+  other TV is.
 - `wake_for_weather`: the TV is woken (ADB's wake key, the server's own
   device-control path, as Watch on TV wakes it) when a Severe or Extreme
   alert's attention card is raised for its room (standalone/weather_alerts.py
@@ -40,21 +42,23 @@ log = get_logger(__name__)
 
 #: The most alerts a TV is sent: its line says the first and counts the rest.
 MAX_ALERTS = 3
-#: What of an alert a TV is sent (its full text stays on the walls and phones).
-_SENT = ("event", "headline", "severity", "until")
-_MAX_WORDS = 200
+#: What of an alert a TV is sent: the line's words, and the full text its
+#: weather screen opens (#240), each cut to its own length.
+_SENT = {"event": 200, "headline": 200, "severity": 200, "until": 200, "sender": 200,
+         "description": 4000, "instruction": 2000}
 _TIME = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 #: A TV's night when its config names none (tv/config.py BASE `bedtime`).
 NIGHT = ("22:00", "06:00")
 
 
 def for_screen(alerts: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The alerts as a TV is sent them: the first few, each without its long text."""
+    """The alerts as a TV is sent them: the first few, each with its text cut
+    to what a TV screen can page through."""
     out = []
     for alert in alerts:
         if not isinstance(alert, dict):
             continue
-        out.append({key: str(alert.get(key) or "")[:_MAX_WORDS] for key in _SENT})
+        out.append({key: str(alert.get(key) or "")[:most] for key, most in _SENT.items()})
         if len(out) == MAX_ALERTS:
             break
     return out

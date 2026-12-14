@@ -111,7 +111,10 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
                 // a child's drawing is shown to its edges, never cropped to the glass
                 val whole = ref in show.whole
                 val back = if (front === a) b else a
-                val cap = Repo.bundle.value.screensaver_captions[ref]
+                // the caption in this TV's language where the hub sent what it says (#240), else its English line
+                val bundle = Repo.bundle.value
+                val cap = bundle.screensaver_caption_parts[ref]?.let { Captions.text(it, captionWords(context), Fmt.locale()) }
+                    ?: bundle.screensaver_captions[ref]
                 context.imageLoader.enqueue(ImageRequest.Builder(context).data(imageUrl(ref)).target(
                     onSuccess = { d ->
                         back.scaleType = if (whole) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
@@ -160,4 +163,16 @@ class SlideshowView(ctx: Context) : FrameLayout(ctx) {
         handler.post(tick); handler.post(next)
     }
     fun stop() { handler.removeCallbacksAndMessages(null) }
+}
+
+/** The words a slideshow caption is said in (Captions.kt), in the app's language. */
+fun captionWords(ctx: android.content.Context): Captions.Words {
+    val r = ctx.resources
+    return Captions.Words(
+        thisDay = r.getString(R.string.caption_this_day), near = r.getString(R.string.caption_near),
+        lastYear = r.getString(R.string.caption_last_year),
+        yearsAgo = { n -> r.getQuantityString(R.plurals.caption_years_ago, n, Captions.number(n, Fmt.locale())) },
+        week = r.getString(R.string.caption_week), birthday = r.getString(R.string.caption_birthday),
+        drawing = r.getString(R.string.caption_drawing),
+    )
 }
