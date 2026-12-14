@@ -60,8 +60,48 @@ data class WakeWordModel(
 data class WakeWordWithId(
     val id: String,
     val wakeWord: WakeWordModel,
+    /** A stop word ("stop"): the admin's wake sensitivity is not its. */
+    val stop: Boolean = false,
     val load: suspend () -> ByteBuffer,
 )
+
+/**
+ * The admin's wake word sensitivity (backend models/panel.py `TabletVoice.sensitivity`,
+ * #275), as the Pi agent applies it (agent voice.py `SENSITIVITY`, `threshold`): a factor
+ * on each model's own margin, 1 - its `probability_cutoff`. "more" doubles the margin:
+ * okay_nabu wakes from 0.70 where its model says 0.85. Anything else (null, a level this
+ * app does not know) is the model's own cutoff. [level] is read on every window, so a
+ * served change applies at once, with no reload.
+ */
+object WakeSensitivity {
+    val FACTORS = mapOf("less" to 0.5, "more" to 2.0, "most" to 4.0)
+
+    @Volatile var level: String? = null
+
+    fun threshold(cutoff: Float, level: String?): Float {
+        val factor = FACTORS[level] ?: return cutoff
+        val t = (1.0 - (1.0 - cutoff) * factor).coerceIn(0.05, 0.995)
+        return (Math.round(t * 1000) / 1000.0).toFloat()
+    }
+}
+
+/**
+ * The sliding window over a model's probabilities: a detection when the window is
+ * full and its average passes the threshold at the current [sensitivity].
+ */
+class WakeWindow(
+    private val cutoff: Float,
+    private val size: Int,
+    private val sensitivity: () -> String? = { WakeSensitivity.level },
+) {
+    private val probabilities = ArrayDeque<Float>(size)
+
+    fun add(probability: Float): Boolean {
+        if (probabilities.size == size) probabilities.removeFirst()
+        probabilities.add(probability)
+        return probabilities.size == size && probabilities.average() > WakeSensitivity.threshold(cutoff, sensitivity())
+    }
+}
 
 /** The models in the APK's assets: `wakeWords/` (selectable) and `stopWords/`. */
 class AssetWakeWordProvider(private val assets: AssetManager, private val path: String) {
@@ -73,7 +113,7 @@ class AssetWakeWordProvider(private val assets: AssetManager, private val path: 
             val model = runCatching { assets.open("$path/$name").use { it.readBytes().decodeToString() } }
                 .getOrNull()?.let { WakeWordModel.parse(it) }
             if (model == null) { VLog.w("wake word $name is not a microWakeWord model"); return@mapNotNull null }
-            WakeWordWithId(name.removeSuffix(".json"), model) { loadModel("$path/${model.model}") }
+            WakeWordWithId(name.removeSuffix(".json"), model, stop = path == STOP_WORDS) { loadModel("$path/${model.model}") }
         }.also { cached = it }
     }
 
@@ -100,7 +140,9 @@ class MicroWakeWord : WakeWord {
         clearWakeWords()
         detector = MicroWakeWordDetector(wakeWords.mapNotNull { w ->
             runCatching {
-                MicroWakeWordModel(w.id, w.load(), w.wakeWord.micro.probability_cutoff, w.wakeWord.micro.sliding_window_size)
+                val window = if (w.stop) WakeWindow(w.wakeWord.micro.probability_cutoff, w.wakeWord.micro.sliding_window_size) { null }
+                    else WakeWindow(w.wakeWord.micro.probability_cutoff, w.wakeWord.micro.sliding_window_size)
+                MicroWakeWordModel(w.id, w.load(), window)
             }.onFailure { VLog.e("wake word ${w.id} would not load", it) }.getOrNull()
         })
     }
@@ -165,14 +207,12 @@ class MicroWakeWordDetector(private val wakeWords: List<MicroWakeWordModel>) : A
 class MicroWakeWordModel(
     val id: String,
     model: ByteBuffer,
-    private val probabilityCutoff: Float,
-    private val slidingWindowSize: Int,
+    private val window: WakeWindow,
 ) : AutoCloseable {
     private val interpreter = Interpreter(model)
     private val input: TensorBuffer
     private val outputScale: Float
     private val outputZeroPoint: Int
-    private val probabilities = ArrayDeque<Float>(slidingWindowSize)
 
     init {
         interpreter.allocateTensors()
@@ -192,9 +232,7 @@ class MicroWakeWordModel(
         interpreter.run(input.getTensor(), output)
         input.clear()
         val probability = (output[0][0].toUByte().toFloat() - outputZeroPoint) * outputScale
-        if (probabilities.size == slidingWindowSize) probabilities.removeFirst()
-        probabilities.add(probability)
-        return probabilities.size == slidingWindowSize && probabilities.average() > probabilityCutoff
+        return window.add(probability)
     }
 
     override fun close() = interpreter.close()

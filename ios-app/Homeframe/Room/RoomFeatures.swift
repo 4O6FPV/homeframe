@@ -87,6 +87,8 @@ final class RoomFeatures {
     let speaker: SpeakerPlayer?
     private let askMicrophone: () -> Void
     private var watching: [AnyCancellable] = []
+    /// Once a second: the wake word's microphone follows the app's other sounds.
+    private var micWatch: Task<Void, Never>?
 
     init(page: PageBridge, alarms: AlarmCenter, intercom: IntercomEngine,
          canIntercom: @escaping () -> Bool, askMicrophone: @escaping () -> Void = {},
@@ -176,11 +178,15 @@ final class RoomFeatures {
             port = asked
         }
         #endif
+        // The media player and the sleep sound, made below: closing the
+        // microphone leaves the session to them too.
+        var laterSounds: () -> Bool = { false }
+        let micKeeps: () -> Bool = { othersHaveSound() || laterSounds() }
         let microphone: VoiceMicrophone
         #if DEBUG
-        microphone = fakeMicrophone ? SyntheticMicrophone() : VoiceMicrophoneAudio(keepsSession: othersHaveSound)
+        microphone = fakeMicrophone ? SyntheticMicrophone() : VoiceMicrophoneAudio(keepsSession: micKeeps)
         #else
-        microphone = VoiceMicrophoneAudio(keepsSession: othersHaveSound)
+        microphone = VoiceMicrophoneAudio(keepsSession: micKeeps)
         #endif
         let speaker = VoicePlayer()
         // What Home Assistant plays on the media player: a player of its own, no time limit.
@@ -190,7 +196,8 @@ final class RoomFeatures {
         media.onGain = { [weak speaker] level in speaker?.gain = level }
         speaker.gain = media.level
         let voice = VoiceSatellite(
-            link: EspServer(loopbackOnly: loopback), microphone: microphone, speaker: speaker, media: media,
+            link: EspServer(loopbackOnly: loopback), microphone: microphone, speaker: speaker,
+            detector: MicroWakeWordDetector.bundled(), media: media,
             page: page,
             device: VoiceSatellite.Device(
                 panelId: pairing.panelId,
@@ -218,6 +225,11 @@ final class RoomFeatures {
         }
         sleep.othersHaveSound = sleepHolds
         sleepOutput.othersHaveSound = sleepHolds
+        laterSounds = { [weak media, weak sleep] in media?.sounding == true || sleep?.playing == true }
+        // The wake word waits while the app plays something of its own (VoiceSatellite `othersSounding`).
+        voice.othersSounding = { [weak media, weak sleep, weak music] in
+            media?.sounding == true || sleep?.playing == true || music?.sounding == true
+        }
         #if DEBUG
         VoiceDebugHooks.attach(voice)
         #endif
@@ -272,9 +284,21 @@ final class RoomFeatures {
         // A room's screen can be called: iOS asks for the microphone once,
         // while the person setting the screen up is still there.
         askMicrophone()
+        micWatch?.cancel()
+        if voice != nil {
+            micWatch = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    guard !Task.isCancelled, let voice = self?.voice else { return }
+                    voice.refreshMicrophone()
+                }
+            }
+        }
     }
 
     func stop() {
+        micWatch?.cancel()
+        micWatch = nil
         alarms.stop()
         intercom.stopAll()
         camera?.stopAll()

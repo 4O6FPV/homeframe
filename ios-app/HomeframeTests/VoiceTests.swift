@@ -293,13 +293,31 @@ final class FakeSpeaker: VoiceSpeaker {
     }
 }
 
+/// Called only on the satellite's wake word queue; read in the tests after `drain()`.
 final class FakeDetector: WakeWordDetecting {
     var words = [EspWakeWord(id: "okay_nabu", phrase: "Okay Nabu", languages: ["en"])]
     var active: [String] = []
+    var sensitivity: String?
+    /// How many calls came, and how many of them on the main thread.
+    var calls = 0
+    var onMain = 0
     /// A chunk that starts with this byte holds the wake word.
     var marker: UInt8 = 0xAA
-    func listen(for ids: [String]) { active = ids }
-    func heard(in pcm: Data) -> String? { pcm.first == marker ? "Okay Nabu" : nil }
+    func listen(for ids: [String], sensitivity: String?) {
+        note()
+        active = ids
+        self.sensitivity = sensitivity
+    }
+    func heard(in pcm: Data) -> String? {
+        note()
+        return pcm.first == marker ? "Okay Nabu" : nil
+    }
+    private func note() {
+        calls += 1
+        if Thread.isMainThread { onMain += 1 }
+    }
+    /// Everything handed to the detector so far has been run.
+    func drain() { VoiceSatellite.wakeQueue.sync {} }
 }
 
 @MainActor
@@ -464,7 +482,7 @@ final class VoiceSatelliteTests: XCTestCase {
                                                          icon: "mdi:bullhorn", category: 1))
         XCTAssertEqual(link.sent[5], .listEntitiesDone)
         XCTAssertEqual(Array(link.sent[6...7]), [.switchState(key: 1, state: false), .switchState(key: 2, state: true)])
-        // No wake word of its own: Home Assistant is offered none to choose.
+        // Without a detector: Home Assistant is offered no wake word to choose.
         XCTAssertEqual(link.sent[8], .configurationResponse(available: [], active: [], max: 0))
         XCTAssertEqual(link.sent[9], .pingResponse)
         XCTAssertFalse(voice.connected, "not until it subscribes to the voice assistant")
@@ -891,6 +909,7 @@ final class VoiceSatelliteTests: XCTestCase {
     func testWithADetectorTheMicrophoneListensAtRestAndAWakeWordStartsARun() async {
         let detector = FakeDetector()
         let voice = connected(detector: detector)
+        detector.drain()
         XCTAssertEqual(detector.active, ["okay_nabu"], "the server's words it has a model for")
         XCTAssertTrue(microphone.isOpen, "open at rest, for the wake word")
         link.onMessage(.configurationRequest)
@@ -899,6 +918,7 @@ final class VoiceSatelliteTests: XCTestCase {
         // Ordinary sound is nothing; nothing leaves the device.
         microphone.onPcm?(chunk(1))
         try? await Task.sleep(nanoseconds: 30_000_000)
+        detector.drain()
         XCTAssertEqual(link.said.count, 1)
         XCTAssertTrue(link.audio.isEmpty)
         // The wake word: a run, with its phrase, exactly as a tap starts one.
@@ -920,6 +940,86 @@ final class VoiceSatelliteTests: XCTestCase {
         // Behind another app it closes: no microphone for an app nobody sees.
         voice.backgrounded()
         XCTAssertFalse(microphone.isOpen)
+    }
+
+    func testTheDetectorHearsTheAdminsSensitivity() {
+        let detector = FakeDetector()
+        let voice = connected(detector: detector)
+        detector.drain()
+        XCTAssertNil(detector.sensitivity, "standard: each model's own cutoff")
+        // The admin changes it: the next config read applies it at once.
+        var served = on
+        served.sensitivity = "more"
+        voice.follow(served)
+        detector.drain()
+        XCTAssertEqual(detector.sensitivity, "more")
+        // Home Assistant's own choice of word keeps the admin's sensitivity.
+        link.onMessage(.setConfiguration(active: ["okay_nabu"]))
+        detector.drain()
+        XCTAssertEqual(detector.sensitivity, "more")
+        served.sensitivity = nil
+        voice.follow(served)
+        detector.drain()
+        XCTAssertNil(detector.sensitivity, "back to standard")
+    }
+
+    func testTheDetectorNeverRunsOnTheMainThread() async {
+        let detector = FakeDetector()
+        let voice = connected(detector: detector)
+        for i in 1...20 { microphone.onPcm?(chunk(UInt8(i))) }
+        microphone.onPcm?(chunk(0xAA))
+        await eventually("the wake word starts a run") { voice.state == .listening }
+        detector.drain()
+        XCTAssertGreaterThan(detector.calls, 20)
+        XCTAssertEqual(detector.onMain, 0, "every listen and every chunk on the wake word's queue")
+    }
+
+    func testAWakeWordHeardAfterTheSatelliteWentAwayStartsNothing() async {
+        let detector = FakeDetector()
+        let voice = connected(detector: detector)
+        // The phrase is found on the queue while the app goes behind another one.
+        VoiceSatellite.wakeQueue.suspend()
+        microphone.onPcm?(chunk(0xAA))
+        try? await Task.sleep(nanoseconds: 20_000_000)
+        voice.backgrounded()
+        VoiceSatellite.wakeQueue.resume()
+        detector.drain()
+        try? await Task.sleep(nanoseconds: 30_000_000)
+        XCTAssertEqual(voice.state, .idle)
+        XCTAssertFalse(link.said.contains(.voiceRequest(start: true, phrase: "Okay Nabu")))
+    }
+
+    func testTheWakeWordWaitsWhileTheAppPlaysSomethingElse() async {
+        let detector = FakeDetector()
+        let voice = connected(detector: detector)
+        XCTAssertTrue(microphone.isOpen)
+        var sounding = true
+        voice.othersSounding = { sounding }
+        voice.refreshMicrophone()
+        XCTAssertFalse(microphone.isOpen, "closed while the music or the sleep sound plays")
+        // A tap still starts a run.
+        voice.talk()
+        XCTAssertEqual(voice.state, .listening)
+        speaker.finishChime()
+        XCTAssertTrue(microphone.isOpen)
+        voice.cancel()
+        sounding = false
+        voice.refreshMicrophone()
+        XCTAssertTrue(microphone.isOpen, "and listening again when it stops")
+    }
+
+    func testTheMicrophoneIsAskedForOnceForTheWakeWord() {
+        permitted = false
+        let detector = FakeDetector()
+        _ = connected(detector: detector)
+        XCTAssertEqual(asked, 1)
+        XCTAssertFalse(microphone.isOpen, "not allowed: nothing listens")
+        link.onMessage(.subscribeVoiceAssistant(subscribe: true))
+        XCTAssertEqual(asked, 1, "once")
+        permitted = false
+        allowsWhenAsked = true
+        _ = connected()
+        XCTAssertEqual(asked, 1, "no detector, no question until a tap")
     }
 
     func testWithoutADetectorTheMicrophoneIsClosedAtRest() {

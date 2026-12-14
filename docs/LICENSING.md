@@ -257,7 +257,9 @@ third-party code we carry as source. What we copy is kept to what is built:
   the tablet app's CMake build compiles (`kiss_fft.c`, `tools/kiss_fftr.c` and
   their headers). Upstream's other tools (`psdpng.c`, `kiss_fftndr.c`,
   `fftutil.c` and the rest) were never compiled and were removed; take them from
-  upstream if they are ever needed.
+  upstream if they are ever needed. The iPhone and iPad app carries the same
+  files, and the microfrontend's, in `ios-app/Homeframe/Voice/WakeWord/MicroFrontend`
+  (only what the front end is built from; no `kissfft.hh`, no tests).
 - **websocket-client** (`agent/hadash_agent/_vendor/websocket`): the release
   wheel, byte for byte (its hash is in `_vendor/__init__.py`), so it is not
   patched here. An alert in it is fixed upstream and arrives with the next

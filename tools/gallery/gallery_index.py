@@ -11,6 +11,17 @@ the same strict reader the server uses; it runs in CI before anything merges.
 This module only publishes what passed, so it checks no more than it must
 not get wrong: the files exist, the JSON reads, and no name leaves its folder.
 
+A custom tile (`"kind": "tile"`) is an `.hftile` file instead, with its
+source in `source/` and the maintainers' `signature.json` beside it
+(docs/CUSTOM-TILES.md). Its index entry carries `tile`: the version and
+fingerprint read from the file here, and the signature as it was committed.
+This module does not verify the signature (that needs `cryptography`): the
+backend's check does before anything merges, and every Homeframe does again
+before it lists or installs the tile. A tile with no signature is not
+published at all. `gallery/revoked-tiles.json` (each withdrawal signed,
+checked by the backend's check and by every Homeframe) becomes the index's
+`revoked_tiles`.
+
 `build` writes OUT_DIR/index.json (format `homeframe-gallery-index/v1`, entries
 sorted by id, no timestamps: the same gallery always makes the same bytes) and
 copies each entry's package and preview to OUT_DIR/<id>/. Each theme is also
@@ -32,11 +43,13 @@ from __future__ import annotations
 
 import hashlib
 import html
+import io
 import json
 import re
 import shutil
 import struct
 import sys
+import zipfile
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -50,7 +63,11 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,39}$")
 _FILE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
 PREVIEW_TYPES = {".png": "png", ".webp": "webp", ".jpg": "jpeg", ".jpeg": "jpeg"}
 DEVICES = {"wall": "Wall", "tablet": "Tablet", "phone": "Phone", "tv": "TV", "eink": "E-ink"}
-KINDS = {"board": "Board", "theme": "Theme"}
+KINDS = {"board": "Board", "theme": "Theme", "tile": "Custom tile"}
+TILE_FILES = ("manifest.json", "tile.js", "tile.css")
+SIGNATURE_FORMAT = "homeframe-tile-signature/v1"
+REVOKED_FILE = "revoked-tiles.json"
+REVOKED_FORMAT = "homeframe-tile-revocations/v1"
 DEMO_KEYS = ("device", "room", "theme", "phase", "solo")
 
 
@@ -124,10 +141,11 @@ def _entry(folder: Path) -> dict:
     if meta.get("id") != folder.name or not _ID.fullmatch(folder.name):
         raise GalleryError(f"{folder.name}: the folder and the id in gallery.json must be the same")
     if meta.get("kind") not in KINDS:
-        raise GalleryError(f"{folder.name}: kind must be board or theme")
+        raise GalleryError(f"{folder.name}: kind must be board, theme or tile")
     package = _file_in(folder, meta.get("package"), "package")
-    if package.suffix != ".homeframe":
-        raise GalleryError(f"{folder.name}: the package must be a .homeframe file")
+    suffix = ".hftile" if meta["kind"] == "tile" else ".homeframe"
+    if package.suffix != suffix:
+        raise GalleryError(f"{folder.name}: the package must be a {suffix} file")
     preview = _file_in(folder, meta.get("preview"), "preview")
     kind = PREVIEW_TYPES.get(preview.suffix.lower())
     if kind is None:
@@ -141,7 +159,8 @@ def _entry(folder: Path) -> dict:
     demo = meta.get("demo")
     if demo is not None and not isinstance(demo, dict):
         raise GalleryError(f"{folder.name}: demo must be an object or null")
-    return {
+    tile = _tile(folder, blob) if meta["kind"] == "tile" else None
+    out = {
         "id": meta["id"],
         "kind": meta["kind"],
         "title": str(meta.get("title", "")),
@@ -164,6 +183,69 @@ def _entry(folder: Path) -> dict:
         "demo": {k: demo[k] for k in DEMO_KEYS if k in demo} if demo else None,
         "based_on": meta.get("based_on"),
     }
+    if tile is not None:
+        out["demo"] = None
+        out["based_on"] = None
+        out["tile"] = tile
+    return out
+
+
+def tile_fingerprint(parts: dict[str, bytes]) -> str:
+    """A tile's fingerprint (backend tiles/package.py `content_hash`)."""
+    digest = hashlib.sha256()
+    for name in TILE_FILES:
+        data = parts.get(name, b"")
+        digest.update(f"{name}:{len(data)}\n".encode())
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def _tile(folder: Path, blob: bytes) -> dict:
+    """A tile entry's claim (version, fingerprint) and its signature."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+            parts = {
+                name: archive.read(name)
+                for name in TILE_FILES
+                if name in archive.namelist() and archive.getinfo(name).file_size <= 256 * 1024
+            }
+        manifest = json.loads(parts["manifest.json"])
+    except (zipfile.BadZipFile, KeyError, ValueError, RuntimeError, OSError) as error:
+        raise GalleryError(f"{folder.name}: its .hftile can't be read ({error})") from None
+    if manifest.get("id") != folder.name:
+        raise GalleryError(f"{folder.name}: the tile's id must be the folder's name")
+    try:
+        signature = json.loads((folder / "signature.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise GalleryError(f"{folder.name}: the tile isn't signed; it can't be published") from None
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise GalleryError(f"{folder.name}: signature.json isn't valid JSON ({error})") from None
+    if not isinstance(signature, dict) or signature.get("format") != SIGNATURE_FORMAT:
+        raise GalleryError(f"{folder.name}: signature.json isn't {SIGNATURE_FORMAT}")
+    return {
+        "version": str(manifest.get("version", "")),
+        "fingerprint": tile_fingerprint(parts),
+        "key": str(signature.get("key", "")),
+        "signature": str(signature.get("signature", "")),
+    }
+
+
+def revoked_tiles(gallery: Path) -> list[dict]:
+    """gallery/revoked-tiles.json's list, as the index carries it."""
+    path = gallery / REVOKED_FILE
+    if not path.is_file():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise GalleryError(f"{REVOKED_FILE} isn't valid JSON ({error})") from None
+    if not isinstance(raw, dict) or raw.get("format") != REVOKED_FORMAT:
+        raise GalleryError(f"{REVOKED_FILE} isn't {REVOKED_FORMAT}")
+    return [
+        {k: str(item.get(k, "")) for k in ("fingerprint", "reason", "key", "signature")}
+        for item in raw.get("revoked") or []
+        if isinstance(item, dict)
+    ]
 
 
 def folders(gallery: Path) -> list[Path]:
@@ -174,7 +256,11 @@ def folders(gallery: Path) -> list[Path]:
 
 def build_index(gallery: Path) -> dict:
     entries = [_entry(folder) for folder in folders(gallery)]
-    return {"format": INDEX_FORMAT, "entries": sorted(entries, key=lambda e: e["id"])}
+    index = {"format": INDEX_FORMAT, "entries": sorted(entries, key=lambda e: e["id"])}
+    revoked = revoked_tiles(gallery)
+    if revoked:
+        index["revoked_tiles"] = sorted(revoked, key=lambda r: r["fingerprint"])
+    return index
 
 
 def index_bytes(index: dict) -> bytes:
@@ -319,15 +405,30 @@ def _card(entry: dict, deps: dict[str, str], themes: dict[str, str]) -> str:
         f'<dt>Screens</dt><dd>{_e(", ".join(devices))}</dd>',
         f'<dt>Needs</dt><dd>{_e(", ".join(needs)) if needs else "Nothing beyond Homeframe"}</dd>',
     ]
+    if entry["kind"] == "tile":
+        lines.append(f'<dt>Version</dt><dd>{_e(entry["tile"]["version"])}</dd>')
     if entry["kind"] == "theme" and entry.get("based_on"):
         lines.append(f'<dt>Starts from</dt><dd>{_e(themes.get(entry["based_on"], entry["based_on"]))}</dd>')
     lines.append("</dl>")
     lines.append('<div class="hf-card__actions">')
-    lines.append(f'<a class="md-button md-button--primary" href="{_e(link)}">Try in the demo</a>')
+    if entry["kind"] != "tile":
+        lines.append(f'<a class="md-button md-button--primary" href="{_e(link)}">Try in the demo</a>')
     lines.append(
         f'<a class="md-button" href="{_e(package["path"])}" download="{_e(file_name)}">Download</a>'
     )
     lines.append("</div>")
+    if entry["kind"] == "tile":
+        lines.append(
+            '<details class="hf-card__install"><summary>Install</summary>'
+            "<p>In Homeframe, switch on <strong>Custom tiles</strong>, open <strong>Design → Gallery</strong>, "
+            f"find <strong>{_e(entry['title'])}</strong> and choose <strong>Install</strong>. "
+            "Homeframe checks the maintainers' signature, then shows everything the tile asks for "
+            "before anything is installed.</p>"
+            f'<p class="hf-card__sum">Fingerprint: <code>{_e(entry["tile"]["fingerprint"])}</code></p>'
+            "</details>"
+        )
+        lines.append("</div></li>")
+        return "\n".join(lines)
     lines.append(
         '<details class="hf-card__install"><summary>Install</summary>'
         "<p>In Homeframe, open <strong>Design → Gallery</strong>, find "
@@ -354,9 +455,10 @@ def render_page(index: dict, deps: dict[str, str] | None = None,
     out = [
         "# Gallery",
         "",
-        "Boards and themes made by Homeframe people, ready to install. Every entry is checked "
-        "before it is published: the same strict reader your server uses, no personal data, "
-        "and a free license (CC0 or CC BY). Want to add yours? "
+        "Boards, themes and custom tiles made by Homeframe people, ready to install. Every entry is "
+        "checked before it is published: the same strict reader your server uses, no personal data, "
+        "and a free license. Custom tiles are code, so each one is also read by a maintainer "
+        "and signed; Homeframe checks the signature before it shows one. Want to add yours? "
         "See [Submit to the gallery](../SUBMIT-TO-GALLERY.md).",
         "",
         "To install from inside Homeframe, switch on **Community gallery** under Features; "
@@ -368,6 +470,8 @@ def render_page(index: dict, deps: dict[str, str] | None = None,
         '<label><input type="radio" name="hf-kind" value="" checked> Everything</label>',
         '<label><input type="radio" name="hf-kind" value="board"> Boards</label>',
         '<label><input type="radio" name="hf-kind" value="theme"> Themes</label>',
+        *(['<label><input type="radio" name="hf-kind" value="tile"> Custom tiles</label>']
+          if any(e["kind"] == "tile" for e in entries) else []),
         "</fieldset>",
         '<label class="hf-gallery-filters__pick">Screen <select name="hf-device">',
         '<option value="">Any screen</option>',

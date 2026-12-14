@@ -208,8 +208,11 @@ export function DisplayCareEditor({ panel }: { panel: PanelInfo }) {
 }
 
 const VOICE_DEFAULTS: TabletVoice = {
-  enabled: false, wake_word: 'okay_nabu', second_wake_word: 'hey_jarvis', name: null,
+  enabled: false, wake_word: 'okay_nabu', second_wake_word: 'hey_jarvis', name: null, sensitivity: null,
 };
+
+/** The wake sensitivity's choices, "" for standard (as on a wall's Sound section). */
+const SENSITIVITIES = ['less', '', 'more', 'most'] as const;
 
 /** The wake words the app bundles a model for (its ids, as the server stores them). */
 const WAKE_WORDS: Array<{ value: string; label: string }> = [
@@ -254,6 +257,7 @@ export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo;
   const [wake, setWake] = useState(saved.wake_word);
   const [second, setSecond] = useState(saved.second_wake_word ?? '');
   const [name, setName] = useState(saved.name ?? '');
+  const [sensitivity, setSensitivity] = useState<string>(saved.sensitivity ?? '');
   const { status, run } = useAction();
   const fallback = defaultDeviceName(panel.id);
   const nameOk = name === '' || ESPHOME_NAME.test(name);
@@ -263,8 +267,8 @@ export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo;
     <section className="flex flex-col gap-xs" aria-label="Voice satellite">
       <h3 className="m-0 text-sm">Voice satellite</h3>
       {ios ? (
-        // The iPhone and iPad app (ios-app/ Voice/): the same satellite, started by a
-        // tap on its microphone button; it has no wake word of its own yet.
+        // The iPhone and iPad app (ios-app/ Voice/): the same satellite and wake words,
+        // only while the app is in front (iOS gives a hidden app no microphone).
         <p className="m-0 text-xs" data-voice-ios="">{t('admin.voice.ios.intro', { name: name || fallback })}</p>
       ) : (
         <p className="m-0 text-xs">
@@ -282,23 +286,27 @@ export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo;
       <div className="hda-row flex-wrap items-end gap-sm">
         <Check label="On" checked={held ? false : enabled} disabled={Boolean(held)}
           onChange={(event) => setEnabled(event.target.checked)} />
-        {ios ? null : (
-          <>
-            <label className="hda-field">
-              <span className="hda-field__label">Wake word</span>
-              <Select value={wake} onChange={(event) => setWake(event.target.value)}>
-                {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-              </Select>
-            </label>
-            <label className="hda-field">
-              <span className="hda-field__label">Second wake word</span>
-              <Select value={second} onChange={(event) => setSecond(event.target.value)}>
-                <option value="">None</option>
-                {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-              </Select>
-            </label>
-          </>
-        )}
+        <label className="hda-field">
+          <span className="hda-field__label">Wake word</span>
+          <Select value={wake} onChange={(event) => setWake(event.target.value)}>
+            {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+          </Select>
+        </label>
+        <label className="hda-field">
+          <span className="hda-field__label">Second wake word</span>
+          <Select value={second} onChange={(event) => setSecond(event.target.value)}>
+            <option value="">None</option>
+            {options.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+          </Select>
+        </label>
+        <label className="hda-field">
+          <span className="hda-field__label">{t('admin.sound.sensitivity')}</span>
+          <Select value={sensitivity} onChange={(event) => setSensitivity(event.target.value)}>
+            {SENSITIVITIES.map((level) => (
+              <option key={level} value={level}>{t(`admin.sound.sensitivity.${level || 'standard'}`)}</option>
+            ))}
+          </Select>
+        </label>
         <label className="hda-field">
           <span className="hda-field__label">Device name</span>
           <Input
@@ -310,7 +318,8 @@ export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo;
           />
         </label>
       </div>
-      {same && !ios && <Note tone="alert">The two wake words are the same.</Note>}
+      <p className="m-0 text-xs">{t(ios ? 'admin.voice.ios.sensitivity.hint' : 'admin.voice.sensitivity.hint')}</p>
+      {same && <Note tone="alert">The two wake words are the same.</Note>}
       {!nameOk && (
         <Note tone="alert">A device name is lowercase letters, digits and hyphens, and does not start with a hyphen.</Note>
       )}
@@ -318,14 +327,15 @@ export function VoiceSatelliteEditor({ panel, ios = false }: { panel: PanelInfo;
         <Button
           size="tiny"
           variant="primary"
-          disabled={(same && !ios) || !nameOk}
+          disabled={same || !nameOk}
           onClick={() =>
             run('Saving…', async () => {
               await api.tabletVoice(panel.id, {
                 // Held off: the other settings still save, and nothing asks to turn it on.
                 ...(held ? {} : { enabled }),
-                // The iPhone and iPad app has no wake word: its stored ones are left alone.
-                ...(ios ? {} : { wake_word: wake, second_wake_word: second === '' ? null : second }),
+                wake_word: wake,
+                second_wake_word: second === '' ? null : second,
+                sensitivity: (sensitivity || null) as TabletVoice['sensitivity'],
                 name,
               });
               return ios ? t('admin.voice.ios.saved') : 'Saved. The tablet picks it up at once.';

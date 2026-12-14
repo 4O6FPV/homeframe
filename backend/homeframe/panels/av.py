@@ -335,7 +335,8 @@ def view(ctx: AppContext, panel_id: str) -> dict[str, Any]:
         "devices": kept.get("devices"),
         "devices_at": kept.get("devices_at"),
         "connected": ctx.directives.has_agent(panel_id),
-        "voice": {**android.voice_settings(panel, ctx), "status": kept.get("voice")},
+        "voice": {**android.voice_settings(panel, ctx), "status": kept.get("voice"),
+                  "sensitivity": _settings(panel).wake_sensitivity},
         "test": test_view(ctx, panel_id),
         # Sound setup on the screen: asked, running, done, or failed and why.
         "setup": _setup_view(kept),
@@ -396,10 +397,18 @@ def set_voice(
     if sent.get("enabled") and status.get("supported") is False:
         raise Invalid("This screen's computer is 32-bit, and the voice satellite needs a "
                       "64-bit one (a Raspberry Pi 4 or 5 with the 64-bit system, or a PC).")
+    # A wall's wake sensitivity is its `ScreenAv.wake_sensitivity`, the one its
+    # agent reads (`agent_voice`): sent here it is saved there, never kept
+    # unused in `tablet_voice` (#275).
+    sent = dict(sent)
+    level = sent.pop("sensitivity", ...)
     out = android.set_voice(ctx, panel_id, sent, actor=actor, request=request, wall=True)
+    if level is not ...:
+        set_settings(ctx, panel_id, {"wake_sensitivity": level}, actor=actor, request=request)
     updated = ctx.panels.get(panel_id) or panel
-    ctx.directives.send(panel_id, {"type": "voice", "settings": agent_voice(ctx, updated)})
-    return {**out, "status": status or None}
+    voice = agent_voice(ctx, updated)
+    ctx.directives.send(panel_id, {"type": "voice", "settings": voice})
+    return {**out, "sensitivity": voice["sensitivity"], "status": status or None}
 
 
 # --- the screen's own control (the board's Volume sheet) ---------------------------

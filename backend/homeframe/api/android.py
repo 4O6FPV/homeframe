@@ -100,13 +100,14 @@ class DisplayBody(BaseModel):
 
 class VoiceBody(BaseModel):
     """The voice satellite (models/panel.py `TabletVoice`). Absent fields keep
-    what is set; `second_wake_word` sent as null is none, and `name` sent as
-    "" is back to `homeframe-<panel id>`."""
+    what is set; `second_wake_word` sent as null is none, `sensitivity` sent
+    as null is standard, and `name` sent as "" is back to `homeframe-<panel id>`."""
 
     enabled: bool | None = None
     wake_word: str | None = Field(default=None, pattern=WAKE_WORD)
     second_wake_word: str | None = Field(default=None, pattern=WAKE_WORD)
     name: str | None = Field(default=None, pattern=f"^$|{ESPHOME_NAME}")
+    sensitivity: Literal["less", "more", "most"] | None = None
 
 
 class SpeakerBody(BaseModel):

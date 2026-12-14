@@ -157,7 +157,8 @@ export function customTile(tile, w) {
 
   function start() {
     if (!placement.runs) {
-      fallback(tr(placement.why === 'missing' ? 'window.custom.missing' : 'window.custom.notHere'));
+      fallback(tr(placement.why === 'missing' ? 'window.custom.missing'
+        : placement.why === 'revoked' ? 'window.custom.revoked' : 'window.custom.notHere'));
       return;
     }
     if (!canSandbox() || document.documentElement.dataset.tier === 'low') {

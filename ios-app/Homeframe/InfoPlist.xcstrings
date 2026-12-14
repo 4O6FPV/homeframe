@@ -44,7 +44,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Homeframe uses the microphone for intercom calls between rooms and for the voice assistant, only while a call is on, while you record a message, or after you tap the microphone button."
+            "value" : "Homeframe uses the microphone for intercom calls between rooms, to record a message, and for the voice assistant: a screen for a room listens for its wake word on this device while the app is open, and sends nothing until it hears it."
           }
         }
       }

@@ -9,7 +9,7 @@ import type { Staged } from './packages';
 
 export interface GalleryEntry {
   id: string;
-  kind: 'board' | 'theme';
+  kind: 'board' | 'theme' | 'tile';
   title: string;
   /** A GitHub handle. */
   author: string;
@@ -30,6 +30,8 @@ export interface GalleryEntry {
   download: string;
   sha256: string;
   installed: boolean;
+  /** A custom tile: its signed version and fingerprint, and the newest version installed here. */
+  tile: { version: string; fingerprint: string; installed_version: string | null; update: boolean } | null;
 }
 
 export interface GalleryListing {
@@ -41,6 +43,12 @@ export interface GalleryListing {
   contribute: string;
   /** Entries the list had that this Homeframe can't read (a newer kind). */
   skipped: number;
+  /** Custom tiles in the list without the maintainers' signature: never shown. */
+  unsigned: number;
+  /** Tiles installed here that the gallery has just withdrawn. */
+  withdrawn: number;
+  /** Whether Custom tiles are switched on (a tile can't be installed otherwise). */
+  tiles_on: boolean;
   entries: GalleryEntry[];
 }
 

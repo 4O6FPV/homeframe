@@ -211,16 +211,38 @@ rule as a tablet.
 
 What is different on iOS, plainly:
 
-- **You tap to talk. There is no wake word yet.** A microphone button sits in
-  the bottom corner of the board; tap it, speak, and tap again to stop. The
-  tablet's wake word engine is not in this app yet, so Home Assistant offers
-  no wake word choice for it. The app is built for one to be added
-  (`WakeWordDetecting` in `ios-app/Homeframe/Voice/VoiceSatellite.swift`).
+- **It listens for the wake word, on the device, only while the app is in
+  front.** The wake words are the tablet's: Okay Nabu, Hey Jarvis, Hey
+  Mycroft and Alexa, the same models and the same detector (microWakeWord),
+  up to two at once, chosen in the admin or in Home Assistant's wake word
+  select. The **wake word sensitivity** beside them is the tablet's
+  (Standard is each model's own cutoff; Less, More and Most work from it
+  with the Pi's satellite's math), and the app takes a change at once,
+  without starting again. Nothing of what it hears leaves the device until
+  the wake word. The models run on a queue of their own, never on the main
+  thread, so the board stays smooth while it listens. A tap on the microphone button in the bottom corner starts
+  a run too, and a second tap stops it.
 - **Only while the app is in front.** iOS closes an app's network listener
-  and microphone when it is put aside: Home Assistant shows the satellite as
-  unavailable until the app is open again. Keep the screen in Guided Access.
-- **The microphone is open only during a run**, from your tap until Home
-  Assistant has heard the sentence. iOS shows its orange dot for that time.
+  and microphone when it is put aside, and **iOS allows no wake word in the
+  background or with the screen locked**: an app cannot listen from behind
+  another app or the lock screen (only Siri can). Home Assistant shows the
+  satellite as unavailable until the app is open again. Keep the screen in
+  Guided Access. The first time Home Assistant connects, iOS asks for the
+  microphone if nobody has answered yet.
+- **The microphone is open while it listens for the wake word**, so iOS
+  shows its orange dot whenever the app is in front and Home Assistant is
+  connected. Turn `switch.<name>_mute_microphone` on to close it.
+- **It does not listen for the wake word while the app plays something of
+  its own** (Music Assistant's music, the media player, a sleep sound):
+  iOS's voice processing would turn that sound down. A tap still works,
+  and the wake word comes back when the sound stops (within a second).
+- **Proven in the simulator only.** Unit tests feed recorded speech (a
+  synthesized "Okay Nabu" and "Hey Jarvis", other speech, silence) through
+  the detector on iOS 16.0 and 26.2: the wake word wakes it once, other
+  speech and silence never do, even at "most". The model runner matches
+  TensorFlow Lite's reference numbers to the bit. No real iPhone or iPad
+  has heard a person say it yet, so how well it hears across a room, and
+  its battery and heat over a day, are not known.
 - **An alarm or an intercom call wins.** While either has the device, the
   button answers "busy".
 - **Not someone's own app.** A personal app is never a satellite.
@@ -229,8 +251,7 @@ What is different on iOS, plainly:
   the button says it is muted, and a follow-up question or an announcement
   that wants an answer opens nothing) and `switch.<name>_enable_wake_sound`
   (off: a run listens at once, without the "go ahead" sound). Both are kept
-  on the device and the report's `muted` follows the first. With no wake
-  word yet, the wake sound is the sound after a tap. Unit-tested in the
+  on the device and the report's `muted` follows the first. Unit-tested in the
   simulator (iOS 16.0 and 26.2) only; no real Home Assistant has switched them.
 
 ### The media player
@@ -480,9 +501,9 @@ that locks, opens the garage or sets the alarm.
 
 ## Not yet
 
-Share to Homeframe, a wake word for the
-voice assistant (it is tap to talk), and a Home Assistant media player for a
-speaker whose voice assistant is off. The Android app has these.
+Share to Homeframe, the "stop" word (the tablet stops a ringing timer or a
+reply when it hears "stop"; here a tap does), and a Home Assistant media
+player for a speaker whose voice assistant is off. The Android app has these.
 
 ## For developers: build and tests
 

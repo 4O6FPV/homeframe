@@ -1,12 +1,28 @@
 """Installed custom tiles (#42), on disk under the data directory:
 
     <data>/custom_tiles/<id>/<hash>/manifest.json, tile.js, tile.css
+    <data>/custom_tiles/<id>/<hash>/signature.json   (a tile installed from the gallery)
     <data>/custom_tiles/problems.json
+    <data>/custom_tiles/revoked.json
 
 Each version is kept under its content hash, so a board that pinned one keeps
 running exactly it after a newer version is installed, until an admin moves
 the board over. Nothing here fetches anything: a tile only ever arrives as a
-file an admin chose (no auto-update in v1).
+file an admin chose, or one the gallery signed that an admin chose (no
+auto-update).
+
+A version installed from the gallery keeps the signature it came with
+(signature.json beside its files). It counts as reviewed only while that
+signature still verifies, against this release's keys, for exactly this id,
+version and hash (`reviewed`): a file edited on disk, or a key no longer
+trusted, is "from a file" again.
+
+The gallery's withdrawn tiles (`revoked.json`), each one only with the
+project's signature on it (tiles/signing.py `verify_revocation`, checked
+before it reaches `revoke`), are kept for good once read: a fingerprint on
+it is never served (`get` answers None), never installed again, and shown
+to the admin as withdrawn. It is only ever added to; the gallery dropping a
+fingerprint from its list does not bring the tile back.
 """
 
 from __future__ import annotations
@@ -20,6 +36,7 @@ from typing import Any
 
 from homeframe.core.logging import get_logger
 from homeframe.tiles import package as packages
+from homeframe.tiles import signing
 from homeframe.tiles.manifest import ID_PATTERN
 from homeframe.tiles.package import PackageRefused, TilePackage
 
@@ -28,6 +45,10 @@ log = get_logger(__name__)
 MAX_TILES = 40
 MAX_VERSIONS = 5
 MAX_PROBLEMS = 50
+MAX_REVOKED = 2000
+#: Why the gallery withdrew a tile: a closed list, so nothing the gallery
+#: writes is ever shown to the admin as text.
+REVOKE_REASONS = signing.REVOKE_REASONS
 _ID = re.compile(ID_PATTERN)
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 
@@ -54,9 +75,13 @@ class TileStore:
             return None
         return self._root / tile_id / digest
 
-    def get(self, tile_id: str, digest: str) -> TilePackage | None:
+    def get(self, tile_id: str, digest: str, *, revoked: bool = False) -> TilePackage | None:
+        """The installed version, checked against its hash. A version the
+        gallery withdrew is None, unless `revoked` (the admin's listing)."""
         folder = self._dir(tile_id, digest)
         if folder is None or not folder.is_dir():
+            return None
+        if not revoked and self.revoked(digest) is not None:
             return None
         try:
             css_path = folder / "tile.css"
@@ -74,15 +99,17 @@ class TileStore:
             return None
         return package
 
-    def versions(self, tile_id: str) -> list[TilePackage]:
-        """A tile's installed versions, newest version first."""
+    def versions(self, tile_id: str, *, revoked: bool = True) -> list[TilePackage]:
+        """A tile's installed versions, newest version first (withdrawn ones
+        too, unless `revoked` is False)."""
         folder = self._dir(tile_id)
         if folder is None or not folder.is_dir():
             return []
         found = [
             package
             for child in sorted(folder.iterdir())
-            if child.is_dir() and (package := self.get(tile_id, child.name)) is not None
+            if child.is_dir()
+            and (package := self.get(tile_id, child.name, revoked=revoked)) is not None
         ]
         found.sort(key=lambda p: _version_key(p.manifest.version), reverse=True)
         return found
@@ -103,6 +130,10 @@ class TileStore:
         tile_id = package.manifest.id
         folder = self._dir(tile_id, package.hash)
         assert folder is not None
+        if self.revoked(package.hash) is not None:
+            raise PackageRefused(
+                "The community gallery withdrew this tile, so it can't be added."
+            )
         if self.get(tile_id, package.hash) is not None:
             return False
         if not (self._root / tile_id).is_dir() and len(self.list()) >= MAX_TILES:
@@ -135,6 +166,80 @@ class TileStore:
             parent.rmdir()
         log.info("custom_tile_removed", tile=tile_id, hash=digest)
         return True
+
+    # --- the gallery's signature and its withdrawn tiles -------------------------
+
+    def keep_signature(self, package: TilePackage, record: dict[str, str]) -> bool:
+        """Keep the gallery's signature beside an installed version: only one
+        that verifies for exactly this version (else nothing is written)."""
+        folder = self._dir(package.manifest.id, package.hash)
+        if folder is None or not folder.is_dir():
+            return False
+        if not signing.verify(
+            package.manifest.id, package.manifest.version, package.hash,
+            record.get("key"), record.get("signature"),
+        ):
+            return False
+        body = {"format": signing.SIGNATURE_FORMAT, "key": record["key"],
+                "signature": record["signature"]}
+        (folder / signing.SIGNATURE_FILE).write_text(json.dumps(body, indent=1))
+        return True
+
+    def reviewed(self, package: TilePackage) -> bool:
+        """Whether this version carries a signature that verifies now."""
+        folder = self._dir(package.manifest.id, package.hash)
+        if folder is None:
+            return False
+        try:
+            raw = json.loads((folder / signing.SIGNATURE_FILE).read_text())
+        except (OSError, ValueError):
+            return False
+        record = signing.read_record(raw)
+        return record is not None and signing.verify(
+            package.manifest.id, package.manifest.version, package.hash,
+            record["key"], record["signature"],
+        )
+
+    def _revoked_path(self) -> Path:
+        return self._root / "revoked.json"
+
+    def revocations(self) -> dict[str, str]:
+        """Withdrawn fingerprints, and why (REVOKE_REASONS)."""
+        try:
+            raw = json.loads(self._revoked_path().read_text())
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {
+            k: v for k, v in raw.items()
+            if isinstance(k, str) and _HASH.fullmatch(k) and v in REVOKE_REASONS
+        }
+
+    def revoked(self, digest: str) -> str | None:
+        """Why the gallery withdrew this fingerprint, or None."""
+        return self.revocations().get(digest)
+
+    def revoke(self, found: dict[str, str]) -> list[str]:
+        """Add the gallery's withdrawn fingerprints; never removes one.
+        Returns the ones that are new here."""
+        held = self.revocations()
+        new = [
+            digest for digest, why in found.items()
+            if _HASH.fullmatch(digest) and why in REVOKE_REASONS and digest not in held
+        ]
+        if not new:
+            return []
+        for digest in new:
+            if len(held) >= MAX_REVOKED:
+                break
+            held[digest] = found[digest]
+        self._root.mkdir(parents=True, exist_ok=True)
+        tmp = self._revoked_path().with_suffix(".new")
+        tmp.write_text(json.dumps(held, indent=1, sort_keys=True))
+        tmp.replace(self._revoked_path())
+        log.warning("custom_tiles_revoked", count=len(new))
+        return new
 
     # --- what the screens' watchdogs said --------------------------------------
 

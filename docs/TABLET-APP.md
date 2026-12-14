@@ -973,6 +973,14 @@ Built from Ava (github.com/brownard/Ava, Apache-2.0; `tv-app/third_party/ava`).
   `second_wake_word: null` clears it, `name: ""` goes back to the default) and
   served in the agent config as `voice`, with the name resolved as
   `device_name`. A change sends `agent_config`.
+- **Wake word sensitivity** (`sensitivity`: `less`, `more`, `most`, or null for
+  each model's own cutoff; #275). The app applies the Pi agent's math
+  (docs/WALL-VOICE.md): the threshold is `1 - (1 - probability_cutoff) * factor`
+  with factors 0.5, 2 and 4, clamped to 0.05-0.995 (`WakeSensitivity` in
+  `voice/WakeWords.kt`). The two wake words only, never the stop word. The
+  detector reads the level on every window, so a change applies as soon as the
+  config is read again, with no restart. Unlike a wall's satellite, no value from
+  Home Assistant competes with it: the tablet has no sensitivity entity.
 - **On the tablet** (`voice/`): an ESPHome native API device on TCP 6053, the
   protocol a Voice PE speaks, advertised over mDNS as `<device_name>._esphomelib._tcp`
   with ESPHome's TXT records (`mac`, `version`, `friendly_name`, `platform`,

@@ -1,6 +1,9 @@
 /**
  * Design → Custom tiles (#42, docs/CUSTOM-TILES.md, backend api/custom_tiles.py):
- * the tiles other people wrote that this Homeframe has, added from a file.
+ * the tiles other people wrote that this Homeframe has, added from a file or
+ * from the community gallery (each row says which: "Reviewed" only while the
+ * maintainers' signature on exactly that version verifies; a tile the gallery
+ * withdrew is marked, and no screen runs it).
  *
  * Adding one is two steps on purpose: the file is read and everything it asks
  * for is shown (its fingerprint, the kinds of things it reads, what it wants
@@ -11,35 +14,17 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { api, ApiError, type CustomTilesListing, type InspectedTile, type TileSlot, type TileVersion } from '../../api';
+import { api, ApiError, type CustomTilesListing, type InspectedTile, type TileVersion } from '../../api';
 import { Button, Chip, EmptyState, FileButton, Id, Note, Status, type StatusProps } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
 import { isolate } from '../../../src/core/format.js';
 import { formatList, t } from '../../../src/core/i18n.js';
-import { actionsOf, kindsOf, shortHash } from './words';
+import { Asks, TileReview } from './TileReview';
+import { revokeReason, shortHash } from './words';
+
+export { Asks };
 
 const NAME = 'm-0 min-w-0 text-md leading-(--leading-tight) font-[650] tracking-(--tracking-display) text-ink [overflow-wrap:anywhere] font-(family-name:--font-display)';
-
-/** Everything one tile asks for, a line per entity. */
-export function Asks({ slots }: { slots: TileSlot[] }) {
-  if (!slots.length) return <p className="m-0 text-sm text-ink-2">{t('admin.customTiles.review.asksNothing')}</p>;
-  return (
-    <ul className="m-0 grid list-none gap-xs p-0 text-sm text-ink-2">
-      {slots.map((slot) => (
-        <li key={slot.slot} className="grid gap-px">
-          <span className="text-ink">
-            {t('admin.customTiles.slot.reads', { label: isolate(slot.label), kinds: kindsOf(slot) })}
-            {slot.optional ? ` (${t('admin.customTiles.slot.optional')})` : ''}
-          </span>
-          {slot.attributes.length > 0 && (
-            <span>{t('admin.customTiles.slot.attributes', { list: formatList(slot.attributes.map((name) => name.replace(/_/g, ' '))) })}</span>
-          )}
-          {slot.actions.length > 0 && <span>{t('admin.customTiles.slot.actions', { list: actionsOf(slot.actions) })}</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 export function CustomTiles() {
   const [listing, setListing] = useState<CustomTilesListing | null>(null);
@@ -104,36 +89,12 @@ export function CustomTiles() {
       {status && <Status status={status} />}
 
       {review && (
-        <section className="grid min-w-0 gap-sm" aria-labelledby="tile-review">
-          <h2 id="tile-review" className="m-0 text-md font-[650]">
-            {t('admin.customTiles.review.title', { name: isolate(review.found.tile.name) })}
-          </h2>
-          <p className="m-0 text-sm text-ink-2">
-            {t('admin.customTiles.review.version', { version: review.found.tile.version })}
-            {review.found.tile.author ? ` · ${t('admin.customTiles.review.by', { author: isolate(review.found.tile.author) })}` : ''}
-          </p>
-          {review.found.tile.description ? <p className="m-0 max-w-[65ch] text-sm" dir="auto">{review.found.tile.description}</p> : null}
-          <div className="grid gap-xs">
-            <h3 className="m-0 text-sm font-[650]">{t('admin.customTiles.review.asks')}</h3>
-            <Asks slots={review.found.tile.entities} />
-          </div>
-          <p className="m-0 text-sm text-ink-2">
-            {t('admin.customTiles.review.hash')}: <Id>{review.found.tile.hash}</Id>
-            <br />
-            {t('admin.customTiles.review.hashHint')}
-          </p>
-          {review.found.installed ? <Note>{t('admin.customTiles.review.already')}</Note> : null}
-          {!review.found.installed && review.found.other_versions.length > 0 ? (
-            <Note>{t('admin.customTiles.review.update', { version: review.found.other_versions[0]?.version ?? '' })}</Note>
-          ) : null}
-          <Note>{t('admin.customTiles.review.note')}</Note>
-          <div className="flex flex-wrap gap-sm">
-            <Button variant="primary" disabled={review.found.installed || status?.tone === 'busy'} onClick={() => void install()}>
-              {t('admin.customTiles.review.install')}
-            </Button>
-            <Button variant="quiet" onClick={() => setReview(null)}>{t('admin.customTiles.review.cancel')}</Button>
-          </div>
-        </section>
+        <TileReview
+          found={review.found}
+          busy={status?.tone === 'busy'}
+          onInstall={() => void install()}
+          onCancel={() => setReview(null)}
+        />
       )}
 
       {listing === null && !status ? <p className="hda-empty" data-nothing-to-do="">{t('admin.customTiles.loading')}</p> : null}
@@ -174,6 +135,9 @@ export function CustomTiles() {
                       <div className="flex min-w-0 flex-wrap items-center gap-x-sm gap-y-xs">
                         <h3 className={NAME} dir="auto">{version.name}</h3>
                         <Chip tone="idle">{t('admin.customTiles.row.version', { version: version.version })}</Chip>
+                        {version.revoked
+                          ? <Chip tone="alert">{t('admin.customTiles.row.revoked')}</Chip>
+                          : <Chip tone={version.reviewed ? 'ok' : 'idle'}>{t(version.reviewed ? 'admin.customTiles.row.reviewed' : 'admin.customTiles.row.fromFile')}</Chip>}
                         <Chip tone={used.length ? 'ok' : 'idle'}>
                           {used.length
                             ? t('admin.customTiles.row.usedBy', { list: formatList(used.map((row) => isolate(row.name))) })
@@ -181,6 +145,7 @@ export function CustomTiles() {
                         </Chip>
                       </div>
                       {version.description ? <p className="m-0 max-w-[65ch] text-sm text-ink-2" dir="auto">{version.description}</p> : null}
+                      {version.revoked ? <Note tone="alert">{t('admin.customTiles.row.revokedNote', { reason: revokeReason(version.revoked) })}</Note> : null}
                       <Asks slots={version.entities} />
                       <p className="m-0 text-sm text-ink-2">
                         {t('admin.customTiles.review.hash')}: <Id>{shortHash(version.hash)}</Id>

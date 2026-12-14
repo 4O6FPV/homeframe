@@ -8,6 +8,22 @@ while the `community_gallery` feature is on.
                                      index's checksum and with the importer's reader,
                                      and hold it for the usual review and install
                                      (api/packages.py, /api/packages/staged/...)
+  POST /api/gallery/{id}/tile        a custom tile: download it, check it against the
+                                     list, its fingerprint and the maintainers'
+                                     signature, and say what it asks for; installs nothing
+  POST /api/gallery/{id}/tile/install   the same checks again, then install exactly
+                                     the fingerprint the admin reviewed
+
+Custom tiles are code (docs/CUSTOM-TILES.md). The list is read only when an
+admin opens the gallery, and a tile entry is listed only when the project's
+signature on its claim (id, version, fingerprint) verifies against the keys in
+this release (tiles/signing.py); entries that fail are counted (`unsigned`)
+and never shown. The file is downloaded, its fingerprint computed here and
+held to the claim before anyone sees what it asks for, and the admin installs
+it with the fingerprint they saw: the gallery changing in between refuses the
+install. The list's withdrawn tiles are kept for good at each read
+(tiles/store.py `revoke`): such a tile is never served again, whatever its
+origin.
 
 The server asks, not the browser: the requests leave from the server with no
 cookie, no query string, no referrer and a generic user agent, so nothing
@@ -33,6 +49,7 @@ from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from pydantic import BaseModel, Field
 
 from homeframe.api.features import gates_of
 from homeframe.api.packages import read_checked, stage_package
@@ -42,9 +59,12 @@ from homeframe.core.context import AppContext
 from homeframe.core.env import getenv
 from homeframe.core.logging import get_logger
 from homeframe.features import registry
-from homeframe.packages.gallery import ID, IndexEntry, parse_index
+from homeframe.packages.gallery import ID, IndexEntry, parse_index, parse_revoked
 from homeframe.packages.reader import MAX_PACKAGE, PackageRefused, ThemePackage, reencode
 from homeframe.packages.store import installed_of
+from homeframe.tiles import package as tile_packages
+from homeframe.tiles import signing
+from homeframe.tiles.store import tiles_of
 
 log = get_logger(__name__)
 
@@ -88,6 +108,8 @@ class Gallery:
         self.base = base
         self._transport = transport
         self._index: tuple[float, list[IndexEntry], int] | None = None
+        #: The withdrawn tiles of the list last read (fingerprint -> why).
+        self.revoked: dict[str, str] = {}
         self._previews: dict[str, tuple[str, bytes]] = {}
         self._lock = asyncio.Lock()
 
@@ -134,6 +156,7 @@ class Gallery:
             try:
                 raw = json.loads(blob.decode("utf-8"))
                 entries, skipped = parse_index(raw)
+                self.revoked = parse_revoked(raw)
             except (UnicodeDecodeError, ValueError, RecursionError) as error:
                 log.info("gallery_index_refused", error=str(error)[:120])
                 raise GalleryUnavailable(
@@ -208,8 +231,20 @@ def _demo_url(gallery: Gallery, entry: IndexEntry) -> str | None:
     return f"{urljoin(gallery.base, '../demo/')}?{urlencode(query)}"
 
 
+def signed(entry: IndexEntry) -> bool:
+    """Whether a tile entry's claim carries the project's signature."""
+    tile = entry.tile
+    return tile is not None and signing.verify(
+        entry.id, tile.version, tile.fingerprint, tile.key, tile.signature
+    )
+
+
 def _installed(ctx: AppContext, entry: IndexEntry) -> bool:
     """Whether something from this entry is installed here already."""
+    if entry.kind == "tile":
+        return bool(entry.tile) and any(
+            p.hash == entry.tile.fingerprint for p in tiles_of(ctx).versions(entry.id)
+        )
     if entry.kind == "theme":
         return any(origin.get("entry") == entry.id for origin in ctx.themes.origins().values())
     return any(
@@ -231,6 +266,16 @@ async def entries(
         found, skipped = await gallery.entries(fresh=fresh)
     except GalleryUnavailable as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    store = tiles_of(ctx)
+    newly = store.revoke(gallery.revoked) if gallery.revoked else []
+    held = store.revocations()
+    # A tile entry is shown only with the project's signature on what it
+    # claims, and never once withdrawn.
+    unsigned = sum(1 for e in found if e.kind == "tile" and not signed(e))
+    found = [
+        e for e in found
+        if e.kind != "tile" or (signed(e) and e.tile is not None and e.tile.fingerprint not in held)
+    ]
     deps = registry.load().dependencies
     return {
         "source": urlsplit(gallery.base).netloc,
@@ -238,6 +283,9 @@ async def entries(
         # The contributor guide beside the gallery's page (docs/SUBMIT-TO-GALLERY.md).
         "contribute": urljoin(gallery.base, "../SUBMIT-TO-GALLERY/"),
         "skipped": skipped,
+        "unsigned": unsigned,
+        "withdrawn": len(newly),
+        "tiles_on": custom_tiles_on(ctx),
         "entries": [
             {
                 "id": entry.id,
@@ -260,10 +308,37 @@ async def entries(
                 "download": gallery.url(entry.package.path),
                 "sha256": entry.package.sha256,
                 "installed": _installed(ctx, entry),
+                "tile": _tile_facts(ctx, entry),
             }
             for entry in found
         ],
     }
+
+
+def _tile_facts(ctx: AppContext, entry: IndexEntry) -> dict[str, Any] | None:
+    """A tile entry's version and fingerprint, and the newest version of it
+    installed here (so the gallery can say a newer reviewed one exists)."""
+    if entry.kind != "tile" or entry.tile is None:
+        return None
+    versions = tiles_of(ctx).versions(entry.id)
+    newest = versions[0].manifest.version if versions else None
+    return {
+        "version": entry.tile.version,
+        "fingerprint": entry.tile.fingerprint,
+        "installed_version": newest,
+        "update": newest is not None
+        and _version_key(entry.tile.version) > _version_key(newest),
+    }
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def custom_tiles_on(ctx: AppContext) -> bool:
+    from homeframe.api.custom_tiles import enabled  # noqa: PLC0415 - one way only
+
+    return enabled(ctx)
 
 
 def _theme_name(ctx: AppContext, theme_id: str | None) -> str | None:
@@ -311,6 +386,11 @@ async def stage(
         blob = await gallery.package(entry)
     except GalleryUnavailable as error:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    if entry.kind == "tile":
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "This is a custom tile. Open it from the gallery's list to review it.",
+        )
     package = await read_checked(blob)
     if isinstance(package, ThemePackage) != (entry.kind == "theme"):
         raise HTTPException(
@@ -330,3 +410,134 @@ async def stage(
         "preview_alt": entry.preview.alt,
     }
     return out
+
+
+# --- custom tiles ------------------------------------------------------------------
+
+REFUSED = (
+    "This tile doesn't match what the gallery's maintainers signed, so it wasn't opened "
+    "and nothing was installed."
+)
+
+
+async def _checked_tile(request: Request, ctx: AppContext, entry_id: str) -> tuple[
+    IndexEntry, tile_packages.TilePackage
+]:
+    """The entry's tile, downloaded and held to everything: the list's size
+    and checksum, the importer's own reader, the signed id, version and
+    fingerprint, and the list of withdrawn tiles. Any miss is a refusal."""
+    from homeframe.api.custom_tiles import enabled  # noqa: PLC0415
+
+    if not enabled(ctx):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Custom tiles are switched off. Switch them on under Features first.",
+        )
+    gallery = gallery_of(request)
+    try:
+        entry = await gallery.entry(entry_id)
+        if entry.kind != "tile" or entry.tile is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "That entry isn't a custom tile.")
+        # Before anything is downloaded: the claim must carry the signature.
+        if not signed(entry):
+            log.warning("gallery_tile_unsigned", entry=entry.id)
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, REFUSED)
+        blob = await gallery.package(entry)
+    except GalleryUnavailable as error:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(error)) from error
+    try:
+        package = tile_packages.read(blob)
+    except tile_packages.PackageRefused as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    claim = entry.tile
+    if (
+        package.hash != claim.fingerprint
+        or package.manifest.id != entry.id
+        or package.manifest.version != claim.version
+        # Once more on the file itself, not on what the list said about it.
+        or not signing.verify(
+            package.manifest.id, package.manifest.version, package.hash, claim.key,
+            claim.signature,
+        )
+    ):
+        log.warning("gallery_tile_mismatch", entry=entry.id)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, REFUSED)
+    store = tiles_of(ctx)
+    if gallery.revoked:
+        store.revoke(gallery.revoked)
+    if store.revoked(package.hash) is not None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The community gallery withdrew this tile, so it can't be added.",
+        )
+    return entry, package
+
+
+def _gallery_facts(entry: IndexEntry) -> dict[str, Any]:
+    return {
+        "id": entry.id,
+        "title": entry.title,
+        "author": entry.author,
+        "license": entry.license,
+        "preview": f"/api/gallery/{entry.id}/preview",
+        "preview_alt": entry.preview.alt,
+        "reviewed": True,
+    }
+
+
+@router.post("/{entry_id}/tile")
+async def review_tile(
+    request: Request,
+    entry_id: str = Path(pattern=ID),
+    ctx: AppContext = Depends(get_context),
+    _admin: User = Depends(require_admin),
+    _on: None = Depends(require_on),
+) -> dict[str, Any]:
+    from homeframe.api.custom_tiles import describe  # noqa: PLC0415
+
+    entry, package = await _checked_tile(request, ctx, entry_id)
+    store = tiles_of(ctx)
+    log.info("gallery_tile_reviewed", entry=entry.id, hash=package.hash)
+    return {
+        "tile": describe(package),
+        "installed": store.get(package.manifest.id, package.hash) is not None,
+        "other_versions": [
+            {"version": other.manifest.version, "hash": other.hash}
+            for other in store.versions(package.manifest.id)
+            if other.hash != package.hash
+        ],
+        "gallery": _gallery_facts(entry),
+    }
+
+
+class TileInstall(BaseModel):
+    #: The fingerprint the admin reviewed: anything else is refused.
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@router.post("/{entry_id}/tile/install", status_code=status.HTTP_201_CREATED)
+async def install_tile(
+    body: TileInstall,
+    request: Request,
+    entry_id: str = Path(pattern=ID),
+    ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+    _on: None = Depends(require_on),
+) -> dict[str, Any]:
+    from homeframe.api.custom_tiles import describe  # noqa: PLC0415
+
+    entry, package = await _checked_tile(request, ctx, entry_id)
+    if package.hash != body.fingerprint:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The gallery has changed this tile since you reviewed it. Review it again.",
+        )
+    store = tiles_of(ctx)
+    try:
+        new = store.install(package)
+    except tile_packages.PackageRefused as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    assert entry.tile is not None
+    store.keep_signature(package, {"key": entry.tile.key, "signature": entry.tile.signature})
+    log.info("gallery_tile_installed", entry=entry.id, hash=package.hash, by=admin.id, new=new)
+    return {"tile": describe(package), "new": new}

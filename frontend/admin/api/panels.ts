@@ -734,6 +734,8 @@ export interface TabletVoice {
   second_wake_word: string | null;
   /** The ESPHome device name it advertises; null is `homeframe-<panel id>`. */
   name: string | null;
+  /** How readily it wakes (#275); null is each wake word's own (standard). */
+  sensitivity?: 'less' | 'more' | 'most' | null;
 }
 
 /** A change to a tablet's voice satellite; `name: ""` goes back to the default. */

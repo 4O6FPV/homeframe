@@ -10,19 +10,28 @@
  *                             against the list and with the importer's reader,
  *                             then the usual review (ImportTemplate for a board,
  *                             ThemeReview for a theme) asks before anything changes
+ *
+ * A custom tile is code (docs/CUSTOM-TILES.md). The server lists one only when
+ * the maintainers' signature on it verifies, and its install page is the same
+ * review as a tile from a file (TileReview): everything it asks for, its
+ * fingerprint, and "Reviewed and signed"; the server checks the file and the
+ * signature again before answering, and installs only the fingerprint the
+ * admin saw.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { api, ApiError, isStagedTheme, type GalleryEntry, type GalleryListing, type Staged } from '../../api';
+import { api, ApiError, isStagedTheme, type GalleryEntry, type GalleryListing, type InspectedTile, type Staged } from '../../api';
 import { withBase } from '../../lib/base';
 import { Button, Chip, EmptyState, Note, Segmented, Select, Status } from '../ui/ad';
 import { ImportTemplate } from '../templates/ImportTemplate';
 import { ThemeReview } from '../templates/ThemeReview';
+import { TileReview } from '../tiles/TileReview';
 import { DEVICES, deviceName, licenseName } from './words';
+import { isolate } from '../../../src/core/format.js';
 import { t } from '../../../src/core/i18n.js';
 
-type Kind = 'all' | 'board' | 'theme';
+type Kind = 'all' | 'board' | 'theme' | 'tile';
 /** "Works with": anything, or only entries that need nothing beyond Homeframe. */
 const ANY = '';
 const NOTHING = '-';
@@ -88,6 +97,7 @@ function Listing({ go }: { go: (path: string) => void }) {
                 { value: 'all', label: t('admin.gallery.filter.all') },
                 { value: 'board', label: t('admin.gallery.filter.boards') },
                 { value: 'theme', label: t('admin.gallery.filter.themes') },
+                ...(entries.some((entry) => entry.kind === 'tile') ? [{ value: 'tile' as const, label: t('admin.gallery.filter.tiles') }] : []),
               ]}
             />
             <Select className="max-w-[14rem]" aria-label={t('admin.gallery.filter.device')} value={device} onChange={(event) => setDevice(event.target.value)}>
@@ -102,14 +112,16 @@ function Listing({ go }: { go: (path: string) => void }) {
             <p className="m-0 text-sm text-ink-2" aria-live="polite">{t('admin.gallery.count', { count: shown.length })}</p>
           </div>
 
+          {listing.withdrawn > 0 ? <Note tone="alert">{t('admin.gallery.withdrawn', { count: listing.withdrawn })}</Note> : null}
           {entries.length === 0 ? (
             <EmptyState title={t('admin.gallery.empty.title')}>{t('admin.gallery.empty.body')}</EmptyState>
           ) : (
             <ul className="m-0 grid list-none gap-lg p-0 [grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))]">
-              {shown.map((entry) => <Card key={entry.id} entry={entry} go={go} />)}
+              {shown.map((entry) => <Card key={entry.id} entry={entry} go={go} tilesOn={listing.tiles_on} />)}
             </ul>
           )}
           {listing.skipped > 0 ? <Note>{t('admin.gallery.skipped', { count: listing.skipped })}</Note> : null}
+          {listing.unsigned > 0 ? <Note>{t('admin.gallery.unsigned', { count: listing.unsigned })}</Note> : null}
 
           <section className="grid max-w-[65ch] gap-xs border-t border-rule pt-md" aria-labelledby="gallery-share">
             <h2 id="gallery-share" className="m-0 text-md font-[650]">{t('admin.gallery.share.title')}</h2>
@@ -127,7 +139,7 @@ function Listing({ go }: { go: (path: string) => void }) {
   );
 }
 
-function Card({ entry, go }: { entry: GalleryEntry; go: (path: string) => void }) {
+function Card({ entry, go, tilesOn }: { entry: GalleryEntry; go: (path: string) => void; tilesOn: boolean }) {
   const titleId = `gallery-${entry.id}`;
   const needs = entry.requires.length
     ? t('admin.gallery.needs', { list: entry.requires.map((need) => need.name).join(', ') })
@@ -146,10 +158,12 @@ function Card({ entry, go }: { entry: GalleryEntry; go: (path: string) => void }
         <div className="flex min-w-0 flex-wrap items-center gap-x-sm gap-y-xs">
           <h2 id={titleId} className="m-0 min-w-0 text-md font-[650] [overflow-wrap:anywhere]" dir="auto">{entry.title}</h2>
           <Chip tone="plain">{t(`admin.gallery.kind.${entry.kind}`)}</Chip>
+          {entry.tile ? <Chip tone="accent">{t('admin.gallery.reviewed')}</Chip> : null}
           {entry.installed ? <Chip tone="ok">{t('admin.gallery.installed')}</Chip> : null}
         </div>
         <p className="m-0 text-sm text-ink-2">
           {t('admin.gallery.by', { author: entry.author })} · {licenseName(entry.license)}
+          {entry.tile ? ` · ${t('admin.gallery.version', { version: entry.tile.version })}` : ''}
         </p>
         <p className="m-0 text-sm [overflow-wrap:anywhere]" dir="auto">{entry.description}</p>
         <p className="m-0 text-sm text-ink-2">
@@ -158,8 +172,12 @@ function Card({ entry, go }: { entry: GalleryEntry; go: (path: string) => void }
         {entry.based_on_name ? (
           <p className="m-0 text-sm text-ink-2">{t('admin.gallery.try.theme', { base: entry.based_on_name })}</p>
         ) : null}
+        {entry.tile?.update && entry.tile.installed_version ? (
+          <p className="m-0 text-sm">{t('admin.gallery.update', { installed: entry.tile.installed_version })}</p>
+        ) : null}
+        {entry.kind === 'tile' && !tilesOn ? <p className="m-0 text-sm text-ink-2">{t('admin.gallery.tilesOff')}</p> : null}
         <div className="mt-xs flex flex-wrap items-center gap-sm">
-          <Button size="sm" variant="primary" onClick={() => go(`gallery/${entry.id}`)}>
+          <Button size="sm" variant="primary" disabled={entry.kind === 'tile' && !tilesOn} onClick={() => go(`gallery/${entry.id}`)}>
             {t('admin.gallery.install')}
           </Button>
           {entry.demo ? (
@@ -175,17 +193,26 @@ function Card({ entry, go }: { entry: GalleryEntry; go: (path: string) => void }
 
 function InstallEntry({ id, go }: { id: string; go: (path: string) => void }) {
   const [staged, setStaged] = useState<Staged | null>(null);
+  const [tile, setTile] = useState<InspectedTile | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    api.stageGalleryEntry(id)
-      .then((out) => live && setStaged(out))
+    // The list says what the entry is (the server holds it for ten minutes):
+    // a tile has its own review, which installs nothing.
+    api.galleryEntries()
+      .then((listing) => {
+        const entry = listing.entries.find((one) => one.id === id);
+        return entry?.kind === 'tile'
+          ? api.reviewGalleryTile(id).then((out) => live && setTile(out))
+          : api.stageGalleryEntry(id).then((out) => live && setStaged(out));
+      })
       .catch((cause: ApiError) => live && setError(cause.message));
     return () => { live = false; };
   }, [id]);
 
   const back = { label: t('admin.gallery.back'), to: 'gallery' };
+  if (tile) return <InstallTile id={id} found={tile} go={go} back={back} />;
   if (staged) {
     return isStagedTheme(staged)
       ? <ThemeReview staged={staged} go={go} back={back} />
@@ -195,6 +222,38 @@ function InstallEntry({ id, go }: { id: string; go: (path: string) => void }) {
     <div className="grid gap-sm">
       <div><Button variant="quiet" size="sm" onClick={() => go('gallery')}>{back.label}</Button></div>
       <Status status={error ? { tone: 'error', message: error } : { tone: 'busy', message: t('admin.gallery.fetching') }} />
+    </div>
+  );
+}
+
+function InstallTile({ id, found, go, back }: {
+  id: string;
+  found: InspectedTile;
+  go: (path: string) => void;
+  back: { label: string; to: string };
+}) {
+  const [status, setStatus] = useState<{ tone: 'busy' | 'ok' | 'error'; message: string } | null>(null);
+  const [done, setDone] = useState(false);
+
+  const install = async () => {
+    setStatus({ tone: 'busy', message: t('admin.gallery.fetching') });
+    try {
+      // The fingerprint the admin just reviewed: the server refuses any other.
+      const out = await api.installGalleryTile(id, found.tile.hash);
+      setDone(true);
+      setStatus({ tone: 'ok', message: t('admin.gallery.tile.added', { name: isolate(out.tile.name) }) });
+    } catch (cause) {
+      setStatus({ tone: 'error', message: (cause as ApiError).message });
+    }
+  };
+
+  return (
+    <div className="grid min-w-0 gap-md">
+      <div><Button variant="quiet" size="sm" onClick={() => go(back.to)}>{back.label}</Button></div>
+      {done ? null : (
+        <TileReview found={found} busy={status?.tone === 'busy'} onInstall={() => void install()} onCancel={() => go(back.to)} />
+      )}
+      {status ? <Status status={status} /> : null}
     </div>
   );
 }

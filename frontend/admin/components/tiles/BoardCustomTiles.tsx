@@ -19,7 +19,7 @@ import { isOn, useFeatures } from '../features/useFeatures';
 import { Button, Check, Field, Input, Note, Select } from '../ui/ad';
 import { isolate } from '../../../src/core/format.js';
 import { formatList, t } from '../../../src/core/i18n.js';
-import { actionName, actionsOf } from './words';
+import { actionName, actionsOf, revokeReason } from './words';
 
 type Draft = { tile: TileVersion; label: string; entities: Record<string, string>; actions: Record<string, string[]>; replaces?: string };
 
@@ -47,7 +47,9 @@ export function BoardCustomTiles({ dashboard, onChange }: {
 
   const versions = useMemo(() => (listing?.tiles ?? []).flatMap((tile) => tile.versions), [listing]);
   const versionOf = (placement: CustomTilePlacement) => versions.find((v) => v.id === placement.tile && v.hash === placement.hash);
-  const newest = (id: string) => listing?.tiles.find((tile) => tile.id === id)?.versions[0];
+  // A version the community gallery withdrew is never offered: not to add, not as an update.
+  const usable = useMemo(() => versions.filter((v) => !v.revoked), [versions]);
+  const newest = (id: string) => listing?.tiles.find((tile) => tile.id === id)?.versions.find((v) => !v.revoked);
 
   // Off, with nothing on the board: nothing to say. Placed tiles stay listed so they can be taken off.
   if (!on && placed.length === 0) return null;
@@ -116,6 +118,7 @@ export function BoardCustomTiles({ dashboard, onChange }: {
                   {may.length ? t('admin.customTiles.board.may', { list: actionsOf(may) }) : t('admin.customTiles.board.readOnly')}
                 </span>
                 {listing && !version ? <Note tone="alert">{t('admin.customTiles.board.missing')}</Note> : null}
+                {version?.revoked ? <Note tone="alert">{t('admin.customTiles.board.revoked', { reason: revokeReason(version.revoked) })}</Note> : null}
                 {version && update && update.hash !== version.hash && !draft ? (
                   <div className="flex flex-wrap items-center gap-sm text-sm">
                     <span>{t('admin.customTiles.board.newer', { version: update.version })}</span>
@@ -132,19 +135,19 @@ export function BoardCustomTiles({ dashboard, onChange }: {
 
       {on && !draft && (
         placed.length >= limit ? <p className="m-0 text-sm text-ink-2">{t('admin.customTiles.board.full', { count: limit })}</p>
-          : versions.length === 0 ? <p className="m-0 text-sm text-ink-2">{t('admin.customTiles.board.noneInstalled')}</p>
+          : usable.length === 0 ? <p className="m-0 text-sm text-ink-2">{t('admin.customTiles.board.noneInstalled')}</p>
             : (
               <Field label={t('admin.customTiles.board.add')}>
                 <Select
                   value=""
                   onChange={(event) => {
                     const [id, hash] = event.target.value.split('/');
-                    const tile = versions.find((v) => v.id === id && v.hash === hash);
+                    const tile = usable.find((v) => v.id === id && v.hash === hash);
                     if (tile) start(tile);
                   }}
                 >
                   <option value="">{t('admin.customTiles.board.pickOne')}</option>
-                  {versions.map((v) => (
+                  {usable.map((v) => (
                     <option key={`${v.id}/${v.hash}`} value={`${v.id}/${v.hash}`}>{`${v.name} ${v.version}`}</option>
                   ))}
                 </Select>

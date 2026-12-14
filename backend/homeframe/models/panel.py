@@ -645,6 +645,11 @@ class TabletVoice(BaseModel):
     # The ESPHome device name the tablet advertises; None is
     # `homeframe-<panel id>` (`device_name`).
     name: str | None = Field(default=None, pattern=ESPHOME_NAME)
+    # How readily the tablet wakes (#275): `None` is each wake word model's own
+    # cutoff; "more" and "most" wake on less certain sounds, "less" on more
+    # certain ones, by the agent's math (agent voice.py `SENSITIVITY`, the app's
+    # WakeWords.kt `WakeSensitivity`). A wall's is `ScreenAv.wake_sensitivity`.
+    sensitivity: Literal["less", "more", "most"] | None = None
 
     @model_validator(mode="after")
     def _two_different_words(self) -> TabletVoice:

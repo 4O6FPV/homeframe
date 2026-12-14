@@ -199,7 +199,7 @@ def set_display(
 
 # --- voice satellite ----------------------------------------------------------
 
-VOICE_SETTINGS = ("enabled", "wake_word", "second_wake_word", "name")
+VOICE_SETTINGS = ("enabled", "wake_word", "second_wake_word", "name", "sensitivity")
 
 
 def _voice(panel: Panel) -> TabletVoice:
@@ -275,7 +275,7 @@ def set_voice(
             continue
         if key == "name" and sent[key] == "":
             merged["name"] = None
-        elif sent[key] is not None or key == "second_wake_word":
+        elif sent[key] is not None or key in ("second_wake_word", "sensitivity"):
             merged[key] = sent[key]
     try:
         settings = TabletVoice.model_validate(merged)

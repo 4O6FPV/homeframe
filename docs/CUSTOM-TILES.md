@@ -12,6 +12,8 @@ This page is three things: [the design](#design) (what was decided and why), [th
 
 1. **Features → Custom tiles**: switch it on.
 2. **Design → Custom tiles → Add a tile from a file…** Choose a `.hftile` file. Homeframe reads it and shows what it is and everything it asks for (the kinds of things it reads, what it wants to do, its fingerprint) before anything is kept. **Add this tile** keeps it. Adding gives it nothing yet.
+
+   Or, with **Community gallery** on too: **Design → Gallery**, a tile marked **Reviewed and signed**, **Install…**. The same review, with the maintainers' signature checked first ([Sharing a tile](#sharing-a-tile)).
 3. **Boards → a board → Arrange tiles → Custom tiles → Add a custom tile.** Choose the thing for each entity the tile asks for, and tick what it may do. Every action starts unticked.
 4. The tile is now a row in the Arrange list: order it, size it, pin it, hide it, give it "only show when…", like any tile. Save and publish.
 
@@ -102,9 +104,9 @@ Grounded in how the built-in tiles work today:
 
 8. **A versioned API with a compatibility check.** The manifest names the tile API it was written for (`"api": 2`). A server that does not speak it refuses the file at install, with a sentence that says which side to update. The board checks again at `hello`. **Version 1 is gone.** It gave a tile a page of its own (`homeframe.root`, a `tile.css`); the security review found that a page was the hole, and no screen runs it. It never shipped in a release. A tile written for it is refused at install; moving it to version 2 means replacing its DOM code with one `homeframe.render` call. From here on a version is frozen once released: anything added later is a new version, and a screen keeps speaking the ones it lists (`API_VERSIONS`).
 
-9. **Updates: by hand, pinned by content hash.** A tile only ever arrives as a file an admin chose. Homeframe never fetches one and there is **no auto-update**. Each installed version is kept under its **content hash** (sha256 over the three files), and a placement pins that hash: the board runs exactly the code that was reviewed. Installing a newer version changes no board. The board's Arrange page offers "Review and use version X": the things already chosen are kept where the new version still asks for them, and **every action is ticked again by hand** against what the new version asks for. Removing a version a board still uses is refused. If the files on disk no longer match their hash, the tile is not served.
+9. **Updates: by hand, pinned by content hash.** A tile only ever arrives as a file an admin chose, or as a gallery tile an admin chose to install (the server downloads that one file then, and only then). There is **no auto-update**. Each installed version is kept under its **content hash** (sha256 over the three files), and a placement pins that hash: the board runs exactly the code that was reviewed. Installing a newer version changes no board. The board's Arrange page offers "Review and use version X": the things already chosen are kept where the new version still asks for them, and **every action is ticked again by hand** against what the new version asks for. Removing a version a board still uses is refused. If the files on disk no longer match their hash, the tile is not served.
 
-10. **Sharing: review and signing (designed, mostly not built).** See [Sharing a tile](#sharing-a-tile).
+10. **Sharing: by file, or through the gallery, reviewed and signed.** See [Sharing a tile](#sharing-a-tile).
 
 ### What it does not change
 
@@ -316,19 +318,26 @@ To check the sandbox yourself: `frontend/e2e/custom-tiles-sandbox.spec.mjs` runs
 
 ## Sharing a tile
 
-**Built in v1:** export and import by file, with the fingerprint.
+Two ways: a file, or the community gallery. Either way the admin sees everything the tile asks for, and its fingerprint, before anything is kept, and adding it gives it nothing until it is placed on a board.
+
+### By file
 
 - **Design → Custom tiles → Export…** downloads the installed tile as `<id>-<version>.hftile`: the same two files, so the same fingerprint on any Homeframe.
 - The fingerprint is shown when a file is added and on every installed tile. A tile's author can publish it next to the file; the person installing compares.
+- A tile added from a file is never "reviewed": the admin page marks it **From a file**, and its review says nobody reviewed it for Homeframe.
 
-**Designed, not built:** tiles in the community gallery, reviewed and signed.
+### Through the gallery: reviewed and signed
 
-- **Submission** follows boards and themes ([SUBMIT-TO-GALLERY.md](SUBMIT-TO-GALLERY.md)): a folder in `gallery/` with `gallery.json` (`"kind": "tile"`), the `.hftile`, a preview picture from the demo, and the unpacked source beside it so a reviewer reads a diff, not a zip.
-- **Review** is by a maintainer, against a checklist: the manifest asks for the least it needs; the code is readable (no minified or generated source without the source it came from); nothing tries to leave the sandbox; names from the house are handled as text; it stays inside the budget on a low-end tablet. Automated checks run the file through the importer's own reader and the sandbox spec.
-- **Signing.** The gallery's build signs each approved tile's fingerprint with the project's release key (Ed25519; the private key offline, the public key shipped in Homeframe). The gallery index lists `{id, version, sha256, signature}`. A Homeframe installing from the gallery downloads the file, computes the fingerprint itself, and verifies the signature before staging it; the admin then reviews what it asks for exactly as for a file. A signature says "this is the file a maintainer reviewed", not "this is safe": the sandbox and the grant stay the defense.
-- **Revocation.** The index carries a list of revoked fingerprints. A Homeframe with the gallery on stops serving a revoked tile (plain card, the admin told why) at its next read of the index.
-- **Updates** stay by hand: the gallery shows that a newer reviewed version exists; installing it and moving a board to it is the same two steps as for a file.
-- A tile added from a file is never "verified": the admin page would mark gallery tiles as reviewed and file tiles as "from a file".
+- **Submission** follows boards and themes ([SUBMIT-TO-GALLERY.md](SUBMIT-TO-GALLERY.md#a-custom-tile)): a folder in `gallery/` with `gallery.json` (`"kind": "tile"`), the `.hftile`, a preview picture from the demo, and the unpacked source beside it in `source/` (byte for byte what the file holds; the check refuses anything else) so a reviewer reads a diff, not a zip.
+- **Review** is by a maintainer, against a checklist: the manifest asks for the least it needs; the code is readable (no minified or generated source without the source it came from); nothing tries to leave the sandbox; names from the house are handled as text; it stays inside the budget on a low-end tablet. The automated check (`python -m homeframe.packages.gallery check`, on every pull request) reads the file with the importer's own reader, holds the source to the file, and looks for personal data.
+- **Signing.** After review a maintainer signs the tile offline with the project's tile-signing key (Ed25519; the private key never in the repository or CI): `python -m homeframe.tiles.signing sign KEYFILE gallery/<id>` writes `gallery/<id>/signature.json`. What is signed is the tile's id, version and fingerprint (`homeframe-tile-signature/v1\n<id>\n<version>\n<fingerprint>\n`), not the zip, so a signature vouches for exactly one version of one tile and for nothing else. The public keys Homeframe trusts are in its source (`backend/homeframe/tiles/signing.py`, `TRUSTED_KEYS`); there is no setting that adds one. An entry without a signature that verifies fails the check and is not published (`tools/gallery/gallery_index.py` refuses to build with one). The index lists `tile: {version, fingerprint, key, signature}` for each tile entry.
+- **Installing.** A Homeframe reads the index only when an admin opens **Design → Gallery**. A tile entry is listed only if its signature verifies against this release's keys for exactly the id, version and fingerprint it claims; the others are counted ("N custom tiles in the list aren't shown") and never shown or downloadable. **Install…** downloads the file on the server, checks its size and checksum against the list, reads it with the importer's own reader, computes the fingerprint itself and holds it, the id and the version to the signed claim, and verifies the signature again, before the admin sees anything. Then the admin reviews what it asks for exactly as for a file, with **Reviewed and signed** on it, and **Add this tile** sends back the fingerprint the admin saw: the server checks everything again and refuses if the file is any other. Custom tiles must be switched on before anything is downloaded.
+- **Reviewed, kept honest.** The signature is kept beside the installed version and checked again each time the admin page lists it: a version shows **Reviewed** only while its signature verifies for exactly its id, version and fingerprint against this release's keys. A file edited on disk is not served at all (its hash no longer matches); a key a later release stops trusting turns its tiles back into **From a file**.
+- **A signature says "this is the file a maintainer reviewed", not "this is safe"**: the sandbox and the grant stay the defense, and the review says so. Nothing about the sandbox, the grant or the server's checks is different for a reviewed tile.
+- **Withdrawal.** `gallery/revoked-tiles.json` lists withdrawn fingerprints with a reason from a closed list (`security`, `broken`, `withdrawn`), each signed by a maintainer like a tile (`python -m homeframe.tiles.signing revoke KEYFILE FINGERPRINT REASON`; the signature covers `homeframe-tile-revocation/v1\n<fingerprint>\n<reason>\n`); the index carries it as `revoked_tiles`. A Homeframe honors only withdrawals whose signature verifies against this release's keys: whoever could change the list on its way to a house cannot switch that house's tiles off. At each read of the index (when an admin opens Design → Gallery), Homeframe keeps every withdrawn fingerprint for good: a withdrawn tile is not served to any screen (the frame answers 404; the card says "This tile was withdrawn"; its calls are refused; a board with it does not publish), not exported, and not added again, from the gallery or from a file. The admin sees it marked **Withdrawn**, with why, under Design → Custom tiles, and can remove it. The gallery dropping a fingerprint from its list later does not bring the tile back.
+- **Updates** stay by hand: the gallery says when a newer reviewed version exists ("Version 1.2.0 is installed; this one is newer"); installing it and moving a board to it is the same two steps as for a file.
+
+**Decisions made stricter than the first design:** the signature covers id and version as well as the fingerprint; unsigned tile entries are not published, not listed and not downloadable, rather than shown marked; install needs the fingerprint the admin reviewed; withdrawals must be signed too, and a signed one is kept for good; there is no setting to trust another key; reviewed is re-verified on every listing rather than stored as a flag.
 
 ## Threat model
 
@@ -352,6 +361,9 @@ To check the sandbox yourself: `frontend/e2e/custom-tiles-sandbox.spec.mjs` runs
 | Inject markup into the frame, the board or the admin | The frame's renderer builds elements by type from a checked tree and sets every string as text; it has no code path that parses markup. The board renders nothing a tile sends. The manifest's words are shown as text in the admin (React, no HTML), and may hold no character that reorders or breaks the text an admin reviews. The tile's script is carried in the frame's document as base64 in an element no browser runs. Tested. |
 | Run code in a page | The policy names Homeframe's own scripts and styles by hash; the tile's script is not among them and only ever reaches a worker. No `eval`, no `new Function`, no string timers, in the worker or the page. Tested. |
 | Confuse the keeper or the bridge (prototype names, odd types, deep or cyclic data, the frame's own words, ports, buffers or a canvas riding along, messages of many megabytes) | Every message is checked field by field on the keeper's thread; only own, known keys are copied; a tree is copied node by node into a new one, so nothing a tile attached goes further than the keeper. Tested in a browser. |
+| Pass off a tile as reviewed (an edited gallery file, a list that names another file, a signature lifted from another tile or version) | The server lists a gallery tile only when the maintainers' signature verifies for exactly its id, version and fingerprint, computes the fingerprint of the file it downloads itself and holds it to that claim, and installs only the fingerprint the admin reviewed. "Reviewed" is re-checked against the signature at every listing. Tested. |
+| Keep a withdrawn tile running | Signed withdrawals are kept for good at each read of the list; a withdrawn fingerprint is not served, called, published, exported or installed again. Tested. |
+| Switch a house's tiles off by changing the list on its way | A withdrawal counts only with the maintainers' signature on its fingerprint and reason; an unsigned or forged one is ignored. Tested. |
 | Swap the code after approval | A placement pins the content hash; the store serves a version only if its files still hash to its name. No auto-update. The frame is asked for again at every load, never cached as unchanging. Tested. |
 | A malicious file (paths, links, a bomb, a password, a damaged or oddly packed member, a manifest nested thousands deep) | Known names read by exact name, nothing extracted to disk by name, sizes capped on what is actually read, and every way the reader can fail is a refusal with a sentence. Tested. |
 | Flood a screen | Every message a tile posts lands on the keeper's thread, not a page's. The keeper terminates the tile at the 121st in ten seconds; the board hears only that it stopped. Tested with a tile that redraws without end and one that posts in a loop that never yields, with a counter on the board's own thread. |
@@ -394,7 +406,9 @@ To check the sandbox yourself: `frontend/e2e/custom-tiles-sandbox.spec.mjs` runs
   - *Firefox, behind the renderer:* a frame refused a navigation loads nothing, so the board is not told and the tile keeps drawing its own card; in Chromium and WebKit the frame loads again and the tile is stopped.
 
   The two tests that read the browser's own record of name lookups run in Chromium only: Firefox and WebKit keep no such record a test can read. The whole test also runs by hand in the tablet app's WebView on an Android emulator (`scripts/tiles-webview.sh`, on the CI runner: the app set up over ADB to show the test's server, the WebView reached through its DevTools socket, and held to Chromium's answers); `HF_TILES_ANDROID_ALL=1` starts tiles there anyway to see what else differs. **Not checked:** a real Android tablet, newer WebViews, Safari on a real iPad or iPhone (Playwright's WebKit is the same engine, not the same browser), and any engine older than the ones Playwright ships.
-- **Review is not built.** Until the gallery reviews and signs tiles, every tile is "a file from someone". The fingerprint tells you it is the file its author published, nothing about what it does.
+- **Review is a person reading code.** A tile from a file is "a file from someone": the fingerprint tells you it is the file its author published, nothing about what it does. A gallery tile was read by a maintainer, who can miss things. A signature tells you the file is the one that was reviewed; the sandbox and the grant are what hold it.
+- **A withdrawal reaches a house when its admin opens the gallery.** Homeframe reads the gallery's list only then, never in the background, so a house that never opens Design → Gallery again keeps running a tile the gallery has since withdrawn. Withdrawals are kept from the first read that carries them.
+- **The signing key.** Whoever holds the project's private key can make any tile show as reviewed. It is kept offline; a leaked key is replaced by a release that trusts a new one, and every tile signed with the old one then shows as "From a file".
 - **The admin's judgment.** Homeframe shows what a tile asks for in plain words. It cannot decide for you whether a stranger's tile should read your front door's state.
 
 Found a way through? Please report it privately: [Security](security.md).
@@ -405,7 +419,9 @@ Found a way through? Please report it privately: [Security](security.md).
 | --- | --- |
 | The manifest, the actions and their data | `backend/homeframe/tiles/manifest.py` |
 | A package, its hash, the zip | `backend/homeframe/tiles/package.py` |
-| Installed tiles on disk, the watchdogs' reports | `backend/homeframe/tiles/store.py` |
+| The maintainers' signature, the trusted keys | `backend/homeframe/tiles/signing.py` |
+| A gallery tile: listing, review, install | `backend/homeframe/api/gallery.py`; the entry's check `backend/homeframe/packages/gallery.py`; the index `tools/gallery/gallery_index.py` |
+| Installed tiles on disk, their kept signatures, the withdrawn fingerprints, the watchdogs' reports | `backend/homeframe/tiles/store.py` |
 | What a placement may read and do | `backend/homeframe/tiles/grants.py` |
 | The frame document, its policy and its response headers | `backend/homeframe/tiles/frame.py` |
 | The relay, the renderer, the tree's rules, the keeper, the tile API | `backend/homeframe/tiles/assets/` (`relay.js`, `host.js` and `host.css`, `tree.js`, `keeper.js`, `worker.js`) |
@@ -416,4 +432,4 @@ Found a way through? Please report it privately: [Security](security.md).
 | The board's bridge, the budget | `frontend/src/core/custom-tiles.js` |
 | The card and the frame | `frontend/src/pages/window-custom.js` |
 | The admin | `frontend/admin/components/tiles/` |
-| Tests | `backend/tests/unit/test_custom_tiles.py`, `backend/tests/integration/test_custom_tiles_api.py`, `frontend/src/core/custom-tiles.test.js`, `frontend/e2e/custom-tiles-sandbox.spec.mjs` (CI step `tiles-sandbox`, `scripts/tiles-sandbox.sh`) |
+| Tests | `backend/tests/unit/test_custom_tiles.py`, `backend/tests/unit/test_tile_signing.py`, `backend/tests/integration/test_custom_tiles_api.py`, `backend/tests/integration/test_gallery_tiles_api.py`, `frontend/src/core/custom-tiles.test.js`, `frontend/e2e/custom-tiles-sandbox.spec.mjs` (CI step `tiles-sandbox`, `scripts/tiles-sandbox.sh`) |

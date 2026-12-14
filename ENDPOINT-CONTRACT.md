@@ -491,3 +491,20 @@ Again the Android app's own routes and fields, and one new route.
   key stays in the keychain (shared with the app's widget extension by a
   keychain group); the app group holds the server's addresses, the person's
   name, the control's scene and the widgets' last data, never the key.
+
+## Update — 2026-12-14, the iOS app's wake word (#267)
+
+Still **no new field or route**. A room's iPhone or iPad now runs the
+tablet's wake word detector, which corrects "it has no wake word, so the
+admin sends only `enabled` and `name`" above:
+
+- **`voice` in `GET /api/agent/config`** is read as a tablet reads it:
+  `wake_word` and `second_wake_word` are the words it listens for (its
+  bundled models: `okay_nabu`, `hey_jarvis`, `hey_mycroft`, `alexa`), and the
+  admin sends them for `platform: "ios"` as for a tablet, with the tablet's
+  `sensitivity` (`less` | `more` | `most` | null, #275), which the app
+  applies with the Pi agent's math as soon as `agent_config` has it read
+  its config again.
+- **On the device:** it listens only while the app is in front and Home
+  Assistant is connected; nothing it hears leaves the device before the
+  wake word.

@@ -438,3 +438,23 @@ def test_the_demo_link_carries_the_entry() -> None:
         "room": "kitchen",
         "gallery": "counter-mornings",
     }
+
+
+def test_the_index_the_project_publishes_is_one_every_homeframe_reads() -> None:
+    """The docs site's index (tools/gallery/gallery_index.py, built from gallery/)
+    read by the server's own reader: every entry, none skipped."""
+    import importlib.util  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location(
+        "gallery_index", ROOT / "tools" / "gallery" / "gallery_index.py"
+    )
+    assert spec and spec.loader
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    index = json.loads(builder.index_bytes(builder.build_index(GALLERY)))
+    entries, skipped = parse_index(index)
+    assert skipped == 0
+    assert [e.id for e in entries] == sorted(p.name for p in GALLERY.iterdir() if p.is_dir())
+    assert gallery.parse_revoked(index) == {
+        item["fingerprint"]: item["reason"] for item in index.get("revoked_tiles", [])
+    }

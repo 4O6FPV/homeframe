@@ -89,10 +89,20 @@ def sensitive_reach(entity_id: str, facts: Facts, members: Members | None = None
 
 
 def placement_issues(
-    placement: Any, package: TilePackage | None, facts: Facts, members: Members | None = None
+    placement: Any,
+    package: TilePackage | None,
+    facts: Facts,
+    members: Members | None = None,
+    *,
+    revoked: bool = False,
 ) -> list[str]:
     """Why this placement may not be published, as sentences; [] when it may."""
     name = placement.label or placement.tile
+    if revoked:
+        return [
+            f"Custom tile {name!r}: the community gallery withdrew the version this board "
+            "approved. Take the tile off the board."
+        ]
     if package is None:
         return [
             f"Custom tile {name!r}: the version this board approved is not installed. "
@@ -226,17 +236,28 @@ def check_call(
     return data_refusal(action, service_data)
 
 
-def served(placement: Any, package: TilePackage | None, *, runs: bool, why: str | None) -> dict:
+def served(
+    placement: Any,
+    package: TilePackage | None,
+    *,
+    runs: bool,
+    why: str | None,
+    revoked: bool = False,
+) -> dict:
     """A placement as a screen is handed it (the panel socket's hello): what
     its bridge needs to hold the tile to its grant, and nothing of the
-    package's code (that is fetched into the sandboxed frame, frame.py)."""
+    package's code (that is fetched into the sandboxed frame, frame.py).
+    A version the gallery withdrew is handed like a missing one (no grant, a
+    plain card), marked `revoked` so the card says so."""
+    if revoked:
+        package = None
     out: dict[str, Any] = {
         "id": placement.id,
         "tile": placement.tile,
         "hash": placement.hash,
         "label": placement.label or (package.manifest.name if package else placement.tile),
         "runs": bool(runs and package is not None),
-        "why": why if package is not None else "missing",
+        "why": why if package is not None else ("revoked" if revoked else "missing"),
         "slots": {},
     }
     if package is None:

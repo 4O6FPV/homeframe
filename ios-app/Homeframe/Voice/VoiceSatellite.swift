@@ -46,18 +46,22 @@ protocol VoiceSpeaker: AnyObject {
     func stop()
 }
 
-/// **The wake-word seam.** Nothing implements this yet: the Android app's
-/// detector is microWakeWord on LiteRT (TensorFlow Lite), and this app has
-/// no package dependencies and no model runtime. With no detector the
-/// satellite is tap-to-talk and the microphone is closed except during a
-/// run. With one, the satellite keeps the microphone open while it is in
-/// front and connected, hands every chunk to `heard(in:)`, and starts a run
-/// with the phrase it returns, exactly as a tap does (`VoiceSatellite.heard`).
+/// **The wake-word seam.** The app's detector is `MicroWakeWordDetector`
+/// (Voice/WakeWord/): the Android app's microWakeWord models and front end,
+/// run on the device. With a detector the satellite keeps the microphone
+/// open while it is in front, connected and nothing else of the app's
+/// sounds, hands every chunk to `heard(in:)`, and starts a run with the
+/// phrase it returns, exactly as a tap does (`VoiceSatellite.heard`).
+/// The satellite calls a detector only on its own serial queue
+/// (`VoiceSatellite.wakeQueue`), never on the main thread: the models run
+/// there, and only a phrase heard comes back to the main actor.
+/// Without one it is tap-to-talk and the microphone is closed except during a run.
 protocol WakeWordDetecting: AnyObject {
     /// The wake words there is a model for; Home Assistant's select shows them.
     var words: [EspWakeWord] { get }
-    /// Listen for these ids from now on.
-    func listen(for ids: [String])
+    /// Listen for these ids from now on, at the admin's sensitivity
+    /// (`WakeSensitivity`; nil is each model's own cutoff).
+    func listen(for ids: [String], sensitivity: String?)
     /// The phrase heard in this chunk of 16 kHz mono PCM16, or nil.
     func heard(in pcm: Data) -> String?
 }
@@ -123,10 +127,14 @@ enum VoicePolicy {
 ///
 /// What is different on an iPhone or iPad:
 ///
-/// - **Tap to talk.** There is no wake word (see `WakeWordDetecting`): a
-///   run starts with a tap on the microphone button. The microphone is
-///   closed except from the "go ahead" sound to the end of what was said,
-///   and never longer than `VoicePolicy.listenLimitMs`.
+/// - **The wake word only in front.** With a detector (`WakeWordDetecting`)
+///   the microphone listens for the wake word while the app is in front and
+///   Home Assistant is connected, as the tablet's does; iOS gives an app no
+///   microphone once it is behind another app or the screen is locked. A
+///   tap on the microphone button starts a run too. Without a detector it
+///   is tap to talk: the microphone is closed except from the "go ahead"
+///   sound to the end of what was said, and never longer than
+///   `VoicePolicy.listenLimitMs`.
 /// - **Only in front.** iOS closes an app's listening socket soon after it
 ///   leaves the front, so the satellite stops then and starts again when the
 ///   app is back. A room's screen under Guided Access is always in front.
@@ -159,6 +167,8 @@ final class VoiceSatellite: ObservableObject {
     private let microphone: VoiceMicrophone
     private let speaker: VoiceSpeaker
     private let detector: WakeWordDetecting?
+    /// Where the detector runs: every `listen` and `heard(in:)`, in order, off the main thread.
+    nonisolated static let wakeQueue = DispatchQueue(label: "app.homeframe.voice.wakeword", qos: .userInitiated)
     /// The `media_player` entity; nil leaves Home Assistant no entity at all.
     let media: VoiceMediaPlayer?
     private let page: PageAsking
@@ -175,6 +185,11 @@ final class VoiceSatellite: ObservableObject {
     var onWake: () -> Void = {}
     /// A call or the app's own alarm ring has the sound: no run starts.
     var blocked: () -> Bool = { false }
+    /// Another of the app's sounds plays (music, the media player, the sleep
+    /// sound): the wake word is not listened for meanwhile, so iOS's voice
+    /// processing does not turn them down. A tap still starts a run.
+    var othersSounding: () -> Bool = { false }
+    private var askedForWakeWord = false
 
     private var config = VoiceConfig()
     private var inFront = true
@@ -256,7 +271,7 @@ final class VoiceSatellite: ObservableObject {
         // Home Assistant knows a device by its name: a new name is a new start.
         if listening, name != runningName { stopListening() }
         offered = true
-        detector?.listen(for: served.wakeWords.filter { id in detector?.words.contains { $0.id == id } == true })
+        listenFor(served.wakeWords, sensitivity: served.sensitivity)
         if inFront { startListening() }
     }
 
@@ -366,12 +381,13 @@ final class VoiceSatellite: ObservableObject {
             subscribed = subscribe
             connected = clientUp && subscribe
             if !subscribe { resetAll() }
+            askForWakeWord()
             syncMicrophone()
         case .configurationRequest:
             link.send(configuration)
         case .setConfiguration(let active):
             let known = active.filter { id in detector?.words.contains { $0.id == id } == true }
-            if !known.isEmpty { detector?.listen(for: Array(known.prefix(2))) }
+            if !known.isEmpty { listenFor(known, sensitivity: config.sensitivity) }
         case .announceRequest(let media, _, let preannounce, let startConversation):
             announce(media: media, preannounce: preannounce, startConversation: startConversation)
         case .voiceEvent(let type, let data):
@@ -442,10 +458,32 @@ final class VoiceSatellite: ObservableObject {
             }
             flush()
             send(pcm)
-        } else if state == .idle, !requested, let detector, connected, !blocked(),
-                  let phrase = detector.heard(in: pcm) {
-            if ringingTimer != nil { stopTimer() } else { start(phrase: phrase, continued: false) }
+        } else if state == .idle, !requested, let detector, connected, !blocked() {
+            // The models run on the wake word's queue; only a phrase heard comes back here.
+            let box = WakeBox(detector: detector)
+            Self.wakeQueue.async { [weak self] in
+                guard let phrase = box.detector.heard(in: pcm) else { return }
+                Task { @MainActor in self?.woke(phrase) }
+            }
         }
+    }
+
+    /// The detector's words from now on (those it has a model for, at most two), on its queue.
+    private func listenFor(_ ids: [String], sensitivity: String?) {
+        guard let detector else { return }
+        let known = Array(ids.filter { id in detector.words.contains { $0.id == id } }.prefix(2))
+        let box = WakeBox(detector: detector)
+        Self.wakeQueue.async { box.detector.listen(for: known, sensitivity: sensitivity) }
+    }
+
+    /// The detector handed to its queue, the only place it is used.
+    private struct WakeBox: @unchecked Sendable { let detector: WakeWordDetecting }
+
+    /// The detector heard its phrase: a run, as a tap starts one, if nothing
+    /// changed while it listened.
+    private func woke(_ phrase: String) {
+        guard state == .idle, !requested, connected, inFront, !blocked(), !micMuted else { return }
+        if ringingTimer != nil { stopTimer() } else { start(phrase: phrase, continued: false) }
     }
 
     private func flush() {
@@ -504,11 +542,26 @@ final class VoiceSatellite: ObservableObject {
         }
     }
 
+    /// The wake word needs the microphone: asked for once, when Home
+    /// Assistant first connects, if nobody has answered yet (then a tap asks).
+    private func askForWakeWord() {
+        guard detector != nil, connected, inFront, !permitted(), !askedForWakeWord else { return }
+        askedForWakeWord = true
+        askPermission { [weak self] allowed in
+            if allowed { self?.syncMicrophone() }
+        }
+    }
+
+    /// Something the microphone depends on changed elsewhere (a sound of the
+    /// app's started or stopped, a call or an alarm): open or close it now.
+    func refreshMicrophone() { syncMicrophone() }
+
     /// The microphone is open exactly when something listens to it: a run
     /// that is listening, or a wake-word detector at rest.
     private func syncMicrophone() {
         let streaming = state == .listening && micOpen && !micMuted
         let waking = detector != nil && connected && inFront && permitted() && !blocked() && !micMuted
+            && (state != .idle || !othersSounding())
         let wanted = streaming || waking
         if wanted && !micRunning {
             // In order, onto the main actor: a few seconds may wait, never more.

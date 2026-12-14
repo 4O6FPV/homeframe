@@ -43,7 +43,13 @@ export interface TileVersion {
   hash: string;
   bytes: number;
   used_by?: { board: string; name: string }[];
+  /** Installed from the gallery, with the maintainers' signature on exactly this version (the listing only). */
+  reviewed?: boolean;
+  /** Why the community gallery withdrew it; it no longer runs anywhere. */
+  revoked?: RevokeReason | null;
 }
+
+export type RevokeReason = 'security' | 'broken' | 'withdrawn';
 
 export interface TileProblem {
   tile: string;
@@ -66,7 +72,11 @@ export interface CustomTilesListing {
 export interface InspectedTile {
   tile: TileVersion;
   installed: boolean;
+  /** The gallery withdrew this exact file: it can't be added. */
+  revoked?: RevokeReason | null;
   other_versions: { version: string; hash: string }[];
+  /** A tile from the gallery: whose it is, and that its signature verified. */
+  gallery?: { id: string; title: string; author: string; license: string; preview: string; preview_alt: string; reviewed: true };
 }
 
 /**
@@ -103,6 +113,13 @@ export const customTilesApi = {
     requestBytes<InspectedTile>('/api/custom-tiles/inspect', file).then((out) => ({ ...out, tile: localizeTile(out.tile) })),
   installCustomTile: (file: Blob) =>
     requestBytes<{ tile: TileVersion; new: boolean }>('/api/custom-tiles', file).then((out) => ({ ...out, tile: localizeTile(out.tile) })),
+  /** A gallery tile, downloaded and checked against the maintainers' signature; installs nothing. */
+  reviewGalleryTile: (id: string) =>
+    request<InspectedTile>('POST', `/api/gallery/${encodeURIComponent(id)}/tile`, {}).then((out) => ({ ...out, tile: localizeTile(out.tile) })),
+  /** Install exactly the fingerprint the admin reviewed. */
+  installGalleryTile: (id: string, fingerprint: string) =>
+    request<{ tile: TileVersion; new: boolean }>('POST', `/api/gallery/${encodeURIComponent(id)}/tile/install`, { fingerprint })
+      .then((out) => ({ ...out, tile: localizeTile(out.tile) })),
   removeCustomTile: (id: string, hash?: string) =>
     request<{ ok: boolean }>('DELETE', `/api/custom-tiles/${encodeURIComponent(id)}`, undefined, hash ? { hash } : undefined),
   clearCustomTileProblems: (id: string) =>

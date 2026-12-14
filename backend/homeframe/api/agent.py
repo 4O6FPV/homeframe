@@ -239,8 +239,8 @@ def agent_config(request: Request, ctx: AppContext = Depends(get_context)) -> di
         **({"display": _display(panel)} if panel.platform == "android" else {}),
         # The voice satellite (models/panel.py `TabletVoice`): wake words and
         # the ESPHome name, which the app runs itself; to a tablet, and to the
-        # iPhone and iPad app (ios-app/ Voice/: the same satellite, started
-        # by a tap on the screen, since it has no wake word of its own yet).
+        # iPhone and iPad app (ios-app/ Voice/: the same satellite and wake
+        # words, listening only while the app is in front).
         **({"voice": _voice(ctx, panel)} if panel.platform in ("android", "ios") else {}),
         # The tablet as a speaker (models/panel.py `TabletSpeaker`): Music
         # Assistant over Sendspin, and the media player; to a tablet, and to

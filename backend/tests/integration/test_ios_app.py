@@ -8,7 +8,8 @@ It pairs by code as the Android app does and says `platform: "ios"`. Pinned:
   zone, the agent update), and nothing only an Android tablet has (display
   care, the speaker);
 - it can be a voice satellite as a tablet can: the same setting, served as
-  `voice`, off by default;
+  `voice`, off by default, with the tablet's wake words and wake sensitivity
+  (#267, #275), a change pushed at once;
 - a platform word the server does not know is "not said": the heartbeat is
   taken, never refused;
 - pairing with `platform: "ios"` makes the record an iOS device's from the
@@ -101,6 +102,33 @@ def test_the_ipad_can_be_a_voice_satellite_as_a_tablet_can(admin_client: AdminCl
     # What the app says of its satellite is taken, as a tablet's is.
     _report(admin_client, token, **IOS,
             voice={"state": "idle", "connected": False, "muted": False})
+
+
+def test_the_ipad_gets_the_tablets_wake_words_and_sensitivity(
+    app, admin_client: AdminClient,
+) -> None:
+    """The app runs the tablet's wake word detector (#267): the words and the
+    sensitivity (#275) are the tablet's settings, served as `voice`, and a
+    change asks the app to read its config again."""
+    token = _panel(admin_client)
+    _report(admin_client, token, **IOS)
+    sent = []
+    app.state.ctx.directives.subscribe("hall", sent.append, kind="agent")
+
+    def served() -> dict:
+        with without_session(admin_client) as anon:
+            return anon.get("/api/agent/config", headers={"X-Panel-Token": token}).json()["voice"]
+
+    assert served()["sensitivity"] is None
+    saved = admin_client.put("/api/panels/hall/android/voice", json={
+        "wake_word": "hey_jarvis", "second_wake_word": None, "sensitivity": "most"})
+    assert saved.status_code == 200, saved.text
+    voice = served()
+    words = (voice["wake_word"], voice["second_wake_word"], voice["sensitivity"])
+    assert words == ("hey_jarvis", None, "most")
+    assert sent == [{"type": "agent_config"}]
+    admin_client.put("/api/panels/hall/android/voice", json={"sensitivity": None})
+    assert served()["sensitivity"] is None
 
 
 def test_the_ipad_can_be_a_music_assistant_speaker_as_a_tablet_can(

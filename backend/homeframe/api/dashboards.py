@@ -593,7 +593,10 @@ def _validate(
         members = grants.members_from(getattr(ctx, "states", None))
         for placement in dashboard.custom_tiles:
             tile_package = store.get(placement.tile, placement.hash)
-            for message in grants.placement_issues(placement, tile_package, facts, members):
+            for message in grants.placement_issues(
+                placement, tile_package, facts, members,
+                revoked=store.revoked(placement.hash) is not None,
+            ):
                 issues.append(
                     ValidationIssue(severity="error", code="custom_tile", message=message)
                 )

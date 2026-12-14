@@ -104,9 +104,23 @@
 		4F000000000000000000013A /* HomeframeTVTopShelf.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = HomeframeTVTopShelf.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		4F00000000000000000000B0 /* Exceptions for "Homeframe" folder in "Homeframe" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Voice/WakeWord/MicroFrontend/kissfft/kiss_fft.c,
+				Voice/WakeWord/MicroFrontend/kissfft/tools/kiss_fftr.c,
+			);
+			target = 4F0000000000000000000010 /* Homeframe */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		4F0000000000000000000040 /* Homeframe */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				4F00000000000000000000B0 /* Exceptions for "Homeframe" folder in "Homeframe" target */,
+			);
 			path = Homeframe;
 			sourceTree = "<group>";
 		};
@@ -742,6 +756,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "$(HF_APP_ENTITLEMENTS)";
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend/kissfft",
+				);
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -752,6 +771,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Homeframe/Voice/WakeWord/MicroFrontend/Homeframe-Bridging-Header.h";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -764,6 +784,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = "$(HF_APP_ENTITLEMENTS)";
 				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend/kissfft",
+				);
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -774,6 +799,7 @@
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_OBJC_BRIDGING_HEADER = "Homeframe/Voice/WakeWord/MicroFrontend/Homeframe-Bridging-Header.h";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -784,6 +810,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -798,6 +828,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = (
+					"$(inherited)",
+					"$(SRCROOT)/Homeframe/Voice/WakeWord/MicroFrontend",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = "$(HF_BUNDLE_ID).tests";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

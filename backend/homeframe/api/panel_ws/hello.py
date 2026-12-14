@@ -182,7 +182,8 @@ class HelloMixin:
         store = tiles_of(self._ctx)
         return [
             grants.served(
-                placement, store.get(placement.tile, placement.hash), runs=why is None, why=why
+                placement, store.get(placement.tile, placement.hash), runs=why is None, why=why,
+                revoked=store.revoked(placement.hash) is not None,
             )
             for placement in self._dashboard.custom_tiles
         ]

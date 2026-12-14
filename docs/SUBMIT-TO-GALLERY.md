@@ -88,10 +88,35 @@ Open a pull request with your folder, using the gallery template: add `?template
 
 No GitHub fork? Open an issue with the **Submit to the gallery** form instead and attach the zip and the picture. A maintainer opens the pull request for you.
 
+## A custom tile
+
+A [custom tile](CUSTOM-TILES.md) is code that runs on other people's walls, so it goes in a little differently, and a maintainer reads every line before it is published.
+
+```text
+gallery/
+  porch-glow/
+    gallery.json         "kind": "tile", "package": "porch-glow.hftile"
+    porch-glow.hftile    the file, as scripts/pack-tile.py makes it
+    preview.webp         the tile on a demo board
+    source/
+      manifest.json      exactly what the .hftile holds
+      tile.js
+```
+
+- **id** is the tile's own id (its manifest's `id`), and the folder's name.
+- **license** is the manifest's license: `MIT`, `Apache-2.0` or `CC0-1.0`.
+- **demo** and **based_on** are `null`.
+- `source/` holds the same two files the `.hftile` holds, byte for byte, so the review reads the code itself. Pack the file from that folder: `python3 scripts/pack-tile.py gallery/porch-glow/source gallery/porch-glow` and rename it to `porch-glow.hftile`.
+- The code is readable: no minified or generated code without what it was made from. The manifest asks for the least the tile needs.
+
+The check says "not signed yet" until a maintainer has reviewed it; that is expected. After review, a maintainer signs it offline (`python -m homeframe.tiles.signing sign KEYFILE gallery/<id>`, which adds `signature.json`) and the check passes. Any change to the tile after that, a new version included, needs a new review and a new signature. Homeframe shows a tile from the gallery only when that signature checks out.
+
+To withdraw a published tile, a maintainer adds a signed withdrawal of its fingerprint to `gallery/revoked-tiles.json` with a reason (`security`, `broken` or `withdrawn`): `python -m homeframe.tiles.signing revoke KEYFILE FINGERPRINT REASON`. Homeframe ignores a withdrawal without a good signature. Every Homeframe that opens its Gallery afterward stops running it.
+
 ## The rules
 
 - **No personal data, of any kind.** Not in the words, not in the picture: no names of people, no room or street names from a real home, no addresses, entity ids, network addresses, account names or photos of a real home.
-- **Your own work, under a free license.** CC0 1.0 (anyone may use it for anything, no credit needed) or CC BY 4.0 (anyone may use it, with credit to you). Themes and boards that start from Homeframe's own are fine: those are free to remix.
+- **Your own work, under a free license.** CC0 1.0 (anyone may use it for anything, no credit needed) or CC BY 4.0 (anyone may use it, with credit to you); for a custom tile, MIT, Apache 2.0 or CC0. Themes and boards that start from Homeframe's own are fine: those are free to remix.
 - **Works on a current Homeframe.** The check refuses a file the server would refuse.
 - **No imitations.** No brand's name, logo or look passed off as theirs.
 - **Useful to others.** A board for a kind of room or screen, a theme with a point of view. Not a copy of a built-in one under a new name.

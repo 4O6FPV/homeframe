@@ -115,6 +115,8 @@ object VoiceSatellite {
     fun follow(ctx: Context, cfg: VoiceConfig, speaker: Boolean = false) {
         app = ctx.applicationContext
         pageScope = cfg.scoped
+        // Read by the detector on every window: a change applies to the next one (#275).
+        WakeSensitivity.level = cfg.sensitivity
         scope.launch { apply(ctx.applicationContext, cfg, speaker) }
     }
 

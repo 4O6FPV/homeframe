@@ -5,6 +5,7 @@ import re
 import struct
 import tempfile
 import unittest
+import zipfile
 import zlib
 from pathlib import Path
 
@@ -272,3 +273,64 @@ class RealGalleryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def tile_entry(folder: Path, eid: str, signed: bool = True) -> Path:
+    path = folder / eid
+    path.mkdir(parents=True)
+    meta = {"format": "homeframe-gallery/v1", "id": eid, "kind": "tile", "title": "A tile",
+            "author": "someone", "description": "A tile.", "devices": ["wall"], "requires": [],
+            "license": "MIT", "package": f"{eid}.hftile", "preview": "preview.png",
+            "preview_alt": "A tile.", "demo": None, "based_on": None}
+    (path / "gallery.json").write_text(json.dumps(meta), encoding="utf-8")
+    manifest = json.dumps({"id": eid, "version": "1.0.0"}).encode()
+    with zipfile.ZipFile(path / f"{eid}.hftile", "w") as archive:
+        archive.writestr("manifest.json", manifest)
+        archive.writestr("tile.js", b"homeframe.render({});")
+    (path / "preview.png").write_bytes(png(16, 10))
+    if signed:
+        (path / "signature.json").write_text(json.dumps(
+            {"format": "homeframe-tile-signature/v1", "key": "0" * 16, "signature": "A" * 86 + "=="}))
+    return path
+
+
+class TileTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.gallery = Path(self.tmp.name) / "gallery"
+        self.gallery.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_tile_entry_carries_its_claim_and_signature(self):
+        tile_entry(self.gallery, "glow")
+        (one,) = G.build_index(self.gallery)["entries"]
+        self.assertEqual(one["kind"], "tile")
+        self.assertEqual(one["package"]["path"], "glow/glow.hftile")
+        self.assertEqual(one["tile"]["version"], "1.0.0")
+        self.assertEqual(one["tile"]["fingerprint"], G.tile_fingerprint({
+            "manifest.json": json.dumps({"id": "glow", "version": "1.0.0"}).encode(),
+            "tile.js": b"homeframe.render({});",
+        }))
+        self.assertEqual(one["tile"]["key"], "0" * 16)
+        self.assertIsNone(one["demo"])
+        page = G.render_page(G.build_index(self.gallery), deps={}, themes={})
+        self.assertIn("Fingerprint", page)
+        self.assertNotIn("Try in the demo", page)
+
+    def test_an_unsigned_tile_is_not_published(self):
+        tile_entry(self.gallery, "glow", signed=False)
+        with self.assertRaisesRegex(G.GalleryError, "isn't signed"):
+            G.build_index(self.gallery)
+
+    def test_withdrawn_tiles_go_into_the_index(self):
+        entry(self.gallery, "one")
+        (self.gallery / "revoked-tiles.json").write_text(json.dumps({
+            "format": "homeframe-tile-revocations/v1",
+            "revoked": [{"fingerprint": "b" * 64, "reason": "security", "key": "0" * 16,
+                         "signature": "A" * 86 + "=="}],
+        }))
+        index = G.build_index(self.gallery)
+        self.assertEqual(index["revoked_tiles"], [{"fingerprint": "b" * 64, "reason": "security",
+                                                   "key": "0" * 16, "signature": "A" * 86 + "=="}])

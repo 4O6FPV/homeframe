@@ -63,6 +63,11 @@ def require_on(ctx: AppContext = Depends(get_context)) -> None:
         )
 
 
+def describe(package: TilePackage) -> dict[str, Any]:
+    """A package as the admin reviews it: what it is and everything it asks for."""
+    return _out(package)
+
+
 def _out(package: TilePackage) -> dict[str, Any]:
     manifest = package.manifest
     return {
@@ -108,7 +113,14 @@ def list_tiles(
                 "id": newest.manifest.id,
                 "name": newest.manifest.name,
                 "versions": [
-                    {**_out(package), "used_by": used.get((package.manifest.id, package.hash), [])}
+                    {
+                        **_out(package),
+                        "used_by": used.get((package.manifest.id, package.hash), []),
+                        # Reviewed only while the gallery's signature on exactly
+                        # this version verifies; anything else is "from a file".
+                        "reviewed": store.reviewed(package),
+                        "revoked": store.revoked(package.hash),
+                    }
                     for package in versions
                 ],
             }
@@ -162,6 +174,8 @@ async def inspect(
     return {
         "tile": _out(package),
         "installed": store.get(package.manifest.id, package.hash) is not None,
+        # A tile the gallery withdrew is not added again from a file either.
+        "revoked": store.revoked(package.hash),
         # Other versions already here: an update is a new version beside them.
         "other_versions": [
             {"version": other.manifest.version, "hash": other.hash}

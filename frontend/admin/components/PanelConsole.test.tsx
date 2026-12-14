@@ -506,10 +506,14 @@ describe('the panel console', () => {
     fireEvent.change(name, { target: { value: 'Bad_Name' } });
     expect(save.disabled).toBe(true);
     fireEvent.change(name, { target: { value: 'guest-voice' } });
+    // The wake sensitivity (#275): standard until chosen.
+    const sensitivity = within(voice).getByLabelText('Wake word sensitivity') as HTMLSelectElement;
+    expect(sensitivity.value).toBe('');
+    fireEvent.change(sensitivity, { target: { value: 'more' } });
     fireEvent.click(on);
     fireEvent.click(save);
     await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalledWith('guest_room', {
-      enabled: true, wake_word: 'hey_jarvis', second_wake_word: null, name: 'guest-voice',
+      enabled: true, wake_word: 'hey_jarvis', second_wake_word: null, name: 'guest-voice', sensitivity: 'more',
     }));
     expect(await within(voice).findByText('Saved. The tablet picks it up at once.')).toBeTruthy();
     unmount();
@@ -519,21 +523,28 @@ describe('the panel console', () => {
     expect(screen.queryByRole('region', { name: 'Voice satellite' })).toBeNull();
   });
 
-  it('offers the voice satellite to the iPhone and iPad app as a room\'s screen, without wake words', async () => {
+  it('offers the voice satellite to the iPhone and iPad app as a room\'s screen, with the tablet\'s wake words', async () => {
     registerCatalog('en', adminWords);
     mocks.tabletVoice.mockResolvedValue({});
     const ipad = { ...PANEL, id: 'bedside', platform: 'ios', use: 'room' } as unknown as PanelInfo;
     const { unmount } = render(<PanelConsole panel={ipad} onClose={() => {}} />);
     await screen.findByAltText('What Kitchen is showing');
     const voice = screen.getByRole('region', { name: 'Voice satellite' });
-    // It is started by a tap on the screen: nothing here chooses a wake word.
-    expect(within(voice).queryByLabelText('Wake word')).toBeNull();
-    expect(within(voice).queryByLabelText('Second wake word')).toBeNull();
-    expect(voice.textContent).toContain('Tap the microphone button');
+    // The app runs the tablet's wake word detector, in front only.
+    expect((within(voice).getByLabelText('Wake word') as HTMLSelectElement).value).toBe('okay_nabu');
+    expect((within(voice).getByLabelText('Second wake word') as HTMLSelectElement).value).toBe('hey_jarvis');
+    expect(voice.textContent).toContain('listens for the wake word on the device itself');
+    expect(voice.textContent).toContain('cannot listen from behind another app');
     expect(voice.textContent).toContain('homeframe-bedside');
     fireEvent.click(within(voice).getByLabelText('On'));
+    fireEvent.change(within(voice).getByLabelText('Second wake word'), { target: { value: '' } });
+    // The same wake sensitivity as a tablet's (#275), applied by the app at once.
+    fireEvent.change(within(voice).getByLabelText('Wake word sensitivity'), { target: { value: 'most' } });
+    expect(voice.textContent).toContain('The app picks up a change at once.');
     fireEvent.click(within(voice).getByRole('button', { name: 'Save voice satellite' }));
-    await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalledWith('bedside', { enabled: true, name: '' }));
+    await waitFor(() => expect(mocks.tabletVoice).toHaveBeenCalledWith('bedside', {
+      enabled: true, wake_word: 'okay_nabu', second_wake_word: null, name: '', sensitivity: 'most',
+    }));
     unmount();
     // Someone's own app is no satellite: a phone in a pocket has no room.
     render(<PanelConsole panel={{ ...ipad, use: 'personal' } as PanelInfo} onClose={() => {}} />);

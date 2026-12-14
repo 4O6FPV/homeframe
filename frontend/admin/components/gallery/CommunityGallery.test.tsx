@@ -2,20 +2,24 @@
  * Design → Gallery (components/gallery/), against a stubbed API: the entries
  * with their pictures, licenses and needs; the filters; "Try in the demo"
  * leaving with nothing about the house; Install staging the entry and opening
- * the usual review (a board's ImportTemplate, a theme's ThemeReview); and a
- * gallery that can't be reached saying so with a way to try again.
+ * the usual review (a board's ImportTemplate, a theme's ThemeReview); a custom
+ * tile marked reviewed and signed, its review showing everything it asks for
+ * and installing only the fingerprint shown; and a gallery that can't be
+ * reached saying so with a way to try again.
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, type GalleryEntry, type GalleryListing, type StagedPackage, type StagedTheme } from '../../api';
+import { ApiError, type GalleryEntry, type GalleryListing, type InspectedTile, type StagedPackage, type StagedTheme } from '../../api';
 
 const mocks = vi.hoisted(() => ({
   galleryEntries: vi.fn(),
   stageGalleryEntry: vi.fn(),
   installPackage: vi.fn(),
   listRooms: vi.fn(),
+  reviewGalleryTile: vi.fn(),
+  installGalleryTile: vi.fn(),
 }));
 vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();
@@ -36,7 +40,7 @@ const entry = (over: Partial<GalleryEntry>): GalleryEntry => ({
   preview: '/api/gallery/kitchen-counter/preview', preview_alt: 'A kitchen tablet with two timers.',
   preview_size: [1280, 800], demo: 'https://example.test/homeframe/demo/?device=tablet&room=kitchen&gallery=kitchen-counter',
   based_on: null, based_on_name: null, download: 'https://example.test/homeframe/gallery/kitchen-counter/kitchen-counter.homeframe',
-  sha256: 'ab'.repeat(32), installed: false,
+  sha256: 'ab'.repeat(32), installed: false, tile: null,
   ...over,
 });
 const LISTING: GalleryListing = {
@@ -44,6 +48,9 @@ const LISTING: GalleryListing = {
   page: 'https://example.test/homeframe/gallery/',
   contribute: 'https://example.test/homeframe/SUBMIT-TO-GALLERY/',
   skipped: 0,
+  unsigned: 0,
+  withdrawn: 0,
+  tiles_on: true,
   entries: [
     entry({}),
     entry({
@@ -197,6 +204,88 @@ describe('installing from the gallery', () => {
     render(<CommunityGallery route={['gallery', 'harbor']} go={go} />);
     expect(await screen.findByText(/doesn’t match the gallery’s list/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Install' })).toBeNull();
+  });
+});
+
+const FINGERPRINT = 'c0ffee'.repeat(10) + 'beef';
+const TILE_ENTRY = entry({
+  id: 'porch-glow', kind: 'tile', title: 'Porch glow', author: 'a-neighbor', license: 'MIT', demo: null,
+  description: 'A lamp, large.', preview: '/api/gallery/porch-glow/preview', preview_alt: 'A tile.',
+  tile: { version: '1.3.0', fingerprint: FINGERPRINT, installed_version: '1.2.0', update: true },
+});
+const TILE_LISTING: GalleryListing = { ...LISTING, unsigned: 2, entries: [...LISTING.entries, TILE_ENTRY] };
+const REVIEWED: InspectedTile = {
+  tile: {
+    id: 'porch-glow', name: 'Porch glow', version: '1.3.0', api: 2, description: 'A lamp, large.', author: 'a-neighbor',
+    license: 'MIT', hash: FINGERPRINT, bytes: 900,
+    entities: [{ slot: 'lamp', label: 'A lamp', domains: ['light'], attributes: [], actions: ['light.toggle'], optional: false }],
+  },
+  installed: false,
+  revoked: null,
+  other_versions: [{ version: '1.2.0', hash: 'ab'.repeat(32) }],
+  gallery: {
+    id: 'porch-glow', title: 'Porch glow', author: 'a-neighbor', license: 'MIT',
+    preview: '/api/gallery/porch-glow/preview', preview_alt: 'A tile.', reviewed: true,
+  },
+};
+
+describe('custom tiles from the gallery', () => {
+  it('marks a tile reviewed and signed, says a newer version is out, and counts the unsigned', async () => {
+    mocks.galleryEntries.mockResolvedValue(TILE_LISTING);
+    render(<CommunityGallery route={['gallery']} go={go} />);
+    await screen.findByRole('heading', { name: 'Porch glow' });
+    const card = within(cards()[4]!);
+    expect(card.getByText('Custom tile')).toBeTruthy();
+    expect(card.getByText('Reviewed and signed')).toBeTruthy();
+    expect(card.getByText('By a-neighbor · MIT · Version 1.3.0')).toBeTruthy();
+    expect(card.getByText('Version 1.2.0 is installed; this one is newer')).toBeTruthy();
+    expect(card.queryByRole('link', { name: /Try in the demo/ })).toBeNull();
+    expect(screen.getByText(/2 custom tiles in the list aren’t shown/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Custom tiles' }));
+    expect(cards().map((one) => one.dataset.galleryEntry)).toEqual(['porch-glow']);
+  });
+
+  it('can’t be installed while Custom tiles are off', async () => {
+    mocks.galleryEntries.mockResolvedValue({ ...TILE_LISTING, tiles_on: false });
+    render(<CommunityGallery route={['gallery']} go={go} />);
+    await screen.findByRole('heading', { name: 'Porch glow' });
+    const card = within(cards()[4]!);
+    expect(card.getByText('Switch on Custom tiles under Features to install it.')).toBeTruthy();
+    expect((card.getByRole('button', { name: 'Install…' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('reviews everything it asks for, then installs exactly the fingerprint shown', async () => {
+    mocks.galleryEntries.mockResolvedValue(TILE_LISTING);
+    mocks.reviewGalleryTile.mockResolvedValue(REVIEWED);
+    mocks.installGalleryTile.mockResolvedValue({ tile: REVIEWED.tile, new: true });
+    render(<CommunityGallery route={['gallery', 'porch-glow']} go={go} />);
+    expect(await screen.findByRole('heading', { name: 'Add “Porch glow”?' })).toBeTruthy();
+    expect(mocks.stageGalleryEntry).not.toHaveBeenCalled();
+    expect(screen.getByText('Reviewed and signed')).toBeTruthy();
+    expect(screen.getByText('Reads A lamp: one of your lights')).toBeTruthy();
+    expect(screen.getByText('Wants to: switch it on and off')).toBeTruthy();
+    expect(screen.getByText(FINGERPRINT)).toBeTruthy();
+    expect(screen.getByText(/isn’t a promise it’s safe/)).toBeTruthy();
+    expect(mocks.installGalleryTile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add this tile' }));
+    await waitFor(() => expect(mocks.installGalleryTile).toHaveBeenCalledWith('porch-glow', FINGERPRINT));
+    expect(await screen.findByText(/^Added “Porch glow”/)).toBeTruthy();
+  });
+
+  it('refuses a tile the gallery withdrew', async () => {
+    mocks.galleryEntries.mockResolvedValue(TILE_LISTING);
+    mocks.reviewGalleryTile.mockResolvedValue({ ...REVIEWED, revoked: 'security' });
+    render(<CommunityGallery route={['gallery', 'porch-glow']} go={go} />);
+    expect(await screen.findByText(/withdrew this tile \(a security problem\)/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Add this tile' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('says why a tile that doesn’t match its signature wasn’t opened', async () => {
+    mocks.galleryEntries.mockResolvedValue(TILE_LISTING);
+    mocks.reviewGalleryTile.mockRejectedValue(new ApiError('This tile doesn’t match what the gallery’s maintainers signed, so it wasn’t opened and nothing was installed.', 422));
+    render(<CommunityGallery route={['gallery', 'porch-glow']} go={go} />);
+    expect(await screen.findByText(/doesn’t match what the gallery’s maintainers signed/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add this tile' })).toBeNull();
   });
 });
 

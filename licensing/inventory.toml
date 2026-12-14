@@ -34,7 +34,7 @@ kind = "vendored"
 licence = "Apache-2.0"
 copyright = "Copyright 2018 The TensorFlow Authors"
 url = "https://github.com/tensorflow/tflite-micro"
-where = "tablet app (tv-app/microfeatures)"
+where = "tablet app (tv-app/microfeatures), iPhone and iPad app (ios-app/Homeframe/Voice/WakeWord/MicroFrontend)"
 
 [[item]]
 name = "KISS FFT"
@@ -42,7 +42,7 @@ kind = "vendored"
 licence = "BSD-3-Clause"
 copyright = "Copyright (c) 2003-2010, Mark Borgerding"
 url = "https://github.com/mborgerding/kissfft"
-where = "tablet app (tv-app/microfeatures)"
+where = "tablet app (tv-app/microfeatures), iPhone and iPad app (ios-app/Homeframe/Voice/WakeWord/MicroFrontend)"
 
 [[item]]
 name = "websocket-client"
@@ -242,6 +242,15 @@ where = "repository only (tests)"
 shipped = false
 paths = ["ios-app/HomeframeTests/Fixtures/*.mp3"]
 
+[[item]]
+name = "iOS app wake word test clips (synthesized speech)"
+kind = "media"
+licence = "LicenseRef-Project"
+copyright = "The Homeframe authors (spoken by Piper TTS with its en_US-ljspeech-high voice, trained on the public-domain LJ Speech dataset; resampled to 16 kHz)"
+where = "repository only (tests)"
+shipped = false
+paths = ["ios-app/HomeframeTests/Fixtures/wake-*.wav"]
+
 # --- models -----------------------------------------------------------------
 
 [[item]]
@@ -250,16 +259,17 @@ kind = "model"
 licence = "Apache-2.0"
 copyright = "Kevin Ahrendt"
 url = "https://github.com/kahrendt/microWakeWord"
-where = "tablet app"
-paths = ["tv-app/tablet/src/main/assets/stopWords/*", "tv-app/tablet/src/main/assets/wakeWords/okay_nabu.*"]
+where = "tablet app, iPhone and iPad app (okay_nabu)"
+paths = ["tv-app/tablet/src/main/assets/stopWords/*", "tv-app/tablet/src/main/assets/wakeWords/okay_nabu.*",
+  "ios-app/Homeframe/Voice/WakeWord/Models/okay_nabu.*"]
 
 [[item]]
 name = "microWakeWord models v2 (hey_jarvis, hey_mycroft, alexa)"
 kind = "model"
 licence = "Apache-2.0"
 url = "https://github.com/esphome/micro-wake-word-models"
-where = "tablet app"
-paths = ["tv-app/tablet/src/main/assets/wakeWords/*"]
+where = "tablet app, iPhone and iPad app"
+paths = ["tv-app/tablet/src/main/assets/wakeWords/*", "ios-app/Homeframe/Voice/WakeWord/Models/*"]
 notes = "'Alexa' is Amazon's trademark; the model is Apache-2.0, the word is not ours to brand with."
 
 [[item]]

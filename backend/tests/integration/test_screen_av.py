@@ -206,6 +206,16 @@ def test_a_wall_is_a_voice_satellite_off_by_default(app, admin_client: AdminClie
                             ).status_code == 422
     admin_client.put("/api/panels/kitchen/av", json={"wake_sensitivity": None})
     assert sent[-1]["settings"]["sensitivity"] is None
+    # Sent with the voice satellite's settings (#275), it is the wall's own:
+    # the one its agent reads, never kept unused beside it.
+    most = admin_client.put("/api/panels/kitchen/voice", json={"sensitivity": "most"})
+    assert most.status_code == 200, most.text
+    assert most.json()["sensitivity"] == "most"
+    assert sent[-1]["type"] == "voice" and sent[-1]["settings"]["sensitivity"] == "most"
+    view = admin_client.get("/api/panels/kitchen/av").json()
+    assert view["settings"]["wake_sensitivity"] == "most" and view["voice"]["sensitivity"] == "most"
+    assert admin_client.get("/api/panels/kitchen").json()["tablet_voice"]["sensitivity"] is None
+    admin_client.put("/api/panels/kitchen/av", json={"wake_sensitivity": None})
     # The satellite's state, as the agent reports it, with its own playback level.
     _report(admin_client, token, voice={"service": "running", "connected": True,
                                         "installed": True, "supported": True, "volume": 60})

@@ -8,7 +8,9 @@ Pinned:
 - they reach the tablet as `voice` in `GET /api/agent/config`, the name
   resolved as `device_name` (a Pi is told nothing), and a change asks it to
   read its config again;
-- the second wake word can be cleared with null, the name with "".
+- the second wake word can be cleared with null, the name with "";
+- the wake sensitivity (#275) is served as `voice.sensitivity`, null is
+  standard (each model's own cutoff), and a change is pushed.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from tests.conftest import AdminClient, without_session
 ANDROID = {"platform": "android", "screen_state": "on", "agent_version": "0.3.0", "plugged": True}
 DEFAULTS = {
     "enabled": False, "wake_word": "okay_nabu", "second_wake_word": "hey_jarvis", "name": None,
+    "sensitivity": None,
 }
 SERVED = {**DEFAULTS, "device_name": "homeframe-hall"}
 URL = "/api/panels/hall/android/voice"
@@ -97,6 +100,25 @@ def test_the_name_is_cleared_with_an_empty_string(admin_client: AdminClient) -> 
     assert answer.status_code == 200, answer.text
     assert answer.json()["name"] is None
     assert _config(admin_client, token)["voice"]["device_name"] == "homeframe-hall"
+
+
+def test_the_wake_sensitivity_is_served_and_cleared_with_null(
+    app, admin_client: AdminClient,
+) -> None:
+    token = _tablet(admin_client)
+    sent = []
+    app.state.ctx.directives.subscribe("hall", sent.append, kind="agent")
+    answer = admin_client.put(URL, json={"sensitivity": "more"})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["sensitivity"] == "more"
+    assert _config(admin_client, token)["voice"]["sensitivity"] == "more"
+    assert sent == [{"type": "agent_config"}]
+    # Not sent keeps it; null is back to standard.
+    admin_client.put(URL, json={"wake_word": "alexa"})
+    assert _config(admin_client, token)["voice"]["sensitivity"] == "more"
+    admin_client.put(URL, json={"sensitivity": None})
+    assert _config(admin_client, token)["voice"]["sensitivity"] is None
+    assert admin_client.put(URL, json={"sensitivity": "extreme"}).status_code == 422
 
 
 def test_bad_settings_are_refused(admin_client: AdminClient) -> None:

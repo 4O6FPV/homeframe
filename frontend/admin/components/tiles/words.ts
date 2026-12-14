@@ -1,7 +1,7 @@
 /** Custom tiles (#42): a manifest's kinds and actions in the household's words. */
 
 import { formatList, t } from '../../../src/core/i18n.js';
-import type { TileSlot } from '../../api';
+import type { RevokeReason, TileSlot } from '../../api';
 
 const known = (id: string) => t(id) !== id;
 
@@ -23,3 +23,6 @@ export const actionsOf = (actions: string[]) => formatList([...new Set(actions.m
 
 /** The first 12 characters of a content hash, grouped: enough to tell two files apart at a glance. */
 export const shortHash = (hash: string) => `${hash.slice(0, 4)} ${hash.slice(4, 8)} ${hash.slice(8, 12)}`;
+
+/** Why the community gallery withdrew a tile, from its closed list. */
+export const revokeReason = (reason: RevokeReason) => t(`admin.customTiles.revoked.${reason}`);

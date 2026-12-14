@@ -10,7 +10,24 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Wake word on iPhone and iPad (#267):** a room's iPhone or iPad now
+  listens for the wake word itself, as the Android tablet does: the same
+  four words (Okay Nabu, Hey Jarvis, Hey Mycroft, Alexa), chosen in the
+  admin or in Home Assistant, at the tablet's wake word sensitivity, heard
+  on the device. It listens only while the
+  app is in front (iOS allows no app to listen in the background or on the
+  lock screen) and waits while the app plays music or a sleep sound. Tested
+  in the simulator on recorded speech; not yet tried on a real device.
+- **Custom tiles in the community gallery, reviewed and signed (#269):**
+  Design → Gallery now lists custom tiles. A maintainer reads each tile's
+  code and signs it; Homeframe shows one only when that signature checks out,
+  checks the downloaded file against it before you see what the tile asks
+  for, and installs only the exact file you reviewed. Design → Custom tiles
+  marks each tile **Reviewed** or **From a file**, and the gallery says when
+  a newer reviewed version is out. A tile the gallery withdraws stops running
+  on every screen the next time you open the gallery, and is marked with why.
 - Homeframe is in the Home Assistant Marketplace's default list: search for **Homeframe** under Settings → Marketplace (or in HACS) instead of adding it by link.
+- The wake word sensitivity (Less, More, Most sensitive) now works on tablets too: pick it under Voice satellite on the tablet's console, and the tablet uses it at once, with the same math as a wall screen.
 
 ## [0.3.6]
 

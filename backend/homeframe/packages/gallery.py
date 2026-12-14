@@ -7,6 +7,14 @@ An entry is a folder in the repository's `gallery/` with three files:
     gallery/<id>/<id>.homeframe    the board or theme, as anyone would share it
     gallery/<id>/preview.png       its picture (.png, .webp or .jpg)
 
+A custom tile (`"kind": "tile"`, docs/CUSTOM-TILES.md) is code, so its folder
+holds more: the file is `<id>.hftile`, its unpacked source sits beside it in
+`source/` (manifest.json and tile.js, byte for byte what the file holds, so a
+reviewer reads a diff and not a zip), and `signature.json` is the maintainers'
+signature, added after review (tiles/signing.py). A tile without a signature
+that verifies is not published. The gallery's withdrawn tiles are listed in
+`gallery/revoked-tiles.json` (REVOKED_FORMAT).
+
 The docs site's build (tools/gallery/gallery_index.py) turns the folder into
 `<site>/gallery/index.json` (INDEX_FORMAT, `Index`) beside the files, and a
 Homeframe's Gallery tab reads that one file (api/gallery.py).
@@ -45,8 +53,14 @@ from homeframe.packages.reader import ZIP_MAGIC, Package, PackageRefused, ThemeP
 
 ENTRY_FORMAT = "homeframe-gallery/v1"
 INDEX_FORMAT = "homeframe-gallery-index/v1"
+REVOKED_FORMAT = "homeframe-tile-revocations/v1"
+REVOKED_FILE = "revoked-tiles.json"
+MAX_REVOKED = 2000
 
 LICENSES = ("CC0-1.0", "CC-BY-4.0")
+#: A tile is code: an open-source license for code, or CC0.
+TILE_LICENSES = ("MIT", "Apache-2.0", "CC0-1.0")
+License = Literal["CC0-1.0", "CC-BY-4.0", "MIT", "Apache-2.0"]
 DEVICES = ("wall", "tablet", "phone", "tv", "eink")
 #: What the in-browser demo can show (frontend/demo/landing.js).
 DEMO_DEVICES = ("wall", "tablet", "phone", "tv")
@@ -65,7 +79,10 @@ HANDLE = r"^[A-Za-z0-9-]{1,39}$"
 _THEME_ID = r"^[a-z0-9][a-z0-9-]{0,47}$"
 _REQUIRE = r"^[a-z][a-z0-9_]{1,39}$"
 _SHA256 = r"^[0-9a-f]{64}$"
-_PACKAGE_PATH = r"^[a-z0-9][a-z0-9-]{1,39}/[a-z0-9][a-z0-9-]{1,39}\.homeframe$"
+_PACKAGE_PATH = r"^[a-z0-9][a-z0-9-]{1,39}/[a-z0-9][a-z0-9-]{1,39}\.(homeframe|hftile)$"
+_VERSION = r"^\d{1,4}\.\d{1,4}\.\d{1,4}$"
+_KEY_ID = r"^[0-9a-f]{16}$"
+_SIGNATURE = r"^[A-Za-z0-9+/]{86}==$"
 _PREVIEW_PATH = r"^[a-z0-9][a-z0-9-]{1,39}/preview\.(png|webp|jpg)$"
 
 
@@ -118,14 +135,14 @@ class Entry(_Closed):
 
     format: Literal["homeframe-gallery/v1"]
     id: Annotated[str, Field(pattern=ID)]
-    kind: Literal["board", "theme"]
+    kind: Literal["board", "theme", "tile"]
     title: Title  # type: ignore[valid-type]
     author: Handle
     description: Description  # type: ignore[valid-type]
     devices: Devices
     requires: Requires
-    license: Literal["CC0-1.0", "CC-BY-4.0"]
-    package: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,39}\.homeframe$")]
+    license: License
+    package: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,39}\.(homeframe|hftile)$")]
     preview: Annotated[str, Field(pattern=r"^preview\.(png|webp|jpg)$")]
     preview_alt: Alt  # type: ignore[valid-type]
     demo: Demo | None = None
@@ -163,19 +180,48 @@ class IndexDemo(_Remote):
     solo: Literal[True] | None = None
 
 
+class IndexTile(_Remote):
+    """What a tile entry claims, and the maintainers' signature on that claim.
+    A server checks the signature before it lists the entry, and checks the
+    file it downloads against `fingerprint` before anyone sees it."""
+
+    version: Annotated[str, Field(pattern=_VERSION)]
+    fingerprint: Annotated[str, Field(pattern=_SHA256)]
+    key: Annotated[str, Field(pattern=_KEY_ID)]
+    signature: Annotated[str, Field(pattern=_SIGNATURE)]
+
+
 class IndexEntry(_Remote):
     id: Annotated[str, Field(pattern=ID)]
-    kind: Literal["board", "theme"]
+    kind: Literal["board", "theme", "tile"]
     title: Title  # type: ignore[valid-type]
     author: Handle
     description: Description  # type: ignore[valid-type]
     devices: Devices
     requires: Requires
-    license: Literal["CC0-1.0", "CC-BY-4.0"]
+    license: License
     package: IndexFile
     preview: IndexPreview
     demo: IndexDemo | None = None
     based_on: Annotated[str, Field(pattern=_THEME_ID)] | None = None
+    tile: IndexTile | None = None
+
+    def sound(self) -> bool:
+        """The parts agree: a tile is an .hftile with its claim, anything
+        else a .homeframe without one."""
+        if self.kind == "tile":
+            return (
+                self.tile is not None
+                and self.package.path == f"{self.id}/{self.id}.hftile"
+                and self.license in TILE_LICENSES
+                and self.demo is None
+                and self.based_on is None
+            )
+        return (
+            self.tile is None
+            and self.package.path.endswith(".homeframe")
+            and self.license in LICENSES
+        )
 
     def demo_query(self) -> dict[str, str] | None:
         if self.demo is None:
@@ -204,6 +250,7 @@ def parse_index(raw: Any) -> tuple[list[IndexEntry], int]:
             continue
         if (
             entry.id in seen
+            or not entry.sound()
             or not entry.package.path.startswith(f"{entry.id}/")
             or not (entry.preview.path.startswith(f"{entry.id}/"))
         ):
@@ -212,6 +259,27 @@ def parse_index(raw: Any) -> tuple[list[IndexEntry], int]:
         seen.add(entry.id)
         good.append(entry)
     return good, skipped + max(0, len(entries) - MAX_ENTRIES)
+
+
+def parse_revoked(raw: Any) -> dict[str, str]:
+    """The index's withdrawn tiles: fingerprint -> why (tiles/signing.py
+    REVOKE_REASONS). Only a withdrawal with the project's signature on it
+    counts: a house keeps a withdrawal for good, so one that anyone who could
+    change the list could write would let them switch a house's tiles off.
+    One malformed or unsigned item never hides the rest."""
+    from homeframe.tiles import signing  # noqa: PLC0415 - one way only
+
+    items = raw.get("revoked_tiles") if isinstance(raw, dict) else None
+    out: dict[str, str] = {}
+    if not isinstance(items, list):
+        return out
+    for item in items[:MAX_REVOKED]:
+        if not isinstance(item, dict):
+            continue
+        digest, why = item.get("fingerprint"), item.get("reason")
+        if signing.verify_revocation(digest, why, item.get("key"), item.get("signature")):
+            out[digest] = why
+    return out
 
 
 # --- personal data ------------------------------------------------------------------
@@ -452,19 +520,27 @@ def check_entry(folder: Path) -> list[str]:
         problems.append(
             f"{where}/gallery.json: id is {entry.id!r}, but the folder is {folder.name!r}"
         )
-    if entry.package != f"{entry.id}.homeframe":
-        problems.append(f"{where}/gallery.json: the package is named {entry.id}.homeframe")
-    extra = sorted(
-        p.name
-        for p in folder.iterdir()
-        if p.name not in ("gallery.json", entry.package, entry.preview)
-    )
+    if entry.kind != "tile" and entry.license not in LICENSES:
+        problems.append(f"{where}/gallery.json: a board or theme is licensed CC0-1.0 or CC-BY-4.0")
+    suffix = "hftile" if entry.kind == "tile" else "homeframe"
+    if entry.package != f"{entry.id}.{suffix}":
+        problems.append(f"{where}/gallery.json: the package is named {entry.id}.{suffix}")
+    allowed = {"gallery.json", entry.package, entry.preview}
+    if entry.kind == "tile":
+        allowed |= {"signature.json", TILE_SOURCE}
+    extra = sorted(p.name for p in folder.iterdir() if p.name not in allowed)
     if extra:
         problems.append(
             f"{where} holds {', '.join(extra)}; "
-            "an entry has gallery.json, its package and its preview only"
+            + (
+                "a tile has gallery.json, its .hftile, its preview, source/ and signature.json only"
+                if entry.kind == "tile"
+                else "an entry has gallery.json, its package and its preview only"
+            )
         )
     for p in folder.iterdir():
+        if entry.kind == "tile" and p.name == TILE_SOURCE and not p.is_symlink() and p.is_dir():
+            continue
         if p.is_symlink() or not p.is_file():
             problems.append(f"{where}/{p.name} isn't a plain file")
     texts = [
@@ -496,7 +572,10 @@ def check_entry(folder: Path) -> list[str]:
                 f"{where}/gallery.json: based_on names {entry.based_on!r}, "
                 "which isn't a shipped theme"
             )
-    problems += _check_package(folder, entry, shipped)
+    if entry.kind == "tile":
+        problems += _check_tile(folder, entry)
+    else:
+        problems += _check_package(folder, entry, shipped)
     preview = folder / entry.preview
     if not preview.is_file():
         problems.append(f"{where}: the preview {entry.preview} is missing")
@@ -555,6 +634,123 @@ def _check_package(folder: Path, entry: Entry, shipped: set[str]) -> list[str]:
     return problems
 
 
+#: A tile entry's unpacked source, beside its file.
+TILE_SOURCE = "source"
+
+
+def _check_tile(folder: Path, entry: Entry) -> list[str]:
+    """A tile entry: the importer's own reader, its source beside it byte for
+    byte, a code license, no personal data, and the maintainers' signature."""
+    from homeframe.tiles import package as tiles  # noqa: PLC0415
+    from homeframe.tiles import signing  # noqa: PLC0415
+
+    where = f"{folder.name}/{entry.package}"
+    problems: list[str] = []
+    if entry.demo is not None or entry.based_on is not None:
+        problems.append(f"{folder.name}/gallery.json: a tile has no demo and no based_on (null)")
+    if entry.license not in TILE_LICENSES:
+        problems.append(
+            f"{folder.name}/gallery.json: a tile is licensed {', '.join(TILE_LICENSES)}"
+        )
+    path = folder / entry.package
+    if not path.is_file():
+        return [*problems, f"{where} is missing"]
+    try:
+        tile = tiles.read(path.read_bytes())
+    except tiles.PackageRefused as refusal:
+        return [*problems, f"{where}: Homeframe refuses it: {refusal}"]
+    manifest = tile.manifest
+    if manifest.id != entry.id:
+        problems.append(f"{where}: the tile's id is {manifest.id!r}, and the entry's {entry.id!r}")
+    if manifest.license != entry.license:
+        problems.append(
+            f"{where} is licensed {manifest.license or 'nothing'}, "
+            f"and gallery.json says {entry.license}"
+        )
+    source = folder / TILE_SOURCE
+    if not source.is_dir() or source.is_symlink():
+        problems.append(
+            f"{folder.name}: the tile's source is missing (source/manifest.json, tile.js)"
+        )
+    else:
+        names = sorted(p.name for p in source.iterdir())
+        if names != ["manifest.json", "tile.js"]:
+            problems.append(f"{folder.name}/source holds {', '.join(names) or 'nothing'}; "
+                            "it holds manifest.json and tile.js only")
+        for name, data in (("manifest.json", tile.manifest_bytes), ("tile.js", tile.js)):
+            file = source / name
+            if file.is_symlink() or not file.is_file() or file.read_bytes() != data:
+                problems.append(
+                    f"{folder.name}/source/{name} isn't what {entry.package} holds; "
+                    "pack the source again (scripts/pack-tile.py)"
+                )
+    words = [("name", manifest.name), ("description", manifest.description),
+             ("author", manifest.author)]
+    words += [(f"entities.{slot.slot}.label", slot.label) for slot in manifest.entities]
+    for field, text in words:
+        for what in personal_data(text or ""):
+            problems.append(f"{where}: {field} looks like it holds {what}")
+    sig_path = folder / signing.SIGNATURE_FILE
+    if not sig_path.is_file():
+        problems.append(
+            f"{folder.name}: not signed yet. A maintainer signs a tile after reviewing it "
+            "(python -m homeframe.tiles.signing sign)"
+        )
+    else:
+        try:
+            record = signing.read_record(json.loads(sig_path.read_text("utf-8")))
+        except (UnicodeDecodeError, ValueError):
+            record = None
+        if record is None or not signing.verify(
+            manifest.id, manifest.version, tile.hash, record["key"], record["signature"]
+        ):
+            problems.append(
+                f"{folder.name}/signature.json doesn't verify for {manifest.id} "
+                f"{manifest.version} with this release's keys; the file changed after it was "
+                "signed, or it was signed with another key"
+            )
+    return problems
+
+
+def check_revoked(path: Path) -> list[str]:
+    """gallery/revoked-tiles.json, if there is one: every withdrawal signed."""
+    from homeframe.tiles import signing  # noqa: PLC0415
+    from homeframe.tiles.signing import REVOKE_REASONS  # noqa: PLC0415
+
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text("utf-8"))
+    except (UnicodeDecodeError, ValueError) as error:
+        return [f"{path.name} isn't valid JSON ({error})"]
+    if not isinstance(raw, dict) or raw.get("format") != REVOKED_FORMAT:
+        return [f"{path.name} isn't {REVOKED_FORMAT}"]
+    items = raw.get("revoked")
+    if not isinstance(items, list):
+        return [f"{path.name} has no revoked list"]
+    problems = []
+    for at, item in enumerate(items):
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"fingerprint", "reason", "key", "signature"}
+            or not isinstance(item.get("fingerprint"), str)
+            or not re.fullmatch(_SHA256, item["fingerprint"])
+            or item.get("reason") not in REVOKE_REASONS
+        ):
+            problems.append(
+                f"{path.name}: item {at} is a fingerprint, a reason "
+                f"({', '.join(REVOKE_REASONS)}), a key and a signature"
+            )
+        elif not signing.verify_revocation(
+            item["fingerprint"], item["reason"], item["key"], item["signature"]
+        ):
+            problems.append(
+                f"{path.name}: item {at}'s signature doesn't verify with this release's keys "
+                "(python -m homeframe.tiles.signing revoke)"
+            )
+    return problems
+
+
 def check_gallery(root: Path, only: list[Path] | None = None) -> dict[str, list[str]]:
     """Problems by entry, for every entry folder under `root` (or `only`)."""
     folders = only or sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith("."))
@@ -563,10 +759,14 @@ def check_gallery(root: Path, only: list[Path] | None = None) -> dict[str, list[
         out[folder.name] = check_entry(folder)
     if only is None:
         strays = sorted(
-            p.name for p in root.iterdir() if p.is_file() and p.name not in ("README.md",)
+            p.name
+            for p in root.iterdir()
+            if p.is_file() and p.name not in ("README.md", REVOKED_FILE)
         )
         if strays:
             out["(gallery)"] = [f"gallery/ holds {', '.join(strays)}; entries are folders"]
+        if revoked := check_revoked(root / REVOKED_FILE):
+            out.setdefault("(gallery)", []).extend(revoked)
         if len(folders) > MAX_ENTRIES:
             out.setdefault("(gallery)", []).append(f"more than {MAX_ENTRIES} entries")
     return out

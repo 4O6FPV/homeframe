@@ -1,5 +1,6 @@
 package app.homeframe.tablet
 
+import app.homeframe.tablet.voice.WakeSensitivity
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,6 +30,11 @@ data class VoiceConfig(
      * `ended`; null when it is not held.
      */
     val heldWhy: String? = null,
+    /**
+     * The admin's wake word sensitivity (#275): `less`, `more` or `most`; null is each
+     * model's own cutoff ([app.homeframe.tablet.voice.WakeSensitivity]).
+     */
+    val sensitivity: String? = null,
 ) {
     /** The wake words the server chose, in order, at most two, no repeats. */
     val wakeWords: List<String> get() = listOfNotNull(wakeWord, secondWakeWord).distinct().take(2)
@@ -51,6 +57,7 @@ data class VoiceConfig(
                 deviceName = (o.str("device_name") ?: o.str("name"))?.takeIf { NAME.matches(it) },
                 scoped = o.str("scoped")?.takeIf { it in SCOPES },
                 heldWhy = o.str("held_why")?.takeIf { it in HELD },
+                sensitivity = o.str("sensitivity")?.takeIf { it in WakeSensitivity.FACTORS },
             )
         }
 

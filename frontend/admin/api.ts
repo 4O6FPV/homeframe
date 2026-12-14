@@ -110,6 +110,7 @@ export type { EspBoard, EspKeyed, EspListing, EspScreen, EspSummary } from './ap
 export type {
   CustomTilesListing,
   InspectedTile,
+  RevokeReason,
   TileProblem,
   TileSlot,
   TileVersion,

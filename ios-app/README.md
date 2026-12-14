@@ -8,8 +8,11 @@ dimming, a hidden exit behind a PIN). It pairs with your Homeframe server by
 code. What it does and does not do yet, for the people who will use it:
 [docs/IPAD-APP.md](../docs/IPAD-APP.md).
 
-No third-party dependencies, English only with every string in a String
-Catalog.
+No third-party packages, English only with every string in a String
+Catalog. The one piece of other people's code is the wake word's audio front
+end (TensorFlow Lite Micro's microfrontend and KISS FFT, in C, the same files
+the Android app builds), with the wake word models; their notices are
+`Homeframe/Voice/WakeWord/WAKE-WORD-NOTICE.md`, bundled with them.
 
 **It is for old devices first.** The deployment target is iOS and iPadOS
 15.0: every iPhone from the 6s and first SE, every iPad from the Air 2 and
@@ -216,6 +219,7 @@ The app's icons and Top Shelf images come from `tools/make-tv-icons.py`
 | `Homeframe/Intercom` | A call's sound: what a directive means (`IntercomModel.swift`, pure), the socket and the message upload (`IntercomEngine.swift`), the microphone and speaker (`IntercomAudio.swift`); the front camera in a live call (`CallCamera.swift`: the plan, the picture socket, the capture). |
 | `Homeframe/Sleep` | Sleep sounds: the served block, the fade and timer, the looping player (`SleepSound.swift`), and the shipped sounds as AAC (`Sounds/`, made by `tools/make-sleep-sounds.sh`). |
 | `Homeframe/Voice` | The Home Assistant voice satellite: the ESPHome native API's messages (`EspWire.swift`, pure), the server Home Assistant connects to (`EspServer.swift`), the run (`VoiceSatellite.swift`, unit-tested with fakes; the wake-word seam is there), the media player entity (`MediaPlayer.swift`), the microphone and the reply's player, the button. |
+| `Homeframe/Voice/WakeWord` | The wake word: the Android app's microWakeWord models (`Models/`), its audio front end in C (`MicroFrontend/`, reached through the target's bridging header), a small int8 TensorFlow Lite runner in Swift for those models (`LiteModel.swift`; matches TensorFlow Lite's reference kernels to the bit), and the detector (`WakeWordDetector.swift`). Tests: `WakeWordTests` on recorded clips (`HomeframeTests/Fixtures/wake-*`). |
 | `Homeframe/RemoteView` | The admin's look at the screen and its taps: the rules (`RemoteView.swift`), the capture and the notice (`RemoteViewGlass.swift`). |
 | `Homeframe/Room` | `RoomFeatures.swift` joins those two to `RoomModel` and to the board's page; `DebugHooks.swift` is debug builds only. |
 | `Homeframe/UI` | The screens: the first question, pairing, the scanner, the board (a `WKWebView`), the waiting face, the settings. |

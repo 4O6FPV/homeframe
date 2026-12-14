@@ -8,6 +8,9 @@ struct VoiceConfig: Equatable {
     var enabled = false
     var wakeWord = "okay_nabu"
     var secondWakeWord: String? = "hey_jarvis"
+    /// The admin's wake word sensitivity: `less`, `more` or `most`; nil is
+    /// each model's own cutoff (`WakeSensitivity`, as the Pi's agent reads it).
+    var sensitivity: String?
     /// The ESPHome device name; nil until served (then `homeframe-<panel id>`).
     var deviceName: String?
     /// On a Kid or Guest screen (docs/PERMISSIONS.md "Voice"): `kid` or `guest`
@@ -40,6 +43,8 @@ struct VoiceConfig: Equatable {
                 out.secondWakeWord = word
             }
         }
+        out.sensitivity = [Wire.string(o["sensitivity"]), Wire.string(o["wake_sensitivity"])]
+            .compactMap { $0 }.first.flatMap { WakeSensitivity.factors[$0] == nil ? nil : $0 }
         out.deviceName = [Wire.string(o["device_name"]), Wire.string(o["name"])]
             .compactMap { $0 }.first.flatMap { isName($0) ? $0 : nil }
         out.scoped = Wire.string(o["scoped"]).flatMap { scopes.contains($0) ? $0 : nil }
