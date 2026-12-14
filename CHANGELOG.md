@@ -10,6 +10,8 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- Homeframe is in the Home Assistant Marketplace's default list: search for **Homeframe** under Settings → Marketplace (or in HACS) instead of adding it by link.
+
 ## [0.3.6]
 
 Home Assistant integration: buttons on an alert, media requests for someone

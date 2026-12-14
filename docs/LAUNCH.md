@@ -59,7 +59,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 | 4.3 | **Reddit r/homeassistant post** | agents draft | ☐ | Draft below. Image post with the video, text in the first comment. |
 | 4.4 | **Reddit r/selfhosted post** | agents draft | ☐ | Draft below. Lead with self-hosted and no cloud, Home Assistant second. |
 | 4.5 | **Raspberry Pi Imager listing** (the Homeframe Pi image in the Imager's "Other specific-purpose OS" list) | maintainer submits, agents prepare | ☐ | Needs a published, stable image URL and an `os_list` JSON entry (name, description, icon, url, extract size and sha256, release date). Submitted to Raspberry Pi through their published process; accepted images must keep working, so wait until the image has been out for a few releases. Until then, the custom-repository URL in Imager's settings works. |
-| 4.6 | **Home Assistant Marketplace default list** (Homeframe found by searching Settings → Marketplace, with no link and no GitHub sign-in). Since Home Assistant 2026 the Marketplace is built in and lists the HACS default repositories; "Add from link" asks every user to connect GitHub first, which a non-technical user will stumble on | agents prepare, maintainer submits | ☐ | Needs the first full release (v0.1.0) and passing hassfest and HACS validation runs without `ignore`; description, topics and the `brand/` folder are already there (no `home-assistant/brands` PR since HA 2026.3). Then a pull request to `hacs/default` (docs/HOME-ASSISTANT.md). Do it in the first weeks after launch: it removes the hardest step of the integration install. |
+| 4.6 | **Home Assistant Marketplace default list** (Homeframe found by searching Settings → Marketplace, with no link and no GitHub sign-in). Since Home Assistant 2026 the Marketplace is built in and lists the HACS default repositories; "Add from link" asks every user to connect GitHub first, which a non-technical user will stumble on | agents prepare, maintainer submits | ☑ | Listed 2026-12-14 (hacs/default#15418).  Needs the first full release (v0.1.0) and passing hassfest and HACS validation runs without `ignore`; description, topics and the `brand/` folder are already there (no `home-assistant/brands` PR since HA 2026.3). Then a pull request to `hacs/default` (docs/HOME-ASSISTANT.md). Do it in the first weeks after launch: it removes the hardest step of the integration install. |
 | 4.7 | The official Home Assistant add-on community list | later | ☐ | After a few stable releases. |
 | 4.8 | **Share the five guides where the questions come up** (from closed issue #167) | maintainer posts, agents draft | ☐ | Forums and threads where people ask these questions (the Home Assistant forum, r/homeassistant, r/selfhosted). In our own words, and only where a guide actually answers the thread. |
 
@@ -111,7 +111,7 @@ Status: ☐ open · ◐ in progress · ☑ done.
 > ghcr.io/<owner>/homeframe-demo`, then open http://localhost:8080/admin.
 >
 > **Install:** add the repository to the add-on store (button in the README),
-> and the integration from the Marketplace (Add from link).
+> and the integration by searching for Homeframe in the Marketplace.
 >
 > It's 0.x: it runs every day in one house and needs more homes. Device
 > reports (what worked, what didn't) are the most useful thing you can send.

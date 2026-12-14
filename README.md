@@ -210,11 +210,9 @@ Each one has a guide in the admin and in [the docs](docs/ADD-A-SCREEN.md).
 
 The **Homeframe integration** lets automations put alerts, cameras, notes,
 announcements and TV commands on screens, and shows every screen as a device in
-Home Assistant. In Home Assistant go to **Settings → Marketplace → Add from
-link**, paste `https://github.com/homeframe/homeframe` (it asks you to
-connect GitHub the first time), download **Homeframe** and restart Home
-Assistant. With an older Home Assistant, use HACS: **HACS → ⋮ → Custom
-repositories**, type **Integration**. Then **Settings → Devices & services**
+Home Assistant. In Home Assistant go to **Settings → Marketplace**, search for
+**Homeframe**, download it and restart Home Assistant. With an older Home
+Assistant, search for Homeframe in HACS the same way. Then **Settings → Devices & services**
 shows Homeframe as discovered: press **Add**. With the add-on that is all;
 with Docker, paste a token from Homeframe's admin
 ([docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md)).

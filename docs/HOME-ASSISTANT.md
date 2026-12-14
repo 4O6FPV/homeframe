@@ -7,7 +7,7 @@ both. They are different things, installed in different places:
 | --- | --- | --- |
 | What it does | **Runs** the Homeframe server inside Home Assistant OS | **Connects** Home Assistant to a Homeframe server, wherever it runs |
 | Who needs it | Households with Home Assistant OS or Supervised that want no separate server | Everyone who wants Home Assistant automations to put things on the screens |
-| Installed from | Settings → Apps → Install app → ⋮ → **Repositories** (older versions: Settings → Add-ons → Add-on store) | Settings → Marketplace → **Add from link** (older versions: HACS → ⋮ → **Custom repositories**, type: Integration) |
+| Installed from | Settings → Apps → Install app → ⋮ → **Repositories** (older versions: Settings → Add-ons → Add-on store) | Settings → Marketplace, search for **Homeframe** (older versions: search for it in HACS) |
 | Lives in | `repository.yaml`, `addon/` | `custom_components/homeframe/`, `hacs.json` |
 
 You can have either or both. With the add-on, Homeframe already reads Home
@@ -61,11 +61,12 @@ See [addon/DOCS.md](../addon/DOCS.md).
 
 ### Install it
 
-1. Settings → **Marketplace** → **Add from link**, paste this repository's
-   GitHub URL (the first time, Home Assistant asks you to connect GitHub),
-   then download **Homeframe**. With a Home Assistant older than the
-   Marketplace, install [HACS](https://hacs.xyz/docs/use/) and use HACS → ⋮ →
-   **Custom repositories**, type **Integration**.
+1. Settings → **Marketplace**, search for **Homeframe** and download it. With
+   a Home Assistant older than the Marketplace, install
+   [HACS](https://hacs.xyz/docs/use/) and search for Homeframe there. To try
+   a version before it reaches the list, **Add from link** (or HACS → ⋮ →
+   **Custom repositories**, type **Integration**) with this repository's
+   GitHub URL still works.
 2. Restart Home Assistant.
 
 ### Make an API token in Homeframe

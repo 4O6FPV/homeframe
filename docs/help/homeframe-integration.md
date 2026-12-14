@@ -8,8 +8,8 @@ Only if you want your own automations to put things on the screens, or to use sc
 
 ## What to install, and where
 
-1. In Home Assistant: Settings → **Marketplace** → **Add from link**, paste the Homeframe repository's GitHub address (the first time, it asks you to connect GitHub), download **Homeframe**, and restart Home Assistant.
-2. With an older Home Assistant (no Marketplace), install [HACS](https://hacs.xyz/docs/use/), then HACS → ⋮ → **Custom repositories**, add the Homeframe repository with type **Integration**, download **Homeframe**, and restart.
+1. In Home Assistant: Settings → **Marketplace**, search for **Homeframe**, download it, and restart Home Assistant.
+2. With an older Home Assistant (no Marketplace), install [HACS](https://hacs.xyz/docs/use/), search for **Homeframe** there, download it, and restart.
 3. With the Homeframe add-on, skip this step and the next: Home Assistant shows **Homeframe, discovered**, and **Add** then **Submit** connects it with no token. Otherwise, in Homeframe: Settings → Connections → Home Assistant integration → **New token**. Copy it (it starts with `hfm_` and is shown once).
 4. In Home Assistant: Settings → Devices & services shows **Homeframe, discovered**. Press Add and paste the token. If it is not discovered, add the integration and type Homeframe's address.
 

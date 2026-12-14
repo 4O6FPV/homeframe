@@ -27,9 +27,8 @@ screen to open uses this address, never Home Assistant's.
 
 To have Home Assistant automations raise alerts, show cameras and announce on
 the screens, also install the **Homeframe integration** (Settings →
-Marketplace → Add from link, this same repository; or, with an older Home
-Assistant, HACS → Custom repositories, type Integration) and restart Home
-Assistant. The add-on offers the integration by itself: Settings → Devices &
+Marketplace, search for Homeframe; or, with an older Home Assistant, search
+for it in HACS) and restart Home Assistant. The add-on offers the integration by itself: Settings → Devices &
 services shows **Homeframe — discovered**; press **Add**, then **Submit**. No
 token to copy. The add-on runs Homeframe; the integration is how Home
 Assistant talks to it. See
