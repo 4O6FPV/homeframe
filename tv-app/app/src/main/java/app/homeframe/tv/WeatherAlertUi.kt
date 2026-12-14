@@ -25,6 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Surface
@@ -75,7 +76,7 @@ fun WeatherAlertReader(alerts: List<WeatherAlert>, look: Look, onClose: () -> Un
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     BackHandler { onClose() }
     LaunchedEffect(i) { scroll.scrollTo(0) }
-    Box(Modifier.fillMaxSize().background(look.veil(.92f))
+    Box(Modifier.fillMaxSize().background(look.veil(1f))
         .focusRequester(focus).focusable()
         .onPreviewKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -98,23 +99,23 @@ fun WeatherAlertReader(alerts: List<WeatherAlert>, look: Look, onClose: () -> Un
                 val loud = a.severity in setOf("severe", "extreme")
                 Box(Modifier.size(14.dp).clip(RoundedCornerShape(50)).background(if (loud) look.attention else look.sub))
                 Spacer(Modifier.width(16.dp))
-                T(a.event.ifBlank { a.headline }, 40, look.text, FontWeight.SemiBold, maxLines = 2)
+                Said(a.event.ifBlank { a.headline }, 40, look, FontWeight.SemiBold, maxLines = 2)
             }
             val about = WeatherAlerts.about(a, words, from)
             if (about.isNotBlank()) T(about, 22, look.attention, modifier = Modifier.padding(top = 6.dp), maxLines = 2)
             Spacer(Modifier.height(18.dp))
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
                 if (a.headline.isNotBlank() && a.headline != a.event) {
-                    T(a.headline, 26, look.text, FontWeight.Medium, maxLines = 4, modifier = Modifier.padding(bottom = 16.dp))
+                    Said(a.headline, 26, look, FontWeight.Medium, maxLines = 4, modifier = Modifier.padding(bottom = 16.dp))
                 }
                 for (p in WeatherAlerts.paragraphs(a.description)) {
-                    T(p, 24, look.text, maxLines = Int.MAX_VALUE, modifier = Modifier.padding(bottom = 14.dp))
+                    Said(p, 24, look, modifier = Modifier.padding(bottom = 14.dp))
                 }
                 val todo = WeatherAlerts.paragraphs(a.instruction)
                 if (todo.isNotEmpty()) {
                     T(stringResource(R.string.weather_alert_what_to_do), 26, look.attention, FontWeight.SemiBold,
                         modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
-                    for (p in todo) T(p, 24, look.text, maxLines = Int.MAX_VALUE, modifier = Modifier.padding(bottom = 14.dp))
+                    for (p in todo) Said(p, 24, look, modifier = Modifier.padding(bottom = 14.dp))
                 }
                 if (!WeatherAlerts.hasText(a)) T(stringResource(R.string.weather_alert_no_text), 22, look.sub, maxLines = 3)
                 Spacer(Modifier.height(40.dp))
@@ -125,3 +126,16 @@ fun WeatherAlertReader(alerts: List<WeatherAlert>, look: Look, onClose: () -> Un
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 }
+
+/**
+ * The weather service's own words, in the direction they are written whatever the TV's
+ * language: an English alert on an Arabic TV reads left to right, its full stops at its end
+ * ([WeatherAlerts.directed], and the paragraph's direction taken from its text).
+ */
+@Composable
+private fun Said(text: String, size: Int, look: Look, weight: FontWeight = FontWeight.Normal,
+                 modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
+    androidx.tv.material3.Text(WeatherAlerts.directed(text), modifier.fillMaxWidth(), maxLines = maxLines,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        style = androidx.compose.ui.text.TextStyle(fontFamily = LocalLook.current.font, fontSize = size.sp,
+            fontWeight = weight, color = look.text, textDirection = androidx.compose.ui.text.style.TextDirection.Content))

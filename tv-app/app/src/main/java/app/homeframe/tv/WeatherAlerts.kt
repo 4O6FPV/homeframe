@@ -85,4 +85,23 @@ object WeatherAlerts {
             a.sender.takeIf { it.isNotBlank() }?.let { from.format(it) },
         ).joinToString(" · ")
     }
+
+    /** Whether [text] is written right to left, by its first strong letter; null with none. */
+    fun rightToLeft(text: String): Boolean? {
+        for (c in text) when (Character.getDirectionality(c)) {
+            Character.DIRECTIONALITY_LEFT_TO_RIGHT -> return false
+            Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> return true
+        }
+        return null
+    }
+
+    /**
+     * [text] held to its own direction on a screen in another: a left-to-right or right-to-left
+     * mark at both ends, so a sentence in English on an Arabic TV keeps "* WHAT..." first and its
+     * full stop last instead of flipped to the other end. Text with no letters is left as it is.
+     */
+    fun directed(text: String): String {
+        val mark = when (rightToLeft(text)) { true -> "\u200F"; false -> "\u200E"; null -> return text }
+        return mark + text + mark
+    }
 }

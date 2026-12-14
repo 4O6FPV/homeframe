@@ -84,4 +84,15 @@ class WeatherAlertsTest {
         assertEquals("Minor", about(wind))
         assertEquals("", about(WeatherAlert("Fog", severity = "unknown")))
     }
+
+    @Test fun theServicesWordsKeepTheirOwnDirectionOnAScreenInAnother() {
+        val lrm = "\u200E"; val rlm = "\u200F"
+        // English on an Arabic TV: held left to right, its list mark first and its full stop last
+        assertEquals("$lrm* WHAT...Heavy snow.$lrm", WeatherAlerts.directed("* WHAT...Heavy snow."))
+        assertEquals("${rlm}تحذير من عاصفة.$rlm", WeatherAlerts.directed("تحذير من عاصفة."))
+        assertEquals("* 12.", WeatherAlerts.directed("* 12."))
+        assertEquals(false, WeatherAlerts.rightToLeft("12 ... Snow تحذير"))
+        assertEquals(true, WeatherAlerts.rightToLeft("(تحذير) Snow"))
+        assertNull(WeatherAlerts.rightToLeft("* 12 ..."))
+    }
 }
