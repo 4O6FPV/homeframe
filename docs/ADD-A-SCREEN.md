@@ -73,7 +73,8 @@ set) cannot ask for one.
 ## A small ESP32 touchscreen (a room remote)
 
 Section: **Small touchscreen**, among the devices on **Add a screen**. A cheap
-ESP32 touch panel (the Guition ESP32-S3-4848S040, the Sunton ESP32-8048S043C)
+ESP32 touch panel (the Guition ESP32-S3-4848S040, the Sunton ESP32-8048S043C, the
+2.8" ESP32-2432S028R, the M5Stack Tab5)
 shows the time, the weather, the alert of the moment and the room's main
 controls. Pick the board and its room; Homeframe writes the ESPHome config and
 you install it from ESPHome. It is new and not yet run on real hardware:

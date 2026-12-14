@@ -54,6 +54,8 @@
     <string name="overlay_not_now">Not now</string>
     <string name="overlay_done">Done</string>
     <string name="overlay_ok">OK</string>
+    <string name="overlay_not_in_build">Not in this version of Homeframe</string>
+    <string name="overlay_amazon">The Amazon Appstore version of Homeframe leaves this out, so it can\'t be turned on here, not even over ADB. The version a Homeframe server installs on the TV has it.</string>
     <!-- The weather screen (WeatherUi.kt) -->
     <string name="weather_unavailable">Weather isn\'t available right now.</string>
     <string name="weather_high_low">"High %1$s°  ·  Low %2$s°"</string>
@@ -204,6 +206,7 @@
     <string name="settings_notes">Family notes</string>
     <string name="settings_overlay_allowed">"Alerts over other apps  ·  Allowed"</string>
     <string name="settings_overlay_not_allowed">"Alerts over other apps  ·  Not allowed"</string>
+    <string name="settings_overlay_not_in_build">"Alerts over other apps  ·  Not in this version"</string>
     <string name="settings_all_apps">All apps (add, hide, reorder)</string>
     <string name="settings_stock_home">Google TV home screen</string>
     <string name="settings_restore_stock">Restore Google TV home (app page: Enable)</string>

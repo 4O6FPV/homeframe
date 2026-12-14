@@ -357,7 +357,15 @@ From the admin, like a TV: **Screens → Add a screen → Android tablet**.
    The activity requires `android.permission.DUMP`, which the ADB shell holds
    and no ordinary app can, so another app on the tablet cannot repoint the
    panel (and its token) at a server of its choosing. After that the app
-   follows the server by discovery if its address changes.
+   follows the server by discovery if its address changes. `--es use
+   personal` (or `room`) makes it someone's own app or a room's screen, as the
+   first screen's choice does; `scripts/tiles-webview.sh` uses it to run the
+   custom tiles' sandbox test in each.
+
+**Custom tiles** do not run in the app: its board is in Android's WebView,
+which opens a connection for a preconnect hint whatever the tile frame's
+policy says (CUSTOM-TILES.md, "Not in Android's WebView"). The tile's card
+says "Custom tiles don't run in this browser yet".
 
 Updates use the TV update path with their own state: the tablet's APKs are a
 store of their own (`<data>/tablet/apk`, newest by upload time, never mixed

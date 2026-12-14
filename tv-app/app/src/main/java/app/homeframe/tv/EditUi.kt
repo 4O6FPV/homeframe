@@ -404,7 +404,11 @@ fun SettingsScreen(look: Look, activity: HomeActivity) {
             item {
                 val ctx = LocalContext.current
                 val allowed = remember(Repo.windowFocused.collectAsState().value) { OverlayAccess.granted(ctx) }
-                ActionRow(stringResource(if (allowed) R.string.settings_overlay_allowed else R.string.settings_overlay_not_allowed), look) {
+                ActionRow(stringResource(when {
+                    allowed -> R.string.settings_overlay_allowed
+                    !OverlayAccess.inBuild -> R.string.settings_overlay_not_in_build
+                    else -> R.string.settings_overlay_not_allowed
+                }), look) {
                     OverlayAccess.returnTo = "settings"; activity.screen.value = "overlay"
                 }
             }

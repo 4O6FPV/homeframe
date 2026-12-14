@@ -71,6 +71,10 @@ uiqa-runs/
 .crawl-harness/
 .uiqa-crawl/
 
+# The custom tiles' sandbox runs (scripts/tiles-sandbox.sh, scripts/tiles-webview.sh)
+.tiles-sandbox/
+.tiles-webview/
+
 # The docs site build (mkdocs build)
 /site/
 /_site/

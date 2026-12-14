@@ -168,7 +168,9 @@ one under **Screens → Add a screen → Small touchscreen**.
 |---|---|---|---|
 | Guition ESP32-S3-4848S040 (4", 480×480) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles. Not yet run on a real board. |
 | Sunton ESP32-8048S043C (4.3", 800×480, capacitive) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles. Not yet run on a real board. |
-| ESP32-P4 panels, other in-wall panels, the 2.8" ESP32-2432S028 | — | Not supported yet | Their wiring could not be confirmed from a primary source, or the panel is too small for the layout. |
+| ESP32-2432S028R "cheap yellow display" (2.8", 320×240, resistive): ILI9341, ST7789 and ILI9342 versions | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles, with a compact layout. Not yet run on a real board; the resistive touch may need calibrating. |
+| M5Stack Tab5, first revision (5", 720×1280, ESP32-P4) | ESPHome (LVGL) | Beta, not yet reported | The config passes ESPHome 2026.11.3's checker and compiles. Not yet run on a real board. Later Tab5s (ST7123 or ST7121 display) are not supported yet. |
+| Other ESP32-P4 panels, other in-wall panels | — | Not supported yet | Their wiring could not be confirmed from a primary source. |
 
 Here "beta" means what it means for e-ink: Homeframe's side is built and
 tested, and no real board has run it. If you have one, a device report is the

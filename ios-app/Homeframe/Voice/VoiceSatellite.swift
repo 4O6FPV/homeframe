@@ -128,8 +128,9 @@ enum VoicePolicy {
 /// - **Only in front.** iOS closes an app's listening socket soon after it
 ///   leaves the front, so the satellite stops then and starts again when the
 ///   app is back. A room's screen under Guided Access is always in front.
-/// - **No media player and no switches** for Home Assistant: an app cannot
-///   set the device's volume.
+/// - **A media player whose volume is the app's own** (`VoiceMediaPlayer`):
+///   an app cannot set the device's volume. No switches: the tablet's
+///   microphone mute and wake sound are for a wake word this app has not.
 @MainActor
 final class VoiceSatellite: ObservableObject {
     /// The server turned the satellite on: the microphone button is shown.
@@ -152,6 +153,8 @@ final class VoiceSatellite: ObservableObject {
     private let microphone: VoiceMicrophone
     private let speaker: VoiceSpeaker
     private let detector: WakeWordDetecting?
+    /// The `media_player` entity; nil leaves Home Assistant no entity at all.
+    let media: VoiceMediaPlayer?
     private let page: PageAsking
     private let defaults: UserDefaults
     private let device: Device
@@ -204,7 +207,8 @@ final class VoiceSatellite: ObservableObject {
     private var hintGone: Task<Void, Never>?
 
     init(link: EspLink, microphone: VoiceMicrophone, speaker: VoiceSpeaker,
-         detector: WakeWordDetecting? = nil, page: PageAsking, defaults: UserDefaults = .standard,
+         detector: WakeWordDetecting? = nil, media: VoiceMediaPlayer? = nil,
+         page: PageAsking, defaults: UserDefaults = .standard,
          device: Device, port: UInt16 = VoicePolicy.port,
          permitted: @escaping () -> Bool,
          askPermission: @escaping (@escaping @MainActor (Bool) -> Void) -> Void = { done in
@@ -218,6 +222,7 @@ final class VoiceSatellite: ObservableObject {
         self.microphone = microphone
         self.speaker = speaker
         self.detector = detector
+        self.media = media
         self.page = page
         self.defaults = defaults
         self.device = device
@@ -226,6 +231,7 @@ final class VoiceSatellite: ObservableObject {
         self.askPermission = askPermission
         self.now = now
         self.sleep = sleep
+        media?.send = { [weak link] message in link?.send(message) }
         link.onMessage = { [weak self] message in self?.handle(message) }
         link.onClient = { [weak self] up in self?.client(up) }
         link.onFailed = { [weak self] why in
@@ -291,6 +297,8 @@ final class VoiceSatellite: ObservableObject {
 
     private func stopListening() {
         guard listening else { return }
+        media?.stop()
+        media?.subscribe(false)
         resetAll()
         listening = false
         runningName = nil
@@ -308,6 +316,7 @@ final class VoiceSatellite: ObservableObject {
         subscribed = false
         connected = false
         NSLog("HfVoice: Home Assistant %@", up ? "connected" : "disconnected")
+        media?.subscribe(false)
         resetAll()
         syncMicrophone()
     }
@@ -336,7 +345,12 @@ final class VoiceSatellite: ObservableObject {
         case .deviceInfoRequest:
             link.send(.deviceInfoResponse(info))
         case .listEntitiesRequest:
+            if let media { link.send(media.entity) }
             link.send(.listEntitiesDone)
+        case .subscribeStates:
+            media?.subscribe(true)
+        case .mediaPlayerCommand(let request):
+            media?.handle(request)
         case .subscribeVoiceAssistant(let subscribe):
             subscribed = subscribe
             connected = clientUp && subscribe
@@ -671,7 +685,10 @@ final class VoiceSatellite: ObservableObject {
     private func set(_ next: VoiceState, force: Bool = false) {
         let changed = next != state
         state = next
-        if changed { syncMicrophone() }
+        if changed {
+            syncMicrophone()
+            media?.duck(next != .idle)
+        }
         if changed || force { tellPage(next, text) }
     }
 

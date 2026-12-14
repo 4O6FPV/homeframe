@@ -62,8 +62,8 @@ struct AlarmClient: AlarmServing {
 }
 
 /// What a room's screen does beyond showing its board: its alarms, the
-/// intercom's sound, the voice satellite (Voice/) and the admin's remote
-/// view (RemoteView/). `RoomModel` owns one as a room's screen and none as
+/// intercom's sound and camera, the voice satellite and its media player
+/// (Voice/), the sleep sound (Sleep/) and the admin's remote view (RemoteView/). `RoomModel` owns one as a room's screen and none as
 /// someone's own app (the Android app's phone mode starts neither: there the
 /// board's page rings and calls by itself, as in any browser).
 @MainActor
@@ -77,13 +77,24 @@ final class RoomFeatures {
     let voice: VoiceSatellite?
     /// The admin's look at the screen, and its tap.
     let remote: RemoteView?
+    /// The front camera in a live call, when the household turned that on.
+    let camera: CallCamera?
+    /// The device has a front camera (`intercom_camera` in the report).
+    let canCallCamera: () -> Bool
+    /// Rain, a fan, the sea, through the night.
+    let sleep: SleepPlayer?
     private let askMicrophone: () -> Void
     private var watching: [AnyCancellable] = []
 
     init(page: PageBridge, alarms: AlarmCenter, intercom: IntercomEngine,
          canIntercom: @escaping () -> Bool, askMicrophone: @escaping () -> Void = {},
-         voice: VoiceSatellite? = nil, remote: RemoteView? = nil) {
+         voice: VoiceSatellite? = nil, remote: RemoteView? = nil,
+         camera: CallCamera? = nil, canCallCamera: @escaping () -> Bool = { false },
+         sleep: SleepPlayer? = nil) {
         self.page = page
+        self.camera = camera
+        self.canCallCamera = canCallCamera
+        self.sleep = sleep
         self.alarms = alarms
         self.intercom = intercom
         self.canIntercom = canIntercom
@@ -99,8 +110,18 @@ final class RoomFeatures {
         voice?.blocked = { [weak alarms, weak intercom] in
             alarms?.busy == true || intercom?.busy == true
         }
+        voice?.media?.blocked = { [weak alarms, weak intercom] in
+            alarms?.busy == true || intercom?.busy == true
+        }
         alarms.$current.sink { [weak voice] ring in
-            if ring != nil { voice?.cancel() }
+            if ring != nil {
+                voice?.cancel()
+                voice?.media?.stop()
+            }
+        }.store(in: &watching)
+        // The sleep sound dips while the assistant listens or speaks.
+        voice?.$state.sink { [weak sleep] state in
+            sleep?.duck(state != .idle)
         }.store(in: &watching)
     }
 
@@ -116,8 +137,9 @@ final class RoomFeatures {
         #if DEBUG
         DebugHooks.attach(alarms)
         #endif
+        let callSound = IntercomAudio()
         let intercom = IntercomEngine(
-            server: pairing.serverURL, token: pairing.token, sound: IntercomAudio(),
+            server: pairing.serverURL, token: pairing.token, sound: callSound,
             transport: transport,
             connect: { url, token, onFrame in
                 URLSessionIntercomSocket(url: url, token: token, onFrame: onFrame)
@@ -146,8 +168,15 @@ final class RoomFeatures {
         microphone = VoiceMicrophoneAudio(keepsSession: othersHaveSound)
         #endif
         let speaker = VoicePlayer()
+        // What Home Assistant plays on the media player: a player of its own, no time limit.
+        let mediaSpeaker = VoicePlayer(limit: nil)
+        let media = VoiceMediaPlayer(speaker: mediaSpeaker)
+        // Its volume is the replies' and announcements' too, as the tablet's media stream is.
+        media.onGain = { [weak speaker] level in speaker?.gain = level }
+        speaker.gain = media.level
         let voice = VoiceSatellite(
-            link: EspServer(loopbackOnly: loopback), microphone: microphone, speaker: speaker, page: page,
+            link: EspServer(loopbackOnly: loopback), microphone: microphone, speaker: speaker, media: media,
+            page: page,
             device: VoiceSatellite.Device(
                 panelId: pairing.panelId,
                 appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
@@ -155,7 +184,21 @@ final class RoomFeatures {
             port: port,
             permitted: { fakeMicrophone || IntercomPermission.granted },
             askPermission: { done in IntercomPermission.ask(done) })
-        speaker.keepsSession = { [weak voice] in othersHaveSound() || voice?.micRunning == true }
+        let sleepOutput = AVSleepOutput()
+        let sleep = SleepPlayer(output: sleepOutput, files: SleepSoundFiles(server: pairing.serverURL))
+        // One audio session for every sound of the app: none lets it go while another plays.
+        speaker.keepsSession = { [weak voice, weak media, weak sleep] in
+            othersHaveSound() || voice?.micRunning == true || media?.sounding == true || sleep?.playing == true
+        }
+        mediaSpeaker.keepsSession = { [weak voice, weak sleep] in
+            othersHaveSound() || voice?.micRunning == true || voice?.state != .idle || sleep?.playing == true
+        }
+        callSound.keepsSession = { [weak sleep] in sleep?.playing == true }
+        let sleepHolds: () -> Bool = { [weak voice, weak media] in
+            othersHaveSound() || voice?.micRunning == true || voice?.state != .idle || media?.sounding == true
+        }
+        sleep.othersHaveSound = sleepHolds
+        sleepOutput.othersHaveSound = sleepHolds
         #if DEBUG
         VoiceDebugHooks.attach(voice)
         #endif
@@ -163,10 +206,24 @@ final class RoomFeatures {
         let remote = RemoteView(
             glass: page, page: page, upload: { await client.upload($0) },
             inFront: { UIApplication.shared.applicationState == .active })
+        let capture: CallCapture
+        #if DEBUG
+        capture = TestPictureCapture.wanted ? TestPictureCapture() : FrontCameraCapture()
+        #else
+        capture = FrontCameraCapture()
+        #endif
+        let camera = CallCamera(
+            server: pairing.serverURL, token: pairing.token, capture: capture, page: page,
+            permission: SystemCameraPermission(),
+            inFront: { UIApplication.shared.applicationState == .active },
+            connect: { url, token, opened, closed in
+                URLSessionPictureSocket(url: url, token: token, opened: opened, closed: closed)
+            })
         return RoomFeatures(page: page, alarms: alarms, intercom: intercom,
                             canIntercom: { IntercomPermission.granted },
                             askMicrophone: { IntercomPermission.ask { _ in } },
-                            voice: voice, remote: remote)
+                            voice: voice, remote: remote, camera: camera,
+                            canCallCamera: { SystemCameraPermission.available }, sleep: sleep)
     }
 
     /// For a use: a room's screen gets its features; someone's own app gets
@@ -198,6 +255,8 @@ final class RoomFeatures {
     func stop() {
         alarms.stop()
         intercom.stopAll()
+        camera?.stopAll()
+        sleep?.stopNow()
         voice?.shutdown()
         remote?.stop()
     }
@@ -207,16 +266,19 @@ final class RoomFeatures {
     func heard(_ object: [String: Any]) {
         alarms.heard(object)
         if let served = object["voice"] as? [String: Any] { voice?.follow(VoiceConfig.from(served)) }
+        if let served = object["sleep_sound"] as? [String: Any] { sleep?.follow(SleepSoundConfig.from(served)) }
     }
 
     func foregrounded() {
         alarms.foregrounded()
         voice?.foregrounded()
+        camera?.refresh()
     }
 
     func backgrounded() {
         alarms.backgrounded()
         voice?.backgrounded()
+        camera?.refresh()
     }
 
     /// The directives that are this file's business; true when one was.
@@ -225,10 +287,13 @@ final class RoomFeatures {
         case .intercom(let call):
             // A call takes the microphone: a voice run gives way first.
             switch IntercomPlan.step(call, liveId: intercom.liveId, recordingId: intercom.recordingId) {
-            case .startLive, .startRecording: voice?.cancel()
+            case .startLive, .startRecording:
+                voice?.cancel()
+                voice?.media?.stop()
             default: break
             }
             intercom.follow(call)
+            camera?.follow(call)
             return true
         case .screenshot:
             if let remote { Task { await remote.look() } }

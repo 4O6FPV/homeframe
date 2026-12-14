@@ -86,9 +86,11 @@ the Guided Access steps, and **Unpair this device**.
   and tries again by itself.
 - **Reports in**: the app's version, the battery, whether it is charging, and
   whether Guided Access is on.
-- **Rings its alarms**, and **holds intercom calls**: the two sections below.
-- **Is a voice satellite** for Home Assistant, by a tap, and **can be looked
-  at from the admin**: the sections after those.
+- **Rings its alarms**, and **holds intercom calls**, with its camera if the
+  household wants: the two sections below.
+- **Plays sleep sounds** through the night.
+- **Is a voice satellite and a media player** for Home Assistant, and **can
+  be looked at from the admin**: the sections after those.
 
 Someone's personal app does neither by itself, as on Android: there the board
 rings and calls the way it does in any browser, while it is open.
@@ -148,16 +150,53 @@ with iOS's echo cancellation, through the speaker.
   has no Intercom entry. Change it in the device's **Settings → Homeframe**.
 - **A message to a room's voice speaker** is recorded in the app (up to 20
   seconds) and sent, and the spoken reply is read out.
-- **Not yet:** the device's camera in a call, and an own level for a call's
-  sound (the device's volume buttons set it).
+- **The camera in a call.** Turn on **Show this device’s camera in calls**
+  on the device's page in the admin, as for a tablet. Then, while a call is
+  live (never while it rings, and never on a call that answered itself), the
+  other end sees the front camera: about eight small pictures a second,
+  upright, not mirrored. The board shows the device's own picture and "Your
+  camera is on", and **Stop camera** there stops it. iOS asks for the camera
+  the first time a call needs it; refused, the call is sound only and the
+  board says why. Only while the app is open in front: iOS gives the camera
+  to no app that is not. Nothing is kept.
+- **Not yet:** an own level for a call's sound (the device's volume buttons
+  set it).
 
 **What has been proven where.** All of this ran in the iOS simulator against
 a demo server (iOS 26.2 and 16.0): the alarms end to end, a call ringing,
-connecting and ending. No real iPhone or iPad has run it yet, so the sound
+connecting and ending. The simulator has no camera: the camera in a call ran
+there with a drawn test picture in place of the camera (a debug build's
+`-hf.debug.fakeCamera YES`), so the socket, the pictures reaching the other
+end and the board's "Your camera is on" are proven, and the real camera
+(opening it, which way up its pictures are) is not. No real iPhone or iPad has run it yet, so the sound
 itself is unproven: how the alarm sounds and rises, a notification's sound,
 the microphone and the echo cancellation in a call (the simulator's host has
 no microphone, so the app only listened), and the behavior under a real
 Guided Access session.
+
+## Sleep sounds on a screen for a room
+
+Rain, a fan, the sea: started from the board's bedside face or the admin, as
+on every screen, and played by the app itself, as the Android app does, so
+a reload of the board does not stop the rain at 2 a.m.
+
+- **The same sounds and the same timer.** The sound, its level and its timer
+  are the server's; the app fades it out over the last seconds of the timer,
+  and over two minutes before an alarm on the same screen. A stop fades out
+  over six seconds rather than cutting off.
+- **With the screen locked, or the app put aside.** iOS lets an app that is
+  playing go on playing: the sound goes on with the device locked, and with
+  the ring/silent switch on silent. A phone call or a FaceTime call
+  interrupts it; it goes on after.
+- **The sounds that come with Homeframe** are in the app as AAC copies (the
+  server's are Ogg, which iOS does not play; all CC0). A sound you uploaded
+  yourself is fetched from the server once: an MP3, AAC or WAV plays, an Ogg
+  does not.
+- **The voice assistant** turns it down while it listens and speaks.
+- **How loud.** At the sleep sound's own level, as a share of the device's
+  volume. The app cannot turn the device's volume up.
+
+Nobody has heard it yet: the simulator ran it with its sound turned off.
 
 ## Voice on a screen for a room
 
@@ -184,6 +223,35 @@ What is different on iOS, plainly:
 - **An alarm or an intercom call wins.** While either has the device, the
   button answers "busy".
 - **Not someone's own app.** A personal app is never a satellite.
+
+### The media player
+
+Home Assistant also gets a media player on the same device, as with the
+Android tablet: **play** a link (a song, a radio stream's MP3 or AAC, a
+spoken message from `tts.speak`), **pause**, **resume**, **stop**,
+**volume** and **mute**, and Home Assistant sees which it is doing (playing,
+paused, announcing, idle).
+
+What is different on iOS, plainly:
+
+- **Its volume is the app's own.** iOS lets no app read or set the device's
+  volume. Home Assistant's slider and mute set how loud the app plays, as a
+  share of the device's own volume, which only the device's buttons change.
+  The level is kept, and also applies to the assistant's replies and
+  announcements (as the tablet's media volume does); the alarms, a call and
+  the sleep sound keep their own levels.
+- **Only while the app is in front**, as the satellite: put aside, what it
+  plays stops and Home Assistant sees the device go.
+- **A call or a ringing alarm stops it**, and it starts nothing while either
+  has the sound. The voice assistant turns it down while it listens and
+  speaks.
+- **Formats:** MP3, AAC, WAV and FLAC. A long song is fine, up to about
+  32 MB of file.
+- **Not a Music Assistant speaker.** The tablet can also be a speaker in sync
+  with the house's other speakers (Sendspin); the iOS app cannot yet.
+
+Run against the client library Home Assistant uses, in the simulator with
+its sound off: nobody has heard it, and no real Home Assistant has used it.
 - **Replies start at once.** A spoken reply starts playing while it is still
   downloading; a format that cannot be played in pieces plays when the whole
   file is in.
@@ -332,6 +400,8 @@ that locks, opens the garage or sets the alarm.
 
 ## What an iPhone or iPad cannot do
 
+- **Set the device's volume.** No app can, for Home Assistant or for an
+  alarm: the device's buttons do.
 - **Switch its screen off.** iOS gives no app that power. When the house asks
   for the screen off, the app shows black at the lowest brightness; a touch
   wakes it.
@@ -341,8 +411,8 @@ that locks, opens the garage or sets the alarm.
 ## Not yet
 
 Share to Homeframe, a wake word for the
-voice assistant (it is tap to talk), the device as a speaker or a camera, and
-sleep sounds played by the app. The Android app has these.
+voice assistant (it is tap to talk), and the device as a Music Assistant
+speaker in sync with the house's others (Sendspin). The Android app has these.
 
 ## For developers: build and tests
 

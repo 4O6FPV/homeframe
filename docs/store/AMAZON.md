@@ -22,8 +22,10 @@ One store build serves both stores. Upload the **`play` bundles** the release
 workflow already makes (artifact `play-bundles`: `app-play-release.aab`,
 `tablet-play-release.aab`; README.md, "Building"). The Amazon Appstore takes
 Android App Bundles as well as APKs for Fire OS (its console only, not its
-submission API), so there is no Amazon flavor, no second build and nothing new
-in the release tooling.
+submission API), so the first submission needs no second build. An `amazon`
+flavor exists for one case only: a reviewer who objects to the launcher intent
+or "Display over other apps" ([below](#if-a-reviewer-objects-to-the-launcher-intent-or-the-overlay-permission));
+it is built and checked in CI and not uploaded until then.
 
 Why the store build and not the direct APK from the GitHub release:
 
@@ -372,21 +374,37 @@ review (usually a few days).
 Homeframe does not replace or alter the Fire OS home screen or user interface. The HOME intent in its manifest is for Android TV and Android tablets, where the owner may choose Homeframe as the home app in Android's own settings; Fire OS does not offer that choice, and on Fire devices Homeframe is an ordinary app opened from Your Apps, left with Back or Home. SYSTEM_ALERT_WINDOW is used only for a doorbell or camera notice from the owner's own home server, and only if the owner grants "Display over other apps" themselves; the app never asks for it on Fire TV, where no such setting exists, and shows those notices inside its own screens instead. The app draws no lock screen, widget or launcher on Fire OS.
 ```
 
-**The fallback if they insist:** a third product flavor, `amazon`, beside
-`direct` and `play`, whose manifest overlay (`src/amazon/AndroidManifest.xml`,
-as `src/play` does it) starts from the `play` one and also removes:
+**The fallback if they insist: the `amazon` build, ready.** A third product
+flavor beside `direct` and `play` (`tv-app/app` and `tv-app/tablet`,
+`build.gradle.kts`): the play build, with Play's manifest removals repeated in
+`src/amazon/AndroidManifest.xml`, and also without:
 
-| Entry removed | App | What it costs on Fire OS |
-| --- | --- | --- |
-| `<category android:name="android.intent.category.HOME" />` on `HomeActivity` / `KioskActivity` | both | Nothing on Fire TV and Fire OS 7 and 8 tablets (they never honor it). On Amazon's 2026 Android 16 tablets, if those let an app be the home app, the panel could no longer be it. |
-| `SYSTEM_ALERT_WINDOW` (and the TV's `<queries>` for the overlay settings page) | TV | An Appstore install could never show the doorbell over another app, even with the ADB command (a permission that is not declared cannot be granted). Sideloaded installs keep it. The Settings row "Alerts over other apps" would say it is not available. |
-| `SYSTEM_ALERT_WINDOW` | tablet | The watchdog could not bring the panel back to the front when another app was left open, and a ringing alarm would rely on the full-screen notification alone. |
+| Entry removed | App | What it costs on Fire OS | What the app says |
+| --- | --- | --- | --- |
+| The `HOME` category on `HomeActivity` / `KioskActivity` (a manifest placeholder, `homeCategory`: the other builds keep `HOME`, the amazon one gets a category of Homeframe's own that no intent asks for) | both | Nothing on Fire TV and Fire OS 7 and 8 tablets (they never honor it). On Amazon's 2026 Android 16 tablets, if those let an app be the home app, the panel could no longer be it. | Tablet, Access screen → Home screen: "Not in the Amazon Appstore version of Homeframe. After a restart, open Homeframe from its icon; everything else works the same." No button. |
+| `SYSTEM_ALERT_WINDOW` | TV | An Appstore install can never show the doorbell over another app, even with the ADB command (a permission that is not declared cannot be granted). Sideloaded installs keep it. | Settings → "Alerts over other apps · Not in this version"; its page says the Amazon Appstore version leaves it out and offers no settings button or ADB command. No prompt after pairing. The hello reports `overlay: false`, so the admin's Device health line about alerts reads as for any TV without it. |
+| `SYSTEM_ALERT_WINDOW` | tablet | The watchdog cannot bring the panel back to the front when another app was left open, and a ringing alarm relies on the full-screen notification alone. | Access screen → Display over other apps: "Not in the Amazon Appstore version of Homeframe. When another app is left open, the panel stays behind it until someone opens Homeframe again, and an alarm rings through its notification." No button. |
 
-It also costs the "same bundles for both stores" arrangement: a second pair
-of bundles in the release workflow, a third lint and bundle task per app in
-CI, and `BuildConfig.DISTRIBUTION` gaining `amazon` (the runtime check in
-`FireOs.kt` already reports it). About a day's work; not built now because it
-may never be asked for.
+`BuildConfig.DISTRIBUTION` is `amazon` (an Appstore install already reported
+it), and `BuildConfig.OVERLAY` / `HOME_APP` are false. The TV keeps its
+`<queries>` entry for the overlay settings page: looking a page up is not
+asking for the permission, and the amazon build never opens it.
+
+**Proven in CI** (the `android-tv` and `android-tablet` steps, and the GitHub
+workflow's lint job): `lintAmazonDebug`, `bundleAmazonRelease`, and
+`checkAmazonReleaseStoreManifest`, which fails if the merged amazon manifest
+declares `SYSTEM_ALERT_WINDOW` or any activity with the `HOME` category, beside
+`checkPlayReleaseStoreManifest`, which fails if the play one lost either. **Not
+proven:** a Fire device running it (the project has none), and Amazon's review.
+
+**If a reviewer insists:** build `gradle bundleAmazonRelease` (with
+`upload.properties`, as for the play bundles; Amazon signs it again anyway),
+upload `app-amazon-release.aab` / `tablet-amazon-release.aab` in place of the
+play bundle for that app, and say in the reply that this build declares
+neither. From then on each release uploads the amazon bundle to Amazon; the
+release workflow builds only the play bundles today, so add `bundleAmazonRelease`
+to its bundle step then (one task per app). A Play install and an Appstore
+install stay apart as before (Amazon's signature).
 
 A Fire device already running a sideloaded Homeframe must have it uninstalled
 before installing from the Appstore (different signatures), and paired again.

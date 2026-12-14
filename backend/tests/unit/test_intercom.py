@@ -1535,15 +1535,16 @@ def test_a_tablet_with_its_page_open_sees_the_wall(house) -> None:
 
 
 def camera_tablet(h, panel_id: str = "bedside", *, on: bool = True, app: bool = True,
-                  page: bool = True, auto: bool = False):
-    """A tablet with its camera-in-calls switch `on`, an app that said it can
-    send the front camera (`app`), and its page open (`page`); its end."""
+                  page: bool = True, auto: bool = False, platform: str = "android"):
+    """A tablet (or, `platform="ios"`, an iPhone or iPad as a room's screen)
+    with its camera-in-calls switch `on`, an app that said it can send the
+    front camera (`app`), and its page open (`page`); its end."""
     old = h.ctx.panels.get(panel_id)
     h.ctx.panels.panels[panel_id] = Panel(
         id=panel_id, name=old.name, room_id=old.room_id, intercom_auto_answer=auto,
         intercom_camera=on,
         android=AndroidHealth(
-            platform="android", intercom=True, intercom_camera=True if app else None),
+            platform=platform, intercom=True, intercom_camera=True if app else None),
     )
     if page:
         h.bus.subscribe(
@@ -1584,6 +1585,22 @@ def test_a_tablet_shows_its_camera_only_while_the_call_is_live(house) -> None:
     assert last(h.heard, "bedside")["video"] == NO_VIDEO
     h.clock.t += 1
     assert s.picture(call["id"], tab, JPEG) is False
+
+
+def test_an_iphone_or_ipad_shows_its_camera_as_a_tablet_does(house) -> None:
+    # The iPhone and iPad app (ios-app/ Intercom/CallCamera.swift) sends its
+    # front camera the tablet's way: the app has it, the page shows its word.
+    s, h = house.service, house
+    pad = camera_tablet(h, platform="ios")
+    call = s.place(pad, "user:alex")
+    s.answer(call["id"], phone(h))
+    assert last(h.heard, "bedside")["video"] == {
+        "send": True, "receive": False, "upside_down": False, "native": True, "off": False}
+    detach = s.attach_video(call["id"], pad, lambda data: None, send_only=True)
+    seen = []
+    s.attach_video(call["id"], phone(h), seen.append)
+    assert s.picture(call["id"], pad, JPEG) is True and seen == [JPEG]
+    detach()
 
 
 def test_stop_camera_on_a_tablet_tells_the_app_and_drops_its_pictures(house) -> None:

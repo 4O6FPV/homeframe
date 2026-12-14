@@ -31,6 +31,11 @@ import android.webkit.WebView
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --es webview_debug on|off
  *
+ * Someone's own app instead of a room's screen (or back), as the first screen's choice
+ * makes it; scripts/tiles-webview.sh sets up both to run the tiles' sandbox in each:
+ *
+ *   am start -n app.homeframe.tablet/.ProvisionActivity --es use personal|room
+ *
  * And, from ADB, out of lockdown for maintenance (the same window the hidden exit opens):
  *
  *   am start -n app.homeframe.tablet/.ProvisionActivity --ez maintenance true
@@ -48,7 +53,7 @@ class ProvisionActivity : Activity() {
         if (maintenance) Lockdown.beginMaintenance(this)
         val access = intent.getBooleanExtra("access", false)
         if (Prefs.provisioned) {
-            if (changed) startForegroundService(Intent(this, AgentService::class.java).setAction(AgentService.RECONNECT))
+            if (changed && Prefs.use != UsePolicy.PERSONAL) startForegroundService(Intent(this, AgentService::class.java).setAction(AgentService.RECONNECT))
             // The kiosk drops lock task itself: only the locked task can leave it.
             startActivity(
                 Intent(this, KioskActivity::class.java)
@@ -70,6 +75,10 @@ class ProvisionActivity : Activity() {
         if (changed) Prefs.demo = false
         // Set up over ADB: a screen for a room, as it always was (#90), unless chosen otherwise.
         if (changed && Prefs.use.isEmpty()) Prefs.use = UsePolicy.ROOM
+        UsePolicy.parse(i.getStringExtra("use"))?.let {
+            if (it == UsePolicy.PERSONAL) Personal.becomePersonal(this) else Personal.becomeRoom(this)
+            changed = true
+        }
         i.getStringExtra("discovery_secret")?.let { Prefs.discoverySecret = it }
         i.getStringExtra("panel_id")?.let { Prefs.panelId = it }
         i.getStringExtra("exit_pin")?.let { Prefs.exitPin = it }

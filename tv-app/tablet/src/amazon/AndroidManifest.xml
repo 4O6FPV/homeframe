@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Amazon Appstore's fallback build (docs/store/AMAZON.md, "If a reviewer objects"):
+     the play build (its removals repeated here, as src/play/AndroidManifest.xml has them)
+     without "Display over other apps" and without HOME on KioskActivity (build.gradle.kts
+     `homeCategory`). Uploaded only if a reviewer holds those against the launcher and
+     floating-window policy; until then Amazon gets the play bundle. -->
+<!-- Lint reads this overlay on its own as well as merged: the removals below look like
+     declarations to it, and the components it expects live in main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="ProtectedPermissions,ExactAlarm">
+
+    <!-- The panel is not brought back to the front over another app, and a ringing alarm
+         relies on its full-screen notification (BuildConfig.OVERLAY, the access screen says so). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+
+    <!-- As the play build: -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" tools:node="remove" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:remove="android:maxSdkVersion" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <service android:name=".AgentService" android:foregroundServiceType="specialUse|camera|microphone" />
+        <receiver android:name=".AdminReceiver" tools:node="remove" />
+    </application>
+</manifest>

@@ -17,6 +17,8 @@ struct IntercomCall: Equatable {
     var reason: String?
     /// The other room's answer to a message, as text, to be spoken here.
     var reply: String?
+    /// This end's camera in the call (`video`, #242): nil with none.
+    var video: CallVideo?
 
     static func from(_ o: [String: Any]) -> IntercomCall? {
         guard let id = o["id"] as? String, !id.isEmpty, id.count <= 128,
@@ -25,7 +27,23 @@ struct IntercomCall: Equatable {
         return IntercomCall(
             id: id, state: state, role: o["role"] as? String ?? "", mode: o["mode"] as? String ?? "",
             audio: o["audio"] as? String ?? "native", reason: o["reason"] as? String,
-            reply: (reply ?? "").isEmpty ? nil : String(reply!.prefix(500)))
+            reply: (reply ?? "").isEmpty ? nil : String(reply!.prefix(500)),
+            video: (o["video"] as? [String: Any]).map(CallVideo.from))
+    }
+}
+
+/// `video` in a call's view (backend intercom/calls.py `view`): whether this
+/// end shows its camera (`send`), whether the app does it (`native`: a
+/// tablet's or an iPhone's, whose page is given no camera), and whether the
+/// person here turned it off in this call (`off`).
+struct CallVideo: Equatable {
+    var send = false
+    var native = false
+    var off = false
+
+    static func from(_ o: [String: Any]) -> CallVideo {
+        CallVideo(send: Wire.bool(o["send"]) ?? false, native: Wire.bool(o["native"]) ?? false,
+                  off: Wire.bool(o["off"]) ?? false)
     }
 }
 
@@ -81,6 +99,13 @@ enum IntercomWire {
         let agent = Urls.websocket(server: server)
         guard agent.hasSuffix("/api/agent/ws") else { return nil }
         return URL(string: agent.dropLast("/api/agent/ws".count) + "/api/intercom/ws?call=" + encoded(call))
+    }
+
+    /// The call's picture socket, this end sending only (`WS /api/intercom/video?call=<id>&send=1`).
+    static func video(server: String, call: String) -> URL? {
+        let agent = Urls.websocket(server: server)
+        guard agent.hasSuffix("/api/agent/ws") else { return nil }
+        return URL(string: agent.dropLast("/api/agent/ws".count) + "/api/intercom/video?call=" + encoded(call) + "&send=1")
     }
 
     /// Where a message goes as a WAV (`POST /api/intercom/calls/<id>/clip`).

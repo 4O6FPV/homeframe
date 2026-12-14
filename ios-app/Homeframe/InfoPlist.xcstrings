@@ -14,13 +14,13 @@
       }
     },
     "NSCameraUsageDescription" : {
-      "comment" : "Why iOS asks for the camera: only for Scan a code on the setup screen.",
+      "comment" : "Why iOS asks for the camera: Scan a code on the setup screen, and a room screen's camera in a live intercom call.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Homeframe uses the camera only while you scan the setup code shown in the Homeframe admin."
+            "value" : "Homeframe uses the camera while you scan the setup code shown in the Homeframe admin, and on a screen for a room during a live intercom call, if your household turned on the camera in calls."
           }
         }
       }

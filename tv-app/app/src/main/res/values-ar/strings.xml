@@ -49,6 +49,8 @@
     <string name="overlay_not_now">ليس الآن</string>
     <string name="overlay_done">تم</string>
     <string name="overlay_ok">موافق</string>
+    <string name="overlay_not_in_build">غير متوفر في هذا الإصدار من Homeframe</string>
+    <string name="overlay_amazon">لا يتضمن إصدار متجر Amazon Appstore من Homeframe هذه الميزة، لذا لا يمكن تفعيلها هنا ولا حتى عبر ADB. الإصدار الذي يثبّته خادم Homeframe على التلفاز يتضمنها.</string>
     <!-- شاشة الطقس (WeatherUi.kt) -->
     <string name="weather_unavailable">الطقس غير متاح الآن.</string>
     <string name="weather_high_low">"العظمى %1$s°  ·  الصغرى %2$s°"</string>
@@ -186,6 +188,7 @@
     <string name="settings_notes">ملاحظات العائلة</string>
     <string name="settings_overlay_allowed">"التنبيهات فوق التطبيقات الأخرى  ·  مسموح"</string>
     <string name="settings_overlay_not_allowed">"التنبيهات فوق التطبيقات الأخرى  ·  غير مسموح"</string>
+    <string name="settings_overlay_not_in_build">"التنبيهات فوق التطبيقات الأخرى  ·  غير متوفرة في هذا الإصدار"</string>
     <string name="settings_all_apps">كل التطبيقات (إضافة، إخفاء، إعادة ترتيب)</string>
     <string name="settings_stock_home">الشاشة الرئيسية لـ Google TV</string>
     <string name="settings_restore_stock">استعادة الشاشة الرئيسية لـ Google TV (صفحة التطبيق: تفعيل)</string>

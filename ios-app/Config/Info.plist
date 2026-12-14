@@ -58,7 +58,7 @@
 		<string>_esphomelib._tcp</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Homeframe uses the camera only while you scan the setup code shown in the Homeframe admin.</string>
+	<string>Homeframe uses the camera while you scan the setup code shown in the Homeframe admin, and on a screen for a room during a live intercom call, if your household turned on the camera in calls.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Homeframe finds your Homeframe server on your home network and shows its screens. A screen for a room that is a voice assistant is also found by Home Assistant there.</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -70,6 +70,7 @@
 	</dict>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 		<string>remote-notification</string>
 	</array>

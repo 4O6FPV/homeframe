@@ -15,7 +15,7 @@ the admin. It is the optional feature `esp_touchscreens`
 This is new, and honest about what has been done:
 
 - Every config Homeframe writes is checked by ESPHome's own checker
-  (`esphome config`, ESPHome **2026.11.3**) for both boards, with a full room,
+  (`esphome config`, ESPHome **2026.11.3**) for every board, with a full room,
   a bare room, a room with no lights, long and non-English names, a house in
   Arabic, rooms named in Chinese and Japanese, Hebrew, Arabic and Korean names
   in an English house, and a house without Home Assistant. CI runs the check
@@ -24,8 +24,11 @@ This is new, and honest about what has been done:
   ESPHome 2026.11.3 (ESP-IDF 5.5.6) on 2026-12-12: about 1.3 MB, well inside
   the boards' flash. Compiling proves the code builds, not that the panel
   lights up.
-- **Nobody at the Homeframe project has run either on a real board.** We do
-  not own one. The pins are copied from the sources below, not measured.
+- The 2.8" cheap yellow display (all three versions) and the M5Stack Tab5
+  were added on 2026-12-13 the same way: checked, and a full room's config
+  **compiled, not yet run on a real board** (sizes below).
+- **Nobody at the Homeframe project has run any of them on a real board.** We
+  do not own one. The pins are copied from the sources below, not measured.
 
 **Testers wanted.** If you have one of these boards, please install the config
 and [file a device report](HARDWARE.md#report-a-device): the board (and its
@@ -42,22 +45,51 @@ reported" in [HARDWARE.md](HARDWARE.md) until someone has.
 | **Guition ESP32-S3-4848S040** | 4", 480×480, ST7701S | GT911 | [ESPHome device database](https://devices.esphome.io/devices/Guition-ESP32-S3-4848S040) (the SPI, I2C and backlight pins, the PSRAM mode); the display itself is ESPHome's own [`mipi_rgb` model `GUITION-4848S040`](https://esphome.io/components/display/mipi_rgb/), which holds its pins and start-up commands |
 | **Sunton ESP32-8048S043C** (capacitive) | 4.3", 800×480 | GT911 | [ESPHome device database](https://devices.esphome.io/devices/Sunton-ESP32-8048S043C) (every pin, the timings, the processor options); ESPHome's [`mipi_rgb` model `ESP32-8048S050`](https://esphome.io/components/display/mipi_rgb/), the 5-inch sibling, has the same display pins and timings |
 
-Both are ESP32-S3 boards with 8 MB of PSRAM and 16 MB of flash, built with the
-ESP-IDF framework. The Guition's relay module, when it has one, is not in the
-config.
+| **ESP32-2432S028R** "cheap yellow display" (CYD), three versions | 2.8", 320×240: ILI9341 (one micro-USB port), ST7789 or ILI9342 (two USB ports) | XPT2046 (resistive) | ESPHome's own [`mipi_spi` models `ESP32-2432S028`, `-7789` and `-9342`](https://esphome.io/components/display/mipi_spi/) (the chip, its chip-select and data/command pins); the bus, backlight and touch pins from the board's [community pin reference](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md); the touch calibration from ESPHome's [xpt2046 page](https://esphome.io/components/touchscreen/xpt2046/). The ESPHome device database has no page for it. |
+| **M5Stack Tab5**, first revision | 5", 720×1280, ILI9881C (MIPI-DSI) | GT911 | [ESPHome device database](https://devices.esphome.io/devices/M5Stack-Tab5) (every pin: the ESP32-C6 Wi-Fi co-processor, the regulator, the IO expanders that hold the reset lines and the Wi-Fi power, the touch interrupt, the backlight); ESPHome's [`mipi_dsi` model `M5STACK-TAB5`](https://esphome.io/components/display/mipi_dsi/) |
+
+The Guition and the Sunton are ESP32-S3 boards with 8 MB of PSRAM and 16 MB of
+flash; the Tab5 is an ESP32-P4 with 16 MB of flash and PSRAM, and Wi-Fi from
+the ESP32-C6 beside it; the CYD is a plain ESP32 with 4 MB of flash and no
+PSRAM. All are built with the ESP-IDF framework. The Guition's relay module,
+the Tab5's battery, speaker, microphone and camera, and the CYD's RGB LED,
+light sensor and speaker are not in the config.
+
+**The CYD's three versions.** They share a name and their pins, but not the
+display chip, so the admin lists each one: the micro-USB board has the
+ILI9341; a board with two USB ports has the ST7789 or the ILI9342, and nothing
+on the outside says which. If the picture is garbled or its colors are wrong,
+install the config of the other one. The ILI9341 and ST7789 are portrait chips
+turned to landscape in the chip itself; if the picture is upside down, flip
+both `mirror_x` and `mirror_y` under the display's `transform`.
+
+**The CYD's touch is resistive** and is calibrated board by board. The config
+starts from the numbers on ESPHome's xpt2046 page and logs the raw reading of
+every touch (`touch raw x=… y=…` in ESPHome's log): touch the four edges, put
+the smallest and largest readings into `calibration`, and flip `mirror_x` or
+`mirror_y` under the touchscreen's `transform` if a touch lands mirrored.
+
+**The Tab5's revisions.** Only the first Tab5 (ILI9881C display, GT911 touch)
+is here, because it is the only one the ESPHome device database has a config
+for. ESPHome 2026.11.3 has display models for the later ones
+(`M5STACK-TAB5-ST7123`, `M5STACK-TAB5-ST7121`) and an `st7123` touch driver,
+but no primary source yet gives their touch chip's wiring (its address,
+interrupt and reset lines) or says how to tell an ST7123 from an ST7121 from
+the outside.
 
 Not in this version, because we could not confirm their wiring from a primary
-source or could not serve them well:
+source (checked again 2026-12-13):
 
-- **ESP32-P4 panels** (Guition JC1060P470, Waveshare ESP32-P4 86 panel, M5Stack
-  Tab5). ESPHome has their displays, but each needs the pins of its Wi-Fi
-  co-processor, its touch chip and its backlight, and the device database had
-  no page for the panels themselves on the day we looked; the Tab5 has three
-  display revisions.
+- **Other ESP32-P4 panels** (Guition JC1060P470, Waveshare ESP32-P4 86 panel
+  and its WIFI6-Touch-LCD siblings). ESPHome 2026.11.3 has their displays
+  (`mipi_dsi` models) and the `esp32_hosted` Wi-Fi co-processor, so nothing
+  is missing in ESPHome itself; what is missing is a primary source for each
+  board's other pins (the co-processor's SDIO and reset pins, the touch chip's
+  bus, interrupt and reset, the backlight). The ESPHome device database has
+  no page for any of them; the JC1060P470 also has a second revision (V2)
+  with another panel.
+- **The later M5Stack Tab5s** (ST7123 or ST7121 display), above.
 - **In-wall 86-box panels** other than the Guition above.
-- **ESP32-2432S028 "cheap yellow display"** (2.8", 320×240). It has no PSRAM
-  and three display variants under one name; the layout here is drawn for
-  480 pixels and up.
 
 A board is added by a definition in `backend/homeframe/esp/boards.py` with its
 sources; the layout already sizes itself from the panel's width and height.
@@ -67,6 +99,13 @@ sources; the layout already sizes itself from the panel's width and height.
 One fixed layout. On a square or tall panel the clock is on top and the
 controls below; on a wide one the clock is on the left and the controls on the
 right.
+
+**On a 320×240 panel** (the CYD) the layout is the compact one: scaled down,
+the big one would have 10-pixel text and 30-pixel buttons. The text stays at
+16 pixels and every button at 48 pixels or more: the clock is a narrow column
+on the left with the date and the weather under it (each may wrap to two
+lines), the controls take the rest, and the thermostat row drops its name
+and keeps **−**, the setpoint and **+**.
 
 - **The time**, from the board's own clock (set from Home Assistant, or from
   the internet in a house without it), 12- or 24-hour as the house is.
@@ -139,6 +178,20 @@ Firmware size (the `.bin`, ESPHome 2026.11.3, compiled on 2026-12-12):
 | Rooms named in Chinese and Japanese (25 characters) | 1,275,715 bytes (+4.3 KB) | 1,247,959 bytes (+4.3 KB) |
 
 Each board has an 8 MB app partition, so even the Arabic one uses about 16% of it.
+
+The boards added on 2026-12-13 (ESPHome 2026.11.3, compiled that day):
+
+| Sample room | CYD ILI9341 | CYD ST7789 | CYD ILI9342 | M5Stack Tab5 |
+|---|---|---|---|---|
+| A full room in English | 1,191,520 bytes | 1,191,520 bytes | 1,191,536 bytes | 1,366,592 bytes |
+| The same room in an Arabic house | 1,210,224 bytes (+18.7 KB) | not compiled | not compiled | 1,415,760 bytes (+49.2 KB) |
+
+The CYD's 4 MB of flash gives each of its two app partitions 1.75 MB, so the
+Arabic config uses about 66% of one; the Tab5 has 7.75 MB, about 17% used.
+The CYD has no PSRAM: LVGL's draw buffer (a quarter of the screen, 38 KB) and
+everything else live in its 320 KB of internal RAM. It compiles, but whether
+it runs smoothly with Wi-Fi, the Home Assistant API and HTTP at once is
+something only a real board can say.
 
 What the screen's graphics library (LVGL 9.6 in that ESPHome) cannot do, and
 so the screen does not try:

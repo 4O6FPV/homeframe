@@ -7,7 +7,9 @@ Pinned (panels/tablet_camera.py `call_camera`):
 - an app older than the first that can says nothing, and is `app_too_old`;
 - nothing is claimed from no report or a version that cannot be read;
 - the security stream waiting for a call is said apart from a fault;
-- only a tablet with the app has the answer at all.
+- only a tablet, iPhone or iPad with the app has the answer at all; the
+  iPhone and iPad app's version is not the tablet's, so it never reads as
+  too old.
 """
 
 from __future__ import annotations
@@ -63,3 +65,15 @@ def test_only_a_tablet_with_the_app_has_an_answer() -> None:
     assert call_camera(wall) is None
     assert wall.public()["call_camera"] is None
     assert tablet("0.23.3").public()["call_camera"]["state"] == "app_too_old"
+
+
+def test_an_iphone_or_ipad_says_for_itself() -> None:
+    def ios(**said) -> Panel:
+        return Panel(id="den", name="Den iPad", intercom_camera=True,
+                     health=PanelHealth(agent_version="0.3.0"),
+                     android=AndroidHealth(platform="ios", **said))
+
+    assert call_camera(ios(intercom_camera=True))["state"] == "ready"
+    assert call_camera(ios(intercom_camera=False))["state"] == "no_camera"
+    # An app from before the camera in calls says nothing: not "too old".
+    assert call_camera(ios())["state"] == "unknown"

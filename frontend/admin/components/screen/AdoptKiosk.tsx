@@ -18,7 +18,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../../api';
 import type {
-  AdoptedKioskApp, DashboardSummary, KioskAppId, KioskAppInfo, KioskCapability, KioskFound, KioskTestResult, RoomInfo,
+  AdoptedKioskApp, DashboardSummary, FreeKioskAnswer, FreeKioskLook, KioskAppId, KioskAppInfo, KioskCapability, KioskFound,
+  KioskTestResult, RoomInfo,
 } from '../../api';
 import { isWindowBoard } from '../../lib/boards';
 import { freeId } from '../../lib/ids';
@@ -246,6 +247,16 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
         </div>
       ) : null}
 
+      {rest ? (
+        <LookForFreeKiosk
+          onUse={(answer) => {
+            setAddress(answer.port === 8080 ? answer.address : `${answer.address}:${answer.port}`);
+            if (!name.trim() && answer.name) setName(answer.name);
+            setTested(null);
+          }}
+        />
+      ) : null}
+
       {satellite ? (
         <div className="hda-fields hda-fields--pair max-w-[48rem] [&>.hda-field]:content-start">
           <Field label={t('admin.kiosk.satellite.password.label')} hint={t('admin.kiosk.satellite.password.hint')}>
@@ -306,6 +317,57 @@ export function AdoptKiosk({ prefill }: { prefill?: KioskPrefill } = {}) {
         </>
       )}
     </Section>
+  );
+}
+
+/**
+ * FreeKiosk announces nothing, so it is looked for only when asked (#271): the
+ * server asks its REST port on its own network (kiosk/freekiosk_find.py). What
+ * answered fills in the address; the key is still typed.
+ */
+export function LookForFreeKiosk({ onUse }: { onUse: (answer: FreeKioskAnswer) => void }) {
+  const [look, setLook] = useState(null as FreeKioskLook | null);
+  const action = useAction();
+  const busy = action.status?.tone === 'busy';
+  const run = () => action.run(t('admin.kiosk.rest.looking'), async () => {
+    setLook(null);
+    const result = await api.lookForFreeKiosk();
+    setLook(result);
+    return result.found.length ? t('admin.kiosk.rest.look.done', { count: result.found.length }) : '';
+  });
+  const nameOf = (answer: FreeKioskAnswer) => answer.name || t('admin.kiosk.rest.look.needsKey');
+  return (
+    <div className="grid max-w-[48rem] gap-sm">
+      <div className="hda-row">
+        <Button disabled={busy} onClick={run}>{t('admin.kiosk.rest.look')}</Button>
+        <Status className="hda-grow" status={action.status} />
+      </div>
+      <p className="m-0 text-sm text-ink-2">{t('admin.kiosk.rest.look.hint')}</p>
+      {look && look.found.length ? (
+        <ul className="m-0 grid list-none gap-xs p-0" aria-label={t('admin.kiosk.rest.look.found')}>
+          {look.found.map((answer) => (
+            <li key={`${answer.address}:${answer.port}`} className="hda-row">
+              <span className="hda-grow">
+                <b>{nameOf(answer)}</b> <span className="text-ink-2">· <code>{answer.address}</code></span>
+                {answer.needs_key ? <span className="block text-sm text-ink-2">{t('admin.kiosk.rest.look.needsKeyHint')}</span> : null}
+              </span>
+              <Button size="sm" aria-label={t('admin.kiosk.rest.look.useOne', { name: nameOf(answer) })} onClick={() => onUse(answer)}>
+                {t('admin.kiosk.rest.look.use')}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {look && !look.found.length ? (
+        <Note>
+          {look.bridge
+            ? t('admin.kiosk.rest.look.bridge')
+            : look.subnets.length
+              ? t('admin.kiosk.rest.look.none', { networks: look.subnets.join(', ') })
+              : t('admin.kiosk.rest.look.nowhere')}
+        </Note>
+      ) : null}
+    </div>
   );
 }
 

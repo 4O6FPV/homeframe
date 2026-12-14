@@ -581,6 +581,40 @@ export function IntercomEditor({ panel }: { panel: PanelInfo }) {
 }
 
 /**
+ * An iPhone or iPad as a room's screen: its front camera in calls, the
+ * tablet's switch and rules (ios-app/ Intercom/CallCamera.swift). Calls
+ * themselves need no setting there: the app rings and answers by hand.
+ */
+export function DeviceCameraEditor({ panel }: { panel: PanelInfo }) {
+  const [camera, setCamera] = useState(Boolean(panel.intercom_camera));
+  const { status, run } = useAction();
+  const cannot = panel.call_camera?.state === 'no_camera' ? t('admin.screen.intercomCamera.iosNoCamera') : null;
+  return (
+    <section className="flex flex-col gap-xs" aria-label={t('admin.screen.intercomCamera.whyLabel')}>
+      <h3 className="m-0 text-sm">{t('admin.screen.intercomCamera.whyLabel')}</h3>
+      <div className="hda-row flex-wrap items-center gap-sm">
+        <Check
+          label={t('admin.screen.intercomCamera.ios')}
+          checked={camera}
+          onChange={(event) => {
+            const on = event.target.checked;
+            run(t('admin.sound.saving'), async () => {
+              await api.updatePanel(panel.id, { intercom_camera: on });
+              setCamera(on);
+              if (on && cannot) return t('admin.screen.intercomCamera.iosNotYet');
+              return t(on ? 'admin.screen.intercomCamera.saidOn' : 'admin.screen.intercomCamera.saidOff');
+            });
+          }}
+        />
+        <Status status={status} />
+      </div>
+      {cannot && <p className="m-0 text-xs" role="note">{cannot}</p>}
+      <p className="m-0 text-xs">{t('admin.screen.intercomCamera.iosHint')}</p>
+    </section>
+  );
+}
+
+/**
  * A message's chime on this screen (backend messages/chime.py): one soft chime
  * when a message arrives here. A Pi or the tablet app plays it itself; any
  * other screen has its room's voice speaker play it.
@@ -1285,6 +1319,7 @@ export function PanelConsole({ panel, onClose, hideAudio = false }: {
       {!hideAudio && tablet && <SpeakerEditor panel={panel} />}
       {!hideAudio && tablet && <SoundLevelsEditor panel={panel} />}
       {!hideAudio && tablet && <IntercomEditor panel={panel} />}
+      {!hideAudio && ipad && panel.use !== 'personal' && <DeviceCameraEditor panel={panel} />}
       {!hideAudio && panel.use !== 'personal' && <MessageChimeEditor panel={panel} />}
       {guide && (fully || tablet) && <TabletSetup panel={panel} onClose={() => setGuide(false)} />}
       <WhoIsLooking panel={panel} />

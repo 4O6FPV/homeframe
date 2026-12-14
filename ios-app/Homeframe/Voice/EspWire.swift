@@ -57,6 +57,13 @@ struct ProtoWriter {
         bytes += [UInt8(bits & 0xFF), UInt8(bits >> 8 & 0xFF), UInt8(bits >> 16 & 0xFF), UInt8(bits >> 24)]
     }
 
+    /// A `fixed32` (an entity's key): four bytes, little end first.
+    mutating func fixed32(_ field: Int, _ value: UInt32) {
+        guard value != 0 else { return }
+        key(field, 5)
+        bytes += [UInt8(value & 0xFF), UInt8(value >> 8 & 0xFF), UInt8(value >> 16 & 0xFF), UInt8(value >> 24)]
+    }
+
     mutating func message(_ field: Int, _ inner: ProtoWriter) {
         data(field, Data(inner.bytes), always: true)
     }
@@ -72,7 +79,15 @@ struct ProtoReader {
         case bytes(Data)
 
         var uint: UInt64 {
-            if case .varint(let v) = self { return v }
+            switch self {
+            case .varint(let v): return v
+            // An entity's key is a fixed32; read as a number like any other.
+            case .fixed32(let v): return UInt64(v)
+            default: return 0
+            }
+        }
+        var float: Float {
+            if case .fixed32(let v) = self { return Float(bitPattern: v) }
             return 0
         }
         var bool: Bool { uint != 0 }
@@ -188,6 +203,37 @@ enum EspVoiceFeature {
     static let startConversation: UInt32 = 1 << 5
 }
 
+/// `MediaPlayerState`: what the media player tells Home Assistant it is doing.
+enum EspMediaState {
+    static let idle: UInt32 = 1
+    static let playing: UInt32 = 2
+    static let paused: UInt32 = 3
+    static let announcing: UInt32 = 4
+}
+
+/// `MediaPlayerCommand`, the ones a media player of this kind answers.
+enum EspMediaCommand {
+    static let play: UInt32 = 0
+    static let pause: UInt32 = 1
+    static let stop: UInt32 = 2
+    static let mute: UInt32 = 3
+    static let unmute: UInt32 = 4
+    static let toggle: UInt32 = 5
+    static let volumeUp: UInt32 = 6
+    static let volumeDown: UInt32 = 7
+}
+
+/// `MediaPlayerCommandRequest`: a command, a volume, or an address to play
+/// (an announcement when `announcement`). Each is there only when its
+/// `has_` field says so.
+struct EspMediaCommandRequest: Equatable {
+    var key: UInt32 = 0
+    var command: UInt32?
+    var volume: Float?
+    var url: String?
+    var announcement = false
+}
+
 /// The messages a voice satellite and Home Assistant exchange, both ways
 /// (the tests play Home Assistant). Anything else is `other`, and ignored.
 enum EspMessage: Equatable {
@@ -217,6 +263,11 @@ enum EspMessage: Equatable {
     case configurationRequest
     case configurationResponse(available: [EspWakeWord], active: [String], max: UInt32)
     case setConfiguration(active: [String])
+    /// The media player entity (`ListEntitiesMediaPlayerResponse`).
+    case listEntitiesMediaPlayer(key: UInt32, objectId: String, name: String, supportsPause: Bool)
+    /// `MediaPlayerStateResponse`: volume 0...1.
+    case mediaPlayerState(key: UInt32, state: UInt32, volume: Float, muted: Bool)
+    case mediaPlayerCommand(EspMediaCommandRequest)
     case other(type: Int)
 
     /// The protocol's message id (`option (id)` in api.proto).
@@ -246,6 +297,9 @@ enum EspMessage: Equatable {
         case .configurationRequest: return 121
         case .configurationResponse: return 122
         case .setConfiguration: return 123
+        case .listEntitiesMediaPlayer: return 63
+        case .mediaPlayerState: return 64
+        case .mediaPlayerCommand: return 65
         case .other(let type): return type
         }
     }
@@ -328,6 +382,34 @@ enum EspMessage: Equatable {
             w.uint(3, UInt64(max))
         case .setConfiguration(let active):
             for id in active { w.data(1, Data(id.utf8), always: true) }
+        case .listEntitiesMediaPlayer(let key, let objectId, let name, let supportsPause):
+            w.string(1, objectId)
+            w.fixed32(2, key)
+            w.string(3, name)
+            w.bool(8, supportsPause)
+        case .mediaPlayerState(let key, let state, let volume, let muted):
+            w.fixed32(1, key)
+            w.uint(2, UInt64(state))
+            w.float(3, volume)
+            w.bool(4, muted)
+        case .mediaPlayerCommand(let request):
+            w.fixed32(1, request.key)
+            if let command = request.command {
+                w.bool(2, true)
+                w.uint(3, UInt64(command))
+            }
+            if let volume = request.volume {
+                w.bool(4, true)
+                w.float(5, volume)
+            }
+            if let url = request.url {
+                w.bool(6, true)
+                w.string(7, url)
+            }
+            if request.announcement {
+                w.bool(8, true)
+                w.bool(9, true)
+            }
         case .authRequest, .disconnectRequest, .disconnectResponse, .pingRequest, .pingResponse,
              .deviceInfoRequest, .listEntitiesRequest, .listEntitiesDone, .subscribeStates,
              .configurationRequest, .other:
@@ -392,6 +474,17 @@ enum EspMessage: Equatable {
             }
             return .configurationResponse(available: available, active: strings(2), max: uint(3))
         case 123: return .setConfiguration(active: strings(1))
+        case 63:
+            return .listEntitiesMediaPlayer(key: uint(2), objectId: string(1), name: string(3), supportsPause: bool(8))
+        case 64:
+            return .mediaPlayerState(key: uint(1), state: uint(2), volume: first(3)?.float ?? 0, muted: bool(4))
+        case 65:
+            return .mediaPlayerCommand(EspMediaCommandRequest(
+                key: uint(1),
+                command: bool(2) ? uint(3) : nil,
+                volume: bool(4) ? (first(5)?.float ?? 0) : nil,
+                url: bool(6) ? string(7) : nil,
+                announcement: bool(8) && bool(9)))
         default: return .other(type: type)
         }
     }

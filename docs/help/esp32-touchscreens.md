@@ -6,6 +6,8 @@ A cheap ESP32 touchscreen on the wall as a room remote: the time, the date, the 
 
 - **Guition ESP32-S3-4848S040** (4 inches, 480×480).
 - **Sunton ESP32-8048S043C** (4.3 inches, 800×480, the capacitive one).
+- **ESP32-2432S028R**, the "cheap yellow display" (2.8 inches, 320×240, resistive touch), in its three versions: one micro-USB port (ILI9341), or two USB ports (ST7789 or ILI9342: if the picture or its colors are wrong, pick the other). It gets a compact layout. If a touch lands in the wrong place, the configuration says how to calibrate it.
+- **M5Stack Tab5** (5 inches, 720×1280, ESP32-P4), the first revision only (ILI9881C display).
 
 Other boards are not offered until their wiring can be confirmed.
 

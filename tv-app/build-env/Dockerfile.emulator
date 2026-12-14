@@ -1,0 +1,13 @@
+# An Android tablet emulator for by-hand device checks on the CI runner (needs /dev/kvm):
+# the custom tiles' sandbox inside the tablet app's WebView (scripts/tiles-webview.sh).
+#   docker build -t homeframe-emulator -f tv-app/build-env/Dockerfile.emulator tv-app/build-env
+# Built on homeframe-android (Dockerfile.android: the SDK, platform-tools for adb).
+# The system image's WebView is the one it shipped with: there is no Play Store to update it,
+# which is what an old tablet that never updates looks like.
+FROM homeframe-android
+RUN apt-get update && apt-get install -y --no-install-recommends libpulse0 libxkbfile1 libxcomposite1 libxcursor1 \
+      libxdamage1 libxi6 libxtst6 libnss3 libxrandr2 libgl1 libdbus-1-3 libx11-xcb1 libxkbcommon-x11-0 libbsd0 \
+      $(apt-cache show libasound2t64 >/dev/null 2>&1 && echo libasound2t64 || echo libasound2) \
+ && rm -rf /var/lib/apt/lists/*
+RUN yes | sdkmanager "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+RUN echo no | avdmanager create avd -n tablet -k "system-images;android-34;google_apis;x86_64" -d pixel_tablet

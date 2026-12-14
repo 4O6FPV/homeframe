@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { applyArrange, tileKeys } from './arrange.js';
-import { API, BUDGET, REASONS, checkMessage, crashGuard, createBridge, createBudget, isWebKit, messageFrom, slotState, withCustomTiles } from './custom-tiles.js';
+import { API, BUDGET, REASONS, checkMessage, crashGuard, createBridge, createBudget, isAndroidWebView, isWebKit, messageFrom, slotState, tilesOffHere, withCustomTiles } from './custom-tiles.js';
 import { tileAllowed, setFeaturesOff } from './features.js';
 
 /* Custom tiles (#42, docs/CUSTOM-TILES.md). The tile's code is hostile in
@@ -494,5 +494,30 @@ describe('isWebKit: no tile runs in WebKit yet', () => {
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0',
       'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
     ]) expect(isWebKit(as(ua)), ua).toBe(false);
+  });
+});
+
+describe('isAndroidWebView: no tile runs in Android\'s WebView yet', () => {
+  const as = (userAgent) => ({ navigator: { userAgent } });
+  const WEBVIEW = 'Mozilla/5.0 (Linux; Android 14; sdk_gphone64_x86_64 Build/UE1A.230829.050; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/113.0.5672.136 Safari/537.36';
+  it('is the WebView for the tablet app and an old WebView that does not say wv', () => {
+    for (const ua of [
+      WEBVIEW,
+      'Mozilla/5.0 (Linux; Android 12; SM-T500 Build/SP1A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Safari/537.36',
+      'Mozilla/5.0 (Linux; Android 4.4.2; Nexus 7 Build/KOT49H) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/30.0.0.0 Safari/537.36',
+    ]) {
+      expect(isAndroidWebView(as(ua)), ua).toBe(true);
+      expect(tilesOffHere(as(ua)), ua).toBe(true);
+    }
+  });
+  it('is not Chrome on Android, a desktop Chromium or Firefox, where tiles run', () => {
+    for (const ua of [
+      'Mozilla/5.0 (Linux; Android 14; Pixel Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0',
+    ]) {
+      expect(isAndroidWebView(as(ua)), ua).toBe(false);
+      expect(tilesOffHere(as(ua)), ua).toBe(false);
+    }
   });
 });

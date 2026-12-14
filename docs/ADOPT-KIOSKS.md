@@ -141,20 +141,32 @@ tablet (`tests/integration/test_kiosk_adopt.py`). No test talks to a device.
 
 ## Not done
 
-- FreeKiosk through its REST API is not discovered: the tablet's address and
-  API key are typed (they can be changed later on the screen's page, #263).
-  There is nothing documented to find it by (#148): FreeKiosk announces
-  nothing on the network. Its repository at version 2.1.1 (commit 3c39e7b,
-  read 2026-12-12) has no mDNS, NSD, zeroconf or SSDP code, and its docs
-  ([rest-api.md](https://github.com/RushB-fr/freekiosk/blob/main/docs/rest-api.md),
-  [MQTT.md](https://github.com/RushB-fr/freekiosk/blob/main/docs/MQTT.md))
-  name only Home Assistant's MQTT discovery, which the MQTT way in already
-  reads. The REST port is 8080, which many things answer on, and
-  `GET /api/health` needs the key when one is set, so the network sweep has no
-  documented answer to tell a FreeKiosk by. The typed way says which part is
-  wrong instead: no answer at the address, an API key that was not typed
-  ("This FreeKiosk asks for an API key"), a wrong key, control commands
-  switched off, or something that is not FreeKiosk.
+- FreeKiosk through its REST API is found only when the admin asks. FreeKiosk
+  announces nothing on the network (its repository at 3c39e7b, read
+  2026-12-12, has no mDNS, NSD, zeroconf or SSDP code), so it is not in what
+  was found. Under **REST API (address + API key)**, **Look for FreeKiosk on
+  this network** (#271, `kiosk/freekiosk_find.py`) asks port 8080 on every
+  address of the server's own networks with one `GET /api/info` each, no key
+  sent, 32 at once, 0.8 s to connect and 1.5 s to answer, 25 s at most, three
+  looks a minute. It keeps only FreeKiosk's own answers (read in its
+  `KioskHttpServer.kt` at 8065c68): without a key, `/api/info` with the
+  tablet's name; with one, a 401 from `realm="FreeKiosk"`, listed as
+  "FreeKiosk with an API key". **Use this one** fills in the address (and the
+  name, when it reported one); the key is still typed, and **Test** runs as
+  for a typed address. **Where it looks:** only private IPv4 networks
+  (10/8, 172.16/12, 192.168/16) the server itself is on, from the host's
+  interfaces as Found on your network reads them; a network larger than a /22
+  is narrowed to the /24 around the server; at most 1024 addresses; never the
+  server's own address, the networks around known screens, the admin's extra
+  networks or anything public. On Docker's own network with no shared scan
+  socket it looks nowhere and says so. A FreeKiosk on another port or another
+  network is still typed. Tested in `tests/unit/test_freekiosk_find.py` (the
+  range limits, what is kept, one real exchange) and
+  `tests/integration/test_kiosk_adopt.py`; not run against a real FreeKiosk.
+  A wrong typed address still says which part is wrong: no answer at the
+  address, an API key that was not typed ("This FreeKiosk asks for an API
+  key"), a wrong key, control commands switched off, or something that is not
+  FreeKiosk.
 - Kiosk Satellite's start page setting is not changed: its key is not
   documented, so the page is sent again after a restart instead.
 - Kiosk Satellite without Home Assistant (its remote admin alone) is not

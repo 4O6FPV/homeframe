@@ -345,8 +345,10 @@
     <string name="access_home_why">Homeframe as the tablet\'s home screen, so the panel comes back after a restart and the Home button returns to it.</string>
     <string name="access_home_allow">Make Homeframe the home screen</string>
     <string name="access_home_fire">Fire tablets usually keep Amazon\'s own home screen. If the button below changes nothing, open Homeframe from its icon after a restart; everything else works the same.</string>
+    <string name="access_home_not_in_build">Not in the Amazon Appstore version of Homeframe. After a restart, open Homeframe from its icon; everything else works the same.</string>
     <string name="access_overlay">Display over other apps</string>
     <string name="access_overlay_why">Brings the panel back to the front when another app was left open.</string>
+    <string name="access_overlay_not_in_build">Not in the Amazon Appstore version of Homeframe. When another app is left open, the panel stays behind it until someone opens Homeframe again, and an alarm rings through its notification.</string>
     <string name="access_usage">Usage access</string>
     <string name="access_usage_why">Only which app is in front, so the panel never covers a system question. Nothing about what you do in other apps is kept or sent.</string>
     <string name="access_battery">Battery</string>

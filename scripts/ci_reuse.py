@@ -117,6 +117,8 @@ STEP_INPUTS: dict[str, tuple[tuple[str, ...], str]] = {
     "admin-crawl": (("frontend/admin", "frontend/runtime/css", "frontend/package-lock.json",
                      "backend/homeframe/api", "backend/homeframe/auth", "backend/homeframe/core/screen_status.py",
                      "backend/homeframe/panels/registry.py", "backend/requirements.lock", "tools/admincrawl",
+                     # The board names and notes in the small-touchscreen picker are admin copy.
+                     "backend/homeframe/esp/boards.py",
                      "tools/uiqa/crawl/a11y.py", "scripts/admin-crawl.sh", "frontend/vite.admin.config.js",
                      "gallery", "tools/gallery/gallery_index.py"), _NOT_INPUTS),
     "demo-site": (("frontend/demo", "frontend/src", "frontend/runtime", "frontend/admin",

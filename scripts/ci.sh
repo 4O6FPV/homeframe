@@ -1282,7 +1282,10 @@ android() {
     env CI_CPU_SHARES="$CPU_SHARES" tv-app/scripts/demo-assets.sh tablet
     return
   fi
-  local tasks=(":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" ":$module:bundlePlayRelease")
+  # The amazon flavor (docs/store/AMAZON.md, "If a reviewer objects"): linted, bundled, and its
+  # manifest held to what it drops, beside the play build's that keeps it.
+  local tasks=(":$module:testDirectDebugUnitTest" ":$module:lintDirectDebug" ":$module:lintPlayDebug" ":$module:bundlePlayRelease"
+    ":$module:lintAmazonDebug" ":$module:bundleAmazonRelease" ":$module:checkAmazonReleaseStoreManifest" ":$module:checkPlayReleaseStoreManifest")
   [ "$demo" = demo ] && tasks=(":$module:testDirectDebugUnitTest" --tests "app.homeframe.tv.DemoHouseTest")
   local gw="${CI_GRADLE_WORKERS:-$([ "$CI_CPUS" = 0 ] && echo "$WORKERS" || echo 2)}"
   # The demo house the module bundles ("Try a demo house", docs/DEMO.md "In the apps"):

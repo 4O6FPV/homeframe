@@ -18,14 +18,12 @@ Errors it documents: 401 (wrong or missing key), 403 (control commands
 disabled), 404 (unknown endpoint). The API key and the page address (which
 carries the screen's token) are never put in a log line or an error.
 
-There is no discovery (#148). FreeKiosk announces nothing on the network:
-its repository (read at 3c39e7b, version 2.1.1, 2026-12-11) has no mDNS,
-NSD, zeroconf or SSDP code and its docs name none; what it calls discovery is
-Home Assistant's MQTT discovery, which the MQTT path here already reads
-(kiosk/mqtt.py). Its REST port is 8080, which half the house answers on, and
-`GET /api/health` needs the key when one is set, so the network sweep has
-nothing documented to tell a FreeKiosk by. The address and key are typed, and
-the test says which of the two is wrong.
+FreeKiosk announces nothing on the network: its repository (read at
+3c39e7b, version 2.1.1, 2026-12-11) has no mDNS, NSD, zeroconf or SSDP code,
+and what it calls discovery is Home Assistant's MQTT discovery, which the MQTT
+path here already reads (kiosk/mqtt.py). So it is looked for only when the
+admin asks, by its REST port's own answers (kiosk/freekiosk_find.py, #271);
+the key is always typed, and the test says which of address and key is wrong.
 
 An adopted screen of this kind has the reference `rest:<host>:<port>`; its
 address and key are kept in the encrypted store (`kiosk.<id>.remote`).

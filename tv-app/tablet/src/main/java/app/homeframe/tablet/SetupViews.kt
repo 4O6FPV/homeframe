@@ -282,7 +282,7 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
     /** [missing] is said, in amber, while it is not allowed: what goes wrong without it. */
     private class Item(
         val title: String, val why: String, val granted: Boolean, val action: String,
-        val missing: String? = null, val go: () -> Unit,
+        val missing: String? = null, val go: (() -> Unit)?,
     )
 
     private fun items(): List<Item> = buildList {
@@ -308,13 +308,21 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
         })
         if (alarms != null && alarms.granted) add(alarms)
         // A Fire tablet keeps Amazon's home screen (#91): said, where the switch may do nothing.
+        // The Amazon Appstore's fallback build (BuildConfig.HOME_APP, OVERLAY: docs/store/AMAZON.md)
+        // has neither the home intent nor the overlay: said, and no button that goes nowhere.
         add(Item(a.getString(R.string.access_home), a.getString(R.string.access_home_why),
             homeIsUs(), a.getString(R.string.access_home_allow),
-            missing = if (FireOs.isFireOs(a)) a.getString(R.string.access_home_fire) else null) { askHome() })
+            missing = when {
+                !BuildConfig.HOME_APP -> a.getString(R.string.access_home_not_in_build)
+                FireOs.isFireOs(a) -> a.getString(R.string.access_home_fire)
+                else -> null
+            }, go = if (BuildConfig.HOME_APP) ({ askHome() }) else null))
         add(Item(a.getString(R.string.access_overlay), a.getString(R.string.access_overlay_why),
-            Settings.canDrawOverlays(a), a.getString(R.string.access_open_settings)) {
-            open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
-        })
+            BuildConfig.OVERLAY && Settings.canDrawOverlays(a), a.getString(R.string.access_open_settings),
+            missing = if (BuildConfig.OVERLAY) null else a.getString(R.string.access_overlay_not_in_build),
+            go = if (BuildConfig.OVERLAY) ({
+                open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${a.packageName}")))
+            }) else null))
         add(Item(a.getString(R.string.access_usage), a.getString(R.string.access_usage_why),
             usageAccess(), a.getString(R.string.access_open_settings)) { open(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) })
         val pm = a.getSystemService(PowerManager::class.java)
@@ -356,7 +364,7 @@ class AccessPanel(private val activity: Activity, private val onDone: () -> Unit
             if (it.granted) box.addView(a.label(a.getString(R.string.access_allowed), 17f, Color.rgb(0x81, 0xC9, 0x95)))
             else {
                 it.missing?.let { m -> box.addView(a.label(m, 17f, Color.rgb(0xF2, 0xB3, 0x4E), bold = true)) }
-                box.addView(a.button(it.action, it.go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                it.go?.let { go -> box.addView(a.button(it.action, go), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)) }
             }
         }
         box.addView(a.button(a.getString(R.string.access_continue)) { onDone() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = a.dp(28) })

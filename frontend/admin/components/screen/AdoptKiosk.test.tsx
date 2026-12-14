@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   listRooms: vi.fn(),
   listDashboards: vi.fn(),
   listPanels: vi.fn(),
+  lookForFreeKiosk: vi.fn(),
 }));
 
 vi.mock('../../api', async (importOriginal) => {
@@ -123,6 +124,51 @@ describe('adopting a screen that runs a kiosk app', () => {
       id: 'hall_tablet', name: 'Hall tablet', app: 'freekiosk', ref: '',
       transport: 'rest', address: '192.0.2.40', api_key: 'secret-key',
     }));
+  });
+
+  it('looks for FreeKiosk only when asked, and fills in the address it found; the key stays typed', async () => {
+    mocks.lookForFreeKiosk.mockResolvedValue({
+      found: [
+        { address: '192.0.2.40', port: 8080, name: 'hallway-tab', version: '2.1.1', needs_key: false },
+        { address: '192.0.2.41', port: 8181, name: '', version: '', needs_key: true },
+      ],
+      subnets: ['192.0.2.0/24'], port: 8080, bridge: false,
+    });
+    render(<AdoptKiosk />);
+    await screen.findByRole('list', { name: 'Screen apps found' });
+    await waitFor(() => expect(screen.getByRole('option', { name: 'REST API (address + API key)' })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Look for FreeKiosk on this network' })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^How Homeframe reaches it/), { target: { value: 'rest' } });
+    expect(mocks.lookForFreeKiosk).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Look for FreeKiosk on this network' }));
+    const list = await screen.findByRole('list', { name: 'FreeKiosk tablets that answered' });
+    expect(mocks.lookForFreeKiosk).toHaveBeenCalledTimes(1);
+    expect(within(list).getByText('FreeKiosk with an API key')).toBeTruthy();
+    await screen.findByText('2 FreeKiosk tablets answered.');
+
+    fireEvent.click(within(list).getByRole('button', { name: 'Use hallway-tab' }));
+    expect((screen.getByLabelText(/^Tablet address/) as HTMLInputElement).value).toBe('192.0.2.40');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('hallway-tab');
+    expect((screen.getByLabelText(/^API key/) as HTMLInputElement).value).toBe('');
+    fireEvent.click(within(list).getByRole('button', { name: 'Use FreeKiosk with an API key' }));
+    expect((screen.getByLabelText(/^Tablet address/) as HTMLInputElement).value).toBe('192.0.2.41:8181');
+    expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('hallway-tab');
+  });
+
+  it('says where it looked when no FreeKiosk answered, and when it cannot look', async () => {
+    mocks.lookForFreeKiosk.mockResolvedValueOnce({ found: [], subnets: ['192.0.2.0/24'], port: 8080, bridge: false });
+    mocks.lookForFreeKiosk.mockResolvedValueOnce({ found: [], subnets: [], port: 8080, bridge: true });
+    render(<AdoptKiosk />);
+    await screen.findByRole('list', { name: 'Screen apps found' });
+    await waitFor(() => expect(screen.getByRole('option', { name: 'REST API (address + API key)' })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/^How Homeframe reaches it/), { target: { value: 'rest' } });
+    const look = screen.getByRole('button', { name: 'Look for FreeKiosk on this network' });
+    fireEvent.click(look);
+    await screen.findByText(/^No FreeKiosk answered on 192\.0\.2\.0\/24\./);
+    await waitFor(() => expect((look as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(look);
+    await screen.findByText(/runs on Docker’s own network/);
   });
 
   it('says what an app cannot do, and the way to the full set', async () => {

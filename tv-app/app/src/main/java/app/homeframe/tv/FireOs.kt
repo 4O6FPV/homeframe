@@ -2,7 +2,6 @@ package app.homeframe.tv
 
 import android.content.Context
 import android.os.Build
-import android.provider.Settings
 
 /**
  * Amazon's Fire OS (#91): a fork of Android on Fire TV sticks, Fire TV sets and Fire tablets,
@@ -52,7 +51,7 @@ object FireOs {
     fun fromStore(ctx: Context): Boolean = distribution(ctx) != "direct"
 
     /** Whether alerts can show over another app right now (the hello's `overlay`). */
-    fun overlay(ctx: Context): Boolean = runCatching { Settings.canDrawOverlays(ctx) }.getOrDefault(false)
+    fun overlay(ctx: Context): Boolean = runCatching { OverlayAccess.granted(ctx) }.getOrDefault(false)
 }
 
 /** The decisions of [FireOs], free of Android so they can be unit-tested. */

@@ -212,7 +212,11 @@ jobs:
         run: gradle --no-daemon :app:testDirectDebugUnitTest :app:assembleDirectDebug :tablet:testDirectDebugUnitTest :tablet:assembleDirectDebug
       - name: Android lint (:app and :tablet)
         # Errors fail the build (the plugin's abortOnError); warnings are in the report.
-        run: gradle --no-daemon :app:lintDirectDebug :tablet:lintDirectDebug :app:lintPlayDebug :tablet:lintPlayDebug
+        # `amazon`: the Amazon Appstore's fallback build, held to the manifest it promises.
+        run: >-
+          gradle --no-daemon :app:lintDirectDebug :tablet:lintDirectDebug :app:lintPlayDebug :tablet:lintPlayDebug
+          :app:lintAmazonDebug :tablet:lintAmazonDebug
+          :app:checkAmazonReleaseStoreManifest :tablet:checkAmazonReleaseStoreManifest :app:checkPlayReleaseStoreManifest :tablet:checkPlayReleaseStoreManifest
       - name: Android runtime licenses (for the licenses job)
         # The release classpaths and each library's POM from this job's Gradle
         # cache: the licenses job has no Android toolchain (docs/LICENSING.md).

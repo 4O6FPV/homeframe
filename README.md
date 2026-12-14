@@ -243,7 +243,7 @@ real thing ([docs/DEMO.md](docs/DEMO.md)).
 | iPad, phones, any computer | A browser | Phones tested daily. An iPad works: boards, photos, cameras and alerts. Homeframe cannot turn an iPad's screen off from the browser, so its night is a black picture |
 | Android TV / Google TV, Android 9+ | Homeframe TV app (installed from the admin) | Google TV Streamer and NVIDIA SHIELD tested daily |
 | E-ink: TRMNL, TRMNL X, ESPHome displays (reTerminal E1001, Waveshare 7.5") | Server-drawn images | Beta |
-| Small ESP32 touchscreens: Guition ESP32-S3-4848S040, Sunton ESP32-8048S043C | An ESPHome (LVGL) config Homeframe writes: [a room remote](docs/ESP32-SCREENS.md) | Beta: checked by ESPHome, not yet run on a real board |
+| Small ESP32 touchscreens: Guition ESP32-S3-4848S040, Sunton ESP32-8048S043C, ESP32-2432S028R ("cheap yellow display"), M5Stack Tab5 (first revision) | An ESPHome (LVGL) config Homeframe writes: [a room remote](docs/ESP32-SCREENS.md) | Beta: checked by ESPHome, not yet run on a real board |
 | Amazon Fire tablets and Fire TV (Fire OS 7 or later) | The tablet app and the TV app, installed by hand, as apps you open; no doorbell over other apps on a Fire TV without one ADB command ([Fire tablets](docs/TABLET-APP.md#fire-tablets), [Fire TV](docs/ADD-A-TV.md#fire-tv)) | Not yet tested by us on real Fire hardware, testers wanted: [tell us how it went](https://github.com/homeframe/homeframe/issues/91). Older Fire devices and Vega OS sticks cannot run the apps |
 | Apple TV | — | Not supported yet: an app is in development |
 

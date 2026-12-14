@@ -8,14 +8,15 @@ adoption itself. Fully Kiosk tablets keep their own endpoints
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request, status
+from anyio import to_thread
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.screen_url import screen_base
-from homeframe.kiosk import adopt, apps
+from homeframe.kiosk import adopt, apps, freekiosk_find
 from homeframe.models.panel import ID_PATTERN, ScreenPolicy
 
 router = APIRouter(prefix="/api", tags=["panels"])
@@ -76,6 +77,25 @@ def kiosk_found(
 ) -> dict:
     """Kiosk apps heard on the broker or seen in Home Assistant, not yet adopted."""
     return adopt.found(ctx)
+
+
+class FreeKioskLookRequest(BaseModel):
+    # FreeKiosk's REST port, as set in its Advanced settings (8080 unless changed).
+    port: int = Field(default=freekiosk_find.PORT, ge=1024, le=65535)
+
+
+@router.post("/panels/kiosk/freekiosk/look")
+async def freekiosk_look(
+    body: FreeKioskLookRequest,
+    _admin: User = Depends(require_admin),
+) -> dict:
+    """FreeKiosk tablets on the server's own networks (kiosk/freekiosk_find.py), when asked."""
+    try:
+        return await to_thread.run_sync(lambda: freekiosk_find.look(port=body.port))
+    except freekiosk_find.TooSoon as exc:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS, "Looked just now; try again in a minute."
+        ) from exc
 
 
 @router.post("/panels/kiosk/test")

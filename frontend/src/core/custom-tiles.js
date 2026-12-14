@@ -106,6 +106,29 @@ export function isWebKit(win = globalThis) {
 }
 
 /**
+ * Android's WebView (the tablet app, and any other app showing a board): no
+ * tile runs there either. Run in the tablet app's WebView (scripts/tiles-webview.sh,
+ * #269), Android System WebView 113 does what WebKit does: it opens a
+ * connection to the server a `<link rel="preconnect">` or a link to a new
+ * window in the frame's page names, whatever the frame's policy and sandbox
+ * say (docs/CUSTOM-TILES.md, "Not in Android's WebView"). Told by its user
+ * agent: `; wv)`, or the `Version/4.0 Chrome/` of a WebView too old to say it.
+ */
+export function isAndroidWebView(win = globalThis) {
+  try {
+    const ua = String(win.navigator?.userAgent ?? '');
+    return /Android/.test(ua) && (/; wv\)/.test(ua) || /Version\/[\d.]+ Chrome\//.test(ua));
+  } catch {
+    return true;
+  }
+}
+
+/** Where no tile runs yet: WebKit and Android's WebView (each said above). */
+export function tilesOffHere(win = globalThis) {
+  return isWebKit(win) || isAndroidWebView(win);
+}
+
+/**
  * Where a message to the board's window came from, for one tile's frame:
  * `relay` (the frame itself: Homeframe's relay, the only window the board
  * listens to), `inside` (the tile's own document, or a frame it made: it has

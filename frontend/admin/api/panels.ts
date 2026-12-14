@@ -159,6 +159,12 @@ export const kioskApi = {
   // page through its remote admin, #84). Fully Kiosk keeps `fullyApi` above.
   kioskApps: () => request<{ apps: KioskAppInfo[] }>('GET', '/api/panels/kiosk/apps'),
   kioskFound: () => request<KioskFound>('GET', '/api/panels/kiosk/found'),
+  /**
+   * FreeKiosk on the server's own networks (#271, kiosk/freekiosk_find.py), only
+   * when the admin asks: one GET per address on its REST port, no key sent.
+   */
+  lookForFreeKiosk: (port?: number) =>
+    request<FreeKioskLook>('POST', '/api/panels/kiosk/freekiosk/look', port ? { port } : {}),
   testKiosk: (body: { app: AdoptedKioskApp; ref: string } & KioskRemoteAdmin) =>
     request<KioskTestResult>('POST', '/api/panels/kiosk/test', body),
   adoptKiosk: (body: {
@@ -268,6 +274,25 @@ export interface KioskFound {
   found: Array<{ app: AdoptedKioskApp; ref: string; name: string; detail: string; address?: string | null }>;
   mqtt_connected: boolean;
   ha_connected: boolean;
+}
+
+/** A FreeKiosk that answered the look: where, and the name it reports (none without its key). */
+export interface FreeKioskAnswer {
+  address: string;
+  port: number;
+  name: string;
+  version: string;
+  needs_key: boolean;
+}
+
+/** What "Look for FreeKiosk on this network" found, and the networks it looked on. */
+export interface FreeKioskLook {
+  found: FreeKioskAnswer[];
+  /** As "192.0.2.0/24"; empty when the server is on no home network it can look on. */
+  subnets: string[];
+  port: number;
+  /** On Docker's own network, with no way to look on the home network. */
+  bridge: boolean;
 }
 
 export interface KioskTestResult {

@@ -686,3 +686,32 @@ def test_a_rest_tablet_at_an_ipv6_address_is_adopted(admin_client, app, rest_tab
     assert admin_client.get("/api/panels").json()["panels"][0]["kiosk_ref"] == (
         "rest:[2001:db8::40]:8080"
     )
+
+
+# --- looking for FreeKiosk (#271) ------------------------------------------------
+
+
+def test_looking_for_freekiosk_is_for_admins_and_looks_only_where_the_server_is(
+    admin_client, monkeypatch
+) -> None:
+    from homeframe.kiosk import freekiosk_find
+
+    asked: list[tuple[str, int]] = []
+
+    async def probe(address: str, port: int):
+        asked.append((address, port))
+        return None
+
+    monkeypatch.setattr(
+        freekiosk_find, "host_networks", lambda: (["10.44.0.7/24", "203.0.113.9/24"], "host")
+    )
+    monkeypatch.setattr(freekiosk_find, "_get", probe)
+    monkeypatch.setattr(freekiosk_find, "_looks", freekiosk_find.RateLimiter(1, 60))
+    with without_session(admin_client) as raw:
+        assert raw.post("/api/panels/kiosk/freekiosk/look", json={}).status_code in (401, 403)
+    body = admin_client.post("/api/panels/kiosk/freekiosk/look", json={"port": 8181}).json()
+    assert body == {"found": [], "subnets": ["10.44.0.0/24"], "port": 8181, "bridge": False}
+    assert len(asked) == 253 and all(a.startswith("10.44.0.") and p == 8181 for a, p in asked)
+    assert admin_client.post("/api/panels/kiosk/freekiosk/look", json={}).status_code == 429
+    low = admin_client.post("/api/panels/kiosk/freekiosk/look", json={"port": 80})
+    assert low.status_code == 422

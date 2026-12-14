@@ -208,6 +208,8 @@ export type {
   KioskAppInfo,
   KioskFound,
   KioskTestResult,
+  FreeKioskAnswer,
+  FreeKioskLook,
   KioskHealth,
   ScreensaverBody,
   Screensaver,

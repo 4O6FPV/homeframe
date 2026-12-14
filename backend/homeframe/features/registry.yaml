@@ -872,7 +872,7 @@ dependencies:
     name: A small ESP32 touchscreen
     kind: hardware
     core: false
-    what_it_is: A cheap ESP32 touchscreen that ESPHome can drive, such as the Guition ESP32-S3-4848S040 or the Sunton ESP32-8048S043C.
+    what_it_is: A cheap ESP32 touchscreen that ESPHome can drive, such as the Guition ESP32-S3-4848S040, the Sunton ESP32-8048S043C, the 2.8-inch ESP32-2432S028R or the M5Stack Tab5.
     why_you_might_want_it: A room remote on the wall for the price of a light switch.
     setup_link: help:esp32-touchscreens
     help_article: esp32-touchscreens

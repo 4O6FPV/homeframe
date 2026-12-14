@@ -199,6 +199,277 @@ light:
     note="The capacitive (C) version. The resistive one has another touch chip.",
 )
 
-BOARDS: dict[str, Board] = {b.id: b for b in (_GUITION_4848S040, _SUNTON_8048S043C)}
+# --- ESP32-2432S028R, the "cheap yellow display" (2.8", 320x240, resistive) ----------
+#
+# One name, three display chips. ESPHome's own mipi_spi models hold each one's
+# chip, chip-select and data/command pins; the bus, backlight and touch pins
+# are the board's reference pin list (the same on all three). A plain ESP32
+# with 4 MB of flash and no PSRAM: the layout is the compact one (config.py).
+
+_CYD_ESP32 = """esp32:
+  variant: esp32
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+"""
+
+# The display and the touch chip each have their own SPI bus. GPIO12 (the
+# display's MISO) is a strapping pin, as the reference list says.
+_CYD_BUSES = """spi:
+  - id: lcd_spi
+    clk_pin: GPIO14
+    mosi_pin: GPIO13
+    miso_pin:
+      number: GPIO12
+      ignore_strapping_warning: true
+  - id: touch_spi
+    clk_pin: GPIO25
+    mosi_pin: GPIO32
+    miso_pin: GPIO39
+"""
+
+_CYD_BACKLIGHT = """output:
+  - platform: ledc
+    id: backlight_output
+    pin: GPIO21
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: Backlight
+    output: backlight_output
+    restore_mode: ALWAYS_ON
+    default_transition_length: 500ms
+"""
+
+# Resistive touch is calibrated board by board. These are the numbers from
+# ESPHome's xpt2046 page, a starting point: the log line below prints the raw
+# reading of every touch, so a tester can put their own corners in.
+_CYD_TOUCH = """touchscreen:
+  - platform: xpt2046
+    id: touch
+    display: panel
+    spi_id: touch_spi
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    update_interval: 50ms
+    threshold: 400
+    # The panel is turned to landscape, so the touch axes are swapped. If a
+    # touch lands mirrored, flip mirror_x or mirror_y; if it lands off by a
+    # margin, put the raw corners from the log into the calibration.
+    transform:
+      swap_xy: true
+      mirror_x: false
+      mirror_y: false
+    calibration:
+      x_min: 280
+      x_max: 3860
+      y_min: 340
+      y_max: 3860
+    on_touch:
+      - logger.log:
+          format: "touch raw x=%d y=%d"
+          args: [touch.x_raw, touch.y_raw]
+"""
+
+
+def _cyd_display(model: str, landscape: str) -> str:
+    # The ILI9341 and the ST7789 are portrait chips, turned a quarter to
+    # landscape in the chip itself (LVGL refuses a turned display): the
+    # MADCTL bits of each chip's usual landscape. Upside down? Flip both
+    # mirrors. The ILI9342 is landscape already.
+    return f"""display:
+  - platform: mipi_spi
+    id: panel
+    model: {model}
+    spi_id: lcd_spi
+{landscape}    update_interval: never
+    auto_clear_enabled: false
+"""
+
+
+def _turned(mirror_x: bool) -> str:
+    return f"""    dimensions:
+      width: 320
+      height: 240
+    transform:
+      swap_xy: true
+      mirror_x: {"true" if mirror_x else "false"}
+      mirror_y: false
+"""
+
+
+_CYD_SOURCES = (
+    Source(
+        "ESP32 Cheap Yellow Display community reference: pins",
+        "https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md",
+    ),
+    Source(
+        "ESPHome mipi_spi display, models ESP32-2432S028, -7789 and -9342",
+        "https://esphome.io/components/display/mipi_spi/",
+    ),
+    Source(
+        "ESPHome xpt2046 touchscreen",
+        "https://esphome.io/components/touchscreen/xpt2046/",
+    ),
+)
+_CYD_NOTE = (
+    "Resistive touch: if a touch lands in the wrong place, the config says how to "
+    "calibrate it. Two USB ports means the ST7789 or the ILI9342 version; if the "
+    "picture or its colors are wrong, try the other."
+)
+
+
+def _cyd(board_id: str, chip: str, model: str, landscape: str) -> Board:
+    usb = "micro-USB" if chip == "ILI9341" else "two USB ports"
+    return Board(
+        id=board_id,
+        name=f'ESP32-2432S028R "cheap yellow display" (2.8", 320x240, {usb}, {chip})',
+        width=320,
+        height=240,
+        esp32=_CYD_ESP32,
+        buses=_CYD_BUSES,
+        backlight=_CYD_BACKLIGHT,
+        display=_cyd_display(model, landscape),
+        touchscreen=_CYD_TOUCH,
+        sources=_CYD_SOURCES,
+        note=_CYD_NOTE,
+    )
+
+
+_CYD_ILI9341 = _cyd("cyd_2432s028r", "ILI9341", "ESP32-2432S028", _turned(mirror_x=False))
+_CYD_ST7789 = _cyd("cyd_2432s028r_st7789", "ST7789", "ESP32-2432S028-7789",
+                   _turned(mirror_x=True))
+_CYD_ILI9342 = _cyd("cyd_2432s028r_ili9342", "ILI9342", "ESP32-2432S028-9342", "")
+
+
+# --- M5Stack Tab5, first revision (5", 720x1280, ESP32-P4) ------------------------------
+#
+# Everything below is the ESPHome device database's own Tab5 config, cut to
+# what a room remote uses. That page covers only the first revision (an
+# ILI9881C display and a GT911 touch chip); the later ST7123 and ST7121 ones
+# are not in it, so they are not here either. The P4 has no radio: Wi-Fi is
+# the ESP32-C6 beside it (esp32_hosted), powered through an IO expander.
+_TAB5 = Board(
+    id="m5stack_tab5",
+    name='M5Stack Tab5 (5", 720x1280, ESP32-P4, first revision)',
+    width=720,
+    height=1280,
+    esp32="""esp32:
+  variant: esp32p4
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    advanced:
+      enable_idf_experimental_features: true
+
+psram:
+  mode: hex
+  speed: 200MHz
+
+esp32_hosted:
+  variant: esp32c6
+  active_high: true
+  clk_pin: GPIO12
+  cmd_pin: GPIO13
+  d0_pin: GPIO11
+  d1_pin: GPIO10
+  d2_pin: GPIO9
+  d3_pin: GPIO8
+  reset_pin: GPIO15
+  slot: 1
+
+# The display's MIPI-DSI interface runs from this regulator.
+esp_ldo:
+  - voltage: 2.5V
+    channel: 3
+""",
+    # Two IO expanders hold the display's and the touch chip's reset lines and
+    # the Wi-Fi chip's power, which must stay on.
+    buses="""i2c:
+  - id: touch_bus
+    sda: GPIO31
+    scl: GPIO32
+    frequency: 400kHz
+
+pi4ioe5v6408:
+  - id: pi4ioe1
+    i2c_id: touch_bus
+    address: 0x43
+  - id: pi4ioe2
+    i2c_id: touch_bus
+    address: 0x44
+
+switch:
+  - platform: gpio
+    id: wifi_power
+    pin:
+      pi4ioe5v6408: pi4ioe2
+      number: 0
+    restore_mode: ALWAYS_ON
+""",
+    backlight="""output:
+  - platform: ledc
+    id: backlight_output
+    pin: GPIO22
+    frequency: 1000Hz
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    name: Backlight
+    output: backlight_output
+    restore_mode: ALWAYS_ON
+    default_transition_length: 500ms
+""",
+    display="""display:
+  - platform: mipi_dsi
+    id: panel
+    model: M5STACK-TAB5
+    dimensions:
+      width: 720
+      height: 1280
+    reset_pin:
+      pi4ioe5v6408: pi4ioe1
+      number: 4
+    update_interval: never
+    auto_clear_enabled: false
+""",
+    touchscreen="""touchscreen:
+  - platform: gt911
+    id: touch
+    display: panel
+    i2c_id: touch_bus
+    interrupt_pin: GPIO23
+    update_interval: never
+    reset_pin:
+      pi4ioe5v6408: pi4ioe1
+      number: 5
+    calibration:
+      x_min: 0
+      x_max: 720
+      y_min: 0
+      y_max: 1280
+""",
+    sources=(
+        Source(
+            "ESPHome device database: M5Stack Tab5",
+            "https://devices.esphome.io/devices/M5Stack-Tab5",
+        ),
+        Source(
+            "ESPHome mipi_dsi display, model M5STACK-TAB5",
+            "https://esphome.io/components/display/mipi_dsi/",
+        ),
+    ),
+    note=(
+        "Only the first Tab5, with the ILI9881C display. Later ones (ST7123 or ST7121 "
+        "display) need settings nobody has confirmed yet. Its battery, speaker and "
+        "camera are not in this config."
+    ),
+)
+
+BOARDS: dict[str, Board] = {b.id: b for b in (
+    _GUITION_4848S040, _SUNTON_8048S043C, _CYD_ILI9341, _CYD_ST7789, _CYD_ILI9342, _TAB5,
+)}
 #: The ESPHome version the configs were last checked with (scripts/esphome-check.sh).
 ESPHOME_VERSION = "2026.11.3"

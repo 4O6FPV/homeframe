@@ -28,9 +28,9 @@ A tablet with a different base topic is added by hand: choose FreeKiosk and type
 ### With the REST API (no broker)
 
 1. In FreeKiosk: tap the secret button five times, enter the PIN, open the **Advanced** tab, turn on **Enable REST API**, and set an API key. Note the port (8080 unless you changed it).
-2. In Homeframe: Screens → Add a screen → Another screen app. Choose FreeKiosk, then **REST API (address + API key)**. Type the tablet's address on your network (shown in FreeKiosk's own settings, or by your router) and the key, press **Test**, choose its room or board, and **Add screen**.
+2. In Homeframe: Screens → Add a screen → Another screen app. Choose FreeKiosk, then **REST API (address + API key)**. Type the tablet's address on your network (shown in FreeKiosk's own settings, or by your router), or press **Look for FreeKiosk on this network** and **Use this one** beside your tablet. Then type the key, press **Test**, choose its room or board, and **Add screen**.
 
-Give the tablet a fixed address on your router, because Homeframe looks for it at the address you typed. The key is kept encrypted and is never shown again. A tablet added this way is asked how it is every half minute or so; FreeKiosk does not announce itself on the network, so it does not appear under what was found and its address is typed.
+Give the tablet a fixed address on your router, because Homeframe looks for it at the address you typed. The key is kept encrypted and is never shown again. A tablet added this way is asked how it is every half minute or so; FreeKiosk does not announce itself on the network, so it does not appear under what was found. **Look for FreeKiosk on this network** asks port 8080 on each address of the network Homeframe's server is on, only when you press it; it sends no key, and a tablet with a key set shows as "FreeKiosk with an API key" until you type it. A tablet on another port or another network is typed.
 
 Everything above works the same way through the REST API. To change the address or key later, open the screen's page under Screens: give the new address, the new API key, or both, and press **Test and save**. Homeframe checks that FreeKiosk answers before it saves, and the screen keeps its room, board and schedule.
 

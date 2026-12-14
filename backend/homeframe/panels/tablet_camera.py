@@ -416,7 +416,7 @@ def _app_version(text: Any) -> tuple[int, ...] | None:
 def call_camera(panel: Panel) -> dict[str, Any] | None:
     """Whether a tablet can show its camera in a call, for the admin, which
     used to show the switch on and nothing happening (#242). None for
-    anything but a tablet with the app.
+    anything but a tablet, iPhone or iPad with the app.
 
     `state` is `ready` (the app said it can), `no_camera` (the app said the
     tablet has no front camera), `app_too_old` (the app is older than the one
@@ -424,11 +424,15 @@ def call_camera(panel: Panel) -> dict[str, Any] | None:
     this cannot read: nothing is claimed). `needs` is the first app that can,
     and `paused_stream` says the security stream is waiting for a call to
     give the camera back."""
-    if panel.platform != "android":
+    if panel.platform not in ("android", "ios"):
         return None
     android = panel.android
     able = _said(android, "intercom_camera") if android is not None else None
-    version = _app_version(_said(panel.health, "agent_version"))
+    # The iPhone and iPad app said so from its first version that can; an
+    # older one says nothing, which is `unknown` (its numbers are not the tablet's).
+    version = (
+        _app_version(_said(panel.health, "agent_version")) if panel.platform == "android" else None
+    )
     if able is True:
         state = "ready"
     elif able is False:

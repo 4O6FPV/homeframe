@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Amazon Appstore's fallback build (docs/store/AMAZON.md, "If a reviewer objects"):
+     the play build (its removals repeated here, as src/play/AndroidManifest.xml has them)
+     without "Display over other apps" and without HOME on HomeActivity (build.gradle.kts
+     `homeCategory`). Uploaded only if a reviewer holds those against the launcher and
+     floating-window policy; until then Amazon gets the play bundle. -->
+<!-- Lint reads this overlay on its own as well as merged: the removals below look like
+     declarations to it, and the activities and services it expects live in main. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingLeanbackLauncher,ImpliedTouchscreenHardware,ProtectedPermissions,QueryAllPackagesPermission">
+
+    <!-- Alerts show while Homeframe is on screen only (BuildConfig.OVERLAY, OverlayAccess):
+         an undeclared permission cannot be granted, not even over ADB. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+
+    <!-- As the play build: -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:node="remove" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:node="remove" />
+    <uses-feature android:name="android.software.leanback" android:required="true"
+        tools:replace="android:required" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
+
+    <application>
+        <service android:name=".HubService" android:foregroundServiceType="specialUse" />
+        <service android:name=".KeyService" tools:node="remove" />
+        <service android:name=".MediaWatch" tools:node="remove" />
+    </application>
+</manifest>

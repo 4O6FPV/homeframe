@@ -12,7 +12,7 @@
  * checks every message.
  */
 
-import { BUDGET, canSandbox, crashGuard, createBridge, isWebKit, messageFrom } from '../core/custom-tiles.js';
+import { BUDGET, canSandbox, crashGuard, createBridge, messageFrom, tilesOffHere } from '../core/custom-tiles.js';
 import { withBase } from '../core/base.js';
 import { el, NAME } from '../core/dom.js';
 import { t as tr } from '../core/i18n.js';
@@ -164,8 +164,9 @@ export function customTile(tile, w) {
       fallback(tr('window.custom.notHere'));
       return;
     }
-    // Not in WebKit (core/custom-tiles.js `isWebKit`): no frame, so nothing of the tile is fetched.
-    if (isWebKit()) {
+    // Not in WebKit nor Android's WebView (core/custom-tiles.js `tilesOffHere`): no frame,
+    // so nothing of the tile is fetched.
+    if (tilesOffHere()) {
       fallback(tr('window.custom.notInBrowser'));
       return;
     }

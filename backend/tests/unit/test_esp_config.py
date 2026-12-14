@@ -113,9 +113,12 @@ def test_every_sample_is_valid_yaml_with_the_right_shape(name: str) -> None:
     assert config["substitutions"]["name"] == device_name(sample.id)
     assert config["substitutions"]["homeframe_url"] == "http://192.0.2.10:8080"
     assert config["esp32"]["framework"]["type"] == "esp-idf"
-    assert config["psram"]["mode"] == "octal"
+    # The CYD is a plain ESP32 without PSRAM; the others have it.
+    assert config.get("psram", {}).get("mode") == {
+        "esp32s3": "octal", "esp32p4": "hex"}.get(config["esp32"]["variant"])
     assert config["display"][0]["id"] == "panel"
-    assert config["touchscreen"][0]["platform"] == "gt911"
+    assert config["touchscreen"][0]["platform"] == (
+        "xpt2046" if sample.model.startswith("cyd_") else "gt911")
     assert config["touchscreen"][0]["on_release"] == [{"script.execute": "screen_wake"}]
     assert config["light"][0]["id"] == "display_backlight"
     assert config["lvgl"]["displays"] == ["panel"]
@@ -157,6 +160,73 @@ def test_the_sunton_has_the_device_pages_pins_and_timings() -> None:
     assert panel["data_pins"]["blue"] == ["GPIO8", "GPIO3", "GPIO46", "GPIO9", "GPIO1"]
     assert (config["i2c"][0]["sda"], config["i2c"][0]["scl"]) == ("GPIO19", "GPIO20")
     assert config["output"][0]["pin"] == "GPIO2"
+
+
+@pytest.mark.parametrize(("board", "model", "turned"), [
+    ("cyd_2432s028r", "ESP32-2432S028", {"swap_xy": True, "mirror_x": False, "mirror_y": False}),
+    ("cyd_2432s028r_st7789", "ESP32-2432S028-7789",
+     {"swap_xy": True, "mirror_x": True, "mirror_y": False}),
+    ("cyd_2432s028r_ili9342", "ESP32-2432S028-9342", None),
+])
+def test_the_cyd_has_the_reference_pins_and_esphomes_model(board, model, turned) -> None:
+    config = load(spec(model=board))
+    assert config["esp32"] == {"variant": "esp32", "flash_size": "4MB",
+                               "framework": {"type": "esp-idf"}}
+    assert "psram" not in config
+    panel = config["display"][0]
+    assert (panel["platform"], panel["model"], panel["spi_id"]) == ("mipi_spi", model, "lcd_spi")
+    assert panel.get("transform") == turned
+    if turned:
+        assert panel["dimensions"] == {"width": 320, "height": 240}
+    lcd, touch_bus = config["spi"]
+    assert (lcd["clk_pin"], lcd["mosi_pin"], lcd["miso_pin"]["number"]) == (
+        "GPIO14", "GPIO13", "GPIO12")
+    assert (touch_bus["clk_pin"], touch_bus["mosi_pin"], touch_bus["miso_pin"]) == (
+        "GPIO25", "GPIO32", "GPIO39")
+    touch = config["touchscreen"][0]
+    assert (touch["spi_id"], touch["cs_pin"], touch["interrupt_pin"]) == (
+        "touch_spi", "GPIO33", "GPIO36")
+    assert set(touch["calibration"]) == {"x_min", "x_max", "y_min", "y_max"}
+    assert config["output"][0]["pin"] == "GPIO21"
+
+
+def test_the_tab5_is_the_device_pages_first_revision() -> None:
+    config = load(spec(model="m5stack_tab5"))
+    assert config["esp32"]["variant"] == "esp32p4"
+    assert config["psram"] == {"mode": "hex", "speed": "200MHz"}
+    hosted = config["esp32_hosted"]
+    assert (hosted["variant"], hosted["reset_pin"], hosted["clk_pin"], hosted["cmd_pin"]) == (
+        "esp32c6", "GPIO15", "GPIO12", "GPIO13")
+    assert [hosted[f"d{i}_pin"] for i in range(4)] == ["GPIO11", "GPIO10", "GPIO9", "GPIO8"]
+    assert config["esp_ldo"] == [{"voltage": "2.5V", "channel": 3}]
+    panel = config["display"][0]
+    assert (panel["platform"], panel["model"]) == ("mipi_dsi", "M5STACK-TAB5")
+    assert panel["reset_pin"] == {"pi4ioe5v6408": "pi4ioe1", "number": 4}
+    assert (config["i2c"][0]["sda"], config["i2c"][0]["scl"]) == ("GPIO31", "GPIO32")
+    touch = config["touchscreen"][0]
+    assert (touch["platform"], touch["interrupt_pin"]) == ("gt911", "GPIO23")
+    # The Wi-Fi chip's power stays on.
+    power = config["switch"][0]
+    assert (power["id"], power["restore_mode"], power["pin"]["number"]) == (
+        "wifi_power", "ALWAYS_ON", 0)
+    assert config["output"][0]["pin"] == "GPIO22"
+
+
+def _climate_row(config: dict) -> list[str]:
+    """The kinds of the thermostat row's widgets, in order."""
+    for widget in widgets(page(config)):
+        children = [next(iter(c.items())) for c in widget.get("widgets") or []]
+        if any(child.get("id") == "climate_label" for _kind, child in children):
+            return [kind for kind, _child in children]
+    raise AssertionError("no thermostat row")
+
+
+def test_the_small_layout_keeps_text_and_buttons_usable() -> None:
+    lay = layout_for(320, 240, controls=True)
+    assert lay.landscape and lay.lines == 2 and lay.body_font == 16
+    # The thermostat's name has no room beside its buttons there; the setpoint takes it.
+    assert _climate_row(load(spec(model="cyd_2432s028r"))) == ["button", "label", "button"]
+    assert _climate_row(load(spec())) == ["label", "button", "label", "button"]
 
 
 def test_every_board_names_where_its_pins_came_from() -> None:

@@ -98,17 +98,45 @@ enum VoiceTone {
 /// ahead" and error sounds, and a finished timer's ring. The session is
 /// `.playback` while something plays, so it is heard with the ring/silent
 /// switch on silent, at the device's own volume.
+///
+/// A second one plays what Home Assistant sends the media player
+/// (`MediaSpeaker`, MediaPlayer.swift): no time limit, a pause, and the
+/// media player's volume as its gain.
 @MainActor
-final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
+final class VoicePlayer: NSObject, VoiceSpeaker, MediaSpeaker, AVAudioPlayerDelegate {
     /// A reply that has not finished by now is given up (a stream that stalled).
     static let playLimit: TimeInterval = 10 * 60
+    /// This player's limit: a reply's, or none (nil) for the media player.
+    private let limitSeconds: TimeInterval?
+    /// 0...1 of the device's volume: the media player's level.
+    var gain: Float = 1 {
+        didSet {
+            sink.volume = gain * Self.silence
+            playing?.volume = gain * Self.silence
+        }
+    }
+    /// Debug builds only, `-hf.debug.silent YES`: everything plays at nothing,
+    /// for a simulator on a Mac whose speakers are in a room.
+    static var silence: Float {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "hf.debug.silent") ? 0 : 1
+        #else
+        return 1
+        #endif
+    }
+
+    init(limit: TimeInterval? = VoicePlayer.playLimit) {
+        limitSeconds = limit
+        super.init()
+        sink.volume = Self.silence
+    }
     /// The app's alarm ring or a call has the audio session: leave it alone.
     var keepsSession: () -> Bool = { false }
 
     /// A reply that sends nothing for this long is given up.
     static let fetchLimit: TimeInterval = 60
 
-    private let sink: ReplySink = EngineReplySink()
+    private let sink = EngineReplySink()
     private var stream: ReplyStream?
     private var playing: AVAudioPlayer?
     private var queue: [URL] = []
@@ -130,9 +158,11 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
         }
         self.done = done
         activate()
-        let limit = DispatchWorkItem { [weak self] in self?.finish(false) }
-        self.limit = limit
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.playLimit, execute: limit)
+        if let seconds = limitSeconds {
+            let limit = DispatchWorkItem { [weak self] in self?.finish(false) }
+            self.limit = limit
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: limit)
+        }
         next()
     }
 
@@ -158,12 +188,30 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
                     return self.finish(false)
                 }
                 player.delegate = self
+                player.volume = self.gain * Self.silence
                 self.playing = player
+                if self.paused { return }
                 if !player.play() { self.finish(false) }
             }
         }
         self.stream = stream
         stream.start(url, timeout: Self.fetchLimit)
+    }
+
+    /// The media player's one address.
+    func play(_ url: String, done: @escaping @MainActor (Bool) -> Void) {
+        paused = false
+        play([url], done: done)
+    }
+
+    private var paused = false
+
+    /// Held where it is (true), or on again (false).
+    func pause(_ on: Bool) {
+        guard on != paused else { return }
+        paused = on
+        sink.pause(on)
+        if on { playing?.pause() } else { playing?.play() }
     }
 
     private func finish(_ played: Bool) {
@@ -231,6 +279,8 @@ final class VoicePlayer: NSObject, VoiceSpeaker, AVAudioPlayerDelegate {
 
     func stop() {
         done = nil
+        paused = false
+        sink.pause(false)
         endPlayer()
         tone?.stop()
         tone = nil

@@ -56,7 +56,7 @@ container uses. If neither is there, it uses `HEAD~1`.
 | package data (`homeframe/pages/*`, fonts) | tests of the modules that read the file by name; the full suite if nothing names it. A page (`homeframe/pages/*`) also runs the frontend tests that name it (`SERVED_PAGES` in `scripts/ci_select.py`): its script run in jsdom (`src/core/login-page.test.js`, `basic-face-page.test.js`) and, for the basic view's three files, the old-WebKit guard (`tools/old-webkit.test.js`: `basic.js` parses as ES5 and names nothing iOS 12 lacks, `basic.css` uses no `gap`, `clamp()`, `:is()` or logical properties; [BASIC-FACE.md](BASIC-FACE.md)) |
 | `agent/hadash_agent/<module>` | the same import scan over the agent and backend tests |
 | `frontend/` sources | (`--fast`: `vitest related` plus the tests that read the tree, see "Fast") the full vitest suite (the invariant tests, such as component names, the design-rules ledger and the source scans, read the whole tree off disk, so `vitest related` cannot find them), `tsc --noEmit` only if a `.ts`/`.tsx` file changed, and eslint on the changed files that `npm run lint` covers |
-| `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds) |
+| `tv-app/app/`, `tv-app/tablet/` | that Gradle module's `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `bundlePlayRelease` (an unsigned AAB: the Play build still builds), and the same for the Amazon Appstore's fallback build (`lintAmazonDebug`, `bundleAmazonRelease`) with `checkAmazonReleaseStoreManifest` and `checkPlayReleaseStoreManifest` (the amazon manifest has no "Display over other apps" and no home-screen activity, the play one still has both: docs/store/AMAZON.md) |
 | `tools/tvcrawl/`, `tools/uiqa/` (not their README) | that kit's stdlib unit tests, `python3 -m unittest discover -t . -s tools/<kit>/tests`, on the host |
 | the third-party licenses: the lockfiles, `licensing/`, `scripts/third-party-notices.py`, `THIRD_PARTY_NOTICES.md`, a Gradle build, any font, sound, image or model, and shipped frontend sources (a new import can make a package shipped) | the `tools/licences/` unit tests, then step `notices`: `THIRD_PARTY_NOTICES.md` regenerated from this tree's npm and pip packages (Android from the committed `licensing/android-deps.json`) and compared with the committed copy, the license policy, and the apps' `licences.json`. When it is stale the step is red and the current file is in `logs/<sha>/notices/` |
 | `custom_components/`, `ha_tests/`, `hacs.json` | `scripts/test-ha-integration.sh`: the integration's suite on the current stable Home Assistant ([below](#the-home-assistant-every-push-is-tested-against)) |
@@ -1048,8 +1048,13 @@ does not exist yet.
 
 Of the Playwright specs in `frontend/e2e` (`npm run test:e2e`), one is a step
 here: the custom tiles' sandbox (`tiles-sandbox`, in the table above), because
-it is the only test of a security boundary that needs a browser. The others
-are not part of either script. Run them on their own when you need them.
+it is the only test of a security boundary that needs a browser. The same
+spec also runs by hand in the tablet app's Android WebView,
+`scripts/tiles-webview.sh` on the CI runner (an Android 14 tablet emulator,
+`tv-app/build-env/Dockerfile.emulator`, needs `/dev/kvm`; there is no emulator
+lane in CI): see [CUSTOM-TILES.md](CUSTOM-TILES.md), "Not in Android's
+WebView". The others are not part of either script. Run them on their own when
+you need them.
 
 A schedule is not installed by these scripts. On a host whose clock is UTC,
 03:00 local falls on a different UTC hour in summer and in winter. Use one cron
@@ -1168,7 +1173,7 @@ longer need a local host:
 | hassfest | Home Assistant's validator on `custom_components/homeframe` |
 | HACS validation | `hacs/action` with no check ignored (the Marketplace catalog asks for a link to a passing run without `ignore`) |
 | Add-on config | the add-on linter on `addon/config.yaml` |
-| TV and tablet apps | `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug` and `assembleDirectDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
+| TV and tablet apps | `testDirectDebugUnitTest`, `lintDirectDebug`, `lintPlayDebug`, `lintAmazonDebug`, the two manifest checks and `assembleDirectDebug` for `:app` and `:tablet` (debug APKs kept 7 days) |
 | Shell scripts | `bash -n` and `shellcheck -S warning` |
 | Workflow files | actionlint |
 | Docker image builds | `deploy/Dockerfile`, not pushed |
@@ -1196,7 +1201,7 @@ none does. A new job in a workflow gets a line too.
 | hassfest | `hassfest` | the same image, `ghcr.io/home-assistant/hassfest:latest`, with no network in the container. GitHub pulls it at every run; the step refreshes it when the registry answers and prints the build date of the copy it used, so an offline run can be one image behind |
 | HACS validation | **not covered** | `hacs/action` asks GitHub's API about the repository itself (its description, topics, default branch, releases) with a token: there is no repository to ask about a tree that is not published yet, and nothing of it runs offline |
 | Add-on config | `addon-lint` | the same linter at the commit `ci.yml` pins (ci.sh reads it there). The action has no published image, so the step builds it from the action's own Dockerfile as GitHub does, once per host and commit (the first time needs a network) |
-| TV and tablet apps | `android-tv`, `android-tablet` | the unit tests and both lints; `bundlePlayRelease` here where GitHub assembles the debug APKs |
+| TV and tablet apps | `android-tv`, `android-tablet` | the unit tests, the three lints and the manifest checks; `bundlePlayRelease` and `bundleAmazonRelease` here where GitHub assembles the debug APKs |
 | Shell scripts | `shellcheck` | `bash -n` and `shellcheck -S warning` over the same globs (a test in `tools/ci/tests/test_select.py` compares the two lists). **The pin:** GitHub's job runs the shellcheck its hosted runner ships and prints its version first; ci.sh runs that release's image, `SHELLCHECK_IMAGE` in `scripts/ci.sh` (`koalaman/shellcheck:v0.11.0`). When the job's log on GitHub prints another version, change that tag to it. Never `:stable`: it is a newer release and reports warnings (SC2337) GitHub's does not |
 | Workflow files | `actionlint` | the same image tag, read from `ci.yml` |
 | Docker image builds | **not in ci.sh** | minutes of build for every change to anything the image copies. Each deploy builds the same `deploy/Dockerfile` (with the bundle budget inside it), so a Dockerfile that does not build stops there |

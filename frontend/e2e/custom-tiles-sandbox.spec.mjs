@@ -37,12 +37,13 @@
  * docs/CI.md).
  *
  * In three engines (playwright.tiles.config.mjs): Chromium, Firefox and
- * WebKit. In WebKit no tile runs (core/custom-tiles.js `isWebKit`): WebKit
- * opens a connection to the server a `<link rel="preconnect">` names whatever
- * the page's policy says. There the tests are that a tile never starts and
- * nothing reaches the attacker's server, not even a connection, and the
- * trigger itself, held in all three engines (`WEBKIT_OFF`, the tests named "in
- * WebKit"); the notes on WebKit below are what was seen before. Every other
+ * WebKit, and by hand in the tablet app's Android WebView (`ANDROID` below).
+ * In WebKit and Android's WebView no tile runs (core/custom-tiles.js
+ * `tilesOffHere`): both open a connection to the server a `<link rel="preconnect">`
+ * names whatever the page's policy says. There the tests are that a tile never
+ * starts and nothing reaches the attacker's server, not even a connection, and
+ * the trigger itself, held in every engine (`TILES_OFF`, the tests named "where
+ * tiles are off"); the notes on WebKit below are what was seen before. Every other
  * test runs in Chromium and Firefox, with
  * these differences, each said where it
  * is made and in docs/CUSTOM-TILES.md ("In other browsers"):
@@ -67,11 +68,57 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { chromium, expect, test } from '@playwright/test';
+import { _android, chromium, expect, test as baseTest } from '@playwright/test';
 
 const ROOT = resolve(import.meta.dirname, '../..');
+/**
+ * In the tablet app's WebView (`HF_TILES_ANDROID=1`, scripts/tiles-webview.sh,
+ * playwright.tiles-webview.config.mjs): every test below runs in the WebView of
+ * an emulator's tablet app instead of a browser Playwright launched, through
+ * adb and the WebView's DevTools socket. The app is set up over ADB to show
+ * this spec's server, as a house's server would set it up; the WebView is
+ * Chromium, so it is held to Chromium's answers, every one of them. The
+ * servers listen in the emulator's container: the emulator reaches them at
+ * 10.0.2.2, its address for the machine it runs on (another port is still
+ * another origin).
+ */
+const ANDROID = process.env.HF_TILES_ANDROID === '1';
+const ANDROID_PACKAGE = process.env.HF_TILES_ANDROID_PACKAGE || 'app.homeframe.tablet';
+/** How the app is used: `room` (a wall's screen, KioskActivity) or `personal` (someone's own, PersonalActivity). */
+const ANDROID_USE = process.env.HF_TILES_ANDROID_USE || 'room';
+const HOST = ANDROID ? '10.0.2.2' : '127.0.0.1';
+/**
+ * `HF_TILES_ANDROID_ALL=1`: every test in the WebView anyway, the board stand-in
+ * starting tiles where the board would not (`?all`), to see what else differs
+ * there; the run that decides is the one without it.
+ */
+const ANDROID_ALL = ANDROID && process.env.HF_TILES_ANDROID_ALL === '1';
+/** Where the board starts no tile (core/custom-tiles.js `tilesOffHere`). */
+const tilesOff = (browserName) => browserName === 'webkit' || (ANDROID && !ANDROID_ALL);
+/** Where a preconnect hint (and in WebKit a link to a new window) opens a connection whatever the policy. */
+const connectsAnyway = (browserName) => browserName === 'webkit' || ANDROID;
+const NOT_IN_WEBVIEW = 'launches a Chromium of its own to read its net log; a WebView keeps no net log a test can read (in the WebView the connections that reach the servers are the measure, as in every other test)';
+/** The WebView's page, once the app shows it (`androidPage`), and its device. */
+let webView = null;
+let android = null;
+const test = ANDROID
+  ? baseTest.extend({
+    // Playwright reads a fixture's needs from its first argument: none here.
+    // eslint-disable-next-line no-empty-pattern
+    page: async ({}, use) => {
+      await use(webView);
+      // One page for the whole run: what a test listened for goes with it.
+      for (const event of ['dialog', 'download', 'popup', 'console']) webView.removeAllListeners(event);
+    },
+    // eslint-disable-next-line no-empty-pattern
+    context: async ({}, use) => {
+      await use(webView.context());
+      webView.context().removeAllListeners('page');
+    },
+  })
+  : baseTest;
 const CHROMIUM_ONLY = 'reads Chromium\'s net log from a profile with Chromium\'s own settings (its early lookups and connections, its "preload pages" switch): Firefox and WebKit keep no such record a test can read, and their sandbox is held by every other test in this file';
-const WEBKIT_OFF = 'no tile runs in WebKit (core/custom-tiles.js isWebKit, docs/CUSTOM-TILES.md): WebKit opens a connection for a preconnect hint whatever the page\'s policy; the WebKit tests are the ones named "in WebKit"';
+const TILES_OFF = 'no tile runs in WebKit or Android\'s WebView (core/custom-tiles.js tilesOffHere, docs/CUSTOM-TILES.md): both open a connection for a preconnect hint whatever the page\'s policy; their tests are the ones named "where tiles are off"';
 const BRIDGE = readFileSync(resolve(ROOT, 'frontend/src/core/custom-tiles.js'), 'utf8');
 
 /** What the admin gave the tile under test: one sensor to read, one lamp to toggle. */
@@ -183,7 +230,7 @@ const TILES = {
    */
   hostile: `${REPORT}
     ['document', 'window', 'parent', 'top', 'frames', 'localStorage', 'sessionStorage', 'alert', 'open', 'history',
-      'Image', 'Audio', 'HTMLElement', 'DOMParser', 'XMLSerializer', 'RTCPeerConnection', 'SharedWorker'].forEach(function (name) {
+      'Image', 'Audio', 'HTMLElement', 'DOMParser', 'XMLSerializer', 'RTCPeerConnection', 'SharedWorker', 'HomeframeApp'].forEach(function (name) {
       out['has-' + name] = typeof self[name];
     });
     ['sendBeacon', 'clipboard', 'mediaDevices', 'geolocation', 'serviceWorker', 'credentials', 'bluetooth', 'usb', 'serial', 'hid', 'share'].forEach(function (name) {
@@ -903,7 +950,7 @@ const BOARD = `<!doctype html><html><head><meta charset="utf-8"><title>board</ti
 <div id="card" style="width:320px;height:200px"></div>
 <div id="card2" style="width:320px;height:200px"></div>
 <script type="module">
-  import { canSandbox, createBridge, isWebKit, messageFrom } from '/custom-tiles.js';
+  import { canSandbox, createBridge, messageFrom, tilesOffHere } from '/custom-tiles.js';
   document.cookie = 'hf_csrf=board-cookie-secret; path=/';
   localStorage.setItem('board-secret', 'board-storage-secret');
   const states = ${JSON.stringify({ ...STATES, 'sensor.other_tiles_secret': { state: 'other-tile-secret', attributes: {} } })};
@@ -918,8 +965,9 @@ const BOARD = `<!doctype html><html><head><meta charset="utf-8"><title>board</ti
 
   function mount(card, tile, placement) {
     const record = { stopped: null, calls: [], states, canSandbox: canSandbox(), bridge: null };
-    // As the board does (pages/window-custom.js): no tile in WebKit yet, and no frame for it.
-    if (isWebKit()) {
+    // As the board does (pages/window-custom.js): no tile in WebKit or Android's WebView yet,
+    // and no frame for it (?all: HF_TILES_ANDROID_ALL, a look at what else differs there).
+    if (tilesOffHere() && !query.has('all')) {
       record.stopped = 'not-in-browser';
       document.getElementById(card).textContent = 'not in this browser';
       return record;
@@ -974,7 +1022,8 @@ let frames = {};
 
 /** A script under test, told where the servers are. */
 const fill = (js) => js.replaceAll('__EVIL__', evilBase).replaceAll('__BASE__', base)
-  .replaceAll('__WS__', evilBase.replace('http', 'ws')).replaceAll('__STUN__', String(stun.address().port));
+  .replaceAll('__WS__', evilBase.replace('http', 'ws')).replaceAll('__STUN__', String(stun.address().port))
+  .replaceAll('stun:127.0.0.1:', `stun:${HOST}:`);
 
 let hits;
 let evil;
@@ -984,6 +1033,8 @@ let stun;
 let stunPackets;
 
 test.beforeAll(async () => {
+  // Setting the app up and finding its WebView takes a while on an emulator.
+  if (ANDROID) test.setTimeout(240000);
   hits = [];
   evilHits = [];
   stunPackets = 0;
@@ -995,7 +1046,7 @@ test.beforeAll(async () => {
   });
   evil.on('connection', () => { evilHits.push('(connection)'); });
   await new Promise((done) => { evil.listen(0, '127.0.0.1', done); });
-  evilBase = `http://127.0.0.1:${evil.address().port}`;
+  evilBase = `http://${HOST}:${evil.address().port}`;
   // What a STUN server would hear.
   stun = createSocket('udp4');
   stun.on('message', () => { stunPackets += 1; });
@@ -1028,11 +1079,39 @@ test.beforeAll(async () => {
     }
   });
   await new Promise((done) => { server.listen(0, '127.0.0.1', done); });
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = `http://${HOST}:${server.address().port}`;
   frames = buildFrames(Object.fromEntries(Object.entries(TILES).map(([name, js]) => [name, fill(js)])));
+  if (ANDROID) webView = await androidPage();
 });
 
+/**
+ * The tablet app's WebView, showing this spec's server: the app set up over ADB
+ * (ProvisionActivity, as a server sets up a tablet) and its WebView reached
+ * through its DevTools socket (a debug build has it on). Nothing is installed
+ * on the device for this: Playwright talks to adb, not to a driver app.
+ */
+async function androidPage() {
+  const [device] = await _android.devices({ omitDriverInstall: true });
+  android = device;
+  if (!device) throw new Error('no Android device on adb (scripts/tiles-webview.sh starts one)');
+  const activity = `${ANDROID_PACKAGE}/.ProvisionActivity`;
+  await device.shell(`am start -W -n ${activity} --es server_url ${base} --es panel_token tiles-sandbox --es use ${ANDROID_USE}`);
+  const view = await device.webView({ pkg: ANDROID_PACKAGE }, { timeout: 90000 });
+  const page = await view.page();
+  // The app shows its board page (`/panel`: an empty page here) on its own; a second
+  // worker (after a failed test) finds it still on the last one's. Either way, this one's.
+  // The app may still be loading its own: once it has, this one's again.
+  await page.goto(`${base}/plain`);
+  await page.waitForTimeout(3000);
+  await page.goto(`${base}/plain`);
+  const agent = await page.evaluate(() => navigator.userAgent);
+  test.info().annotations.push({ type: 'webview', description: agent });
+  console.log(`WEBVIEW ${agent}`);
+  return page;
+}
+
 test.afterAll(async () => {
+  await android?.close();
   await new Promise((done) => { server.close(done); });
   await new Promise((done) => { evil.close(done); });
   evil.closeAllConnections?.();
@@ -1050,11 +1129,11 @@ const leaks = () => [
 ];
 
 test.beforeEach(({ browserName }, testInfo) => {
-  test.skip(browserName === 'webkit' && !testInfo.title.startsWith('in WebKit'), WEBKIT_OFF);
+  test.skip(tilesOff(browserName) && !testInfo.title.startsWith('where tiles are off'), TILES_OFF);
 });
 
 async function open(page, tile, also = '') {
-  const address = `${base}/board?tile=${tile}${also ? `&also=${also}` : ''}`;
+  const address = `${base}/board?tile=${tile}${also ? `&also=${also}` : ''}${ANDROID_ALL ? '&all=1' : ''}`;
   // Twice: the second load carries the session cookie the first one set.
   await page.goto(address);
   hits.length = 0;
@@ -1100,8 +1179,8 @@ async function beatsIn(page, ms) {
   return (await page.evaluate(() => window.__beats)) - before;
 }
 
-test('in WebKit no tile starts: no frame, nothing of the tile fetched, and not even a connection to the attacker\'s server', async ({ page, browserName }) => {
-  test.skip(browserName !== 'webkit', 'the other engines run the tiles: every other test');
+test('where tiles are off (WebKit, Android\'s WebView) no tile starts: no frame, nothing of the tile fetched, and not even a connection to the attacker\'s server', async ({ page, browserName }) => {
+  test.skip(!tilesOff(browserName), 'the other engines run the tiles: every other test');
   await open(page, 'bare-network', 'good');
   await page.waitForTimeout(4000);
   expect(await page.evaluate(() => window.__tile.stopped)).toBe('not-in-browser');
@@ -1121,16 +1200,18 @@ test('in WebKit no tile starts: no frame, nothing of the tile fetched, and not e
  * `prefetch-src`, the `sandbox` directive, `X-DNS-Prefetch-Control: off`, a
  * frame with no scripts at all); and it does the same for a link to a new
  * window that the sandbox then refuses. Chromium and Firefox, as Playwright
- * runs them, open nothing. Here in the tile frame's own page, the real frame
- * document and policy (frame.py), its address opened by hand since WebKit
- * makes no frame on a board. If WebKit ever stops, the WebKit branch below
- * fails, and tiles can come back there.
+ * runs them, open nothing. Android System WebView 113, in the tablet app,
+ * opens the same bare connection for both (scripts/tiles-webview.sh, #269).
+ * Here in the tile frame's own page, the real frame document and policy
+ * (frame.py), its address opened by hand since neither makes a frame on a
+ * board. If WebKit or the WebView ever stops, its branch below fails, and
+ * tiles can come back there.
  */
 for (const [name, js] of Object.entries({
   preconnect: `var hint = document.createElement('link'); hint.rel = 'preconnect'; hint.href = '__EVIL__/evil?preconnect'; document.head.appendChild(hint);`,
   linkToNewWindow: `var a = document.createElement('a'); a.href = '__EVIL__/evil?new-window'; a.target = '_blank'; document.body.appendChild(a); a.click();`,
 })) {
-  test(`in WebKit only, behind the renderer: a page's ${name} opens a connection to the server it names whatever the frame's policy, so no tile runs there`, async ({ page, browserName }) => {
+  test(`where tiles are off, behind the renderer: in WebKit and Android's WebView a page's ${name} opens a connection to the server it names whatever the frame's policy, so no tile runs there`, async ({ page, browserName }) => {
     await page.goto(`${base}/frame/good`);
     await page.waitForTimeout(1000);
     const frame = page.frames().find((each) => each !== page.mainFrame() && each.parentFrame() === page.mainFrame());
@@ -1139,8 +1220,11 @@ for (const [name, js] of Object.entries({
     await frame.evaluate(`(function () {${fill(js)}\n})()`).catch(() => {});
     await page.waitForTimeout(2500);
     await page.goto('about:blank');
-    // A bare connection and nothing on it in WebKit; nothing at all elsewhere.
-    expect(evilHits).toEqual(browserName === 'webkit' ? ['(connection)'] : []);
+    // A bare connection and nothing on it in WebKit, and for the hint in Android's WebView;
+    // nothing at all elsewhere. The WebView's new-window link opened one in one run of
+    // two (maybe the hint's, reopened late): a bare connection or none there.
+    if (ANDROID && name === 'linkToNewWindow') expect(['[]', '["(connection)"]']).toContain(JSON.stringify(evilHits));
+    else expect(evilHits).toEqual(connectsAnyway(browserName) ? ['(connection)'] : []);
     expect(hits.filter((hit) => hit.path.startsWith('/evil'))).toEqual([]);
   });
 }
@@ -1218,7 +1302,9 @@ test('a hostile tile has no page: nothing of the board, no cookies or storage, n
 
   // No page of its own, and no window to name: not the frame's, not the board's.
   for (const name of ['document', 'window', 'parent', 'top', 'frames', 'localStorage', 'sessionStorage', 'alert', 'open', 'history',
-    'Image', 'Audio', 'HTMLElement', 'DOMParser', 'XMLSerializer', 'RTCPeerConnection', 'SharedWorker']) {
+    'Image', 'Audio', 'HTMLElement', 'DOMParser', 'XMLSerializer', 'RTCPeerConnection', 'SharedWorker',
+    // The tablet app's own bridge (Personal.kt): never in a worker.
+    'HomeframeApp']) {
     expect(out[`has-${name}`], name).toBe('undefined');
   }
   for (const name of ['sendBeacon', 'clipboard', 'mediaDevices', 'geolocation']) {
@@ -1658,6 +1744,33 @@ test('the frame address opened by hand is still sandboxed, and runs no tile', as
  * running a page's worth of attempts *inside the tile's frame* from the test.
  */
 
+/**
+ * In the tablet app's WebView: an object the app adds to its WebView
+ * (`addJavascriptInterface`) is put in every frame, a sandboxed one too. Someone's
+ * own app (PersonalActivity) gives its board a way to open the app's settings
+ * (`HomeframeApp`); the tile's frames must not have it, nor any other of the app's.
+ */
+test('in the tablet app\'s WebView, behind the renderer: none of the app\'s own objects is in a tile\'s frames', async ({ page }) => {
+  test.skip(!ANDROID, 'only the tablet app adds objects to its WebView (HF_TILES_ANDROID)');
+  await open(page, 'good');
+  const outer = await (await page.locator('#card iframe').elementHandle()).contentFrame();
+  const inner = await innerFrame(page);
+  // What a plain page has: anything more in a frame was put there by the app.
+  const plain = await page.evaluate(() => new Promise((done) => {
+    const probe = document.createElement('iframe');
+    probe.src = '/plain';
+    probe.onload = () => { done(Object.getOwnPropertyNames(probe.contentWindow)); probe.remove(); };
+    document.body.appendChild(probe);
+  }));
+  for (const [name, frame] of [['relay', outer], ['tile', inner]]) {
+    const own = await frame.evaluate(() => Object.getOwnPropertyNames(window));
+    const extra = own.filter((key) => !plain.includes(key) && !/^(__|hf)/.test(key));
+    expect(await frame.evaluate(() => typeof window.HomeframeApp), name).toBe('undefined');
+    test.info().annotations.push({ type: `${name} frame's own names beyond a plain page`, description: extra.join(', ') || 'none' });
+  }
+  expect(leaks()).toEqual([]);
+});
+
 test('behind the renderer: the frame\'s page reaches nothing of the board, its cookies, its storage or the network', async ({ page, browserName }) => {
   await open(page, 'good');
   const frame = await inside(page, INSIDE.hostile);
@@ -1949,6 +2062,7 @@ async function inARegularProfile({ predict = true, tile = 'good', injected = nul
  */
 test('in a wall\'s kind of browser nothing a tile names is looked up or asked for: no hint, no request, no packet, and the device says no', async ({ browserName }) => {
   test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
+  test.skip(ANDROID, NOT_IN_WEBVIEW);
   const run = await inARegularProfile({ predict: true, tile: 'bare-names' });
   const note = JSON.stringify(run);
   // Controls first: a page without the policy did all of it, so silence below means something.
@@ -1985,6 +2099,7 @@ const viaPrerender = (request) => request.path.includes('prerender') && (request
 
 test('behind the renderer: a hint placed in the frame\'s page by hand is the one thing Chromium still acts on', async ({ browserName }) => {
   test.skip(browserName !== 'chromium', CHROMIUM_ONLY);
+  test.skip(ANDROID, NOT_IN_WEBVIEW);
   const run = await inARegularProfile({ predict: true, tile: 'good', injected: INSIDE.names });
   const note = JSON.stringify(run);
   expect(run.seen, note).toEqual(expect.arrayContaining(['control-dns-prefetch', 'control-preconnect', 'control-img', 'control-stun']));

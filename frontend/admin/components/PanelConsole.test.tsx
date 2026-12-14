@@ -541,6 +541,27 @@ describe('the panel console', () => {
     expect(screen.queryByRole('region', { name: 'Voice satellite' })).toBeNull();
   });
 
+  it('offers the iPhone and iPad app its camera in calls as a room\'s screen only', async () => {
+    registerCatalog('en', adminWords);
+    mocks.updatePanel.mockResolvedValue({});
+    const ipad = {
+      ...PANEL, id: 'bedside', platform: 'ios', use: 'room',
+      call_camera: { state: 'no_camera', needs: '0.24.0', paused_stream: false },
+    } as unknown as PanelInfo;
+    const { unmount } = render(<PanelConsole panel={ipad} onClose={() => {}} />);
+    const box = await screen.findByRole('checkbox', { name: 'Show this device’s camera in calls' });
+    expect(screen.getByRole('note').textContent).toBe('This device says it has no front camera, so its calls are sound only.');
+    fireEvent.click(box);
+    await waitFor(() => expect(mocks.updatePanel).toHaveBeenCalledWith('bedside', { intercom_camera: true }));
+    expect(await screen.findByText('Saved. This device cannot show its camera yet; the reason is below.')).toBeTruthy();
+    // Not the tablet's switch, whose words are a tablet's.
+    expect(screen.queryByRole('checkbox', { name: 'Show this tablet’s camera in calls' })).toBeNull();
+    unmount();
+    render(<PanelConsole panel={{ ...ipad, use: 'personal' } as PanelInfo} onClose={() => {}} />);
+    await screen.findByAltText('What Kitchen is showing');
+    expect(screen.queryByRole('checkbox', { name: 'Show this device’s camera in calls' })).toBeNull();
+  });
+
   it('keeps a Kid or Guest tablet\'s voice assistant off, and says why (docs/PERMISSIONS.md)', async () => {
     registerCatalog('en', adminWords);
     mocks.tabletVoice.mockResolvedValue({});

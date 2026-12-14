@@ -53,6 +53,8 @@ MAX_TILES = 6
 #: How many lights the Lights button watches to know whether any is on.
 MAX_WATCHED_LIGHTS = 4
 MAX_LABEL = 24
+#: The narrowest the thermostat's name is shown, in pixels.
+MIN_NAME_W = 48
 
 @dataclass(frozen=True)
 class Light:
@@ -275,18 +277,60 @@ class Layout:
     pane_h: int
     row_h: int
     tile_w: int
+    #: The lines the date and the weather may each wrap to (2 on a small panel,
+    #: whose narrow clock column would cut them short).
+    lines: int = 1
 
     @property
     def info_needs(self) -> int:
         """The height the clock, the date, the weather and the alert take."""
-        return self.clock_h + 2 * self.line_h + self.alert_h + 3 * self.gap
+        return self.clock_h + 2 * self.lines * self.line_h + self.alert_h + 3 * self.gap
 
 
 #: The built-in LVGL icon font sizes (Montserrat), for the play/pause symbol.
 _ICON_SIZES = (20, 24, 28, 32, 36, 40, 48)
 
 
+#: Below this short side the panel gets the compact layout (`_compact`).
+COMPACT_BELOW = 320
+
+
+def _compact(width: int, height: int, *, controls: bool) -> Layout:
+    """A 320x240 panel: scaling the big layout down would leave 10-pixel text
+    and 30-pixel buttons, so the sizes are set for it. The text stays at 16
+    pixels and a button at 48 and up; the clock goes in a narrow column on the
+    left and the controls take the rest, with the date and the weather
+    wrapping to two lines under the clock."""
+    pad, gap, body = 6, 4, 16
+    line_h = round(body * 1.3)
+    alert_h = 28
+    if not controls:
+        clock = 56
+        info_w, info_h = width - 2 * pad, height - 2 * pad
+        return Layout(
+            width=width, height=height, controls=False, landscape=False, pad=pad, gap=gap,
+            clock_font=clock, body_font=body, big_font=22, icon_font=20, info_w=info_w,
+            info_h=info_h, clock_h=round(clock * 1.2), line_h=line_h, alert_h=alert_h,
+            pane_w=0, pane_h=0, row_h=0, tile_w=0,
+        )
+    # A wide panel (the boards here are 320x240). The clock's column holds
+    # "12:59 PM" at 24 pixels; a tile keeps 48 pixels and more.
+    clock = 24
+    info_w = round((width - 2 * pad - gap) * 0.4)
+    pane_w = width - 2 * pad - gap - info_w
+    pane_h = info_h = height - 2 * pad
+    return Layout(
+        width=width, height=height, controls=True, landscape=True, pad=pad, gap=gap,
+        clock_font=clock, body_font=body, big_font=22, icon_font=20, info_w=info_w,
+        info_h=info_h, clock_h=round(clock * 1.2), line_h=line_h, alert_h=alert_h,
+        pane_w=pane_w, pane_h=pane_h, row_h=min(56, (pane_h - 3 * gap) // 4),
+        tile_w=(pane_w - 2 * gap) // 3, lines=2,
+    )
+
+
 def layout_for(width: int, height: int, *, controls: bool, tiles: int = MAX_TILES) -> Layout:
+    if min(width, height) < COMPACT_BELOW:
+        return _compact(width, height, controls=controls)
     k = min(width, height) / 480
     pad, gap = round(16 * k), round(8 * k)
     body = round(20 * k)
@@ -384,7 +428,8 @@ def _info(spec: Spec, lay: Layout) -> dict:
     def line(widget_id: str, text: str, color: str) -> dict:
         return {
             "label": {
-                "id": Raw(widget_id), "text": text, "width": lay.info_w, "height": lay.line_h,
+                "id": Raw(widget_id), "text": text, "width": lay.info_w,
+                "height": lay.lines * lay.line_h,
                 "long_mode": Raw("DOT"), "text_color": Raw(color), "text_align": text_align,
                 **_own_dir(text),
             },
@@ -493,17 +538,22 @@ def _pane(spec: Spec, lay: Layout) -> dict:
                 },
             }])
 
+        name_w = lay.pane_w - 3 * small - 3 * lay.gap
+        # On a narrow pane the thermostat's name would be a dot or two: it
+        # goes, and the setpoint takes its room.
+        named = name_w >= MIN_NAME_W
         rows.append({"obj": _box(
             width=lay.pane_w, height=lay.row_h, layout=_flex("ROW", lay),
             widgets=[
-                {"label": {
+                *([{"label": {
                     "text": climate.label, "long_mode": Raw("DOT"), "text_color": Raw("${dim}"),
-                    "width": lay.pane_w - 3 * small - 3 * lay.gap, **_own_dir(climate.label),
-                }},
+                    "width": name_w, **_own_dir(climate.label),
+                }}] if named else []),
                 step("climate_down", "-", "-"),
                 {"label": {
                     "id": Raw("climate_label"), "text": "--", "text_font": Raw("font_big"),
-                    "width": small, "text_align": Raw("CENTER"),
+                    "width": small if named else lay.pane_w - 2 * small - 2 * lay.gap,
+                    "text_align": Raw("CENTER"),
                 }},
                 step("climate_up", "+", "+"),
             ],

@@ -39,7 +39,10 @@ object OverlayAccess {
     /** Where Back and Done lead: Settings when it was opened there, Home after pairing. */
     var returnTo = "settings"
 
-    fun granted(ctx: Context): Boolean = Settings.canDrawOverlays(ctx)
+    /** Whether this build declares the permission at all: the amazon one does not (build.gradle.kts). */
+    val inBuild: Boolean get() = BuildConfig.OVERLAY
+
+    fun granted(ctx: Context): Boolean = inBuild && Settings.canDrawOverlays(ctx)
 
     /** The ways to the page, best first: Android's own action (with this app, then without), then TV Settings' activity. */
     private fun candidates(ctx: Context): List<Intent> = listOf(
@@ -66,7 +69,7 @@ object OverlayAccess {
 
     /** Pairing just finished and the TV still can't draw over other apps: true once. */
     fun takePrompt(ctx: Context): Boolean {
-        if (Demo.active || !Prefs.overlayPrompt) return false
+        if (Demo.active || !Prefs.overlayPrompt || !inBuild) return false
         Prefs.overlayPrompt = false
         returnTo = "home"
         return !granted(ctx)
@@ -91,7 +94,11 @@ fun OverlayScreen(look: Look, activity: HomeActivity) {
         Column(Modifier.widthIn(max = 1100.dp).glass(look).padding(40.dp, 32.dp)) {
             T(stringResource(R.string.overlay_title), 40, look.text, FontWeight.Medium)
             Spacer(Modifier.height(10.dp))
-            T(stringResource(if (granted) R.string.overlay_allowed else R.string.overlay_not_allowed), 24, if (granted) look.accentText else look.sub)
+            T(stringResource(when {
+                granted -> R.string.overlay_allowed
+                !OverlayAccess.inBuild -> R.string.overlay_not_in_build
+                else -> R.string.overlay_not_allowed
+            }), 24, if (granted) look.accentText else look.sub)
             Spacer(Modifier.height(22.dp))
             T(stringResource(R.string.overlay_what), 22, look.text, maxLines = 4)
             Spacer(Modifier.height(14.dp))
@@ -100,12 +107,14 @@ fun OverlayScreen(look: Look, activity: HomeActivity) {
             Spacer(Modifier.height(22.dp))
             when {
                 granted -> Unit
+                // The Amazon Appstore's fallback build: nothing to open, nothing ADB could grant.
+                !OverlayAccess.inBuild -> T(stringResource(R.string.overlay_amazon), 22, look.text, maxLines = 4)
                 page != null && !failed -> T(stringResource(R.string.overlay_how), 22, look.text, maxLines = 3)
                 else -> T(stringResource(R.string.overlay_no_page, "adb shell appops set ${ctx.packageName} SYSTEM_ALERT_WINDOW allow"), 22, look.text, maxLines = 4)
             }
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (!granted && page != null && !failed) {
+                if (!granted && OverlayAccess.inBuild && page != null && !failed) {
                     HeroButton(stringResource(R.string.overlay_open), look, Modifier.focusRequester(first), primary = true) {
                         if (!OverlayAccess.open(ctx)) failed = true
                     }

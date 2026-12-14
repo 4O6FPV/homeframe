@@ -72,6 +72,24 @@ android {
             dimension = "distribution"
             buildConfigField("String", "DISTRIBUTION", "\"play\"")
         }
+        // The Amazon Appstore's fallback (docs/store/AMAZON.md, "If a reviewer objects"): the
+        // play build without the HOME intent and "Display over other apps" (src/amazon), for a
+        // reviewer who holds them against the launcher and floating-window policy. Built and
+        // linted in CI, uploaded only if asked for; the play bundle is what Amazon gets today.
+        create("amazon") {
+            dimension = "distribution"
+            buildConfigField("String", "DISTRIBUTION", "\"amazon\"")
+            buildConfigField("boolean", "OVERLAY", "false")
+            manifestPlaceholders["homeCategory"] = "app.homeframe.category.NOT_HOME"
+        }
+    }
+    // What the amazon flavor drops, said in each build: `OVERLAY` (SYSTEM_ALERT_WINDOW is
+    // declared) and the HOME category of HomeActivity's intent filter (a placeholder, so the
+    // other builds' manifests are unchanged; in the amazon one it is a category of
+    // Homeframe's own that no intent asks for, which matches nothing more).
+    productFlavors.matching { it.name != "amazon" }.configureEach {
+        buildConfigField("boolean", "OVERLAY", "true")
+        manifestPlaceholders["homeCategory"] = "android.intent.category.HOME"
     }
     signingConfigs {
         if (keyProps.isNotEmpty()) create("release") {
@@ -90,7 +108,11 @@ android {
     // Each flavor its own key; the release build type sets none, so these hold (debug
     // keeps the debug key: a build type's own signing config wins over a flavor's).
     if (keyProps.isNotEmpty()) productFlavors.getByName("direct").signingConfig = signingConfigs.getByName("release")
-    if (uploadProps.isNotEmpty()) productFlavors.getByName("play").signingConfig = signingConfigs.getByName("upload")
+    if (uploadProps.isNotEmpty()) {
+        productFlavors.getByName("play").signingConfig = signingConfigs.getByName("upload")
+        // Amazon signs every app again with its own key; the upload key is only for the upload.
+        productFlavors.getByName("amazon").signingConfig = signingConfigs.getByName("upload")
+    }
     buildTypes {
         // Android's pseudo-locales (en-XA accented and longer, ar-XB right to left) in the builds
         // that are never deployed: tools/tvcrawl/scenarios/pseudo.json, docs/TRANSLATING.md.
@@ -137,7 +159,30 @@ val checkDemoAssets = tasks.register("checkDemoAssets") {
             "demo-assets/tv lacks the pictures ${missing.joinToString()}: run tv-app/scripts/demo-assets.sh again")
     }
 }
-tasks.matching { Regex("merge(Direct|Play)(Release|Qa)Assets").matches(it.name) }.configureEach { dependsOn(checkDemoAssets) }
+tasks.matching { Regex("merge(Direct|Play|Amazon)(Release|Qa)Assets").matches(it.name) }.configureEach { dependsOn(checkDemoAssets) }
+
+// The amazon build's promise (docs/store/AMAZON.md, "If a reviewer objects"), held on its
+// merged manifest: no "Display over other apps", and no activity offers itself as a home
+// screen. CI runs `checkAmazonReleaseStoreManifest` beside the build's lint; the others' manifests
+// still have both.
+androidComponents {
+    onVariants { variant ->
+        val manifest = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.MERGED_MANIFEST)
+        val amazon = variant.flavorName == "amazon"
+        tasks.register("check${variant.name.replaceFirstChar { it.uppercase() }}StoreManifest") {
+            inputs.file(manifest)
+            doLast {
+                val text = manifest.get().asFile.readText()
+                val overlay = "android.permission.SYSTEM_ALERT_WINDOW" in text
+                val home = "android.intent.category.HOME\"" in Regex("<activity[\\s\\S]*?</activity>").findAll(text).joinToString { it.value }
+                if (amazon && (overlay || home)) throw GradleException(
+                    "The amazon build must not declare SYSTEM_ALERT_WINDOW (${overlay}) or a HOME activity (${home})")
+                if (!amazon && !(overlay && home)) throw GradleException(
+                    "The ${variant.name} build lost SYSTEM_ALERT_WINDOW (${!overlay}) or HomeActivity's HOME (${!home})")
+            }
+        }
+    }
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")

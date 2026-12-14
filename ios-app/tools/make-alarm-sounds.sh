@@ -3,7 +3,7 @@
 #
 # The server's own copies are Ogg Vorbis (backend/homeframe/alarms/sounds/),
 # which iOS's audio player does not read. This writes each alarm sound (not
-# the sleep sounds, which the iOS app does not play) as AAC in an .m4a, named
+# the sleep sounds: make-sleep-sounds.sh) as AAC in an .m4a, named
 # alarm-<id>.m4a, into ios-app/Homeframe/Alarms/Sounds/, which the app
 # bundles. A recording named like a made sound wins, as on the server
 # (alarms/sounds.py).

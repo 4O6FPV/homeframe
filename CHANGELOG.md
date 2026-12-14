@@ -93,6 +93,13 @@ would notice adds a line here; the release moves them under a new version.
   long as it is on a board, and a loop that never yields is ended within about
   three. The sandbox tests now run in Firefox as well as Chromium. Custom tiles
   don't run in Safari or on iPads and iPhones yet; the card says so.
+- **Custom tiles stay off in Android's WebView (#269):** the tiles' sandbox
+  tests now run inside the tablet app's WebView on an emulator
+  (`scripts/tiles-webview.sh`). Android System WebView opens a connection to
+  any server a preconnect hint or a new-window link in the tile's frame names,
+  whatever the frame's policy says, as Safari does, so custom tiles don't run
+  in the tablet app or other Android apps' web views yet; the card says so.
+  Chrome on Android, desktop browsers and the wall screens are unchanged.
 - **Custom tiles in Safari (#269):** the reason they stay off in Safari and on
   iPads and iPhones is now known and written down: WebKit opens a connection
   to any server a page's preconnect hint names, whatever the page's security
@@ -105,11 +112,23 @@ would notice adds a line here; the release moves them under a new version.
   instead of becoming "Light 1". The screen carries only the letters it can
   be asked to draw. Arabic-Indic digits show as Western digits, and vowel
   marks are left out: the screen's graphics library cannot do either.
+- **Two more small ESP32 touchscreens (#270, beta):** the 2.8" ESP32-2432S028R
+  "cheap yellow display" (its ILI9341, ST7789 and ILI9342 versions), with a
+  compact layout for 320×240, and the M5Stack Tab5 (first revision), an
+  ESP32-P4 board. Both configs pass ESPHome 2026.11.3's checker and compile;
+  neither has run on a real board yet
+  ([docs/ESP32-SCREENS.md](docs/ESP32-SCREENS.md)).
 - **Old iPads and e-readers:** the pairing page and the "too old" page are in
   the house's language. A Kindle Scribe is drawn at its own 1860×2480 pixels
   (the e-ink limit is now 2560 a side). The basic view's Home Screen pass is
   read only from the page's own address, is never sent on as a referrer, and
   never reaches a log.
+- **Find FreeKiosk on your network (#271):** adding a FreeKiosk tablet through
+  its REST API now has **Look for FreeKiosk on this network**. Only when you
+  press it, the server asks FreeKiosk's port (8080) on each address of the home
+  network it is on, lists the tablets that answer with the name they report,
+  and fills in the address of the one you pick. It sends no key; the API key is
+  still typed. It never looks beyond the server's own private networks.
 - **Old iPads' Home Screen icon (#271):** the icon now pairs itself the first
   time it is opened, with a key of its own, and the pass in its address is spent:
   a copy of it from Safari's history or a screenshot no longer opens anything.
@@ -117,6 +136,11 @@ would notice adds a line here; the release moves them under a new version.
   opened) and can sign it out, and a new token, a revoke or pairing the screen
   again ends it, as for every other screen. An icon whose cookies iOS emptied
   opens the pairing page.
+- **An Amazon Appstore build, ready if asked for (#272):** both Android apps
+  have a third build, `amazon`, without the home-screen intent and without
+  "Display over other apps", for an Amazon reviewer who objects to either. Its
+  screens say what it leaves out instead of offering a setting that is not
+  there. Built and checked in CI; not uploaded.
 - **Android 9 and Fire OS 7 (#272; tried on Android 9 emulators only):** the TV
   and tablet apps now run on Android 9 and later, not only Android 11, so Fire
   OS 7 devices can run them: the Fire TV Stick 3rd generation, Lite and HD
@@ -232,6 +256,12 @@ would notice adds a line here; the release moves them under a new version.
 - **iPhone and iPad app over plain HTTP by hostname:** the app and its widgets
   now reach a server or Frigate addressed by hostname over plain HTTP, not only
   by IP address, as the Apple TV app already did.
+- **iPhone and iPad app, a screen for a room:** the front camera in intercom
+  calls (turned on per device in the admin, as for a tablet), sleep sounds
+  played by the app through the night (with the screen locked too), and a
+  media player for Home Assistant on the voice satellite (play a link, pause,
+  stop, volume and mute as the app's own level). Built and run in the iOS
+  simulator only; not yet on a real iPhone or iPad.
 - **A clearer front door:** the README and the docs home now say first what
   Homeframe is and whom it is for, show the doorbell and Dinner's ready near
   the top, link straight to moments in the live demo, and have a short section

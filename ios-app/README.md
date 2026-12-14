@@ -114,7 +114,9 @@ Then adopt the code it shows under **Screens → Add a screen** in the admin.
 the paired personal app in a simulator for the taps `simctl` cannot make: the
 notification questions, a message's banner (iOS 16 and later), quick add, the
 household inbox from its notification, the settings, the widget gallery, a
-chore's tick, the control. Each test is one step; a server must be running
+chore's tick, the control. `RoomFlowTests` does the same for a room's screen: a call answered
+on the board, with the camera in it (a drawn test picture: the simulator has
+no camera). Each test is one step; a server must be running
 and the app paired to a person first. `TEST_RUNNER_HF_SHOTS=<folder>` keeps a
 screenshot of each step:
 
@@ -211,8 +213,9 @@ The app's icons and Top Shelf images come from `tools/make-tv-icons.py`
 | `Homeframe/Net` | The server's endpoints: pairing (`/api/pair/…`), the agent protocol (`/api/agent/config`, `/report`, `/ws`, `/personal`, `/use`), finding the server (Bonjour, then known names). |
 | `Homeframe/Store` | What the device keeps: the server's address and its use in the app's defaults, the device key in the keychain (a simulator build made without signing has no keychain, so there, and only there, the key falls back to the app's defaults). Nothing else ([ENDPOINT-CONTRACT.md](../ENDPOINT-CONTRACT.md)). |
 | `Homeframe/Alarms` | A room's screen's alarms: the rules (`AlarmModel.swift`, pure and unit-tested, the Android app's `Alarms.kt`), the engine that carries them out (`AlarmCenter.swift`), the sound, the notifications, the app's own ringing screen. |
-| `Homeframe/Intercom` | A call's sound: what a directive means (`IntercomModel.swift`, pure), the socket and the message upload (`IntercomEngine.swift`), the microphone and speaker (`IntercomAudio.swift`). |
-| `Homeframe/Voice` | The Home Assistant voice satellite: the ESPHome native API's messages (`EspWire.swift`, pure), the server Home Assistant connects to (`EspServer.swift`), the run (`VoiceSatellite.swift`, unit-tested with fakes; the wake-word seam is there), the microphone and the reply's player, the button. |
+| `Homeframe/Intercom` | A call's sound: what a directive means (`IntercomModel.swift`, pure), the socket and the message upload (`IntercomEngine.swift`), the microphone and speaker (`IntercomAudio.swift`); the front camera in a live call (`CallCamera.swift`: the plan, the picture socket, the capture). |
+| `Homeframe/Sleep` | Sleep sounds: the served block, the fade and timer, the looping player (`SleepSound.swift`), and the shipped sounds as AAC (`Sounds/`, made by `tools/make-sleep-sounds.sh`). |
+| `Homeframe/Voice` | The Home Assistant voice satellite: the ESPHome native API's messages (`EspWire.swift`, pure), the server Home Assistant connects to (`EspServer.swift`), the run (`VoiceSatellite.swift`, unit-tested with fakes; the wake-word seam is there), the media player entity (`MediaPlayer.swift`), the microphone and the reply's player, the button. |
 | `Homeframe/RemoteView` | The admin's look at the screen and its taps: the rules (`RemoteView.swift`), the capture and the notice (`RemoteViewGlass.swift`). |
 | `Homeframe/Room` | `RoomFeatures.swift` joins those two to `RoomModel` and to the board's page; `DebugHooks.swift` is debug builds only. |
 | `Homeframe/UI` | The screens: the first question, pairing, the scanner, the board (a `WKWebView`), the waiting face, the settings. |

@@ -28,9 +28,11 @@ house camera stream on the same device stands down and comes back after.
 
 **A tablet's camera in a call** (`_tablet_camera`): the same, by the same
 rules, for a tablet whose household turned on `Panel.intercom_camera` and
-whose app said it can (0.24.0). A WebView is given no camera, so the app opens
-the front camera and sends the pictures itself (`/video?send=1`), its own
-security-camera stream, face wake and counting standing down for that long;
+whose app said it can (0.24.0), and for an iPhone or iPad running the app as a
+room's screen, which says the same (`intercom_camera`). A WebView is given
+no camera, so the app opens the front camera and sends the pictures itself
+(`/video?send=1`), its own security-camera stream, face wake and counting
+standing down for that long;
 the call's view says `video.native`, and the page shows the app's word of it
 ("Your camera is on", the person's own picture). Stop camera there asks the
 server (`camera_off`), the app follows the view, and pictures from an end
@@ -1585,9 +1587,10 @@ class Intercom:
     def _tablet_camera(self, panel: Any) -> bool:
         """A tablet that shows its front camera in calls: the household turned
         that on (`Panel.intercom_camera`), its app said it can (0.24.0, a
-        tablet with a front camera), and both the app (it sends the pictures)
+        tablet with a front camera; or the iPhone and iPad app, ios-app/
+        Intercom/CallCamera.swift), and both the app (it sends the pictures)
         and the page (it says "Your camera is on") are there."""
-        if getattr(panel, "platform", None) != "android":
+        if getattr(panel, "platform", None) not in APP_PLATFORMS:
             return False
         if not getattr(panel, "intercom_camera", False):
             return False
@@ -1614,9 +1617,9 @@ class Intercom:
         }
         for end in pair:
             panel = self._ctx.panels.get(end.bus) if end.key in call.video else None
-            if panel is not None and getattr(panel, "platform", None) == "android":
-                # The app turns its pictures upright itself, whichever way
-                # the tablet is held.
+            if panel is not None and getattr(panel, "platform", None) in APP_PLATFORMS:
+                # The app (Android or iOS) turns its pictures upright itself,
+                # whichever way the device is held.
                 call.video_native.add(end.key)
             elif getattr(getattr(panel, "camera_stream", None), "upside_down", False):
                 call.upside_down.add(end.key)

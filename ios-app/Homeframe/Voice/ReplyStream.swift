@@ -207,6 +207,17 @@ protocol ReplySink: AnyObject {
 final class EngineReplySink: ReplySink {
     private var engine: AVAudioEngine?
     private var node: AVAudioPlayerNode?
+    private var held = false
+    /// 0...1: the player's volume (the media player's level).
+    var volume: Float = 1 {
+        didSet { node?.volume = volume }
+    }
+
+    /// Held where it is (true), or on again (false); pieces wait meanwhile.
+    func pause(_ on: Bool) {
+        held = on
+        if on { node?.pause() } else { node?.play() }
+    }
 
     func open(_ format: AVAudioFormat) -> Bool {
         close()
@@ -220,7 +231,8 @@ final class EngineReplySink: ReplySink {
         } catch {
             return false
         }
-        node.play()
+        node.volume = volume
+        if !held { node.play() }
         self.engine = engine
         self.node = node
         return true
