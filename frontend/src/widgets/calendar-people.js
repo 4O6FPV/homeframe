@@ -331,8 +331,11 @@ function laneEvent(item, onOpen, { band = false } = {}) {
   const summary = String(item.raw.summary ?? '').trim() || t('calendar.busy');
   const who = item.lanes.map((lane) => isolate(lane.name)).join(', ');
   // In the order it is shown (WCAG 2.5.3): the band shows whose, not when.
+  // Made here, not yet taken by Google or Microsoft (#239): said as a task's is.
+  const waiting = item.raw.waiting === true;
   const label = [isolate(summary), band ? who : when, band ? when : who,
-    item.raw.rrule || item.raw.recurrence_id ? t('calendar.repeat.icon') : null].filter(Boolean).join(', ');
+    item.raw.rrule || item.raw.recurrence_id ? t('calendar.repeat.icon') : null,
+    waiting ? t('todo.waiting') : null].filter(Boolean).join(', ');
   const children = [
     el('span', {
       class: ['hd-calpeople__rail', item.lanes.length > 1 ? 'is-shared' : null],
@@ -351,6 +354,8 @@ function laneEvent(item, onOpen, { band = false } = {}) {
             el('span', { text: band ? who : item.lanes.length > 1 ? `${when} · ${who}` : when, attrs: band ? { ...NAME } : {} }),
           ].filter(Boolean),
         }),
+        // Under when, on its own line: "Waiting to sync" until Google or Microsoft has it.
+        waiting ? el('span', { class: 'hd-calpeople__waiting', text: t('todo.waiting') }) : null,
       ],
     }),
   ];

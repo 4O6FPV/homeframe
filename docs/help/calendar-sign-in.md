@@ -1,6 +1,6 @@
 # Calendars by signing in
 
-Instead of finding each calendar's secret link ([Calendar links](calendar-links.md)), sign in to Google or Microsoft 365 once and pick calendars from your account's list. Homeframe can only read them: it cannot add, change or delete anything.
+Instead of finding each calendar's secret link ([Calendar links](calendar-links.md)), sign in to Google or Microsoft 365 once and pick calendars from your account's list. Homeframe only reads them unless you allow changes: then phones (and wall screens whose board allows it) can add, change and delete events too ([Changes from Homeframe](#changes-from-homeframe)).
 
 ## Do you need it?
 
@@ -57,7 +57,7 @@ Google documents the code sign-in for a short list of permissions, and some acco
    - Redirect URI: leave it empty. Press **Register**.
 3. The app's overview page shows **Application (client) ID**. Copy it.
 4. In the app's left menu, open **Authentication**. Near the bottom, under **Advanced settings**, set **Allow public client flows** to **Yes**, and press **Save** at the top.
-5. Open **API permissions** → **+ Add a permission** → **Microsoft Graph** → **Delegated permissions**. Search for "Calendars", tick **Calendars.Read**, and press **Add permissions**. (Some work accounts need an administrator to approve it; the page says so with a warning sign.) To keep Homeframe lists in Microsoft To Do as well, also tick **Tasks.ReadWrite** ([Microsoft To Do](microsoft-to-do.md)).
+5. Open **API permissions** → **+ Add a permission** → **Microsoft Graph** → **Delegated permissions**. Search for "Calendars", tick **Calendars.Read**, and press **Add permissions**. (Some work accounts need an administrator to approve it; the page says so with a warning sign.) To keep Homeframe lists in Microsoft To Do as well, also tick **Tasks.ReadWrite** ([Microsoft To Do](microsoft-to-do.md)). To let Homeframe add and change events ([Changes from Homeframe](#changes-from-homeframe)), also tick **Calendars.ReadWrite**.
 
 ### Sign in from Homeframe
 
@@ -70,7 +70,31 @@ Google documents the code sign-in for a short list of permissions, and some acco
 
 Each calendar you add works like a calendar link: give it a name, a color and whose it is, pick how often it is read again (every 30 minutes suits most families), and choose it on a board's calendar tile and in the morning brief. Repeating events, all-day events and time zones come from Google or Microsoft already worked out.
 
-Events are read-only on the screens. Add and change them in Google Calendar or Outlook; they appear at the next read, or press **Read now**.
+Unless you allow changes (below), events are read-only on the screens. Add and change them in Google Calendar or Outlook; they appear at the next read, or press **Read now**.
+
+## Changes from Homeframe
+
+Off until you turn it on, in two steps, so nothing is ever written to a calendar you did not choose.
+
+1. **Allow changes on the account.** When signing in, tick **Let Homeframe add, change and delete events**. For an account already signed in, press **Allow changes** beside it: you sign in to the same account again (its calendars stay as they are) and allow the wider permission. Signing in again with a different account is refused.
+2. **Turn changes on for each calendar.** The calendar → **Edit** → **Add and change events from Homeframe**. A calendar the account can only read (a holiday calendar, one shared with you read-only) stays read-only.
+
+Who may change a calendar is the same as for every other calendar: anyone signed in on a phone, and a wall screen only when its board allows calendar edits.
+
+The permissions asked for:
+
+| | Read only (the default) | With changes allowed |
+|---|---|---|
+| Google | `calendar.readonly` | `calendar.readonly` and `calendar.events` (events only: Homeframe cannot make, share or delete calendars) |
+| Microsoft | `Calendars.Read` | `Calendars.ReadWrite` instead of `Calendars.Read` |
+
+Microsoft: add **Calendars.ReadWrite** to your app's **API permissions** first (Microsoft step 5), or the sign-in is refused. Google: nothing changes in your app; the code sign-in may refuse the wider permission ("invalid scope"), and the link way works ([below](#if-google-says-the-app-cannot-ask-for-calendars)).
+
+**Repeating events.** A change or delete from Homeframe is to **this event**; deleting **all events** deletes the whole series. **This and following** is not offered: do that in Google Calendar or Outlook. A new event can repeat on Google; on Microsoft the screens do not offer a repeat (add repeating events in Outlook).
+
+**When Google or Microsoft cannot be reached**, a change waits instead of failing: it shows on the screens at once, marked **Waiting to sync**, and is sent when the service answers again (tried again after 30 seconds, then less and less often, up to once an hour). A restart does not lose it, and a new event is never added twice. The calendar's line in the admin says how many changes are waiting. A change the service refuses when it is finally sent (the event was deleted meanwhile, for example) is dropped, and the calendar's line says so until you press **Read now**.
+
+To stop changes, turn them off for each calendar (what was still waiting is dropped), or sign in again without ticking the box.
 
 ## Disconnecting
 
@@ -84,7 +108,7 @@ You can also remove Homeframe's access from your account at any time (Google: my
 ## Privacy
 
 - Homeframe never sees your password: you sign in on Google's or Microsoft's own page.
-- It asks only to **read** calendars (Google's `calendar.readonly`; Microsoft's `Calendars.Read`). It cannot see your email, contacts or files. Only if you tick **Also my Microsoft To Do lists** does it also ask to read and change your to-do lists (`Tasks.ReadWrite`).
+- It asks only to **read** calendars (Google's `calendar.readonly`; Microsoft's `Calendars.Read`), unless you allow changes (Google's `calendar.events` as well; Microsoft's `Calendars.ReadWrite` instead). It cannot see your email, contacts or files. Only if you tick **Also my Microsoft To Do lists** does it also ask to read and change your to-do lists (`Tasks.ReadWrite`).
 - The lasting sign-in (a refresh token) and Google's client secret are stored encrypted on your Homeframe server and are never shown in the admin or sent to screens. The short-lived access token is kept only in memory.
 - Homeframe talks only to Google's and Microsoft's sign-in and calendar addresses, from the server. Your app is yours: no other Homeframe install uses it.
 
@@ -95,4 +119,6 @@ You can also remove Homeframe's access from your account at any time (Google: my
 - **"The code ran out"**: codes last 15 to 30 minutes. Press **Get a code** again.
 - **"The account's sign-in has ended. Sign in again"**: the sign-in was removed, the password changed, or (Google) the app was still in "Testing" and 7 days passed. Publish the app (Google step 5), disconnect, and sign in again.
 - **"Access blocked: Homeframe has not completed the Google verification process"**: the app is still in "Testing" and your account is not a test user. Publish the app (Google step 5).
+- **"The account does not allow changing that calendar"**: the account can only read it, or it was signed in before you allowed changes. Press **Allow changes** beside the account.
+- **"…in their own app"**: "this and following" changes, and new repeating events on Microsoft, are made in Google Calendar or Outlook.
 - **A work account says you need administrator approval**: your organization controls which apps may read calendars. Ask its administrator, or use the calendar's published link instead ([Calendar links](calendar-links.md)).

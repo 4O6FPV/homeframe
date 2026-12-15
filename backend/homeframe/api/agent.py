@@ -2168,7 +2168,16 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
                                  "tvs": shown["tvs"], "held": shown["held"]},
                          request=request)
     elif to == "inbox":
-        if shared_text:
+        from homeframe.inbox.links import photo_in
+
+        # One link to a photo (an Immich photo, a picture on the web) is kept
+        # as the link, fetched through the inbox's link rules (inbox/links.py).
+        linked = await photo_in(ctx, shared_text) if shared_text else None
+        if linked is not None:
+            record = inbox_of(ctx).add_link(
+                linked[0], linked[1].content_type, name="", note=note,
+                by=f"user:{account.id}", by_name=account.name, via=f"panel:{panel.id}")
+        elif shared_text:
             if len(shared_text) > TEXT_MAX:
                 raise Invalid("That is too long to share; share part of it.")
             record = await _asyncio.to_thread(
@@ -2182,7 +2191,8 @@ async def agent_personal_share(request: Request, ctx: AppContext = Depends(get_c
             )
         answer = {"ok": True, "to": "inbox", "item": public(record)}
         ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.add", target=record["id"],
-                         detail={"kind": record["kind"]}, request=request)
+                         detail={"kind": record["kind"], "link": bool(record.get("link"))},
+                         request=request)
         # Read now when the household turned reading on (inbox/service.py).
         from homeframe.inbox.service import service_of
 

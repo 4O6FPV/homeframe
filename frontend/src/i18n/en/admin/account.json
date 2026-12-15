@@ -4,5 +4,15 @@
   "admin.account.language.house": "The house’s",
   "admin.account.language.saving": "Saving…",
   "admin.account.language.saved": "Saved.",
-  "admin.account.language.failed": "Could not save your language"
+  "admin.account.language.failed": "Could not save your language",
+  "admin.account.telegram.title": "Send on Telegram",
+  "admin.account.telegram.hint": "Send photos, PDFs, links and messages to the household inbox from Telegram, through {bot}. Get a code here, then send it to the bot from your own Telegram.",
+  "admin.account.telegram.yourBot": "the household's bot",
+  "admin.account.telegram.get": "Get my link code",
+  "admin.account.telegram.relink": "Link another Telegram account",
+  "admin.account.telegram.linked": "Your Telegram is linked. Anything you send to {bot} goes to the household inbox. To unlink, send /stop to the bot.",
+  "admin.account.telegram.send": "In Telegram, open {bot} and send /start {code}. The code works once.",
+  "admin.account.telegram.left": "Works for {time} more",
+  "admin.account.telegram.open": "Open Telegram with the code filled in",
+  "admin.account.telegram.expired": "That code ran out. Get a new one."
 }

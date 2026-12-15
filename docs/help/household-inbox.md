@@ -8,7 +8,45 @@ It works on the AI your house already has. With Home Assistant, Homeframe asks H
 
 - **From a phone.** In any app, **Share** → **Homeframe** → **Household inbox** ([The app on your phone](phone-app.md)). A photo or a PDF.
 - **In the admin.** Household → **Inbox**: drop a photo or a PDF on the page, choose a file, or paste the words of an email or a message.
+- **A photo by its link.** Household → Inbox → **Or add a photo by its link**: paste the link of a photo in Immich, or of a picture on the web. Sharing a single link from the phone app does the same when it points at a photo; a link to a page stays words. Homeframe keeps the link, not a copy. See [Photos by link](#photos-by-link).
+- **On Telegram** (optional, off until you set it up). Send photos, PDFs, links and messages to a Telegram bot of your own. See [Send on Telegram](#send-on-telegram).
 - **By email** (optional, off until you set it up). Make a mailbox for the house (a free one is fine), then forward things to it. Under Household → Inbox → **Inbox settings** → **Forward by email**, give its IMAP server, address and password. Homeframe reads its unread mail every few minutes and marks it read. Each email's text becomes one item, and each photo or PDF attached to it one more. Add your family's addresses under **Only from these addresses** so mail from anyone else is ignored.
+
+## Photos by link
+
+A photo the house can already reach doesn't need uploading. Paste its link under **Or add a photo by its link**, or send the link alone to the Telegram bot, and the inbox keeps the link. The photo is fetched when it's read and when you open it, and isn't saved on the server.
+
+- **Immich.** Connect Immich first (Connections). Then open the photo in Immich and copy the address from the browser (it ends in `/photos/` and the photo's id), or a shared link to one photo (`/share/…/photos/…`). Homeframe asks Immich for the photo's preview with Immich's API key; a shared link's own key is enough and the API key is not sent. An album's link is refused: share one photo.
+- **A picture on the web.** Any `https://` link to the picture itself (not to a page that shows it).
+
+What Homeframe will fetch, so a link can't be used to reach things it shouldn't:
+
+- never this server itself, link-local or cloud metadata addresses, or carrier-grade NAT ranges (Tailscale's addresses included);
+- nothing on your own network (10.x, 172.16–31.x, 192.168.x, fc00::/7) except the Immich you connected;
+- every redirect is checked the same way, and Immich's key never follows a redirect to another server;
+- what comes back must be a photo by its own bytes, at most 25 MB.
+
+The retention setting forgets the link when it would delete an original.
+
+## Send on Telegram
+
+Off until you turn it on. Each household makes its own bot, so no one else's server sits in between.
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and pick a name. BotFather gives you a token (numbers, a colon, then letters).
+2. Household → Inbox → **Inbox settings** → **Send on Telegram**: check **Take things sent to a Telegram bot**, paste the token, and **Save inbox settings**. **Test the bot** says the bot's name.
+3. Link each person who may send. Under **Link someone**, choose them and press **Make a link code**. They send `/start` and the code to the bot (or open the link shown, which fills it in) within 15 minutes. A code works once. Anyone can also get a code for themselves: in a browser signed in to their account (their phone's is fine), **Account** → **Send on Telegram** → **Get my link code** shows the code, how long it still works (15 minutes) and a button that opens Telegram with it filled in. The section is there only once the house has the bot on.
+
+Once linked, anything they send to the bot in a private chat lands in the inbox as theirs, with the same approval rules as a share from their phone: a photo, a photo or PDF sent as a file, a message's words, or a link to a photo. The bot replies to say it's in the inbox (or why it isn't). It never sends back what was proposed.
+
+- Nobody else can use the bot. Someone who isn't linked is told what the bot is, once an hour at most, and nothing they send is kept. Five wrong codes in an hour and that chat is ignored for the rest of the hour.
+- Group chats and channels are ignored.
+- `/stop` in the chat unlinks it. An admin can **Unlink** anyone.
+- Homeframe asks Telegram for new messages every few seconds (long polling). Nothing of Homeframe has to be reachable from the internet, and no webhook is set. If another program already reads the bot's messages, the settings say so: give Homeframe a bot of its own.
+- Telegram sees what's sent to the bot: it's their service. The token is kept encrypted on the server and never shown again.
+
+### Signal
+
+Not built. Signal has no bots, and the self-hosted way in, [signal-cli](https://github.com/AsamK/signal-cli) behind a REST wrapper, needs a phone number registered to the server (or the server linked as a device on someone's own account, which would hand it all their messages). It is unofficial and breaks when Signal changes its servers. That's more to set up and keep running than this feature is worth for now; email or Telegram cover the same need.
 
 ## Turn reading on
 
@@ -69,7 +107,8 @@ Someone's own Homeframe app keeps its own inbox and does not get this entry. To 
 - A photo is made smaller before it is sent, and its hidden details (the phone's GPS position, the camera) are removed.
 - A PDF is read for its words on your server, and only the words are sent. A PDF that is only a scanned picture has no words: share a photo of it instead.
 - The originals are deleted after the number of days under **Delete originals after** (30 unless you change it; 0 keeps them until you delete the item). What was proposed and decided is kept, so the history still says what happened. To keep a document for good, store it in [Paperless-ngx](paperless.md) or a [Nextcloud](nextcloud.md) folder before then.
-- The AI server's key and the mailbox's password are kept encrypted on the server and never shown again.
+- A photo added by its link is never saved on the server: it's fetched when read or opened, and the retention setting forgets the link.
+- The AI server's key, the mailbox's password and the Telegram bot's token are kept encrypted on the server and never shown again.
 
 ## When something goes wrong
 
@@ -77,4 +116,7 @@ Someone's own Homeframe app keeps its own inbox and does not get this entry. To 
 - **"That AI Task entity cannot look at photos"**: choose an entity (or a model) that accepts images, or paste the words instead.
 - **"Home Assistant did not take the photo"**: Home Assistant needs a media folder (Media → My media should open). The Home Assistant OS and the container have one by default.
 - **"That PDF is a scan with no text in it"**: share a photo of the page.
+- **"That link points at this server or a private network"**: Homeframe fetches photos on your own network only from a service you connected, like Immich. Connect it under Connections, or use a link on the internet.
+- **"That link is not a photo"**: the link opens a page, not the picture. Open the picture by itself and copy that link.
+- **"Telegram refused the bot token"**: paste the token again from BotFather (`/token` there shows it).
 - **Nothing to add was found in it**: the reader found no dates, tasks or meals. Mark it **Done**, or add what you need yourself.

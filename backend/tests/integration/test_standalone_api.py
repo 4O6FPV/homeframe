@@ -631,7 +631,8 @@ def google(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 
     state: dict[str, Any] = {"polls": 0, "signed_in_after": 2, "revoked": [], "refreshed": 0}
 
-    async def start_device(provider: str, client_id: str, **_: object) -> accounts.DeviceCode:
+    async def start_device(provider: str, client_id: str, **asked: object) -> accounts.DeviceCode:
+        state.setdefault("started", []).append({"client_id": client_id, **asked})
         code = GOOGLE_ANSWERS["device_code"]
         return accounts.DeviceCode(code["device_code"], code["user_code"],
                                    code["verification_url"], code["expires_in"], 5)
@@ -647,7 +648,8 @@ def google(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     async def list_calendars(provider: str, access_token: str, **_: object) -> list[dict]:
         return [
             {"remote_id": i["id"], "name": i["summary"], "colour": i["backgroundColor"],
-             "primary": bool(i.get("primary"))}
+             "primary": bool(i.get("primary")),
+             "writable": i.get("accessRole") in ("owner", "writer")}
             for i in GOOGLE_ANSWERS["calendar_list"]["items"]
         ]
 
@@ -737,6 +739,68 @@ def test_disconnecting_revokes_and_removes_the_accounts_calendars(
     assert body["accounts"] == [] and not [c for c in body["calendars"] if c["kind"] == "google"]
     store = admin_client.raw.app.state.ctx.local.store  # type: ignore[attr-defined]
     assert store.account_secret(account["id"], "refresh_token") == ""
+
+
+def test_changes_need_a_sign_in_again_then_the_calendar_takes_screen_writes(
+    admin_client: AdminClient, google: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from homeframe.standalone import accounts
+
+    made: list[dict[str, Any]] = []
+
+    async def create_event(provider: str, token: str, remote_id: str, fields, zone,  # noqa: ANN001
+                           **asked: Any) -> str:
+        made.append({"remote_id": remote_id, "summary": fields.summary, "key": asked["key"]})
+        return asked["key"]
+
+    monkeypatch.setattr(accounts, "create_event", create_event)
+    account = _sign_in(admin_client)["standalone"]["accounts"][0]
+    assert account["writes"] is False
+    added = admin_client.post(f"/api/standalone/accounts/{account['id']}/calendars",
+                              json={"remote_id": FAMILY_ID, "writable": True}).json()
+    calendar = next(c for c in added["calendars"] if c["kind"] == "google")
+    assert calendar["writable"] is False  # read-only sign-in: asked for, not given
+    change = {"name": "Family", "kind": "google", "colour": calendar["colour"], "person": "",
+              "refresh_minutes": 30, "writable": True}
+    refused = admin_client.put(f"/api/standalone/calendars/{calendar['id']}", json=change)
+    assert refused.status_code == 422 and "again" in refused.json()["detail"]
+    # Signed in again, changes allowed: the same account, its client and secret kept.
+    google["polls"] = 0
+    again = admin_client.post("/api/standalone/accounts/start", json={
+        "provider": "google", "account": account["id"], "writes": True})
+    assert again.status_code == 200, again.text
+    assert (google["started"][-1]["client_id"], google["started"][-1]["writes"]) == (
+        CLIENT, True)
+    signins = admin_client.raw.app.state.ctx.local.signins
+    for _ in range(3):
+        for item in signins.values():
+            item["next_poll"] = 0
+        answer = admin_client.post("/api/standalone/accounts/poll",
+                                   json={"flow": again.json()["flow"]}).json()
+        if answer["state"] == "done":
+            break
+    assert answer["state"] == "done" and answer["account"] == account["id"]
+    state = answer["standalone"]
+    assert len(state["accounts"]) == 1 and state["accounts"][0]["writes"] is True
+    assert [c["id"] for c in state["calendars"] if c["kind"] == "google"] == [calendar["id"]]
+    # A calendar the account may only read stays read-only.
+    holidays = admin_client.post(f"/api/standalone/accounts/{account['id']}/calendars",
+                                 json={"remote_id": HOLIDAYS_ID}).json()
+    holiday = next(c for c in holidays["calendars"] if c["remote_id"] == HOLIDAYS_ID)
+    assert admin_client.put(f"/api/standalone/calendars/{holiday['id']}", json={
+        **change, "name": "Holidays"}).status_code == 422
+    turned = admin_client.put(f"/api/standalone/calendars/{calendar['id']}", json=change)
+    assert turned.status_code == 200, turned.text
+    # The screens' own endpoint, with the same rules as every calendar write.
+    sent = admin_client.post("/api/ha/calendar/event", json={
+        "entity_id": calendar["entity_id"], "summary": "Pizza night", "all_day": False,
+        "start": "2026-12-05T18:00:00-05:00", "end": "2026-12-05T19:00:00-05:00"})
+    assert sent.status_code == 200, sent.text
+    assert made == [{"remote_id": FAMILY_ID, "summary": "Pizza night", "key": made[0]["key"]}]
+
+
+FAMILY_ID = "family0example@group.calendar.google.com"
+HOLIDAYS_ID = "en.usa#holiday@group.v.calendar.google.com"
 
 
 def test_sign_in_needs_googles_secret_and_a_real_tenant(admin_client: AdminClient,

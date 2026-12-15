@@ -12,7 +12,8 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { api, ApiError } from '../../api';
 import type {
-  CalendarInput, CalendarTry, LocalCalendar, LocalWeather, StandaloneState, WeatherPlace, WeatherProviderId,
+  CalendarAccountInfo, CalendarInput, CalendarTry, LocalCalendar, LocalWeather, StandaloneState, WeatherPlace,
+  WeatherProviderId,
 } from '../../api/standalone';
 import type { PersonInfo } from '../../api';
 import { t } from '../../../src/core/i18n.js';
@@ -433,7 +434,13 @@ function CalendarsSection({ state, onChange, people }: {
       {state.calendars.length ? (
         <ul className="hda-list" aria-label={t('admin.solo.cal.title')}>
           {state.calendars.map((calendar) => (
-            <CalendarRow key={calendar.id} calendar={calendar} people={people} onChange={onChange} />
+            <CalendarRow
+              key={calendar.id}
+              calendar={calendar}
+              people={people}
+              account={accounts.find((account) => account.id === calendar.account)}
+              onChange={onChange}
+            />
           ))}
         </ul>
       ) : null}
@@ -455,8 +462,10 @@ function personName(people: PersonInfo[], id: string): string {
   return people.find((person) => person.id === id)?.name ?? id;
 }
 
-function CalendarRow({ calendar, people, onChange }: {
+function CalendarRow({ calendar, people, account, onChange }: {
   calendar: LocalCalendar; people: PersonInfo[]; onChange: (next: StandaloneState) => void;
+  /** Google or Microsoft: the signed-in account it is read through. */
+  account?: CalendarAccountInfo;
 }) {
   const { status, run } = useAction();
   const [editing, setEditing] = useState(false);
@@ -477,6 +486,7 @@ function CalendarRow({ calendar, people, onChange }: {
         <span className="hda-hint">
           {calendar.own_lane ? t('admin.solo.cal.ownLane') : personName(people, calendar.person)} · {calendar.link_host} · {word}
           {calendar.writable ? ` · ${t('admin.solo.dav.writes')}` : ''}
+          {calendar.status.waiting ? ` · ${t('admin.solo.cal.waiting', { count: calendar.status.waiting })}` : ''}
           {calendar.status.error ? ` · ${calendar.status.error}` : ''}
         </span>
       </span>
@@ -522,6 +532,17 @@ function CalendarRow({ calendar, people, onChange }: {
               <Check
                 label={t('admin.solo.dav.writable')}
                 checked={Boolean(calendar.writable)}
+                onChange={(event) => void save({ writable: event.target.checked })}
+              />
+            </Field>
+          ) : null}
+          {account ? (
+            <Field as="div" label={t('admin.solo.dav.writing')}
+              hint={account.writes ? t('admin.solo.dav.writingHint') : t('admin.solo.acct.writesFirst')}>
+              <Check
+                label={t('admin.solo.dav.writable')}
+                checked={Boolean(calendar.writable)}
+                disabled={!account.writes && !calendar.writable}
                 onChange={(event) => void save({ writable: event.target.checked })}
               />
             </Field>

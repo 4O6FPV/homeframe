@@ -7,7 +7,8 @@ it reads it later. Reading again keeps what was already approved or rejected
 and replaces only what was still waiting.
 
 Once an hour the clock deletes originals older than the retention setting, and
-every few minutes it reads the email mailbox when one is set up.
+every few minutes it reads the email mailbox when one is set up. The Telegram
+bot (inbox/telegram.py) runs beside it while the household has one.
 """
 
 from __future__ import annotations
@@ -141,6 +142,18 @@ class InboxService:
             if not text:
                 raise ReadFailed("Its words were deleted (the retention setting).")
             return Document(prompt.instructions(house, note=note, text=text))
+        if record.get("link") or (record.get("file_gone") and not record.get("ext")):
+            if not record.get("link"):
+                raise ReadFailed("Its link was deleted (the retention setting).")
+            from homeframe.inbox.links import fetch
+
+            try:
+                photo = await fetch(self._ctx, str(record["link"]))
+            except Invalid as exc:
+                raise ReadFailed(str(exc)) from None
+            image, content_type = await asyncio.to_thread(prepare_image, photo.data)
+            return Document(prompt.instructions(house, note=note), image=image,
+                            image_type=content_type)
         path, _ = inbox_of(self._ctx).file(record["id"])
         if path is None or not path.exists():
             raise ReadFailed("Its file was deleted (the retention setting).")
@@ -159,8 +172,14 @@ class InboxService:
     async def start(self) -> None:
         if self._clock is None:
             self._clock = asyncio.create_task(self._run())
+        from homeframe.inbox.telegram import bot_of
+
+        await bot_of(self._ctx).start()
 
     async def stop(self) -> None:
+        from homeframe.inbox.telegram import bot_of
+
+        await bot_of(self._ctx).stop()
         if self._clock is not None:
             self._clock.cancel()
             try:
@@ -205,7 +224,7 @@ class InboxService:
         for record in store.items():
             if record.get("file_gone") or float(record.get("at") or 0) > cutoff:
                 continue
-            if not record.get("ext") and not record.get("text"):
+            if not record.get("ext") and not record.get("text") and not record.get("link"):
                 continue
             store.forget_file(record["id"])
             gone += 1

@@ -213,6 +213,28 @@ describe('the event sheet', () => {
     expect(api.updateCalendarEvent.mock.calls[0][0]).toMatchObject({ recurrence_range: 'THISANDFUTURE', rrule: 'FREQ=DAILY;COUNT=1' });
   });
 
+  it('a calendar without "this and following" offers this one and every one only (#239)', async () => {
+    const api = { deleteCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const limitsOf = (id) => (id === 'calendar.family' ? ['following'] : []);
+    const root = mount(eventSheet({ api, event: series(), rights: ['delete', 'update'], limitsOf, now }));
+    expect(chipNamed(root, 'This and following')).toBeUndefined();
+    expect(chipNamed(root, 'Delete this and following')).toBeUndefined();
+    expect(chipNamed(root, 'Delete this one')).toBeTruthy();
+    expect(chipNamed(root, 'Delete every one')).toBeTruthy();
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(true);
+  });
+
+  it('a new event offers a repeat only on a calendar that takes one (#239)', async () => {
+    const api = { createCalendarEvent: vi.fn().mockResolvedValue({}) };
+    const limitsOf = (id) => (id === 'calendar.work' ? ['following', 'repeat'] : []);
+    const root = mount(eventSheet({ api, calendars: ['calendar.family', 'calendar.work'], nameOf: (id) => id.slice(9), limitsOf, now }));
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(false);
+    chipNamed(root, 'work').click();
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(true);
+    chipNamed(root, 'family').click();
+    expect(root.querySelector('.hd-win__repeat').hidden).toBe(false);
+  });
+
   it('deletes this and following, or every one', async () => {
     const api = { deleteCalendarEvent: vi.fn().mockResolvedValue({}) };
     const root = mount(eventSheet({ api, event: series(), rights: ['delete'], now }));

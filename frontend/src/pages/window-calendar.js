@@ -113,6 +113,8 @@ function eventRow(item, fam, editable, edit, { band = false } = {}) {
   const who = fam?.many && lanes.length ? lanes.map((lane) => isolate(lane.name)).join(', ') : null;
   const dots = lanes.length ? lanes.map((lane) => lane.colour) : [colourFor(item.entityId, item.colour)];
   const repeats = Boolean(item.repeats ?? (item.event?.rrule || item.event?.recurrence_id));
+  // Made here, not yet taken by Google or Microsoft (#239): said as a task's is.
+  const waiting = item.event?.waiting === true;
   const parts = [
     el('span', {
       class: ['hd-win__agenda-dots', dots.length > 1 ? 'is-shared' : null],
@@ -120,7 +122,10 @@ function eventRow(item, fam, editable, edit, { band = false } = {}) {
       children: dots.map((colour) => el('span', { class: 'hd-win__agenda-dot', style: { background: colour } })),
     }),
     band ? null : el('span', { class: 'hd-win__agenda-time', text: item.time }),
-    rowName(item.summary),
+    // Its name, and under it "Waiting to sync" while Google or Microsoft has not taken it.
+    waiting
+      ? el('span', { class: 'hd-win__agenda-what', children: [rowName(item.summary), el('span', { class: 'hd-win__agenda-waiting', text: t('todo.waiting') })] })
+      : rowName(item.summary),
     // A repeating event says so (#129): the icon, and the word for a reader.
     repeats ? el('span', { class: 'hd-win__agenda-repeat', children: [iconEl(ICONS.repeat, { size: 18 })] }) : null,
     who ? Object.assign(rowLevel(), { textContent: who }) : null,
@@ -134,7 +139,8 @@ function eventRow(item, fam, editable, edit, { band = false } = {}) {
   // Name, WCAG 2.5.3): when, what, whose; then what only the name says (an
   // all-day band's "All day" before, "Repeats" after). A word space between
   // the parts, so the text read off the row is the same words (wordGap).
-  const said = [item.time, isolate(item.summary), who, repeats ? repeatsWord() : null].filter(Boolean).join(', ');
+  const said = [item.time, isolate(item.summary), who, repeats ? repeatsWord() : null,
+    waiting ? t('todo.waiting') : null].filter(Boolean).join(', ');
   const spaced = parts.flatMap((part, index) => (index ? [wordGap(), part] : [part]));
   const node = row(target && edit ? [rowOpen(spaced, () => edit(target, editable[target.entity_id]), said)] : parts,
     ['hd-win__row--solo', band ? 'hd-win__row--band' : null].filter(Boolean));
@@ -286,7 +292,13 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, {
     eventEditor.load().then(({ eventSheet }) => { if (!gone) open(make(eventSheet)); },
       (error) => console.error('homeframe: the event editor could not be loaded', error));
   };
-  const edit = (event, rights) => withEditor((eventSheet) => eventSheet({ api, event, rights, nameOf, onDone: done }));
+  // What a calendar cannot do with a repeating event (`edit_limits`, sent by
+  // the server for Google, Microsoft and CalDAV calendars): the sheet does not offer it.
+  const limitsOf = (id) => {
+    const said = states()?.[id]?.attributes?.edit_limits;
+    return Array.isArray(said) ? said : [];
+  };
+  const edit = (event, rights) => withEditor((eventSheet) => eventSheet({ api, event, rights, nameOf, limitsOf, onDone: done }));
   // The month's day: its events, a row each (a shared event once).
   // Its all-day events in the band at its top, its meal, then its timed rows (#129).
   const openDay = (fam, editable) => (day, items) => open?.({
@@ -351,7 +363,7 @@ export function calendarSheet(api, calendars, nameOf = (id) => id, {
     const creatable = calendars.filter((id) => editable[id]?.includes('create'));
     actions.hidden = !creatable.length;
     actions.replaceChildren(...(creatable.length
-      ? [chip('Add event', () => withEditor((eventSheet) => eventSheet({ api, calendars: creatable, nameOf, onDone: done })), { iconName: 'calendar' })]
+      ? [chip('Add event', () => withEditor((eventSheet) => eventSheet({ api, calendars: creatable, nameOf, limitsOf, onDone: done })), { iconName: 'calendar' })]
       : []));
     if (fam?.body) {
       body.replaceChildren(fam.body);

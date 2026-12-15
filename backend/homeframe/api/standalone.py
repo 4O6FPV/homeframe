@@ -13,6 +13,8 @@
   PUT    /api/standalone/weather/alerts      official alerts (NWS): shown, and on the attention card
   DELETE /api/standalone/weather
   POST   /api/standalone/accounts/start      sign in to Google or Microsoft 365: a code to show
+                                             (with `account`: that account again, for wider
+                                             permissions such as changes, #239)
   POST   /api/standalone/accounts/poll       has the person signed in yet?
   POST   /api/standalone/accounts/finish     Google's Desktop-app way: the pasted address
   GET    /api/standalone/accounts/{id}/calendars   the account's calendars to pick from
@@ -176,6 +178,8 @@ def _public(ctx: AppContext) -> dict[str, Any]:
                 "signed_out": ctx.local.account_errors.get(account.id) == "signed_out",
                 # Microsoft: signed in for Microsoft To Do too.
                 "tasks": account.tasks,
+                # Signed in with changes allowed: its calendars can be made writable.
+                "writes": account.writes,
             }
             for account in config.accounts
         ],
@@ -266,8 +270,9 @@ class CalendarBody(BaseModel):
     refresh_minutes: int = 30
     on_screens: bool = True
     countdown: bool = False
-    #: CalDAV only: events can be added and changed from Homeframe. None on a
-    #: change keeps what it was.
+    #: Events can be added and changed from Homeframe: CalDAV, or a Google or
+    #: Microsoft calendar of an account signed in with changes allowed. None
+    #: on a change keeps what it was.
     writable: bool | None = None
     #: Nobody's, in its own name and color on the screens (a school or team feed).
     own_lane: bool = False
@@ -487,9 +492,41 @@ async def change_calendar(
     return _public(ctx)
 
 
+async def _account_writable(ctx: AppContext, source: CalendarSource, wanted: bool | None) -> bool:
+    """Whether an account calendar is to be writable: only for an account
+    signed in with changes allowed, and a calendar the account may change."""
+    if wanted is None or wanted == source.writable:
+        return source.writable
+    if not wanted:
+        return False
+    account = ctx.local.config().account(source.account)
+    if account is None or not account.writes:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Sign in to this account again with changes allowed first.",
+        )
+    try:
+        token = await ctx.local.access_token(account)
+        found = await accounts.list_calendars(
+            account.provider, token, transport=ctx.local._transport
+        )
+    except accounts.AccountError as exc:
+        raise _account_error(exc) from exc
+    remote = next((c for c in found if c["remote_id"] == source.remote_id), None)
+    if remote is None or not remote.get("writable"):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "The account can only read that calendar.",
+        )
+    return True
+
+
 async def _change_account_calendar(
     calendar_id: str, body: CalendarBody, request: Request, ctx: AppContext, admin: Any
 ) -> dict[str, Any]:
+    existing = ctx.local.config().calendar(calendar_id)
+    writable = await _account_writable(ctx, existing, body.writable) if existing else False
+
     def apply(config: StandaloneConfig) -> None:
         for index, source in enumerate(config.calendars):
             if source.id == calendar_id:
@@ -504,6 +541,9 @@ async def _change_account_calendar(
                         "on_screens": body.on_screens,
                         "countdown": body.countdown,
                         "own_lane": body.own_lane and not body.person,
+                        "writable": writable,
+                        # Writing turned off: what waited for the service is let go.
+                        "queue": source.queue if writable else [],
                     }
                 )
 
@@ -511,9 +551,13 @@ async def _change_account_calendar(
         ctx.local.store.update(apply)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    if existing is not None and writable != existing.writable:
+        # Read again: a calendar that can be changed names its events by the provider's ids.
+        ctx.local.forget_feed(calendar_id)
     ctx.audit.record(
         actor=admin.id, action="standalone.calendar.change", request=request,
-        detail={"id": calendar_id},
+        detail={"id": calendar_id, **({"writable": writable} if existing is not None
+                                      and writable != existing.writable else {})},
     )
     await ctx.local.sources_changed()
     return _public(ctx)
@@ -552,6 +596,8 @@ async def refresh_calendar(
     if source is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such calendar")
     ctx.local.read_again(calendar_id)
+    # Read now is also "seen": a dropped waiting change is no longer said.
+    ctx.local.calendar_dropped.pop(calendar_id, None)
     await ctx.local.refresh_calendar(source)
     return _public(ctx)
 
@@ -1009,7 +1055,8 @@ MAX_ACCOUNTS = 10
 
 class SignInStart(BaseModel):
     provider: Literal["google", "microsoft"]
-    client_id: str = Field(min_length=8, max_length=300)
+    #: Not needed when signing in again (`account`): the account's own is used.
+    client_id: str = Field(default="", max_length=300)
     #: Google only (its clients have one); never sent back.
     client_secret: str = Field(default="", max_length=300)
     tenant: str = Field(default="common", max_length=100)
@@ -1017,6 +1064,11 @@ class SignInStart(BaseModel):
     method: Literal["device", "paste"] = "device"
     #: Microsoft only: sign in for Microsoft To Do as well (its lists, two-way).
     tasks: bool = False
+    #: Let Homeframe change the account's calendars (the wider permission, #239).
+    writes: bool = False
+    #: Sign this account in again (to allow changes, or To Do): it keeps its
+    #: calendars, and the sign-in must be the same account.
+    account: str = Field(default="", max_length=40)
 
 
 class SignInPoll(BaseModel):
@@ -1049,9 +1101,21 @@ async def start_sign_in(
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, "Too many sign-ins at once. Wait a few minutes."
         )
-    if len(ctx.local.config().accounts) >= MAX_ACCOUNTS:
+    again = ctx.local.config().account(body.account) if body.account else None
+    if body.account and (again is None or again.provider != body.provider):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such account")
+    if again is not None:
+        # The same app as before: its client ID, tenant and (Google) secret.
+        body.client_id = again.client_id
+        body.tenant = again.tenant
+        body.client_secret = body.client_secret.strip() or ctx.local.store.account_secret(
+            again.id, "client_secret")
+    elif len(ctx.local.config().accounts) >= MAX_ACCOUNTS:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "10 accounts at most.")
     client_id = body.client_id.strip()
+    if len(client_id) < 8:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "That does not look like a client ID.")
     tenant = (body.tenant or "common").strip()
     if body.provider == "microsoft" and not accounts.valid_tenant(tenant):
         raise HTTPException(
@@ -1068,7 +1132,11 @@ async def start_sign_in(
         "client_secret": body.client_secret.strip(),
         "tenant": tenant,
         "method": body.method,
-        "tasks": body.tasks and body.provider == "microsoft",
+        # Signing in again keeps To Do when the account had it (its lists stay linked).
+        "tasks": (body.tasks or (again is not None and again.tasks))
+        and body.provider == "microsoft",
+        "writes": body.writes,
+        "account": again.id if again is not None else "",
     }
     if body.method == "paste":
         if body.provider != "google":
@@ -1076,7 +1144,7 @@ async def start_sign_in(
                 status.HTTP_422_UNPROCESSABLE_CONTENT, "Microsoft signs in with a code."
             )
         try:
-            link, verifier, state = accounts.paste_start(client_id)
+            link, verifier, state = accounts.paste_start(client_id, writes=body.writes)
         except accounts.AccountError as exc:
             raise _account_error(exc) from exc
         item.update(verifier=verifier, state=state, expires_at=time.time() + 600)
@@ -1086,6 +1154,7 @@ async def start_sign_in(
         code = await accounts.start_device(
             body.provider, client_id, tenant=tenant, transport=ctx.local._transport,
             **({"tasks": True} if item["tasks"] else {}),
+            **({"writes": True} if item["writes"] else {}),
         )
     except accounts.AccountError as exc:
         if exc.code == "scope_refused":
@@ -1119,6 +1188,8 @@ async def _connect(
     except accounts.AccountError:
         found = []
     label = accounts.account_label(found, item["provider"])
+    if item.get("account"):
+        return await _connect_again(ctx, item, tokens, found, request, admin)
     chosen: dict[str, str] = {}
 
     def add(config: StandaloneConfig) -> None:
@@ -1132,6 +1203,7 @@ async def _connect(
                 tenant=item["tenant"],
                 connected_at=time.time(),
                 tasks=bool(item.get("tasks")),
+                writes=bool(item.get("writes")),
             )
         )
 
@@ -1145,6 +1217,55 @@ async def _connect(
         actor=admin.id, action="standalone.account.connect", request=request,
         detail={"id": account_id, "provider": item["provider"]},
     )
+    return account_id
+
+
+async def _connect_again(
+    ctx: AppContext, item: dict[str, Any], tokens: accounts.Tokens,
+    found: list[dict[str, Any]], request: Request, admin: Any,
+) -> str:
+    """A sign-in again for an account already here (wider permissions): its
+    new refresh token and what it now allows, its calendars kept. Refused
+    when it is another account: none of its calendars is in the sign-in."""
+    account_id = item["account"]
+    account = ctx.local.config().account(account_id)
+    if account is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such account")
+    mine = {c.remote_id for c in ctx.local.config().calendars if c.account == account_id}
+    seen = {c["remote_id"] for c in found}
+    if not found or (mine and not mine & seen):
+        await accounts.revoke(item["provider"], tokens.refresh_token,
+                              transport=ctx.local._transport)
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"That is another account: sign in as {account.label or 'the same account'}.",
+        )
+
+    def apply(config: StandaloneConfig) -> None:
+        target = config.account(account_id)
+        if target is not None:
+            target.writes = bool(item.get("writes"))
+            target.tasks = bool(item.get("tasks"))
+            if not target.writes:
+                for calendar in config.calendars:
+                    if calendar.account == account_id:
+                        calendar.writable, calendar.queue = False, []
+
+    ctx.local.store.update(apply)
+    ctx.local.store.set_account_secret(account_id, "refresh_token", tokens.refresh_token)
+    if item.get("client_secret"):
+        ctx.local.store.set_account_secret(account_id, "client_secret", item["client_secret"])
+    ctx.local.forget_account(account_id)
+    ctx.local.tokens.put(account_id, tokens)
+    for calendar in ctx.local.config().calendars:
+        if calendar.account == account_id:
+            ctx.local.forget_feed(calendar.id)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.account.reconnect", request=request,
+        detail={"id": account_id, "provider": item["provider"],
+                "writes": bool(item.get("writes")), "tasks": bool(item.get("tasks"))},
+    )
+    await ctx.local.sources_changed()
     return account_id
 
 
@@ -1250,6 +1371,9 @@ class AccountCalendarBody(BaseModel):
     colour: str | None = None
     person: str = Field(default="", max_length=64)
     refresh_minutes: int = 30
+    #: Events can be changed from Homeframe: only for an account signed in
+    #: with changes allowed, and a calendar it may change.
+    writable: bool = False
 
 
 @router.post("/accounts/{account_id}/calendars")
@@ -1290,6 +1414,7 @@ async def add_account_calendar(
         source = CalendarSource(
             id="new", name=name, kind=account.provider, colour=colour, person=body.person,
             refresh_minutes=body.refresh_minutes, account=account.id, remote_id=body.remote_id,
+            writable=body.writable and account.writes and bool(remote.get("writable")),
         )
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

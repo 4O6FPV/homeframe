@@ -2,6 +2,8 @@
 
   GET  /api/agent/personal/inbox                      what waits for this person
   POST /api/agent/personal/inbox/{id}/proposals/{pid} approve (with edits) or reject
+  POST /api/agent/personal/inbox/telegram-code        a code that links this person's
+                                                      Telegram to the house's bot
 
 The app's key from the header alone, as every write route of someone's own
 app (api/agent.py `_personal_app`). An adult whose profile may use the
@@ -87,6 +89,22 @@ async def phone_inbox(request: Request, ctx: AppContext = Depends(get_context)) 
         if who.only_by is None or r.get("by") == who.only_by
     ]
     return {"items": items, "may": sorted(who.may)}
+
+
+@router.post("/telegram-code")
+async def phone_telegram_code(request: Request, ctx: AppContext = Depends(get_context)) -> dict:
+    """For the owner of this app only: their own Telegram, never someone else's."""
+    from homeframe.inbox.telegram import bot_of
+    from homeframe.panels.personal import owner
+
+    panel = await _app(request, ctx)
+    account = owner(ctx, panel)
+    if account is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Choose whose app this is in the admin.")
+    made = bot_of(ctx).make_code(account.id)
+    ctx.audit.record(actor=f"panel:{panel.id}", action="inbox.telegram_code",
+                     target=account.id, request=request)
+    return made
 
 
 class PhoneDecision(BaseModel):

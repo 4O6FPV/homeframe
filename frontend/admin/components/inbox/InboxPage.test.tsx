@@ -1,7 +1,8 @@
 /**
  * Household → Inbox (#52): a flyer's proposals are approved, edited or
  * rejected one by one; a file dropped on the page is added; the settings never
- * send a stored key back unless a new one was typed.
+ * send a stored key back unless a new one was typed; a photo is added by its
+ * link; people are linked to the household's Telegram bot with a one-time code.
  */
 
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -38,6 +39,11 @@ const api = vi.hoisted(() => ({
   decide: vi.fn(),
   upload: vi.fn(),
   addText: vi.fn(),
+  addLink: vi.fn(),
+  telegram: vi.fn(),
+  telegramCode: vi.fn(),
+  telegramUnlink: vi.fn(),
+  testTelegram: vi.fn(),
   read: vi.fn(),
   settings: vi.fn(),
   saveSettings: vi.fn(),
@@ -71,6 +77,13 @@ beforeEach(() => {
   byo.documentDestinations.mockResolvedValue({ destinations: [] });
   byo.storeDocument.mockResolvedValue({ ...flyer, filed: { service: 'paperless', at: 1_780_000_100 } });
   api.saveSettings.mockImplementation(async (sent) => ({ ...settings, ...sent }));
+  api.addLink.mockResolvedValue({ ...flyer, id: 'l1', link_host: 'photos.example.com' });
+  api.telegram.mockResolvedValue({
+    bot: 'house_bot', error: '', linked: [{ user: 'alex', name: 'Alex', at: 1_780_000_000 }],
+    people: [{ id: 'alex', name: 'Alex' }, { id: 'sam', name: 'Sam' }],
+  });
+  api.telegramCode.mockResolvedValue({ code: 'K7QF2M9X', expires: 1_780_000_900, bot: 'house_bot', link: 'https://t.me/house_bot?start=K7QF2M9X' });
+  api.telegramUnlink.mockResolvedValue({ ok: true });
 });
 
 describe('the household inbox page', () => {
@@ -149,5 +162,35 @@ describe('the household inbox page', () => {
     // The settings are there: the note used to be said a second time inside them.
     await screen.findByRole('button', { name: 'Save inbox settings' });
     expect(screen.getAllByText(/^Photos, PDFs and emails stay on this server/)).toHaveLength(1);
+  });
+
+  it('adds a photo by its link, and says where a linked photo lives', async () => {
+    api.inbox.mockResolvedValue({ items: [{ ...flyer, link_host: 'photos.example.com', via: 'telegram' }], pending: 1, reading: true });
+    render(<InboxPage />);
+    expect(await screen.findByText(/a link to photos\.example\.com · by Telegram/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Or add a photo by its link/), { target: { value: ' https://photos.example.com/flyer.jpg ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add the photo' }));
+    await waitFor(() => expect(api.addLink).toHaveBeenCalledWith('https://photos.example.com/flyer.jpg'));
+  });
+
+  it('links someone to the Telegram bot with a code, and keeps the stored token', async () => {
+    api.settings.mockResolvedValue({ ...settings, telegram: { enabled: true }, has_telegram_token: true });
+    render(<InboxPage />);
+    expect(await screen.findByText('Your bot is @house_bot.')).toBeTruthy();
+    const linked = screen.getByRole('list', { name: 'Linked to the bot' });
+    expect(within(linked).getByText('Alex')).toBeTruthy();
+    const who = screen.getByLabelText('Link someone');
+    expect(within(who).queryByText('Alex')).toBeNull();
+    fireEvent.change(who, { target: { value: 'sam' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Make a link code' }));
+    await waitFor(() => expect(api.telegramCode).toHaveBeenCalledWith('sam'));
+    expect(await screen.findByText(/Sam: send \/start K7QF2M9X to @house_bot/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unlink Alex' }));
+    await waitFor(() => expect(api.telegramUnlink).toHaveBeenCalledWith('alex'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save inbox settings' }));
+    await waitFor(() => expect(api.saveSettings).toHaveBeenCalled());
+    const sent = api.saveSettings.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({ telegram: { enabled: true }, telegram_token: null });
+    expect(sent).not.toHaveProperty('has_telegram_token');
   });
 });

@@ -344,6 +344,7 @@ button.hd-calmonth__day { position: relative; overflow: hidden; }
 .hd-calpeople__when > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .hd-calpeople__repeat { display: inline-flex; flex: none; color: var(--cal-dim); }
 .hd-calpeople__repeat svg { inline-size: 1em; block-size: 1em; }
+.hd-calpeople__waiting { display: block; font-style: italic; font-size: 0.85em; color: var(--cal-dim); }
 /* A shift rotation's day: a light band in the person's color, not an event. */
 .hd-calpeople__shift {
   padding-block: .15em;

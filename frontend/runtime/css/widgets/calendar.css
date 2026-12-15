@@ -199,3 +199,5 @@
 .hd-cal__detail-location { margin: 0; color: var(--hd-text-dim); font-size: var(--hd-font-sm); }
 .hd-cal__detail-description { margin: 0; line-height: 1.45; overflow-wrap: anywhere; }
 
+/* A change not yet taken by Google or Microsoft (#239): as a task's "Waiting to sync". */
+.hd-cal__event-waiting { font-style: italic; color: var(--hd-text-dim); }

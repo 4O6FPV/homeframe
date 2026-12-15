@@ -2,7 +2,8 @@
  * Inbox settings (#52): who reads the inbox (off, Home Assistant's AI Task, or
  * an AI server of the household's own), how long originals are kept, and the
  * optional email mailbox, and whether wall screens offer what waits (decided
- * there with an adult's PIN; off unless checked). A key or a password is never shown back: the form
+ * there with an adult's PIN; off unless checked), and the household's own
+ * Telegram bot (off unless checked). A key, a password or a token is never shown back: the form
  * says one is stored, and an empty field keeps it.
  */
 
@@ -12,6 +13,7 @@ import { t } from '../../../src/core/i18n.js';
 import { inboxApi, type InboxChoices, type InboxSettings as Settings } from '../../api/inbox';
 import { Section } from '../Shell';
 import { Button, Check, Field, FieldGroup, Input, Segmented, Select, Status, Textarea } from '../ui/ad';
+import { TelegramPeople } from './TelegramPeople';
 
 type Said = { tone: 'busy' | 'ok' | 'error'; message: string } | null;
 
@@ -27,6 +29,7 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
   const [form, setForm] = useState<Settings | null>(null);
   const [key, setKey] = useState('');
   const [password, setPassword] = useState('');
+  const [token, setToken] = useState('');
   const [senders, setSenders] = useState('');
   const [said, setSaid] = useState<Said>(null);
 
@@ -45,26 +48,29 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
   const save = async () => {
     setSaid({ tone: 'busy', message: t('admin.inbox.settings.saving') });
     try {
-      const { has_openai_key: _k, has_imap_password: _p, ...rest } = form;
+      const { has_openai_key: _k, has_imap_password: _p, has_telegram_token: _t, ...rest } = form;
       const saved = await inboxApi.saveSettings({
         ...rest,
         email: { ...form.email, senders: sendersList(senders) },
         openai_key: key ? key : null,
         imap_password: password ? password : null,
+        telegram_token: token ? token.trim() : null,
       });
       setForm(saved);
       setKey('');
       setPassword('');
+      setToken('');
       setSaid({ tone: 'ok', message: t('admin.inbox.settings.saved') });
       onSaved();
     } catch (problem) {
       setSaid({ tone: 'error', message: problem instanceof Error ? problem.message : String(problem) });
     }
   };
-  const test = async (which: 'reader' | 'email') => {
-    setSaid({ tone: 'busy', message: t('admin.inbox.settings.testing') });
+  const test = async (which: 'reader' | 'email' | 'telegram') => {
+    setSaid({ tone: 'busy', message: t(which === 'reader' ? 'admin.inbox.settings.testing' : 'admin.inbox.settings.checking') });
     try {
-      const answer = which === 'reader' ? await inboxApi.testReader() : await inboxApi.testEmail();
+      const answer = which === 'reader' ? await inboxApi.testReader()
+        : which === 'email' ? await inboxApi.testEmail() : await inboxApi.testTelegram();
       setSaid({ tone: answer.ok ? 'ok' : 'error', message: answer.message });
     } catch (problem) {
       setSaid({ tone: 'error', message: problem instanceof Error ? problem.message : String(problem) });
@@ -138,6 +144,21 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
           </div>
         ) : null}
       </FieldGroup>
+      <FieldGroup legend={t('admin.inbox.telegram.title')} hint={t('admin.inbox.telegram.hint')}>
+        <Check
+          label={t('admin.inbox.telegram.on')}
+          checked={Boolean(form.telegram?.enabled)}
+          onChange={(e) => set({ telegram: { enabled: e.target.checked } })}
+        />
+        {form.telegram?.enabled ? (
+          <>
+            <Field label={t('admin.inbox.telegram.token')} hint={form.has_telegram_token ? t('admin.inbox.settings.keyStored') : t('admin.inbox.telegram.tokenHint')}>
+              <Input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
+            </Field>
+            {form.has_telegram_token ? <TelegramPeople /> : null}
+          </>
+        ) : null}
+      </FieldGroup>
       <FieldGroup legend={t('admin.inbox.settings.wall')} hint={t('admin.inbox.settings.wallHint')}>
         <Check label={t('admin.inbox.settings.wallOn')} checked={Boolean(form.wall_approvals)} onChange={(e) => set({ wall_approvals: e.target.checked })} />
       </FieldGroup>
@@ -146,6 +167,7 @@ export function InboxSettings({ choices, onSaved }: { choices: InboxChoices | nu
         <Button variant="primary" onClick={save}>{t('admin.inbox.settings.save')}</Button>
         {form.provider !== 'off' ? <Button onClick={() => test('reader')}>{t('admin.inbox.settings.test')}</Button> : null}
         {form.email.enabled ? <Button onClick={() => test('email')}>{t('admin.inbox.settings.testEmail')}</Button> : null}
+        {form.telegram?.enabled && form.has_telegram_token ? <Button onClick={() => test('telegram')}>{t('admin.inbox.telegram.test')}</Button> : null}
       </div>
       <Status status={said} />
     </Section>

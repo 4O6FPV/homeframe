@@ -9,7 +9,9 @@
  * Desktop-app way: a link, then the address the browser landed on pasted back.
  *
  * The household brings its own client ID; the client secret and every token
- * stay on the server. Read-only: nothing here edits a calendar.
+ * stay on the server. Read-only unless the admin allows changes (#239): the
+ * wider permission is asked for only then, at the first sign-in or by
+ * signing an account in again (`again`), which keeps its calendars.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -31,32 +33,39 @@ export function providerName(provider: AccountProvider): string {
 
 // --- signing in -----------------------------------------------------------------------
 
-export function SignIn({ onDone, onCancel }: {
+export function SignIn({ onDone, onCancel, again }: {
   onDone: (next: StandaloneState, accountId: string) => void;
   onCancel: () => void;
+  /** Sign this account in again, to allow changes: its own client, no fields to fill. */
+  again?: CalendarAccountInfo;
 }) {
-  const [provider, setProvider] = useState('google' as AccountProvider);
+  const [provider, setProvider] = useState((again?.provider ?? 'google') as AccountProvider);
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
   const [tenant, setTenant] = useState('');
   const [method, setMethod] = useState<'device' | 'paste'>('device');
   /** Microsoft: sign in for Microsoft To Do lists as well (docs/help/microsoft-to-do.md). */
   const [tasks, setTasks] = useState(false);
+  /** Let Homeframe add, change and delete events (the wider permission). */
+  const [writes, setWrites] = useState(Boolean(again));
   const [flow, setFlow] = useState<SignInStarted | null>(null);
   const [pasted, setPasted] = useState('');
   const { status, setStatus, run } = useAction();
   const done = useRef(onDone);
   done.current = onDone;
 
-  const ready = clientId.trim().length >= 8 && (provider !== 'google' || secret.trim().length > 0);
+  const ready = Boolean(again) || (clientId.trim().length >= 8 && (provider !== 'google' || secret.trim().length > 0));
 
   const start = () => run(t('admin.solo.acct.starting'), async () => {
-    const started = await api.startSignIn({
-      provider,
-      client_id: clientId.trim(),
-      ...(provider === 'google' ? { client_secret: secret.trim() } : { tenant: tenant.trim() || 'common', ...(tasks ? { tasks: true } : {}) }),
-      method,
-    });
+    const started = await api.startSignIn(again
+      ? { provider, account: again.id, method, ...(writes ? { writes: true } : {}) }
+      : {
+        provider,
+        client_id: clientId.trim(),
+        ...(provider === 'google' ? { client_secret: secret.trim() } : { tenant: tenant.trim() || 'common', ...(tasks ? { tasks: true } : {}) }),
+        ...(writes ? { writes: true } : {}),
+        method,
+      });
     if (started.code === 'scope_refused') {
       setMethod('paste');
       throw new ApiError(t('admin.solo.acct.scopeRefused'), 422);
@@ -79,7 +88,7 @@ export function SignIn({ onDone, onCancel }: {
           if (stopped) return;
           if (answer.state === 'done' && answer.standalone && answer.account) {
             setFlow(null);
-            setStatus({ tone: 'ok', message: t('admin.solo.acct.connected') });
+            setStatus({ tone: 'ok', message: again ? t('admin.solo.acct.againDone') : t('admin.solo.acct.connected') });
             done.current(answer.standalone, answer.account);
             return;
           }
@@ -107,7 +116,7 @@ export function SignIn({ onDone, onCancel }: {
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-  }, [flow, setStatus]);
+  }, [flow, setStatus, again]);
 
   const finish = () => flow && run(t('admin.solo.acct.finishing'), async () => {
     const answer = await api.finishSignIn(flow.flow, pasted.trim());
@@ -115,24 +124,26 @@ export function SignIn({ onDone, onCancel }: {
       setFlow(null);
       onDone(answer.standalone, answer.account);
     }
-    return t('admin.solo.acct.connected');
+    return again ? t('admin.solo.acct.againDone') : t('admin.solo.acct.connected');
   });
 
   return (
-    <div className="hda-solo-add" role="group" aria-label={t('admin.solo.acct.signIn')}>
+    <div className="hda-solo-add" role="group" aria-label={again ? t('admin.solo.acct.againNamed', { account: again.label || providerName(again.provider) }) : t('admin.solo.acct.signIn')}>
       <Note>
-        {t('admin.solo.acct.intro')}{' '}
+        {again ? t('admin.solo.acct.againIntro') : t('admin.solo.acct.intro')}{' '}
         <HelpLink article="calendar-sign-in">{t('admin.solo.acct.help')}</HelpLink>
       </Note>
-      <Field as="div" label={t('admin.solo.acct.provider')}>
-        <Segmented
-          label={t('admin.solo.acct.provider')}
-          value={provider}
-          onChange={(next) => { setProvider(next); setFlow(null); setMethod('device'); }}
-          options={PROVIDERS.map((value) => ({ value, label: providerName(value) }))}
-        />
-      </Field>
-      {flow ? null : (
+      {again ? null : (
+        <Field as="div" label={t('admin.solo.acct.provider')}>
+          <Segmented
+            label={t('admin.solo.acct.provider')}
+            value={provider}
+            onChange={(next) => { setProvider(next); setFlow(null); setMethod('device'); }}
+            options={PROVIDERS.map((value) => ({ value, label: providerName(value) }))}
+          />
+        </Field>
+      )}
+      {flow || again ? null : (
         <div className="hda-fields hda-fields--pair">
           <Field label={t('admin.solo.acct.clientId')}>
             <Input mono value={clientId} autoComplete="off" spellCheck={false}
@@ -155,6 +166,11 @@ export function SignIn({ onDone, onCancel }: {
             </>
           )}
         </div>
+      )}
+      {flow ? null : (
+        <Field as="div" label={t('admin.solo.acct.writesLabel')} hint={t(`admin.solo.acct.writesHint.${provider}`)}>
+          <Check label={t('admin.solo.acct.writesAlso')} checked={writes} onChange={(event) => setWrites(event.target.checked)} />
+        </Field>
       )}
       {flow?.method === 'device' ? (
         <div className="hda-fields" aria-live="polite">
@@ -207,8 +223,10 @@ export function AccountRow({ account, open: openAtFirst, onChange }: {
   onChange: (next: StandaloneState) => void;
 }) {
   const [open, setOpen] = useState(Boolean(openAtFirst));
+  /** Signing it in again, to allow changes. */
+  const [widening, setWidening] = useState(false);
   const [calendars, setCalendars] = useState<AccountCalendar[] | null>(null);
-  const { status, run } = useAction();
+  const { status, setStatus, run } = useAction();
 
   useEffect(() => {
     if (!open || calendars !== null) return;
@@ -237,19 +255,39 @@ export function AccountRow({ account, open: openAtFirst, onChange }: {
         <span className="hda-hint">
           {providerName(account.provider)} · {t('admin.solo.acct.calendars', { count: account.calendars })}
           {account.tasks ? ` · ${t('admin.solo.tasks.msOn')}` : ''}
+          {` · ${account.writes ? t('admin.solo.acct.writesOn') : t('admin.solo.acct.readOnly')}`}
           {account.signed_out ? ` · ${t('admin.solo.acct.signedOut')}` : ''}
         </span>
       </span>
       <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((now) => !now)}>
         {t('admin.solo.acct.choose')}
       </Button>
+      {account.writes || widening ? null : (
+        <Button size="sm" variant="quiet" onClick={() => setWidening(true)}>{t('admin.solo.acct.allowChanges')}</Button>
+      )}
       <Button size="sm" variant="danger" onClick={disconnect}>{t('admin.solo.acct.disconnect')}</Button>
+      {widening ? (
+        <div className="hda-solo-cal__edit">
+          <SignIn
+            again={account}
+            onDone={(next) => {
+              onChange(next);
+              setWidening(false);
+              setStatus({ tone: 'ok', message: t('admin.solo.acct.againDone') });
+            }}
+            onCancel={() => setWidening(false)}
+          />
+        </div>
+      ) : null}
       {open && calendars ? (
         <ul className="hda-list hda-solo-cal__edit" aria-label={t('admin.solo.acct.list', { account: account.label || providerName(account.provider) })}>
           {calendars.map((calendar) => (
             <li key={calendar.remote_id} className="hda-list__row">
               <span className="hda-solo-swatch" style={{ background: calendar.colour || undefined }} aria-hidden="true" />
-              <span>{calendar.name}{calendar.primary ? ` · ${t('admin.solo.acct.primary')}` : ''}</span>
+              <span>
+                {calendar.name}{calendar.primary ? ` · ${t('admin.solo.acct.primary')}` : ''}
+                {account.writes && calendar.writable === false ? ` · ${t('admin.solo.dav.readOnly')}` : ''}
+              </span>
               {calendar.added
                 ? <span className="hda-hint">{t('admin.solo.acct.added')}</span>
                 : (

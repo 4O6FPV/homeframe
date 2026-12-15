@@ -1283,6 +1283,10 @@ html.hd-win-night .hd-backdrop { opacity: 0; }
 .hd-win__agenda-allday > .hd-win__row--band { flex: 1 1 14em; min-inline-size: 0; max-inline-size: 100%; padding-inline: .7em; border: 0; border-radius: .7em; background: color-mix(in srgb, var(--lane-colour, currentColor) 18%, transparent); }
 .hd-win__agenda-repeat { flex: none; display: inline-flex; color: var(--hd-win-fg-a62); }
 .hd-win__agenda-repeat svg { inline-size: 1em; block-size: 1em; }
+/* A change not yet taken by Google or Microsoft (#239): as a task's "Waiting to sync". */
+.hd-win__agenda-what { flex: 1; min-width: min(5.5em, 35%); display: flex; flex-direction: column; }
+.hd-win__agenda-what .hd-win__row-name { flex: none; min-width: 0; }
+.hd-win__agenda-waiting { font-style: italic; font-size: 0.8em; color: var(--hd-win-fg-a62); }
 /* A linked calendar that could not be read just now, and how old what it shows is. */
 .hd-win__agenda-trouble { margin: 0; color: var(--hd-win-fg-a62); font-size: .9em; }
 .hd-win__agenda-trouble[hidden] { display: none; }

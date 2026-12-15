@@ -15,7 +15,8 @@ export interface LocalCalendar {
   kind: CalendarKind;
   /** Google or Microsoft 365, or a CalDAV account: the account it is read through. */
   account?: string;
-  /** CalDAV only: events can be added and changed from Homeframe. */
+  /** Events can be added and changed from Homeframe: CalDAV, or a Google or
+   *  Microsoft calendar of an account signed in with changes allowed. */
   writable?: boolean;
   colour: string;
   person: string;
@@ -30,7 +31,11 @@ export interface LocalCalendar {
   /** Only the link's website (or the account's name): the link itself is a secret and never comes back. */
   link_host: string;
   has_password: boolean;
-  status: { state: FeedState; fetched_at: number | null; error: string; code?: string };
+  status: {
+    state: FeedState; fetched_at: number | null; error: string; code?: string;
+    /** Google or Microsoft: changes waiting for the service to answer again. */
+    waiting?: number;
+  };
 }
 
 export interface WeatherPlace {
@@ -133,6 +138,8 @@ export interface CalendarAccountInfo {
   signed_out: boolean;
   /** Microsoft: signed in for Microsoft To Do too. */
   tasks?: boolean;
+  /** Signed in with changes allowed: its calendars can be made writable. */
+  writes?: boolean;
 }
 
 /** An Apple iCloud, Nextcloud or other CalDAV account (its app password never comes back). */
@@ -156,6 +163,8 @@ export interface AccountCalendar {
   name: string;
   colour: string;
   primary: boolean;
+  /** The account may change it (a holiday calendar may not). */
+  writable?: boolean;
   added: boolean;
   id: string;
 }
@@ -290,7 +299,11 @@ export const standaloneApi = {
     request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce, ...europe }),
   setHaWeatherAlerts: (entities: string[], announce: boolean) =>
     request<StandaloneState>('PUT', `${base}/weather/ha-alerts`, { entities, announce }),
-  startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste'; tasks?: boolean }) =>
+  /** With `account`: that account again (its own client), for wider permissions. */
+  startSignIn: (body: {
+    provider: AccountProvider; client_id?: string; client_secret?: string; tenant?: string;
+    method?: 'device' | 'paste'; tasks?: boolean; writes?: boolean; account?: string;
+  }) =>
     request<SignInStarted>('POST', `${base}/accounts/start`, body),
   pollSignIn: (flow: string) => request<SignInPoll>('POST', `${base}/accounts/poll`, { flow }),
   finishSignIn: (flow: string, pasted: string) => request<SignInPoll>('POST', `${base}/accounts/finish`, { flow, pasted }),

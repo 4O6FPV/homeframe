@@ -10,10 +10,12 @@ Assistant:
     calendar.homeframe_<id>    an ICS feed or CalDAV calendar (standalone/ics.py), or a
                                Google or Microsoft 365 calendar (standalone/accounts.py).
                                A CalDAV calendar the household let Homeframe write to
-                               (iCloud, Nextcloud: standalone/caldav.py) takes new events,
+                               (iCloud, Nextcloud: standalone/caldav.py), or a Google or
+                               Microsoft one signed in with changes allowed
+                               (standalone/calendar_writes.py), takes new events,
                                changes and deletes the way Home Assistant's calendars do:
                                the `calendar.create_event` service and the
-                               `calendar/event/update` and `calendar/event/delete` commands
+                               `calendar/event/create`, `/update` and `/delete` commands
     weather.homeframe          the household's town, from Open-Meteo (standalone/weather.py)
                                or the service it chose (standalone/weather_providers.py)
     todo.homeframe_<id>        a shopping or to-do list kept by Homeframe
@@ -55,6 +57,7 @@ from homeframe.models.appearance import Appearance
 from homeframe.standalone import (
     accounts,
     caldav,
+    calendar_writes,
     eu_alerts,
     ics,
     tasks,
@@ -103,7 +106,7 @@ DONE_KEEP_SECONDS = 7 * 24 * 3600
 WRITE_FEATURES = (
     calendar_edit.CREATE_EVENT | calendar_edit.DELETE_EVENT | calendar_edit.UPDATE_EVENT
 )
-EVENT_COMMANDS = ("calendar/event/update", "calendar/event/delete")
+EVENT_COMMANDS = ("calendar/event/create", "calendar/event/update", "calendar/event/delete")
 
 StateListener = Callable[[dict[str, dict[str, Any] | None]], None]
 
@@ -121,6 +124,7 @@ def _targets(payload: dict[str, Any]) -> list[str]:
 
 
 def _writes(source: CalendarSource) -> bool:
+    """A CalDAV calendar Homeframe may change (an account's: `LocalSources.writes`)."""
     return source.kind == "caldav" and source.writable
 
 
@@ -214,6 +218,10 @@ class LocalSources:
         self.tokens = accounts.AccessTokens()
         self.signins: dict[str, dict[str, Any]] = {}
         self._account_locks: dict[str, asyncio.Lock] = {}
+        #: One lock per account calendar for its writes and their queue
+        #: (standalone/calendar_writes.py), and why a waiting change was dropped.
+        self._calendar_locks: dict[str, asyncio.Lock] = {}
+        self.calendar_dropped: dict[str, str] = {}
         #: Why an account's last token renewal failed ("" when it did not).
         self.account_errors: dict[str, str] = {}
         #: Why a CalDAV account's calendars could not be listed last time.
@@ -355,8 +363,18 @@ class LocalSources:
             "on_screens": source.on_screens,
             # Home Assistant's CalendarEntityFeature bits: what the calendar
             # sheet offers is read from here (core/calendar_edit.py).
-            "supported_features": WRITE_FEATURES if _writes(source) else 0,
+            "supported_features": WRITE_FEATURES if self.writes(source) else 0,
         }
+        if source.queue:
+            # Changes waiting for Google or Microsoft to answer again.
+            attributes["waiting"] = len(source.queue)
+        if attributes["supported_features"]:
+            # What the calendar cannot do with a repeating event, so the event
+            # sheet does not offer it (pages/window-event.js): no "this and
+            # following" anywhere here; no new repeat on Microsoft or CalDAV.
+            attributes["edit_limits"] = (
+                ["following"] if source.kind == "google" else ["following", "repeat"]
+            )
         if source.own_lane and not source.person:
             attributes["own_lane"] = True
         if feed is not None and feed.fetched_at:
@@ -644,12 +662,10 @@ class LocalSources:
                     found = json.loads(chunk)
                 except ValueError:
                     continue
-                out.extend(
-                    event
-                    for event in found
-                    if _overlaps(event, start, end)
-                )
-            return out
+                out.extend(found)
+            # What waits for the service is shown as it will be (marked waiting).
+            out = calendar_writes.overlay(out, source.queue, zone)
+            return [event for event in out if _overlaps(event, start, end)]
         for chunk in chunks:
             try:
                 out.extend(
@@ -680,9 +696,17 @@ class LocalSources:
         self._put_calendar_state(source, nxt)
 
     def feed_status(self, calendar_id: str) -> dict[str, Any]:
+        """How the calendar's last read went, with how many changes wait for
+        Google or Microsoft (`waiting`) and when they are tried next (`retry_at`)."""
+        source = self.config().calendar(calendar_id)
+        queue = source.queue if source is not None else []
+        waiting: dict[str, Any] = {
+            "waiting": len(queue), "retry_at": queue[0].next_at if queue else None,
+        }
+        dropped = self.calendar_dropped.get(calendar_id, "")
         feed = self._feeds.get(calendar_id)
         if feed is None:
-            return {"state": "pending", "fetched_at": None, "error": ""}
+            return {"state": "pending", "fetched_at": None, "error": dropped, **waiting}
         if feed.error and not feed.data:
             state = "failed"
         elif feed.error:
@@ -692,8 +716,9 @@ class LocalSources:
         return {
             "state": state,
             "fetched_at": feed.fetched_at or None,
-            "error": feed.error,
+            "error": feed.error or dropped,
             "code": feed.error_code,
+            **waiting,
         }
 
     def list_status(self, list_id: str) -> dict[str, Any]:
@@ -725,6 +750,7 @@ class LocalSources:
 
     def forget_feed(self, calendar_id: str) -> None:
         self._feeds.pop(calendar_id, None)
+        self.calendar_dropped.pop(calendar_id, None)
 
     def read_again(self, calendar_id: str) -> None:
         """Read now, not when it is due, keeping the last good copy (and its
@@ -769,16 +795,37 @@ class LocalSources:
         self.dav_errors.pop(account_id, None)
         self._dav_found.pop(account_id, None)
 
+    def writes(self, source: CalendarSource) -> bool:
+        """Whether Homeframe may change this calendar: a writable CalDAV one, or
+        a writable one of an account signed in with changes allowed."""
+        if source.by_account:
+            return calendar_writes.writes(self, source)
+        return _writes(source)
+
     async def write_event(self, what: str, payload: dict[str, Any]) -> None:
-        """A new event ("create"), or `calendar/event/update` / `.../delete`,
-        on one of Homeframe's own calendars (standalone/caldav.py)."""
+        """A new event ("create", or `calendar/event/create` with a repeat), or
+        `calendar/event/update` / `.../delete`, on one of Homeframe's own
+        calendars (standalone/caldav.py, standalone/calendar_writes.py)."""
         entity_id = str(payload.get("entity_id") or "")
         source = self.config().calendar(entity_id[len(f"calendar.{PREFIX}") :])
         if source is None:
             raise HACommandError("not_found", "That calendar is gone", command=what)
-        if not _writes(source):
+        if not self.writes(source):
             raise HACommandError(
                 "not_supported", "That calendar is read-only in Homeframe", command=what
+            )
+        if source.by_account:
+            await calendar_writes.write(self, source, what, payload, _local_zone())
+            self.read_again(source.id)
+            # As it is now: a change kept waiting is on it.
+            await self.refresh_calendar(self.config().calendar(source.id) or source)
+            return
+        if what == "calendar/event/create":
+            raise HACommandError(
+                "not_supported",
+                "This calendar takes repeating events in its own app: add it there, "
+                "or add it here without repeating",
+                command=what,
             )
         url, username, password = self.dav_credentials(source)
         uid = str(payload.get("uid") or "")
@@ -828,8 +875,9 @@ class LocalSources:
                     client_secret=self.store.account_secret(account.id, "client_secret"),
                     tenant=account.tenant,
                     transport=self._transport,
-                    # Only when the account signed in for its to-do lists too.
+                    # Only what the account signed in for: its to-do lists, changes.
                     **({"tasks": True} if account.tasks else {}),
+                    **({"writes": True} if account.writes else {}),
                 )
             except accounts.AccountError as exc:
                 self.account_errors[account.id] = exc.code
@@ -849,11 +897,13 @@ class LocalSources:
             raise accounts.AccountError(
                 "The account this calendar was read through is gone.", code="signed_out"
             )
+        # A calendar that can be changed names each event by the provider's ids.
+        ids = self.writes(source)
         token = await self.access_token(account)
         try:
             return await accounts.fetch_events(
                 account.provider, token, source.remote_id, start, end, _local_zone(),
-                transport=self._transport,
+                ids=ids, transport=self._transport,
             )
         except accounts.AccountError as exc:
             if exc.code == "signed_out":
@@ -862,7 +912,7 @@ class LocalSources:
                 token = await self.access_token(account)
                 return await accounts.fetch_events(
                     account.provider, token, source.remote_id, start, end, _local_zone(),
-                    transport=self._transport,
+                    ids=ids, transport=self._transport,
                 )
             raise
 
@@ -1250,6 +1300,10 @@ class LocalSources:
             await self.refresh_weather()
         await self.refresh_alerts()
         for source in config.calendars:
+            if source.by_account and calendar_writes.due(self, source):
+                if await calendar_writes.flush(self, source.id, _local_zone()):
+                    source = self.config().calendar(source.id) or source
+                    await self.refresh_calendar(source)
             feed = self._feeds.get(source.id)
             if feed is None or not feed.fresh(source.refresh_minutes * 60, self._now()):
                 await self.refresh_calendar(source)

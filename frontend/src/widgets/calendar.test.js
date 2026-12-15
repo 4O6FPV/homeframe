@@ -127,6 +127,11 @@ describe('normalising an event', () => {
     expect(normaliseEvent(event()).allDay).toBe(false);
   });
 
+  it('keeps a change still waiting for Google or Microsoft (#239)', () => {
+    expect(normaliseEvent(event({ waiting: true })).waiting).toBe(true);
+    expect(normaliseEvent(event()).waiting).toBe(false);
+  });
+
   it('accepts the `start_time` spelling too', () => {
     const normalised = normaliseEvent({ start_time: '2026-07-15T09:00:00', summary: 'x' });
     expect(normalised.valid).toBe(true);

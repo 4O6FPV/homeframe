@@ -3,6 +3,7 @@
   GET    /api/inbox                          the items, newest first, the pending count
   POST   /api/inbox/upload                   a photo or a PDF dropped on the admin
   POST   /api/inbox/text                     words pasted in (an email, a message)
+  POST   /api/inbox/link                     a photo by its link, kept as the link (inbox/links.py)
   GET    /api/inbox/{id}/file                the file as it was shared (its checked type)
   POST   /api/inbox/{id}/read                read it (again) for proposals
   POST   /api/inbox/{id}/proposals/{pid}     approve (with edits) or reject one
@@ -10,7 +11,8 @@
   DELETE /api/inbox/{id}                     delete it and its file
 
 All admin. Items also come in from someone's own Homeframe app
-(`POST /api/agent/personal/share`) and the email mailbox (inbox/email.py).
+(`POST /api/agent/personal/share`), the email mailbox (inbox/email.py) and the
+Telegram bot (inbox/telegram.py).
 Settings are api/inbox_settings.py.
 """
 
@@ -19,7 +21,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from homeframe.auth.deps import get_context, require_admin
@@ -104,27 +106,63 @@ async def add_text(
     return public(inbox_of(ctx).get(record["id"]))
 
 
+class LinkBody(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    note: str = Field(default="", max_length=300)
+
+
+@router.post("/link")
+async def add_link(
+    body: LinkBody, request: Request, ctx: AppContext = Depends(get_context),
+    admin: User = Depends(require_admin),
+) -> dict[str, Any]:
+    """A photo by its link: fetched once to check it is a photo, then kept as the link."""
+    from homeframe.inbox import links
+
+    url = links.clean(body.url)
+    photo = await links.fetch(ctx, url)
+    record = inbox_of(ctx).add_link(url, photo.content_type, name="", note=body.note,
+                                    by=f"user:{admin.id}", by_name=admin.name, via="admin")
+    ctx.audit.record(actor=f"user:{admin.id}", action="inbox.add", target=record["id"],
+                     detail={"kind": "photo", "via": "admin", "link": True}, request=request)
+    service_of(ctx).added(record)
+    return public(inbox_of(ctx).get(record["id"]))
+
+
+#: Shown in the admin's own tab, never run: no script in a PDF or an SVG-like
+#: file reaches the admin's origin.
+_FILE_HEADERS = {
+    "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; "
+    "style-src 'unsafe-inline'; object-src 'self'",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "private, no-store",
+}
+
+
 @router.get("/{item_id}/file")
-def item_file(
+async def item_file(
     item_id: str, ctx: AppContext = Depends(get_context), _admin: User = Depends(require_admin)
-) -> FileResponse:
+) -> Response:
     try:
         path, record = inbox_of(ctx).file(item_id)
     except RecordNotFound:
         raise _missing() from None
+    if record.get("link") and not record.get("file_gone"):
+        # A photo by its link: fetched for this look, through the same checks.
+        from homeframe.inbox import links
+
+        photo = await links.fetch(ctx, str(record["link"]))
+        return Response(photo.data, media_type=photo.content_type, headers={
+            **_FILE_HEADERS,
+            "Content-Disposition": f'inline; filename="inbox-{record["id"]}.{photo.ext}"'})
     if path is None or not path.exists():
         raise HTTPException(status.HTTP_404_NOT_FOUND,
                             "The original was deleted (the inbox keeps them for a while only).")
-    # Shown in the admin's own tab, never run: no script in a PDF or an SVG-like
-    # file reaches the admin's origin.
     return FileResponse(
         path,
         media_type=str(record["content_type"]),
         headers={
-            "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self'; "
-            "style-src 'unsafe-inline'; object-src 'self'",
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "private, no-store",
+            **_FILE_HEADERS,
             "Content-Disposition": f'inline; filename="inbox-{record["id"]}.{record["ext"]}"',
         },
     )

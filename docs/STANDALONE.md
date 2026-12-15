@@ -140,7 +140,9 @@ secret and each account's refresh token are stored encrypted in the server's
 secret store and never shown again in the admin (only the link's website, or
 the account's name). An account's access token is kept only in memory.
 Signing in asks only to read calendars (Google `calendar.readonly`, Microsoft
-`Calendars.Read`), with the household's own OAuth client
+`Calendars.Read`) unless the admin allows changes (Google `calendar.events` as
+well, Microsoft `Calendars.ReadWrite` instead; an account signed in already
+signs in again for it), with the household's own OAuth client
 ([Calendars by signing in](help/calendar-sign-in.md)): Homeframe cannot ship
 a shared client secret. Google refuses sign-ins sent back to a home address,
 so both providers use the device code flow: the admin shows a code, the person
@@ -161,7 +163,10 @@ Nextcloud or Radicale at home.
 
 ## Limits
 
-- Linked and signed-in calendars are read-only on the screens. Add and change
+- Linked calendars are read-only on the screens, and so are signed-in ones
+  until the admin allows changes (Google and Microsoft: one occurrence of a
+  repeating event at a time, or the whole series deleted; "this and
+  following" stays in the calendar's own app). Otherwise add and change
   events in the calendar's own app; they appear at the next read.
 - Notices from the forecast are not official weather warnings: Open-Meteo and
   the other services Homeframe reads do not carry national warning services.

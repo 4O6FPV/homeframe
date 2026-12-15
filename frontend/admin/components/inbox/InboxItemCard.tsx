@@ -25,11 +25,13 @@ const KIND_WORD = { pdf: 'admin.inbox.pdf', photo: 'admin.inbox.photo', text: 'a
 const KIND_NAME = { pdf: 'admin.inbox.aPdf', photo: 'admin.inbox.aPhoto', text: 'admin.inbox.aText' } as const;
 
 /** "Sam · a PDF · 9:30 AM": who shared what, and when. Pure, for the test. */
-export function inboxLine(item: Pick<InboxItem, 'by_name' | 'kind' | 'at' | 'via'>, now = Date.now()): string {
+export function inboxLine(item: Pick<InboxItem, 'by_name' | 'kind' | 'at' | 'via' | 'link_host'>, now = Date.now()): string {
   return [
     item.by_name || t('admin.inbox.someone'),
     t(KIND_WORD[item.kind] ?? 'admin.inbox.photo'),
+    item.link_host ? t('admin.inbox.linkOn', { host: item.link_host }) : '',
     item.via === 'email' ? t('admin.inbox.byEmail') : '',
+    item.via === 'telegram' ? t('admin.inbox.byTelegram') : '',
     when(item.at, now),
   ].filter(Boolean).join(' · ');
 }
@@ -40,11 +42,11 @@ export function itemName(item: InboxItem): string {
 
 /**
  * Whether an item can still be stored in Paperless-ngx or a Nextcloud folder:
- * only its original is stored, so not a pasted text, not one the retention
- * setting already deleted, and not one stored before.
+ * only its original is stored, so not a pasted text, not a photo kept as its
+ * link, not one the retention setting already deleted, and not one stored before.
  */
 export function canStore(item: InboxItem): boolean {
-  return item.kind !== 'text' && item.file !== false && !item.filed;
+  return item.kind !== 'text' && !item.link_host && item.file !== false && !item.filed;
 }
 
 const SERVICE_NAME: Record<string, string> = { paperless: 'Paperless-ngx', nextcloud: 'Nextcloud' };

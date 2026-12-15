@@ -78,6 +78,29 @@ def slug(text: str, taken: set[str] | None = None) -> str:
     return candidate
 
 
+class QueuedEvent(BaseModel):
+    """A change to a Google or Microsoft calendar that the service could not
+    take when it was made (it was down, or asked Homeframe to slow down).
+    The screens show it at once, marked waiting; it is sent when the service
+    answers again, tried again with the lists' back-off (standalone/tasks.py).
+    Kept with the calendar, so a restart does not lose it."""
+
+    id: str
+    op: Literal["create", "update", "delete"]
+    #: The event as the calendar knows it (update, delete); a create's own key
+    #: (the event's id at Google, Graph's transactionId), so a create tried
+    #: again is never made twice.
+    uid: str = Field(default="", max_length=1024)
+    recurrence_id: str = Field(default="", max_length=1024)
+    #: create, update: the event (calendar_edit's `event` fields).
+    event: dict[str, str] = Field(default_factory=dict)
+    queued_at: float = 0.0
+    attempts: int = 0
+    #: Not tried again before this (a Unix time): the back-off.
+    next_at: float = 0.0
+    error: str = Field(default="", max_length=300)
+
+
 class CalendarSource(BaseModel):
     """One calendar: by link (an ICS feed, or CalDAV with an app password), or
     one calendar of a signed-in Google or Microsoft 365 account."""
@@ -104,8 +127,13 @@ class CalendarSource(BaseModel):
     #: (DavAccount.id): the account whose user name and app password read it.
     account: str = Field(default="", max_length=40)
     remote_id: str = Field(default="", max_length=1024)
-    #: CalDAV only: events may be added, changed and deleted from Homeframe.
+    #: Events may be added, changed and deleted from Homeframe: a CalDAV
+    #: calendar, or one of a Google or Microsoft account signed in with
+    #: changes allowed (CalendarAccount.writes).
     writable: bool = False
+    #: Google or Microsoft: changes the service could not take when they were
+    #: made, sent in order when it answers again (standalone/hub.py).
+    queue: list[QueuedEvent] = Field(default_factory=list)
 
     @field_validator("id")
     @classmethod
@@ -136,7 +164,7 @@ class CalendarSource(BaseModel):
 
 
 class CalendarAccount(BaseModel):
-    """A Google or Microsoft 365 account signed in for its calendars, read-only.
+    """A Google or Microsoft 365 account signed in for its calendars.
 
     The client id is the household's own (nothing is shared by the project);
     the refresh token and Google's client secret are secrets, in the store."""
@@ -152,6 +180,9 @@ class CalendarAccount(BaseModel):
     #: Microsoft only: signed in for Microsoft To Do as well (its lists can be
     #: read and changed); an account from before this signs in again for it.
     tasks: bool = False
+    #: Signed in with changes allowed (the wider permission, #239): its
+    #: calendars can then be made writable one by one. Off: read-only.
+    writes: bool = False
 
     @field_validator("id")
     @classmethod

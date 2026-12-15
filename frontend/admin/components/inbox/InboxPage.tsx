@@ -1,7 +1,9 @@
 /**
  * Household → Inbox (#52): drop a school flyer, a PDF or paste an email, and
  * what it asks of the family comes back as proposals to approve, edit or
- * reject. The phones' Share to Homeframe and the email mailbox land here too.
+ * reject. A photo can also be added by its link (kept as the link, not a copy).
+ * The phones' Share to Homeframe, the email mailbox and the Telegram bot land
+ * here too.
  * With nobody set to read it, the inbox is a list of things to file by hand.
  */
 
@@ -11,7 +13,7 @@ import { t } from '../../../src/core/i18n.js';
 import { byoApi, type DocumentDestination } from '../../api/byo';
 import { inboxApi, type InboxChoices, type InboxItem } from '../../api/inbox';
 import { Section } from '../Shell';
-import { Button, Empty, Field, FileButton, Status, Textarea } from '../ui/ad';
+import { Button, Empty, Field, FileButton, Input, Status, Textarea } from '../ui/ad';
 import { InboxItemCard } from './InboxItemCard';
 import { InboxSettings } from './InboxSettings';
 
@@ -52,6 +54,7 @@ export function InboxPage() {
   const [choices, setChoices] = useState<InboxChoices | null>(null);
   const [destinations, setDestinations] = useState<DocumentDestination[]>([]);
   const [text, setText] = useState('');
+  const [link, setLink] = useState('');
   const [said, setSaid] = useState<{ tone: 'busy' | 'ok' | 'error'; message: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -107,6 +110,18 @@ export function InboxPage() {
             <Textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('admin.inbox.pasteHint')} />
           </Field>
           <div><Button type="submit" size="sm" disabled={!text.trim()}>{t('admin.inbox.addText')}</Button></div>
+        </form>
+        <form
+          className="mt-3 flex flex-col gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (link.trim() && await add(() => inboxApi.addLink(link.trim()))) setLink('');
+          }}
+        >
+          <Field label={t('admin.inbox.link')} hint={t('admin.inbox.linkHint')}>
+            <Input type="url" inputMode="url" autoComplete="off" value={link} onChange={(e) => setLink(e.target.value)} />
+          </Field>
+          <div><Button type="submit" size="sm" disabled={!link.trim()}>{t('admin.inbox.addLink')}</Button></div>
         </form>
         <Status status={said} />
         <p className="text-sm text-ink-2">{t('admin.inbox.privacy')}</p>

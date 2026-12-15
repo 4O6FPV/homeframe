@@ -35,6 +35,10 @@ vi.mock('../api', () => {
   };
 });
 
+vi.mock('../api/inbox', () => ({
+  inboxApi: { myTelegram: vi.fn(async () => ({ enabled: false, bot: '', linked: false })), myTelegramCode: vi.fn() },
+}));
+
 import { ApiError, api } from '../api';
 import { Account } from './Account';
 import { ChangePassword, PasswordForm } from './ChangePassword';

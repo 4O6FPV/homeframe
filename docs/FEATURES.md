@@ -84,7 +84,7 @@ Everything Homeframe can use, where it lives, and how Homeframe reaches it.
 | E-ink (TRMNL firmware, ESPHome boards) | TRMNL's BYOS protocol, or an image URL | E-ink displays | TRMNL firmware 1.8.18 |
 | mDNS / host networking | The server's announcer | Discovery by Home Assistant, screens and TVs | — |
 | Open-Meteo, NWS, MET Norway, DWD (Bright Sky), OpenWeatherMap | The server, over HTTPS (OpenWeatherMap with your own key) | Weather without Home Assistant; with NWS, its official alerts (United States) | — |
-| Google Calendar, Microsoft 365 (Outlook) | The server, signed in with your own OAuth client (device code), read-only | Calendars without Home Assistant | — |
+| Google Calendar, Microsoft 365 (Outlook) | The server, signed in with your own OAuth client (device code), read-only unless the admin allows changes | Calendars without Home Assistant | — |
 
 ### Systems Homeframe does not talk to
 

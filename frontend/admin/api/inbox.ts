@@ -71,6 +71,8 @@ export interface InboxItem {
   history?: InboxHistory[];
   /** Whether the original is still kept (the retention setting deletes it). */
   file?: boolean;
+  /** A photo kept as its link (fetched when read or opened): the host it is on. */
+  link_host?: string;
   /** Stored in a document service (Paperless-ngx, a Nextcloud folder): where and when. */
   filed?: { service: string; at: number };
 }
@@ -96,8 +98,29 @@ export interface InboxSettings {
   email: EmailSettings;
   /** Wall screens offer the waiting proposals, decided with an adult's PIN. */
   wall_approvals?: boolean;
+  /** The household's own Telegram bot (its token is a secret, like the key). */
+  telegram?: { enabled: boolean };
   has_openai_key?: boolean;
   has_imap_password?: boolean;
+  has_telegram_token?: boolean;
+}
+
+export interface TelegramState {
+  /** The bot's user name, once Telegram said it. */
+  bot: string;
+  /** What went wrong last, in words; empty while it works. */
+  error: string;
+  linked: { user: string; name: string; at: number }[];
+  people: { id: string; name: string }[];
+}
+
+export interface TelegramCode {
+  code: string;
+  /** Seconds since the epoch. */
+  expires: number;
+  bot: string;
+  /** Opens the bot with the code filled in; empty until the bot's name is known. */
+  link: string;
 }
 
 export interface InboxChoices {
@@ -125,13 +148,21 @@ export const inboxApi = {
     return requestForm<InboxItem>('POST', '/api/inbox/upload', form);
   },
   addText: (text: string, note = '') => request<InboxItem>('POST', '/api/inbox/text', { text, note }),
+  addLink: (url: string, note = '') => request<InboxItem>('POST', '/api/inbox/link', { url, note }),
   read: (id: string) => request<InboxItem>('POST', `${item(id)}/read`),
   decide: (id: string, proposalId: string, action: 'approve' | 'reject', edits?: Partial<Proposal>) =>
     request<InboxItem>('POST', `${item(id)}/proposals/${encodeURIComponent(proposalId)}`, { action, edits: edits ?? null }),
   settings: () => request<InboxSettings>('GET', '/api/inbox-settings'),
-  saveSettings: (settings: InboxSettings & { openai_key?: string | null; imap_password?: string | null }) =>
+  saveSettings: (settings: InboxSettings & { openai_key?: string | null; imap_password?: string | null; telegram_token?: string | null }) =>
     request<InboxSettings>('PUT', '/api/inbox-settings', settings),
   choices: () => request<InboxChoices>('GET', '/api/inbox-settings/choices'),
   testReader: () => request<{ ok: boolean; message: string }>('POST', '/api/inbox-settings/test'),
   testEmail: () => request<{ ok: boolean; message: string }>('POST', '/api/inbox-settings/test-email'),
+  testTelegram: () => request<{ ok: boolean; message: string }>('POST', '/api/inbox-settings/test-telegram'),
+  telegram: () => request<TelegramState>('GET', '/api/inbox-settings/telegram'),
+  telegramCode: (user: string) => request<TelegramCode>('POST', '/api/inbox-settings/telegram/code', { user }),
+  /** The signed-in person's own: whether the house has a bot, and whether they are linked to it. */
+  myTelegram: () => request<{ enabled: boolean; bot: string; linked: boolean }>('GET', '/api/inbox-settings/telegram/me'),
+  myTelegramCode: () => request<TelegramCode>('POST', '/api/inbox-settings/telegram/me/code'),
+  telegramUnlink: (user: string) => request<{ ok: boolean }>('DELETE', `/api/inbox-settings/telegram/links/${encodeURIComponent(user)}`),
 };

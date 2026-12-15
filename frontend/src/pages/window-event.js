@@ -158,15 +158,23 @@ const dayText = (d) => d.toLocaleDateString(formatLocale(), { weekday: 'short', 
  * @param {object|null} options.event the event to change, with its `entity_id` and `uid`; null for a new one
  * @param {string[]} options.rights   what may be done to the event's calendar ('update', 'delete')
  * @param {(id: string) => string} options.nameOf a calendar's name
+ * @param {(id: string) => string[]} options.limitsOf what a calendar cannot do
+ *   with a repeat (its `edit_limits`): "following" (no "this and following"),
+ *   "repeat" (no new or changed rule). Not offered, rather than refused.
  * @param {() => void} options.onDone back to the calendar, which reads it again
  */
-export function eventSheet({ api, calendars = [], event = null, rights = [], nameOf = (id) => id, onDone = () => {}, now = new Date() }) {
+export function eventSheet({
+  api, calendars = [], event = null, rights = [], nameOf = (id) => id, limitsOf = () => [], onDone = () => {}, now = new Date(),
+}) {
   let draft = draftFor(event, now);
   let calendar = event?.entity_id ?? calendars[0] ?? null;
   let busy = false;
   const canSave = event ? rights.includes('update') : Boolean(calendar);
   const canDelete = Boolean(event) && rights.includes('delete');
   const repeating = isRepeating(event);
+  const limited = (what) => Boolean(calendar) && (limitsOf(calendar) ?? []).includes(what);
+  // "This and following" where the calendar has it; else a change is to this event.
+  const scopes = repeating && event?.recurrence_id && (canSave || canDelete) && !limited('following');
   // A repeating event: "this event" (one) or "this and following".
   let scope = 'one';
   const firstRepeat = event?.rrule ? repeatFromRule(event.rrule, draft.start) : noRepeat(draft.start);
@@ -199,7 +207,7 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
   // stays on its own (moving one is a delete and an add, which HA does not do).
   const choice = chips([]);
   const paintChoice = () => choice.replaceChildren(...calendars.map((id) =>
-    chip(nameOf(id), () => { calendar = id; paintChoice(); paintSave(); }, { solid: id === calendar })));
+    chip(nameOf(id), () => { calendar = id; paintChoice(); paintSave(); paintWhen(); }, { solid: id === calendar })));
 
   const allDay = switchButton(t('calendar.allDay'), () => { if (canSave) { draft = setAllDay(draft, !draft.allDay, now); paintWhen(); } });
   const stepRow = (name, onLess, onMore, lessLabel, moreLabel) => {
@@ -249,7 +257,7 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
       return node;
     };
     scopeChips.replaceChildren(scopeChip('one', t('calendar.event.scopeOne')), scopeChip('following', t('calendar.event.scopeFollowing')));
-    repeatPart.node.hidden = !canSave || (Boolean(event?.recurrence_id) && scope === 'one');
+    repeatPart.node.hidden = !canSave || limited('repeat') || (Boolean(event?.recurrence_id) && scope === 'one');
     repeatPart.paint();
     const words = describeRule(event?.rrule ?? '', draft.start);
     setText(said, words ? t('calendar.event.repeats', { rule: words }) : '');
@@ -267,7 +275,8 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
       // A rule is sent only when it changed: a series keeps its own otherwise,
       // and one that no longer repeats from here is that occurrence alone.
       const rule = ruleNow();
-      const sent = rule === firstRule ? undefined : rule ?? STOP;
+      // A calendar that takes no repeats from here is sent none (its rows were hidden).
+      const sent = limited('repeat') || rule === firstRule ? undefined : rule ?? STOP;
       const body = payloadFor(draft, calendar, event, { scope, rule: sent });
       await (event ? api.updateCalendarEvent(body) : api.createCalendarEvent(body));
       closeKeyboard();
@@ -321,8 +330,8 @@ export function eventSheet({ api, calendars = [], event = null, rights = [], nam
       !event && calendars.length > 1 ? choice : null,
       event ? el('p', { class: 'hd-win__event-note', text: nameOf(event.entity_id), attrs: { ...NAME } }) : null,
       said,
-      repeating && event?.recurrence_id && (canSave || canDelete) ? scopeLabel : null,
-      repeating && event?.recurrence_id && (canSave || canDelete) ? scopeChips : null,
+      scopes ? scopeLabel : null,
+      scopes ? scopeChips : null,
       rows([row([rowName(t('calendar.allDay')), allDay], ['hd-win__row--solo']), day.node, starts.node, ends.node]),
       repeatPart.node,
       where,

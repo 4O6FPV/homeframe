@@ -448,6 +448,8 @@ export function normaliseEvent(raw) {
     colour: typeof raw.colour === 'string' && HEX.test(raw.colour) ? raw.colour : '',
     // Whose, when the event is on several people's calendars (#81: mergeShared).
     lanes: Array.isArray(raw.hfLanes) ? raw.hfLanes : null,
+    // Made here but not yet taken by Google or Microsoft (#239): said, as a task's is.
+    waiting: raw.waiting === true,
     allDay,
     start,
     end,
@@ -654,7 +656,7 @@ function buildEventRow(event, state = {}) {
     class: ['hd-cal__event', event.allDay ? 'is-allday' : null],
     style: { '--event-colour': colour },
     // A row is a button — it opens the event — so the keyboard reaches it.
-    attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location), who].filter(Boolean).join(' · ') },
+    attrs: { role: 'button', tabindex: '0', 'aria-label': [`${isolate(event.summary)}, ${when}`, isolate(event.location), who, event.waiting ? t('todo.waiting') : null].filter(Boolean).join(' · ') },
     children: [
       ...(lanes.length > 1
         ? [el('span', {
@@ -671,6 +673,7 @@ function buildEventRow(event, state = {}) {
             class: 'hd-cal__event-when',
             text: [when, isolate(event.location), lanes.length > 1 ? who : null].filter(Boolean).join(' · '),
           }),
+          event.waiting ? el('span', { class: 'hd-cal__event-waiting', text: t('todo.waiting') }) : null,
         ],
       }),
     ],

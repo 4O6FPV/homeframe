@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react';
 
 import { api, ApiError, type AdminUser } from '../api';
+import { AccountTelegram } from './AccountTelegram';
 import { PasswordForm } from './ChangePassword';
 import { Section } from './Shell';
 import { Button, Chip, Field, Id, Input, Select, Status } from './ui/ad';
@@ -367,6 +368,7 @@ export function Account() {
       <Sessions />
       <Pin />
       <Language />
+      <AccountTelegram />
       <SignOut />
     </>
   );

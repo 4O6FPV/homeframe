@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => ({
   accountCalendars: vi.fn(),
   addAccountCalendar: vi.fn(),
   disconnectAccount: vi.fn(),
+  changeCalendar: vi.fn(),
 }));
 vi.mock('../../api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../api')>();

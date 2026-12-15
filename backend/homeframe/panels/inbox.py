@@ -9,6 +9,8 @@ in, lands here as a **pending** item: kept as it was sent, with who sent it.
 - the file itself beside the records, under the data directory, never served
   except to an admin, and only as the type it was checked to be; a text item
   keeps its words in the record;
+- a photo by its link (inbox/links.py) keeps only `link`: the picture is
+  fetched when it is read or opened, and never kept here;
 - `reading`, where the inbox's reader (inbox/service.py) says how far it got,
   and `proposals`, what it suggests (inbox/proposals.py), each waiting for a
   person to approve, edit or reject it (inbox/decide.py);
@@ -122,6 +124,18 @@ class Inbox:
         log.info("inbox_added", item=record["id"], kind="text", by=by, via=via)
         return record
 
+    def add_link(self, url: str, content_type: str, *, name: str, note: str, by: str,
+                 by_name: str, via: str) -> dict[str, Any]:
+        """Keep a photo's link (inbox/links.py, which checked it) as a pending item."""
+        record = _new(kind="photo", content_type=content_type, ext="", size=0, name=name,
+                      note=note, by=by, by_name=by_name, via=via, text="")
+        record["link"] = url
+        with self._lock:
+            self._col.put(record["id"], record)
+            self._prune()
+        log.info("inbox_added", item=record["id"], kind="photo", by=by, via=via, link=True)
+        return record
+
     def update(self, item_id: str, change: Any) -> dict[str, Any]:
         """Read, change (`change(record)` edits it in place) and write, as one."""
         with self._lock:
@@ -144,6 +158,8 @@ class Inbox:
                     log.exception("inbox_file_unlink_failed", item=item_id)
             record["file_gone"] = time.time()
             record["text"] = ""
+            if record.get("link"):
+                record["link"] = ""
             self._col.put(item_id, record)
         return record
 
@@ -254,7 +270,12 @@ def public(record: dict[str, Any]) -> dict[str, Any]:
     out["reading"] = record.get("reading") or {"state": "none"}
     out["proposals"] = record.get("proposals") or []
     out["history"] = (record.get("history") or [])[-20:]
-    out["file"] = bool(record.get("ext")) and not record.get("file_gone")
+    out["file"] = bool(record.get("ext") or record.get("link")) and not record.get("file_gone")
+    if record.get("link"):
+        # Where it points, by host: the whole link can carry a shared album's key.
+        from urllib.parse import urlsplit
+
+        out["link_host"] = (urlsplit(str(record["link"])).hostname or "")[:255]
     if isinstance(record.get("filed"), dict):
         out["filed"] = {k: record["filed"].get(k) for k in ("service", "at")}
     return out

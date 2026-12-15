@@ -10,6 +10,19 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Inbox on Telegram (#136):** the household inbox can take photos, PDFs,
+  links and messages sent to a Telegram bot the household makes itself. Off
+  until turned on under Inbox settings; only people linked with a one-time
+  code can send, and what they send waits for approval like everything else.
+  No webhook and nothing reachable from the internet (long polling).
+- **Photos by link (#136):** add a photo to the inbox by its link (an Immich
+  photo, or a picture on the web) instead of uploading it. The link is kept,
+  not a copy, and every fetch is checked: nothing on the private network but
+  the Immich you connected.
+- **Your own Telegram link code (#136):** Account → Send on Telegram gets a
+  code for yourself, with how long it still works and a button that opens
+  Telegram with it filled in. A single photo link shared from the phone app
+  is kept as a photo link.
 - **Sort the shopping list by aisle, Mealie labels (#136):** Settings →
   Connections → Mealie → Groceries has **Sort by aisle** next to **Share
   list**. It puts what is already on the list in your store's aisle order,
@@ -35,6 +48,20 @@ would notice adds a line here; the release moves them under a new version.
 - **Trade points for money on a wall (#136):** a child whose wallet gives points a worth gets **Trade points for money** beside the rewards. Choose how many on the keypad, see what they're worth, then a grown-up approves with their PIN (on their own phone, a tap). It's recorded in the wallet's ledger and in Activity, and never takes the points below zero.
 - **Currency picker:** the allowance wallets' currency is now picked from a list by name, with "Follow the house language" first, instead of typing a code.
 - **Edit an inbox item on a wall:** with one item chosen, **Edit** changes its title, day and time, place, due date or meal slot, then **Approve with changes** takes the same adult PIN and permissions as approving it.
+- **Add, change and delete events in Google and Microsoft calendars (#239):**
+  a calendar read by signing in to Google or Microsoft 365 can now take
+  changes from phones (and from wall screens whose board allows calendar
+  edits), the way iCloud and CalDAV calendars already do. It stays off until
+  you allow it: tick **Let Homeframe add, change and delete events** when
+  signing in, or press **Allow changes** beside an account already signed in
+  (you sign in to the same account again and its calendars stay), then turn
+  changes on for each calendar. Only then is the wider permission asked for
+  (Google's `calendar.events`, Microsoft's `Calendars.ReadWrite`). A repeating
+  event is changed one occurrence at a time or deleted whole; the event
+  sheet offers only what the calendar can do ("this and following" is left
+  to the calendar's own app, as are new repeats on Microsoft and CalDAV). When Google or Microsoft
+  cannot be reached, a change waits, shows on the screens at once marked
+  "Waiting to sync", and is sent when the service is back, never twice.
 - **Front-channel logout (#239):** a sign-in provider that signs people out
   through the browser can now end their Homeframe session too: register the
   new front-channel logout address shown under Settings → Network & sign-in.

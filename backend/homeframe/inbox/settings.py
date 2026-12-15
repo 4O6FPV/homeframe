@@ -17,6 +17,9 @@ proposed and decided stays, so the history still says what happened.
 
 **Email** (inbox/email.py): an IMAP mailbox the household forwards things to,
 read every few minutes, off by default. Its password is a secret too.
+
+**Telegram** (inbox/telegram.py): a bot the household makes itself, off by
+default. Its token is a secret; who may send to it is linked one by one.
 """
 
 from __future__ import annotations
@@ -31,6 +34,9 @@ from homeframe.storage.json_store import RecordNotFound
 RECORD_ID = "household_inbox"
 OPENAI_KEY = "inbox.openai_key"  # noqa: S105 - key name, not a credential
 IMAP_PASSWORD = "inbox.imap_password"  # noqa: S105 - key name, not a credential
+TELEGRAM_TOKEN = "inbox.telegram_token"  # noqa: S105 - key name, not a credential
+#: What BotFather hands out: the bot's number, a colon, then the secret part.
+TOKEN_PATTERN = r"^[0-9]{5,16}:[A-Za-z0-9_-]{30,64}$"  # noqa: S105 - a shape, not a credential
 SENDERS_MAX = 20
 #: The feature registry's entry for approving on a wall (features/registry.yaml).
 WALL_FEATURE = "inbox_wall"
@@ -69,6 +75,11 @@ class EmailSettings(BaseModel):
         return value
 
 
+class TelegramSettings(BaseModel):
+    #: Read the bot's messages (long polling: no address on the internet needed).
+    enabled: bool = False
+
+
 class InboxSettings(BaseModel):
     provider: Literal["off", "ha", "openai"] = "off"
     ha_entity: str = Field(default="", max_length=255, pattern=r"^(|ai_task\.[a-z0-9_]+)$")
@@ -81,6 +92,7 @@ class InboxSettings(BaseModel):
     default_calendar: str = Field(default="", max_length=255,
                                   pattern=r"^(|calendar\.[a-z0-9_]+)$")
     email: EmailSettings = Field(default_factory=EmailSettings)
+    telegram: TelegramSettings = Field(default_factory=TelegramSettings)
     #: Wall screens offer the waiting proposals, decided with an adult's PIN
     #: (api/inbox_wall.py). Off on every new and upgraded Homeframe.
     wall_approvals: bool = False
@@ -111,9 +123,11 @@ class InboxSettingsStore:
             return InboxSettings()
 
     def save(self, settings: InboxSettings, *, openai_key: str | None = None,
-             imap_password: str | None = None) -> InboxSettings:
+             imap_password: str | None = None,
+             telegram_token: str | None = None) -> InboxSettings:
         """A key or password of None keeps the stored one; "" forgets it."""
-        for name, value in ((OPENAI_KEY, openai_key), (IMAP_PASSWORD, imap_password)):
+        for name, value in ((OPENAI_KEY, openai_key), (IMAP_PASSWORD, imap_password),
+                            (TELEGRAM_TOKEN, telegram_token)):
             if value is None:
                 continue
             if value:
@@ -129,12 +143,16 @@ class InboxSettingsStore:
     def imap_password(self) -> str:
         return self._secrets.get(IMAP_PASSWORD) or ""
 
+    def telegram_token(self) -> str:
+        return self._secrets.get(TELEGRAM_TOKEN) or ""
+
     def to_public(self) -> dict[str, Any]:
         settings = self.get()
         return {
             **settings.model_dump(),
             "has_openai_key": bool(self.openai_key()),
             "has_imap_password": bool(self.imap_password()),
+            "has_telegram_token": bool(self.telegram_token()),
         }
 
 
