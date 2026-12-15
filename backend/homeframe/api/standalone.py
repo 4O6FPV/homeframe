@@ -119,6 +119,10 @@ def _public(ctx: AppContext) -> dict[str, Any]:
             # effect, and why the last read failed.
             "alerts_now": len(ctx.local.alerts.items),
             "alerts_error": ctx.local.alerts.error,
+            # Read directly in Europe (standalone/eu_alerts.py): which of DWD and
+            # MeteoAlarm cover the place, the MeteoAlarm region found for it,
+            # how many warnings each has now, why a read failed, DWD's levels.
+            "europe": ctx.local.europe.status(config.weather),
             "now": None
             if weather_now is None
             else {
@@ -613,6 +617,8 @@ async def set_weather(
             place.provider = config.weather.provider
             place.alerts = config.weather.alerts
             place.alerts_announce = config.weather.alerts_announce
+            place.alerts_dwd = config.weather.alerts_dwd
+            place.alerts_meteoalarm = config.weather.alerts_meteoalarm
         config.weather = place
 
     ctx.local.store.update(apply)
@@ -682,10 +688,13 @@ async def set_weather_provider(
 
 
 class AlertsBody(BaseModel):
-    #: Official alerts on the weather tile and in its sheet.
+    #: Official alerts on the weather tile and in its sheet (the National Weather Service's).
     alerts: bool
     #: Severe and Extreme alerts also raise the attention card.
     announce: bool = False
+    #: Read directly in Europe (standalone/eu_alerts.py); left out keeps what is saved.
+    dwd: bool | None = None
+    meteoalarm: bool | None = None
 
 
 @router.put("/weather/alerts")
@@ -695,20 +704,28 @@ async def set_weather_alerts(
     ctx: AppContext = Depends(get_context),
     admin: Any = Depends(require_admin),
 ) -> dict[str, Any]:
-    """Official alerts from the National Weather Service (#62): shown or not,
-    and whether the severe ones raise the attention card."""
-    if ctx.local.config().weather is None:
+    """Official alerts read directly: the National Weather Service's (#62),
+    DWD's and MeteoAlarm's (#240), and whether the severe ones raise the
+    attention card."""
+    place = ctx.local.config().weather
+    if place is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick your town first.")
+    dwd = place.alerts_dwd if body.dwd is None else body.dwd
+    meteoalarm = place.alerts_meteoalarm if body.meteoalarm is None else body.meteoalarm
+    announce = (body.alerts or dwd or meteoalarm) and body.announce
 
     def apply(config: StandaloneConfig) -> None:
         if config.weather is not None:
             config.weather.alerts = body.alerts
-            config.weather.alerts_announce = body.alerts and body.announce
+            config.weather.alerts_dwd = dwd
+            config.weather.alerts_meteoalarm = meteoalarm
+            config.weather.alerts_announce = announce
 
     ctx.local.store.update(apply)
     ctx.audit.record(
         actor=admin.id, action="standalone.weather.alerts", request=request,
-        detail={"alerts": body.alerts, "announce": body.alerts and body.announce},
+        detail={"alerts": body.alerts, "dwd": dwd, "meteoalarm": meteoalarm,
+                "announce": announce},
     )
     await ctx.local.refresh_alerts()
     ctx.local.poke()
@@ -1312,9 +1329,7 @@ async def disconnect_account(
         for item in config.lists:
             if item.source == "microsoft_todo" and item.account == account.id:
                 # Its To Do lists stay as Homeframe's own, with their items.
-                item.source, item.account, item.remote_id, item.synced_at = "", "", "", 0.0
-                for entry in item.items:
-                    entry.remote_id = ""
+                item.unlink()
 
     ctx.local.store.update(apply)
     ctx.local.store.forget_account(account.id)

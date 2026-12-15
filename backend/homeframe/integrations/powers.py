@@ -153,6 +153,27 @@ def _albums(f: Facts) -> tuple[list[Line], int]:
     return [_line("albums")], 0
 
 
+def _linked(*sources: str, provider: str = "") -> Callable[[Facts], tuple[list[Line], int]]:
+    """Lists kept with a task manager (and, for a CalDAV account, its calendars)."""
+
+    def read(f: Facts) -> tuple[list[Line], int]:
+        config = f.ctx.local.config()
+        accounts = {a.id for a in config.dav_accounts if a.provider == provider}
+        lists = sum(1 for item in config.lists if item.source in sources and (
+            not provider or item.account in accounts))
+        calendars = sum(1 for c in config.calendars if c.account in accounts) if provider else 0
+        lines = [_line("calendars_kept", calendars)] if calendars else []
+        if lists:
+            lines.append(_line("lists", lists))
+        return lines or [_line("lists_none")], 0
+
+    return read
+
+
+def _paperless(f: Facts) -> tuple[list[Line], int]:
+    return [_line("documents")], 0
+
+
 READERS: dict[str, Callable[[Facts], tuple[list[Line], int]]] = {
     "home_assistant": _home_assistant,
     "mqtt": _mqtt,
@@ -167,6 +188,12 @@ READERS: dict[str, Callable[[Facts], tuple[list[Line], int]]] = {
     "calendar_microsoft": _calendars("microsoft"),
     "weather": _weather,
     "shared_albums": _albums,
+    "todoist": _linked("todoist"),
+    "microsoft_todo": _linked("microsoft_todo"),
+    "icloud": _linked("caldav", provider="icloud"),
+    "nextcloud": _linked("caldav", provider="nextcloud"),
+    "caldav": _linked("caldav", provider="caldav"),
+    "paperless": _paperless,
 }
 
 

@@ -1,0 +1,658 @@
+{
+ "warnings": [
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.1.578.0.20261214122642.055",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "Skomvær - Melbu",
+        "ceiling": 900.0,
+        "polygon": [
+         "68.0297,12.9082 67.647842,12.508917 67.646167,12.507167 67.557188,12.603644 67.5572,12.6037 67.5572,12.6037 67.557333,12.603667 67.946968,13.207167 67.9767,13.2532 68.084965,13.772367 68.1135,13.909167 68.115489,13.946867 68.1512,14.6232 68.115489,13.946867 68.151164,14.62312 68.151164,14.623166 68.151148,14.62321 68.098669,14.742162 68.030687,14.893955 68.030682,14.893965 68.0307,14.894 68.0987,14.7422 68.1667,15.2167 68.2667,15.1832 68.3,15.1167 68.3497,15.2667 68.3667,15.1332 68.3332,15.05 68.3167,14.9332 68.3332,14.8332 68.3667,14.8167 68.3832,14.6832 68.3497,14.6167 68.3667,14.55 68.4167,14.5332 68.4167,14.4332 68.4497,14.3667 68.4497,14.1832 68.4832,14.1332 68.531946,13.924761 68.045984,12.940539 68.0297,12.9082 68.0297,12.9082"
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "contact": "https://www.met.no/kontakt-oss",
+      "description": "Fra natt til tirsdag søraust stiv kuling utsatte steder, fra tirsdag morgen sørlig stiv eller sterk kuling. Tirsdag ettermiddag minkende.",
+      "event": "Kuling",
+      "eventCode": [
+       {
+        "value": "OET-221",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "gale",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T14:00:00+00:00",
+      "headline": "Kuling, gult nivå, Skomvær - Melbu",
+      "instruction": "Ikke dra ut i småbåt: Det er farlig å være ute i småbåt.",
+      "language": "no",
+      "onset": "2026-12-14T23:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T14:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Sjøen bygger seg opp: Det er farlig å være ute i småbåt. Middels høye bølger: Bølgekammene er ved å brytes opp til sjørokk.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Kuling",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Utfordrende situasjon",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "1; Wind",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "17.2m/s",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Følg med",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "marine",
+        "valueName": "geographicDomain"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "Meteorologisk Institutt",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/kuling-stormvarsel-for-kyst-og-naere-fiskebanker"
+     },
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "Skomvaer - Melbu",
+        "ceiling": 900.0,
+        "polygon": [
+         "68.0297,12.9082 67.647842,12.508917 67.646167,12.507167 67.557188,12.603644 67.5572,12.6037 67.5572,12.6037 67.557333,12.603667 67.946968,13.207167 67.9767,13.2532 68.084965,13.772367 68.1135,13.909167 68.115489,13.946867 68.1512,14.6232 68.115489,13.946867 68.151164,14.62312 68.151164,14.623166 68.151148,14.62321 68.098669,14.742162 68.030687,14.893955 68.030682,14.893965 68.0307,14.894 68.0987,14.7422 68.1667,15.2167 68.2667,15.1832 68.3,15.1167 68.3497,15.2667 68.3667,15.1332 68.3332,15.05 68.3167,14.9332 68.3332,14.8332 68.3667,14.8167 68.3832,14.6832 68.3497,14.6167 68.3667,14.55 68.4167,14.5332 68.4167,14.4332 68.4497,14.3667 68.4497,14.1832 68.4832,14.1332 68.531946,13.924761 68.045984,12.940539 68.0297,12.9082 68.0297,12.9082"
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "contact": "https://www.met.no/en/contact-us",
+      "description": "From early Tuesday morning southeast near gale force 7 at exposed places, from later Tuesday morning south near gale force 7 or gale force 8. Tuesday afternoon decreasing.",
+      "event": "Gale",
+      "eventCode": [
+       {
+        "value": "OET-221",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "gale",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T14:00:00+00:00",
+      "headline": "Gale, yellow level, Skomvaer - Melbu",
+      "instruction": "Do not go out in a small boat: High risk of dangerous situations when in a small boat at sea.",
+      "language": "en-GB",
+      "onset": "2026-12-14T23:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T14:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Moderate waves: Risk of dangerous situations when in a small boat at sea. Moderately high waves: Waves with breaking crests forming spindrift. Considerable airborne spray.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Gale",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Challenging situation",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "1; Wind",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "17.2m/s",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Be aware",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "marine",
+        "valueName": "geographicDomain"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "MET Norway",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/kuling-stormvarsel-for-kyst-og-naere-fiskebanker"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "meteorologi@met.no",
+    "sent": "2026-12-14T12:31:46+00:00",
+    "status": "Actual"
+   },
+   "uuid": "18af3d1c-2004-4409-9100-feb70967990a"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.1.578.0.20261214153716.024",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "store deler av Østlandet",
+        "ceiling": 9000,
+        "polygon": [
+         "59.1072,7.83911 58.8469,9.49045 59.1281,9.95535 59.2475,10.2939 59.4741,10.3885 59.4436,10.6055 59.1616,10.8589 59.0068,10.9302 58.7999,11.5895 59.0183,11.7494 59.8608,11.9938 59.8549,12.4616 61.2657,12.9176 62.0869,8.67229 60.786,8.39018 59.8801,7.83053 59.1072,7.83911 59.1072,7.83911"
+        ]
+       }
+      ],
+      "category": [
+       "Met",
+       "Transport",
+       "Infra"
+      ],
+      "certainty": "Observed",
+      "contact": "https://www.met.no/kontakt-oss",
+      "description": "Natt til tirsdag er det observert is lokalt, på grunn av frysende yr, og er ventet å fortsette periodevis frem til tirsdag formiddag. Yr fryser til is på bakken, samt på kjøretøy og andre gjenstander.",
+      "event": "Is observert",
+      "eventCode": [
+       {
+        "value": "OET-108",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "ice",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T10:00:00+00:00",
+      "headline": "Is observert, gult nivå, store deler av Østlandet",
+      "instruction": "Lokalt vanskelige kjøreforhold: Beregn ekstra tid til transport og kjøring. Bruk riktige dekk og kjør etter forholdene. Vurder bruk av brodder eller piggsko: Vær oppmerksom på at isen kan være vanskelig å se. Følg utviklingen: Følg med på oppdaterte farevarsler. Sjekk veimeldinger på vegvesen.no/trafikk.",
+      "language": "no",
+      "onset": "2026-12-15T03:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T10:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Lokalt vanskelige kjøreforhold: Det kan være lokalt vanskelige kjøreforhold. Transporttjenester kan også bli påvirket. Vurder bruk av brodder eller piggsko: Fare for hålkeføre.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Is observert",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Utfordrende situasjon",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "0,2mm/3h",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Følg med",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "land",
+        "valueName": "geographicDomain"
+       },
+       {
+        "value": "county:32",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:33",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:34",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:3",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:39",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:40",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:42",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:31",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "0301;3101;3103;3105;3107;3110;3112;3114;3116;3118;3120;3122;3124;3201;3203;3205;3207;3209;3212;3214;3216;3218;3220;3222;3224;3226;3228;3230;3232;3234;3236;3238;3240;3242;3301;3303;3305;3310;3312;3314;3316;3318;3320;3322;3324;3326;3328;3330;3332;3334;3336;3338;3401;3403;3405;3407;3411;3412;3413;3414;3415;3416;3417;3418;3419;3420;3421;3422;3423;3424;3431;3432;3434;3435;3436;3437;3438;3439;3440;3441;3442;3443;3446;3447;3448;3449;3450;3451;3452;3453;3454;3901;3903;3905;3907;3909;4001;4003;4005;4010;4012;4014;4016;4018;4020;4022;4024;4026;4028;4030;4032;4034;4036;4211",
+        "valueName": "MunicipalityId"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "Meteorologisk Institutt",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/is"
+     },
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "large parts of southeastern Norway",
+        "ceiling": 9000,
+        "polygon": [
+         "59.1072,7.83911 58.8469,9.49045 59.1281,9.95535 59.2475,10.2939 59.4741,10.3885 59.4436,10.6055 59.1616,10.8589 59.0068,10.9302 58.7999,11.5895 59.0183,11.7494 59.8608,11.9938 59.8549,12.4616 61.2657,12.9176 62.0869,8.67229 60.786,8.39018 59.8801,7.83053 59.1072,7.83911 59.1072,7.83911"
+        ]
+       }
+      ],
+      "category": [
+       "Met",
+       "Transport",
+       "Infra"
+      ],
+      "certainty": "Observed",
+      "contact": "https://www.met.no/en/contact-us",
+      "description": "Early Tuesday morning ice is observed locally, due to freezing drizzle, and is expected to continue occasionally until late Tuesday morning. The drizzle is freezing on the ground, as well as on vehicles and other objects.",
+      "event": "Ice observed",
+      "eventCode": [
+       {
+        "value": "OET-108",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "ice",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T10:00:00+00:00",
+      "headline": "Ice observed, yellow level, large parts of southeastern Norway",
+      "instruction": "Locally difficult driving conditions: Allow extra time for travel and driving. Use correct tires and drive according to the conditions. Consider using ice spikes or studded shoes: Be aware that the ice can be difficult to see. Follow the updates: Stay updated on weather warnings. Check road conditions at vegvesen.no/trafikk.",
+      "language": "en-GB",
+      "onset": "2026-12-15T03:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T10:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Locally difficult driving conditions: There may be difficult driving conditions due to ice. Transport services may also be affected. Consider using ice spikes or studded shoes: There is a risk of icy patches.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Ice observed",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Challenging situation",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "0,2mm/3h",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Be aware",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "land",
+        "valueName": "geographicDomain"
+       },
+       {
+        "value": "county:32",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:33",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:34",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:3",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:39",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:40",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:42",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:31",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "0301;3101;3103;3105;3107;3110;3112;3114;3116;3118;3120;3122;3124;3201;3203;3205;3207;3209;3212;3214;3216;3218;3220;3222;3224;3226;3228;3230;3232;3234;3236;3238;3240;3242;3301;3303;3305;3310;3312;3314;3316;3318;3320;3322;3324;3326;3328;3330;3332;3334;3336;3338;3401;3403;3405;3407;3411;3412;3413;3414;3415;3416;3417;3418;3419;3420;3421;3422;3423;3424;3431;3432;3434;3435;3436;3437;3438;3439;3440;3441;3442;3443;3446;3447;3448;3449;3450;3451;3452;3453;3454;3901;3903;3905;3907;3909;4001;4003;4005;4010;4012;4014;4016;4018;4020;4022;4024;4026;4028;4030;4032;4034;4036;4211",
+        "valueName": "MunicipalityId"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "MET Norway",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/is"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "meteorologi@met.no",
+    "sent": "2026-12-15T03:43:45+00:00",
+    "status": "Actual"
+   },
+   "uuid": "038a5ee5-4972-4fcd-b6b3-7041b6266c34"
+  },
+  {
+   "alert": {
+    "code": [
+     "MCP:v2.0"
+    ],
+    "identifier": "2.49.0.1.578.0.20261215073611.036",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "Deler av Nordland",
+        "ceiling": 1000,
+        "polygon": [
+         "65.9928,12.8111 65.7475,12.6877 65.1059,12.5232 64.9772,12.6408 65.1232,13.4481 65.4707,14.0109 66.2744,14.6265 66.805,15.2543 67.1928,15.6679 67.6475,16.3107 68.08,16.8662 68.3821,17.9456 68.6576,18.1501 68.8902,17.4882 68.8418,16.3855 68.6023,16.1526 68.2267,15.5451 67.8686,14.6928 67.5434,14.6408 67.1567,14.0462 66.9593,14.3258 66.7285,14.1039 66.3691,13.0908 65.9928,12.8111 65.9928,12.8111"
+        ]
+       }
+      ],
+      "category": [
+       "Met",
+       "Transport",
+       "Infra"
+      ],
+      "certainty": "Likely",
+      "contact": "https://www.met.no/kontakt-oss",
+      "description": "Det er fare for glatte veier på grunn av overgang til mildvær. De fleste steder vil det først komme snø, med etterfølgende overgang til regn. Regnet vil skape slaps og kan lokalt fryse til is på vegbanen. Snødekte veier kan bli til is eller hålke. Faren øker først nær kysten og senere i indre strøk.",
+      "event": "Is",
+      "eventCode": [
+       {
+        "value": "OET-108",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "ice",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T19:00:00+00:00",
+      "headline": "Is, gult nivå, Deler av Nordland",
+      "instruction": "Lokalt vanskelige kjøreforhold: Beregn ekstra tid til transport og kjøring. Bruk riktige dekk og kjør etter forholdene. Våt is i veibanen: Tilpass farten og kjør etter forholdene. Vurder bruk av brodder eller piggsko: Vær oppmerksom på at isen kan være vanskelig å se. Følg utviklingen: Følg med på oppdaterte farevarsler. Sjekk veimeldinger på vegvesen.no/trafikk.",
+      "language": "no",
+      "onset": "2026-12-15T08:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T19:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Lokalt vanskelige kjøreforhold: Det kan være lokalt vanskelige kjøreforhold. Transporttjenester kan også bli påvirket. Våt is i veibanen: Veibanen kan lokalt bli dekket av våt is. Vurder bruk av brodder eller piggsko: Fare for hålkeføre.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Is",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Utfordrende situasjon",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "0,5mm/3h",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Følg med",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "land",
+        "valueName": "geographicDomain"
+       },
+       {
+        "value": "county:18",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:55",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "1804;1806;1811;1813;1816;1822;1824;1825;1826;1828;1832;1833;1834;1836;1837;1838;1839;1840;1841;1845;1848;1851;1853;1875;5503;5510;5512;5514;5516;5518",
+        "valueName": "MunicipalityId"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "Meteorologisk Institutt",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/is"
+     },
+     {
+      "area": [
+       {
+        "altitude": 0.0,
+        "areaDesc": "Parts of Nordland",
+        "ceiling": 1000,
+        "polygon": [
+         "65.9928,12.8111 65.7475,12.6877 65.1059,12.5232 64.9772,12.6408 65.1232,13.4481 65.4707,14.0109 66.2744,14.6265 66.805,15.2543 67.1928,15.6679 67.6475,16.3107 68.08,16.8662 68.3821,17.9456 68.6576,18.1501 68.8902,17.4882 68.8418,16.3855 68.6023,16.1526 68.2267,15.5451 67.8686,14.6928 67.5434,14.6408 67.1567,14.0462 66.9593,14.3258 66.7285,14.1039 66.3691,13.0908 65.9928,12.8111 65.9928,12.8111"
+        ]
+       }
+      ],
+      "category": [
+       "Met",
+       "Transport",
+       "Infra"
+      ],
+      "certainty": "Likely",
+      "contact": "https://www.met.no/en/contact-us",
+      "description": "There is a risk of slippery roads due to a transition to milder weather. Most areas will initially experience snow, followed by a transition to rain. The rain will create slush and may locally freeze into ice on the road surface. Snow-covered roads may turn into ice or black ice. The risk increases first near the coast and later in inland areas",
+      "event": "Ice",
+      "eventCode": [
+       {
+        "value": "OET-108",
+        "valueName": "OET:v1.0"
+       },
+       {
+        "value": "ice",
+        "valueName": "eventType"
+       }
+      ],
+      "expires": "2026-12-15T19:00:00+00:00",
+      "headline": "Ice, yellow level, Parts of Nordland",
+      "instruction": "Locally difficult driving conditions: Allow extra time for travel and driving. Use correct tires and drive according to the conditions. Wet ice on the road: Adjust your speed and drive according to the conditions. Consider using ice spikes or studded shoes: Be aware that the ice can be difficult to see. Follow the updates: Stay updated on weather warnings. Check road conditions at vegvesen.no/trafikk.",
+      "language": "en-GB",
+      "onset": "2026-12-15T08:00:00+00:00",
+      "parameter": [
+       {
+        "value": "2026-12-15T19:00:00+00:00",
+        "valueName": "eventEndingTime"
+       },
+       {
+        "value": "Locally difficult driving conditions: There may be difficult driving conditions due to ice. Transport services may also be affected. Wet ice on the road: Adjust your speed and drive according to the conditions. Consider using ice spikes or studded shoes: There is a risk of icy patches.",
+        "valueName": "impacts"
+       },
+       {
+        "value": "Ice",
+        "valueName": "eventAwarenessName"
+       },
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "Yellow",
+        "valueName": "riskMatrixColor"
+       },
+       {
+        "value": "Challenging situation",
+        "valueName": "awarenessSeriousness"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       },
+       {
+        "value": "0,5mm/3h",
+        "valueName": "triggerLevel"
+       },
+       {
+        "value": "Be aware",
+        "valueName": "awarenessResponse"
+       },
+       {
+        "value": "land",
+        "valueName": "geographicDomain"
+       },
+       {
+        "value": "county:18",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "county:55",
+        "valueName": "administrativeId"
+       },
+       {
+        "value": "1804;1806;1811;1813;1816;1822;1824;1825;1826;1828;1832;1833;1834;1836;1837;1838;1839;1840;1841;1845;1848;1851;1853;1875;5503;5510;5512;5514;5516;5518",
+        "valueName": "MunicipalityId"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "MET Norway",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "https://www.met.no/vaer-og-klima/ekstremvaervarsler-og-andre-farevarsler/vaerfenomener-som-kan-gi-farevarsel-fra-met/is"
+     }
+    ],
+    "msgType": "Update",
+    "references": "meteorologi@met.no,2.49.0.1.578.0.20261214092252.034,2026-12-14T09:28:54+00:00",
+    "scope": "Public",
+    "sender": "meteorologi@met.no",
+    "sent": "2026-12-15T08:06:57+00:00",
+    "status": "Actual"
+   },
+   "uuid": "f70cdf75-4647-4013-b2aa-1514bde083c0"
+  }
+ ]
+}

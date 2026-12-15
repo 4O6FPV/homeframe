@@ -604,6 +604,8 @@ EXEMPT = (
     # THIRD_PARTY_NOTICES.md, which keeps its own words.
     "scripts/third-party-notices.py",
     "tools/licences/*",
+    # Recorded MeteoAlarm feeds: the weather services' own words (standalone/eu_alerts.py).
+    "backend/tests/fixtures/standalone/meteoalarm_*.json",
 )
 
 

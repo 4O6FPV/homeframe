@@ -1,0 +1,72 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "Warnungen_Gemeinden.801054046.2.49.0.0.276.0.DWD.PVW.1797325380001.00000000-0000-4000-8000-000000000001.DEU",
+   "geometry": null,
+   "properties": {
+    "AREADESC": "Hörnum (Sylt)",
+    "IDENTIFIER": "2.49.0.0.276.0.DWD.PVW.1797325380001.00000000-0000-4000-8000-000000000001.DEU",
+    "SENT": "2026-07-01T08:00:00Z",
+    "STATUS": "Actual",
+    "MSGTYPE": "Alert",
+    "EVENT": "STARKE HITZE",
+    "URGENCY": "Immediate",
+    "SEVERITY": "Moderate",
+    "CERTAINTY": "Likely",
+    "EC_II": "247",
+    "EC_GROUP": "HEAT",
+    "EFFECTIVE": "2026-07-01T09:00:00Z",
+    "ONSET": "2026-07-01T09:00:00Z",
+    "EXPIRES": "2026-07-01T17:00:00Z",
+    "SENDERNAME": "Deutscher Wetterdienst",
+    "HEADLINE": "Amtliche WARNUNG vor HITZE",
+    "DESCRIPTION": "Am Mittwoch wird bis in die Abendstunden eine starke Wärmebelastung erwartet.",
+    "INSTRUCTION": "Vermeiden Sie nach Möglichkeit die Hitze, trinken Sie ausreichend und halten Sie die Innenräume kühl."
+   },
+   "bbox": [
+    54.7393,
+    8.2765,
+    54.7962,
+    8.301
+   ]
+  },
+  {
+   "type": "Feature",
+   "id": "Warnungen_Gemeinden.801054046.2.49.0.0.276.0.DWD.PVW.1797325380002.00000000-0000-4000-8000-000000000002.DEU",
+   "geometry": null,
+   "properties": {
+    "AREADESC": "Hörnum (Sylt)",
+    "IDENTIFIER": "2.49.0.0.276.0.DWD.PVW.1797325380002.00000000-0000-4000-8000-000000000002.DEU",
+    "SENT": "2026-07-01T08:00:00Z",
+    "STATUS": "Actual",
+    "MSGTYPE": "Alert",
+    "EVENT": "UV-INDEX",
+    "URGENCY": "Immediate",
+    "SEVERITY": "Minor",
+    "CERTAINTY": "Likely",
+    "EC_II": "246",
+    "EC_GROUP": "UV",
+    "EFFECTIVE": "2026-07-01T09:00:00Z",
+    "ONSET": "2026-07-01T09:00:00Z",
+    "EXPIRES": "2026-07-01T16:00:00Z",
+    "SENDERNAME": "Deutscher Wetterdienst",
+    "HEADLINE": "Amtliche WARNUNG vor hoher UV-INTENSITÄT",
+    "DESCRIPTION": "Am Mittwoch wird ein UV-Index von 8 erreicht.",
+    "INSTRUCTION": "Vermeiden Sie in der Mittagszeit nach Möglichkeit den Aufenthalt im Freien."
+   },
+   "bbox": [
+    54.7393,
+    8.2765,
+    54.7962,
+    8.301
+   ]
+  }
+ ],
+ "totalFeatures": 2,
+ "numberMatched": 2,
+ "numberReturned": 2,
+ "timeStamp": "2026-07-01T08:05:00.000Z",
+ "crs": null
+}

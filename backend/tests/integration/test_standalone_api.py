@@ -514,6 +514,49 @@ def test_official_alerts_are_shown_by_default_and_the_attention_card_is_a_choice
                              json=body).status_code in (401, 403)
 
 
+def test_european_warnings_are_off_until_turned_on_where_they_cover_the_town(
+    admin_client: AdminClient, services: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """DWD and MeteoAlarm (#240): the admin says which cover the town; each is
+    off until turned on; a new town keeps the choice. Answers are recordings."""
+    import httpx
+
+    from homeframe.standalone import weather_providers
+
+    asked: list[str] = []
+
+    async def get(url, *, name, params=None, headers=None, transport=None):  # noqa: ANN001, ANN202
+        asked.append(url)
+        file = {"ows": "dwd_warnings_hoernum.json", "uvi.json": "dwd_uvi.json",
+                "gt.json": "dwd_gt.json"}.get(url.rsplit("/", 1)[-1])
+        if file is None:
+            return httpx.Response(200, json={"warnings": []})
+        answer = json.loads((FIXTURES / file).read_text())
+        for feature in answer.get("features", []):
+            feature["properties"]["EXPIRES"] = "2099-01-01T00:00:00Z"  # whenever this runs
+        return httpx.Response(200, json=answer)
+
+    monkeypatch.setattr(weather_providers, "_get", get)
+    start = admin_client.put("/api/standalone/weather", json=BERLIN).json()["weather"]
+    assert (start["alerts_dwd"], start["alerts_meteoalarm"]) == (False, False)
+    assert start["europe"]["covers"] == {"dwd": True, "meteoalarm": True}
+    assert start["europe"]["region"] == "Stadt Berlin"
+    assert asked == []
+    on = admin_client.put("/api/standalone/weather/alerts",
+                          json={"alerts": True, "announce": False, "dwd": True})
+    assert on.status_code == 200, on.text
+    got = on.json()["weather"]
+    assert (got["alerts_dwd"], got["alerts_meteoalarm"]) == (True, False)
+    assert got["europe"]["dwd_now"] == 1
+    assert got["europe"]["levels"]["sender"] == "Deutscher Wetterdienst"
+    # Left out: kept. A new town keeps both.
+    kept = admin_client.put("/api/standalone/weather/alerts",
+                            json={"alerts": True, "announce": True}).json()["weather"]
+    assert (kept["alerts_dwd"], kept["alerts_announce"]) == (True, True)
+    moved = admin_client.put("/api/standalone/weather", json={**BERLIN, "name": "Potsdam"})
+    assert moved.json()["weather"]["alerts_dwd"] is True
+
+
 def test_alert_entities_from_home_assistant_are_a_choice_and_none_by_default(
     admin_client: AdminClient, services: dict
 ) -> None:

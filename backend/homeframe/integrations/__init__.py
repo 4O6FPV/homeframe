@@ -7,6 +7,14 @@ what it powers (the admin's Settings -> Integrations, docs/INTEGRATIONS.md).
 
 from __future__ import annotations
 
+from homeframe.integrations.connections import (
+    CalDav,
+    ICloud,
+    MicrosoftToDo,
+    Nextcloud,
+    Paperless,
+    Todoist,
+)
 from homeframe.integrations.services import (
     Frigate,
     HomeAssistant,
@@ -38,6 +46,12 @@ ALL: tuple[Integration, ...] = (
     GoogleCalendar(),
     MicrosoftCalendar(),
     CalendarLinks(),
+    ICloud(),
+    Nextcloud(),
+    CalDav(),
+    Todoist(),
+    MicrosoftToDo(),
+    Paperless(),
     Weather(),
     SharedAlbums(),
     Mqtt(),

@@ -800,7 +800,36 @@ async def fetch_todos(
     return out[:MAX_TODOS]
 
 
-def new_todo(uid: str, summary: str) -> bytes:
+#: A priority word as RFC 5545 writes it (Nextcloud Tasks and Apple Reminders
+#: read 1 as high, 5 as medium, 9 as low).
+ICAL_PRIORITY = {"high": 1, "medium": 5, "low": 9}
+
+
+def _due_value(due: str) -> date | datetime:
+    """"YYYY-MM-DD" as a date, an ISO time (with its offset) as a time."""
+    if len(due) == 10:
+        return date.fromisoformat(due)
+    parsed = datetime.fromisoformat(due.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)
+
+
+def _details(
+    todo: Any, *, due: str | None, priority: str | None, parent: str | None
+) -> None:
+    """A task's due date, priority and parent (None: left as it is; "": cleared)."""
+    if due is not None:
+        _set(todo, "DUE", _due_value(due) if due else None)
+    if priority is not None:
+        _set(todo, "PRIORITY", ICAL_PRIORITY.get(priority))
+    if parent is not None:
+        _set(todo, "RELATED-TO", None)
+        if parent:
+            todo.add("RELATED-TO", parent, parameters={"RELTYPE": "PARENT"})
+
+
+def new_todo(
+    uid: str, summary: str, *, due: str = "", priority: str = "", parent: str = ""
+) -> bytes:
     import icalendar  # noqa: PLC0415
 
     calendar = icalendar.Calendar()
@@ -813,12 +842,14 @@ def new_todo(uid: str, summary: str) -> bytes:
     now = datetime.now(UTC).replace(microsecond=0)
     todo.add("DTSTAMP", now)
     todo.add("CREATED", now)
+    _details(todo, due=due or None, priority=priority or None, parent=parent or None)
     calendar.add_component(todo)
     return calendar.to_ical()
 
 
 def changed_todo(
-    data: bytes, uid: str, *, summary: str | None = None, done: bool | None = None
+    data: bytes, uid: str, *, summary: str | None = None, done: bool | None = None,
+    due: str | None = None, priority: str | None = None, parent: str | None = None,
 ) -> bytes:
     import icalendar  # noqa: PLC0415
 
@@ -836,31 +867,45 @@ def changed_todo(
         _set(todo, "STATUS", "COMPLETED" if done else "NEEDS-ACTION")
         _set(todo, "PERCENT-COMPLETE", 100 if done else None)
         _set(todo, "COMPLETED", datetime.now(UTC).replace(microsecond=0) if done else None)
+    _details(todo, due=due, priority=priority, parent=parent)
     _stamp(todo)
     return calendar.to_ical()
 
 
 async def add_todo(
     collection: str, username: str, password: str, summary: str, *,
+    uid: str = "", due: str = "", priority: str = "", parent: str = "",
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
-    uid = uuid.uuid4().hex
-    await _put(
-        _resource_url(collection, uid), username, password, new_todo(uid, summary),
-        new=True, transport=transport,
-    )
-    return uid
+    """A new task; answers its UID. With `uid` (one Homeframe made) the task is
+    stored under it, so sending the same task again finds it already there
+    instead of making a second one."""
+    chosen = uid if uid and valid_uid(uid) else uuid.uuid4().hex
+    try:
+        await _put(
+            _resource_url(collection, chosen), username, password,
+            new_todo(chosen, summary, due=due, priority=priority, parent=parent),
+            new=True, transport=transport,
+        )
+    except FeedError as exc:
+        # 412: one is already stored under that UID: an earlier try that went through.
+        if exc.code == "conflict" and chosen == uid:
+            return chosen
+        raise
+    return chosen
 
 
 async def change_todo(
     collection: str, username: str, password: str, uid: str, *,
     summary: str | None = None, done: bool | None = None,
+    due: str | None = None, priority: str | None = None, parent: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> None:
     resource = await find(
         collection, username, password, uid, component="VTODO", transport=transport
     )
-    data = changed_todo(resource.data, uid, summary=summary, done=done)
+    data = changed_todo(resource.data, uid, summary=summary, done=done, due=due,
+                        priority=priority, parent=parent)
     await _put(resource.url, username, password, data, etag=resource.etag, transport=transport)
 
 

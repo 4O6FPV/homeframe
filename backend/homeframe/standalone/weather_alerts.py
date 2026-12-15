@@ -330,7 +330,9 @@ class Announcer:
       Extreme alert goes to every screen at once.
     - Gone when the alert ends, is canceled, or stops being Severe.
     - The same for the alerts read from Home Assistant's alert entities
-      (standalone/ha_alerts.py), when the household asked for those.
+      (standalone/ha_alerts.py), when the household asked for those, and for
+      DWD's and MeteoAlarm's (standalone/eu_alerts.py) under the place's own
+      switch.
     - A wall screen that asked (`ScreenPolicy.wake_for_weather`, off unless
       its owner turned it on) is woken when a card is raised for its room:
       through the screen scheduler, as a rule or the morning does, so its own
@@ -424,11 +426,16 @@ class Announcer:
         config = local.config()
         place = config.weather
         nws = place is not None and place.alerts and place.alerts_announce
+        # Those read directly in Europe (standalone/eu_alerts.py): each source
+        # gives none unless it is on.
+        europe = getattr(local, "europe", None)
+        eu = bool(place is not None and place.alerts_announce and europe is not None)
         # Those read from Home Assistant's alert entities (standalone/ha_alerts.py).
         chosen = getattr(config, "ha_alerts", None)
         ha = bool(getattr(chosen, "announce", False) and getattr(chosen, "entities", None))
         found = [
             *(local.alerts.items if nws else []),
+            *(europe.items if eu else []),
             *(getattr(local, "ha_alerts", []) if ha else []),
         ]
         loud = sorted(
@@ -484,8 +491,10 @@ class Announcer:
             log.info("weather_alert_told", severity=alert["severity"], rooms=sorted(rooms))
         # Before the service's first answer since the start, what the store
         # remembers is still in effect as far as anyone knows.
-        unread = (nws and not getattr(local.alerts, "read", True)) or (
-            ha and not getattr(local, "ha_alerts_read", True)
+        unread = (
+            (nws and not getattr(local.alerts, "read", True))
+            or (eu and not getattr(europe, "read", True))
+            or (ha and not getattr(local, "ha_alerts_read", True))
         )
         for told in [t for t in self._told if t not in standing]:
             if told.restored and unread and told.until > now:

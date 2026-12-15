@@ -181,24 +181,20 @@ async def test_a_change_in_the_todoist_app_comes_to_the_screens(
     assert milk in todoist.tasks and ("Milk", "completed") not in await _items(local)
 
 
-async def test_when_todoist_is_down_nothing_changes_and_the_list_says_so(
+async def test_a_refused_change_changes_nothing_and_the_list_says_so(
     local: LocalSources, todoist: FakeTodoist
 ) -> None:
     groceries = todoist.project("Groceries", ["Milk"])
     _link(local, "shopping", "todoist", groceries)
     await tasks.sync(local, "shopping")
-    todoist.down = True
+    todoist.token = "revoked-in-todoist"  # noqa: S105 - made up
     with pytest.raises(HACommandError) as caught:
         await _todo(local, "add_item", item="Coffee")
-    assert caught.value.code == "unreachable" and "Todoist" in caught.value.message
+    assert caught.value.code == "denied"
     assert await _items(local) == [("Milk", "needs_action")]   # still readable, unchanged
+    assert not local.config().list_("shopping").queue          # a refusal does not wait
     assert local.list_status("shopping")["state"] == "stale"
     assert not tasks.due(local, local.config().list_("shopping"))  # not hammered
-
-    todoist.down = False
-    todoist.token = "revoked-in-todoist"  # noqa: S105 - made up
-    local._list_sync.clear()
-    await tasks.sync(local, "shopping")
     assert "refused the sign-in" in local.service_errors["todoist"]
     assert TODOIST_TOKEN not in local.service_errors["todoist"]
 
@@ -430,3 +426,326 @@ async def test_a_plain_list_says_nothing_more(tmp_path: Path) -> None:
     local = _sources(tmp_path, None)
     await _todo(local, "add_item", item="Milk")
     assert set((await _full(local))["Milk"]) == {"uid", "summary", "status"}
+
+
+# --- writing a task's details in each service's own fields (#239) --------------------------
+
+
+async def test_todoist_due_dates_priorities_and_sub_tasks_are_written_there(
+    local: LocalSources, todoist: FakeTodoist
+) -> None:
+    home = todoist.project("Home")
+    _link(local, "shopping", "todoist", home)
+    await tasks.sync(local, "shopping")
+    await _todo(local, "add_item", item="Pack for the trip", due_date="2026-12-20",
+                priority="high")
+    pack = (await _full(local))["Pack for the trip"]
+    await _todo(local, "add_item", item="Socks", parent=pack["uid"], priority="medium",
+                due_datetime="2026-12-19T09:30:00+00:00")
+    by_name = {t["content"]: (i, t) for i, t in todoist.tasks.items()}
+    pack_id, kept = by_name["Pack for the trip"]
+    assert (kept["due"], kept["priority"]) == ({"date": "2026-12-20", "datetime": None}, 4)
+    _, socks = by_name["Socks"]
+    assert (socks["parent_id"], socks["priority"]) == (pack_id, 3)
+    assert socks["due"]["datetime"] == "2026-12-19T09:30:00+00:00"
+    await tasks.sync(local, "shopping")
+    items = await _full(local)
+    assert items["Socks"]["parent"] == items["Pack for the trip"]["uid"]
+
+    # Cleared, lowered, and out from under its parent: Todoist's own ways.
+    await _todo(local, "update_item", item="Socks", due_date=None, priority="low", parent="")
+    _, socks = next((i, t) for i, t in todoist.tasks.items() if t["content"] == "Socks")
+    assert (socks["due"], socks["priority"], socks["parent_id"]) == (None, 2, None)
+    socks_now = (await _full(local))["Socks"]
+    assert "due" not in socks_now and "parent" not in socks_now
+    assert socks_now["priority"] == "low"
+    assert any(r.url.path.endswith("/move") for r in todoist.seen)
+
+
+async def test_microsoft_to_do_takes_a_due_day_and_importance_and_says_what_it_cannot(
+    tmp_path: Path,
+) -> None:
+    graph = FakeGraphToDo()
+    family = graph.list_("Family")
+    local = _sources(tmp_path, graph.transport)
+
+    def setup(config: Any) -> None:
+        config.accounts.append(CalendarAccount(
+            id="microsoft_account", provider="microsoft", client_id="0000-client", tasks=True))
+        config.lists.append(LocalList(
+            id="family", name="Family", source="microsoft_todo",
+            account="microsoft_account", remote_id=family))
+
+    local.store.update(setup)
+    local.tokens.put("microsoft_account", accounts.Tokens(GRAPH_TOKEN, 3600))
+    local.rebuild_states()
+    entity = "todo.homeframe_family"
+    await _todo(local, "add_item", entity, item="Renew passports", due_date="2026-12-18",
+                priority="high")
+    kept = next(iter(graph.tasks.values()))
+    assert kept["importance"] == "high"
+    assert kept["dueDateTime"] == {"dateTime": "2026-12-18T00:00:00", "timeZone": "UTC"}
+    # What To Do cannot keep is refused in words; nothing is added or changed.
+    for asked in ({"priority": "medium"}, {"due_datetime": "2026-12-18T09:00:00Z"},
+                  {"parent": "Renew passports"}):
+        with pytest.raises(HACommandError) as caught:
+            await _todo(local, "add_item", entity, item="Water plants", **asked)
+        assert caught.value.code == "not_supported"
+    assert len(graph.tasks) == 1 and len(await _items(local, entity)) == 1
+    attributes = local.get(entity)["attributes"]
+    assert attributes["task_fields"] == ["due", "priority"]
+    assert attributes["priorities"] == ["high", "low"]
+    assert not attributes["supported_features"] & 32   # no due time
+    await _todo(local, "update_item", entity, item="Renew passports", priority="",
+                due_date=None)
+    assert (kept["importance"], kept["dueDateTime"]) == ("normal", None)
+
+
+async def test_a_nextcloud_task_gets_due_priority_and_parent_in_ical(tmp_path: Path) -> None:
+    server = FakeCalDAV(host="cloud.example.test")
+    server.add_calendar("tasks", name="Household", components=("VTODO",))
+    local = _sources(tmp_path, server.transport)
+    local.store.set_dav_password("nextcloud_dav", server.password)
+
+    def setup(config: Any) -> None:
+        config.dav_accounts.append(DavAccount(
+            id="nextcloud_dav", provider="nextcloud", label=server.username,
+            server=f"https://{server.host}/dav/", username=server.username))
+
+    local.store.update(setup)
+    _link(local, "todo", "caldav", server.url("tasks"), account="nextcloud_dav")
+    entity = "todo.homeframe_todo"
+    await _todo(local, "add_item", entity, item="Clean the garage", due_date="2026-12-19",
+                priority="high")
+    garage = (await _full(local, entity))["Clean the garage"]
+    await _todo(local, "add_item", entity, item="Sort the boxes", parent=garage["uid"],
+                priority="low")
+    kept = "".join(server.texts("tasks"))
+    assert "DUE;VALUE=DATE:20261219" in kept and "PRIORITY:1" in kept and "PRIORITY:9" in kept
+    # Stored under Homeframe's own uid, so the parent is named by it.
+    assert f"RELATED-TO;RELTYPE=PARENT:{garage['uid']}" in kept
+    await tasks.sync(local, entity.removeprefix("todo.homeframe_"))
+    items = await _full(local, entity)
+    assert (items["Clean the garage"]["due"], items["Clean the garage"]["priority"]) == (
+        "2026-12-19", "high")
+    assert items["Sort the boxes"]["parent"] == items["Clean the garage"]["uid"]
+    await _todo(local, "update_item", entity, item="Clean the garage", due_date="",
+                priority="medium")
+    from homeframe.standalone.caldav import parse_todos
+
+    kept_now = {t.summary: t for text in server.texts("tasks") for t in parse_todos(text.encode())}
+    assert (kept_now["Clean the garage"].due, kept_now["Clean the garage"].priority) == (
+        "", "medium")
+
+
+async def test_a_list_of_homeframe_s_own_keeps_details_too(tmp_path: Path) -> None:
+    local = _sources(tmp_path, None)
+    await _todo(local, "add_item", item="Party", due_date="2026-12-31", priority="high")
+    party = (await _full(local))["Party"]
+    await _todo(local, "add_item", item="Balloons", parent="Party")
+    items = await _full(local)
+    assert (items["Party"]["due"], items["Party"]["priority"]) == ("2026-12-31", "high")
+    assert items["Balloons"]["parent"] == party["uid"]
+    for bad in ({"priority": "urgent"}, {"due_date": "next week"},
+                {"due_date": "2026-12-31", "due_datetime": "2026-12-31T10:00:00"}):
+        with pytest.raises(HACommandError) as caught:
+            await _todo(local, "add_item", item="Cake", **bad)
+        assert caught.value.code == "invalid_request"
+    with pytest.raises(HACommandError):
+        await _todo(local, "update_item", item="Party", parent="Party")
+    # A due time with no offset is the house's own time.
+    await _todo(local, "update_item", item="Party", due_datetime="2026-12-31T20:00:00")
+    assert (await _full(local))["Party"]["due"].startswith("2026-12-31T20:00:00")
+    assert "waiting" not in (await _full(local))["Party"]
+
+
+# --- a write the service cannot take now waits for it (#239) --------------------------------
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _timed(local: LocalSources) -> Clock:
+    clock = Clock()
+    local._now = clock
+    return clock
+
+
+def _contents(todoist: FakeTodoist) -> list[str]:
+    return sorted(t["content"] for t in todoist.tasks.values())
+
+
+async def test_an_outage_queues_changes_and_recovery_sends_each_once(
+    local: LocalSources, todoist: FakeTodoist
+) -> None:
+    clock = _timed(local)
+    groceries = todoist.project("Groceries", ["Milk", "Eggs"])
+    _link(local, "shopping", "todoist", groceries)
+    await tasks.sync(local, "shopping")
+    todoist.down = True
+
+    # Each change is made here at once, marked as waiting, and not lost.
+    await _todo(local, "add_item", item="Coffee", priority="high")
+    await _todo(local, "update_item", item="Milk", rename="Oat milk")
+    await _todo(local, "update_item", item="Coffee", status="completed")
+    await _todo(local, "remove_item", item="Eggs")
+    items = await _full(local)
+    assert sorted(items) == ["Coffee", "Oat milk"]
+    assert items["Coffee"]["waiting"] and items["Oat milk"]["waiting"]
+    assert items["Coffee"]["status"] == "completed"
+    status = local.list_status("shopping")
+    assert status["waiting"] == 4 and status["state"] == "stale"
+    assert "Todoist" in status["error"]
+    assert local.get(SHOPPING)["attributes"]["waiting"] == 4
+    assert _contents(todoist) == ["Eggs", "Milk"]    # nothing reached Todoist
+
+    # Not tried again before the back-off; then tried, and it backs off further.
+    asked = len(todoist.seen)
+    await local.tick()
+    assert len(todoist.seen) == asked
+    clock.now += tasks.BACKOFF_FIRST
+    await local.tick()
+    assert len(todoist.seen) == asked + 1
+    head = local.config().list_("shopping").queue[0]
+    assert head.attempts == 2 and head.next_at == clock.now + tasks.backoff(2)
+
+    # Back: everything goes, in order, once; the read after it changes nothing back.
+    todoist.down = False
+    clock.now = head.next_at
+    await local.tick()
+    assert not local.config().list_("shopping").queue
+    assert _contents(todoist) == ["Coffee", "Oat milk"]
+    coffee = next(t for t in todoist.tasks.values() if t["content"] == "Coffee")
+    assert coffee["checked"] and coffee["priority"] == 4
+    assert sorted(await _items(local)) == [("Coffee", "completed"), ("Oat milk", "needs_action")]
+    assert not any("waiting" in i for i in (await _full(local)).values())
+    assert local.list_status("shopping")["state"] == "ok"
+    await tasks.sync(local, "shopping")
+    assert len(todoist.tasks) == 2
+
+
+async def test_a_lost_answer_is_not_sent_twice(local: LocalSources, todoist: FakeTodoist) -> None:
+    clock = _timed(local)
+    groceries = todoist.project("Groceries")
+    _link(local, "shopping", "todoist", groceries)
+    await tasks.sync(local, "shopping")
+    todoist.lose_answers = True    # Todoist makes it, the answer never arrives
+    await _todo(local, "add_item", item="Coffee")
+    assert _contents(todoist) == ["Coffee"]
+    assert (await _full(local))["Coffee"]["waiting"]
+    todoist.lose_answers = False
+    clock.now += tasks.BACKOFF_FIRST
+    await local.tick()
+    assert _contents(todoist) == ["Coffee"]    # found, not added again
+    coffee = next(iter(todoist.tasks))
+    assert local.config().list_("shopping").items[0].remote_id == coffee
+
+
+async def test_a_nextcloud_add_tried_again_lands_on_the_same_task(tmp_path: Path) -> None:
+    server = FakeCalDAV(host="cloud.example.test")
+    server.add_calendar("tasks", name="Household", components=("VTODO",))
+    api = tasks.DavTasks(server.username, server.password, None, server.transport)
+
+    async def collections() -> list[Any]:
+        from homeframe.standalone.caldav import Collection
+        return [Collection(url=server.url("tasks"), name="Household", tasks=True)]
+
+    api._collections = collections
+    uid = "a1b2c3d4e5f6"
+    first = await api.add(server.url("tasks"), "Water the plants", key=uid)
+    again = await api.add(server.url("tasks"), "Water the plants", key=uid)
+    assert first == again == uid
+    assert "".join(server.texts("tasks")).count("BEGIN:VTODO") == 1
+
+
+async def test_changes_wait_through_a_restart(tmp_path: Path, todoist: FakeTodoist) -> None:
+    groceries = todoist.project("Groceries", ["Milk"])
+    local = _sources(tmp_path, todoist.transport)
+    local.store.set_service_token("todoist", TODOIST_TOKEN)
+    _link(local, "shopping", "todoist", groceries)
+    await tasks.sync(local, "shopping")
+    todoist.down = True
+    await _todo(local, "add_item", item="Coffee")
+    await _todo(local, "update_item", item="Milk", status="completed")
+    assert len(local.config().list_("shopping").queue) == 2
+
+    # Homeframe restarts while they wait: the new one has them, and sends them.
+    again = LocalSources(local.store, transport=todoist.transport)
+    again.rebuild_states()
+    assert again.get(SHOPPING)["attributes"]["waiting"] == 2
+    assert (await _full(again))["Coffee"]["waiting"]
+    todoist.down = False
+    clock = _timed(again)
+    clock.now = again.config().list_("shopping").queue[0].next_at
+    await again.tick()
+    assert not again.config().list_("shopping").queue
+    assert todoist.open(groceries) == ["Coffee"]
+    assert [t["checked"] for t in todoist.tasks.values() if t["content"] == "Milk"] == [True]
+
+
+async def test_what_waits_is_tidied_before_it_is_sent(
+    local: LocalSources, todoist: FakeTodoist
+) -> None:
+    clock = _timed(local)
+    groceries = todoist.project("Groceries", ["Milk"])
+    _link(local, "shopping", "todoist", groceries)
+    await tasks.sync(local, "shopping")
+    todoist.down = True
+    await _todo(local, "add_item", item="Coffe")
+    await _todo(local, "update_item", item="Coffe", rename="Coffee")   # joins the add
+    await _todo(local, "add_item", item="Stamps")
+    await _todo(local, "remove_item", item="Stamps")                    # never sent at all
+    await _todo(local, "update_item", item="Milk", rename="Oat milk")
+    await _todo(local, "update_item", item="Oat milk", status="completed")  # one change
+    queue = local.config().list_("shopping").queue
+    assert [q.op for q in queue] == ["add", "update"]
+    assert (queue[1].summary, queue[1].done) == ("Oat milk", True)
+
+    # The service answers again, but changes made meanwhile wait their turn.
+    tried = len(todoist.seen)
+    todoist.down = False
+    await _todo(local, "add_item", item="Tea")
+    assert len(local.config().list_("shopping").queue) == 3
+    assert todoist.open(groceries) == ["Milk"]
+    clock.now += tasks.BACKOFF_FIRST
+    await local.tick()
+    assert sorted(todoist.open(groceries)) == ["Coffee", "Tea"]
+    posts = [r for r in todoist.seen[tried:]
+             if r.method == "POST" and r.url.path.endswith("/tasks")]
+    assert len(posts) == 2    # Coffee and Tea; Stamps never went
+
+
+# --- on the Integrations page ----------------------------------------------------------------
+
+
+async def test_a_task_manager_is_on_the_integrations_page(
+    local: LocalSources, todoist: FakeTodoist
+) -> None:
+    from homeframe.integrations import BY_ID
+    from homeframe.integrations.model import Memory
+    from homeframe.integrations.powers import Facts, powers
+    from homeframe.standalone.model import TodoistLink
+
+    ctx = SimpleNamespace(local=local)
+    row, memory = BY_ID["todoist"], Memory()
+    assert row.integration_status(ctx, memory).state == "off"
+    local.store.update(lambda config: setattr(config, "todoist", TodoistLink(connected_at=1.0)))
+    assert row.integration_status(ctx, memory).state == "ok"   # connected, nothing linked yet
+    assert (await row.check(ctx, memory)).state == "ok"        # Test: the token reads projects
+
+    groceries = todoist.project("Groceries", ["Milk"])
+    _link(local, "shopping", "todoist", groceries)
+    assert (await row.check(ctx, memory)).state == "ok"        # Test: the list read now
+    assert await _items(local) == [("Milk", "needs_action")]
+    assert powers("todoist", Facts(ctx, []))[0] == [{"what": "lists", "count": 1}]
+
+    todoist.down = True
+    status = await row.check(ctx, memory)
+    assert (status.state, status.problem.code) == ("problem", "error")
+    assert BY_ID["microsoft_todo"].integration_status(ctx, memory).state == "off"
+    assert BY_ID["paperless"].integration_status(ctx, memory).state == "off"

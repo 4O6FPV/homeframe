@@ -124,6 +124,16 @@ where = "server image: the built-in album until the house adds its own pictures"
 paths = ["backend/homeframe/pictures/samples/*.jpg"]
 
 [[item]]
+name = "MeteoAlarm warning regions (simplified)"
+kind = "asset"
+licence = "CC-BY-4.0"
+copyright = "MeteoAlarm, data provided by EUMETNET members; simplified by The Homeframe authors (scripts/make_meteoalarm_regions.py)"
+url = "https://gitlab.com/meteoalarm-pm-group/documents"
+where = "server image: finds a town's MeteoAlarm region for its official warnings (standalone/eu_alerts.py)"
+paths = ["backend/homeframe/standalone/meteoalarm_regions.json.gz"]
+notes = "From MeteoAlarm_Geocodes_2026_11_13.json: outer rings simplified to 0.01 degree, holes left out."
+
+[[item]]
 name = "Alarm and sleep sounds (synthesised)"
 kind = "media"
 licence = "CC0-1.0"

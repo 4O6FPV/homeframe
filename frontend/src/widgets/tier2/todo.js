@@ -306,16 +306,19 @@ export function dueText(due, now = new Date()) {
 }
 
 /** The line under a task: when it is due and how much it matters, only what
- *  its list has (#239). Null when there is nothing to say. */
-function taskMeta(item, completed) {
+ *  its list has (#239), and "Waiting to sync" while the task manager the list
+ *  is kept in has not taken the change yet. Null when there is nothing to say. */
+export function taskMeta(item, completed) {
   const due = completed ? '' : dueText(item.due);
   const priority = ['high', 'medium', 'low'].includes(item.priority) ? t(`todo.priority.${item.priority}`) : '';
-  if (!due && !priority) return null;
+  const waiting = item.waiting === true;
+  if (!due && !priority && !waiting) return null;
   return el('span', {
     class: 'hd-todo__meta',
     children: [
       due ? el('span', { class: ['hd-todo__due', due === t('todo.due.overdue') ? 'is-late' : null], text: due }) : null,
       priority ? el('span', { class: `hd-todo__priority is-${item.priority}`, text: priority }) : null,
+      waiting ? el('span', { class: 'hd-todo__waiting', text: t('todo.waiting') }) : null,
     ].filter(Boolean),
   });
 }

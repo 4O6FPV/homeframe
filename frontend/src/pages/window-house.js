@@ -12,7 +12,7 @@
 import { el } from '../core/dom.js';
 import { formatTime, isolate } from '../core/format.js';
 import { conditionLabel, weatherIcon } from '../core/weather.js';
-import { alertDetails, alertsOf } from '../core/weather-alerts.js';
+import { alertDetails, alertsOf, healthLevelsOf, levelsDetails } from '../core/weather-alerts.js';
 import { faceCircle, hasNumber, row, rowLevel, rowName, rows, section } from './window-parts.js';
 import { formatLocale, t } from '../core/i18n.js';
 import { lazyPart } from '../core/lazy.js';
@@ -69,16 +69,22 @@ export function weatherSheet(weatherId, forecast, dayLine) {
   // Official alerts in full (core/weather-alerts.js): the sheet scrolls.
   const official = section({ title: t('weather.alert.title'), icon: 'alert', children: [] });
   official.hidden = true;
+  // DWD's UV index and heat stress (#240), after the next days.
+  const levelsPart = section({ title: t('weather.levels.title'), icon: 'temperature', children: [] });
+  levelsPart.hidden = true;
   let last = '';
   const paint = (states) => {
     const s = states?.[weatherId];
     const { daily, hourly } = forecast();
     const alerts = alertsOf(s);
-    const key = JSON.stringify([s?.state, s?.attributes?.temperature, daily.length, daily[0]?.datetime, dayLine(daily, hourly), alerts]);
+    const levels = healthLevelsOf(s);
+    const key = JSON.stringify([s?.state, s?.attributes?.temperature, daily.length, daily[0]?.datetime, dayLine(daily, hourly), alerts, levels]);
     if (key === last) return;
     last = key;
     official.hidden = !alerts.length;
     official.replaceChildren(official.firstChild, alertDetails(alerts));
+    levelsPart.hidden = !levels;
+    levelsPart.replaceChildren(levelsPart.firstChild, ...(levels ? [levelsDetails(levels)] : []));
     days.hidden = !daily.length;
     const known = s && s.state !== 'unavailable' && s.state !== 'unknown';
     icon.replaceChildren(...(known ? [weatherIcon(s.state, { size: 96 })] : []));
@@ -101,7 +107,7 @@ export function weatherSheet(weatherId, forecast, dayLine) {
       ], ['hd-win__row--solo']);
     }));
   };
-  return { title: 'Weather', icon: 'weather', wide: true, sections: [now, official, days], paint };
+  return { title: 'Weather', icon: 'weather', wide: true, sections: [now, official, days, levelsPart], paint };
 }
 
 /** "Home since 3:12 PM", "Away", "At Work since 9:02 AM". */

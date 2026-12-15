@@ -104,4 +104,6 @@
 }
 .hd-todo__due.is-late { color: var(--hd-alert); font-weight: 650; }
 .hd-todo__priority.is-high { color: var(--hd-text); font-weight: 650; }
+/* Changed here, not yet taken by the task manager it is kept in (#239). */
+.hd-todo__waiting { font-style: italic; }
 .hd-todo__item.is-sub { padding-inline-start: calc(36px * var(--hd-scale)); }

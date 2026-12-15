@@ -55,6 +55,7 @@ from homeframe.models.appearance import Appearance
 from homeframe.standalone import (
     accounts,
     caldav,
+    eu_alerts,
     ics,
     tasks,
     weather,
@@ -69,6 +70,7 @@ from homeframe.standalone.model import (
     DavAccount,
     ListItem,
     LocalList,
+    QueuedChange,
     StandaloneConfig,
     Units,
     WeatherSource,
@@ -82,6 +84,8 @@ NOT_MINE: Any = NOT_LOCAL
 
 #: HA's TodoListEntityFeature: create, delete, update.
 TODO_FEATURES = 1 | 2 | 4
+#: Home Assistant's "a due date / a due time can be set on an item" (#239).
+TODO_DUE_DATE, TODO_DUE_DATETIME = 16, 32
 #: How far ahead a calendar is read when its next event is worked out.
 STATE_WINDOW_DAYS = 14
 #: A failed weather read is tried again after this, not at the full interval.
@@ -197,6 +201,9 @@ class LocalSources:
         self.weather_from = ""
         #: The official alerts for the place (standalone/weather_alerts.py).
         self.alerts = weather_alerts.Feed()
+        #: Warnings read directly in Europe, and DWD's UV and heat levels
+        #: (standalone/eu_alerts.py), when the household turned them on.
+        self.europe = eu_alerts.Europe()
         #: Official alerts read from Home Assistant's entities (standalone/ha_alerts.py),
         #: whether every chosen entity has answered, and those that cannot be read now.
         self.ha_alerts: list[dict[str, Any]] = []
@@ -387,15 +394,23 @@ class LocalSources:
 
     def _put_list_state(self, local_list: LocalList) -> None:
         open_items = sum(1 for item in local_list.items if item.status == "needs_action")
+        source = local_list.source
+        features = TODO_FEATURES | TODO_DUE_DATE
+        if source != "microsoft_todo":  # To Do keeps the day only
+            features |= TODO_DUE_DATETIME
         self._put(
             local_list.entity_id,
             str(open_items),
             {
                 "friendly_name": local_list.name,
-                "supported_features": TODO_FEATURES,
+                "supported_features": features,
                 "kind": local_list.kind,
-                # Also kept in a task manager (standalone/tasks.py): which one.
-                **({"source": local_list.source} if local_list.source else {}),
+                # Which details a task can be given here, and which priorities (#239).
+                "task_fields": sorted(tasks.FIELDS.get(source, tasks.FIELDS[""])),
+                "priorities": list(tasks.priorities(source)),
+                # Also kept in a task manager (standalone/tasks.py): which one,
+                # and how many changes are waiting for it to answer again.
+                **({"source": source, "waiting": len(local_list.queue)} if source else {}),
             },
         )
 
@@ -682,10 +697,17 @@ class LocalSources:
         }
 
     def list_status(self, list_id: str) -> dict[str, Any]:
-        """A linked list's sync, in a calendar feed's shape (`feed_status`)."""
+        """A linked list's sync, in a calendar feed's shape (`feed_status`),
+        with how many changes are waiting for the service (`waiting`) and when
+        they are tried next (`retry_at`)."""
+        local_list = self.config().list_(list_id)
+        queue = local_list.queue if local_list is not None else []
+        waiting: dict[str, Any] = {
+            "waiting": len(queue), "retry_at": queue[0].next_at if queue else None,
+        }
         sync = self._list_sync.get(list_id)
         if sync is None:
-            return {"state": "pending", "fetched_at": None, "error": "", "code": ""}
+            return {"state": "pending", "fetched_at": None, "error": "", "code": "", **waiting}
         if sync.get("error"):
             state = "stale" if sync.get("at") else "failed"
         else:
@@ -695,6 +717,7 @@ class LocalSources:
             "fetched_at": sync.get("at") or None,
             "error": sync.get("error", ""),
             "code": sync.get("code", ""),
+            **waiting,
         }
 
     def forget_list_sync(self, list_id: str) -> None:
@@ -905,18 +928,26 @@ class LocalSources:
         alerts = self.official_alerts()
         if alerts:
             attributes["alerts"] = alerts
+        # DWD's UV index and heat stress for the place, when DWD is on (eu_alerts.py).
+        attributes.pop("health_levels", None)
+        levels = self.europe.levels.wire()
+        if levels:
+            attributes["health_levels"] = levels
         self._weather["state"]["attributes"] = attributes
         self._put(WEATHER_ENTITY, self._weather["state"]["state"], attributes)
 
     def official_alerts(self) -> list[dict[str, Any]]:
         """Every official alert in effect, as the screens get them, most severe
-        first: the service's own and those read from Home Assistant."""
+        first: those read directly (NWS, DWD, MeteoAlarm) and those read from
+        Home Assistant. One that two sources give (the same id, or the same
+        event ending at the same time) is shown once, as read directly."""
         from homeframe.standalone import ha_alerts
 
-        if not self.ha_alerts:
+        if not self.ha_alerts and not self.europe.items:
             return self.alerts.wire()
         return ha_alerts.wire(ha_alerts.in_order(
-            [*self.alerts.items, *self.ha_alerts], now=datetime.fromtimestamp(self._now(), UTC)
+            [*self.alerts.items, *self.europe.items, *self.ha_alerts],
+            now=datetime.fromtimestamp(self._now(), UTC),
         ))
 
     def set_ha_alerts(
@@ -934,7 +965,8 @@ class LocalSources:
     async def refresh_alerts(self) -> list[dict[str, Any]]:
         """The official alerts for the place (standalone/weather_alerts.py): read
         only with the National Weather Service chosen, alerts wanted, and a
-        place it has answered for; else none, and nothing is asked."""
+        place it has answered for; else none, and nothing is asked. Then
+        Europe's (standalone/eu_alerts.py), each only when turned on."""
         place = self.config().weather
         nws = self._providers.get("nws")
         wanted = (
@@ -943,16 +975,27 @@ class LocalSources:
             and place.alerts
             and bool(getattr(nws, "covers", lambda *_: False)(place.latitude, place.longitude))
         )
-        before = self.alerts.wire()
+        before = (self.alerts.wire(), self.europe.dwd.wire(), self.europe.meteoalarm.wire(),
+                  self.europe.levels.wire())
         if wanted:
             await self.alerts.refresh(
                 place.latitude, place.longitude, now=self._now(), transport=self._transport
             )
         else:
             self.alerts.clear()
-        if place is not None and self.alerts.wire() != before:
+        # Europe's own (eu_alerts.py): each source only when turned on and covering the place.
+        try:
+            await self.europe.refresh(
+                place, now=self._now(), language=str(getattr(self._appearance(), "locale", "en")),
+                transport=self._transport,
+            )
+        except Exception:  # noqa: BLE001 - one source's odd answer must not stop the loop
+            log.exception("eu_weather_alerts_broken")
+        after = (self.alerts.wire(), self.europe.dwd.wire(), self.europe.meteoalarm.wire(),
+                 self.europe.levels.wire())
+        if place is not None and after != before:
             self._put_weather(place)
-        return self.alerts.items
+        return [*self.alerts.items, *self.europe.items]
 
     def provider(self, provider_id: str) -> weather_providers.Provider | None:
         if provider_id not in self._providers:
@@ -1029,12 +1072,16 @@ class LocalSources:
                 # A sub-task names its parent by the parent's uid here (#239).
                 uid_of = {item.remote_id: item.uid for item in local_list.items
                           if item.remote_id}
+                uid_of.update({item.uid: item.uid for item in local_list.items})
+                # Changed here, not yet in its task manager: "waiting to sync".
+                waiting = {q.uid for q in local_list.queue if q.op != "delete"}
                 response[local_list.entity_id] = {
                     "items": [
                         {"uid": item.uid, "summary": item.summary, "status": item.status,
                          **item.extras(),
                          **({"parent": uid_of[item.parent]}
-                            if item.parent in uid_of else {})}
+                            if item.parent in uid_of and item.parent != item.uid else {}),
+                         **({"waiting": True} if item.uid in waiting else {})}
                         for item in local_list.items
                         if not wanted or item.status in wanted
                     ]
@@ -1042,25 +1089,44 @@ class LocalSources:
             return {"response": response}
         for list_id in list_ids:
             linked = self.config().list_(list_id)
-            if linked is not None and linked.source:
-                # Kept in a task manager too: changed there first (standalone/tasks.py).
-                try:
-                    await tasks.change(self, linked, service, data)
-                except ics.FeedError as exc:
-                    raise HACommandError(exc.code, str(exc), command="call_service") from exc
-            else:
-                self.change_list(list_id, service, data)
+            try:
+                if linked is not None and linked.source:
+                    # Kept in a task manager too: changed there first (standalone/tasks.py).
+                    await tasks.change(self, linked, service, data, zone=_local_zone())
+                elif linked is not None:
+                    details = tasks.asked(linked, service, data, _local_zone())
+                    self.change_list(list_id, service, data, details=details)
+                else:
+                    self.change_list(list_id, service, data)
+            except ics.FeedError as exc:
+                raise HACommandError(exc.code, str(exc), command="call_service") from exc
         return {"response": {}}
 
     def change_list(
         self, list_id: str, service: str, data: dict[str, Any], *, by: str = "",
-        remote_ids: dict[str, str] | None = None,
+        remote_ids: dict[str, str] | None = None, details: dict[str, str] | None = None,
+        new_uid: str = "", queue: list[QueuedChange] | None = None,
+        cancel: set[str] | None = None,
     ) -> LocalList:
         """One `todo.*` change to Homeframe's copy of a list. `remote_ids`: for
         a linked list, the ids its service gave ("new" for an added item, an
-        item's uid for one sent up just now): standalone/tasks.py."""
+        item's uid for one sent up just now); `details`: the due date,
+        priority and parent asked for (`tasks.asked`); `queue` / `cancel`: what
+        waits for the service, written with the change (standalone/tasks.py)."""
         changed: dict[str, LocalList] = {}
         remote_ids = remote_ids or {}
+        details = details or {}
+
+        def put_details(local_list: LocalList, item: ListItem) -> None:
+            for key in ("due", "priority"):
+                if key in details:
+                    setattr(item, key, details[key])
+            if "parent" in details:
+                # A linked list keeps the service's id of the parent once it has one.
+                parent = next((i for i in local_list.items if i.uid == details["parent"]),
+                              None)
+                item.parent = (parent.remote_id or parent.uid) if (
+                    parent is not None and local_list.source) else details["parent"]
 
         def apply(config: StandaloneConfig) -> None:
             local_list = config.list_(list_id)
@@ -1083,16 +1149,17 @@ class LocalSources:
                     raise HACommandError(
                         "invalid_format", "That list is full", command="call_service"
                     )
-                local_list.items.append(
-                    ListItem(
-                        uid=uuid.uuid4().hex[:12], summary=summary, by=by, added=now,
-                        remote_id=remote_ids.get("new", ""),
-                    )
+                item = ListItem(
+                    uid=new_uid or uuid.uuid4().hex[:12], summary=summary, by=by, added=now,
+                    remote_id=remote_ids.get("new", ""),
                 )
+                put_details(local_list, item)
+                local_list.items.append(item)
             elif service == "update_item":
                 item = _find(local_list, data.get("item"))
                 if item.uid in remote_ids:
                     item.remote_id = remote_ids[item.uid]
+                put_details(local_list, item)
                 if data.get("rename"):
                     item.summary = str(data["rename"]).strip()[:255] or item.summary
                 status = data.get("status")
@@ -1110,6 +1177,8 @@ class LocalSources:
                 raise HACommandError(
                     "not_supported", f"todo.{service} is not supported", command="call_service"
                 )
+            if queue or cancel:
+                tasks.enqueue(local_list, queue or [], cancel or set())
             changed["list"] = local_list
 
         self.store.update(apply)

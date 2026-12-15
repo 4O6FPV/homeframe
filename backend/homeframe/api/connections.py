@@ -368,9 +368,7 @@ def _unlink(config: StandaloneConfig, *, source: str, account: str = "") -> list
     done: list[str] = []
     for item in config.lists:
         if item.source == source and (not account or item.account == account):
-            item.source, item.account, item.remote_id, item.synced_at = "", "", "", 0.0
-            for entry in item.items:
-                entry.remote_id = ""
+            item.unlink()
             done.append(item.id)
     return done
 
@@ -528,9 +526,7 @@ async def unlink_list(
     def apply(config: StandaloneConfig) -> None:
         target = config.list_(list_id)
         if target is not None:
-            target.source, target.account, target.remote_id, target.synced_at = "", "", "", 0.0
-            for entry in target.items:
-                entry.remote_id = ""
+            target.unlink()
 
     ctx.local.store.update(apply)
     ctx.local.forget_list_sync(list_id)

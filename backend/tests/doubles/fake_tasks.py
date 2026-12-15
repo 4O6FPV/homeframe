@@ -8,7 +8,8 @@ standalone/tasks.py.
 Both answer on their real host names (the tests resolve every name to a public
 address; standalone/ics.py then pins the request to it and names the host in
 the `Host` header, which is what these read). A wrong token is 401. Every
-request is in `seen`.
+request is in `seen`. `down` answers 503 to everything; `lose_answers` makes
+each write and then answers 503, as when the answer is lost on the way back.
 """
 
 from __future__ import annotations
@@ -41,8 +42,22 @@ class FakeTodoist:
         self.tasks: dict[str, dict[str, Any]] = {}
         self.seen: list[httpx.Request] = []
         self.down = False
+        self.lose_answers = False
         self._next = 1000
         self.transport = httpx.MockTransport(self._answer)
+
+    @staticmethod
+    def _fields(body: dict[str, Any]) -> dict[str, Any]:
+        """A request's fields as Todoist keeps them (`due_date` -> `due`)."""
+        out = {k: v for k, v in body.items()
+               if k not in ("due_date", "due_datetime", "due_string")}
+        if body.get("due_date"):
+            out["due"] = {"date": body["due_date"], "datetime": None}
+        if body.get("due_datetime"):
+            out["due"] = {"date": body["due_datetime"][:10], "datetime": body["due_datetime"]}
+        if body.get("due_string") == "no date":
+            out["due"] = None
+        return out
 
     def project(self, name: str, tasks: list[str] | None = None) -> str:
         self._next += 1
@@ -71,11 +86,17 @@ class FakeTodoist:
             "results": items[start:end], "next_cursor": str(end) if end < len(items) else None})
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
-        self.seen.append(request)
         if _host(request) != "api.todoist.com":
             return httpx.Response(404)
+        self.seen.append(request)
         if self.down:
             return httpx.Response(503)
+        answer = self._serve(request)
+        if self.lose_answers and request.method != "GET":
+            return httpx.Response(503)
+        return answer
+
+    def _serve(self, request: httpx.Request) -> httpx.Response:
         if request.headers.get("authorization") != f"Bearer {self.token}":
             return httpx.Response(401)
         path = request.url.path.removeprefix("/api/v1")
@@ -88,8 +109,8 @@ class FakeTodoist:
                 [{"id": i, **t} for i, t in self.tasks.items()
                  if t["project_id"] == wanted and not t["checked"]], request)
         if (method, path) == ("POST", "/tasks"):
-            body = _body(request)
-            task_id = self.task(body["project_id"], body["content"])
+            body = self._fields(_body(request))
+            task_id = self.task(body.pop("project_id"), body.pop("content"), **body)
             return httpx.Response(200, json={"id": task_id, **self.tasks[task_id]})
         parts = path.strip("/").split("/")
         if parts[0] != "tasks" or len(parts) < 2 or parts[1] not in self.tasks:
@@ -101,8 +122,12 @@ class FakeTodoist:
         if method == "POST" and len(parts) == 3 and parts[2] in ("close", "reopen"):
             task["checked"] = parts[2] == "close"
             return httpx.Response(204)
+        if method == "POST" and len(parts) == 3 and parts[2] == "move":
+            body = _body(request)
+            task["parent_id"] = body.get("parent_id")
+            return httpx.Response(204)
         if method == "POST" and len(parts) == 2:
-            task.update(_body(request))
+            task.update(self._fields(_body(request)))
             return httpx.Response(200, json={"id": parts[1], **task})
         return httpx.Response(405)
 
@@ -160,7 +185,8 @@ class FakeGraphToDo:
                 for i, t in self.tasks.items()
                 if t["list"] == list_id and t["status"] != "completed"]})
         if len(parts) == 3 and method == "POST":
-            task_id = self.task(list_id, _body(request)["title"])
+            body = _body(request)
+            task_id = self.task(list_id, body.pop("title"), **body)
             return httpx.Response(201, json={"id": task_id, **self.tasks[task_id]})
         task = self.tasks.get(parts[3]) if len(parts) == 4 else None
         if task is None:

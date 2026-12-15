@@ -48,6 +48,17 @@ class TodoItemRequest(BaseModel):
     item: str = Field(min_length=1, max_length=512)
     status: str | None = Field(default=None, pattern="^(needs_action|completed)$")
     rename: str | None = Field(default=None, max_length=512)
+    # A task's details (#239), only when sent; null or "" clears one. Home
+    # Assistant's own names for the due date; `priority` and `parent` (an
+    # item's uid) are Homeframe's lists' own (the list's `task_fields` say which).
+    due_date: str | None = Field(default=None, max_length=10)
+    due_datetime: str | None = Field(default=None, max_length=40)
+    priority: str | None = Field(default=None, pattern="^(|high|medium|low)$")
+    parent: str | None = Field(default=None, max_length=512)
+
+    def details(self) -> dict[str, Any]:
+        return {k: getattr(self, k) for k in ("due_date", "due_datetime", "priority", "parent")
+                if k in self.model_fields_set}
 
 
 class CalendarEventRef(BaseModel):
@@ -422,7 +433,7 @@ async def todo_add(
         "todo",
         "add_item",
         target={"entity_id": body.entity_id},
-        service_data={"item": body.item},
+        service_data={"item": body.item, **body.details()},
         caller=_caller(user),
     )
     if not result.ok:
@@ -445,6 +456,7 @@ async def todo_update(
         data["status"] = body.status
     if body.rename:
         data["rename"] = body.rename
+    data.update(body.details())
 
     result = await ctx.services.call(
         "todo",

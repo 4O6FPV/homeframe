@@ -34,7 +34,7 @@ import { NAME, el } from '../core/dom.js';
 import { domainOf, formatRelative, formatState, formatTime, friendlyName, isolate } from '../core/format.js';
 import { lazySheet } from '../core/lazy.js';
 import { t } from '../core/i18n.js';
-import { alertDetails, alertsOf } from '../core/weather-alerts.js';
+import { alertDetails, alertsOf, healthLevelsOf, levelsDetails } from '../core/weather-alerts.js';
 import { renderDomainControls } from './controls.js';
 import { renderHistoryGraph } from './history.js';
 import { openLightDetail } from './light.js';
@@ -58,6 +58,8 @@ const HIDDEN_ATTRIBUTES = new Set([
   'hass',
   // Official weather alerts have their own section (core/weather-alerts.js).
   'alerts',
+  // So do DWD's UV and heat levels (#240).
+  'health_levels',
 ]);
 
 function humanizeKey(key) {
@@ -392,10 +394,15 @@ export function openEntityDetail(entityId, ctx, { origin = null } = {}) {
   let officialKey = '';
   const paintOfficial = (current) => {
     const alerts = alertsOf(current);
-    const key = JSON.stringify(alerts);
+    // DWD's UV index and heat stress (#240), after the alerts.
+    const levels = healthLevelsOf(current);
+    const key = JSON.stringify([alerts, levels]);
     if (key === officialKey) return;
     officialKey = key;
-    officialHost.replaceChildren(...(alerts.length ? [detailSection(t('weather.alert.title'), [alertDetails(alerts)])] : []));
+    officialHost.replaceChildren(
+      ...(alerts.length ? [detailSection(t('weather.alert.title'), [alertDetails(alerts)])] : []),
+      ...(levels ? [detailSection(t('weather.levels.title'), [levelsDetails(levels)])] : []),
+    );
   };
   paintOfficial(state);
 

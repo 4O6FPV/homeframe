@@ -240,6 +240,31 @@ describe('weather services', () => {
     await waitFor(() => expect(mocks.setWeatherProvider).toHaveBeenCalledWith('bright_sky', undefined));
   });
 
+  it('official warnings in Europe: DWD and MeteoAlarm where they cover the town, off until turned on (#240)', async () => {
+    const europe = {
+      covers: { dwd: true, meteoalarm: true }, dwd_now: 1, dwd_error: '', meteoalarm_now: 0,
+      meteoalarm_error: '', region: 'Stadt Berlin',
+      levels: { uv: { today: 3, tomorrow: 4, near: 'Berlin' }, heat: { today: 'low', tomorrow: null, near: 'Berlin' }, sender: 'Deutscher Wetterdienst' },
+    };
+    const berlin = { ...BERLIN_WEATHER, alerts: true, alerts_announce: false, alerts_dwd: false, alerts_meteoalarm: false, europe };
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: berlin });
+    mocks.setWeatherAlerts.mockResolvedValue({ ...EMPTY, weather: { ...berlin, alerts_dwd: true } });
+    render(<StandaloneSources />);
+    const dwd = await screen.findByLabelText(/Show warnings from Deutscher Wetterdienst/) as HTMLInputElement;
+    expect(dwd.checked).toBe(false);
+    expect(screen.queryByLabelText(/Show official alerts/)).toBeNull();
+    expect(screen.queryByLabelText(/Also raise Severe and Extreme alerts/)).toBeNull();
+    fireEvent.click(dwd);
+    await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenCalledWith(true, false, { dwd: true }));
+    expect(await screen.findByText('1 alert in effect now. UV index today: 3 (near Berlin). Heat stress today: low.')).toBeTruthy();
+    expect(screen.getByLabelText(/Also raise Severe and Extreme alerts/)).toBeTruthy();
+    // MeteoAlarm in Germany with DWD on: DWD is its source, so it is not asked.
+    mocks.setWeatherAlerts.mockResolvedValue({ ...EMPTY, weather: { ...berlin, alerts_dwd: true, alerts_meteoalarm: true } });
+    fireEvent.click(screen.getByLabelText(/Show warnings from MeteoAlarm/));
+    await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenLastCalledWith(true, false, { meteoalarm: true }));
+    expect(await screen.findByText(/MeteoAlarm gets its warnings for Germany from DWD/)).toBeTruthy();
+  });
+
   it('official alerts: shown with NWS chosen, and the attention card is a choice (#62)', async () => {
     const nws = { ...BERLIN_WEATHER, name: 'Washington', provider: 'nws' as const, showing: 'nws' as const,
       alerts: true, alerts_announce: false, alerts_now: 2, alerts_error: '' };

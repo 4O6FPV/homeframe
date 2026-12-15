@@ -76,6 +76,8 @@ homeframe = ["pages/*"]
 "homeframe.alarms" = ["sounds/*", "sounds/recorded/*"]
 # Custom tiles' frame: the relay, the SDK and the base styles (tiles/frame.py).
 "homeframe.tiles" = ["assets/*"]
+# MeteoAlarm's warning regions, simplified (standalone/eu_alerts.py).
+"homeframe.standalone" = ["*.json.gz"]
 # The feature registry (homeframe/features/registry.py).
 "homeframe.features" = ["*.yaml"]
 # The versions each connected service is tested with (integrations/compat.py).

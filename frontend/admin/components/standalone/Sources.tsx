@@ -247,38 +247,91 @@ function WeatherService({ weather, onChange }: { weather: LocalWeather; onChange
         <HelpLink article="weather-providers">{t('admin.solo.weather.provider.help')}</HelpLink>
       </div>
       <StatusLine status={status} />
-      {current === 'nws' ? <WeatherAlerts weather={weather} onChange={onChange} /> : null}
+      {current === 'nws' || weather.europe?.covers.dwd || weather.europe?.covers.meteoalarm
+        ? <WeatherAlerts weather={weather} nws={current === 'nws'} onChange={onChange} /> : null}
     </>
   );
 }
 
-/** Official alerts, with the National Weather Service chosen (#62): shown on the
- *  weather tile unless turned off; the attention card only when asked for. */
-function WeatherAlerts({ weather, onChange }: { weather: LocalWeather; onChange: (next: StandaloneState) => void }) {
+/** Official alerts read directly: the National Weather Service's with it chosen
+ *  (#62, shown unless turned off), and in Europe DWD's and MeteoAlarm's where
+ *  they cover the town (#240, off unless turned on). The attention card only
+ *  when asked for. */
+function WeatherAlerts({ weather, nws, onChange }: {
+  weather: LocalWeather; nws: boolean; onChange: (next: StandaloneState) => void;
+}) {
   const { status, run } = useAction();
   const shown = weather.alerts !== false;
-  const save = (alerts: boolean, announce: boolean) => run(t('admin.solo.saving'), async () => {
-    onChange(await api.setWeatherAlerts(alerts, announce));
-    return t('admin.solo.saved');
-  });
+  const europe = weather.europe;
+  const dwd = Boolean(europe?.covers.dwd && weather.alerts_dwd);
+  const meteoalarm = Boolean(europe?.covers.meteoalarm && weather.alerts_meteoalarm);
+  const any = (nws && shown) || dwd || meteoalarm;
+  const save = (alerts: boolean, announce: boolean, sources?: { dwd?: boolean; meteoalarm?: boolean }) =>
+    run(t('admin.solo.saving'), async () => {
+      onChange(await (sources ? api.setWeatherAlerts(alerts, announce, sources) : api.setWeatherAlerts(alerts, announce)));
+      return t('admin.solo.saved');
+    });
+  const announce = Boolean(weather.alerts_announce);
   return (
-    <Field as="div" label={t('admin.solo.weather.alerts.label')} hint={t('admin.solo.weather.alerts.hint')}>
-      <Check
-        label={t('admin.solo.weather.alerts.show')}
-        checked={shown}
-        onChange={(event) => void save(event.target.checked, Boolean(weather.alerts_announce))}
-      />
-      {shown ? (
+    <Field
+      as="div"
+      label={t('admin.solo.weather.alerts.label')}
+      hint={nws ? t('admin.solo.weather.alerts.hint') : t('admin.solo.weather.alerts.europeHint')}
+    >
+      {nws ? (
+        <Check
+          label={t('admin.solo.weather.alerts.show')}
+          checked={shown}
+          onChange={(event) => void save(event.target.checked, announce)}
+        />
+      ) : null}
+      {nws && shown ? (weather.alerts_error
+        ? <Note tone="alert">{t('admin.solo.weather.alerts.failing', { reason: weather.alerts_error })}</Note>
+        : <p className="m-0">{t('admin.solo.weather.alerts.now', { count: weather.alerts_now ?? 0 })}</p>) : null}
+      {europe?.covers.dwd ? (
+        <>
+          <Check
+            label={t('admin.solo.weather.alerts.dwd')}
+            checked={dwd}
+            onChange={(event) => void save(shown, announce, { dwd: event.target.checked })}
+          />
+          {dwd ? (europe.dwd_error
+            ? <Note tone="alert">{t('admin.solo.weather.alerts.failing', { reason: europe.dwd_error })}</Note>
+            : <p className="m-0">{[
+              t('admin.solo.weather.alerts.now', { count: europe.dwd_now }),
+              europe.levels?.uv?.today != null
+                ? t('admin.solo.weather.alerts.uvToday', { value: europe.levels.uv.today, near: europe.levels.uv.near }) : '',
+              europe.levels?.heat?.today
+                ? t('admin.solo.weather.alerts.heatToday', { level: t(`admin.solo.weather.alerts.heat.${europe.levels.heat.today}`) }) : '',
+            ].filter(Boolean).join(' ')}</p>) : null}
+        </>
+      ) : null}
+      {europe?.covers.meteoalarm ? (
+        <>
+          <Check
+            label={t('admin.solo.weather.alerts.meteoalarm')}
+            checked={meteoalarm}
+            onChange={(event) => void save(shown, announce, { meteoalarm: event.target.checked })}
+          />
+          {meteoalarm && dwd && europe.covers.dwd
+            ? <p className="m-0">{t('admin.solo.weather.alerts.meteoalarmViaDwd')}</p>
+            : null}
+          {meteoalarm && !(dwd && europe.covers.dwd) ? (europe.meteoalarm_error
+            ? <Note tone="alert">{t('admin.solo.weather.alerts.failing', { reason: europe.meteoalarm_error })}</Note>
+            : <p className="m-0">{[
+              europe.region ? t('admin.solo.weather.alerts.region', { region: europe.region }) : '',
+              t('admin.solo.weather.alerts.now', { count: europe.meteoalarm_now }),
+            ].filter(Boolean).join(' ')}</p>) : null}
+        </>
+      ) : null}
+      {any ? (
         <>
           <Check
             label={t('admin.solo.weather.alerts.announce')}
-            checked={Boolean(weather.alerts_announce)}
-            onChange={(event) => void save(true, event.target.checked)}
+            checked={announce}
+            onChange={(event) => void save(shown, event.target.checked)}
           />
           <p className="m-0">{t('admin.solo.weather.alerts.announceHint')}</p>
-          {weather.alerts_error
-            ? <Note tone="alert">{t('admin.solo.weather.alerts.failing', { reason: weather.alerts_error })}</Note>
-            : <p className="m-0">{t('admin.solo.weather.alerts.now', { count: weather.alerts_now ?? 0 })}</p>}
         </>
       ) : null}
       <StatusLine status={status} />
@@ -604,6 +657,7 @@ function ListsSection({ state, onChange }: { state: StandaloneState; onChange: (
               <span className="hda-hint">
                 {t('admin.solo.lists.open', { count: list.open })}
                 {list.source ? ` · ${t('admin.solo.tasks.keptIn', { service: sourceName(list.source) })}` : ''}
+                {list.status?.waiting ? ` · ${t('admin.solo.tasks.waiting', { count: list.status.waiting })}` : ''}
                 {list.status?.error ? ` · ${list.status.error}` : ''}
               </span>
             </span>

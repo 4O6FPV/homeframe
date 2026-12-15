@@ -47,6 +47,18 @@ describe('a task manager list on the wall', () => {
     expect(dueText('soon', now)).toBe('');
   });
 
+  it('says which changes are waiting for the task manager to take them', async () => {
+    const { root } = face([
+      { uid: 'a', summary: 'Coffee', status: 'needs_action', waiting: true },
+      { uid: 'b', summary: 'Milk', status: 'completed', waiting: true, priority: 'low' },
+      { uid: 'c', summary: 'Tea', status: 'needs_action' },
+    ]);
+    await flush();
+    const metas = [...root.querySelectorAll('.hd-todo__item')]
+      .map((row) => row.querySelector('.hd-todo__meta')?.textContent ?? null);
+    expect(metas).toEqual(['Waiting to sync', 'Low priorityWaiting to sync', null]);
+  });
+
   it('keeps a sub-task whose parent is not shown, and survives a loop', () => {
     const order = (items) => withSubtasks(items).map(({ item, sub }) => `${item.uid}${sub ? '*' : ''}`);
     expect(order([{ uid: 'x', parent: 'gone' }, { uid: 'y' }])).toEqual(['x', 'y']);

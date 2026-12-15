@@ -50,7 +50,24 @@ With the **National Weather Service** chosen, Homeframe also reads its official 
 
 Homeframe asks for alerts at most every 5 minutes, so a new alert can take that long to appear. If the service does not answer, the alerts already showing stay until their own end time, and the admin says why under **Official alerts**. Homeframe is not a replacement for a weather radio or your phone's emergency alerts.
 
-Other services have no official alerts of their own in Homeframe yet. With another service, or outside the United States, nothing is asked and nothing is shown, unless you have an alerts integration in Home Assistant (next).
+Other services have no official alerts of their own in Homeframe yet. With another service, or outside the United States and Europe, nothing is asked and nothing is shown, unless you have an alerts integration in Home Assistant (below).
+
+## Official warnings in Europe (DWD and MeteoAlarm)
+
+In Europe, Homeframe can read the official warnings for your town itself, with any weather service and without Home Assistant. Neither needs a key or an account. Both are off until you turn them on: Settings → **Calendars & weather** → **Weather** → **Official alerts**. Each choice shows only where it covers your town.
+
+- **Deutscher Wetterdienst (DWD)**, for a town in Germany: **Show warnings from Deutscher Wetterdienst (DWD), with its UV and heat levels**. Homeframe reads the warnings DWD issues for the municipality your town's location is in, including its heat warnings (strong and extreme heat) and its UV warnings. It also reads DWD's daily UV index and heat stress forecasts for the nearest of its stations (within 80 km; mountain summits are not used) and shows them in the weather sheet under **UV and heat**: today's and tomorrow's UV index with its band (low, moderate, high, very high, extreme), and the heat stress (none, low, moderate, strong, extreme). The admin says today's values under the choice.
+- **MeteoAlarm**, for a town in one of its member countries (most of Europe, Israel and the United Kingdom): **Show warnings from MeteoAlarm**. Homeframe reads your country's MeteoAlarm feed and keeps the warnings for the region your town is in. It works out that region once from your town's location, using the region map MeteoAlarm publishes, and the admin names it. Some countries draw each warning's area instead; there Homeframe keeps the warnings whose area contains your town. A green warning (no particular awareness needed) is not shown. In Germany, MeteoAlarm's warnings come from DWD, so with DWD also on only DWD is asked.
+
+The warnings then show like the National Weather Service's alerts above: on the weather line and tile, in full in the weather sheet, on the other screens and the TVs, and on the attention card if you tick **Also raise Severe and Extreme alerts on the attention card** (one setting for every source Homeframe reads itself). DWD's levels map to severity as DWD gives them: a weather warning is Minor, a notable one Moderate, a severe one Severe and an extreme one Extreme.
+
+- **Language:** the words are the service's. DWD writes in German. MeteoAlarm gives each warning in the languages the country's weather service wrote; Homeframe takes your house's language when it is there, else English, else the first.
+- **Also from Home Assistant:** if you also read the same warnings through Home Assistant's DWD or MeteoAlarm integration (below), each warning shows once.
+- **How often:** DWD's warnings at most every 5 minutes, MeteoAlarm's feed at most every 15 (a country's feed can be large: Germany's is several megabytes), and the UV and heat forecasts once a day, after DWD's next update. When a service does not answer, Homeframe waits 2 minutes, then twice as long after each failure in a row, up to an hour, and longer if the service asks. Warnings already showing stay until their own end time, and the admin says why under the choice.
+- **What is sent:** only your town's coordinates (to DWD) or your country (to MeteoAlarm), with Homeframe's name. Nothing that identifies your household.
+- **Unproven:** the region map is simplified to about a kilometer, so a town right on a region's border may be placed in its neighbor. DWD's heat and UV warnings are tested with sample answers in DWD's format, not with a live summer warning.
+
+Sources and licenses: warnings, UV index and heat stress forecasts: Source: Deutscher Wetterdienst ([DWD Open Data](https://opendata.dwd.de), CC BY 4.0). Warnings and the region map: [MeteoAlarm](https://meteoalarm.org), data provided by EUMETNET members (CC BY 4.0); the map is simplified by Homeframe. Homeframe is not a replacement for a weather radio or your phone's emergency alerts.
 
 ## Official alerts from Home Assistant
 
@@ -78,6 +95,7 @@ Homeframe keeps to each service's terms. It asks no more often than your refresh
 - NWS: every 30 minutes. Your town's forecast grid is looked up once a day. Its official alerts: every 5 minutes.
 - MET Norway: every 30 minutes, and never before the time MET Norway gives in its answer. Repeat requests ask "only if it changed".
 - DWD (Bright Sky): every 30 minutes.
+- DWD's warnings (if turned on): every 5 minutes; its UV and heat forecasts once a day. MeteoAlarm's warnings (if turned on): every 15 minutes.
 
 NWS and MET Norway ask apps to say who they are. Homeframe sends its name and the project's web address. It never sends anything about you or your household.
 

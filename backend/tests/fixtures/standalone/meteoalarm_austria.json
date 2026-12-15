@@ -1,0 +1,398 @@
+{
+ "warnings": [
+  {
+   "alert": {
+    "identifier": "2.49.0.0.40.0.AT.20261210064704.4887_1_205",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Sankt Veit an der Glan",
+        "geocode": [
+         {
+          "value": "AT205",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Die Bildung von Glatteis ist möglich.",
+      "effective": "2026-12-10T06:47:04+01:00",
+      "event": "Glatteiswarnung",
+      "expires": "2026-12-10T08:00:00+01:00",
+      "headline": "Glatteiswarnung",
+      "instruction": "VORSICHT, glatte Straßen und Wege durch Schnee und/oder Eis sind möglich. Aktivitäten im Freien können beeinträchtigt sein.",
+      "language": "de-DE",
+      "onset": "2026-12-09T21:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/glatteis/at/kaernten/"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Sankt Veit an der Glan",
+        "geocode": [
+         {
+          "value": "AT205",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Glazed frost is possible.",
+      "effective": "2026-12-10T06:47:04+01:00",
+      "event": "Snow-Icewarning",
+      "expires": "2026-12-10T08:00:00+01:00",
+      "headline": "Snow-Icewarning",
+      "instruction": "BE AWARE of widespread snow and/or ice on roads and pavements. Localized disruption of outdoor activities. Take care when walking, cycling or driving due to slippery surfaces.",
+      "language": "en-GB",
+      "onset": "2026-12-09T21:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/glatteis/at/kaernten/"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "cap@zamg.ac.at",
+    "sent": "2026-12-10T06:47:04+01:00",
+    "status": "Actual"
+   },
+   "uuid": "2806311e-dc72-497c-a310-9f35422f6022"
+  },
+  {
+   "alert": {
+    "identifier": "2.49.0.0.40.0.AT.20261210101811.4889_0_305",
+    "incidents": "Alert",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Neuschnee von 5 bis 15 cm ist zu erwarten.",
+      "effective": "2026-12-10T10:18:11+01:00",
+      "event": "Schneewarnung",
+      "expires": "2026-12-12T12:00:00+01:00",
+      "headline": "Schneewarnung",
+      "instruction": "VORSICHT, glatte Straßen und Wege durch Schnee und/oder Eis sind möglich. Aktivitäten im Freien können beeinträchtigt sein.",
+      "language": "de-DE",
+      "onset": "2026-12-11T18:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/morgen/schnee/at/niederoesterreich/"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Fresh snow between 5 and 15 cm is possible.",
+      "effective": "2026-12-10T10:18:11+01:00",
+      "event": "Snow-Icewarning",
+      "expires": "2026-12-12T12:00:00+01:00",
+      "headline": "Snow-Icewarning",
+      "instruction": "BE AWARE of widespread snow and/or ice on roads and pavements. Localized disruption of outdoor activities. Take care when walking, cycling or driving due to slippery surfaces.",
+      "language": "en-GB",
+      "onset": "2026-12-11T18:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/morgen/schnee/at/niederoesterreich/"
+     }
+    ],
+    "msgType": "Alert",
+    "scope": "Public",
+    "sender": "cap@zamg.ac.at",
+    "sent": "2026-12-10T10:18:11+01:00",
+    "status": "Actual"
+   },
+   "uuid": "97357004-c560-464e-8358-95cd925252b8"
+  },
+  {
+   "alert": {
+    "identifier": "2.49.0.0.40.0.AT.20261213113824.4894_1_305",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Starker Wind mit Spitzen bis 80 km/h ist zu erwarten.",
+      "effective": "2026-12-13T11:38:24+01:00",
+      "event": "Windwarnung",
+      "expires": "2026-12-14T09:00:00+01:00",
+      "headline": "Windwarnung",
+      "instruction": "VORSICHT, durch den starken Wind können lose Gegenstände herumfliegen. Tätigkeiten im Freien können beeinträchtigt sein.",
+      "language": "de-DE",
+      "onset": "2026-12-13T12:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "1; Wind",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/wind/at/niederoesterreich/"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Gusts of 80 kph are possible.",
+      "effective": "2026-12-13T11:38:24+01:00",
+      "event": "Stormwarning",
+      "expires": "2026-12-14T09:00:00+01:00",
+      "headline": "Stormwarning",
+      "instruction": "BE AWARE of debris being blown around. Localised outdoor activity disruption is possible due to debris.",
+      "language": "en-GB",
+      "onset": "2026-12-13T12:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "1; Wind",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/wind/at/niederoesterreich/"
+     }
+    ],
+    "msgType": "Update",
+    "references": "cap@zamg.ac.at,2.49.0.0.40.0.AT.20261213104927.4894_0_305,2026-12-13T10:49:27+01:00",
+    "scope": "Public",
+    "sender": "cap@zamg.ac.at",
+    "sent": "2026-12-13T11:38:24+01:00",
+    "status": "Actual"
+   },
+   "uuid": "3ca9b2df-c6d5-4daa-9d52-2380ab3628d1"
+  },
+  {
+   "alert": {
+    "identifier": "2.49.0.0.40.0.AT.20261214094501.4893_2_305",
+    "incidents": "Update",
+    "info": [
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Neuschnee bis 20 cm ist zu erwarten.",
+      "effective": "2026-12-14T09:45:02+01:00",
+      "event": "Schneewarnung",
+      "expires": "2026-12-15T08:00:00+01:00",
+      "headline": "Schneewarnung",
+      "instruction": "VORSICHT, glatte Straßen und Wege durch Schnee und/oder Eis sind möglich. Aktivitäten im Freien können beeinträchtigt sein.",
+      "language": "de-DE",
+      "onset": "2026-12-13T16:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/schnee/at/niederoesterreich/"
+     },
+     {
+      "area": [
+       {
+        "areaDesc": "Amstetten",
+        "geocode": [
+         {
+          "value": "AT305",
+          "valueName": "EMMA_ID"
+         }
+        ]
+       }
+      ],
+      "category": [
+       "Met"
+      ],
+      "certainty": "Likely",
+      "description": "Fresh snow up to 20 cm is possible.",
+      "effective": "2026-12-14T09:45:02+01:00",
+      "event": "Snow-Icewarning",
+      "expires": "2026-12-15T08:00:00+01:00",
+      "headline": "Snow-Icewarning",
+      "instruction": "BE AWARE of widespread snow and/or ice on roads and pavements. Localized disruption of outdoor activities. Take care when walking, cycling or driving due to slippery surfaces.",
+      "language": "en-GB",
+      "onset": "2026-12-13T16:00:00+01:00",
+      "parameter": [
+       {
+        "value": "2; yellow; Moderate",
+        "valueName": "awareness_level"
+       },
+       {
+        "value": "2; snow-ice",
+        "valueName": "awareness_type"
+       }
+      ],
+      "responseType": [
+       "Monitor"
+      ],
+      "senderName": "GeoSphere Austria",
+      "severity": "Moderate",
+      "urgency": "Future",
+      "web": "http://warnungen.zamg.at/html/de/heute/schnee/at/niederoesterreich/"
+     }
+    ],
+    "msgType": "Update",
+    "references": "cap@zamg.ac.at,2.49.0.0.40.0.AT.20261213114153.4893_1_305,2026-12-13T11:41:53+01:00",
+    "scope": "Public",
+    "sender": "cap@zamg.ac.at",
+    "sent": "2026-12-14T09:45:01+01:00",
+    "status": "Actual"
+   },
+   "uuid": "8e14b7ec-e4d5-459a-9cd8-1b4a97e252b1"
+  }
+ ]
+}

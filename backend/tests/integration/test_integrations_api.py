@@ -20,7 +20,8 @@ def test_a_fresh_house_lists_every_service_not_set_up(admin_client):
     found = _by_id(body)
     for wanted in ("home_assistant", "immich", "music_assistant", "plex", "frigate", "overseerr",
                    "mealie", "calendar_google", "calendar_microsoft", "calendar_links", "weather",
-                   "mqtt"):
+                   "mqtt", "icloud", "nextcloud", "caldav", "todoist", "microsoft_todo",
+                   "paperless"):
         assert wanted in found, wanted
         assert found[wanted]["set_up"] is False and found[wanted]["state"] == "off"
         assert found[wanted]["fix"].startswith("#/")

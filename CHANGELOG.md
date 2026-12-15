@@ -48,6 +48,21 @@ would notice adds a line here; the release moves them under a new version.
   or automation that would use what a person may never use is refused for
   them, and says which thing ("Movie Night uses Living Room TV"); one Homeframe
   can't read is refused for that person too. Nobody else is affected.
+- **Due dates, priorities and sub-tasks can be set from Homeframe (#239):**
+  `todo.add_item` and `todo.update_item` on Homeframe's lists take Home
+  Assistant's `due_date` / `due_datetime` and Homeframe's `priority` and
+  `parent`. A list linked to Todoist, Microsoft To Do or a CalDAV task list
+  (Nextcloud) sends them in that service's own fields; what a service cannot
+  keep (To Do has no due times, no medium priority, no sub-tasks) is turned
+  down in words. A list of Homeframe's own keeps them too.
+- **A change waits when the task manager is down (#239):** instead of being
+  refused, it is made on the screens at once, marked "Waiting to sync", kept
+  through a restart, and sent in order once the service answers again (with a
+  back-off), never twice. The admin's Lists say how many changes are waiting.
+- **Todoist, Microsoft To Do, iCloud, Nextcloud, CalDAV accounts and
+  Paperless-ngx are on the Integrations page (#239)**, with their state, what
+  they power, and a Test that reads them now.
+- **Official weather warnings in Europe, read directly (#240):** turn on Deutscher Wetterdienst (DWD) for a town in Germany, or MeteoAlarm in its member countries, under Settings → Calendars & weather → Weather → Official alerts. No key, no Home Assistant needed. The warnings show like the US alerts: on the weather line and tile, in full in the weather sheet, on the other screens and TVs, and on the attention card if you asked for it. A warning Home Assistant also gives shows once. With DWD, its heat and UV warnings come through too, and the weather sheet shows its UV index and heat stress for today and tomorrow. Sources: Deutscher Wetterdienst and MeteoAlarm (EUMETNET), CC BY 4.0.
 - A TV's photo screensaver now uses the transition chosen for it in the admin: Fade, or Slide (TV app 0.16.6). Nothing on a TV pans, so the old "Fade with a slow pan" is a fade.
 - A child's drawing on a resting wall or tablet sits over a soft, blurred copy of itself instead of a dark ground, as on a Frame.
 - The demo house rests on Jamie's drawings among its landscapes.

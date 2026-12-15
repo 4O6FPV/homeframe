@@ -22,6 +22,9 @@ what works, then what is not set up yet.
 | Mealie | Settings → Connections → Mealie |
 | Google Calendar, Microsoft 365 calendar | Settings → Calendars & weather (by signing in) |
 | Calendar links (iCal links and CalDAV) | Settings → Calendars & weather |
+| Apple iCloud, Nextcloud, CalDAV accounts | Settings → Calendars & weather |
+| Todoist, Microsoft To Do | Settings → Calendars & weather → Lists |
+| Paperless-ngx | Settings → Calendars & weather → Documents |
 | Weather (Open-Meteo, or the service you chose) | Settings → Calendars & weather |
 | Shared albums (iCloud shared albums, picture links) | Design → Pictures |
 | MQTT broker | Settings → Connections → MQTT |
@@ -68,6 +71,13 @@ Homeframe already keeps:
   went.
 - Mealie: nothing is kept, so it says **Not checked yet** until you press
   **Test**.
+- Apple iCloud, Nextcloud, CalDAV accounts, Todoist and Microsoft To Do: how
+  the last reading of each linked list (and each of the account's calendars)
+  went. **Test** reads them again now; a Todoist with no list linked yet
+  checks its token by reading its projects. While a list's changes are
+  waiting for the service to answer again, the row is not working and says
+  why.
+- Paperless-ngx: how the last request to it went. **Test** reads its tags.
 
 **Test** on the MQTT broker signs in to the broker once, on a connection of
 its own with the saved user name and password, and leaves. It publishes and
@@ -136,8 +146,8 @@ raise its `newest`. When a release is found to break something, add it under
 
 ## For developers
 
-Each integration is a class in `backend/homeframe/integrations/services.py`
-or `sources.py` with the common `integration_status()`: it answers from the
+Each integration is a class in `backend/homeframe/integrations/services.py`,
+`sources.py` or `connections.py` with the common `integration_status()`: it answers from the
 state the service's own code keeps, never with a request. `probe()` is the
 live check that **Test** runs. What it powers is in `powers.py`; the words
 are the admin's (`frontend/src/i18n/en/admin/integrations.json`,

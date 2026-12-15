@@ -27,13 +27,13 @@ Then use the list as before: on a board's to-do tile, in the phone app, by voice
 
 ## How the two stay the same
 
-- **A change on a screen goes to Todoist first.** Add, tick off, rename or remove an item, and Todoist has it at once. If Todoist cannot be reached, the screen says so and nothing changes, so the two never disagree.
+- **A change on a screen goes to Todoist first.** Add, tick off, rename or remove an item, and Todoist has it at once. If Todoist is down, the change is made on the screens anyway and marked **Waiting to sync**; Homeframe sends it as soon as Todoist answers again (trying again after 30 seconds, then less often, up to once an hour), in the order the changes were made, and never twice. Waiting changes survive a restart of Homeframe. Settings, Calendars & weather, Lists says how many are waiting. If Todoist turns a change down (a revoked token, say), the screen says so and nothing changes.
 - **A change in Todoist shows up here within about five minutes.** New tasks appear, renamed ones are renamed. **Sync now** (beside the list in the admin) reads it at once.
 - **Ticked off or deleted in Todoist** shows as ticked off here, and is tidied away after a week like any ticked item.
 - **Linking a list that already has items** sends them to the project the first time. Nothing is lost and nothing is doubled.
 - **Clearing the ticked items** on a screen tidies Homeframe's list only. Your completed tasks stay in Todoist's history.
 
-Homeframe keeps a task's words and whether it is done, and shows its due date ("Due tomorrow", "Overdue"), its priority ("High priority" for p1, medium for p2, low for p3) and its sub-tasks, indented under their task, wherever the list shows. Change those in Todoist: on a screen they are read-only. Labels and sections stay in Todoist.
+Homeframe keeps a task's words and whether it is done, and shows its due date ("Due tomorrow", "Overdue"), its priority ("High priority" for p1, medium for p2, low for p3) and its sub-tasks, indented under their task, wherever the list shows. They can also be set from Homeframe (an automation, the app, Home Assistant's `todo.add_item` and `todo.update_item` with `due_date` or `due_datetime`, and Homeframe's own `priority` and `parent`), and Todoist gets them in its own fields. Labels and sections stay in Todoist.
 
 **Unlink** stops the syncing and keeps the list and its items in Homeframe. **Disconnect Todoist** does that for every list and forgets the token.
 

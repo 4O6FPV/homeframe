@@ -67,12 +67,33 @@ export interface LocalWeather extends WeatherPlace {
   alerts_announce?: boolean;
   alerts_now?: number;
   alerts_error?: string;
+  /** Warnings read directly in Europe (#240): DWD in Germany (with its UV and heat levels), MeteoAlarm in its member countries. Off unless turned on. */
+  alerts_dwd?: boolean;
+  alerts_meteoalarm?: boolean;
+  europe?: EuropeAlerts;
   now: null | {
     condition: string;
     temperature: number | null;
     unit: string;
     rain_soon: null | { at: string; probability: number };
     notices: { kind: string; day: string; value: number | null }[];
+  };
+}
+
+/** DWD and MeteoAlarm for the place: which cover it, the MeteoAlarm region found for it, how it is going. */
+export interface EuropeAlerts {
+  covers: { dwd: boolean; meteoalarm: boolean };
+  dwd_now: number;
+  dwd_error: string;
+  meteoalarm_now: number;
+  meteoalarm_error: string;
+  /** The MeteoAlarm region the place is in ('' when none was found). */
+  region: string;
+  /** DWD's UV index and heat stress near the place, today and tomorrow. */
+  levels: null | {
+    uv: null | { today: number | null; tomorrow: number | null; near: string };
+    heat: null | { today: string | null; tomorrow: string | null; near: string };
+    sender: string;
   };
 }
 
@@ -86,7 +107,8 @@ export interface LocalList {
   source?: 'todoist' | 'microsoft_todo' | 'caldav';
   account?: string;
   /** How its last sync with the task manager went. */
-  status?: { state: FeedState; fetched_at: number | null; error: string; code?: string };
+  /** `waiting`: changes made here that the service has not taken yet (#239). */
+  status?: { state: FeedState; fetched_at: number | null; error: string; code?: string; waiting?: number; retry_at?: number | null };
 }
 
 export interface CountdownItem {
@@ -264,8 +286,8 @@ export const standaloneApi = {
   clearWeatherPlace: () => request<StandaloneState>('DELETE', `${base}/weather`),
   setWeatherProvider: (provider: WeatherProviderId, apiKey?: string) =>
     request<StandaloneState>('PUT', `${base}/weather/provider`, { provider, ...(apiKey ? { api_key: apiKey } : {}) }),
-  setWeatherAlerts: (alerts: boolean, announce: boolean) =>
-    request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce }),
+  setWeatherAlerts: (alerts: boolean, announce: boolean, europe?: { dwd?: boolean; meteoalarm?: boolean }) =>
+    request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce, ...europe }),
   setHaWeatherAlerts: (entities: string[], announce: boolean) =>
     request<StandaloneState>('PUT', `${base}/weather/ha-alerts`, { entities, announce }),
   startSignIn: (body: { provider: AccountProvider; client_id: string; client_secret?: string; tenant?: string; method?: 'device' | 'paste'; tasks?: boolean }) =>

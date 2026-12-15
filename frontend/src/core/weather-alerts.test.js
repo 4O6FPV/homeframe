@@ -12,7 +12,9 @@ import { openEntityDetail } from '../detail/entity.js';
 import { weatherSheet } from '../pages/window-house.js';
 import { tier2Widgets } from '../widgets/tier2.js';
 import { createCorner } from '../pages/frame-corner.js';
-import { alertBanner, alertDetails, alertLine, alertsIn, alertsOf, alertsSheet } from './weather-alerts.js';
+import {
+  alertBanner, alertDetails, alertLine, alertsIn, alertsOf, alertsSheet, healthLevelsOf, levelsDetails,
+} from './weather-alerts.js';
 
 const now = new Date();
 const at = (hours, minutes = 0) => new Date(now.getFullYear(), now.getMonth(), now.getDate(), hours, minutes);
@@ -254,5 +256,53 @@ describe('the phone\'s alert line (#240)', () => {
     sheet.paint({});
     expect(body.querySelector('.hd-wxalert__full')).toBeNull();
     expect(body.textContent).toBe('No official alerts in effect now.');
+  });
+});
+
+describe('DWD\u2019s UV and heat levels (#240)', () => {
+  const LEVELS = {
+    uv: { today: 7, tomorrow: 8, near: 'Berlin' },
+    heat: { today: 'strong', tomorrow: null, near: 'Berlin' },
+    sender: 'Deutscher Wetterdienst',
+  };
+  const levelSky = (levels) => ({ ...sky(), attributes: { ...sky().attributes, health_levels: levels } });
+
+  it('are read off the weather state only when there is something to show', () => {
+    expect(healthLevelsOf(levelSky(LEVELS))).toEqual(LEVELS);
+    expect(healthLevelsOf(levelSky({ uv: null, heat: null, sender: 'Deutscher Wetterdienst' }))).toBeNull();
+    expect(healthLevelsOf(sky())).toBeNull();
+  });
+
+  it('say the UV index with its band and the heat stress, by day, and where they are from', () => {
+    const shown = levelsDetails(LEVELS);
+    const rows = [...shown.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextSibling.textContent}`);
+    expect(rows).toEqual(['UV index: Today 7 (high) · Tomorrow 8 (very high)', 'Heat stress: Today strong']);
+    expect(shown.querySelector('.hd-wxalert__meta').textContent).toContain('Deutscher Wetterdienst');
+    expect(shown.querySelector('.hd-wxalert__meta').textContent).toContain('Berlin');
+    // A heat word the screens do not know is left out, not shown raw.
+    const odd = levelsDetails({ ...LEVELS, uv: null, heat: { today: 'boiling', tomorrow: 'low', near: 'Berlin' } });
+    expect(odd.querySelector('dd').textContent).toBe('Tomorrow low');
+  });
+
+  it('have a section of their own in the window\u2019s weather sheet and the weather entity\u2019s sheet', () => {
+    const sheet = weatherSheet('weather.homeframe', () => ({ daily: [], hourly: [] }), () => '');
+    const part = sheet.sections[3];
+    sheet.paint({ 'weather.homeframe': sky() });
+    expect(part.hidden).toBe(true);
+    sheet.paint({ 'weather.homeframe': levelSky(LEVELS) });
+    expect(part.hidden).toBe(false);
+    expect(part.querySelector('.hd-win__section-title').textContent).toBe('UV and heat');
+    openEntityDetail('weather.homeframe', {
+      states: { 'weather.homeframe': levelSky(LEVELS) },
+      api: {
+        getHistory: vi.fn().mockResolvedValue({ history: [] }),
+        getLogbook: vi.fn().mockResolvedValue({ entries: [] }),
+      },
+      callService: vi.fn().mockResolvedValue({}),
+      notify: vi.fn(),
+    });
+    const official = document.querySelector('.hd-entity__official');
+    expect(official.querySelector('.hd-wxlevels').textContent).toContain('Today 7 (high)');
+    expect([...document.querySelectorAll('.hd-attrs__key')].map((n) => n.textContent.toLowerCase())).not.toContain('health levels');
   });
 });

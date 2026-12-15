@@ -235,8 +235,14 @@ class WeatherSource(BaseModel):
     #: Official alerts for the place (standalone/weather_alerts.py): read and
     #: shown only with the National Weather Service chosen.
     alerts: bool = True
-    #: Severe and Extreme alerts are also raised on the attention card.
+    #: Severe and Extreme alerts are also raised on the attention card (from
+    #: every source read directly: NWS, DWD and MeteoAlarm).
     alerts_announce: bool = False
+    #: Warnings read directly in Europe (standalone/eu_alerts.py), off unless
+    #: the household turns them on: Deutscher Wetterdienst for a place in
+    #: Germany (with its UV and heat levels), MeteoAlarm in its member countries.
+    alerts_dwd: bool = False
+    alerts_meteoalarm: bool = False
 
     @field_validator("refresh_minutes")
     @classmethod
@@ -254,10 +260,12 @@ class ListItem(BaseModel):
     done_at: float = 0.0
     #: The item's id in the service the list is kept with ("" until it is there).
     remote_id: str = Field(default="", max_length=512)
-    #: From a linked task manager (standalone/tasks.py, #239), read-only here:
-    #: the due date ("YYYY-MM-DD" or an ISO date and time), the priority, and
-    #: the service's id of the task this one is a sub-task of. Empty when the
-    #: service has none.
+    #: A task's details (#239): the due date ("YYYY-MM-DD" or an ISO date and
+    #: time), the priority, and the task this one is a sub-task of. On a
+    #: linked list they come from the task manager (standalone/tasks.py) and
+    #: `parent` is the service's id of the parent (or, until the parent is
+    #: there too, its uid here); on a list of Homeframe's own, the uid. Empty
+    #: when there is none.
     due: str = Field(default="", max_length=40)
     priority: Literal["", "high", "medium", "low"] = ""
     parent: str = Field(default="", max_length=512)
@@ -266,6 +274,31 @@ class ListItem(BaseModel):
         """The due date and priority as `todo.get_items` answers them, only
         when set (Home Assistant's own items carry `due` the same way)."""
         return {k: v for k, v in (("due", self.due), ("priority", self.priority)) if v}
+
+
+class QueuedChange(BaseModel):
+    """A change to a linked list that its task manager could not take when it
+    was made (the service was down): Homeframe's copy already shows it, and it
+    is sent, in order, when the service answers again (standalone/tasks.py).
+    Kept with the list, so a restart does not lose it."""
+
+    id: str
+    op: Literal["add", "update", "delete"]
+    #: The item on this list.
+    uid: str = Field(default="", max_length=40)
+    #: delete: the task's id in the service (the item is gone here already).
+    remote_id: str = Field(default="", max_length=512)
+    #: update: what changed; None is "left as it was", "" a detail cleared.
+    summary: str | None = Field(default=None, max_length=255)
+    done: bool | None = None
+    due: str | None = Field(default=None, max_length=40)
+    priority: Literal["", "high", "medium", "low"] | None = None
+    parent: str | None = Field(default=None, max_length=512)
+    queued_at: float = 0.0
+    attempts: int = 0
+    #: Not tried again before this (a Unix time): the back-off.
+    next_at: float = 0.0
+    error: str = Field(default="", max_length=300)
 
 
 class LocalList(BaseModel):
@@ -283,6 +316,8 @@ class LocalList(BaseModel):
     #: The project (Todoist), list (Microsoft To Do) or collection address (CalDAV).
     remote_id: str = Field(default="", max_length=2048)
     synced_at: float = 0.0
+    #: Changes waiting for the service to answer again, oldest first.
+    queue: list[QueuedChange] = Field(default_factory=list)
 
     @field_validator("id")
     @classmethod
@@ -294,6 +329,18 @@ class LocalList(BaseModel):
     @property
     def entity_id(self) -> str:
         return f"todo.{PREFIX}{self.id}"
+
+    def unlink(self) -> None:
+        """Homeframe's alone from now on, with its items: a sub-task keeps its
+        parent (by the uid here), and what waited for the service is let go
+        (there is nothing left to send it to)."""
+        uids = {i.uid for i in self.items}
+        uid_of = {i.remote_id: i.uid for i in self.items if i.remote_id}
+        for entry in self.items:
+            entry.parent = uid_of.get(entry.parent, entry.parent if entry.parent in uids else "")
+            entry.remote_id = ""
+        self.source, self.account, self.remote_id, self.synced_at = "", "", "", 0.0
+        self.queue = []
 
 
 class Countdown(BaseModel):

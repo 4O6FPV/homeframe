@@ -25,13 +25,13 @@ An account you signed in before To Do was offered has only the calendar permissi
 
 ## How the two stay the same
 
-- **A change on a screen goes to Microsoft To Do first.** If Microsoft cannot be reached, the screen says so and nothing changes.
+- **A change on a screen goes to Microsoft To Do first.** If Microsoft is down, the change is made on the screens anyway, marked **Waiting to sync**, and sent once To Do answers again, in order and never twice (it survives a restart of Homeframe). If Microsoft turns it down (the sign-in ran out, say), the screen says so and nothing changes.
 - **A change in the To Do app shows up here within about five minutes**, or at once with **Sync now**.
 - **Completed or deleted in To Do** shows as ticked off here, and is tidied away after a week.
 - **Linking a list that already has items** sends them up the first time. Nothing is lost and nothing is doubled.
 - **Clearing the ticked items** on a screen tidies Homeframe's list only.
 
-Homeframe keeps a task's words and whether it is done, and shows its due date and its importance ("High priority", "Low priority") wherever the list shows. Change those in To Do: on a screen they are read-only. Reminders, steps and notes stay in To Do; a step is not a task of its own, so it is not shown.
+Homeframe keeps a task's words and whether it is done, and shows its due date and its importance ("High priority", "Low priority") wherever the list shows. They can be set from Homeframe too (`due_date` and `priority` on `todo.add_item` or `todo.update_item`). To Do keeps a due day, not a time, and a task is important or not: asking for a due time, a medium priority or a sub-task is turned down in words rather than half done. Reminders, steps and notes stay in To Do; a step is not a task of its own, so it is not shown.
 
 ## Privacy
 
