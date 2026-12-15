@@ -93,6 +93,9 @@ CLOCK_LEEWAY_SECONDS = 60
 #: (OpenID Connect Back-Channel Logout 1.0, section 2.4).
 BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 BACKCHANNEL_PATH = "/api/auth/oidc/backchannel-logout"
+#: Where the provider's own sign-out page points an iframe, with `iss` and
+#: `sid` (OpenID Connect Front-Channel Logout 1.0).
+FRONTCHANNEL_PATH = "/api/auth/oidc/frontchannel-logout"
 #: A logout token is for now: one issued longer ago than this is refused, with
 #: or without an `exp` of its own.
 LOGOUT_TOKEN_MAX_AGE_SECONDS = 300
@@ -193,6 +196,10 @@ class OidcSettings(BaseModel):
     #: (back-channel logout). It does nothing until the admin registers the
     #: address at the provider, which is the only sender a token is believed from.
     backchannel_logout: bool = True
+    #: The provider's sign-out page may end the session it names here, in an
+    #: iframe (front-channel logout). Like the back channel, nothing happens
+    #: until the admin registers the address at the provider.
+    frontchannel_logout: bool = True
 
     @field_validator("label", "client_id")
     @classmethod
@@ -325,6 +332,7 @@ class Provider:
     backchannel_logout_supported: bool = False
     backchannel_logout_session_supported: bool = False
     frontchannel_logout_supported: bool = False
+    frontchannel_logout_session_supported: bool = False
 
 
 def same_issuer(a: str, b: str) -> bool:
@@ -434,6 +442,9 @@ class OidcClient:
                 document.get("backchannel_logout_session_supported") is True
             ),
             frontchannel_logout_supported=document.get("frontchannel_logout_supported") is True,
+            frontchannel_logout_session_supported=(
+                document.get("frontchannel_logout_session_supported") is True
+            ),
         )
         self._discovery[issuer] = (time.monotonic(), provider)
         return provider

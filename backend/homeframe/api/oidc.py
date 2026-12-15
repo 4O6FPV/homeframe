@@ -7,6 +7,8 @@ Public, because they are how somebody signs in:
 - `GET  /api/auth/oidc/callback`  finish: checks everything, signs in, redirects on.
 - `POST /api/auth/oidc/backchannel-logout`  the provider ends sessions here
   with a signed logout token (OpenID Connect Back-Channel Logout 1.0).
+- `GET  /api/auth/oidc/frontchannel-logout` the provider's sign-out page ends
+  one session here, in an iframe, by `iss` and `sid` (Front-Channel Logout 1.0).
 
 For a signed-in person:
 
@@ -35,7 +37,13 @@ from pydantic import BaseModel, Field, ValidationError
 from homeframe.auth import oidc
 from homeframe.auth.deps import _client_ip, current_user, get_context, require_admin, require_csrf
 from homeframe.auth.oidc import OidcError, OidcSettings
-from homeframe.auth.router import _landing_for, secure_cookies, set_session_cookies
+from homeframe.auth.oidc_logout import session_digest
+from homeframe.auth.router import (
+    _landing_for,
+    clear_session_cookies,
+    secure_cookies,
+    set_session_cookies,
+)
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
@@ -271,6 +279,9 @@ async def oidc_callback(
         response, ctx, user, request=request,
         oidc_identity=identity.key, oidc_sid=identity.sid,
     )
+    if identity.sid is not None:
+        # What a front-channel logout may later end: only a session given here.
+        ctx.oidc_logouts.remember(identity.issuer, identity.sid, user.id)
     # Always written or removed, so a hint left by an earlier sign-in in this
     # browser can never be sent for this one.
     hint = ctx.oidc_flows.seal_hint(id_token) if settings.rp_logout else None
@@ -322,13 +333,30 @@ def end_sessions(ctx: AppContext, claims: oidc.LogoutClaims) -> dict[str, Any]:
     """
     if claims.sid is not None:
         ctx.oidc_logouts.end_session(claims.issuer, claims.sid)
-        return {"scope": "session"}
+        key = oidc.identity_key(claims.issuer, claims.subject or "")
+        user = oidc.find_linked(ctx.users, key) if claims.subject else None
+        assistants = disconnect_assistants(ctx, claims.issuer, claims.sid)
+        return {"scope": "session", "user_id": user.id if user is not None else None,
+                "assistants": assistants}
     key = oidc.identity_key(claims.issuer, claims.subject or "")
     ctx.oidc_logouts.end_subject(key)
     user = oidc.find_linked(ctx.users, key)
-    if user is not None and not user.has_password:
+    passwordless = user is not None and not user.has_password
+    if passwordless:
         ctx.users.revoke_sessions(user)
-    return {"scope": "person", "user_id": user.id if user is not None else None}
+    assistants = ctx.oauth.provider_signed_out(
+        identity=key, user_id=user.id if passwordless else None
+    )
+    return {"scope": "person", "user_id": user.id if user is not None else None,
+            "assistants": assistants}
+
+
+def disconnect_assistants(ctx: AppContext, issuer: str, sid: str) -> list[str]:
+    """The AI assistants approved in the provider session `sid` ended with it:
+    they act with the say-so that session had (automation/oauth.py)."""
+    return ctx.oauth.provider_signed_out(
+        identity="", session=session_digest(issuer.rstrip("/"), sid)
+    )
 
 
 @router.post(oidc.BACKCHANNEL_PATH, include_in_schema=False, response_model=None)
@@ -391,10 +419,110 @@ async def oidc_backchannel_logout(
     ctx.login_limiter.reset(limiter_key)
     ctx.audit.record(
         actor="oidc", action="oidc.backchannel_logout", target=done.get("user_id"),
-        detail={"scope": done["scope"]}, request=request,
+        detail={"scope": done["scope"], "assistants": len(done["assistants"])}, request=request,
     )
     log.info("oidc_logout", scope=done["scope"], user_id=done.get("user_id"), ip=ip)
     return _logout_answer(status.HTTP_200_OK)
+
+
+#: A blank page: what the provider's hidden iframe shows.
+_FRONTCHANNEL_PAGE = b"<!DOCTYPE html><title>Signed out</title>"
+
+
+def frame_ancestor(issuer: str) -> str | None:
+    """The provider's origin, the one page allowed to frame the front-channel
+    address. None for anything that is not a plain http(s) origin, which then
+    gets `'none'` like every other page here."""
+    parts = urlsplit(issuer)
+    if parts.scheme not in ("https", "http") or not parts.hostname:
+        return None
+    origin = f"{parts.scheme}://{parts.netloc}"
+    # A CSP source is one token: nothing that could end it or start another.
+    if any(ch in origin for ch in " ;,'\"\\") or "@" in parts.netloc:
+        return None
+    return origin
+
+
+def _frontchannel_answer(status_code: int, ancestor: str | None) -> Response:
+    """The page the provider's iframe loads. Framable by the provider's origin
+    and nothing else; never cached (the spec asks for no-cache, no-store)."""
+    response = Response(
+        _FRONTCHANNEL_PAGE if status_code == 200 else b"",
+        status_code=status_code, media_type="text/html; charset=utf-8",
+    )
+    response.headers["Cache-Control"] = "no-cache, no-store"
+    response.headers["Pragma"] = "no-cache"
+    # Set here, so the security headers middleware's own (frame-ancestors
+    # 'none') does not apply to this one page; it runs no script at all.
+    framers = ancestor or "'none'"
+    response.headers["Content-Security-Policy"] = (
+        f"default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors {framers}"
+    )
+    return response
+
+
+@router.get(oidc.FRONTCHANNEL_PATH, include_in_schema=False, response_model=None)
+def oidc_frontchannel_logout(
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+) -> Response:
+    """The provider's sign-out page loads this in an iframe: end the one
+    session `iss` + `sid` names.
+
+    Unsigned, by the spec, so it is held to what it can prove: both `iss` and
+    `sid` exactly once, `iss` exactly the issuer a sign-in here was given (not
+    merely like it), and a `sid` a sign-in here was given and that is not ended
+    yet. That ends that session alone, wherever its cookie is, and disconnects
+    the assistants approved in it. Anything else ends nothing, and a request
+    for a session that is unknown or already ended (a replay) is answered like
+    one that worked, so the address says nothing about which sessions exist.
+    """
+    settings = ctx.oidc.get()
+    ancestor = frame_ancestor(settings.issuer)
+    if not (settings.active and settings.frontchannel_logout):
+        return _frontchannel_answer(status.HTTP_404_NOT_FOUND, None)
+    ip = _client_ip(request)
+    limiter_key = f"{ip}:__oidc_frontchannel__"
+    if not ctx.login_limiter.check(limiter_key):
+        log.warning("oidc_frontchannel_rate_limited", ip=ip)
+        return _frontchannel_answer(status.HTTP_429_TOO_MANY_REQUESTS, ancestor)
+    params = request.query_params
+    issuers, sids = params.getlist("iss"), params.getlist("sid")
+    if len(issuers) != 1 or len(sids) != 1:
+        log.warning("oidc_frontchannel_refused", reason="iss and sid, once each", ip=ip)
+        return _frontchannel_answer(status.HTTP_400_BAD_REQUEST, ancestor)
+    issuer, sid = issuers[0], sids[0]
+    if not (0 < len(sid) <= 255 and sid.isprintable()) or len(issuer) > 512:
+        log.warning("oidc_frontchannel_refused", reason="unusable iss or sid", ip=ip)
+        return _frontchannel_answer(status.HTTP_400_BAD_REQUEST, ancestor)
+    if not oidc.same_issuer(issuer, settings.issuer):
+        log.warning("oidc_frontchannel_refused", reason="another issuer", ip=ip)
+        return _frontchannel_answer(status.HTTP_400_BAD_REQUEST, ancestor)
+
+    # This browser's own cookie, read before the session is ended: cleared
+    # below only when it is the very session named (a provider on the same
+    # site gets it; a cross-site iframe never does).
+    cookie = request.cookies.get(ctx.settings.session_cookie_name)
+    here = ctx.sessions.verify(cookie) if cookie else None
+    user_id = ctx.oidc_logouts.end_known(issuer, sid)
+    response = _frontchannel_answer(status.HTTP_200_OK, ancestor)
+    if user_id is None:
+        log.info("oidc_frontchannel_nothing", ip=ip)
+        return response
+    ctx.login_limiter.reset(limiter_key)
+    assistants = disconnect_assistants(ctx, issuer, sid)
+    if (
+        here is not None and here.oidc_sid is not None
+        and hmac.compare_digest(here.oidc_sid.encode(), sid.encode())
+        and here.oidc is not None and here.oidc.startswith(issuer.rstrip("/") + " ")
+    ):
+        clear_session_cookies(response, ctx)
+    ctx.audit.record(
+        actor="oidc", action="oidc.frontchannel_logout", target=user_id,
+        detail={"scope": "session", "assistants": len(assistants)}, request=request,
+    )
+    log.info("oidc_frontchannel_logout", user_id=user_id, ip=ip)
+    return response
 
 
 # --- Settings → Network & sign-in ------------------------------------------------
@@ -447,6 +575,11 @@ def _out(request: Request, ctx: AppContext) -> dict:
         "backchannel_uris": [
             {"where": item["where"],
              "url": item["url"].removesuffix(oidc.CALLBACK_PATH) + oidc.BACKCHANNEL_PATH}
+            for item in _redirect_uris(request, ctx)
+        ],
+        "frontchannel_uris": [
+            {"where": item["where"],
+             "url": item["url"].removesuffix(oidc.CALLBACK_PATH) + oidc.FRONTCHANNEL_PATH}
             for item in _redirect_uris(request, ctx)
         ],
         "accounts": accounts,
@@ -573,6 +706,8 @@ async def test_oidc(
         "end_session": provider.end_session_endpoint is not None,
         "backchannel": provider.backchannel_logout_supported,
         "backchannel_session": provider.backchannel_logout_session_supported,
+        "frontchannel": provider.frontchannel_logout_supported,
+        "frontchannel_session": provider.frontchannel_logout_session_supported,
     }
     # Advice, not a failure: a provider on the home network may be plain http.
     warnings = ["http"] if urlsplit(provider.issuer).scheme != "https" else []

@@ -137,9 +137,11 @@ authorization server. The code is `backend/homeframe/automation/oauth.py`
   approving admin's rights. It is ended, for good, when that account is
   deleted or stops being an admin (making the person an admin again brings
   nothing back) and when it is disconnected under Settings → API and
-  assistants; it does not work while AI assistants are switched off. Like an
-  API key, it is not ended by the approver changing their password or
-  signing out everywhere.
+  assistants; it does not work while AI assistants are switched off. It is
+  also ended when the approver signs out everywhere, and when the sign-in
+  provider ends the session it was approved in, or signs the approver out
+  ([OIDC-SIGN-IN.md](OIDC-SIGN-IN.md#ai-assistants-go-with-the-session)). It
+  is not ended by the approver changing their password.
 - **This server's address.** The issuer and every address in the metadata come
   from *Names this server answers to*, not from a Host header: a public name is
   used only when it is on that list, and always as https; a LAN address or a

@@ -559,3 +559,37 @@ class OAuth:
                     detail={"name": grant.name},
                 )
         return len(gone)
+
+    def provider_signed_out(
+        self,
+        *,
+        identity: str,
+        session: str | None = None,
+        user_id: str | None = None,
+    ) -> list[str]:
+        """The identity provider signed somebody out (api/oidc.py: back- or
+        front-channel logout). Disconnect the assistants approved in what it
+        ended, and say so in the audit log. Returns the grant ids.
+
+        - `session` (a session digest): those approved in that provider session.
+        - otherwise: those approved in any provider session of `identity`.
+        - `user_id`: every one that account approved, however; given only for
+          an account with no Homeframe password, whose sessions all end too.
+        """
+        gone = []
+        for grant in self.grants.list():
+            if session is not None:
+                hit = grant.oidc_session is not None and same_text(grant.oidc_session, session)
+            else:
+                hit = grant.oidc is not None and same_text(grant.oidc, identity)
+            if hit or (user_id is not None and grant.user_id == user_id):
+                if self.grants.revoke(grant.id) is not None:
+                    gone.append(grant)
+        for grant in gone:
+            if self._audit is not None:
+                self._audit.record(
+                    actor="system", action="assistant.provider_logout", target=grant.id,
+                    detail={"name": grant.name, "user_id": grant.user_id},
+                    outcome="revoked",
+                )
+        return [grant.id for grant in gone]

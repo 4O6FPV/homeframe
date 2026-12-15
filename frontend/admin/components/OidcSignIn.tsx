@@ -21,7 +21,8 @@ import { Section } from './Shell';
 import { Advanced, Button, Check, Field, Input, Note, Select } from './ui/ad';
 
 function editable({
-  has_client_secret: _h, redirect_uris: _r, post_logout_uris: _p, backchannel_uris: _c, accounts: _a, boards: _b, ...rest
+  has_client_secret: _h, redirect_uris: _r, post_logout_uris: _p, backchannel_uris: _c, frontchannel_uris: _f,
+  accounts: _a, boards: _b, ...rest
 }: OidcSignIn): OidcSettings {
   return rest;
 }
@@ -63,6 +64,7 @@ export function testLines(result: OidcTest): { ok: boolean; text: string }[] {
   if (result.logout) {
     lines.push({ ok: true, text: t(result.logout.end_session ? 'admin.oidc.test.endSession.yes' : 'admin.oidc.test.endSession.no') });
     lines.push({ ok: true, text: t(result.logout.backchannel ? 'admin.oidc.test.backchannel.yes' : 'admin.oidc.test.backchannel.no') });
+    lines.push({ ok: true, text: t(result.logout.frontchannel ? 'admin.oidc.test.frontchannel.yes' : 'admin.oidc.test.frontchannel.no') });
   }
   return lines;
 }
@@ -226,6 +228,22 @@ export function OidcSignInSection() {
       {(loaded.backchannel_uris ?? []).map((uri) => (
         <div key={uri.url} className="hda-row gap-sm">
           <Field label={uri.where === 'public' ? t('admin.oidc.backchannelPublic') : t('admin.oidc.backchannelHere')}>
+            <Input mono readOnly value={uri.url} onFocus={(e) => e.target.select()} />
+          </Field>
+          <Button size="sm" onClick={() => onCopy(uri.url)}>{t('admin.oidc.copy')}</Button>
+        </div>
+      ))}
+      <div className="hda-fields">
+        <Check
+          label={t('admin.oidc.frontchannel')}
+          checked={values.frontchannel_logout ?? true}
+          onChange={(e) => set('frontchannel_logout', e.target.checked)}
+        />
+        <p className="hda-section__hint">{t('admin.oidc.frontchannelHint')}</p>
+      </div>
+      {(loaded.frontchannel_uris ?? []).map((uri) => (
+        <div key={uri.url} className="hda-row gap-sm">
+          <Field label={uri.where === 'public' ? t('admin.oidc.frontchannelPublic') : t('admin.oidc.frontchannelHere')}>
             <Input mono readOnly value={uri.url} onFocus={(e) => e.target.select()} />
           </Field>
           <Button size="sm" onClick={() => onCopy(uri.url)}>{t('admin.oidc.copy')}</Button>

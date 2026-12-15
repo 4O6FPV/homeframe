@@ -349,6 +349,33 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class OidcProvidersTests(unittest.TestCase):
+    """Signing in and out against real providers (scripts/oidc-providers.sh, #239)
+    runs for what sign-in with a provider is made of."""
+
+    def test_the_oidc_code_and_the_check_run_it(self) -> None:
+        for path in ("backend/homeframe/api/oidc.py", "backend/homeframe/auth/oidc.py",
+                     "backend/homeframe/auth/oidc_logout.py", "backend/homeframe/auth/sessions.py",
+                     "scripts/oidc-providers.sh", "tools/ci/oidc_e2e.py"):
+            with self.subTest(path=path):
+                data = plan_for(path)
+                self.assertEqual(data["oidc_providers"], "1")
+                self.assertTrue(any(w.startswith("identity providers") for w in data["why"]))
+
+    def test_other_changes_do_not(self) -> None:
+        for path in ("backend/tests/integration/test_oidc_logout.py", "docs/OIDC-SIGN-IN.md",
+                     "backend/homeframe/api/oauth.py", "frontend/admin/components/OidcSignIn.tsx"):
+            with self.subTest(path=path):
+                self.assertEqual(plan_for(path)["oidc_providers"], "")
+
+    def test_full_runs_it_fast_does_not_and_ci_sh_has_the_step(self) -> None:
+        self.assertEqual(plan_for(full=True)["oidc_providers"], "1")
+        script = (REPO / "scripts/ci.sh").read_text()
+        self.assertIn('[ "${CI_OIDC_PROVIDERS:-}" = 1 ] && step oidc-providers', script)
+        start = script.index('if [ "$FAST" -eq 1 ]; then\n    echo "ci.sh: --fast')
+        self.assertIn('CI_OIDC_PROVIDERS=""', script[start:script.index("\n  fi\n", start)])
+
+
 class TilesSandboxTests(unittest.TestCase):
     """The custom tiles' sandbox spec (scripts/tiles-sandbox.sh, #42) runs for what the sandbox is made of."""
 

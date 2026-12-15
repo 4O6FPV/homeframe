@@ -9,13 +9,14 @@ import { openKeyboardFor } from '../../core/keyboard.js';
 import { openControlSheet } from '../../core/sheet.js';
 import { handOn, handedOnWords, shareText } from '../../pages/groceries-share.js';
 import { createTile, updateTile } from '../base.js';
+import { detailsButton, hasDetails, taskDetails, taskFields } from './todo-details.js';
 
 /** "3 items" — the compact face's whole answer. A todo entity's state *is*
  *  the count of items still needing action, so the face costs no fetch. */
 export function todoCountText(state) {
   const count = Number(state?.state);
-  if (!Number.isFinite(count)) return 'List';
-  return count === 0 ? 'All done' : count === 1 ? '1 item' : `${count} items`;
+  if (!Number.isFinite(count)) return t('todo.face.list');
+  return t('todo.face.count', { count });
 }
 
 export const todoWidget = {
@@ -66,7 +67,7 @@ export const todoWidget = {
     });
     setText(refs.nameNode, ctx.config?.name || friendlyName(ctx.state, ctx.config,
       ctx.config?.entity_id ?? ''));
-    setText(refs.valueNode, isUnavailable(ctx.state) ? 'Unavailable' : todoCountText(ctx.state));
+    setText(refs.valueNode, isUnavailable(ctx.state) ? t('todo.face.unavailable') : todoCountText(ctx.state));
     // Something still to do lights the tile the way an open blind lights its
     // card; an empty list rests quiet.
     root.classList.toggle('is-on', Number(ctx.state?.state) > 0);
@@ -93,21 +94,46 @@ export function todoListFace(ctx) {
   const list = el('ul', { class: 'hd-todo__list' });
   const input = el('input', {
     class: 'hd-todo__input',
-    attrs: { type: 'text', placeholder: 'Add an item…', 'aria-label': 'New item', ...NAME },
+    attrs: { type: 'text', placeholder: t('todo.add.placeholder'), 'aria-label': t('todo.add.label'), ...NAME },
   });
   // Add waits for something to add: pressed with an empty box it did nothing at all.
-  const addButton = el('button', { class: 'hd-btn', attrs: { type: 'submit', disabled: '' }, text: 'Add' });
+  const addButton = el('button', { class: 'hd-btn', attrs: { type: 'submit', disabled: '' }, text: t('todo.add') });
   input.addEventListener('input', () => { addButton.disabled = !input.value.trim(); });
   const addRow = el('form', {
     class: 'hd-todo__add',
     children: [input, addButton],
   });
-  addRow.hidden = ctx.config?.allow_add === false;
 
   // `aisles`: the house's aisle order, when this list is grouped (it has had a
   // meal's ingredients, or grouping is on for it); null and it is a plain list.
-  const state = { items: [], aisles: null, loading: true };
+  const state = { items: [], aisles: null, loading: true, editing: null };
+  // Due date, priority, sub-task (#239): offered only where this list keeps one.
+  const fields = taskFields(ctx.state);
+  const openDetails = hasDetails(fields) ? (item) => { state.editing = item; paint(); } : null;
+  const editor = el('div', { class: 'hd-todo__editor' });
   const paint = () => {
+    // One task's details, in place of the list, until saved or put away.
+    const editing = state.editing;
+    editor.hidden = !editing;
+    list.hidden = Boolean(editing);
+    addRow.hidden = Boolean(editing) || ctx.config?.allow_add === false;
+    if (toolRow) toolRow.hidden = Boolean(editing);
+    if (editing) {
+      editor.replaceChildren(taskDetails({
+        item: editing,
+        items: state.items,
+        fields,
+        entityId,
+        api: ctx.api,
+        onDone: (changed) => {
+          state.editing = null;
+          paint();
+          if (changed) load();
+        },
+      }));
+      return;
+    }
+    editor.replaceChildren();
     const hideCompleted = ctx.config?.hide_completed === true;
     const visible = hideCompleted
       ? state.items.filter((item) => item.status !== 'completed')
@@ -120,15 +146,15 @@ export function todoListFace(ctx) {
           attrs: { 'data-aisle': group.aisle },
           children: [el('h3', { text: t(`aisle.${group.aisle}`) })],
         }),
-        ...group.items.map((item) => buildItem(item, ctx, load, state.aisles)),
+        ...group.items.map((item) => buildItem(item, ctx, load, state.aisles, false, openDetails)),
       ])
-      : withSubtasks(visible).map(({ item, sub }) => buildItem(item, ctx, load, null, sub));
+      : withSubtasks(visible).map(({ item, sub }) => buildItem(item, ctx, load, null, sub, openDetails));
     list.replaceChildren(
       ...(state.loading
-        ? [el('li', { class: 'hd-todo__empty', text: 'Loading…' })]
+        ? [el('li', { class: 'hd-todo__empty', text: t('todo.loading') })]
         : visible.length
           ? rows
-          : [el('li', { class: 'hd-todo__empty', text: 'Nothing on the list' })]),
+          : [el('li', { class: 'hd-todo__empty', text: t('todo.empty') })]),
     );
   };
   const load = async () => {
@@ -161,21 +187,21 @@ export function todoListFace(ctx) {
     try {
       await ctx.api.addTodoItem(entityId, text);
     } catch (error) {
-      ctx.notify?.(error?.message ?? 'Could not add item', 'error');
+      ctx.notify?.(error?.message ?? t('todo.error.add'), 'error');
     }
     load();
   });
 
   input.addEventListener('focus', () => openKeyboardFor(input, { label: title }));
+  const tools = [shareButton(ctx, entityId, title), sortButton(ctx, entityId, load)].filter(Boolean);
+  const toolRow = tools.length ? el('div', { class: 'hd-todo__tools', children: tools }) : null;
   paint();
   load();
-  const tools = [shareButton(ctx, entityId, title), sortButton(ctx, entityId, load)].filter(Boolean);
   return {
     title,
     root: el('div', {
       class: 'hd-todo',
-      children: [list, addRow, tools.length ? el('div', { class: 'hd-todo__tools', children: tools }) : null]
-        .filter(Boolean),
+      children: [list, editor, addRow, toolRow].filter(Boolean),
     }),
     reload: load,
   };
@@ -323,7 +349,7 @@ export function taskMeta(item, completed) {
   });
 }
 
-function buildItem(item, ctx, reload, aisles = null, sub = false) {
+function buildItem(item, ctx, reload, aisles = null, sub = false, openDetails = null) {
   const completed = item.status === 'completed';
   const checkbox = el('input', {
     class: 'hd-todo__check',
@@ -344,7 +370,7 @@ function buildItem(item, ctx, reload, aisles = null, sub = false) {
       });
     } catch (error) {
       checkbox.checked = completed; // revert
-      ctx.notify?.(error?.message ?? 'Could not update item', 'error');
+      ctx.notify?.(error?.message ?? t('todo.error.update'), 'error');
     }
     reload();
   });
@@ -358,6 +384,7 @@ function buildItem(item, ctx, reload, aisles = null, sub = false) {
       checkbox,
       meta ? el('span', { class: 'hd-todo__body', children: [summary, meta] }) : summary,
       aisles ? aisleMove(item, ctx, reload, aisles) : null,
+      openDetails && !completed ? detailsButton(item, openDetails) : null,
     ].filter(Boolean),
   });
 }

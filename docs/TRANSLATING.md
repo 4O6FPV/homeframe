@@ -93,6 +93,7 @@ The admin's English catalog is a folder, `frontend/src/i18n/en/admin/`, with one
 - **Adding words to a feature that has a file:** add them to that file.
 - **A new feature:** make a new file, `frontend/src/i18n/en/admin/<group>.json`, and start every id in it with `admin.<group>.`. That is all: the file is found on its own (`frontend/src/i18n/en/admin.ts` merges the folder with `import.meta.glob`, and the languages manifest reads the same folder), with no list to add it to.
 - **Code and tests** import the merged catalog, never a part: `import adminWords from '…/src/i18n/en/admin';`.
+- **Feature names** (the household report's list) are `admin.featureName.<id>` in `featureName.json`, the registry's own words (`backend/homeframe/features/registry.yaml`). A test holds the two the same: a feature added or renamed in the registry is added or renamed there too, and other languages translate it in their `admin.json`.
 - There is no `frontend/src/i18n/en/admin.json` anymore. A branch cut before the split that still adds words to it moves them to the file for their feature.
 
 `frontend/src/i18n/en/admin.test.js` holds the folder to this: every file is non-empty JSON whose ids all start with its own `admin.<group>.`, no id is written twice (in one file or in two), and the merged catalog is what the admin registers and what every other language's coverage is counted against. Other languages keep a single `admin.json` each.

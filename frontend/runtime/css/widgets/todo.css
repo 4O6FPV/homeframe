@@ -107,3 +107,28 @@
 /* Changed here, not yet taken by the task manager it is kept in (#239). */
 .hd-todo__waiting { font-style: italic; }
 .hd-todo__item.is-sub { padding-inline-start: calc(36px * var(--hd-scale)); }
+
+/* A task's details (#239): its due day and time, priority and parent, set
+   with chips and steps in place of the list (widgets/tier2/todo-details.js).
+   The details button sits quiet at the row's end. */
+.hd-todo__details { flex: none; color: var(--hd-text-dim); }
+.hd-todo__editor { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; }
+.hd-todo__editor[hidden], .hd-todo__list[hidden], .hd-todo__tools[hidden] { display: none; }
+.hd-todo__details-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--hd-gap) * 0.75);
+}
+.hd-todo__task { margin: 0; font-size: calc(20px * var(--hd-scale) * var(--hd-text-scale, 1)); font-weight: 700; overflow-wrap: anywhere; }
+.hd-todo__parts { display: flex; flex-direction: column; gap: calc(var(--hd-gap) * 0.75); }
+.hd-todo__part { display: flex; flex-direction: column; gap: calc(6px * var(--hd-scale)); }
+.hd-todo__label { font-size: var(--hd-font-sm); color: var(--hd-text-dim); font-weight: 650; }
+/* The chips' own capitals are for one-word modes; these are sentences. */
+.hd-todo__part .hd-pickchip { text-transform: none; }
+.hd-todo__step { display: inline-flex; align-items: center; gap: calc(6px * var(--hd-scale)); margin-inline-end: calc(8px * var(--hd-scale)); }
+.hd-todo__step .hd-pickchip { min-width: var(--hd-touch-min); padding: 0; font-size: 1.2em; }
+.hd-todo__value { min-width: 7.5em; text-align: center; font-weight: 650; }
+.hd-todo__parent { min-height: var(--hd-touch-min); max-width: 100%; }
+.hd-todo__status { margin: 0; min-height: 1.2em; font-size: var(--hd-font-sm); color: var(--hd-text-dim); }
+.hd-todo__status:empty { display: none; }
+.hd-todo__actions { display: flex; flex-wrap: wrap; gap: calc(8px * var(--hd-scale)); }

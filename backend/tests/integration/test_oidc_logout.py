@@ -220,6 +220,7 @@ def test_the_settings_list_the_addresses_to_register_and_test_says_what_the_prov
     assert answer["ok"] is True
     assert answer["logout"] == {
         "end_session": True, "backchannel": True, "backchannel_session": False,
+        "frontchannel": False, "frontchannel_session": False,
     }
 
 
@@ -227,13 +228,15 @@ def test_settings_saved_before_these_existed_load_with_both_at_their_defaults(ho
     app, _provider = house
     ctx = app.state.ctx
     record = ctx.oidc._col.get(oidc.RECORD_ID)
-    for name in ("rp_logout", "backchannel_logout"):
+    for name in ("rp_logout", "backchannel_logout", "frontchannel_logout"):
         record.pop(name, None)
     ctx.oidc._col.put(oidc.RECORD_ID, record)
     ctx.oidc._cached = None
     loaded = ctx.oidc.get()
     assert loaded.enabled is True
-    assert (loaded.rp_logout, loaded.backchannel_logout) == (False, True)
+    assert (loaded.rp_logout, loaded.backchannel_logout, loaded.frontchannel_logout) == (
+        False, True, True,
+    )
 
 
 # --- in: the provider ends one session ------------------------------------------------

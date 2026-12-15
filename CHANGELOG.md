@@ -35,6 +35,17 @@ would notice adds a line here; the release moves them under a new version.
 - **Trade points for money on a wall (#136):** a child whose wallet gives points a worth gets **Trade points for money** beside the rewards. Choose how many on the keypad, see what they're worth, then a grown-up approves with their PIN (on their own phone, a tap). It's recorded in the wallet's ledger and in Activity, and never takes the points below zero.
 - **Currency picker:** the allowance wallets' currency is now picked from a list by name, with "Follow the house language" first, instead of typing a code.
 - **Edit an inbox item on a wall:** with one item chosen, **Edit** changes its title, day and time, place, due date or meal slot, then **Approve with changes** takes the same adult PIN and permissions as approving it.
+- **Front-channel logout (#239):** a sign-in provider that signs people out
+  through the browser can now end their Homeframe session too: register the
+  new front-channel logout address shown under Settings → Network & sign-in.
+  Only that one session ends, and the address can be framed by your provider
+  alone.
+- **A provider logout disconnects AI assistants (#239):** when your sign-in
+  provider ends a session, or signs a person out, the AI assistants connected
+  in that session (or by that person through the provider) are disconnected,
+  and Activity says so.
+- Signing out in both directions is now checked against real Keycloak and
+  Authentik servers, and their setup pages say how to turn each on.
 - **Grants by voice (#239):** a grown-up the house's voice ID recognizes can
   say "let Sam use the TV for an hour" or "let Mia use the lights for 30 minutes",
   and the kid or guest gets that one thing as a temporary grant, listed and
@@ -48,6 +59,17 @@ would notice adds a line here; the release moves them under a new version.
   or automation that would use what a person may never use is refused for
   them, and says which thing ("Movie Night uses Living Room TV"); one Homeframe
   can't read is refused for that person too. Nobody else is affected.
+- **Set a task's due date, priority and sub-task from a screen (#239):** open
+  a list on a wall or a phone and tap the details button at a task's end. Only
+  what the list keeps is offered (a Home Assistant list: a due date; Microsoft
+  To Do: a due day and high or low; Homeframe's own lists, Todoist and
+  Nextcloud: all three), and a change the service turns down is said in its
+  words.
+- **The household report in Arabic (#239):** every line of Settings → System
+  → Household report, with Arabic's plural forms. The task details and due
+  dates on the screens' lists are in Arabic too, and so are the report's
+  feature names and the rest of a list's words on the screens (its count,
+  add box and empty and error lines).
 - **Due dates, priorities and sub-tasks can be set from Homeframe (#239):**
   `todo.add_item` and `todo.update_item` on Homeframe's lists take Home
   Assistant's `due_date` / `due_datetime` and Homeframe's `priority` and

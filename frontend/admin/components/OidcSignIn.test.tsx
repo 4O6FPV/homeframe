@@ -107,13 +107,15 @@ describe('Sign in with your own provider', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/did not work/);
   });
 
-  it('offers both sign-out settings with the addresses to register, and saves them', async () => {
+  it('offers the sign-out settings with the addresses to register, and saves them', async () => {
     const withSignOut = {
       ...loaded,
       rp_logout: false,
       backchannel_logout: true,
       post_logout_uris: [{ where: 'here' as const, url: 'http://192.0.2.10:8080/login' }],
       backchannel_uris: [{ where: 'here' as const, url: 'http://192.0.2.10:8080/api/auth/oidc/backchannel-logout' }],
+      frontchannel_logout: true,
+      frontchannel_uris: [{ where: 'here' as const, url: 'http://192.0.2.10:8080/api/auth/oidc/frontchannel-logout' }],
     };
     vi.mocked(api.getOidc).mockResolvedValue(withSignOut);
     vi.mocked(api.saveOidc).mockResolvedValue(withSignOut);
@@ -122,21 +124,26 @@ describe('Sign in with your own provider', () => {
     const out = await screen.findByLabelText(/Sign out of your provider when signing out of Homeframe/) as HTMLInputElement;
     const back = screen.getByLabelText(/Let your provider sign people out of Homeframe/) as HTMLInputElement;
     // Signing out at the provider is off until asked for; the provider's own word is on.
-    expect([out.checked, back.checked]).toEqual([false, true]);
+    const front = screen.getByLabelText(/sign-out page sign people out of Homeframe/) as HTMLInputElement;
+    expect([out.checked, back.checked, front.checked]).toEqual([false, true, true]);
     expect((screen.getByLabelText(/Return address after signing out/) as HTMLInputElement).value)
       .toBe('http://192.0.2.10:8080/login');
     expect((screen.getByLabelText(/Back-channel logout address/) as HTMLInputElement).value)
       .toBe('http://192.0.2.10:8080/api/auth/oidc/backchannel-logout');
+    expect((screen.getByLabelText(/Front-channel logout address/) as HTMLInputElement).value)
+      .toBe('http://192.0.2.10:8080/api/auth/oidc/frontchannel-logout');
 
+    fireEvent.click(front);
     fireEvent.click(out);
     fireEvent.click(back);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.saveOidc).toHaveBeenCalled());
     const sent = vi.mocked(api.saveOidc).mock.calls[0]?.[0];
-    expect(sent).toMatchObject({ rp_logout: true, backchannel_logout: false });
+    expect(sent).toMatchObject({ rp_logout: true, backchannel_logout: false, frontchannel_logout: false });
     // The addresses are the server's to say, never sent back.
     expect(sent).not.toHaveProperty('post_logout_uris');
     expect(sent).not.toHaveProperty('backchannel_uris');
+    expect(sent).not.toHaveProperty('frontchannel_uris');
   });
 
   it('offers only accounts that are not admins for linking by email', async () => {
@@ -164,11 +171,13 @@ describe('helpers', () => {
 
   it('says what the provider can do about signing out, without calling it a failure', () => {
     const lines = testLines({
-      ok: true, checks: [{ id: 'pkce', ok: true }], warnings: [], logout: { end_session: false, backchannel: true },
+      ok: true, checks: [{ id: 'pkce', ok: true }], warnings: [],
+      logout: { end_session: false, backchannel: true, frontchannel: false },
     });
-    expect(lines.map((line) => line.ok)).toEqual([true, true, true]);
+    expect(lines.map((line) => line.ok)).toEqual([true, true, true, true]);
     expect(lines[1]?.text).toMatch(/has no sign-out address/);
     expect(lines[2]?.text).toMatch(/can tell Homeframe when someone signs out/);
+    expect(lines[3]?.text).toMatch(/does not say its sign-out page can sign people out/);
   });
 
   it('adds the plain-http warning to the test lines', () => {

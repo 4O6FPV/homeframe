@@ -43,6 +43,13 @@ class OAuthGrant(BaseModel):
     #: is still an admin.
     user_id: str
     scopes: list[str] = Field(default_factory=list, max_length=16)
+    #: When it was approved in a session made by the identity provider: who
+    #: the approver is there ("<issuer> <sub>") and a digest of that provider
+    #: session (auth/oidc_logout.session_digest). A provider logout of that
+    #: session, or of that person, disconnects it (api/oidc.end_sessions).
+    #: None for one approved in a password session, or before this was kept.
+    oidc: str | None = Field(default=None, max_length=1024)
+    oidc_session: str | None = Field(default=None, max_length=64)
     #: The MCP server address the tokens are for; they are refused anywhere else.
     resource: str = Field(max_length=2048)
     created_at: str

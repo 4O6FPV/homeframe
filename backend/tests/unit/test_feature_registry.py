@@ -11,6 +11,7 @@ the registry and in docs/FEATURES.md.
 from __future__ import annotations
 
 import copy
+import json
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -328,3 +329,11 @@ def test_the_catalog_document_marks_every_beta_feature() -> None:
         assert marked == (feat["maturity"] == "beta"), (
             f"docs/FEATURES.md: {feat['id']} is {feat['maturity']}, the section says otherwise"
         )
+
+
+def test_every_feature_name_is_in_the_admins_catalog() -> None:
+    """The admin says a feature's name in its language (#239) from
+    `admin.featureName.<id>`, the English words being the registry's own."""
+    catalog = json.loads((ROOT / "frontend/src/i18n/en/admin/featureName.json").read_text())
+    want = {f"admin.featureName.{feat['id']}": feat["name"] for feat in _features()}
+    assert catalog == want, "en/admin/featureName.json: write it from registry.yaml"

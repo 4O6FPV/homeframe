@@ -13,9 +13,12 @@ lists.
 Code: `backend/homeframe/auth/oidc.py` (the rules), `backend/homeframe/api/oidc.py`
 (the endpoints), `backend/homeframe/auth/oidc_logout.py` (what the provider
 has ended), `frontend/admin/components/OidcSignIn.tsx` (the settings).
-Tests: `backend/tests/integration/test_oidc_signin.py` and
-`test_oidc_logout.py`, against the fake provider in
-`backend/tests/doubles/fake_oidc.py`. The JWT work is PyJWT's. What differs
+Tests: `backend/tests/integration/test_oidc_signin.py`,
+`test_oidc_logout.py` and `test_oidc_frontchannel.py`, against the fake
+provider in `backend/tests/doubles/fake_oidc.py`; and against real Keycloak
+and Authentik servers, `scripts/oidc-providers.sh`
+([OIDC-PROVIDERS.md](OIDC-PROVIDERS.md#checked-against-real-providers)). The
+JWT work is PyJWT's. What differs
 between Authelia, Authentik and Keycloak: [OIDC-PROVIDERS.md](OIDC-PROVIDERS.md).
 
 ## The flow
@@ -132,14 +135,69 @@ reading a newer cookie ignores the extra fields.
 Open screens: a wall or phone page that is already open notices at its next
 request to the server, as with *sign out everywhere*.
 
-### Not built: front-channel logout
+### In, through the browser: front-channel logout
 
-Front-channel logout has the provider load a Homeframe page in a hidden frame
-in the person's browser, which must arrive with Homeframe's session cookie.
-Browsers no longer send cookies into third-party frames unless they are marked
-`SameSite=None`, which would weaken the session cookie for everything else,
-and Safari and Firefox block them regardless. Back-channel logout does the
-same job from server to server, so that is what is built.
+`GET /api/auth/oidc/frontchannel-logout?iss=…&sid=…` (OpenID Connect
+Front-Channel Logout 1.0, with the session required). The provider's own
+sign-out page loads it in a hidden iframe. Register it at the provider as the
+front-channel logout address; the setting *Let your provider's sign-out page
+sign people out of Homeframe* (on by default) turns it off, and it answers 404
+then, or while sign-in with a provider is off.
+
+It does not depend on the session cookie arriving in the frame. Browsers keep
+cookies out of third-party frames (unless `SameSite=None`, which would weaken
+the cookie everywhere else, and Safari and Firefox block them regardless), so
+the request ends the session by name, server side, exactly as a back-channel
+`sid` does. That makes it an unsigned request that ends a session, so it is
+held to what it can prove:
+
+1. `iss` and `sid` each exactly once. `sid` 1 to 255 printable characters.
+2. `iss` exactly the issuer the provider signed the sign-in's ID token with:
+   not another host, scheme, case or path, and not even the same issuer with a
+   trailing slash it did not write.
+3. `sid` one that a sign-in here was given and that has not been ended yet.
+   Every provider sign-in remembers its `sid` (`oidc_logout/state.json`, as a
+   SHA-256 of the issuer and the `sid`, with the account, for the session
+   lifetime). A request for any other `sid` ends nothing and adds nothing, so
+   made-up requests can never push out what the provider really ended.
+4. Each session ends once: a replay, or a session the back channel already
+   ended, does nothing more, and a new sign-in (a new `sid`) is out of its
+   reach.
+
+An unknown or already ended `sid` is answered exactly like one that worked
+(`200`, the same blank page), so the address tells nobody which sessions
+exist. A malformed request is `400`, past the sign-in rate limit `429`. The
+`sid` is never logged; the audit entry (`oidc.frontchannel_logout`) names the
+account. When the provider is on the same site as Homeframe and the browser's
+own cookie does come along, it is cleared only if it is that very session.
+
+Headers: the page is `text/html` with `Content-Security-Policy: default-src
+'none'; base-uri 'none'; form-action 'none'; frame-ancestors <the provider's
+origin>`, no `X-Frame-Options`, and `Cache-Control: no-cache, no-store` with
+`Pragma: no-cache`. Only this address can be framed, and only by the
+configured issuer's origin; every other page keeps `frame-ancestors 'none'`
+(`'self'` for boards and inside Home Assistant), as before.
+
+A session signed in before this update has no remembered `sid`, so the front
+channel cannot end it; the back channel still can.
+
+### AI assistants go with the session
+
+An AI assistant approved (Settings → API and assistants, [AUTOMATION-API.md](AUTOMATION-API.md))
+in a session the provider made remembers who approved it at the provider and a
+digest of that provider session. When the provider ends:
+
+- **that session** (a back-channel token with a `sid`, or the front channel),
+  the assistants approved in it are disconnected, and nobody else's;
+- **the person** (a back-channel token with only a `sub`), every assistant they
+  approved through the provider is disconnected, and for an account with no
+  Homeframe password every assistant it approved.
+
+An assistant approved in a password session stays, as the password session
+does. Each one disconnected is written to the audit log
+(`assistant.provider_logout`) and Activity says so; the logout's own entry
+counts them. Assistants approved before this update carry no provider session,
+so only the last rule (no password) reaches them.
 
 ## Roles
 
@@ -238,6 +296,9 @@ forward-auth). An identity header is never read by this flow.
 | Use the provider to sign the house's admin out of a password session | Only sessions the provider made are ended. |
 | Plant an `id_token_hint` cookie to pass something to the provider | The cookie is signed by the server; anything else is dropped. |
 | Hammer the logout endpoint with junk | The sign-in rate limit, per address; unknown key IDs refetch the keys at most once a minute; bodies over 20 KB are refused unread. |
+| Load the front-channel address with a guessed or stolen-looking `sid` | Only a `sid` a sign-in here was given ends anything, once; guesses end and store nothing, are answered like a hit, and are rate limited. |
+| Name the right `sid` with an issuer that is merely like the provider's | `iss` must be exactly the issuer the sign-in was given. |
+| Frame Homeframe from another site using the front-channel page | Only that page can be framed, only by the provider's origin, and it runs no script. |
 
 What it does not defend against: a compromised provider, which can say anyone
 is in any group. Admin through the provider is as strong as the provider's own
@@ -245,8 +306,4 @@ sign-in, so require a second factor there for the admin group.
 
 ## Not built yet
 
-- Front-channel logout (see above for why).
-- Ending the AI assistants a person connected when the provider signs them
-  out. *Sign out everywhere* in Homeframe does that; the provider's logout
-  ends browser and phone sessions only.
 - More than one provider.

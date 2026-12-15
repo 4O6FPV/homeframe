@@ -112,6 +112,9 @@ _HAPPENED: dict[str, str] = {
     "device.crash": "The {kind} “{name}” crashed.",
     "assistant.approver_gone":
         "The assistant “{name}” was disconnected: the admin who approved it is no longer one.",
+    "assistant.provider_logout":
+        "The assistant “{name}” was disconnected: the person who approved it was signed "
+        "out at the sign-in provider.",
     "assistant.reuse":
         "The assistant “{name}” was disconnected: one of its sign-in tokens was used twice.",
     "panel.support.ssh.ended":

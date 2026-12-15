@@ -1,5 +1,5 @@
 {
- "total": 3511,
+ "total": 3505,
  "files": {
   "admin/api/http.ts": 3,
   "admin/App.tsx": 10,
@@ -238,7 +238,7 @@
   "src/widgets/tier2/map.js": 2,
   "src/widgets/tier2/timer-sheet.js": 3,
   "src/widgets/tier2/timer.js": 9,
-  "src/widgets/tier2/todo.js": 8,
+  "src/widgets/tier2/todo.js": 2,
   "src/widgets/tier2/traffic.js": 4,
   "src/widgets/tier2/weather.js": 2
  }

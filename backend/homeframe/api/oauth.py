@@ -41,6 +41,7 @@ from homeframe.auth.deps import (
     require_admin,
     ws_origin_allowed,
 )
+from homeframe.auth.oidc_logout import session_digest
 from homeframe.auth.users import User
 from homeframe.automation import oauth
 from homeframe.automation import scopes as scope_catalog
@@ -513,11 +514,13 @@ async def decide(
             "Disconnect one you no longer use under Settings → API and assistants.", 409,
         )
     name = oauth.clean_name(_one(form, "name"), pending["client_name"])
+    oidc_identity, oidc_session = _provider_session(request, ctx)
     code = ctx.oauth.grants.new_code(Approved(
         client_id=pending["client_id"], client_kind=pending["client_kind"],
         client_name=pending["client_name"], name=name, redirect_uri=redirect_uri,
         user_id=user.id, scopes=granted, resource=pending["resource"],
         code_challenge=pending["code_challenge"],
+        oidc=oidc_identity, oidc_session=oidc_session,
     ))
     ctx.audit.record(
         actor=user.id, action="assistant.connect", target=name,
@@ -530,6 +533,22 @@ async def decide(
         request=request,
     )
     return _back(redirect_uri, base, code=code, state=state)
+
+
+def _provider_session(request: Request, ctx: AppContext) -> tuple[str | None, str | None]:
+    """Who approved this at the identity provider, and which provider session,
+    when the identity provider made the approving session: a logout there
+    disconnects the assistant too (api/oidc.end_sessions). (None, None) for a
+    password session."""
+    cookie = request.cookies.get(ctx.settings.session_cookie_name)
+    session = ctx.sessions.verify(cookie) if cookie else None
+    if session is None or session.oidc is None:
+        return None, None
+    digest = (
+        session_digest(session.oidc.split(" ", 1)[0], session.oidc_sid)
+        if session.oidc_sid else None
+    )
+    return session.oidc, digest
 
 
 # --- tokens ----------------------------------------------------------------------------------

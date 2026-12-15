@@ -13,7 +13,7 @@
 import { useEffect, useState } from 'react';
 
 import { api, type HouseReport, type HouseReportFeature, type HouseReportMoment, type HouseReportPeriod, type HouseReportScreen } from '../../api';
-import { t } from '../../../src/core/i18n.js';
+import { hasMessage, t } from '../../../src/core/i18n.js';
 import { useAction } from '../action';
 import { refreshFeatures } from '../features/useFeatures';
 import { HelpLink } from '../help/HelpSheet';
@@ -60,13 +60,20 @@ function ScreenRow({ row }: { row: HouseReportScreen }) {
   );
 }
 
+/** A feature's name in the admin's language (`admin.featureName.<id>`, kept in
+ *  step with features/registry.yaml); the registry's own words otherwise. */
+export function featureName(feature: { id: string; name: string }): string {
+  const id = `admin.featureName.${feature.id}`;
+  return hasMessage(id) ? t(id) : feature.name;
+}
+
 function FeatureList({ features, used = false }: { features: HouseReportFeature[]; used?: boolean }) {
   if (!features.length) return <p className="hda-dim hda-small m-0">{t('admin.houseReport.features.none')}</p>;
   return (
     <ul className="m-0 grid list-none gap-2xs p-0">
       {features.map((feature) => (
         <li key={feature.id} data-feature={feature.id} className="flex flex-wrap items-center gap-x-sm">
-          <a className="hda-link inline-flex min-h-11 items-center" href={`#/features/${feature.id}`} aria-label={t('admin.houseReport.feature.open', { name: feature.name })}>{feature.name}</a>
+          <a className="hda-link inline-flex min-h-11 items-center" href={`#/features/${feature.id}`} aria-label={t('admin.houseReport.feature.open', { name: featureName(feature) })}>{featureName(feature)}</a>
           {used && feature.uses && feature.uses !== 'none' ? (
             <span className="hda-dim hda-small">
               {t('admin.houseReport.usedDays', { uses: t(`admin.houseReport.uses.${feature.uses}`), count: feature.used_days ?? 0 })}

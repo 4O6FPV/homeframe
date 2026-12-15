@@ -598,6 +598,7 @@ class Plan:
         self.uiqa: list[str] = []
         self.outage: list[str] = []
         self.tiles_sandbox: list[str] = []
+        self.oidc_providers: list[str] = []
         self.android_notices: list[str] = []
         self.demo_drift: list[str] = []
         self.bundle: list[str] = []
@@ -654,6 +655,20 @@ def is_outage_trigger(path: str) -> bool:
 TILES_SANDBOX_FILES = ("scripts/tiles-sandbox.sh", "frontend/e2e/custom-tiles-sandbox.spec.mjs",
                        "frontend/src/core/custom-tiles.js", "frontend/src/pages/window-custom.js",
                        "frontend/playwright.tiles.config.mjs", "frontend/package-lock.json")
+
+
+# What signing in and out with an identity provider is made of (#140, #239;
+# docs/OIDC-SIGN-IN.md): the OpenID Connect code, its endpoints, the sessions
+# that remember the provider, and the real-provider check itself. The check
+# (scripts/oidc-providers.sh: Keycloak and Authentik in containers) runs when
+# one changes.
+OIDC_PROVIDERS_FILES = ("scripts/oidc-providers.sh", "tools/ci/oidc_e2e.py", "tools/ci/oidc_browser.py",
+                        "backend/homeframe/api/oidc.py", "backend/homeframe/auth/oidc.py",
+                        "backend/homeframe/auth/oidc_logout.py", "backend/homeframe/auth/sessions.py")
+
+
+def is_oidc_providers_trigger(path: str) -> bool:
+    return path in OIDC_PROVIDERS_FILES
 
 
 def is_tiles_sandbox_trigger(path: str) -> bool:
@@ -793,7 +808,7 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
     owner_files = set(set_owner_files(root)) if fast else set()
     if full:
         for area in ("backend", "agent", "frontend", "tv", "tablet", "ha", "uiqa", "docs", "image",
-                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "android_notices", "i18n", "deb13", "esphome",
+                     "demo_drift", "workflows", "bundle", "outage", "tiles_sandbox", "oidc_providers", "android_notices", "i18n", "deb13", "esphome",
                      "shell", "addon", "hassfest"):
             plan.full[area].append("--full")
         plan.tools = set(TOOL_SUITES)
@@ -839,6 +854,8 @@ def build(changed: list[str], root: Path, full: bool, fast: bool = False) -> Pla
             plan.outage.append(path)
         if is_tiles_sandbox_trigger(path):
             plan.tiles_sandbox.append(path)
+        if is_oidc_providers_trigger(path):
+            plan.oidc_providers.append(path)
         if is_android_notices_trigger(path):
             plan.android_notices.append(path)
         if is_demo_drift_trigger(path):
@@ -1216,6 +1233,13 @@ def render(plan: Plan, changed: list[str]) -> tuple[dict, list[str]]:
                    else "custom tiles' sandbox (--full)")
     else:
         data["tiles_sandbox"] = ""
+    if plan.full.get("oidc_providers") or plan.oidc_providers:
+        data["oidc_providers"] = "1"
+        why.append(f"identity providers: signing in and out against Keycloak and Authentik "
+                   f"({len(plan.oidc_providers)} file(s) sign-in with a provider is made of)"
+                   if plan.oidc_providers else "identity providers (--full)")
+    else:
+        data["oidc_providers"] = ""
     if plan.full.get("android_notices") or plan.android_notices:
         data["android_notices"] = "1"
         why.append(f"android notices: the apps' release classpaths resolved and licensing/android-deps.json, "

@@ -22,7 +22,9 @@ the settings page reads your own provider and is the answer for your version.
 | Where groups arrive | Userinfo, unless a claims policy puts them in the ID token | ID token, `groups` | ID token, the mapper's claim; realm roles under `realm_access.roles` |
 | Signing keys | One signing key | One per provider, and only if a signing key was chosen | Signing keys and an encryption key in the same list |
 | Sign-out address (`end_session_endpoint`) | None | Yes | Yes |
-| Says it sends back-channel logout | No | Depends on the release | Yes, with a session ID |
+| Says it sends back-channel logout | No | Yes, with a session ID (2026.11; older releases may not) | Yes, with a session ID |
+| Says it does front-channel logout | No | Yes, with a session ID (2026.11; older releases may not) | Yes, with a session ID |
+| Checked against the real server ([below](#checked-against-real-providers)) | No | 2026.11.0 | 26.8.2 |
 
 ## Authelia
 
@@ -46,10 +48,19 @@ the settings page reads your own provider and is the answer for your version.
 - **Set the scopes to `openid profile email`.** There is no `groups` scope.
   With the default scopes Test reports `groups` as not listed; sign-ins still
   carry groups through `profile`.
-- **Sign-out address:** `…/application/o/<app>/end-session/`.
-- **Back-channel logout** depends on the release: look for a logout address
-  and method on the provider's page in Authentik. Its discovery document may
-  not say, so Test can report "does not say" on a release that can.
+- **Sign-out address:** `…/application/o/<app>/end-session/`. Add
+  Homeframe's return address to the provider's Redirect URIs as a *logout*
+  address. Set the provider's *Invalidation flow* to
+  `default-invalidation-flow` to sign the person out of Authentik itself:
+  with `default-provider-invalidation-flow` they leave only the app, stay
+  signed in to Authentik, and are not sent back to Homeframe.
+- **Logout:** on the provider's page, set *Logout URI* to Homeframe's
+  back-channel logout address with *Logout method* back-channel, or to the
+  front-channel logout address with front-channel (one address and method
+  per provider; 2026.11, older releases may not have them). Authentik sends
+  either when somebody signs out at Authentik, or when Homeframe's sign-out
+  goes on to it, with a session ID. Ending a session from Authentik's admin
+  interface sent nothing in 2026.11.
 
 ## Keycloak
 
@@ -67,11 +78,55 @@ the settings page reads your own provider and is the answer for your version.
 - **Back-channel logout:** set *Backchannel logout URL* to Homeframe's
   back-channel logout address and leave *Backchannel logout session required*
   on, so only the session that ended is signed out. Without it Keycloak names
-  only the person, and every provider-made session of theirs ends.
+  only the person, and every provider-made session of theirs ends. Keycloak
+  sends it when somebody signs out at Keycloak (from any app), when an admin
+  signs a session out, and when Homeframe's own sign-out goes on to Keycloak.
+- **Front-channel logout** instead: turn on *Front channel logout*, set
+  *Front-channel logout URL* to Homeframe's front-channel logout address and
+  leave *Front-channel logout session required* on. Keycloak then puts the
+  address in a hidden frame on its sign-out page, which ends that session
+  when somebody signs out at Keycloak in their browser. Prefer the back
+  channel when Keycloak's server can reach Homeframe: it also covers an admin
+  ending a session in Keycloak's console, and a browser that is already gone.
+  The real-provider check runs each one alone, not both at once.
 
-## Checked against a real provider?
+## Checked against real providers
 
-Not by the test suite, which never opens a socket. Before relying on sign-out
-in either direction, try it once against your own provider: sign in, sign out
-of Homeframe and confirm the provider asks for a password again; then sign in,
-end the session at the provider and confirm Homeframe asks you to sign in.
+`scripts/oidc-providers.sh` (CI step `oidc-providers`, run when the sign-in
+code changes: [CI.md](CI.md)) starts this tree's Homeframe beside the real
+Keycloak and Authentik servers, from the pinned images in the script, on a
+Docker network with no way out. The providers' accounts and secrets are made
+up for each run. `tools/ci/oidc_e2e.py` then, for each provider:
+
+1. reads the provider as **Test** does;
+2. signs in through it, signs out of Homeframe with *Sign out of your provider
+   when signing out of Homeframe* on, and checks that the provider sent the
+   browser back to `/login` and asks for the password again (RP-initiated);
+3. signs in twice, connects an AI assistant from each session, has the
+   provider's admin end the first session, and checks that the provider's
+   logout token ended that session and its assistant and nothing else
+   (back channel);
+4. the same with the provider set to front channel: the browser of the first
+   session signs out at the provider, the frame the provider's sign-out page
+   names is loaded as the browser loads it, and the check is the same, plus
+   the frame's headers (framable by the provider's origin only) and a replay
+   that changes nothing.
+
+The browser is played by plain HTTP clients with their own cookies: the
+provider's pages are read and their forms (or, for Authentik, the flow API its
+pages call) are answered, and the front-channel frame is loaded directly. For
+Keycloak a real Chromium (Playwright, `tools/ci/oidc_browser.py`) then does it
+the browser's way: it signs in on Keycloak's login form, signs out on
+Keycloak's own sign-out page, which frames Homeframe's front-channel address
+(loaded, not refused), and the session it had is checked over from outside the
+browser. A page on another origin that frames the same address is refused by
+Chromium (`frame-ancestors`), while that page's frame of its own origin loads.
+Authentik's sign-out page is not run in a browser.
+
+Authelia is not in it: it has no sign-out address and no logout of either kind
+to check, and it insists on https for its own address.
+
+Before relying on sign-out in either direction with your own provider and
+version, try it once: sign in, sign out of Homeframe and confirm the provider
+asks for a password again; then sign in, end the session at the provider and
+confirm Homeframe asks you to sign in.

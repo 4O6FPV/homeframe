@@ -85,7 +85,7 @@ In Homeframe:
 
 ## Signing out
 
-Both of these are optional, under **Signing out** on the same page.
+All of these are optional, under **Signing out** on the same page.
 
 **Sign out of your provider when signing out of Homeframe.** This is off until you turn it on. While it is off, signing out of Homeframe leaves the person signed in at your provider, so the **Sign in with…** button lets them back in without asking. That is fine on a personal phone and less so on a shared tablet. To turn it on:
 
@@ -95,6 +95,10 @@ Both of these are optional, under **Signing out** on the same page.
 It needs a provider with a sign-out address. **Test** says whether yours has one. Authelia does not, so the setting does nothing there.
 
 **Let your provider sign people out of Homeframe.** When someone signs out at your provider, or you end their session there, your provider can tell Homeframe, and that person is signed out of Homeframe within moments instead of at their next sign-in. Copy the **back-channel logout address** from the page into your provider's settings for the Homeframe app (Keycloak: *Backchannel logout URL*, with *Backchannel logout session required* on). Your provider's server must be able to reach that address. Nothing happens until you register it, and you can turn the setting off to refuse these messages altogether.
+
+**Let your provider's sign-out page sign people out of Homeframe.** Some providers sign people out through the browser instead: their sign-out page opens each app's front-channel logout address in a hidden frame. Copy the **front-channel logout address** from the page into your provider's settings for the Homeframe app (Keycloak: turn on *Front channel logout*, fill in *Front-channel logout URL*, and keep *Front-channel logout session required* on). Only sign-ins made after this update can be ended this way. If your provider can do both, use the back channel: it also works when the person's browser is closed.
+
+**AI assistants go too.** An AI assistant someone connected to Homeframe while signed in through your provider is disconnected when your provider ends that session, or signs that person out. Activity says which.
 
 Your provider can only end sign-ins it made. Someone signed in with their Homeframe password stays signed in.
 
@@ -112,7 +116,7 @@ From the issuer address alone: Homeframe reads `/.well-known/openid-configuratio
 - **"Your sign-in provider's answer could not be verified"**: often the clock on one of the two servers is wrong, or (Authentik) no signing key was chosen.
 - **"Sign in to this account with its Homeframe password"**: an admin account with a Homeframe password is only signed in by your provider while it lists that person in an admin group. The provider can never demote that account.
 - **Signing out of Homeframe shows an error page at your provider**: the return address after signing out is not registered there. Register the exact address shown in Homeframe, or turn off **Sign out of your provider when signing out of Homeframe**.
-- **Someone you signed out at your provider is still signed in to Homeframe**: check that the back-channel logout address is registered at your provider, and that your provider's server can reach it (from inside Docker, the name people use in a browser may not resolve). A sign-in made with a Homeframe password is never ended by your provider.
+- **Someone you signed out at your provider is still signed in to Homeframe**: check that the back-channel logout address is registered at your provider, and that your provider's server can reach it (from inside Docker, the name people use in a browser may not resolve). A sign-in made with a Homeframe password is never ended by your provider. With the front channel, the person must sign out at the provider in a browser, and the provider must name the session (*session required*).
 - **A new person has no board**: choose **Board for new adults and kids**, or give them one under People.
 - **Away from home, behind a proxy with its own sign-in**: either let the proxy sign people in ([Single sign-on](single-sign-on.md)), or let it pass Homeframe through and use this. Both at once ask people to sign in twice only if the proxy is not set up to sign them in to Homeframe.
 

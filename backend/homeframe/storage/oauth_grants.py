@@ -89,6 +89,10 @@ class Approved:
     scopes: tuple[str, ...]
     resource: str
     code_challenge: str
+    #: The approving session's provider identity and session digest, when the
+    #: provider made that session (OAuthGrant.oidc, .oidc_session).
+    oidc: str | None = None
+    oidc_session: str | None = None
 
 
 @dataclass
@@ -260,6 +264,8 @@ class OAuthGrantStore:
                 user_id=approved.user_id,
                 scopes=list(approved.scopes),
                 resource=approved.resource,
+                oidc=approved.oidc,
+                oidc_session=approved.oidc_session,
                 created_at=now.isoformat(),
             )
             grant, tokens = self._issue(grant, approved.scopes)

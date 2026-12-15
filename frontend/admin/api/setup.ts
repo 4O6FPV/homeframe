@@ -156,6 +156,8 @@ export interface OidcSettings {
   rp_logout?: boolean;
   /** The provider may end sessions here (back-channel logout). On unless turned off. */
   backchannel_logout?: boolean;
+  /** The provider's sign-out page may end a session here (front-channel logout). On unless turned off. */
+  frontchannel_logout?: boolean;
 }
 
 export interface OidcSignIn extends OidcSettings {
@@ -167,6 +169,8 @@ export interface OidcSignIn extends OidcSettings {
   post_logout_uris?: { where: 'here' | 'public'; url: string }[];
   /** Where the provider posts its logout tokens. */
   backchannel_uris?: { where: 'here' | 'public'; url: string }[];
+  /** What the provider's sign-out page opens in a hidden frame. */
+  frontchannel_uris?: { where: 'here' | 'public'; url: string }[];
   accounts: { id: string; name: string; role: 'admin' | 'viewer'; has_password: boolean; oidc_linked: boolean }[];
   boards: { id: string; name: string }[];
 }
@@ -176,5 +180,11 @@ export interface OidcTest {
   checks: { id: 'discovery' | 'keys' | 'pkce' | 'scopes'; ok: boolean; reason?: string; issuer?: string; count?: number; missing?: string[] }[];
   warnings?: string[];
   /** What the provider's discovery says it can do about signing out. */
-  logout?: { end_session: boolean; backchannel: boolean; backchannel_session?: boolean };
+  logout?: {
+    end_session: boolean;
+    backchannel: boolean;
+    backchannel_session?: boolean;
+    frontchannel?: boolean;
+    frontchannel_session?: boolean;
+  };
 }
