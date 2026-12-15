@@ -21,7 +21,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeframe.groceries.aisles import AISLES, aisle_for, item_key, normal_order
+from homeframe.groceries.aisles import (
+    AISLES,
+    aisle_for,
+    aisle_of_label,
+    item_key,
+    normal_order,
+)
 from homeframe.groceries.parse import DEFAULT_STAPLES
 from homeframe.storage.json_store import JsonCollection, RecordNotFound
 
@@ -194,18 +200,55 @@ class GroceryStore:
             item["aisle"] = _aisle_of(state, entry, str(item.get("summary") or ""))
         return {"aisles": state["aisle_order"]}
 
-    def by_aisle(self, list_id: str, texts: list[str]) -> list[dict[str, Any]]:
+    def by_aisle(self, list_id: str, texts: list[str],
+                 labels: list[str] | None = None) -> list[dict[str, Any]]:
         """A list's items under their aisles, in the house's order, whether or
         not its views are grouped: the list as it is shopped, for sharing.
-        Each item keeps its place within its aisle; an empty aisle is left out."""
+        Each item keeps its place within its aisle; an empty aisle is left out.
+
+        `labels`: each item's Mealie label, for a Mealie list (#136). A label
+        that names an aisle ("Produce", "Frozen Foods") puts the item there;
+        one of the house's own ("Costco") is a heading of its own, as
+        `{aisle: "other", label, items}`, just before "Other"."""
+        return [{key: value if key != "items" else [text for _index, text in value]
+                 for key, value in group.items()}
+                for group in self._groups(list_id, texts, labels)]
+
+    def shop_order(self, list_id: str, texts: list[str],
+                   labels: list[str] | None = None) -> list[int]:
+        """The order a list's items are shopped in, as their indexes in
+        `texts`: what "Sort by aisle" writes back to the list."""
+        return [index for group in self._groups(list_id, texts, labels)
+                for index, _text in group["items"]]
+
+    def _groups(self, list_id: str, texts: list[str],
+                labels: list[str] | None) -> list[dict[str, Any]]:
         state = self.read()
         entry = state["lists"].get(list_id)
-        groups: dict[str, list[str]] = {aisle: [] for aisle in state["aisle_order"]}
-        for text in texts:
+        groups: dict[str, list[tuple[int, str]]] = {aisle: [] for aisle in state["aisle_order"]}
+        own: dict[str, list[tuple[int, str]]] = {}
+        for index, text in enumerate(texts):
             words = " ".join(str(text).split())
-            if words:
-                groups.setdefault(_aisle_of(state, entry, words), []).append(words)
-        return [{"aisle": aisle, "items": items} for aisle, items in groups.items() if items]
+            if not words:
+                continue
+            label = " ".join(str(labels[index]).split())[:60] if (
+                labels and index < len(labels) and labels[index]) else ""
+            key = item_key(words)
+            aisle = state["overrides"].get(key)
+            if aisle is None and label:
+                aisle = aisle_of_label(label)
+                if aisle is None:
+                    own.setdefault(label, []).append((index, words))
+                    continue
+            groups.setdefault(aisle or _aisle_of(state, entry, words), []).append((index, words))
+        out: list[dict[str, Any]] = []
+        for aisle, items in groups.items():
+            if aisle == "other":
+                out += [{"aisle": "other", "label": name, "items": mine}
+                        for name, mine in own.items()]
+            if items:
+                out.append({"aisle": aisle, "items": items})
+        return out
 
 
 def _aisle_of(state: dict[str, Any], entry: dict[str, Any] | None, summary: str) -> str:

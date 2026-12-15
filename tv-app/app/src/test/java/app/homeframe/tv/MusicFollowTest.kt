@@ -103,4 +103,53 @@ class MusicFollowTest {
         val stopped = MusicModeFake.apply(following, "/follow", MusicModeLogic.followBody(false), 1_000_000L)
         assertFalse(stopped.follow!!.on)
     }
+
+    // --- the music followed somebody into this TV's room: the chip --------------------------------
+
+    private fun at(room: String, denIn: Boolean, follow: String = "on") = MusicModeLogic.parse(json.parseToJsonElement("""
+        {"active": true, "volume": 30,
+         "now_playing": {"state": "playing", "title": "Song", "artist": "Singer"},
+         "rooms": [{"id": "kitchen", "name": "Kitchen", "in": true}, {"id": "den", "name": "Den", "in": $denIn, "tv": "tv-den"}],
+         "follow": ${if (follow == "off") off else on().replace("\"room\": \"kitchen\"", "\"room\": \"$room\"")}}
+    """))!!
+
+    @Test fun theChipComesWhenFollowingBringsTheMusicIntoThisTvsRoom() {
+        val before = at("kitchen", denIn = false)
+        val after = at("den", denIn = true)
+        assertEquals("Ana", MusicModeLogic.followArrival(before, after, "tv-den"))
+        assertEquals("Song  ·  Singer", MusicModeLogic.arrivalSong(after))
+        // the same push again, or a TV in another room: nothing
+        assertNull(MusicModeLogic.followArrival(after, after, "tv-den"))
+        assertNull(MusicModeLogic.followArrival(before, after, "tv-kitchen"))
+    }
+
+    @Test fun noChipForWhatIsNotFollowingsOwnArrival() {
+        val after = at("den", denIn = true)
+        // a TV that just connected (no session before it) has nothing to compare with
+        assertNull(MusicModeLogic.followArrival(null, after, "tv-den"))
+        // following switched on where the music already played
+        assertNull(MusicModeLogic.followArrival(at("den", denIn = true, follow = "off"), after, "tv-den"))
+        // the music moving to a room somebody already had in the session
+        assertNull(MusicModeLogic.followArrival(at("kitchen", denIn = true), after, "tv-den"))
+        // paused for someone who left: not a move
+        val paused = after.copy(follow = after.follow!!.copy(paused = true))
+        assertNull(MusicModeLogic.followArrival(at("kitchen", denIn = false), paused, "tv-den"))
+        // following moved on to somebody else
+        val ben = after.copy(follow = after.follow!!.copy(person = FollowPerson("ben", "Ben")))
+        assertNull(MusicModeLogic.followArrival(at("kitchen", denIn = false), ben, "tv-den"))
+        // nothing playing: the chip has no second line
+        assertEquals("", MusicModeLogic.arrivalSong(after.copy(now_playing = null)))
+    }
+
+    @Test fun theTestBuildsWalkInIsAnArrival() {
+        val s = MusicModeFake.session("tv-a", 1_000_000L)
+        val following = MusicModeFake.apply(s, "/follow", MusicModeLogic.followBody(true, "person_a"), 1_000_000L)
+        val walked = MusicModeFake.walkIn(following, "tv-a", 1_005_000L)
+        assertEquals("room_a", walked.follow!!.room)
+        assertTrue(MusicModeLogic.myRoom(walked, "tv-a")!!.inSession)
+        assertEquals("Room A", walked.follow!!.moves.last().to)
+        assertEquals("Person A", MusicModeLogic.followArrival(following, walked, "tv-a"))
+        // nobody followed: nothing moves
+        assertEquals(s, MusicModeFake.walkIn(s, "tv-a", 1_005_000L))
+    }
 }

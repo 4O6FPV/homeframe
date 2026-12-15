@@ -735,7 +735,10 @@ fun MusicModeChip(look: Look, onOpen: () -> Unit) {
             contentColor = look.text, focusedContentColor = look.onInk),
         border = ClickableSurfaceDefaults.border(border = Border(BorderStroke(1.dp, look.glassEdge)), focusedBorder = Border(BorderStroke(look.ring(2.dp), look.accent))),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f, pressedScale = 1.04f * PRESSED)) {
-        Text("♪  Music mode is on" + if (title.isNotEmpty()) "  ·  $title" else "", Modifier.padding(20.dp, 10.dp), fontFamily = LocalLook.current.font,
+        // following somebody says so, as the walls' dock chip does ("Music mode · following Sam")
+        val followed = cur.follow?.takeIf { it.on }?.person?.name?.takeIf { it.isNotBlank() }
+        val lead = if (followed != null) stringResource(R.string.music_mode_following, followed) else stringResource(R.string.music_mode_on)
+        Text("♪  $lead" + if (title.isNotEmpty()) "  ·  $title" else "", Modifier.padding(20.dp, 10.dp), fontFamily = LocalLook.current.font,
             fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             fontSize = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp))
     }

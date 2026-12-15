@@ -65,15 +65,36 @@ object MusicMode {
         } else { session.value = null; refresh() }
     }
 
+    /** A test build's pretend session: the followed person walks into this TV's room (MusicModeFake.walkIn). */
+    fun fakeWalkIn() {
+        if (!BuildConfig.MUSIC_FAKE || !fake) return
+        session.value?.let { apply(MusicModeFake.walkIn(it, tvId(), System.currentTimeMillis())) }
+    }
+
     /** The server's clock as this box can tell it (the progress line draws on it). */
     val clock = MusicClock()
 
     fun apply(s: MusicSession) {
         val now = System.currentTimeMillis()
         clock.observe(s.now, now)
+        val before = session.value
         // a push sent before our mute reached the server must not undo it on screen (or for the next press)
         session.value = MusicModeLogic.withPendingMutes(s, mutePending, now)
+        MusicModeLogic.followArrival(before, s, tvId())?.let { followedHere(it, s) }
         if (!s.active) { dismissed = false; pendingVolume = null; roomPending.clear(); mutePending.clear() }
+    }
+
+    /**
+     * The music followed [name] into this TV's room: a short music chip says so and what is
+     * playing, as a wall's dock appears when its room's speaker starts. Nothing is woken or
+     * opened (following never turns a TV on), and nothing pops over a film playing in another app.
+     */
+    private fun followedHere(name: String, s: MusicSession) {
+        val ctx = runCatching { Repo.appContext }.getOrNull() ?: return
+        val film = runCatching { MediaControl.playing(ctx) }.getOrNull()
+        if (film != null && film.packageName !in MusicModeLogic.CAST_RECEIVERS) return
+        Repo.command(Command("", "show_alert", mapOf("key" to "music-follow-here", "kind" to "music", "seconds" to 6,
+            "title" to ctx.getString(R.string.music_follow_here, name), "message" to MusicModeLogic.arrivalSong(s))))
     }
 
     /** Mutes this TV asked for, by room id ("" = every room), and when: they win over pushes for

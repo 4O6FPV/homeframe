@@ -10,6 +10,18 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **Sort the shopping list by aisle, Mealie labels (#136):** Settings →
+  Connections → Mealie → Groceries has **Sort by aisle** next to **Share
+  list**. It puts what is already on the list in your store's aisle order,
+  for every app that shows the list (Home Assistant's Shopping List, a Local
+  To-do list, Homeframe's own lists and Mealie). With Mealie, its labels now
+  decide the aisles: a label such as "Produce" or "Frozen Foods" puts its
+  items in that aisle, one of your own ("Costco") is a heading of its own when
+  the list is shared, and items Homeframe adds to a Mealie list get the
+  label for their aisle.
+- **ntfy, person by person (#239):** a person whose notifications arrive
+  again still shows when one last failed and why, and a person whose are not
+  arriving shows when one last got through.
 - **Trade points for money on a wall (#136):** a child whose wallet gives points a worth gets **Trade points for money** beside the rewards. Choose how many on the keypad, see what they're worth, then a grown-up approves with their PIN (on their own phone, a tap). It's recorded in the wallet's ledger and in Activity, and never takes the points below zero.
 - **Currency picker:** the allowance wallets' currency is now picked from a list by name, with "Follow the house language" first, instead of typing a code.
 - **Edit an inbox item on a wall:** with one item chosen, **Edit** changes its title, day and time, place, due date or meal slot, then **Approve with changes** takes the same adult PIN and permissions as approving it.
@@ -21,6 +33,8 @@ would notice adds a line here; the release moves them under a new version.
 - Morning lights: a light you turn down at a wall dimmer is yours and stays on, like one changed in the app.
 - Doorbell: a doorbell with no camera, whose own automation shows a camera a little later, no longer rings twice.
 - YouTube on wall screens: the captions choice from the CC button is now kept by your server for each screen, so clearing the screen's browser or setting it up again keeps it. A screen that remembered captions on keeps them on.
+- When music that follows a person comes into a room whose TV is on, the TV says so with a short music note and the song, and its home screen music chip and card say who the music is following, like the wall screens.
+- A room's main screen for voice now also answers "on the screen" or "on the TV" said in that room, when it is that kind of screen.
 - The phone app has a Messages widget (your latest messages, a tap opens one) and a Quick add tile in quick settings, on Android and in the iPhone app (a Control Center control there).
 - Home Assistant's `homeframe.notify_person` takes `screens`: pick the screens a message shows on, as `show_camera` and `display` already do.
 - **Wake word on iPhone and iPad (#267):** a room's iPhone or iPad now

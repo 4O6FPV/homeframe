@@ -17,6 +17,14 @@ describe('the shopping list as text', () => {
     })).toBe('Groceries\n\nDairy\n- Sour cream\n\nProduce\n- 2 onions\n- Basil\n');
   });
 
+  it("heads one of the house's own Mealie labels with its name", () => {
+    expect(shareText({
+      groups: [{ aisle: 'produce', items: ['Basil'] }, { aisle: 'other', label: 'Asian market', items: ['Tofu'] }],
+    })).toBe('Produce\n- Basil\n\nAsian market\n- Tofu\n');
+    expect(shareText({ groups: [{ aisle: 'other', label: 'Costco', items: ['Paper towels'] }] }))
+      .toBe('Costco\n- Paper towels\n');
+  });
+
   it('leaves the headings off a list that is all Other, and writes nothing for an empty one', () => {
     expect(shareText({ groups: [{ aisle: 'other', items: ['Call the plumber'] }] })).toBe('- Call the plumber\n');
     expect(shareText({ name: 'Groceries', groups: [] })).toBe('');

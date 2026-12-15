@@ -71,6 +71,8 @@ export interface DeliveryPerson {
   last_ok: number | null;
   last_failed: number | null;
   problem: IntegrationProblem | null;
+  /** Why the last one that failed did, whatever the state now. */
+  last_problem?: IntegrationProblem | null;
 }
 
 export interface IntegrationsView {

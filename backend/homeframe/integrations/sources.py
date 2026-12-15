@@ -275,7 +275,12 @@ class Ntfy(Integration):
             else:
                 state = "ok" if last_ok is not None else "unknown"
                 since, problem = None, None
+            # Why the last one failed, even once theirs arrive again: a token
+            # that keeps lapsing shows up before it lapses for good.
+            last_problem = Problem((kept or {}).get("failure") or "error").public() \
+                if last_failed is not None else None
             out.append({"id": record.id, "name": name[:64], "state": state, "since": since,
-                        "last_ok": last_ok, "last_failed": last_failed, "problem": problem})
+                        "last_ok": last_ok, "last_failed": last_failed, "problem": problem,
+                        "last_problem": last_problem})
         out.sort(key=lambda p: (p["state"] != "problem", p["name"].casefold()))
         return out

@@ -32,6 +32,21 @@ object MusicModeFake {
         )
     }
 
+    /**
+     * The followed person walks into this TV's room ([tvId]'s): it joins the session and following's
+     * room becomes it, the way the server's push says a move (music/follow.py); the room left stays a
+     * moment, as it does on the server for the overlap. [s] unchanged when nobody is followed.
+     */
+    fun walkIn(s: MusicSession, tvId: String, nowMs: Long): MusicSession {
+        val f = s.follow?.takeIf { it.on && !it.paused } ?: return s
+        val mine = MusicModeLogic.myRoom(s, tvId) ?: return s
+        if (f.room == mine.id) return s
+        val from = s.rooms.firstOrNull { it.id == f.room }?.name
+        return s.copy(rooms = s.rooms.map { if (it.id == mine.id) it.copy(inSession = true) else it },
+            follow = f.copy(room = mine.id, note = null,
+                moves = f.moves + FollowMove(nowMs / 1000.0, f.person?.name.orEmpty(), from, mine.name)))
+    }
+
     private fun JsonObject.str(k: String) = this[k]?.jsonPrimitive?.contentOrNull
     private fun JsonObject.int(k: String) = this[k]?.jsonPrimitive?.intOrNull
 

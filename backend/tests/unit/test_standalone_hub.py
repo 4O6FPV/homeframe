@@ -237,6 +237,34 @@ async def test_lists_add_tick_rename_and_remove(sources: LocalSources) -> None:
         await call("update_item", item="nothing like this", status="completed")
 
 
+async def test_an_item_moves_as_home_assistants_move_command_does(sources: LocalSources) -> None:
+    """Sort by aisle (api/groceries.py, #136) moves Homeframe's own list items
+    with Home Assistant's `todo/item/move`: after `previous_uid`, or to the top."""
+    client = FakeClient(configured=False)
+    for name in ("Milk", "Eggs", "Bread"):
+        await sources.handle(client, "call_service", {
+            "domain": "todo", "service": "add_item",
+            "target": {"entity_id": "todo.homeframe_shopping"}, "service_data": {"item": name}})
+
+    def order() -> list[str]:
+        found = sources.config().list_("shopping")
+        assert found is not None
+        return [item.summary for item in found.items]
+
+    uids = {item.summary: item.uid for item in sources.config().list_("shopping").items}
+    move = {"entity_id": "todo.homeframe_shopping"}
+    await sources.handle(client, "todo/item/move", {**move, "uid": uids["Bread"]})
+    assert order() == ["Bread", "Milk", "Eggs"]
+    await sources.handle(client, "todo/item/move",
+                         {**move, "uid": uids["Milk"], "previous_uid": uids["Eggs"]})
+    assert order() == ["Bread", "Eggs", "Milk"]
+    with pytest.raises(HACommandError):
+        await sources.handle(client, "todo/item/move", {**move, "uid": "nothing"})
+    # Home Assistant's own lists are not ours.
+    assert await sources.handle(client, "todo/item/move",
+                                {"entity_id": "todo.shopping_list", "uid": "x"}) is NOT_LOCAL
+
+
 async def test_a_failing_feed_keeps_the_last_good_copy(sources: LocalSources) -> None:
     from homeframe.standalone import ics
 

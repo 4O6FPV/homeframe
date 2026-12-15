@@ -17,6 +17,14 @@ list views.
 `GET /share` is the list as it is shopped, to hand to somebody else or a
 delivery app as text: what is still to buy, under its aisles in the house's
 order (the screens and the admin write the words, in their language).
+`POST /sort` puts what is already on the list in that same order, for every
+other app that reads it (#136).
+
+Mealie's labels (#136): with the house shopping from Mealie, an item's Mealie
+label decides its aisle ("Produce", "Frozen Foods"; one of the house's own,
+"Costco", is a heading of its own when shared), a recipe's food label does
+the same on the review sheet, and an item added to a Mealie list gets the
+label of its aisle, so Mealie's own "group by label" matches.
 
 `require_viewer` for what a screen does, admin for the house's settings, the
 same split as the meal plan (api/mealplan.py), whose choice of list this
@@ -40,16 +48,19 @@ from homeframe.api.mealplan import (
     _day,
     _entries,
     _ha_items,
+    _ha_open_items,
     _only_list,
 )
 from homeframe.auth.deps import caller_of, entity_scope, get_context, require_admin, require_viewer
 from homeframe.auth.users import User
 from homeframe.core.context import AppContext
 from homeframe.core.logging import get_logger
-from homeframe.groceries.aisles import AISLES, aisle_for, in_aisle_order, item_key
+from homeframe.groceries.aisles import AISLES, aisle_for, aisle_of_label, in_aisle_order, item_key
 from homeframe.groceries.parse import Line, ingredient_lines, is_staple, merge
 from homeframe.ha import picked
+from homeframe.ha.errors import HAError, HANotConnected
 from homeframe.mealie.client import MealieError
+from homeframe.mealie.mealplan import ingredient_key
 from homeframe.models.dashboard import ENTITY_ID_RE
 
 log = get_logger(__name__)
@@ -151,7 +162,19 @@ class ReviewIn(BaseModel):
     entity_id: str | None = Field(default=None, max_length=255)
 
 
-async def _wanted(ctx: AppContext, body: ReviewIn) -> tuple[list[Line], int]:
+def _food_labels(raw_recipe: dict, into: dict[str, str]) -> None:
+    """Each structured ingredient's Mealie food label, by what the food is."""
+    for item in raw_recipe.get("recipeIngredient") or []:
+        food = item.get("food") if isinstance(item, dict) else None
+        label = food.get("label") if isinstance(food, dict) else None
+        name = str(label.get("name") or "").strip() if isinstance(label, dict) else ""
+        key = ingredient_key(str(food.get("name") or "")) if name and isinstance(food, dict) else ""
+        if key:
+            into.setdefault(key, name)
+
+
+async def _wanted(ctx: AppContext, body: ReviewIn,
+                  labels: dict[str, str] | None = None) -> tuple[list[Line], int]:
     slugs: list[str] = []
     if body.recipe:
         slugs = [body.recipe]
@@ -170,7 +193,10 @@ async def _wanted(ctx: AppContext, body: ReviewIn) -> tuple[list[Line], int]:
     lines: list[Line] = []
     try:
         for slug in slugs[:MAX_RECIPES]:
-            lines.extend(ingredient_lines(await ctx.mealie.recipe_raw(slug)))
+            raw = await ctx.mealie.recipe_raw(slug)
+            lines.extend(ingredient_lines(raw))
+            if labels is not None:
+                _food_labels(raw, labels)
     except MealieError as exc:
         raise _fail(exc) from exc
     return lines, len(slugs)
@@ -186,7 +212,8 @@ async def review(
     """What "Add ingredients to the list" would add. Nothing is written."""
     if not ctx.mealie_config.is_configured:
         return {"available": False}
-    lines, recipes = await _wanted(ctx, body)
+    labels: dict[str, str] = {}
+    lines, recipes = await _wanted(ctx, body, labels)
     target, lists, chosen = await _lists(ctx, body.list_id, scope, body.entity_id)
     have = await _on_list(ctx, target, chosen)
     state = ctx.groceries.read()
@@ -197,7 +224,7 @@ async def review(
         items.append({
             "key": item["key"], "name": item["name"], "text": item["text"],
             "amount": item["amount"],
-            "aisle": aisle_for(item["key"], state["overrides"]),
+            "aisle": _review_aisle(item["key"], state["overrides"], labels),
             "staple": staple, "already": already,
             "checked": not staple and not already,
         })
@@ -206,6 +233,28 @@ async def review(
         "recipes": recipes, "aisles": state["aisle_order"],
         "items": in_aisle_order(items, state["aisle_order"]),
     }
+
+
+def _review_aisle(key: str, overrides: dict[str, str], labels: dict[str, str]) -> str:
+    """The house's own choice, then the food's Mealie label, then the map."""
+    if key in overrides:
+        return aisle_for(key, overrides)
+    return (aisle_of_label(labels[key]) if key in labels else None) or aisle_for(key)
+
+
+async def _label_ids(ctx: AppContext) -> dict[str, str]:
+    """aisle -> the id of the house's Mealie label for it (the first that
+    names it). None to be had (an old Mealie, no labels): nothing labeled."""
+    try:
+        labels = await ctx.mealie.labels()
+    except MealieError:
+        return {}
+    out: dict[str, str] = {}
+    for label in labels:
+        aisle = aisle_of_label(label["name"])
+        if aisle and aisle != "other":
+            out.setdefault(aisle, label["id"])
+    return out
 
 
 # --- add ----------------------------------------------------------------------
@@ -246,9 +295,11 @@ async def add(
     items = in_aisle_order(items, state["aisle_order"])
     added: list[dict[str, Any]] = []
     if target == "mealie":
+        label_ids = await _label_ids(ctx)
         try:
             for item in items:
-                await ctx.mealie.add_shopping_item(body.list_id, item["text"])
+                await ctx.mealie.add_shopping_item(body.list_id, item["text"],
+                                                   label_ids.get(item["aisle"], ""))
                 added.append(item)
         except MealieError as exc:
             if not added:
@@ -276,6 +327,37 @@ async def add(
 # --- share -------------------------------------------------------------------
 
 
+async def _picked(ctx: AppContext, list_id: str, entity_id: str,
+                  scope: set[str] | None) -> tuple[str, list[dict[str, str]], str, str]:
+    """`(target, lists, chosen, name)`: the list a screen's sheet shows
+    (`entity_id`, a Home Assistant list), else the one meals go to (`list`
+    picks another of those)."""
+    if entity_id:
+        if not _is_list(entity_id) or (scope is not None and entity_id not in scope):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail="There is no such list here")
+        target, chosen = "home_assistant", entity_id
+        lists = [{"id": entity_id, "name": _list_name(ctx, entity_id)}]
+    else:
+        target, lists, chosen = await _lists(ctx, list_id or None, scope)
+    name = next((item["name"] for item in lists if item["id"] == chosen), "")
+    return target, lists, chosen, name
+
+
+async def _open_items(ctx: AppContext, target: str, chosen: str) -> list[dict[str, Any]]:
+    """What is still to buy, in the list's order: `{text, label, uid, raw}`."""
+    if not chosen:
+        return []
+    if target == "mealie":
+        try:
+            return [{**entry, "uid": ""} for entry in await ctx.mealie.shopping_entries(chosen)]
+        except MealieError as exc:
+            raise _fail(exc) from exc
+    return [{"text": str(item.get("summary") or ""), "label": "",
+             "uid": str(item.get("uid") or ""), "raw": None}
+            for item in await _ha_open_items(ctx, chosen)]
+
+
 @router.get("/share")
 async def share(
     list_id: str = Query(default="", max_length=255, alias="list"),
@@ -290,29 +372,82 @@ async def share(
     the shopping list meals go to (`list` picks another of those), the same
     choice as "Add ingredients to the list". Nothing is written.
     """
-    if entity_id:
-        if not _is_list(entity_id) or (scope is not None and entity_id not in scope):
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
-                                detail="There is no such list here")
-        target, chosen = "home_assistant", entity_id
-        lists = [{"id": entity_id, "name": _list_name(ctx, entity_id)}]
-    else:
-        target, lists, chosen = await _lists(ctx, list_id or None, scope)
-    name = next((item["name"] for item in lists if item["id"] == chosen), "")
-    texts: list[str] = []
-    if chosen:
-        if target == "mealie":
-            try:
-                texts = await ctx.mealie.shopping_items(chosen)
-            except MealieError as exc:
-                raise _fail(exc) from exc
-        else:
-            texts = await _ha_items(ctx, chosen)
-    groups = ctx.groceries.by_aisle(chosen, texts[:MAX_SHARED])
+    target, lists, chosen, name = await _picked(ctx, list_id, entity_id, scope)
+    items = (await _open_items(ctx, target, chosen))[:MAX_SHARED]
+    groups = ctx.groceries.by_aisle(chosen, [item["text"] for item in items],
+                                    [item["label"] for item in items])
     return {
         "target": target, "lists": lists, "list": chosen, "name": name,
         "count": sum(len(group["items"]) for group in groups), "groups": groups,
     }
+
+
+class SortIn(BaseModel):
+    list_id: str = Field(default="", max_length=255, alias="list")
+    entity_id: str = Field(default="", max_length=255)
+
+
+CANNOT_SORT = ("This list keeps its own order, so Homeframe cannot sort it. "
+               "Its items still show by aisle on Homeframe's screens.")
+
+
+@router.post("/sort")
+async def sort(
+    body: SortIn,
+    ctx: AppContext = Depends(get_context),
+    _user: User = Depends(require_viewer),
+    scope: set[str] | None = Depends(entity_scope),
+) -> dict:
+    """"Sort by aisle" (#136): what is already on the list, put in the order it
+    is shopped (the same order "Share the list" writes), for every app that
+    reads the list. Only the order changes; nothing is added or taken off.
+
+    A Home Assistant list is sorted with its own move command, which only
+    some kinds have (the shopping list, a local to-do list, Homeframe's own):
+    any other answers 409 with nothing moved. A Mealie list's items get new
+    positions in one write."""
+    target, _lists_, chosen, name = await _picked(ctx, body.list_id, body.entity_id, scope)
+    items = (await _open_items(ctx, target, chosen))[:MAX_SHARED]
+    order = ctx.groceries.shop_order(chosen, [item["text"] for item in items],
+                                     [item["label"] for item in items])
+    moved = 0
+    if target == "mealie":
+        changed = []
+        for position, index in enumerate(order):
+            raw = items[index]["raw"]
+            if isinstance(raw, dict) and raw.get("position") != position:
+                changed.append({**raw, "position": position})
+        try:
+            await ctx.mealie.update_shopping_items(changed)
+        except MealieError as exc:
+            raise _fail(exc) from exc
+        moved = len(changed)
+    elif order:
+        wanted = [items[index]["uid"] for index in order]
+        if not all(wanted):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=CANNOT_SORT)
+        kept = set(wanted)
+        current = [item["uid"] for item in items if item["uid"] in kept]
+        for place, uid in enumerate(wanted):
+            if current[place] == uid:
+                continue
+            after = {"previous_uid": wanted[place - 1]} if place else {}
+            try:
+                await ctx.ha.send_command("todo/item/move", entity_id=chosen, uid=uid, **after)
+            except HANotConnected as exc:
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                    detail="Home Assistant is not connected") from exc
+            except HAError as exc:
+                log.info("groceries_sort_refused", entity_id=chosen, error=str(exc))
+                if not moved:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                                        detail=CANNOT_SORT) from exc
+                break
+            current.remove(uid)
+            current.insert(place, uid)
+            moved += 1
+    return {"target": target, "list": chosen, "name": name, "count": len(order),
+            "moved": moved}
 
 
 # --- a list's aisles, and the house's settings -------------------------------------

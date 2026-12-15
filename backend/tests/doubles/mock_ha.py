@@ -55,6 +55,8 @@ class MockHAState:
     # is returned via `call_service(..., return_response=True)`.
     calendar_events: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     todo_items: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    # Lists whose integration cannot move an item (`todo/item/move` refused).
+    todo_unmovable: set[str] = field(default_factory=set)
     forecasts: dict[tuple[str, str], list[dict[str, Any]]] = field(default_factory=dict)
     # Browse trees for `media_player/browse_media` (#111): keyed by
     # (entity_id, media_content_id or None for the root), valued with the node
@@ -372,6 +374,7 @@ class MockHA:
             "media_source/local_source/remove": self._cmd_recorded,
             "calendar/event/update": self._cmd_calendar_event,
             "calendar/event/delete": self._cmd_calendar_event,
+            "todo/item/move": self._cmd_todo_move,
             "script/config": self._cmd_script_config,
             "automation/config": self._cmd_automation_config,
         }
@@ -667,6 +670,24 @@ class MockHA:
                 connection, message.get("id"), "failed", "Unable to find event with uid"
             )
             return
+        await self._result_ok(connection, message.get("id"), None)
+
+    async def _cmd_todo_move(self, connection: ServerConnection, message: dict) -> None:
+        """`todo/item/move`: the item to just after `previous_uid` (the top
+        without one), as HA's to-do lists that support moving do; a list in
+        `todo_unmovable` answers as one that does not."""
+        self.commands.append({k: v for k, v in message.items() if k != "id"})
+        entity_id = message.get("entity_id", "")
+        items = self.state.todo_items.get(entity_id, [])
+        item = next((i for i in items if i.get("uid") == message.get("uid")), None)
+        if entity_id in self.state.todo_unmovable or item is None:
+            await self._result_error(connection, message.get("id"), "not_supported",
+                                     "To-do list does not support item reordering")
+            return
+        items.remove(item)
+        previous = message.get("previous_uid")
+        place = next((n + 1 for n, i in enumerate(items) if i.get("uid") == previous), 0)
+        items.insert(place, item)
         await self._result_ok(connection, message.get("id"), None)
 
     async def _cmd_recorded(self, connection: ServerConnection, message: dict) -> None:

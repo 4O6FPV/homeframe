@@ -37,8 +37,8 @@ export function problemSentence(item: Integration): string {
 
 /** Why one person's ntfy notifications are not arriving, in a short sentence:
  *  "The ntfy server rejected their token." Never the topic. */
-export function personProblem(person: DeliveryPerson): string {
-  const code = person.problem?.code ?? 'error';
+export function personProblem(person: DeliveryPerson, last = false): string {
+  const code = (last ? person.last_problem?.code : person.problem?.code) ?? 'error';
   const known = ['refused', 'no_answer', 'timeout', 'not_found', 'error'];
   return t(`admin.integrations.person.why.${known.includes(code) ? code : 'error'}`);
 }

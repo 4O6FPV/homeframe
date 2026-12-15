@@ -153,6 +153,15 @@ export function ShareList() {
           : '';
     });
 
+  const sort = () =>
+    run(t('admin.groceries.sort.sorting'), async () => {
+      const body = await api.sortGroceries(list);
+      if (!body.count) return t('admin.groceries.share.empty', { list: body.name });
+      return body.moved
+        ? t('admin.groceries.sort.done', { count: body.count, list: body.name })
+        : t('admin.groceries.sort.already', { list: body.name });
+    });
+
   return (
     <Field as="div" label={t('admin.groceries.share')} hint={t('admin.groceries.share.hint')}>
       <div className="hda-groc-list">
@@ -165,7 +174,10 @@ export function ShareList() {
         ) : (
           <span>{found.name}</span>
         )}
-        <Button disabled={busy || !list} onClick={share}>{t('admin.groceries.share.button')}</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button disabled={busy || !list} onClick={share}>{t('admin.groceries.share.button')}</Button>
+          <Button disabled={busy || !list} onClick={sort}>{t('admin.groceries.sort.button')}</Button>
+        </div>
       </div>
       <StatusLine status={status} />
     </Field>

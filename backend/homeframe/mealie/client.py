@@ -195,7 +195,7 @@ class Mealie:
         path: str,
         *,
         params: dict | None = None,
-        body: dict | None = None,
+        body: dict | list | None = None,
     ) -> dict | list:
         base, token = self._conn()
         try:
@@ -283,7 +283,8 @@ class Mealie:
     # --- the meal plan and the shopping list (`mealplan.py` shapes these) ----
 
     async def _scoped(
-        self, method: str, path: str, *, params: dict | None = None, body: dict | None = None,
+        self, method: str, path: str, *, params: dict | None = None,
+        body: dict | list | None = None,
     ) -> dict | list:
         """A household-or-group call: `path` is what follows the prefix.
 
@@ -353,22 +354,60 @@ class Mealie:
             if isinstance(item, dict) and item.get("id")
         ]
 
-    async def shopping_items(self, list_id: str) -> list[str]:
-        """What is still to buy on one Mealie list (a checked item is bought)."""
+    async def shopping_entries(self, list_id: str) -> list[dict]:
+        """What is still to buy on one Mealie list (a checked item is bought),
+        in Mealie's own order: `{text, label, raw}`, `label` the name of the
+        item's Mealie label (or its food's), `raw` the item as Mealie sent it."""
         body = await self._scoped("GET", f"/shopping/lists/{list_id}")
         items = body.get("listItems") if isinstance(body, dict) else None
         out = []
-        for item in items or []:
-            if not isinstance(item, dict) or item.get("checked"):
+        rows = [item for item in items or [] if isinstance(item, dict)]
+        for item in sorted(rows, key=_position):
+            if item.get("checked"):
                 continue
             food = item.get("food") if isinstance(item.get("food"), dict) else {}
             text = _text(item.get("display")) or _text(item.get("note")) or _text(food.get("name"))
             if text:
-                out.append(text)
+                out.append({"text": text, "label": _label_name(item) or _label_name(food),
+                            "raw": item})
         return out
 
-    async def add_shopping_item(self, list_id: str, text: str) -> None:
-        await self._scoped("POST", "/shopping/items", body={
+    async def shopping_items(self, list_id: str) -> list[str]:
+        """What is still to buy on one Mealie list, as text."""
+        return [entry["text"] for entry in await self.shopping_entries(list_id)]
+
+    async def labels(self) -> list[dict]:
+        """The house's Mealie labels (what Mealie groups a shopping list by):
+        `{id, name}`. Kept for the whole group on Mealie 1 and 2 alike."""
+        body = await self._get("/api/groups/labels", {"page": 1, "perPage": -1})
+        items = body.get("items") if isinstance(body, dict) else body
+        return [
+            {"id": str(item.get("id")), "name": _text(item.get("name"))}
+            for item in items or []
+            if isinstance(item, dict) and item.get("id") and _text(item.get("name"))
+        ]
+
+    async def add_shopping_item(self, list_id: str, text: str, label_id: str = "") -> None:
+        body: dict[str, object] = {
             "shoppingListId": list_id, "note": text, "quantity": 0, "checked": False,
             "isFood": False,
-        })
+        }
+        if label_id:
+            body["labelId"] = label_id
+        await self._scoped("POST", "/shopping/items", body=body)
+
+    async def update_shopping_items(self, items: list[dict]) -> None:
+        """Items already on a list, written back whole with what changed (their
+        `position`, a `labelId`): Mealie's bulk update."""
+        if items:
+            await self._scoped("PUT", "/shopping/items", body=items)
+
+
+def _position(item: dict) -> float:
+    value = item.get("position")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0.0
+
+
+def _label_name(holder: dict) -> str:
+    label = holder.get("label") if isinstance(holder, dict) else None
+    return _text(label.get("name")) if isinstance(label, dict) else ""

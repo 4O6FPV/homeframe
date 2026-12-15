@@ -30,8 +30,9 @@ the satellite it was said to, and Homeframe does the rest:
   connected, an empty shopping list, a sheet the screen's board turns off or
   has nothing for ("The weather isn't set up on the kitchen screen.").
 
-With no screen said, the room it was said in has it (only its main screen,
-when the admin marked one for a room with several); said to no room, the
+With no screen said, or only "the screen" or "the TV", the room it was said
+in has it (only its main screen of that kind, when the admin marked one for a
+room with several); said to no room, the
 room the speaker is in, else the house's main screen (`find_screens`). A
 camera said that way pops on the room's wall screen and leaves its TV alone.
 
@@ -197,7 +198,8 @@ def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None,
     room with only a TV, the TV either way), "the TV" (the one in the room it was
     said in, else the house's only one), every screen, or, with nothing said,
     the screens of the room it was said in (`here`), or only its main screen
-    when the admin marked one (#241). With nothing said and no
+    when the admin marked one (#241); "the screen" or "the TV" there is its
+    main screen too, when that is a screen or a TV. With nothing said and no
     room known it was said in (#241): the screens of the room the speaker is
     in (`near`, when it has one), else the house's main screen: its only wall
     screen or tablet, else its only TV; with several, which one is asked.
@@ -233,10 +235,12 @@ def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None,
         word = "TV" if (kind == "tv" or not mine) else "screen"
         return Target(mine, theirs, f"the {label} {word}")
 
-    def main_of(room_id: str) -> Target:
+    def main_of(room_id: str, kind: str | None = None) -> Target:
         """With no screen said, the room's main screen (#241) when the admin
-        marked one and it is still in the room; else every screen in it."""
-        found = in_room(room_id, None)
+        marked one and it is still in the room; else every screen in it.
+        `kind` ("the screen", "the TV" said with no room): only a main screen
+        of that kind, else every screen of it in the room."""
+        found = in_room(room_id, kind)
         main = mains.get(room_id)
         if found.problem is None and main:
             for panel in found.panels:
@@ -278,7 +282,7 @@ def find_screens(ctx: Any, said: str, here: str | None, near: str | None = None,
         base = text[: match.start()].strip()
         if not base:
             if here is not None and in_room(here, kind).problem is None:
-                return in_room(here, kind)
+                return main_of(here, kind)
             if kind == "tv" and len(tvs) == 1:
                 return Target([], tvs, "the TV")
             if here is not None:

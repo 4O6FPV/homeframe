@@ -472,6 +472,10 @@ def test_ntfy_says_whose_notifications_are_getting_through(tmp_path) -> None:
     again = BY_ID["ntfy"].integration_status(ntfy_people(health(tmp_path, clock)), Memory())
     states = {p["name"]: p["state"] for p in again.extra["delivery"]["people"]}
     assert states == {"Alex": "ok", "Pat": "unknown", "Sam": "ok"}
+    # Working again still says when the last one failed, and why.
+    mended = next(p for p in again.extra["delivery"]["people"] if p["name"] == "Alex")
+    assert (mended["last_ok"], mended["last_failed"], mended["problem"],
+            mended["last_problem"]) == (400.0, 300.0, None, {"code": "refused"})
 
 
 def test_the_row_is_not_working_while_anyone_s_are_not_arriving(tmp_path) -> None:

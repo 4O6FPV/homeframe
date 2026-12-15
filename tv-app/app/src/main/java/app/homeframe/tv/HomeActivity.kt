@@ -84,6 +84,8 @@ class HomeActivity : ComponentActivity() {
             if (on) { screen.value = "music_mode"; wake() }
             return
         }
+        // ... and the followed person walking into this TV's room (--ez music_fake_walk_in true): the screen stays as it is
+        if (BuildConfig.MUSIC_FAKE && intent.hasExtra("music_fake_walk_in")) { MusicMode.fakeWalkIn(); return }
         intent.getStringExtra("screen")?.let { if (!fromServer(intent)) { screen.value = it; wake() }; return }     // a command opened a screen
         screen.value = "home"                // Home key while already home
         PlexDetails.clear()

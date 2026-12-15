@@ -91,9 +91,10 @@ never the topic, the token or the message. ntfy accepting a notification is
 not proof that the phone showed it.
 
 Under it, **each person's notifications**: everyone with ntfy set up in
-People, by name, with "Arriving" (and when their last one got through), "Not
-arriving" (since when, and why: "The ntfy server rejected their token") or
-"Nothing sent yet". So when one person's token or address is wrong, the page
+People, by name, with "Arriving" (when their last one got through, and when
+one last failed and why, so a token that keeps lapsing shows before it
+lapses for good), "Not arriving" (since when, why: "The ntfy server rejected
+their token", and when one last got through) or "Nothing sent yet". So when one person's token or address is wrong, the page
 says whose, while everyone else's keep arriving. Each person is kept by their
 record, with the same two times and reason; their topic and token are never
 on the page or in its answers.

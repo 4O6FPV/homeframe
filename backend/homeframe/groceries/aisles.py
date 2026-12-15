@@ -132,6 +132,36 @@ def aisle_for(key: str, overrides: dict[str, str] | None = None) -> str:
     return "other"
 
 
+#: What Mealie's labels are commonly called (its own starter set among them),
+#: by word, where the map above would not find the aisle by itself.
+_LABEL_WORDS: dict[str, str] = {
+    "produce": "produce", "fruit": "produce", "vegetable": "produce", "veg": "produce",
+    "veggie": "produce", "bakery": "bakery", "baked": "bakery", "meat": "meat_fish",
+    "seafood": "meat_fish", "butcher": "meat_fish", "deli": "meat_fish", "poultry": "meat_fish",
+    "dairy": "dairy", "refrigerated": "dairy", "chilled": "dairy", "pantry": "pantry",
+    "grain": "pantry", "canned": "pantry", "condiment": "pantry", "baking": "pantry",
+    "snack": "pantry", "sweet": "pantry", "confectionary": "pantry", "confectionery": "pantry",
+    "dry": "pantry", "health": "household", "frozen": "frozen", "freezer": "frozen",
+    "beverage": "drinks", "drink": "drinks", "alcohol": "drinks", "household": "household",
+    "cleaning": "household", "personal": "household", "toiletry": "household",
+    "baby": "household", "pet": "household", "other": "other", "misc": "other",
+    "miscellaneous": "other",
+}
+
+
+def aisle_of_label(name: str) -> str | None:
+    """The aisle a Mealie label stands for ("Produce", "Meat & Seafood",
+    "Frozen Foods"), or None for one that is the house's own ("Costco", "Asian
+    market"): that one is kept as a heading of its own."""
+    words = [_singular(word) for word in
+             "".join(c if c.isalnum() else " " for c in str(name).lower()).split()]
+    for word in words:
+        if word in _LABEL_WORDS:
+            return _LABEL_WORDS[word]
+    found = aisle_for(" ".join(words)) if words else "other"
+    return None if found == "other" else found
+
+
 def normal_order(order: object) -> list[str]:
     """A house's aisle order made whole: its known aisles first as it gave
     them, any it left out after, in the built-in order."""

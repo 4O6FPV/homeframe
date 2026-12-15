@@ -250,6 +250,7 @@
     <string name="music_tab_search">Search</string>
     <string name="music_tab_add">Add songs</string>
     <string name="music_mode_on">Music mode is on</string>
+    <string name="music_mode_following">Music mode · following %1$s</string>
     <string name="music_nothing_yet">Nothing playing yet</string>
     <string name="music_playing_in">Playing in %1$s</string>
     <string name="music_open_mode">Open music mode</string>
@@ -290,6 +291,8 @@
     <string name="music_follow_log">WHERE THE MUSIC WENT</string>
     <string name="music_follow_move">%1$s went from %2$s to %3$s</string>
     <string name="music_follow_move_first">%1$s is in %2$s</string>
+    <string name="music_follow_here">Music followed %1$s here</string>
+    <string name="room_now_following">"Now playing  ·  following %1$s  ·  %2$s"</string>
     <string name="room_now_playing">"Now playing  ·  %1$s"</string>
     <string name="room_stop_here">Stop here</string>
     <string name="room_play_here_too">Play here too</string>

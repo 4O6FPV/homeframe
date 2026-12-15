@@ -518,6 +518,28 @@ object MusicModeLogic {
         return s.rooms.firstOrNull { it.id == id }?.name ?: id
     }
 
+    /**
+     * Music that follows a person just came into this TV's room: the walls' dock appears as their
+     * room's speaker starts, and this TV says so with a short music chip ([MusicMode.apply]). The
+     * person's name, or null. Only following's own move into a room that was not playing counts:
+     * following switched on where the music already was, a room somebody added by hand, the
+     * music moving to a room already in the session, or a TV that just connected say nothing.
+     */
+    fun followArrival(before: MusicSession?, after: MusicSession?, tvId: String): String? {
+        val mine = myRoom(after, tvId)?.takeIf { it.inSession } ?: return null
+        val now = after?.follow?.takeIf { after.active && it.on && !it.paused && it.room == mine.id } ?: return null
+        val was = before?.follow?.takeIf { before.active && it.on } ?: return null
+        if (was.person?.id != now.person?.id || was.room == mine.id) return null
+        if (myRoom(before, tvId)?.inSession == true) return null
+        return now.person?.name?.takeIf { it.isNotBlank() }
+    }
+
+    /** The chip's second line: the song and who sings it ("Song · Artist"), or "" with nothing playing. */
+    fun arrivalSong(s: MusicSession?): String {
+        val np = s?.now_playing ?: return ""
+        return listOf(np.title, np.artist).filter { it.isNotBlank() }.joinToString("  ·  ")
+    }
+
     /** The sentences under "Following <name>" (the walls' `followSentences`): what following is doing, or why not. */
     fun followLines(f: MusicFollow?): List<FollowLine> {
         if (f == null || !f.on) return emptyList()

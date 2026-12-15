@@ -115,6 +115,10 @@ describe('Integrations', () => {
           person({ id: 'person_alex', name: 'Alex', state: 'problem', since: now - 3600, last_failed: now - 600, problem: { code: 'refused' } }),
           person({ id: 'person_pat', name: 'Pat', state: 'unknown' }),
           person({ id: 'person_sam', name: 'Sam', state: 'ok', last_ok: now - 60 }),
+          person({
+            id: 'person_lee', name: 'Lee', state: 'ok', last_ok: now - 60, last_failed: now - 7200,
+            last_problem: { code: 'timeout' },
+          }),
         ],
       },
     } as Partial<Integration>);
@@ -124,7 +128,9 @@ describe('Integrations', () => {
     const rows = [...container.querySelectorAll('[data-delivery-person]')].map((row) => row.textContent);
     expect(rows[0]).toMatch(/^AlexNot arrivingNot working since .+\. The ntfy server rejected their token\.$/);
     expect(rows[1]).toBe('PatNothing sent yetNothing has been sent to them since Homeframe began keeping track.');
-    expect(rows[2]).toMatch(/^SamArrivingLast delivered /);
+    expect(rows[2]).toMatch(/^SamArrivingLast delivered [^.]+\.$/);
+    // Arriving again, with the last failure and why (#239).
+    expect(rows[3]).toMatch(/^LeeArrivingLast delivered .+\. Last failed .+: Their ntfy server took too long to answer\.$/);
     expect(container.textContent).not.toMatch(/person_/);
   });
 

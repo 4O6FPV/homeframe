@@ -207,16 +207,33 @@ function DeliveryPeople({ people }: { people: DeliveryPerson[] }) {
   );
 }
 
+/** Their state in words, with the last delivery and the last failure and why
+ *  (#239): "Last delivered 2 hours ago. Last failed 3 days ago: the ntfy
+ *  server rejected their token." */
 function personWords(person: DeliveryPerson): string {
+  const delivered = person.last_ok
+    ? t('admin.integrations.delivery.ok', { ago: formatRelative(person.last_ok * 1000) })
+    : '';
   if (person.state === 'problem') {
     const since = person.since ?? person.last_failed;
-    return [
+    return sentences([
       since ? t('admin.integrations.since.problem', { when: when(since) }) : '',
       personProblem(person),
-    ].filter(Boolean).join('. ');
+      delivered,
+    ]);
   }
   if (person.state === 'ok' && person.last_ok) {
-    return t('admin.integrations.delivery.ok', { ago: formatRelative(person.last_ok * 1000) });
+    const failed = person.last_failed && person.last_problem
+      ? t('admin.integrations.person.lastFailed', {
+        ago: formatRelative(person.last_failed * 1000), why: personProblem(person, true),
+      })
+      : '';
+    return sentences([delivered, failed]);
   }
   return t('admin.integrations.person.none');
+}
+
+/** Short sentences in a row, each ending in one full stop. */
+function sentences(parts: string[]): string {
+  return parts.filter(Boolean).map((part) => (/[.!?]$/.test(part) ? part : `${part}.`)).join(' ');
 }

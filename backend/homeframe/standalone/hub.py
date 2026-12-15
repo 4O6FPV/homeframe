@@ -498,6 +498,17 @@ class LocalSources:
             except (StorageError, ValueError) as exc:
                 raise HACommandError("invalid_request", str(exc), command=command_type) from exc
             return None
+        if command_type == "todo/item/move":
+            # Sort by aisle (api/groceries.py, #136): Home Assistant's own move command.
+            entity_id = str(payload.get("entity_id") or "")
+            if not (self.owns(entity_id) or (is_local(entity_id) and standalone)):
+                return NOT_MINE
+            try:
+                self.move_item(entity_id.removeprefix(f"todo.{PREFIX}"),
+                               str(payload.get("uid") or ""), payload.get("previous_uid"))
+            except (StorageError, ValueError) as exc:
+                raise HACommandError("invalid_request", str(exc), command=command_type) from exc
+            return None
         if command_type == "get_states":
             if standalone:
                 return self.states()
@@ -1099,6 +1110,36 @@ class LocalSources:
                 raise HACommandError(
                     "not_supported", f"todo.{service} is not supported", command="call_service"
                 )
+            changed["list"] = local_list
+
+        self.store.update(apply)
+        self._put_list_state(changed["list"])
+        return changed["list"]
+
+    def move_item(self, list_id: str, uid: str, previous_uid: object = None) -> LocalList:
+        """An item moved to just after `previous_uid` (to the top without one),
+        as Home Assistant's `todo/item/move`. A list kept in a task manager
+        keeps that app's order: refused."""
+        changed: dict[str, LocalList] = {}
+
+        def apply(config: StandaloneConfig) -> None:
+            local_list = config.list_(list_id)
+            if local_list is None:
+                raise HACommandError("not_found", f"No list {list_id}", command="todo/item/move")
+            if local_list.source:
+                raise HACommandError("not_supported", "This list keeps its own order",
+                                     command="todo/item/move")
+            item = next((i for i in local_list.items if i.uid == uid), None)
+            if item is None:
+                raise HACommandError("not_found", "No such item", command="todo/item/move")
+            rest = [i for i in local_list.items if i.uid != uid]
+            place = 0
+            if previous_uid:
+                place = next((n + 1 for n, i in enumerate(rest) if i.uid == previous_uid), -1)
+                if place < 0:
+                    raise HACommandError("not_found", "No such item", command="todo/item/move")
+            rest.insert(place, item)
+            local_list.items = rest
             changed["list"] = local_list
 
         self.store.update(apply)

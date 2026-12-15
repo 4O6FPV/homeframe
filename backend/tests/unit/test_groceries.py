@@ -19,6 +19,7 @@ import pytest
 from homeframe.groceries.aisles import (
     AISLES,
     aisle_for,
+    aisle_of_label,
     in_aisle_order,
     item_key,
     normal_order,
@@ -150,6 +151,17 @@ def test_the_house_edits_its_staples() -> None:
 ])
 def test_each_thing_finds_its_aisle(key, aisle) -> None:
     assert aisle_for(key) == aisle
+
+
+@pytest.mark.parametrize(("label", "aisle"), [
+    ("Produce", "produce"), ("Fruits", "produce"), ("Vegetables", "produce"),
+    ("Meat & Seafood", "meat_fish"), ("Baked Goods", "bakery"), ("Canned Goods", "pantry"),
+    ("Dairy Products", "dairy"), ("Frozen Foods", "frozen"), ("Beverages", "drinks"),
+    ("Spices", "pantry"), ("Household", "household"), ("Other", "other"),
+    ("Costco", None), ("Asian market", None), ("", None),
+])
+def test_a_mealie_label_names_its_aisle_or_is_the_houses_own(label, aisle) -> None:
+    assert aisle_of_label(label) == aisle
 
 
 def test_the_houses_choice_wins() -> None:

@@ -272,6 +272,7 @@
     <string name="music_tab_search">بحث</string>
     <string name="music_tab_add">إضافة أغانٍ</string>
     <string name="music_mode_on">وضع الموسيقى يعمل</string>
+    <string name="music_mode_following">وضع الموسيقى · تتبع %1$s</string>
     <string name="music_nothing_yet">لا شيء يُشغَّل بعد</string>
     <string name="music_playing_in">يُشغَّل في %1$s</string>
     <string name="music_open_mode">فتح وضع الموسيقى</string>
@@ -312,6 +313,8 @@
     <string name="music_follow_log">أين ذهبت الموسيقى</string>
     <string name="music_follow_move">انتقل %1$s من %2$s إلى %3$s</string>
     <string name="music_follow_move_first">%1$s في %2$s</string>
+    <string name="music_follow_here">تبعت الموسيقى %1$s إلى هنا</string>
+    <string name="room_now_following">"يُشغَّل الآن  ·  تتبع %1$s  ·  %2$s"</string>
     <!-- الغرفة في الشاشة الرئيسية: ما يُشغَّل، منظّم الحرارة، الأضواء (RoomUi.kt) -->
     <string name="room_now_playing">"يُشغَّل الآن  ·  %1$s"</string>
     <string name="room_stop_here">إيقاف هنا</string>

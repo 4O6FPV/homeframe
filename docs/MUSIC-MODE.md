@@ -241,7 +241,14 @@ block: a Follow button on the stage's bottom row (only where `follow` is not
 null and the TV's music access is full) opens a panel with Follow <name>,
 Stop following, Resume, the notes and the last three moves, in the TV's
 language (strings.xml `music_follow_*`), and posts the same `/follow` and
-`/follow/resume`. The dwell
+`/follow/resume`. When a push says following brought the music into this
+TV's room (`MusicModeLogic.followArrival`: following's room became this TV's
+room, which was not in the session before, same person, not paused), the TV
+shows a 6 s music chip, "Music followed <name> here" and the song (`MusicMode`
+`followedHere`; not over a film playing in another app, nothing woken or
+opened), and the home screen's music mode chip ("Music mode · following <name>")
+and music card say so, as the walls' dock chip does. A test build (`HF_MUSIC_FAKE=1`) walks the followed
+person into the TV's room with `--ez music_fake_walk_in true`. The dwell
 counts from when the person's watch or phone first said the room, so the time
 "Where is everyone" took to be sure is not waited twice. While it is on, who
 is followed and which rooms are theirs are kept in the `music_mode`

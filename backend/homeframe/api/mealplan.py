@@ -220,6 +220,12 @@ class ShoppingIn(BaseModel):
 
 async def _ha_items(ctx: AppContext, entity_id: str) -> list[str]:
     """The items still to buy on a Home Assistant list."""
+    return [str(item.get("summary") or "") for item in await _ha_open_items(ctx, entity_id)]
+
+
+async def _ha_open_items(ctx: AppContext, entity_id: str) -> list[dict]:
+    """The items still to buy on a Home Assistant list, as it sends them
+    (`summary`, `uid`), in the list's order."""
     try:
         result = await ctx.ha.send_command(
             "call_service", domain="todo", service="get_items",
@@ -233,8 +239,7 @@ async def _ha_items(ctx: AppContext, entity_id: str) -> list[str]:
     response = (result or {}).get("response", {}) if isinstance(result, dict) else {}
     items = (response.get(entity_id) or {}).get("items", []) if response else []
     return [
-        str(item.get("summary") or "")
-        for item in items
+        item for item in items
         if isinstance(item, dict) and item.get("status") != "completed"
     ]
 

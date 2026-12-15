@@ -339,6 +339,40 @@ def test_a_tv_as_main_screen_takes_views_but_a_camera_still_pops_on_the_wall(
     assert main_screen(admin_client, "kitchen", None).json()["main_screen"] is None
 
 
+def test_the_screen_or_the_tv_said_in_a_room_is_its_main_one_of_that_kind(
+        app, admin_client, house, monkeypatch) -> None:
+    _wall(admin_client, app, "kitchen-tablet", "kitchen")
+    other = {**TV, "id": "den-tv", "name": "Kitchen Corner"}
+    monkeypatch.setattr(targets, "tv_rows",
+                        lambda: [{**TV, "room": "kitchen"}, {**other, "room": "kitchen"}])
+
+    async def broadcast(message, rooms=None):
+        house.tv.append((message, rooms))
+        return [r for r in rooms or [] if r in ("lounge-tv", "den-tv")]
+
+    monkeypatch.setattr(pubsub.hub, "broadcast", broadcast)
+    # No main screen: "the screen" is every wall and tablet, "the TV" every TV.
+    assert sorted(ask(admin_client, house, "show", what="weather", screen="the screen",
+                      area="kitchen")["screens"]) == ["kitchen-tablet", "kitchen-wall"]
+    assert sorted(ask(admin_client, house, "show", what="weather", screen="the TV",
+                      area="kitchen")["screens"]) == ["tv:den-tv", "tv:lounge-tv"]
+    # A tablet as the main screen: "the screen" is it; "the TV" is still every TV.
+    assert main_screen(admin_client, "kitchen", "kitchen-tablet").status_code == 200
+    assert ask(admin_client, house, "show", what="weather", screen="the screen",
+               area="kitchen")["screens"] == ["kitchen-tablet"]
+    assert sorted(ask(admin_client, house, "show", what="weather", screen="the TV",
+                      area="kitchen")["screens"]) == ["tv:den-tv", "tv:lounge-tv"]
+    # A TV as the main screen: "the TV" is it; "the screen" is every wall and tablet again.
+    assert main_screen(admin_client, "kitchen", "tv:den-tv").status_code == 200
+    assert ask(admin_client, house, "show", what="weather", screen="the TV",
+               area="kitchen")["screens"] == ["tv:den-tv"]
+    assert sorted(ask(admin_client, house, "show", what="weather", screen="the screen",
+                      area="kitchen")["screens"]) == ["kitchen-tablet", "kitchen-wall"]
+    # The room named is still every screen in it.
+    assert len(ask(admin_client, house, "show", what="weather",
+                   screen="the kitchen TV")["screens"]) == 2
+
+
 def test_an_empty_shopping_list_is_said_and_nothing_opens(admin_client, house) -> None:
     answer = ask(admin_client, house, "show", what="shopping", area="kitchen")
     assert answer == {"handled": True, "ok": False, "speech": "The shopping list is empty."}

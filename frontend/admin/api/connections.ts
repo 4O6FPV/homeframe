@@ -121,6 +121,9 @@ export const serviceConnectionsApi = {
   /** What is still to buy on a shopping list, by aisle, to share as text (`list`: another list than the meals' own). */
   shareGroceries: (list = '') =>
     request<GroceryShare>('GET', `/api/groceries/share${list ? `?list=${encodeURIComponent(list)}` : ''}`),
+  /** What is already on a shopping list, put in the order it is shopped (#136). */
+  sortGroceries: (list = '') =>
+    request<GrocerySort>('POST', '/api/groceries/sort', { list }),
   mealieShoppingLists: () =>
     request<{ lists: Array<{ id: string; name: string }> }>('GET', '/api/mealie/shopping-lists'),
 
@@ -185,7 +188,17 @@ export interface GroceryShare {
   list: string;
   name: string;
   count: number;
-  groups: Array<{ aisle: string; items: string[] }>;
+  /** `label`: one of the house's own Mealie labels, a heading of its own. */
+  groups: Array<{ aisle: string; label?: string; items: string[] }>;
+}
+
+/** POST /api/groceries/sort — how many items moved, of how many on the list. */
+export interface GrocerySort {
+  target: 'home_assistant' | 'mealie';
+  list: string;
+  name: string;
+  count: number;
+  moved: number;
 }
 
 /** GET /api/mealie/meal-settings — `entity` empty: the screen's board's list, else todo.shopping_list. */

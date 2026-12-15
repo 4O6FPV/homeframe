@@ -227,7 +227,10 @@ fun NowPlaying(cfg: TvConfig, look: Look, states: Map<String, EntityState>, onEx
     val s = session?.takeIf { it.active }
     val rooms = MusicModeLogic.cardRooms(s, groupOf(p).mapNotNull { states[it]?.name?.removeSuffix(" Speaker") })
     Column(Modifier.width(500.dp).glass(look).padding(20.dp, 16.dp)) {
-        CardTitle(stringResource(R.string.room_now_playing, rooms.joinToString(" + ")), look)
+        // following somebody says so wherever the session is named (the walls' dock chip)
+        val followed = s?.follow?.takeIf { it.on }?.person?.name?.takeIf { it.isNotBlank() }
+        CardTitle(if (followed != null) stringResource(R.string.room_now_following, followed, rooms.joinToString(" + "))
+            else stringResource(R.string.room_now_playing, rooms.joinToString(" + ")), look)
         // the song itself: OK opens the full music screen
         Surface(onClick = onExpand, modifier = Modifier.fillMaxWidth().homeFocus("np"),
             shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),

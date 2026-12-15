@@ -15,16 +15,18 @@ import './groceries-words.js';
 
 /**
  * The list as text. `body` is the share endpoint's answer: `name` and
- * `groups` (`[{ aisle, items }]`). A list whose items are all "Other" (a list
- * nobody shops by aisle) is written without headings.
+ * `groups` (`[{ aisle, label?, items }]`; `label` is one of the house's own
+ * Mealie labels, written as Mealie has it). A list whose items are all
+ * "Other" (a list nobody shops by aisle) is written without headings.
  */
 export function shareText(body) {
   const groups = (body?.groups ?? []).filter((group) => group.items?.length);
   if (!groups.length) return '';
-  const headed = groups.some((group) => group.aisle !== 'other');
+  const headed = groups.some((group) => group.aisle !== 'other' || group.label);
   const blocks = groups.map((group) => {
     const lines = group.items.map((item) => `- ${item}`);
-    return headed ? [t(`aisle.${group.aisle}`), ...lines].join('\n') : lines.join('\n');
+    const heading = group.label || t(`aisle.${group.aisle}`);
+    return headed ? [heading, ...lines].join('\n') : lines.join('\n');
   });
   const title = body?.name ? `${body.name}\n\n` : '';
   return `${title}${blocks.join('\n\n')}\n`;

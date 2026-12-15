@@ -298,6 +298,8 @@
     <string name="music_tab_search">Search</string>
     <string name="music_tab_add">Add songs</string>
     <string name="music_mode_on">Music mode is on</string>
+    <!-- The home screen's music mode chip while the music follows someone. %1$s: the person's name -->
+    <string name="music_mode_following">Music mode · following %1$s</string>
     <string name="music_nothing_yet">Nothing playing yet</string>
     <!-- %1$s: the rooms, "Kitchen + Den" -->
     <string name="music_playing_in">Playing in %1$s</string>
@@ -350,6 +352,10 @@
     <string name="music_follow_move">%1$s went from %2$s to %3$s</string>
     <!-- %1$s: the person's name; %2$s: a room -->
     <string name="music_follow_move_first">%1$s is in %2$s</string>
+    <!-- A short chip when the music follows someone into this TV's room. %1$s: the person's name -->
+    <string name="music_follow_here">Music followed %1$s here</string>
+    <!-- The home screen's music card while the music follows someone. %1$s: the person's name, %2$s: the rooms -->
+    <string name="room_now_following">"Now playing  ·  following %1$s  ·  %2$s"</string>
     <!-- The room on Home: now playing, the thermostat, the lights (RoomUi.kt) -->
     <!-- %1$s: the rooms, "Kitchen + Den" -->
     <string name="room_now_playing">"Now playing  ·  %1$s"</string>

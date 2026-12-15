@@ -35,6 +35,9 @@ class FakeMealie:
     def __init__(self) -> None:
         self.entries = [planned("a", "2026-11-02", "chili"), planned("b", "2026-11-03", "tacos")]
         self.mealie_added: list[tuple[str, str]] = []
+        self.labeled: list[str] = []
+        self.updated: list[list[dict]] = []
+        self.items = [{"id": "i-1", "note": "Tortillas", "position": 0, "checked": False}]
 
     async def mealplans(self, start, end):
         return {"items": [e for e in self.entries if start <= e["date"] <= end]}
@@ -45,11 +48,30 @@ class FakeMealie:
     async def shopping_lists(self):
         return [{"id": "list-1", "name": "Groceries"}]
 
-    async def shopping_items(self, list_id):
-        return ["Tortillas"]
+    async def shopping_entries(self, list_id):
+        out = []
+        for raw in sorted(self.items, key=lambda item: item["position"]):
+            if raw["checked"]:
+                continue
+            label = (raw.get("label") or {}).get("name", "")
+            out.append({"text": raw["note"], "label": label, "raw": raw})
+        return out
 
-    async def add_shopping_item(self, list_id, text):
+    async def shopping_items(self, list_id):
+        return [entry["text"] for entry in await self.shopping_entries(list_id)]
+
+    async def labels(self):
+        return [{"id": "lab-costco", "name": "Costco"}, {"id": "lab-veg", "name": "Fruits"},
+                {"id": "lab-produce", "name": "Produce"}]
+
+    async def add_shopping_item(self, list_id, text, label_id=""):
         self.mealie_added.append((list_id, text))
+        self.labeled.append(label_id)
+
+    async def update_shopping_items(self, items):
+        self.updated.append(items)
+        for item in items:
+            next(i for i in self.items if i["id"] == item["id"])["position"] = item["position"]
 
 
 @pytest.fixture
@@ -194,7 +216,25 @@ def test_mealies_own_list_when_the_house_shops_from_mealie(
     connected.post("/api/groceries/add", json={"list": "list-1", "items": [
         {"text": "Onion (3)", "key": "onion", "aisle": "produce"}]})
     assert mealie.mealie_added == [("list-1", "Onion (3)")]
+    # Mealie's own label for the aisle goes with it (the first that names it).
+    assert mealie.labeled == ["lab-veg"]
     assert added_to(ha) == []
+
+
+def test_a_foods_mealie_label_decides_its_aisle_on_the_review(
+    connected: AdminClient, mealie,
+) -> None:
+    RECIPES["soup"] = {"recipeIngredient": [
+        {"quantity": 1, "food": {"name": "Gochujang", "label": {"name": "Condiments"}}},
+        {"quantity": 2, "food": {"name": "Tofu", "label": {"name": "Asian market"}}},
+    ]}
+    try:
+        body = connected.post("/api/groceries/review", json={"recipe": "soup"}).json()
+    finally:
+        del RECIPES["soup"]
+    # A label that names an aisle wins over the map; the house's own does not.
+    assert {item["key"]: item["aisle"] for item in body["items"]} == {
+        "gochujang": "pantry", "tofu": "other"}
 
 
 def test_settings_are_the_admins(connected: AdminClient) -> None:
@@ -255,3 +295,79 @@ def test_sharing_mealies_own_list(connected: AdminClient, ha: MockHA, mealie) ->
     body = connected.get("/api/groceries/share").json()
     assert (body["target"], body["list"], body["name"]) == ("mealie", "list-1", "Groceries")
     assert body["groups"] == [{"aisle": "bakery", "items": ["Tortillas"]}]
+
+
+def test_sharing_mealies_list_by_its_labels(connected: AdminClient, ha: MockHA, mealie) -> None:
+    connected.put("/api/mealie/meal-settings", json={"target": "mealie"})
+    mealie.items += [
+        {"id": "i-2", "note": "Napa cabbage", "position": 1, "checked": False,
+         "label": {"name": "Asian market"}},
+        {"id": "i-3", "note": "Paper plates", "position": 2, "checked": False,
+         "label": {"name": "Frozen Foods"}},
+        {"id": "i-4", "note": "Milk", "position": 3, "checked": True},
+        {"id": "i-5", "note": "Mystery", "position": 4, "checked": False},
+    ]
+    body = connected.get("/api/groceries/share").json()
+    assert body["groups"] == [
+        {"aisle": "bakery", "items": ["Tortillas"]},
+        {"aisle": "frozen", "items": ["Paper plates"]},
+        {"aisle": "other", "label": "Asian market", "items": ["Napa cabbage"]},
+        {"aisle": "other", "items": ["Mystery"]},
+    ]
+
+
+def test_sorting_a_mealie_list_writes_new_positions(
+    connected: AdminClient, ha: MockHA, mealie,
+) -> None:
+    connected.put("/api/mealie/meal-settings", json={"target": "mealie"})
+    mealie.items = [
+        {"id": "i-1", "note": "Ice cream", "position": 0, "checked": False},
+        {"id": "i-2", "note": "Bread", "position": 1, "checked": False},
+        {"id": "i-3", "note": "Milk", "position": 2, "checked": True},
+    ]
+    body = connected.post("/api/groceries/sort", json={}).json()
+    assert (body["count"], body["moved"]) == (2, 2)
+    assert [(i["id"], i["position"]) for i in mealie.updated[0]] == [("i-2", 0), ("i-1", 1)]
+    # Already in order: nothing written.
+    again = connected.post("/api/groceries/sort", json={}).json()
+    assert again["moved"] == 0
+    assert mealie.updated[1:] in ([], [[]])
+
+
+def test_sorting_a_home_assistant_list_moves_only_whats_out_of_place(
+    connected: AdminClient, ha: MockHA,
+) -> None:
+    ha.state.todo_items["todo.shopping_list"] = [
+        {"uid": "a", "summary": "Paper towels", "status": "needs_action"},
+        {"uid": "b", "summary": "Onions", "status": "needs_action"},
+        {"uid": "c", "summary": "Milk", "status": "completed"},
+        {"uid": "d", "summary": "Bread", "status": "needs_action"},
+    ]
+    body = connected.post("/api/groceries/sort",
+                          json={"entity_id": "todo.shopping_list"}).json()
+    assert body["count"] == 3
+    open_items = [i["summary"] for i in ha.state.todo_items["todo.shopping_list"]
+                  if i["status"] != "completed"]
+    assert open_items == ["Onions", "Bread", "Paper towels"]
+    moves = [c for c in ha.commands if c.get("type") == "todo/item/move"]
+    assert len(moves) == body["moved"] == 2
+    assert moves[0] == {"type": "todo/item/move", "entity_id": "todo.shopping_list", "uid": "b"}
+    assert connected.post("/api/groceries/sort",
+                          json={"entity_id": "todo.shopping_list"}).json()["moved"] == 0
+    # Nothing was added or taken off.
+    assert added_to(ha) == []
+
+
+def test_a_list_that_cannot_move_items_says_so(connected: AdminClient, ha: MockHA) -> None:
+    ha.state.todo_items["todo.family"] = [
+        {"uid": "a", "summary": "Paper towels", "status": "needs_action"},
+        {"uid": "b", "summary": "Onions", "status": "needs_action"},
+    ]
+    ha.state.todo_unmovable.add("todo.family")
+    response = connected.post("/api/groceries/sort", json={"entity_id": "todo.family"})
+    assert response.status_code == 409
+    assert "keeps its own order" in response.json()["detail"]
+    assert connected.post("/api/groceries/sort",
+                          json={"entity_id": "lock.front_door"}).status_code == 404
+    with without_session(connected) as anon:
+        assert anon.post("/api/groceries/sort", json={}).status_code in (401, 403)

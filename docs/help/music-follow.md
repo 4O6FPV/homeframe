@@ -50,13 +50,17 @@ says so: "Nobody can be followed yet."
 - **Rooms chosen by hand stay.** A room anybody added to the session by hand
   is never dropped by following. Only rooms the music followed into (and the
   room it started from) are left behind.
-- **No TVs.** Following never turns a TV on.
+- **No TVs.** Following never turns a TV on. A TV that is already on in the
+  room the music followed into says so with a short music note ("Music
+  followed Sam here" and the song), the way a wall screen's music bar appears
+  when its room starts playing. Nothing pops up over a film playing on it.
 
 Music mode shows **Following** and the name, and Now Playing shows it on the
 music mode chip. On a TV, music mode's bottom row has a **Follow** button: it
 opens a panel with the same choices (follow a person, stop following,
 resume) and says where the music plays and why it stayed, in the TV's
-language. It is not on a guest's TV. A short list under it says where the music went, for this
+language. It is not on a guest's TV. The TV's home screen music mode chip and music card say
+**following** and the name too. A short list under it says where the music went, for this
 session only. Nothing about where anyone walked is kept afterwards. The only
 thing remembered is each room's last music volume.
 

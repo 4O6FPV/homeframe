@@ -35,6 +35,16 @@ Send what is still to buy to someone at the store, or paste it into a delivery a
 
 A phone or tablet opens its share sheet. A computer copies the text, ready to paste. Checked-off items are left out, and a list with no grocery items is shared without aisle headings.
 
+### Sort the list by aisle
+
+Items already on the list stay in the order they were added. **Sort by aisle** (next to **Share list** in the admin) puts them in your store's aisle order on the list itself, so the Home Assistant app, Mealie or anyone else who opens the list sees it in shopping order. Nothing is added or removed.
+
+Home Assistant's Shopping List, a Local To-do list and Homeframe's own lists can be sorted. Lists that keep their own order (a calendar's tasks, a list kept in Todoist, Microsoft To Do or Nextcloud Tasks) say so instead, and still show by aisle on Homeframe's screens.
+
+### Mealie labels
+
+When the house shops from a Mealie list, Mealie's labels decide the aisles. A label that names an aisle ("Produce", "Meat & Seafood", "Frozen Foods") puts its items in that aisle. A label of your own ("Costco", "Asian market") becomes a heading of its own in the shared text, just before Other. On the review sheet, a recipe's food label does the same. Items Homeframe adds to a Mealie list get the label for their aisle, so Mealie's own "group by label" view matches. An aisle you picked on a screen still comes first.
+
 There is no button that fills a delivery service's cart: Instacart and the others only take a list through their own developer accounts and keys, which Homeframe does not ask you for. The text pastes into any of them.
 
 ## Common problems
