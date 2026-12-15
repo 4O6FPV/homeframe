@@ -31,7 +31,11 @@
  *
  * Whose turn (#136): a chore that goes round its people is on the chart of
  * whoever has it, and its row says who is next, when it was swapped for this
- * turn, and when the person whose turn it would be is away.
+ * turn, and when the person whose turn it would be is away (Home Assistant
+ * says so, or a parent marked the day). "Swap turn" under the rows lets two
+ * people trade: pick who takes this one (whoever had it takes their next),
+ * and a grown-up approves it as a spend: a second tap on their own phone,
+ * their PIN on a wall.
  *
  * Picture routines (#136): a step can carry a picture (a built-in drawing or a
  * photo from the house's library), small on its row. A routine set to go one
@@ -80,6 +84,8 @@ export const choresIo = {
     postJson(`/api/chores/rewards/${encodeURIComponent(rewardId)}/redeem`, { person, ...(pin ? { pin } : {}) }),
   trade: (person, points, pin = null) =>
     postJson(`/api/chores/wallets/${encodeURIComponent(person)}/trade`, { points, ...(pin ? { pin } : {}) }),
+  swap: (choreId, person, pin = null) =>
+    postJson(`/api/chores/${encodeURIComponent(choreId)}/swap`, { person, ...(pin ? { pin } : {}) }),
 };
 
 /** What `points` of this person's are worth, in the house's currency: "$1.20", or '' with no rate. */
@@ -267,7 +273,8 @@ const tick = () => el('span', { class: 'hd-chores__tick', attrs: { 'aria-hidden'
 export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   let view = null;
   let chosen = null;
-  let asking = null; // { reward | trade, person, digits } while the PIN pad is open
+  let asking = null; // { reward | trade | swap, person, digits } while the PIN pad is open
+  let swapping = null; // { chore } while who takes the turn is being picked
   let trading = null; // { person, digits } while the points to trade are being chosen
   let armedPet = null; // the pet whose second "fed" tap is being waited for
   let picking = false; // while the chosen person's goal is being picked
@@ -284,6 +291,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     if (gone || !next) return;
     // A goal reached by this tick: one calm line, once.
     for (const reached of goalsReached(view, next)) say(t('chores.goal.cheer', reached));
+    if (swapping && !next.people.some((p) => p.chores.some((c) => c.id === swapping.chore.id && c.swap_with?.length))) swapping = null;
     // A write's answer is the chart without who is looking: keep what /today said.
     if (view && next.adult_here === undefined) next.adult_here = view.adult_here;
     view = next;
@@ -305,7 +313,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }
     try {
       money = await io.wallets();
-      if (!gone && !asking && !picking && !trading) draw();
+      if (!gone && !asking && !picking && !trading && !swapping) draw();
     } catch { /* the chart is whole without it */ }
   };
 
@@ -559,6 +567,54 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }, 4000);
   }
 
+  const swapWords = ({ chore, to }, person) => ({ chore: isolate(chore.name), name: isolate(to.name), other: isolate(person.name) });
+
+  /** A turn swapped: the chart again, and a line that says who does what. */
+  function swapped(next, swap, person) {
+    asking = null;
+    swapping = null;
+    take(next);
+    if (!gone) say(t('chores.swap.done', swapWords(swap, person)));
+  }
+
+  /** "Swap turn" for each of their chores that goes round and is not done yet. */
+  function swapChips(person) {
+    const theirs = person.chores.filter((chore) => chore.state !== 'done' && chore.swap_with?.length);
+    if (!theirs.length) return null;
+    return chips(theirs.map((chore) => chip(t('chores.swap.button', { name: isolate(chore.name) }), () => {
+      swapping = { chore };
+      draw();
+    })));
+  }
+
+  /** Who takes this turn: the others it goes round, one tap each, then a grown-up. */
+  function swapPicker(person) {
+    const { chore } = swapping;
+    const pick = (to, node) => {
+      const swap = { chore, to };
+      if (!view.adult_here) {
+        asking = { swap, person, digits: '' };
+        swapping = null;
+        return draw();
+      }
+      // A grown-up's own phone: this tap is the approval.
+      node.classList.add('is-pending');
+      io.swap(chore.id, to.id).then((next) => swapped(next, swap, person), (error) => {
+        if (gone) return;
+        node.classList.remove('is-pending');
+        say(error?.message && error.status < 500 ? error.message : t('chores.notSaved'));
+      });
+    };
+    return [
+      label(t('chores.swap.title', { chore: isolate(chore.name) })),
+      chips(chore.swap_with.map((to) => {
+        const node = chip(isolate(to.name), () => pick(to, node));
+        return node;
+      })),
+      chips([chip(t('chores.swap.cancel'), () => { swapping = null; draw(); })]),
+    ];
+  }
+
   const tradeWords = (person, points) => ({ name: isolate(person.name), points, amount: tradeWorth(person, points, view.currency) });
 
   /** Points traded: the chart again, a line that says so, and the wallet read again. */
@@ -626,7 +682,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   /** On a wall: a grown-up's PIN, typed here, checked by the server. For a
    *  reward, or for points traded for money. */
   function pinPad() {
-    const { reward, trade, person } = asking;
+    const { reward, trade, swap, person } = asking;
     const shown = el('div', { class: 'hd-chores__pin-dots', attrs: { 'aria-live': 'polite' }, text: '•'.repeat(asking.digits.length) || ' ' });
     const press = (key) => {
       if (key === 'back') asking.digits = asking.digits.slice(0, -1);
@@ -638,8 +694,10 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       if (pin.length < 4) return say('A PIN is at least four digits');
       const pad = root.querySelector('.hd-chores__pin');
       pad?.classList.add('is-pending');
-      const call = trade ? io.trade(person.id, trade, pin) : io.redeem(reward.id, person.id, pin);
+      const call = swap ? io.swap(swap.chore.id, swap.to.id, pin)
+        : trade ? io.trade(person.id, trade, pin) : io.redeem(reward.id, person.id, pin);
       call.then((next) => {
+        if (swap) return swapped(next, swap, person);
         if (trade) return traded(next, person, trade);
         asking = null;
         take(next);
@@ -647,20 +705,21 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       }, (error) => {
         if (gone) return;
         // A wrong PIN keeps the pad, emptied; anything else closes it.
-        asking = error?.code === 'pin_wrong' ? { reward, trade, person, digits: '' } : null;
+        asking = error?.code === 'pin_wrong' ? { reward, trade, swap, person, digits: '' } : null;
         say(error?.message && error.status < 500 ? error.message : 'That did not go through');
         draw();
       });
     };
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'].map((key) => {
       if (key === 'back') return chip(null, () => press('back'), { iconName: 'backspace', label: 'Delete' });
-      if (key === 'ok') return chip(trade ? t('chores.trade.do') : 'Spend', send, { solid: true });
+      if (key === 'ok') return chip(swap ? t('chores.swap.do') : trade ? t('chores.trade.do') : 'Spend', send, { solid: true });
       return chip(key, () => press(key));
     });
     return el('div', {
       class: 'hd-chores__pin',
       children: [
-        label(trade ? t('chores.trade.pin', tradeWords(person, trade)) : `${isolate(reward.name)} for ${isolate(person.name)} — a grown-up's PIN`),
+        label(swap ? t('chores.swap.pin', swapWords(swap, person))
+          : trade ? t('chores.trade.pin', tradeWords(person, trade)) : `${isolate(reward.name)} for ${isolate(person.name)} — a grown-up's PIN`),
         shown,
         el('div', { class: 'hd-chores__keys', children: keys }),
         chips([chip('Cancel', () => { asking = null; draw(); })]),
@@ -686,7 +745,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
         el('span', { text: person.due ? `${person.due} to do` : 'All done' }),
         person.streak ? el('span', { class: 'hd-chores__streak', text: streakWords(person.streak) }) : null,
       ].filter(Boolean) })],
-      on: { click: () => { chosen = person.id; asking = null; trading = null; picking = false; stepping = null; draw(); } },
+      on: { click: () => { chosen = person.id; asking = null; trading = null; picking = false; stepping = null; swapping = null; draw(); } },
     })));
     const person = view.people.find((p) => p.id === chosen);
     if (!person) {
@@ -705,6 +764,12 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }
     if (picking) {
       body.replaceChildren(...goalPicker(person));
+      return;
+    }
+    if (swapping) {
+      // The chart's own copy of the chore: who it can go to as things are now.
+      swapping.chore = person.chores.find((c) => c.id === swapping.chore.id) ?? swapping.chore;
+      body.replaceChildren(...swapPicker(person));
       return;
     }
     // Walking a routine: this person's, still due today and not finished; else the chart.
@@ -739,6 +804,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       goalBlock(person),
       chores ? label('Today') : null,
       chores,
+      swapChips(person),
       ...person.routines.map(routineBlock),
       !chores && !person.routines.length ? el('p', { class: 'hd-chores__empty', text: 'Nothing to do today' }) : null,
       ...unlocks,
@@ -757,7 +823,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     sections: [root],
     start: () => {
       void load();
-      timer = setInterval(() => { if (!asking && !picking && !trading) void load(); }, REFRESH_MS);
+      timer = setInterval(() => { if (!asking && !picking && !trading && !swapping) void load(); }, REFRESH_MS);
     },
     paint: () => {},
     destroy: () => {

@@ -196,6 +196,56 @@ def test_a_parent_swaps_a_turn_and_a_wall_cannot(admin_client, family, panel_tok
         "id": "bins", "name": "Bins", "assignee": family, "rotate": "monthly"}).status_code == 422
 
 
+def test_a_wall_swaps_a_turn_with_a_grown_up_s_pin(admin_client, family, panel_token,
+                                                   fresh_pins) -> None:
+    other = admin_client.post("/api/chores/profiles", json={"name": "Sky"}).json()["id"]
+    assert admin_client.put("/api/chores/setup/chores/bins", json={
+        "id": "bins", "name": "Bins", "assignee": family, "rotation": [family, other],
+        "rotate": "daily"}).status_code == 200
+    url = "/api/chores/bins/swap"
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        view = raw.get("/api/chores/today", headers=headers).json()
+        bins = next(c for c in robin(view, family)["chores"] if c["id"] == "bins")
+        assert bins["swap_with"] == [{"id": other, "name": "Sky"}]
+        asked = raw.post(url, json={"person": other}, headers=headers)
+        assert asked.status_code == 403 and asked.json()["detail"]["code"] == "pin_required"
+        wrong = raw.post(url, json={"person": other, "pin": "0000"}, headers=headers)
+        assert wrong.json()["detail"]["code"] == "pin_wrong"
+        outsider = raw.post(url, json={"person": "person_nobody", "pin": PIN}, headers=headers)
+        assert outsider.status_code == 409
+        swapped = raw.post(url, json={"person": other, "pin": PIN}, headers=headers)
+        assert swapped.status_code == 200, swapped.text
+        bins = next(c for c in robin(swapped.json(), other)["chores"] if c["id"] == "bins")
+        assert bins["turn"]["swapped"] is True
+    assert admin_client.get("/api/chores/setup").json()["turns"]["bins"]["person"] == other
+
+
+def test_a_parent_marks_away_days_and_a_wall_cannot(admin_client, family, panel_token) -> None:
+    from datetime import date, timedelta
+
+    other = admin_client.post("/api/chores/profiles", json={"name": "Sky"}).json()["id"]
+    admin_client.put("/api/chores/setup/chores/bins", json={
+        "id": "bins", "name": "Bins", "assignee": family, "rotation": [family, other],
+        "rotate": "daily"})
+    today = date.today().isoformat()
+    later = (date.today() + timedelta(days=3)).isoformat()
+    marked = admin_client.put(f"/api/chores/away/{family}", json={"days": [later, today]})
+    assert marked.status_code == 200, marked.text
+    assert marked.json() == {"person": family, "days": [today, later]}
+    assert admin_client.get("/api/chores/away").json() == {"away": {family: [today, later]}}
+    turns = admin_client.get("/api/chores/setup").json()["turns"]["bins"]
+    assert turns["person"] == other  # Robin is away today: Sky takes the turn
+    past = admin_client.put(f"/api/chores/away/{family}", json={"days": ["2000-01-01"]})
+    assert past.status_code == 422 and past.json()["detail"]["code"] == "past_day"
+    assert admin_client.put("/api/chores/away/person_nobody", json={"days": []}).status_code == 404
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        assert raw.put(f"/api/chores/away/{family}", json={"days": []},
+                       headers=headers).status_code == 401
+        assert raw.get("/api/chores/away", headers=headers).status_code == 401
+
+
 # --- allowance wallets -----------------------------------------------------------
 
 

@@ -20,13 +20,18 @@ function whenWords(at: string): string {
   });
 }
 
-/** One line: "Sam · Tue, Dec 8, 5:12 PM", with "for Robin" when they stood in. */
+/** One line: "Sam · Tue, Dec 8, 5:12 PM", with "for Robin" when they stood
+ *  in, "swapped with Robin" for a traded turn, or "Robin was away". */
 export function historyWords(line: HistoryLine, show: 'person' | 'chore'): string {
   const who = show === 'person'
     ? isolate(line.person_name || t('admin.chores.history.gone'))
     : isolate(line.name);
   const words = t('admin.chores.history.line', { who, when: whenWords(line.at) });
-  return line.for ? t('admin.chores.history.for', { line: words, name: isolate(line.for_name || t('admin.chores.history.gone')) }) : words;
+  if (!line.for) return words;
+  const name = isolate(line.for_name || t('admin.chores.history.gone'));
+  if (line.why === 'swap') return t('admin.chores.history.swap', { line: words, name });
+  if (line.why === 'away') return t('admin.chores.history.away', { line: words, name });
+  return t('admin.chores.history.for', { line: words, name });
 }
 
 export function ChoreHistory({ chore, person, title, onClose }: {

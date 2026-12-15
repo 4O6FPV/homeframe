@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   walletConvert: vi.fn(async () => ({})),
   setTurn: vi.fn(async (_chore: string, person: string | null) => ({ person: person ?? 'local_robin', next: 'person_alex', next_name: 'Alex' })),
   setStreak: vi.fn(async () => ({})),
+  setAway: vi.fn(async (person: string, days: string[]) => ({ person, days })),
   history: vi.fn(),
   confirmDialog: vi.fn(async () => true),
 }));
@@ -609,5 +610,45 @@ describe('Chores & rewards', () => {
     await waitFor(() => expect(mocks.saveWallet).toHaveBeenCalledWith(expect.objectContaining({ person: 'local_robin', active: false })));
     choose(await walletRow(), 'Remove the wallet');
     await waitFor(() => expect(mocks.deleteWallet).toHaveBeenCalledWith('local_robin'));
+  });
+});
+
+describe('away days and turns in the history (#136)', () => {
+  /** A day `n` from today, as the form writes it (the admin's own date). */
+  const day = (n: number) => {
+    const at = new Date();
+    at.setDate(at.getDate() + n);
+    return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`;
+  };
+
+  it('marks the days someone is away, and takes them back', async () => {
+    const data = setup();
+    (data.people[1] as { away?: string[] }).away = [day(3), day(4)];
+    mocks.choreSetup.mockResolvedValue(data);
+    render(<Chores />);
+    const robin = await personRow('Robin');
+    expect(robin.textContent).toContain('Away 2 days');
+    fireEvent.click(within(robin).getByRole('button', { name: 'Away days' }));
+    expect(screen.getByText('Days Robin is away')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Remove / }));
+    await waitFor(() => expect(mocks.setAway).toHaveBeenCalledWith('local_robin', []));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: day(1) } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: day(2) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Mark away' }));
+    await waitFor(() => expect(mocks.setAway).toHaveBeenLastCalledWith('local_robin', [day(1), day(2), day(3), day(4)]));
+  });
+
+  it('says when a turn was swapped or somebody was away', async () => {
+    mocks.history.mockResolvedValue({ entries: [
+      { id: 'h2', chore: 'dishes', name: 'Dishes', day: '2026-11-05', at: '2026-11-05T17:10:00', person: 'person_alex', person_name: 'Alex', by: 'panel:kitchen', for: 'local_robin', for_name: 'Robin', why: 'swap' },
+      { id: 'h1', chore: 'dishes', name: 'Dishes', day: '2026-11-04', at: '2026-11-04T17:12:00', person: 'local_robin', person_name: 'Robin', by: 'panel:kitchen', for: 'person_alex', for_name: 'Alex', why: 'away' },
+    ] });
+    render(<Chores />);
+    choose((await screen.findByText('Dishes')).closest('tr')!, 'History');
+    const chore = await screen.findByRole('group', { name: 'Who did Dishes' });
+    await waitFor(() => expect(within(chore).getAllByRole('listitem')).toHaveLength(2));
+    const [swapped, away] = within(chore).getAllByRole('listitem');
+    expect(swapped!.textContent).toMatch(/^Alex · .*, swapped with Robin$/);
+    expect(away!.textContent).toMatch(/^Robin · .*, as Alex was away$/);
   });
 });

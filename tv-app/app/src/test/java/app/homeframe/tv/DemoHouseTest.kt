@@ -212,6 +212,15 @@ class DemoHouseTest {
         assertEquals(false, gout.last()["ok"]!!.jsonPrimitive.booleanOrNull)
     }
 
+    @Test fun aGuestDemoTvHasLiveGrantsAndTheHouseNone() {
+        assertTrue(hub().first.config()["access"]?.jsonObject?.get("granted") == null)
+        val guest = DemoHub(house(), guest = true) { }
+        val access = json.decodeFromString<Bundle>(guest.config().toString()).access
+        assertEquals(listOf("media", "things"), access.granted.map { it.capability })
+        assertTrue(access.granted.all { it.until_ms > System.currentTimeMillis() })
+        assertEquals(listOf("Reading lamp"), GrantLogic.thingNames(access.granted[1]))
+    }
+
     @Test fun theHubSendsTheConfigAndStatesAndAnswersCalls() {
         val (h, out) = hub()
         h.open()

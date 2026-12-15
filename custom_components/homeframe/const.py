@@ -45,6 +45,9 @@ INTENT_ADD_TO_LIST: Final = "HomeframeAddToList"
 INTENT_WHATS_ON: Final = "HomeframeWhatsOn"
 # "Take it off the TV", "close that" (#241).
 INTENT_CLEAR_SCREEN: Final = "HomeframeClearScreen"
+# "Let Sam use the TV for an hour": a grown-up's voice gives a kid or a guest
+# something non-sensitive for a while (#239).
+INTENT_GRANT_ACCESS: Final = "HomeframeGrantAccess"
 # What `HomeframeShowOnScreen` can put on a screen (the camera wall on a TV
 # only, the shopping list on a wall screen or tablet only, #241).
 SCREEN_VIEWS: Final = ["calendar", "photos", "brief", "weather", "cameras", "shopping"]

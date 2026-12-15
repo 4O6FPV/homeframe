@@ -15,7 +15,8 @@ The rules, in order:
 
 1. An ended Guest, or a profile whose voice is off: nothing.
 2. Intents that are never allowed, whatever the options: announcements to other
-   rooms (`HassBroadcast`), asking Seerr for a movie or show (#103).
+   rooms (`HassBroadcast`), asking Seerr for a movie or show (#103), giving
+   somebody access (#239, voice/grant.py).
 3. The hard rule: a lock, the alarm, a garage door, a gate or a door is refused,
    always (policy.py `is_sensitive`, the same test the taps get).
 4. Scenes and scripts only when the admin approved that one and its check
@@ -36,7 +37,7 @@ The rules, in order:
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -95,6 +96,8 @@ TARGET_INTENTS: frozenset[str] = frozenset({
 NEVER_INTENTS: dict[str, str] = {
     "HassBroadcast": "announce",
     "HomeframeRequestMedia": "media_request",
+    # Giving somebody access by voice (#239): a grown-up's voice only.
+    "HomeframeGrantAccess": "grant",
 }
 #: Harmless: nothing happens ("never mind").
 ALWAYS_INTENTS: frozenset[str] = frozenset({"HassNevermind"})
@@ -129,6 +132,11 @@ class VoicePolicy:
     #: An Adult screen holding a voice it does not recognize to this
     #: cautious profile (#126); a voice it knows is held to its person.
     unknown: bool = False
+    #: A person's "Never allowed" (#150, policy.py `Policy.never`): looked for
+    #: inside an approved scene or script, with what each one reaches.
+    never: frozenset[str] = frozenset()
+    inside: Callable[[str], tuple[str, ...] | None] | None = field(
+        default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -138,7 +146,8 @@ class VoiceVerdict:
     #: The category that allowed it, or the one asked for.
     category: str | None = None
     #: Why not, for the audit trail: off, ended, never, sensitive, scene,
-    #: kind, room, target, music, hours, cameras, intent.
+    #: kind, room, target, music, hours, cameras, intent, override (a
+    #: person's "Never allowed" inside an approved scene, #150).
     why: str | None = None
     #: The entity that was refused, when one was.
     target: str | None = None
@@ -247,6 +256,16 @@ def _check_targets(policy: VoicePolicy, refs: list[str], facts: Facts) -> VoiceV
         if domain in ("scene", "script"):
             if ref not in policy.scenes:
                 return _no(policy, "scene", target=ref, targets=refs)
+            if policy.never:
+                # A person's "Never allowed" reaches inside it (#150).
+                reached = policy.inside(ref) if policy.inside is not None else None
+                if reached is None:
+                    return _no(policy, "override", target=ref, targets=refs)
+                for entity in reached:
+                    inner = facts(entity)
+                    kind = inner.domain if inner is not None else entity.partition(".")[0]
+                    if kind in policy.never:
+                        return _no(policy, "override", target=entity, targets=refs)
             categories.add("scenes")
             continue
         category = DOMAIN_CATEGORY.get(domain)

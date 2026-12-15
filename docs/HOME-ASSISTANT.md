@@ -164,8 +164,8 @@ response variable.
 
 #### Household actions by voice
 
-Five things a household asks for aloud are standard Home Assistant intents, so
-they work with whatever voice setup the house has (#131, #241):
+Things a household asks for aloud are standard Home Assistant intents, so
+they work with whatever voice setup the house has (#131, #241, #239):
 
 | Say | Intent | What happens |
 | --- | --- | --- |
@@ -176,6 +176,7 @@ they work with whatever voice setup the house has (#131, #241):
 | "Take it off the TV", "clear the living room TV", "close that" | `HomeframeClearScreen` (`screen`) | A TV goes back to its home screen; a wall screen or tablet drops the camera or message over its board and closes the sheet that is open on it (the calendar you asked for, a menu left open). "Close that" said to a tablet closes that tablet's sheet; said to another satellite, the sheets on the screens of its room. With nothing open, nothing happens |
 | "Add milk to the shopping list" | `HomeframeAddToList` (`item`, `list`) | Added, when the list is one of Homeframe's own |
 | "What's on today?", "what does Sam have today?" | `HomeframeWhatsOn` (`who`) | Today's events, said aloud, from the calendars Homeframe shows |
+| "Let Sam use the TV for an hour", "let Mia use the lights for 30 minutes" | `HomeframeGrantAccess` (`who`, `access`, `duration`) | A grown-up the house's voice ID recognizes gives a kid or a guest one non-sensitive thing for a while, as a temporary grant ([Grants by voice](PERMISSIONS.md#grants-by-voice)); never a lock, the alarm, the garage, a door or the cameras |
 
 How each setup reaches them:
 

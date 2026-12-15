@@ -61,6 +61,8 @@ INTENTS: dict[str, str] = {
     "add_to_list": "HomeframeAddToList",
     "whats_on": "HomeframeWhatsOn",
     "clear": "HomeframeClearScreen",
+    # A grown-up giving a kid or a guest something for a while (#239, voice/grant.py).
+    "grant": "HomeframeGrantAccess",
 }
 #: What `show` can put on a screen, as it is said back.
 VIEWS: dict[str, str] = {
@@ -407,6 +409,7 @@ class VoiceActions:
             "add_to_list": self._add_to_list,
             "whats_on": self._whats_on,
             "clear": self._clear,
+            "grant": self._grant,
         }[action]
         who, policy = self._policy(body)
         answer = await handler(body, caller, who, policy)
@@ -414,6 +417,24 @@ class VoiceActions:
                  handled=bool(answer.get("handled")), scoped=policy is not None,
                  why=answer.get("why"))
         return answer
+
+    async def _grant(self, body: dict[str, Any], caller: Caller, who: str | None,
+                     policy: Any) -> dict[str, Any]:
+        """"Let Sam use the TV for an hour" (#239): voice/grant.py."""
+        from homeframe.voice.grant import grant_by_voice
+
+        def refuse(asked: dict[str, Any], intent: str) -> dict[str, Any] | None:
+            return self._refused(asked, who, policy, intent)
+
+        def find_tv(words: str) -> tuple[list[dict[str, Any]], str | None]:
+            target = self._screens({**body, "screen": words})
+            if target.problem is not None:
+                return [], target.problem
+            if not target.tvs:
+                return [], f"{_capital(target.name)} isn't a TV."
+            return target.tvs, None
+
+        return await grant_by_voice(self._ctx, body, caller, policy, refuse, find_tv)
 
     def _camera(self, said: str) -> tuple[str | None, str]:
         """(Frigate's name, what to call it) for a camera as said: its name

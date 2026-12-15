@@ -50,8 +50,15 @@
 .hd-todo__add { display: flex; gap: calc(var(--hd-gap) / 2); flex: none; }
 .hd-todo__add[hidden] { display: none; }
 .hd-todo__input { flex: 1; min-width: 0; }
-/* Share list: what is left to buy, as text, handed to the device. */
-.hd-todo__share { flex: none; align-self: flex-start; }
+/* Share list (what is left to buy, as text, handed to the device) and Sort
+   by aisle (the list itself put in shopping order), side by side. */
+.hd-todo__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8px * var(--hd-scale));
+  align-self: flex-start;
+}
+.hd-todo__share, .hd-todo__sort { flex: none; }
 
 
 /* A list that has had a meal's ingredients reads by aisle (the house's order):

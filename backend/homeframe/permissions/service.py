@@ -335,6 +335,10 @@ class Permissions:
             return name or ident
         return self.who(to if to != VISITORS else "guest")
 
+    def grant_words(self, detail: dict[str, Any]) -> str:
+        """What a grant lets one do, in words ("use the TV and music")."""
+        return self._grant_words(detail)
+
     def _grant_words(self, detail: dict[str, Any]) -> str:
         capability = str(detail.get("capability") or "")
         if capability == "things":
@@ -472,6 +476,9 @@ class Permissions:
                 policy = with_grants(policy, live)
         if overrides:
             policy = with_denials(policy, assignment.profile, overrides, ended=ended)
+        if policy is not None and policy.never:
+            # ... held inside the scenes and scripts they run, too (#150).
+            policy = replace(policy, inside=self.scenes.inside)
         return policy
 
     def screen_assignment(self, key: str) -> Assignment:
@@ -568,9 +575,27 @@ class Permissions:
             policies, domain, service, refs, facts=self.facts, now=_now(),
             other_targets=other_targets,
         )
+        if refusal is not None and refusal.via:
+            # A scene or script refused for what is inside it (#150): which.
+            refusal = replace(refusal, said=self.inside_words(refusal))
+            self._write_down(caller, refusal, f"{domain}.{service}", [refusal.via],
+                             extra={"touches": refusal.touches, "via": refusal.via})
+            return refusal
         if refusal is not None:
             self._write_down(caller, refusal, f"{domain}.{service}", sorted(refs))
         return refusal
+
+    def inside_words(self, refusal: Refusal) -> str:
+        """Why a scene or script was refused for what is inside it (#150), in
+        words: "Movie Night turns on Living Room TV, which you may never use"."""
+        via = self._name_of(refusal.via or "")
+        if refusal.touches is None:
+            return f"{via} can’t be checked for what you may never use, so it can’t run for you"
+        return f"{via} uses {self._name_of(refusal.touches)}, which you may never use"
+
+    def _name_of(self, entity_id: str) -> str:
+        fact = self.facts(entity_id) if entity_id else None
+        return fact.name if fact is not None and fact.name else entity_id
 
     def check_route(self, caller: str, categories: list[str], path: str) -> Refusal | None:
         """The screens' other routes (permissions/http.py)."""
@@ -766,6 +791,9 @@ class Permissions:
         if kind == "user":
             account = self._ctx.users.get(ident)
             return account.name if account is not None else "An account since removed"
+        if kind == "person" and ident:
+            # A grown-up the voice ID knew, giving access by voice (#239).
+            return self._grantee(caller)
         if caller.startswith(PREVIEW_PREFIX):
             return "Preview as"
         return "Somebody"
@@ -784,7 +812,14 @@ class Permissions:
             fact = self.facts(target) if "." in target else None
             thing = f"to use “{(fact.name if fact is not None and fact.name else target) or what}”"
         profile = str(detail.get("profile") or "").title()
-        return f"{self.who(str(entry.get('actor') or ''))} ({profile}) was not allowed {thing}."
+        why = ""
+        if detail.get("via"):
+            # A scene or script refused for what is inside it (#150).
+            touches = str(detail.get("touches") or "")
+            why = (f": it uses “{self._name_of(touches)}”, which they may never use" if touches
+                   else ": what it does can’t be read, and they have a “Never allowed”")
+        who = self.who(str(entry.get("actor") or ""))
+        return f"{who} ({profile}) was not allowed {thing}{why}."
 
     # --- what a screen is served ---------------------------------------------
 
@@ -899,6 +934,9 @@ class Permissions:
             ended=policy.ended,
             music=policy.music,
             media_hours=policy.media_hours,
+            # A person's "Never allowed", inside an approved scene too (#150).
+            never=policy.never,
+            inside=policy.inside,
         )
 
     def voice_held_by(self, panel_id: str) -> str | None:

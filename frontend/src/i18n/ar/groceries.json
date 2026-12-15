@@ -20,5 +20,10 @@
   "groceries.share.copied": "تم نسخ القائمة. الصقها في رسالة أو في تطبيق توصيل.",
   "groceries.share.failed": "تعذّر نسخ القائمة",
   "groceries.share.empty": "لا شيء متبقٍ للشراء في هذه القائمة",
-  "groceries.share.error": "تعذّرت قراءة القائمة"
+  "groceries.share.error": "تعذّرت قراءة القائمة",
+  "groceries.sort": "ترتيب حسب الممر",
+  "groceries.sort.done": "{count, plural, zero {لم يُرتَّب أي عنصر} one {تم ترتيب عنصر واحد حسب الممر} two {تم ترتيب عنصرين حسب الممر} few {تم ترتيب # عناصر حسب الممر} many {تم ترتيب # عنصرًا حسب الممر} other {تم ترتيب # عنصر حسب الممر}}",
+  "groceries.sort.already": "القائمة مرتبة حسب الممرات بالفعل",
+  "groceries.sort.cannot": "هذه القائمة تحتفظ بترتيبها الخاص، لذا لا يستطيع Homeframe ترتيبها. لا تزال عناصرها تظهر حسب الممر على شاشات Homeframe.",
+  "groceries.sort.error": "تعذّر ترتيب القائمة"
 }

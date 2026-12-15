@@ -35,6 +35,7 @@ from homeassistant.setup import async_setup_component
 from custom_components.homeframe.const import (
     INTENT_ADD_TO_LIST,
     INTENT_CLEAR_SCREEN,
+    INTENT_GRANT_ACCESS,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -51,7 +52,7 @@ from .test_scoped_voice import YES, _agent
 SENTENCES = (Path(__file__).parent.parent / "custom_components" / "homeframe" / "sentences"
              / "en")
 OURS = (INTENT_SHOW_CAMERA, INTENT_SHOW_ON_SCREEN, INTENT_ADD_TO_LIST, INTENT_WHATS_ON,
-        INTENT_CLEAR_SCREEN)
+        INTENT_CLEAR_SCREEN, INTENT_GRANT_ACCESS)
 SHOWN = {"handled": True, "ok": True,
          "speech": "Okay, the front door camera is on the kitchen screen."}
 KID_NO = {"handled": True, "ok": False, "speech": "That needs a grown-up.", "why": "room",
@@ -256,6 +257,39 @@ async def test_take_it_off_the_tv_and_close_that(
     assert _what(body) == {"action": "clear", **({"screen": screen} if screen else {})}
     # With no screen said, Homeframe is told where it was said.
     assert body["device"] == kitchen and body["area"] == "kitchen"
+
+
+@pytest.mark.parametrize(("said", "asked"), [
+    ("let Sam use the TV for an hour", {"who": "Sam", "access": "the TV", "duration": "an hour"}),
+    ("allow Mia to have the lights for 30 minutes",
+     {"who": "Mia", "access": "the lights", "duration": "30 minutes"}),
+    ("let Sam use the playroom TV for 2 hours",
+     {"who": "Sam", "access": "the playroom TV", "duration": "2 hours"}),
+    ("let Sam watch TV for half an hour",
+     {"who": "Sam", "access": "tv", "duration": "half an hour"}),
+])
+async def test_a_grown_up_gives_a_kid_something_for_a_while(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker,
+    said: str, asked: dict[str, str],
+) -> None:
+    """Homeframe decides who is speaking and what may be given (#239,
+    backend voice/grant.py); here is what reaches it and what is said back."""
+    answer = "Okay, Sam can use the TV and music for 1 hour, until 7:45 PM."
+    aioclient_mock.post(f"{API}/voice/action", json={"handled": True, "ok": True,
+                                                     "speech": answer})
+    assert await _say(hass, said, kitchen) == answer
+    [body] = _actions(aioclient_mock)
+    assert _what(body) == {"action": "grant", **asked}
+    assert body["device"] == kitchen and body["text"] == said
+
+
+async def test_a_refused_grant_is_said_as_homeframe_says_it(
+    hass: HomeAssistant, kitchen: str, aioclient_mock: AiohttpClientMocker
+) -> None:
+    no = "Only a grown-up I recognize can give access by voice."
+    aioclient_mock.post(f"{API}/voice/action", json={"handled": True, "ok": False,
+                                                     "speech": no})
+    assert await _say(hass, "let Sam use the front door for an hour", kitchen) == no
 
 
 @pytest.mark.parametrize("said", [
@@ -554,3 +588,4 @@ def test_the_sentences_ship_with_the_integration() -> None:
     views = {block["slots"]["what"] for block in data["intents"][INTENT_SHOW_ON_SCREEN]["data"]}
     assert views == {"calendar", "photos", "brief", "weather", "cameras", "shopping"}
     assert data["lists"]["room"] == {"wildcard": True}
+    assert data["lists"]["access"] == data["lists"]["duration"] == {"wildcard": True}

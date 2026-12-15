@@ -298,6 +298,7 @@ def get_setup(
     balances = service.balances()
     streaks = service.streaks()
     pets = service.pets()
+    away = service.away_days()
     return {
         **service.store.setup().model_dump(mode="json"),
         # Pets are People records (#157); here in the shape they always had.
@@ -310,6 +311,8 @@ def get_setup(
                 "points": balances.get(m.id, 0),
                 "sensor": PersonChoreTopics(m.slug, "hadash").points_entity,
                 "streak": streaks.get(m.id) or {"days": 0, "best": 0},
+                # The days a parent marked them away, from today on (#136).
+                **({"away": away[m.id]} if m.id in away else {}),
             }
             for m in household(ctx)
         ],
@@ -590,6 +593,56 @@ def set_turn(chore_id: str, body: TurnBody, request: Request,
     ctx.audit.record(actor=admin.id, action="chores.turn.set", target=chore_id,
                      detail={"person": body.person, "trade": body.trade}, request=request)
     return turn
+
+
+class SwapBody(BaseModel):
+    # Who takes this turn: one of the people the chore goes round.
+    person: str = Field(min_length=1, max_length=100)
+    pin: str | None = Field(default=None, max_length=12)
+
+
+@router.post("/{chore_id}/swap")
+def swap_turn(chore_id: str, body: SwapBody, request: Request,
+              ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
+    """Two people swap a turn from a wall or a phone (#136): `person` takes
+    this one, and whoever had it takes their next. Approved as a spend is: a
+    grown-up's own phone, or a grown-up's PIN on a wall."""
+    approver = _approver(ctx, who, body.pin)
+    service = chores_of(ctx)
+    try:
+        service.set_turn(chore_id, body.person, trade=True)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=approver.id, action="chores.turn.swap", target=chore_id,
+                     detail={"person": body.person, "by": _actor(ctx, who).by}, request=request)
+    return service.today()
+
+
+class AwayBody(BaseModel):
+    # The days they will be away, YYYY-MM-DD, from today on: these and no others.
+    days: list[str] = Field(default_factory=list, max_length=366)
+
+
+@router.get("/away")
+def away_days(ctx: AppContext = Depends(get_context),
+              _admin: User = Depends(require_admin)) -> dict:
+    """The days each person is marked away, from today on (#136)."""
+    return {"away": chores_of(ctx).away_days()}
+
+
+@router.put("/away/{person_id}")
+def set_away(person_id: str, body: AwayBody, request: Request,
+             ctx: AppContext = Depends(get_context),
+             admin: User = Depends(require_admin)) -> dict:
+    """A parent marks the days a person will be away: their turns pass to the
+    next person on those days, and their streak does not break (#136)."""
+    try:
+        days = chores_of(ctx).set_away(person_id, body.days)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=admin.id, action="chores.away.set", target=person_id,
+                     detail={"days": len(days)}, request=request)
+    return {"person": person_id, "days": days}
 
 
 class SkipBody(BaseModel):

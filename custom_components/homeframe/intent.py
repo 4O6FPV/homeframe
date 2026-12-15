@@ -28,6 +28,10 @@ here is one, with its `description` and slots), or fired by a custom agent:
   that no screen's voice is held to a profile (`_theirs`, #241).
 - `HomeframeWhatsOn`: "what's on today?", for the room it was said in, a room
   or a person, from Homeframe's calendar.
+- `HomeframeGrantAccess`: "let Sam use the TV for an hour" (#239). Homeframe
+  gives it only when the house's voice ID (or the conversation's user) says a
+  grown-up is speaking, only to a kid or a guest, and never a lock, the
+  alarm, the garage, a door or the cameras.
 
 Each one is a single call to Homeframe (`voice/action`), with the satellite it
 was said to; Homeframe finds the screens, holds a Kid or Guest screen's voice
@@ -56,6 +60,7 @@ from .const import (
     DOMAIN,
     INTENT_ADD_TO_LIST,
     INTENT_CLEAR_SCREEN,
+    INTENT_GRANT_ACCESS,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -489,6 +494,34 @@ class WhatsOnIntent(intent.IntentHandler):
         return response
 
 
+class GrantAccessIntent(intent.IntentHandler):
+    """"Let Sam use the TV for an hour" (#239)."""
+
+    intent_type = INTENT_GRANT_ACCESS
+    description = (
+        "Lets a kid or a guest in the household use one kind of thing for a while: the "
+        "lights, fans, blinds, heating, the TV, the music, the lists or the calendars. who: "
+        "the person's name. access: what, as said ('the TV', 'the lights', 'the playroom "
+        "TV'). duration: how long, as said ('an hour', '30 minutes'), at most a day. "
+        "Homeframe gives it only when it recognizes a grown-up speaking, and never gives "
+        "locks, the alarm, the garage, doors or the cameras by voice."
+    )
+    slot_schema = {
+        vol.Required("who"): cv.string,
+        vol.Required("access"): cv.string,
+        vol.Optional("duration"): cv.string,
+    }
+
+    async def async_handle(self, intent_obj: intent.Intent) -> intent.IntentResponse:
+        slots = self.async_validate_slots(intent_obj.slots)
+        payload: dict[str, Any] = {"action": "grant", "who": _said(slots, "who"),
+                                   "access": _said(slots, "access")}
+        if duration := _said(slots, "duration"):
+            payload["duration"] = duration
+        response, _answer = await _voice_action(intent_obj, payload)
+        return response
+
+
 async def async_setup_intents(hass: HomeAssistant) -> None:
     """Register the intents once. Home Assistant's intent integration calls this
     itself (this module is an intent platform), and so does `async_setup`, for
@@ -499,6 +532,6 @@ async def async_setup_intents(hass: HomeAssistant) -> None:
     if INTENT_SEND_MESSAGE not in known:
         intent.async_register(hass, SendMessageIntent())
     for handler in (ShowCameraIntent(), ShowOnScreenIntent(), ClearScreenIntent(),
-                    AddToListIntent(), WhatsOnIntent()):
+                    AddToListIntent(), WhatsOnIntent(), GrantAccessIntent()):
         if handler.intent_type not in known:
             intent.async_register(hass, handler)

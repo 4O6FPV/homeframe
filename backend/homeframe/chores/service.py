@@ -20,7 +20,11 @@ What the house adds (#145, chores/house.py):
 - **Whose turn.** A chore with a `rotation` goes round its people, moving on
   each time it is done, or (#136) each day or each week. A parent can give
   one turn to somebody else, and a person who is away can be passed over
-  without losing their place.
+  without losing their place. A parent can also mark days a person will be
+  away (a trip): on those days every rotation passes them over, whatever Home
+  Assistant says, and two people can swap a turn from a wall once a grown-up
+  approves it, as a spend is approved. The history says when a turn was
+  swapped or somebody was away.
 - **Finishing unlocks.** When all of a person's chores and routines for the
   day are done, their `unlocks` turn something on in Home Assistant, through
   the service funnel (ha/service.py), and off again at a set time. Sends are
@@ -160,7 +164,7 @@ class ChoreService:
                     and chore.id not in record["missed"]
                 ):
                     record["missed"].append(chore.id)
-                    record.setdefault("missed_by", {})[chore.id] = self._turn(chore, days)
+                    record.setdefault("missed_by", {})[chore.id] = self._turn(chore, days, day)
             self._close_streaks(setup, days, day, award=True)
             self._close_turns(setup, days, day)
             self._close_wallets(setup, days, day)
@@ -168,6 +172,8 @@ class ChoreService:
         keep_from = (today - timedelta(days=DAYS_KEEP)).isoformat()
         days["skips"] = {person: kept for person, stamps in days["skips"].items()
                          if (kept := [stamp for stamp in stamps if stamp >= keep_from])}
+        days["away"] = {person: kept for person, stamps in days["away"].items()
+                        if (kept := [stamp for stamp in stamps if stamp >= keep_from])}
         days["rolled"] = today.isoformat()
         log.info("chores_rolled_over", to=days["rolled"])
         return True
@@ -215,45 +221,97 @@ class ChoreService:
 
     # --- whose it is (#145) ------------------------------------------------
 
-    def _away_ids(self) -> set[str]:
+    def _live_away(self) -> set[str]:
+        """Who Home Assistant says is away right now."""
         if self._away is None:
             self._away = {m.id for m in household(self._ctx) if house.is_away(self._ctx, m)}
         return self._away
 
-    def _slot(self, chore: Chore, days: dict[str, Any]) -> int:
-        """The place in the rotation whose turn it is: where the chore has got
-        to, moved past anybody away when the chore passes them over (all of
+    @staticmethod
+    def _marked_away(days: dict[str, Any], day: date) -> set[str]:
+        """Who a parent marked away on `day` (#136)."""
+        stamp = day.isoformat()
+        return {person for person, stamps in days["away"].items() if stamp in stamps}
+
+    def _away_ids(self, days: dict[str, Any]) -> set[str]:
+        """Who is away today: Home Assistant says so, or a parent marked the day."""
+        return self._live_away() | self._marked_away(days, self._clock().date())
+
+    def _passed_over(self, chore: Chore, days: dict[str, Any], day: date) -> set[str]:
+        """Whose turn on `day` goes to the next person: anybody a parent marked
+        away that day, and, for a chore that passes over the away, whoever Home
+        Assistant says is away (now: it knows nothing of another day, so a day
+        ahead counts only the marked)."""
+        away = self._marked_away(days, day)
+        if chore.skip_away and day <= self._clock().date():
+            away |= self._live_away()
+        return away
+
+    def _slot_from(self, chore: Chore, at: int, away: set[str]) -> int:
+        """The first place from `at` on whose person is not in `away` (all of
         them away: nobody is passed over)."""
         size = len(chore.rotation)
-        at = int(days["turns"].get(chore.id, 0)) % size
-        if chore.skip_away:
-            away = self._away_ids()
-            for step in range(size):
-                if chore.rotation[(at + step) % size] not in away:
-                    return (at + step) % size
-        return at
+        for step in range(size):
+            if chore.rotation[(at + step) % size] not in away:
+                return (at + step) % size
+        return at % size
 
-    def _turn(self, chore: Chore, days: dict[str, Any]) -> str:
+    def _step(self, chore: Chore, at: int, away: set[str]) -> tuple[int, int]:
+        """One turn used: (the place whose turn it was, the count after it)."""
+        size = len(chore.rotation)
+        if chore.rotate == "weekly":
+            return at % size, at + 1
+        slot = self._slot_from(chore, at, away)
+        return slot, at + ((slot - at) % size) + 1
+
+    def _slot(self, chore: Chore, days: dict[str, Any], day: date | None = None) -> int:
+        """The place in the rotation whose turn it is on `day` (today by
+        default): where the chore has got to, moved past anybody away."""
+        at = int(days["turns"].get(chore.id, 0))
+        return self._slot_from(chore, at, self._passed_over(chore, days,
+                                                            day or self._clock().date()))
+
+    def _turn(self, chore: Chore, days: dict[str, Any], day: date | None = None) -> str:
         """Whose turn a chore is: round its rotation (or whoever a parent gave
         this turn to), or its one assignee."""
         if not chore.rotation:
             return chore.assignee
-        slot = self._slot(chore, days)
+        slot = self._slot(chore, days, day)
         swapped = (days["swaps"].get(chore.id) or {}).get(str(slot))
         return swapped or chore.rotation[slot]
 
-    def _advance(self, chore: Chore, days: dict[str, Any]) -> dict[str, Any]:
+    def _turn_note(self, chore: Chore, days: dict[str, Any], owner: str) -> dict[str, str]:
+        """Why `owner` has this turn when it is not the next in the order:
+        it was swapped to them, or the person it would be is away. For
+        the history; empty for the usual turn."""
+        if len(chore.rotation) < 2:
+            return {}
+        size = len(chore.rotation)
+        slot = self._slot(chore, days)
+        usual = chore.rotation[slot]
+        at = chore.rotation[int(days["turns"].get(chore.id, 0)) % size]
+        if owner != usual and str(slot) in (days["swaps"].get(chore.id) or {}):
+            return {"turn_of": usual, "turn_why": "swap"}
+        if owner != at and at != usual:
+            return {"turn_of": at, "turn_why": "away"}
+        return {}
+
+    def _advance(self, chore: Chore, days: dict[str, Any],
+                 day: date | None = None) -> dict[str, Any]:
         """Move a rotation on one turn. Returns what an undo needs to put it back.
 
         The count goes up by one, and by one more for each person passed over
         because they were away: their place is kept, so after the stand-in it
         is the next person's turn, not the stand-in's again. A turn a parent
         gave away is used up by it.
+
+        A chore that goes round by the week moves one place, whoever stood in
+        on a day of it: the week is its holder's, and somebody covering the
+        day they were away does not lose their own week by it.
         """
-        size = len(chore.rotation)
         was = int(days["turns"].get(chore.id, 0))
-        slot = self._slot(chore, days)
-        days["turns"][chore.id] = was + ((slot - was) % size) + 1
+        slot, days["turns"][chore.id] = self._step(
+            chore, was, self._passed_over(chore, days, day or self._clock().date()))
         undo: dict[str, Any] = {"turned": True, "turn_was": was}
         swaps = days["swaps"].get(chore.id) or {}
         if str(slot) in swaps:
@@ -269,11 +327,15 @@ class ChoreService:
         for chore in setup.chores:
             if not chore.active or len(chore.rotation) < 2:
                 continue
-            if chore.rotate == "daily":
-                if chore.trigger is not None or chore.schedule.scheduled_on(day):
-                    self._advance(chore, days)
-            elif chore.rotate == "weekly" and day.weekday() == 6:
-                self._advance(chore, days)
+            if self._moves_on(chore, day):
+                self._advance(chore, days, day)
+
+    @staticmethod
+    def _moves_on(chore: Chore, day: date) -> bool:
+        """Whether a chore that goes round by the day or the week moves on as `day` ends."""
+        if chore.rotate == "daily":
+            return chore.trigger is not None or chore.schedule.scheduled_on(day)
+        return chore.rotate == "weekly" and day.weekday() == 6
 
     def _turn_row(self, chore: Chore, days: dict[str, Any],
                   names: dict[str, str]) -> dict[str, Any]:
@@ -342,15 +404,75 @@ class ChoreService:
         self.refresh()
         return row
 
+    # --- away days (#136) ----------------------------------------------------
+
+    #: How far ahead a day can be marked away.
+    AWAY_AHEAD = timedelta(days=366)
+
+    def away_days(self) -> dict[str, list[str]]:
+        """The days each person is marked away, from today on, for the admin."""
+        with self._lock:
+            _setup, days, now = self._load()
+        today = now.date().isoformat()
+        return {person: ahead for person, stamps in sorted(days["away"].items())
+                if (ahead := sorted(stamp for stamp in stamps if stamp >= today))}
+
+    def set_away(self, person_id: str, stamps: list[str]) -> list[str]:
+        """A parent marks the days a person will be away (a trip, a weekend at
+        the other parent's): from today on, these and no others. On those days
+        every chore that goes round passes them over to the next person, an
+        away person's pressing chores are offered to the others as Home
+        Assistant's away does, and their streak neither breaks nor grows.
+        Days already over are kept as they were: they are counted."""
+        with self._lock:
+            setup, days, now = self._load()
+            if not any(m.id == person_id for m in household(self._ctx)):
+                raise ChoreError("no_person", "Nobody here by that name", 404)
+            today = now.date()
+            wanted: set[str] = set()
+            for stamp in stamps:
+                try:
+                    day = date.fromisoformat(stamp)
+                except ValueError as exc:
+                    raise ChoreError("bad_day", "A day is written YYYY-MM-DD", 422) from exc
+                if day < today:
+                    raise ChoreError("past_day", "Days already over cannot be marked away", 422)
+                if day > today + self.AWAY_AHEAD:
+                    raise ChoreError("far_day", "Mark away days up to a year ahead", 422)
+                wanted.add(day.isoformat())
+            past = [stamp for stamp in days["away"].get(person_id) or []
+                    if stamp < today.isoformat()]
+            kept = sorted(set(past) | wanted)
+            if kept:
+                days["away"][person_id] = kept
+            else:
+                days["away"].pop(person_id, None)
+            self._away = None
+            for chore in setup.chores:
+                opened = days["open"].get(chore.id)
+                if opened is not None and len(chore.rotation) > 1:
+                    # A sensor's chore already on the chart moves with the turn.
+                    opened["person"] = self._turn(chore, days)
+            self._store.save_days(days)
+            view = self._view(setup, days, now)
+        self.publish(view)
+        return sorted(wanted)
+
     def _turn_ahead(self, chore: Chore, days: dict[str, Any], today: date, day: date) -> str:
         """Whose turn a chore that goes round by the day or the week will be
-        on a later day, as things stand (nobody away then, nothing swapped)."""
-        if chore.rotate == "weekly":
-            steps = ((day - today).days + today.weekday()) // 7
-        else:
-            steps = sum(1 for n in range((day - today).days)
-                        if chore.schedule.scheduled_on(today + timedelta(days=n)))
-        return chore.rotation[(self._slot(chore, days) + steps) % len(chore.rotation)]
+        on a later day, as things stand: the days are walked as the rollover
+        will walk them, passing over whoever is marked away on each, and a
+        swapped turn is used up when its place comes round."""
+        at = int(days["turns"].get(chore.id, 0))
+        swaps = dict(days["swaps"].get(chore.id) or {})
+        walk = today
+        while walk < day:
+            if self._moves_on(chore, walk):
+                slot, at = self._step(chore, at, self._passed_over(chore, days, walk))
+                swaps.pop(str(slot), None)
+            walk += timedelta(days=1)
+        slot = self._slot_from(chore, at, self._passed_over(chore, days, day))
+        return swaps.get(str(slot)) or chore.rotation[slot]
 
     def _whose(self, chore: Chore, days: dict[str, Any], record: dict[str, Any]) -> str:
         """Who a chore is under today: who did it, who it was opened for, or
@@ -407,6 +529,10 @@ class ChoreService:
         if mark.get("from"):
             # A stand-in: whose turn or chore it was.
             line["for"] = mark["from"]
+        elif mark.get("turn_of"):
+            # Their turn by a swap, or because whoever it would be was away.
+            line["for"] = mark["turn_of"]
+            line["why"] = mark.get("turn_why") or "away"
         return line
 
     def _history(self) -> list[dict[str, Any]]:
@@ -516,6 +642,10 @@ class ChoreService:
             if chore.id in record["done"]:
                 # Done: the turn has moved on, or will; who is next is said tomorrow.
                 turn = {}
+            else:
+                # Who this turn can be swapped with: a wall asks a grown-up (#136).
+                row["swap_with"] = [{"id": p, "name": (names or {}).get(p, p)}
+                                    for p in chore.rotation if p != turn["person"]]
             row["turn"] = {k: v for k, v in turn.items() if k not in ("person", "next")}
         if chore.pet:
             pet = next((p for p in self._pets() if p.id == chore.pet), None)
@@ -536,7 +666,8 @@ class ChoreService:
         whose = {c.id: self._whose(c, days, record) for c in chores}
         members = self._members(setup, balances, set(whose.values()))
         names = {m.id: m.name for m in household(self._ctx)}
-        away = {m.id for m in members if house.is_away(self._ctx, m)}
+        away = ({m.id for m in members if house.is_away(self._ctx, m)}
+                | self._marked_away(days, today))
         missed_by = yesterday.get("missed_by") or {}
         people = []
         for member in members:
@@ -861,7 +992,7 @@ class ChoreService:
                 state.pop("was", None)
                 if award:
                     self._streak_bonus(setup, state, person_id)
-            elif day.isoformat() in (days["skips"].get(person_id) or []):
+            elif self._day_off(days, person_id, day):
                 continue
             elif state.get("count"):
                 # What it was is kept, so a day off granted the morning after
@@ -870,6 +1001,14 @@ class ChoreService:
                                 "day": day.isoformat()}
                 state["count"] = 0
                 state.pop("paid", None)
+
+    @staticmethod
+    def _day_off(days: dict[str, Any], person_id: str, day: date) -> bool:
+        """A day that neither breaks a streak nor adds to it: a day off a
+        parent granted, or a day they marked the person away."""
+        stamp = day.isoformat()
+        return (stamp in (days["skips"].get(person_id) or [])
+                or stamp in (days["away"].get(person_id) or []))
 
     def _streak_bonus(self, setup: ChoreSetup, state: dict[str, Any], person_id: str) -> None:
         """Bonus points at a parent's milestone, once each time a streak gets there."""
@@ -889,7 +1028,7 @@ class ChoreService:
         due, done = self._score(setup, days, today, person_id, closed=False)
         count = int(state.get("count", 0)) + (1 if due and done >= due else 0)
         row: dict[str, Any] = {"days": count, "best": max(int(state.get("best", 0)), count)}
-        if today.isoformat() in (days["skips"].get(person_id) or []):
+        if self._day_off(days, person_id, today):
             row["day_off"] = True
         ahead = next((b for b in setup.streak_bonuses if b.days > count), None)
         if ahead is not None:
@@ -1253,6 +1392,8 @@ class ChoreService:
                         "entry": entry.id if entry else None, "person": person}
                 if person != owner and owner != ANYONE:
                     mark["from"] = owner
+                elif chore.rotation:
+                    mark.update(self._turn_note(chore, days, owner))
                 if chore.trigger is not None:
                     # Kept so that undoing it opens the same chore again.
                     mark["opened"] = days["open"].pop(chore.id, None)
@@ -1318,7 +1459,7 @@ class ChoreService:
                 raise ChoreError("no_person", "Nobody here by that name", 404)
             anyones = any(grab["id"] == chore_id and grab.get("open")
                           for person in view["people"] for grab in person["grabs"])
-            if not anyones and (not offered or house.is_away(self._ctx, member)):
+            if not anyones and (not offered or member.id in self._away_ids(days)):
                 raise ChoreError("not_offered", "That chore is not up for grabs")
         # Outside the lock, as every tick is: it tells Home Assistant.
         return self.set_done(chore_id, True, actor, credit=person_id)

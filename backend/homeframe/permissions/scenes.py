@@ -22,6 +22,12 @@ whose entities Home Assistant does not list, a step of a kind Homeframe does
 not know. Firing an event is not followed (an automation listening for it is
 its own configuration, as a sentence trigger is for the voice).
 
+A person an admin set **Never allowed** for something (#150) is held to it
+inside a scene, a script or an automation too: while anyone has one, the same
+walk lists everything each of them would act on (`reach`, locks included, as
+an Adult may run those), and the check (policy.py) refuses that person one
+that reaches what they may never use, or one that can't be read.
+
 Checked when an admin approves one, and again whenever Home Assistant's
 scripts, scenes or automations are reloaded (an edit in its editor does that),
 its registries change, it reconnects, and every half hour. Until a check has
@@ -158,12 +164,18 @@ def _listed(value: Any) -> list[Any]:
 
 
 class _Walk:
-    """One check: follows a scene or a script to everything it would touch."""
+    """One check: follows a scene or a script to everything it would touch.
 
-    def __init__(self, source: Source) -> None:
+    `collect` (a person's "Never allowed" reaching inside, #150): nothing is
+    refused for being a lock; every entity it would act on is listed in
+    `reached` instead. What can't be read is still refused."""
+
+    def __init__(self, source: Source, *, collect: bool = False) -> None:
         self.source = source
+        self.collect = collect
         self.seen: set[str] = set()
         self.path: list[str] = []
+        self.reached: list[str] = []
 
     async def entity(self, entity_id: str, verb: str = "turn_on") -> None:
         """What running (or setting) this entity reaches."""
@@ -173,6 +185,10 @@ class _Walk:
             return
         if domain in ("script", "scene", "automation"):
             return  # turning one off, or reloading: nothing runs
+        if self.collect:
+            if entity_id not in self.reached:
+                self.reached.append(entity_id)
+            return
         if domain in SENSITIVE_DOMAINS or is_sensitive(entity_id, self.source.fact(entity_id)):
             raise _Refused("sensitive", entity_id)
 
@@ -182,7 +198,7 @@ class _Walk:
         if len(self.seen) >= MAX_NODES:
             raise _Refused("deep")
         self.seen.add(entity_id)
-        if "garage" in entity_id:
+        if "garage" in entity_id and not self.collect:
             raise _Refused("sensitive", entity_id)
         self.path.append(entity_id)
         domain = entity_id.partition(".")[0]
@@ -253,7 +269,7 @@ class _Walk:
 
     async def device_action(self, step: dict[str, Any]) -> None:
         domain = str(step.get("domain") or "").lower()
-        if domain in SENSITIVE_DOMAINS:
+        if domain in SENSITIVE_DOMAINS and not self.collect:
             raise _Refused("sensitive", f"{domain}.{step.get('type') or ''}".rstrip("."))
         device = step.get("device_id")
         if _templated(device) or not isinstance(device, str):
@@ -270,7 +286,7 @@ class _Walk:
             raise _Refused("template")
         domain, _, verb = name.strip().lower().partition(".")
         targets = self.targets(step, domain)
-        if domain in SENSITIVE_DOMAINS or "garage" in name:
+        if (domain in SENSITIVE_DOMAINS or "garage" in name) and not self.collect:
             # Named by what it reaches when it names something (`lock.front_door`).
             raise _Refused("sensitive", targets[0] if targets else name)
         if domain == "script" and verb not in ("turn_on", "turn_off", "toggle", "reload"):
@@ -288,7 +304,7 @@ class _Walk:
         if not targets and domain not in ("script", "scene", "automation", "homeassistant"):
             # Nothing named (a notification, a webhook, a shell command): judged by its name,
             # as an opener's relay is (`rest_command.open_garage`).
-            if set(_TOKENS.split(name.lower())) & SENSITIVE_WORDS:
+            if set(_TOKENS.split(name.lower())) & SENSITIVE_WORDS and not self.collect:
                 raise _Refused("sensitive", name)
         for target in targets:
             await self.entity(target, verb if domain in ("homeassistant",) or
@@ -344,6 +360,34 @@ async def inspect(entity_id: str, source: Source) -> SceneCheck:
     except Unreachable:
         return SceneCheck(entity_id, ok=False, why="offline")
     return SceneCheck(entity_id, ok=True)
+
+
+@dataclass(frozen=True)
+class SceneReach:
+    """Everything one scene, script or automation would act on, as far as
+    Homeframe can read it (#150): what a person's "Never allowed" is held
+    against when they run it. `ok` false: it can't be read (`why`, WHY), so
+    nobody with a "Never allowed" may run it."""
+
+    entity_id: str
+    ok: bool
+    entities: tuple[str, ...] = ()
+    why: str | None = None
+    checked_at: float = field(default_factory=time.time)
+
+
+async def reach(entity_id: str, source: Source) -> SceneReach:
+    """What running this scene, script or automation would act on: every
+    entity, through the scripts, scenes and automations it runs in turn."""
+    entity_id = entity_id.strip().lower()
+    walk = _Walk(source, collect=True)
+    try:
+        await walk.node(entity_id)
+    except _Refused as refused:
+        return SceneReach(entity_id, ok=False, why=refused.why)
+    except Unreachable:
+        return SceneReach(entity_id, ok=False, why="offline")
+    return SceneReach(entity_id, ok=True, entities=tuple(walk.reached))
 
 
 # --- Home Assistant as the source ---------------------------------------------
@@ -414,6 +458,12 @@ class HaSource:
         return [entity_id for entity_id in await self._all_states()
                 if isinstance(entity_id, str) and entity_id.startswith("automation.")]
 
+    async def runnables(self) -> list[str]:
+        """Every scene, script and automation Home Assistant has (#150)."""
+        return sorted(entity_id for entity_id in await self._all_states()
+                      if isinstance(entity_id, str)
+                      and entity_id.partition(".")[0] in RUN_DOMAINS)
+
     def fact(self, entity_id: str) -> Fact | None:
         permissions = getattr(self._ctx, "permissions", None)
         return permissions.facts(entity_id) if permissions is not None else None
@@ -448,6 +498,13 @@ class HaSource:
 # --- the approved list, kept checked -------------------------------------------
 
 
+#: What runs other things: a person's "Never allowed" is looked for inside (#150).
+RUN_DOMAINS: frozenset[str] = frozenset({"scene", "script", "automation"})
+#: At most this many are read for it; any past that is not read, so refused.
+MAX_REACH = 600
+#: One not read yet is asked for again at most this often.
+REACH_AGAIN_S = 60.0
+
 #: Home Assistant's reloads that can change what a script, a scene or an automation does.
 RELOADS: frozenset[tuple[str, str]] = frozenset({
     ("script", "reload"), ("scene", "reload"), ("automation", "reload"),
@@ -463,6 +520,10 @@ class SceneGuard:
         self._ctx = ctx
         self._source = source or (lambda: HaSource(ctx))
         self._results: dict[str, SceneCheck] = {}
+        #: What each scene, script and automation reaches, while anyone has a
+        #: "Never allowed" (#150); empty otherwise.
+        self._reach: dict[str, SceneReach] = {}
+        self._reach_at = float("-inf")
         self._task: asyncio.Task | None = None
         self._periodic: asyncio.Task | None = None
         self._watching = False
@@ -498,6 +559,58 @@ class SceneGuard:
             out[scene]["name"] = name(scene)
         return out
 
+    # --- a person's "Never allowed", inside (#150) ------------------------------
+
+    def denies(self) -> bool:
+        """Whether any person has a "Never allowed" (only then is it read)."""
+        permissions = getattr(self._ctx, "permissions", None)
+        if permissions is None:
+            return False
+        overrides = permissions.get().overrides
+        return any(effect == "deny" for mine in overrides.values() for effect in mine.values())
+
+    def inside(self, entity_id: str) -> tuple[str, ...] | None:
+        """What this scene, script or automation acts on, as last read; None
+        when it was not read yet or can't be read."""
+        found = self._reach.get(entity_id.strip().lower())
+        if found is None:
+            # A new one since the last read: read them again soon (not on
+            # every press of one Home Assistant does not have).
+            if time.monotonic() - self._reach_at > REACH_AGAIN_S:
+                self.schedule()
+            return None
+        return found.entities if found.ok else None
+
+    def reach_of(self, entity_id: str) -> SceneReach | None:
+        return self._reach.get(entity_id.strip().lower())
+
+    async def read_reach(self) -> None:
+        """Read what every scene, script and automation acts on, while anyone
+        has a "Never allowed"; forget it otherwise."""
+        self._reach_at = time.monotonic()
+        if not self.denies():
+            self._reach = {}
+            return
+        source = self._source()
+        listing = getattr(source, "runnables", None)
+        if listing is None:
+            return
+        try:
+            wanted = list(await listing())[:MAX_REACH]
+        except Unreachable:
+            return  # Home Assistant away: the last reading stands
+        out: dict[str, SceneReach] = {}
+        for entity_id in wanted:
+            try:
+                found = await asyncio.wait_for(reach(entity_id, source), CHECK_TIMEOUT_S)
+            except TimeoutError:
+                found = SceneReach(entity_id, ok=False, why="offline")
+            before = self._reach.get(entity_id)
+            if found.why == "offline" and before is not None and before.why != "offline":
+                found = before
+            out[entity_id] = found
+        self._reach = out
+
     def _name(self, entity_id: str) -> str:
         permissions = getattr(self._ctx, "permissions", None)
         fact = permissions.facts(entity_id) if permissions is not None else None
@@ -524,6 +637,8 @@ class SceneGuard:
             self._results.pop(stale, None)
         if approved:
             await self.inspect(approved)
+        # What a person's "Never allowed" is held against (#150).
+        await self.read_reach()
         # The sentence automations a scoped voice would still run (#109) change
         # with the same edits: looked for again at the same times.
         sentences = self._sentences()
@@ -574,7 +689,7 @@ class SceneGuard:
         if (str(data.get("domain")), str(data.get("service"))) not in RELOADS:
             return
         sentences = self._sentences()
-        if self.approved() or (sentences is not None and sentences.wanted()):
+        if self.approved() or self.denies() or (sentences is not None and sentences.wanted()):
             self.schedule()
 
     async def start(self) -> None:

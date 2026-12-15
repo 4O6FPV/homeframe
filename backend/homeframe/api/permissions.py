@@ -183,6 +183,15 @@ def _look_for_sentences(ctx: AppContext, *, wait: bool) -> None:
         log.warning("permissions: sentence automations not looked for: %s", exc)
 
 
+def _read_scenes(ctx: AppContext) -> None:
+    import anyio.from_thread
+
+    try:
+        anyio.from_thread.run_sync(ctx.permissions.scenes.schedule)
+    except Exception as exc:  # noqa: BLE001 - the periodic read still comes
+        log.warning("permissions: scenes not read again: %s", exc)
+
+
 def _body(ctx: AppContext) -> dict[str, Any]:
     permissions = ctx.permissions
     return {
@@ -345,6 +354,10 @@ def put_permissions(
                             "effect": now.get(capability), "was": was.get(capability)},
                     request=request,
                 )
+    if overrides_before != saved.overrides:
+        # A "Never allowed" reaches inside scenes and scripts (#150): what each
+        # one acts on is read again (or forgotten, with none left).
+        _read_scenes(ctx)
     _look_for_sentences(ctx, wait=True)
     return _body(ctx)
 

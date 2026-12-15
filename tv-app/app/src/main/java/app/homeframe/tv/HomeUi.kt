@@ -375,6 +375,8 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                     Enter(1) { WeatherCard(look, compact = true) { activity.screen.value = "weather" } }
                     Spacer(Modifier.height(12.dp))
                     Enter(2) { MusicModeChip(look) { activity.screen.value = "music_mode" } }
+                    // a temporary grant to this TV (#150): how long it has left
+                    Enter(3) { GrantChips(look) }
                 }
                 Spacer(Modifier.weight(1f))
             } else {
@@ -387,6 +389,8 @@ fun HomeScreen(cfg: TvConfig, look: Look, activity: HomeActivity, visible: Boole
                     }
                     Spacer(Modifier.height(arr.gapSmall.dp))
                     Enter(5) { QuickActions(cfg, look, states, Modifier.focusRequester(HomeFocus.quickReq)) { activity.screen.value = "music" } }
+                    // a temporary grant to this TV (#150): how long it has left, by what it gives
+                    Enter(5) { GrantChips(look) }
                     if (cfg.layout == "panel" && cfg.quick_controls.isNotEmpty()) Enter(4) { QuickControls(cfg, look, states) }
                 }
             }
@@ -675,6 +679,8 @@ fun QuickControls(cfg: TvConfig, look: Look, states: Map<String, EntityState>) {
                 Column(Modifier.padding(14.dp, 10.dp)) {
                     T(s?.name ?: id.substringAfter('.'), 18, look.text)
                     T(s?.state?.replace('_', ' ') ?: "", 16, look.sub)
+                    // one a grant added (#150): how long it stays
+                    GrantLeftLine(id, look)
                 }
             }
         }

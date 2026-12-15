@@ -294,6 +294,9 @@ export function apiFor(extra = {}) {
     steps: [{ title: '', text: 'Chop.' }, { title: 'Cook', text: 'Cook for 20 minutes.' }, { title: '', text: 'Serve.' }] }),
     mealWeek: async () => ({ start: '2026-01-12', end: '2026-01-18', days: [] }),
     getTodoItems: async () => [{ summary: 'Milk', status: 'needs_action', uid: '1' }, { summary: 'Eggs', status: 'needs_action', uid: '2' }],
+    // Share list and Sort by aisle on the list's sheet (#136).
+    groceryShare: async () => ({ name: 'Shopping list', groups: [{ aisle: 'dairy', items: ['Milk', 'Eggs'] }] }),
+    grocerySort: async () => ({ count: 2, moved: 1, name: 'Shopping list' }),
     getCalendarEvents: async () => [],
     // The api's own shape (runtime/api.js getForecast): the list, not the reply.
     getForecast: async () => [],
@@ -504,7 +507,9 @@ export function houseChores() {
         id: 'local_robin', name: 'Robin', kid: true, local: true, photo_url: null, crop: {}, colour: '#e4572e',
         points: 14, due: 2, missed_yesterday: 0, away: false, routines: [],
         chores: [
-          { id: 'dishwasher', name: 'Empty the dishwasher', points: 2, window: { start: null, end: '18:00' }, state: 'open', once: false, sensor: true, rotation: true },
+          // Goes round Robin and Sam (#136): "Swap turn" under the rows, then who, then a grown-up's PIN.
+          { id: 'dishwasher', name: 'Empty the dishwasher', points: 2, window: { start: null, end: '18:00' }, state: 'open', once: false, sensor: true, rotation: true,
+            turn: { next_name: 'Sam' }, swap_with: [{ id: 'person_sam', name: 'Sam' }] },
           { id: 'feed-biscuit', name: 'Feed Biscuit', points: 1, window: { start: null, end: '08:00' }, state: 'done', once: false, pet: 'Biscuit' },
           { id: 'homework', name: 'Homework', points: 3, window: { start: null, end: '19:00' }, state: 'open', once: false },
         ],
@@ -521,5 +526,5 @@ export function houseChores() {
     pets: [{ id: 'biscuit', name: 'Biscuit', species: 'dog', fed: [{ at: fedAt, by: 'person_sam', by_name: 'Sam' }] }],
   };
   const answer = async () => structuredClone(view);
-  return { today: answer, done: answer, step: answer, claim: answer, fed: answer, redeem: answer };
+  return { today: answer, done: answer, step: answer, claim: answer, fed: answer, redeem: answer, swap: answer };
 }

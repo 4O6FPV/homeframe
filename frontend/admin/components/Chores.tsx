@@ -21,7 +21,7 @@ import { ANYONE, ChoreForm, RewardForm, RoutineForm, scheduleWords, windowWords 
 import { PetForm, triggerWords, UnlockForm } from './chores/HouseForms';
 import { ChoreHistory } from './chores/History';
 import { Wallets } from './chores/Wallets';
-import { GoalForm, goalWords, StreakBonuses, StreakForm, streakWords, TurnForm } from './chores/RewardsExtras';
+import { AwayForm, GoalForm, goalWords, StreakBonuses, StreakForm, streakWords, TurnForm } from './chores/RewardsExtras';
 import { AddRow } from './NamedRow';
 import { RowMenu } from './RowMenu';
 import { Section } from './Shell';
@@ -68,6 +68,8 @@ export function Chores() {
   // Whose history is open (#136): a chore's or a person's, one at a time.
   const [historyOf, setHistoryOf] = useState(null as { chore?: string; person?: string } | null);
   const [turnFor, setTurnFor] = useState(null as string | null);
+  // Whose away days are open (#136).
+  const [awayFor, setAwayFor] = useState(null as string | null);
   // Moved on by each reload of the setup, so the wallets read their ledger again with it.
   const [version, setVersion] = useState(0);
 
@@ -191,6 +193,16 @@ export function Chores() {
     }
   }
 
+  async function saveAway(person: string, days: string[]) {
+    try {
+      const saved = await choresApi.setAway(person, days);
+      setStatus({ tone: 'ok', message: t('admin.chores.away.saved', { count: saved.days.length, person: isolate(nameOf(person)) }) });
+      await refresh();
+    } catch (error) {
+      setStatus({ tone: 'error', message: (error as ApiError).message });
+    }
+  }
+
   async function skipDay(person: string, when: SkipWhen, on: boolean) {
     try {
       await choresApi.streakSkip(person, when, on);
@@ -249,6 +261,7 @@ export function Chores() {
   const hasRewards = setup.rewards.some((r) => r.active);
   const showStreaks = setup.streaks ?? false;
   const streakPerson = people.find((p) => p.id === streakFor);
+  const awayPerson = people.find((p) => p.id === awayFor);
   const open = (kind: ChoreKind, id: string | null) => setEditing({ kind, id });
   const formProps = { people, saving, onCancel: () => setEditing(null) };
   const editingChore = editing?.kind === 'chores'
@@ -308,13 +321,14 @@ export function Chores() {
             <tbody>
               {people.map((p) => (
                 <tr key={p.id}>
-                  <td><span className="hda-table__name" dir="auto">{p.name}</span> {p.kid && <Chip tone="accent">kid</Chip>}</td>
+                  <td><span className="hda-table__name" dir="auto">{p.name}</span> {p.kid && <Chip tone="accent">kid</Chip>} {p.away?.length ? <Chip tone="idle">{t('admin.chores.away.chip', { count: p.away.length })}</Chip> : null}</td>
                   <td className="hda-num">{p.points}</td>
                   {hasRewards && <td dir="auto">{goalWords(setup.rewards.find((r) => r.id === goals[p.id] && r.active), p.points)}</td>}
                   {showStreaks && <td>{streakWords(p.streak)} {p.streak?.day_off && <Chip tone="idle">{t('admin.chores.streak.dayOff')}</Chip>}</td>}
                   <td><div className="hda-table__actions">
                     <Button size="tiny" onClick={() => setAdjusting({ person: p.id, points: '', note: '' })}>Adjust points</Button>
                     {showStreaks && <Button size="tiny" onClick={() => setStreakFor(p.id)}>{t('admin.chores.streak.manage')}</Button>}
+                    <Button size="tiny" aria-expanded={awayFor === p.id} onClick={() => setAwayFor(awayFor === p.id ? null : p.id)}>{t('admin.chores.away.manage')}</Button>
                     {hasRewards && <Button size="tiny" onClick={() => setGoalFor(p.id)}>{t('admin.chores.goal.set')}</Button>}
                     <Button size="tiny" aria-expanded={historyOf?.person === p.id} onClick={() => setHistoryOf(historyOf?.person === p.id ? null : { person: p.id })}>{t('admin.chores.history.action')}</Button>
                   </div></td>
@@ -347,6 +361,10 @@ export function Chores() {
             streak={streakPerson.streak ?? { days: 0, best: 0 }}
             onSkip={(when, on) => void skipDay(streakPerson.id, when, on)} onSet={(days) => void setStreak(streakPerson.id, days)}
             onCancel={() => setStreakFor(null)} />
+        )}
+        {awayPerson && (
+          <AwayForm key={`${awayPerson.id}:${(awayPerson.away ?? []).join(',')}`} name={awayPerson.name} days={awayPerson.away ?? []}
+            onSave={(days) => void saveAway(awayPerson.id, days)} onCancel={() => setAwayFor(null)} />
         )}
         <AddRow>
           <Field label="Add a kid profile" hint="For a child with no person in Home Assistant. They are picked by their face on a wall and never sign in.">

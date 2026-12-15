@@ -606,6 +606,136 @@ def test_without_skipping_an_away_person_s_turn_stays_theirs(house) -> None:
     assert turn_of(house) == "person_sam"
 
 
+# --- away days and swaps ----------------------------------------------------------
+
+THREE = ["local_robin", "person_sam", "person_alex"]
+
+
+def walk(house, days: int, chore_id: str = "bins") -> list[str]:
+    """Whose turn it is on each of `days` days from today, day by day: the
+    rotation as it really goes, to set beside what `upcoming` foretold."""
+    out = []
+    for n in range(days):
+        if n:
+            next_day(house)
+        out.append(turn_of(house, chore_id))
+    return out
+
+
+def foretold(house, days: int, chore_id: str = "bins") -> list[str | None]:
+    return [e["person"] for e in house.service.upcoming(days) if e["id"] == chore_id]
+
+
+def test_a_daily_rotation_passes_over_a_marked_away_day_and_carries_on(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="daily")],
+                                  offer_away=False))
+    # Sam is at a grandparent's on Thursday and Friday (5 and 6 November).
+    assert service.set_away("person_sam", ["2026-11-06", "2026-11-05"]) == [
+        "2026-11-05", "2026-11-06"]
+    assert service.away_days() == {"person_sam": ["2026-11-05", "2026-11-06"]}
+    ahead = foretold(house, 6)
+    # Wed Robin; Thu would be Sam's: Alex, the next, takes it; Fri Robin after
+    # Alex; Sat Sam is back, in the place he always had; then Alex, Robin.
+    assert ahead == ["local_robin", "person_alex", "local_robin", "person_sam",
+                     "person_alex", "local_robin"]
+    assert walk(house, 6) == ahead
+    # Days that are over are no longer listed.
+    assert service.away_days() == {}
+
+
+def test_a_marked_away_day_is_said_on_the_chart_and_in_the_history(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="daily")],
+                                  offer_away=False))
+    next_day(house)  # Thursday: Sam's turn
+    service.set_away("person_sam", ["2026-11-05"])
+    view = service.today()
+    assert person(view, "person_sam")["away"] is True
+    row = row_of(house)
+    assert row["turn"]["away_name"] == "Sam" and turn_of(house) == "person_alex"
+    assert [p["id"] for p in row["swap_with"]] == ["local_robin", "person_sam"]
+    service.set_done("bins", True, WALL)
+    line = service.history(chore="bins")[0]
+    assert (line["person"], line["for"], line["why"], line["for_name"]) == (
+        "person_alex", "person_sam", "away", "Sam")
+    # A done chore offers no swap.
+    assert "swap_with" not in row_of(house)
+
+
+def test_a_swap_trades_two_turns_and_the_history_says_so(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="daily")]))
+    service.set_turn("bins", "person_alex")  # Robin's Wednesday for Alex's Friday
+    assert foretold(house, 4) == ["person_alex", "person_sam", "local_robin", "local_robin"]
+    service.set_done("bins", True, WALL)
+    line = service.history(chore="bins")[0]
+    assert (line["person"], line["for"], line["why"]) == ("person_alex", "local_robin", "swap")
+    assert walk(house, 4) == ["person_alex", "person_sam", "local_robin", "local_robin"]
+    next_day(house)  # the swap is used up: the usual order again
+    assert turn_of(house) == "person_sam"
+
+
+def test_a_swap_and_an_away_day_together_foretell_what_happens(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="daily")],
+                                  offer_away=False))
+    service.set_turn("bins", "person_sam")  # Robin and Sam trade
+    service.set_away("person_alex", ["2026-11-06"])  # and Alex is out on Friday
+    ahead = foretold(house, 7)
+    # Wed Sam (the trade), Thu Robin (Sam's turn, traded back), Fri Robin
+    # again (Alex away, Robin is next), then the usual order from Sam.
+    assert ahead == ["person_sam", "local_robin", "local_robin", "person_sam",
+                     "person_alex", "local_robin", "person_sam"]
+    assert walk(house, 7) == ahead
+
+
+def test_a_weekly_turn_is_its_holder_s_week_whoever_covers_a_day(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="weekly")],
+                                  offer_away=False))
+    # Robin's week; Robin is away Saturday and Sunday (7 and 8 November).
+    service.set_away("local_robin", ["2026-11-07", "2026-11-08"])
+    ahead = foretold(house, 6)
+    assert ahead == ["local_robin", "local_robin", "local_robin", "person_sam",
+                     "person_sam", "person_sam"]
+    assert walk(house, 6) == ahead
+    # Monday: Sam's own week, not lost for covering the weekend.
+    assert turn_of(house) == "person_sam"
+
+
+def test_away_days_need_a_person_and_a_day_from_today_on(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("bins", rotation=THREE, rotate="daily")]))
+    for who, stamps, code in (("person_nobody", [], "no_person"),
+                              ("person_sam", ["2026-11-03"], "past_day"),
+                              ("person_sam", ["tomorrow"], "bad_day"),
+                              ("person_sam", ["2028-01-01"], "far_day")):
+        with pytest.raises(ChoreError) as refused:
+            service.set_away(who, stamps)
+        assert refused.value.code == code
+    service.set_away("person_sam", ["2026-11-04"])
+    next_day(house)
+    # A day already over is kept (it was counted); a new list replaces the rest.
+    service.set_away("person_sam", ["2026-11-09"])
+    assert service.store.days()["away"]["person_sam"] == ["2026-11-04", "2026-11-09"]
+    service.set_away("person_sam", [])
+    assert service.away_days() == {}
+
+
+def test_a_marked_away_day_does_not_break_a_streak(house) -> None:
+    service = house.service
+    service.save_setup(ChoreSetup(chores=[chore("dishes")], streaks=True))
+    service.set_done("dishes", True, WALL)
+    next_day(house)
+    service.set_done("dishes", True, WALL)
+    service.set_away("local_robin", ["2026-11-06"])
+    next_day(house)  # Friday: away, nothing done
+    assert service.streaks()["local_robin"]["day_off"] is True
+    next_day(house)
+    assert service.streaks()["local_robin"]["days"] == 2
+
+
 def test_history_says_who_did_it_when_and_forgets_a_tick_taken_back(house) -> None:
     service = house.service
     service.save_setup(ChoreSetup(chores=[chore("bins", rotation=ROUND, points=0)]))

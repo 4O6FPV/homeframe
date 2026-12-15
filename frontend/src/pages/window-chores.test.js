@@ -488,6 +488,71 @@ describe('whose turn (#136)', () => {
   });
 });
 
+describe('swapping a turn (#136)', () => {
+  /** Robin has the dishes this turn; they go round Robin and Sam. */
+  const turning = ({ adult = false } = {}) => {
+    const data = today({ adult });
+    data.people[1].chores[0].turn = { next_name: 'Sam' };
+    data.people[1].chores[0].swap_with = [{ id: 'person_sam', name: 'Sam' }];
+    return data;
+  };
+  const names = (root) => items(root).map((node) => node.querySelector('.hd-win__row-name').textContent);
+  const swappedView = () => {
+    const data = today();
+    data.people[1].chores = data.people[1].chores.slice(1);
+    return data;
+  };
+
+  it('offers it only for a chore that goes round and is not done', async () => {
+    const data = turning();
+    data.people[1].chores[1].swap_with = [{ id: 'person_sam', name: 'Sam' }];
+    data.people[1].chores[1].state = 'done';
+    const { root } = await mount({ today: vi.fn(async () => data) });
+    const offered = [...root.querySelectorAll('.hd-win__chip')].filter((c) => c.textContent.startsWith('Swap turn'));
+    expect(offered.map((c) => c.textContent)).toEqual(['Swap turn: Dishes']);
+  });
+
+  it('picks who takes it, then a grown-up’s PIN on a wall; a wrong PIN keeps the pad', async () => {
+    const wrong = Object.assign(new Error("That PIN is not a grown-up's"), { status: 403, code: 'pin_wrong' });
+    const io = {
+      today: vi.fn(async () => turning()),
+      swap: vi.fn().mockRejectedValueOnce(wrong).mockResolvedValueOnce(swappedView()),
+    };
+    const { root, say } = await mount(io);
+    chipNamed(root, 'Swap turn').click();
+    expect(root.querySelector('.hd-chores__body .hd-win__label').textContent).toContain('Who takes');
+    chipNamed(root, 'Sam').click();
+    expect(io.swap).not.toHaveBeenCalled();
+    expect(root.querySelector('.hd-chores__pin .hd-win__label').textContent).toContain("this time: a grown-up's PIN");
+    for (const d of ['1', '2', '3', '4']) chipNamed(root, d).click();
+    chipNamed(root, 'Swap').click();
+    expect(io.swap).toHaveBeenLastCalledWith('dishes', 'person_sam', '1234');
+    await flush();
+    expect(say).toHaveBeenLastCalledWith("That PIN is not a grown-up's");
+    expect(root.querySelector('.hd-chores__pin')).not.toBeNull();
+    for (const d of ['4', '8', '2', '6']) chipNamed(root, d).click();
+    chipNamed(root, 'Swap').click();
+    await flush();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    expect(say).toHaveBeenLastCalledWith('Sam takes Dishes this time. Robin takes Sam’s next turn.');
+    expect(names(root)).not.toContain('Dishes');
+  });
+
+  it('on a grown-up’s phone, picking is the approval, and Cancel leaves it', async () => {
+    const io = { today: vi.fn(async () => turning({ adult: true })), swap: vi.fn(async () => swappedView()) };
+    const { root } = await mount(io);
+    chipNamed(root, 'Swap turn').click();
+    chipNamed(root, 'Cancel').click();
+    expect(names(root)).toContain('Dishes');
+    chipNamed(root, 'Swap turn').click();
+    chipNamed(root, 'Sam').click();
+    expect(io.swap).toHaveBeenCalledWith('dishes', 'person_sam');
+    await flush();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    expect(names(root)).not.toContain('Dishes');
+  });
+});
+
 describe('allowance wallets (#136)', () => {
   it('asks for no money in a house without wallets', async () => {
     const io = { today: vi.fn(async () => today()), wallets: vi.fn() };

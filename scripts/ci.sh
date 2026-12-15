@@ -1142,7 +1142,7 @@ public_backend() {
   # Spelled in parts so the publish check (set-owner) does not read them as unfilled placeholders.
   local pats=("REPLACE_""OWNER" "replace_""owner" "REPLACE_""REPO" set-owner)
   pub="$(mktemp -d "${TMPDIR:-/tmp}/homeframe-public.XXXXXX")"
-  tar -C "$ROOT" --exclude=./.git --exclude=./frontend/node_modules --exclude=./tv-app/.gradle \
+  tar -C "$ROOT" --exclude=./.git --exclude=./frontend/node_modules --exclude=./tv-app/.gradle --exclude=./tv-app/.kotlin \
     --exclude='*/build' -cf - . | tar -C "$pub" -xf - || rc=$?
   if [ "$rc" -eq 0 ]; then
     (cd "$pub" && bash scripts/set-owner.sh "$PUBLIC_OWNER" "$PUBLIC_REPO" | tail -1) || rc=$?

@@ -311,3 +311,54 @@ def test_each_override_is_written_down_in_words(house) -> None:
                for s in sentences), sentences
     assert any("set an override: Sam may always switch the lights" in s for s in sentences)
     assert any("cleared an override: Sam goes by their profile" in s for s in sentences)
+
+
+# --- a "Never" inside a scene or a script (#150) -----------------------------------
+
+
+@pytest.mark.adversarial
+def test_a_never_reaches_inside_a_scene_and_says_which_thing(house, ha, monkeypatch) -> None:
+    from homeframe.permissions.scenes import SceneReach
+
+    admin, _ = house
+    permissions = ctx_of(admin).permissions
+    guard = permissions.scenes
+    # The mock Home Assistant has no script editor to read: what was read is set here.
+    monkeypatch.setattr(guard, "schedule", lambda *a: None)
+    assign(admin, overrides={SAM: {"media": "deny"}})
+    # What Home Assistant's definitions say each one does (scenes.py `reach`).
+    guard._reach = {  # noqa: SLF001
+        "scene.movie_night": SceneReach("scene.movie_night", ok=True,
+                                        entities=("light.kitchen_main",
+                                                  "media_player.living_room")),
+        "script.goodnight": SceneReach("script.goodnight", ok=True,
+                                       entities=("light.kitchen_main", "lock.front_door")),
+    }
+    assert funnel(admin, "user:sam", "scene", "turn_on", "scene.movie_night") == "not_here"
+    # One that stays clear of the TV runs; an Adult's lock inside it too.
+    assert funnel(admin, "user:sam", "script", "turn_on", "script.goodnight") == "ok"
+    # Nobody else is held: a wall runs the scene.
+    assert funnel(admin, "panel:kitchen", "scene", "turn_on", "scene.movie_night") == "ok"
+    # Said, and written down with the thing it reached.
+    results = phone_calls(admin, [
+        ("scene", "turn_on", {"entity_id": "scene.movie_night"}, {}),
+    ])
+    assert results[0]["code"] == "not_permitted"
+    assert "Living Room" in str(results[0]), results[0]
+    refused = next(e for e in permissions.refusals(50) if e["detail"].get("via"))
+    assert refused["detail"]["touches"] == "media_player.living_room"
+    assert "it uses “Living Room”, which they may never use" in refused["sentence"]
+
+
+@pytest.mark.adversarial
+def test_a_scene_homeframe_cant_read_is_refused_for_a_person_with_a_never(
+        house, ha, monkeypatch) -> None:
+    admin, _ = house
+    guard = ctx_of(admin).permissions.scenes
+    monkeypatch.setattr(guard, "schedule", lambda *a: None)
+    assign(admin, overrides={SAM: {"lights": "deny"}})
+    guard._reach = {}  # noqa: SLF001 - not read (or not readable)
+    assert funnel(admin, "user:sam", "scene", "turn_on", "scene.movie_night") == "not_here"
+    # Cleared, the scene runs again, and nothing is read for anybody.
+    assign(admin, overrides={})
+    assert funnel(admin, "user:sam", "scene", "turn_on", "scene.movie_night") == "ok"

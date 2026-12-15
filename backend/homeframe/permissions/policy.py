@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from homeframe.permissions.grants import GrantRule
@@ -59,6 +59,12 @@ DESTRUCTIVE_PREFIXES: tuple[str, ...] = ("delete", "remove", "clear", "purge")
 #: The speakers' own controls through Home Assistant: only for "full" music
 #: (#67). A "queue only" screen adds songs through Homeframe's music routes.
 MUSIC_DOMAINS: frozenset[str] = frozenset({"media_player", "music_assistant"})
+#: The cameras' own domain: what a "Never allowed" for the cameras reaches
+#: inside a scene or a script (#150).
+CAMERA_DOMAINS: frozenset[str] = frozenset({"camera"})
+#: What runs other things, and the verbs that run them (permissions/scenes.py).
+RUN_DOMAINS: frozenset[str] = frozenset({"scene", "script", "automation"})
+RUN_VERBS: frozenset[str] = frozenset({"turn_on", "toggle", "trigger", "apply"})
 #: The music levels, least first (model.py MusicLevel).
 _MUSIC_RANK: dict[str, int] = {"none": 0, "queue": 1, "full": 2}
 
@@ -122,6 +128,14 @@ class Policy:
     #: Domains an admin denied this one person (#150, `with_denials`): refused
     #: whatever the profile, an allow or a live grant says. Deny wins.
     denied: frozenset[str] = frozenset()
+    #: Domains this person may never use, looked for inside a scene, a script
+    #: or an automation they run too (#150): `denied`, and the cameras or the
+    #: music when those were denied.
+    never: frozenset[str] = frozenset()
+    #: What a scene, script or automation acts on (permissions/scenes.py
+    #: `SceneGuard.inside`); None when it is not known. Set with `never`.
+    inside: Callable[[str], tuple[str, ...] | None] | None = field(
+        default=None, compare=False, repr=False)
 
     @property
     def granted_doors(self) -> bool:
@@ -138,10 +152,17 @@ class Refusal:
     #: hours, settings, cameras, ended, request (asking Seerr, #103), override
     #: (an admin denied this one person the thing, #150).
     why: str
+    #: A scene or script refused for what it reaches (#150): the entity in it
+    #: that was denied (None: what it reaches could not be read), and the
+    #: scene or script itself.
+    touches: str | None = None
+    via: str | None = None
+    #: The words to send instead of the glass's own, when there is more to say.
+    said: str | None = None
 
     @property
     def words(self) -> str:
-        return WORDS[self.reason]
+        return self.said or WORDS[self.reason]
 
 
 def policy_for(
@@ -294,16 +315,22 @@ def with_denials(policy: Policy | None, profile: str, overrides: dict[str, str],
                         destructive=True, settings=True, cameras=True, ended=ended)
     domains = policy.domains
     gone: frozenset[str] = policy.denied
+    never: frozenset[str] = policy.never
     changes: dict[str, object] = {}
     for capability in denied:
         if capability == "cameras":
             changes["cameras"] = False
+            never = never | CAMERA_DOMAINS
         elif capability == "music":
             changes["music"] = "none"
+            never = never | MUSIC_DOMAINS
         elif capability in KINDS:
             gone = gone | frozenset(KINDS[capability])
             if capability == "media":
                 changes["music"] = "none"
+    never = never | gone
+    if never:
+        changes["never"] = never
     if gone:
         changes["denied"] = gone
         if domains is not None:
@@ -319,6 +346,34 @@ def _denied(policy: Policy, domain: str, service: str, refs: set[str], facts: Fa
            for ref in refs):
         return True
     return domain in policy.denied
+
+
+def _runs(domain: str, service: str, refs: set[str], facts: Facts) -> list[str]:
+    """The scenes, scripts and automations this call would run (#150):
+    `scene.turn_on`, `script.turn_on`, `script.movie_night` as a service,
+    `automation.trigger`, `homeassistant.turn_on` on one of them."""
+    out: list[str] = []
+    if domain == "script" and service not in ("turn_on", "turn_off", "toggle", "reload"):
+        out.append(f"script.{service}")
+    if service in RUN_VERBS:
+        out += sorted(ref for ref in refs if _domain_of(ref, facts) in RUN_DOMAINS)
+    return out
+
+
+def _never_inside(policy: Policy, domain: str, service: str, refs: set[str],
+                  facts: Facts) -> Refusal | None:
+    """A person's "Never allowed" inside what they run (#150): a scene, a
+    script or an automation that would act on a kind they may never use is
+    refused, naming that thing; one Homeframe can't read is refused too."""
+    for ran in _runs(domain, service, refs, facts):
+        reached = policy.inside(ran) if policy.inside is not None else None
+        if reached is None:
+            return replace(_reason(policy, "override"), via=ran)
+        for entity in reached:
+            if _domain_of(entity, facts) in policy.never or \
+                    entity.partition(".")[0] in policy.never:
+                return replace(_reason(policy, "override"), touches=entity, via=ran)
+    return None
 
 
 def _granted(policy: Policy, domain: str, service: str, refs: set[str], facts: Facts) -> bool:
@@ -487,6 +542,9 @@ def _check_one(
     if _denied(policy, domain, service, refs, facts):
         # One person's deny override (#150): before the grants, so it wins.
         return _reason(policy, "override")
+    if policy.never and (inside := _never_inside(policy, domain, service, refs, facts)):
+        # ... and inside a scene, a script or an automation it runs (#150).
+        return inside
     if policy.denied and other_targets:
         # An area, a device or `all` could reach what was denied: refused too.
         return _reason(policy, "override")

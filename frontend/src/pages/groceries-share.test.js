@@ -97,3 +97,62 @@ describe('Share list on the wall list sheet', () => {
     expect(root.querySelector('.hd-todo__share')).toBeNull();
   });
 });
+
+describe('Sort by aisle on the wall list sheet', () => {
+  afterEach(() => closeControlSheet());
+
+  const face = (grocerySort, notify) => {
+    const getTodoItems = vi.fn(() => Promise.resolve([]));
+    const { root } = todoListFace({
+      config: { entity_id: 'todo.groceries' },
+      state: { entity_id: 'todo.groceries', state: '2', attributes: { friendly_name: 'Groceries' } },
+      api: { getTodoItems, addTodoItem: vi.fn(), updateTodoItem: vi.fn(), grocerySort },
+      notify,
+    });
+    return { root, getTodoItems };
+  };
+
+  it('sorts the list, says so and reads it again', async () => {
+    const grocerySort = vi.fn(() => Promise.resolve({ count: 3, moved: 2, name: 'Groceries' }));
+    const notify = vi.fn();
+    const { root, getTodoItems } = face(grocerySort, notify);
+    await flush();
+    const button = root.querySelector('.hd-todo__sort');
+    expect(button.textContent).toBe('Sort by aisle');
+    button.click();
+    await flush();
+    expect(grocerySort).toHaveBeenCalledWith('todo.groceries');
+    expect(notify).toHaveBeenCalledWith('Sorted 3 items by aisle', 'info');
+    expect(getTodoItems).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when it was already in order, or there is nothing on it', async () => {
+    const notify = vi.fn();
+    const answers = [{ count: 2, moved: 0 }, { count: 0, moved: 0 }];
+    const { root } = face(vi.fn(() => Promise.resolve(answers.shift())), notify);
+    const button = root.querySelector('.hd-todo__sort');
+    button.click();
+    await flush();
+    button.click();
+    await flush();
+    expect(notify.mock.calls.map(([words]) => words)).toEqual([
+      'The list is already in aisle order', 'Nothing left to buy on this list']);
+  });
+
+  it("says plainly when the list keeps its own order", async () => {
+    const notify = vi.fn();
+    const refused = Object.assign(new Error('This list keeps its own order'), { status: 409 });
+    const { root } = face(vi.fn(() => Promise.reject(refused)), notify);
+    root.querySelector('.hd-todo__sort').click();
+    await flush();
+    expect(notify).toHaveBeenCalledWith(
+      "This list keeps its own order, so Homeframe cannot sort it. Its items still show by aisle on Homeframe's screens.",
+      'error');
+    expect(root.querySelector('.hd-todo__sort').disabled).toBe(false);
+  });
+
+  it('is not offered where the server cannot sort', () => {
+    const { root } = face(undefined, vi.fn());
+    expect(root.querySelector('.hd-todo__sort')).toBeNull();
+  });
+});

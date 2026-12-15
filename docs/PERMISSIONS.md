@@ -212,8 +212,22 @@ Where it holds:
 - **Not at a shared screen:** a wall's taps are the wall's. An allow never
   loosens a Kid or Guest screen the person stands at, and a deny does not
   follow them to an Adult wall. A guest past their last day gets nothing.
-- **Not inside a scene or a script:** an Adult denied the lights can still run
-  a scene that switches them. Homeframe does not look inside one for this.
+- **Inside a scene, a script or an automation too:** what the person runs is
+  followed through Home Assistant's definitions, the same walk an
+  [approved scene](#approved-scenes-and-scripts) gets, to everything it would
+  act on. One that reaches what they may never use is refused for them, and
+  says which thing: "Movie Night uses Living Room TV, which you may never use"
+  (Activity: "Sam (Adult) was not allowed to use “Movie Night”: it uses
+  “Living Room TV”, which they may never use."). **Never allowed** the cameras
+  reaches a camera inside, and the music the speakers inside. One Homeframe
+  can't read (a template, a label as a target, a blueprint, one not read yet)
+  is refused for that person too, never guessed. It holds on their phone, in
+  the service funnel, and in a Kid's or Guest's [approved list](#approved-scenes-and-scripts)
+  by voice. Nobody else is affected: while nobody has a **Never allowed**,
+  nothing is read. What each one does is read again when an override is
+  saved, when Home Assistant reloads its scripts, scenes or automations,
+  when it reconnects, and every half hour (at most 600 of them; past that,
+  the rest are not read, so refused for that person).
 
 Only an admin sets or clears one, and each change is a line in **Settings →
 Activity** ("Alex set an override: Sam may never see the cameras."). Stored in
@@ -273,7 +287,8 @@ the same test as [the hard rule](#the-hard-rule)) is **sensitive**:
   back. A token does not confirm any other grant.
 - **Never to a Kid** (person or screen), **never to a TV or the visitors on the
   Wi-Fi.** A grant stored for a Guest who later became a Kid opens nothing.
-- **Never by voice:** the scoped voice ignores grants; a lock by voice is
+- **Never by voice:** one is never [given by voice](#grants-by-voice), the
+  scoped voice ignores grants, and a lock by voice is
   refused as always.
 - **Asked again at the check:** a grant stored for a TV or the visitors that
   names a lock is not read, whatever the record says.
@@ -282,6 +297,55 @@ the same test as [the hard rule](#the-hard-rule)) is **sensitive**:
 
 Stored as its own record, `permission_grants`, beside `permissions` (in
 backups): the live grants and the last 50 that ended.
+
+### Grants by voice
+
+A grown-up can give a kid or a guest something for a while by voice: "let Sam
+use the TV for an hour", "let Mia use the lights for 30 minutes", "let Sam watch
+TV for half an hour". It is a temporary grant like any other: listed under
+**Temporary access** with **End now**, in Activity ("Alex let Sam use the TV
+and music until 7:45 PM."), and it ends by itself. It needs the Homeframe
+integration's `HomeframeGrantAccess` intent ([household actions](HOME-ASSISTANT.md#household-actions-by-voice)).
+
+Who may give it, checked first and failing closed:
+
+- **A grown-up Homeframe recognizes**, by the rules a
+  [grown-up's voice on a Kid tablet](#a-grown-ups-voice-on-a-kid-tablet) goes
+  by: the house's voice ID heard them in the last 45 seconds, or Home
+  Assistant knows the user of the conversation (a typed Assist), and that is
+  a household person who is not a kid, with the Adult or Admin profile. When
+  either one names a kid, a Kid or a Guest, nobody is. With no voice ID set up,
+  a wake word on a satellite is nobody: "Only a grown-up I recognize can give
+  access by voice."
+- **Never through a Kid or Guest screen's voice** (the scoped assistant
+  refuses it, written down like any refusal), nor from an unknown voice on an
+  Adult tablet that holds those to a cautious profile. A grown-up on a Kid
+  tablet whose profile gives a grown-up's voice full access is the house's
+  own assistant for that request, so it works there.
+
+What may be given:
+
+- **Only something non-sensitive:** the lights, switches, fans, blinds,
+  heating and cooling, the TV and music, the music, the lists, the calendars
+  or the vacuums, in the rooms the person's profile already has. **Never by
+  voice:** a lock, the alarm, the garage, a gate, a door, the cameras or the
+  admin pages ("I can't give the locks by voice. An admin can give that in
+  Homeframe's Permissions, with a confirmation."), and never a scene, a
+  script or one thing by name. A door word anywhere in what was said ("the
+  front door light") is a door.
+- **Only to a kid or a guest** (a household person with the Kid or Guest
+  profile), never to the speaker, never to a guest past their last day, and
+  never past an admin's **Never allowed** for that person ("An admin set
+  that Mia may never have that").
+- **For a length that was said:** at least a minute and at most a day ("for a
+  while" is asked about: "For how long?"). Longer is the admin's page.
+
+Where it goes: a person's grant is theirs (their phone and their voice). A TV
+doesn't know who is watching, so "use the TV" said in a room with a Kid or
+Guest TV, or "use the playroom TV" from anywhere, gives **that TV** the TV and
+music, and the TV shows how long is left. A TV that is asked for but not
+found ("Which TV?", "There's no TV in the kitchen") is asked about, never
+given to someone else instead.
 
 ### On a TV
 
@@ -294,6 +358,13 @@ config again within seconds, and the control leaves the screen; whatever a TV
 still draws, the server refuses the press from the grant's time on. A grant of
 a kind of thing (the lights in a room) has no one control to add: the TV's own
 buttons for that kind work while it lasts. A TV is never given a lock.
+
+While a grant lasts, the TV's home screen says what was given and how long is
+left, under its quick actions ("TV and music · 42 min left"; "Reading lamp ·
+until 9:00 PM" past two hours, in the TV's own 12- or 24-hour clock), and a
+quick control a grant added says its time left under its state. It counts
+down on the TV's own clock and goes when the grant ends, without waiting for
+the server.
 
 ## Who tapped a shared screen
 
@@ -558,7 +629,7 @@ for Home Assistant, which does only what that profile allows.
 | The calendar, the weather, the photos or the morning brief on the room's own screens, and taking it off them; "what's on today?" for the room | yes | yes |
 | Add to a Homeframe list ("add milk to the shopping list") | with Shopping lists and notes | with Shopping lists and notes |
 | Scenes and scripts | only [approved ones](#approved-scenes-and-scripts) | only approved ones |
-| **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); scripts and scenes you did not list; anything else | | |
+| **Never**: locks, the alarm, garage doors, gates and doors; anything outside the room; announcements to other rooms; a message to a room; [requesting movies and shows](#requests-movies-and-shows); [giving somebody access](#grants-by-voice); scripts and scenes you did not list; anything else | | |
 
 A refused request gets a calm spoken answer: **"That needs a grown-up."** on a
 Kid tablet, **"That's not available on this screen."** on a Guest one. Nothing
@@ -799,10 +870,9 @@ These are the defaults for now; the owner may revisit them.
   A guarded control used from a wall is [written down](#who-tapped-a-shared-screen)
   with the PIN's account when one was typed; each adult having a PIN of their
   own that a wall accepts is not built.
-- **Grants by voice.** The scoped voice does not use temporary grants or
-  allow overrides at all, so neither opens anything by voice.
-- **"Until 9:00 PM" on the TV.** A TV draws a granted control while the grant
-  lasts and is sent when it ends, but it does not yet show the time beside it.
+- **A Kid's or Guest's own grants by their voice.** The scoped voice does not
+  use temporary grants or allow overrides at all, so neither opens anything
+  by a kid's or a guest's voice (a grown-up can [give one by voice](#grants-by-voice)).
 
 - **Home Assistant's own app and dashboards.** This is Homeframe's screens only.
 - **What a screen can see.** Profiles decide what may be *done*; a Guest screen

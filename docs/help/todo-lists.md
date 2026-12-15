@@ -37,7 +37,7 @@ A phone or tablet opens its share sheet. A computer copies the text, ready to pa
 
 ### Sort the list by aisle
 
-Items already on the list stay in the order they were added. **Sort by aisle** (next to **Share list** in the admin) puts them in your store's aisle order on the list itself, so the Home Assistant app, Mealie or anyone else who opens the list sees it in shopping order. Nothing is added or removed.
+Items already on the list stay in the order they were added. **Sort by aisle** (next to **Share list**, on a screen when you open the list, and in the admin) puts them in your store's aisle order on the list itself, so the Home Assistant app, Mealie or anyone else who opens the list sees it in shopping order. Nothing is added or removed.
 
 Home Assistant's Shopping List, a Local To-do list and Homeframe's own lists can be sorted. Lists that keep their own order (a calendar's tasks, a list kept in Todoist, Microsoft To Do or Nextcloud Tasks) say so instead, and still show by aisle on Homeframe's screens.
 

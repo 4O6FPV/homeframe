@@ -16,6 +16,8 @@
 #   "add milk to the shopping list"
 #   "what's on today"
 #   "what does Sam have today"
+#   "let Sam use the TV for an hour"      (a grown-up the voice ID knows, #239)
+#   "let Mia have the lights for 30 minutes", "let Sam use the playroom TV for 2 hours"
 # The camera, the screen, the list and the person are passed on as said, and
 # Homeframe finds them: a camera by its name or its area, a screen by its name
 # or its room ("the TV" is the one in the room you are in), and with no screen
@@ -24,7 +26,7 @@
 # show (no screen there, the TV is off, the list is empty, the screen has no
 # weather set up) the answer says so.
 #
-# An AI conversation agent does not need this file: the same five intents are
+# An AI conversation agent does not need this file: the same intents are
 # tools it can call (Home Assistant's LLM API). Keep the file for satellites
 # that answer locally first ("Prefer handling commands locally").
 #
@@ -110,6 +112,14 @@ intents:
           - "<homeframe_whats> (on|happening) (for|in) [the] {who} today"
           - "<homeframe_whats> on {who} (calendar|agenda|schedule) [for] today"
           - "what (does|do) {who} have [on|going on] today"
+  HomeframeGrantAccess:
+    data:
+      - sentences:
+          - "(let|allow) {who} [to] (use|have|control) {access} for {duration}"
+      - sentences:
+          - "(let|allow) {who} [to] watch [the] (tv|television) for {duration}"
+        slots:
+          access: "tv"
 lists:
   camera:
     wildcard: true
@@ -122,6 +132,10 @@ lists:
   who:
     wildcard: true
   room:
+    wildcard: true
+  access:
+    wildcard: true
+  duration:
     wildcard: true
 expansion_rules:
   homeframe_show: "(show|put|display|pull up|bring up)"

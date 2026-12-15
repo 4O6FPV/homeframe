@@ -103,6 +103,10 @@ class ChoreStore:
             # `swaps`: per chore, the turns a parent gave to somebody else,
             # by the place in the rotation: {"0": "person_sam"}.
             "swaps": dict(record.get("swaps") or {}),
+            # `away`: per person, the days a parent marked them away (a trip,
+            # a weekend at the other parent's), past and planned: their turns
+            # pass to the next person on those days.
+            "away": dict(record.get("away") or {}),
         }
 
     def save_days(self, days: dict[str, Any]) -> None:
@@ -117,6 +121,7 @@ class ChoreStore:
             **({"streaks": days["streaks"]} if days.get("streaks") is not None else {}),
             "skips": days.get("skips") or {},
             "swaps": days.get("swaps") or {},
+            "away": days.get("away") or {},
         })
 
     # --- the ledger ------------------------------------------------------

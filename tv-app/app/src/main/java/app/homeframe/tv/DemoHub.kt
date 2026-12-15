@@ -37,7 +37,26 @@ class DemoHub(private val house: DemoHouse, private val guest: Boolean = false, 
         if (!guest) return msg
         return JsonObject(msg + ("access" to buildJsonObject {
             put("profile", "guest"); put("doors", "status"); put("ask", "not_here"); put("music", "queue"); put("lists", false)
+            put("granted", grants())
         }))
+    }
+
+    /** When the demo began: its grants end at a fixed time after it, however often the TV reconnects. */
+    private val began = System.currentTimeMillis()
+
+    /** A Guest TV's temporary grants (#150), as backend tv/access.py `granted` sends them: the TV
+     *  and music for 45 minutes (a count of minutes) and a lamp for three hours (an end time). */
+    private fun grants(): JsonArray = JsonArray(listOf(
+        grant("demo-media", "media", emptyMap(), began + 45 * 60_000L),
+        grant("demo-lamp", "things", mapOf("light.reading_lamp" to "Reading lamp"), began + 3 * 3_600_000L),
+    ))
+
+    private fun grant(id: String, capability: String, things: Map<String, String>, untilMs: Long) = buildJsonObject {
+        put("id", id); put("capability", capability)
+        put("entities", JsonArray(things.keys.map { JsonPrimitive(it) }))
+        put("names", JsonObject(things.mapValues { JsonPrimitive(it.value) }))
+        put("rooms", JsonArray(emptyList()))
+        put("until", Instant.ofEpochMilli(untilMs).toString()); put("until_ms", untilMs)
     }
 
     /** A message from the TV. */

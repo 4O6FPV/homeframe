@@ -455,6 +455,8 @@ export function createApi() {
     /** What is still to buy on a list, under its aisles, to share as text
      *  (pages/groceries-share.js). */
     groceryShare: (entityId) => getJson('/api/groceries/share', { entity_id: entityId }),
+    /** "Sort by aisle": what is already on a list, put in the order it is shopped. */
+    grocerySort: (entityId) => postJson('/api/groceries/sort', { entity_id: entityId }),
 
     /* Cook mode (pages/cook.js, backend api/cook.py): steps done per recipe
      * and the kitchen's timers, kept by the server so every screen agrees.

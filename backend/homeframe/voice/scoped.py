@@ -261,6 +261,24 @@ class ScopedVoice:
             return mine, None
         return policy, None
 
+    def known_adult(self, body: dict[str, Any]) -> Any:
+        """The household person record of a grown-up recognized as speaking
+        (#239, grants by voice), by the rules a grown-up's voice on a Kid
+        tablet goes by: the Home Assistant user of the conversation
+        (`person`), and the house's voice ID heard just now, each a household
+        person (not a kid) with the Adult or Admin profile. Stricter than
+        that: when either one names somebody the house knows who is not a
+        grown-up, nobody is. None: nobody recognized."""
+        candidates = [str(body["person"])] if body.get("person") else []
+        heard = self.heard_speaker()
+        if heard:
+            candidates.append(heard)
+        known = [(c, _person_record(self._ctx, c)) for c in candidates]
+        known = [(c, record) for c, record in known if record is not None]
+        if not known or not all(_is_adult(self._ctx, c) for c, _record in known):
+            return None
+        return known[0][1]
+
     def heard_speaker(self) -> str | None:
         """Who the house's voice ID heard just now, if it is set up."""
         permissions = self._permissions()

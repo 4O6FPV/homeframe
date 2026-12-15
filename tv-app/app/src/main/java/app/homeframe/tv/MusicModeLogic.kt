@@ -52,6 +52,8 @@ import kotlinx.serialization.json.putJsonArray
     val ask: String = "", val ended: Boolean = false,
     /** May read the house's lists (#241): the home screen's Lists button and page. */
     val lists: Boolean = true,
+    /** Live temporary grants to this TV (#126, #150), for the time left (GrantLogic.kt); empty: none. */
+    val granted: List<AccessGrant> = emptyList(),
 ) {
     /** An unknown level (a newer hub) is full, as the walls read it. */
     val level: String get() = if (music in LEVELS) music else "full"

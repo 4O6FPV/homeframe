@@ -917,7 +917,12 @@ describe('the command center comes through createTile (batch 2)', () => {
 });
 
 describe('YouTube on the Watch page (#265)', () => {
-  const settle = async (check) => { for (let i = 0; i < 50 && !check(); i += 1) await flush(); };
+  // The YouTube part is a dynamic import: on a slow runner that takes real
+  // time, not a fixed number of ticks, so wait on a clock (up to 5 s).
+  const settle = async (check) => {
+    const until = Date.now() + 5000;
+    while (!check() && Date.now() < until) await flush();
+  };
 
   it('has no YouTube part, and fetches none, while the household has it off', async () => {
     const ctx = makeCtx();

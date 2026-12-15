@@ -398,7 +398,7 @@ class VoiceAction(BaseModel):
     person by name, holds a Kid or Guest screen's voice to its profile, and
     answers `speech`."""
 
-    action: Literal["show_camera", "show", "add_to_list", "whats_on", "clear"]
+    action: Literal["show_camera", "show", "add_to_list", "whats_on", "clear", "grant"]
     #: show_camera: the camera's name (Frigate's, Home Assistant's object id,
     #: or what the household calls it).
     camera: str = Field(default="", max_length=128)
@@ -413,7 +413,11 @@ class VoiceAction(BaseModel):
     list: str = Field(default="", max_length=128)
     item: str = Field(default="", max_length=255)
     #: whats_on: a person or a room; unset: the room it was said in.
+    #: grant: the person it is for (#239).
     who: str = Field(default="", max_length=128)
+    #: grant: what, and for how long, as said ("the TV", "an hour").
+    access: str = Field(default="", max_length=128)
+    duration: str = Field(default="", max_length=64)
     #: The words as said, for the audit trail's line of a refusal.
     text: str = Field(default="", max_length=1000)
     panel: str | None = Field(default=None, max_length=64)
@@ -436,14 +440,15 @@ async def voice_action(
 ) -> dict[str, Any]:
     """"Show the front door camera on the kitchen screen", "put the calendar on
     the living room screen", "add milk to the shopping list", "what's on
-    today?", "take it off the TV": the integration's intents (#131, #241).
+    today?", "take it off the TV", and a grown-up's "let Sam use the TV for an
+    hour" (#239, voice/grant.py): the integration's intents (#131, #241).
     `handled` false: not Homeframe's (a Home Assistant list); else `ok` and
     `speech` to say."""
     from homeframe.automation.core import integration_write_allowed
     from homeframe.voice.actions import voice_actions_of
 
     # A camera and a list item are automation actions, counted when they run.
-    if body.action in ("show", "clear") and not integration_write_allowed(token.id):
+    if body.action in ("show", "clear", "grant") and not integration_write_allowed(token.id):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
                             "Too many changes from this key; wait a minute.")
     return await voice_actions_of(ctx).run(

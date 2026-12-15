@@ -169,12 +169,51 @@ export function todoListFace(ctx) {
   input.addEventListener('focus', () => openKeyboardFor(input, { label: title }));
   paint();
   load();
-  const share = shareButton(ctx, entityId, title);
+  const tools = [shareButton(ctx, entityId, title), sortButton(ctx, entityId, load)].filter(Boolean);
   return {
     title,
-    root: el('div', { class: 'hd-todo', children: [list, addRow, share].filter(Boolean) }),
+    root: el('div', {
+      class: 'hd-todo',
+      children: [list, addRow, tools.length ? el('div', { class: 'hd-todo__tools', children: tools }) : null]
+        .filter(Boolean),
+    }),
     reload: load,
   };
+}
+
+/** "Sort by aisle" (#136): what is already on the list, put in the order it is
+ *  shopped, for every app that shows the list (the admin's button, the same
+ *  server call: `POST /api/groceries/sort`). Some kinds of list keep their own
+ *  order and cannot be sorted: the server says so (409) and nothing moves. */
+function sortButton(ctx, entityId, reload) {
+  if (!ctx.api?.grocerySort) return null;
+  const button = el('button', {
+    class: 'hd-btn hd-todo__sort',
+    attrs: { type: 'button' },
+    text: t('groceries.sort'),
+  });
+  button.addEventListener('pointerdown', (event) => event.stopPropagation());
+  button.addEventListener('click', async (event) => {
+    event.stopPropagation();
+    button.disabled = true;
+    try {
+      ctx.notify?.(sortedWords(await ctx.api.grocerySort(entityId)), 'info');
+      reload();
+    } catch (error) {
+      ctx.notify?.(t(error?.status === 409 ? 'groceries.sort.cannot' : 'groceries.sort.error'), 'error');
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
+}
+
+/** What to say once a list is sorted: how many, already in order, or empty. */
+export function sortedWords(body) {
+  if (!body?.count) return t('groceries.share.empty');
+  return body.moved
+    ? t('groceries.sort.done', { count: body.count })
+    : t('groceries.sort.already');
 }
 
 /** "Share list" (#136): what is still to buy, as text by aisle, to the

@@ -22,9 +22,32 @@ would notice adds a line here; the release moves them under a new version.
 - **ntfy, person by person (#239):** a person whose notifications arrive
   again still shows when one last failed and why, and a person whose are not
   arriving shows when one last got through.
+- **Turns that know about away days and swaps (#136):** mark the days
+  someone will be away (Household → Chores, Away days): every chore that
+  takes turns passes them over to the next person on those days, their
+  chores can be offered to whoever is home, and their streak does not break.
+  Two people can swap a turn from a wall or a phone, approved by a grown-up
+  as spending points is. The history says when a turn was swapped or the
+  usual person was away, and a weekly turn stays its holder's week when
+  somebody covers a day of it.
+- **Sort by aisle on the screens (#136):** the grocery list's sheet on a
+  screen now has Sort by aisle next to Share list, the same as the admin.
 - **Trade points for money on a wall (#136):** a child whose wallet gives points a worth gets **Trade points for money** beside the rewards. Choose how many on the keypad, see what they're worth, then a grown-up approves with their PIN (on their own phone, a tap). It's recorded in the wallet's ledger and in Activity, and never takes the points below zero.
 - **Currency picker:** the allowance wallets' currency is now picked from a list by name, with "Follow the house language" first, instead of typing a code.
 - **Edit an inbox item on a wall:** with one item chosen, **Edit** changes its title, day and time, place, due date or meal slot, then **Approve with changes** takes the same adult PIN and permissions as approving it.
+- **Grants by voice (#239):** a grown-up the house's voice ID recognizes can
+  say "let Sam use the TV for an hour" or "let Mia use the lights for 30 minutes",
+  and the kid or guest gets that one thing as a temporary grant, listed and
+  audited like any other. Never a lock, the alarm, the garage, a door or the
+  cameras by voice (it says why), never from a Kid or Guest screen's voice,
+  never past an admin's "Never allowed", and at most a day. "Use the TV" goes
+  to that TV itself. Needs the integration's updated `homeframe_actions.yaml`.
+- **The TV shows how long a grant lasts (#239):** while a TV has been given
+  something, it says what and how long is left, and the line goes when it ends.
+- **"Never allowed" reaches inside scenes and scripts (#239):** a scene, script
+  or automation that would use what a person may never use is refused for
+  them, and says which thing ("Movie Night uses Living Room TV"); one Homeframe
+  can't read is refused for that person too. Nobody else is affected.
 - A TV's photo screensaver now uses the transition chosen for it in the admin: Fade, or Slide (TV app 0.16.6). Nothing on a TV pans, so the old "Fade with a slow pan" is a fade.
 - A child's drawing on a resting wall or tablet sits over a soft, blurred copy of itself instead of a dark ground, as on a Frame.
 - The demo house rests on Jamie's drawings among its landscapes.

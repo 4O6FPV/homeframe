@@ -195,6 +195,8 @@ export interface ChoreMember {
   /** Its balance in Home Assistant: `sensor.homeframe_<person>_points`. */
   sensor: string;
   streak?: Streak;
+  /** The days a parent marked them away, from today on (YYYY-MM-DD): their turns pass to the next person. */
+  away?: string[];
 }
 
 export interface ChoreSetup {
@@ -247,9 +249,11 @@ export interface HistoryLine {
   /** Empty for somebody no longer in the household. */
   person_name: string;
   by: string;
-  /** They stood in for this person. */
+  /** They stood in for this person, or had their turn by a swap or because they were away. */
   for?: string;
   for_name?: string;
+  /** Why it was their turn and not `for`'s: they swapped, or `for` was away. Absent for a stand-in. */
+  why?: 'swap' | 'away';
 }
 
 /** The chart's options; each is changed only when sent. */
@@ -296,6 +300,9 @@ export const choresApi = {
   /** Give this turn to somebody else in the rotation; null puts the usual order back. */
   setTurn: (chore: string, person: string | null, trade = true) =>
     request<Turn>('PUT', `/api/chores/${encodeURIComponent(chore)}/turn`, { person, trade }),
+  /** The days a person will be away, from today on: these and no others. */
+  setAway: (person: string, days: string[]) =>
+    request<{ person: string; days: string[] }>('PUT', `/api/chores/away/${encodeURIComponent(person)}`, { days }),
   saveWallet: (wallet: Wallet) =>
     request<Wallet>('PUT', `/api/chores/setup/wallets/${encodeURIComponent(wallet.person)}`, wallet),
   deleteWallet: (person: string) =>

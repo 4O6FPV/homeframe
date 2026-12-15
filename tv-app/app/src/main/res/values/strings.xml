@@ -300,6 +300,24 @@
     <string name="music_mode_on">Music mode is on</string>
     <!-- The home screen's music mode chip while the music follows someone. %1$s: the person's name -->
     <string name="music_mode_following">Music mode · following %1$s</string>
+    <!-- A temporary grant to this TV (#150), on the home screen: %1$s what it gives ("TV and music", "Porch light"), %2$s how long it has left ("42 min left", "until 9:00 PM") -->
+    <string name="grant_chip">%1$s · %2$s</string>
+    <!-- %1$d: whole minutes, rounded up -->
+    <string name="grant_minutes_left">%1$d min left</string>
+    <!-- %1$s: a time in the TV's clock, "9:00 PM" -->
+    <string name="grant_until">until %1$s</string>
+    <string name="grant_what_lights">Lights</string>
+    <string name="grant_what_switches">Switches</string>
+    <string name="grant_what_fans">Fans</string>
+    <string name="grant_what_covers">Blinds and shades</string>
+    <string name="grant_what_climate">Heating and cooling</string>
+    <string name="grant_what_media">TV and music</string>
+    <string name="grant_what_lists">Lists</string>
+    <string name="grant_what_calendars">Calendars</string>
+    <string name="grant_what_vacuums">Vacuums</string>
+    <string name="grant_what_cameras">Cameras</string>
+    <string name="grant_what_music">Music</string>
+    <string name="grant_what_other">Extra access</string>
     <string name="music_nothing_yet">Nothing playing yet</string>
     <!-- %1$s: the rooms, "Kitchen + Den" -->
     <string name="music_playing_in">Playing in %1$s</string>

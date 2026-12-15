@@ -47,11 +47,24 @@ Under **Moves on**, choose when the turn passes to the next person:
 
 **Swap this turn** (the chore's **More** menu) gives one turn to somebody else in the rotation. With **They trade turns** ticked, the person relieved takes the other's next turn, once, and then the usual order carries on. Without it, nobody owes a turn. **Back to the usual order** undoes a swap that hasn't happened yet.
 
+Two people can also swap a turn on a wall or a phone: on the chart of whoever has the turn, choose **Swap turn**, then who takes it. Whoever had it takes the other's next turn. A grown-up approves it the way they approve spending points: a second tap on their own phone, or their PIN on a wall.
+
 Tick **Pass it to the next person** to skip somebody who is away. They keep their place in the order: the turn after theirs still goes to the next person, and when they are back they come up where they always did. Away comes from the person in Home Assistant, so a kid profile is never away. Left unticked, an away person's turn stays theirs and can be offered as up for grabs (below).
+
+### Away days
+
+When you know ahead that someone will be away (a trip, a weekend at the other parent's), mark the days: Household → Chores, **Away days** on their row, then **From** and **To** and **Mark away**. This works for kid profiles too.
+
+- On those days every chore that takes turns passes them over to the next person, whether or not **Pass it to the next person** is ticked. They keep their place in the order.
+- A chore that goes round by the week stays its holder's week: somebody covering the day they are away does not lose their own week.
+- Their own chores can be offered as up for grabs, as when Home Assistant says they are away.
+- Their streak neither breaks nor grows on those days, as with a day off.
+
+The calendar feed and the chart's "next" already count the marked days and any swap, so what they say is who will really have the turn.
 
 ## Who did it, and when
 
-Every tick is kept as a line of history: who did the chore, when, and whose turn or chore it was if somebody else stood in.
+Every tick is kept as a line of history: who did the chore, when, and whose turn or chore it was if somebody else stood in. A turn that came by a swap says "swapped with" whom, and a turn somebody had because the usual person was away says who was away.
 
 - **One chore's history**: Household → Chores, the chore's **More** menu, **History**.
 - **One person's history**: **History** on their row under Household → Chores, or **Chores done** on their row under **People**.

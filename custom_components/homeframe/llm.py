@@ -17,6 +17,7 @@ from .const import (
     DOMAIN,
     INTENT_ADD_TO_LIST,
     INTENT_CLEAR_SCREEN,
+    INTENT_GRANT_ACCESS,
     INTENT_REQUEST_MEDIA,
     INTENT_SEND_MESSAGE,
     INTENT_SHOW_CAMERA,
@@ -35,6 +36,8 @@ LLM_INTENTS = {
     INTENT_ADD_TO_LIST: ("Add to a Homeframe list", _ADDS),
     INTENT_WHATS_ON: ("What is on the calendar", _READ_ONLY),
     INTENT_CLEAR_SCREEN: ("Take it off a screen", _ADDS),
+    # Homeframe gives it only when the voice ID says a grown-up is speaking.
+    INTENT_GRANT_ACCESS: ("Give a kid or guest access for a while", _ADDS),
 }
 
 

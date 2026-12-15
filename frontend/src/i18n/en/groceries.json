@@ -20,5 +20,10 @@
   "groceries.share.copied": "List copied. Paste it into a message or a delivery app.",
   "groceries.share.failed": "Could not copy the list",
   "groceries.share.empty": "Nothing left to buy on this list",
-  "groceries.share.error": "Could not read the list"
+  "groceries.share.error": "Could not read the list",
+  "groceries.sort": "Sort by aisle",
+  "groceries.sort.done": "{count, plural, one {Sorted # item by aisle} other {Sorted # items by aisle}}",
+  "groceries.sort.already": "The list is already in aisle order",
+  "groceries.sort.cannot": "This list keeps its own order, so Homeframe cannot sort it. Its items still show by aisle on Homeframe's screens.",
+  "groceries.sort.error": "Could not sort the list"
 }
