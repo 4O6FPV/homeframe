@@ -467,3 +467,84 @@ def test_a_phone_edits_the_place_the_list_and_the_repeat_before_approving(
     assert create.service_data["location"] == "North field"
     after = next(i for i in connected.get("/api/inbox").json()["items"] if i["id"] == item["id"])
     assert set(after["proposals"][1]["edited"]) >= {"title", "location", "rrule"}
+
+
+def test_an_adult_edits_a_proposal_on_a_wall_and_approves_it(
+    connected: AdminClient, ha: MockHA, reader: FakeReader, wall_token: str, app
+) -> None:
+    """Editing on a wall (#136) is approving with edits: one proposal, the
+    adult's PIN, and the item's history says what changed."""
+    _wall_on(connected)
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    concert, soccer, slip = item["proposals"]
+    one = [{"item": item["id"], "proposal": concert["id"]}]
+    edits = {"title": "Spring concert (Sam sings)", "location": "Gym",
+             "start": f"{SOON}T19:00:00", "end": f"{SOON}T20:30:00"}
+    with without_session(connected) as raw:
+        wall = _as_wall(raw, wall_token)
+        # One proposal at a time, approved; only fields an edit may name.
+        for body, code in (
+            ({"action": "reject", "proposals": one, "edits": edits}, "edit_one"),
+            ({"action": "approve", "edits": edits, "proposals": one + [
+                {"item": item["id"], "proposal": slip["id"]}]}, "edit_one"),
+            ({"action": "approve", "proposals": one, "edits": {"status": "approved"}},
+             "edit_field"),
+        ):
+            refused = raw.post("/api/wall-inbox/decide", headers=wall,
+                               json={**body, "pin": WALL_PIN})
+            assert refused.status_code == 422 and refused.json()["detail"]["code"] == code
+        body = {"action": "approve", "proposals": one, "edits": edits}
+        asked = raw.post("/api/wall-inbox/decide", headers=wall, json=body)
+        assert asked.status_code == 403 and asked.json()["detail"]["code"] == "pin_required"
+        wrong = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": "0000"})
+        assert wrong.status_code == 403 and wrong.json()["detail"]["code"] == "pin_wrong"
+        # An edit that makes no sense is said, and the proposal keeps waiting.
+        bad = raw.post("/api/wall-inbox/decide", headers=wall, json={
+            **body, "pin": WALL_PIN, "edits": {"end": f"{SOON}T18:00:00"}})
+        assert bad.status_code == 200 and bad.json()["failed"][0]["error"]
+        assert bad.json()["count"] == 3
+        assert not [c for c in ha.service_calls if c.service == "create_event"]
+        added = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": WALL_PIN})
+        assert added.status_code == 200, added.text
+        assert added.json()["done"] == 1 and added.json()["count"] == 2
+    (create,) = [c for c in ha.service_calls if c.service == "create_event"]
+    assert create.service_data["summary"] == "Spring concert (Sam sings)"
+    assert create.service_data["location"] == "Gym"
+    assert create.service_data["start_date_time"].startswith(f"{SOON}T19:00:00")
+    after = next(i for i in connected.get("/api/inbox").json()["items"] if i["id"] == item["id"])
+    assert set(after["proposals"][0]["edited"]) >= {"title", "location", "start", "end"}
+    assert after["history"][-1]["what"] == "edited and approved"
+    audit = [e for e in app.state.ctx.audit.tail(50) if e["action"] == "inbox.wall_decide"]
+    assert audit[0]["detail"]["edited"] == ["end", "location", "start", "title"]
+
+
+@pytest.mark.adversarial
+def test_editing_on_a_wall_asks_what_approving_asks(
+    connected: AdminClient, ha: MockHA, reader: FakeReader, wall_token: str, app, monkeypatch
+) -> None:
+    """An adult whose profile does not add to calendars cannot get an event in
+    by editing it first, and a child's PIN edits nothing."""
+    from homeframe.inbox import decide
+
+    _wall_on(connected)
+    item = _read(connected, connected.post("/api/inbox/text", json={"text": "flyer"}).json()["id"])
+    concert = item["proposals"][0]
+    body = {"action": "approve", "proposals": [{"item": item["id"], "proposal": concert["id"]}],
+            "edits": {"title": "Concert"}}
+    ctx = app.state.ctx
+    _sam(connected)
+    connected.patch("/api/people/person_sam", json={"kid": True, "entity_id": "person.sam"})
+    ctx.users.set_pin(ctx.users.get("sam"), "1357")
+    with without_session(connected) as raw:
+        wall = _as_wall(raw, wall_token)
+        own = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": "1357"})
+        assert own.status_code == 403 and own.json()["detail"]["code"] == "pin_wrong"
+        monkeypatch.setattr(decide, "wall_decider", lambda _ctx, user: decide.Decider(
+            caller=f"user:{user.id}", name="Admin", may=frozenset({"todo"})))
+        refused = raw.post("/api/wall-inbox/decide", headers=wall, json={**body, "pin": WALL_PIN})
+        assert refused.status_code == 200
+        assert "calendars" in refused.json()["failed"][0]["error"]
+    assert not [c for c in ha.service_calls if c.service == "create_event"]
+    after = next(i for i in connected.get("/api/inbox").json()["items"] if i["id"] == item["id"])
+    assert after["proposals"][0]["status"] == "proposed"
+    assert after["proposals"][0]["title"] == concert["title"]

@@ -583,6 +583,12 @@ class ChoreService:
                     "unlocks": self._unlock_rows(setup, record, member.id),
                 }
             )
+            rate = next((w.point_value for w in setup.wallets
+                         if w.person == member.id and w.active), 0)
+            if rate:
+                # What a point is worth, so a wall can offer to trade (#136).
+                # A rate, never a balance: what a wallet holds is asked for apart.
+                people[-1]["point_value"] = rate
             goal = self._goal_row(setup, member.id, balances.get(member.id, 0))
             if goal is not None:
                 people[-1]["goal"] = goal
@@ -603,6 +609,7 @@ class ChoreService:
             # Only that there are wallets: what is in them is asked for apart
             # (`wallets`), by a screen that may see it.
             view["wallets"] = True
+            view["currency"] = self.currency(setup)
         if setup.pick_goals or any("goal" in person for person in people):
             # The chart offers "Choose a goal" only in a house that uses goals.
             view["pick_goals"] = True
@@ -648,8 +655,12 @@ class ChoreService:
             setup = self._store.setup()
             book = self._store.wallets()
             picked = [e for e in book["entries"] if person is None or e.person == person]
+            appearance = getattr(self._ctx, "appearance", None)
             return {
                 "currency": self.currency(setup),
+                # What "follow the house's language" would give: the admin's picker says it.
+                "house_currency": house_currency(
+                    appearance.get() if appearance is not None else None),
                 "owed": self._owed(book),
                 "entries": [e.model_dump(mode="json") for e in reversed(picked[-limit:])],
             }
@@ -691,9 +702,12 @@ class ChoreService:
             self._wallet_append(entry)
         return entry
 
-    def wallet_convert(self, person_id: str, points: int, approver: str) -> WalletEntry:
+    def wallet_convert(self, person_id: str, points: int, approver: str, *,
+                       by: str | None = None) -> WalletEntry:
         """Trade points for money at the wallet's rate: the points leave the
-        points ledger and their worth is owed in the wallet."""
+        points ledger and their worth is owed in the wallet. Never past zero.
+        `by` is the screen it was done on ("panel:<id>" for a wall), when that
+        is not the approver's own."""
         with self._lock:
             setup = self._store.setup()
             now = self._clock()
@@ -705,12 +719,13 @@ class ChoreService:
             have = self.balances().get(person_id, 0)
             if have < points:
                 raise ChoreError("not_enough", f"They have {have} points")
+            done_by = by or f"user:{approver}"
             self._append(self._entry(now, person=person_id, points=-points, kind="convert",
-                                     label="Traded for money", by=f"user:{approver}",
+                                     label="Traded for money", by=done_by,
                                      approved_by=approver))
             entry = self._wallet_entry(now, person=person_id, amount=points * wallet.point_value,
                                        kind="earned", note="Points traded", points=points,
-                                       by=f"user:{approver}")
+                                       by=done_by)
             self._wallet_append(entry)
         self.refresh()
         return entry

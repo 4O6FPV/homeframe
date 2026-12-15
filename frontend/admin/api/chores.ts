@@ -178,6 +178,8 @@ export interface WalletEntry {
 export interface WalletLedger {
   /** ISO 4217: the house's choice, or what its language implies. */
   currency: string;
+  /** What following the house's language would give (the picker's first choice). */
+  house_currency?: string;
   owed: Record<string, number>;
   entries: WalletEntry[];
 }

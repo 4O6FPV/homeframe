@@ -137,6 +137,12 @@ export function payloadFor(draft, entityId, event = null, { scope = 'one', rule 
   return body;
 }
 
+/** The event sheet's frame, for a sheet that edits like it (window-inbox.js:
+ *  a proposal changed on a wall). Built here so the class has one maker. */
+export function eventFrame(children) {
+  return el('div', { class: 'hd-win__event', children });
+}
+
 /* A series that is to stop repeating from here: the occurrence alone (a rule
  * of one), since Home Assistant keeps a series' rule when none is sent. */
 const STOP = 'FREQ=DAILY;COUNT=1';

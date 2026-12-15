@@ -44,6 +44,12 @@
  * phone, the child's own, or a wall the parents allowed). The amounts are
  * asked for apart from the chart, so a wall that may not see them never holds
  * them. A record, not a payment: nothing here moves money.
+ *
+ * Trading points for money (#136): a person whose wallet gives their points a
+ * worth gets "Trade points for money" beside the rewards. The sheet asks how
+ * many on a keypad, says what they are worth in the house's currency, then
+ * asks a grown-up as a spend does: a second tap on their own phone, their PIN
+ * on a wall. The server never lets the points go below zero.
  */
 
 import { el, icon as iconEl, NAME } from '../core/dom.js';
@@ -72,7 +78,15 @@ export const choresIo = {
   goal: (person, reward) => sendJson('PUT', `/api/chores/goals/${encodeURIComponent(person)}`, { reward }),
   redeem: (rewardId, person, pin = null) =>
     postJson(`/api/chores/rewards/${encodeURIComponent(rewardId)}/redeem`, { person, ...(pin ? { pin } : {}) }),
+  trade: (person, points, pin = null) =>
+    postJson(`/api/chores/wallets/${encodeURIComponent(person)}/trade`, { points, ...(pin ? { pin } : {}) }),
 };
+
+/** What `points` of this person's are worth, in the house's currency: "$1.20", or '' with no rate. */
+export function tradeWorth(person, points, currency) {
+  if (!person?.point_value || !currency) return '';
+  return formatMoney(points * person.point_value, currency);
+}
 
 /** "by 6:00 PM", "after 3:00 PM", "3:00–6:00 PM", or nothing. */
 export function windowWords(window = {}) {
@@ -253,7 +267,8 @@ const tick = () => el('span', { class: 'hd-chores__tick', attrs: { 'aria-hidden'
 export function choresSheet(io = choresIo, { say = () => {} } = {}) {
   let view = null;
   let chosen = null;
-  let asking = null; // { reward, digits } while the PIN pad is open
+  let asking = null; // { reward | trade, person, digits } while the PIN pad is open
+  let trading = null; // { person, digits } while the points to trade are being chosen
   let armedPet = null; // the pet whose second "fed" tap is being waited for
   let picking = false; // while the chosen person's goal is being picked
   let stepping = null; // the routine walked one step at a time, by id
@@ -269,6 +284,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     if (gone || !next) return;
     // A goal reached by this tick: one calm line, once.
     for (const reached of goalsReached(view, next)) say(t('chores.goal.cheer', reached));
+    // A write's answer is the chart without who is looking: keep what /today said.
+    if (view && next.adult_here === undefined) next.adult_here = view.adult_here;
     view = next;
     if (!view.people.some((p) => p.id === chosen)) chosen = firstPerson(view.people);
     draw();
@@ -288,7 +305,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }
     try {
       money = await io.wallets();
-      if (!gone && !asking && !picking) draw();
+      if (!gone && !asking && !picking && !trading) draw();
     } catch { /* the chart is whole without it */ }
   };
 
@@ -542,47 +559,121 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }, 4000);
   }
 
-  /** On a wall: a grown-up's PIN, typed here, checked by the server. */
+  const tradeWords = (person, points) => ({ name: isolate(person.name), points, amount: tradeWorth(person, points, view.currency) });
+
+  /** Points traded: the chart again, a line that says so, and the wallet read again. */
+  function traded(next, person, points) {
+    asking = null;
+    trading = null;
+    take(next);
+    if (gone) return;
+    say(t('chores.trade.done', tradeWords(person, points)));
+    void load();
+  }
+
+  /** How many points to trade: a keypad, what they are worth, then a grown-up. */
+  function tradePad() {
+    const { person } = trading;
+    const count = () => Number(trading.digits || '0');
+    const worth = el('p', { class: 'hd-chores__trade-worth', attrs: { 'aria-live': 'polite' } });
+    const show = () => {
+      worth.textContent = count() ? t('chores.trade.worth', { points: count(), amount: tradeWorth(person, count(), view.currency) }) : t('chores.trade.none');
+    };
+    show();
+    const press = (key) => {
+      if (key === 'back') trading.digits = trading.digits.slice(0, -1);
+      else if (trading.digits.length < 6) trading.digits = String(Number(trading.digits + key));
+      if (trading.digits === '0') trading.digits = '';
+      show();
+    };
+    const next = () => {
+      const points = count();
+      if (!points) return say(t('chores.trade.none'));
+      if (points > person.points) return say(t('chores.trade.tooMany', { name: isolate(person.name), count: person.points }));
+      if (!view.adult_here) {
+        asking = { trade: points, person, digits: '' };
+        trading = null;
+        return draw();
+      }
+      // A grown-up's own phone: this tap is the approval.
+      pad.classList.add('is-pending');
+      io.trade(person.id, points).then((answer) => traded(answer, person, points), (error) => {
+        if (gone) return;
+        pad.classList.remove('is-pending');
+        say(error?.message && error.status < 500 ? error.message : t('chores.notSaved'));
+      });
+    };
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'].map((key) => {
+      if (key === 'back') return chip(null, () => press('back'), { iconName: 'backspace', label: t('chores.trade.delete') });
+      if (key === 'ok') return chip(t(view.adult_here ? 'chores.trade.do' : 'chores.trade.next'), next, { solid: true });
+      return chip(key, () => press(key));
+    });
+    const pad = el('div', {
+      class: 'hd-chores__pin',
+      children: [
+        label(t('chores.trade.title', { name: isolate(person.name), count: person.points })),
+        worth,
+        el('div', { class: 'hd-chores__keys', children: keys }),
+        chips([
+          chip(t('chores.trade.all', { count: person.points }), () => { trading.digits = String(person.points); show(); }),
+          chip(t('chores.trade.cancel'), () => { trading = null; draw(); }),
+        ]),
+      ],
+    });
+    return pad;
+  }
+
+  /** On a wall: a grown-up's PIN, typed here, checked by the server. For a
+   *  reward, or for points traded for money. */
   function pinPad() {
-    const { reward, person } = asking;
+    const { reward, trade, person } = asking;
     const shown = el('div', { class: 'hd-chores__pin-dots', attrs: { 'aria-live': 'polite' }, text: '•'.repeat(asking.digits.length) || ' ' });
     const press = (key) => {
       if (key === 'back') asking.digits = asking.digits.slice(0, -1);
       else if (asking.digits.length < 12) asking.digits += key;
       shown.textContent = '•'.repeat(asking.digits.length) || ' ';
     };
+    const send = () => {
+      const pin = asking.digits;
+      if (pin.length < 4) return say('A PIN is at least four digits');
+      const pad = root.querySelector('.hd-chores__pin');
+      pad?.classList.add('is-pending');
+      const call = trade ? io.trade(person.id, trade, pin) : io.redeem(reward.id, person.id, pin);
+      call.then((next) => {
+        if (trade) return traded(next, person, trade);
+        asking = null;
+        take(next);
+        if (!gone) say(`${isolate(reward.name)} for ${isolate(person.name)}`);
+      }, (error) => {
+        if (gone) return;
+        // A wrong PIN keeps the pad, emptied; anything else closes it.
+        asking = error?.code === 'pin_wrong' ? { reward, trade, person, digits: '' } : null;
+        say(error?.message && error.status < 500 ? error.message : 'That did not go through');
+        draw();
+      });
+    };
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'back', '0', 'ok'].map((key) => {
       if (key === 'back') return chip(null, () => press('back'), { iconName: 'backspace', label: 'Delete' });
-      if (key === 'ok') {
-        return chip('Spend', () => {
-          const pin = asking.digits;
-          if (pin.length < 4) return say('A PIN is at least four digits');
-          const pad = root.querySelector('.hd-chores__pin');
-          pad?.classList.add('is-pending');
-          io.redeem(reward.id, person.id, pin).then((next) => {
-            asking = null;
-            take(next);
-            if (!gone) say(`${isolate(reward.name)} for ${isolate(person.name)}`);
-          }, (error) => {
-            if (gone) return;
-            // A wrong PIN keeps the pad, emptied; anything else closes it.
-            asking = error?.code === 'pin_wrong' ? { reward, person, digits: '' } : null;
-            say(error?.message && error.status < 500 ? error.message : 'That did not go through');
-            draw();
-          });
-        }, { solid: true });
-      }
+      if (key === 'ok') return chip(trade ? t('chores.trade.do') : 'Spend', send, { solid: true });
       return chip(key, () => press(key));
     });
     return el('div', {
       class: 'hd-chores__pin',
       children: [
-        label(`${isolate(reward.name)} for ${isolate(person.name)} — a grown-up's PIN`),
+        label(trade ? t('chores.trade.pin', tradeWords(person, trade)) : `${isolate(reward.name)} for ${isolate(person.name)} — a grown-up's PIN`),
         shown,
         el('div', { class: 'hd-chores__keys', children: keys }),
         chips([chip('Cancel', () => { asking = null; draw(); })]),
       ],
     });
+  }
+
+  /** "Trade points for money", for a person whose points have a worth and who has some. */
+  function tradeChip(person) {
+    if (!person.point_value || !view.currency || person.points < 1) return null;
+    const node = chip(t('chores.trade.button'), () => { trading = { person, digits: '' }; draw(); });
+    node.classList.add('hd-chores__trade');
+    return node;
   }
 
   function draw() {
@@ -595,7 +686,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
         el('span', { text: person.due ? `${person.due} to do` : 'All done' }),
         person.streak ? el('span', { class: 'hd-chores__streak', text: streakWords(person.streak) }) : null,
       ].filter(Boolean) })],
-      on: { click: () => { chosen = person.id; asking = null; picking = false; stepping = null; draw(); } },
+      on: { click: () => { chosen = person.id; asking = null; trading = null; picking = false; stepping = null; draw(); } },
     })));
     const person = view.people.find((p) => p.id === chosen);
     if (!person) {
@@ -604,6 +695,12 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     }
     if (asking) {
       body.replaceChildren(pinPad());
+      return;
+    }
+    if (trading) {
+      // The chart's own copy of this person: their points as they are now.
+      trading.person = person;
+      body.replaceChildren(tradePad());
       return;
     }
     if (picking) {
@@ -621,7 +718,10 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       ? el('div', { class: 'hd-chores__list', children: person.chores.map(choreRow) })
       : null;
     const allDone = person.chores.length > 0 && person.due === 0;
+    const trade = tradeChip(person);
     const rewards = rewardChips(person);
+    if (rewards && trade) rewards.append(trade);
+    const spend = rewards ?? (trade ? chips([trade]) : null);
     const grabs = person.grabs?.length
       ? el('div', { class: 'hd-chores__list', children: person.grabs.map((grab) => grabRow(grab, person)) })
       : null;
@@ -645,8 +745,8 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
       grabs ? label(t('chores.grabs.title')) : null,
       grabs,
       ...petsBlock(person),
-      rewards ? label('Spend points') : null,
-      rewards,
+      spend ? label('Spend points') : null,
+      spend,
     ].filter(Boolean));
   }
 
@@ -657,7 +757,7 @@ export function choresSheet(io = choresIo, { say = () => {} } = {}) {
     sections: [root],
     start: () => {
       void load();
-      timer = setInterval(() => { if (!asking && !picking) void load(); }, REFRESH_MS);
+      timer = setInterval(() => { if (!asking && !picking && !trading) void load(); }, REFRESH_MS);
     },
     paint: () => {},
     destroy: () => {

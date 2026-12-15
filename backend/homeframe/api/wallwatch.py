@@ -369,6 +369,24 @@ async def choose_audio(
         raise refused(exc) from exc
 
 
+class CaptionsBody(BaseModel):
+    on: bool
+
+
+@router.put("/api/media/here/youtube-captions")
+def youtube_captions(
+    body: CaptionsBody,
+    ctx: AppContext = Depends(get_context),
+    panel: Any = Depends(the_screen),
+) -> dict:
+    """The screen's CC for YouTube, pressed on its player: kept on the
+    screen's record and sent back in its hello's `watch` (#240)."""
+    try:
+        return {"on": ctx.wall_watch.set_youtube_captions(panel.id, body.on)}
+    except WatchRefused as exc:
+        raise refused(exc) from exc
+
+
 class StateBody(BaseModel):
     """What the screen is playing, in its own words."""
 

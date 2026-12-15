@@ -98,6 +98,8 @@
 .hd-chores__pin { display: grid; gap: .8em; justify-items: center; }
 .hd-chores__pin.is-pending { opacity: .6; pointer-events: none; }
 .hd-chores__pin-dots { min-height: 1.4em; font-size: 1.6em; letter-spacing: .4em; }
+/* Points to trade (#136): how many, and what they are worth, where the PIN dots go. */
+.hd-chores__trade-worth { margin: 0; min-height: 1.4em; font-size: 1.4em; font-variant-numeric: tabular-nums; }
 .hd-chores__keys { display: grid; grid-template-columns: repeat(3, max(4.2em, calc(var(--hd-touch-min, 48px) * 1.4))); gap: .6em; }
 .hd-chores__keys .hd-win__chip { min-height: max(3.4em, calc(var(--hd-touch-min, 48px) * 1.2)); font-size: 1.15em; padding: 0; }
 

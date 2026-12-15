@@ -155,6 +155,32 @@ def pet_fed(pet_id: str, body: FedBody, ctx: AppContext = Depends(get_context),
         raise _refuse(error) from error
 
 
+def _approver(ctx: AppContext, who, pin: str | None) -> User:
+    """The adult who says yes: a grown-up on their own phone, else whoever's
+    PIN this is. A wall, a child's phone or an unlinked one must send an
+    adult's PIN; a child's own PIN is not one. Wrong PINs count against this
+    screen (five in five minutes); a right one does not."""
+    from homeframe.panels.personal import owner
+
+    mine = owner(ctx, who) or who
+    if isinstance(mine, User) and is_adult(ctx, mine):
+        return mine
+    key = f"chores-pin:{getattr(who, 'id', 'unknown')}"
+    if not pin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "error": "A grown-up's PIN is needed for this", "code": "pin_required"})
+    if not PIN_LIMITER.allows(key):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail={
+            "error": "Too many wrong PINs. Try again in a few minutes", "code": "rate_limited"})
+    approver = adult_by_pin(ctx, pin)
+    if approver is None:
+        PIN_LIMITER.check(key)
+        log.warning("chores_pin_rejected", by=key)
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "error": "That PIN is not a grown-up's", "code": "pin_wrong"})
+    return approver
+
+
 class RedeemBody(BaseModel):
     person: str = Field(min_length=1, max_length=100)
     pin: str | None = Field(default=None, max_length=12)
@@ -169,25 +195,7 @@ def redeem(
     who=Depends(require_viewer),
 ) -> dict:
     """Spend points on a reward, approved by an adult."""
-    from homeframe.panels.personal import owner
-
-    mine = owner(ctx, who) or who
-    if isinstance(mine, User) and is_adult(ctx, mine):
-        approver = mine
-    else:
-        key = f"chores-pin:{getattr(who, 'id', 'unknown')}"
-        if not body.pin:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
-                "error": "A grown-up's PIN is needed for this", "code": "pin_required"})
-        if not PIN_LIMITER.allows(key):
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail={
-                "error": "Too many wrong PINs. Try again in a few minutes", "code": "rate_limited"})
-        approver = adult_by_pin(ctx, body.pin)
-        if approver is None:
-            PIN_LIMITER.check(key)
-            log.warning("chores_pin_rejected", by=key)
-            raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
-                "error": "That PIN is not a grown-up's", "code": "pin_wrong"})
+    approver = _approver(ctx, who, body.pin)
     try:
         view = chores_of(ctx).redeem(reward_id, body.person, approver.id, _actor(ctx, who).by)
     except ChoreError as error:
@@ -228,6 +236,35 @@ def wallets(ctx: AppContext = Depends(get_context), who=Depends(require_viewer))
     if service.store.setup().wallets_on_walls:
         return service.wallets()
     return {"currency": service.currency(), "wallets": {}}
+
+
+class TradeBody(BaseModel):
+    points: int = Field(ge=1, le=100_000)
+    pin: str | None = Field(default=None, max_length=12)
+
+
+@router.post("/wallets/{person_id}/trade")
+def wallet_trade(person_id: str, body: TradeBody, request: Request,
+                 ctx: AppContext = Depends(get_context), who=Depends(require_viewer)) -> dict:
+    """Trade points for money from a wall or a phone (#136), approved as a
+    spend is: a grown-up's own phone, or an adult's PIN. A child's own phone
+    trades only their own points. The answer is the chart as it stands now,
+    with `traded`: the wallet's new line."""
+    mine = _only_for(ctx, who)
+    if mine is not None and mine != person_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={
+            "error": "You can trade your own points", "code": "not_yours"})
+    approver = _approver(ctx, who, body.pin)
+    service = chores_of(ctx)
+    try:
+        entry = service.wallet_convert(person_id, body.points, approver.id,
+                                       by=_actor(ctx, who).by)
+    except ChoreError as error:
+        raise _refuse(error) from error
+    ctx.audit.record(actor=approver.id, action="chores.wallet.convert", target=person_id,
+                     detail={"points": body.points, "amount": entry.amount,
+                             "by": _actor(ctx, who).by}, request=request)
+    return {**service.today(), "traded": entry.model_dump(mode="json")}
 
 
 class GoalBody(BaseModel):

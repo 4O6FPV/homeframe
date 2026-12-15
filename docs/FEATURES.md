@@ -898,7 +898,7 @@ Recently added films and shows, with search and requests, on a screen.
 
 ### Chores and rewards (`chores`)
 
-Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets.
+Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets that points can be traded into, at a wall with a grown-up's PIN.
 
 - **Tier:** Optional · **Shows on:** wall, tablet, phone
 - **Without Home Assistant:** Works fully
@@ -945,7 +945,7 @@ A screen in a child's room shows a moon until the wake time, then a sun, so a ch
 
 ### Inbox approvals on wall screens (`inbox_wall`)
 
-A wall screen's menu lists what the household inbox proposed and nobody has decided yet; an adult taps the ones they mean and approves or declines them with their PIN. Off until you check it under Inbox settings.
+A wall screen's menu lists what the household inbox proposed and nobody has decided yet; an adult taps the ones they mean, edits one first if need be, and approves or declines them with their PIN. Off until you check it under Inbox settings.
 
 - **Tier:** Optional · **Shows on:** wall, tablet
 - **Without Home Assistant:** Works fully

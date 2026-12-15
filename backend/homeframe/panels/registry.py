@@ -384,6 +384,11 @@ def update(
         if panel.kind != "fully":
             raise Invalid("Only a Fully Kiosk device has an admin password")
         ctx.fully.store_password(panel_id, new_password)
+    if isinstance(patch.get("wall_watch"), dict):
+        # YouTube's CC is the screen's own choice (api/wallwatch.py, #240), not
+        # the admin's: an admin page opened before it was pressed keeps it.
+        patch["wall_watch"] = {**patch["wall_watch"],
+                               "youtube_captions": panel.wall_watch.youtube_captions}
     if patch.get("fully_host") and panel.kind != "fully":
         raise Invalid("Only a Fully Kiosk device has a device address")
     if patch.get("screen_usb_port") and panel.kind == "fully":

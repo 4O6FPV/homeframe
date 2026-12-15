@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, grabWords, nextStep, personColour, stepPicture, streakNote, streakWords, turnWords, unlockWords, windowWords,
+  choreLine, choresSheet, fedWords, firstPerson, goalsReached, goalWords, grabWords, nextStep, personColour, stepPicture, streakNote, streakWords, tradeWorth, turnWords, unlockWords, windowWords,
 } from './window-chores.js';
 
 /** A made-up family: Robin (a kid profile) and Alex (a grown-up with one chore). */
@@ -517,6 +517,94 @@ describe('allowance wallets (#136)', () => {
     expect(broken.root.querySelector('.hd-chores__wallet')).toBeNull();
     expect(items(broken.root).length).toBeGreaterThan(0);
     expect(broken.say).not.toHaveBeenCalled();
+  });
+});
+
+describe('trading points for money (#136)', () => {
+  /** Robin's points are worth 10 cents each; the house counts in dollars. */
+  function priced({ adult = false, robinPoints = 12 } = {}) {
+    const view = { ...today({ adult, robinPoints }), wallets: true, currency: 'USD' };
+    view.people[1].point_value = 10;
+    return view;
+  }
+  const wallets = async () => ({ currency: 'USD', wallets: {} });
+
+  it('says what points are worth', () => {
+    expect(tradeWorth({ point_value: 10 }, 12, 'USD')).toBe('$1.20');
+    expect(tradeWorth({ point_value: 0 }, 12, 'USD')).toBe('');
+  });
+
+  it('offers it only to someone whose points have a worth, and who has some', async () => {
+    const { root } = await mount({ today: vi.fn(async () => priced()), wallets });
+    expect(chipNamed(root, 'Trade points for money')).toBeTruthy();
+    root.querySelectorAll('.hd-chores__person')[0].click();
+    expect(chipNamed(root, 'Trade points for money')).toBeUndefined();
+    const none = await mount({ today: vi.fn(async () => priced({ robinPoints: 0 })), wallets });
+    expect(chipNamed(none.root, 'Trade points for money')).toBeUndefined();
+  });
+
+  it('asks how many, then a grown-up’s PIN on a wall; a wrong PIN keeps the pad', async () => {
+    const wrong = Object.assign(new Error("That PIN is not a grown-up's"), { status: 403, code: 'pin_wrong' });
+    const after = { ...priced({ robinPoints: 7 }), traded: { amount: 50 } };
+    const io = {
+      // The chart is read again after a trade: by then it says what the server did.
+      today: vi.fn().mockResolvedValueOnce(priced()).mockResolvedValue(priced({ robinPoints: 7 })),
+      wallets: vi.fn(wallets),
+      trade: vi.fn().mockRejectedValueOnce(wrong).mockResolvedValueOnce(after),
+    };
+    const { root, say } = await mount(io);
+    chipNamed(root, 'Trade points for money').click();
+    expect(root.querySelector('.hd-chores__trade-worth').textContent).toBe('How many points?');
+    chipNamed(root, 'Next').click();
+    expect(say).toHaveBeenLastCalledWith('How many points?');
+    // More than they have is said here; the server would refuse it too.
+    for (const d of ['2', '0']) chipNamed(root, d).click();
+    chipNamed(root, 'Next').click();
+    expect(say).toHaveBeenLastCalledWith('Robin has only 12 points');
+    root.querySelector('[aria-label="Delete"]').click();
+    root.querySelector('[aria-label="Delete"]').click();
+    chipNamed(root, '5').click();
+    expect(root.querySelector('.hd-chores__trade-worth').textContent).toBe('5 points = $0.50');
+    chipNamed(root, 'Next').click();
+    expect(io.trade).not.toHaveBeenCalled();
+    expect(root.querySelector('.hd-chores__pin .hd-win__label').textContent).toContain("Trade 5 points for $0.50 for Robin: a grown-up's PIN");
+    for (const d of ['1', '2', '3', '4']) chipNamed(root, d).click();
+    chipNamed(root, 'Trade').click();
+    expect(io.trade).toHaveBeenLastCalledWith('local_robin', 5, '1234');
+    await flush();
+    expect(say).toHaveBeenLastCalledWith("That PIN is not a grown-up's");
+    expect(root.querySelector('.hd-chores__pin-dots').textContent.trim()).toBe('');
+    for (const d of ['4', '8', '2', '6']) chipNamed(root, d).click();
+    chipNamed(root, 'Trade').click();
+    await flush();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    expect(root.querySelector('.hd-chores__points').textContent).toBe('7');
+    expect(say).toHaveBeenCalledWith('Robin traded 5 points for $0.50');
+    await flush();
+    expect(io.wallets).toHaveBeenCalledTimes(2);
+  });
+
+  it('on a grown-up’s phone, choosing how many is the approval, and Cancel leaves it', async () => {
+    const io = { today: vi.fn(async () => priced({ adult: true })), wallets, trade: vi.fn(async () => {
+      const answer = priced({ robinPoints: 3 });
+      delete answer.adult_here;
+      return answer;
+    }) };
+    const { root, say } = await mount(io);
+    chipNamed(root, 'Trade points for money').click();
+    chipNamed(root, 'Cancel').click();
+    expect(root.querySelector('.hd-chores__pin')).toBeNull();
+    chipNamed(root, 'Trade points for money').click();
+    chipNamed(root, 'All 12').click();
+    expect(root.querySelector('.hd-chores__trade-worth').textContent).toBe('12 points = $1.20');
+    chipNamed(root, 'Trade').click();
+    expect(io.trade).toHaveBeenCalledWith('local_robin', 12);
+    await flush();
+    expect(say).toHaveBeenCalledWith('Robin traded 12 points for $1.20');
+    // The write's answer does not say who is looking: the phone is still a grown-up's.
+    const film = chipNamed(root, 'Pick the film');
+    film.click();
+    expect(film.textContent).toBe('Tap again to spend 3');
   });
 });
 

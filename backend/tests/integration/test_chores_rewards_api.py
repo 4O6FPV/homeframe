@@ -296,3 +296,117 @@ def test_a_child_s_phone_sees_their_own_wallet_and_a_grown_up_s_sees_all(
         sign_in(raw, ctx, "alex", person="person.alex")
         assert raw.get("/api/chores/wallets").json()["wallets"] == {
             family: {"balance": 700, "point_value": 0}}
+
+
+# --- trading points for money at a wall ------------------------------------------
+
+PIN = "4826"
+
+
+@pytest.fixture
+def fresh_pins(monkeypatch, ctx):
+    """A wall's PIN budget of its own, and the admin's PIN."""
+    from homeframe.api import chores as chores_api
+
+    monkeypatch.setattr(chores_api, "PIN_LIMITER", chores_api.RateLimiter(5, 300))
+    ctx.users.set_pin(ctx.users.get("admin"), PIN)
+
+
+@pytest.fixture
+def saver(admin_client, family) -> str:
+    """Robin, with a wallet where a point is worth 20 cents, and 10 points."""
+    admin_client.put(f"/api/chores/setup/wallets/{family}",
+                     json={"person": family, "point_value": 20})
+    admin_client.post("/api/chores/adjust", json={"person": family, "points": 10, "note": "Start"})
+    return family
+
+
+def test_a_wall_trades_points_for_money_with_a_grown_up_s_pin(
+    admin_client, ctx, saver, panel_token, fresh_pins
+) -> None:
+    url = f"/api/chores/wallets/{saver}/trade"
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        view = raw.get("/api/chores/today", headers=headers).json()
+        # The wall knows a point's worth and the currency, never the balance.
+        assert (robin(view, saver)["point_value"], view["currency"]) == (20, "USD")
+        asked = raw.post(url, json={"points": 4}, headers=headers)
+        assert asked.status_code == 403 and asked.json()["detail"]["code"] == "pin_required"
+        wrong = raw.post(url, json={"points": 4, "pin": "0000"}, headers=headers)
+        assert wrong.status_code == 403 and wrong.json()["detail"]["code"] == "pin_wrong"
+        traded = raw.post(url, json={"points": 4, "pin": PIN}, headers=headers)
+        assert traded.status_code == 200, traded.text
+        assert robin(traded.json(), saver)["points"] == 6
+        assert traded.json()["traded"]["amount"] == 80
+        # Never below zero: more than they have is refused, and nothing moves.
+        poor = raw.post(url, json={"points": 7, "pin": PIN}, headers=headers)
+        assert poor.status_code == 409 and poor.json()["detail"]["code"] == "not_enough"
+        assert raw.post(url, json={"points": 0, "pin": PIN}, headers=headers).status_code == 422
+        assert robin(raw.get("/api/chores/today", headers=headers).json(), saver)["points"] == 6
+    point = admin_client.get(f"/api/chores/ledger?person={saver}").json()["entries"][0]
+    assert (point["kind"], point["points"], point["by"], point["approved_by"]) == (
+        "convert", -4, "panel:kitchen", "admin")
+    book = admin_client.get("/api/chores/wallets/ledger").json()
+    assert book["owed"] == {saver: 80}
+    assert (book["entries"][0]["kind"], book["entries"][0]["by"]) == ("earned", "panel:kitchen")
+    audit = [e for e in ctx.audit.tail(50) if e["action"] == "chores.wallet.convert"]
+    assert audit[0]["actor"] == "admin" and audit[0]["detail"]["points"] == 4
+
+
+def test_trading_needs_a_wallet_with_a_rate(admin_client, family, panel_token, fresh_pins) -> None:
+    url = f"/api/chores/wallets/{family}/trade"
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        none = raw.post(url, json={"points": 1, "pin": PIN}, headers=headers)
+        assert none.status_code == 404 and none.json()["detail"]["code"] == "no_wallet"
+    admin_client.put(f"/api/chores/setup/wallets/{family}", json={"person": family})
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        assert "point_value" not in robin(raw.get("/api/chores/today", headers=headers).json(),
+                                          family)
+        unpriced = raw.post(url, json={"points": 1, "pin": PIN}, headers=headers)
+        assert unpriced.status_code == 409 and unpriced.json()["detail"]["code"] == "no_rate"
+
+
+@pytest.mark.adversarial
+def test_guessing_a_pin_to_trade_is_cut_off(admin_client, saver, panel_token, fresh_pins) -> None:
+    url = f"/api/chores/wallets/{saver}/trade"
+    with without_session(admin_client) as raw:
+        headers = as_panel(raw, panel_token)
+        for guess in ("1111", "2222", "3333", "4444", "5555"):
+            assert raw.post(url, json={"points": 1, "pin": guess},
+                            headers=headers).status_code == 403
+        cut = raw.post(url, json={"points": 1, "pin": PIN}, headers=headers)
+        assert cut.status_code == 429 and cut.json()["detail"]["code"] == "rate_limited"
+    assert admin_client.get("/api/chores/wallets/ledger").json()["owed"] == {}
+
+
+@pytest.mark.adversarial
+def test_a_child_cannot_approve_their_own_trade(admin_client, ctx, saver, fresh_pins) -> None:
+    """A child's own phone needs a grown-up's PIN; their own PIN is not one,
+    and they trade nobody's points but their own."""
+    admin_client.patch("/api/people/person_sam", json={"entity_id": "person.sam", "kid": True})
+    with without_session(admin_client) as raw:
+        headers = sign_in(raw, ctx, "sam", person="person.sam")
+        ctx.users.set_pin(ctx.users.get("sam"), "1357")
+        own = "/api/chores/wallets/person_sam/trade"
+        assert raw.post(own, json={"points": 1}, headers=headers).json()["detail"]["code"] == (
+            "pin_required")
+        self_approved = raw.post(own, json={"points": 1, "pin": "1357"}, headers=headers)
+        assert self_approved.status_code == 403
+        assert self_approved.json()["detail"]["code"] == "pin_wrong"
+        theirs = raw.post(f"/api/chores/wallets/{saver}/trade", json={"points": 1, "pin": PIN},
+                          headers=headers)
+        assert theirs.status_code == 403 and theirs.json()["detail"]["code"] == "not_yours"
+    assert admin_client.get("/api/chores/wallets/ledger").json()["owed"] == {}
+
+
+def test_a_grown_up_s_phone_trades_without_a_pin(admin_client, ctx, saver) -> None:
+    with without_session(admin_client) as raw:
+        headers = sign_in(raw, ctx, "alex", person="person.alex")
+        traded = raw.post(f"/api/chores/wallets/{saver}/trade", json={"points": 10},
+                          headers=headers)
+        assert traded.status_code == 200, traded.text
+        assert robin(traded.json(), saver)["points"] == 0
+    point = admin_client.get(f"/api/chores/ledger?person={saver}").json()["entries"][0]
+    assert (point["by"], point["approved_by"]) == ("user:alex", "alex")

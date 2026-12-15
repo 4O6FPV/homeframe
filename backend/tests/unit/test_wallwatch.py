@@ -198,7 +198,8 @@ def panel(panel_id: str = "kitchen", *, enabled: bool = True, youtube: bool = Tr
           tier: str = "max"):
     return SimpleNamespace(
         id=panel_id, tier=tier,
-        wall_watch=SimpleNamespace(enabled=enabled, youtube=youtube, volume=40),
+        wall_watch=SimpleNamespace(enabled=enabled, youtube=youtube, volume=40,
+                                   youtube_captions=False),
     )
 
 
@@ -218,7 +219,7 @@ def service(*panels, plex=None, clock=None, extract=None):
 
 def test_a_screen_may_only_with_the_hardware_and_its_own_switch() -> None:
     made, _ = service()
-    assert made.served(panel()) == {"youtube": True, "volume": 40}
+    assert made.served(panel()) == {"youtube": True, "volume": 40, "youtube_captions": False}
     assert made.served(panel(enabled=False)) is None
     # The switch on a screen that is not the top tier does nothing.
     assert made.served(panel(tier="high")) is None

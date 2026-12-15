@@ -18,7 +18,7 @@ let rt = null;
 let player = null;
 let loading = null;
 
-/** This screen's watch settings (`{ youtube, volume }`), or null where it may not. */
+/** This screen's watch settings (`{ youtube, volume, youtube_captions }`), or null where it may not. */
 export function watchHere() {
   return settings && can('onscreen_video') ? settings : null;
 }
@@ -75,6 +75,12 @@ export async function playHere(item) {
     speaker,
     // This screen's sound in other rooms (#265): the household has it on.
     soundRooms: allowed.sound_rooms === true,
+    // YouTube's captions, as this screen last left them: kept by the server (#240).
+    captions: allowed.youtube_captions === true,
+    saveCaptions: (on) => {
+      if (settings) settings.youtube_captions = on;
+      return rt?.api?.mediaHereYoutubeCaptions?.(on);
+    },
     notify: rt?.notify,
     // Somebody watching is somebody here: the screen does not rest under a film.
     keepAwake: () => { rt?.activity?.touch?.(); rt?.connection?.noteActivity?.(); },

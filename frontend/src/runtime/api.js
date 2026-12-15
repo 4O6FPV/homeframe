@@ -687,6 +687,10 @@ export function createApi() {
     mediaPlayHere: (mediaType, title, year = null) =>
       postJson('/api/media/here/play', { media_type: mediaType, title, year }, 20_000),
 
+    /** YouTube's captions on this screen, on or off: kept on the screen's record (#240). */
+    mediaHereYoutubeCaptions: (on) =>
+      sendJson('PUT', '/api/media/here/youtube-captions', { on: Boolean(on) }),
+
     /** The viewer's subtitle choice for a playback: a track's id, or null for Off. */
     mediaHereSubtitles: (ticket, id) =>
       postJson(`/api/media/here/${encodeURIComponent(ticket)}/subtitles`, { id }, 20_000),

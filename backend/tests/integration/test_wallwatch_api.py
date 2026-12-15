@@ -124,7 +124,8 @@ def test_it_is_off_until_switched_on_and_says_why_a_screen_cannot(
 ) -> None:
     screen(admin_client, "hall")
     seen = admin_client.get("/api/panels/hall").json()
-    assert seen["wall_watch"] == {"enabled": False, "youtube": False, "volume": 40}
+    assert seen["wall_watch"] == {"enabled": False, "youtube": False, "volume": 40,
+                                  "youtube_captions": False}
     assert seen["watch_capable"] is False
     assert seen["watch_why_not"] == "not-measured"
 
@@ -134,7 +135,8 @@ def test_it_is_off_until_switched_on_and_says_why_a_screen_cannot(
     assert seen["wall_watch"]["enabled"] is False  # capable is not on
 
     saved = patch(admin_client, "kitchen", wall_watch={"enabled": True, "volume": 55})
-    assert saved["wall_watch"] == {"enabled": True, "youtube": False, "volume": 55}
+    assert saved["wall_watch"] == {"enabled": True, "youtube": False, "volume": 55,
+                                   "youtube_captions": False}
 
 
 def test_the_admin_is_told_when_the_screen_has_a_speaker_level_of_its_own(
@@ -171,7 +173,8 @@ def test_home_assistant_sees_a_media_player_only_where_a_screen_may(
     from homeframe.automation.targets import screens_listing
 
     listed = {s["id"]: s for s in screens_listing(ctx)["screens"]}
-    assert listed["kitchen"]["watch"] == {"youtube": True, "volume": 35, "playing": None}
+    assert listed["kitchen"]["watch"] == {"youtube": True, "volume": 35,
+                                         "youtube_captions": False, "playing": None}
     assert listed["hall"]["watch"] is None
 
 
@@ -203,7 +206,8 @@ def test_the_admin_sends_a_youtube_link_only_where_it_may_play(
     assert refused.json()["detail"]["code"] == "youtube_off"
     # Switching it changed the page's settings at once.
     assert got[-1] == {"type": "watch", "action": "settings",
-                       "settings": {"youtube": False, "volume": 40}}
+                       "settings": {"youtube": False, "volume": 40,
+                                    "youtube_captions": False}}
     # So did a tier chosen for the screen: lower, it may not watch any more;
     # back to the top one, it may again. (Seen on the first real mini PC: the page
     # learned it only at its next reload.)
@@ -211,7 +215,8 @@ def test_the_admin_sends_a_youtube_link_only_where_it_may_play(
     assert got[-1] == {"type": "watch", "action": "settings", "settings": None}
     patch(admin_client, "kitchen", performance_tier="max")
     assert got[-1] == {"type": "watch", "action": "settings",
-                       "settings": {"youtube": False, "volume": 40}}
+                       "settings": {"youtube": False, "volume": 40,
+                                    "youtube_captions": False}}
 
 
 def test_commands_from_the_admin_reach_the_page(admin_client: AdminClient, kitchen: str) -> None:
@@ -620,6 +625,44 @@ def test_play_here_is_refused_on_a_screen_that_may_not(
     assert answer.status_code == 409
     assert answer.json()["detail"]["code"] == "not_capable"
     assert plex == []  # Plex was never asked
+
+
+def test_the_screens_youtube_captions_are_kept_on_the_server(
+    admin_client: AdminClient, kitchen: str
+) -> None:
+    ctx = admin_client.raw.app.state.ctx
+    got: list[dict] = []
+    ctx.directives.subscribe("kitchen", got.append)
+    with without_session(admin_client) as raw:
+        answer = raw.put("/api/media/here/youtube-captions", headers=as_panel(raw, kitchen),
+                         json={"on": True})
+    assert answer.status_code == 200 and answer.json() == {"on": True}
+    seen = admin_client.get("/api/panels/kitchen").json()["wall_watch"]
+    assert seen["youtube_captions"] is True
+    # The hello's `watch` carries it to the page after a reload.
+    assert ctx.wall_watch.served(ctx.panels.get("kitchen"))["youtube_captions"] is True
+    # The page said so itself: it is not told again.
+    assert got == []
+    # An admin's later save of the other settings keeps it.
+    patch(admin_client, "kitchen", wall_watch={**seen, "volume": 50})
+    assert admin_client.get("/api/panels/kitchen").json()["wall_watch"]["youtube_captions"]
+
+    # A save from an admin page opened before CC was pressed (its stale
+    # wall_watch says off) changes the volume and leaves the screen's choice.
+    stale = {**seen, "youtube_captions": False, "volume": 60}
+    patch(admin_client, "kitchen", wall_watch=stale)
+    kept = admin_client.get("/api/panels/kitchen").json()["wall_watch"]
+    assert kept["volume"] == 60 and kept["youtube_captions"] is True
+
+    # A person's session has no screen to keep it for.
+    assert admin_client.put("/api/media/here/youtube-captions",
+                            json={"on": False}).status_code == 401
+    # A screen without YouTube keeps nothing.
+    patch(admin_client, "kitchen", wall_watch={"enabled": True, "youtube": False})
+    with without_session(admin_client) as raw:
+        answer = raw.put("/api/media/here/youtube-captions", headers=as_panel(raw, kitchen),
+                         json={"on": False})
+    assert answer.status_code == 409 and answer.json()["detail"]["code"] == "youtube_off"
 
 
 def test_a_persons_session_cannot_play_here(admin_client: AdminClient, kitchen: str) -> None:

@@ -1,6 +1,6 @@
 /**
  * Captions for a YouTube video on the wall's player (#265): on or off, and
- * remembered on this screen.
+ * kept for this screen by the server (#240).
  *
  * They are YouTube's own. The embedded player is asked with its own
  * parameters (`cc_load_policy`, `cc_lang_pref`) when a video opens and its
@@ -8,19 +8,22 @@
  * here reads, fetches or draws a caption, and a video that has none shows
  * none.
  *
- * The choice is this screen's and nobody else's, so it is kept in this
- * screen's own storage (as the voice search's room is, core/voice-search.js):
- * somebody hard of hearing in the kitchen turns them on once there, and the
- * bedroom's screen is not changed by it. A screen whose storage was cleared
- * starts with them off again.
+ * The choice is this screen's and nobody else's: somebody hard of hearing in
+ * the kitchen turns them on once there, and the bedroom's screen is not
+ * changed by it. It is kept on the screen's record on the server (backend
+ * media/wallwatch.py `set_youtube_captions`, the hello's
+ * `watch.youtube_captions`), as the screen's starting volume is, so a
+ * browser whose storage was cleared, or a screen set up again, keeps it.
+ * A screen that remembered it in its own storage before (`CAPTIONS_KEY`)
+ * starts with them on, and that choice moves to the server the first time.
  */
 
 import { getLocale } from '../../core/i18n.js';
 
+/** Where a screen kept the choice before the server did: read, then cleared. */
 export const CAPTIONS_KEY = 'hf.watch.captions';
 
-/** Whether this screen last had captions on. Off where nothing is remembered. */
-export function captionsRemembered(storage = undefined) {
+function heldHere(storage) {
   try {
     return (storage ?? globalThis.localStorage)?.getItem(CAPTIONS_KEY) === '1';
   } catch {
@@ -28,13 +31,29 @@ export function captionsRemembered(storage = undefined) {
   }
 }
 
-export function rememberCaptions(on, storage = undefined) {
+/**
+ * Whether this screen has captions on: the server's word (`kept`), or an
+ * older choice still in this screen's storage. Off where neither says so.
+ */
+export function captionsRemembered(kept = false, storage = undefined) {
+  return kept === true || heldHere(storage);
+}
+
+/**
+ * Keep the choice: sent to the server (`save`, the screen's own request),
+ * and the older copy in this screen's storage dropped. A send that fails
+ * leaves the choice for this video, and the server's for the next.
+ */
+export function rememberCaptions(on, { save = null, storage = undefined } = {}) {
   try {
-    const store = storage ?? globalThis.localStorage;
-    if (on) store?.setItem(CAPTIONS_KEY, '1');
-    else store?.removeItem(CAPTIONS_KEY);
+    (storage ?? globalThis.localStorage)?.removeItem(CAPTIONS_KEY);
   } catch {
-    // Storage that cannot be written: the choice lasts for this video.
+    // Storage that cannot be written: nothing was kept there either.
+  }
+  try {
+    Promise.resolve(save?.(Boolean(on))).catch(() => {});
+  } catch {
+    // A save that throws at once is one that failed.
   }
 }
 

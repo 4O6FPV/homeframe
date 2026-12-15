@@ -979,7 +979,7 @@ export interface PanelInfo {
   /** Now Playing on this screen (#202): the card and the resting line; on unless turned off. */
   now_playing?: boolean;
   /** Video on this screen itself (#234): off by default; `youtube` is its own switch; `volume` 0 to 100. */
-  wall_watch?: { enabled: boolean; youtube: boolean; volume: number };
+  wall_watch?: { enabled: boolean; youtube: boolean; volume: number; youtube_captions?: boolean };
   /** Its sound can be played in other rooms (#265): the feature is on and its agent says it can. Absent otherwise. */
   sound_rooms?: boolean;
   /** While its sound plays in rooms and its own room is one: keep its own speakers (true) or mute them for the room's speaker. */

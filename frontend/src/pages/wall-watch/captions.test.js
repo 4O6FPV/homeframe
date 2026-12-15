@@ -1,7 +1,7 @@
 /**
  * Captions for a YouTube video on the wall's player (#265, ./captions.js and
  * the CC button in ./player.js): asked of YouTube's own player, on or off,
- * and remembered on this screen.
+ * and kept for this screen by the server (#240).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,9 +16,13 @@ const FILM = {
 };
 const opened = [];
 let api;
+let saved;
+// What the server keeps for this screen (the hello's `watch.youtube_captions`).
+let kept;
 
 function open(item = { kind: 'youtube', video_id: VIDEO, start_s: 0 }) {
-  const player = openOne(item, { api, volume: 40 });
+  const saveCaptions = vi.fn(async (on) => { kept = on; saved.push(on); });
+  const player = openOne(item, { api, volume: 40, captions: kept, saveCaptions });
   opened.push(player);
   const frame = player.node.querySelector('iframe');
   const posted = [];
@@ -39,6 +43,8 @@ function open(item = { kind: 'youtube', video_id: VIDEO, start_s: 0 }) {
 beforeEach(() => {
   vi.useFakeTimers();
   globalThis.localStorage.clear();
+  saved = [];
+  kept = false;
   api = { mediaHereState: vi.fn(() => Promise.resolve({})) };
   // jsdom's <video> does nothing (the film in the last test).
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
@@ -56,25 +62,34 @@ afterEach(() => {
 });
 
 describe('what the screen remembers', () => {
-  it('is off until somebody turns them on, and off again once turned off', () => {
+  it('is the server\'s word, off where it says nothing', () => {
     expect(captionsRemembered()).toBe(false);
-    rememberCaptions(true);
-    expect(captionsRemembered()).toBe(true);
-    expect(globalThis.localStorage.getItem(CAPTIONS_KEY)).toBe('1');
-    rememberCaptions(false);
-    expect(captionsRemembered()).toBe(false);
-    expect(globalThis.localStorage.getItem(CAPTIONS_KEY)).toBeNull();
+    expect(captionsRemembered(false)).toBe(false);
+    expect(captionsRemembered(true)).toBe(true);
+    expect(captionsRemembered('yes')).toBe(false);
   });
 
-  it('a screen whose storage cannot be read or written is simply off', () => {
+  it('a choice an older page kept in this screen\'s storage still counts, and goes once kept', () => {
+    globalThis.localStorage.setItem(CAPTIONS_KEY, '1');
+    expect(captionsRemembered(false)).toBe(true);
+    const save = vi.fn(async () => ({}));
+    rememberCaptions(true, { save });
+    expect(save).toHaveBeenCalledWith(true);
+    expect(globalThis.localStorage.getItem(CAPTIONS_KEY)).toBeNull();
+    expect(captionsRemembered(false)).toBe(false);
+  });
+
+  it('a save that fails, or storage that cannot be read or written, breaks nothing', async () => {
     const broken = {
       getItem() { throw new Error('denied'); },
       setItem() { throw new Error('denied'); },
       removeItem() { throw new Error('denied'); },
     };
-    expect(captionsRemembered(broken)).toBe(false);
-    expect(() => rememberCaptions(true, broken)).not.toThrow();
-    expect(() => rememberCaptions(false, broken)).not.toThrow();
+    expect(captionsRemembered(false, broken)).toBe(false);
+    expect(() => rememberCaptions(true, { storage: broken })).not.toThrow();
+    expect(() => rememberCaptions(true, { save: () => Promise.reject(new Error('offline')) })).not.toThrow();
+    expect(() => rememberCaptions(true, { save: () => { throw new Error('offline'); } })).not.toThrow();
+    await Promise.resolve();
   });
 
   it('asks for captions in the screen\'s language, where that is a plain code', () => {
@@ -118,14 +133,14 @@ describe('the CC button on a YouTube video', () => {
     expect(button.hidden).toBe(false);
   });
 
-  it('turns them on in YouTube\'s own player, says so, and remembers', () => {
+  it('turns them on in YouTube\'s own player, says so, and the server keeps it', () => {
     const { player, commands, button, hear } = open();
     hear({ event: 'infoDelivery', info: { playerState: 1, currentTime: 3, duration: 200 } });
     button.click();
     expect(commands()).toContainEqual(['loadModule', 'captions']);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(button.dataset.on).toBe('true');
-    expect(captionsRemembered()).toBe(true);
+    expect(saved).toEqual([true]);
     const message = player.node.querySelector('.hd-watch__message');
     expect(message.textContent).toBe('Captions on. They show when the video has them.');
     vi.advanceTimersByTime(NOTICE_MS);
@@ -133,18 +148,28 @@ describe('the CC button on a YouTube video', () => {
   });
 
   it('the next video on this screen opens with them on, and one press turns them off for good', () => {
-    rememberCaptions(true);
+    kept = true;
     const { player, frame, commands, button, posted } = open();
     expect(new URL(frame.src).searchParams.get('cc_load_policy')).toBe('1');
     expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(saved).toEqual([]); // nothing to save on opening
     button.click();
     expect(commands()).toContainEqual(['unloadModule', 'captions']);
     expect(posted.every((sent) => sent.origin === YOUTUBE_ORIGIN)).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('false');
-    expect(captionsRemembered()).toBe(false);
+    expect(saved).toEqual([false]);
     player.close({ quiet: true });
     const again = open();
     expect(new URL(again.frame.src).searchParams.has('cc_load_policy')).toBe(false);
+  });
+
+  it('a screen that kept them on in its own storage opens with them on, and the server is told', () => {
+    globalThis.localStorage.setItem(CAPTIONS_KEY, '1');
+    const { frame, button } = open();
+    expect(new URL(frame.src).searchParams.get('cc_load_policy')).toBe('1');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(saved).toEqual([true]);
+    expect(globalThis.localStorage.getItem(CAPTIONS_KEY)).toBeNull();
   });
 
   it('C on a keyboard does the same', () => {
@@ -167,7 +192,7 @@ describe('the CC button on a YouTube video', () => {
     expect(button.hidden).toBe(true);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true }));
     expect(commands()).not.toContainEqual(['loadModule', 'captions']);
-    expect(captionsRemembered()).toBe(false);
+    expect(saved).toEqual([]);
   });
 
   it('is there for a video that has them, and where nobody could say', () => {
@@ -183,8 +208,10 @@ describe('the CC button on a YouTube video', () => {
     expect(button.hidden).toBe(false);
   });
 
-  it('is not on a film: its subtitles are the picker\'s, and nothing is remembered here', () => {
+  it('is not on a film: its subtitles are the picker\'s, and nothing is kept for them here', () => {
+    kept = true;
     const { player } = open(FILM);
+    expect(saved).toEqual([]);
     expect(player.node.querySelectorAll('.hd-watch__btn--cc')).toHaveLength(1);
     expect(player.node.querySelector('.hd-watch__btn--cc').getAttribute('aria-haspopup')).toBe('true');
     expect(player.node.querySelector('[aria-label="Captions"]')).toBeNull();

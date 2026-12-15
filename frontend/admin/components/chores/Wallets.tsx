@@ -6,7 +6,7 @@
  * no bank or payment service, and the section says so.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ApiError } from '../../api';
 import { choresApi, type ChoreMember, type ChoreOptions, type Wallet, type WalletLedger } from '../../api/chores';
@@ -22,6 +22,33 @@ type Doing = { kind: 'edit' | 'payout' | 'adjust' | 'trade'; person: string | nu
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
 const MONTH_DAYS = Array.from({ length: 28 }, (_, i) => i + 1);
+
+/** Where Intl cannot list its currencies (older browsers): the common ones. */
+const COMMON_CURRENCIES = ['AUD', 'BRL', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'INR', 'JPY',
+  'KRW', 'MXN', 'NOK', 'NZD', 'PLN', 'SAR', 'SEK', 'SGD', 'TRY', 'USD', 'ZAR'];
+
+/** "US Dollar (USD)", in the admin's language; the code alone where it has no name. */
+export function currencyName(code: string): string {
+  try {
+    const name = new Intl.DisplayNames([formatLocale()], { type: 'currency' }).of(code);
+    return name && name !== code ? `${name} (${code})` : code;
+  } catch {
+    return code;
+  }
+}
+
+/** Every currency the browser knows, by name, with `keep` (the saved one) always there. */
+export function currencyChoices(keep: string | null): { code: string; name: string }[] {
+  let codes: string[] = COMMON_CURRENCIES;
+  try {
+    const listed = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('currency');
+    if (listed?.length) codes = listed;
+  } catch { /* the common ones */ }
+  const all = new Set(codes);
+  if (keep) all.add(keep);
+  return [...all].map((code) => ({ code, name: currencyName(code) }))
+    .sort((a, b) => a.name.localeCompare(b.name, formatLocale()));
+}
 
 /** "Saturday", in the admin's language (1 January 2024 was a Monday). */
 function weekday(day: number): string {
@@ -148,6 +175,7 @@ export function Wallets({ people, wallets, currencyChoice, onWalls, version, onC
   const [doing, setDoing] = useState(null as Doing);
   const [status, setStatus] = useState(null as Feedback);
   const [code, setCode] = useState(currencyChoice ?? '');
+  const choices = useMemo(() => currencyChoices(currencyChoice), [currencyChoice]);
 
   const read = useCallback(async () => {
     try {
@@ -241,10 +269,13 @@ export function Wallets({ people, wallets, currencyChoice, onWalls, version, onC
       )}
       {wallets.length > 0 && (
         <div className="flex flex-wrap items-end gap-sm">
-          <Field label={t('admin.chores.wallet.currency')} hint={t('admin.chores.wallet.currency.hint', { currency })}>
-            <Input value={code} maxLength={3} placeholder={currency} onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} />
+          <Field label={t('admin.chores.wallet.currency')} hint={t('admin.chores.wallet.currency.hint')}>
+            <Select value={code} onChange={(event) => setCode(event.target.value)}>
+              <option value="">{t('admin.chores.wallet.currency.house', { currency: currencyName(book?.house_currency ?? currency) })}</option>
+              {choices.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+            </Select>
           </Field>
-          <Button disabled={code === (currencyChoice ?? '') || (code.length !== 0 && code.length !== 3)}
+          <Button disabled={code === (currencyChoice ?? '')}
             onClick={() => void setOption({ currency: code }).then((saved) => { if (saved) void read(); })}>{t('admin.chores.wallet.currency.save')}</Button>
         </div>
       )}

@@ -589,9 +589,15 @@ describe('Chores & rewards', () => {
     fireEvent.click(walls);
     await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ wallets_on_walls: true }));
     const save = screen.getByRole('button', { name: 'Save currency' }) as HTMLButtonElement;
-    fireEvent.change(screen.getByLabelText(/^Currency/), { target: { value: 'eu' } });
     expect(save.disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText(/^Currency/), { target: { value: 'eur' } });
+    // A list of currencies by name, never a code to type; first, the house's own.
+    const picker = screen.getByLabelText(/^Currency/) as HTMLSelectElement;
+    expect(picker.tagName).toBe('SELECT');
+    expect(picker.options[0]?.value).toBe('');
+    expect(picker.options[0]?.textContent).toMatch(/USD/);
+    const euro = [...picker.options].find((option) => option.value === 'EUR');
+    expect(euro?.textContent).toMatch(/Euro.*\(EUR\)/);
+    fireEvent.change(picker, { target: { value: 'EUR' } });
     fireEvent.click(save);
     await waitFor(() => expect(mocks.saveChoreOptions).toHaveBeenCalledWith({ currency: 'EUR' }));
   });

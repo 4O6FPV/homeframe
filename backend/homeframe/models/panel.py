@@ -721,6 +721,10 @@ class WallWatch(BaseModel):
     # What a video starts at, 0 to 100: a wall in a kitchen at the last
     # person's volume is how a film starts at full blast at 6 a.m.
     volume: int = Field(default=40, ge=0, le=100)
+    # YouTube's captions on this screen, as the player's CC last left them
+    # (#240): chosen on the screen, kept here so a cleared browser or a new
+    # kiosk keeps them (media/wallwatch.py `set_youtube_captions`).
+    youtube_captions: bool = False
 
 
 class TabletSpeaker(BaseModel):

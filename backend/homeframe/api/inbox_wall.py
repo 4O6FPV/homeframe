@@ -1,7 +1,8 @@
 """The household inbox on a wall screen (#136, from #154; inbox/decide.py).
 
   GET  /api/wall-inbox           what waits for an adult, where the house turned this on
-  POST /api/wall-inbox/decide    approve or decline some of it, with an adult's PIN
+  POST /api/wall-inbox/decide    approve or decline some of it, with an adult's PIN; one
+                                 proposal may be approved with edits (#136)
 
 Off until someone checks **Approve on wall screens** under Inbox settings
 (`InboxSettings.wall_approvals`, the `inbox_wall` feature): until then the
@@ -13,6 +14,11 @@ reward), checked here and never on the screen, and is written as that adult:
 their own permissions decide what they may add, as on their phone. A child has
 no PIN, so a child never approves what they shared. Wrong PINs share the
 wall's budget with the chore chart's (five in five minutes).
+
+Editing on a wall (#136) is approving with edits, as on a phone: one proposal
+at a time, the same PIN, the same permissions (`decide.approve` checks the
+adult's profile before anything is written, and `decide._edited` checks each
+edit). Nothing is changed and left waiting.
 
 Their own prefix, not under /api/inbox/: there `{id}` routes would take "wall".
 Someone's own app has its own inbox (api/inbox_phone.py) and is told this one
@@ -46,6 +52,8 @@ PROPOSAL_FIELDS = ("id", "kind", "title", "all_day", "start", "end", "location",
                    "due", "date", "slot")
 #: Decided in one go, with one PIN.
 BATCH_MAX = 30
+#: Every field an edit may name (decide.EDITABLE, whatever the kind).
+EDITABLE_KEYS = sorted({key for keys in decide.EDITABLE.values() for key in keys})
 
 
 def enabled(ctx: Any, who: Any) -> bool:
@@ -102,6 +110,8 @@ class WallDecision(BaseModel):
     action: Literal["approve", "reject"]
     pin: str = Field(default="", max_length=12)
     proposals: list[Chosen] = Field(min_length=1, max_length=BATCH_MAX)
+    # What was changed on the wall before approving: one proposal, approved.
+    edits: dict[str, Any] | None = Field(default=None, max_length=len(EDITABLE_KEYS))
 
 
 def _refuse(code: int, words: str, name: str) -> HTTPException:
@@ -122,6 +132,13 @@ async def wall_decide(
     if not enabled(ctx, who):
         raise _refuse(status.HTTP_403_FORBIDDEN,
                       "Approving on wall screens is off (Inbox settings, in the admin).", "off")
+    if body.edits is not None:
+        if body.action != "approve" or len(body.proposals) != 1:
+            raise _refuse(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                          "Edit one proposal at a time, and approve it.", "edit_one")
+        if set(body.edits) - set(EDITABLE_KEYS):
+            raise _refuse(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                          "That cannot be changed here.", "edit_field")
     key = f"chores-pin:{getattr(who, 'id', 'unknown')}"
     if not body.pin:
         raise _refuse(status.HTTP_403_FORBIDDEN, "A grown-up's PIN is needed for this",
@@ -145,7 +162,7 @@ async def wall_decide(
                 decide.reject(ctx, chosen.item, chosen.proposal, decider, request=request)
             else:
                 await decide.approve(ctx, chosen.item, chosen.proposal, decider,
-                                     request=request)
+                                     body.edits, request=request)
             done += 1
         except (ServiceError, RuntimeError, RecordNotFound) as exc:
             # Only a ServiceError carries a sentence meant for the person; anything
@@ -163,6 +180,7 @@ async def wall_decide(
     ctx.audit.record(
         actor=f"user:{adult.id}", action="inbox.wall_decide", request=request,
         target=str(getattr(who, "id", "")),
-        detail={"action": body.action, "done": done, "failed": len(failed)},
+        detail={"action": body.action, "done": done, "failed": len(failed),
+                **({"edited": sorted(body.edits)} if body.edits else {})},
     )
     return {**_view(ctx), "by": decider.name, "done": done, "failed": failed}

@@ -95,6 +95,19 @@ describe('playing here', () => {
     expect(rt.api.setWallSound).toHaveBeenCalledWith('kitchen', { speaker_volume: 40 });
   });
 
+  it('opens with the captions the server keeps for this screen, and saves a change there (#240)', async () => {
+    const rt = boot({ youtube: true, volume: 35, youtube_captions: true });
+    rt.api.mediaHereYoutubeCaptions = vi.fn(async (on) => ({ on }));
+    await playHere(YOUTUBE);
+    const { captions, saveCaptions } = playerModule.openPlayer.mock.lastCall[1];
+    expect(captions).toBe(true);
+    await saveCaptions(false);
+    expect(rt.api.mediaHereYoutubeCaptions).toHaveBeenCalledWith(false);
+    // The next video, before any new hello, opens as it was left.
+    await playHere(YOUTUBE);
+    expect(playerModule.openPlayer.mock.lastCall[1].captions).toBe(false);
+  });
+
   it('keeps the player’s own volume where the screen has no speaker level to follow', async () => {
     const rt = boot({ youtube: true, volume: 35 });
     rt.panelId = 'kitchen';

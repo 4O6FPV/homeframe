@@ -57,7 +57,9 @@ The PIN is an adult's own, the same one that approves a reward on the chore char
 Two things to know before you turn it on:
 
 - Anyone standing at the screen can read the titles of what waits ("Spring concert, Thursday 6:30 PM"). The photo or email itself is never shown on a wall.
-- Nothing is edited on a wall. To change a proposal first, use your phone or the admin.
+- An adult can edit one thing at a time on a wall before approving it (below). Choosing another calendar or list is done on your phone or in the admin.
+
+To change something first, tap just that row, then **Edit**. Change the title, the day and time (the **−** and **+** chips step by a day or a quarter hour), whether it's all day, the place, a list item's due date, or a meal's day and slot. Then **Approve with changes** asks for a PIN as approving does. Editing on a wall is approving with changes: it takes the same adult's PIN and the same permissions, so an adult whose profile does not add to calendars cannot add an event by editing it either. Nothing is changed and left waiting. If the change can't be added (an end before the start), the wall says why and keeps your edit open.
 
 Someone's own Homeframe app keeps its own inbox and does not get this entry. To turn it off again, clear the checkbox, or switch off **Inbox approvals on wall screens** under Features.
 

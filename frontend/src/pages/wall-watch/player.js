@@ -45,8 +45,8 @@
  *   converted stream from where it was, and is offered only where this
  *   browser plays one. The choice is kept by Plex for the title. YouTube's
  *   captions are its own player's: the bar's CC there turns them on or off
- *   (C does too) by asking that player, and the screen remembers which
- *   (./captions.js). Where the server could ask YouTube whether the video
+ *   (C does too) by asking that player, and the server keeps which for
+ *   this screen (./captions.js, #240). Where the server could ask YouTube whether the video
  *   has captions at all (the play's `captions`, backend media/youtube.py
  *   `captions_of`, #240), a video without any has no CC button; the
  *   player's own word that its captions module is there brings it back.
@@ -750,7 +750,7 @@ function youtubeEngine(item, { onChange, onEnded, onFailed, captions = false, ta
  *   speaker level, 0-100, and how to set it), `keepAwake()`, `onClose(player)`, `root`
  * @returns {{ close: Function, command: Function, node: HTMLElement }}
  */
-export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms = false, keepAwake, onClose, root = document.body } = {}) {
+export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms = false, captions = false, saveCaptions = null, keepAwake, onClose, root = document.body } = {}) {
   const youtube = item.kind === 'youtube';
   let closed = false;
   let started = false;
@@ -850,10 +850,12 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     onEnded: () => { ended = true; close(); },
     onFailed: (why) => fail(why),
     onNotice: (key) => notify(key),
-    captions: youtube && captionsRemembered(),
+    captions: youtube && captionsRemembered(captions),
     api,
   });
   stage.append(engine.node);
+  // On only by this screen's older storage: that choice moves to the server.
+  if (youtube && captions !== true && engine.captions()) rememberCaptions(true, { save: saveCaptions });
   paintCaptions();
 
   /* --- controls ---------------------------------------------------------- */
@@ -929,11 +931,11 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     captionsBtn.dataset.on = String(on);
     captionsBtn.setAttribute('aria-pressed', String(on));
   }
-  /** YouTube's captions on or off, kept for this screen's next video. */
+  /** YouTube's captions on or off, kept by the server for this screen's next video. */
   function setCaptions(on) {
     if (!captionsBtn) return;
     engine.setCaptions(on);
-    rememberCaptions(on);
+    rememberCaptions(on, { save: saveCaptions });
     notify(on ? 'wallWatch.captionsOn' : 'wallWatch.captionsOff');
   }
 

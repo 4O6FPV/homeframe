@@ -2407,7 +2407,7 @@ features:
     tier: optional
     maturity: stable
     standalone: full
-    summary: Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets.
+    summary: Chores and routines for each person, with points that an adult approves, a goal to save for, streaks, chores that take turns, chores for anyone to claim, and optional allowance wallets that points can be traded into, at a wall with a grown-up's PIN.
     devices: [wall, tablet, phone]
     enable:
       admin: "Household → Chores"
@@ -2493,7 +2493,7 @@ features:
       real house. If the list is hard to read from where you stand, the keypad
       misses a press, or something was added that you did not choose, tell us
       on GitHub which screen it was.
-    summary: A wall screen's menu lists what the household inbox proposed and nobody has decided yet; an adult taps the ones they mean and approves or declines them with their PIN. Off until you check it under Inbox settings.
+    summary: A wall screen's menu lists what the household inbox proposed and nobody has decided yet; an adult taps the ones they mean, edits one first if need be, and approves or declines them with their PIN. Off until you check it under Inbox settings.
     devices: [wall, tablet]
     enable:
       admin: "Household → Inbox → Inbox settings → Approve on wall screens"

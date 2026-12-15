@@ -36,7 +36,9 @@ export function WallWatch({ panel, onChanged }: { panel: PanelInfo; onChanged: (
 
   const save = (next: Partial<typeof watch>, said: (saved: PanelInfo) => string) => {
     void run(t('admin.watch.saving'), async () => {
-      const saved = await api.updatePanel(panel.id, { wall_watch: { ...watch, ...next } }, panel.revision);
+      // YouTube's CC is the screen's own choice (#240): never sent from here.
+      const { youtube_captions: _screens, ...settings } = { ...watch, ...next };
+      const saved = await api.updatePanel(panel.id, { wall_watch: settings }, panel.revision);
       onChanged();
       return said(saved);
     });

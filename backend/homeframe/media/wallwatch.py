@@ -584,10 +584,26 @@ class WallWatchService:
         if panel is None or settings is None or not settings.enabled or not self.capable(panel):
             return None
         return {"youtube": bool(settings.youtube), "volume": int(settings.volume),
+                # The CC choice for YouTube, the screen's own (#240).
+                "youtube_captions": bool(settings.youtube_captions),
                 # The household has "a screen's sound in rooms" on (#265,
                 # music/screen_sound.py): the player asks whether this screen
                 # can. Absent everywhere else.
                 **({"sound_rooms": True} if self._sound_rooms(panel) else {})}
+
+    def set_youtube_captions(self, panel_id: str, on: bool) -> bool:
+        """The screen's CC for YouTube, pressed on the player: kept on the
+        screen's record (#240), so it holds after the page's storage is
+        cleared or the screen is set up again. Only where it may watch
+        YouTube; the stored record is written only when it changes, and the
+        page is not told again (it is the one that said so)."""
+        panel = self._require(panel_id, youtube=True)
+        on = bool(on)
+        if panel.wall_watch.youtube_captions != on:
+            self._panels.update(
+                panel_id, {"wall_watch": {**panel.wall_watch.model_dump(), "youtube_captions": on}}
+            )
+        return on
 
     def _sound_rooms(self, panel: Any) -> bool:
         try:
