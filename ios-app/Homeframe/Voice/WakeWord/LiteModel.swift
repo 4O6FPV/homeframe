@@ -161,9 +161,13 @@ private struct Tensor {
 
     var int32s: [Int32]? {
         guard let data, data.count % 4 == 0 else { return nil }
-        return stride(from: 0, to: data.count, by: 4).map {
-            Int32(bitPattern: UInt32(data[$0]) | UInt32(data[$0 + 1]) << 8
-                  | UInt32(data[$0 + 2]) << 16 | UInt32(data[$0 + 3]) << 24)
+        // Split up: older Xcode (16.x) can't type-check the one-line form in time.
+        return stride(from: 0, to: data.count, by: 4).map { (i: Int) -> Int32 in
+            let b0 = UInt32(data[i])
+            let b1: UInt32 = UInt32(data[i + 1]) << 8
+            let b2: UInt32 = UInt32(data[i + 2]) << 16
+            let b3: UInt32 = UInt32(data[i + 3]) << 24
+            return Int32(bitPattern: b0 | b1 | b2 | b3)
         }
     }
 }
