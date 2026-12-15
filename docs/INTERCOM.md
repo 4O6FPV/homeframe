@@ -176,7 +176,8 @@ The doorbell rings the house as a call from the door ([MOMENTS.md](MOMENTS.md#th
 - **Profiles**: a screen whose access has ended is not rung. A Guest or Kid screen rings and may take it. A profile without **Cameras** gets the words alone: no picture, and no names.
 - **Busy**: a screen in a call, with an alarm ringing, or with another door ringing on it, is not rung; it keeps the ring as a missed doorbell, with its picture. A real press takes a test ring down first.
 - **Calling out while it rings**: a screen may place an intercom call while the door rings on it. The ring stops on that screen alone, as Dismiss would there, and goes on elsewhere.
-- **No microphone opens.** Taking the door is not a live call: the visitor is not heard and cannot hear you talk. With a speaker at the door you can answer with a quick reply (below). See "Not yet" for talking.
+- **No microphone opens by itself.** Taking the door is not a live call: the visitor is not heard and cannot hear you talk. With a speaker at the door you can answer with a quick reply (below).
+- **Talk**, for a door camera that takes sound: the card's camera has the camera sheet's **Talk** button (`frontend/src/runtime/camera-talk.js`, #135). Your microphone goes to the camera's own speaker through go2rtc's WebRTC back channel, and the camera's sound comes back on the same call. The button shows only where go2rtc says the camera listens (an audio-only offer answered `recvonly` or `sendrecv`), on a screen the intercom lets call, with a microphone, on a secure page. A wall screen, a phone and the tablet app's page have it; a TV does not (see "Not yet").
 
 ### Quick replies at the door
 
@@ -188,6 +189,8 @@ A doorbell with a **Speaker at the door** (Settings, What Homeframe does on its 
 - **One at a time**: after a reply, the next one waits 5 seconds, whoever taps it (`429 too_soon`), and a ring takes 8 in all.
 - **A test ring has no replies**: "Try it" never says anything at the door.
 - With no speaker set for a doorbell, its ring has no replies and nothing changes.
+- **On a TV** (the TV app 0.16.4 and later; on its picture-in-picture camera and in its language, a TV app after 0.16.6, #240): the replies are under the doorbell chip's own buttons while the door rings, Down from the button under OK. When the door's camera opens picture-in-picture over a film (by itself, or with **Watch live**), the replies are along its bottom too: Down from the picture reaches them, Up goes back, OK on one says it, Back closes the camera. What was said, or why not, shows under them as on the chip. A TV does not take the door: once somebody has it, or the ring is over, the replies go from the chip and the camera alike (the camera stays up), and a chip put away with Back takes them off the camera too.
+- **The TV's words**: the chip's own buttons and hints ("Watch live", "OK  Watch live  ·  Back  dismiss"), the picture-in-picture hint and the reply lines are in the TV's language. The doorbell chip carries `door: {place, test}` (#240), and a TV app from then on titles it "Someone is at …" in its language from it; an older app shows the English `title` as before.
 
 On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorbell"` and a `door` object:
 
@@ -204,8 +207,8 @@ On the wire it is the same directive with `mode: "doorbell"`, `peer.kind: "doorb
 - A wall's echo: the browser's echo cancellation is on for a wall's microphone, and a microphone array cancels its own; how a plain USB microphone beside a loud speaker sounds is unmeasured.
 - A missed call to everyone, or to a room, is not sent to anyone's phone.
 - The notification's words ("Missed call from Kitchen") are English, as a doorbell's are.
-- **Talking to the visitor.** Quick replies say a fixed line at the door's speaker; your own voice does not go there yet. That needs the camera's two-way audio through go2rtc (a backchannel on the WebRTC session), or a recorded message sent to the door's speaker.
-- **Quick replies on the TV.** The TV app (0.16.4 and later) shows the replies under the doorbell chip's own buttons while the door rings: Down from the button under OK reaches them. A TV does not take the door, so once somebody has it the chip and its replies go. The picture-in-picture camera has no replies; they are on the chip.
-- The quick replies are said in the words the household wrote; they are not translated per screen.
+- **Talking from a TV.** A TV cannot use Talk. The TV app has no microphone of its own: a remote's microphone reaches only Android's voice search, and the app neither asks for `RECORD_AUDIO` nor carries a WebRTC stack (its cameras play go2rtc's RTSP restream, which only receives). Talking from a TV would need both, plus a TV with a microphone an app may open. A screen with a microphone, or a phone, talks instead.
+- **Talking to a door with no camera sound.** Talk needs the camera's own back channel in go2rtc. A door whose camera has none, but has a speaker, has the quick replies only; your own voice to that speaker (a recorded message) is not built.
+- The quick replies are said in the words the household wrote; they are not translated per screen. The door's name ("the front door") is the household's words too, inside a translated line.
 - The door's camera stream is started when the ring arrives, on the snapshot. No stream is kept running while nobody is at the door.
 - Whether Frigate is asked who is there has no setting of its own: it is asked whenever Frigate is set up and the doorbell has a camera.

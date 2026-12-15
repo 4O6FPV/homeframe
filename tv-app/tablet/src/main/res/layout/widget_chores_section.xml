@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A heading in the chores widget (#136): "Up for grabs", "Pets". Not a tap target. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/chores_section"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:accessibilityHeading="true"
+    android:ellipsize="end"
+    android:maxLines="1"
+    android:paddingHorizontal="4dp"
+    android:paddingTop="10dp"
+    android:paddingBottom="2dp"
+    android:textColor="@color/hf_dim"
+    android:textSize="13sp"
+    android:textStyle="bold" />

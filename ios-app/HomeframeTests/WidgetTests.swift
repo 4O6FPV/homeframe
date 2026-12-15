@@ -80,6 +80,8 @@ final class WidgetDataTests: XCTestCase {
 final class WidgetLoaderTests: XCTestCase {
     private let lan = "http://192.0.2.10:8080"
     private let away = "https://home.example.com"
+    private let utc = TimeZone(identifier: "UTC")!
+    private let us = Locale(identifier: "en_US")
 
     private func loader(_ server: PersonalServer, _ files: SharedFiles, token: String? = "key-1") -> WidgetLoader {
         WidgetLoader(files: files, token: { token }, send: server.send,
@@ -159,6 +161,74 @@ final class WidgetLoaderTests: XCTestCase {
         let refused = await loader(server, files).tick(choreId: "a", done: false)
         XCTAssertEqual(refused?.map(\.done), [true, false])
         XCTAssertEqual(files.snapshot.chores?.map(\.done), [true, false])
+        XCTAssertTrue(loader(server, files).outbox.items.isEmpty)
+    }
+
+    func testTheChoresWidgetKeepsItsChoresUpForGrabsAndPets() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapshot = WidgetSnapshot().merged([
+            "chores": [["id": "bed", "name": "Make the bed", "done": false]],
+            "grabs": [["id": "bins", "name": "Bins out", "points": 4, "from_name": "Alex"], ["name": "no id"]],
+            "pets": [["id": "rex", "name": "Rex", "fed": [["at": "2026-12-14T15:12:00+00:00", "by_name": "Sam"]],
+                      "meals": ["07:00", "18:00"]]],
+        ], at: now)
+        XCTAssertEqual(snapshot.grabs, [GrabItem(id: "bins", name: "Bins out", points: 4, fromName: "Alex")])
+        XCTAssertEqual(snapshot.pets?.first?.fed, [Feeding(at: "2026-12-14T15:12:00+00:00", byName: "Sam")])
+        XCTAssertEqual(snapshot.pets?.first?.meals, ["07:00", "18:00"])
+        // An answer without them (another widget's) keeps them.
+        let later = snapshot.merged(["next_event": NSNull()], at: now)
+        XCTAssertEqual(later.grabs?.count, 1)
+        XCTAssertEqual(later.pets?.count, 1)
+    }
+
+    func testAPetsMealIsReckonedAsTheBoardDoes() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = utc
+        func at(_ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: hour, minute: minute))!
+        }
+        let breakfast = Feeding(at: "2026-12-14T07:12:00Z", byName: "Sam")
+        let pet = PetItem(id: "rex", name: "Rex", fed: [breakfast], meals: ["07:00", "18:00"])
+        XCTAssertEqual(PetMeal.of(PetItem(id: "rex", name: "Rex", fed: [], meals: pet.meals), now: at(5), calendar: calendar),
+                       PetMeal(fed: false, last: nil, next: "07:00", waiting: true))
+        XCTAssertTrue(PetMeal.of(pet, now: at(12), calendar: calendar).fed)
+        XCTAssertEqual(PetMeal.of(pet, now: at(12), calendar: calendar).next, "18:00")
+        XCTAssertFalse(PetMeal.of(pet, now: at(17, 30), calendar: calendar).fed, "an hour before dinner, breakfast is past")
+        XCTAssertTrue(PetMeal.of(PetItem(id: "rex", name: "Rex", fed: [breakfast]), now: at(23), calendar: calendar).fed)
+        let words = PetMeal.of(pet, now: at(12), calendar: calendar).words(locale: us, timeZone: utc)
+        XCTAssertEqual(words.replacingOccurrences(of: "\u{202F}", with: " "), "Fed 7:12 AM · Sam")
+    }
+
+    func testAClaimAndAFeedingOnTheWidgetShowAtOnceAndAreSentByTheirKinds() async {
+        let server = PersonalServer()
+        let files = scratchFiles()
+        files.save(AppLink(personal: true, lan: lan))
+        var kept = WidgetSnapshot()
+        kept.chores = [ChoreItem(id: "bed", name: "Make the bed", points: 0, done: false)]
+        kept.grabs = [GrabItem(id: "bins", name: "Bins out", points: 4, fromName: nil)]
+        kept.pets = [PetItem(id: "rex", name: "Rex", fed: [])]
+        files.save(kept)
+
+        // Away: both wait, and the widget shows them already.
+        server.deadHosts = ["192.0.2.10"]
+        let claimed = await loader(server, files).claim(choreId: "bins", clientId: "claim-1")
+        XCTAssertEqual(claimed?.grabs, [])
+        XCTAssertEqual(claimed?.chores?.map { "\($0.id):\($0.done)" }, ["bed:false", "bins:true"])
+        let fed = await loader(server, files).feed(petId: "rex", clientId: "fed-1")
+        XCTAssertEqual(fed?.pets?.first?.fed.count, 1)
+        XCTAssertEqual(loader(server, files).outbox.items.map(\.kind), ["claim", "fed"])
+
+        // Back: sent by their kinds and ids; the server's answer is the widget's state.
+        let tried = server.calls(to: "/api/agent/personal/do").count
+        server.deadHosts = []
+        server.doAnswer = (200, ["ok": true, "grabs": [], "pets": [["id": "rex", "name": "Rex",
+                                  "fed": [["at": "2026-12-14T15:12:00+00:00", "by_name": "Sam"]]]]])
+        _ = await loader(server, files).load(widgets: ["chores"])
+        let bodies = server.calls(to: "/api/agent/personal/do").dropFirst(tried).map(\.body)
+        XCTAssertEqual(bodies.map { $0["kind"] as? String }, ["claim", "fed"])
+        XCTAssertEqual(bodies.first?["chore_id"] as? String, "bins")
+        XCTAssertEqual(bodies.last?["pet_id"] as? String, "rex")
+        XCTAssertEqual(bodies.map { $0["client_id"] as? String }, ["claim-1", "fed-1"])
         XCTAssertTrue(loader(server, files).outbox.items.isEmpty)
     }
 

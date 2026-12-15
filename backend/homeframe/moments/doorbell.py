@@ -714,7 +714,10 @@ class DoorbellMoment:
         if house is not None:
             chip = {"kind": KIND, "title": f"Test: {title}" if test else title,
                     "message": "Doorbell",
-                    "seconds": SHOW_SECONDS, "actions": []}
+                    "seconds": SHOW_SECONDS, "actions": [],
+                    # The door in the household's words: a TV app from #240
+                    # on says the title in its own language from it.
+                    "door": {"place": bell.place, "test": test}}
             if replies and call is not None:
                 # The TVs' chips offer them too (#261); a TV app from before
                 # then draws the chip as it always did.

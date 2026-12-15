@@ -239,6 +239,56 @@ def test_the_poll_carries_the_widgets_only_when_asked(admin_client: AdminClient)
     assert asked["household"]["home"] == [] and asked["household"]["open"] == []
 
 
+def test_the_chores_widget_claims_a_chore_up_for_grabs_and_feeds_a_pet(
+    connected: AdminClient,
+) -> None:
+    """#136: the widget's chores up for grabs and pets come with its chores; a
+    tap claims one for the phone's person (their points) or feeds a pet by
+    them, once per client id, and a feeding can be taken back."""
+    admin = connected
+    assert admin.put("/api/chores/setup/chores/bins", json={
+        "id": "bins", "name": "Take the bins out", "assignee": "anyone", "points": 4,
+        "schedule": {"kind": "daily"}, "window": {"end": "23:59"},
+    }).status_code == 200
+    assert admin.put("/api/chores/setup/pets/biscuit", json={
+        "id": "biscuit", "name": "Biscuit", "species": "dog"}).status_code == 200
+    token = _token(admin)
+    headers = {"X-Panel-Token": token}
+    with without_session(admin) as raw:
+        polled = raw.get("/api/agent/personal", headers=headers,
+                         params={"widgets": "chores"}).json()
+        assert [(g["id"], g["points"]) for g in polled["grabs"]] == [("bins", 4)]
+        assert polled["pets"] == [{"id": "biscuit", "name": "Biscuit", "fed": []}]
+
+        claim = {"client_id": "a1b2c3d4-0101", "kind": "claim", "chore_id": "bins"}
+        claimed = raw.post("/api/agent/personal/do", headers=headers, json=claim)
+        assert claimed.status_code == 200, claimed.text
+        assert claimed.json()["grabs"] == []
+        assert [(c["id"], c["done"]) for c in claimed.json()["chores"]] == [("bins", True)]
+        again = raw.post("/api/agent/personal/do", headers=headers, json=claim)
+        assert again.json()["again"] is True
+        gone = raw.post("/api/agent/personal/do", headers=headers,
+                        json={"client_id": "a1b2c3d4-0102", "kind": "claim", "chore_id": "bins"})
+        assert gone.status_code == 422, "done already: not up for grabs"
+
+        fed = raw.post("/api/agent/personal/do", headers=headers,
+                       json={"client_id": "a1b2c3d4-0103", "kind": "fed", "pet_id": "biscuit"})
+        assert fed.status_code == 200, fed.text
+        assert [f["by_name"] for f in fed.json()["pets"][0]["fed"]] == ["Sam"]
+        twice = raw.post("/api/agent/personal/do", headers=headers,
+                         json={"client_id": "a1b2c3d4-0104", "kind": "fed", "pet_id": "biscuit"})
+        assert twice.status_code == 422, "fed a moment ago: needs saying twice"
+        undone = raw.post("/api/agent/personal/do", headers=headers, json={
+            "client_id": "a1b2c3d4-0105", "kind": "fed", "pet_id": "biscuit", "undo": True})
+        assert undone.json()["pets"][0]["fed"] == []
+        nobody = raw.post("/api/agent/personal/do", headers=headers,
+                          json={"client_id": "a1b2c3d4-0106", "kind": "fed", "pet_id": "rex"})
+        assert nobody.status_code == 422
+    sam = next(p for p in admin.get("/api/chores/today").json()["people"]
+               if p["id"] == "person_sam")
+    assert sam["points"] == 4
+
+
 def test_sniff_knows_photos_and_pdfs_by_their_bytes() -> None:
     assert inbox.sniff(PDF)[0] == "pdf"
     assert inbox.sniff(JPEG)[1] == "image/jpeg"

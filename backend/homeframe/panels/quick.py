@@ -12,7 +12,10 @@ does, as the app's own caller (`panel:<id>`):
   shopping list but not to a calendar: docs/PERMISSIONS.md);
 - a meal is Mealie's meal plan, as the wall's planner adds one;
 - a chore is the chart's `set_done`, as its person (the chores' own rule for
-  someone's own app, api/chores.py `_actor`);
+  someone's own app, api/chores.py `_actor`); a chore up for grabs (#136) is
+  the chart's `claim`, for the person, who gets its points; a pet fed (or that
+  feeding taken back) is the chart's `feed`, by the person, as the wall's "fed"
+  button;
 - a task is a list item with a due date, on a list that keeps them (a list
   that does not gets the item without one);
 - a message is the messages service's `send` (messages/service.py), from the
@@ -418,7 +421,7 @@ async def perform(ctx: Any, panel: Any, action: dict[str, Any]) -> dict[str, Any
             return {**again, "again": True}
     kind = str(action.get("kind") or "")
     doers = {"event": _event, "todo": _todo, "task": _task, "meal": _meal, "chore": _chore,
-             "message": _message}
+             "claim": _claim, "fed": _fed, "message": _message}
     doer = doers.get(kind)
     if doer is None:
         raise Invalid("Add an event, a task, a list item, a meal or a chore.")
@@ -582,23 +585,80 @@ async def _meal(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> d
 
 
 async def _chore(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:
-    from homeframe.chores.household import is_adult
-    from homeframe.chores.service import Actor, ChoreError, chores_of
+    from homeframe.chores.service import ChoreError, chores_of
 
     chore_id = str(action.get("chore_id") or "")
     if not chore_id or len(chore_id) > 128:
         raise Invalid("Which chore?")
-    if _ended(_policies(ctx, panel)):
-        raise Refused("Guest access has ended.")
-    actor = Actor(by=f"user:{account.id}", adult=account.id if is_adult(ctx, account) else None)
+    actor = _chores_actor(ctx, panel, account)
     try:
         chores_of(ctx).set_done(chore_id, bool(action.get("done", True)), actor)
     except ChoreError as error:
-        if error.status in (403,):
-            raise Refused(error.message) from None
-        raise Invalid(error.message) from None
+        raise _chore_refused(error) from None
     return {"ok": True, "kind": "chore", "target": chore_id,
             "chores": my_chores(ctx, panel)}
+
+
+def _member(ctx: Any, account: Any) -> str:
+    """The household member this phone's account is: who claims, who fed."""
+    from homeframe.chores.household import household
+    from homeframe.models.person import person_id_for
+
+    entity_id = getattr(account, "person_entity_id", None) if account else None
+    member = person_id_for(entity_id) if entity_id else None
+    if not member or not any(m.id == member for m in household(ctx)):
+        raise Refused("This phone is not linked to anyone in the household.")
+    return member
+
+
+def _chores_actor(ctx: Any, panel: Any, account: Any) -> Any:
+    from homeframe.chores.household import is_adult
+    from homeframe.chores.service import Actor
+
+    if _ended(_policies(ctx, panel)):
+        raise Refused("Guest access has ended.")
+    return Actor(by=f"user:{account.id}", adult=account.id if is_adult(ctx, account) else None)
+
+
+def _chore_refused(error: Any) -> Exception:
+    if error.status == HTTPStatus.FORBIDDEN:
+        return Refused(error.message)
+    return Invalid(error.message)
+
+
+async def _claim(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:
+    """A chore up for grabs (#136), done by this phone's person: theirs, with its points."""
+    from homeframe.chores.service import ChoreError, chores_of
+
+    chore_id = str(action.get("chore_id") or "")
+    if not chore_id or len(chore_id) > 128:
+        raise Invalid("Which chore?")
+    actor = _chores_actor(ctx, panel, account)
+    member = _member(ctx, account)
+    try:
+        chores_of(ctx).claim(chore_id, member, actor)
+    except ChoreError as error:
+        raise _chore_refused(error) from None
+    return {"ok": True, "kind": "claim", "target": chore_id,
+            "chores": my_chores(ctx, panel), "grabs": my_grabs(ctx, panel)}
+
+
+async def _fed(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> dict[str, Any]:
+    """A pet fed from the widget (#136), by this phone's person; `undo` takes the
+    last feeding back. A second feeding soon after the last needs `again`."""
+    from homeframe.chores.service import ChoreError, chores_of
+
+    pet_id = str(action.get("pet_id") or "")
+    if not pet_id or len(pet_id) > 128:
+        raise Invalid("Which pet?")
+    actor = _chores_actor(ctx, panel, account)
+    member = _member(ctx, account)
+    try:
+        chores_of(ctx).feed(pet_id, member, actor, again=bool(action.get("again")),
+                            undo=bool(action.get("undo")))
+    except ChoreError as error:
+        raise _chore_refused(error) from None
+    return {"ok": True, "kind": "fed", "target": pet_id, "pets": widget_pets(ctx)}
 
 
 # --- the widgets ----------------------------------------------------------------------
@@ -606,6 +666,16 @@ async def _chore(ctx: Any, panel: Any, account: Any, action: dict[str, Any]) -> 
 
 def my_chores(ctx: Any, panel: Any) -> list[dict[str, Any]]:
     """Their chores today, done ones included (the widget shows them ticked)."""
+    mine = _my_row(ctx, panel)
+    return [
+        {"id": c["id"], "name": c["name"], "points": c.get("points") or 0,
+         "done": c.get("state") == "done", "state": c.get("state")}
+        for c in (mine or {}).get("chores") or []
+    ][:LIST_MAX]
+
+
+def _my_row(ctx: Any, panel: Any) -> dict[str, Any] | None:
+    """This phone's person's row on today's chart, or None."""
     from homeframe.chores.service import chores_of
     from homeframe.models.person import person_id_for
     from homeframe.panels.personal import owner
@@ -613,19 +683,55 @@ def my_chores(ctx: Any, panel: Any) -> list[dict[str, Any]]:
     account = owner(ctx, panel)
     entity_id = getattr(account, "person_entity_id", None) if account else None
     if not entity_id:
-        return []
+        return None
     member = person_id_for(entity_id)
     try:
         view = chores_of(ctx).today()
     except Exception:  # noqa: BLE001 - no chart is no chores
         log.info("quick_chores_unavailable")
+        return None
+    return next((p for p in view.get("people") or [] if p.get("id") == member), None)
+
+
+def my_grabs(ctx: Any, panel: Any) -> list[dict[str, Any]]:
+    """The chores up for grabs for them today (#136): an away person's, or one
+    for anyone. A tap on the widget claims one: it is theirs, with its points."""
+    mine = _my_row(ctx, panel)
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for grab in (mine or {}).get("grabs") or []:
+        if grab.get("id") in seen:
+            continue
+        seen.add(grab["id"])
+        out.append({"id": grab["id"], "name": grab["name"], "points": grab.get("points") or 0,
+                    "from_name": grab.get("from_name")})
+    return out[:LIST_MAX]
+
+
+def widget_pets(ctx: Any) -> list[dict[str, Any]]:
+    """The pets and today's feedings, for the widget (#136): `{id, name, fed:
+    [{at, by_name}], meals?}`, the chart's own rows without the photo. Nothing
+    while the Pets fed feature is off."""
+    from homeframe.chores.service import chores_of
+    from homeframe.features.gates import feature_on
+
+    if not feature_on(ctx, "pets_fed"):
         return []
-    mine = next((p for p in view.get("people") or [] if p.get("id") == member), None)
-    return [
-        {"id": c["id"], "name": c["name"], "points": c.get("points") or 0,
-         "done": c.get("state") == "done", "state": c.get("state")}
-        for c in (mine or {}).get("chores") or []
-    ][:LIST_MAX]
+    try:
+        pets = chores_of(ctx).today().get("pets") or []
+    except Exception:  # noqa: BLE001 - no chart is no pets
+        log.info("quick_pets_unavailable")
+        return []
+    out = []
+    for pet in pets[:LIST_MAX]:
+        row: dict[str, Any] = {
+            "id": pet["id"], "name": pet["name"],
+            "fed": [{"at": f["at"], "by_name": f.get("by_name")} for f in pet.get("fed") or []],
+        }
+        if pet.get("meals"):
+            row["meals"] = list(pet["meals"])
+        out.append(row)
+    return out
 
 
 async def household(ctx: Any, panel: Any) -> dict[str, Any]:

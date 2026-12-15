@@ -160,6 +160,22 @@ object Quick {
         scope.launch { Outbox.flush(ctx) }
     }
 
+    /** A chore up for grabs claimed on the widget (#136): theirs at once, sent through the queue. */
+    fun claim(ctx: Context, choreId: String, name: String) {
+        val body = buildJsonObject { put("kind", "claim"); put("chore_id", choreId) }
+        Outbox.add(ctx, Pending(Outbox.newId(), "claim", name, body, System.currentTimeMillis()))
+        ChoresWidget.update(ctx)
+        scope.launch { Outbox.flush(ctx) }
+    }
+
+    /** A pet fed from the widget (#136): shown at once, sent through the queue. */
+    fun feed(ctx: Context, petId: String, name: String) {
+        val body = buildJsonObject { put("kind", "fed"); put("pet_id", petId) }
+        Outbox.add(ctx, Pending(Outbox.newId(), "fed", name, body, System.currentTimeMillis()))
+        ChoresWidget.update(ctx)
+        scope.launch { Outbox.flush(ctx) }
+    }
+
     /** The widgets placed on the home screen, for the poll to bring their data. */
     fun widgetsPlaced(ctx: Context): List<String> {
         val manager = AppWidgetManager.getInstance(ctx) ?: return emptyList()
@@ -172,7 +188,10 @@ object Quick {
 
     /** What the poll brought for the widgets (backend api/agent.py `agent_personal`). */
     fun fromPoll(ctx: Context, answer: JsonObject) {
-        answer["chores"]?.let { Prefs.chores = ChoreItem.writeAll(ChoreItem.parseAll(it)); ChoresWidget.update(ctx) }
+        answer["grabs"]?.let { Prefs.grabs = GrabItem.writeAll(GrabItem.parseAll(it)) }
+        answer["pets"]?.let { Prefs.pets = PetItem.writeAll(PetItem.parseAll(it)) }
+        answer["chores"]?.let { Prefs.chores = ChoreItem.writeAll(ChoreItem.parseAll(it)) }
+        if (answer["chores"] != null || answer["grabs"] != null || answer["pets"] != null) ChoresWidget.update(ctx)
         (answer["household"] as? JsonObject)?.let { Prefs.household = it.toString() }
         HouseholdWidget.update(ctx)
         answer["recent_messages"]?.let { Prefs.recentMessages = it.toString() }
@@ -185,6 +204,8 @@ object Outbox {
     private const val TAG = "HfOutbox"
     private const val CHANNEL = "outbox"
     private val sending = Mutex()
+    /** What the chores widget queues: its answer is the widget's fresh state. */
+    private val CHORE_KINDS = setOf("chore", "claim", "fed")
     /** Items whose outcome a sheet in front says itself: no notification for those. */
     val watched: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
@@ -226,7 +247,7 @@ object Outbox {
                 Outcome.SENT -> {
                     change { list -> list.filter { it.id != item.id } }
                     if (item.file.isNotEmpty()) File(item.file).delete()
-                    if (item.kind == "chore" && answer != null) Quick.fromPoll(ctx, answer)
+                    if (item.kind in CHORE_KINDS && answer != null) Quick.fromPoll(ctx, answer)
                 }
                 Outcome.DROP -> {
                     change { list -> list.filter { it.id != item.id } }
@@ -294,7 +315,12 @@ object Outbox {
             .apply { description = ctx.getString(R.string.outbox_channel_description) })
         nm.notify(item.id.hashCode(), Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(ctx.getString(if (item.kind == "message") R.string.outbox_dropped_message else R.string.outbox_dropped, item.label))
+            .setContentTitle(ctx.getString(when (item.kind) {
+                "message" -> R.string.outbox_dropped_message
+                "fed" -> R.string.outbox_dropped_fed
+                "claim" -> R.string.outbox_dropped_claim
+                else -> R.string.outbox_dropped
+            }, item.label))
             .setContentText(said.orEmpty())
             .setStyle(Notification.BigTextStyle().bigText(said.orEmpty()))
             .setAutoCancel(true)
@@ -1213,9 +1239,15 @@ class ChoresWidget : AppWidgetProvider() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action == TICK) {
             Prefs.init(ctx)
+            // A heading, or a pet fed already: its row says so, and a tap does nothing.
             val id = intent.getStringExtra(EXTRA_ID) ?: return
             if (!Quick.usable(ctx)) return
-            Quick.tick(ctx, id, intent.getStringExtra(EXTRA_NAME).orEmpty(), intent.getBooleanExtra(EXTRA_DONE, true))
+            val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+            when (intent.getStringExtra(EXTRA_KIND)) {
+                KIND_CLAIM -> Quick.claim(ctx, id, name)
+                KIND_FED -> Quick.feed(ctx, id, name)
+                else -> Quick.tick(ctx, id, name, intent.getBooleanExtra(EXTRA_DONE, true))
+            }
             return
         }
         super.onReceive(ctx, intent)
@@ -1226,6 +1258,10 @@ class ChoresWidget : AppWidgetProvider() {
         const val EXTRA_ID = "chore_id"
         const val EXTRA_DONE = "done"
         const val EXTRA_NAME = "name"
+        /** What a row's tap is (#136): a tick (none said), a claim, a pet fed. */
+        const val EXTRA_KIND = "kind"
+        const val KIND_CLAIM = "claim"
+        const val KIND_FED = "fed"
 
         fun update(ctx: Context) {
             val manager = AppWidgetManager.getInstance(ctx) ?: return
@@ -1236,8 +1272,16 @@ class ChoresWidget : AppWidgetProvider() {
             manager.notifyAppWidgetViewDataChanged(ids, R.id.chores_list)
         }
 
-        fun shown(): List<ChoreItem> = ChoresView.shown(
-            runCatching { ChoreItem.parseAll(json.parseToJsonElement(Prefs.chores)) }.getOrDefault(emptyList()), Outbox.items())
+        private fun chores() = runCatching { ChoreItem.parseAll(json.parseToJsonElement(Prefs.chores)) }.getOrDefault(emptyList())
+        private fun grabs() = runCatching { GrabItem.parseAll(json.parseToJsonElement(Prefs.grabs)) }.getOrDefault(emptyList())
+
+        /** Their own chores, as shown (claims waiting in the queue included). */
+        fun shown(): List<ChoreItem> = ChoresView.mine(chores(), grabs(), Outbox.items())
+
+        /** Every row: theirs, then up for grabs, then the pets (#136). */
+        fun rows(): List<ChoresRow> = ChoresRow.of(chores(), grabs(),
+            runCatching { PetItem.parseAll(json.parseToJsonElement(Prefs.pets)) }.getOrDefault(emptyList()),
+            Outbox.items(), java.time.ZonedDateTime.now())
 
         private fun views(ctx: Context, widgetId: Int): RemoteViews {
             val v = RemoteViews(ctx.packageName, R.layout.widget_chores)
@@ -1268,27 +1312,91 @@ class ChoresWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Rows(applicationContext)
 
     private class Rows(private val ctx: Context) : RemoteViewsFactory {
-        private var items: List<ChoreItem> = emptyList()
+        private var items: List<ChoresRow> = emptyList()
 
         override fun onCreate() { Prefs.init(ctx) }
-        override fun onDataSetChanged() { Prefs.init(ctx); items = if (Quick.usable(ctx)) ChoresWidget.shown() else emptyList() }
+        override fun onDataSetChanged() { Prefs.init(ctx); items = if (Quick.usable(ctx)) ChoresWidget.rows() else emptyList() }
         override fun onDestroy() {}
         override fun getCount() = items.size
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 1
-        override fun getItemId(position: Int) = items.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
+        override fun getViewTypeCount() = 2
+        override fun getItemId(position: Int) = when (val r = items.getOrNull(position)) {
+            is ChoresRow.Mine -> "c:${r.chore.id}"
+            is ChoresRow.Head -> "h:${r.section}"
+            is ChoresRow.Grab -> "g:${r.grab.id}"
+            is ChoresRow.Pet -> "p:${r.pet.id}"
+            null -> "$position"
+        }.hashCode().toLong()
         override fun hasStableIds() = true
 
+        private fun points(n: Int) = if (n > 0) ctx.resources.getQuantityString(R.plurals.chores_widget_points, n, n) else ""
+
+        private fun clock(at: String): String {
+            val t = PetMeal.local(at, java.time.ZonedDateTime.now()) ?: return ""
+            return android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date.from(t.toInstant()))
+        }
+
+        private fun mealClock(hhmm: String): String {
+            val (h, m) = hhmm.split(":").map { it.toIntOrNull() ?: 0 }
+            val t = java.time.LocalDate.now().atTime(h, m).atZone(java.time.ZoneId.systemDefault())
+            return android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date.from(t.toInstant()))
+        }
+
+        /** "Fed 7:12 · Sam", "Next meal 6:00 PM", "Not fed yet". */
+        private fun fedWords(meal: PetMeal): String = when {
+            meal.fed && meal.last != null -> meal.last.byName?.let { ctx.getString(R.string.chores_widget_pet_fed_by, clock(meal.last.at), it) }
+                ?: ctx.getString(R.string.chores_widget_pet_fed, clock(meal.last.at))
+            meal.waiting && meal.next != null -> ctx.getString(R.string.chores_widget_pet_next, mealClock(meal.next))
+            else -> ctx.getString(R.string.chores_widget_pet_not_fed)
+        }
+
         override fun getViewAt(position: Int): RemoteViews {
-            val c = items.getOrNull(position) ?: return RemoteViews(ctx.packageName, R.layout.widget_chore_row)
+            val row = items.getOrNull(position) ?: return RemoteViews(ctx.packageName, R.layout.widget_chore_row)
+            if (row is ChoresRow.Head) {
+                return RemoteViews(ctx.packageName, R.layout.widget_chores_section).apply {
+                    setTextViewText(R.id.chores_section, ctx.getString(
+                        if (row.section == ChoresRow.Section.GRABS) R.string.chores_widget_grabs else R.string.chores_widget_pets))
+                }
+            }
             val v = RemoteViews(ctx.packageName, R.layout.widget_chore_row)
-            v.setTextViewText(R.id.chore_name, c.name)
-            v.setTextColor(R.id.chore_name, ctx.getColor(if (c.done) R.color.hf_dim else R.color.hf_ink))
-            v.setImageViewResource(R.id.chore_check, if (c.done) R.drawable.ic_check_on else R.drawable.ic_check_off)
-            v.setTextViewText(R.id.chore_points, if (c.points > 0) ctx.resources.getQuantityString(R.plurals.chores_widget_points, c.points, c.points) else "")
-            v.setContentDescription(R.id.chore_row, ctx.getString(if (c.done) R.string.chores_widget_row_done else R.string.chores_widget_row_todo, c.name))
-            v.setOnClickFillInIntent(R.id.chore_row, Intent()
-                .putExtra(ChoresWidget.EXTRA_ID, c.id).putExtra(ChoresWidget.EXTRA_NAME, c.name).putExtra(ChoresWidget.EXTRA_DONE, !c.done))
+            val tap = Intent()
+            when (row) {
+                is ChoresRow.Mine -> {
+                    val c = row.chore
+                    v.setTextViewText(R.id.chore_name, c.name)
+                    v.setTextColor(R.id.chore_name, ctx.getColor(if (c.done) R.color.hf_dim else R.color.hf_ink))
+                    v.setImageViewResource(R.id.chore_check, if (c.done) R.drawable.ic_check_on else R.drawable.ic_check_off)
+                    v.setTextViewText(R.id.chore_points, points(c.points))
+                    v.setContentDescription(R.id.chore_row, ctx.getString(if (c.done) R.string.chores_widget_row_done else R.string.chores_widget_row_todo, c.name))
+                    tap.putExtra(ChoresWidget.EXTRA_ID, c.id).putExtra(ChoresWidget.EXTRA_NAME, c.name).putExtra(ChoresWidget.EXTRA_DONE, !c.done)
+                }
+                is ChoresRow.Grab -> {
+                    val g = row.grab
+                    v.setTextViewText(R.id.chore_name, g.name)
+                    v.setTextColor(R.id.chore_name, ctx.getColor(R.color.hf_ink))
+                    v.setImageViewResource(R.id.chore_check, R.drawable.ic_check_off)
+                    v.setTextViewText(R.id.chore_points, points(g.points))
+                    v.setContentDescription(R.id.chore_row, g.fromName?.let { ctx.getString(R.string.chores_widget_grab_row_from, g.name, it) }
+                        ?: ctx.getString(R.string.chores_widget_grab_row, g.name))
+                    tap.putExtra(ChoresWidget.EXTRA_ID, g.id).putExtra(ChoresWidget.EXTRA_NAME, g.name)
+                        .putExtra(ChoresWidget.EXTRA_KIND, ChoresWidget.KIND_CLAIM)
+                }
+                is ChoresRow.Pet -> {
+                    val words = fedWords(row.meal)
+                    v.setTextViewText(R.id.chore_name, row.pet.name)
+                    v.setTextColor(R.id.chore_name, ctx.getColor(R.color.hf_ink))
+                    v.setImageViewResource(R.id.chore_check, if (row.meal.fed) R.drawable.ic_check_on else R.drawable.ic_check_off)
+                    v.setTextViewText(R.id.chore_points, words)
+                    v.setContentDescription(R.id.chore_row, ctx.getString(
+                        if (row.meal.fed) R.string.chores_widget_pet_row_done else R.string.chores_widget_pet_row_todo, row.pet.name, words))
+                    // Fed for this meal: the row says when and by whom, and a tap does nothing
+                    // (feeding twice, or taking it back, is the board's: it asks first).
+                    if (!row.meal.fed) tap.putExtra(ChoresWidget.EXTRA_ID, row.pet.id).putExtra(ChoresWidget.EXTRA_NAME, row.pet.name)
+                        .putExtra(ChoresWidget.EXTRA_KIND, ChoresWidget.KIND_FED)
+                }
+                is ChoresRow.Head -> Unit
+            }
+            v.setOnClickFillInIntent(R.id.chore_row, tap)
             return v
         }
     }

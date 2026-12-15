@@ -92,6 +92,51 @@ class QuickTest {
         assertEquals(chores, ChoreItem.parseAll(Json.parseToJsonElement(ChoreItem.writeAll(chores))))
     }
 
+    @Test fun `the widget's chores up for grabs and pets, with the queue applied (#136)`() {
+        val noon = ZonedDateTime.of(2026, 12, 14, 12, 0, 0, 0, la)
+        val chores = ChoreItem.parseAll(Json.parseToJsonElement("""[{"id":"bed","name":"Make the bed","done":false}]"""))
+        val grabs = GrabItem.parseAll(Json.parseToJsonElement("""
+            [{"id":"bins","name":"Bins out","points":4,"from_name":"Alex"},{"id":"sweep","name":"Sweep","points":0},{"name":"no id"}]
+        """))
+        assertEquals(listOf("bins", "sweep"), grabs.map { it.id })
+        assertEquals(grabs, GrabItem.parseAll(Json.parseToJsonElement(GrabItem.writeAll(grabs))))
+        val pets = PetItem.parseAll(Json.parseToJsonElement("""
+            [{"id":"biscuit","name":"Biscuit","fed":[]},
+             {"id":"mochi","name":"Mochi","fed":[{"at":"2026-12-14T07:12:00-08:00","by_name":"Sam"}],"meals":["07:00","18:00"]}]
+        """))
+        assertEquals(pets, PetItem.parseAll(Json.parseToJsonElement(PetItem.writeAll(pets))))
+
+        val nothing = ChoresRow.of(chores, grabs, pets, emptyList(), noon)
+        assertEquals(listOf("Mine", "Head", "Grab", "Grab", "Head", "Pet", "Pet"), nothing.map { it.javaClass.simpleName })
+        val mochi = nothing.last() as ChoresRow.Pet
+        assertTrue("breakfast counts until the evening meal's hour", mochi.meal.fed)
+        assertEquals("Sam", mochi.meal.last?.byName)
+
+        val claim = Pending("q1", "claim", "Bins out", buildJsonObject { put("kind", "claim"); put("chore_id", "bins") }, 1L)
+        val feed = Pending("q2", "fed", "Biscuit", buildJsonObject { put("kind", "fed"); put("pet_id", "biscuit") }, 2L)
+        val queued = ChoresRow.of(chores, grabs, pets, listOf(claim, feed), noon)
+        val mine = queued.filterIsInstance<ChoresRow.Mine>().map { it.chore }
+        assertEquals(listOf("bed" to false, "bins" to true), mine.map { it.id to it.done })
+        assertEquals(listOf("sweep"), queued.filterIsInstance<ChoresRow.Grab>().map { it.grab.id })
+        assertTrue((queued.first { it is ChoresRow.Pet } as ChoresRow.Pet).meal.fed)
+
+        // Nothing up for grabs and no pets: no headings either.
+        assertEquals(listOf("Mine"), ChoresRow.of(chores, emptyList(), emptyList(), emptyList(), noon).map { it.javaClass.simpleName })
+    }
+
+    @Test fun `a pet's meal, as the board reckons it`() {
+        fun at(h: Int, m: Int = 0) = ZonedDateTime.of(2026, 12, 14, h, m, 0, 0, la)
+        val breakfast = Feeding("2026-12-14T15:12:00+00:00", null) // 7:12 in Los Angeles
+        val pet = PetItem("rex", "Rex", listOf(breakfast), listOf("07:00", "18:00"))
+        assertEquals(PetMeal(false, null, "07:00", true), PetMeal.of(pet.copy(fed = emptyList()), at(5)))
+        assertTrue(PetMeal.of(pet, at(12)).fed)
+        assertEquals("18:00", PetMeal.of(pet, at(12)).next)
+        // From an hour before the evening meal, breakfast no longer counts.
+        assertFalse(PetMeal.of(pet, at(17, 30)).fed)
+        // No meal times: a feeding lasts the day.
+        assertTrue(PetMeal.of(pet.copy(meals = emptyList()), at(23)).fed)
+    }
+
     @Test fun `the household's answer`() {
         val h = Household.from(Json.parseToJsonElement("""{"home":["Sam"],"away":["Alex"],"open":["Back door"],"open_count":3}""").jsonObject)!!
         assertEquals(listOf("Sam"), h.home)

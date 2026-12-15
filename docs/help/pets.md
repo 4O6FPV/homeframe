@@ -16,10 +16,13 @@ Pets you added earlier under **Household → Chores → Pets** are here too. The
 
 ## Mark a pet as fed
 
-There are two places:
+There are three places:
 
 - **The chores chart.** Open the house menu on any screen and choose **Chores**. Each pet has a row. Pick your face, then tap the pet's row. It says "Fed at 7:12 AM by Sam".
-- **The Pets fed tile.** With one pet, tap the tile to mark them fed. With several, the tile says how many are fed ("1 of 2 fed"), and a tap opens the chores chart, where each pet has a row.
+- **The Pets fed tile.** With one pet, tap the tile to mark them fed. With several, the tile says how many are fed ("1 of 2 fed"), and a tap opens the chores chart, where each pet has a row. A pet with a photo (**People → Pets**) shows it on the tile in place of the bowl, up to three of them.
+- **The phone app's chores widget.** Each pet has a row: tap one that isn't fed yet, and it is marked fed by you. See [Phone app](phone-app.md).
+
+Tapped the tile by mistake? Tap it again within 10 seconds: the feeding is taken back ("Biscuit is not marked as fed"). After that, the next tap asks about feeding again instead.
 
 If the pet was fed in the last two hours, the screen tells you and asks you to tap again, so nobody feeds the dog twice.
 

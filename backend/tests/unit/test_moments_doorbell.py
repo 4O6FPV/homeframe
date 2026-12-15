@@ -510,6 +510,20 @@ class TvCalls(Calls):
         return {"text": "No thanks", "by": name, "count": 1}
 
 
+def test_the_tvs_chips_name_the_door_so_a_tv_says_it_in_its_own_language(monkeypatch) -> None:
+    """#240: the TV app builds "Someone is at …" in the TV's language from `door`;
+    the English title stays for a TV app from before then."""
+    tvs = [TvView("living", "living_room"), TvView("den", "den", cameras=False)]
+    moment, ctx = moment_with(monkeypatch, gathered=(tvs, []))
+    moment.ring(BELL)
+    doors = [m["data"]["door"] for m, _tvs in ctx.house.tv]
+    assert doors == [{"place": BELL.place, "test": False}] * 2
+    assert all(m["data"]["title"] == f"Someone is at {BELL.place}" for m, _tvs in ctx.house.tv)
+    ctx.house.tv.clear()
+    moment.ring(BELL, test=True, tvs=True)
+    assert ctx.house.tv and all(m["data"]["door"]["test"] is True for m, _tvs in ctx.house.tv)
+
+
 def test_a_tvs_reply_is_said_for_the_ring_its_chip_is_of(monkeypatch) -> None:
     from homeframe.intercom.calls import IntercomError
 

@@ -183,6 +183,14 @@ object Prefs {
     var chores: String
         get() = p.getString("chores", "") ?: ""
         set(v) = p.edit().putString("chores", v).apply()
+    /** The chores widget's chores up for grabs, as last polled ([GrabItem] JSON, #136). */
+    var grabs: String
+        get() = p.getString("grabs", "") ?: ""
+        set(v) = p.edit().putString("grabs", v).apply()
+    /** The chores widget's pets and today's feedings, as last polled ([PetItem] JSON, #136). */
+    var pets: String
+        get() = p.getString("pets", "") ?: ""
+        set(v) = p.edit().putString("pets", v).apply()
     /** The messages widget's messages, as last polled (`recent_messages` JSON), "" for none (#241). */
     var recentMessages: String
         get() = p.getString("recent_messages", "") ?: ""
@@ -220,7 +228,7 @@ object Prefs {
         p.edit().putString("last_server", last).remove("server_url").remove("home_url").remove("panel_token").remove("panel_id")
             .remove("person_name").remove("notified").remove("next_event")
             .remove("public_url").remove("active_url").remove("last_used_at").remove("sign_in_needed")
-            .remove("quick_choices").remove("outbox").remove("chores").remove("household").remove("recent_messages")
+            .remove("quick_choices").remove("outbox").remove("chores").remove("grabs").remove("pets").remove("household").remove("recent_messages")
             .remove("quick_kind").remove("quick_calendar").remove("quick_list").remove("inbox_notified")
             .remove("quick_task_list").remove("message_to").commit()
     }

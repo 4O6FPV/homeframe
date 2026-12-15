@@ -173,6 +173,31 @@
     <string name="door_reply_wait">Give the last one a moment</string>
     <string name="door_reply_over">The doorbell is no longer ringing</string>
     <string name="door_reply_failed">The speaker at the door didn\'t take it</string>
+    <!-- A pop-up chip's own words (ChipLogic.kt ChipWords, Alerts.kt) -->
+    <string name="chip_watch_live">Watch live</string>
+    <string name="chip_continue">Continue</string>
+    <string name="chip_ok">OK</string>
+    <!-- A remote hint: OK or Back dismisses this chip -->
+    <string name="chip_hint_dismiss">"OK or Back  dismiss"</string>
+    <!-- A remote hint. %1$s: what OK does, such as "Lock" or "Watch live" -->
+    <string name="chip_hint_press">"OK  %1$s  ·  Back  dismiss"</string>
+    <!-- %1$s: a button's name, such as "Lock" -->
+    <string name="chip_working">%1$s…</string>
+    <!-- A button that didn't work. %1$s: its name, such as "Lock" -->
+    <string name="chip_failed">"%1$s didn\'t work  ·  OK to try again"</string>
+    <!-- %1$s: the button's name; %2$s: why, in Home Assistant's words -->
+    <string name="chip_failed_why">"%1$s didn\'t work (%2$s)  ·  OK to try again"</string>
+    <!-- Stands for a button whose name is gone, in chip_failed -->
+    <string name="chip_that">That</string>
+    <!-- On a chip shown over another Homeframe screen: act on it on the home screen -->
+    <string name="chip_on_home">On Home</string>
+    <!-- The doorbell's chip. %1$s: the door, in the household's words, such as "the front door" -->
+    <string name="door_someone">Someone is at %1$s</string>
+    <!-- A test ring from the settings. %1$s: door_someone -->
+    <string name="door_test">Test: %1$s</string>
+    <string name="door_kind">Doorbell</string>
+    <!-- A remote hint on the doorbell's picture-in-picture camera that has quick replies -->
+    <string name="door_pip_hint">"Down  say at the door  ·  OK or Back  close"</string>
     <!-- The connection notification (HubService.kt) -->
     <string name="notify_channel">Connection to your home</string>
     <string name="notify_channel_desc">Shown while Homeframe is connected to your Homeframe server.</string>

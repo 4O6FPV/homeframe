@@ -181,4 +181,58 @@ class ChipLogicTest {
         val act = AlertAction("Done", "script.reminder_act_done", mapOf("room" to "tv", "id" to "r1"))
         assertEquals(mapOf("room" to "living_room", "id" to "r1"), ChipLogic.callData(act, "living_room"))
     }
+
+    // #240: the chip's own words in the TV's language, and the doorbell's replies on its camera
+
+    private val arabic = ChipWords(watchLive = "مشاهدة مباشرة", continuePlex = "متابعة", ok = "حسنًا",
+        hintDismiss = "OK أو رجوع  تجاهل", hintPress = "OK  %1\$s  ·  رجوع  تجاهل",
+        failed = "لم ينجح «%1\$s»  ·  OK للمحاولة مجددًا", failedWhy = "لم ينجح «%1\$s» (%2\$s)  ·  OK للمحاولة مجددًا",
+        that = "الأمر", someoneAt = "شخص ما عند %1\$s", test = "تجربة: %1\$s", doorbell = "جرس الباب")
+
+    @Test fun theChipsOwnWordsAreTheTvsLanguage() {
+        val bell = ChipLogic.parse(bellWithSpeaker, now = 0L)
+        assertEquals("مشاهدة مباشرة", ChipLogic.buttons(bell, arabic)[0].label)
+        assertEquals("OK  مشاهدة مباشرة  ·  رجوع  تجاهل", ChipLogic.hint(bell, null, arabic))
+        val info = ChipLogic.parse(mapOf("key" to "i", "kind" to "info", "title" to "Hi"))
+        assertEquals("حسنًا", ChipLogic.buttons(info, arabic).single().label)
+        assertEquals("OK أو رجوع  تجاهل", ChipLogic.hint(info, null, arabic))
+        val lockChip = ChipLogic.parse(lock)
+        assertEquals("لم ينجح «Lock» (jammed)  ·  OK للمحاولة مجددًا", ChipLogic.failed(lockChip.actions[0], "jammed", arabic))
+        assertEquals("لم ينجح «الأمر»  ·  OK للمحاولة مجددًا", ChipLogic.failed(null, "", arabic))
+        // the hub's own names for its buttons stay as it sent them
+        assertEquals("Lock", ChipLogic.buttons(lockChip, arabic)[0].label)
+    }
+
+    @Test fun homeframesOwnRingIsTitledInTheTvsLanguageAndAHousesOwnAlertIsNot() {
+        val ring = ChipLogic.parse(bellWithSpeaker + ("door" to mapOf("place" to "the front door", "test" to false)), now = 0L)
+        assertEquals(DoorRing("the front door"), ring.door)
+        assertEquals("Someone is at the front door", ChipLogic.title(ring))
+        assertEquals("شخص ما عند the front door", ChipLogic.title(ring, arabic))
+        assertEquals("جرس الباب", ChipLogic.message(ring, arabic))
+        val test = ChipLogic.parse(bellWithSpeaker + ("door" to mapOf("place" to "the front door", "test" to true)), now = 0L)
+        assertEquals("تجربة: شخص ما عند the front door", ChipLogic.title(test, arabic))
+        // a hub from before #240, and a house's own doorbell alert: the title as sent
+        val old = ChipLogic.parse(bellWithSpeaker, now = 0L)
+        assertEquals(null, old.door)
+        assertEquals("Someone is at the front door", ChipLogic.title(old, arabic))
+        val notABell = ChipLogic.parse(lock + ("door" to mapOf("place" to "x")))
+        assertEquals(null, notABell.door)
+        assertEquals(null, ChipLogic.door(mapOf("kind" to "doorbell", "door" to mapOf("place" to " "))))
+    }
+
+    @Test fun thePictureInPictureKeepsTheRingsRepliesUntilTheRingIsOver() {
+        val ring = ChipLogic.parse(bellWithSpeaker, now = 0L)
+        // another chip arriving leaves it as it was
+        val timer = ChipLogic.parse(mapOf("key" to "timer-Tea", "kind" to "timer", "title" to "Tea"))
+        assertSame(ring, ChipLogic.pipDoor(ring, timer))
+        // the same ring again takes its place; sent again without replies (rung out), they go
+        val again = ChipLogic.parse(bellWithSpeaker + ("replies" to listOf("No thanks")), now = 5L)
+        assertEquals(listOf("No thanks"), ChipLogic.pipDoor(ring, again)?.replies)
+        assertEquals(null, ChipLogic.pipDoor(ring, ChipLogic.parse(bellWithSpeaker - "replies", now = 5L)))
+        // nothing held: a chip does not put replies on a camera opened some other way
+        assertEquals(null, ChipLogic.pipDoor(null, ring))
+        // the hub cleared it, or Back put it away here
+        assertEquals(null, ChipLogic.pipForget(ring, ring.key))
+        assertSame(ring, ChipLogic.pipForget(ring, "timer-Tea"))
+    }
 }

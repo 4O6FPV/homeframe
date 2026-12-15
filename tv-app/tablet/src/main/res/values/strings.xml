@@ -255,11 +255,22 @@
     <string name="pick_offline">Can\'t reach your Homeframe server, so it can\'t show now.</string>
     <string name="pick_failed">Couldn\'t show it: %1$s</string>
     <string name="chores_widget_name">Your chores</string>
-    <string name="chores_widget_description">Your chores today. Tick them off from the home screen.</string>
+    <string name="chores_widget_description">Your chores today, chores up for grabs and the pets. Tick them off from the home screen.</string>
     <string name="chores_widget_title">Your chores today</string>
     <string name="chores_widget_none">Nothing on your list today</string>
     <string name="chores_widget_row_todo">%1$s, not done. Double-tap to mark it done.</string>
     <string name="chores_widget_row_done">%1$s, done. Double-tap to mark it not done.</string>
+    <!-- The chores widget's chores up for grabs and pets (#136) -->
+    <string name="chores_widget_grabs">Up for grabs</string>
+    <string name="chores_widget_pets">Pets</string>
+    <string name="chores_widget_grab_row">%1$s, up for grabs. Double-tap to say you did it.</string>
+    <string name="chores_widget_grab_row_from">%1$s, up for grabs while %2$s is away. Double-tap to say you did it.</string>
+    <string name="chores_widget_pet_fed">Fed %1$s</string>
+    <string name="chores_widget_pet_fed_by">Fed %1$s · %2$s</string>
+    <string name="chores_widget_pet_not_fed">Not fed yet</string>
+    <string name="chores_widget_pet_next">Next meal %1$s</string>
+    <string name="chores_widget_pet_row_todo">%1$s, %2$s. Double-tap to mark them fed.</string>
+    <string name="chores_widget_pet_row_done">%1$s, %2$s.</string>
     <!-- The messages widget and the Quick add tile (#241, MessagesWidget.kt) -->
     <string name="messages_widget_name">Messages</string>
     <string name="messages_widget_description">Your latest messages in Homeframe. Tap one to open it.</string>
@@ -281,6 +292,8 @@
     <string name="outbox_channel_description">When something you added from your phone couldn\'t be added in Homeframe.</string>
     <string name="outbox_dropped">Couldn\'t add “%1$s”</string>
     <string name="outbox_dropped_message">Couldn\'t send “%1$s”</string>
+    <string name="outbox_dropped_fed">Couldn\'t mark “%1$s” as fed</string>
+    <string name="outbox_dropped_claim">Couldn\'t claim “%1$s”</string>
     <!-- Send a message from the phone (#127, Message.kt) -->
     <string name="message_title">Send a message</string>
     <string name="message_to">To</string>

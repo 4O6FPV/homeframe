@@ -42,6 +42,38 @@ enum SharedL10n {
     static func choreDone(_ name: String) -> String {
         String(format: String(localized: "widget.chores.row.done", defaultValue: "%@, done"), name)
     }
+    /// The chores widget's heading over chores for anyone, or of someone away (#136).
+    static var choresGrabs: String {
+        String(localized: "widget.chores.grabs", defaultValue: "Up for grabs")
+    }
+    /// The chores widget's heading over the pets (#136).
+    static var choresPets: String {
+        String(localized: "widget.chores.pets", defaultValue: "Pets")
+    }
+    /// The chores widget, for VoiceOver: a chore up for grabs; %@ is its name.
+    static func grabRow(_ name: String) -> String {
+        String(format: String(localized: "widget.chores.grab.row", defaultValue: "%@, up for grabs. Tap to say you did it"), name)
+    }
+    /// The chores widget: when a pet was fed; %@ is the time.
+    static func petFed(_ time: String) -> String {
+        String(format: String(localized: "widget.chores.pet.fed", defaultValue: "Fed %@"), time)
+    }
+    /// The chores widget: when and by whom a pet was fed; %1$@ is the time, %2$@ the person.
+    static func petFedBy(_ time: String, _ name: String) -> String {
+        String(format: String(localized: "widget.chores.pet.fedBy", defaultValue: "Fed %1$@ · %2$@"), time, name)
+    }
+    /// The chores widget: a pet's next meal time; %@ is the time.
+    static func petNext(_ time: String) -> String {
+        String(format: String(localized: "widget.chores.pet.next", defaultValue: "Next meal %@"), time)
+    }
+    /// The chores widget: a pet not fed for this meal.
+    static var petNotFed: String {
+        String(localized: "widget.chores.pet.notFed", defaultValue: "Not fed yet")
+    }
+    /// The chores widget, for VoiceOver: a pet and how it stands; %1$@ is its name, %2$@ e.g. Not fed yet.
+    static func petRow(_ name: String, _ words: String) -> String {
+        String(format: String(localized: "widget.chores.pet.row", defaultValue: "%1$@, %2$@"), name, words)
+    }
     /// The household widget's heading.
     static var householdTitle: String {
         String(localized: "widget.household.title", defaultValue: "Household")

@@ -121,6 +121,42 @@
         }
       }
     },
+    "intent.claimChore": {
+      "comment": "The hidden action behind a chore up for grabs on the chores widget.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claim a chore"
+          }
+        }
+      }
+    },
+    "intent.feedPet": {
+      "comment": "The hidden action behind a pet on the chores widget.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark a pet fed"
+          }
+        }
+      }
+    },
+    "intent.feedPet.pet": {
+      "comment": "The pet the hidden feed action marks fed.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pet"
+          }
+        }
+      }
+    },
     "intent.openQuick": {
       "comment": "The Quick add control's action, as iOS names it (iOS 18 and later).",
       "extractionState": "manual",
@@ -217,6 +253,30 @@
         }
       }
     },
+    "widget.chores.grab.row": {
+      "comment": "The chores widget, for VoiceOver: a chore up for grabs; %@ is its name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, up for grabs. Tap to say you did it"
+          }
+        }
+      }
+    },
+    "widget.chores.grabs": {
+      "comment": "The chores widget's heading over chores for anyone, or of someone away (#136).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Up for grabs"
+          }
+        }
+      }
+    },
     "widget.chores.left.many": {
       "comment": "The chores widget: how many are still to do; %lld is the number.",
       "extractionState": "manual",
@@ -261,6 +321,78 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nothing on your list today"
+          }
+        }
+      }
+    },
+    "widget.chores.pet.fed": {
+      "comment": "The chores widget: when a pet was fed; %@ is the time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fed %@"
+          }
+        }
+      }
+    },
+    "widget.chores.pet.fedBy": {
+      "comment": "The chores widget: when and by whom a pet was fed; %1$@ is the time, %2$@ the person.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fed %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "widget.chores.pet.next": {
+      "comment": "The chores widget: a pet's next meal time; %@ is the time.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next meal %@"
+          }
+        }
+      }
+    },
+    "widget.chores.pet.notFed": {
+      "comment": "The chores widget: a pet not fed for this meal.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not fed yet"
+          }
+        }
+      }
+    },
+    "widget.chores.pet.row": {
+      "comment": "The chores widget, for VoiceOver: a pet and how it stands; %1$@ is its name, %2$@ e.g. Not fed yet.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "widget.chores.pets": {
+      "comment": "The chores widget's heading over the pets (#136).",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pets"
           }
         }
       }

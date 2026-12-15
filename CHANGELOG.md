@@ -23,6 +23,9 @@ would notice adds a line here; the release moves them under a new version.
   code for yourself, with how long it still works and a button that opens
   Telegram with it filled in. A single photo link shared from the phone app
   is kept as a photo link.
+- **Pets and chores up for grabs on the phone's chores widget (#136):** under your own chores, **Up for grabs** lists chores for anyone and those of someone away: tap one to say you did it, and its points are yours. **Pets** shows when each pet was last fed and by whom; tap one that isn't fed yet to mark it fed by you. Android app and iPhone app.
+- **The Pets fed tile shows your pets' photos and can undo:** a pet with a photo shows it on the tile in place of the bowl, and a second tap within 10 seconds of marking a pet fed takes it back.
+- **Find an appliance:** with six or more appliances under Household → Records, a search box narrows the list by name, brand, model, serial number or notes.
 - **Sort the shopping list by aisle, Mealie labels (#136):** Settings →
   Connections → Mealie → Groceries has **Sort by aisle** next to **Share
   list**. It puts what is already on the list in your store's aisle order,
@@ -111,6 +114,16 @@ would notice adds a line here; the release moves them under a new version.
 - **Todoist, Microsoft To Do, iCloud, Nextcloud, CalDAV accounts and
   Paperless-ngx are on the Integrations page (#239)**, with their state, what
   they power, and a Test that reads them now.
+- **Doorbell replies on the TV, and in Arabic (#240):** with a speaker at the
+  door, the quick replies are now along the bottom of the doorbell's
+  picture-in-picture camera as well as on its chip: Down from the picture
+  reaches them, and they go when the ring is over. The TV's alert chips say
+  their own words (Watch live, Continue, the OK and Back hints, "didn't work")
+  and the doorbell's "Someone is at …" in the TV's language. The admin's
+  What Homeframe does on its own section is in Arabic (machine-written,
+  waiting for a native speaker's review). Talking through a door camera that
+  takes sound was already on screens and phones; the docs now say so, and why
+  a TV cannot. Needs a TV app after 0.16.6 and this server version.
 - **Official weather warnings in Europe, read directly (#240):** turn on Deutscher Wetterdienst (DWD) for a town in Germany, or MeteoAlarm in its member countries, under Settings → Calendars & weather → Weather → Official alerts. No key, no Home Assistant needed. The warnings show like the US alerts: on the weather line and tile, in full in the weather sheet, on the other screens and TVs, and on the attention card if you asked for it. A warning Home Assistant also gives shows once. With DWD, its heat and UV warnings come through too, and the weather sheet shows its UV index and heat stress for today and tomorrow. Sources: Deutscher Wetterdienst and MeteoAlarm (EUMETNET), CC BY 4.0.
 - A TV's photo screensaver now uses the transition chosen for it in the admin: Fade, or Slide (TV app 0.16.6). Nothing on a TV pans, so the old "Fade with a slow pan" is a fade.
 - A child's drawing on a resting wall or tablet sits over a soft, blurred copy of itself instead of a dark ground, as on a Frame.

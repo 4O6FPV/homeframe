@@ -76,18 +76,23 @@ object Alerts {
         list.value = ChipLogic.merge(before, a, putAway)
         if (list.value === before) return
         working.value = working.value - a.key
+        CameraPip.door.value = ChipLogic.pipDoor(CameraPip.door.value, a)
         if (a.until != Long.MAX_VALUE) main.postDelayed({ expire() }, a.until - System.currentTimeMillis() + 50)
         if (ChipLogic.popsCamera(a, MediaControl.playing(ctx) != null, Repo.homeVisible.value,
                 Repo.bundle.value.config.camera_alert_mode)) {
-            CameraPip.show(ctx, a.camera)       // the doorbell: the door over the film, and the chip
+            CameraPip.show(ctx, a.camera, a)    // the doorbell: the door over the film, and the chip
         }
         if (!Repo.homeVisible.value && !a.resend) AlertOverlay.offer(ctx, a)
         main.postDelayed({ AlertOverlay.refresh(ctx) }, OVERLAY_MS + 300)     // drop it from the overlay
     }
 
-    /** Gone from this TV: the hub cleared it, or it was acted on. */
-    fun clear(ctx: Context, key: String) {
+    /**
+     * Gone from this TV: the hub cleared it, or it was acted on. The doorbell's camera up
+     * picture-in-picture loses its replies with it, unless [keepPip] (Watch live opened it).
+     */
+    fun clear(ctx: Context, key: String, keepPip: Boolean = false) {
         putAway.remove(key)
+        if (!keepPip) CameraPip.door.value = ChipLogic.pipForget(CameraPip.door.value, key)
         list.value = list.value.filter { it.key != key }
         working.value = working.value - key
         replying.value = replying.value - key
@@ -118,12 +123,13 @@ object Alerts {
         val viaHub = HubService.instance?.hub?.send(ChipLogic.actionMessage(a.key, index, act.service)) == true
         if (!viaHub) HubService.instance?.ha?.callService(act.service, ChipLogic.callData(act, Prefs.room))
         if (!act.resolves) { clear(ctx, a.key); return }
-        val w = Working(ChipLogic.workingLabel(act), System.currentTimeMillis())
+        val words = chipWords(ctx)
+        val w = Working(ChipLogic.workingLabel(act, words), System.currentTimeMillis())
         working.value = working.value + (a.key to w)
         main.postDelayed({
             // still up and still the same attempt: it didn't work (a jammed lock, HA away)
             if (working.value[a.key] == w && list.value.any { it.key == a.key })
-                working.value = working.value + (a.key to w.copy(error = ChipLogic.failed(act, "")))
+                working.value = working.value + (a.key to w.copy(error = ChipLogic.failed(act, "", words)))
         }, ChipLogic.WORKING_MS)
     }
 
@@ -132,7 +138,8 @@ object Alerts {
         if (ok) return
         val act = list.value.firstOrNull { it.key == key }?.actions?.getOrNull(index ?: 0)
         if (list.value.none { it.key == key }) return
-        working.value = working.value + (key to Working("", System.currentTimeMillis(), ChipLogic.failed(act, error)))
+        working.value = working.value + (key to Working("", System.currentTimeMillis(),
+            ChipLogic.failed(act, error, chipWords(Repo.appContext))))
     }
 
     /**
@@ -164,16 +171,19 @@ object Alerts {
     }
 
     private fun note(key: String, n: DoorNote) {
-        if (list.value.none { it.key == key }) return
+        if (list.value.none { it.key == key } && CameraPip.door.value?.key != key) return
         doorNotes.value = doorNotes.value + (key to n)
         main.postDelayed({ if (doorNotes.value[key] === n) doorNotes.value = doorNotes.value - key }, ChipLogic.SAID_MS)
     }
 
-    /** Open a camera chip: full screen with sound, or picture-in-picture over what's playing. */
-    fun openCamera(ctx: Context, camera: String) {
+    /**
+     * Open a camera chip: full screen with sound, or picture-in-picture over what's playing,
+     * with the doorbell's quick replies when [door] has them.
+     */
+    fun openCamera(ctx: Context, camera: String, door: Alert? = null) {
         val playing = MediaControl.playing(ctx)
         if (playing != null && !Repo.homeVisible.value && Repo.bundle.value.config.camera_alert_mode == "pip") {
-            CameraPip.show(ctx, camera)
+            CameraPip.show(ctx, camera, door)
             return
         }
         playing?.transportControls?.pause()
@@ -208,6 +218,24 @@ object MediaControl {
     }
 }
 
+/** A chip's own words in the app's language (Android 12 and older: [AppLanguage.wrap]). */
+fun chipWords(ctx: Context): ChipWords = AppLanguage.wrap(ctx).let { c ->
+    ChipWords(watchLive = c.getString(R.string.chip_watch_live), continuePlex = c.getString(R.string.chip_continue),
+        ok = c.getString(R.string.chip_ok), hintDismiss = c.getString(R.string.chip_hint_dismiss),
+        hintPress = c.getString(R.string.chip_hint_press), working = c.getString(R.string.chip_working),
+        failed = c.getString(R.string.chip_failed), failedWhy = c.getString(R.string.chip_failed_why),
+        that = c.getString(R.string.chip_that), someoneAt = c.getString(R.string.door_someone),
+        test = c.getString(R.string.door_test), doorbell = c.getString(R.string.door_kind))
+}
+
+/** The same, for a composition: its own context is already in the app's language. */
+@Composable
+fun chipWords(): ChipWords {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    return remember(config) { chipWords(ctx) }
+}
+
 /**
  * The chip itself: icon, title, message, camera snapshot, and its buttons. The first button
  * (the remedy: Lock, Close; or Watch live, Continue, a reminder's Done) is under OK; the rest
@@ -223,7 +251,8 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
     val cfg = Repo.bundle.collectAsState().value.config
     val w = Alerts.working.collectAsState().value[a.key]
     val accent = when (a.kind) { "alarm", "weather", "smoke", "leak" -> look.alarm; else -> look.accent }
-    val buttons = ChipLogic.buttons(a)
+    val words = chipWords()
+    val buttons = ChipLogic.buttons(a, words)
     val shape = RoundedCornerShape(18.dp)
     val rtl = isRtl()
     // A camera's alert shows what it sees, when there is a Frigate connection to ask;
@@ -269,11 +298,13 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
             }
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                T(a.title, 22, look.ink, FontWeight.Medium, maxLines = 2)
-                if (a.message.isNotEmpty() && a.message != a.title) T(a.message, 17, look.ink.copy(alpha = .7f), maxLines = 2)
+                val title = ChipLogic.title(a, words)
+                val message = ChipLogic.message(a, words)
+                T(title, 22, look.ink, FontWeight.Medium, maxLines = 2)
+                if (message.isNotEmpty() && message != title) T(message, 17, look.ink.copy(alpha = .7f), maxLines = 2)
                 // [glance]: shown over another Homeframe screen, which keeps the remote: no "OK / Back"
                 // hint for keys that act on that screen; it is on Home to act on
-                T(if (glance && w?.error.isNullOrEmpty()) "On Home" else ChipLogic.hint(a, w), 14,
+                T(if (glance && w?.error.isNullOrEmpty()) stringResource(R.string.chip_on_home) else ChipLogic.hint(a, w, words), 14,
                     if (w?.error?.isNotEmpty() == true) look.attention else look.ink.copy(alpha = if (focused) .75f else .45f),
                     modifier = Modifier.padding(top = 4.dp))
             }
@@ -285,7 +316,7 @@ fun AlertChip(a: Alert, look: Look, modifier: Modifier = Modifier, focusRequeste
                     modifier = if (i == 0 && focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier) {
                     when (b.does) {
                         ChipButton.Does.ACTION -> Alerts.run(ctx, a, b.index)
-                        ChipButton.Does.CAMERA -> { Alerts.clear(ctx, a.key); Alerts.openCamera(ctx, a.camera) }
+                        ChipButton.Does.CAMERA -> { Alerts.clear(ctx, a.key, keepPip = true); Alerts.openCamera(ctx, a.camera, a) }
                         ChipButton.Does.PLEX -> { Alerts.clear(ctx, a.key); a.plex?.let { ResumePrompt.open(ctx, it) } }
                         ChipButton.Does.DISMISS -> Alerts.dismiss(ctx, a)
                         ChipButton.Does.REPLY -> Alerts.reply(a, b.index)
@@ -508,43 +539,71 @@ object AlertOverlay {
     }
 }
 
-/** A camera big over whatever is playing (the show keeps going underneath). Back or OK closes. */
+/**
+ * A camera big over whatever is playing (the show keeps going underneath). Back or OK closes.
+ * The doorbell's (#240): its quick replies along the bottom, while its chip still has them
+ * (the hub takes them back when the ring is over); Down from the picture reaches them.
+ */
 object CameraPip {
     private val main = Handler(Looper.getMainLooper())
     private var view: ComposeView? = null
     private var owner: OverlayOwner? = null
+    /** The doorbell ring this picture is of, while it offers quick replies (ChipLogic.pipDoor). */
+    val door = kotlinx.coroutines.flow.MutableStateFlow<Alert?>(null)
 
-    fun show(ctx: Context, camera: String) = main.post {
+    fun show(ctx: Context, camera: String, ring: Alert? = null) = main.post {
         val wm = ctx.getSystemService(WindowManager::class.java)
         close(ctx)
+        door.value = ring?.takeIf { it.replies.isNotEmpty() && it.camera == camera }
         val o = OverlayOwner(); owner = o
         val v = overlayView(ctx, o) {
             val cfg = Repo.bundle.collectAsState().value.config
             val focus = remember { FocusRequester() }
+            val firstReply = remember { FocusRequester() }
+            val held = door.collectAsState().value
+            val rows = if (held != null) ChipLogic.replyRows(held) else emptyList()
+            var pictureFocused by remember { mutableStateOf(false) }
             Box(Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp)).background(Color.Black)
                 .border(2.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(20.dp))
-                .focusRequester(focus)
                 .onKeyEvent { e ->
-                    if (e.type == KeyEventType.KeyUp && e.key in listOf(Key.Back, Key.Escape, Key.DirectionCenter, Key.Enter)) { close(ctx); true }
-                    else e.key in listOf(Key.Back, Key.Escape, Key.DirectionCenter, Key.Enter)
-                }
-                .spokenTarget(camName(camera))
-                .focusable()) {
-                key(camera) {
-                    var suffix by remember { mutableStateOf("_tv") }
-                    val stream = CameraUrls.stream(cfg.camera_stream_base, camera, suffix)
-                    if (stream == null) CameraMessage(noCameraConnection(), Modifier.fillMaxSize())
-                    else CameraStream(stream, Modifier.fillMaxSize(), audio = true, fit = true,
-                        still = CameraUrls.snapshot(cfg.camera_snapshot_base, camera, 720), onFail = { if (suffix == "_tv") suffix = "_main" })
+                    val k = e.key
+                    when {
+                        // Back from anywhere in it; OK only on the picture (on a reply, OK says it)
+                        k == Key.Back || k == Key.Escape || (pictureFocused && (k == Key.DirectionCenter || k == Key.Enter)) -> {
+                            if (e.type == KeyEventType.KeyUp) close(ctx); true
+                        }
+                        pictureFocused && k == Key.DirectionDown && rows.isNotEmpty() -> {
+                            if (e.type == KeyEventType.KeyDown) runCatching { firstReply.requestFocus() }; true
+                        }
+                        else -> false
+                    }
+                }) {
+                Box(Modifier.fillMaxSize().focusRequester(focus).onFocusChanged { pictureFocused = it.isFocused }
+                    .spokenTarget(camName(camera)).focusable()) {
+                    key(camera) {
+                        var suffix by remember { mutableStateOf("_tv") }
+                        val stream = CameraUrls.stream(cfg.camera_stream_base, camera, suffix)
+                        if (stream == null) CameraMessage(noCameraConnection(), Modifier.fillMaxSize())
+                        else CameraStream(stream, Modifier.fillMaxSize(), audio = true, fit = true,
+                            still = CameraUrls.snapshot(cfg.camera_snapshot_base, camera, 720), onFail = { if (suffix == "_tv") suffix = "_main" })
+                    }
                 }
                 Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     T(camName(camera), 26, Color.White, FontWeight.Medium,
                         Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(16.dp, 6.dp))
                 }
-                T(stringResource(R.string.hint_ok_back_close), 16, Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
+                if (held != null && rows.isNotEmpty()) {
+                    // above the hint, which keeps its corner
+                    PipReplies(held, rows, firstReply, focus, Modifier.align(Alignment.BottomStart)
+                        .padding(start = 20.dp, end = 20.dp, bottom = 64.dp))
+                }
+                T(stringResource(if (rows.isNotEmpty()) R.string.door_pip_hint else R.string.hint_ok_back_close), 16,
+                    Color.White.copy(alpha = .7f), modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp)
                     .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = .55f)).padding(14.dp, 5.dp))
             }
             LaunchedEffect(Unit) { delay(100); runCatching { focus.requestFocus() } }
+            // the ring is over (or the chip put away): the replies go, and the remote is back on the picture
+            LaunchedEffect(rows.isEmpty()) { if (rows.isEmpty()) runCatching { focus.requestFocus() } }
         }
         val d = maxOf(ctx.resources.displayMetrics.widthPixels, ctx.resources.displayMetrics.heightPixels) / 1920f
         // explicit size: a WRAP_CONTENT overlay came out narrower than the 1280x720 design
@@ -561,5 +620,42 @@ object CameraPip {
         val wm = ctx.getSystemService(WindowManager::class.java)
         view?.let { runCatching { wm.removeView(it) } }
         owner?.destroy(); view = null; owner = null
+        door.value = null
+    }
+}
+
+/**
+ * The doorbell's quick replies on its picture-in-picture camera: "Say at the door", then rows of
+ * two, and under them what was just said (or why not), as on the chip. Up from the first row is
+ * the picture again.
+ */
+@Composable
+private fun PipReplies(ring: Alert, rows: List<List<ChipButton>>, first: FocusRequester, picture: FocusRequester,
+                       modifier: Modifier = Modifier) {
+    val look = LocalLook.current
+    val note = Alerts.doorNotes.collectAsState().value[ring.key]
+    Column(modifier.widthIn(max = 760.dp).clip(RoundedCornerShape(18.dp)).background(Color.Black.copy(alpha = .62f))
+        .padding(16.dp, 12.dp).focusGroup()) {
+        T(stringResource(R.string.door_reply_label), 15, Color.White.copy(alpha = .75f))
+        rows.forEachIndexed { r, row ->
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { i, b ->
+                    var m: Modifier = Modifier.weight(1f, fill = false)
+                    if (r == 0) m = m.focusProperties { up = picture }
+                    if (r == 0 && i == 0) m = m.focusRequester(first)
+                    HeroButton(b.label, look, m, maxLines = 1) { Alerts.reply(ring, b.index) }
+                }
+            }
+        }
+        if (note != null) {
+            val failed = note.said.isEmpty()
+            T(when {
+                !failed -> stringResource(R.string.door_said, note.said)
+                note.code == "too_soon" -> stringResource(R.string.door_reply_wait)
+                note.code == "not_ringing" -> stringResource(R.string.door_reply_over)
+                else -> stringResource(R.string.door_reply_failed)
+            }, 15, if (failed) look.attention else Color.White.copy(alpha = .85f), maxLines = 2,
+                modifier = Modifier.padding(top = 10.dp).semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite })
+        }
     }
 }

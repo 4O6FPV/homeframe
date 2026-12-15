@@ -291,7 +291,22 @@ browser opens can send them.
   Show needs a connection; offline the sheet offers the inbox instead.
 - **Widgets.** **Your chores** (`ChoresWidget`, a collection widget): today's
   chores, done ones last, each row a tick (a fill-in on one mutable template
-  broadcast, our own). **Household** (`HouseholdWidget`): who's home (the
+  broadcast, our own). Under them (#136) **Up for grabs** (`grabs`: a chore
+  for anyone, or an away person's, `{id, name, points, from_name}`; a tap
+  queues `kind: "claim"`, the chart's `claim` for the phone's person, who gets
+  the points) and **Pets** (`pets`: `{id, name, fed: [{at, by_name}],
+  meals?}`, nothing while Pets fed is off; a tap on a pet not fed for this
+  meal queues `kind: "fed"`, the chart's `feed` by the phone's person; the
+  meal reckoning is the board's `core/pets.js`, ported as `PetMeal`). Each
+  heading shows only with something under it; claims and feedings still in
+  the queue show at once. `fed` also takes `undo` and `again`; the widget
+  sends neither (a second feeding or a take-back is the board's, which asks).
+  Checked (#136) in the Android 14 emulator (Pixel Tablet, Google's launcher)
+  paired as a person's own app with the demo server: the widget showed their
+  chore, **Up for grabs** and **Pets**; a tap on a chore up for grabs made it
+  theirs, ticked, with its points on the chart, and a tap on a pet marked it
+  "Fed 7:31 PM · Sam" on the widget and the chart. Not checked on a real
+  phone or another launcher. **Household** (`HouseholdWidget`): who's home (the
   `person.*` states), anything open (`binary_sensor` door, garage door,
   window or opening that is on, a garage, door or gate cover that is open;
   three named, then a count) and their next event. A Kid's or Guest's

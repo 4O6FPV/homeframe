@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setFeaturesOff } from '../core/features.js';
 import { fedWords } from './window-chores.js';
-import { installTiles, tileValue } from './window-tiles.js';
+import { PET_UNDO_MS, installTiles, tileValue } from './window-tiles.js';
 
 // The Pets fed tile (#157): what it says from the chores' answer, and what a press does.
 const NOON = new Date(2026, 11, 14, 12, 0);
@@ -104,9 +104,55 @@ describe('a press on the Pets fed tile', () => {
     expect(w.roomTiles[0].value.textContent).toBe('Not fed yet');
     await w.feedPets();
     expect(io.fed).toHaveBeenCalledWith('biscuit', false);
-    expect(w.showNote).toHaveBeenCalledWith('Biscuit marked as fed', 'info');
+    expect(w.showNote).toHaveBeenCalledWith('Biscuit marked as fed. Tap again to undo', 'info');
     expect(w.roomTiles[0].value.textContent).toMatch(/^Fed 12:00/);
     expect(w.roomTiles[0].node.classList.contains('is-on')).toBe(true);
+    w.stopPower();
+  });
+
+  it('takes the feeding back on a second tap within a few seconds (#136)', async () => {
+    const fedNow = pet({ fed: [{ at: NOON.toISOString(), by: null, by_name: null }] });
+    const io = {
+      today: vi.fn(async () => ({ pets: [pet()] })),
+      fed: vi.fn(async () => ({ pets: [fedNow] })),
+      undo: vi.fn(async () => ({ pets: [pet()] })),
+    };
+    const w = face([{ kind: 'pets', label: 'Pets fed' }], io);
+    await flush();
+    await w.feedPets();
+    await w.feedPets();
+    expect(io.undo).toHaveBeenCalledWith('biscuit');
+    expect(w.showNote).toHaveBeenLastCalledWith('Biscuit is not marked as fed', 'info');
+    expect(w.roomTiles[0].value.textContent).toBe('Not fed yet');
+    w.stopPower();
+  });
+
+  it('does not undo once the few seconds are past: it asks about feeding again', async () => {
+    const fedNow = pet({ fed: [{ at: NOON.toISOString(), by: null, by_name: null }] });
+    const io = { today: vi.fn(async () => ({ pets: [pet()] })), fed: vi.fn(async () => ({ pets: [fedNow] })), undo: vi.fn() };
+    const w = face([{ kind: 'pets', label: 'Pets fed' }], io);
+    await flush();
+    await w.feedPets();
+    vi.advanceTimersByTime(PET_UNDO_MS + 1);
+    await w.feedPets();
+    expect(io.undo).not.toHaveBeenCalled();
+    expect(w.showNote.mock.calls.at(-1)[0]).toMatch(/Tap again to feed anyway$/);
+    w.stopPower();
+  });
+
+  it('shows the pets’ photos in place of the bowl, and the bowl without any (#136)', async () => {
+    const io = { today: vi.fn(async () => ({ pets: [pet({ photo_url: '/api/people/biscuit/photo?v=1', crop: { focal_x: 0.5, focal_y: 0.4, zoom: 1.2 } })] })), fed: vi.fn() };
+    const w = face([{ kind: 'pets', label: 'Pets fed' }], io);
+    await flush();
+    const { label } = w.roomTiles[0];
+    expect(label.classList.contains('has-faces')).toBe(true);
+    const img = label.querySelector('.hd-win__tile-face img');
+    expect(img.getAttribute('src')).toBe('/api/people/biscuit/photo?v=1');
+    expect(img.style.transform).toBe('scale(1.2)');
+    w.pets = [pet()];
+    w.paintTiles({});
+    expect(label.querySelector('.hd-win__tile-face')).toBeNull();
+    expect(label.classList.contains('has-faces')).toBe(false);
     w.stopPower();
   });
 

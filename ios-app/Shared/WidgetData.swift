@@ -71,6 +71,130 @@ struct ChoreItem: Codable, Equatable, Identifiable {
     static func left(_ chores: [ChoreItem]) -> Int { chores.filter { !$0.done }.count }
 }
 
+/// A chore up for grabs (#136): one for anyone, or an away person's
+/// (`fromName`). A tap claims it: it becomes theirs, with its points. The
+/// poll's `grabs` with `widgets=chores` (backend panels/quick.py `my_grabs`;
+/// Android `GrabItem`).
+struct GrabItem: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var points: Int
+    var fromName: String?
+
+    static func parseAll(_ value: Any?) -> [GrabItem]? {
+        guard let rows = value as? [Any] else { return nil }
+        return rows.compactMap { row in
+            guard let object = row as? [String: Any], let id = object["id"] as? String,
+                  !id.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            let from = (object["from_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            return GrabItem(id: id, name: object["name"] as? String ?? id,
+                            points: (object["points"] as? NSNumber)?.intValue ?? 0, fromName: from)
+        }
+    }
+}
+
+/// One feeding: when (ISO 8601, with its offset) and by whom (nil: not said,
+/// or this phone's, still waiting to be sent).
+struct Feeding: Codable, Equatable {
+    var at: String
+    var byName: String?
+}
+
+/// A pet and today's feedings (#136), for the chores widget: the poll's
+/// `pets` (backend panels/quick.py `widget_pets`; Android `PetItem`).
+/// `meals`: the times the house set ("HH:MM").
+struct PetItem: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var fed: [Feeding]
+    var meals: [String] = []
+
+    static func parseAll(_ value: Any?) -> [PetItem]? {
+        guard let rows = value as? [Any] else { return nil }
+        return rows.compactMap { row in
+            guard let object = row as? [String: Any], let id = object["id"] as? String,
+                  !id.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            let fed: [Feeding] = ((object["fed"] as? [Any]) ?? []).compactMap { item in
+                guard let feeding = item as? [String: Any], let at = feeding["at"] as? String else { return nil }
+                let by = (feeding["by_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                return Feeding(at: at, byName: by)
+            }
+            return PetItem(id: id, name: object["name"] as? String ?? id, fed: fed,
+                           meals: (object["meals"] as? [Any])?.compactMap { $0 as? String } ?? [])
+        }
+    }
+}
+
+/// Where a pet's day stands (the board's core/pets.js `petMeal`; Android
+/// `PetMeal`): fed for the meal it is on now (or today, with no meal times),
+/// that feeding, the next meal time today, and whether no meal is due yet. A
+/// feeding up to an hour early counts for the meal it comes before.
+struct PetMeal: Equatable {
+    var fed: Bool
+    var last: Feeding?
+    var next: String?
+    var waiting: Bool
+
+    static let earlyMinutes = 60
+
+    static func date(_ at: String) -> Date? {
+        let format = ISO8601DateFormatter()
+        if let date = format.date(from: at) { return date }
+        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return format.date(from: at)
+    }
+
+    private static func minutes(_ hhmm: String) -> Int? {
+        let parts = hhmm.split(separator: ":")
+        guard parts.count == 2, let h = Int(parts[0]), let m = Int(parts[1]) else { return nil }
+        return h * 60 + m
+    }
+
+    static func of(_ pet: PetItem, now: Date, calendar: Calendar = .current) -> PetMeal {
+        let meals = pet.meals.compactMap(minutes).sorted()
+        guard !meals.isEmpty else {
+            let last = pet.fed.last
+            return PetMeal(fed: last != nil, last: last, next: nil, waiting: false)
+        }
+        func minuteOfDay(_ date: Date) -> Int {
+            let parts = calendar.dateComponents([.hour, .minute], from: date)
+            return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+        }
+        let at = minuteOfDay(now)
+        var on = -1
+        for (index, meal) in meals.enumerated() where at >= meal - earlyMinutes { on = index }
+        let from = on < 0 ? 0 : max(0, meals[on] - earlyMinutes)
+        let last = pet.fed.last { feeding in
+            guard let when = date(feeding.at) else { return false }
+            return minuteOfDay(when) >= from
+        }
+        let ahead = meals.first { $0 > at }
+        return PetMeal(fed: last != nil, last: last,
+                       next: ahead.map { String(format: "%02d:%02d", $0 / 60, $0 % 60) },
+                       waiting: last == nil && (on < 0 || at < meals[on]))
+    }
+
+    /// "Fed 7:12 AM · Sam", "Next meal 6:00 PM", "Not fed yet".
+    func words(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let format = DateFormatter()
+        format.locale = locale
+        format.timeZone = timeZone
+        format.dateStyle = .none
+        format.timeStyle = .short
+        if fed, let last, let when = PetMeal.date(last.at) {
+            let time = format.string(from: when)
+            return last.byName.map { SharedL10n.petFedBy(time, $0) } ?? SharedL10n.petFed(time)
+        }
+        if waiting, let next, let minutes = PetMeal.minutes(next) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = timeZone
+            let start = calendar.startOfDay(for: Date())
+            return SharedL10n.petNext(format.string(from: start.addingTimeInterval(TimeInterval(minutes * 60))))
+        }
+        return SharedL10n.petNotFed
+    }
+}
+
 /// Who is home and what is open. `open` is nil for someone who is not told
 /// (a Kid's or a Guest's app: the server leaves it out).
 struct Household: Codable, Equatable {
@@ -175,6 +299,9 @@ struct WidgetSnapshot: Codable, Equatable {
     var household: Household?
     /// Their latest messages (#241). Nil: never asked for.
     var messages: [RecentMessage]?
+    /// The chores up for grabs and the pets (#136), with the chores. Nil: never asked for.
+    var grabs: [GrabItem]?
+    var pets: [PetItem]?
     var updatedAt: Date?
 
     /// The snapshot after an answer of `GET /api/agent/personal`. The next
@@ -184,6 +311,8 @@ struct WidgetSnapshot: Codable, Equatable {
         var next = self
         next.nextEvent = NextEvent.from(object["next_event"] as? [String: Any])
         if let chores = ChoreItem.parseAll(object["chores"]) { next.chores = chores }
+        if let grabs = GrabItem.parseAll(object["grabs"]) { next.grabs = grabs }
+        if let pets = PetItem.parseAll(object["pets"]) { next.pets = pets }
         if let household = Household.from(object["household"] as? [String: Any]) {
             next.household = household
         }

@@ -27,7 +27,7 @@ vi.mock('../api', async (importOriginal) => {
   return { ...real, api: { ...real.api, ...mocks } };
 });
 
-import { HouseRecords, warrantyWords } from './HouseRecords';
+import { HouseRecords, SEARCH_FROM, matches, warrantyWords } from './HouseRecords';
 
 const DISHWASHER: Appliance = {
   id: 'a1', name: 'Dishwasher', brand: 'Acme', model: 'DW-100', serial: 'SN-0001', purchased: '2025-01-10',
@@ -39,6 +39,31 @@ describe('Household records', () => {
   beforeEach(() => {
     Object.values(mocks).forEach((mock) => typeof mock === 'function' && 'mockReset' in mock && mock.mockReset());
     mocks.houseRecords.mockResolvedValue({ today: '2026-12-14', appliances: [] });
+  });
+
+  it('finds an appliance by any word of what was written, once the list is long', async () => {
+    expect(matches(DISHWASHER, 'acme dw')).toBe(true);
+    expect(matches(DISHWASHER, 'sn-0001')).toBe(true);
+    expect(matches({ ...DISHWASHER, notes: 'Café kitchen' }, 'cafe')).toBe(true);
+    expect(matches(DISHWASHER, 'fridge')).toBe(false);
+    expect(matches(DISHWASHER, '  ')).toBe(true);
+
+    const many = Array.from({ length: SEARCH_FROM }, (_, i) => ({ ...DISHWASHER, id: `a${i}`, name: i ? `Thing ${i}` : 'Dishwasher', brand: i ? 'Other' : 'Acme' }));
+    mocks.houseRecords.mockResolvedValue({ today: '2026-12-14', appliances: many });
+    render(<HouseRecords />);
+    const search = await screen.findByLabelText('Find an appliance');
+    expect(screen.getAllByRole('listitem')).toHaveLength(SEARCH_FROM);
+    fireEvent.change(search, { target: { value: 'acme' } });
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.change(search, { target: { value: 'fridge' } });
+    expect(screen.getByText('No appliance matches that.')).toBeTruthy();
+  });
+
+  it('has no search box for a short list', async () => {
+    mocks.houseRecords.mockResolvedValue({ today: '2026-12-14', appliances: [DISHWASHER] });
+    render(<HouseRecords />);
+    await screen.findByText('Dishwasher');
+    expect(screen.queryByLabelText('Find an appliance')).toBeNull();
   });
 
   it('adds an appliance and uploads its manual', async () => {

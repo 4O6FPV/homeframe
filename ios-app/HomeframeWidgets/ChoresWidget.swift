@@ -38,6 +38,78 @@ struct TickChoreIntent: AppIntent {
     }
 }
 
+/// A chore up for grabs claimed on the widget (#136): theirs, with its points.
+@available(iOS 17.0, *)
+struct ClaimChoreIntent: AppIntent {
+    static let title: LocalizedStringResource = "intent.claimChore"
+    static let isDiscoverable = false
+
+    @Parameter(title: "intent.tickChore.chore") var choreId: String
+
+    init() {}
+
+    init(choreId: String) { self.choreId = choreId }
+
+    func perform() async throws -> some IntentResult {
+        _ = await WidgetLoader().claim(choreId: choreId)
+        return .result()
+    }
+}
+
+/// A pet fed from the widget (#136), by this phone's person.
+@available(iOS 17.0, *)
+struct FeedPetIntent: AppIntent {
+    static let title: LocalizedStringResource = "intent.feedPet"
+    static let isDiscoverable = false
+
+    @Parameter(title: "intent.feedPet.pet") var petId: String
+
+    init() {}
+
+    init(petId: String) { self.petId = petId }
+
+    func perform() async throws -> some IntentResult {
+        _ = await WidgetLoader().feed(petId: petId)
+        return .result()
+    }
+}
+
+/// One row of the chores widget (#136), as the Android widget has them:
+/// theirs, a section's heading, one up for grabs, a pet.
+enum ChoresRow: Identifiable, Equatable {
+    case mine(ChoreItem)
+    case heading(String)
+    case grab(GrabItem)
+    case pet(PetItem, PetMeal)
+
+    var id: String {
+        switch self {
+        case .mine(let chore): return "c:" + chore.id
+        case .heading(let words): return "h:" + words
+        case .grab(let grab): return "g:" + grab.id
+        case .pet(let pet, _): return "p:" + pet.id
+        }
+    }
+
+    /// Theirs (to do first), then up for grabs, then the pets: each section
+    /// under its heading, only when it has something. At most `limit` rows.
+    static func of(_ snapshot: WidgetSnapshot, now: Date, limit: Int) -> [ChoresRow] {
+        var rows = ChoreItem.shown(snapshot.chores ?? []).map(ChoresRow.mine)
+        if let grabs = snapshot.grabs, !grabs.isEmpty {
+            rows.append(.heading(SharedL10n.choresGrabs))
+            rows += grabs.map(ChoresRow.grab)
+        }
+        if let pets = snapshot.pets, !pets.isEmpty {
+            rows.append(.heading(SharedL10n.choresPets))
+            rows += pets.map { .pet($0, PetMeal.of($0, now: now)) }
+        }
+        var out = Array(rows.prefix(limit))
+        // A heading with nothing under it is left off.
+        if case .heading = out.last { out.removeLast() }
+        return out
+    }
+}
+
 struct ChoresView: View {
     let entry: HomeEntry
     @Environment(\.widgetFamily) private var family
@@ -45,6 +117,11 @@ struct ChoresView: View {
     private var chores: [ChoreItem]? {
         if case .ready(let snapshot) = entry.content { return ChoreItem.shown(snapshot.chores ?? []) }
         return nil
+    }
+
+    private var rows: [ChoresRow] {
+        guard case .ready(let snapshot) = entry.content else { return [] }
+        return ChoresRow.of(snapshot, now: entry.date, limit: family == .systemLarge ? 10 : 4)
     }
 
     var body: some View {
@@ -81,11 +158,21 @@ struct ChoresView: View {
                             .foregroundColor(WidgetTheme.dim)
                     }
                 }
-                if chores.isEmpty {
+                if rows.isEmpty {
                     Text(SharedL10n.choresNone).font(.subheadline).foregroundColor(WidgetTheme.dim)
                 } else {
-                    ForEach(chores.prefix(family == .systemLarge ? 8 : 3)) { chore in
-                        row(chore)
+                    ForEach(rows) { row in
+                        switch row {
+                        case .mine(let chore): self.row(chore)
+                        case .heading(let words):
+                            Text(words)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundColor(WidgetTheme.dim)
+                                .accessibilityAddTraits(.isHeader)
+                                .padding(.top, 2)
+                        case .grab(let grab): grabRow(grab)
+                        case .pet(let pet, let meal): petRow(pet, meal)
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -101,6 +188,46 @@ struct ChoresView: View {
                 .buttonStyle(.plain)
         } else {
             label(chore)
+        }
+    }
+
+    @ViewBuilder private func grabRow(_ grab: GrabItem) -> some View {
+        let shown = HStack(spacing: 8) {
+            Image(systemName: "hand.raised").foregroundColor(WidgetTheme.dim)
+            Text(grab.name).font(.subheadline).foregroundColor(WidgetTheme.ink).lineLimit(1)
+            Spacer(minLength: 0)
+            if grab.points > 0 {
+                Text("+\(grab.points)").font(.caption).foregroundColor(WidgetTheme.dim)
+            }
+        }
+        .frame(minHeight: 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(SharedL10n.grabRow(grab.name)))
+        if #available(iOS 17.0, *) {
+            Button(intent: ClaimChoreIntent(choreId: grab.id)) { shown }.buttonStyle(.plain)
+        } else {
+            shown
+        }
+    }
+
+    @ViewBuilder private func petRow(_ pet: PetItem, _ meal: PetMeal) -> some View {
+        let words = meal.words()
+        let shown = HStack(spacing: 8) {
+            Image(systemName: meal.fed ? "pawprint.fill" : "pawprint")
+                .foregroundColor(meal.fed ? WidgetTheme.accent : WidgetTheme.dim)
+            Text(pet.name).font(.subheadline).foregroundColor(WidgetTheme.ink).lineLimit(1)
+            Spacer(minLength: 4)
+            Text(words).font(.caption).foregroundColor(WidgetTheme.dim).lineLimit(1)
+        }
+        .frame(minHeight: 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(SharedL10n.petRow(pet.name, words)))
+        // Fed for this meal: the row says when and by whom; feeding twice, or
+        // taking it back, is the board's (it asks first).
+        if #available(iOS 17.0, *), !meal.fed {
+            Button(intent: FeedPetIntent(petId: pet.id)) { shown }.buttonStyle(.plain)
+        } else {
+            shown
         }
     }
 

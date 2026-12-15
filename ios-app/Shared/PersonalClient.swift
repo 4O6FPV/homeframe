@@ -225,7 +225,9 @@ struct WidgetLoader {
         guard let token = token(), !link.bases.isEmpty else { return .ready(shown(files.snapshot)) }
         // Ticks made with no connection go first, so the answer below has them.
         let outbox = outbox
-        if outbox.items.contains(where: { $0.kind == "chore" }) { _ = await outbox.flush(kinds: ["chore"]) }
+        if outbox.items.contains(where: { WidgetQueue.kinds.contains($0.kind) }) {
+            _ = await outbox.flush(kinds: WidgetQueue.kinds)
+        }
         let client = PersonalClient(bases: link.bases, token: token, send: send)
         switch await client.personal(widgets: widgets) {
         case .ok(let base, let object):
@@ -248,8 +250,9 @@ struct WidgetLoader {
 
     /// What was kept, with the ticks still waiting to be sent already on it.
     private func shown(_ snapshot: WidgetSnapshot) -> WidgetSnapshot {
-        var next = snapshot
-        if let chores = snapshot.chores { next.chores = ChoreTicks.applied(chores, queue: outbox.items) }
+        let items = outbox.items
+        var next = WidgetQueue.apply(snapshot, queue: items, now: now())
+        if let chores = next.chores { next.chores = ChoreTicks.applied(chores, queue: items) }
         return next
     }
 
@@ -268,6 +271,27 @@ struct WidgetLoader {
         outbox.add(.tick(choreId: choreId, name: name, done: done, id: clientId, at: now()))
         _ = await outbox.flush(kinds: ["chore"])
         return ChoreTicks.applied(files.snapshot.chores ?? [], queue: outbox.items)
+    }
+
+    /// A chore up for grabs claimed on the widget (#136): queued, so it shows
+    /// at once as theirs, and sent now when the server answers.
+    func claim(choreId: String, clientId: String = Outbox.newId()) async -> WidgetSnapshot? {
+        guard files.link.personal else { return nil }
+        let name = files.snapshot.grabs?.first { $0.id == choreId }?.name ?? ""
+        let outbox = outbox
+        outbox.add(.claim(choreId: choreId, name: name, id: clientId, at: now()))
+        _ = await outbox.flush(kinds: ["claim"])
+        return shown(files.snapshot)
+    }
+
+    /// A pet fed from the widget (#136), by this phone's person: queued and sent.
+    func feed(petId: String, clientId: String = Outbox.newId()) async -> WidgetSnapshot? {
+        guard files.link.personal else { return nil }
+        let name = files.snapshot.pets?.first { $0.id == petId }?.name ?? ""
+        let outbox = outbox
+        outbox.add(.fed(petId: petId, name: name, id: clientId, at: now()))
+        _ = await outbox.flush(kinds: ["fed"])
+        return shown(files.snapshot)
     }
 
     /// What pressing the control came to.

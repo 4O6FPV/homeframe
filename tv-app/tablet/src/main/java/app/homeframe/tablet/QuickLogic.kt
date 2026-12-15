@@ -202,6 +202,147 @@ object ChoresView {
     }
 
     fun left(items: List<ChoreItem>): Int = items.count { !it.done }
+
+    /**
+     * The chores up for grabs (#136), less any claimed from this phone and still in
+     * the queue: a claim shows at once, as the person's own chore, done.
+     */
+    fun grabs(grabs: List<GrabItem>, queue: List<Pending>): List<GrabItem> {
+        val claimed = queue.filter { it.kind == "claim" }.mapNotNull { it.body.str("chore_id") }.toSet()
+        return grabs.filter { it.id !in claimed }
+    }
+
+    /** Their own chores with the claims still in the queue added, done. */
+    fun mine(chores: List<ChoreItem>, grabs: List<GrabItem>, queue: List<Pending>): List<ChoreItem> {
+        val claimed = queue.filter { it.kind == "claim" }.mapNotNull { it.body.str("chore_id") }
+        val added = claimed.filter { id -> chores.none { it.id == id } }
+            .mapNotNull { id -> grabs.firstOrNull { it.id == id }?.let { ChoreItem(it.id, it.name, it.points, true) } }
+        return shown(chores + added, queue)
+    }
+
+    /** The pets, with a feeding still in the queue shown at once (by "you", now). */
+    fun pets(pets: List<PetItem>, queue: List<Pending>, nowIso: String): List<PetItem> {
+        val waiting = queue.filter { it.kind == "fed" }
+        if (waiting.isEmpty()) return pets
+        return pets.map { pet ->
+            waiting.filter { it.body.str("pet_id") == pet.id }.fold(pet) { p, item ->
+                if (item.body.bool("undo") == true) p.copy(fed = p.fed.dropLast(1))
+                else p.copy(fed = p.fed + Feeding(nowIso, null))
+            }
+        }
+    }
+}
+
+/** One row of the chores widget (#136): theirs, a section's heading, one up for grabs, a pet. */
+sealed interface ChoresRow {
+    data class Mine(val chore: ChoreItem) : ChoresRow
+    data class Head(val section: Section) : ChoresRow
+    data class Grab(val grab: GrabItem) : ChoresRow
+    data class Pet(val pet: PetItem, val meal: PetMeal) : ChoresRow
+
+    enum class Section { GRABS, PETS }
+
+    companion object {
+        /**
+         * Their chores (to do first), then the chores up for grabs, then the pets, each
+         * section under its heading and only when it has something; what waits in the
+         * queue shown as done already.
+         */
+        fun of(chores: List<ChoreItem>, grabs: List<GrabItem>, pets: List<PetItem>, queue: List<Pending>,
+               now: ZonedDateTime): List<ChoresRow> = buildList {
+            ChoresView.mine(chores, grabs, queue).forEach { add(Mine(it)) }
+            val open = ChoresView.grabs(grabs, queue)
+            if (open.isNotEmpty()) { add(Head(Section.GRABS)); open.forEach { add(Grab(it)) } }
+            val fed = ChoresView.pets(pets, queue, now.toOffsetDateTime().toString())
+            if (fed.isNotEmpty()) { add(Head(Section.PETS)); fed.forEach { add(Pet(it, PetMeal.of(it, now))) } }
+        }
+    }
+}
+
+/** A chore up for grabs (#136): an away person's (`fromName`), or one for anyone. */
+data class GrabItem(val id: String, val name: String, val points: Int, val fromName: String?) {
+    companion object {
+        fun parseAll(e: JsonElement?): List<GrabItem> = (e as? JsonArray).orEmpty().mapNotNull { x ->
+            val o = x as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            GrabItem(id, o.str("name") ?: id, o.num("points")?.toInt() ?: 0, o.str("from_name")?.takeIf { it.isNotBlank() })
+        }
+
+        fun writeAll(items: List<GrabItem>): String = buildJsonArray {
+            items.forEach { g -> add(buildJsonObject { put("id", g.id); put("name", g.name); put("points", g.points); g.fromName?.let { put("from_name", it) } }) }
+        }.toString()
+    }
+}
+
+/** One feeding: when (ISO, with its offset) and by whom (null: not said, or this phone's, waiting). */
+data class Feeding(val at: String, val byName: String?)
+
+/** A pet and today's feedings (#136), for the chores widget; `meals` the times the house set ("HH:MM"). */
+data class PetItem(val id: String, val name: String, val fed: List<Feeding>, val meals: List<String> = emptyList()) {
+    companion object {
+        fun parseAll(e: JsonElement?): List<PetItem> = (e as? JsonArray).orEmpty().mapNotNull { x ->
+            val o = x as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val fed = (o["fed"] as? JsonArray).orEmpty().mapNotNull { f ->
+                val fo = f as? JsonObject ?: return@mapNotNull null
+                Feeding(fo.str("at") ?: return@mapNotNull null, fo.str("by_name")?.takeIf { it.isNotBlank() })
+            }
+            val meals = (o["meals"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+            PetItem(id, o.str("name") ?: id, fed, meals)
+        }
+
+        fun writeAll(items: List<PetItem>): String = buildJsonArray {
+            items.forEach { p ->
+                add(buildJsonObject {
+                    put("id", p.id); put("name", p.name)
+                    put("fed", buildJsonArray { p.fed.forEach { f -> add(buildJsonObject { put("at", f.at); f.byName?.let { put("by_name", it) } }) } })
+                    if (p.meals.isNotEmpty()) put("meals", buildJsonArray { p.meals.forEach { add(JsonPrimitive(it)) } })
+                })
+            }
+        }.toString()
+    }
+}
+
+/**
+ * Where a pet's day stands (the board's core/pets.js `petMeal`, #157): fed for the
+ * meal it is on now (or today, with no meal times), that feeding, the next meal time
+ * today, and whether no meal is due yet. A feeding up to an hour early counts for the
+ * meal it comes before.
+ */
+data class PetMeal(val fed: Boolean, val last: Feeding?, val next: String?, val waiting: Boolean) {
+    companion object {
+        const val EARLY_MINUTES = 60
+
+        private fun minutes(hhmm: String): Int? {
+            val (h, m) = hhmm.split(":").takeIf { it.size == 2 } ?: return null
+            return (h.toIntOrNull() ?: return null) * 60 + (m.toIntOrNull() ?: return null)
+        }
+
+        /** A feeding's time in `now`'s zone; one without an offset is already local. */
+        fun local(at: String, now: ZonedDateTime): ZonedDateTime? =
+            runCatching { ZonedDateTime.parse(at).withZoneSameInstant(now.zone) }.getOrNull()
+                ?: runCatching { java.time.LocalDateTime.parse(at).atZone(now.zone) }.getOrNull()
+
+        /** `now` and each feeding's time in the phone's own zone. */
+        fun of(pet: PetItem, now: ZonedDateTime): PetMeal {
+            val meals = pet.meals.mapNotNull(::minutes).sorted()
+            if (meals.isEmpty()) {
+                val last = pet.fed.lastOrNull()
+                return PetMeal(last != null, last, null, false)
+            }
+            val at = now.hour * 60 + now.minute
+            var on = -1
+            meals.forEachIndexed { i, meal -> if (at >= meal - EARLY_MINUTES) on = i }
+            val from = if (on < 0) 0 else maxOf(0, meals[on] - EARLY_MINUTES)
+            val last = pet.fed.lastOrNull { f ->
+                val t = local(f.at, now)
+                t != null && t.hour * 60 + t.minute >= from
+            }
+            val ahead = meals.firstOrNull { it > at }
+            return PetMeal(last != null, last, ahead?.let { "%02d:%02d".format(it / 60, it % 60) },
+                last == null && (on < 0 || at < meals[on]))
+        }
+    }
 }
 
 /** Who is home, what is open, for the household widget. */

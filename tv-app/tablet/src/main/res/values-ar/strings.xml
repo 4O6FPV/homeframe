@@ -249,11 +249,22 @@
     <string name="pick_offline">تعذّر الوصول إلى خادم Homeframe لديك، لذا لا يمكن عرضها الآن.</string>
     <string name="pick_failed">تعذّر عرضها: %1$s</string>
     <string name="chores_widget_name">مهامك المنزلية</string>
-    <string name="chores_widget_description">مهامك المنزلية اليوم. أنجزها من الشاشة الرئيسية.</string>
+    <string name="chores_widget_description">مهامك المنزلية اليوم، والمهام المتاحة للجميع، والحيوانات الأليفة. أنجزها من الشاشة الرئيسية.</string>
     <string name="chores_widget_title">مهامك المنزلية اليوم</string>
     <string name="chores_widget_none">لا شيء في قائمتك اليوم</string>
     <string name="chores_widget_row_todo">%1$s، لم تُنجز. انقر مرتين لتعليمها منجزة.</string>
     <string name="chores_widget_row_done">%1$s، منجزة. انقر مرتين لتعليمها غير منجزة.</string>
+    <!-- The chores widget's chores up for grabs and pets (#136) -->
+    <string name="chores_widget_grabs">متاحة للجميع</string>
+    <string name="chores_widget_pets">الحيوانات الأليفة</string>
+    <string name="chores_widget_grab_row">%1$s، متاحة للجميع. انقر مرتين لتقول إنك أنجزتها.</string>
+    <string name="chores_widget_grab_row_from">%1$s، متاحة للجميع بينما %2$s غائب. انقر مرتين لتقول إنك أنجزتها.</string>
+    <string name="chores_widget_pet_fed">أُطعِم %1$s</string>
+    <string name="chores_widget_pet_fed_by">أُطعِم %1$s · %2$s</string>
+    <string name="chores_widget_pet_not_fed">لم يُطعَم بعد</string>
+    <string name="chores_widget_pet_next">الوجبة التالية %1$s</string>
+    <string name="chores_widget_pet_row_todo">%1$s، %2$s. انقر مرتين لتسجيل إطعامه.</string>
+    <string name="chores_widget_pet_row_done">%1$s، %2$s.</string>
     <!-- The messages widget and the Quick add tile (#241, MessagesWidget.kt) -->
     <string name="messages_widget_name">الرسائل</string>
     <string name="messages_widget_description">أحدث رسائلك في Homeframe. اضغط على رسالة لفتحها.</string>
@@ -275,6 +286,8 @@
     <string name="outbox_channel_description">عندما يتعذّر إضافة شيء أضفته من هاتفك إلى Homeframe.</string>
     <string name="outbox_dropped">تعذّرت إضافة «%1$s»</string>
     <string name="outbox_dropped_message">تعذّر إرسال «%1$s»</string>
+    <string name="outbox_dropped_fed">تعذّر تسجيل إطعام «%1$s»</string>
+    <string name="outbox_dropped_claim">تعذّر أخذ «%1$s»</string>
     <!-- Send a message from the phone (#127, Message.kt) -->
     <string name="message_title">إرسال رسالة</string>
     <string name="message_to">إلى</string>

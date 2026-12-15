@@ -451,7 +451,7 @@ Four, the Android app's own, with the same data from your server:
 | Widget | Home Screen | Lock Screen (iOS 16 and later) |
 | --- | --- | --- |
 | **Next event**: your next event today, from your own calendars | small | rectangular, and the line beside the date |
-| **Your chores**: your chores today | medium, large | a circle with how many are left |
+| **Your chores**: your chores today, then **Up for grabs** and **Pets** (#136) | medium, large | a circle with how many are left |
 | **Household**: who's home, anything open, your next event | medium | rectangular |
 | **Messages**: your latest messages from the last week, seen or not | medium (two), large (three) | rectangular, the newest |
 
@@ -464,6 +464,17 @@ a tap opens the app. A widget asks your server by itself (iOS decides how
 often; about every twenty minutes at best) and shows what it last knew when
 the server cannot be reached. On a device that is a screen for a room, or not
 set up, it says **Open Homeframe to set up**.
+
+Under your chores (#136), **Up for grabs** lists chores for anyone and those
+of someone away: on iOS 17 and later a tap claims one (`kind: "claim"`), and
+it shows at once as yours, ticked, with its points on the chart. **Pets**
+shows when each pet was last fed and by whom; a tap on one not fed for this
+meal marks it fed by you (`kind: "fed"`). A pet already fed can't be tapped
+there: feeding twice or taking it back is the board's. Same poll fields as
+Android (`grabs`, `pets`), same queue. Checked in an iPhone 16 Pro simulator
+(iOS 26.2) against the demo: placed, a chore claimed (the chart gave Sam its 4
+points) and a pet fed ("Fed 12:21 PM · Sam"). Unit tests pass on iOS 26.2 and
+16.0. Not on a real device, not on iPad, and no widget placed on iOS 16.
 
 A tick made with no connection shows at once and waits in the app group; it
 is sent once when the server answers again (by the app or the widget). It

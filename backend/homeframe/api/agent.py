@@ -1798,7 +1798,8 @@ async def agent_personal(
     use (the admin may have made it a room's screen), its person, the messages
     routed to it now (for notifications), and their next event (the widget).
     `widgets` names the home-screen widgets the phone has placed (#127):
-    `chores` adds their chores today, `household` who is home and what is open,
+    `chores` adds their chores today, the chores up for grabs (`grabs`) and the
+    pets with today's feedings (`pets`, #136), `household` who is home and what is open,
     `messages` their latest messages (`recent_messages`, #241).
 
     Asked every 15 minutes at most by Android's job scheduler, and on open.
@@ -1824,6 +1825,9 @@ async def agent_personal(
 
             if "chores" in wanted:
                 out["chores"] = await to_thread.run_sync(quick.my_chores, ctx, panel)
+                # The same widget's chores up for grabs and pets (#136).
+                out["grabs"] = await to_thread.run_sync(quick.my_grabs, ctx, panel)
+                out["pets"] = await to_thread.run_sync(quick.widget_pets, ctx)
             if "household" in wanted:
                 out["household"] = await quick.household(ctx, panel)
         # The household inbox's proposals waiting for this person (#52): the
@@ -1962,7 +1966,7 @@ class QuickAction(BaseModel):
     """One thing added from the phone (panels/quick.py `perform`)."""
 
     client_id: str = Field(default="", max_length=64)
-    kind: Literal["event", "todo", "task", "meal", "chore", "message"]
+    kind: Literal["event", "todo", "task", "meal", "chore", "claim", "fed", "message"]
     title: str = Field(default="", max_length=400)
     calendar: str = Field(default="", max_length=255)
     all_day: bool = False
@@ -1974,6 +1978,11 @@ class QuickAction(BaseModel):
     slot: str = Field(default="", max_length=32)
     chore_id: str = Field(default="", max_length=128)
     done: bool = True
+    # A pet fed from the widget (#136); `again` a second feeding soon after the
+    # last, `undo` the last feeding taken back.
+    pet_id: str = Field(default="", max_length=128)
+    again: bool = False
+    undo: bool = False
     # A task's due date (YYYY-MM-DD).
     due: str = Field(default="", max_length=10)
     # A message (#127): to a person (`person.*`) or a room, on the screens chosen.

@@ -20,7 +20,33 @@ data class Alert(val key: String, val kind: String, val title: String, val messa
                  val pip: Boolean = false,
                  /** The doorbell's quick replies (#261), for a door with a speaker: as the hub sent
                   *  them, so a reply's place here is the index the hub is told. Empty: none shown. */
-                 val replies: List<String> = emptyList())
+                 val replies: List<String> = emptyList(),
+                 /** Homeframe's own doorbell ring: the door in the household's words, so the TV
+                  *  says "Someone is at …" in its own language. Null: the hub's title as sent. */
+                 val door: DoorRing? = null)
+
+/** What the hub says of its own doorbell ring (`door` on the chip): where, and whether a test. */
+data class DoorRing(val place: String, val test: Boolean = false)
+
+/**
+ * A chip's own words, in the TV's language (strings.xml `chip_*`, `door_*`); these defaults are
+ * the US English ones, for the unit tests. The hub's words (titles, its buttons' names) are its own.
+ */
+data class ChipWords(
+    val watchLive: String = "Watch live",
+    val continuePlex: String = "Continue",
+    val ok: String = "OK",
+    val hintDismiss: String = "OK or Back  dismiss",
+    /** %1$s: what OK does. */
+    val hintPress: String = "OK  %1\$s  ·  Back  dismiss",
+    val working: String = "%1\$s…",
+    val failed: String = "%1\$s didn't work  ·  OK to try again",
+    val failedWhy: String = "%1\$s didn't work (%2\$s)  ·  OK to try again",
+    val that: String = "That",
+    val someoneAt: String = "Someone is at %1\$s",
+    val test: String = "Test: %1\$s",
+    val doorbell: String = "Doorbell",
+)
 
 /** A chip's button, left to right; the first one is under OK when the chip pops up. */
 data class ChipButton(val label: String, val does: Does, val index: Int = -1) {
@@ -69,6 +95,18 @@ object ChipLogic {
         a.replies.mapIndexedNotNull { i, words -> if (words.isEmpty()) null else ChipButton(words, ChipButton.Does.REPLY, i) }
             .chunked(REPLIES_PER_ROW)
 
+    /**
+     * The ring a picture-in-picture camera offers replies for, after [incoming] arrives: the
+     * same ring sent again takes its place (sent again without replies when the ring is over, so
+     * they go); any other chip leaves it as it was.
+     */
+    fun pipDoor(held: Alert?, incoming: Alert): Alert? =
+        if (held == null || held.key != incoming.key) held
+        else incoming.takeIf { it.replies.isNotEmpty() && it.camera == held.camera }
+
+    /** Chip [key] gone from this TV (the hub cleared it, or it was put away): no replies for it. */
+    fun pipForget(held: Alert?, key: String): Alert? = if (held?.key == key) null else held
+
     /** One reply at a time: not while the last one waits for the hub's answer. */
     fun mayReply(sentAt: Long?, now: Long): Boolean = sentAt == null || now - sentAt >= REPLY_WAIT_MS
 
@@ -94,8 +132,26 @@ object ChipLogic {
         return Alert((d["key"] as? String)?.takeIf { it.isNotEmpty() } ?: "$kind-$title", kind, title,
             d["message"] as? String ?: "", d["camera"] as? String ?: "",
             if (secs <= 0) Long.MAX_VALUE else now + secs * 1000, acts, shownAt = if (resend) 0L else now,
-            resend = resend, pip = d["pip"] == true || d["pip"] == "true", replies = replies(d))
+            resend = resend, pip = d["pip"] == true || d["pip"] == "true", replies = replies(d), door = door(d))
     }
+
+    /** Homeframe's own ring (`door: {place, test}`); a house's own doorbell alert has none. */
+    fun door(d: Map<String, Any?>): DoorRing? {
+        if (d["kind"] != "doorbell") return null
+        val m = d["door"] as? Map<*, *> ?: return null
+        val place = (m["place"] as? String)?.trim().orEmpty().ifEmpty { return null }
+        return DoorRing(place, m["test"] == true || m["test"] == "true")
+    }
+
+    /** The chip's title: a ring of Homeframe's own in the TV's words, else the hub's. */
+    fun title(a: Alert, w: ChipWords = ChipWords()): String {
+        val door = a.door ?: return a.title
+        val words = w.someoneAt.format(door.place)
+        return if (door.test) w.test.format(words) else words
+    }
+
+    /** The line under the title: a ring of Homeframe's own says "Doorbell" in the TV's words. */
+    fun message(a: Alert, w: ChipWords = ChipWords()): String = if (a.door != null) w.doorbell else a.message
 
     /**
      * Whether [a]'s camera opens by itself, picture-in-picture: the doorbell (`pip`) over a film
@@ -115,31 +171,33 @@ object ChipLogic {
         return list.filter { it.key != a.key } + a
     }
 
-    fun buttons(a: Alert): List<ChipButton> = when {
-        a.plex != null -> listOf(ChipButton("Continue", ChipButton.Does.PLEX))
-        a.camera.isNotEmpty() -> listOf(ChipButton("Watch live", ChipButton.Does.CAMERA)) +
+    fun buttons(a: Alert, words: ChipWords = ChipWords()): List<ChipButton> = when {
+        a.plex != null -> listOf(ChipButton(words.continuePlex, ChipButton.Does.PLEX))
+        a.camera.isNotEmpty() -> listOf(ChipButton(words.watchLive, ChipButton.Does.CAMERA)) +
             a.actions.mapIndexed { i, act -> ChipButton(act.label, ChipButton.Does.ACTION, i) }
         a.actions.isNotEmpty() -> a.actions.mapIndexed { i, act -> ChipButton(act.label, ChipButton.Does.ACTION, i) }
-        else -> listOf(ChipButton("OK", ChipButton.Does.DISMISS))
+        else -> listOf(ChipButton(words.ok, ChipButton.Does.DISMISS))
     }
 
     /** The line under the message. */
-    fun hint(a: Alert, w: Working?): String = when {
+    fun hint(a: Alert, w: Working?, words: ChipWords = ChipWords()): String = when {
         w != null && w.error.isNotEmpty() -> w.error
         w != null -> w.label
         else -> {
-            val b = buttons(a)
-            if (b.size == 1 && b[0].does == ChipButton.Does.DISMISS) "OK or Back  dismiss"
-            else "OK  ${b[0].label}  ·  Back  dismiss"
+            val b = buttons(a, words)
+            if (b.size == 1 && b[0].does == ChipButton.Does.DISMISS) words.hintDismiss
+            else words.hintPress.format(b[0].label)
         }
     }
 
     /** What a button is called while it works: the hub's word for it, else a generic one. */
-    fun workingLabel(act: AlertAction) = act.working.ifEmpty { "${act.label}…" }
+    fun workingLabel(act: AlertAction, words: ChipWords = ChipWords()) = act.working.ifEmpty { words.working.format(act.label) }
 
     /** A remedy that didn't land in time, or that HA refused. */
-    fun failed(act: AlertAction?, error: String) =
-        "${act?.label ?: "That"} didn't work${if (error.isNotEmpty()) " ($error)" else ""}  ·  OK to try again"
+    fun failed(act: AlertAction?, error: String, words: ChipWords = ChipWords()): String {
+        val name = act?.label ?: words.that
+        return if (error.isNotEmpty()) words.failedWhy.format(name, error) else words.failed.format(name)
+    }
 
     enum class Route { DISMISS, NAVIGATE, PRESS, RELEASE }
 

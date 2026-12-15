@@ -12,7 +12,7 @@ import Foundation
 struct Pending: Codable, Equatable, Identifiable {
     /// The action's `client_id`.
     var id: String
-    /// "chore", "event", "task", "todo" or "meal".
+    /// "chore", "claim", "fed", "event", "task", "todo", "meal" or "message".
     var kind: String
     /// What the person calls it, for "Couldn't add …".
     var label: String
@@ -40,6 +40,16 @@ struct Pending: Codable, Equatable, Identifiable {
     /// A tick's chore, and what it asks for.
     var choreId: String? { kind == "chore" ? action["chore_id"] as? String : nil }
     var done: Bool { action["done"] as? Bool ?? true }
+
+    /// A chore up for grabs claimed on the widget (#136).
+    static func claim(choreId: String, name: String, id: String = Outbox.newId(), at: Date) -> Pending {
+        Pending(id: id, kind: "claim", label: name, body: ["kind": "claim", "chore_id": choreId], addedAt: at)
+    }
+
+    /// A pet fed from the widget (#136).
+    static func fed(petId: String, name: String, id: String = Outbox.newId(), at: Date) -> Pending {
+        Pending(id: id, kind: "fed", label: name, body: ["kind": "fed", "pet_id": petId], addedAt: at)
+    }
 
     /// A chore ticked (or unticked) on the widget.
     static func tick(choreId: String, name: String, done: Bool, id: String = Outbox.newId(), at: Date) -> Pending {
@@ -113,6 +123,38 @@ enum ChoreTicks {
             if stale { lost.append(tick) } else { send.append(tick) }
         }
         return (send, lost)
+    }
+}
+
+/// The claims and feedings in the queue (#136): shown at once on the widget,
+/// as the Android app's `ChoresView` does, until the server has them.
+enum WidgetQueue {
+    /// The kinds the chores widget queues; their answer is its fresh state.
+    static let kinds: Set<String> = ["chore", "claim", "fed"]
+
+    static func apply(_ snapshot: WidgetSnapshot, queue: [Pending], now: Date) -> WidgetSnapshot {
+        var next = snapshot
+        let claimed = queue.filter { $0.kind == "claim" }.compactMap { $0.action["chore_id"] as? String }
+        if let grabs = snapshot.grabs {
+            let added = claimed.compactMap { id in grabs.first { $0.id == id } }
+                .filter { grab in !(snapshot.chores ?? []).contains { $0.id == grab.id } }
+                .map { ChoreItem(id: $0.id, name: $0.name, points: $0.points, done: true) }
+            if !added.isEmpty { next.chores = (snapshot.chores ?? []) + added }
+            next.grabs = grabs.filter { !claimed.contains($0.id) }
+        }
+        let feedings = queue.filter { $0.kind == "fed" }
+        if let pets = snapshot.pets, !feedings.isEmpty {
+            let stamp = ISO8601DateFormatter().string(from: now)
+            next.pets = pets.map { pet in
+                var pet = pet
+                for item in feedings where item.action["pet_id"] as? String == pet.id {
+                    if item.action["undo"] as? Bool == true { pet.fed = Array(pet.fed.dropLast()) }
+                    else { pet.fed.append(Feeding(at: stamp, byName: nil)) }
+                }
+                return pet
+            }
+        }
+        return next
     }
 }
 
@@ -219,13 +261,15 @@ struct Outbox {
             switch outcome {
             case .sent:
                 change { $0.filter { $0.id != item.id } }
-                if item.kind == "chore" {
+                if WidgetQueue.kinds.contains(item.kind) {
                     var snapshot = files.snapshot
                     if let chores = ChoreItem.parseAll(result.object["chores"]) {
                         snapshot.chores = chores
                     } else if let id = item.choreId, let at = snapshot.chores?.firstIndex(where: { $0.id == id }) {
                         snapshot.chores?[at].done = item.done
                     }
+                    if let grabs = GrabItem.parseAll(result.object["grabs"]) { snapshot.grabs = grabs }
+                    if let pets = PetItem.parseAll(result.object["pets"]) { snapshot.pets = pets }
                     snapshot.updatedAt = now()
                     files.save(snapshot)
                     report.changedChores = true

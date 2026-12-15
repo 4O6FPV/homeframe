@@ -48,8 +48,14 @@ Somebody presses the doorbell, and:
 - **The TVs in rooms that are awake** show it too. Over a film or a show
   playing in another app, the camera opens picture-in-picture in a corner,
   with its sound; on the TV's home screen it is the alert chip with the
-  camera's picture, and **Watch live** opens it. When somebody takes the door,
-  the TVs' chips go.
+  camera's picture, and **Watch live** opens it. With a speaker at the door,
+  the quick replies are on the chip and along the bottom of the
+  picture-in-picture camera (Down from the picture reaches them). The chip's
+  words are in the TV's language. When somebody takes the door, the TVs'
+  chips and replies go.
+- **Talk**, for a door camera that takes sound: on a screen or a phone, the
+  card's camera has a **Talk** button that speaks through the camera's own
+  speaker ([INTERCOM.md](INTERCOM.md#the-doorbell)). Not on a TV.
 - **Your phone gets it if you're out** and Homeframe is not open on it:
   everybody whose `person.*` says they are away and who has a phone with
   Homeframe (the Homeframe app paired as theirs, or [phone

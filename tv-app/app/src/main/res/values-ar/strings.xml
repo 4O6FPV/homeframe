@@ -155,6 +155,21 @@
     <string name="door_reply_wait">انتظر لحظة حتى ينتهي الرد السابق</string>
     <string name="door_reply_over">توقف رنين جرس الباب</string>
     <string name="door_reply_failed">لم يستجب مكبّر الصوت عند الباب</string>
+    <!-- كلمات بطاقة التنبيه نفسها (ChipLogic.kt ChipWords, Alerts.kt) -->
+    <string name="chip_watch_live">مشاهدة مباشرة</string>
+    <string name="chip_continue">متابعة</string>
+    <string name="chip_ok">حسنًا</string>
+    <string name="chip_hint_dismiss">"OK أو رجوع  تجاهل"</string>
+    <string name="chip_hint_press">"OK  %1$s  ·  رجوع  تجاهل"</string>
+    <string name="chip_working">%1$s…</string>
+    <string name="chip_failed">"لم ينجح «%1$s»  ·  OK للمحاولة مجددًا"</string>
+    <string name="chip_failed_why">"لم ينجح «%1$s» (%2$s)  ·  OK للمحاولة مجددًا"</string>
+    <string name="chip_that">الأمر</string>
+    <string name="chip_on_home">في الشاشة الرئيسية</string>
+    <string name="door_someone">شخص ما عند %1$s</string>
+    <string name="door_test">تجربة: %1$s</string>
+    <string name="door_kind">جرس الباب</string>
+    <string name="door_pip_hint">"للأسفل  قل عند الباب  ·  OK أو رجوع  إغلاق"</string>
     <!-- إشعار الاتصال (HubService.kt) -->
     <string name="notify_channel">الاتصال بمنزلك</string>
     <string name="notify_channel_desc">يظهر ما دام Homeframe متصلًا بخادم Homeframe لديك.</string>

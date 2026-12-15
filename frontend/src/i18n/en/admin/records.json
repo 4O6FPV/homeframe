@@ -3,6 +3,8 @@
   "admin.records.hint": "The house’s appliances with their model, serial number, warranty and manual, for the day one needs fixing. Only adults can see these. Before a warranty ends, a message goes to each adult’s phone.",
   "admin.records.empty": "No appliances yet.",
   "admin.records.add": "Add an appliance",
+  "admin.records.search": "Find an appliance",
+  "admin.records.search.none": "No appliance matches that.",
   "admin.records.form.new": "New appliance",
   "admin.records.form.change": "Change {name}",
   "admin.records.name": "Name",

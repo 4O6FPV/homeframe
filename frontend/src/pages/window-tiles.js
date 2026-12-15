@@ -15,6 +15,7 @@ import {
 import { brightnessToPercent, formatTime, isolate } from '../core/format.js';
 import { t as tr } from '../core/i18n.js';
 import { petMeal } from '../core/pets.js';
+import { avatarStyle } from '../core/people.js';
 import { getJson, postJson } from '../runtime/api.js';
 import { groupOf, playerPhase } from '../core/playing.js';
 import { glyph, idOf, isTvTile, snapshotFor } from './window-common.js';
@@ -39,6 +40,11 @@ const MEDIA_GAP_MS = 12_000;
 export const HIDE_HOLD_MS = 60_000;
 
 const SIZED = new Set(['s', 'l']);
+
+/** How long after the tile marks a pet fed a second tap takes it back (#136). */
+export const PET_UNDO_MS = 10_000;
+/** The pets' photos a Pets fed tile shows in place of its icon. */
+const PET_FACES = 3;
 
 /** How often a board with the Pets fed tile reads the feedings again. */
 const PETS_REFRESH_MS = 3 * 60_000;
@@ -134,20 +140,24 @@ export function tileValue(tile, states, ctx = {}) {
       if (!pets.length) return { value: tr('pets.tile.none') };
       const now = new Date(ctx.now ?? Date.now());
       const meals = pets.map((pet) => petMeal(pet, now));
+      // Their photos (#136), from People, in place of the bowl; none without one.
+      const faces = pets.filter((pet) => pet.photo_url).slice(0, PET_FACES)
+        .map((pet) => ({ url: pet.photo_url, crop: pet.crop ?? null }));
+      const withFaces = (value) => (faces.length ? { ...value, faces } : value);
       if (pets.length > 1) {
         const fed = meals.filter((meal) => meal.fed).length;
-        return { value: tr('pets.tile.count', { fed, count: pets.length }), on: fed === pets.length };
+        return withFaces({ value: tr('pets.tile.count', { fed, count: pets.length }), on: fed === pets.length });
       }
       const [meal] = meals;
       if (meal.fed) {
         const by = meal.last.by_name ? ` · ${isolate(meal.last.by_name)}` : undefined;
-        return { value: tr('pets.tile.fed', { time: formatTime(new Date(meal.last.at)) }), unit: by, on: true };
+        return withFaces({ value: tr('pets.tile.fed', { time: formatTime(new Date(meal.last.at)) }), unit: by, on: true });
       }
       if (meal.waiting && meal.next) {
         const [h, m] = meal.next.split(':').map(Number);
-        return { value: tr('pets.tile.next', { time: formatTime(new Date(2000, 0, 1, h, m)) }) };
+        return withFaces({ value: tr('pets.tile.next', { time: formatTime(new Date(2000, 0, 1, h, m)) }) });
       }
-      return { value: tr('pets.tile.notFed') };
+      return withFaces({ value: tr('pets.tile.notFed') });
     }
     case 'scene':
       return { value: tile.value ?? 'Set' };
@@ -157,6 +167,34 @@ export function tileValue(tile, states, ctx = {}) {
       return { value: stateWords(list[0]) };
     }
   }
+}
+
+/**
+ * The pets' round photos in a tile's label, in place of its icon (#136): drawn
+ * again only when the photos change; none puts the icon back. A photo that
+ * fails to load is left out.
+ */
+export function paintTileFaces(label, faces) {
+  const list = Array.isArray(faces) ? faces : [];
+  const key = list.map((face) => face.url).join('|');
+  if ((label.dataset.faces ?? '') === key) return;
+  label.dataset.faces = key;
+  label.querySelector('.hd-win__tile-faces')?.remove();
+  label.classList.toggle('has-faces', Boolean(list.length));
+  if (!list.length) return;
+  const row = el('span', {
+    class: 'hd-win__tile-faces',
+    attrs: { 'aria-hidden': 'true' },
+    children: list.map((face) => el('span', {
+      class: 'hd-win__tile-face',
+      children: [el('img', {
+        attrs: { alt: '', decoding: 'async', src: face.url },
+        style: avatarStyle(face),
+        on: { error: (event) => event.target.parentElement?.remove() },
+      })],
+    })),
+  });
+  label.prepend(row);
 }
 
 /** One tile: its icon and label, its value, its bar (a phone's Quick grid builds them too).
@@ -293,6 +331,7 @@ export function installTiles(w) {
         t.value.replaceChildren(el('span', { text: v.value }), ...(v.unit ? [el('small', { text: v.unit })] : []));
       }
       t.node.classList.toggle('is-on', Boolean(v.on));
+      if (t.tile.kind === 'pets') paintTileFaces(t.label, v.faces);
       const width = v.bar ? `${v.bar}%` : '0';
       if (t.bar.style.width !== width) {
         t.bar.style.width = width;
@@ -412,11 +451,14 @@ export function installTiles(w) {
   const petsIo = w.petsIo ?? {
     today: () => getJson('/api/chores/today'),
     fed: (petId, again) => postJson(`/api/chores/pets/${encodeURIComponent(petId)}/fed`, { again }),
+    undo: (petId) => postJson(`/api/chores/pets/${encodeURIComponent(petId)}/fed`, { undo: true }),
   };
   const hasPetsTile = [...w.roomTiles, ...w.handTiles].some((t) => t.tile.kind === 'pets')
     || (Array.isArray(config.phone?.quick) && config.phone.quick.some((tile) => tile?.kind === 'pets'));
   let armedPet = null;
   let armedTimer = null;
+  // The pet this tile just marked fed, and until when a tap takes it back (#136).
+  let undoable = null;
   // A phone draws the board's tiles in its own Quick card (window-phone.js).
   const repaintPets = () => (w.phone ? w.paintPhone?.(w.live.states) : paintTiles(w.live.states));
   async function refreshPets() {
@@ -431,8 +473,9 @@ export function installTiles(w) {
     repaintPets();
   }
   /** A press on the tile. One pet: it is fed (a second feeding soon after
-   *  the last is asked for twice, as on the chores sheet). Several: the
-   *  chores sheet, where each has its row. */
+   *  the last is asked for twice, as on the chores sheet), and a tap in the
+   *  few seconds after takes that back (#136). Several: the chores sheet,
+   *  where each has its row. */
   async function feedPets() {
     const pets = Array.isArray(w.pets) ? w.pets : [];
     if (pets.length !== 1) {
@@ -441,6 +484,19 @@ export function installTiles(w) {
       return;
     }
     const [pet] = pets;
+    if (undoable && undoable.id === pet.id && Date.now() < undoable.until) {
+      undoable = null;
+      try {
+        const view = await petsIo.undo(pet.id);
+        if (Array.isArray(view?.pets)) w.pets = view.pets;
+        w.showNote?.(tr('pets.tile.undone', { name: pet.name }), 'info');
+      } catch (error) {
+        w.showNote?.(error?.message && error.status < 500 ? error.message : tr('chores.notSaved'), 'info');
+      }
+      repaintPets();
+      return;
+    }
+    undoable = null;
     const last = pet.fed?.[pet.fed.length - 1];
     const recent = last && Date.now() - new Date(last.at).getTime() < FED_RECENTLY_MS;
     if (recent && armedPet !== pet.id) {
@@ -455,6 +511,7 @@ export function installTiles(w) {
     try {
       const view = await petsIo.fed(pet.id, again);
       if (Array.isArray(view?.pets)) w.pets = view.pets;
+      undoable = { id: pet.id, until: Date.now() + PET_UNDO_MS };
       w.showNote?.(tr('pets.tile.marked', { name: pet.name }), 'info');
     } catch (error) {
       w.showNote?.(error?.message && error.status < 500 ? error.message : tr('chores.notSaved'), 'info');

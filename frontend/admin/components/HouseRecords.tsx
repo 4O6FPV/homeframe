@@ -46,10 +46,24 @@ function whatItIs(item: Appliance): string {
   return [made, serial].filter(Boolean).join(' · ');
 }
 
+/** The list is searchable once it is longer than this (#136). */
+export const SEARCH_FROM = 6;
+
+/** Whether an appliance matches what was typed: every word, anywhere in its name,
+ *  brand, model, serial number or notes, ignoring case and accents. */
+export function matches(item: Pick<Appliance, 'name' | 'brand' | 'model' | 'serial' | 'notes'>, query: string): boolean {
+  const fold = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = fold([item.name, item.brand, item.model, item.serial, item.notes].join(' '));
+  return words.every((word) => hay.includes(word));
+}
+
 export function HouseRecords() {
   const [items, setItems] = useState<Appliance[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [query, setQuery] = useState('');
   const { status, run, busy } = useAction();
 
   useEffect(() => {
@@ -90,12 +104,22 @@ export function HouseRecords() {
   const editing = draft?.id ? items.find((item) => item.id === draft.id) : undefined;
   const link = draft?.manual_url.trim() ?? '';
   const ok = Boolean(draft?.name.trim()) && (!link || /^https?:\/\/\S+$/i.test(link));
+  const searchable = items.length >= SEARCH_FROM;
+  const shown = searchable ? items.filter((item) => matches(item, query)) : items;
 
   return (
     <Section id="house-records" title={t('admin.records.title')} hint={t('admin.records.hint')}>
-      {items.length ? (
+      {searchable ? (
+        <Field label={t('admin.records.search')}>
+          <Input type="search" value={query} maxLength={80} autoComplete="off" onChange={(event) => setQuery(event.target.value)} />
+        </Field>
+      ) : null}
+      {searchable && query.trim() && !shown.length ? (
+        <p className="hda-hint" role="status">{t('admin.records.search.none')}</p>
+      ) : null}
+      {shown.length ? (
         <ul className="hda-list" aria-label={t('admin.records.title')}>
-          {items.map((item) => {
+          {shown.map((item) => {
             const warranty = warrantyWords(item);
             const soon = item.warranty_days_left !== null && item.warranty_days_left >= 0 && item.warranty_days_left <= 60;
             return (
@@ -128,7 +152,7 @@ export function HouseRecords() {
             );
           })}
         </ul>
-      ) : <Empty nothingToDo>{t('admin.records.empty')}</Empty>}
+      ) : items.length ? null : <Empty nothingToDo>{t('admin.records.empty')}</Empty>}
       {draft ? (
         <RowForm title={draft.id === null ? t('admin.records.form.new') : t('admin.records.form.change', { name: draft.name })}>
           <div className="hda-fields hda-fields--pair">

@@ -12,7 +12,7 @@ Only adults can see these records: the admin, and the phones of people who are n
 4. For the manual, paste a link to it, or choose **Choose a PDF…** to upload one (up to 25 MB), or both.
 5. Choose **Save appliance**.
 
-The list says how long each warranty has left. A warranty that ends within 60 days is shown in a warning color.
+The list says how long each warranty has left. Once there are six or more, **Find an appliance** above the list narrows it as you type: any word of the name, brand, model, serial number or notes ("bosch", "dishwasher", part of a serial number). A warranty that ends within 60 days is shown in a warning color.
 
 ## Warranty reminders
 

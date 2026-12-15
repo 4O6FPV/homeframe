@@ -49,7 +49,7 @@ import { chip, chips, optimistic, row, rowLevel, rowName, rowOpen, rows, lineWor
 import { choreLine, choresIo } from './window-chores.js';
 import { createMiniPlayer } from './window-phone-player.js';
 import { locksSheet, setPointText } from './window-sheets.js';
-import { tileButton, tileValue } from './window-tiles.js';
+import { paintTileFaces, tileButton, tileValue } from './window-tiles.js';
 import { decide } from '../core/arrange.js';
 
 export const PHONE_SECTIONS = {
@@ -435,7 +435,7 @@ export function installPhone(w, doc = globalThis.document) {
     const tiles = quickTiles(config);
     if (!tiles.length) return null;
     const built = tiles.map((tile) => {
-      const { node, value, gate } = tileButton(tile, () => w.activate(tile), 'hd-ph__tile', sayAway);
+      const { node, value, gate, label } = tileButton(tile, () => w.activate(tile), 'hd-ph__tile', sayAway);
       painters.push((states) => {
         gate.paint();
         // "Only show when..." (#121), as the wall decides it; undecided keeps what it showed.
@@ -447,6 +447,7 @@ export function installPhone(w, doc = globalThis.document) {
         const text = `${v.value}${v.unit ?? ''}`;
         if (value.textContent !== text) value.replaceChildren(el('span', { text: v.value }), ...(v.unit ? [el('small', { text: v.unit })] : []));
         node.classList.toggle('is-on', Boolean(v.on));
+        if (tile.kind === 'pets') paintTileFaces(label, v.faces);
       });
       return node;
     });
