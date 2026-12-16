@@ -281,4 +281,10 @@ class EinkStore:
                 self.save(changed)
             except (OSError, StorageError) as exc:
                 log.warning("eink_touch_failed", display_id=display.id, error=str(exc))
+        if display.firmware and changed.firmware and display.firmware != changed.firmware:
+            # The household report (#239): its firmware updated itself, and
+            # it is the new firmware that checked in.
+            from homeframe.system import household_report
+
+            household_report.update_result("eink", display.id, ok=True)
         return changed

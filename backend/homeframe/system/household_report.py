@@ -29,7 +29,14 @@ date), at most `KEEP_DAYS` of them, older ones deleted as a new day starts:
   `watchdog` is the agent's watchdog acting (a reboot, a Wi-Fi reset);
   `reconnect` is the screen seen online again after being seen offline.
 - `updates`/`updates_ok`: updates of the screen's software that ended that
-  day, and how many of them worked.
+  day, and how many of them worked. A Pi's and a TV's are counted where the
+  server ran them (provision/updates.py, tv/deploy.py). The tablet and phone
+  app updates itself (an app store, the admin's install): one is counted when
+  the app comes back on another version (api/agent.py), and always worked,
+  since it is that new version that said so. An e-ink display's likewise, when
+  it checks in with another firmware (eink/store.py `touch`).
+- e-ink displays sleep between refreshes: one is online at a sample when it
+  checked in on time (`eink_online`). They have no restart totals.
 - `features`: for a feature of the registry, how many times it was used that
   day, counted where `USES` and `SERVICE_USES` say and nowhere else, and
   never past `DAILY_CAP`. A count of the feature: not who, not where, not
@@ -57,7 +64,7 @@ import json
 import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from homeframe.core.logging import get_logger
@@ -139,6 +146,10 @@ MOMENT_FEATURES: dict[str, str] = {
 #: A moment is not counted past this in one day.
 MOMENT_CAP = 200
 
+#: An e-ink display that was never told how long it sleeps counts as online
+#: for this long after it last checked in (`eink_online`).
+EINK_UNTIMED = timedelta(minutes=30)
+
 #: The features whose use is counted at all. The rest (the weather, a photo
 #: frame, night mode) show without anyone doing anything: the report says
 #: "not counted" for those, never "never used".
@@ -155,7 +166,7 @@ _TOTALS = (*_SCREEN_COUNTS, "samples", "active_days")
 class Screen:
     """One screen as the sampler sees it now: what the server already knows."""
 
-    source: str  # "panel" or "tv"
+    source: str  # "panel", "tv" or "eink"
     id: str
     name: str
     online: bool
@@ -472,7 +483,35 @@ def screens_now(ctx: Any) -> list[Screen]:
             ))
     except Exception:  # noqa: BLE001 - a house with no TVs has no TV store
         log.debug("household_report_read_failed", what="tvs")
+    try:
+        from homeframe.eink.store import EinkStore
+
+        now = datetime.now(UTC)
+        for display in EinkStore(ctx.store).list():
+            if display.status != "active":
+                continue
+            out.append(Screen("eink", display.id, display.name, eink_online(display, now)))
+    except Exception:  # noqa: BLE001 - nor may the e-ink displays
+        log.warning("household_report_read_failed", what="eink")
     return out
+
+
+def eink_online(display: Any, now: datetime) -> bool:
+    """An e-ink display sleeps between refreshes, so "online" is "checked in
+    on time": seen, and not late by its own interval (eink/models.py
+    `overdue`). One never told an interval is online for `EINK_UNTIMED`
+    after it was last seen."""
+    if not display.last_seen:
+        return False
+    if display.last_refresh_seconds:
+        return not display.overdue(now)
+    try:
+        seen = datetime.fromisoformat(display.last_seen)
+    except ValueError:
+        return False
+    if seen.tzinfo is None:
+        seen = seen.replace(tzinfo=UTC)
+    return now - seen <= EINK_UNTIMED
 
 
 def for_context(ctx: Any) -> HouseholdReport:

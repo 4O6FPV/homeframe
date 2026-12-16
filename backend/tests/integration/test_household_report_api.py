@@ -8,6 +8,10 @@ Pinned:
   Features), and it is audited;
 - with it on: a screen's day, an update's result and a feature's use reach the
   7 and 30 day summaries;
+- the tablet and phone app's own updates (a new version checking in) are
+  counted for a room's app, never a person's own or a Pi's; e-ink displays
+  are screens, online while they check in on time, and a TRMNL's new firmware
+  is an update;
 - "delete the report data" removes every day; the download names no screen;
 - every route is an admin's; the demo's sample exists only on a demo.
 """
@@ -17,9 +21,11 @@ from __future__ import annotations
 import csv
 import io
 import json
+from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI
 
+from homeframe.eink.store import EinkStore
 from homeframe.system import household_report as hr
 from tests.conftest import AdminClient, without_session
 
@@ -144,6 +150,89 @@ def test_a_personal_phone_is_not_in_the_report(app: FastAPI, admin_client: Admin
     phone.use = "personal"
     ctx.panels.save(phone)
     assert [s.id for s in hr.screens_now(ctx)] == ["kitchen"]
+
+
+def _on(admin: AdminClient) -> None:
+    assert admin.put(URL, json={"enabled": True}).status_code == 200
+
+
+def _updates(admin: AdminClient) -> dict[str, dict[str, int]]:
+    rows = admin.get(URL).json()["periods"]["7"]["screens"]
+    return {row["key"]: row["updates"] for row in rows}
+
+
+def test_a_tablet_or_phone_app_update_is_counted_when_it_checks_in(
+    app: FastAPI, admin_client: AdminClient
+) -> None:
+    tablet = _wall(admin_client, "hall", "Hall tablet")
+    phone = _wall(admin_client, "door", "Door phone")
+    pi = _wall(admin_client)
+    _on(admin_client)
+    _beat(admin_client, tablet, platform="android", agent_version="1.4.0")
+    _beat(admin_client, phone, platform="ios", agent_version="1.0.0")
+    _beat(admin_client, pi, agent_version="0.7.1")
+    assert all(u == {"tried": 0, "ok": 0} for u in _updates(admin_client).values())
+
+    _beat(admin_client, tablet, platform="android", agent_version="1.5.0")
+    _beat(admin_client, phone, platform="ios", agent_version="1.1.0")
+    _beat(admin_client, phone, platform="ios", agent_version="1.1.0")  # the same: no update
+    # A Pi's update is counted where it ends (provision/updates.py), not twice.
+    _beat(admin_client, pi, agent_version="0.7.2")
+    found = _updates(admin_client)
+    assert found["panel:hall"] == {"tried": 1, "ok": 1}
+    assert found["panel:door"] == {"tried": 1, "ok": 1}
+    assert found["panel:kitchen"] == {"tried": 0, "ok": 0}
+
+
+def test_a_personal_phones_app_update_is_not_counted(
+    app: FastAPI, admin_client: AdminClient
+) -> None:
+    token = _wall(admin_client, "phone", "A phone")
+    ctx = app.state.ctx
+    _on(admin_client)
+    _beat(admin_client, token, platform="ios", agent_version="1.0.0")
+    phone = ctx.panels.get("phone")
+    phone.use = "personal"
+    ctx.panels.save(phone)
+    _beat(admin_client, token, platform="ios", agent_version="1.1.0")
+    ctx.household_report.flush()
+    assert all("panel:phone" not in day["screens"] for day in ctx.household_report.days(7))
+
+
+def test_an_eink_display_is_a_screen_online_while_it_checks_in_on_time(
+    app: FastAPI, admin_client: AdminClient
+) -> None:
+    ctx = app.state.ctx
+    store = EinkStore(ctx.store)
+    display, _key = store.create_esphome(name="Hall e-ink", model="waveshare_75_esp32")
+    _on(admin_client)
+    (screen,) = hr.screens_now(ctx)
+    assert (screen.source, screen.name, screen.online) == ("eink", "Hall e-ink", False)
+
+    display = store.touch(display, last_refresh_seconds=900)
+    _sample(app)
+    late = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    store.save(display.model_copy(update={"last_seen": late}))
+    _sample(app)
+    store.touch(store.get(display.id))
+    _sample(app)
+
+    (row,) = admin_client.get(URL).json()["periods"]["7"]["screens"]
+    assert row["key"] == f"eink:{display.id}" and row["name"] == "Hall e-ink"
+    assert row["active_days"] == 1 and row["uptime_percent"] == 66.7
+    assert row["reconnects"] == 1 and row["self_restarts"] == 0
+
+
+def test_a_trmnl_with_new_firmware_is_an_update(
+    app: FastAPI, admin_client: AdminClient
+) -> None:
+    store = EinkStore(app.state.ctx.store)
+    display, _key = store.create_esphome(name="Desk", model="waveshare_75_esp32")
+    _on(admin_client)
+    display = store.touch(display, firmware="1.8.17")  # the first one heard: not an update
+    display = store.touch(display, firmware="1.8.17")
+    display = store.touch(display, firmware="1.8.18")
+    assert _updates(admin_client)[f"eink:{display.id}"] == {"tried": 1, "ok": 1}
 
 
 def test_delete_removes_every_day(app: FastAPI, admin_client: AdminClient) -> None:

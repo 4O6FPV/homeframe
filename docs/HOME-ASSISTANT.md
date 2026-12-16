@@ -194,6 +194,15 @@ How each setup reaches them:
   answers first.
 - **A custom agent or a script**: fire the intent by name with its slots.
 
+The sentence files are English only, and Homeframe's own replies ("Okay, the
+front door camera is on the kitchen screen") are English. Through an AI
+conversation agent the intents work in whatever language you speak to it:
+the agent passes the camera and the screen on by name and says the answer in
+your language. Sentence files for Assist in other languages will come with
+replies in those languages; until then, a file you translate yourself into
+`/config/custom_sentences/<language>/` reaches the same intents, with English
+answers.
+
 What the words mean:
 
 - **A camera** is found by its name or an alias in Home Assistant, else by its

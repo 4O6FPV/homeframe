@@ -74,6 +74,12 @@ would notice adds a line here; the release moves them under a new version.
   count as before. A house whose only PIN is on another account keeps it on
   the walls as the household PIN (Activity says so) until the first adult
   sets their own; Your account asks for that.
+- **The household report counts tablet and phone app updates and e-ink
+  displays (#239):** the Homeframe app on a room's tablet or phone is counted
+  under Updates when it checks in on a new version, from an app store or the
+  admin's install (a person's own phone is still left out). E-ink displays are
+  listed with the screens: online while they check in on time, a reconnect
+  when a late one comes back, and a TRMNL's new firmware as an update.
 - **Front-channel logout (#239):** a sign-in provider that signs people out
   through the browser can now end their Homeframe session too: register the
   new front-channel logout address shown under Settings → Network & sign-in.
@@ -123,6 +129,11 @@ would notice adds a line here; the release moves them under a new version.
 - **Todoist, Microsoft To Do, iCloud, Nextcloud, CalDAV accounts and
   Paperless-ngx are on the Integrations page (#239)**, with their state, what
   they power, and a Test that reads them now.
+- **Animated styled subtitles on wall screens (#240):** ASS and SSA
+  subtitles now fade in and out, move along their path and change color,
+  transparency or size as the file says (`\fad`, `\fade`, `\move`, `\t`),
+  in steps of a tenth of a second. Rotated or stretched letters, drawn
+  shapes and fonts carried inside the film still are not drawn.
 - **Doorbell replies on the TV, and in Arabic (#240):** with a speaker at the
   door, the quick replies are now along the bottom of the doorbell's
   picture-in-picture camera as well as on its chip: Down from the picture

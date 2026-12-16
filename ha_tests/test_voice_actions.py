@@ -589,3 +589,18 @@ def test_the_sentences_ship_with_the_integration() -> None:
     assert views == {"calendar", "photos", "brief", "weather", "cameras", "shopping"}
     assert data["lists"]["room"] == {"wildcard": True}
     assert data["lists"]["access"] == data["lists"]["duration"] == {"wildcard": True}
+
+
+def test_every_language_shipped_can_put_a_camera_on_a_screen() -> None:
+    """A language the integration ships sentences in has the camera ones (#241):
+    a camera alone and a camera on a named screen, in its own folder's language."""
+    folders = sorted(path for path in SENTENCES.parent.iterdir() if path.is_dir())
+    assert [folder.name for folder in folders] == ["en"]  # a new language joins this test
+    for folder in folders:
+        data = yaml.safe_load((folder / "homeframe_actions.yaml").read_text())
+        assert data["language"] == folder.name
+        said = [sentence for block in data["intents"][INTENT_SHOW_CAMERA]["data"]
+                for sentence in block["sentences"]]
+        assert any("{camera}" in s and "{screen}" in s for s in said)
+        assert any("{camera}" in s and "{screen}" not in s for s in said)
+        assert data["lists"]["camera"] == data["lists"]["screen"] == {"wildcard": True}

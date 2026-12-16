@@ -512,3 +512,26 @@ def test_a_hook_never_raises(house: House) -> None:
     hr.bind(Broken(house.col, is_on=lambda: True))
     hr.used("music_mode")
     hr.update_result("tv", "1", ok=True)
+
+
+def test_an_eink_display_is_online_while_it_checks_in_on_time() -> None:
+    from datetime import UTC, datetime
+
+    from homeframe.eink.models import EinkDisplay
+
+    now = datetime(2026, 12, 11, 12, tzinfo=UTC)
+
+    def display(seen_minutes_ago: float | None, interval: int | None) -> EinkDisplay:
+        seen = None if seen_minutes_ago is None else (
+            now - timedelta(minutes=seen_minutes_ago)).isoformat()
+        return EinkDisplay(id="hall", name="Hall", protocol="esphome", model="x",
+                           width=800, height=480, last_seen=seen,
+                           last_refresh_seconds=interval)
+
+    assert hr.eink_online(display(None, 900), now) is False  # never seen
+    # Told 15 minutes: late after twice that plus five.
+    assert hr.eink_online(display(30, 900), now) is True
+    assert hr.eink_online(display(36, 900), now) is False
+    # Never told an interval: `EINK_UNTIMED` after it was seen.
+    assert hr.eink_online(display(29, None), now) is True
+    assert hr.eink_online(display(31, None), now) is False

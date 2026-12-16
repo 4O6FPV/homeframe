@@ -64,6 +64,7 @@ from homeframe.provision.updates import (
     software_of,
 )
 from homeframe.storage.json_store import RecordNotFound
+from homeframe.system import household_report
 
 log = get_logger(__name__)
 
@@ -1373,6 +1374,11 @@ def _note_version(ctx: AppContext, panel: Panel, body: AgentReport) -> None:
     before, after = panel.health.agent_version, body.agent_version
     if before and after and before != after:
         ctx.events.record(panel.id, "version", before=before, after=after)
+        if body.platform in APP_PLATFORMS and panel.use != "personal":
+            # The household report's app updates (#239): the tablet or phone
+            # app updated itself, and it is the new version that says so. A
+            # Pi's update is counted where it ends (provision/updates.py).
+            household_report.update_result("panel", panel.id, ok=True)
 
 
 def _judge_restarts(panel: Panel, body: AgentReport) -> asked_restarts.Judged:

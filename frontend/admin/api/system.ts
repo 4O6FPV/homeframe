@@ -93,7 +93,7 @@ export interface ProblemReportSettings {
 /** One screen over a period of the household report (backend system/household_report.py). */
 export interface HouseReportScreen {
   key: string;
-  source: 'panel' | 'tv';
+  source: 'panel' | 'tv' | 'eink';
   id: string;
   /** null: a screen that has since been removed. */
   name: string | null;

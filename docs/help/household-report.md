@@ -12,13 +12,16 @@ Turn it on with the switch at the top of the section (or under **Features**). Th
 
 ## What it shows
 
-- **Screens active:** how many of your screens and TVs were online on at least one day of the period.
-- **For each screen:** the days it was on, the share of the time it was online, and how many times it recovered by itself:
+- **Screens active:** how many of your screens, TVs and e-ink displays were online on at least one day of the period. An e-ink display sleeps between refreshes, so it counts as online while it checks in on time (the same check that tells you when one is late).
+- **For each screen:** the days it was on (an e-ink display has no restarts to count, only reconnects), the share of the time it was online, and how many times it recovered by itself:
   - **Restarted itself:** its app, browser or agent stopped and came back on its own.
   - **Watchdog:** the screen's watchdog stepped in (restarted the computer, or reset its Wi-Fi).
   - **Reconnected:** it was offline and came back.
   - A restart that you or an update asked for is listed apart, and is not a fault.
-- **Updates:** how many updates of a screen's software ended in the period, and how many worked. Tablets and phones that update from an app store are not counted.
+- **Updates:** how many updates of a screen's software ended in the period, and how many worked.
+  - A Raspberry Pi's or a TV's update is counted when it ends, whether it worked or not.
+  - The Homeframe app on a tablet or phone updates itself (from an app store, or when you install a new version from the admin). It is counted when the app checks in on its new version, so it always worked. One that never came back is not counted: look at the screen in **Device health**.
+  - A TRMNL e-ink display is counted when it checks in with new firmware. ESPHome displays do not say their firmware, so theirs are not counted.
 - **Around the house:** how many times, and on how many days, the house did four things:
   - **Doorbell answered:** someone pressed Answer on a screen or phone when the doorbell rang.
   - **Announcements:** an announcement went out (from Home Assistant, the admin or the automation API).

@@ -26,6 +26,7 @@
   "admin.houseReport.col.updates": "Updates",
   "admin.houseReport.removed": "A removed screen",
   "admin.houseReport.tv": "TV",
+  "admin.houseReport.eink": "E-ink display",
   "admin.houseReport.uptime": "{percent}%",
   "admin.houseReport.noData": "No numbers",
   "admin.houseReport.updates.none": "None",

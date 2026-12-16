@@ -147,6 +147,17 @@ describe('Household report', () => {
     expect(screen.getByTestId('house-report-active').textContent).toBe('3 of 3 screens active');
   });
 
+  it('lists an e-ink display with the screens, linked to its page (#239)', async () => {
+    const eink = row({ key: 'eink:hall-eink', source: 'eink', id: 'hall-eink', name: 'Hall e-ink', updates: { tried: 1, ok: 1 } });
+    mocks.houseReport.mockResolvedValue(report({ periods: { 7: period(7, { screens: [eink] }), 30: period(30) } }));
+    render(<HouseholdReport />);
+    await screen.findByTestId('house-report-active');
+    const line = document.querySelector('[data-screen="eink:hall-eink"]') as HTMLElement;
+    expect(within(line).getByRole('link', { name: 'Hall e-ink' }).getAttribute('href')).toBe('#/screens/eink/hall-eink');
+    expect(line.querySelector('th')?.textContent).toContain('E-ink display');
+    expect(line.textContent).toContain('1 of 1 worked');
+  });
+
   it('says what the house did: doorbell, announcements, camera popups, briefs (#239)', async () => {
     mocks.houseReport.mockResolvedValue(report({
       periods: {

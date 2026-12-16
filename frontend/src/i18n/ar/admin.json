@@ -3042,6 +3042,7 @@
   "admin.houseReport.col.updates": "التحديثات",
   "admin.houseReport.removed": "شاشة أُزيلت",
   "admin.houseReport.tv": "تلفاز",
+  "admin.houseReport.eink": "شاشة حبر إلكتروني",
   "admin.houseReport.uptime": "{percent}٪",
   "admin.houseReport.noData": "لا أرقام",
   "admin.houseReport.updates.none": "لا شيء",

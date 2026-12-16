@@ -72,13 +72,15 @@ def test_italic_bold_and_underline_come_from_the_tags_and_from_the_style() -> No
 
 def test_every_other_tag_comment_and_drawing_is_dropped_cleanly() -> None:
     assert _cues(
-        _event(r"{\fad(200,200)\blur2\frz30\fscx120\c&H00FFFF&\fnComic Sans\fs30}Clean "
+        _event(r"{\blur2\frz30\fscx120\c&H00FFFF&\fnComic Sans\fs30}Clean "
                r"{note to self}words"),
         _event(r"{\p1\pos(100,100)}m 0 0 l 100 0 100 100 0 100{\p0}", start="0:00:04.00",
                end="0:00:05.00"),
         _event(r"{\p1}m 0 0 l 5 5{\p0}after the shape", start="0:00:06.00", end="0:00:07.00"),
-        # An animation's own tags are not the line's.
-        _event(r"{\t(0,500,\fs60\i1)}Still upright", start="0:00:10.00", end="0:00:11.00"),
+        # An animation's own tags are not the line's, and what has no
+        # in-between (italic) or no way to be drawn (a turn, a clip) is not eased.
+        _event(r"{\t(0,500,\i1\frz90\clip(0,0,10,10))}Still upright", start="0:00:10.00",
+               end="0:00:11.00"),
         _event("a note to the typesetter", kind="Comment"),
     ) == [
         "00:00:01.000 --> 00:00:03.000\nClean words",
@@ -113,8 +115,8 @@ def test_what_webvtt_would_read_as_markup_is_written_as_text() -> None:
          " position:10%,line-left align:left line:10%,start"),
         (r"{\an6\pos(1152,360)}Sign", "Default",
          " position:90%,line-right align:right line:50%,center"),
-        # A move: where it starts.
-        (r"{\move(640,360,700,360)}Sign", "Default",
+        # A move that goes nowhere is a spot.
+        (r"{\move(640,360,640,360)}Sign", "Default",
          " position:50%,center align:center line:50%,end"),
         (r"{\pos(640,700)}Sign", "Sign", " position:50%,center align:center line:97.22%,start"),
         # The first placement in a line is the line's.
@@ -245,3 +247,85 @@ def test_anything_that_is_not_a_script_is_refused() -> None:
     for text in ("", "1\n00:00:01,000 --> 00:00:02,000\nSubRip\n", "WEBVTT\n"):
         with pytest.raises(NotAss):
             to_webvtt(text)
+
+
+def _timed(*events: str, head: str = HEAD) -> list[tuple[str, str, str]]:
+    """(times, settings, words) of each cue, the words with their class kept."""
+    out = []
+    for block in _blocks(*events, head=head):
+        if block.startswith("STYLE"):
+            continue
+        first, words = block.split("\n", 1)
+        out.append((first[:29], first[29:].strip(), words))
+    return out
+
+
+def test_a_fade_is_a_cue_a_tenth_of_a_second_with_the_words_opacity() -> None:
+    event = _event(r"{\fad(200,300)}Fade", start="0:00:01.00", end="0:00:02.00")
+    rules = _rules(event, head=STYLED)
+    cues = _timed(event, head=STYLED)
+    assert [times for times, _, _ in cues] == [
+        "00:00:01.000 --> 00:00:01.100", "00:00:01.100 --> 00:00:01.200",
+        "00:00:01.200 --> 00:00:01.700",
+        "00:00:01.700 --> 00:00:01.800", "00:00:01.800 --> 00:00:01.900",
+        "00:00:01.900 --> 00:00:02.000"]
+    opacity = [re.search(r"opacity: ([\d.]+)", rules[re.search(r"<c\.(\w+)>", w).group(1)])
+               for _, _, w in cues]
+    # Halfway through each step: a quarter and three quarters in, then all of it.
+    assert [float(m.group(1)) if m else 1.0 for m in opacity] == [
+        0.25, 0.75, 1.0, 0.84, 0.5, 0.17]
+    # The outline and shadow keep their own colors: the opacity fades them with the words.
+    assert all("#000000" in rule for rule in rules.values())
+
+
+def test_a_full_fade_holds_its_transparencies_and_an_invisible_moment_is_not_written() -> None:
+    # Gone until 0.5 s, in by 0.7 s, held half-transparent from 0.7 s.
+    event = _event(r"{\fade(255,0,128,500,700,700,700)}Late", start="0:00:01.00",
+                   end="0:00:02.00")
+    rules = _rules(event, head=STYLED)
+    cues = _timed(event, head=STYLED)
+    assert cues[0][0] == "00:00:01.500 --> 00:00:01.600"
+    assert cues[-1][0] == "00:00:01.700 --> 00:00:02.000"
+    assert "opacity: 0.50" in rules[re.search(r"<c\.(\w+)>", cues[-1][2]).group(1)]
+
+
+def test_a_move_steps_the_cue_s_position_along_its_path() -> None:
+    cues = _timed(_event(r"{\an5\move(0,360,1280,360,0,500)}Go", end="0:00:02.00"))
+    assert [(times, settings) for times, settings, _ in cues] == [
+        ("00:00:01.000 --> 00:00:01.100", "position:10%,center align:center line:50%,center"),
+        ("00:00:01.100 --> 00:00:01.200", "position:30%,center align:center line:50%,center"),
+        ("00:00:01.200 --> 00:00:01.300", "position:50%,center align:center line:50%,center"),
+        ("00:00:01.300 --> 00:00:01.400", "position:70%,center align:center line:50%,center"),
+        ("00:00:01.400 --> 00:00:01.500", "position:90%,center align:center line:50%,center"),
+        ("00:00:01.500 --> 00:00:02.000", "position:100%,center align:center line:50%,center"),
+    ]
+    # No times: the whole line long; a long move takes at most 40 steps.
+    long = _timed(_event(r"{\move(0,0,1280,720)}Far", start="0:00:00.00", end="0:01:00.00"))
+    assert len(long) == 40 and long[0][1].startswith("position:1.25%")
+
+
+def test_a_transform_eases_the_colors_and_size_of_the_words_after_it() -> None:
+    line = r"Plain {\t(0,400,2,\c&H0000FF&\fs96\bord0)}grows"
+    event = _event(line, start="0:00:01.00", end="0:00:02.00")
+    rules = _rules(event, head=STYLED)
+    cues = _timed(event, head=STYLED)
+    assert [times for times, _, _ in cues] == [
+        "00:00:01.000 --> 00:00:01.100", "00:00:01.100 --> 00:00:01.200",
+        "00:00:01.200 --> 00:00:01.300", "00:00:01.300 --> 00:00:01.400",
+        "00:00:01.400 --> 00:00:02.000"]
+    looks = [rules[re.findall(r"<c\.(\w+)>", words)[1]] for _, _, words in cues]
+    plain = {re.findall(r"<c\.(\w+)>", words)[0] for _, _, words in cues}
+    # The words before it keep their look.
+    assert len(plain) == 1 and rules[plain.pop()].startswith("color: #ffffff")
+    # Accelerated (2): slow, then fast. Red is ff0000 at the end, and twice the size.
+    assert looks[0].startswith("color: #fffbfb") and "font-size: 118%" in looks[0]
+    assert looks[-1].startswith("color: #ff0000") and "font-size: 232%" in looks[-1]
+    # The outline eased away; the shadow is the style's.
+    assert looks[-1].endswith("text-shadow: 0.0104em 0.0104em 0 rgb(0 0 0 / 50%)")
+    # A transform with no times runs the whole line; `\r` ends it.
+    whole = _timed(_event(r"{\t(\alpha&HFF&)}gone{\r} here", end="0:00:02.00"))
+    assert len(whole) == 10 and all(w.endswith(" here") for _, _, w in _cues_of(whole))
+
+
+def _cues_of(cues: list[tuple[str, str, str]]) -> list[tuple[str, str, str]]:
+    return [(t, s, re.sub(r"</?c(?:\.[\w.]+)?>", "", w)) for t, s, w in cues]

@@ -48,6 +48,7 @@ function ScreenRow({ row }: { row: HouseReportScreen }) {
       <th scope="row">
         {row.name ? <a className="hda-link" href={`#/screens/${row.source}/${encodeURIComponent(row.id)}`}>{name}</a> : <span className="hda-dim">{name}</span>}
         {row.source === 'tv' ? <span className="hda-dim hda-small"> · {t('admin.houseReport.tv')}</span> : null}
+        {row.source === 'eink' ? <span className="hda-dim hda-small"> · {t('admin.houseReport.eink')}</span> : null}
       </th>
       <td>{row.active_days}</td>
       <td>{row.uptime_percent === null ? t('admin.houseReport.noData') : t('admin.houseReport.uptime', { percent: row.uptime_percent })}</td>
