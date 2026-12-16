@@ -249,6 +249,18 @@ enum TVL10n {
     static var camerasNone: String {
         String(localized: "cameras.none", defaultValue: "No camera connection")
     }
+    /// The cameras screen when the server has no Frigate connection (`camera_message_key` "no_frigate").
+    static var camerasNeedFrigate: String {
+        String(localized: "cameras.needFrigate",
+               defaultValue: "Cameras need Frigate: connect it in the admin, under Connections.")
+    }
+    /// What the cameras screen says with no camera connection: the server's reason by its key in the
+    /// TV's language, else its own words (an older server, or a reason this app does not know), else
+    /// "No camera connection" (#240).
+    static func cameraReason(key: String, message: String) -> String {
+        if key == "no_frigate" { return camerasNeedFrigate }
+        return message.isEmpty ? camerasNone : message
+    }
     /// The cameras screen: these are not live video.
     static var camerasStills: String {
         String(localized: "cameras.stills", defaultValue: "Still pictures, refreshed every few seconds")

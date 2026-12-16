@@ -45,6 +45,17 @@ class CameraUrlsTest {
         assertEquals("Cameras need Frigate", cfg.camera_message)
     }
 
+    @Test fun theHubsReasonIsWordedHereByItsKey() {
+        val cfg = json.decodeFromString<Bundle>(
+            """{"config":{"camera_message":"Cameras need Frigate","camera_message_key":"no_frigate"}}""").config
+        assertEquals("no_frigate", cfg.camera_message_key)
+        assertEquals(CameraReason.Pick.NEED_FRIGATE, CameraReason.pick(cfg.camera_message_key, cfg.camera_message))
+        // an older hub: its words; a reason this app does not know: its words too; none: the TV's own
+        assertEquals(CameraReason.Pick.HUBS_WORDS, CameraReason.pick("", "Cameras need Frigate"))
+        assertEquals(CameraReason.Pick.HUBS_WORDS, CameraReason.pick("later_reason", "Something new"))
+        assertEquals(CameraReason.Pick.NO_CONNECTION, CameraReason.pick("", ""))
+    }
+
     @Test fun aConfigWithoutAddressesHasNone() {
         val cfg = json.decodeFromString<Bundle>("""{"config":{"cameras":["porch"]}}""").config
         assertEquals("", cfg.camera_snapshot_base)

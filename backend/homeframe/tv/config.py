@@ -136,6 +136,8 @@ FROM_FRIGATE = ("camera_stream_base", "camera_snapshot_base")
 # Said on a TV's camera screens when it has no camera connection: why ("Cameras
 # need Frigate: ..."), worked out with the addresses and never the TV's own.
 CAMERA_MESSAGE = "camera_message"
+# The same reason as a key the TV words in its own language ("no_frigate"; "" none).
+CAMERA_MESSAGE_KEY = "camera_message_key"
 
 
 # Which cameras a TV shows (`effective_cameras`). "all": every camera Frigate has on,
@@ -385,6 +387,7 @@ def effective_settings(cfg: dict[str, Any], found: dict[str, Any] | None) -> dic
         out[key] = str(cfg.get(key) or found.get(key) or "")
     own_address = any(cfg.get(key) for key in FROM_FRIGATE)
     out[CAMERA_MESSAGE] = "" if own_address else str(found.get(CAMERA_MESSAGE) or "")
+    out[CAMERA_MESSAGE_KEY] = "" if own_address else str(found.get(CAMERA_MESSAGE_KEY) or "")
     return out
 
 

@@ -704,7 +704,20 @@ as `Intercom.kt` does for the sound:
   handed to the page (`homeframe-call-camera`), which shows it mirrored beside
   "Your camera is on".
 - **The permission**: asked by Android the first time a live call needs it,
-  once a call. Refused, the page says the call is sound only.
+  once a call. Refused, the page says the call is sound only. A tablet where
+  the app is the device owner ([lockdown](#lockdown)) does not ask: the app
+  grants itself the camera (`DevicePolicyManager.setPermissionGrantState`,
+  `Lockdown.grantCamera`) at every start of its service and again when a call
+  needs it, so a permission that was reset, or never given because the tablet
+  was set up by hand, does not leave a room's screen without its camera. It
+  is granted by policy, so Android's settings cannot switch it off while the
+  tablet is a room's screen; **Use as my personal app** hands the choice back
+  (still granted, the person's own to change). Checked in the Android 14
+  emulator (Pixel Tablet) only: installed without the camera, set as device
+  owner with `dpm set-device-owner`, the camera was granted by the app at its
+  start (`dumpsys package`: granted, policy fixed); the same app started
+  without being the device owner left it ungranted. Not checked on a real
+  tablet.
 
 Nothing is recorded or kept on the tablet.
 

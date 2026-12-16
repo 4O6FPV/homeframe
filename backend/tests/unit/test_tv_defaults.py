@@ -286,6 +286,7 @@ def test_a_setting_the_tv_has_made_its_own_is_not_rediscovered() -> None:
     assert sent["ma_entry"] == "ma1", "not set: found"
     assert config.effective_settings({}, {"layout": "panel"}) == {
         "camera_stream_base": "", "camera_snapshot_base": "", "camera_message": "",
+        "camera_message_key": "",
     }, "only the found settings"
 
 
@@ -294,7 +295,8 @@ def test_every_tv_reaches_frigate_at_its_connections_address() -> None:
     made: the ones made before stored an empty address, which is no address."""
     found = defaults.camera_addresses(_ctx([]).frigate_config)
     assert found == {"camera_snapshot_base": "http://nvr.lan:5000/api",
-                     "camera_stream_base": "rtsp://nvr.lan:8554", "camera_message": ""}
+                     "camera_stream_base": "rtsp://nvr.lan:8554", "camera_message": "",
+                     "camera_message_key": ""}
 
     old_tv = {"camera_snapshot_base": "", "camera_stream_base": "", "layout": "frame"}
     assert {k: config.effective_settings(old_tv, found)[k] for k in found} == found
@@ -309,11 +311,16 @@ def test_every_tv_reaches_frigate_at_its_connections_address() -> None:
 def test_without_frigate_a_tv_is_sent_no_camera_address() -> None:
     found = defaults.camera_addresses(_ctx([], frigate_url=None).frigate_config)
     assert found == {"camera_snapshot_base": "", "camera_stream_base": "",
-                     "camera_message": defaults.NO_FRIGATE_MESSAGE}
+                     "camera_message": defaults.NO_FRIGATE_MESSAGE,
+                     "camera_message_key": "no_frigate"}
     assert defaults.camera_addresses(None) == found
     sent = config.effective_settings({}, found)
     assert (sent["camera_snapshot_base"], sent["camera_stream_base"]) == ("", "")
     assert sent["camera_message"].startswith("Cameras need Frigate")
+    # The key a TV words in its own language (#240); none with an address of its own.
+    assert sent["camera_message_key"] == "no_frigate"
+    own = config.effective_settings({"camera_stream_base": "rtsp://cams.example"}, found)
+    assert (own["camera_message"], own["camera_message_key"]) == ("", "")
 
 
 def test_go2rtcs_login_and_port_reach_the_tvs_and_a_signed_in_frigate_goes_through_us():
@@ -338,6 +345,7 @@ def test_found_settings_carry_the_camera_addresses_before_the_registry_loads(
         "camera_snapshot_base": "http://nvr.lan:5000/api",
         "camera_stream_base": "rtsp://nvr.lan:8554",
         "camera_message": "",
+        "camera_message_key": "",
     }
 
 

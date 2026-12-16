@@ -43,6 +43,22 @@ StateDict = dict[str, Any]
 StateListener = Callable[[dict[str, StateDict | None]], None]
 
 
+def screen_players(entities: Iterable[Any]) -> dict[str, str]:
+    """The Homeframe integration's screen players in the entity registry, by
+    entity id: the screen each one is. The integration names each entity
+    `<server>:<screen>:<key>` (custom_components/homeframe/entity.py), and a
+    screen's player is its `player`."""
+    found: dict[str, str] = {}
+    for info in entities:
+        platform, domain = getattr(info, "platform", ""), getattr(info, "domain", "")
+        if platform != "homeframe" or domain != "media_player":
+            continue
+        parts = str(getattr(info, "unique_id", "") or "").rsplit(":", 2)
+        if len(parts) == 3 and parts[2] == "player" and parts[1]:
+            found[info.entity_id] = parts[1]
+    return found
+
+
 class StateStore:
     """Holds live state for exactly the entities panels are showing."""
 
@@ -66,6 +82,9 @@ class StateStore:
         # Official weather alerts read from Home Assistant's alert entities
         # (standalone/ha_alerts.py), shown on its weather entities.
         self._weather_alerts: list[dict[str, Any]] = []
+        # The Homeframe integration's screen players, by entity id: the
+        # screen each one is (`set_screen_players`).
+        self._screen_players: dict[str, str] = {}
 
     # --- reads -------------------------------------------------------------
 
@@ -88,10 +107,38 @@ class StateStore:
             if entity_id.startswith("weather.")
         })
 
+    # --- a screen's own player, said as one ----------------------------------
+
+    def set_screen_players(self, players: dict[str, str]) -> None:
+        """The Homeframe integration's media players that are screens
+        (`media_player.<screen>`, from the entity registry: platform
+        `homeframe`, unique id `<server>:<screen>:player`), by entity id.
+
+        Each one's state is served with `homeframe_screen: <screen>`, the
+        attribute the integration itself writes since 0.3.6 (#242): it is
+        how the phone's mini player tells a wall screen's video from a TV.
+        With an older integration in Home Assistant the attribute was
+        missing, and the mini player did not see wall video until the
+        integration was updated. Now Homeframe says it either way."""
+        if players == self._screen_players:
+            return
+        self._screen_players = dict(players)
+        self._emit({
+            entity_id: state for entity_id, state in self._states.items()
+            if entity_id in self._screen_players
+        })
+
     def _dressed(self, entity_id: str, state: StateDict | None) -> StateDict | None:
+        if state is None:
+            return state
+        screen = self._screen_players.get(entity_id)
+        if screen is not None:
+            attributes = state.get("attributes") or {}
+            if not isinstance(attributes.get("homeframe_screen"), str):
+                return {**state, "attributes": {**attributes, "homeframe_screen": screen}}
+            return state
         if (
-            state is None
-            or not self._weather_alerts
+            not self._weather_alerts
             or not entity_id.startswith("weather.")
             or self._owned_locally(entity_id)  # Homeframe's own carries its own
         ):
@@ -155,7 +202,7 @@ class StateStore:
     def _emit(self, changes: dict[str, StateDict | None]) -> None:
         if not changes:
             return
-        if self._weather_alerts:
+        if self._weather_alerts or self._screen_players:
             changes = {e: self._dressed(e, s) for e, s in changes.items()}
         for listener in list(self._listeners):
             try:

@@ -78,11 +78,33 @@ object CameraUrls {
     fun events(base: String, limit: Int): String? = base(base)?.let { "$it/events?limit=$limit" }
 }
 
-const val NO_CAMERA_CONNECTION = "No camera connection"
+/** The hub's reasons for no camera connection that this TV words itself (`camera_message_key`). */
+object CameraReason {
+    const val NO_FRIGATE = "no_frigate"
 
-/** What a screen with no camera connection says: the hub's reason when it sent one. */
-fun noCameraConnection(): String =
-    Repo.bundle.value.config.camera_message.ifBlank { NO_CAMERA_CONNECTION }
+    /** Which words to say: a key this TV knows ([NO_FRIGATE]); else the hub's own words when it
+     *  sent some (an older hub, or a reason this app does not know yet); else null, the plain
+     *  "No camera connection". */
+    fun pick(key: String, message: String): Pick = when {
+        key == NO_FRIGATE -> Pick.NEED_FRIGATE
+        message.isNotBlank() -> Pick.HUBS_WORDS
+        else -> Pick.NO_CONNECTION
+    }
+
+    enum class Pick { NEED_FRIGATE, HUBS_WORDS, NO_CONNECTION }
+}
+
+/** What a screen with no camera connection says, in the TV's language: the hub's reason by its
+ *  key, else its words, else "No camera connection" (#240). */
+@Composable
+fun noCameraConnection(): String {
+    val config = Repo.bundle.collectAsState().value.config
+    return when (CameraReason.pick(config.camera_message_key, config.camera_message)) {
+        CameraReason.Pick.NEED_FRIGATE -> stringResource(R.string.cameras_need_frigate)
+        CameraReason.Pick.HUBS_WORDS -> config.camera_message
+        CameraReason.Pick.NO_CONNECTION -> stringResource(R.string.cameras_no_connection)
+    }
+}
 
 /** A camera by the household's name for it (Connections → Camera names), else its own, tidied. */
 fun camName(c: String) = Repo.bundle.value.config.camera_names[c]?.takeIf { it.isNotBlank() }

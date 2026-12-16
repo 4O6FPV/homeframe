@@ -144,6 +144,11 @@ class UserExists(ValueError):
     was, with a name of its own for the caller that asks again (auth/oidc.py)."""
 
 
+class PinTaken(PasswordError):
+    """Another account already has this PIN (#239). Says nothing about whose:
+    the caller counts these, since each one tells that *some* account has it."""
+
+
 class UserStore:
     def __init__(self, collection: JsonCollection) -> None:
         self._col = collection
@@ -151,6 +156,8 @@ class UserStore:
         #: requests could both find a name free and the second account would
         #: silently replace the first.
         self._creating = threading.Lock()
+        #: "Is this PIN anybody else's?" and "write it" are one step too.
+        self._pins = threading.Lock()
         #: Told of every saved or deleted account: `(user_id, user or None)`.
         #: What hangs off an account's role (an assistant it approved,
         #: automation/oauth.py) ends here, whichever route changed the account.
@@ -315,8 +322,21 @@ class UserStore:
         """
         if not pin or not pin.isdigit() or not (4 <= len(pin) <= 12):
             raise PasswordError("PIN must be 4-12 digits")
-        updated = replace(user, pin_hash=hash_secret(pin))
-        self.save(updated)
+        # A wall tells adults apart by their PIN (#239), so a PIN is one
+        # account's. Checked and written under one lock, so two people
+        # choosing the same PIN at the same moment cannot both have it.
+        with self._pins:
+            for other_id in self.list_ids():
+                if other_id == user.id:
+                    continue
+                other = self.get(other_id)
+                if other is not None and other.pin_hash and verify_password(
+                    other.pin_hash, pin
+                ):
+                    # Never whose: the refusal says only "choose another".
+                    raise PinTaken("Choose a different PIN")
+            updated = replace(user, pin_hash=hash_secret(pin))
+            self.save(updated)
         return updated
 
     def set_locale(self, user: User, locale: str | None) -> User:

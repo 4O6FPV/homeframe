@@ -1,5 +1,6 @@
 package app.homeframe.tablet
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.admin.DeviceAdminReceiver
@@ -60,6 +61,26 @@ object Lockdown {
             dpm.setKeyguardDisabled(admin, true)
             dpm.setStatusBarDisabled(admin, !Prefs.inMaintenance)
         }.onFailure { Log.w(TAG, "device owner policy: ${it.message}") }
+        grantCamera(ctx)
+    }
+
+    /**
+     * As device owner, the app grants itself the camera (#242): a room's screen in a
+     * call, its security camera stream and face wake need it, and nobody is there to
+     * answer Android's question (the install's `pm grant` is lost when the permission
+     * is reset, and a tablet set up by hand never had it). Granted by policy, so it
+     * cannot be switched off in Android's settings while the tablet is a room's
+     * screen; [release] hands the choice back. True when the app holds it now.
+     */
+    fun grantCamera(ctx: Context): Boolean {
+        val permission = Manifest.permission.CAMERA
+        if (!isDeviceOwner(ctx)) return ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+        val dpm = dpm(ctx) ?: return false
+        runCatching {
+            dpm.setPermissionGrantState(admin(ctx), ctx.packageName, permission,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+        }.onFailure { Log.w(TAG, "camera grant: ${it.message}") }
+        return ctx.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     }
 
     /**
@@ -79,6 +100,9 @@ object Lockdown {
             dpm.clearPackagePersistentPreferredActivities(admin, ctx.packageName)
             dpm.setKeyguardDisabled(admin, false)
             dpm.setStatusBarDisabled(admin, false)
+            // Still granted, but the person's own to switch off again.
+            dpm.setPermissionGrantState(admin, ctx.packageName, Manifest.permission.CAMERA,
+                DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT)
         }.onFailure { Log.w(TAG, "release: ${it.message}") }
     }
 

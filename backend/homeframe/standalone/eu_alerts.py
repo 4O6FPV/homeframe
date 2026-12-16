@@ -121,9 +121,14 @@ METEOALARM_FEEDS = {
     "UA": "ukraine", "GB": "united-kingdom",
 }
 REGIONS_FILE = Path(__file__).with_name("meteoalarm_regions.json.gz")
+#: A MeteoAlarm region code (EMMA_ID): two letters and three to six digits.
+EMMA_ID = re.compile(r"[A-Z]{2}\d{3,6}")
+#: The most regions remembered from one country's feed.
+MAX_FEED_REGIONS = 600
 #: A point just outside every simplified region (a coast) takes the nearest
 #: region with a corner this close (degrees, about 5 km).
 REGION_SLACK = 0.05
+_WS = re.compile(r"\s+")
 
 #: DWD's health-forecast stations (dwd:Uv_Stationen; for the few the heat
 #: file names alone, the town's center). Summits are left out: their UV and
@@ -303,6 +308,35 @@ def find_region(latitude: float, longitude: float, country: str) -> tuple[str, s
                     near = (gap, code, name)
     found = best or near
     return (found[1], found[2]) if found else None
+
+
+def regions_of(country: str) -> list[tuple[str, str]]:
+    """The bundled regions of a country, (code, name), by name."""
+    return sorted(
+        ((code, _WS.sub(" ", name)) for code, name, _shapes in _regions().get(country.upper(), [])),
+        key=lambda pair: (pair[1].casefold(), pair[0]),
+    )
+
+
+def feed_regions(payload: Any) -> dict[str, str]:
+    """The regions a country's feed names (EMMA_ID code: its areaDesc), for a
+    country the bundled map lacks: what an admin can pick from there."""
+    out: dict[str, str] = {}
+    warnings = payload.get("warnings") if isinstance(payload, dict) else None
+    for item in warnings if isinstance(warnings, list) else []:
+        cap = item.get("alert") if isinstance(item, dict) else None
+        for info in (cap.get("info") or []) if isinstance(cap, dict) else []:
+            for area in (info.get("area") or []) if isinstance(info, dict) else []:
+                if not isinstance(area, dict):
+                    continue
+                for g in area.get("geocode") or []:
+                    if (isinstance(g, dict) and g.get("valueName") == "EMMA_ID"
+                            and EMMA_ID.fullmatch(str(g.get("value") or ""))):
+                        name = _WS.sub(" ", str(area.get("areaDesc") or "")).strip()[:80]
+                        out.setdefault(str(g["value"]), name or str(g["value"]))
+                if len(out) >= MAX_FEED_REGIONS:
+                    return out
+    return out
 
 
 def _polygon_has(polygon: Any, latitude: float, longitude: float) -> bool:
@@ -649,8 +683,6 @@ def _after_update(payload: Any, now: float) -> float:
 
 # --- the two sources together ------------------------------------------------------
 
-_WS = re.compile(r"\s+")
-
 
 class Europe:
     """DWD and MeteoAlarm for the house's place, as the household chose."""
@@ -663,6 +695,9 @@ class Europe:
         #: The MeteoAlarm region found for the place: (code, name), or None.
         self.region: tuple[str, str] | None = None
         self._region_for: Any = None
+        #: The regions each country's feed named lately (code: name), for the
+        #: admin's picker where the bundled map has none.
+        self.seen: dict[str, dict[str, str]] = {}
 
     @property
     def items(self) -> list[dict[str, Any]]:
@@ -688,7 +723,25 @@ class Europe:
             "meteoalarm": country in METEOALARM_FEEDS,
         }
 
+    def regions(self, country: str) -> list[tuple[str, str]]:
+        """What an admin can pick for a place in this country: the bundled
+        regions, and those its feed named that the map lacks."""
+        try:
+            bundled = regions_of(country)
+        except Exception:  # noqa: BLE001 - the feed's own still count
+            log.exception("meteoalarm_regions_unreadable")
+            bundled = []
+        known = {code for code, _name in bundled}
+        extra = [(code, name) for code, name in self.seen.get(country.upper(), {}).items()
+                 if code not in known]
+        return bundled + sorted(extra, key=lambda pair: (pair[1].casefold(), pair[0]))
+
     def region_for(self, place: Any) -> tuple[str, str] | None:
+        chosen = str(getattr(place, "meteoalarm_region", "") or "")
+        if chosen:
+            # An admin's pick (#240 leftover) stands over the map's guess.
+            name = next((n for c, n in self.regions(place.country_code) if c == chosen), chosen)
+            return (chosen, name)
         key = (round(place.latitude, 4), round(place.longitude, 4), place.country_code)
         if key != self._region_for:
             self._region_for = key
@@ -735,13 +788,19 @@ class Europe:
                     METEOALARM_URL.format(country=METEOALARM_FEEDS[country]), name=METEOALARM,
                     headers={"Accept": "application/json"}, transport=transport)
                 _check(response, METEOALARM, now)
+                payload = weather_providers._json(response, METEOALARM)  # noqa: SLF001
+                named = feed_regions(payload)
+                if named:
+                    self.seen[country] = named
                 return parse_meteoalarm(
-                    weather_providers._json(response, METEOALARM),  # noqa: SLF001
+                    payload,
                     latitude=spot[0], longitude=spot[1], region=region[0] if region else None,
                     language=language, now=moment,
                 )
 
-            await self.meteoalarm.refresh((spot, country), now, ask_meteoalarm)
+            # The region is part of the key: picking another asks again at once.
+            await self.meteoalarm.refresh(
+                (spot, country, region[0] if region else None), now, ask_meteoalarm)
         else:
             self.meteoalarm.clear()
 
@@ -749,6 +808,12 @@ class Europe:
         """For the admin: what each source can do here, and how it is going."""
         covers = self.covers(place) if place is not None else {"dwd": False, "meteoalarm": False}
         region = self.region_for(place) if place is not None and covers["meteoalarm"] else None
+        offered = (
+            self.regions(place.country_code)
+            if covers["meteoalarm"] and getattr(place, "alerts_meteoalarm", False) else []
+        )
+        if offered and region and region[0] not in {code for code, _ in offered}:
+            offered.append(region)  # picked from a feed not read since a restart
         return {
             "covers": covers,
             "dwd_now": len(self.dwd.items),
@@ -756,6 +821,11 @@ class Europe:
             "meteoalarm_now": len(self.meteoalarm.items),
             "meteoalarm_error": self.meteoalarm.error,
             "region": _WS.sub(" ", region[1]) if region else "",
+            # Picked by an admin rather than found from the map, and what can
+            # be picked: the region's code is the choice's value, never shown.
+            "region_chosen": bool(getattr(place, "meteoalarm_region", "")),
+            "region_code": region[0] if region else "",
+            "regions": [{"code": code, "name": name} for code, name in offered],
             "levels": self.levels.wire(),
         }
 

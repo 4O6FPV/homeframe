@@ -778,6 +778,44 @@ async def set_weather_alerts(
     return _public(ctx)
 
 
+class MeteoAlarmRegionBody(BaseModel):
+    #: A region from the place's list (`europe.regions`), or "" for the one
+    #: found from the place's coordinates.
+    region: str = Field(default="", max_length=12)
+
+
+@router.put("/weather/meteoalarm-region")
+async def set_meteoalarm_region(
+    body: MeteoAlarmRegionBody,
+    request: Request,
+    ctx: AppContext = Depends(get_context),
+    admin: Any = Depends(require_admin),
+) -> dict[str, Any]:
+    """Pick the place's MeteoAlarm region by hand, when the one found from the
+    bundled map is wrong or none was found; "" goes back to finding it."""
+    place = ctx.local.config().weather
+    if place is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Pick your town first.")
+    region = body.region.strip().upper()
+    if region and region not in {code for code, _ in ctx.local.europe.regions(
+            place.country_code)}:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT,
+                            "That region is not one of this place's. Pick one from the list.")
+
+    def apply(config: StandaloneConfig) -> None:
+        if config.weather is not None:
+            config.weather.meteoalarm_region = region
+
+    ctx.local.store.update(apply)
+    ctx.audit.record(
+        actor=admin.id, action="standalone.weather.meteoalarm_region", request=request,
+        detail={"region": region or "automatic"},
+    )
+    await ctx.local.refresh_alerts()
+    ctx.local.poke()
+    return _public(ctx)
+
+
 class HaAlertsBody(BaseModel):
     #: Home Assistant entities of an alerts integration (standalone/ha_alerts.py).
     entities: list[str] = Field(default_factory=list, max_length=6)

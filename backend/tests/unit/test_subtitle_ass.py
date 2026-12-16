@@ -3,6 +3,8 @@ styled script, and what is dropped without a trace."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from homeframe.media.subtitle_ass import NotAss, to_webvtt
@@ -24,10 +26,23 @@ def _event(text: str, *, start: str = "0:00:01.00", end: str = "0:00:03.00",
     return f"{kind}: 0,{start},{end},{style},,0,0,0,,{text}\n"
 
 
-def _cues(*events: str, head: str = HEAD) -> list[str]:
+def _blocks(*events: str, head: str = HEAD) -> list[str]:
     text = to_webvtt(head + "".join(events))
     assert text.startswith("WEBVTT\n\n") or text == "WEBVTT\n"
     return [cue for cue in text.removeprefix("WEBVTT\n").strip("\n").split("\n\n") if cue]
+
+
+def _cues(*events: str, head: str = HEAD) -> list[str]:
+    """The cues, with the look's classes (`<c.s0>`) taken out: the words, times and places."""
+    return [re.sub(r"</?c(?:\.[\w.]+)?>", "", block)
+            for block in _blocks(*events, head=head) if not block.startswith("STYLE")]
+
+
+def _rules(*events: str, head: str = HEAD) -> dict[str, str]:
+    """The STYLE block's rules, by class."""
+    styles = [block for block in _blocks(*events, head=head) if block.startswith("STYLE")]
+    assert len(styles) <= 1
+    return dict(re.findall(r"::cue\(\.(\w+)\) \{ (.*); \}", styles[0] if styles else ""))
 
 
 def test_the_words_their_times_and_their_line_breaks_are_kept() -> None:
@@ -57,18 +72,17 @@ def test_italic_bold_and_underline_come_from_the_tags_and_from_the_style() -> No
 
 def test_every_other_tag_comment_and_drawing_is_dropped_cleanly() -> None:
     assert _cues(
-        _event(r"{\fad(200,200)\blur2\c&H00FFFF&\fnComic Sans\fs30}Clean {note to self}words"),
+        _event(r"{\fad(200,200)\blur2\frz30\fscx120\c&H00FFFF&\fnComic Sans\fs30}Clean "
+               r"{note to self}words"),
         _event(r"{\p1\pos(100,100)}m 0 0 l 100 0 100 100 0 100{\p0}", start="0:00:04.00",
                end="0:00:05.00"),
         _event(r"{\p1}m 0 0 l 5 5{\p0}after the shape", start="0:00:06.00", end="0:00:07.00"),
-        _event(r"{\k20}ka{\k30}ra{\k25}o{\k40}ke", start="0:00:08.00", end="0:00:09.00"),
         # An animation's own tags are not the line's.
         _event(r"{\t(0,500,\fs60\i1)}Still upright", start="0:00:10.00", end="0:00:11.00"),
         _event("a note to the typesetter", kind="Comment"),
     ) == [
         "00:00:01.000 --> 00:00:03.000\nClean words",
         "00:00:06.000 --> 00:00:07.000\nafter the shape",
-        "00:00:08.000 --> 00:00:09.000\nkaraoke",
         "00:00:10.000 --> 00:00:11.000\nStill upright",
     ]
 
@@ -81,24 +95,109 @@ def test_what_webvtt_would_read_as_markup_is_written_as_text() -> None:
 @pytest.mark.parametrize(
     ("text", "style", "setting"),
     [
-        (r"{\an8}Up", "Default", " line:10%"),
-        (r"{\an5}Mid", "Default", " line:50%"),
+        # Top and middle without a spot: the top inside the margin (10 of 720).
+        (r"{\an8}Up", "Default", " line:1.389%,start"),
+        (r"{\an5}Mid", "Default", " line:50%,center"),
+        # The foot in the middle is the browser's own place for it.
         (r"{\an2}Down", "Sign", ""),
-        ("From the style", "Sign", " line:10%"),
+        ("From the style", "Sign", " line:1.389%,start"),
         # The old numbering: 6 is the top, 10 the middle.
-        (r"{\a6}Up", "Default", " line:10%"),
-        (r"{\a10}Mid", "Default", " line:50%"),
-        # A sign set at a spot: the third of the picture it is in.
-        (r"{\pos(640,60)}Sign", "Default", " line:10%"),
-        (r"{\move(640,360,700,360)}Sign", "Default", " line:50%"),
-        (r"{\pos(640,700)}Sign", "Sign", ""),
+        (r"{\a6}Up", "Default", " line:1.389%,start"),
+        (r"{\a10}Mid", "Default", " line:50%,center"),
+        # Left and right, inside the margins.
+        (r"{\an1}Left", "Default", " position:0.7812%,line-left align:left"),
+        (r"{\an9}Right", "Default", " position:99.22%,line-right align:right line:1.389%,start"),
+        # A spot: there exactly, by the corner, edge or middle the alignment names.
+        (r"{\pos(640,60)}Sign", "Default", " position:50%,center align:center line:8.333%,end"),
+        (r"{\an7\pos(128,72)}Sign", "Default",
+         " position:10%,line-left align:left line:10%,start"),
+        (r"{\an6\pos(1152,360)}Sign", "Default",
+         " position:90%,line-right align:right line:50%,center"),
+        # A move: where it starts.
+        (r"{\move(640,360,700,360)}Sign", "Default",
+         " position:50%,center align:center line:50%,end"),
+        (r"{\pos(640,700)}Sign", "Sign", " position:50%,center align:center line:97.22%,start"),
         # The first placement in a line is the line's.
-        (r"{\an8}Up{\an2} still", "Default", " line:10%"),
+        (r"{\an8}Up{\an2} still", "Default", " line:1.389%,start"),
     ],
 )
-def test_top_middle_and_bottom_are_kept(text: str, style: str, setting: str) -> None:
+def test_where_a_line_sits_is_kept(text: str, style: str, setting: str) -> None:
     assert _cues(_event(text, style=style))[0].split("\n")[0] == (
         f"00:00:01.000 --> 00:00:03.000{setting}")
+
+
+def test_a_line_s_own_margins_are_used_over_its_style_s() -> None:
+    event = "Dialogue: 0,0:00:01.00,0:00:03.00,Sign,,0,0,72,,Lower\n"  # us-spelling: ignore
+    assert _cues(event)[0].split("\n")[0] == "00:00:01.000 --> 00:00:03.000 line:10%,start"
+
+
+STYLED = (
+    "[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\n\n"
+    "[V4+ Styles]\n"
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+    "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+    "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+    "Style: Default,DejaVu Serif,48,&H00FFFFFF,&H000000FF,&H00000000,&H80000000,"
+    "0,0,0,0,100,100,0,0,1,2,1,2,20,20,30,1\n"
+    "Style: Box,Noto Sans,24,&H0000FFFF,&H000000FF,&H40400000,&H80000000,"
+    "-1,0,0,0,100,100,0,0,3,2,0,8,20,20,40,1\n\n"
+    "[Events]\n"
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+)
+
+
+def test_fonts_sizes_colors_outlines_and_shadows_are_kept_as_classes() -> None:
+    blocks = _blocks(_event("Plain"), _event("Boxed", style="Box"), head=STYLED)
+    assert blocks[0].split("\n")[:2] == ["STYLE", "::cue { background-color: transparent; }"]
+    rules = _rules(_event("Plain"), _event("Boxed", style="Box"), head=STYLED)
+    plain, boxed = rules["s0"], rules["s1"]
+    assert plain.startswith(
+        'color: #ffffff; font-family: "DejaVu Serif", sans-serif; font-size: 116%')
+    # A 2-wide black outline as a ring of shadows, and a half-transparent drop shadow.
+    assert "0.0417em 0 0 #000000" in plain
+    assert plain.endswith("0.0208em 0.0208em 0 rgb(0 0 0 / 50%)")
+    # BorderStyle 3: an opaque box in the outline's color, no ring. Colors are BGR.
+    assert boxed == ('color: #ffff00; font-family: "Noto Sans", sans-serif; font-size: 58%; '
+                     "background-color: rgb(0 0 64 / 75%)")
+    assert blocks[1:] == ["00:00:01.000 --> 00:00:03.000\n<c.s0>Plain</c>",
+                          "00:00:01.000 --> 00:00:03.000 line:5.556%,start\n<c.s1><b>Boxed</b></c>"]
+
+
+def test_override_tags_change_the_look_of_the_words_after_them() -> None:
+    line = (r"White {\c&H0000FF&}red {\1a&H80&}see-through{\r} {\fnDejaVu Sans\fs96}big "
+            r"{\3c&H00FF00&\bord4}green edge{\bord0\shad0} flat")
+    blocks = _blocks(_event(line), head=STYLED)
+    rules = _rules(_event(line), head=STYLED)
+    classes = re.findall(r"<c\.(\w+)>([^<]*)</c>", blocks[-1])
+    looks = {words.strip(): rules[name] for name, words in classes}
+    assert looks["White"].startswith("color: #ffffff;")
+    assert looks["red"].startswith("color: #ff0000;")
+    assert looks["see-through"].startswith("color: rgb(255 0 0 / 50%);")
+    assert '"DejaVu Sans", sans-serif; font-size: 232%' in looks["big"]
+    assert "#00ff00" in looks["green edge"] and "0.0417em 0 0 #00ff00" in looks["green edge"]
+    assert "text-shadow" not in looks["flat"]
+
+
+def test_a_font_name_cannot_carry_css_of_its_own() -> None:
+    rules = _rules(_event(r'{\fnA";color:red;x:y(}Hi'), head=STYLED)
+    assert list(rules.values())[0].startswith(
+        'color: #ffffff; font-family: "Acolorredxy", sans-serif;')
+
+
+def test_karaoke_is_one_cue_per_syllable_sung_in_the_fill_color() -> None:
+    line = r"{\k50}Ka{\k100}ra{\kf50}o{\ko100}ke"
+    blocks = _blocks(_event(line, start="0:00:08.00", end="0:00:12.00"), head=STYLED)
+    rules = _rules(_event(line, start="0:00:08.00", end="0:00:12.00"), head=STYLED)
+    sung = next(name for name, rule in rules.items() if rule.startswith("color: #ffffff"))
+    unsung = next(name for name, rule in rules.items() if rule.startswith("color: #ff0000"))
+    assert blocks[1:] == [
+        f"00:00:08.000 --> 00:00:08.500\n<c.{sung}>Ka</c><c.{unsung}>raoke</c>",
+        f"00:00:08.500 --> 00:00:09.500\n<c.{sung}>Kara</c><c.{unsung}>oke</c>",
+        f"00:00:09.500 --> 00:00:10.000\n<c.{sung}>Karao</c><c.{unsung}>ke</c>",
+        f"00:00:10.000 --> 00:00:12.000\n<c.{sung}>Karaoke</c>",
+    ]
+    # Syllables past the line's end are not written.
+    assert len(_cues(_event(r"{\k500}one{\k500}two", end="0:00:04.00"), head=STYLED)) == 1
 
 
 def test_an_old_ssa_script_counts_its_alignment_the_old_way() -> None:
@@ -109,7 +208,7 @@ def test_an_old_ssa_script_counts_its_alignment_the_old_way() -> None:
         "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     event = "Dialogue: Marked=0,0:00:01.00,0:00:02.00,*Top,,0,0,0,,Up\n"  # us-spelling: ignore
-    assert _cues(event, head=head) == ["00:00:01.000 --> 00:00:02.000 line:10%\nUp"]
+    assert _cues(event, head=head) == ["00:00:01.000 --> 00:00:02.000 line:3.472%,start\nUp"]
 
 
 def test_a_layered_line_is_said_once_and_the_cues_are_in_order() -> None:
@@ -119,14 +218,26 @@ def test_a_layered_line_is_said_once_and_the_cues_are_in_order() -> None:
         _event(r"{\pos(640,360)}SIGN", style="Sign"),
         _event("Never shown", start="0:00:09.00", end="0:00:09.00"),
     ) == [
-        "00:00:01.000 --> 00:00:03.000 line:50%\n<b>SIGN</b>",
+        "00:00:01.000 --> 00:00:03.000 position:50%,center align:center line:50%,start"
+        "\n<b>SIGN</b>",
         "00:00:05.000 --> 00:00:06.000\nSecond",
     ]
+    # The top layer's look is the one kept (the fill over its outline layer).
+    layered = (
+        _event(r"{\pos(640,360)\c&H000000&}SIGN")
+        # The format's own word. us-spelling: ignore
+        + _event(r"{\pos(640,360)}SIGN").replace("Dialogue: 0,", "Dialogue: 1,")  # noqa: E501
+    )
+    rules = _rules(layered, head=STYLED)
+    blocks = _blocks(layered, head=STYLED)
+    assert len(blocks) == 2
+    name = re.search(r"<c\.(\w+)>", blocks[1]).group(1)
+    assert rules[name].startswith("color: #ffffff")
 
 
 def test_a_script_without_a_format_line_or_with_a_byte_order_mark_is_still_read() -> None:
     script = "﻿[Script Info]\r\n\r\n[Events]\r\n" + _event("Hello").replace("\n", "\r\n")
-    assert to_webvtt(script) == "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nHello\n"
+    assert to_webvtt(script).endswith("\n\n00:00:01.000 --> 00:00:03.000\n<c.s0>Hello</c>\n")
     assert to_webvtt("[Events]\n") == "WEBVTT\n"
 
 

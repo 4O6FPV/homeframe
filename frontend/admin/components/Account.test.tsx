@@ -157,6 +157,18 @@ describe('PIN', () => {
     expect(screen.getByRole('button', { name: 'Clear PIN' })).toBeTruthy();
   });
 
+  it('asks for adult PINs while walls still take the household PIN, until one is set (#239)', async () => {
+    mocked.pinStatus.mockResolvedValue({ pin_set: false, household_pin: true });
+    mocked.setPin.mockResolvedValue({ ok: true, pin_set: true });
+    render(<Account />);
+    expect(await screen.findByText(/Walls still take the one PIN set before each adult had their own/)).toBeTruthy();
+    mocked.pinStatus.mockResolvedValue({ pin_set: true, household_pin: false });
+    const input = screen.getByLabelText(/^PIN(?! for)/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '2468' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Set PIN' }));
+    await waitFor(() => expect(screen.queryByText(/Walls still take the one PIN/)).toBeNull());
+  });
+
   it('clears only after a confirm', async () => {
     mocked.pinStatus.mockResolvedValue({ pin_set: true });
     mocked.clearPin.mockResolvedValue({ ok: true, pin_set: false });

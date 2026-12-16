@@ -15,8 +15,9 @@ Plex burns those into a converted picture):
 
 ASS and SSA carry styling that ffmpeg's own WebVTT writer flattens badly (it
 loses the placement and writes drawn shapes out as text), so those are read
-out as ASS and turned into WebVTT here (media/subtitle_ass.py): italics,
-bold, line breaks and top/middle/bottom are kept, the rest is dropped.
+out as ASS and turned into styled WebVTT here (media/subtitle_ass.py):
+fonts, sizes, colors, outlines, exact positions and karaoke are kept;
+animation, rotation and drawn shapes are dropped.
 
 Reading a track out of a Matroska file means reading the file from end to
 end (its subtitles lie between the picture's packets), at the speed of the

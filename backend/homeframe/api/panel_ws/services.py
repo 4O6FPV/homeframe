@@ -185,14 +185,12 @@ class ServiceCallMixin:
         # for an entity the board guards is asked all the same. The frame's own
         # flag is still honored, so a client may ask for the check on more
         # than the board demands, never less.
-        pin_hash = None
-        pin_user = None
+        guard = None
         if message.get("require_pin") or refs & self._pin_entities:
-            owner = next(
-                (self._ctx.users.get(user_id) for user_id in self._ctx.users_with_pin()),
-                None,
-            )
-            if owner is None or not owner.pin_hash:
+            # Any adult's own PIN, and the one it is is who did it (#239).
+            from homeframe.chores.household import pin_owner, wall_pin_set
+
+            if not wall_pin_set(self._ctx):
                 await self._send(
                     {
                         "type": "result",
@@ -203,9 +201,7 @@ class ServiceCallMixin:
                     }
                 )
                 return
-            pin_hash = owner.pin_hash
-            # Whose PIN this is: for the audit trail, once it was typed (#150).
-            pin_user = owner.id
+            guard = pin_owner(self._ctx)
 
         try:
             result = await self._ctx.services.call(
@@ -215,8 +211,7 @@ class ServiceCallMixin:
                 target=target,
                 caller=self._caller,
                 pin=message.get("pin"),
-                pin_hash=pin_hash,
-                pin_user=pin_user,
+                pin_owner=guard,
             )
         except PinRequired as exc:
             await self._send(

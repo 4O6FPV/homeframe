@@ -29,7 +29,7 @@ from homeframe.core.logging import get_logger
 log = get_logger(__name__)
 
 #: Raised when a track is turned into WebVTT differently than before.
-MADE_BY = "1"
+MADE_BY = "2"
 #: Copies kept, by last use. A film's track is 50 to 500 kB.
 KEEP = 300
 _SUFFIX = ".vtt"

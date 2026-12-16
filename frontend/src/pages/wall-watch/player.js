@@ -305,6 +305,12 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       }
       return track;
     });
+  // Picture tracks this screen cannot show (#242): Plex draws them into its
+  // converted stream, which this browser does not play. Named in the picker
+  // so the viewer knows they are there, and where they can be seen.
+  const unshown = playsHls() ? [] : (Array.isArray(item.subtitles) ? item.subtitles : [])
+    .filter((entry) => entry && entry.id != null && entry.kind === 'picture')
+    .map((entry, at) => String(entry.label ?? '').trim() || t('wallWatch.subtitleTrack', { n: at + 1 }));
   // The film's audio tracks. The file itself gives a browser one of them
   // (`direct`); any other is in Plex's converted stream, so it is offered
   // only where this browser plays that. One track is no choice.
@@ -321,28 +327,47 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       plays: Boolean(entry.plays),
     }));
   let sounds = everySound.filter((track) => track.direct || playsHls());
-  // Where this browser plays no converted stream (#242), a choice is still
-  // there if the browser lists the file's tracks itself (`audioTracks`:
-  // Chromium with its AudioVideoTracks feature on, measured in 159): then
-  // it switches them itself, at once, with nothing asked of Plex. It lists
+  // A browser that lists the file's tracks itself (`audioTracks`: Chromium
+  // with its AudioVideoTracks feature on, which a mini PC's kiosk is started
+  // with, #242) switches them itself, at once, with nothing asked of Plex:
+  // measured in Chrome 159, the sound changes and the film plays on. It lists
   // the ones it decodes, in the file's order, which is the order of the
   // server's `plays` ones; if the two do not line up, nothing is guessed.
-  // With no way at all, the picker says which one track plays, not nothing.
+  // A track it cannot decode (Dolby, DTS) still comes from Plex's conversion
+  // where this browser plays one. With no way at all, the picker says which
+  // one track plays, not nothing.
   let own = null;
   let onlyOne = null;
+  const decodes = everySound.filter((track) => track.plays);
+  const listsTracks = () => Boolean(video.audioTracks) && decodes.length > 1;
+  // The track Plex has selected, to be switched to by the browser once it lists them.
+  let ownWanted = null;
   function ownTracks() {
-    if (playsHls() || converted() || everySound.length < 2) return;
+    if (converted() || everySound.length < 2) return;
     const listed = video.audioTracks;
-    const decodes = everySound.filter((track) => track.plays);
     if (listed && listed.length > 1 && listed.length === decodes.length) {
       own = listed;
-      sounds = decodes;
+      if (!playsHls()) sounds = decodes;
       heard = decodes[[...listed].findIndex((each) => each.enabled)] ?? decodes[0];
       onlyOne = null;
-    } else {
+      if (ownWanted && ownWanted !== heard) switchOwn(ownWanted);
+    } else if (!playsHls()) {
       onlyOne = sounds.find((track) => track.direct) ?? null;
+    } else if (ownWanted && ownWanted !== heard) {
+      // Not listed after all: Plex's conversion has it, as before.
+      const wanted = ownWanted;
+      ownWanted = null;
+      chooseSound(wanted.id);
     }
+    ownWanted = null;
     if (began) onChange();
+  }
+  /** The browser's own switch: the new one on before the old one is off. */
+  function switchOwn(track) {
+    const at = decodes.indexOf(track);
+    own[at].enabled = true;
+    [...own].forEach((each, index) => { if (index !== at) each.enabled = false; });
+    heard = track;
   }
   // The one heard: the file's own while the file plays as it is, else the
   // one Plex has selected for the title (its conversion plays that).
@@ -525,12 +550,8 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
   async function chooseSound(id) {
     const track = sounds.find((entry) => entry.id === String(id)) ?? null;
     if (!track || track === (switching ?? heard)) return;
-    if (own) {
-      // The browser's own switch: the new one on before the old one is off.
-      const at = sounds.indexOf(track);
-      own[at].enabled = true;
-      [...own].forEach((each, index) => { if (index !== at) each.enabled = false; });
-      heard = track;
+    if (own && !converted() && decodes.includes(track)) {
+      switchOwn(track);
       onChange();
       return;
     }
@@ -598,7 +619,9 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       // The audio track Plex has selected is not the one the file itself
       // gives a browser: the converted stream has it, where that can be had.
       const wanted = sounds.find((track) => track.on) ?? null;
-      if (!item.hls && wanted && wanted !== heard) {
+      // One this browser can switch to itself: once it lists the tracks.
+      if (!item.hls && wanted && wanted !== heard && wanted.plays && listsTracks()) ownWanted = wanted;
+      else if (!item.hls && wanted && wanted !== heard) {
         let answer = null;
         try { answer = await api?.mediaHereAudio?.(item.ticket, wanted.id); } catch { answer = null; }
         if (answer && take(answer)) heard = wanted;
@@ -631,6 +654,8 @@ function videoEngine(item, { onChange, onEnded, onFailed, onNotice, api }) {
       tracks: tracks.map(({ id, label, forced }) => ({ id, label, forced })),
       chosen: chosen?.id ?? null,
       preparing: preparing && Date.now() - preparingSince >= PREPARING_AFTER_MS,
+      // Picture tracks this screen cannot show, by name.
+      unshown,
     }),
     chooseSubtitle: choose,
     audio: () => ({
@@ -819,6 +844,10 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
   const audioPart = part('wallWatch.audio', audioChoices);
   audioPart.append(audioOnly);
   const subtitlePart = part('wallWatch.subtitles', choices);
+  // Said where this screen cannot show a film's picture subtitles: which, and where they can be seen.
+  const pictureNote = el('p', { class: 'hd-watch__only', attrs: { dir: 'auto' } });
+  pictureNote.hidden = true;
+  subtitlePart.append(pictureNote);
   const sheet = el('div', {
     class: 'hd-watch__sheet',
     children: [el('div', { class: 'hd-watch__parts', children: [audioPart, subtitlePart] })],
@@ -951,7 +980,7 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     paint();
   }
   const sheetOpen = () => !sheet.hidden;
-  const NO_SUBTITLES = { tracks: [], chosen: null, preparing: false };
+  const NO_SUBTITLES = { tracks: [], chosen: null, preparing: false, unshown: [] };
   const NO_AUDIO = { tracks: [], chosen: null, switching: false };
   /** One group of the picker: a row for each choice, the chosen one marked. */
   function drawGroup(group, rows, chosen, choose) {
@@ -988,7 +1017,10 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     audioOnly.textContent = sound.only ? t('wallWatch.audioOnly', { name: sound.only }) : '';
     drawGroup(audioChoices, sound.tracks.map((track) => ({ id: track.id, label: track.label, detail: audioDetail(track) })), sound.chosen, (id) => engine.chooseAudio?.(id));
     const now = engine.subtitles?.() ?? NO_SUBTITLES;
-    subtitlePart.hidden = !now.tracks.length;
+    const unshown = now.unshown ?? [];
+    subtitlePart.hidden = !now.tracks.length && !unshown.length;
+    pictureNote.hidden = !unshown.length;
+    pictureNote.textContent = unshown.length ? t('wallWatch.picturesUnshown', { names: unshown.join(', ') }) : '';
     drawGroup(choices, now.tracks.length ? [{ id: null, label: t('wallWatch.subtitlesOff') }, ...now.tracks.map((track) => ({
       id: track.id,
       label: track.forced && !/forced/i.test(track.label) ? t('wallWatch.subtitlesForced', { name: track.label }) : track.label,
@@ -1098,12 +1130,13 @@ export function openPlayer(item, { api, volume = 40, speaker = null, soundRooms 
     const subs = engine.subtitles?.() ?? NO_SUBTITLES;
     const sound = engine.audio?.() ?? NO_AUDIO;
     const hasSound = Boolean(sound.tracks.length || sound.only);
-    ccBtn.hidden = !subs.tracks.length && !hasSound;
+    const hasSubs = Boolean(subs.tracks.length || subs.unshown?.length);
+    ccBtn.hidden = !hasSubs && !hasSound;
     ccBtn.dataset.on = String(subs.chosen !== null);
-    ccWord.hidden = !subs.tracks.length;
+    ccWord.hidden = !hasSubs;
     ccWave.toggleAttribute('hidden', !hasSound);
-    ccBtn.setAttribute('aria-label', t(!hasSound ? 'wallWatch.subtitles' : subs.tracks.length ? 'wallWatch.audioAndSubtitles' : 'wallWatch.audio'));
-    const drawn = `${subs.chosen}|${subs.tracks.length}|${sound.chosen}|${sound.tracks.length}|${sound.only ?? ''}`;
+    ccBtn.setAttribute('aria-label', t(!hasSound ? 'wallWatch.subtitles' : hasSubs ? 'wallWatch.audioAndSubtitles' : 'wallWatch.audio'));
+    const drawn = `${subs.chosen}|${subs.tracks.length}|${subs.unshown?.length ?? 0}|${sound.chosen}|${sound.tracks.length}|${sound.only ?? ''}`;
     if (sheetOpen() && drawn !== choices.dataset.drawn) drawChoices();
     choices.dataset.drawn = drawn;
     if (!started) message.textContent = t('wallWatch.starting');

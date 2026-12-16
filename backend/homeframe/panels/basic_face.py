@@ -395,26 +395,26 @@ class BasicFaces:
 
     # --- the PIN (FR-SEC-5) -------------------------------------------------------
 
-    def _pin_owner(self) -> Any | None:
-        ctx = self._ctx
+    def _pin_set(self) -> bool:
+        """Whether any adult in the house has a PIN: guarded tiles are
+        switchable only then. Each adult's own PIN works, and says who (#239)."""
+        from homeframe.chores.household import wall_pin_set
+
         try:
-            return next((ctx.users.get(user_id) for user_id in ctx.users_with_pin()), None)
+            return bool(wall_pin_set(self._ctx))
         except Exception:  # noqa: BLE001 - no PIN known is "cannot be switched"
             log.exception("basic_face_pin_unread")
-            return None
-
-    def _pin_hash(self) -> str | None:
-        """The house's PIN as stored, as the socket finds it; None when none is set."""
-        return getattr(self._pin_owner(), "pin_hash", None) or None
+            return False
 
     async def _guarded(
         self, panel: Panel, locale: str, pin: str | None, call
     ) -> dict[str, Any]:
-        """Make a PIN-guarded call for this screen: `call(pin, pin_hash)` is the
-        funnel's (`services.call`), which checks the PIN against the hash. The
-        PIN is never kept, logged or sent back."""
-        pin_hash = self._pin_hash()
-        if pin_hash is None:
+        """Make a PIN-guarded call for this screen: `call(pin, pin_owner)` is the
+        funnel's (`services.call`), which finds whose PIN it is among the
+        adults' hashes. The PIN is never kept, logged or sent back."""
+        from homeframe.chores.household import pin_owner
+
+        if not self._pin_set():
             # No PIN is set in the house: guarded means not from here.
             return {"ok": False, "error": word(locale, "basic_not_allowed"), "code": "not_allowed"}
         if not all(tries.allows(panel.id) for tries in self._pin_tries):
@@ -422,7 +422,7 @@ class BasicFaces:
         if not pin:
             return {"ok": False, "error": word(locale, "basic_pin_title"), "code": "pin_required"}
         try:
-            result = await call(pin, pin_hash)
+            result = await call(pin, pin_owner(self._ctx))
         except PinRequired:
             for tries in self._pin_tries:
                 tries.check(panel.id)
@@ -648,7 +648,7 @@ class BasicFaces:
         self, panel: Panel, board, tiles: list[dict], states: dict, locale: str, now: datetime
     ) -> tuple[list[dict[str, Any]], dict[str, int]]:
         allowed, needs_pin = control_scope(board)
-        if needs_pin and self._pin_hash() is None:
+        if needs_pin and not self._pin_set():
             allowed = allowed - needs_pin  # no PIN set: guarded is not switchable
         caller = f"panel:{panel.id}"
         visible = {id(t) for t in arrange.visible(tiles, states, now)}
@@ -687,7 +687,7 @@ class BasicFaces:
         in Home Assistant, and its profile says yes; `pin` on one the board
         guards. A scene it may not run is left out: a scene has nothing to read."""
         allowed, needs_pin = control_scope(board)
-        if needs_pin and self._pin_hash() is None:
+        if needs_pin and not self._pin_set():
             allowed = allowed - needs_pin
         caller = f"panel:{panel.id}"
         out: list[dict[str, Any]] = []
@@ -781,9 +781,9 @@ class BasicFaces:
         ctx.screens.note_activity(panel.id, source="service_call")
         domain, service = toggle_call(entities, on)
 
-        async def call(pin: str | None = None, pin_hash: str | None = None) -> dict[str, Any]:
+        async def call(pin: str | None = None, owner=None) -> dict[str, Any]:
             return await self._call(
-                locale, domain, service, entities, caller, pin=pin, pin_hash=pin_hash)
+                locale, domain, service, entities, caller, pin=pin, owner=owner)
 
         if needs_pin & set(entities):
             # The profile before the PIN, as on the socket: a kid's screen is
@@ -797,16 +797,15 @@ class BasicFaces:
 
     async def _call(
         self, locale: str, domain: str, service: str, entities: list[str], caller: str,
-        *, pin: str | None, pin_hash: str | None,
+        *, pin: str | None, owner,
     ) -> dict[str, Any]:
         """One call through the funnel, answered in the page's words. A wrong
-        PIN is raised (`PinRequired`) for `_guarded` to count."""
-        # Whose PIN it is, for the audit trail once it was typed (#150).
-        pin_user = getattr(self._pin_owner(), "id", None) if pin_hash is not None else None
+        PIN is raised (`PinRequired`) for `_guarded` to count. `owner` says
+        whose PIN it is (#239), and the funnel writes them down (#150)."""
         try:
             result = await self._ctx.services.call(
                 domain, service, target={"entity_id": entities}, caller=caller,
-                pin=pin, pin_hash=pin_hash, pin_user=pin_user,
+                pin=pin, pin_owner=owner,
             )
         except PinRequired:
             raise
@@ -845,9 +844,9 @@ class BasicFaces:
             return refused
         ctx.screens.note_activity(panel.id, source="service_call")
 
-        async def call(pin: str | None = None, pin_hash: str | None = None) -> dict[str, Any]:
+        async def call(pin: str | None = None, owner=None) -> dict[str, Any]:
             return await self._call(
-                locale, "scene", "turn_on", [entity], caller, pin=pin, pin_hash=pin_hash)
+                locale, "scene", "turn_on", [entity], caller, pin=pin, owner=owner)
 
         if entity in needs_pin:
             try:

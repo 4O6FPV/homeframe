@@ -121,6 +121,71 @@ def test_the_pin_that_was_typed_names_its_account_and_is_never_written(house, ha
     assert "Someone at the screen “Kitchen” typed a wrong PIN for “Front Door Lock”." in said
 
 
+@pytest.mark.adversarial
+def test_each_adults_own_pin_names_them_and_a_kids_opens_nothing(house, ha) -> None:
+    """One PIN pad, several adults (#239): whichever adult's PIN is typed is
+    who did it. A child's own PIN is no grown-up's and opens nothing."""
+    admin, token = house
+    ctx = ctx_of(admin)
+    admin.put("/api/auth/pin", json={"pin": PIN})
+    ctx.users.set_pin(ctx.users.get("sam"), "8642")
+    ctx.users.create("kit", "Kit", "a-sufficiently-long-password", "viewer",
+                     person_entity_id="person.alex")
+    assert admin.patch("/api/people/person_alex", json={
+        "entity_id": "person.alex", "kid": True}).status_code == 200
+    ctx.users.set_pin(ctx.users.get("kit"), "9753")
+    by_sam, by_admin, by_kit = wall(admin, token, [
+        ("lock", "unlock", LOCK, {"require_pin": True, "pin": "8642"}),
+        ("lock", "lock", LOCK, {"require_pin": True, "pin": PIN}),
+        ("lock", "unlock", LOCK, {"require_pin": True, "pin": "9753"}),
+    ])
+    assert by_sam["success"] is True and by_admin["success"] is True
+    assert by_kit["code"] == "pin_required"
+    assert [(c.domain, c.service) for c in ha.service_calls] == [
+        ("lock", "unlock"), ("lock", "lock")]
+    assert [(e["outcome"], e["detail"]["account"]) for e in guarded(admin)] == [
+        ("ok", "sam"), ("ok", "admin"), ("refused", None)]
+    written = json.dumps([{k: v for k, v in e.items() if k != "at"}
+                          for e in ctx.audit.tail(400)])
+    assert not any(pin in written for pin in (PIN, "8642", "9753"))
+    assert ("Someone at the screen “Kitchen” opened “Front Door Lock” with "
+            "Sam’s PIN.") in sentences(admin)
+
+
+@pytest.mark.adversarial
+def test_an_upgraded_house_keeps_its_wall_pin_until_an_adult_sets_one(house, ha) -> None:
+    """#239 upgrade: the only PIN belongs to an account linked to nobody (walls
+    took the first PIN set). It keeps working as the household PIN, written
+    down as that and never as the account; the admin is told; the first
+    adult's own PIN ends it."""
+    admin, token = house
+    ctx = ctx_of(admin)
+    ctx.users.create("hallway", "Hallway", "a-sufficiently-long-password", "viewer")
+    ctx.users.set_pin(ctx.users.get("hallway"), "5791")
+    assert admin.get("/api/auth/pin").json() == {"pin_set": False, "household_pin": True}
+    opened, wrong = wall(admin, token, [
+        ("lock", "unlock", LOCK, {"require_pin": True, "pin": "5791"}),
+        ("lock", "unlock", LOCK, {"require_pin": True, "pin": "1111"}),
+    ])
+    assert opened["success"] is True, opened
+    assert wrong["code"] == "pin_required"
+    first = guarded(admin)[0]
+    assert (first["outcome"], first["detail"]["by"], first["detail"]["account"]) == (
+        "ok", "household_pin", None)
+    assert any("with the household PIN" in s for s in sentences(admin))
+    # An adult sets their own: the household PIN opens nothing from then on.
+    ctx.users.set_pin(ctx.users.get("sam"), "8642")
+    assert admin.get("/api/auth/pin").json()["household_pin"] is False
+    old, sams = wall(admin, token, [
+        ("lock", "lock", LOCK, {"require_pin": True, "pin": "5791"}),
+        ("lock", "lock", LOCK, {"require_pin": True, "pin": "8642"}),
+    ])
+    assert old["code"] == "pin_required" and sams["success"] is True
+    assert guarded(admin)[-1]["detail"]["account"] == "sam"
+    assert "5791" not in json.dumps([{k: v for k, v in e.items() if k != "at"}
+                                     for e in ctx.audit.tail(400)])
+
+
 def test_a_pin_guarded_light_is_written_down_too(house, ha) -> None:
     admin, token = house
     admin.put("/api/auth/pin", json={"pin": PIN})

@@ -491,6 +491,33 @@ def test_wrong_pins_lock_the_screens_pad_and_the_right_one_then_waits_too(
     assert all(not tries._buckets.get("kitchen") for tries in faces._pin_tries)
 
 
+@pytest.mark.adversarial
+def test_the_pad_knows_each_adult_and_one_lockout_covers_them_all(
+    admin_client: AdminClient, ha: MockHA
+) -> None:
+    """Two adults, two PINs (#239): either opens the tile and is written
+    down as theirs; wrong PINs lock the pad for every adult's PIN at once."""
+    from homeframe.panels.basic_face import PIN_TRIES
+
+    token = make_house(admin_client, ha, actions=GUARD_LIGHT)
+    ctx = admin_client.raw.app.state.ctx
+    admin_client.put("/api/auth/pin", json={"pin": HOUSE_PIN})
+    jo = ctx.users.create("jo", "Jo", "a-sufficiently-long-password", "viewer",
+                          person_entity_id="person.sam")
+    ctx.users.set_pin(jo, "1357")
+    with without_session(admin_client) as raw:
+        key = next(t["key"] for t in face(raw, token)["tiles"] if t["label"] == "Lights")
+        assert tap(raw, token, key, False, pin="1357").json() == {"ok": True}
+        for n in range(PIN_TRIES[0][0]):
+            tap(raw, token, key, True, pin=f"{n:04d}")
+        locked = [tap(raw, token, key, True, pin=pin).json()["code"]
+                  for pin in (HOUSE_PIN, "1357")]
+    assert locked == ["pin_locked", "pin_locked"]
+    assert switched(ha) == [("light", "turn_off", {"entity_id": ["light.kitchen_main"]})]
+    trail = [e for e in ctx.audit.tail(200) if e["action"] == "control.guarded"]
+    assert any(e["detail"]["account"] == "jo" and e["outcome"] == "ok" for e in trail)
+
+
 # --- the Home Screen icon (#148, panels/home_link.py) ------------------------------
 
 

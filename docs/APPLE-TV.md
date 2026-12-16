@@ -94,7 +94,8 @@ changes it), the same one Android TVs use.
   the morning brief and the Top Shelf. Music mode was driven against a
   stand-in for the server's TV listener, because the demo has no music
   server.
-- The unit tests pass in the tvOS 17.5, 18.5 and 26.2 simulators.
+- The unit tests pass in the tvOS 17.5, 18.5 and 26.2 simulators (the
+  server's no-camera reason by its key, 12-16: tvOS 17.5 and 26.2).
 - Music search and the queue were driven with the simulator's remote against
   a stand-in for the server (no real Music Assistant).
 - Live camera video was run in the tvOS 26.2 simulator against a demo server

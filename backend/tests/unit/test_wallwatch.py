@@ -958,8 +958,11 @@ async def test_ffmpeg_reads_an_ass_track_out_with_its_styling_for_the_converter(
         return 200, {"content-length": str(len(film))}, body(), close
 
     text = await subtitle_extract.from_film(fetch, 1, codec="ass", timeout=60)
-    assert text == (
-        "WEBVTT\n\n00:00:00.500 --> 00:00:01.500 line:10%\nAn <i>italic</i> sign\n"
+    # Its size, its place at the top, its italics; the drawing is left out.
+    assert text.startswith("WEBVTT\n\nSTYLE\n")
+    assert "::cue(.s0) { color: #ffffff; font-size: 97%;" in text
+    assert text.endswith(
+        "\n\n00:00:00.500 --> 00:00:01.500 line:1.389%,start\n<c.s0>An <i>italic</i> sign</c>\n"
     )
 
 
@@ -971,7 +974,7 @@ async def test_an_ass_file_becomes_webvtt_with_its_placement() -> None:
         "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,{\\an8}Up here\n"  # us-spelling: ignore
     )
     text = await subtitle_extract.from_text(ass.encode(), "ass")
-    assert "00:00:01.000 --> 00:00:03.000 line:10%\nUp here" in text
+    assert "00:00:01.000 --> 00:00:03.000 line:3.472%,start\n<c.s0>Up here</c>" in text
     with pytest.raises(subtitle_extract.ExtractFailed):
         await subtitle_extract.from_text(b"1\n00:00:01,000 --> 00:00:02,000\nNot ASS\n", "ass")
     with pytest.raises(subtitle_extract.ExtractFailed):

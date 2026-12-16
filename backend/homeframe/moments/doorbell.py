@@ -133,12 +133,18 @@ class Doorbell:
         return ALERT_PREFIX + self.entity_id.split(".", 1)[-1]
 
     @property
-    def place(self) -> str:
-        """"the front door", from the doorbell's name ("Front Door Doorbell")."""
+    def words(self) -> str:
+        """"Front Door", from the doorbell's name ("Front Door Doorbell"): the
+        door as the household named it, in whatever language they wrote it;
+        "" when its name says nothing more than "doorbell"."""
         words = re.sub(r"(?i)\b(door\s*bell|doorbell|ding|visitor|button|press(ed)?)\b", " ",
                        self.name or "")
-        words = " ".join(words.split()).strip(" -_")
-        return f"the {words.lower()}" if words else "the door"
+        return " ".join(words.split()).strip(" -_")
+
+    @property
+    def place(self) -> str:
+        """"the front door", from the doorbell's name ("Front Door Doorbell")."""
+        return f"the {self.words.lower()}" if self.words else "the door"
 
 
 # --- finding it -------------------------------------------------------------------
@@ -640,6 +646,15 @@ class DoorbellMoment:
                 self._clear_tvs(bell)
             return
 
+    def _house_language(self) -> str:
+        """The house's language ("ar", "en"): the one its names are written in."""
+        try:
+            from homeframe.core.locale import house_locale
+
+            return house_locale(self._ctx.appearance.get()).split("-")[0].lower()
+        except Exception:  # noqa: BLE001 - a ring never fails for want of it
+            return ""
+
     def _intercom(self) -> Any:
         from homeframe.intercom.calls import intercom_of
 
@@ -717,7 +732,11 @@ class DoorbellMoment:
                     "seconds": SHOW_SECONDS, "actions": [],
                     # The door in the household's words: a TV app from #240
                     # on says the title in its own language from it.
-                    "door": {"place": bell.place, "test": test}}
+                    "door": {"place": bell.place, "test": test,
+                             # The door's own name and the house's language
+                             # (#240): a TV in that language says the name
+                             # as it is; any other isolates the place.
+                             "name": bell.words, "lang": self._house_language()}}
             if replies and call is not None:
                 # The TVs' chips offer them too (#261); a TV app from before
                 # then draws the chip as it always did.

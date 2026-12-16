@@ -193,6 +193,9 @@ def test_a_pin_finds_its_grown_up_and_never_a_kid(house) -> None:
     assert adult_by_pin(house.ctx, "2468") is None
     assert adult_by_pin(house.ctx, "0000") is None
     assert adult_by_pin(house.ctx, "") is None
+    # Whatever a frame carried that is no PIN is nobody's, before any hashing.
+    for odd in (1357, None, ["1357"], "135", "1" * 13, "13 57"):
+        assert adult_by_pin(house.ctx, odd) is None
 
 
 # --- the day ------------------------------------------------------------------------

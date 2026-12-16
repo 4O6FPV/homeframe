@@ -18,10 +18,11 @@ from homeframe.auth import oidc
 from homeframe.auth.csrf import CSRF_COOKIE_NAME, generate_token
 from homeframe.auth.deps import _client_ip, current_user, get_context, require_csrf
 from homeframe.auth.passwords import MIN_LENGTH, PasswordError
-from homeframe.auth.users import User
+from homeframe.auth.users import PinTaken, User
 from homeframe.core.context import AppContext
 from homeframe.core.languages import validate_locale
 from homeframe.core.logging import get_logger
+from homeframe.core.ratelimit import RateLimiter
 from homeframe.core.screen_url import screen_base
 
 log = get_logger(__name__)
@@ -358,6 +359,11 @@ def set_my_locale(
     return {"user": updated.public()}
 
 
+#: "That PIN is taken" answers, per account: a few a day. Each PIN is
+#: someone's own (#239), so each refusal is a hint at somebody else's.
+PIN_TAKEN_LIMITER = RateLimiter(max_events=5, window_seconds=86400)
+
+
 class PinRequest(BaseModel):
     pin: str = Field(min_length=4, max_length=12)
 
@@ -379,8 +385,25 @@ def set_pin(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
         )
+    # Each refusal for "someone has that PIN" says that some account has it,
+    # so they are counted: a child's account must not be able to walk the
+    # four-digit space to find a grown-up's PIN (#239).
+    key = f"pin-taken:{user.id}"
+    if not PIN_TAKEN_LIMITER.allows(key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many tries. Try again tomorrow",
+        )
     try:
         ctx.users.set_pin(user, body.pin)
+    except PinTaken as exc:
+        PIN_TAKEN_LIMITER.check(key)
+        log.warning("pin_taken", user=user.id)
+        ctx.audit.record(actor=user.id, action="pin.taken", request=request)
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Someone in the house already uses that PIN. Choose a different one",
+        ) from exc
     except PasswordError as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
@@ -415,7 +438,12 @@ def pin_status(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
         )
-    return {"pin_set": user.pin_hash is not None}
+    from homeframe.chores.household import household_pin_holder
+
+    # Walls still take the household PIN from before each adult had their own
+    # (#239): the admin is asked to set adult PINs. Says nothing of whose it is.
+    return {"pin_set": user.pin_hash is not None,
+            "household_pin": household_pin_holder(ctx) is not None}
 
 
 @router.post("/password")

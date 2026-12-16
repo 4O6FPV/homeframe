@@ -274,6 +274,18 @@ class WeatherSource(BaseModel):
     #: Germany (with its UV and heat levels), MeteoAlarm in its member countries.
     alerts_dwd: bool = False
     alerts_meteoalarm: bool = False
+    #: The MeteoAlarm region (its EMMA_ID code) an admin picked for the place,
+    #: when the one found from the bundled map is wrong or none was found;
+    #: "" works it out from the coordinates (standalone/eu_alerts.py).
+    meteoalarm_region: str = Field(default="", max_length=12)
+
+    @field_validator("meteoalarm_region")
+    @classmethod
+    def _emma_id(cls, value: str) -> str:
+        value = (value or "").strip().upper()
+        if value and not re.fullmatch(r"[A-Z]{2}\d{3,6}", value):
+            raise ValueError("Not a MeteoAlarm region")
+        return value
 
     @field_validator("refresh_minutes")
     @classmethod

@@ -54,6 +54,10 @@ says what it does know:
 - **A wrong PIN:** that is listed too.
 
 The name is the PIN's account: anyone who knows that PIN is listed under it.
+Each adult sets their own PIN under **Your account**, and a wall accepts any
+adult's, so the line says which adult's it was. Two people can't choose the
+same PIN: the second is asked to pick another. A child's PIN opens nothing at
+a wall.
 The PIN is never stored in Activity or the logs.
 
 ## Give a TV a control for a while

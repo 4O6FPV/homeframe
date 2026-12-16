@@ -36,6 +36,7 @@ final class TVBundleTests: XCTestCase {
         XCTAssertEqual(bundle.trip, "Lisbon on Friday")
         XCTAssertEqual(bundle.config.quickActions.map(\.label), ["Good night"])
         XCTAssertEqual(bundle.config.cameraNames["front_door"], "Front door")
+        XCTAssertEqual(bundle.config.cameraMessageKey, "")
         XCTAssertEqual(bundle.config.entities.frontLock, "lock.front")
         XCTAssertEqual(bundle.brief?.sleepMinutes, 440)
         XCTAssertEqual(bundle.brief?.leaveBy.first?.event, "Dentist")
@@ -249,6 +250,20 @@ final class HomeLogicTests: XCTestCase {
 }
 
 final class CameraLogicTests: XCTestCase {
+    func testTheServersReasonForNoCamerasIsWordedHereByItsKey() {
+        let bundle = TVBundle(json("""
+        {"type": "config", "config": {"camera_message": "Cameras need Frigate (server words)",
+                                      "camera_message_key": "no_frigate"}}
+        """))
+        XCTAssertEqual(bundle.config.cameraMessageKey, "no_frigate")
+        XCTAssertEqual(TVL10n.cameraReason(key: bundle.config.cameraMessageKey, message: bundle.config.cameraMessage),
+                       TVL10n.camerasNeedFrigate)
+        // An older server: its words; a key this app does not know: the words too; none: our own.
+        XCTAssertEqual(TVL10n.cameraReason(key: "", message: "Old words"), "Old words")
+        XCTAssertEqual(TVL10n.cameraReason(key: "later_reason", message: "New words"), "New words")
+        XCTAssertEqual(TVL10n.cameraReason(key: "", message: ""), TVL10n.camerasNone)
+    }
+
     func testAStillComesFromFrigateOrThroughTheServer() {
         XCTAssertEqual(
             CameraLogic.snapshot(base: "http://192.0.2.30:5000/api/", hub: "http://192.0.2.7:8520",

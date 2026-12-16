@@ -24,6 +24,7 @@ per-board scope (which entities a panel may aim at) is the socket's business,
 
 from __future__ import annotations
 
+import asyncio
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -241,9 +242,14 @@ class ServiceCaller:
         pin: str | None = None,
         pin_hash: str | None = None,
         pin_user: str | None = None,
+        pin_owner: Callable[[str], str | None] | None = None,
     ) -> ServiceCallResult:
         """`pin_user` is the account `pin_hash` belongs to: only ever written
-        to the audit trail, and only when that PIN was typed and was right."""
+        to the audit trail, and only when that PIN was typed and was right.
+
+        `pin_owner` is the other way to guard a call (#239): it answers whose
+        PIN this is (an account id) or None, so a wall can tell adults apart
+        by their own PINs. Whoever it names is the `pin_user` written down."""
         service_data = service_data or {}
         target = target or {}
         self._validate(domain, service, service_data, target)
@@ -260,7 +266,18 @@ class ServiceCaller:
                 "Too many service calls; slow down", code="rate_limited"
             )
 
-        if pin_hash is not None:
+        if pin_owner is not None:
+            # Argon2 once per adult with a PIN: off the event loop.
+            who = await asyncio.to_thread(pin_owner, pin) if pin else None
+            if who is None:
+                log.warning("service_call_pin_rejected", caller=caller,
+                            domain=domain, service=service)
+                if pin:
+                    self._tell(caller, domain, service, service_data, target,
+                               pin_checked=True, pin_user=None, ok=False)
+                raise PinRequired()
+            pin_user = who
+        elif pin_hash is not None:
             # FR-SEC-5: verified server-side, so a doctored dashboard that
             # simply omits the prompt still cannot fire the action.
             if not pin or not verify_password(pin_hash, pin):
@@ -304,7 +321,8 @@ class ServiceCaller:
             target=target,
         )
         self._tell(caller, domain, service, service_data, target,
-                   pin_checked=pin_hash is not None, pin_user=pin_user, ok=True)
+                   pin_checked=pin_hash is not None or pin_owner is not None,
+                   pin_user=pin_user, ok=True)
         return ServiceCallResult(ok=True)
 
     async def command(

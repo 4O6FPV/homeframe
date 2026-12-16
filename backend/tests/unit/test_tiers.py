@@ -227,6 +227,8 @@ def test_a_pc_gets_hardware_video_decoding_in_one_features_token() -> None:
         assert "VaapiIgnoreDriverChecks" in features  # AMD's Mesa decoder
         assert not any("vulkan" in flag.lower() for flag in flags)
         assert "--kiosk" in flags
+        # A film's audio tracks switched by the browser itself (#242).
+        assert flags.count("--enable-blink-features=AudioVideoTracks") == 1
 
 
 def test_a_pc_drawing_in_software_gets_no_video_flags() -> None:

@@ -25,8 +25,10 @@ data class Alert(val key: String, val kind: String, val title: String, val messa
                   *  says "Someone is at …" in its own language. Null: the hub's title as sent. */
                  val door: DoorRing? = null)
 
-/** What the hub says of its own doorbell ring (`door` on the chip): where, and whether a test. */
-data class DoorRing(val place: String, val test: Boolean = false)
+/** What the hub says of its own doorbell ring (`door` on the chip): where ("the front door"), and
+ *  whether a test; [name] is the door as the household named it ("Front Door", "الباب الأمامي")
+ *  and [lang] the house's language, the one that name is written in (#240). */
+data class DoorRing(val place: String, val test: Boolean = false, val name: String = "", val lang: String = "")
 
 /**
  * A chip's own words, in the TV's language (strings.xml `chip_*`, `door_*`); these defaults are
@@ -46,6 +48,9 @@ data class ChipWords(
     val someoneAt: String = "Someone is at %1\$s",
     val test: String = "Test: %1\$s",
     val doorbell: String = "Doorbell",
+    /** The language these words are in ("en", "ar"), and whether it reads right to left. */
+    val lang: String = "en",
+    val rtl: Boolean = false,
 )
 
 /** A chip's button, left to right; the first one is under OK when the chip pops up. */
@@ -140,14 +145,41 @@ object ChipLogic {
         if (d["kind"] != "doorbell") return null
         val m = d["door"] as? Map<*, *> ?: return null
         val place = (m["place"] as? String)?.trim().orEmpty().ifEmpty { return null }
-        return DoorRing(place, m["test"] == true || m["test"] == "true")
+        return DoorRing(place, m["test"] == true || m["test"] == "true",
+            (m["name"] as? String)?.trim().orEmpty(), (m["lang"] as? String)?.trim()?.lowercase().orEmpty())
     }
 
     /** The chip's title: a ring of Homeframe's own in the TV's words, else the hub's. */
     fun title(a: Alert, w: ChipWords = ChipWords()): String {
         val door = a.door ?: return a.title
-        val words = w.someoneAt.format(door.place)
+        val words = w.someoneAt.format(doorPlace(door, w))
         return if (door.test) w.test.format(words) else words
+    }
+
+    /**
+     * The door inside "Someone is at …" (#240). A TV in another language than English says the
+     * door's own name when the household wrote it in that language (the house speaks it, or the
+     * name is in the TV's right-to-left script); anything else is the hub's English place, as it
+     * is. In a right-to-left line, or when the words are right-to-left in a left-to-right line,
+     * they are isolated (FSI…PDI) so "the front door" keeps its order inside Arabic.
+     */
+    fun doorPlace(door: DoorRing, w: ChipWords = ChipWords()): String {
+        val lang = w.lang.substringBefore('-').lowercase()
+        val own = door.name.takeIf {
+            it.isNotEmpty() && lang != "en" &&
+                (door.lang.substringBefore('-') == lang || (w.rtl && it.any(::rightToLeft)))
+        }
+        val words = own ?: door.place
+        return if (w.rtl || words.any(::rightToLeft)) "$FSI$words$PDI" else words
+    }
+
+    /** First-strong isolate and pop directional isolate (Unicode 6.3). */
+    const val FSI = "\u2068"
+    const val PDI = "\u2069"
+
+    private fun rightToLeft(c: Char): Boolean = when (Character.getDirectionality(c)) {
+        Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
+        else -> false
     }
 
     /** The line under the title: a ring of Homeframe's own says "Doorbell" in the TV's words. */

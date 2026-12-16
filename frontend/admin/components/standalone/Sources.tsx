@@ -254,6 +254,47 @@ function WeatherService({ weather, onChange }: { weather: LocalWeather; onChange
   );
 }
 
+/** The MeteoAlarm region by hand, when the one found from the town is wrong
+ *  or none was found: picked by name from the country's list; the code is
+ *  only the choice's value. Names that repeat get a number. */
+function MeteoAlarmRegion({ europe, onChange }: {
+  europe: NonNullable<LocalWeather['europe']>; onChange: (next: StandaloneState) => void;
+}) {
+  const { status, run } = useAction();
+  const regions = europe.regions ?? [];
+  const chosen = europe.region_chosen ? europe.region_code ?? '' : '';
+  const labels = useMemo(() => {
+    const seen = new Map<string, number>();
+    return regions.map((region) => {
+      const count = (seen.get(region.name) ?? 0) + 1;
+      seen.set(region.name, count);
+      return count > 1 ? `${region.name} (${count})` : region.name;
+    });
+  }, [regions]);
+  if (!regions.length && !chosen) return <p className="m-0">{t('admin.solo.weather.alerts.regionNone')}</p>;
+  const pick = (code: string) =>
+    run(t('admin.solo.saving'), async () => {
+      onChange(await api.setMeteoAlarmRegion(code));
+      return t('admin.solo.saved');
+    });
+  const automatic = europe.region_chosen
+    ? t('admin.solo.weather.alerts.regionAutoPlain')
+    : europe.region
+      ? t('admin.solo.weather.alerts.regionAuto', { region: europe.region })
+      : t('admin.solo.weather.alerts.regionAutoNone');
+  return (
+    <>
+      <Field className="max-w-[32rem]" label={t('admin.solo.weather.alerts.regionPick')} hint={t('admin.solo.weather.alerts.regionPickHint')}>
+        <Select value={chosen} onChange={(event) => void pick(event.target.value)}>
+          <option value="">{automatic}</option>
+          {regions.map((region, index) => <option key={region.code} value={region.code}>{labels[index]}</option>)}
+        </Select>
+      </Field>
+      <StatusLine status={status} />
+    </>
+  );
+}
+
 /** Official alerts read directly: the National Weather Service's with it chosen
  *  (#62, shown unless turned off), and in Europe DWD's and MeteoAlarm's where
  *  they cover the town (#240, off unless turned on). The attention card only
@@ -323,6 +364,7 @@ function WeatherAlerts({ weather, nws, onChange }: {
               europe.region ? t('admin.solo.weather.alerts.region', { region: europe.region }) : '',
               t('admin.solo.weather.alerts.now', { count: europe.meteoalarm_now }),
             ].filter(Boolean).join(' ')}</p>) : null}
+          {meteoalarm && !(dwd && europe.covers.dwd) ? <MeteoAlarmRegion europe={europe} onChange={onChange} /> : null}
         </>
       ) : null}
       {any ? (

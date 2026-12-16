@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit
  *   other one is also handed to the page, which shows it mirrored as the person's own
  *   picture ([CallCameraPage]).
  * - Without the camera permission the person is asked once a call, there and then;
+ *   a device owner tablet grants it to itself instead ([Lockdown.grantCamera]);
  *   refused, the page says the call is sound only and why.
  *
  * Nothing is kept: a picture goes to the socket and the page, and is gone.
@@ -124,7 +125,9 @@ object CallCamera {
         val id = l.call.str("id") ?: return
         val step = CallCameraPlan.step(
             l.call, activeId, askedId,
-            foreground = Panel.foreground, hot = Panel.cameraHot, permitted = CameraStreamer.permitted(l.app),
+            foreground = Panel.foreground, hot = Panel.cameraHot,
+            // A device owner grants itself the camera rather than ask (#242).
+            permitted = CameraStreamer.permitted(l.app) || Lockdown.grantCamera(l.app),
         )
         when (step) {
             CallCameraPlan.Step.START -> start(l, id)

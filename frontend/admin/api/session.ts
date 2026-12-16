@@ -46,7 +46,8 @@ export const sessionApi = {
    * stored and nothing reads it back: the status says whether one is set,
    * the put replaces it, the delete clears it.
    */
-  pinStatus: () => request<{ pin_set: boolean }>('GET', '/api/auth/pin'),
+  /** `household_pin`: walls still take the one PIN from before each adult had their own (#239). */
+  pinStatus: () => request<{ pin_set: boolean; household_pin?: boolean }>('GET', '/api/auth/pin'),
   setPin: (pin: string) => request<{ ok: boolean; pin_set: boolean }>('PUT', '/api/auth/pin', { pin }),
   clearPin: () => request<{ ok: boolean; pin_set: boolean }>('DELETE', '/api/auth/pin'),
   /** The signed-in person's own language; null goes back to the house's. */

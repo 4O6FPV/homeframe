@@ -61,6 +61,8 @@ struct TVConfig: Equatable {
     /// Where a camera's live video (HLS) is asked for; empty when the server offers none.
     var cameraLiveBase = ""
     var cameraMessage = ""
+    /// The same reason as a key, worded here in the TV's language ("no_frigate"); empty: none (#240).
+    var cameraMessageKey = ""
     var musicPlayer = ""
     var musicPlayers: [String] = []
     /// Music Assistant's entry in Home Assistant: what a library search names. Empty: no library.
@@ -97,6 +99,7 @@ struct TVConfig: Equatable {
         cameraSnapshotBase = c["camera_snapshot_base"].str
         cameraLiveBase = c["camera_live_base"].str
         cameraMessage = c["camera_message"].str
+        cameraMessageKey = c["camera_message_key"].str
         musicPlayer = c["music_player"].str
         musicPlayers = c["music_players"].strings
         maEntry = c["ma_entry"].str

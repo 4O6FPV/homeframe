@@ -106,11 +106,11 @@ def call_service(ws, **kwargs) -> dict:
 
 
 def test_pin_can_be_set_and_reported_without_revealing_it(admin_client: AdminClient) -> None:
-    assert admin_client.get("/api/auth/pin").json() == {"pin_set": False}
+    assert admin_client.get("/api/auth/pin").json() == {"pin_set": False, "household_pin": False}
 
     response = admin_client.put("/api/auth/pin", json={"pin": PIN})
     assert response.status_code == 200
-    assert admin_client.get("/api/auth/pin").json() == {"pin_set": True}
+    assert admin_client.get("/api/auth/pin").json() == {"pin_set": True, "household_pin": False}
     # There is no endpoint that reads it back.
     assert PIN not in admin_client.get("/api/auth/pin").text
 
@@ -118,7 +118,7 @@ def test_pin_can_be_set_and_reported_without_revealing_it(admin_client: AdminCli
 def test_pin_can_be_cleared(admin_client: AdminClient) -> None:
     admin_client.put("/api/auth/pin", json={"pin": PIN})
     admin_client.delete("/api/auth/pin")
-    assert admin_client.get("/api/auth/pin").json() == {"pin_set": False}
+    assert admin_client.get("/api/auth/pin").json() == {"pin_set": False, "household_pin": False}
 
 
 @pytest.mark.adversarial
@@ -343,3 +343,78 @@ def test_a_panel_token_is_gated_the_same_way(ready: AdminClient, ha: MockHA, app
     assert bare["code"] == "pin_required"
     assert opened["success"] is True, opened
     assert [call.service for call in ha.service_calls] == ["unlock"]
+
+
+# --- each adult's own PIN (#239) ---------------------------------------------
+
+
+def _signed_in_as(raw, ctx, user_id: str, *, person: str | None) -> dict:
+    from homeframe.auth.csrf import CSRF_HEADER_NAME
+
+    ctx.users.create(user_id, user_id.title(), "a-sufficiently-long-password", "viewer",
+                     person_entity_id=person)
+    response = raw.post("/api/auth/login", json={
+        "username": user_id, "password": "a-sufficiently-long-password"})
+    assert response.status_code == 200, response.text
+    return {CSRF_HEADER_NAME: response.json()["csrf_token"]}
+
+
+@pytest.mark.adversarial
+def test_two_people_cannot_choose_the_same_pin(admin_client: AdminClient, app) -> None:
+    """A wall knows who typed a PIN only while each PIN is one account's, so
+    the second person to pick it is refused, told nothing about whose it is,
+    and keeps no PIN."""
+    ctx = app.state.ctx
+    assert admin_client.put("/api/auth/pin", json={"pin": PIN}).status_code == 200
+    with without_session(admin_client) as raw:
+        headers = _signed_in_as(raw, ctx, "jo", person="person.jo")
+        taken = raw.put("/api/auth/pin", json={"pin": PIN}, headers=headers)
+        assert taken.status_code == 422
+        assert "already uses that PIN" in taken.json()["detail"]
+        assert "admin" not in taken.text.lower() and PIN not in taken.text
+        assert raw.get("/api/auth/pin").json() == {"pin_set": False, "household_pin": False}
+        # Another PIN is fine, and replacing your own with itself is too.
+        assert raw.put("/api/auth/pin", json={"pin": "1357"},
+                       headers=headers).status_code == 200
+        assert raw.put("/api/auth/pin", json={"pin": "1357"},
+                       headers=headers).status_code == 200
+    # The admin's PIN is untouched; the refusal is in the trail, the PIN is not.
+    assert ctx.users.verify_pin(ctx.users.get("admin"), PIN)
+    assert ctx.users.verify_pin(ctx.users.get("jo"), "1357")
+    trail = [e for e in ctx.audit.tail(200) if e["action"] == "pin.taken"]
+    assert [e["actor"] for e in trail] == ["jo"]
+    assert PIN not in str(ctx.audit.tail(200))
+
+
+@pytest.mark.adversarial
+def test_asking_whether_pins_are_taken_runs_out(admin_client: AdminClient, app) -> None:
+    """Each "taken" says some account has that PIN: a few a day per account,
+    so a child's phone cannot walk the four-digit space for a grown-up's."""
+    from homeframe.auth.router import PIN_TAKEN_LIMITER
+
+    ctx = app.state.ctx
+    admin_client.put("/api/auth/pin", json={"pin": PIN})
+    with without_session(admin_client) as raw:
+        headers = _signed_in_as(raw, ctx, "kit", person="person.kit")
+        codes = [raw.put("/api/auth/pin", json={"pin": PIN}, headers=headers).status_code
+                 for _ in range(PIN_TAKEN_LIMITER._max_events + 1)]
+        # Locked out now, even for a PIN nobody has.
+        fresh = raw.put("/api/auth/pin", json={"pin": "8642"}, headers=headers)
+    assert codes == [422] * PIN_TAKEN_LIMITER._max_events + [429]
+    assert fresh.status_code == 429
+    assert ctx.users.get("kit").pin_hash is None
+    PIN_TAKEN_LIMITER.reset("pin-taken:kit")
+
+
+def test_the_store_refuses_a_shared_pin_whoever_calls_it(
+    admin_client: AdminClient, app
+) -> None:
+    from homeframe.auth.users import PinTaken
+
+    users = app.state.ctx.users
+    alex = users.create("alex", "Alex", "a-sufficiently-long-password", "viewer")
+    sam = users.create("sam", "Sam", "a-sufficiently-long-password", "viewer")
+    users.set_pin(alex, "97531")
+    with pytest.raises(PinTaken):
+        users.set_pin(sam, "97531")
+    assert users.get("sam").pin_hash is None

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from homeframe.auth.passwords import hash_secret
+from homeframe.auth.passwords import hash_secret, verify_password
 from homeframe.ha.service import (
     PinRequired,
     ServiceCaller,
@@ -127,6 +127,42 @@ async def test_the_right_pin_still_goes_through_inside_the_limit() -> None:
     )
     assert result.ok is True
     assert client.commands[-1]["service"] == "unlock"
+
+
+# --- whose PIN it was (#239) ---------------------------------------------
+
+
+@pytest.mark.adversarial
+async def test_each_adults_pin_is_theirs_and_wrong_ones_still_spend_the_limit() -> None:
+    """`pin_owner` names whose PIN it is; a PIN nobody has (or none) is refused
+    and counts against the caller like any wrong PIN."""
+    hashes = {"alex": hash_secret("1357"), "jo": hash_secret("2468")}
+    told: list[dict] = []
+
+    def owner(pin: str) -> str | None:
+        return next((who for who, h in hashes.items() if verify_password(h, pin)), None)
+
+    services, client = caller(max_calls=3)
+    services.witness = lambda *args, **kwargs: told.append(kwargs)
+    result = await services.call(
+        "lock", "unlock", target={"entity_id": "lock.front_door"},
+        caller="panel:kitchen", pin="2468", pin_owner=owner,
+    )
+    assert result.ok is True and len(client.commands) == 1
+    for pin in (None, "0000"):
+        with pytest.raises(PinRequired):
+            await services.call(
+                "lock", "unlock", target={"entity_id": "lock.front_door"},
+                caller="panel:kitchen", pin=pin, pin_owner=owner,
+            )
+    with pytest.raises(ServiceCallError) as refused:
+        await services.call(
+            "lock", "unlock", target={"entity_id": "lock.front_door"},
+            caller="panel:kitchen", pin="1357", pin_owner=owner,
+        )
+    assert refused.value.code == "rate_limited" and len(client.commands) == 1
+    # Written down: Jo's call, then the wrong PIN as nobody's; never a PIN.
+    assert [(t["pin_user"], t["ok"]) for t in told] == [("jo", True), (None, False)]
 
 
 # --- entity_refs: what a call aims at --------------------------------------

@@ -187,7 +187,11 @@ class ChipLogicTest {
     private val arabic = ChipWords(watchLive = "مشاهدة مباشرة", continuePlex = "متابعة", ok = "حسنًا",
         hintDismiss = "OK أو رجوع  تجاهل", hintPress = "OK  %1\$s  ·  رجوع  تجاهل",
         failed = "لم ينجح «%1\$s»  ·  OK للمحاولة مجددًا", failedWhy = "لم ينجح «%1\$s» (%2\$s)  ·  OK للمحاولة مجددًا",
-        that = "الأمر", someoneAt = "شخص ما عند %1\$s", test = "تجربة: %1\$s", doorbell = "جرس الباب")
+        that = "الأمر", someoneAt = "شخص ما عند %1\$s", test = "تجربة: %1\$s", doorbell = "جرس الباب",
+        lang = "ar", rtl = true)
+
+    /** The door's words as an RTL line holds them: isolated. */
+    private fun iso(words: String) = "${ChipLogic.FSI}$words${ChipLogic.PDI}"
 
     @Test fun theChipsOwnWordsAreTheTvsLanguage() {
         val bell = ChipLogic.parse(bellWithSpeaker, now = 0L)
@@ -207,10 +211,10 @@ class ChipLogicTest {
         val ring = ChipLogic.parse(bellWithSpeaker + ("door" to mapOf("place" to "the front door", "test" to false)), now = 0L)
         assertEquals(DoorRing("the front door"), ring.door)
         assertEquals("Someone is at the front door", ChipLogic.title(ring))
-        assertEquals("شخص ما عند the front door", ChipLogic.title(ring, arabic))
+        assertEquals("شخص ما عند ${iso("the front door")}", ChipLogic.title(ring, arabic))
         assertEquals("جرس الباب", ChipLogic.message(ring, arabic))
         val test = ChipLogic.parse(bellWithSpeaker + ("door" to mapOf("place" to "the front door", "test" to true)), now = 0L)
-        assertEquals("تجربة: شخص ما عند the front door", ChipLogic.title(test, arabic))
+        assertEquals("تجربة: شخص ما عند ${iso("the front door")}", ChipLogic.title(test, arabic))
         // a hub from before #240, and a house's own doorbell alert: the title as sent
         val old = ChipLogic.parse(bellWithSpeaker, now = 0L)
         assertEquals(null, old.door)
@@ -218,6 +222,23 @@ class ChipLogicTest {
         val notABell = ChipLogic.parse(lock + ("door" to mapOf("place" to "x")))
         assertEquals(null, notABell.door)
         assertEquals(null, ChipLogic.door(mapOf("kind" to "doorbell", "door" to mapOf("place" to " "))))
+    }
+
+    @Test fun theDoorIsTheHouseholdsOwnNameInItsLanguageElseTheHubsIsolated() {
+        fun ring(name: String, lang: String) = ChipLogic.parse(bellWithSpeaker + ("door" to
+            mapOf("place" to "the front door", "test" to false, "name" to name, "lang" to lang)), now = 0L)
+        // an Arabic house named its door in Arabic: an Arabic TV says the name as it is
+        val arabicHouse = ring("الباب الأمامي", "ar")
+        assertEquals(DoorRing("the front door", false, "الباب الأمامي", "ar"), arabicHouse.door)
+        assertEquals("شخص ما عند ${iso("الباب الأمامي")}", ChipLogic.title(arabicHouse, arabic))
+        // an English house's name: kept as the hub's place, isolated in the Arabic line
+        assertEquals("شخص ما عند ${iso("the front door")}", ChipLogic.title(ring("Front Door", "en"), arabic))
+        // an Arabic name in a house set to English still is the TV's script: said as written
+        assertEquals("شخص ما عند ${iso("الباب الأمامي")}", ChipLogic.title(ring("الباب الأمامي", "en"), arabic))
+        // an English TV keeps the hub's English place; an Arabic one inside it is isolated
+        assertEquals("Someone is at the front door", ChipLogic.title(ring("Front Door", "en")))
+        val mixed = DoorRing("the الباب", name = "الباب", lang = "ar")
+        assertEquals("${ChipLogic.FSI}the الباب${ChipLogic.PDI}", ChipLogic.doorPlace(mixed))
     }
 
     @Test fun thePictureInPictureKeepsTheRingsRepliesUntilTheRingIsOver() {

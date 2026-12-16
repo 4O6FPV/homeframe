@@ -290,8 +290,8 @@ async def subtitles(
     if track["codec"] in SUBTITLE_CODECS:
         vtt = to_webvtt(text, track["codec"])
     else:
-        # A format a browser does not read (ASS): its words, times, italics
-        # and placement (media/subtitle_ass.py).
+        # A format a browser does not read (ASS): its words, times, styling
+        # and placement as styled WebVTT (media/subtitle_ass.py).
         try:
             vtt = await subtitle_extract.from_text(text.encode("utf-8"), track["codec"])
         except subtitle_extract.ExtractFailed as exc:

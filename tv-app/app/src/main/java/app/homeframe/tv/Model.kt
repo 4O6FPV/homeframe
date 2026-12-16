@@ -52,6 +52,8 @@ data class TvConfig(
     val camera_snapshot_base: String = "",
     /** Why there is no camera connection ("Cameras need Frigate: ..."), from the hub; empty: no reason given. */
     val camera_message: String = "",
+    /** The same reason as a key, worded here in the TV's language ("no_frigate"); empty: none (#240). */
+    val camera_message_key: String = "",
     val wallpaper: Rotation = Rotation(),
     val screensaver: Screensaver = Screensaver(),
     val bedtime: Bedtime = Bedtime(),

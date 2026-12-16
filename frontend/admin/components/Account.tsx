@@ -20,7 +20,7 @@ import { api, ApiError, type AdminUser } from '../api';
 import { AccountTelegram } from './AccountTelegram';
 import { PasswordForm } from './ChangePassword';
 import { Section } from './Shell';
-import { Button, Chip, Field, Id, Input, Select, Status } from './ui/ad';
+import { Button, Chip, Field, Id, Input, Note, Select, Status } from './ui/ad';
 import { LanguageHints, languageHintIds } from './HouseAppearance';
 import { languageChoices, languageName } from './languages';
 import { t } from '../../src/core/i18n.js';
@@ -183,13 +183,18 @@ const PIN_MAX = 12;
 
 function Pin() {
   const [pinSet, setPinSet] = useState<boolean | null>(null);
+  // Walls still take the household PIN, from before each adult had their own.
+  const [householdPin, setHouseholdPin] = useState(false);
   const [pin, setPin] = useState('');
   const [pending, setPending] = useState<'set' | 'clear' | null>(null);
   const [status, setStatus] = useState<Feedback>(null);
 
   useEffect(() => {
     api.pinStatus()
-      .then((body) => setPinSet(body.pin_set))
+      .then((body) => {
+        setPinSet(body.pin_set);
+        setHouseholdPin(Boolean(body.household_pin));
+      })
       // Unknown, not "no PIN": a PIN that exists must not be reported missing.
       .catch((cause) => setStatus({
         tone: 'error',
@@ -211,6 +216,7 @@ function Pin() {
       const body = await api.setPin(pin);
       setPinSet(body.pin_set);
       setPin('');
+      void api.pinStatus().then((now) => setHouseholdPin(Boolean(now.household_pin))).catch(() => undefined);
       setStatus({ tone: 'ok', message: pinSet ? 'PIN replaced.' : 'PIN set. Screens now ask for it before sensitive actions.' });
     } catch (cause) {
       setStatus({ tone: 'error', message: cause instanceof ApiError ? cause.message : 'Could not set the PIN' });
@@ -244,9 +250,14 @@ function Pin() {
     <Section
       id="account-pin"
       title="PIN for sensitive actions"
-      hint="A widget whose action is marked as needing a PIN — a lock, the garage — asks for it before it fires. Only its hash is stored, and nothing here ever shows it."
+      hint={t('admin.account.pin.hint')}
       actions={pinSet === null ? null : pinSet ? <Chip tone="ok">PIN set</Chip> : <Chip>No PIN</Chip>}
     >
+      {householdPin ? (
+        <Note tone="alert">
+          {t('admin.account.pin.householdPin')}
+        </Note>
+      ) : null}
       <form
         className="hda-stack"
         onSubmit={(event) => {

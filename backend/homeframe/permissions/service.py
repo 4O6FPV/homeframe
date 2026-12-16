@@ -656,8 +656,14 @@ class Permissions:
             or any(is_sensitive(ref, self.facts(ref)) for ref in refs)
         ):
             return
+        from homeframe.chores.household import HOUSEHOLD_PIN
+
         by, account = "nobody", None
-        if pin_checked and ok and pin_user:
+        if pin_checked and ok and pin_user == HOUSEHOLD_PIN:
+            # The household PIN from before each adult had their own (#239):
+            # a shared PIN names nobody.
+            by = "household_pin"
+        elif pin_checked and ok and pin_user:
             by, account = "pin", pin_user
         else:
             from homeframe.panels.personal import owner
@@ -705,6 +711,9 @@ class Permissions:
         by = detail.get("by")
         if by == "pin":
             return f"Someone at {screen} {verb} {thing} with {name}’s PIN."
+        if by == "household_pin":
+            return (f"Someone at {screen} {verb} {thing} with the household PIN. "
+                    "Set each adult's own PIN to know who.")
         if by == "account":
             return f"{name} {verb} {thing} from their own app, “{panel.name if panel else '?'}”."
         return f"Someone at {screen} {verb} {thing}. No PIN was asked for, so there is no name."

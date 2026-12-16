@@ -202,6 +202,8 @@ class TestPcVideoFlags:
     PC = (
         "--kiosk",
         "--disable-renderer-accessibility",
+        # A film's audio tracks switched by the browser itself (#242).
+        "--enable-blink-features=AudioVideoTracks",
         (
             "--enable-features=VaapiVideoDecoder,AcceleratedVideoDecodeLinuxGL,"
             "AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiVideoDecodeLinuxGL,VaapiIgnoreDriverChecks"
@@ -222,7 +224,8 @@ class TestPcVideoFlags:
         assert apply_flags(list(self.PC), env_path=path, restart=restart) == "applied"
         written = read_flags(path)
         assert written.split(" ")[-1].startswith("--enable-features=VaapiVideoDecoder,Accelerated")
-        assert len(written.split(" ")) == 3
+        assert len(written.split(" ")) == 4
+        assert "--enable-blink-features=AudioVideoTracks" in written.split(" ")
         # The same flags again: nothing to do, no second restart.
         assert apply_flags(list(self.PC), env_path=path, restart=restart) == "unchanged"
         assert restarts == [1]

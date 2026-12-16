@@ -94,6 +94,12 @@ export interface EuropeAlerts {
   meteoalarm_error: string;
   /** The MeteoAlarm region the place is in ('' when none was found). */
   region: string;
+  /** Picked by an admin rather than found from the town's coordinates. */
+  region_chosen?: boolean;
+  /** The region's code: the picker's value, never shown. */
+  region_code?: string;
+  /** What can be picked (only while MeteoAlarm is on), by name. */
+  regions?: { code: string; name: string }[];
   /** DWD's UV index and heat stress near the place, today and tomorrow. */
   levels: null | {
     uv: null | { today: number | null; tomorrow: number | null; near: string };
@@ -297,6 +303,9 @@ export const standaloneApi = {
     request<StandaloneState>('PUT', `${base}/weather/provider`, { provider, ...(apiKey ? { api_key: apiKey } : {}) }),
   setWeatherAlerts: (alerts: boolean, announce: boolean, europe?: { dwd?: boolean; meteoalarm?: boolean }) =>
     request<StandaloneState>('PUT', `${base}/weather/alerts`, { alerts, announce, ...europe }),
+  /** '' goes back to the region found from the town. */
+  setMeteoAlarmRegion: (region: string) =>
+    request<StandaloneState>('PUT', `${base}/weather/meteoalarm-region`, { region }),
   setHaWeatherAlerts: (entities: string[], announce: boolean) =>
     request<StandaloneState>('PUT', `${base}/weather/ha-alerts`, { entities, announce }),
   /** With `account`: that account again (its own client), for wider permissions. */

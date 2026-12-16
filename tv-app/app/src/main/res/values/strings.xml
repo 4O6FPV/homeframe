@@ -152,6 +152,9 @@
     <string name="cameras_cant_reach">Can\'t reach the camera</string>
     <string name="cameras_recent">RECENT ACTIVITY</string>
     <string name="cameras_nothing_seen">Nothing seen lately</string>
+    <string name="cameras_no_connection">No camera connection</string>
+    <!-- Said where a camera would be when the server has no Frigate connection (#240). -->
+    <string name="cameras_need_frigate">Cameras need Frigate: connect it in the admin, under Connections.</string>
     <!-- The built-in keyboard (Keyboard.kt) -->
     <string name="key_space">Space</string>
     <string name="key_clear">Clear</string>

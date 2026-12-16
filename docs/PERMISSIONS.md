@@ -387,9 +387,29 @@ Precisely:
   nearby and who is signed in elsewhere are not used. A name comes only from a
   PIN that was typed or from the sign-in of a personal app.
 - **A PIN names its account, not a face.** Anyone who knows Alex's PIN is
-  written down as Alex's PIN. Today a wall accepts one PIN, the house's (the
-  first account that set one), so the line tells a PIN-confirmed use from an
-  unconfirmed one; it does not tell two adults apart.
+  written down as Alex's PIN. Each adult sets their own PIN (**Your account →
+  PIN for sensitive actions**), and a wall's PIN pad accepts any adult's: the
+  one typed is whose it was. An adult is an admin account, or an account
+  linked to a person who is not marked as a kid (the same test as approving
+  chores and the household inbox). A child's PIN, or one on an account linked
+  to nobody, opens nothing at a wall.
+- **A house from before keeps its wall PIN.** Until this, a wall took one
+  PIN: the first account's that set one. While no adult has a PIN of their
+  own, that PIN still works at the walls as **the household PIN**, and
+  Activity says "with the household PIN", never the account it is on. Your
+  account's PIN section asks each adult to set their own; the household PIN
+  stops opening anything at a wall the moment the first adult does.
+- **One PIN, one person.** A PIN somebody else in the house already has is
+  refused when it is set ("Someone in the house already uses that PIN"),
+  without saying whose; the refusal is written to the audit trail
+  (`pin.taken`). Since each refusal still says that *some* account has that
+  PIN, an account gets five of them a day, then setting a PIN waits until
+  tomorrow: a child's phone cannot walk the four-digit PINs to find a
+  grown-up's.
+- **The same limits as before.** Wrong PINs at a wall count as they did: the
+  per-screen ceiling on calls for the board, and on the basic page five wrong
+  PINs in ten minutes (or twenty in a day) lock that screen's pad for every
+  adult's PIN at once.
 - **The PIN is never written:** not in the audit trail, not in the logs.
 - **No check changed.** The PIN is asked for and verified exactly as before,
   the profile is still asked first, and a refused tap is a refusal
@@ -868,8 +888,8 @@ These are the defaults for now; the owner may revisit them.
   person's rooms, limits, overrides and grants apply on their phone and by
   voice, not to taps on a shared screen (the screen's profile holds there).
   A guarded control used from a wall is [written down](#who-tapped-a-shared-screen)
-  with the PIN's account when one was typed; each adult having a PIN of their
-  own that a wall accepts is not built.
+  with the account whose PIN was typed (each adult has their own); a PIN
+  says whose it is, not who is standing there.
 - **A Kid's or Guest's own grants by their voice.** The scoped voice does not
   use temporary grants or allow overrides at all, so neither opens anything
   by a kid's or a guest's voice (a grown-up can [give one by voice](#grants-by-voice)).

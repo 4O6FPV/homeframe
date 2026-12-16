@@ -137,6 +137,8 @@
     <string name="cameras_cant_reach">تعذّر الوصول إلى الكاميرا</string>
     <string name="cameras_recent">النشاط الأخير</string>
     <string name="cameras_nothing_seen">لم يُرصد شيء مؤخرًا</string>
+    <string name="cameras_no_connection">لا يوجد اتصال بالكاميرات</string>
+    <string name="cameras_need_frigate">تحتاج الكاميرات إلى Frigate: اربطه في إدارة Homeframe، ضمن الاتصالات.</string>
     <!-- لوحة المفاتيح المدمجة (Keyboard.kt) -->
     <string name="key_space">مسافة</string>
     <string name="key_clear">مسح</string>

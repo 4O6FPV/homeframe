@@ -14,7 +14,7 @@ struct TVCamerasView: View {
             if cameras.isEmpty || house.config.cameraSnapshotBase.isEmpty {
                 VStack(spacing: 18) {
                     Image(systemName: "video.slash").font(.system(size: 70)).foregroundStyle(TVStyle.sub)
-                    Text(house.config.cameraMessage.isEmpty ? TVL10n.camerasNone : house.config.cameraMessage)
+                    Text(TVL10n.cameraReason(key: house.config.cameraMessageKey, message: house.config.cameraMessage))
                         .font(TVStyle.body).foregroundStyle(.white)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 1100)

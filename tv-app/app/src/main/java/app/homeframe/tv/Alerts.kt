@@ -225,7 +225,8 @@ fun chipWords(ctx: Context): ChipWords = AppLanguage.wrap(ctx).let { c ->
         hintPress = c.getString(R.string.chip_hint_press), working = c.getString(R.string.chip_working),
         failed = c.getString(R.string.chip_failed), failedWhy = c.getString(R.string.chip_failed_why),
         that = c.getString(R.string.chip_that), someoneAt = c.getString(R.string.door_someone),
-        test = c.getString(R.string.door_test), doorbell = c.getString(R.string.door_kind))
+        test = c.getString(R.string.door_test), doorbell = c.getString(R.string.door_kind),
+        lang = c.resources.configuration.locales[0].language, rtl = Lang.rtl(c.resources.configuration.locales[0]))
 }
 
 /** The same, for a composition: its own context is already in the app's language. */

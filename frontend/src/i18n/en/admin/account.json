@@ -1,4 +1,6 @@
 {
+  "admin.account.pin.hint": "A widget whose action is marked as needing a PIN — a lock, the garage — asks for it before it fires. Each person’s PIN is their own: two people can’t choose the same one, and a wall records whose PIN opened what. Only its hash is stored, and nothing here ever shows it.",
+  "admin.account.pin.householdPin": "Walls still take the one PIN set before each adult had their own, and Activity can only say “the household PIN”. Each adult should set their own PIN here; the old one stops working on the walls once the first adult does.",
   "admin.account.language.title": "Your language",
   "admin.account.language.hint": "How this admin and your phone spell and write the date. Screens on the walls say their own language, chosen on each screen’s page, or the house’s (Design → Look).",
   "admin.account.language.house": "The house’s",

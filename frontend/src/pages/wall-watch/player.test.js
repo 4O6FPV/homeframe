@@ -552,6 +552,29 @@ describe('subtitles', () => {
     expect(read(player)).toEqual([['Off', 'true'], ['English', 'false']]);
     expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
     expect(api.mediaHereSubtitles).not.toHaveBeenCalled();
+    // It says which picture tracks the film has, and where they can be seen.
+    const note = player.node.querySelector('.hd-watch__part:last-child .hd-watch__only');
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('This screen cannot show picture subtitles (Deutsch). To see them, play it on a TV.');
+  });
+
+  it('says so where a film has only picture subtitles and the browser plays no converted stream', () => {
+    hlsNative = false;
+    const player = openPlayer({ ...PLEX, subtitles: [SUBS[2], { ...SUBS[2], id: '14', label: '' }] }, { api });
+    playing(player);
+    expect(cc(player).hidden).toBe(false);
+    expect(cc(player).getAttribute('aria-label')).toBe('Subtitles');
+    cc(player).click();
+    expect(read(player)).toEqual([]);
+    expect(player.node.querySelector('.hd-watch__part:last-child .hd-watch__only').textContent)
+      .toBe('This screen cannot show picture subtitles (Deutsch, Track 2). To see them, play it on a TV.');
+  });
+
+  it('has no picture line where the browser plays the converted stream', () => {
+    const player = openPlayer({ ...PLEX, subtitles: SUBS }, { api });
+    playing(player);
+    cc(player).click();
+    expect(player.node.querySelector('.hd-watch__part:last-child .hd-watch__only').hidden).toBe(true);
   });
 });
 
@@ -981,16 +1004,70 @@ describe('audio tracks', () => {
     expect(player.node.querySelector('.hd-watch__only').hidden).toBe(false);
   });
 
-  it('a browser that plays converted streams is asked nothing new: the list is the server’s', async () => {
+  it('a browser that plays converted streams and lists tracks: its own switch where it decodes one, Plex for the rest', async () => {
     const audio = AUDIO.map((track) => ({ ...track, plays: track.id !== '22' }));
     const player = openPlayer({ ...PLEX, audio }, { api });
     await settle();
-    media(videoOf(player), { audioTracks: [{ enabled: true }, { enabled: false }] });
+    const own = [{ enabled: true }, { enabled: false }];
+    media(videoOf(player), { audioTracks: own });
     say(videoOf(player), 'loadedmetadata');
     playing(player);
     cc(player).click();
     expect(parts(player)[0][1].map(([label]) => label)).toEqual(['English', 'Japanese', 'Track 3']);
     expect(player.node.querySelector('.hd-watch__only').hidden).toBe(true);
+    // Track 3 is one the browser decodes: switched in place, Plex not asked.
+    choice(player, 'Track 3').click();
+    await settle();
+    expect(own.map((each) => each.enabled)).toEqual([false, true]);
+    expect(api.mediaHereAudio).not.toHaveBeenCalled();
+    expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+    // Japanese (Dolby Digital) is not: Plex's conversion has it.
+    cc(player).click();
+    choice(player, 'Japanese').click();
+    await settle();
+    expect(api.mediaHereAudio).toHaveBeenCalledWith('tick', '22');
+    expect(videoOf(player).getAttribute('src')).toBe(CONVERTED.src);
+  });
+
+  it('a track Plex has selected that the browser decodes is switched to by the browser, not converted', async () => {
+    const audio = [
+      { ...AUDIO[0], on: false, plays: true },
+      { ...AUDIO[2], label: 'Commentary', on: true, plays: true },
+    ];
+    const own = [{ enabled: true }, { enabled: false }];
+    Object.defineProperty(HTMLMediaElement.prototype, 'audioTracks', { configurable: true, get: () => own });
+    try {
+      const player = openPlayer({ ...PLEX, audio }, { api });
+      await settle();
+      expect(api.mediaHereAudio).not.toHaveBeenCalled();
+      expect(videoOf(player).getAttribute('src')).toBe(PLEX.src);
+      say(videoOf(player), 'loadedmetadata');
+      expect(own.map((each) => each.enabled)).toEqual([false, true]);
+      playing(player);
+      cc(player).click();
+      expect(parts(player)[0][1].map(([label, , on]) => [label, on])).toEqual([['English', 'false'], ['Commentary', 'true']]);
+    } finally {
+      delete HTMLMediaElement.prototype.audioTracks;
+    }
+  });
+
+  it('a selected track the browser was to switch to goes to Plex when its list does not line up', async () => {
+    const audio = [
+      { ...AUDIO[0], on: false, plays: true },
+      { ...AUDIO[2], label: 'Commentary', on: true, plays: true },
+    ];
+    Object.defineProperty(HTMLMediaElement.prototype, 'audioTracks', { configurable: true, get: () => [{ enabled: true }] });
+    try {
+      const player = openPlayer({ ...PLEX, audio }, { api });
+      await settle();
+      expect(api.mediaHereAudio).not.toHaveBeenCalled();
+      say(videoOf(player), 'loadedmetadata');
+      await settle();
+      expect(api.mediaHereAudio).toHaveBeenCalledWith('tick', '23');
+      expect(videoOf(player).getAttribute('src')).toBe(CONVERTED.src);
+    } finally {
+      delete HTMLMediaElement.prototype.audioTracks;
+    }
   });
 
   it('a film Plex converts whole starts with Plex’s track, and another restarts its stream', async () => {

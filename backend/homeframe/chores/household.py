@@ -100,13 +100,70 @@ def is_adult(ctx, user) -> bool:
     return not (person is not None and person.kid)
 
 
+def pin_adults(ctx) -> list:
+    """The adults who have a PIN: the people a wall's PIN pad can name (#239).
+    A child's PIN, or one on an account linked to nobody, opens nothing."""
+    adults = []
+    for user_id in ctx.users_with_pin():
+        user = ctx.users.get(user_id)
+        if user is not None and is_adult(ctx, user):
+            adults.append(user)
+    return adults
+
+
 def adult_by_pin(ctx, pin: str):
-    """The adult whose PIN this is, or None. Argon2 per candidate: call it off
-    the event loop."""
-    if not pin or not pin.isdigit():
+    """The adult whose PIN this is, or None. A PIN is one account's (set_pin
+    refuses one somebody else has), so the first match is the only one.
+    Argon2 per candidate: call it off the event loop."""
+    # A PIN is 4-12 digits (UserStore.set_pin); anything else is nobody's,
+    # whatever a socket frame carried, and costs no hashing.
+    if not isinstance(pin, str) or not pin.isdigit() or not 4 <= len(pin) <= 12:
+        return None
+    for user in pin_adults(ctx):
+        if ctx.users.verify_pin(user, pin):
+            return user
+    return None
+
+
+#: What `pin_owner` answers for the household PIN (below): written down as
+#: "the household PIN", never as the account that happens to hold it.
+HOUSEHOLD_PIN = "household-pin"
+
+
+def household_pin_holder(ctx):
+    """The account whose PIN a wall took before each adult had their own
+    (#239): the first account with a PIN, as walls chose it then, while no
+    adult has one. Kept so no house loses its wall PIN on upgrade; it stops
+    the moment any adult sets theirs. None when an adult has a PIN, or
+    nobody does."""
+    if pin_adults(ctx):
         return None
     for user_id in ctx.users_with_pin():
         user = ctx.users.get(user_id)
-        if user is not None and is_adult(ctx, user) and ctx.users.verify_pin(user, pin):
+        if user is not None and user.pin_hash:
             return user
     return None
+
+
+def wall_pin_set(ctx) -> bool:
+    """Whether a wall's PIN pad has any PIN to take: an adult's, or the
+    household PIN."""
+    return bool(pin_adults(ctx)) or household_pin_holder(ctx) is not None
+
+
+def pin_owner(ctx):
+    """For `ServiceCaller.call(pin_owner=...)`: whose PIN this is, as an
+    account id, among the adults who have one; `HOUSEHOLD_PIN` for the
+    household PIN while no adult has one; None for anybody else's."""
+
+    def owner(pin: str) -> str | None:
+        adult = adult_by_pin(ctx, pin)
+        if adult is not None:
+            return adult.id
+        holder = household_pin_holder(ctx)
+        if (holder is not None and isinstance(pin, str) and pin.isdigit()
+                and 4 <= len(pin) <= 12 and ctx.users.verify_pin(holder, pin)):
+            return HOUSEHOLD_PIN
+        return None
+
+    return owner

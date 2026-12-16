@@ -37,6 +37,9 @@ GO2RTC_RTSP_PORT = 8554
 # Frigate asks for a sign-in a TV does not have.
 TV_FRIGATE_PATH = "/api/tv/frigate"
 NO_FRIGATE_MESSAGE = "Cameras need Frigate: connect it in the admin, under Connections."
+#: The same, as a key a TV words in its own language (`camera_message_key`, #240):
+#: the English above stays for a TV app from before then.
+NO_FRIGATE_KEY = "no_frigate"
 QUICK_CONTROL_DOMAINS = ("light", "fan", "cover", "scene")
 
 
@@ -234,7 +237,7 @@ def camera_addresses(frigate_config: Any) -> dict[str, str]:
     connection = frigate_config.get() if frigate_config is not None else None
     if connection is None:
         return {"camera_stream_base": "", "camera_snapshot_base": "",
-                "camera_message": NO_FRIGATE_MESSAGE}
+                "camera_message": NO_FRIGATE_MESSAGE, "camera_message_key": NO_FRIGATE_KEY}
     base = connection.base_url.rstrip("/")
     host = urlsplit(base).hostname or ""
     if ":" in host:
@@ -250,6 +253,7 @@ def camera_addresses(frigate_config: Any) -> dict[str, str]:
         "camera_snapshot_base": TV_FRIGATE_PATH if signed_in else f"{base}/api",
         "camera_stream_base": f"rtsp://{userinfo}{host}:{port}",
         "camera_message": "",
+        "camera_message_key": "",
     }
 
 

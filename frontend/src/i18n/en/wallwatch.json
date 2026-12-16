@@ -44,5 +44,6 @@
   "wallWatch.audioDefault": "Default",
   "wallWatch.audioSwitching": "Switching audio…",
   "wallWatch.audioFailed": "The audio could not be switched.",
-  "wallWatch.audioOnly": "This screen plays only one of this film's audio tracks: {name}. To hear another, play it on a TV."
+  "wallWatch.audioOnly": "This screen plays only one of this film's audio tracks: {name}. To hear another, play it on a TV.",
+  "wallWatch.picturesUnshown": "This screen cannot show picture subtitles ({names}). To see them, play it on a TV."
 }

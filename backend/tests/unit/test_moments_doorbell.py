@@ -517,11 +517,27 @@ def test_the_tvs_chips_name_the_door_so_a_tv_says_it_in_its_own_language(monkeyp
     moment, ctx = moment_with(monkeypatch, gathered=(tvs, []))
     moment.ring(BELL)
     doors = [m["data"]["door"] for m, _tvs in ctx.house.tv]
-    assert doors == [{"place": BELL.place, "test": False}] * 2
+    # No house language to read here: none is said, and the ring goes all the same.
+    assert doors == [{"place": BELL.place, "test": False, "name": "Front Door",
+                      "lang": ""}] * 2
     assert all(m["data"]["title"] == f"Someone is at {BELL.place}" for m, _tvs in ctx.house.tv)
     ctx.house.tv.clear()
     moment.ring(BELL, test=True, tvs=True)
     assert ctx.house.tv and all(m["data"]["door"]["test"] is True for m, _tvs in ctx.house.tv)
+
+
+def test_a_door_named_in_the_houses_language_is_sent_as_named(monkeypatch) -> None:
+    """#240 leftover: the door as the household named it, and the language
+    the house speaks, so an Arabic TV says an Arabic name as it is."""
+    from homeframe.models.appearance import Appearance
+
+    moment, ctx = moment_with(monkeypatch)
+    ctx.appearance = SimpleNamespace(get=lambda: Appearance(locale="ar"))
+    bell = Doorbell("event.bab_doorbell", "الباب الأمامي Doorbell", "hall", "front_door")
+    moment.ring(bell)
+    door = ctx.house.tv[0][0]["data"]["door"]
+    assert (door["name"], door["lang"]) == ("الباب الأمامي", "ar")
+    assert Doorbell("event.x", "Doorbell", None).words == ""
 
 
 def test_a_tvs_reply_is_said_for_the_ring_its_chip_is_of(monkeypatch) -> None:

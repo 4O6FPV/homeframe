@@ -36,9 +36,10 @@ screen hands playback to a TV (media/watch.py). This is the server's half:
   The choice is saved in Plex for that title (`choose_subtitle`), as
   choosing it in a Plex app does: that is where the next play, here or on a
   TV, reads it from (`on`), and it is how Plex's converter is told which
-  track to burn. An ASS/SSA track keeps its italics, bold, line breaks and
-  top/middle/bottom placement (media/subtitle_ass.py); the rest of its
-  styling needs a renderer a browser's own subtitles do not have.
+  track to burn. An ASS/SSA track keeps its fonts, sizes, colors, outlines,
+  exact positions and karaoke as styled WebVTT (media/subtitle_ass.py);
+  animation, rotation and drawn shapes need a renderer a browser's own
+  subtitles do not have.
 - **Audio tracks (#242).** The page is given the film's audio tracks for the
   same picker (`audio_tracks`). A browser plays one track of a file and has
   no way to be told another (Chromium: the first it can decode, in an MP4

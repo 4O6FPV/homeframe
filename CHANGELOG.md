@@ -65,6 +65,15 @@ would notice adds a line here; the release moves them under a new version.
   to the calendar's own app, as are new repeats on Microsoft and CalDAV). When Google or Microsoft
   cannot be reached, a change waits, shows on the screens at once marked
   "Waiting to sync", and is sent when the service is back, never twice.
+- **Each adult's own PIN on the walls (#239):** a wall's PIN pad now takes any
+  adult's own PIN, and Activity names whose PIN opened the lock, the garage or
+  anything else a board guards. Two people can't choose the same PIN: the
+  second is asked to pick another, without being told whose it is, and an
+  account gets five such answers a day. A child's PIN, or one on an account
+  linked to nobody, opens nothing at a wall. Wrong PINs and the pad's lockout
+  count as before. A house whose only PIN is on another account keeps it on
+  the walls as the household PIN (Activity says so) until the first adult
+  sets their own; Your account asks for that.
 - **Front-channel logout (#239):** a sign-in provider that signs people out
   through the browser can now end their Homeframe session too: register the
   new front-channel logout address shown under Settings → Network & sign-in.
@@ -125,6 +134,15 @@ would notice adds a line here; the release moves them under a new version.
   takes sound was already on screens and phones; the docs now say so, and why
   a TV cannot. Needs a TV app after 0.16.6 and this server version.
 - **Official weather warnings in Europe, read directly (#240):** turn on Deutscher Wetterdienst (DWD) for a town in Germany, or MeteoAlarm in its member countries, under Settings → Calendars & weather → Weather → Official alerts. No key, no Home Assistant needed. The warnings show like the US alerts: on the weather line and tile, in full in the weather sheet, on the other screens and TVs, and on the attention card if you asked for it. A warning Home Assistant also gives shows once. With DWD, its heat and UV warnings come through too, and the weather sheet shows its UV index and heat stress for today and tomorrow. Sources: Deutscher Wetterdienst and MeteoAlarm (EUMETNET), CC BY 4.0.
+- **Pick your MeteoAlarm region (#240):** when the region Homeframe found from
+  your town is wrong, or it found none, pick yours by name under Calendars &
+  weather → MeteoAlarm region. Its warnings are read again at once. Countries
+  missing from the bundled map list the regions their feed has named.
+- **The TV in its own language (#240):** "No camera connection" and "Cameras
+  need Frigate" are in the TV's language (the Apple TV words them itself too), and the doorbell's chip names the
+  door as the household named it when that name is in the TV's language;
+  otherwise the English place keeps its order inside an Arabic line. Needs a
+  TV app after 0.16.6 and this server version.
 - A TV's photo screensaver now uses the transition chosen for it in the admin: Fade, or Slide (TV app 0.16.6). Nothing on a TV pans, so the old "Fade with a slow pan" is a fade.
 - A child's drawing on a resting wall or tablet sits over a soft, blurred copy of itself instead of a dark ground, as on a Frame.
 - The demo house rests on Jamie's drawings among its landscapes.
@@ -137,6 +155,18 @@ would notice adds a line here; the release moves them under a new version.
 - A room's main screen for voice now also answers "on the screen" or "on the TV" said in that room, when it is that kind of screen.
 - The phone app has a Messages widget (your latest messages, a tap opens one) and a Quick add tile in quick settings, on Android and in the iPhone app (a Control Center control there).
 - Home Assistant's `homeframe.notify_person` takes `screens`: pick the screens a message shows on, as `show_camera` and `display` already do.
+- **Wall video and calls, the leftovers (#242):** styled subtitles (ASS and
+  SSA) now keep their fonts, sizes, colors, outlines and boxes, sit exactly
+  where the file puts them (a sign's translation on the sign), and color
+  karaoke syllables as they are sung; animations, rotated letters and drawn
+  shapes are still left out. A mini PC switches a film's audio tracks in its
+  own browser, at once and without a Plex conversion, for every track it
+  plays as it is (its kiosk browser restarts once to turn this on). A screen
+  that cannot show a film's picture subtitles says so in the CC list instead
+  of leaving them out. The phone's mini player sees a wall screen's video
+  with any version of the Home Assistant integration. A tablet where the app
+  is the device owner grants itself the camera instead of asking (tablet app
+  0.24.1).
 - **Wake word on iPhone and iPad (#267):** a room's iPhone or iPad now
   listens for the wake word itself, as the Android tablet does: the same
   four words (Okay Nabu, Hey Jarvis, Hey Mycroft, Alexa), chosen in the

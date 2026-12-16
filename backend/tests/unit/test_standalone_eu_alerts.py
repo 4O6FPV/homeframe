@@ -341,6 +341,54 @@ async def test_meteoalarm_on_in_austria_reads_the_countrys_feed(tmp_path: Path) 
     assert local.europe.status(place)["region"] == "Amstetten"
 
 
+async def test_a_region_picked_by_hand_stands_over_the_maps(tmp_path: Path) -> None:
+    """The map put the house in Amstetten; the admin says Sankt Veit: its
+    warnings are the house's, asked again at once, and the picker lists the
+    country's regions by name."""
+    place = WeatherSource(name="Amstetten", latitude=AMSTETTEN[0], longitude=AMSTETTEN[1],
+                          timezone="Europe/Vienna", country_code="AT", alerts_meteoalarm=True)
+    local, recorder = _hub(tmp_path, place=place,
+                           answers={"/feeds-austria": _load("meteoalarm_austria.json")})
+    local._now = lambda: datetime(2026, 12, 10, 6, tzinfo=UTC).timestamp()  # noqa: SLF001
+    await local.refresh_weather()
+    await local.refresh_alerts()
+    status = local.europe.status(local.config().weather)
+    assert (status["region"], status["region_chosen"]) == ("Amstetten", False)
+    names = [r["name"] for r in status["regions"]]
+    assert "Sankt Veit an der Glan" in names and names == sorted(names, key=str.casefold)
+    assert all(r["code"].startswith("AT") for r in status["regions"])
+
+    local.store.update(lambda config: setattr(config.weather, "meteoalarm_region", "AT205"))
+    await local.refresh_alerts()
+    assert _asked(recorder, "/feeds-austria") == 2
+    alerts = local.get("weather.homeframe")["attributes"]["alerts"]
+    assert {a["area"] for a in alerts} == {"Sankt Veit an der Glan"}
+    status = local.europe.status(local.config().weather)
+    assert (status["region"], status["region_chosen"], status["region_code"]) == (
+        "Sankt Veit an der Glan", True, "AT205")
+
+
+def test_a_country_without_bundled_regions_offers_those_its_feed_names() -> None:
+    feed = _load("meteoalarm_austria.json")
+    named = eu.feed_regions(feed)
+    assert named["AT205"] == "Sankt Veit an der Glan"
+    europe = eu.Europe()
+    assert europe.regions("NO") == []
+    europe.seen["NO"] = {"NO999": "Somewhere"}
+    assert europe.regions("NO") == [("NO999", "Somewhere")]
+
+
+def test_a_picked_region_must_look_like_one() -> None:
+    import pytest
+    from pydantic import ValidationError
+
+    assert WeatherSource(latitude=0, longitude=0, meteoalarm_region="at205").meteoalarm_region \
+        == "AT205"
+    for bad in ("Paris", "AT", "AT2O5", "../x"):
+        with pytest.raises(ValidationError):
+            WeatherSource(latitude=0, longitude=0, meteoalarm_region=bad)
+
+
 async def test_the_same_warning_from_home_assistant_is_shown_once(tmp_path: Path) -> None:
     local, _ = _hub(tmp_path, place=_germany(alerts_dwd=True), answers=DWD_ANSWERS)
     await local.refresh_weather()

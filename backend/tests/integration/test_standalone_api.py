@@ -555,6 +555,22 @@ def test_european_warnings_are_off_until_turned_on_where_they_cover_the_town(
     assert (kept["alerts_dwd"], kept["alerts_announce"]) == (True, True)
     moved = admin_client.put("/api/standalone/weather", json={**BERLIN, "name": "Potsdam"})
     assert moved.json()["weather"]["alerts_dwd"] is True
+    # The MeteoAlarm region by hand: one from the place's list, or back to the map.
+    admin_client.put("/api/standalone/weather/alerts",
+                     json={"alerts": True, "announce": False, "meteoalarm": True})
+    path = "/api/standalone/weather/meteoalarm-region"
+    regions = admin_client.get("/api/standalone").json()["weather"]["europe"]["regions"]
+    pick = next(r for r in regions if r["name"] == "Stadt Potsdam")
+    for wrong in ("AT305", "Potsdam", "DE9999999"):
+        assert admin_client.put(path, json={"region": wrong}).status_code == 422, wrong
+    picked = admin_client.put(path, json={"region": pick["code"]})
+    assert picked.status_code == 200, picked.text
+    europe = picked.json()["weather"]["europe"]
+    assert (europe["region"], europe["region_chosen"]) == ("Stadt Potsdam", True)
+    back = admin_client.put(path, json={"region": ""}).json()["weather"]["europe"]
+    assert (back["region"], back["region_chosen"]) == ("Stadt Berlin", False)
+    with without_session(admin_client) as anonymous:
+        assert anonymous.put(path, json={"region": ""}).status_code in (401, 403)
 
 
 def test_alert_entities_from_home_assistant_are_a_choice_and_none_by_default(

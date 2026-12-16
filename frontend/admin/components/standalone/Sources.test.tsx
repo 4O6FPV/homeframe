@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   features: vi.fn(),
   setWeatherProvider: vi.fn(),
   setWeatherAlerts: vi.fn(),
+  setMeteoAlarmRegion: vi.fn(),
   setHaWeatherAlerts: vi.fn(),
   startSignIn: vi.fn(),
   pollSignIn: vi.fn(),
@@ -264,6 +265,31 @@ describe('weather services', () => {
     fireEvent.click(screen.getByLabelText(/Show warnings from MeteoAlarm/));
     await waitFor(() => expect(mocks.setWeatherAlerts).toHaveBeenLastCalledWith(true, false, { meteoalarm: true }));
     expect(await screen.findByText(/MeteoAlarm gets its warnings for Germany from DWD/)).toBeTruthy();
+  });
+
+  it('the MeteoAlarm region can be picked by name when the town gave the wrong one', async () => {
+    const europe = {
+      covers: { dwd: false, meteoalarm: true }, dwd_now: 0, dwd_error: '', meteoalarm_now: 0,
+      meteoalarm_error: '', region: 'Amstetten', region_chosen: false, region_code: 'AT305',
+      regions: [{ code: 'AT305', name: 'Amstetten' }, { code: 'AT205', name: 'Sankt Veit an der Glan' },
+        { code: 'AT999', name: 'Sankt Veit an der Glan' }],
+    };
+    const austria = { ...BERLIN_WEATHER, name: 'Amstetten', country_code: 'AT', alerts: true, alerts_announce: false,
+      alerts_dwd: false, alerts_meteoalarm: true, europe };
+    mocks.standalone.mockResolvedValue({ ...EMPTY, weather: austria });
+    mocks.setMeteoAlarmRegion.mockResolvedValue({ ...EMPTY, weather: { ...austria,
+      europe: { ...europe, region: 'Sankt Veit an der Glan', region_chosen: true, region_code: 'AT205' } } });
+    render(<StandaloneSources />);
+    const picker = await screen.findByLabelText(/MeteoAlarm region/) as HTMLSelectElement;
+    const options = Array.from(picker.options).map((option) => option.textContent);
+    expect(options).toEqual(['Found from your town (Amstetten)', 'Amstetten', 'Sankt Veit an der Glan',
+      'Sankt Veit an der Glan (2)']);
+    // Names only: no region code is on the page.
+    expect(document.body.textContent).not.toMatch(/AT\d{3}/);
+    fireEvent.change(picker, { target: { value: 'AT205' } });
+    await waitFor(() => expect(mocks.setMeteoAlarmRegion).toHaveBeenCalledWith('AT205'));
+    await waitFor(() => expect((screen.getByLabelText(/MeteoAlarm region/) as HTMLSelectElement).value).toBe('AT205'));
+    expect(screen.getByText(/Your MeteoAlarm region: Sankt Veit an der Glan\./)).toBeTruthy();
   });
 
   it('official alerts: shown with NWS chosen, and the attention card is a choice (#62)', async () => {

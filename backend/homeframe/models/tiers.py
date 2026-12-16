@@ -298,13 +298,23 @@ PC_VIDEO_FEATURES = (
 )
 _ENABLE = "--enable-features="
 
+# A film's audio tracks switched by the browser itself (#242): with this Blink
+# feature on, a <video> lists the file's tracks (`audioTracks`) and plays the
+# one switched on, at once and with the film playing on, so the wall player
+# needs no Plex conversion for a track the browser decodes (measured in Chrome
+# 159: a WebM and an MKV with two Opus tracks, the sound changed in place).
+# A Blink runtime feature, so its own switch, not `--enable-features`. Served
+# with the video features: only a PC drawing on its GPU plays video here.
+PC_BLINK_FEATURES = "--enable-blink-features=AudioVideoTracks"
+
 
 def browser_flags_for(tier: str | None, *, pc: bool = False) -> list[str]:
     """The tier's browser flags for this kind of machine.
 
     A Pi gets the table's line as it is. A PC that draws through its GPU (any
     rung but `low`, which runs `--disable-gpu`) gets the table's features and
-    the VA-API ones merged into a single `--enable-features=` token.
+    the VA-API ones merged into a single `--enable-features=` token, and the
+    Blink feature that lets a film's audio tracks be switched in the browser.
     """
     flags = list(capabilities_for(tier).browser_flags)
     if not pc or "--disable-gpu" in flags:
@@ -317,7 +327,7 @@ def browser_flags_for(tier: str | None, *, pc: bool = False) -> list[str]:
         if name not in features:
             features.append(name)
     kept = [flag for flag in flags if not flag.startswith(_ENABLE)]
-    return [*kept, _ENABLE + ",".join(features)]
+    return [*kept, PC_BLINK_FEATURES, _ENABLE + ",".join(features)]
 
 
 # Flags that have physically wedged fleet hardware: the Vulkan backend, and

@@ -30,11 +30,11 @@ other kind) are left out. The
 screen's page in the admin says the screen shows the basic view and how many tiles
 it leaves out; the iPad never shows a gap.
 
-A tile or a scene the board guards with a PIN asks for the house's PIN on a pad of
-digits first. The server checks it; the iPad never keeps it. Five wrong PINs in ten
+A tile or a scene the board guards with a PIN asks for a PIN on a pad of digits
+first: any adult's own PIN, and the one typed is written down as theirs. The server checks it; the iPad never keeps it. Five wrong PINs in ten
 minutes (or twenty in a day) lock that screen's pad until they age out. A PIN with
-letters in it cannot be typed there, and with no PIN set in the house a guarded tile
-is shown and cannot be switched.
+letters in it cannot be typed there, and with no adult's PIN set in the house a
+guarded tile is shown and cannot be switched.
 
 There is no menu, music, intercom, messages, alarms, photos or voice on it.
 
@@ -109,8 +109,9 @@ modules, no dependencies, about 31 KB together.
   sends. The digits are held in one script variable while the pad is up, go in the
   request's body (`pin`), and are written nowhere: no input element, cookie or
   storage; the pad puts itself away after 30 seconds untouched. The server passes
-  them with the house's stored hash to `services.call`, which verifies them as it
-  does for the socket (FR-SEC-5), and answers `pin_required` (none, or wrong) or
+  them to `services.call` with `pin_owner` (chores/household.py), which checks
+  them against each adult's stored hash, off the event loop, as it does for the
+  socket (FR-SEC-5) and writes down whose PIN it was, and answers `pin_required` (none, or wrong) or
   `pin_locked`. Wrong PINs are counted for each screen (`PIN_TRIES` in
   `panels/basic_face.py`), in memory; a right one clears the count.
 - **Reads.** The same sources the board uses, and no new ones: the screen's board

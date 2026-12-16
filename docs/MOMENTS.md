@@ -51,8 +51,11 @@ Somebody presses the doorbell, and:
   camera's picture, and **Watch live** opens it. With a speaker at the door,
   the quick replies are on the chip and along the bottom of the
   picture-in-picture camera (Down from the picture reaches them). The chip's
-  words are in the TV's language. When somebody takes the door, the TVs'
-  chips and replies go.
+  words are in the TV's language. The door is named as the household named
+  the doorbell when that name is in the TV's language (an Arabic house's
+  "الباب الأمامي" on an Arabic TV); otherwise it is the English "the front
+  door", kept in its own order inside a right-to-left line. When somebody
+  takes the door, the TVs' chips and replies go.
 - **Talk**, for a door camera that takes sound: on a screen or a phone, the
   card's camera has a **Talk** button that speaks through the camera's own
   speaker ([INTERCOM.md](INTERCOM.md#the-doorbell)). Not on a TV.

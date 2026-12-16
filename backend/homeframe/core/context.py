@@ -47,7 +47,7 @@ from homeframe.ha.hooks import HaHookStore, legacy_renames
 from homeframe.ha.registry import Registry
 from homeframe.ha.rest import post_state
 from homeframe.ha.service import ServiceCaller
-from homeframe.ha.states import StateStore
+from homeframe.ha.states import StateStore, screen_players
 from homeframe.ha.templates import TemplateStore
 from homeframe.kiosk.bridge import KioskBridge
 from homeframe.kiosk.mqtt import KioskMqtt
@@ -717,6 +717,13 @@ class AppContext:
 
         ha.on_connect(sync_rooms)
         registry.on_change(sync_rooms)
+        # A screen's own media player is said to be one in its state, whatever
+        # the integration's version (ha/states.py `set_screen_players`, #242).
+        def sync_screen_players() -> None:
+            states.set_screen_players(screen_players(registry.snapshot.entities.values()))
+
+        ha.on_connect(sync_screen_players)
+        registry.on_change(sync_screen_players)
         # Where is everyone reads the rooms and the household, so it is
         # rebuilt after both (and holds its entities across a reconnect).
         ha.on_connect(context.where.reload)
@@ -801,8 +808,8 @@ class AppContext:
     def users_with_pin(self) -> list[str]:
         """User ids that have a PIN set (FR-SEC-5).
 
-        v1 is single-admin, so this resolves to at most one — but the shape
-        anticipates per-user PINs without the call sites having to change.
+        Each PIN is one account's (#239): a wall tells adults apart by it
+        (chores/household.py `pin_adults`).
         """
         return [
             user_id
