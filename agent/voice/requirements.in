@@ -1,6 +1,6 @@
 # The runtime dependencies of linux-voice-assistant v2.1.1 (its pyproject.toml,
 # commit 7c793c2e85c59a69108eeb3889f27281228987a5), as it pins them.
-aioesphomeapi==46.34.0
+aioesphomeapi==46.35.1
 netifaces2==0.0.22
 pulsectl-asyncio==1.3.2
 soundcard<1

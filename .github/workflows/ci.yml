@@ -175,13 +175,14 @@ jobs:
           cache-dependency-path: ha_tests/requirements.txt
       - run: pip install -r ha_tests/requirements.txt
       # The conversation component the scoped voice agent is (hassil, the
-      # intents), at the versions that Home Assistant release pins, as
-      # scripts/test-ha-integration.sh installs them.
-      - name: conversation requirements
+      # intents) and Bluetooth, which the harness patches (habluetooth: left
+      # open by pip, a new major broke every test), at the versions that Home
+      # Assistant release pins, as scripts/test-ha-integration.sh installs them.
+      - name: conversation and Bluetooth requirements
         run: |
           ha=$(python -c "import homeassistant, os; print(os.path.dirname(homeassistant.__file__))")
-          python -c "import json, sys; print('\\n'.join(json.load(open(sys.argv[1]))['requirements']))" "$ha/components/conversation/manifest.json" > conversation-requirements.txt
-          pip install -r conversation-requirements.txt
+          python -c "import json, sys; print('\\n'.join(r for m in sys.argv[1:] for r in json.load(open(m))['requirements']))" "$ha/components/conversation/manifest.json" "$ha/components/bluetooth/manifest.json" > component-requirements.txt
+          pip install -r component-requirements.txt
       - name: pytest
         working-directory: ha_tests
         run: |
@@ -203,7 +204,7 @@ jobs:
       # The Gradle tv-app/build-env/Dockerfile.android pins, the same as the
       # wrapper's (tv-app/gradle/wrapper). The runner image ships the Android SDK
       # (ANDROID_HOME); the Android Gradle plugin fetches anything missing.
-      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "8.10.2"
       - name: Unit tests and unsigned debug builds (:app and :tablet)

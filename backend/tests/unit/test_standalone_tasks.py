@@ -312,7 +312,7 @@ def test_a_list_home_assistant_already_has_is_found() -> None:
         )
     }
     ctx = SimpleNamespace(registry=SimpleNamespace(
-        snapshot=lambda: SimpleNamespace(entities=entities)))
+        snapshot=SimpleNamespace(entities=entities)))  # a property on the real one
     assert tasks.ha_twin(ctx, "todoist", " groceries ") == "todo.groceries"
     assert tasks.ha_twin(ctx, "todoist", "Work") == ""
     assert tasks.ha_twin(ctx, "microsoft_todo", "Groceries") == ""

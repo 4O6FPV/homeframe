@@ -115,6 +115,9 @@ would notice adds a line here; the release moves them under a new version.
   dates on the screens' lists are in Arabic too, and so are the report's
   feature names and the rest of a list's words on the screens (its count,
   add box and empty and error lines).
+- **Task lists already in Home Assistant (#239):** connecting a Todoist or
+  Microsoft To Do list that Home Assistant already has is now noticed, so
+  the same list is not added twice.
 - **Due dates, priorities and sub-tasks can be set from Homeframe (#239):**
   `todo.add_item` and `todo.update_item` on Homeframe's lists take Home
   Assistant's `due_date` / `due_datetime` and Homeframe's `priority` and
@@ -194,6 +197,7 @@ would notice adds a line here; the release moves them under a new version.
   marks each tile **Reviewed** or **From a file**, and the gallery says when
   a newer reviewed version is out. A tile the gallery withdraws stops running
   on every screen the next time you open the gallery, and is marked with why.
+- **Panel Assistant screen discovery (#283):** the Screen dropdown and Kiosk Satellite status now read the registry snapshot property instead of calling it, so pairing an existing Panel Assistant screen works again.
 - Homeframe is in the Home Assistant Marketplace's default list: search for **Homeframe** under Settings → Marketplace (or in HACS) instead of adding it by link.
 - The wake word sensitivity (Less, More, Most sensitive) now works on tablets too: pick it under Voice satellite on the tablet's console, and the tablet uses it at once, with the same math as a wall screen.
 

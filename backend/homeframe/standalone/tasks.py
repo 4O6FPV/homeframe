@@ -1002,7 +1002,7 @@ def ha_twin(ctx: Any, source: str, name: str) -> str:
         return ""
     wanted = name.strip().lower()
     try:
-        entities = registry.snapshot().entities
+        entities = registry.snapshot.entities
     except Exception:  # noqa: BLE001 - no registry yet: no twin known
         return ""
     values = entities.values() if isinstance(entities, dict) else entities

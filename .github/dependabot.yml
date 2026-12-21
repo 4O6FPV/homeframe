@@ -73,6 +73,10 @@ updates:
       # past the Compose BOM and Kotlin above: it moves with them.
       - dependency-name: "androidx.tv:tv-material"
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      # core-ktx past 1.15 asks for a newer compileSdk, then a newer Android
+      # Gradle plugin (1.20: 9.1): it moves with the toolchain above.
+      - dependency-name: "androidx.core:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
       # The tablet's on-device models: MediaPipe's object detector (presence)
       # and LiteRT (the wake word). A major is checked on a tablet, not only
       # in unit tests.

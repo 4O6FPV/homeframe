@@ -8,8 +8,10 @@ the same `/api/ha/*` endpoints the screens already use.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -532,8 +534,11 @@ def test_european_warnings_are_off_until_turned_on_where_they_cover_the_town(
         if file is None:
             return httpx.Response(200, json={"warnings": []})
         answer = json.loads((FIXTURES / file).read_text())
+        # Whenever this runs: the warnings still stand, the forecasts are today's.
         for feature in answer.get("features", []):
-            feature["properties"]["EXPIRES"] = "2099-01-01T00:00:00Z"  # whenever this runs
+            feature["properties"]["EXPIRES"] = "2099-01-01T00:00:00Z"
+        if "forecast_day" in answer:
+            answer["forecast_day"] = datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
         return httpx.Response(200, json=answer)
 
     monkeypatch.setattr(weather_providers, "_get", get)

@@ -45,6 +45,7 @@ describe('linking your own Telegram', () => {
     expect(screen.getByText(/^Works for 1[45]:[0-5][0-9] more$/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open Telegram with the code filled in' }).getAttribute('href'))
       .toBe('https://t.me/house_bot?start=K7QF2M9X');
+    await act(async () => {}); // the countdown's effect has started
     await act(async () => { vi.advanceTimersByTime(901_000); });
     expect(screen.getByText('That code ran out. Get a new one.')).toBeTruthy();
     expect(screen.queryByTestId('telegram-code')).toBeNull();

@@ -19,18 +19,21 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 VOLUME=${HOMEFRAME_HA_TEST_VOLUME:-homeframe-ha-tests-venv}
 IMAGE=python:3.14
 python3 -I "$REPO/tools/ci/ha_harness.py" check "$REPO/ha_tests/requirements.txt"
-KEY=$( { echo "$IMAGE"; cat "$REPO/ha_tests/requirements.txt"; } | sha256sum | cut -c1-16)
+# "bluetooth": the components installed below changed; a new word, a new virtualenv.
+KEY=$( { echo "$IMAGE bluetooth"; cat "$REPO/ha_tests/requirements.txt"; } | sha256sum | cut -c1-16)
 docker volume create "$VOLUME" >/dev/null
 exec docker run --rm -v "$REPO:/repo:ro" -v "$VOLUME:/venvs" -w /repo/ha_tests \
   -e PYTHONDONTWRITEBYTECODE=1 -e VENV="/venvs/k-$KEY" "$IMAGE" sh -c '
     if [ ! -f "$VENV/.ready" ]; then
       rm -rf "$VENV"
       python -m venv "$VENV" && "$VENV/bin/pip" -q install --disable-pip-version-check -r requirements.txt || exit 1
-      # The conversation component the scoped voice agent is (hassil, the intents),
-      # at the versions that Home Assistant release pins in its manifest.
+      # The conversation component the scoped voice agent is (hassil, the intents)
+      # and Bluetooth, which the harness patches (habluetooth: left open by pip, a
+      # new major broke every test), at the versions that Home Assistant release
+      # pins in their manifests.
       ha=$("$VENV/bin/python" -c "import homeassistant, os; print(os.path.dirname(homeassistant.__file__))") || exit 1
-      want=$("$VENV/bin/python" -c "import json, sys; print(\" \".join(json.load(open(sys.argv[1]))[\"requirements\"]))" \
-        "$ha/components/conversation/manifest.json") || exit 1
+      want=$("$VENV/bin/python" -c "import json, sys; print(\" \".join(r for m in sys.argv[1:] for r in json.load(open(m))[\"requirements\"]))" \
+        "$ha/components/conversation/manifest.json" "$ha/components/bluetooth/manifest.json") || exit 1
       "$VENV/bin/pip" -q install --disable-pip-version-check $want || exit 1
       touch "$VENV/.ready"
     fi
