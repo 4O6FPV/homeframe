@@ -10,6 +10,13 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+## [0.3.7]
+
+Task lists you can edit from any screen, each adult's own PIN on the walls,
+calendar events written back to Google and Microsoft, the inbox on Telegram,
+official European weather warnings, and fixes from the first owner reports:
+small ESP32 touchscreens and Panel Assistant. One permission fix, below.
+
 - **Inbox on Telegram (#136):** the household inbox can take photos, PDFs,
   links and messages sent to a Telegram bot the household makes itself. Off
   until turned on under Inbox settings; only people linked with a one-time
@@ -100,10 +107,6 @@ would notice adds a line here; the release moves them under a new version.
   to that TV itself. Needs the integration's updated `homeframe_actions.yaml`.
 - **The TV shows how long a grant lasts (#239):** while a TV has been given
   something, it says what and how long is left, and the line goes when it ends.
-- **"Never allowed" reaches inside scenes and scripts (#239):** a scene, script
-  or automation that would use what a person may never use is refused for
-  them, and says which thing ("Movie Night uses Living Room TV"); one Homeframe
-  can't read is refused for that person too. Nobody else is affected.
 - **Set a task's due date, priority and sub-task from a screen (#239):** open
   a list on a wall or a phone and tap the details button at a task's end. Only
   what the list keeps is offered (a Home Assistant list: a due date; Microsoft
@@ -206,6 +209,13 @@ would notice adds a line here; the release moves them under a new version.
   ESPHome to get both. Configs are now written for ESPHome 2026.12.
 - Homeframe is in the Home Assistant Marketplace's default list: search for **Homeframe** under Settings → Marketplace (or in HACS) instead of adding it by link.
 - The wake word sensitivity (Less, More, Most sensitive) now works on tablets too: pick it under Voice satellite on the tablet's console, and the tablet uses it at once, with the same math as a wall screen.
+
+### Security
+
+- **"Never allowed" reaches inside scenes and scripts (#239):** a scene, script
+  or automation that would use what a person may never use is refused for
+  them, and says which thing ("Movie Night uses Living Room TV"); one Homeframe
+  can't read is refused for that person too. Nobody else is affected.
 
 ## [0.3.6]
 
