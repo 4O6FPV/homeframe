@@ -463,6 +463,36 @@ def test_a_critical_alert_wakes_an_esphome_display_early_within_its_budget(
     assert wake() == {"sleep_seconds": 900, "reason": "daytime"}
 
 
+def test_a_display_in_a_child_s_room_wakes_for_the_sun(admin_client, house, app) -> None:
+    """#136: asleep through the night window, the display still wakes just
+    after the sun comes up on the child's clock, ESPHome and TRMNL alike."""
+    from homeframe.eink.refresh import DUE_MARGIN
+    from homeframe.models.person import Person, PersonWake
+
+    assert admin_client.put("/api/rooms/robin", json={
+        "id": "robin", "name": "Robin's room"}).status_code == 200
+    app.state.ctx.people.save(Person(id="local_robin", entity_id="", kid=True, wake=PersonWake(
+        room_id="robin", weekday_time="06:00", almost_minutes=30)))
+    # Monday 2 November 2026, 03:00, inside the default night window.
+    app.state.eink.now = lambda: datetime(2026, 11, 2, 3, 0)
+    added = _add_esphome(admin_client, room_id="robin")
+    with without_session(admin_client) as device:
+        nxt = device.get(f"/api/eink/device/{added['display']['id']}/next",
+                         headers={"X-Homeframe-Key": added["key"]}).json()
+    # The night window alone would sleep until 06:00, half an hour too late.
+    assert nxt == {"sleep_seconds": 2 * 3600 + 30 * 60 + DUE_MARGIN,
+                   "reason": "ok-to-wake: the sun coming up at 05:30"}
+
+    with without_session(admin_client) as device:
+        setup = _register(device)
+    assert admin_client.post("/api/eink/claim", json={
+        "code": setup["friendly_id"], "name": "Robin's TRMNL",
+        "room_id": "robin"}).status_code == 200
+    with without_session(admin_client) as device:
+        shown = device.get("/api/display", headers=display_headers(setup["api_key"])).json()
+    assert shown["refresh_rate"] == 2 * 3600 + 30 * 60 + DUE_MARGIN
+
+
 def test_the_notes_along_the_bottom_are_set_in_the_admin(admin_client) -> None:
     display_id = _add_esphome(admin_client)["display"]["id"]
     url = f"/api/eink/displays/{display_id}"

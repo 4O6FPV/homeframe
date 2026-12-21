@@ -197,6 +197,41 @@ class OAuthGrantStore:
         except (RecordNotFound, StorageError, ValueError):
             return None
 
+    def change(
+        self,
+        grant_id: str,
+        *,
+        name: str | None = None,
+        scopes: list[str] | None = None,
+        temporary: dict[str, float] | None = None,
+    ) -> OAuthGrant | None:
+        """An admin changed what a connected assistant may do, in place: no
+        new sign-in. Its current access token follows at once. A scope taken
+        away is gone from it now; one added is in it now, unless the client
+        itself had asked a refresh for fewer (then it is left as the client
+        chose). `temporary` replaces the timed scopes whole."""
+        with self._lock:
+            grant = self.get(grant_id)
+            if grant is None:
+                return None
+            update: dict[str, Any] = {}
+            if name is not None:
+                update["name"] = name
+            if scopes is not None:
+                old = set(grant.scopes)
+                held = set(grant.access_scopes)
+                update["scopes"] = list(scopes)
+                update["access_scopes"] = [
+                    scope for scope in scopes if scope in held or scope not in old
+                ]
+            if temporary is not None:
+                now = _now()
+                update["temporary"] = {s: u for s, u in temporary.items() if u > now}
+            grant = grant.model_copy(update=update)
+            self._col.put(grant.id, grant.to_record())
+            log.info("oauth_grant_changed", grant_id=grant.id, name=grant.name)
+            return grant
+
     def revoke(self, grant_id: str) -> OAuthGrant | None:
         grant = self.get(grant_id)
         if grant is None:

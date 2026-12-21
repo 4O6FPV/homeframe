@@ -219,6 +219,7 @@ nav:
           - Calendars by signing in: help/calendar-sign-in.md
           - Apple iCloud calendars: help/icloud-calendar.md
           - Nextcloud: help/nextcloud.md
+          - Photos from Nextcloud: help/nextcloud-photos.md
           - CalDAV accounts: help/caldav.md
           - Weather without Home Assistant: help/weather-open-meteo.md
           - Weather services: help/weather-providers.md

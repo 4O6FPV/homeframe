@@ -28,6 +28,8 @@ struct TVIdentity: Equatable {
             "morning": morning,
             "ha_connected": haConnected,
             "ha_via": "proxy",
+            // The pages the server may open here (backend voice/actions.py `tv_pages`).
+            "pages": ["lists"],
         ]
     }
 }
@@ -166,7 +168,7 @@ final class HubClient {
             handlers.config(message)
         case "ha_states":
             handlers.haStates(message)
-        case "ha_result":
+        case "ha_result", "tv_answer":
             if let id = message["id"].int, let waiting = pending.removeValue(forKey: id) {
                 waiting.resume(returning: message)
             }
@@ -241,6 +243,26 @@ final class HubClient {
             "start": format.string(from: start), "end": format.string(from: end),
         ]), answer["ok"].bool == true else { return nil }
         return HomeLogic.events(answer)
+    }
+
+    /// The lists page (#241): every list this TV may read; nil when not answered.
+    func lists() async -> [HouseList]? {
+        ListsLogic.parse(await request(["type": "tv_lists"]))
+    }
+
+    /// An item ticked off (or back on); false when refused or unanswered.
+    func listCheck(list: String, uid: String, done: Bool) async -> Bool {
+        await request(["type": "tv_list_check", "list": list, "uid": uid, "done": done])?["ok"].bool == true
+    }
+
+    /// A task's details (#239): nil when saved, else the server's words ("" when unanswered).
+    func listUpdate(list: String, uid: String, patch: [String: Any]) async -> String? {
+        var message = patch
+        message["type"] = "tv_list_update"
+        message["list"] = list
+        message["uid"] = uid
+        guard let answer = await request(message) else { return "" }
+        return answer["ok"].bool == true ? nil : answer["error"].str
     }
 
     /// A one-press button, run by the server (backend tv/actions.py).

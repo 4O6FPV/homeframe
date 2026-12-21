@@ -32,7 +32,7 @@ Documents that come in from Paperless-ngx (below) are read like anything else sh
 
 With an inbox tag set, Homeframe looks every 15 minutes for documents carrying it (or at once with **Look for new documents now**), and copies each one into the household inbox as a pending item, once. Use it for papers the family should see or act on: tag a scanned school form in Paperless-ngx, and it is on the admin's Home.
 
-Nothing is changed in Paperless-ngx: the tag stays on the document. Deleting the inbox item does not bring it back. At most five documents come in per look, so a tag that is already on hundreds of documents does not flood the inbox. Documents larger than 8 MB, and ones that are not a PDF or a picture, are skipped.
+Nothing is changed in Paperless-ngx: the tag stays on the document. Deleting the inbox item does not bring it back. At most five documents come in per look, so a tag that is already on hundreds of documents does not flood the inbox. Documents larger than 25 MB (the most the household inbox takes), and ones that are not a PDF or a picture, are skipped, once: they are not asked for again.
 
 ## Privacy
 

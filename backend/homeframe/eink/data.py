@@ -77,6 +77,8 @@ class Gathered:
     presence: Presence
     # This display's alerts, live and due, worst first (eink/refresh.py).
     alerts: list[Watched] = field(default_factory=list)
+    # When the room's ok-to-wake picture changes next (#136, eink/refresh.py).
+    changes: list[tuple[datetime, str | None]] = field(default_factory=list)
 
 
 def _id_of(value: Any) -> str | None:
@@ -465,23 +467,29 @@ def trash_for(ctx, now: datetime, locale: str) -> str | None:
         return None
 
 
+def _okwake_policy(ctx, room_id: str | None):
+    """The room's ok-to-wake clock as a screen policy (#136): a child's who
+    sleeps there, else the clock of a screen in the room; None without one."""
+    if not room_id:
+        return None
+    from homeframe.models.panel import ScreenPolicy
+    from homeframe.rules import okwake
+
+    wake = okwake.wake_for_room(room_id, ctx.people.list())
+    if wake is not None:
+        return okwake.with_wake(ScreenPolicy(), wake)
+    return next((p.screen for p in ctx.panels.list()
+                 if p.room_id == room_id and p.screen.ok_to_wake.enabled), None)
+
+
 def okwake_for(ctx, room_id: str | None, now: datetime, locale: str,
                hour12: bool) -> OkWake | None:
     """The room's ok-to-wake clock in words while it has its say (#136): a
     child's who sleeps there, else the clock of a screen in the room."""
-    if not room_id:
-        return None
     try:
-        from homeframe.models.panel import ScreenPolicy
         from homeframe.rules import okwake
 
-        policy = None
-        wake = okwake.wake_for_room(room_id, ctx.people.list())
-        if wake is not None:
-            policy = okwake.with_wake(ScreenPolicy(), wake)
-        else:
-            policy = next((p.screen for p in ctx.panels.list()
-                           if p.room_id == room_id and p.screen.ok_to_wake.enabled), None)
+        policy = _okwake_policy(ctx, room_id)
         if policy is None:
             return None
 
@@ -494,6 +502,19 @@ def okwake_for(ctx, room_id: str | None, now: datetime, locale: str,
         log.info("eink_okwake_unread", error=str(exc))
         return None
     return OkWake(stage=found["stage"], text=found["text"]) if found else None
+
+
+def okwake_changes(ctx, room_id: str | None, now: datetime) -> list[tuple[datetime, str | None]]:
+    """When the room's ok-to-wake picture next changes (rules/okwake.py
+    `changes`), so the display wakes for it (eink/refresh.py)."""
+    try:
+        from homeframe.rules import okwake
+
+        policy = _okwake_policy(ctx, room_id)
+        return okwake.changes(policy, now) if policy is not None else []
+    except Exception as exc:  # noqa: BLE001 - its usual pace, then
+        log.info("eink_okwake_unread", error=str(exc))
+        return []
 
 
 async def _service(ctx, domain: str, service: str, target: dict, data: dict) -> dict:
@@ -547,6 +568,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
     trip = await trip_for(ctx)
     trash = trash_for(ctx, now, locale)
     wake = okwake_for(ctx, display.room_id, now, locale, hour12)
+    changes = okwake_changes(ctx, display.room_id, now)
 
     try:
         raw = await asyncio.wait_for(ctx.ha.send_command("get_states"), HA_TIMEOUT)
@@ -556,7 +578,7 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
                     alerts=alerts, note=note,
                     daily_note=daily, trip=trip, trash=trash, okwake=wake,
                     battery=battery, problem=word(locale, "ha_unreachable"))
-        return Gathered(face, Presence(), watched)
+        return Gathered(face, Presence(), watched, changes)
     states = {s["entity_id"]: s for s in raw or [] if isinstance(s, dict) and "entity_id" in s}
 
     config = window_config(ctx, board_for(ctx, display))
@@ -629,4 +651,5 @@ async def gather(ctx, display: EinkDisplay, now: datetime | None = None) -> Gath
         battery=battery,
         problem=problem,
     )
-    return Gathered(face, presence_from(ctx, states, config, display.room_id), watched)
+    return Gathered(face, presence_from(ctx, states, config, display.room_id), watched,
+                    changes)

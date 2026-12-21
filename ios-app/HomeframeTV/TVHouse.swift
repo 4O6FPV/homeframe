@@ -8,6 +8,7 @@ enum TVScreen: Hashable {
     case camera(String)
     case music
     case brief
+    case lists
     case settings
 
     /// A screen by its name: a Top Shelf link, a server command, a debug launch argument.
@@ -18,6 +19,7 @@ enum TVScreen: Hashable {
         case "camera": return item.map(TVScreen.camera) ?? .cameras
         case "music": return .music
         case "brief", "morning": return .brief
+        case "lists": return .lists
         case "settings": return .settings
         default: return nil
         }
@@ -54,6 +56,12 @@ final class TVHouse: ObservableObject {
     @Published var banner: TVBanner?
     /// The screens open over the home screen.
     @Published var path: [TVScreen] = []
+    /// The lists page's lists (#241); nil: not read (no answer, or the server said no).
+    @Published private(set) var lists: [HouseList]?
+    @Published private(set) var listsLoaded = false
+    /// The list the page opens on: the one asked for ("show the shopping list").
+    @Published var chosenList = 0
+    private var wantedList: String?
 
     let pairing: TVPairing
     private(set) var server: TVServer
@@ -177,6 +185,7 @@ final class TVHouse: ObservableObject {
         case "show_cameras": show(.cameras)
         case "show_camera": show(data["camera"].string.map(TVScreen.camera) ?? .cameras)
         case "go_home": path = []
+        case "show_lists": openLists(data["list"].string)
         case "show_alert", "show_message":
             let title = data["title"].str, message = data["message"].str
             if title.isEmpty && message.isEmpty { return }
@@ -185,6 +194,50 @@ final class TVHouse: ObservableObject {
         default:
             break
         }
+    }
+
+    // MARK: the lists page (#241) and a task's details (#239)
+
+    /// Open the lists page on `wanted` ("shopping"), or the first; read again if already open.
+    func openLists(_ wanted: String? = nil) {
+        wantedList = wanted
+        show(.lists)
+        Task { await readLists() }
+    }
+
+    func readLists() async {
+        // Not connected yet (the page opened at launch): it stays "Loading" and
+        // the page asks again once the socket is up.
+        guard hubConnected else { return }
+        let read = await hub.lists()
+        lists = read
+        if let wanted = wantedList ?? (listsLoaded ? nil : ""), let read {
+            chosenList = ListsLogic.pick(read, wanted: wanted)
+        }
+        wantedList = nil
+        listsLoaded = true
+    }
+
+    /// Tick an item off (or back on): shown at once, put back when refused.
+    func tick(_ list: HouseList, _ item: ListItem) {
+        let done = !item.done
+        lists = lists.map { ListsLogic.ticked($0, list: list.id, uid: item.uid, done: done) }
+        Task {
+            if await hub.listCheck(list: list.id, uid: item.uid, done: done) { return }
+            lists = lists.map { ListsLogic.ticked($0, list: list.id, uid: item.uid, done: !done) }
+        }
+    }
+
+    /// Save a task's details: nil when saved (and the lists are read again for
+    /// the server's copy, "Waiting to sync" with it), else the words to say.
+    func save(_ draft: TaskDraft, from first: TaskDraft, item: ListItem, list: HouseList) async -> String? {
+        guard let patch = ListsLogic.patch(draft, from: first, fields: list.fields) else { return nil }
+        if let refused = await hub.listUpdate(list: list.id, uid: item.uid, patch: patch) {
+            return refused.isEmpty ? TVL10n.listsDetailsFailed : refused
+        }
+        lists = lists.map { ListsLogic.applied($0, list: list.id, uid: item.uid, draft: draft, fields: list.fields) }
+        Task { if let read = await hub.lists() { lists = read } }
+        return nil
     }
 
     /// Bring a screen up (once: asked for again, it stays where it is).

@@ -10,6 +10,38 @@ follow semantic versioning (docs/VERSIONING.md).
 Changes on the main branch since the last release. Each pull request a user
 would notice adds a line here; the release moves them under a new version.
 
+- **E-ink wakes for the OK-to-wake clock (#136):** an ESPHome or TRMNL display
+  in a child's room wakes just after each change of their clock (moon, sun
+  coming up, sun, done) instead of sleeping through the night window, so the
+  sun is never late. No extra wakes when nothing changes; night sleeps are
+  counted right across a clock change.
+- **Connected assistants (#239):** a connected assistant's permissions change
+  in place under Settings → API and assistants (no reconnecting), and what is
+  taken away stops at once. An assistant that needs more can ask: the request
+  waits under "Assistants are asking" (also in the inbox), and an adult gives
+  it what was asked or less, for an hour, a day, a week or until taken back,
+  or turns it down. A permission given for a while ends by itself, and can be
+  taken back at once. Assistants can also propose a rule (only ones that show
+  things), a copy of a board, a phone's, tablet's or TV's own layout of a
+  board, and a tile shown twice; each waits for a person.
+- **Photos from Nextcloud (#239):** an album can be a folder in a Nextcloud
+  already connected for calendars (Pictures → An album from a link → Nextcloud
+  folder). Its pictures are read over WebDAV with the account's app password,
+  kept screen-sized, and checked again every half hour.
+- **Larger Paperless-ngx documents (#239):** documents up to 25 MB (the
+  household inbox's own limit, up from 8 MB) come in from Paperless-ngx, and
+  both ways now stream to and from disk instead of holding the whole file in
+  memory.
+- **A task's due date, priority and sub-task from the TV (#239):** on the
+  lists page of the Android TV app, and on the Apple TV app's new lists page
+  (its home screen's Lists, or "show the shopping list on the TV"), move to a
+  task's **Details** with the remote. Only what the list keeps is offered, as
+  on the walls, and a task changed while its task manager is down says
+  "Waiting to sync" until it is taken. Tablets and phones already had both on
+  their boards.
+- **Google Play or your server (#16):** the Android tablet guide says which
+  install to use, and how to move a screen between them.
+
 ## [0.3.7]
 
 Task lists you can edit from any screen, each adult's own PIN on the walls,

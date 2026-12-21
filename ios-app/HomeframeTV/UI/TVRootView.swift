@@ -36,6 +36,7 @@ struct TVHouseView: View {
                     case .camera(let camera): TVCameraFullView(house: house, camera: camera)
                     case .music: TVMusicView(house: house)
                     case .brief: TVBriefView(house: house)
+                    case .lists: TVListsView(house: house)
                     case .settings: TVSettingsView(house: house, app: app)
                     }
                 }

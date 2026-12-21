@@ -36,6 +36,7 @@ const KIND: Record<TvAlbum['kind'], string> = {
   upload: 'Uploaded',
   get icloud() { return t('admin.solo.photos.kind.icloud'); },
   get links() { return t('admin.solo.photos.kind.links'); },
+  get nextcloud() { return t('admin.solo.photos.kind.nextcloud'); },
 };
 
 function Dropzone({ album, onDone }: { album: TvAlbum; onDone: () => void }) {

@@ -12,11 +12,12 @@ used, and the digests of the ones already used are kept so that a second use
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from homeframe.models.api_token import AUTOMATION_SCOPE, ID_PATTERN, ApiToken
+from homeframe.models.api_token import AUTOMATION_SCOPE, ID_PATTERN, ApiToken, temporary_view
 
 OAUTH_GRANT_COLLECTION = "oauth_grants"
 OAUTH_GRANT_SCHEMA_VERSION = 1
@@ -63,6 +64,9 @@ class OAuthGrant(BaseModel):
     refresh_expires_at: float = 0.0
     #: Digests of refresh tokens already used, newest last (bounded).
     spent_refresh_hashes: list[str] = Field(default_factory=list, max_length=32)
+    #: Scopes an admin gave for a while (automation/access.py): scope -> when
+    #: it ends, unix seconds. They apply to whatever token it holds, at once.
+    temporary: dict[str, float] = Field(default_factory=dict, max_length=16)
     schema_version: int = OAUTH_GRANT_SCHEMA_VERSION
 
     def to_record(self) -> dict[str, Any]:
@@ -78,6 +82,9 @@ class OAuthGrant(BaseModel):
             "client_id": self.client_id if self.client_kind == "metadata" else None,
             "redirect_uri": self.redirect_uri,
             "scopes": list(self.scopes),
+            "temporary": temporary_view(
+                {s: u for s, u in self.temporary.items() if u > time.time()}
+            ),
             "created_at": self.created_at,
             "last_used_at": self.last_used_at,
             "approved_by": approved_by,
@@ -96,4 +103,5 @@ class OAuthGrant(BaseModel):
             created_by=self.user_id,
             last_used_at=self.last_used_at,
             scopes=list(self.access_scopes),
+            temporary=dict(self.temporary),
         )

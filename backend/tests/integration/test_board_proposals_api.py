@@ -368,3 +368,44 @@ def test_a_deleted_board_takes_its_proposal_with_it(house: AdminClient, app) -> 
     _add_speaker(house, key)
     app.state.ctx.dashboards.delete(BOARD)
     assert app.state.ctx.dashboards.get_proposal(BOARD) is None
+
+
+# --- a phone's or a TV's own layout, and a tile shown twice (#239) ---------------------
+
+
+def test_a_phone_layout_is_proposed_without_touching_the_boards_own(house: AdminClient) -> None:
+    key = make_key(house, ["read", "boards"])
+    _add_speaker(house, key)
+    moved = tool(house, key, "propose_tile_move", board=BOARD, tile="Kitchen lights",
+                 hidden=True, shape="phone", reason="On the phone the lights are a tap away")
+    assert moved["ok"] is True, moved
+    waiting = _proposal(house)
+    shapes = waiting["arrange"]["shapes"]
+    assert shapes["phone"]["tiles"]["light"]["hidden"] is True
+    # The board's own layout (every wall and every other shape) is not hidden.
+    assert not (waiting["arrange"]["tiles"].get("light") or {}).get("hidden")
+    assert waiting["summary"]["phone"] == ["Kitchen lights"]
+    assert "tv" not in waiting["summary"] and waiting["summary"]["hidden"] == []
+    layout = tool(house, key, "get_board_layout", board=BOARD)
+    assert layout["shapes"] == {}, "the board itself has no phone layout until published"
+    # A tile comes off every shape at once, never from one shape alone.
+    refused = tool(house, key, "propose_tile_remove", board=BOARD, tile="light", shape="tv",
+                   reason="Not on the TV")
+    assert "every screen shape" in refused["error"]
+
+
+def test_a_tile_shown_twice_is_a_proposal_too(house: AdminClient) -> None:
+    key = make_key(house, ["read", "boards"])
+    copied = tool(house, key, "propose_tile_copy", board=BOARD, tile="light", size="l",
+                  shape="tv", reason="Big lights on the TV")
+    assert copied["ok"] is True, copied
+    waiting = _proposal(house)
+    assert waiting["arrange"]["shapes"]["tv"]["copies"] == {"light~2": "light"}
+    assert waiting["summary"]["tv"] == ["Kitchen lights"]
+    on_board = tool(house, key, "propose_tile_copy", board=BOARD, tile="light",
+                    reason="Twice on the walls")
+    assert on_board["proposal"]["changes"]["copied"] == ["Kitchen lights"]
+    gone = tool(house, key, "propose_tile_remove", board=BOARD, tile="light~2", shape="tv",
+                reason="Once is enough on the TV")
+    assert gone["ok"] is True
+    assert "light~2" not in _proposal(house)["arrange"]["shapes"]["tv"]["copies"]

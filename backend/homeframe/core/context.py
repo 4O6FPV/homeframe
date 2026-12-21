@@ -788,6 +788,10 @@ class AppContext:
             house_appearance=context.appearance.get,
         )
         ha.local = context.local
+        # A Nextcloud photo folder's account comes from the standalone hub.
+        from homeframe.pictures import remote as picture_remote
+
+        picture_remote.hub = context.local
         states.attach_local(context.local)
         context.local.on_sources_changed(context.refresh_local_registry)
         # Paperless-ngx documents with the household's inbox tag (#138).

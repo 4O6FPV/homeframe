@@ -305,10 +305,11 @@ export interface TvInfo {
 export interface TvAlbum {
   id: string;
   name: string;
-  kind: 'upload' | 'immich' | 'immich_favorites' | 'immich_person' | 'bundled' | 'icloud' | 'links';
+  kind: 'upload' | 'immich' | 'immich_favorites' | 'immich_person' | 'bundled' | 'icloud' | 'links' | 'nextcloud';
   /** immich: the album's id; immich_person: the person's id. */
   immich_album_id?: string;
-  /** icloud: the shared album's public link; links: picture links, one per line. */
+  /** icloud: the shared album's public link; links: picture links, one per line;
+   * nextcloud: "<account>:<folder>" (#239). */
   source?: string;
   /** An album read from a link that did not answer last time. */
   error?: string;

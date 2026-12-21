@@ -59,6 +59,8 @@ class FakeCalDAV:
         #: Nextcloud's files, under `<root>files/`: path -> bytes; and its folders.
         self.files: dict[str, bytes] = {}
         self.folders: set[str] = set()
+        #: Extra hrefs a files PROPFIND answers with, as a hostile server might.
+        self.stray_hrefs: list[str] = []
         self.collections: dict[str, FakeCollection] = {}
         self.seen: list[httpx.Request] = []
         self._version = 0
@@ -265,4 +267,50 @@ class FakeCalDAV:
                 return httpx.Response(412)
             self.files[where] = request.content
             return httpx.Response(201)
+        if method == "GET":
+            if where in self.files:
+                return httpx.Response(200, content=self.files[where])
+            return httpx.Response(404)
+        if method == "PROPFIND":
+            return self._list_files(where, request.headers.get("depth", "0"))
         return httpx.Response(405)
+
+    def add_file(self, path: str, data: bytes) -> str:
+        """A file in the user's Nextcloud (`Photos/Frame/one.jpg`), its folders made."""
+        parts = path.strip("/").split("/")
+        user_root = f"{self.root}files/{self.username}"
+        for depth in range(1, len(parts)):
+            self.folders.add(user_root + "/" + "/".join(parts[:depth]))
+        where = user_root + "/" + "/".join(parts)
+        self.files[where] = data
+        return where
+
+    def _list_files(self, where: str, depth: str) -> httpx.Response:
+        """Nextcloud's PROPFIND on a folder: itself, and with Depth 1 what is in it."""
+        import hashlib
+        from urllib.parse import quote
+
+        user_root = f"{self.root}files/{self.username}"
+        if where != user_root and where not in self.folders:
+            return httpx.Response(404)
+        folder = "<d:resourcetype><d:collection/></d:resourcetype>"
+        responses = [self._response(quote(where) + "/", folder)]
+        if depth == "1":
+            for sub in sorted(self.folders):
+                if sub.rsplit("/", 1)[0] == where:
+                    responses.append(self._response(quote(sub) + "/", folder))
+            for path, data in sorted(self.files.items()):
+                if path.rsplit("/", 1)[0] != where:
+                    continue
+                ext = path.rsplit(".", 1)[-1].lower()
+                kind = {"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png",
+                        "pdf": "application/pdf"}.get(ext, "application/octet-stream")
+                etag = hashlib.sha256(data).hexdigest()[:16]
+                responses.append(self._response(quote(path), (
+                    f"<d:resourcetype/><d:getcontenttype>{kind}</d:getcontenttype>"
+                    f'<d:getetag>"{etag}"</d:getetag>'
+                    f"<d:getcontentlength>{len(data)}</d:getcontentlength>")))
+            for href in self.stray_hrefs:
+                responses.append(self._response(href, (
+                    "<d:resourcetype/><d:getcontenttype>image/jpeg</d:getcontenttype>")))
+        return self._multistatus(responses)

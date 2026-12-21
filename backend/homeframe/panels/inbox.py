@@ -73,6 +73,21 @@ def sniff(data: bytes) -> tuple[str, str, str] | None:
     return None
 
 
+#: Enough of a file's start for `sniff`.
+SNIFF_BYTES = 64
+
+
+def _checked(head: bytes, size: int) -> tuple[str, str, str]:
+    if size <= 0:
+        raise Invalid("That file is empty.")
+    if size > MAX_BYTES:
+        raise Invalid(f"That file is larger than {MAX_BYTES // (1024 * 1024)} MB.")
+    found = sniff(head)
+    if found is None:
+        raise Invalid("Only a photo or a PDF can go to the household inbox.")
+    return found
+
+
 class Inbox:
     def __init__(self, ctx: Any) -> None:
         self._col = ctx.store.collection(COLLECTION, revisions=False)
@@ -88,25 +103,41 @@ class Inbox:
             via: str, text: str = "") -> dict[str, Any]:
         """Keep a shared file as a pending item. Invalid for anything that is
         not a photo or a PDF, an empty file, or one that is too large."""
-        if not data:
-            raise Invalid("That file is empty.")
-        if len(data) > MAX_BYTES:
-            raise Invalid(f"That file is larger than {MAX_BYTES // (1024 * 1024)} MB.")
-        found = sniff(data)
-        if found is None:
-            raise Invalid("Only a photo or a PDF can go to the household inbox.")
+        found = _checked(data, len(data))
+        return self._keep(found, len(data), lambda path: path.write_bytes(data), name=name,
+                          note=note, by=by, by_name=by_name, via=via, text=text)
+
+    def incoming(self) -> Path:
+        """A fresh file beside the items for a download to stream into, then
+        `add_path`. The caller removes it if it is never added."""
+        self._dir.mkdir(parents=True, exist_ok=True)
+        return self._dir / f".incoming-{secrets.token_hex(8)}"
+
+    def add_path(self, source: Path, *, name: str, note: str, by: str, by_name: str,
+                 via: str, text: str = "") -> dict[str, Any]:
+        """`add` for a file already on disk (from `incoming`): checked by its
+        size and first bytes, and moved into place, never read whole."""
+        size = source.stat().st_size
+        with source.open("rb") as handle:
+            head = handle.read(SNIFF_BYTES)
+        found = _checked(head, size)
+        return self._keep(found, size, lambda path: source.replace(path), name=name,
+                          note=note, by=by, by_name=by_name, via=via, text=text)
+
+    def _keep(self, found: tuple[str, str, str], size: int, place, **fields: str
+              ) -> dict[str, Any]:
         kind, content_type, ext = found
-        record = _new(kind=kind, content_type=content_type, ext=ext, size=len(data),
-                      name=name, note=note, by=by, by_name=by_name, via=via, text=text)
+        record = _new(kind=kind, content_type=content_type, ext=ext, size=size, **fields)
         with self._lock:
             self._dir.mkdir(parents=True, exist_ok=True)
             path = self._file(record)
             assert path is not None
-            path.write_bytes(data)
+            place(path)
             path.chmod(0o600)
             self._col.put(record["id"], record)
             self._prune()
-        log.info("inbox_added", item=record["id"], kind=kind, by=by, via=via)
+        log.info("inbox_added", item=record["id"], kind=kind, by=fields["by"],
+                 via=fields["via"])
         return record
 
     def add_text(self, text: str, *, name: str, note: str, by: str, by_name: str,

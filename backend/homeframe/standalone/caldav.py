@@ -48,7 +48,7 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, tzinfo
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import quote
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
@@ -993,3 +993,89 @@ async def put_file(
                 f"Nextcloud would not store the file ({status}).", code="refused"
             )
     raise FeedError("Too many files with that name are in the folder.", code="conflict")
+
+
+# --- photos from a Nextcloud folder (#239, pictures/remote.py) -----------------------
+
+_LIST = """<?xml version="1.0" encoding="utf-8"?>
+<d:propfind xmlns:d="DAV:">
+  <d:prop><d:resourcetype/><d:getcontenttype/><d:getetag/><d:getcontentlength/></d:prop>
+</d:propfind>"""
+
+#: The pictures a photo folder may hold, by type and by name.
+PICTURE_TYPES = ("image/jpeg", "image/png", "image/webp", "image/heic", "image/heif")
+PICTURE_NAMES = (".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif")
+
+
+@dataclass(frozen=True)
+class RemoteFile:
+    url: str
+    name: str
+    etag: str
+    size: int
+
+
+async def list_pictures(
+    server: str, username: str, password: str, folder: str, *,
+    limit: int = 500, transport: httpx.AsyncBaseTransport | None = None,
+) -> list[RemoteFile]:
+    """The pictures in one folder of the user's Nextcloud files (not its
+    subfolders: Nextcloud answers one level at a time), by name, at most
+    `limit`. Each is held to the folder: an answer naming a file anywhere
+    else is dropped."""
+    if not valid_folder(folder):
+        raise FeedError("Name the Nextcloud folder the photos are in.", code="bad_url")
+    url = files_url(server, username, folder)
+    status, body = await _dav("PROPFIND", url, username, password, body=_LIST, depth="1",
+                              transport=transport)
+    if status != 207:
+        raise _refused(status) or FeedError(
+            f"Nextcloud would not list the folder ({status}).", code="unreachable")
+    inside_path = httpx.URL(url).path
+    found: list[RemoteFile] = []
+    for response in _multistatus(body):
+        href = (response.findtext(f"{_D}href") or "").strip()
+        if not href:
+            continue
+        try:
+            target = _join(url, href)
+        except FeedError:
+            continue  # on another host: never asked for, the password stays home
+        path = httpx.URL(target).path
+        # Only the folder's own files: not the folder itself, nothing deeper, nothing outside.
+        if not path.startswith(inside_path) or "/" in path[len(inside_path):].strip("/") \
+                or path.rstrip("/") == inside_path.rstrip("/"):
+            continue
+        props = _props(response)
+        kind = props.get(f"{_D}resourcetype")
+        if kind is not None and kind.find(f"{_D}collection") is not None:
+            continue
+        name = path.rsplit("/", 1)[-1]  # httpx gives the path decoded
+        content_type = (props[f"{_D}getcontenttype"].text or "").split(";")[0].strip().lower() \
+            if f"{_D}getcontenttype" in props else ""
+        if content_type not in PICTURE_TYPES and not name.lower().endswith(PICTURE_NAMES):
+            continue
+        etag = (props[f"{_D}getetag"].text or "").strip('"') if f"{_D}getetag" in props else ""
+        try:
+            size = int(props[f"{_D}getcontentlength"].text or 0) \
+                if f"{_D}getcontentlength" in props else 0
+        except ValueError:
+            size = 0
+        found.append(RemoteFile(url=target, name=name, etag=etag, size=size))
+    found.sort(key=lambda item: item.name.lower())
+    return found[:limit]
+
+
+async def fetch_file(
+    url: str, username: str, password: str, sink: BinaryIO, *, limit: int,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> None:
+    """One file written to `sink` as it streams in, at most `limit` bytes
+    (`too_large` past it). The app password goes to the account's own host only."""
+    answer = await ics._fetch(
+        "GET", url, lan=True, headers={"User-Agent": ics.USER_AGENT},
+        auth=httpx.BasicAuth(username, password), transport=transport, limit=limit, sink=sink,
+    )
+    if answer.status != 200:
+        raise _refused(answer.status) or FeedError(
+            f"Nextcloud answered {answer.status}.", code="unreachable")

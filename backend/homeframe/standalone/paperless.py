@@ -18,6 +18,13 @@ The server is usually on the home network, so requests go through
 `ics._fetch` with the household's network allowed: the same guard as CalDAV
 (never loopback, link-local or metadata addresses; the token never follows a
 redirect to another host). The API token is in the encrypted secret store.
+
+Size (#239): a document is as large as the household inbox takes
+(`MAX_DOCUMENT_BYTES`, the inbox's 25 MB; it was the calendar fetch's 8 MB).
+Both ways stream: a download is written to a file in the inbox as it comes,
+an upload is read from the item's file as it goes, so a large scan never sits
+in memory whole. A larger document is refused unread when Paperless says its
+size, and cut off at the limit when it does not.
 """
 
 from __future__ import annotations
@@ -25,12 +32,15 @@ from __future__ import annotations
 import asyncio
 import json
 import secrets
-from typing import Any
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any, BinaryIO
 from urllib.parse import quote, urlencode
 
 import httpx
 
 from homeframe.core.logging import get_logger
+from homeframe.panels.inbox import MAX_BYTES as MAX_DOCUMENT_BYTES
 from homeframe.standalone import ics
 
 log = get_logger(__name__)
@@ -43,6 +53,8 @@ PULL_AT_ONCE = 5
 #: How many imported document ids are remembered (the newest).
 SEEN_KEPT = 500
 MAX_TAGS = 10
+#: An upload is read from its file in pieces this size.
+CHUNK = 256 * 1024
 
 
 class PaperlessError(ics.FeedError):
@@ -61,10 +73,12 @@ async def _call(
     token: str,
     *,
     body: dict[str, Any] | None = None,
-    content: bytes | None = None,
+    content: ics.Body = None,
     content_type: str = "",
     raw: bool = False,
     transport: httpx.AsyncBaseTransport | None = None,
+    sink: BinaryIO | None = None,
+    length: int | None = None,
 ) -> Any:
     if not token:
         raise PaperlessError("Paperless-ngx is not connected.", code="denied")
@@ -78,16 +92,21 @@ async def _call(
         content_type = "application/json"
     if content_type:
         headers["Content-Type"] = content_type
+    if length is not None:
+        # A streamed upload says its size, so it is not sent chunked.
+        headers["Content-Length"] = str(length)
     try:
         answer = await ics._fetch(
             method, base_url(base) + path, lan=True, headers=headers, content=content,
-            transport=transport, credentials=True,
+            transport=transport, credentials=True, limit=MAX_DOCUMENT_BYTES, sink=sink,
         )
     except PaperlessError:
         raise
     except ics.FeedError as exc:
-        words = str(exc).replace("the calendar", "Paperless-ngx").replace(
-            "The calendar", "Paperless-ngx")
+        words = str(exc).replace("The calendar is too large to show",
+                                 "The document is larger than "
+                                 f"{MAX_DOCUMENT_BYTES // (1024 * 1024)} MB").replace(
+            "the calendar", "Paperless-ngx").replace("The calendar", "Paperless-ngx")
         raise PaperlessError(words, code=exc.code) from exc
     if answer.status in (401, 403):
         raise PaperlessError(
@@ -143,8 +162,10 @@ async def tag_id(
 
 
 def _multipart(
-    fields: list[tuple[str, str]], *, filename: str, content_type: str, data: bytes
-) -> tuple[bytes, str]:
+    fields: list[tuple[str, str]], *, filename: str, content_type: str, data: bytes | Path
+) -> tuple[ics.Body, str, int]:
+    """The upload's body (streamed from `data` when it is a file), its
+    content type and its length."""
     boundary = "homeframe" + secrets.token_hex(12)
     parts: list[bytes] = []
     for name, value in fields:
@@ -157,16 +178,29 @@ def _multipart(
         (
             f'--{boundary}\r\nContent-Disposition: form-data; name="document"; '
             f'filename="{safe}"\r\nContent-Type: {content_type}\r\n\r\n'
-        ).encode() + data + b"\r\n"
+        ).encode()
     )
-    parts.append(f"--{boundary}--\r\n".encode())
-    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+    head = b"".join(parts)
+    tail = f"\r\n--{boundary}--\r\n".encode()
+    kind = f"multipart/form-data; boundary={boundary}"
+    if isinstance(data, bytes):
+        return head + data + tail, kind, len(head) + len(data) + len(tail)
+    path = data
+
+    async def body() -> AsyncIterator[bytes]:
+        yield head
+        with path.open("rb") as handle:
+            while chunk := await asyncio.to_thread(handle.read, CHUNK):
+                yield chunk
+        yield tail
+
+    return body, kind, len(head) + path.stat().st_size + len(tail)
 
 
 async def store(
     base: str,
     token: str,
-    data: bytes,
+    data: bytes | Path,
     *,
     filename: str,
     content_type: str,
@@ -174,8 +208,9 @@ async def store(
     tags: list[str] | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> str:
-    """Upload a document with a title and tags; answers Paperless's task id
-    (it reads the document in the background)."""
+    """Upload a document (its bytes, or a file streamed as it is sent) with a
+    title and tags; answers Paperless's task id (it reads the document in the
+    background)."""
     names: list[str] = []
     for tag in tags or []:
         text = str(tag).strip()[:60]
@@ -188,10 +223,11 @@ async def store(
         found = await tag_id(base, token, name, create=True, transport=transport)
         if found is not None:
             fields.append(("tags", str(found)))
-    body, kind = _multipart(fields, filename=filename, content_type=content_type, data=data)
+    body, kind, length = _multipart(fields, filename=filename, content_type=content_type,
+                                    data=data)
     answer = await _call(
         "POST", base, "/api/documents/post_document/", token, content=body, content_type=kind,
-        transport=transport,
+        transport=transport, length=length,
     )
     return str(answer or "")
 
@@ -216,13 +252,19 @@ async def tagged(
 
 
 async def download(
-    base: str, token: str, document_id: int, *,
+    base: str, token: str, document_id: int, path: Path, *,
     transport: httpx.AsyncBaseTransport | None = None,
-) -> bytes:
-    return await _call(
-        "GET", base, f"/api/documents/{quote(str(int(document_id)))}/download/", token,
-        raw=True, transport=transport,
-    )
+) -> int:
+    """A document written to `path` as it streams in, at most
+    `MAX_DOCUMENT_BYTES`; how many bytes it was. Too large: PaperlessError
+    `too_large`, with what came so far left in `path` for the caller to
+    remove."""
+    with path.open("wb") as sink:
+        await _call(
+            "GET", base, f"/api/documents/{quote(str(int(document_id)))}/download/", token,
+            raw=True, transport=transport, sink=sink,
+        )
+    return path.stat().st_size
 
 
 # --- the household inbox ------------------------------------------------------------------
@@ -253,14 +295,13 @@ async def store_item(ctx: Any, item_id: str, *, title: str = "",
 
         # A pasted text, or an original the retention setting deleted.
         raise Invalid("That item has no file to store.")
-    data = path.read_bytes()
     wanted = [*link.tags, *(tags or [])]
     name = str(record.get("name") or "") or f"inbox-{record['id']}"
     if not name.lower().endswith(f".{record['ext']}"):
         name = f"{name}.{record['ext']}"
     try:
         task = await store(
-            link.url, hub.store.service_token("paperless"), data, filename=name,
+            link.url, hub.store.service_token("paperless"), path, filename=name,
             content_type=str(record["content_type"]),
             title=title or str(record.get("name") or record.get("note") or ""),
             tags=wanted, transport=hub._transport,
@@ -319,12 +360,12 @@ async def _pull(ctx: Any, inbox: Any, invalid: type[Exception]) -> int:
         for document in found:
             if document["id"] in seen or len(handled) >= PULL_AT_ONCE:
                 continue
+            incoming = inbox.incoming()
             try:
-                data = await download(
-                    link.url, token, document["id"], transport=hub._transport
-                )
-                record = inbox.add(
-                    data, name=document["title"], note="", by="paperless",
+                await download(link.url, token, document["id"], incoming,
+                               transport=hub._transport)
+                record = inbox.add_path(
+                    incoming, name=document["title"], note="", by="paperless",
                     by_name="Paperless-ngx", via="paperless",
                 )
                 _read_soon(ctx, record)
@@ -338,6 +379,8 @@ async def _pull(ctx: Any, inbox: Any, invalid: type[Exception]) -> int:
                     raise
                 # Larger than a fetch may be: passed over for good as well.
                 log.info("paperless_document_too_large", document=document["id"])
+            finally:
+                incoming.unlink(missing_ok=True)
             handled.append(document["id"])
     except ics.FeedError as exc:
         _note(hub, exc)

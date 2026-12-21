@@ -1013,8 +1013,9 @@ async def album_items(album_ids: list[str], *, videos: bool = False) -> list[str
             out += [f"i/{a}" for a in found]
             if videos:
                 out += [f"v/{a}" for a in await immich_clips(filters)]
-        elif album["kind"] in ("icloud", "links"):
-            # Read from a link (pictures/remote.py): an iCloud shared album, picture links.
+        elif album["kind"] in ("icloud", "links", "nextcloud"):
+            # Read from elsewhere (pictures/remote.py): an iCloud shared album,
+            # picture links, a Nextcloud folder.
             from homeframe.pictures import remote
 
             out += [f"r/{key}" for key in await remote.album_keys(dict(album))]

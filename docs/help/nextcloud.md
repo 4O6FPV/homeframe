@@ -5,6 +5,7 @@ Your Nextcloud on the screens and phones, with or without Home Assistant:
 - **Calendars**, read and write: an event added on the wall lands in the Nextcloud calendar it was added to.
 - **Tasks**: a Homeframe list kept in a Nextcloud Tasks list, both ways.
 - **Files**: a document from the household inbox stored in a folder of your Nextcloud.
+- **Photos**: the pictures in a folder on the screens' photo frame ([Photos from Nextcloud](nextcloud-photos.md)).
 
 ## Do you need it?
 

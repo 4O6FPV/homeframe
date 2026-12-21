@@ -9,6 +9,15 @@ easiest ways to get its photos onto the screens:
   `ALBUM_REFRESH` seconds.
 - **Picture links** (`kind = "links"`, `source` = one https link per line):
   any pictures already on the web: a public folder, a blog, a NAS share.
+- **A Nextcloud folder** (`kind = "nextcloud"`, `source` = `<account>:<folder>`,
+  #239): the pictures in one folder of a Nextcloud account already connected
+  for calendars (Connections, standalone/caldav.py), read over WebDAV with its
+  app password. Listed with PROPFIND (`caldav.list_pictures`), each picture
+  downloaded with the same guard as every DAV request (the home network
+  allowed, the password never sent to another host). The index keeps only
+  `nextcloud:<account>:<address>`; the password is looked up when a picture
+  is fetched, so changing it in Connections needs nothing here. A picture
+  that changes in Nextcloud has a new ETag, so a new key, and is fetched again.
 
 Each picture is downloaded once, checked to be a picture this server can read
 (pictures/library.py `open_picture`), resized to at most `MAX_SIDE` and kept in
@@ -43,6 +52,13 @@ MAX_SIDE = 2560
 MAX_LINKS = 500
 TIMEOUT = 30.0
 USER_AGENT = "Homeframe photo frame"
+#: The album kinds read from somewhere else, listed and fetched here.
+REMOTE_KINDS = ("icloud", "links", "nextcloud")
+NEXTCLOUD = "nextcloud:"
+
+#: The standalone hub (standalone/hub.py), bound at startup: a Nextcloud
+#: album's account, app password and transport come from it.
+hub: Any = None
 
 # key -> where to download it; refreshed with each album read (iCloud's links expire).
 _index: dict[str, str] = {}
@@ -59,6 +75,36 @@ def cache_dir() -> str:
 
 def key_for(where: str) -> str:
     return hashlib.sha256(where.encode()).hexdigest()[:20]
+
+
+def nextcloud_source(source: str) -> tuple[str, str]:
+    """(account id, folder) from a nextcloud album's `source`."""
+    account, _, folder = (source or "").partition(":")
+    return account.strip(), folder.strip().strip("/")
+
+
+def _nextcloud_account(account_id: str) -> tuple[Any, str] | None:
+    """(the DavAccount, its app password), or None when it is not connected."""
+    if hub is None:
+        return None
+    account = hub.config().dav_account(account_id)
+    if account is None or account.provider != "nextcloud":
+        return None
+    return account, hub.store.dav_password(account.id)
+
+
+async def _nextcloud_found(source: str) -> list[tuple[str, str]]:
+    from homeframe.standalone import caldav
+
+    account_id, folder = nextcloud_source(source)
+    found = _nextcloud_account(account_id)
+    if found is None:
+        raise ValueError("That Nextcloud account is not connected any more.")
+    account, password = found
+    files = await caldav.list_pictures(account.server, account.username, password, folder,
+                                       limit=MAX_LINKS, transport=hub._transport)
+    return [(key_for(f"nextcloud:{account_id}:{f.url}:{f.etag}"),
+             f"{NEXTCLOUD}{account_id}:{f.url}") for f in files]
 
 
 def parse_links(text: str) -> list[str]:
@@ -117,6 +163,8 @@ async def album_keys(album: dict[str, Any], *, reader: Any = None) -> list[str]:
                 read = await (reader or icloud_album.read_album)(source)
                 found = [(key_for(f"icloud:{p['guid']}:{p['checksum']}"), p["url"])
                          for p in read["photos"]]
+            elif album.get("kind") == "nextcloud":
+                found = await _nextcloud_found(source)
             else:
                 found = [(key_for(link), link) for link in parse_links(source)]
         except Exception as exc:  # noqa: BLE001 - the album keeps what it had
@@ -207,6 +255,11 @@ async def image_path(key: str, *, transport: httpx.AsyncBaseTransport | None = N
     url = _index.get(key)
     if not url:
         return None
+    if url.startswith(NEXTCLOUD):
+        data = await _nextcloud_picture(url, transport)
+        if data is None:
+            return None
+        return await _keep(data, out)
     try:
         async with httpx.AsyncClient(
             timeout=TIMEOUT, follow_redirects=True, headers={"User-Agent": USER_AGENT},
@@ -225,10 +278,39 @@ async def image_path(key: str, *, transport: httpx.AsyncBaseTransport | None = N
     except httpx.HTTPError as exc:
         log.info("remote_picture_unreachable", error=exc.__class__.__name__)
         return None
+    return await _keep(buffer.getvalue(), out)
+
+
+async def _keep(data: bytes, out: str) -> str | None:
     os.makedirs(cache_dir(), exist_ok=True)
     try:
-        await asyncio.to_thread(_shrink, buffer.getvalue(), out)
+        await asyncio.to_thread(_shrink, data, out)
     except Exception:  # noqa: BLE001 - not a picture this server can read
         log.info("remote_picture_unreadable")
         return None
     return out
+
+
+async def _nextcloud_picture(where: str, transport: httpx.AsyncBaseTransport | None
+                             ) -> bytes | None:
+    """A Nextcloud picture's bytes (at most MAX_DOWNLOAD), or None."""
+    from homeframe.standalone import caldav, ics
+
+    account_id, _, url = where.removeprefix(NEXTCLOUD).partition(":")
+    found = _nextcloud_account(account_id)
+    if found is None:
+        log.info("remote_picture_failed", why="nextcloud account gone")
+        return None
+    account, password = found
+    if not caldav.same_service(httpx.URL(account.server), httpx.URL(url)):
+        # Never: the list holds every picture to the account's host.
+        log.warning("remote_picture_failed", why="not the account's host")
+        return None
+    buffer = io.BytesIO()
+    try:
+        await caldav.fetch_file(url, account.username, password, buffer, limit=MAX_DOWNLOAD,
+                                transport=transport or hub._transport)
+    except ics.FeedError as exc:
+        log.info("remote_picture_failed", why=exc.code)
+        return None
+    return buffer.getvalue()

@@ -8,9 +8,13 @@ camera: generated per room, api/window.py) and the board's arrangement of them
 (core/arrange.py: order, size, pin, hide). A proposal is both, whole, as the
 assistant would like them. Nothing in this module saves a board.
 
-The arrangement changed is the board's own. A phone's or a TV's own
-arrangement (`arrange.shapes`) is carried along untouched: a tile added shows
-there after the ones it has placed, as any new tile does.
+The arrangement changed is the board's own, unless a change names a screen
+shape (#239): then it is that phone's, tablet's or TV's own arrangement
+(`arrange.shapes`), started from the board's when the shape had none of its
+own. A shape a change does not name is carried along untouched: a tile added
+shows there after the ones it has placed, as any new tile does. A tile shown
+a second time (a copy, #149) is proposed the same way, on the board's own
+arrangement or a shape's.
 """
 
 from __future__ import annotations
@@ -22,7 +26,7 @@ from pydantic import ValidationError
 
 from homeframe.core import arrange as arrange_core
 from homeframe.models.board_proposal import MAX_TILES, BoardProposal, Content
-from homeframe.models.dashboard import Arrange, Dashboard
+from homeframe.models.dashboard import MAX_TILE_COPIES, Arrange, Dashboard
 
 #: A tile's members told to a reader, at most.
 MAX_MEMBERS = 8
@@ -97,11 +101,19 @@ def _layer(arrange: Arrange | None) -> dict[str, Any] | None:
     return record
 
 
-def layout(wanted: Content) -> list[dict[str, Any]]:
-    """Every tile in the order the board's own arrangement gives it (pinned
-    first), hidden ones included and marked. `tile` is its key: what the
-    changes name it by."""
-    layer = _layer(wanted.arrange) or {}
+def layer_of(arrange: Arrange | None, shape: str | None = None) -> dict[str, Any]:
+    """The layer a screen of `shape` draws (the board's own for None)."""
+    record = _layer(arrange) or {}
+    if shape is None:
+        return record
+    return dict(arrange_core.resolve(record, shape) or {})
+
+
+def layout(wanted: Content, shape: str | None = None) -> list[dict[str, Any]]:
+    """Every tile in the order the board's own arrangement (or `shape`'s)
+    gives it (pinned first), hidden ones included and marked. `tile` is its
+    key: what the changes name it by."""
+    layer = layer_of(wanted.arrange, shape)
     per = layer.get("tiles") or {}
     rank = {key: index for index, key in enumerate(layer.get("order") or [])}
     rows = []
@@ -154,27 +166,49 @@ def find_tile(rows: list[dict[str, Any]], wanted: str) -> dict[str, Any]:
 class Working:
     """A proposal being built: the tiles and the arrangement, changed in place."""
 
-    def __init__(self, start: Content) -> None:
+    def __init__(self, start: Content, shape: str | None = None) -> None:
         self.tiles: list[dict[str, Any]] = copy.deepcopy(start.tiles)
         layer = _layer(start.arrange) or {}
-        self.layer: dict[str, Any] = {
+        self.board: dict[str, Any] = {
             "order": list(layer.get("order") or []),
             "tiles": dict(layer.get("tiles") or {}),
             "copies": dict(layer.get("copies") or {}),
-            "shapes": dict(layer.get("shapes") or {}),
+            "shapes": copy.deepcopy(dict(layer.get("shapes") or {})),
         }
+        #: The screen shape the changes are for; None: the board's own.
+        self.shape = shape
+        if shape is not None and shape not in arrange_core.SHAPES:
+            raise ProposalError(f"Not a screen shape: {shape!r}. The shapes: phone, tablet, tv.")
+
+    @property
+    def layer(self) -> dict[str, Any]:
+        """The arrangement the changes go to: the board's, or the shape's own,
+        begun as a copy of the board's (what that shape drew until now)."""
+        if self.shape is None:
+            return self.board
+        shapes = self.board["shapes"]
+        if self.shape not in shapes:
+            shapes[self.shape] = {
+                "order": list(self.board["order"]),
+                "tiles": copy.deepcopy(self.board["tiles"]),
+                "copies": dict(self.board["copies"]),
+            }
+        own = shapes[self.shape]
+        for part in ("order", "tiles", "copies"):
+            own.setdefault(part, [] if part == "order" else {})
+        return own
 
     def content(self) -> Content:
-        said = any(self.layer[part] for part in ("order", "tiles", "copies", "shapes"))
+        said = any(self.board[part] for part in ("order", "tiles", "copies", "shapes"))
         try:
             return Content(
-                tiles=self.tiles, arrange=Arrange.model_validate(self.layer) if said else None
+                tiles=self.tiles, arrange=Arrange.model_validate(self.board) if said else None
             )
         except ValidationError as exc:
             raise ProposalError(_said(exc)) from exc
 
     def rows(self) -> list[dict[str, Any]]:
-        return layout(self.content())
+        return layout(self.content(), self.shape)
 
     # -- helpers
 
@@ -254,6 +288,26 @@ class Working:
             self._place(key, position)
         self._style(key, size=size, pinned=pinned, hidden=hidden)
 
+    def copy(
+        self, key: str, *, position: int | None = None, size: str | None = None
+    ) -> str:
+        """Show tile `key` a second time (#149), on the arrangement being changed."""
+        if key in self.layer["copies"]:
+            key = self.layer["copies"][key]
+        self._index(key)
+        if len(self.layer["copies"]) >= MAX_TILE_COPIES:
+            raise ProposalError(f"A board shows at most {MAX_TILE_COPIES} tiles a second time.")
+        taken = {row["tile"] for row in self.rows()} | set(self.layer["copies"])
+        n = 2
+        while f"{key}~{n}" in taken:
+            n += 1
+        made = f"{key}~{n}"
+        self.layer["copies"][made] = key
+        if position is not None:
+            self._place(made, position)
+        self._style(made, size=size)
+        return made
+
     def rebind(self, key: str, tile: dict[str, Any]) -> str:
         index = self._index(key)
         old = self.tiles[index]
@@ -308,15 +362,43 @@ def _kept_order(before: list[str], after: list[str]) -> set[str]:
 
 def diff(before: Content, after: Content) -> dict[str, Any]:
     """What publishing `after` over `before` changes, by tile label: added,
-    removed, moved, resized, hidden, shown, pinned, unpinned."""
-    was = {row["tile"]: row for row in layout(before)}
-    now = {row["tile"]: row for row in layout(after)}
+    copied (shown a second time), removed, moved, resized, hidden, shown,
+    pinned, unpinned; and for each screen shape whose own arrangement changes
+    (`phone`, `tablet`, `tv`), the tiles that change there."""
+    out = _diff(layout(before), layout(after))
+    own = set(before.arrange.shapes if before.arrange else {}) | set(
+        after.arrange.shapes if after.arrange else {}
+    )
+    for shape in arrange_core.SHAPES:
+        # A shape with no layout of its own draws the board's: said above.
+        if shape not in own:
+            continue
+        if layer_of(before.arrange, shape) == layer_of(after.arrange, shape):
+            continue
+        there = _diff(layout(before, shape), layout(after, shape))
+        names = [
+            item["tile"] if isinstance(item, dict) else item
+            for kind, items in there.items() if isinstance(items, list) for item in items
+            # A tile added to or taken off the board is so on every shape: said once.
+            if kind not in ("added", "removed")
+        ]
+        if names:
+            out[shape] = list(dict.fromkeys(names))
+    out["count"] = sum(len(value) for value in out.values() if isinstance(value, list))
+    return out
+
+
+def _diff(was_rows: list[dict[str, Any]], now_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    was = {row["tile"]: row for row in was_rows}
+    now = {row["tile"]: row for row in now_rows}
 
     def name(row: dict[str, Any]) -> str:
         return row["label"] or row["tile"]
 
     out: dict[str, Any] = {
-        "added": [name(row) for key, row in now.items() if key not in was],
+        "added": [name(row) for key, row in now.items()
+                  if key not in was and "copy_of" not in row],
+        "copied": [name(row) for key, row in now.items() if key not in was and "copy_of" in row],
         "removed": [name(row) for key, row in was.items() if key not in now],
         "moved": [], "resized": [], "hidden": [], "shown": [], "pinned": [], "unpinned": [],
     }
@@ -332,7 +414,6 @@ def diff(before: Content, after: Content) -> dict[str, Any]:
             out["hidden" if new["hidden"] else "shown"].append(name(new))
         if old["pinned"] != new["pinned"]:
             out["pinned" if new["pinned"] else "unpinned"].append(name(new))
-    out["count"] = sum(len(value) for value in out.values() if isinstance(value, list))
     return out
 
 

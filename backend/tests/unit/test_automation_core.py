@@ -148,7 +148,8 @@ def test_every_action_is_described_and_needs_a_known_scope() -> None:
     known = scopes.KEY_SCOPES
     assert len(core.ACTIONS) >= 25
     for act in core.ACTIONS.values():
-        assert act.scope in known, act.name
+        # ANYONE: asking what it holds and asking for more (automation/access.py).
+        assert act.scope in known or act.scope == scopes.ANYONE, act.name
         assert len(act.description) > 30, act.name
         assert act.write == bool(act.said), f"{act.name}: a write says itself in Activity"
         if act.destructive:
@@ -158,7 +159,14 @@ def test_every_action_is_described_and_needs_a_known_scope() -> None:
     assert core.ACTIONS["remove_countdown"].scope == "delete"
     # A board change is a proposal, behind a scope of its own; nothing publishes (#71).
     proposing = [act for name, act in core.ACTIONS.items() if name.startswith("propose_")]
-    assert len(proposing) == 4 and all(act.scope == "boards" for act in proposing)
+    assert len(proposing) == 7
+    # A rule is a proposal too (#239), behind its own scope; the rest are a board's.
+    assert all(act.scope == ("rules" if act.name == "propose_rule" else "boards")
+               for act in proposing)
+    assert "rules" not in scopes.DEFAULT_SCOPES and "rules" not in scopes.INTEGRATION_SCOPES
+    # Every key may ask, and asking is never an approval: no action grants or approves.
+    for word in ("approve", "grant"):
+        assert not any(word in name.split("_") for name in core.ACTIONS), word
     assert core.ACTIONS["get_tile_catalog"].scope == "boards"
     assert "boards" not in scopes.DEFAULT_SCOPES and "boards" not in scopes.INTEGRATION_SCOPES
     assert not any("publish" in name for name in core.ACTIONS)

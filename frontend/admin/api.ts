@@ -152,7 +152,8 @@ export type {
   HealthSource, HealthVitals, RestartHow, ScreenHealth,
 } from './api/health';
 export type {
-  AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope, ConnectedAssistant,
+  AssistantRequest, AutomationKey, AutomationKeyMade, AutomationKeys, AutomationScope, ConnectedAssistant,
+  TemporaryScope,
 } from './api/automationKeys';
 export type {
   Assignment, DoorThing, Grant, GrantCapability, Hours, IntercomLevel, Matrix, MatrixCapability, MatrixCell, MatrixRow, MusicLevel,

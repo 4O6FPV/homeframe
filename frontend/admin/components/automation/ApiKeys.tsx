@@ -19,6 +19,7 @@ import { StatusLine, useAction } from '../action';
 import { Section } from '../Shell';
 import { Button, Check, EmptyState, Field, FieldGroup, Input, Note, Status, Table } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
+import { MayCell, useTakeBack } from './Access';
 import { Revealed, type Secret } from './Revealed';
 
 /** "2026-08-19T14:02:11+00:00" → "Aug 19, 2:02 PM" in the viewer's own clock. */
@@ -34,7 +35,7 @@ export function scopeLabel(id: string): string {
 }
 
 /** The scope checkboxes: a fieldset, each scope with what it allows. */
-function ScopePicker({ scopes, chosen, onChange, idPrefix }: {
+export function ScopePicker({ scopes, chosen, onChange, idPrefix }: {
   scopes: AutomationKeys['scopes'];
   chosen: string[];
   onChange: (next: string[]) => void;
@@ -79,6 +80,7 @@ export function ApiKeys({ state, reload }: { state: AutomationKeys | null; reloa
   const [made, setMade] = useState<{ name: string; secrets: Secret[] } | null>(null);
   const [editing, setEditing] = useState<{ id: string; scopes: string[] } | null>(null);
   const { status, run, busy } = useAction();
+  const access = useTakeBack(reload);
 
   const defaults = state ? state.scopes.filter((s) => s.default).map((s) => s.id) : [];
   const picked = chosen ?? defaults;
@@ -185,7 +187,10 @@ export function ApiKeys({ state, reload }: { state: AutomationKeys | null; reloa
                         <Button size="sm" variant="quiet" onClick={() => setEditing(null)}>{t('admin.automation.cancel')}</Button>
                       </div>
                     </div>
-                  ) : key.scopes.length ? key.scopes.map(scopeLabel).join(', ') : t('admin.automation.nothing')}
+                  ) : (
+                    <MayCell name={key.name} scopes={key.scopes} temporary={key.temporary} busy={busy || access.busy}
+                      onTakeBack={(scope) => access.takeBack(key.id, key.name, scope)} />
+                  )}
                 </td>
                 <td className="hda-table__hug text-ink-2">{when(key.last_used_at)}</td>
                 <td className="hda-table__hug">
@@ -245,6 +250,7 @@ export function ApiKeys({ state, reload }: { state: AutomationKeys | null; reloa
         </>
       ) : null}
       <StatusLine status={status} />
+      <StatusLine status={access.status} />
     </Section>
   );
 }

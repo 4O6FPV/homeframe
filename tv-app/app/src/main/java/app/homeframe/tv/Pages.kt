@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * The calendar page reads the same calendars as the home screen's two-day summary, the same
  * two ways ([HaClient.calendarRange]: the TV's own token, or through the server), a week at a
- * time. The lists page always asks the server (`tv_lists`, `tv_list_check`, backend
+ * time. The lists page always asks the server (`tv_lists`, `tv_list_check`, `tv_list_update`, backend
  * tv/ha_proxy.py), in either mode: Homeframe's own lists live there, and the server holds the
  * TV's profile (a Guest TV is sent no lists; a list the profile may not change is read only).
  */
@@ -81,8 +81,14 @@ object CalendarTimes {
     }.getOrNull()
 }
 
-data class ListItem(val uid: String, val summary: String, val done: Boolean)
-data class HouseList(val id: String, val name: String, val mayCheck: Boolean, val read: Boolean, val items: List<ListItem>) {
+/** One item; a task manager's [due] ("2026-12-24" or a date and time), [priority] and [parent]
+ *  (another item's uid) only where its list has them (#239), and [waiting] while the change made
+ *  here has not reached the task manager yet ("Waiting to sync"). */
+data class ListItem(val uid: String, val summary: String, val done: Boolean, val due: String = "",
+                    val priority: String = "", val parent: String = "", val waiting: Boolean = false)
+/** A list; [fields] are the details its tasks can be given here (none: no Details button). */
+data class HouseList(val id: String, val name: String, val mayCheck: Boolean, val read: Boolean, val items: List<ListItem>,
+                     val fields: TaskFields = TaskFields.NONE) {
     val open get() = items.filterNot { it.done }
     val done get() = items.filter { it.done }
 }
@@ -101,8 +107,11 @@ object Lists {
                 o["items"]?.jsonArray.orEmpty().mapNotNull { i ->
                     val io = i as? JsonObject ?: return@mapNotNull null
                     ListItem(io.str("uid") ?: return@mapNotNull null, io.str("summary") ?: "",
-                        io["done"]?.jsonPrimitive?.booleanOrNull == true)
-                })
+                        io["done"]?.jsonPrimitive?.booleanOrNull == true, io.str("due").orEmpty(),
+                        io.str("priority").orEmpty(), io.str("parent").orEmpty(),
+                        (io["waiting"] as? JsonPrimitive)?.booleanOrNull == true)
+                },
+                TaskFields.parse(o["fields"] as? JsonObject))
         }
     }
 
@@ -145,6 +154,7 @@ object HubAsk {
             put("type", type); put("id", id)
             for ((k, v) in body) when (v) {
                 is String -> put(k, v); is Boolean -> put(k, v); is Number -> put(k, v)
+                is kotlinx.serialization.json.JsonElement -> put(k, v)   // JsonNull: clear it
                 null -> Unit; else -> put(k, v.toString())
             }
         }

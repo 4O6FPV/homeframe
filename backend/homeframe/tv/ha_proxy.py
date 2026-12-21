@@ -18,6 +18,13 @@ with its own token asks here too), its lists page:
                                            may_check, read, items: [{uid,
                                            summary, done}]}]}
   tv_list_check {id, list, uid, done}  -> tv_answer {id, ok, error?}
+  tv_list_update {id, list, uid,       -> tv_answer {id, ok, error?}
+                  due_date?, due_datetime?, priority?, parent?}
+
+A list the TV may change also says which details its tasks can be given
+(`fields`: due, due_time, priorities, parent; #239, the same reading as the
+screens' todo-details.js), and an item changed here that its task manager has
+not taken yet says so (`waiting`).
 
 A list is shown only where the TV's profile may read it (`todo.get_items`),
 and an item is ticked only where it may change it (`todo.update_item`), the
@@ -50,6 +57,34 @@ MAX_ENTITIES = 400
 #: The most lists, and items in each, a TV's lists page is sent.
 MAX_LISTS = 20
 MAX_ITEMS = 200
+#: Home Assistant's todo features: change an item, a due date, a due time.
+TODO_UPDATE, TODO_DUE_DATE, TODO_DUE_DATETIME = 4, 16, 32
+PRIORITIES = ("high", "medium", "low")
+#: A task's details a TV may send, with Home Assistant's and Homeframe's names (api/ha_data.py).
+DETAILS = ("due_date", "due_datetime", "priority", "parent")
+
+
+def task_fields(state: dict[str, Any] | None) -> dict[str, Any]:
+    """Which details a task on this list can be given (frontend todo-details.js
+    `taskFields`): a due date and time from `supported_features`, priorities and
+    a parent task from a Homeframe list's `task_fields` and `priorities`."""
+    attributes = (state or {}).get("attributes") or {}
+    try:
+        features = int(attributes.get("supported_features") or 0)
+    except (TypeError, ValueError):
+        features = 0
+    writable = bool(features & TODO_UPDATE)
+    fields = attributes.get("task_fields")
+    fields = fields if isinstance(fields, list) else []
+    kept = attributes.get("priorities")
+    kept = kept if isinstance(kept, list) else PRIORITIES
+    priorities = [p for p in PRIORITIES if p in kept] if writable and "priority" in fields else []
+    return {
+        "due": writable and bool(features & TODO_DUE_DATE),
+        "due_time": writable and bool(features & TODO_DUE_DATETIME),
+        "priorities": priorities,
+        "parent": writable and "parent" in fields,
+    }
 # What a TV may call, by domain: these act on an entity it watches...
 ENTITY_DOMAINS = {
     "light", "switch", "fan", "cover", "climate", "media_player", "scene", "button",
@@ -253,16 +288,22 @@ class TvHaSession:
                 items = await list_items(_ctx, entity_id)
             except ActionError:
                 items = None
+            may_change = self._may("update_item", entity_id)
+            states = getattr(_ctx, "states", None)
             out.append({
                 "id": entity_id, "name": str(candidate["name"]),
-                "may_check": self._may("update_item", entity_id),
+                "may_check": may_change,
+                **({"fields": task_fields(states.get(entity_id) if states else None)}
+                   if may_change else {}),
                 # Not read (Home Assistant away): the page says so, not "empty".
                 "read": items is not None,
                 "items": [
                     {"uid": str(item.get("uid") or ""), "summary": str(item.get("summary") or ""),
                      "done": item.get("status") == "completed",
                      # Due date, priority, parent task: only where the list has them (#239).
-                     **{k: item[k] for k in TASK_FIELDS if item.get(k)}}
+                     **{k: item[k] for k in TASK_FIELDS if item.get(k)},
+                     # Changed here, not yet taken by its task manager: "waiting to sync".
+                     **({"waiting": True} if item.get("waiting") is True else {})}
                     for item in (items or []) if item.get("uid")
                 ][:MAX_ITEMS],
             })
@@ -291,9 +332,46 @@ class TvHaSession:
                     **({"reason": exc.reason} if getattr(exc, "reason", None) else {})}
         return {"ok": result.ok, **({"error": result.error} if result.error else {})}
 
+    async def list_update(self, msg: dict[str, Any]) -> dict[str, Any]:
+        """A task's due date, priority or parent task (#239), as the TV's profile
+        allows; the service turns down what it cannot keep, in its own words."""
+        from homeframe.automation.lists import lists_of
+
+        entity_id = str(msg.get("list") or "")
+        uid = str(msg.get("uid") or "")[:512]
+        if not entity_id.startswith("todo.") or not valid_entity_id(entity_id) or not uid:
+            return {"ok": False, "error": "bad list or item"}
+        if entity_id not in {str(c["id"]) for c in lists_of(_ctx)}:
+            return {"ok": False, "error": "no such list"}
+        details: dict[str, Any] = {}
+        for key in DETAILS:
+            if key not in msg:
+                continue
+            value = msg[key]
+            if value is not None and not isinstance(value, str):
+                return {"ok": False, "error": f"bad {key}"}
+            if key == "priority" and value not in (None, "", *PRIORITIES):
+                return {"ok": False, "error": "bad priority"}
+            limit = {"due_date": 10, "due_datetime": 40}.get(key, 512)
+            if isinstance(value, str) and len(value) > limit:
+                return {"ok": False, "error": f"bad {key}"}
+            details[key] = value
+        if not details:
+            return {"ok": False, "error": "nothing to change"}
+        try:
+            result = await _ctx.services.call(
+                "todo", "update_item", service_data={"item": uid, **details},
+                target={"entity_id": entity_id}, caller=f"tv:{self.tv_id}",
+            )
+        except ServiceCallError as exc:
+            return {"ok": False, "error": exc.message, "code": exc.code,
+                    **({"reason": exc.reason} if getattr(exc, "reason", None) else {})}
+        return {"ok": result.ok, **({"error": result.error} if result.error else {})}
+
     async def handle_tv(self, msg: dict[str, Any]) -> None:
-        """`tv_lists`, `tv_list_check`: answered as `tv_answer`."""
-        handlers = {"tv_lists": self.lists, "tv_list_check": self.list_check}
+        """`tv_lists`, `tv_list_check`, `tv_list_update`: answered as `tv_answer`."""
+        handlers = {"tv_lists": self.lists, "tv_list_check": self.list_check,
+                    "tv_list_update": self.list_update}
         handler = handlers.get(str(msg.get("type")))
         if handler is None:
             return

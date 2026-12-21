@@ -41,12 +41,55 @@ tokens and the screens' device tokens. It is sent as
 | `lists` | List items, notes, timers and countdowns: add, tick off, remove | Yes |
 | `tv` | TV commands and music mode | No |
 | `media` | Ask Seerr (Overseerr, Jellyseerr) for movies and shows; this starts downloads | No |
-| `boards` | Read the tile catalog and propose changes to a board's tiles; a person publishes them | No |
+| `boards` | Read the tile catalog and propose changes to a board's tiles, a phone's or TV's layout of it, and a copy of it; a person publishes them | No |
+| `rules` | Propose a new rule of the kinds that only show things; a person approves it | No |
 | `delete` | Delete boards and lists (kept in Activity for 30 days and restorable) and countdowns | No |
 
 A key can be renamed, have its scopes changed, and be revoked; the admin
-shows when each key was last used. Making, changing and revoking a key are
-audit-logged, as is every key that is refused.
+shows when each key was last used. So can an assistant that signed in with
+OAuth: its scopes change in place, and the token it already holds follows at
+once (a scope taken away stops working on the next call, not at the next
+refresh). Making, changing and revoking a key are audit-logged, as is every
+key that is refused.
+
+### Asking for more
+
+Every key and connected assistant has three tools whatever its scopes, none
+of which does anything by itself: `get_my_access` (its scopes, any it holds
+for a while and until when, what it could ask for, its requests waiting),
+`request_access` (scopes, a reason, and the hours it needs them) and
+`withdraw_request`. A refusal for a missing scope names `request_access`.
+
+A request waits in the admin, under Settings → API and assistants and in
+Household → Inbox, as **Assistants are asking**. An admin approves what was
+asked or less, never more (the server refuses an approval naming a scope
+that was not asked for), for an hour, four, a day, a week or the hours the
+assistant asked for, or until taken back; or turns it down. A scope given for
+a while ends by itself. **Take back** on a scope (a chip on the key's or the
+assistant's row) ends it at once, for good or for a while; revoking the key
+or disconnecting the assistant ends everything, its waiting requests too.
+
+Nothing an assistant holds reaches the routes that decide
+(`/api/automation/requests`, `/api/automation/access`,
+`PATCH /api/automation/assistants/{id}`): they are for an admin's own session.
+`service_buttons` (Home Assistant's integration only) can never be asked for.
+One access request per assistant (a new one replaces it), five requests of
+any kind waiting, ten requests in ten minutes. In the trail: `access.approve`,
+`access.take_back`, `assistant.change`, `assistant_request.rule`,
+`assistant_request.board_copy` and `assistant_request.deny`, each said in a
+sentence in Settings → Activity.
+
+### Rules and board copies are proposals too
+
+- **A rule** (`propose_rule`, the `rules` scope): a rule as the rules editor
+  saves it, with a reason. Only the kinds that show things: a message, an
+  alert, a note, the morning brief, waking the screens, switching a board or
+  page, the screensaver. Never `call_service`, a button, a widget of its own,
+  or a camera rule. An admin's approval saves it (checked again then) and
+  the engine runs it at once; it is then an ordinary rule under Rules.
+- **A copy of a board** (`propose_board_copy`, the `boards` scope): an
+  approval makes the copy, unpublished, as Boards → Duplicate does. The
+  assistant can then propose changes to the copy's tiles like any board's.
 
 The Home Assistant integration's token is the same kind of record with a fixed
 set of scopes: `read`, `screens`, `lists`, `tv`, `media`, and one only it holds,
@@ -182,8 +225,14 @@ published copy the screens show nor the draft a person is editing is touched.
   discard `dashboard.proposal.discard`; Settings → Activity says each in a
   sentence.
 
-The arrangement a proposal changes is the board's own. A phone's or a TV's
-own arrangement of the same board is left as it is.
+The arrangement a proposal changes is the board's own, unless the call names
+a screen shape: `propose_tile_move` and `propose_tile_copy` take `shape`
+(`phone`, `tablet` or `tv`) and then change that shape's own layout, begun from
+the board's when the shape had none. `propose_tile_copy` shows a tile a second
+time (the same tile in another place or size). `get_board_layout` lists each
+shape's own layout under `shapes`, and the editor's note says what changes on
+phones, tablets or TVs. A tile comes off a board on every shape at once; on
+one shape only, it is hidden there.
 
 ### Safety
 
@@ -223,12 +272,13 @@ Sensible defaults the build follows; each can be revisited.
 ### Not in this version
 
 - **More of a board from an assistant.** An assistant can propose changes to
-  a board's tiles (above). The board's other settings (its theme, its idle
-  screen, "only show when" rules, a phone's or TV's own arrangement, its
-  scenes) stay in the admin.
+  a board's tiles and its phone, tablet and TV layouts, and a copy of it
+  (above). The board's other settings (its theme, its idle screen, "only show
+  when" rules, its scenes) stay in the admin.
 - **More of OAuth.** No token revocation endpoint for clients (an admin
-  disconnects an assistant), no step-up scope challenge (the admin ticks the
-  scopes on the consent page), no private-use redirect schemes (`myapp://`),
+  disconnects an assistant), no OAuth step-up challenge (`insufficient_scope`
+  with a new consent: an assistant asks with `request_access` instead), no
+  private-use redirect schemes (`myapp://`),
   and no browser-only MCP clients on another origin (the MCP server refuses a
   foreign `Origin`).
 

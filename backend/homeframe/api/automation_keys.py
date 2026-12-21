@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from homeframe.api.automation import API_VERSION
 from homeframe.auth.deps import get_context, require_admin
 from homeframe.auth.users import User
-from homeframe.automation import scopes, webhooks
+from homeframe.automation import access, scopes, webhooks
 from homeframe.core.context import AppContext
 from homeframe.features import registry
 from homeframe.models.api_token import AUTOMATION_SCOPE, ApiToken
@@ -142,6 +142,10 @@ def change_key(
         update["name"] = body.name.strip()
     if body.scopes is not None:
         update["scopes"] = _scopes(body.scopes)
+        # A scope it now holds for good is no longer also a temporary one.
+        update["temporary"] = {
+            s: u for s, u in token.live_temporary().items() if s not in update["scopes"]
+        }
     token = ctx.api_tokens.save(token.model_copy(update=update))
     ctx.audit.record(
         actor=admin.id, action="automation_key.change", target=token.id,
@@ -197,6 +201,7 @@ def revoke_key(
     token = _key(ctx, key_id)
     ctx.api_tokens.revoke(token.id)
     ctx.secrets.delete(webhooks.secret_key(token.id))
+    access.requests_of(ctx).forget_owner(token.id)
     ctx.audit.record(
         actor=admin.id, action="automation_key.revoke", target=token.id,
         detail={"name": token.name}, request=request,

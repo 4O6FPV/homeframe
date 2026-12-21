@@ -36,6 +36,8 @@ A list that keeps them shows when a task is due ("Due tomorrow", "Overdue"), how
 
 Then **Save**. Only what the list can keep is offered: Home Assistant's lists keep a due date (and some a time) but no priority or sub-tasks, a list kept in [Microsoft To Do](microsoft-to-do.md) keeps a due day and a high or low priority, and Homeframe's own lists, [Todoist](todoist.md) and [Nextcloud](nextcloud.md) keep all three. A list that keeps none has no details button. If the service turns a change down, the screen says why and keeps your changes open.
 
+On a TV, open **Lists** (or say "show the shopping list on the TV"), move to a task and press Right for its **Details**: the same choices, walked with the remote's arrows and Select; Back closes them. A change made while the list's task manager is down shows **Waiting to sync** under the task until the service takes it, on the TVs as on the screens.
+
 ## Share the list
 
 Send what is still to buy to someone at the store, or paste it into a delivery app, as plain text grouped by aisle in your store's order:

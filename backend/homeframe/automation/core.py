@@ -19,7 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from homeframe.automation.scopes import INTEGRATION_SCOPES
+from homeframe.automation.scopes import ANYONE, INTEGRATION_SCOPES
 from homeframe.core.logging import get_logger
 from homeframe.core.ratelimit import RateLimiter
 from homeframe.models.api_token import INTEGRATION_SCOPE, ApiToken
@@ -57,7 +57,8 @@ class Caller:
     def scopes(self) -> frozenset[str]:
         if self.token.scope == INTEGRATION_SCOPE:
             return INTEGRATION_SCOPES
-        return frozenset(self.token.scopes)
+        # Its own scopes and any an admin gave it for a while (automation/access.py).
+        return self.token.effective_scopes()
 
     @property
     def actor(self) -> str:
@@ -125,8 +126,16 @@ def action(
 
 def allowed(caller: Caller) -> list[Action]:
     """The actions this caller's scopes allow, in the order they were made."""
-    scopes = caller.scopes
-    return [act for act in ACTIONS.values() if act.scope in scopes]
+    return [act for act in ACTIONS.values() if may(caller, act)]
+
+
+def may(caller: Caller, act: Action) -> bool:
+    """Whether `caller` may run `act`. An `ANYONE` action is every automation
+    key's (asking for more is never itself a permission), never Home
+    Assistant's integration token's."""
+    if act.scope == ANYONE:
+        return caller.token.scope != INTEGRATION_SCOPE
+    return act.scope in caller.scopes
 
 
 _writes = RateLimiter(max_events=WRITES_PER_MINUTE, window_seconds=60.0)
@@ -195,10 +204,11 @@ async def run(ctx: Any, name: str, params: Any, caller: Caller) -> dict[str, Any
     act = ACTIONS.get(name)
     if act is None:
         raise ActionError(f"There is no action called {name!r}.", status=404)
-    if act.scope not in caller.scopes:
+    if not may(caller, act):
         error = ActionError(
             f"This key may not {act.title.lower()}: it needs the {act.scope!r} scope. "
-            "An admin can add it under Settings → API and assistants.",
+            "Ask for it with request_access (an adult approves it in Homeframe), or an "
+            "admin can add it under Settings → API and assistants.",
             status=403,
         )
         _refuse(ctx, act, caller, None, error)

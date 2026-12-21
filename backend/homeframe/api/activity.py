@@ -97,6 +97,12 @@ _SAID: dict[str, str] = {
     "automation_key.revoke": "revoked the API key “{target}”",
     "assistant.connect": "connected the assistant “{target}”",
     "assistant.revoke": "disconnected the assistant “{target}”",
+    "assistant.change": "changed what the assistant “{target}” may do",
+    "access.take_back": "took a permission back from “{target}”",
+    "access.approve": "gave “{target}” the access it asked for{for_hours}",
+    "assistant_request.rule": "approved a rule proposed by “{target}”",
+    "assistant_request.board_copy": "approved a copy of a board proposed by “{target}”",
+    "assistant_request.deny": "turned down a request from “{target}”",
     "assistant.signed_out_everywhere":
         "signed out everywhere, which disconnected the assistant “{target}”",
 }
@@ -286,6 +292,7 @@ def _sentence(ctx: AppContext, entry: dict[str, Any]) -> str | None:
         at=f", at {detail['at']}" if detail.get("enabled") and detail.get("at") else "",
         version=detail.get("version") or "",
         for_an_hour=" for an hour" if detail.get("enabled") else "",
+        for_hours=f" for {detail['hours']} hours" if detail.get("hours") else "",
         source="from the community gallery" if detail.get("source") == "gallery" else "from a file",
         policy={"notify": "tell me", "security": "install security fixes", "off": "off"}.get(
             str(detail.get("policy")), str(detail.get("policy"))

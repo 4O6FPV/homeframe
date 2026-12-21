@@ -70,9 +70,9 @@ final class TVFlowUITests: XCTestCase {
         XCTAssertTrue(lights.hasFocus)
         press(.down)
         XCTAssertEqual(focused, "tile-cameras", "Down reaches the row of screens")
-        press(.right, 3)
+        press(.right, 4)
         XCTAssertEqual(focused, "tile-settings")
-        press(.left, 3)
+        press(.left, 4)
         press(.up)
         XCTAssertTrue(lights.hasFocus, "and Up comes back")
 
@@ -346,5 +346,71 @@ final class TVFlowUITests: XCTestCase {
         }
         sleep(5)
         shot("shelf-1-focused")
+    }
+
+    /// The lists page (#241) and a task's details (#239): Lists from the home
+    /// screen, Right from a task to its Details, a priority chosen and saved
+    /// with the remote alone, the line under the task saying it, and Menu
+    /// closing the details, then the page.
+    func testListsAndATasksDetailsByRemote() {
+        let lights = home()
+        _ = lights
+        press(.down)
+        walk(to: "tile-lists")
+        XCTAssertEqual(focused, "tile-lists")
+        press(.select)
+        sleep(3)
+        // The focus starts on the lists: Down to a to-do list (a Homeframe list keeps every detail), Select.
+        var down = 0
+        while !focused.hasSuffix("_todo") && down < 6 { press(.down); down += 1 }
+        XCTAssertTrue(focused.hasPrefix("list-"), "a list has the focus, got \(focused)")
+        press(.select)
+        sleep(1)
+        shot("lists-1-page")
+        // Right reaches the first task, Right again its Details.
+        press(.right)
+        let task = focused
+        XCTAssertTrue(task.hasPrefix("item-"), "Right reaches a task, got \(task)")
+        press(.right)
+        let details = focused
+        guard details.hasPrefix("details-") else {
+            shot("lists-x-no-details")
+            return XCTFail("this list keeps no details: got \(details)")
+        }
+        // A priority it hasn't got yet, so there is something to save.
+        let had = app.buttons[task].label
+        let (pick, words) = had.contains("High priority") ? ("chip-Low", "Low priority") : ("chip-High", "High priority")
+        press(.select)
+        sleep(2)
+        XCTAssertTrue(app.buttons["chip-save"].exists, "Select opens the task's details")
+        shot("lists-2-details")
+        // Down to the priority row (below the due date, and its time when it has a day), High.
+        var steps = 0
+        var seen: [String] = [focused]
+        while !focused.hasPrefix("chip-None") && !focused.hasPrefix("chip-High") && steps < 4 { press(.down); steps += 1; seen.append(focused) }
+        XCTAssertTrue(focused.hasPrefix("chip-None") || focused.hasPrefix("chip-High"), "Down reaches the priorities: \(seen)")
+        // Right along the row (Left would leave the details for the lists).
+        for _ in 0..<3 where focused != pick { press(.right) }
+        XCTAssertEqual(focused, pick)
+        press(.select)
+        shot("lists-3-high")
+        for _ in 0..<6 where focused != "chip-save" && !focused.hasPrefix("chip-Cancel") { press(.down) }
+        for _ in 0..<3 where focused != "chip-save" { press(.left) }
+        XCTAssertEqual(focused, "chip-save")
+        press(.select)
+        sleep(3)
+        XCTAssertFalse(app.buttons["chip-save"].exists, "Saved: the details close")
+        let row = app.buttons[task]
+        XCTAssertTrue(row.label.contains(words), "the line under the task says so: \(row.label)")
+        XCTAssertEqual(focused, details, "the focus is back on the task's Details")
+        shot("lists-4-saved")
+        press(.select)
+        sleep(1)
+        press(.menu)
+        sleep(1)
+        XCTAssertFalse(app.buttons["chip-save"].exists, "Menu closes the details")
+        XCTAssertTrue(app.buttons[task].exists, "and the list is back")
+        press(.menu)
+        XCTAssertTrue(app.buttons["tile-lists"].waitForExistence(timeout: 5), "Menu again leaves the page")
     }
 }

@@ -6,7 +6,7 @@ Homeframe works without Home Assistant: a family wall calendar, photo frame and 
 
 - **Calendars** by link: Google, iCloud, Outlook, CalDAV ([Calendar links](calendar-links.md)), or by signing in to Google or Microsoft 365 ([Calendars by signing in](calendar-sign-in.md)), each with its own color.
 - **Weather** for your town, with the week ahead and rain soon ([Weather without Home Assistant](weather-open-meteo.md)), from Open-Meteo or the service you choose ([Weather services](weather-providers.md)).
-- **Photos** from uploads, the server's picture folder, [Immich](immich.md), and iCloud shared albums.
+- **Photos** from uploads, the server's picture folder, [Immich](immich.md), iCloud shared albums and a [Nextcloud folder](nextcloud-photos.md).
 - **Lists**: a shopping list and a to-do list kept by Homeframe, ticked off on any screen or phone. Add more lists under Settings → Calendars & weather → Lists.
 - **Chores and rewards**, **kids' profiles**, **notes** to the screens, **countdowns** to birthdays and trips, **timers** on any screen (the screen's menu → Timers, or a recipe's steps), **wake-up alarms** on the screens, and the **morning brief** (weather, events, countdowns, notes).
 - **People** with their own color: it rings their face on the chore chart, and a calendar you mark as theirs takes it.

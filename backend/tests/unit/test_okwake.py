@@ -176,3 +176,28 @@ def test_the_clock_in_words_for_screens_that_draw_no_picture() -> None:
                        lambda stage, wake: f"{stage} {wake:%H:%M}")
     assert said == {"stage": "night", "wake": "07:00", "text": "night 07:00"}
     assert okwake.line(SCHOOL, at("2026-07-28 12:00:00"), lambda *_: "") is None
+
+
+def test_changes_are_the_coming_picture_changes() -> None:
+    # Monday 18:00: the night at 19:00, the sun coming up 06:45, the sun 07:00, done 07:30.
+    found = okwake.changes(SCHOOL, at("2026-07-27 18:00:00"))
+    assert found[:4] == [
+        (at("2026-07-27 19:00:00"), "night"),
+        (at("2026-07-28 06:45:00"), "almost"),
+        (at("2026-07-28 07:00:00"), "ok"),
+        (at("2026-07-28 07:30:00"), None),
+    ]
+    # In the night, only what is still to come.
+    assert okwake.changes(SCHOOL, at("2026-07-28 06:50:00"))[0] == (at("2026-07-28 07:00:00"), "ok")
+
+
+def test_changes_skip_an_almost_that_starts_with_the_night() -> None:
+    clock = policy(start="06:50", weekday_time="07:00", weekend_time="07:00",
+                   almost_minutes=30, ok_minutes=30)
+    found = okwake.changes(clock, at("2026-07-28 06:00:00"))
+    assert found[:3] == [(at("2026-07-28 06:50:00"), "almost"),
+                         (at("2026-07-28 07:00:00"), "ok"), (at("2026-07-28 07:30:00"), None)]
+
+
+def test_no_changes_without_the_clock() -> None:
+    assert okwake.changes(ScreenPolicy(), at("2026-07-28 06:00:00")) == []

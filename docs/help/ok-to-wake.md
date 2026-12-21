@@ -56,9 +56,13 @@ the first line under the date (on a small display, the one line it shows); on
 the basic view it sits under the date, and stays at night when the rest of the
 page dims.
 
-An e-ink display only changes when it next wakes, so its line can be up to its
-refresh interval behind. Because the words carry the time, it is never wrong
-about when to get up.
+An e-ink display only changes when it wakes, so it wakes for the clock: just
+after the moon comes on, the sun starts coming up, the sun is out and the clock
+is done, even inside its night or on a low battery. That is at most four extra
+wakes a night, and none when the display would have woken by then anyway. Its
+**Next in** line in the admin says why ("ok-to-wake: the sun coming up at
+06:45"). The times follow the clock in the hall, on the nights the clocks
+change too.
 
 The room's clock is the child's whose room it is, else the clock of a screen in
 the same room.

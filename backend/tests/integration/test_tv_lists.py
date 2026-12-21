@@ -105,3 +105,85 @@ def test_a_kid_tv_reads_and_ticks_the_lists_its_profile_has(app, admin_client) -
     current = admin_client.get("/api/permissions").json()["config"]
     _assign(admin_client, "kid", options={**current["options"], "kid": {"kinds": ["lights"]}})
     assert _ask(session, sent, type="tv_lists")["lists"] == []
+
+
+def test_a_task_s_details_are_offered_as_the_list_keeps_them_and_set_from_the_tv(app) -> None:
+    """#239: Homeframe's own list keeps a due date and time, priorities and
+    sub-tasks; the TV is told so and sets them through `tv_list_update`."""
+    _add(app, "call the plumber")
+    _add(app, "find the receipt")
+    session, sent = _session(app)
+    [shopping] = [e for e in _ask(session, sent, type="tv_lists")["lists"]
+                  if e["id"] == _shopping(app)]
+    assert shopping["fields"] == {"due": True, "due_time": True,
+                                  "priorities": ["high", "medium", "low"], "parent": True}
+    plumber, receipt = (i["uid"] for i in shopping["items"])
+
+    answer = _ask(session, sent, type="tv_list_update", list=_shopping(app), uid=receipt,
+                  due_date="2026-12-24", priority="high", parent=plumber)
+    assert answer["ok"] is True, answer
+    [shopping] = [e for e in _ask(session, sent, type="tv_lists")["lists"]
+                  if e["id"] == _shopping(app)]
+    item = next(i for i in shopping["items"] if i["uid"] == receipt)
+    assert (item["due"], item["priority"], item["parent"]) == ("2026-12-24", "high", plumber)
+
+    # Cleared again: null clears the day, "" the priority and the parent.
+    answer = _ask(session, sent, type="tv_list_update", list=_shopping(app), uid=receipt,
+                  due_date=None, priority="", parent="")
+    assert answer["ok"] is True, answer
+    [shopping] = [e for e in _ask(session, sent, type="tv_lists")["lists"]
+                  if e["id"] == _shopping(app)]
+    item = next(i for i in shopping["items"] if i["uid"] == receipt)
+    assert not {"due", "priority", "parent"} & set(item)
+
+
+def test_a_bad_detail_is_refused_before_the_list(app) -> None:
+    _add(app, "milk")
+    session, sent = _session(app)
+    uid = asyncio.run(list_items(app.state.ctx, _shopping(app)))[0]["uid"]
+    for extra in ({}, {"priority": "urgent"}, {"due_date": 20261224}, {"parent": "x" * 600}):
+        answer = _ask(session, sent, type="tv_list_update", list=_shopping(app), uid=uid, **extra)
+        assert answer["ok"] is False, extra
+    answer = _ask(session, sent, type="tv_list_update", list="light.kitchen", uid=uid,
+                  priority="high")
+    assert answer["ok"] is False
+
+
+def test_what_a_list_keeps_reads_as_the_screens_read_it() -> None:
+    """Home Assistant's list: a due date (16) and time (32) where it may change
+    items (4), never priorities or sub-tasks; To Do: no medium."""
+    assert ha_proxy.task_fields({"attributes": {"supported_features": 1 | 2 | 4 | 16}}) == {
+        "due": True, "due_time": False, "priorities": [], "parent": False}
+    assert ha_proxy.task_fields({"attributes": {"supported_features": 16 | 32}}) == {
+        "due": False, "due_time": False, "priorities": [], "parent": False}
+    assert ha_proxy.task_fields({"attributes": {
+        "supported_features": 7 | 16, "task_fields": ["due", "priority"],
+        "priorities": ["high", "low"]}})["priorities"] == ["high", "low"]
+    assert ha_proxy.task_fields(None)["due"] is False
+
+
+@pytest.mark.adversarial
+def test_a_guest_tv_sets_no_details(app, admin_client) -> None:
+    _add(app, "milk")
+    _assign(admin_client, "guest")
+    session, sent = _session(app)
+    uid = asyncio.run(list_items(app.state.ctx, _shopping(app)))[0]["uid"]
+    answer = _ask(session, sent, type="tv_list_update", list=_shopping(app), uid=uid,
+                  priority="high")
+    assert answer["ok"] is False
+    assert "priority" not in asyncio.run(list_items(app.state.ctx, _shopping(app)))[0]
+
+
+def test_a_change_waiting_for_its_task_manager_says_so(monkeypatch) -> None:
+    """`waiting` from Homeframe's lists (standalone/hub.py) reaches the TV."""
+    from homeframe.automation import lists
+
+    class Ha:
+        async def send_command(self, *args, **kwargs):
+            return {"response": {"todo.x": {"items": [
+                {"uid": "a", "summary": "Milk", "status": "needs_action", "waiting": True},
+                {"uid": "b", "summary": "Eggs", "status": "needs_action", "waiting": "yes"}]}}}
+
+    ctx = type("Ctx", (), {"ha": Ha()})()
+    items = asyncio.run(lists.list_items(ctx, "todo.x"))
+    assert [i.get("waiting") for i in items] == [True, None]

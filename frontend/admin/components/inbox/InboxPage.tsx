@@ -3,7 +3,8 @@
  * what it asks of the family comes back as proposals to approve, edit or
  * reject. A photo can also be added by its link (kept as the link, not a copy).
  * The phones' Share to Homeframe, the email mailbox and the Telegram bot land
- * here too.
+ * here too. What an AI assistant asked an adult for (more access, a rule, a
+ * copy of a board) waits here as well.
  * With nobody set to read it, the inbox is a list of things to file by hand.
  */
 
@@ -14,6 +15,7 @@ import { byoApi, type DocumentDestination } from '../../api/byo';
 import { inboxApi, type InboxChoices, type InboxItem } from '../../api/inbox';
 import { Section } from '../Shell';
 import { Button, Empty, Field, FileButton, Input, Status, Textarea } from '../ui/ad';
+import { AssistantRequests } from '../automation/Access';
 import { InboxItemCard } from './InboxItemCard';
 import { InboxSettings } from './InboxSettings';
 
@@ -126,6 +128,7 @@ export function InboxPage() {
         <Status status={said} />
         <p className="text-sm text-ink-2">{t('admin.inbox.privacy')}</p>
       </Section>
+      <AssistantRequests />
       <Section title={t('admin.inbox.waitingTitle')}>
         {items && !pending.length ? <Empty nothingToDo>{t('admin.inbox.empty')}</Empty> : null}
         <ul className="m-0 flex list-none flex-col p-0" aria-label={t('admin.inbox.list')}>

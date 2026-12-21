@@ -739,7 +739,7 @@ async def tv_socket(ws: WebSocket) -> None:
                 activity.note(tv, msg)
             elif isinstance(kind, str) and kind.startswith("ha_"):
                 await ha.handle(msg)
-            elif kind in ("tv_lists", "tv_list_check"):
+            elif kind in ("tv_lists", "tv_list_check", "tv_list_update"):
                 # The lists page, in either mode (ha_proxy.py, #241).
                 await ha.handle_tv(msg)
     except WebSocketDisconnect:

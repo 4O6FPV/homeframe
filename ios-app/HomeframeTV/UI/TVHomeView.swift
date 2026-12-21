@@ -161,6 +161,9 @@ struct TVHomeView: View {
                 TVTile(symbol: "sun.horizon.fill", title: TVL10n.brief) { house.show(.brief) }
                     .focused($focus, equals: .nav("brief"))
                     .accessibilityIdentifier("tile-brief")
+                TVTile(symbol: "checklist", title: TVL10n.lists) { house.openLists() }
+                    .focused($focus, equals: .nav("lists"))
+                    .accessibilityIdentifier("tile-lists")
                 TVTile(symbol: "gearshape.fill", title: TVL10n.settings) { house.show(.settings) }
                     .focused($focus, equals: .nav("settings"))
                     .accessibilityIdentifier("tile-settings")

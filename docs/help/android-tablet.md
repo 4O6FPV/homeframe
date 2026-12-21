@@ -13,6 +13,15 @@ iPads and older Android tablets can open Homeframe in a browser, without screen-
 
 Screens → Add a screen → **Android tablet**, and follow the steps: turn on Wireless debugging, pair with the code the tablet shows, and Homeframe installs and starts its app. Updates are installed when nobody is using the tablet.
 
+## Google Play or your server?
+
+The same app comes two ways, and both pair with your server and show the same boards.
+
+- **Let your server install it** (Screens → Add a screen) for a room's tablet or a TV box that Homeframe looks after. It installs over Wireless debugging, keeps debugging on, sets the app as the home screen and installs updates when nobody is using the screen. A TV's remote volume and sleep keys also work over other apps.
+- **Install it from Google Play**, where it is listed, for someone's own phone or tablet, an Android 9 or 10 tablet, or when you'd rather not turn on Developer options. Play installs and updates it; the app finds your server and shows a code to pair. Homeframe never installs over it, and **Update all** says it is updated by Google Play. Debugging isn't kept on, and on a TV the remote's volume and sleep keys work only while Homeframe is in front.
+
+To move a screen to Play, install the app from Play over the one your server installed: nothing to reset. To move it back, uninstall the Play app and add the screen again.
+
 ## The extras, each off until you turn it on
 
 - **Wake on a face**: the front camera notices a face (on the tablet; nothing is sent or kept).

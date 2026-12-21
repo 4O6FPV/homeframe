@@ -21,6 +21,11 @@ TV = "tv"
 MEDIA = "media"
 DELETE = "delete"
 BOARDS = "boards"
+RULES = "rules"
+#: An action every automation key may call, whatever its scopes: asking what
+#: it holds, and asking an adult for more (automation/access.py). Never a
+#: scope a key holds, and never one that does anything by itself.
+ANYONE = ""
 # An alert's buttons that call a Home Assistant service: Home Assistant's own
 # integration only. Never offered for an API key (its automations are the
 # house's own configuration; a script's buttons are not).
@@ -51,6 +56,9 @@ SCOPES: tuple[Scope, ...] = (
     Scope(BOARDS, "Propose board changes",
           "Read what a board's tiles could be, and propose adding, moving, resizing or "
           "removing tiles. Nothing changes on a screen until a person publishes it.", False),
+    Scope(RULES, "Propose rules",
+          "Propose a new rule (when something happens, show a message, switch a board...). "
+          "Nothing runs until a person approves it.", False),
     Scope(DELETE, "Delete",
           "Delete boards and lists (kept in Activity for 30 days) and countdowns. "
           "Only for a key you trust with that.", False),

@@ -96,6 +96,11 @@ class DemoHub(private val house: DemoHouse, private val guest: Boolean = false, 
                 val ok = !guest && lists.tick(msg.str("list") ?: "", msg.str("uid") ?: "", msg["done"]?.jsonPrimitive?.booleanOrNull != false)
                 deliver(buildJsonObject { put("type", "tv_answer"); put("id", id); put("ok", ok) }.toString())
             }
+            "tv_list_update" -> {
+                val id = msg["id"]?.jsonPrimitive?.intOrNull ?: return
+                val ok = !guest && lists.update(msg.str("list") ?: "", msg.str("uid") ?: "", msg)
+                deliver(buildJsonObject { put("type", "tv_answer"); put("id", id); put("ok", ok) }.toString())
+            }
             "get_config" -> open()
             "config_patch" -> {
                 (msg["patch"] as? JsonObject)?.let { house.patchConfig(it) }
@@ -153,9 +158,11 @@ class DemoHub(private val house: DemoHouse, private val guest: Boolean = false, 
     }
 }
 
-/** The demo house's lists (#241): a shopping list and a to-do list, ticked off in memory. */
+/** The demo house's lists (#241): a shopping list and a to-do list, ticked off in memory. The
+ *  to-do list is Homeframe's own, so its tasks take a due date, a priority and a parent (#239). */
 class DemoLists {
-    private data class Item(val uid: String, val summary: String, var done: Boolean = false)
+    private data class Item(val uid: String, val summary: String, var done: Boolean = false,
+                            var due: String = "", var priority: String = "", var parent: String = "")
     private val lists = linkedMapOf(
         "todo.shopping_list" to ("Shopping" to mutableListOf(Item("s1", "Milk"), Item("s2", "Eggs"),
             Item("s3", "Coffee beans"), Item("s4", "Basil"), Item("s5", "Lemons", true))),
@@ -165,9 +172,34 @@ class DemoLists {
     @Synchronized fun json(): JsonArray = JsonArray(lists.map { (id, l) ->
         buildJsonObject {
             put("id", id); put("name", l.first); put("may_check", true); put("read", true)
-            put("items", JsonArray(l.second.map { buildJsonObject { put("uid", it.uid); put("summary", it.summary); put("done", it.done) } }))
+            if (id == CHORES) put("fields", buildJsonObject {
+                put("due", true); put("due_time", true); put("parent", true)
+                put("priorities", JsonArray(TaskDetails.PRIORITIES.map { JsonPrimitive(it) }))
+            })
+            put("items", JsonArray(l.second.map {
+                buildJsonObject {
+                    put("uid", it.uid); put("summary", it.summary); put("done", it.done)
+                    if (it.due.isNotEmpty()) put("due", it.due)
+                    if (it.priority.isNotEmpty()) put("priority", it.priority)
+                    if (it.parent.isNotEmpty()) put("parent", it.parent)
+                }
+            }))
         }
     })
+
+    /** A task's details, as backend tv/ha_proxy.py `list_update` takes them. */
+    @Synchronized fun update(list: String, uid: String, msg: JsonObject): Boolean {
+        if (list != CHORES) return false
+        val item = lists[list]?.second?.firstOrNull { it.uid == uid } ?: return false
+        fun value(k: String) = (msg[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if ("due_date" in msg) item.due = value("due_date").orEmpty()
+        if ("due_datetime" in msg) item.due = value("due_datetime").orEmpty()
+        if ("priority" in msg) item.priority = value("priority").orEmpty()
+        if ("parent" in msg) item.parent = value("parent").orEmpty()
+        return true
+    }
+
+    private companion object { const val CHORES = "todo.chores" }
 
     @Synchronized fun tick(list: String, uid: String, done: Boolean): Boolean {
         val item = lists[list]?.second?.firstOrNull { it.uid == uid } ?: return false

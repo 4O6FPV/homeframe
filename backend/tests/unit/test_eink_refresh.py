@@ -231,3 +231,84 @@ def test_a_low_battery_never_wakes_early() -> None:
 def test_a_long_title_keeps_the_reason_short() -> None:
     refresh = wake(alerts=[Watched("k", "x" * 300, "critical")])
     assert len(refresh.reason) <= 128 and refresh.reason.startswith("urgent: xxx")
+
+
+# --- ok-to-wake: the display wakes for the clock's changes (#136) -------------
+
+from zoneinfo import ZoneInfo  # noqa: E402
+
+from homeframe.eink.refresh import seconds_until  # noqa: E402
+
+NIGHT_SIX = RefreshSettings(night_start="22:00", night_end="06:00")
+
+
+def test_the_night_is_cut_for_the_sun_coming_up() -> None:
+    # Asleep until 06:00 by the window; the sun starts coming up at 05:45.
+    changes = [(datetime(2026, 11, 1, 5, 45), "almost"), (datetime(2026, 11, 1, 6, 0), "ok")]
+    refresh = next_refresh(NIGHT_SIX, now=datetime(2026, 11, 1, 2, 0), presence=Presence(),
+                           changes=changes)
+    assert refresh.seconds == 3 * 3600 + 45 * 60 + DUE_MARGIN
+    assert refresh.reason == "ok-to-wake: the sun coming up at 05:45"
+
+
+def test_a_change_minutes_before_the_usual_wake_still_wakes_for_it() -> None:
+    changes = [(at(12, 5), "ok")]
+    refresh = next_refresh(DEFAULTS, now=NOON, presence=Presence(someone_home=True),
+                           changes=changes)
+    assert refresh.seconds == 5 * 60 + DUE_MARGIN
+    assert refresh.reason == "ok-to-wake: the sun at 12:05"
+
+
+def test_no_extra_wake_when_nothing_changes_before_the_usual_one() -> None:
+    usual = next_refresh(DEFAULTS, now=NOON, presence=Presence(someone_home=True))
+    later = next_refresh(DEFAULTS, now=NOON, presence=Presence(someone_home=True),
+                         changes=[(at(12, 30), "ok"), (at(13, 0), None)])
+    assert later == usual
+    # A change in the margin of the usual wake is no reason for another one.
+    edge = next_refresh(DEFAULTS, now=NOON, presence=Presence(someone_home=True),
+                        changes=[(NOON + timedelta(seconds=900 - DUE_MARGIN), "ok")])
+    assert edge.seconds == 900 and edge.reason == "daytime"
+
+
+def test_a_change_just_past_is_skipped_and_a_near_one_waits_a_minute() -> None:
+    changes = [(NOON - timedelta(minutes=1), "almost"), (NOON + timedelta(seconds=10), "ok")]
+    refresh = next_refresh(DEFAULTS, now=NOON, presence=Presence(someone_home=True),
+                           changes=changes)
+    assert refresh.seconds == MIN_SECONDS
+
+
+def test_a_low_battery_still_wakes_for_the_sun() -> None:
+    refresh = next_refresh(NIGHT_SIX, now=datetime(2026, 11, 1, 2, 0), presence=Presence(),
+                           battery=5, changes=[(datetime(2026, 11, 1, 6, 30), "ok")])
+    # The night until 06:00 doubled is 8 hours; the sun at 06:30 comes first.
+    assert refresh.seconds == 4 * 3600 + 30 * 60 + DUE_MARGIN
+
+
+def test_the_change_wins_over_an_urgent_wake_and_spends_no_budget() -> None:
+    refresh = next_refresh(
+        DEFAULTS, now=NOON, presence=Presence(someone_home=True), alerts=[JAMMED],
+        changes=[(NOON + timedelta(seconds=60), "ok")])
+    assert refresh.seconds == 60 + DUE_MARGIN
+    assert refresh.urgent_key is None
+
+
+NEW_YORK = ZoneInfo("America/New_York")
+
+
+def test_seconds_until_counts_the_clock_change() -> None:
+    # 2026-11-01: clocks go back an hour at 02:00 in New York.
+    now = datetime(2026, 11, 1, 0, 30, tzinfo=NEW_YORK)
+    assert seconds_until(now, datetime(2026, 11, 1, 7, 0)) == 7 * 3600 + 30 * 60
+    # 2026-03-08: clocks go forward an hour at 02:00.
+    now = datetime(2026, 3, 8, 0, 30, tzinfo=NEW_YORK)
+    assert seconds_until(now, datetime(2026, 3, 8, 7, 0)) == 5 * 3600 + 30 * 60
+
+
+def test_the_night_and_the_sun_across_a_clock_change() -> None:
+    settings = RefreshSettings(night_start="22:00", night_end="08:00")
+    now = datetime(2026, 3, 8, 1, 0, tzinfo=NEW_YORK)
+    night = next_refresh(settings, now=now, presence=Presence())
+    assert night.seconds == 6 * 3600  # 01:00 to 08:00 is six real hours tonight
+    sun = next_refresh(settings, now=now, presence=Presence(),
+                       changes=[(datetime(2026, 3, 8, 6, 45), "almost")])
+    assert sun.seconds == 4 * 3600 + 45 * 60 + DUE_MARGIN

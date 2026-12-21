@@ -228,3 +228,21 @@ def line(policy: ScreenPolicy, now: datetime, say) -> dict[str, Any] | None:
     found = [w for w in windows(policy, now) if w.stage(wall) is not None]
     wake = found[0].wake if found else None
     return {"stage": at, "wake": wake.strftime("%H:%M") if wake else None, "text": say(at, wake)}
+
+
+def changes(policy: ScreenPolicy, now: datetime) -> list[tuple[datetime, str | None]]:
+    """The coming moments the clock's picture changes, as `(wall time, stage
+    from then)` in order, None meaning the clock stops having its say. A
+    display that sleeps between wakes (eink/refresh.py) wakes for these, so the
+    sun is not late. Only real changes: an `almost` that starts with the night
+    is not one. Local wall times, naive, like the rest of this module."""
+    wall = _wall(now)
+    moments = sorted({moment for window in windows(policy, now)
+                      for moment in (window.start, window.almost, window.wake, window.end)
+                      if moment > wall})
+    found: list[tuple[datetime, str | None]] = []
+    for moment in moments:
+        before, after = stage(policy, moment - timedelta(seconds=1)), stage(policy, moment)
+        if before != after:
+            found.append((moment, after))
+    return found

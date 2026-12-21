@@ -42,7 +42,7 @@ def albums() -> list[dict[str, Any]]:
     from homeframe.pictures import remote
 
     for a in db.q("select * from albums order by created"):
-        if a["kind"] in ("icloud", "links"):
+        if a["kind"] in remote.REMOTE_KINDS:
             # As last read (the admin's listing reads it first: tv/admin.py).
             keys = remote.cached_keys(a["id"])
             out.append({**a, "count": len(keys), "images": [f"r/{k}" for k in keys],
@@ -69,6 +69,16 @@ def new_album(name: str, kind: str, immich_album_id: str, source: str = "") -> s
         if not parse_links(source):
             raise Invalid("Paste at least one picture link (https://…), one per line.")
         source = "\n".join(parse_links(source))
+    elif kind == "nextcloud":
+        from homeframe.pictures import remote
+        from homeframe.standalone.caldav import valid_folder
+
+        account, folder = remote.nextcloud_source(source)
+        if remote._nextcloud_account(account) is None:  # noqa: SLF001
+            raise Invalid("Pick a connected Nextcloud account.")
+        if not valid_folder(folder):
+            raise Invalid("Name the Nextcloud folder the photos are in, like Photos/Frame.")
+        source = f"{account}:{folder}"
     aid = uuid.uuid4().hex[:10]
     db.x(
         "insert into albums (id, name, kind, immich_album_id, created, source)"

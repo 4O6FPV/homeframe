@@ -443,3 +443,60 @@ def test_a_feed_says_how_an_event_repeats() -> None:
     assert "FREQ=WEEKLY" in swim["rrule"] and "BYDAY=MO,WE" in swim["rrule"]
     visit = next(e for e in _december() if e["summary"] == "Grandma visiting")
     assert "rrule" not in visit
+
+
+async def test_a_large_body_streams_into_a_sink_within_its_limit(tmp_path: Path) -> None:
+    """#239: a document is written as it comes, never held whole, and a body
+    with no length is still cut off at the limit."""
+    pieces = [b"%PDF-" + b"a" * 100_000] + [b"b" * 100_000] * 9
+
+    class Chunks(httpx.AsyncByteStream):
+        def __init__(self, parts: list[bytes]) -> None:
+            self.parts = parts
+
+        async def __aiter__(self):
+            for part in self.parts:
+                yield part
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/nope":
+            return httpx.Response(403, content=b"denied")
+        return httpx.Response(200, stream=Chunks(pieces))  # no Content-Length
+
+    transport = httpx.MockTransport(answer)
+    with (tmp_path / "doc").open("wb") as sink:
+        got = await ics._fetch("GET", "https://cal.example.test/doc", lan=False, headers={},
+                               transport=transport, limit=2_000_000, sink=sink)
+    assert got.status == 200 and got.body == b""
+    assert (tmp_path / "doc").read_bytes() == b"".join(pieces)
+
+    with (tmp_path / "small").open("wb") as sink, pytest.raises(ics.FeedError) as caught:
+        await ics._fetch("GET", "https://cal.example.test/doc", lan=False, headers={},
+                         transport=transport, limit=250_000, sink=sink)
+    assert caught.value.code == "too_large"
+    assert (tmp_path / "small").stat().st_size <= 250_000
+
+    # An error's body is never written to the sink.
+    with (tmp_path / "err").open("wb") as sink:
+        got = await ics._fetch("GET", "https://cal.example.test/nope", lan=False, headers={},
+                               transport=transport, credentials=True, sink=sink)
+    assert got.status == 403 and got.body == b"denied"
+    assert (tmp_path / "err").read_bytes() == b""
+
+
+async def test_a_streamed_upload_is_made_again_for_each_send() -> None:
+    sent: list[bytes] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        sent.append(request.content)
+        if request.url.path == "/first":
+            return httpx.Response(307, headers={"location": "/second"})
+        return httpx.Response(201)
+
+    async def body():
+        yield b"one "
+        yield b"two"
+
+    got = await ics._fetch("PUT", "https://cal.example.test/first", lan=False, headers={},
+                           content=body, transport=httpx.MockTransport(answer))
+    assert got.status == 201 and sent == [b"one two", b"one two"]

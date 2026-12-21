@@ -676,6 +676,9 @@ def disconnect(
     grant = ctx.oauth.grants.revoke(grant_id) if re.fullmatch(r"[a-f0-9]{12}", grant_id) else None
     if grant is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such assistant.")
+    from homeframe.automation.access import requests_of
+
+    requests_of(ctx).forget_owner(grant.id)
     ctx.audit.record(
         actor=admin.id, action="assistant.revoke", target=grant.id,
         detail={"name": grant.name}, request=request,

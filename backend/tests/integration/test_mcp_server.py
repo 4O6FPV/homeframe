@@ -146,6 +146,10 @@ def test_a_keys_tools_are_its_scopes_and_hide_what_it_cannot_use(admin_client) -
     switch(admin_client, True)
     reader = make_key(admin_client, scopes=["read"])
     tools = {t["name"]: t for t in call(admin_client, reader, "tools/list")["result"]["tools"]}
+    # Every key's: what it holds, and asking an adult for more (automation/access.py).
+    asking = {"get_my_access", "request_access", "withdraw_request"}
+    assert asking <= set(tools)
+    tools = {name: t for name, t in tools.items() if name not in asking}
     assert set(tools) == {"get_screens", "get_rooms", "get_boards", "get_board",
                           "get_board_layout", "get_lists", "get_list", "get_notes",
                           "get_timers", "get_countdowns"}

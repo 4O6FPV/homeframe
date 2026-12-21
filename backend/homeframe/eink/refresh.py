@@ -32,13 +32,24 @@ Battery comes first, so each is bounded: `urgent_per_alert` early wakes for
 one alert (then its usual pace, the alert still on the face) and
 `urgent_per_day` in all, the wake that finds it cleared included because it
 is one of them. A low battery wakes early for nothing.
+
+**Ok-to-wake (#136).** A child's clock in the display's room changes its
+picture at set times (rules/okwake.py `changes`): the moon at the night's
+start, the sun coming up, the full sun, and the clock done. Asleep through
+the night window the display would show the moon past the wake time, so the
+sleep is cut to end just after the next change (`DUE_MARGIN` late, never
+early: a display that wakes a little early draws the old picture and sleeps
+on). That is at most four wakes a night, and none when nothing changes before
+the display would have woken anyway; a low battery keeps them, since a sun
+that comes late is the one thing the clock must not do. Times are local wall
+times, counted across a clock change (`seconds_until`).
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from homeframe.eink.models import RefreshSettings, UrgentLog
 
@@ -94,11 +105,40 @@ def _in_window(now: time, start: time, end: time) -> bool:
     return now >= start or now < end  # wraps midnight, the usual case
 
 
+def seconds_until(now: datetime, wall: datetime) -> int:
+    """Real seconds from `now` to the local wall time `wall` (naive), the
+    hour a clock change adds or takes away counted. An aware `now` says the
+    zone; a naive one is the server's local time."""
+    target = wall.replace(tzinfo=now.tzinfo) if now.tzinfo else wall
+    return int((target.astimezone(UTC) - now.astimezone(UTC)).total_seconds())
+
+
 def _until(now: datetime, end: time) -> int:
-    target = now.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
-    if target <= now:
+    wall = now.replace(tzinfo=None)
+    target = wall.replace(hour=end.hour, minute=end.minute, second=0, microsecond=0)
+    if target <= wall:
         target += timedelta(days=1)
-    return int((target - now).total_seconds())
+    return seconds_until(now, target)
+
+
+#: What a display wakes to see, per ok-to-wake stage (None: the clock is done).
+CHANGE_WORDS = {"night": "the moon", "almost": "the sun coming up", "ok": "the sun",
+                None: "the ok-to-wake clock ending"}
+
+
+def _change(now: datetime, changes: Sequence[tuple[datetime, str | None]],
+            seconds: int) -> tuple[int, str] | None:
+    """The sleep cut short for the first ok-to-wake change before `seconds`
+    are up, as (seconds, reason); None when none comes sooner."""
+    for wall, stage in changes:
+        until = seconds_until(now, wall)
+        if until < 0:
+            continue
+        cut = max(MIN_SECONDS, until + DUE_MARGIN)
+        if cut < seconds:
+            return cut, f"ok-to-wake: {CHANGE_WORDS.get(stage, 'a change')} at {wall:%H:%M}"
+        return None
+    return None
 
 
 def _usual(settings: RefreshSettings, now: datetime, presence: Presence) -> tuple[int, str, bool]:
@@ -179,9 +219,11 @@ def next_refresh(
     alerts: Sequence[Watched] = (),
     log: UrgentLog | None = None,
     after_urgent: bool = False,
+    changes: Sequence[tuple[datetime, str | None]] = (),
 ) -> Refresh:
     """How long to sleep. `alerts` are this display's (any severity), live or
-    due; `log` its budget so far; `after_urgent` that its last sleep was urgent."""
+    due; `log` its budget so far; `after_urgent` that its last sleep was urgent;
+    `changes` the room's coming ok-to-wake changes, in order."""
     seconds, reason, night = _usual(settings, now, presence)
     watched = tuple(sorted({alert.key for alert in alerts}))
     floor = _floor(settings, night)
@@ -203,6 +245,11 @@ def next_refresh(
         if low:
             seconds *= 2
             reason += f"; battery {battery}%, so half as often"
+    change = _change(now, changes, seconds)
+    if change is not None:
+        # Sooner than an urgent wake too: that alert's budget is not charged.
+        seconds, reason = change
+        key = None
     clamped = max(MIN_SECONDS, min(MAX_SECONDS, seconds))
     if clamped != seconds and clamped == MAX_SECONDS:
         reason += " (at most 8 hours)"

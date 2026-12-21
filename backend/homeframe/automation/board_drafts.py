@@ -68,6 +68,16 @@ _BINDS: dict[str, tuple[str, str]] = {
 _WHAT = {**WIDGETS, "player": "Another speaker in the room"}
 
 Size = Literal["s", "m", "l"]
+Shape = Literal["phone", "tablet", "tv"]
+
+
+def _shape() -> Any:
+    return Field(
+        default=None,
+        description="A screen shape (phone, tablet or tv): change that shape's own layout of "
+        "the board only, which starts as the board's own. Left out: the board's layout, which "
+        "every shape without one of its own draws.",
+    )
 
 
 def _role(key: str) -> str:
@@ -174,7 +184,8 @@ class LayoutBody(BaseModel):
     "get_board_layout", scope=READ, model=LayoutBody, title="Read a board's tiles and layout",
     description="""One board's tiles in the order its screens show them: each tile's key
     (`tile`, what the propose tools name it by), kind, label, what it is bound to, its size
-    (s, m, l or auto), and whether it is pinned first or hidden. Also the proposal waiting on
+    (s, m, l or auto), and whether it is pinned first or hidden; `shapes`, a phone's, tablet's
+    or TV's own layout where the board has one. Also the proposal waiting on
     it, if an assistant has left one. Read this before proposing a change.""",
     write=False,
 )
@@ -191,6 +202,12 @@ async def board_layout(ctx: Any, body: LayoutBody, caller: Caller) -> dict[str, 
         "unpublished_changes": published is not None
         and not proposals.same(draft, proposals.content(published)),
         "tiles": proposals.layout(draft),
+        # A phone's, tablet's or TV's own layout, where the board has one: those
+        # screens draw it in place of `tiles`' order and sizes.
+        "shapes": {
+            shape: proposals.layout(draft, shape)
+            for shape in (draft.arrange.shapes if draft.arrange else {})
+        },
         "limits": {"tiles": MAX_TILES, "sizes": ["s", "m", "l", "auto"]},
         "proposal": None,
     }
@@ -286,6 +303,8 @@ class AddTileBody(BaseModel):
 class RemoveTileBody(BaseModel):
     board: str = Field(min_length=1, max_length=128, description="The board's id or name.")
     tile: str = _tile_ref("The tile's key (`tile` in get_board_layout), or its label.")
+    shape: Shape | None = Field(default=None, description="Only to remove a second showing "
+                                "(a copy) from one shape's layout: phone, tablet or tv.")
     reason: str = _reason()
 
 
@@ -298,6 +317,19 @@ class MoveTileBody(BaseModel):
         default=None, description="s, m, l, or auto for the screen's own fit; left out: as it is.")
     pinned: bool | None = Field(default=None, description="Lead the board, before the others.")
     hidden: bool | None = Field(default=None, description="Keep it on the board but not shown.")
+    shape: Shape | None = _shape()
+    reason: str = _reason()
+
+
+class CopyTileBody(BaseModel):
+    board: str = Field(min_length=1, max_length=128, description="The board's id or name.")
+    tile: str = _tile_ref("The tile to show a second time: its key (`tile` in "
+                          "get_board_layout) or its label.")
+    position: int | None = Field(default=None, ge=1, le=64,
+                                 description="Where the second one goes, 1 first; left out: "
+                                 "right after the first.")
+    size: Size | None = Field(default=None, description="s, m or l; left out: the screen's fit.")
+    shape: Shape | None = _shape()
     reason: str = _reason()
 
 
@@ -384,14 +416,19 @@ async def _propose(
     return {"ok": True, "board": board.id, "proposal": _proposal_view(ctx, board, saved)}
 
 
-def _start(ctx: Any, caller: Caller, wanted: str) -> tuple[Any, Working]:
+def _start(
+    ctx: Any, caller: Caller, wanted: str, shape: str | None = None
+) -> tuple[Any, Working]:
     if not _limiter.check(caller.token.id):
         raise ActionError(
             "Too many board proposals from this key; wait a few minutes.", status=429
         )
     board = _board(ctx, wanted)
     existing = _open(ctx, board)
-    return board, Working(existing or proposals.content(board))
+    try:
+        return board, Working(existing or proposals.content(board), shape)
+    except ProposalError as exc:
+        raise ActionError(str(exc)) from exc
 
 
 def _tile(work: Working, wanted: str) -> str:
@@ -429,9 +466,15 @@ async def propose_add(ctx: Any, body: AddTileBody, caller: Caller) -> dict[str, 
     said="proposed removing a tile from a board", target=lambda b: b.board,
 )
 async def propose_remove(ctx: Any, body: RemoveTileBody, caller: Caller) -> dict[str, Any]:
-    board, work = _start(ctx, caller, body.board)
+    board, work = _start(ctx, caller, body.board, body.shape)
+    key = _tile(work, body.tile)
+    if body.shape is not None and key not in work.layer["copies"]:
+        raise ActionError(
+            "A tile comes off every screen shape at once. To keep it off one shape only, "
+            "propose hiding it there (propose_tile_move with shape and hidden)."
+        )
     try:
-        work.remove(_tile(work, body.tile))
+        work.remove(key)
     except ProposalError as exc:
         raise ActionError(str(exc), status=409) from exc
     return await _propose(ctx, caller, board, body.reason, work)
@@ -441,17 +484,36 @@ async def propose_remove(ctx: Any, body: RemoveTileBody, caller: Caller) -> dict
     "propose_tile_move", scope=BOARDS, model=MoveTileBody,
     title="Propose moving or resizing a tile",
     description=f"""Propose a tile's new place, size (s, m, l, or auto), or that it is pinned
-    first or hidden. Give only what should change. {_PROPOSAL}""",
+    first or hidden. Give only what should change. With `shape` (phone, tablet or tv) it is
+    that shape's own layout of the board that changes: a phone's or a TV's arrangement.
+    {_PROPOSAL}""",
     said="proposed moving or resizing a tile on a board", target=lambda b: b.board,
 )
 async def propose_move(ctx: Any, body: MoveTileBody, caller: Caller) -> dict[str, Any]:
     if body.position is None and body.size is None and body.pinned is None \
             and body.hidden is None:
         raise ActionError("Say what should change: position, size, pinned or hidden.")
-    board, work = _start(ctx, caller, body.board)
+    board, work = _start(ctx, caller, body.board, body.shape)
     try:
         work.move(_tile(work, body.tile), position=body.position, size=body.size,
                   pinned=body.pinned, hidden=body.hidden)
+    except ProposalError as exc:
+        raise ActionError(str(exc), status=409) from exc
+    return await _propose(ctx, caller, board, body.reason, work)
+
+
+@action(
+    "propose_tile_copy", scope=BOARDS, model=CopyTileBody,
+    title="Propose showing a tile twice",
+    description=f"""Propose that a tile shows a second time on a board (a copy: the same
+    lights or camera in a second place or size), on the board's layout or one screen shape's.
+    A board shows at most eight copies. {_PROPOSAL}""",
+    said="proposed showing a tile twice on a board", target=lambda b: b.board,
+)
+async def propose_copy(ctx: Any, body: CopyTileBody, caller: Caller) -> dict[str, Any]:
+    board, work = _start(ctx, caller, body.board, body.shape)
+    try:
+        work.copy(_tile(work, body.tile), position=body.position, size=body.size)
     except ProposalError as exc:
         raise ActionError(str(exc), status=409) from exc
     return await _propose(ctx, caller, board, body.reason, work)

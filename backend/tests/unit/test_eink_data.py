@@ -252,6 +252,22 @@ def test_a_child_s_room_says_the_ok_to_wake_clock_and_others_do_not() -> None:
     assert okwake_for(ctx, None, datetime(2026, 11, 1, 21, 0), "en-US", True) is None
 
 
+def test_the_rooms_ok_to_wake_changes_for_the_display_to_wake_for() -> None:
+    from homeframe.eink.data import okwake_changes
+    from homeframe.models.person import Person as Member
+    from homeframe.models.person import PersonWake
+
+    robin = Member(id="local_robin", entity_id="", kid=True,
+                   wake=PersonWake(room_id="robin_room", weekday_time="07:00"))
+    ctx = SimpleNamespace(people=SimpleNamespace(list=lambda: [robin]),
+                          panels=SimpleNamespace(list=lambda: []))
+    found = okwake_changes(ctx, "robin_room", datetime(2026, 11, 2, 5, 0))
+    assert [stage for _, stage in found[:3]] == ["almost", "ok", None]
+    assert found[1][0] == datetime(2026, 11, 2, 7, 0)
+    assert okwake_changes(ctx, "kitchen", datetime(2026, 11, 2, 5, 0)) == []
+    assert okwake_changes(ctx, None, datetime(2026, 11, 2, 5, 0)) == []
+
+
 def test_trash_day_on_a_face_is_the_screens_line(monkeypatch) -> None:
     from homeframe.eink import data
     from homeframe.features import gates

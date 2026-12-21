@@ -21,6 +21,8 @@ The Homeframe TV app is a home screen for your TV: your apps, the weather, alert
 2. In Homeframe: Screens → Add a screen → **TV**. Homeframe finds the box, installs its app and sets it as the home screen. You can switch back to the stock home screen from the TV's page.
 3. Turn on [HDMI-CEC](hdmi-cec.md) so turning the box off turns the TV off.
 
+The app can also come from Google Play: see [Google Play or your server?](android-tablet.md#google-play-or-your-server) for which to use.
+
 ## How Homeframe finds it
 
 The TV app connects to Homeframe and reports its address. Homeframe uses the debugging connection to install updates, turn the TV off and run the TV remote on tablets.

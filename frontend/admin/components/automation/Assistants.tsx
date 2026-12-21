@@ -17,12 +17,15 @@ import { StatusLine, useAction } from '../action';
 import { Section } from '../Shell';
 import { Button, Chip, Note, Status, Table } from '../ui/ad';
 import { confirmDialog } from '../ui/confirm';
-import { scopeLabel, when } from './ApiKeys';
+import { MayCell, useTakeBack } from './Access';
+import { ScopePicker, when } from './ApiKeys';
 
 export function Assistants({ state, reload }: { state: AutomationKeys | null; reload: () => void }) {
   const origin = useServerOrigin();
   const [copied, setCopied] = useState<boolean | null>(null);
   const { status, run, busy } = useAction();
+  const access = useTakeBack(reload);
+  const [editing, setEditing] = useState<{ id: string; scopes: string[] } | null>(null);
   if (state === null) return null;
   const on = state.mcp.enabled;
   const address = origin + state.mcp.path;
@@ -39,6 +42,14 @@ export function Assistants({ state, reload }: { state: AutomationKeys | null; re
       await api.disconnectAssistant(assistant.id);
       reload();
       return t('admin.automation.connected.disconnected', { name: isolate(assistant.name) });
+    });
+
+  const saveScopes = (assistant: ConnectedAssistant, scopes: string[]) =>
+    run(t('admin.automation.saving'), async () => {
+      await api.changeAssistant(assistant.id, { scopes });
+      setEditing(null);
+      reload();
+      return t('admin.automation.saved', { name: isolate(assistant.name) });
     });
 
   return (
@@ -90,7 +101,7 @@ export function Assistants({ state, reload }: { state: AutomationKeys | null; re
                 <th scope="col">{t('admin.automation.col.may')}</th>
                 <th scope="col" className="hda-table__hug">{t('admin.automation.col.lastUsed')}</th>
                 <th scope="col" className="hda-table__hug">
-                  <span className="sr-only">{t('admin.automation.connected.disconnect')}</span>
+                  <span className="sr-only">{t('admin.automation.connected.actions')}</span>
                 </th>
               </tr>
             </thead>
@@ -106,15 +117,40 @@ export function Assistants({ state, reload }: { state: AutomationKeys | null; re
                     ) : null}
                   </td>
                   <td className="text-ink-2">
-                    {assistant.scopes.length ? assistant.scopes.map(scopeLabel).join(', ') : t('admin.automation.nothing')}
+                    {editing?.id === assistant.id ? (
+                      <div className="grid gap-sm">
+                        <ScopePicker
+                          scopes={state.scopes}
+                          chosen={editing.scopes}
+                          idPrefix={`assistant-edit-${assistant.id}`}
+                          onChange={(scopes) => setEditing({ id: assistant.id, scopes })}
+                        />
+                        <div className="hda-row">
+                          <Button size="sm" variant="primary" disabled={busy} onClick={() => saveScopes(assistant, editing.scopes)}>
+                            {t('admin.automation.save')}
+                          </Button>
+                          <Button size="sm" variant="quiet" onClick={() => setEditing(null)}>{t('admin.automation.cancel')}</Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <MayCell name={assistant.name} scopes={assistant.scopes} temporary={assistant.temporary}
+                        busy={busy || access.busy} onTakeBack={(scope) => access.takeBack(assistant.id, assistant.name, scope)} />
+                    )}
                   </td>
                   <td className="hda-table__hug text-ink-2">{when(assistant.last_used_at)}</td>
                   <td className="hda-table__hug">
-                    <Button size="sm" variant="danger" disabled={busy}
-                      aria-label={t('admin.automation.connected.disconnectNamed', { name: assistant.name })}
-                      onClick={() => disconnect(assistant)}>
-                      {t('admin.automation.connected.disconnect')}
-                    </Button>
+                    <div className="hda-row">
+                      <Button size="sm" disabled={busy}
+                        aria-label={t('admin.automation.editNamed', { name: assistant.name })}
+                        onClick={() => setEditing({ id: assistant.id, scopes: assistant.scopes })}>
+                        {t('admin.automation.edit')}
+                      </Button>
+                      <Button size="sm" variant="danger" disabled={busy}
+                        aria-label={t('admin.automation.connected.disconnectNamed', { name: assistant.name })}
+                        onClick={() => disconnect(assistant)}>
+                        {t('admin.automation.connected.disconnect')}
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -123,6 +159,7 @@ export function Assistants({ state, reload }: { state: AutomationKeys | null; re
         </>
       ) : null}
       <StatusLine status={status} />
+      <StatusLine status={access.status} />
     </Section>
   );
 }

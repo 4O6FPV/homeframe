@@ -769,6 +769,486 @@
         }
       }
     },
+    "lists.details" : {
+      "comment" : "The button at a task's end that opens its due date, priority and sub-task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details"
+          }
+        }
+      }
+    },
+    "lists.details.cancel" : {
+      "comment" : "The task editor's button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        }
+      }
+    },
+    "lists.details.dayEarlier" : {
+      "comment" : "The task editor's − button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A day earlier"
+          }
+        }
+      }
+    },
+    "lists.details.dayLater" : {
+      "comment" : "The task editor's + button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A day later"
+          }
+        }
+      }
+    },
+    "lists.details.due" : {
+      "comment" : "The task editor: the due date row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due"
+          }
+        }
+      }
+    },
+    "lists.details.failed" : {
+      "comment" : "The server did not answer a change.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't change the task."
+          }
+        }
+      }
+    },
+    "lists.details.hiddenParent" : {
+      "comment" : "The task editor: its parent is ticked off, so not on the list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A task not shown"
+          }
+        }
+      }
+    },
+    "lists.details.high" : {
+      "comment" : "The task editor: a priority.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High"
+          }
+        }
+      }
+    },
+    "lists.details.low" : {
+      "comment" : "The task editor: a priority.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low"
+          }
+        }
+      }
+    },
+    "lists.details.medium" : {
+      "comment" : "The task editor: a priority.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium"
+          }
+        }
+      }
+    },
+    "lists.details.noDate" : {
+      "comment" : "The task editor: clears the due date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No due date"
+          }
+        }
+      }
+    },
+    "lists.details.noParent" : {
+      "comment" : "The task editor: under no task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not a sub-task"
+          }
+        }
+      }
+    },
+    "lists.details.noPriority" : {
+      "comment" : "The task editor: no priority.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None"
+          }
+        }
+      }
+    },
+    "lists.details.noTime" : {
+      "comment" : "The task editor: keeps just the day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No time"
+          }
+        }
+      }
+    },
+    "lists.details.of" : {
+      "comment" : "The Details button for VoiceOver; %@ is the task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Details of %@"
+          }
+        }
+      }
+    },
+    "lists.details.parent" : {
+      "comment" : "The task editor: the task this one sits under.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sub-task of"
+          }
+        }
+      }
+    },
+    "lists.details.priority" : {
+      "comment" : "The task editor: the priority row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Priority"
+          }
+        }
+      }
+    },
+    "lists.details.save" : {
+      "comment" : "The task editor's button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save"
+          }
+        }
+      }
+    },
+    "lists.details.saving" : {
+      "comment" : "While a change is sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        }
+      }
+    },
+    "lists.details.time" : {
+      "comment" : "The task editor: the due time row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Time"
+          }
+        }
+      }
+    },
+    "lists.details.timeEarlier" : {
+      "comment" : "The time's − button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Earlier"
+          }
+        }
+      }
+    },
+    "lists.details.timeLater" : {
+      "comment" : "The time's + button, for VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        }
+      }
+    },
+    "lists.details.today" : {
+      "comment" : "The task editor: a due day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today"
+          }
+        }
+      }
+    },
+    "lists.details.tomorrow" : {
+      "comment" : "The task editor: a due day.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomorrow"
+          }
+        }
+      }
+    },
+    "lists.due.on" : {
+      "comment" : "Under a task; %@ is its day, like Dec 24.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due %@"
+          }
+        }
+      }
+    },
+    "lists.due.overdue" : {
+      "comment" : "Under a task: its due date has passed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Overdue"
+          }
+        }
+      }
+    },
+    "lists.due.today" : {
+      "comment" : "Under a task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due today"
+          }
+        }
+      }
+    },
+    "lists.due.todayAt" : {
+      "comment" : "Under a task; %@ is its time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due today %@"
+          }
+        }
+      }
+    },
+    "lists.due.tomorrow" : {
+      "comment" : "Under a task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due tomorrow"
+          }
+        }
+      }
+    },
+    "lists.due.tomorrowAt" : {
+      "comment" : "Under a task; %@ is its time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Due tomorrow %@"
+          }
+        }
+      }
+    },
+    "lists.empty" : {
+      "comment" : "An empty list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing on this list."
+          }
+        }
+      }
+    },
+    "lists.loading" : {
+      "comment" : "While the lists are read.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the lists…"
+          }
+        }
+      }
+    },
+    "lists.none" : {
+      "comment" : "The TV's profile reads no lists.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no lists for this TV."
+          }
+        }
+      }
+    },
+    "lists.priority.high" : {
+      "comment" : "Under a task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "High priority"
+          }
+        }
+      }
+    },
+    "lists.priority.low" : {
+      "comment" : "Under a task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low priority"
+          }
+        }
+      }
+    },
+    "lists.priority.medium" : {
+      "comment" : "Under a task.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medium priority"
+          }
+        }
+      }
+    },
+    "lists.readOnly" : {
+      "comment" : "The TV's profile may read the list but not change it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only to look at on this TV."
+          }
+        }
+      }
+    },
+    "lists.title" : {
+      "comment" : "The lists page's heading and its home tile.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lists"
+          }
+        }
+      }
+    },
+    "lists.unavailable" : {
+      "comment" : "The server did not answer, or the list's service is away.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The lists can't be read right now."
+          }
+        }
+      }
+    },
+    "lists.waiting" : {
+      "comment" : "Under a task: changed here, not yet taken by the task manager the list is kept in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to sync"
+          }
+        }
+      }
+    },
     "music.addSongs" : {
       "comment" : "A guest's TV: the button and screen that search for a song to add to the queue.",
       "extractionState" : "manual",

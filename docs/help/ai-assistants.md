@@ -27,7 +27,7 @@ Some services can only call a URL. Tick **Webhook** when you make a key (or late
 
 The assistant then sees the screens, rooms, boards and lists, and can show a message, send a screen to a board, raise an alert, leave a note, start a timer or add to the shopping list, as far as you allowed.
 
-**Disconnect** in that list stops it at once. To change what it may do, disconnect it and connect it again. **Sign out everywhere** under Account also disconnects every assistant you connected.
+**Disconnect** in that list stops it at once. **Change** on its row changes what it may do, without connecting it again: what you untick stops working on its next call. **Sign out everywhere** under Account also disconnects every assistant you connected.
 
 Over plain `http://`, an assistant can only connect at an address on your home network (or on the same machine). At a public address Homeframe needs `https://`.
 
@@ -61,10 +61,21 @@ Nothing changes on any screen. The next time you open that board (Boards → the
 
 Boards shows which boards have a suggestion waiting. An assistant can only suggest tiles Homeframe itself offers for a room, never a lock, an alarm or a garage door.
 
+## When an assistant asks for more
+
+An assistant that needs something you did not give it (adding to the shopping list, say) can ask. Its request waits under **Assistants are asking**, at the top of Settings → API and assistants and in Household → Inbox, with what it wants and why. Nothing changes until you answer:
+
+- **Approve** gives it what is ticked, for as long as you choose: an hour, a day, a week, or until you take it back. You can untick part of what it asked for, but never give more.
+- **Turn down** leaves it as it was.
+
+Something given for a while shows on the assistant's row with when it ends, and ends by itself. The **×** on it takes it back at once.
+
+An assistant with **Propose rules** ticked can also suggest a rule (when the dryer is done, say so on the screens) and one with **Propose board changes** a copy of a board, or a different layout of a board on phones or TVs. They wait in the same place, or for layouts in the board itself. A suggested rule can only show things: a message, an alert, a note, a board. It never calls a service, unlocks or opens anything.
+
 ## What it can never do
 
 - **Locks, garage doors and alarms are out of reach.** No key, scope or assistant can lock, unlock, open, close, arm or disarm anything through Homeframe.
-- **It cannot publish a board.** A board change from an assistant waits until a person publishes it.
+- **It cannot publish a board or give itself more.** A board change, a rule or more access from an assistant waits until a person approves it.
 - **Deleting needs the Delete scope**, which a new key does not have. A deleted board stays in Settings → Activity for 30 days, where you can put it back.
 - **It is never you.** A connected assistant has what you ticked for it and nothing else. It does not get your admin rights, and it stops working if you stop being an admin.
 - **Everything is written down.** Every change a key or an assistant makes is in the audit trail, and Settings → Activity says it in a sentence: which one, what it did.

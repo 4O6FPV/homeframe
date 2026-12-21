@@ -14,6 +14,8 @@ shown again; a lost one is revoked and a new one made.
 
 from __future__ import annotations
 
+import time
+from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -54,14 +56,27 @@ class ApiToken(BaseModel):
     # is set, is in the encrypted secret store, never here.
     webhook_hash: str | None = None
     webhook_signed: bool = False
+    # Scopes an admin gave for a while (automation/access.py): scope -> when it
+    # ends, unix seconds. One past its end is nothing, and is dropped on the
+    # next save.
+    temporary: dict[str, float] = Field(default_factory=dict, max_length=16)
     schema_version: int = API_TOKEN_SCHEMA_VERSION
 
     def to_record(self) -> dict[str, Any]:
         return self.model_dump(mode="json")
 
+    def live_temporary(self, now: float | None = None) -> dict[str, float]:
+        """The temporary scopes not yet at their end."""
+        at = time.time() if now is None else now
+        return {scope: until for scope, until in self.temporary.items() if until > at}
+
+    def effective_scopes(self, now: float | None = None) -> frozenset[str]:
+        """What it may do this moment: its scopes and the temporary ones still running."""
+        return frozenset(self.scopes) | frozenset(self.live_temporary(now))
+
     def public(self) -> dict[str, Any]:
         """What the admin is shown. Never the token or its digest."""
-        return {
+        out = {
             "id": self.id,
             "name": self.name,
             "scope": self.scope,
@@ -72,3 +87,15 @@ class ApiToken(BaseModel):
             "webhook": self.webhook_hash is not None,
             "webhook_signed": self.webhook_signed,
         }
+        if self.scope == AUTOMATION_SCOPE:
+            # Only a key is given scopes for a while; Home Assistant's token never.
+            out["temporary"] = temporary_view(self.live_temporary())
+        return out
+
+
+def temporary_view(temporary: dict[str, float]) -> list[dict[str, str]]:
+    """Temporary scopes as the admin lists them: each scope and when it ends."""
+    return [
+        {"scope": scope, "until": datetime.fromtimestamp(until, UTC).isoformat()}
+        for scope, until in sorted(temporary.items(), key=lambda item: item[1])
+    ]

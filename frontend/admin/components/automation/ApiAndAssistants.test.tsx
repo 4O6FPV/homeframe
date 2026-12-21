@@ -24,6 +24,11 @@ vi.mock('../../api', () => {
       removeAutomationWebhook: vi.fn(),
       revokeAutomationKey: vi.fn(),
       disconnectAssistant: vi.fn(),
+      changeAssistant: vi.fn(),
+      takeBackAccess: vi.fn(),
+      listAssistantRequests: vi.fn(),
+      approveAssistantRequest: vi.fn(),
+      denyAssistantRequest: vi.fn(),
     },
   };
 });
@@ -32,7 +37,8 @@ import { api } from '../../api';
 import { ApiAndAssistants } from './ApiAndAssistants';
 
 type Name = 'listAutomationKeys' | 'createAutomationKey' | 'changeAutomationKey' | 'newAutomationWebhook'
-  | 'removeAutomationWebhook' | 'revokeAutomationKey' | 'disconnectAssistant';
+  | 'removeAutomationWebhook' | 'revokeAutomationKey' | 'disconnectAssistant' | 'changeAssistant'
+  | 'takeBackAccess' | 'listAssistantRequests' | 'approveAssistantRequest' | 'denyAssistantRequest';
 const mocked = api as unknown as Record<Name, ReturnType<typeof vi.fn>>;
 
 const SCOPES = [
@@ -57,6 +63,7 @@ const listing = (keys: unknown[], enabled = false, assistants: unknown[] = []) =
 
 beforeEach(() => {
   mocked.listAutomationKeys.mockResolvedValue(listing([]));
+  mocked.listAssistantRequests.mockResolvedValue({ requests: [] });
 });
 
 afterEach(() => {
@@ -154,5 +161,48 @@ describe('ApiAndAssistants', () => {
     confirm.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect Desk assistant' }));
     await waitFor(() => expect(mocked.disconnectAssistant).toHaveBeenCalledWith(ASSISTANT.id));
+  });
+
+  it('changes a connected assistant’s scopes in place, without a new sign-in', async () => {
+    mocked.listAutomationKeys.mockResolvedValue(listing([], true, [ASSISTANT]));
+    mocked.changeAssistant.mockResolvedValue({ ...ASSISTANT, scopes: ['read'] });
+    render(<ApiAndAssistants />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change what Desk assistant may do' }));
+    const row = screen.getByText('Desk assistant').closest('tr') as HTMLElement;
+    fireEvent.click(within(row).getByRole('checkbox', { name: 'Lists and notes' }));
+    fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocked.changeAssistant).toHaveBeenCalledWith(ASSISTANT.id, { scopes: ['read'] }));
+    expect(mocked.disconnectAssistant).not.toHaveBeenCalled();
+  });
+
+  it('shows a scope given for a while and takes it back', async () => {
+    const until = '2026-12-21T18:00:00+00:00';
+    mocked.listAutomationKeys.mockResolvedValue(listing([{ ...KEY, scopes: ['read'], temporary: [{ scope: 'tv', until }] }]));
+    mocked.takeBackAccess.mockResolvedValue({ ok: true });
+    render(<ApiAndAssistants />);
+    expect(await screen.findByText(/TVs and music until/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Take TVs and music back from Node-RED' }));
+    await waitFor(() => expect(mocked.takeBackAccess).toHaveBeenCalledWith(KEY.id, 'tv'));
+  });
+
+  it('approves what an assistant asked for, fewer and for a while, or turns it down', async () => {
+    const asked = {
+      id: '0123456789abcdef', kind: 'access', owner_id: ASSISTANT.id, owner_kind: 'assistant',
+      name: 'Desk assistant', reason: 'Play music while cooking', created_at: '2026-12-21T10:00:00+00:00',
+      scopes: ['tv', 'delete'], hours: 4, holds: ['read'],
+    };
+    mocked.listAssistantRequests.mockResolvedValue({ requests: [asked] });
+    mocked.approveAssistantRequest.mockResolvedValue({ ok: true });
+    mocked.denyAssistantRequest.mockResolvedValue({ ok: true });
+    render(<ApiAndAssistants />);
+    const list = await screen.findByRole('list', { name: 'Assistants are asking' });
+    expect(within(list).getByText(/Play music while cooking/)).toBeTruthy();
+    expect(within(list).getByText(/for 4 hours/)).toBeTruthy();
+    fireEvent.click(within(list).getByRole('checkbox', { name: 'Delete' }));
+    expect((within(list).getByRole('combobox', { name: 'For how long' }) as HTMLSelectElement).value).toBe('4');
+    fireEvent.click(within(list).getByRole('button', { name: 'Approve what Desk assistant asks' }));
+    await waitFor(() => expect(mocked.approveAssistantRequest).toHaveBeenCalledWith(asked.id, { scopes: ['tv'], hours: 4 }));
+    fireEvent.click(within(list).getByRole('button', { name: 'Turn down what Desk assistant asks' }));
+    await waitFor(() => expect(mocked.denyAssistantRequest).toHaveBeenCalledWith(asked.id));
   });
 });

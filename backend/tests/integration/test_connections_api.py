@@ -478,6 +478,45 @@ def test_paperless_documents_with_the_inbox_tag_come_into_the_inbox_once(
         "Vaccination record"]
 
 
+def test_larger_paperless_documents_stream_both_ways_within_the_inbox_limit(
+    admin_client: AdminClient, paperless: FakePaperless, monkeypatch
+) -> None:
+    """#239: past the old 8 MB, up to the inbox's own limit, streamed to and
+    from a file; a larger one is passed over for good and leaves nothing."""
+    from homeframe.panels import inbox as inbox_module
+    from homeframe.standalone import paperless as module
+
+    assert module.MAX_DOCUMENT_BYTES == inbox_module.MAX_BYTES == 25 * 1024 * 1024
+    scan = PDF + b"0" * (12 * 1024 * 1024)  # a 12 MB scan
+    paperless.document("Big scan", scan, tags=["Homeframe inbox"])
+    admin_client.put("/api/connections/paperless", json={
+        "url": paperless.url, "token": PAPERLESS_TOKEN, "inbox_tag": "Homeframe inbox"})
+    admin_client.post("/api/connections/paperless/pull")
+    items = admin_client.get("/api/inbox").json()["items"]
+    assert [(i["name"], i["bytes"]) for i in items] == [("Big scan", len(scan))]
+    folder = admin_client.raw.app.state.ctx.settings.data_dir / "inbox"
+    assert not list(folder.glob(".incoming-*"))
+
+    # Stored back: the upload says its length and carries the whole file.
+    stored = admin_client.post(f"/api/connections/documents/{items[0]['id']}",
+                               json={"service": "paperless", "title": "Big scan again"})
+    assert stored.status_code == 200, stored.text
+    upload = next(r for r in paperless.seen if r.method == "POST"
+                  and r.url.path == "/api/documents/post_document/")
+    assert int(upload.headers["content-length"]) == len(upload.content)
+    assert paperless.documents[max(paperless.documents)]["data"] == scan
+
+    # Larger than the limit (made small here): passed over, once, nothing left.
+    monkeypatch.setattr(module, "MAX_DOCUMENT_BYTES", 1024 * 1024)
+    paperless.document("Too big", PDF + b"0" * (2 * 1024 * 1024), tags=["Homeframe inbox"])
+    paperless.document("Small letter", tags=["Homeframe inbox"])
+    assert admin_client.post("/api/connections/paperless/pull").json() == {"brought": 1}
+    assert admin_client.post("/api/connections/paperless/pull").json() == {"brought": 0}
+    assert {i["name"] for i in admin_client.get("/api/inbox").json()["items"]} == {
+        "Big scan", "Small letter"}
+    assert not list(folder.glob(".incoming-*"))
+
+
 def test_an_inbox_document_is_stored_in_a_nextcloud_folder(admin_client: AdminClient) -> None:
     cloud = FakeCalDAV(host="cloud.example.test", root="/remote.php/dav/")
     cloud.add_calendar("personal", name="Personal")
@@ -509,3 +548,81 @@ def test_an_inbox_document_is_stored_in_a_nextcloud_folder(admin_client: AdminCl
         "School letter (2).pdf", "School letter.pdf"]
     assert all(data == PDF for data in cloud.files.values())
     assert folder in cloud.folders
+
+
+def _jpeg(color: tuple[int, int, int] = (120, 160, 200)) -> bytes:
+    import io
+
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (64, 48), color).save(out, "JPEG")
+    return out.getvalue()
+
+
+def test_an_album_from_a_nextcloud_folder(admin_client: AdminClient) -> None:
+    """#239: the pictures in one folder of a connected Nextcloud, over WebDAV
+    with the account's app password, on the screens like any album."""
+    from homeframe.pictures import remote
+
+    remote._index.clear()
+    remote._albums.clear()
+    cloud = FakeCalDAV(host="cloud.example.test", root="/remote.php/dav/")
+    cloud.add_calendar("personal", name="Personal")
+    cloud.add_file("Photos/Frame/beach.jpg", _jpeg())
+    cloud.add_file("Photos/Frame/Autumn walk.png", _jpeg((200, 120, 40)))
+    cloud.add_file("Photos/Frame/notes.pdf", b"%PDF-1.4 not a picture")
+    cloud.add_file("Photos/Frame/Older/deeper.jpg", _jpeg())
+    cloud.add_file("Photos/Other/elsewhere.jpg", _jpeg())
+    cloud.stray_hrefs = ["/remote.php/dav/files/sam%40example.test/Photos/Other/elsewhere.jpg",
+                         "https://evil.example.test/remote.php/dav/files/x/Photos/Frame/a.jpg"]
+    admin_client.raw.app.state.ctx.local._transport = cloud.transport
+    connected = admin_client.post("/api/connections/dav", json={
+        "provider": "nextcloud", "url": "https://cloud.example.test",
+        "username": cloud.username, "password": cloud.password})
+    assert connected.status_code == 200, connected.text
+    account = connected.json()["account"]
+
+    for wrong in (f"{account}:../etc", "nobody:Photos/Frame", f"{account}:"):
+        refused = admin_client.post("/api/tv-hub/albums", json={
+            "name": "x", "kind": "nextcloud", "source": wrong})
+        assert refused.status_code in (400, 422), wrong
+    made = admin_client.post("/api/tv-hub/albums", json={
+        "name": "Frame", "kind": "nextcloud", "source": f"{account}:/Photos/Frame/"})
+    assert made.status_code == 200, made.text
+    album_id = made.json()["id"]
+
+    albums = admin_client.get("/api/tv-hub/albums").json()
+    frame = next(a for a in albums if a["id"] == album_id)
+    # Only the folder's own pictures: not the PDF, the subfolder or anything elsewhere.
+    assert (frame["kind"], frame["count"], frame["error"]) == ("nextcloud", 2, "")
+    assert frame["source"] == f"{account}:Photos/Frame"
+    photos = admin_client.get("/api/wallpapers", params={"albums": album_id}).json()["photos"]
+    assert photos == frame["images"] and all(p.startswith("r/") for p in photos)
+
+    before = len(cloud.seen)
+    shown = admin_client.get(f"/api/wallpapers/img/{photos[1]}", params={"size": "hd"})
+    assert shown.status_code == 200 and shown.content[:4] == b"RIFF"
+    fetched = [r for r in cloud.seen[before:] if r.method == "GET"]
+    assert [r.url.path.rsplit("/", 1)[1] for r in fetched] == ["beach.jpg"]
+    assert fetched[0].headers["authorization"].startswith("Basic ")
+    assert all(r.headers["host"] == "cloud.example.test" for r in cloud.seen)
+
+    # A picture changed in Nextcloud is a new picture (its ETag), read on the next look.
+    cloud.add_file("Photos/Frame/beach.jpg", _jpeg((10, 10, 10)))
+    from homeframe.tv import store as tv_db
+
+    row = dict(tv_db.q("select * from albums where id = ?", album_id)[0])
+    assert asyncio_run(remote.read_now(row)) == ""
+    assert remote.cached_keys(album_id)[1] != photos[1].removeprefix("r/")
+
+    # The account goes: the album says so and keeps what it had.
+    assert admin_client.delete(f"/api/connections/dav/{account}").status_code == 200
+    assert "not connected" in asyncio_run(remote.read_now(row))
+    assert len(remote.cached_keys(album_id)) == 2
+
+
+def asyncio_run(awaitable):
+    import asyncio
+
+    return asyncio.run(awaitable)

@@ -142,7 +142,7 @@ class Weather(Integration):
 
 
 class SharedAlbums(Integration):
-    """iCloud shared albums and picture links (pictures/remote.py)."""
+    """iCloud shared albums, picture links and Nextcloud folders (pictures/remote.py)."""
 
     id, name, credential, help = "shared_albums", "Shared albums", "api_key", "images"
     fix = "#/design/pictures/picture-albums-link"
@@ -151,7 +151,8 @@ class SharedAlbums(Integration):
         from homeframe.tv import store as db
 
         try:
-            rows = db.q("select id, kind, source from albums where kind in ('icloud', 'links')")
+            rows = db.q("select id, kind, source from albums"
+                        " where kind in ('icloud', 'links', 'nextcloud')")
             return [dict(r) for r in rows]
         except Exception:  # noqa: BLE001 - before the TV store opens: none
             return []

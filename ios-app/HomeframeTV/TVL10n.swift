@@ -819,4 +819,166 @@ enum TVL10n {
     static func briefLightsOn(_ count: Int) -> String {
         count == 1 ? briefLightsOnOne : briefLightsOnMany(count)
     }
+
+    // MARK: the lists page (#241) and a task's details (#239)
+    /// The lists page's heading and its home tile.
+    static var lists: String {
+        String(localized: "lists.title", defaultValue: "Lists")
+    }
+    /// While the lists are read.
+    static var listsLoading: String {
+        String(localized: "lists.loading", defaultValue: "Loading the lists…")
+    }
+    /// The server did not answer, or the list's service is away.
+    static var listsUnavailable: String {
+        String(localized: "lists.unavailable", defaultValue: "The lists can't be read right now.")
+    }
+    /// The TV's profile reads no lists.
+    static var listsNone: String {
+        String(localized: "lists.none", defaultValue: "There are no lists for this TV.")
+    }
+    /// An empty list.
+    static var listsEmpty: String {
+        String(localized: "lists.empty", defaultValue: "Nothing on this list.")
+    }
+    /// The TV's profile may read the list but not change it.
+    static var listsReadOnly: String {
+        String(localized: "lists.readOnly", defaultValue: "Only to look at on this TV.")
+    }
+    /// Under a task: its due date has passed.
+    static var listsOverdue: String {
+        String(localized: "lists.due.overdue", defaultValue: "Overdue")
+    }
+    /// Under a task.
+    static var listsDueToday: String {
+        String(localized: "lists.due.today", defaultValue: "Due today")
+    }
+    /// Under a task.
+    static var listsDueTomorrow: String {
+        String(localized: "lists.due.tomorrow", defaultValue: "Due tomorrow")
+    }
+    /// Under a task.
+    static var listsHigh: String {
+        String(localized: "lists.priority.high", defaultValue: "High priority")
+    }
+    /// Under a task.
+    static var listsMedium: String {
+        String(localized: "lists.priority.medium", defaultValue: "Medium priority")
+    }
+    /// Under a task.
+    static var listsLow: String {
+        String(localized: "lists.priority.low", defaultValue: "Low priority")
+    }
+    /// Under a task: changed here, not yet taken by the task manager the list is kept in.
+    static var listsWaiting: String {
+        String(localized: "lists.waiting", defaultValue: "Waiting to sync")
+    }
+    /// The button at a task's end that opens its due date, priority and sub-task.
+    static var listsDetails: String {
+        String(localized: "lists.details", defaultValue: "Details")
+    }
+    /// The task editor: the due date row.
+    static var listsDetailsDue: String {
+        String(localized: "lists.details.due", defaultValue: "Due")
+    }
+    /// The task editor: the due time row.
+    static var listsDetailsTime: String {
+        String(localized: "lists.details.time", defaultValue: "Time")
+    }
+    /// The task editor: a due day.
+    static var listsDetailsToday: String {
+        String(localized: "lists.details.today", defaultValue: "Today")
+    }
+    /// The task editor: a due day.
+    static var listsDetailsTomorrow: String {
+        String(localized: "lists.details.tomorrow", defaultValue: "Tomorrow")
+    }
+    /// The task editor: clears the due date.
+    static var listsDetailsNoDate: String {
+        String(localized: "lists.details.noDate", defaultValue: "No due date")
+    }
+    /// The task editor: keeps just the day.
+    static var listsDetailsNoTime: String {
+        String(localized: "lists.details.noTime", defaultValue: "No time")
+    }
+    /// The task editor's − button, for VoiceOver.
+    static var listsDetailsDayEarlier: String {
+        String(localized: "lists.details.dayEarlier", defaultValue: "A day earlier")
+    }
+    /// The task editor's + button, for VoiceOver.
+    static var listsDetailsDayLater: String {
+        String(localized: "lists.details.dayLater", defaultValue: "A day later")
+    }
+    /// The time's − button, for VoiceOver.
+    static var listsDetailsTimeEarlier: String {
+        String(localized: "lists.details.timeEarlier", defaultValue: "Earlier")
+    }
+    /// The time's + button, for VoiceOver.
+    static var listsDetailsTimeLater: String {
+        String(localized: "lists.details.timeLater", defaultValue: "Later")
+    }
+    /// The task editor: the priority row.
+    static var listsDetailsPriority: String {
+        String(localized: "lists.details.priority", defaultValue: "Priority")
+    }
+    /// The task editor: no priority.
+    static var listsDetailsNoPriority: String {
+        String(localized: "lists.details.noPriority", defaultValue: "None")
+    }
+    /// The task editor: a priority.
+    static var listsDetailsHigh: String {
+        String(localized: "lists.details.high", defaultValue: "High")
+    }
+    /// The task editor: a priority.
+    static var listsDetailsMedium: String {
+        String(localized: "lists.details.medium", defaultValue: "Medium")
+    }
+    /// The task editor: a priority.
+    static var listsDetailsLow: String {
+        String(localized: "lists.details.low", defaultValue: "Low")
+    }
+    /// The task editor: the task this one sits under.
+    static var listsDetailsParent: String {
+        String(localized: "lists.details.parent", defaultValue: "Sub-task of")
+    }
+    /// The task editor: under no task.
+    static var listsDetailsNoParent: String {
+        String(localized: "lists.details.noParent", defaultValue: "Not a sub-task")
+    }
+    /// The task editor: its parent is ticked off, so not on the list.
+    static var listsDetailsHiddenParent: String {
+        String(localized: "lists.details.hiddenParent", defaultValue: "A task not shown")
+    }
+    /// The task editor's button.
+    static var listsDetailsSave: String {
+        String(localized: "lists.details.save", defaultValue: "Save")
+    }
+    /// The task editor's button.
+    static var listsDetailsCancel: String {
+        String(localized: "lists.details.cancel", defaultValue: "Cancel")
+    }
+    /// While a change is sent.
+    static var listsDetailsSaving: String {
+        String(localized: "lists.details.saving", defaultValue: "Saving…")
+    }
+    /// The server did not answer a change.
+    static var listsDetailsFailed: String {
+        String(localized: "lists.details.failed", defaultValue: "Couldn't change the task.")
+    }
+    /// Under a task; %@ is its time.
+    static func listsDueTodayAt(_ value: String) -> String {
+        String(format: String(localized: "lists.due.todayAt", defaultValue: "Due today %@"), value)
+    }
+    /// Under a task; %@ is its time.
+    static func listsDueTomorrowAt(_ value: String) -> String {
+        String(format: String(localized: "lists.due.tomorrowAt", defaultValue: "Due tomorrow %@"), value)
+    }
+    /// Under a task; %@ is its day, like Dec 24.
+    static func listsDueOn(_ value: String) -> String {
+        String(format: String(localized: "lists.due.on", defaultValue: "Due %@"), value)
+    }
+    /// The Details button for VoiceOver; %@ is the task.
+    static func listsDetailsOf(_ value: String) -> String {
+        String(format: String(localized: "lists.details.of", defaultValue: "Details of %@"), value)
+    }
 }

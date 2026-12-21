@@ -130,6 +130,7 @@ class EinkService:
             alerts=gathered.alerts,
             log=display.urgent,
             after_urgent=(display.last_refresh_reason or "").startswith("urgent:"),
+            changes=gathered.changes,
         )
 
     def told(self, display: EinkDisplay, refresh: Refresh,

@@ -39,11 +39,11 @@ from __future__ import annotations
 import asyncio
 import socket
 import time
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from ipaddress import IPv4Address, IPv6Address, ip_address, ip_network
-from typing import Any
+from typing import Any, BinaryIO
 from xml.etree import ElementTree as ET
 
 import httpx
@@ -445,18 +445,31 @@ async def checked_calendar_target(url: str | httpx.URL, *, lan: bool) -> Checked
 # --- fetching --------------------------------------------------------------
 
 
-async def _read_limited(response: httpx.Response) -> bytes:
+async def _read_limited(response: httpx.Response, *, limit: int = MAX_FEED_BYTES,
+                        sink: BinaryIO | None = None) -> bytes:
+    """The body, at most `limit` bytes (a larger Content-Length is refused
+    unread). With `sink` it is written there as it comes, chunk by chunk, and
+    b"" is answered: a large document never sits in memory whole."""
     declared = response.headers.get("content-length", "")
-    if declared.isdigit() and int(declared) > MAX_FEED_BYTES:
+    if declared.isdigit() and int(declared) > limit:
         raise FeedError("The calendar is too large to show.", code="too_large")
     chunks: list[bytes] = []
     size = 0
     async for chunk in response.aiter_bytes():
         size += len(chunk)
-        if size > MAX_FEED_BYTES:
+        if size > limit:
             raise FeedError("The calendar is too large to show.", code="too_large")
-        chunks.append(chunk)
+        if sink is not None:
+            sink.write(chunk)
+        else:
+            chunks.append(chunk)
     return b"".join(chunks)
+
+
+#: A request body: bytes, or a function making a fresh stream of them each
+#: time it is sent (another address, a redirect), so a large upload is read
+#: from its file as it goes rather than held in memory.
+Body = bytes | Callable[[], AsyncIterator[bytes]] | None
 
 
 @dataclass
@@ -471,10 +484,12 @@ async def _hop(
     target: CheckedTarget,
     *,
     headers: dict[str, str],
-    content: bytes | None,
+    content: Body,
     auth: httpx.Auth | None,
     transport: httpx.AsyncBaseTransport | None,
     read_errors: bool = False,
+    limit: int = MAX_FEED_BYTES,
+    sink: BinaryIO | None = None,
 ) -> _Answer:
     """One request to one checked target, its checked addresses in turn (an
     error's body is read too when `read_errors`: a sign-in service says why)."""
@@ -496,7 +511,7 @@ async def _hop(
                     method,
                     target.pinned(address),
                     headers={**headers, "Host": target.host_header},
-                    content=content,
+                    content=content() if callable(content) else content,
                     extensions=extensions,
                 ) as response,
             ):
@@ -504,7 +519,9 @@ async def _hop(
                     return _Answer(response.status_code, location=response.headers["location"])
                 if response.status_code >= 300 and not read_errors:
                     return _Answer(response.status_code)
-                return _Answer(response.status_code, await _read_limited(response))
+                ok = response.status_code < 300
+                return _Answer(response.status_code, await _read_limited(
+                    response, limit=limit, sink=sink if ok else None))
         except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
             failed = exc
     raise FeedError(
@@ -518,16 +535,20 @@ async def _fetch(
     *,
     lan: bool,
     headers: dict[str, str],
-    content: bytes | None = None,
+    content: Body = None,
     auth: httpx.BasicAuth | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
     credentials: bool = False,
+    limit: int = MAX_FEED_BYTES,
+    sink: BinaryIO | None = None,
 ) -> _Answer:
     """`url` fetched within the bounds above, redirects followed by hand.
 
     `credentials`: the request carries a secret other than `auth` (a bearer
     token, a client secret or a device code in the body), so, like the app
-    password, it follows a redirect only on its own host."""
+    password, it follows a redirect only on its own host. `limit`: the most
+    a body may be (a calendar's by default); `sink`: a successful answer's
+    body is written there as it streams in, never held whole."""
     try:
         async with asyncio.timeout(FETCH_DEADLINE):
             current: str | httpx.URL = url
@@ -535,7 +556,7 @@ async def _fetch(
                 target = await checked_calendar_target(current, lan=lan)
                 answer = await _hop(
                     method, target, headers=headers, content=content, auth=auth,
-                    transport=transport, read_errors=credentials,
+                    transport=transport, read_errors=credentials, limit=limit, sink=sink,
                 )
                 if answer.location is None:
                     return answer

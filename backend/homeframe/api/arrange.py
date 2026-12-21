@@ -128,19 +128,26 @@ def duplicate_board(
     its arrangement — under a new id, unpublished: a variant to try, or to give
     another screen, without touching what the room's screens show."""
     board = _draft(ctx, dashboard_id)
-    new_id = _free_id(ctx, dashboard_id)
-    name = (body.name if body and body.name else f"{board.name} (copy)")[:128]
-    copy = board.model_copy(
-        update={"id": new_id, "name": name, "version": 1, "revision": 0, "presence_rules": []},
-        deep=True,
-    )
-    saved = ctx.dashboards.save_draft(copy, preserve_version=False)
+    saved = copy_board(ctx, board, body.name if body else None)
     ctx.audit.record(
         actor=admin.id,
         action="dashboard.duplicate",
-        target=new_id,
+        target=saved.id,
         detail={"from": dashboard_id},
         request=request,
     )
-    log.info("dashboard_duplicated", source=dashboard_id, board=new_id)
     return saved.to_record()
+
+
+def copy_board(ctx: AppContext, board: Dashboard, name: str | None = None) -> Dashboard:
+    """A copy of `board`'s draft under a new id, unpublished (also what an
+    approved assistant's proposal makes, automation/access.py)."""
+    new_id = _free_id(ctx, board.id)
+    named = (name or f"{board.name} (copy)")[:128]
+    copy = board.model_copy(
+        update={"id": new_id, "name": named, "version": 1, "revision": 0, "presence_rules": []},
+        deep=True,
+    )
+    saved = ctx.dashboards.save_draft(copy, preserve_version=False)
+    log.info("dashboard_duplicated", source=board.id, board=new_id)
+    return saved

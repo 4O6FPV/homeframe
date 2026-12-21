@@ -97,7 +97,9 @@ async def list_items(ctx: Any, entity_id: str) -> list[dict[str, Any]]:
     return [
         {"uid": item.get("uid"), "summary": item.get("summary"), "status": item.get("status"),
          # A task manager's due date, priority and parent task, only when it has them (#239).
-         **{k: item[k] for k in TASK_FIELDS if isinstance(item.get(k), str) and item[k]}}
+         **{k: item[k] for k in TASK_FIELDS if isinstance(item.get(k), str) and item[k]},
+         # Changed here, not yet taken by its task manager (standalone/hub.py).
+         **({"waiting": True} if item.get("waiting") is True else {})}
         for item in items if isinstance(item, dict)
     ]
 
